@@ -374,6 +374,7 @@ function General({ nodeId, record, session, liveFolder }: { nodeId: string; reco
 function PresetRow({ nodeId, session }: { nodeId: string; session: TerminalPayload }) {
   const t = useMessages(canvasMessages).selection;
   const words = useMessages(agentPresetsMessages).missing;
+  const loading = useMessages(canvasMessages).loading;
   const { preset, deleted } = useTerminalPreset(nodeId, session);
   const reported = session.presetMissing ?? [];
   const gone = deleted || reported.some((item) => item.kind === "preset");
@@ -404,7 +405,7 @@ function PresetRow({ nodeId, session }: { nodeId: string; session: TerminalPaylo
     >
       <div className="flex h-7 min-w-0 items-center gap-1">
         <p data-preset={gone ? "deleted" : (preset?.id ?? session.presetId)} className={cn("min-w-0 flex-1 truncate text-xs", gone ? "text-dp-text-2" : "text-dp-text")}>
-          {gone ? t.presetDeleted : (preset?.name ?? "…")}
+          {gone ? t.presetDeleted : (preset?.name ?? loading)}
         </p>
         <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={editPresets} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
           {t.editPreset}

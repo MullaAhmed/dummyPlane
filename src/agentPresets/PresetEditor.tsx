@@ -136,7 +136,7 @@ function General(props: Parameters<typeof PresetEditor>[0]) {
       <SettingsGroup label={g.identity}>
         <SettingRow
           label={g.name}
-          hint={nameError ? <span className="text-dp-danger">{nameError}</span> : g.nameHint}
+          hint={nameError ? <span role="alert" className="text-dp-danger">{nameError}</span> : g.nameHint}
           data-preset-name=""
           control={({ id, describedBy }) => (
             <Input

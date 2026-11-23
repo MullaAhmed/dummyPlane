@@ -125,8 +125,6 @@ export const agentPresetsMessages = defineMessages({
       deno: "Needs Deno: install it from deno.com, then restart dummyPlane",
       other: (command: string) => `${command} isn't on the PATH: install it, or give its full path`,
     },
-    /** In a kind's list: the kind's word, and how many it holds. */
-    kinds: { skill: "skill", plugin: "plugin", mcpServer: "MCP server", subagent: "subagent", preset: "preset" },
   },
   templates: {
     title: (name: string) => `New preset from ${name}`,
@@ -138,14 +136,11 @@ export const agentPresetsMessages = defineMessages({
     allHere: "Everything it names is here",
     missingHere: (n: number) => `${n} missing here: it still works, without them`,
     add: "Add to this repo",
-    added: (name: string) => `Added ${name}`,
   },
   panel: {
     title: "Presets",
-    open: "Open presets",
     close: "Close presets",
     edit: "Edit presets",
-    editHint: "Settings, Agent presets",
     start: (name: string) => `Start an agent from ${name}`,
     dragHint: "Click to start an agent, or drag it onto the canvas",
     noCanvas: "Show a canvas to start an agent from a preset",

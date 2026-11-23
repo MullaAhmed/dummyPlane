@@ -127,17 +127,11 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
           <TemplateMenu templates={templates} onPick={setTemplate} />
         </div>
         <ul aria-label={t.list} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-          {presets.length === 0 ? (
-            <li>
-              <EmptyState place="list">{t.empty}</EmptyState>
+          {presets.map((preset) => (
+            <li key={preset.id}>
+              <PresetRow preset={preset} chosen={preset.id === chosen?.id} isDefault={preset.id === defaultId} isSubagentDefault={preset.id === subagentDefaultId} onPick={() => setChosenId(preset.id)} />
             </li>
-          ) : (
-            presets.map((preset) => (
-              <li key={preset.id}>
-                <PresetRow preset={preset} chosen={preset.id === chosen?.id} isDefault={preset.id === defaultId} isSubagentDefault={preset.id === subagentDefaultId} onPick={() => setChosenId(preset.id)} />
-              </li>
-            ))
-          )}
+          ))}
         </ul>
       </div>
       {chosen ? (
@@ -157,7 +151,7 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
           onMark={(which, on) => mark(chosen, which, on)}
         />
       ) : (
-        <EmptyState>{presets.length === 0 ? t.what : t.pickOne}</EmptyState>
+        <EmptyState>{presets.length === 0 ? t.empty : t.pickOne}</EmptyState>
       )}
       <TemplateDialog template={template} cwd={cwd} onAdd={(from) => void addTemplate(from)} onClose={() => setTemplate(null)} />
     </div>
