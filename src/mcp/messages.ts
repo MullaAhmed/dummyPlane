@@ -123,7 +123,7 @@ export const agentMessages = defineMessages({
         "plan (planning, design, hard debugging, a decision), or no kind, keeps the level as given.",
       spawnRole:
         'Optional: "manager" for a task with several parts to hand out. The sub-agent does none of the work itself: it opens a board of its own with open_board, one card per part, gives each card to a sub-agent of its own, moves the cards as they report, asks you with message_agent what is not its to decide, and reports when they are done. ' +
-        "It needs a level below it for its sub-agents, and a manager cannot open another. A sub-agent gets at most what its spawner has: the skills, mcp_servers and plugins you give a manager are the most its own sub-agents can get, so choose them for what those will need, not only for what a manager needs. " +
+        "It needs a level below it for its sub-agents, and a manager cannot open another. " +
         "Leave it out for a sub-agent that does the work.",
       installedExtras:
         "The skills, MCP servers and plugins a sub-agent of yours could be given with spawn_agent's skills, mcp_servers and plugins (all three required there, [] for none): what its CLI loads in your folder, each described, with whether it is on by default, and why one cannot be picked. " +
@@ -345,7 +345,7 @@ export const agentMessages = defineMessages({
       managerBrief: (parent: string) =>
         "You are a manager: you run this task with sub-agents of your own, and do not do its work yourself.\n" +
         "- Split it into items, and open a board of your own with open_board, one card per item.\n" +
-        "- Open one sub-agent per card with spawn_agent (complete instructions, a title, a level, and skills, mcp_servers and plugins: only what that card's work needs, [] for a kind it needs none of; installed_extras lists the names, and a sub-agent gets at most the ones you were given), as many at once as the cap on sub-agents running at once allows, and move its card to In progress with move_board_card. " +
+        "- Open one sub-agent per card with spawn_agent (complete instructions, a title, a level, and skills, mcp_servers and plugins: only what that card's work needs, [] for a kind it needs none of; installed_extras lists the names), as many at once as the cap on sub-agents running at once allows, and move its card to In progress with move_board_card. " +
         `When spawn_agent refuses for the cap, wait and open the next one when a report frees a seat; if none of yours is running, tell ${parent} with message_agent. Whatever a refusal says, never take a card's work yourself.\n` +
         `- Their reports are typed into your terminal: move each card as its report comes in, to Done on done; on blocked (it needs a decision or help from outside: answer it with message_agent, or ask ${parent}) or failed (it gave up), give that sub-agent new work with message_agent, or open another.\n` +
         `- When a decision is not yours to make, ask ${parent} with message_agent, and carry on with what it does not hold up.\n` +
