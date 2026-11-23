@@ -148,6 +148,9 @@ pub struct ClaudeLaunch {
     /// The agent preset it starts from (`agents::presets`): an agent's only, a fleet or a Manager ignores it.
     #[serde(default)]
     pub preset: Option<crate::agents::presets::PresetLaunch>,
+    /// The repo has agent presets: its prompt says a preset is spawn_agent's shortcut (`prompts::with_presets_hint`).
+    #[serde(default)]
+    pub presets_hint: bool,
 }
 
 impl ClaudeLaunch {
@@ -1154,6 +1157,7 @@ mod tests {
             extensions: None,
             extras: None,
             preset: None,
+            presets_hint: false,
         })
     }
 
@@ -1305,6 +1309,7 @@ mod tests {
             extensions: None,
             extras: None,
             preset: None,
+            presets_hint: false,
         });
         let err = agent_command(
             &spec(Agent::Claude, launch),
@@ -1339,6 +1344,7 @@ mod tests {
             extensions: None,
             extras: None,
             preset: None,
+            presets_hint: false,
         })
     }
 

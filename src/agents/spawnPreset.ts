@@ -1,4 +1,5 @@
 import { agentPresetsStore, projectOfNode, type AgentPreset } from "@/agentPresets";
+import { presetsOfRepo } from "@/agentPresets/repo";
 import { messages } from "@/i18n";
 import { EXTRA_KINDS } from "@/ipc/subagentExtras";
 import { agentMessages } from "@/mcp/messages";
@@ -38,19 +39,9 @@ export interface PresetChoice {
  * could not be read: it then spawns, and is described, as it was before presets.
  */
 export async function repoPresetsOf(nodeId: string): Promise<RepoPresets | undefined> {
-  try {
-    const projectId = await projectOfNode(nodeId);
-    if (!projectId) return undefined;
-    await agentPresetsStore.getState().load(projectId);
-    const state = agentPresetsStore.getState();
-    if (state.status[projectId] !== "ready") return undefined;
-    const presets = state.list(projectId);
-    if (presets.length === 0) return undefined;
-    const defaultId = state.byProject[projectId]?.subagentDefaultId;
-    return { presets, subagentDefault: defaultId ? state.get(projectId, defaultId) : undefined };
-  } catch {
-    return undefined;
-  }
+  const repo = await presetsOfRepo(nodeId);
+  if (!repo) return undefined;
+  return { presets: repo.presets, subagentDefault: repo.presets.find((p) => p.id === repo.subagentDefaultId) };
 }
 
 /** Whether the sub-agents of `nodeId` run Claude, the only CLI with presets in the first version. */

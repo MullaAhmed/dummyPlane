@@ -1,6 +1,7 @@
 import { presetApplies } from "@/agentPresets/fingerprint";
 import { presetMissing } from "@/agentPresets/ipc";
 import { launchPresetOf } from "@/agentPresets/launch";
+import { presetsOfRepo } from "@/agentPresets/repo";
 import type { PresetMissing } from "@/agentPresets/types";
 import { AppError } from "@/ipc/invoke";
 import { getScrollback, ptyAttach, ptyKill, ptyResize, ptySpawn, type SpawnSpec } from "@/ipc/pty";
@@ -112,6 +113,8 @@ export async function startSession(nodeId: string, term: TermSink, payload: Term
     // The account a new conversation was given meanwhile, and the preset read.
     noteLaunched(nodeId, started);
     const spec = buildSpawnSpec(started, mode, preset);
+    // A repo that has presets: its session's prompt says a preset is the shortcut for spawn_agent (read once, as the prompt is).
+    if (spec.claude && (await presetsOfRepo(nodeId))) spec.claude.presetsHint = true;
     notePresetMissing(nodeId, started, spec, deleted);
     // A resumed conversation brings its earlier spending: the usage counts this launch's only.
     if (payload.agent === "claude" && mode !== "new") markResumedLaunch(nodeId);

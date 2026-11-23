@@ -52,6 +52,8 @@ export interface ClaudeLaunch {
   extras?: SubagentExtras;
   /** The agent preset it starts from (`@/agentPresets`): its fixed sets, the servers it carries, its instructions. An agent's only. */
   preset?: PresetLaunch;
+  /** The repo has agent presets: its prompt says that a preset is spawn_agent's shortcut (Rust's `prompts::with_presets_hint`). */
+  presetsHint?: boolean;
 }
 
 /** What a Codex terminal is for, as `ClaudeLaunch` says it for Claude. Mirrors Rust's `CodexLaunch`. */

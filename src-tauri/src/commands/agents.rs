@@ -510,7 +510,14 @@ pub fn hooks_for(
                 &server.mcp_url(),
                 &token,
                 &servers,
-                &presets::prompt(prompts::for_role(role), preset),
+                &presets::prompt(
+                    &prompts::with_presets_hint(
+                        prompts::for_role(role),
+                        role,
+                        claude.is_some_and(|c| c.presets_hint),
+                    ),
+                    preset,
+                ),
                 linear,
             )
             .inspect_err(|err| log::error!("tools of {node_id} not written: {err}"))
