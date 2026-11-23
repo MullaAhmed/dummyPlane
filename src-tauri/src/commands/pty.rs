@@ -247,11 +247,16 @@ pub async fn pty_spawn(
             "dummyPlane's tools are unavailable: {cause}."
         )));
     }
-    if let Err(cause) = pick_applied(spec.agent, spec.extras().is_some(), &hooks) {
+    if let Err(cause) = pick_applied(spec.agent, spec.restricted(), &hooks) {
         agents::ended(&app, &node_id);
-        log::warn!("sub-agent {node_id} not started: {cause}");
+        log::warn!("agent {node_id} not started: {cause}");
+        let what = if spec.extras().is_some() {
+            "its spawner picked"
+        } else {
+            "its preset gives"
+        };
         return Err(AppError::ToolsUnavailable(format!(
-            "the skills, MCP servers and plugins its spawner picked could not be set: {cause}."
+            "the skills, MCP servers and plugins {what} could not be set: {cause}."
         )));
     }
     let plan = match build_plan(&node_id, &spec, &which_locate, &hooks) {

@@ -9,6 +9,7 @@ pub mod forked_skills;
 pub mod hooks_server;
 pub mod mcp;
 pub mod mcp_files;
+pub mod presets;
 pub mod prompts;
 pub mod subagent_transcript;
 pub mod subagents;
