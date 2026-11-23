@@ -508,6 +508,6 @@ describe("the summary's line", () => {
   });
 });
 
-it("is in the settings menu", () => {
-  expect(readSource("shell/SettingsMenu.tsx")).toContain("setFinishAlerts(on === true)");
+it("is on the Settings page", () => {
+  expect(readSource("settings/sections/AlertsSection.tsx")).toContain("setFinishAlerts(on === true)");
 });

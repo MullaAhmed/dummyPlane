@@ -32,6 +32,17 @@ describe("shortcutOf", () => {
     expect(shortcutOf(key({ key: "B", ctrlKey: true, shiftKey: true, repeat: true }))).toBeNull();
   });
 
+  it("recognizes Ctrl+, (the Settings page), with Ctrl alone: no Shift, Alt or AltGr, no held repeat", () => {
+    expect(shortcutOf(key({ key: ",", ctrlKey: true }))).toBe("Ctrl+,");
+    expect(shortcutOf(key({ key: ",", ctrlKey: true, shiftKey: true }))).toBeNull();
+    expect(shortcutOf(key({ key: ",", ctrlKey: true, altKey: true }))).toBeNull();
+    expect(shortcutOf(key({ key: ",", ctrlKey: true, metaKey: true }))).toBeNull();
+    expect(shortcutOf(key({ key: ",", ctrlKey: true, isComposing: true }))).toBeNull();
+    expect(shortcutOf(key({ key: ",", ctrlKey: true, repeat: true }))).toBeNull();
+    // A comma typed on its own is a character, never a shortcut.
+    expect(shortcutOf(key({ key: "," }))).toBeNull();
+  });
+
   it("leaves Ctrl+Shift+G to a text field or a terminal, never to the canvas's selection", () => {
     expect(SELECTION_SHORTCUTS.has("Ctrl+Shift+G")).toBe(true);
     const terminal = document.createElement("div");

@@ -12,13 +12,14 @@ import { currentWaitingAgents } from "./waitingAgents";
 /** How often a jump that cannot happen yet looks again: nothing tells it that a menu closed or that the keyboard left a terminal. */
 export const RETRY_MS = 500;
 
-/** What stands over the canvas while it is open: a dialog, a menu or popover (Radix ones), the radial menu. */
+/** What stands over the canvas while it is open: a dialog, a menu or popover (Radix ones), the radial menu, the Settings page. */
 const OPEN_OVERLAY = [
   '[role="dialog"][data-state="open"]',
   '[role="alertdialog"][data-state="open"]',
   '[role="menu"][data-state="open"]',
   '[data-radix-popper-content-wrapper] [data-state="open"]',
   "[data-radial]",
+  "[data-settings-page]",
 ].join(", ");
 
 /** The agents that started waiting and are not yet gone to: the one waiting longest first (the order of `currentWaitingAgents`). */

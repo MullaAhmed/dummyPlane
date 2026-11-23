@@ -50,8 +50,9 @@ describe("the \"Go to agents that ask\" setting", () => {
     expect(errorToasts(vi.mocked(toast.error))[0].description).toContain("It applies for now");
   });
 
-  it("is in the settings menu, read at boot, and the agent that asks is followed once the activity snapshot is known", () => {
+  it("is in the gear menu and on the Settings page, read at boot, and the agent that asks is followed once the activity snapshot is known", () => {
     expect(readSource("shell/SettingsMenu.tsx")).toContain("setFollowWaiting(on === true)");
+    expect(readSource("settings/sections/AlertsSection.tsx")).toContain("setFollowWaiting(on === true)");
     const boot = readSource("app/boot.ts");
     expect(boot).toContain("await loadFollowWaiting()");
     expect(boot.indexOf("installFollowWaiting()")).toBeGreaterThan(boot.indexOf("agentActivityStore.getState().load"));
