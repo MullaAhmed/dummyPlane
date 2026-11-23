@@ -82,6 +82,11 @@ Naming: "Team presets" (`src/presets/`, setting `presets.teams`) already exist a
   2026-11-23): a Frontend reviewer that works unasked is not held to the prompts of an "ask" builder. One that sets none
   inherits its parent's, as today, the mission's night rules with it. The sub-agent's payload carries no permission of
   its own in the first case, so the launch reads the preset's (`effectiveLaunch`), as it reads its kit.
+  What a sub-agent inherits is its parent's *effective* permission: the field its terminal holds, else the permission of
+  the preset the parent runs (`effectivePermission`, the precedence of `effectiveLaunch`). So a plain sub-agent opened
+  by a preset sub-agent, or by a terminal launched from a preset, works under that preset's permission, and under a
+  night keeps the night's (no git push) all the way down. A parent whose preset is gone, or whose presets cannot be
+  read, passes on its own field only.
 - **Fleet, mission and manager agents** keep their own role setups in the first version; presets don't apply to them.
 - Mission worktrees are the same repo, so they see the same presets.
 
