@@ -307,9 +307,10 @@ describe("dragging a preset out of the pop-up", () => {
     await show();
     const source = rowOf("a");
     const { event, data } = dragEvent("dragstart");
-    await act(async () => void source.dispatchEvent(event));
+    // Not inside an act, which could outwait the frame: what the dragstart itself leaves is read as it returns.
+    source.dispatchEvent(event);
     expect(data.setData).toHaveBeenCalledWith(PRESET_DRAG_MIME, "a");
-    // Its source stays where it is: a drag whose source is removed in its start is cancelled.
+    // Its source stays where it is, and nothing changes in the start itself: a drag whose source changes there is cancelled.
     expect(panel()).not.toBeNull();
     expect(source.isConnected).toBe(true);
     expect(panel()!.hasAttribute("data-dragging")).toBe(false);
