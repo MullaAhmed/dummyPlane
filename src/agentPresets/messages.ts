@@ -133,7 +133,9 @@ export const agentPresetsMessages = defineMessages({
     },
   },
   /** Each template's line (`templates.ts`), by template: what it is for. */
-  templateLines: {},
+  templateLines: {
+    frontendReviewer: "Looks at a builder's page in a headless browser, at three sizes and in each theme, and sends back findings with screenshots",
+  },
   templates: {
     title: (name: string) => `New preset from ${name}`,
     includes: "What it sets up",

@@ -1,4 +1,5 @@
 import type { agentPresetsMessages } from "./messages";
+import { FRONTEND_REVIEWER_ID, frontendReviewerTemplate } from "./templates/frontendReviewer";
 import type { AgentPresetInput } from "./types";
 
 /**
@@ -19,4 +20,6 @@ export interface AgentPresetTemplate {
   readonly preset: AgentPresetInput;
 }
 
-export const AGENT_PRESET_TEMPLATES: readonly AgentPresetTemplate[] = [];
+export const AGENT_PRESET_TEMPLATES: readonly AgentPresetTemplate[] = [
+  { id: FRONTEND_REVIEWER_ID, description: (t) => t.templateLines.frontendReviewer, preset: frontendReviewerTemplate },
+];

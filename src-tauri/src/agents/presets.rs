@@ -1033,6 +1033,129 @@ mod tests {
         assert!(!tmp.path().join("p-1").exists());
     }
 
+    /// The server of the Frontend reviewer template, read from the file the interface's template imports: what
+    /// these tests check is what the template ships.
+    fn frontend_reviewer_servers() -> Vec<CarriedServer> {
+        let servers: Vec<CarriedServer> = serde_json::from_str(include_str!(
+            "../../../src/agentPresets/templates/frontendReviewer.servers.json"
+        ))
+        .expect("the template's servers file is a list of carried servers");
+        assert_eq!(servers.len(), 1);
+        assert_eq!(servers[0].name, "playwright");
+        servers
+    }
+
+    #[test]
+    fn the_frontend_reviewer_s_playwright_server_is_missing_where_npx_is_not_installed() {
+        let (_root, places) = claude_places();
+        let tmp = tempfile::tempdir().unwrap();
+        let preset = PresetLaunch {
+            carried_mcp_servers: frontend_reviewer_servers(),
+            ..launch(&["impeccable", "design-taste-frontend"], &[], &[], &[])
+        };
+
+        for windows in [true, false] {
+            let applied = for_claude_on(
+                &preset,
+                None,
+                None,
+                &places,
+                &nothing_on_path,
+                windows,
+                tmp.path(),
+            )
+            .unwrap();
+
+            assert!(!applied.servers.contains_key("playwright"));
+            let playwright: Vec<&Missing> = applied
+                .missing
+                .iter()
+                .filter(|m| m.kind == MissingKind::McpServer)
+                .collect();
+            assert_eq!(
+                playwright,
+                vec![
+                    &Missing::new(
+                        MissingKind::McpServer,
+                        "playwright",
+                        Reason::CommandNotFound
+                    )
+                    .about("npx")
+                ]
+            );
+        }
+        // Nothing was started, so no folder is made for it.
+        assert!(!tmp.path().join("p-1").exists());
+    }
+
+    #[test]
+    fn the_frontend_reviewer_s_playwright_server_runs_headless_with_its_shots_outside_the_repo() {
+        let (_root, places) = claude_places();
+        let tmp_root = tempfile::tempdir().unwrap();
+        let preset = PresetLaunch {
+            carried_mcp_servers: frontend_reviewer_servers(),
+            ..launch(&[], &[], &[], &[])
+        };
+        let folder = tmp_root.path().join("p-1");
+        let folder_text = folder.to_string_lossy().into_owned();
+        let flags = [
+            "@playwright/mcp@latest",
+            "--headless",
+            "--isolated",
+            "--output-dir",
+        ];
+
+        // Windows: npx is a batch file, so it runs through cmd /c.
+        let windows = for_claude_on(
+            &preset,
+            None,
+            None,
+            &places,
+            &npx_on_windows,
+            true,
+            tmp_root.path(),
+        )
+        .unwrap();
+        let mut args = vec!["/c", "npx"];
+        args.extend(flags);
+        args.push(folder_text.as_str());
+        assert_eq!(
+            windows.servers["playwright"],
+            json!({ "type": "stdio", "command": "cmd", "args": args })
+        );
+        assert!(
+            folder.is_dir(),
+            "its screenshots folder is made, outside the repo"
+        );
+        assert!(windows.missing.is_empty(), "{:?}", windows.missing);
+
+        // Elsewhere: npx as it is.
+        let unix = for_claude_on(
+            &preset,
+            None,
+            None,
+            &places,
+            &npx_on_unix,
+            false,
+            tmp_root.path(),
+        )
+        .unwrap();
+        let mut args = vec![];
+        args.extend(flags);
+        args.push(folder_text.as_str());
+        assert_eq!(
+            unix.servers["playwright"],
+            json!({ "type": "stdio", "command": "npx", "args": args })
+        );
+        assert!(
+            !windows.servers["playwright"]
+                .to_string()
+                .contains(TMP_TOKEN)
+                && !unix.servers["playwright"].to_string().contains(TMP_TOKEN),
+            "the token is replaced everywhere"
+        );
+    }
+
     #[test]
     fn a_plugin_server_needing_a_setting_only_claude_fills_is_left_out_not_refused() {
         let (root, places) = claude_places();
