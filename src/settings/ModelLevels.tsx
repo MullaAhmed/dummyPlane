@@ -1,5 +1,5 @@
-import { useId, useState } from "react";
-import { Info, OctagonX } from "lucide-react";
+import { useCallback, useId, useState } from "react";
+import { Info, OctagonAlert } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
 import { setCliLevel, useModelRouter } from "@/app/modelRouterSetting";
 import { Input } from "@/components/ui/input";
@@ -15,14 +15,26 @@ const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
  * "Models by level", in the Settings page's Agents section: the model each level of the router picks, a row per
  * level. Claude's column is dummyPlane's own table (`@/mission/router` LEVELS); each other CLI dummyPlane passes a
  * model to has a field per level, saved when it loses focus or on Enter. An empty field leaves that level unrouted on
- * that CLI; a model its command line would refuse is not kept, and its field says so: outlined in danger and marked
- * with the error's octagon, never by its colour alone. The table reads at the UI step, as the rows above it do.
+ * that CLI; a model its command line would refuse is not kept, and says so as the Notes page's bad name does: its
+ * field outlined in danger and marked with the error's octagon, never by its colour alone, and a line under the table
+ * in danger, an alert a screen reader speaks. The table reads at the UI step, as the rows above it do.
  */
 export function ModelLevels() {
   const t = useMessages(shellMessages).modelLevels;
   const on = useModelRouter((s) => s.on);
   const title = useId();
   const format = useId();
+  // The fields whose model was not kept ("cli:level"), in the table's order for their lines.
+  const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());
+  const onRefused = useCallback((key: string, no: boolean) => {
+    setRefused((now) => {
+      if (now.has(key) === no) return now;
+      const next = new Set(now);
+      if (no) next.add(key);
+      else next.delete(key);
+      return next;
+    });
+  }, []);
   return (
     <section data-model-levels aria-labelledby={title} className="flex flex-col gap-1 pt-2">
       <h5 id={title} className="text-(length:--text-ui) leading-5 text-dp-text">
@@ -62,13 +74,21 @@ export function ModelLevels() {
               <td className="text-dp-text-2">{LEVELS[level].modelLabel}</td>
               {MAPPED_CLIS.map((cli) => (
                 <td key={cli} className="pr-1">
-                  <ModelField cli={cli} level={level} describedBy={format} />
+                  <ModelField cli={cli} level={level} describedBy={format} onRefused={onRefused} />
                 </td>
               ))}
             </tr>
           ))}
         </tbody>
       </table>
+      {LEVEL_KEYS.flatMap((level) =>
+        MAPPED_CLIS.filter((cli) => refused.has(`${cli}:${level}`)).map((cli) => (
+          <p key={`${cli}:${level}`} role="alert" data-not-kept className="flex items-start gap-1.5 text-xs leading-4 text-pretty text-dp-danger">
+            <OctagonAlert aria-hidden className="size-4 shrink-0" />
+            {t.notKept(AGENTS[cli].label, t.levels[level].toLowerCase())}
+          </p>
+        )),
+      )}
       <p id={format} className="text-xs leading-4 text-pretty text-dp-text-3">
         {t.format}
       </p>
@@ -77,7 +97,7 @@ export function ModelLevels() {
 }
 
 /** One CLI's model for one level: what Settings holds, edited in place. */
-function ModelField({ cli, level, describedBy }: { cli: MappedCli; level: Level; describedBy: string }) {
+function ModelField({ cli, level, describedBy, onRefused }: { cli: MappedCli; level: Level; describedBy: string; onRefused: (key: string, no: boolean) => void }) {
   const t = useMessages(shellMessages).modelLevels;
   const stored = useModelRouter((s) => s.levels[cli]?.[level] ?? "");
   const [draft, setDraft] = useState(stored);
@@ -85,10 +105,12 @@ function ModelField({ cli, level, describedBy }: { cli: MappedCli; level: Level;
   const save = () => {
     if (draft.trim() === stored) {
       setInvalid(false);
+      onRefused(`${cli}:${level}`, false);
       return;
     }
     void setCliLevel(cli, level, draft).then((kept) => {
       setInvalid(!kept);
+      onRefused(`${cli}:${level}`, !kept);
       if (kept) setDraft(draft.trim());
     });
   };
@@ -110,8 +132,9 @@ function ModelField({ cli, level, describedBy }: { cli: MappedCli; level: Level;
         }}
         className={cn("h-7 font-mono text-xs", invalid && "pr-7")}
       />
-      {/* Not kept: the toasts' error octagon beside the danger outline, so the colour is never the only sign. */}
-      {invalid && <OctagonX aria-hidden data-refused className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-dp-danger" />}
+      {/* Not kept: the error's octagon beside the danger outline, so the colour is never the only sign. Its "!", not an
+          "X", which in a field's end reads as a button that clears it. */}
+      {invalid && <OctagonAlert aria-hidden data-refused className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-dp-danger" />}
     </span>
   );
 }

@@ -143,10 +143,15 @@ describe("Models by level, inline under the model router", () => {
     // Not by its colour alone: the error's octagon stands in the field, and leaves with the refusal.
     expect(field("moyen").parentElement?.querySelector("[data-refused]")).not.toBeNull();
     expect(field("eleve").parentElement?.querySelector("[data-refused]")).toBeNull();
+    // And in words, spoken: a line under the table names the field.
+    expect([...document.querySelectorAll("[data-model-levels] [role='alert']")].map((line) => line.textContent)).toEqual([
+      "Could not keep Codex's model for the medium level",
+    ]);
     expect(modelRouterStore.getState().levels).toEqual({ codex: { eleve: "gpt-big" } });
     await typeAndLeave(field("moyen"), "gpt-mid");
     expect(field("moyen").hasAttribute("aria-invalid")).toBe(false);
     expect(field("moyen").parentElement?.querySelector("[data-refused]")).toBeNull();
+    expect(document.querySelector("[data-model-levels] [role='alert']")).toBeNull();
     await typeAndLeave(field("moyen"), "");
     await typeAndLeave(field("eleve"), "");
     expect(modelRouterStore.getState().levels).toEqual({});

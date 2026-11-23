@@ -154,6 +154,8 @@ export const shellMessages = defineMessages(
       levels: { faible: "Low", moyen: "Medium", eleve: "High", extreme: "Extreme" },
       empty: "Its own",
       modelFor: (cli: string, level: string) => `${cli} model for the ${level} level`,
+      // Under the table, in danger, for a field whose model was refused: which one, in the field's own name.
+      notKept: (cli: string, level: string) => `Could not keep ${cli}'s model for the ${level} level`,
       // Under the fields, always: what a field may hold; one outlined in red was not kept.
       format: "A model is letters, digits and - . _ [ ], 64 characters at most, never a Claude model: one that is not is not kept",
     },
