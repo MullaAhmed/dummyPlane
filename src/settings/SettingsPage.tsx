@@ -196,8 +196,9 @@ function SectionBody({ section }: { section: SettingsSection }) {
   const content = (
     <ErrorBoundary
       scope={t.sectionScope(label)}
+      // In a form, the notice stands on the rows' edge: the column pads it. A full section has no column: it pads its own.
       fallback={(error, retry) => (
-        <div className="min-h-0 flex-1 p-4">
+        <div className={section.layout === "full" ? "min-h-0 flex-1 p-4" : "min-h-0 flex-1"}>
           <CrashNotice error={error} retry={retry} compact />
         </div>
       )}

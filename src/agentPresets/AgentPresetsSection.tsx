@@ -154,8 +154,10 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
   }
 
   return (
-    <div className="flex min-h-0 flex-1 border-t border-dp-line">
-      <div className="flex w-64 shrink-0 flex-col border-r border-dp-line">
+    // A size container: the list gives way on a narrow section (a 960 px window, 176 px for it), so the editor's six
+    // tabs, which must fit (PanelTabsList's line look never scrolls), keep their room beside it.
+    <div className="@container flex min-h-0 flex-1 border-t border-dp-line">
+      <div className="flex w-44 shrink-0 flex-col border-r border-dp-line @3xl:w-64">
         {/* The two ways to make one, stacked as wide as the list: side by side they wrap in its 256 px anyway. */}
         <div className="flex shrink-0 flex-col items-stretch gap-1 p-2">
           <Button type="button" variant="outline" size="sm" onClick={() => void create()} className="justify-start">

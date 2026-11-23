@@ -59,7 +59,7 @@ export function PresetEditor(props: {
   const [tab, setTab] = useState<PresetTab>("general");
   const missingCount = countMissing(preset, props.lists, props.missing);
   return (
-    <section aria-label={preset.name} data-preset-editor={preset.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
+    <section aria-label={preset.name} data-preset-editor={preset.id} className="@container/editor flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex h-12 shrink-0 items-center gap-2 pr-4 pl-6">
         <h4 title={preset.name} className="min-w-0 truncate text-sm font-medium text-dp-text">
           {preset.name}
@@ -81,7 +81,8 @@ export function PresetEditor(props: {
         </span>
       </header>
       <PanelTabs value={tab} onValueChange={(next) => setTab(next as PresetTab)} className="min-h-0 flex-1">
-        <PanelTabsList look="line" className="mx-6 w-auto shrink-0">
+        {/* Line tabs never scroll, so they must fit: on a narrow editor (a 960 px window) a step closer, 414 px for six. */}
+        <PanelTabsList look="line" className="mx-6 w-auto shrink-0 gap-3 @xl/editor:gap-4">
           {TABS.map((value) => (
             <PanelTabsTrigger key={value} value={value} data-preset-tab={value}>
               {t.tabs[value]}
