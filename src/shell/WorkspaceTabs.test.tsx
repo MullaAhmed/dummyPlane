@@ -110,6 +110,18 @@ it("names a tab's agent count and folder in words, never a bare digit", async ()
   expect(getByRole(host, "button", "Backend").querySelector("[data-badge]")!.textContent).toBe("0");
 });
 
+it("counts agents on a canvas tab only: the code, notes and settings tabs hold none, and show no 0 when active", async () => {
+  for (const kind of ["code", "notes", "settings"] as const) {
+    await act(async () =>
+      workspacesStore.setState({
+        workspaces: [{ id: "k1", projectId: "p1", name: kind, position: 0, pantheon: null, kind, folder: null }],
+        activeId: "k1",
+      } as never),
+    );
+    expect(host.querySelector('[data-tab="k1"] [data-badge]'), kind).toBeNull();
+  }
+});
+
 const scroller = () => row().querySelector<HTMLElement>("[data-tab-scroller]")!;
 
 it("scrolls the tabs sideways with the wheel, without a scrollbar eating their height", async () => {

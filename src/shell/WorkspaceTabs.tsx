@@ -146,7 +146,8 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
             <span className="truncate">{folderName(own)}</span>
           </span>
         )}
-        {(active || liveAgents > 0) && (
+        {/* A canvas's count only: the code, notes and settings tabs hold no agent, and their "0" said nothing. */}
+        {isCanvas(workspace) && (active || liveAgents > 0) && (
           // A count is quiet text, not a pill: mono, tabular, a step under the name.
           <span
             data-badge
