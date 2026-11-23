@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Check, ChevronUp, ClipboardCopy, Copy, RotateCw, Trash2 } from "lucide-react";
+import { Check, ChevronUp, ClipboardCopy, Copy, RotateCw, Trash2, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
 import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
@@ -31,6 +31,11 @@ import { folderChange, folderLockOf, sameFolder, type FolderLock } from "@/nodes
 import { newConversation, SHELL_LABELS, shellsFor } from "@/nodes/terminal/launch";
 import { StatusPill } from "@/nodes/terminal/StatusPill";
 import type { TerminalPayload } from "@/nodes/types";
+import { agentPresetsMessages } from "@/agentPresets/messages";
+import { missingText } from "@/agentPresets/presetLists";
+import { editPresets } from "@/agentPresets/presetsPanelState";
+import { presetBaseline, useTerminalPreset } from "@/agentPresets/terminalPreset";
+import type { AgentPreset } from "@/agentPresets/types";
 import { useActivity } from "@/store/agentActivity";
 import { nodeNameOf, nodesStore, sessionOf, updateSession, useNodes, type NodeRecord } from "@/store/nodes";
 import { isRunning, useTerminalStatus } from "@/store/terminalStatus";
@@ -107,9 +112,12 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () =>
   // else the saved one. The next launch still starts in the saved folder.
   const { folder, live } = useClaudeFolder(nodeId, session?.cwd ?? "");
   const { lists, retry } = useClaudeExtensions(folder, session?.accountId, claude && shown !== "general");
+  // What the lists' switches act on top of: a sub-agent's spawner's pick, else the preset it started from.
+  const preset = useTerminalPreset(nodeId, session);
+  const baseline = session?.extras ? { extras: session.extras } : preset.preset ? presetBaseline(preset.preset) : undefined;
   if (!record) return null;
 
-  const general = <General nodeId={nodeId} record={record} session={session} liveFolder={claude ? live : null} />;
+  const general = <General nodeId={nodeId} record={record} session={session} liveFolder={claude ? live : null} preset={session?.extras ? undefined : preset.preset} />;
   return (
     <section aria-label={t.edit} className="flex min-h-0 flex-col gap-3">
       {/* The panel's head: its title in the primary text, a step above the field labels; the chevron quiet until pointed at. */}
@@ -152,7 +160,7 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () =>
             </PanelTabsContent>
             {KINDS.map((kind) => (
               <PanelTabsContent key={kind} value={kind} className="min-h-0 flex-1">
-                <ExtensionList nodeId={nodeId} kind={kind} cwd={folder} saved={live ? session.cwd : null} choice={session.extensions} extras={session.extras} lists={lists} onRetry={retry} />
+                <ExtensionList nodeId={nodeId} kind={kind} cwd={folder} saved={live ? session.cwd : null} choice={session.extensions} baseline={baseline} lists={lists} onRetry={retry} />
               </PanelTabsContent>
             ))}
           </PanelTabs>
@@ -175,7 +183,20 @@ const SCROLLS = "-m-1 min-h-0 overflow-y-auto p-1";
  * (its name, Remote Control), and what its next launch reads. Each setting is
  * one row, its label beside it.
  */
-function General({ nodeId, record, session, liveFolder }: { nodeId: string; record: NodeRecord; session: TerminalPayload | undefined; liveFolder: string | null }) {
+function General({
+  nodeId,
+  record,
+  session,
+  liveFolder,
+  preset,
+}: {
+  nodeId: string;
+  record: NodeRecord;
+  session: TerminalPayload | undefined;
+  liveFolder: string | null;
+  /** The agent preset it starts from: what its launch takes where this panel names nothing (`effectiveLaunch`). */
+  preset?: AgentPreset;
+}) {
   const t = useMessages(canvasMessages).selection;
   const lock = useNodes((s) => folderLockOf(nodeId, s.nodes));
   const shells = useAgents((s) => s.shells);
@@ -288,25 +309,27 @@ function General({ nodeId, record, session, liveFolder }: { nodeId: string; reco
             {t.nextLaunch}
           </p>
           <Rows>
+            {/* The agent preset it starts from: its settings first, this panel's on top of them. */}
+            {claude && !fleet && session.presetId && <PresetRow nodeId={nodeId} session={session} />}
             {claude && (
               <Row label={t.model} htmlFor={ids.model} note={<RunningModel nodeId={nodeId} running={running} />}>
-                <ModelSelect id={ids.model} value={session.model} own={ownModel} onChange={(model) => setLaunch({ model })} />
+                <ModelSelect id={ids.model} value={session.model} own={preset?.model ? t.fromPreset(modelLabel(preset.model)) : ownModel} onChange={(model) => setLaunch({ model })} />
               </Row>
             )}
             {claude && (
-              <Row label={t.effort} note={<EffortNote nodeId={nodeId} running={running} chosen={session.effort} />}>
+              <Row label={t.effort} note={<EffortNote nodeId={nodeId} running={running} chosen={session.effort} fromPreset={preset?.effort ?? undefined} />}>
                 {/* One per node: a drag under way never carries over to the next terminal selected. */}
-                <EffortSlider key={nodeId} value={session.effort} onChange={(effort) => setLaunch({ effort })} />
+                <EffortSlider key={nodeId} value={session.effort} fromPreset={Boolean(preset?.effort)} onChange={(effort) => setLaunch({ effort })} />
               </Row>
             )}
             {claude && !fleet && (
-              <Row label={t.permission} htmlFor={ids.permission} note={session.permission && t.permissionHelp[session.permission]}>
+              <Row label={t.permission} htmlFor={ids.permission} note={(session.permission ?? preset?.permission) && t.permissionHelp[(session.permission ?? preset?.permission)!]}>
                 {/* None given: Claude as the user set it up. A mission's agent keeps its mission's choice, and its push block. */}
                 <Choice
                   id={ids.permission}
                   label={t.permission}
                   value={session.permission ?? NONE}
-                  options={[{ value: NONE, label: t.claudeSettings }, ...PERMISSIONS.map((p) => ({ value: p, label: t.permissions[p] }))]}
+                  options={[{ value: NONE, label: preset?.permission ? t.fromPreset(t.permissions[preset.permission]) : t.claudeSettings }, ...PERMISSIONS.map((p) => ({ value: p, label: t.permissions[p] }))]}
                   disabled={lock === "mission"}
                   onChange={(permission) => setLaunch({ permission: permission === NONE ? undefined : (permission as Permission) })}
                 />
@@ -354,6 +377,55 @@ function General({ nodeId, record, session, liveFolder }: { nodeId: string; reco
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The agent preset the terminal starts from (Settings, Agent presets): its name, or "Preset deleted" when its repo no
+ * longer has it (the launch went without one), with a way to the preset's section. Under it, what its last launch went
+ * without, by name and why ("2 missing"). Nothing here edits the preset: the panel's settings act on top of it.
+ */
+function PresetRow({ nodeId, session }: { nodeId: string; session: TerminalPayload }) {
+  const t = useMessages(canvasMessages).selection;
+  const words = useMessages(agentPresetsMessages).missing;
+  const loading = useMessages(canvasMessages).loading;
+  const { preset, deleted } = useTerminalPreset(nodeId, session);
+  const reported = session.presetMissing ?? [];
+  const gone = deleted || reported.some((item) => item.kind === "preset");
+  const missing = reported.filter((item) => item.kind !== "preset");
+  const id = useId();
+  return (
+    <Row
+      label={t.preset}
+      noteId={`${id}-note`}
+      note={
+        <>
+          {!gone && <span className="block">{t.presetNote}</span>}
+          {missing.length > 0 && (
+            <span data-preset-missing className="mt-1 flex flex-col gap-0.5">
+              <span className="flex items-center gap-1 text-dp-text-2">
+                <TriangleAlert aria-hidden className="size-3 shrink-0 text-dp-wait" />
+                {t.presetMissing(missing.length)}
+              </span>
+              {missing.map((item) => (
+                <span key={`${item.kind}:${item.name}`} data-missing-item={item.name} className="block break-words">
+                  <span className="font-mono text-dp-text-2">{item.name}</span> · {missingText(item, words)}
+                </span>
+              ))}
+            </span>
+          )}
+        </>
+      }
+    >
+      <div className="flex h-7 min-w-0 items-center gap-1">
+        <p data-preset={gone ? "deleted" : (preset?.id ?? session.presetId)} className={cn("min-w-0 flex-1 truncate text-xs", gone ? "text-dp-text-2" : "text-dp-text")}>
+          {gone ? t.presetDeleted : (preset?.name ?? loading)}
+        </p>
+        <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={editPresets} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
+          {t.editPreset}
+        </Button>
+      </div>
+    </Row>
   );
 }
 
@@ -505,11 +577,13 @@ const effortName = (efforts: Record<EffortLevel, string>, level: string) => {
  * Under the effort: while Claude runs, the level its status line reports (after /effort, maybe another than
  * the one chosen); otherwise, on Claude's own level, where that level comes from.
  */
-function EffortNote({ nodeId, running, chosen }: { nodeId: string; running: boolean; chosen: EffortLevel | undefined }) {
+function EffortNote({ nodeId, running, chosen, fromPreset }: { nodeId: string; running: boolean; chosen: EffortLevel | undefined; fromPreset?: EffortLevel }) {
   const t = useMessages(canvasMessages).selection;
   const usage = useNodeSession(nodeId);
   if (running && usage?.effort) return <span data-running-effort>{t.runningEffort(effortName(t.efforts, usage.effort))}</span>;
-  return chosen ? null : <span>{t.effortAutoHint}</span>;
+  if (chosen) return null;
+  // No level of its own: its preset's, else Claude's.
+  return <span>{fromPreset ? t.presetEffortHint(t.efforts[fromPreset]) : t.effortAutoHint}</span>;
 }
 
 /**
@@ -517,7 +591,7 @@ function EffortNote({ nodeId, running, chosen }: { nodeId: string; running: bool
  * the model's default), then low to max. The thumb follows a drag at once; the level is stored when the drag
  * or the key ends, once.
  */
-function EffortSlider({ value, onChange }: { value: EffortLevel | undefined; onChange: (effort: EffortLevel | undefined) => void }) {
+function EffortSlider({ value, fromPreset = false, onChange }: { value: EffortLevel | undefined; fromPreset?: boolean; onChange: (effort: EffortLevel | undefined) => void }) {
   const t = useMessages(canvasMessages).selection;
   const stored = value ? EFFORT_LEVELS.indexOf(value) + 1 : 0;
   // Where a drag has the thumb. Radix reports a key's step after committing it, so a step leaves one behind:
@@ -532,7 +606,8 @@ function EffortSlider({ value, onChange }: { value: EffortLevel | undefined; onC
   const levelAt = (stop: number): EffortLevel | undefined => (stop > 0 ? EFFORT_LEVELS[stop - 1] : undefined);
   const nameAt = (stop: number) => {
     const level = levelAt(stop);
-    return level ? t.efforts[level] : t.effortAuto;
+    // The first stop gives no level of its own: the preset's, when it names one.
+    return level ? t.efforts[level] : fromPreset ? t.effortPreset : t.effortAuto;
   };
   return (
     <div className="flex h-7 min-w-0 items-center gap-3">
