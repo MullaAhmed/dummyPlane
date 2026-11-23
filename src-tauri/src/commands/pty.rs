@@ -575,6 +575,7 @@ mod tests {
             extensions: None,
             extras: None,
             preset: None,
+            presets_hint: false,
         }
     }
 

@@ -1,3 +1,4 @@
+import { listedPresetsOf } from "@/agents/spawnPreset";
 import { messages } from "@/i18n";
 import { mcpReply, onMcpCall, type McpCall } from "@/ipc/mcp";
 import { notesTool, notesToolSpec } from "@/notes/agentTool";
@@ -28,11 +29,14 @@ export async function answer(call: McpCall): Promise<unknown> {
     // while it runs a mission launched before Managers existed. A Fleet shows outputs (show_output) as an agent does;
     // a Manager has only the guide, since its summary is its finish's.
     const claude = sessionOf(record)?.agent !== "codex";
+    // The presets of its repo (Claude sub-agents only), read once as the list is: a preset made later is taken by
+    // spawn_agent's handler at once, and listed in the next session's description.
+    const repo = fleet || !manager ? await listedPresetsOf(call.nodeId) : undefined;
     const own = fleet
-      ? [...fleetTools({ legacy: runsTheOldWay(missionOf(record)), claude }), spawnAgentSpec(true), installedExtrasSpec(), ...boardTools(), ...outputTools()]
+      ? [...fleetTools({ legacy: runsTheOldWay(missionOf(record)), claude }), spawnAgentSpec(true, repo), installedExtrasSpec(repo), ...boardTools(), ...outputTools()]
       : manager
         ? [...managerTools(), outputGuideSpec()]
-        : [...agentTools(), ...linkTools(), ...boardTools(), ...outputTools()];
+        : [...agentTools(repo), ...linkTools(), ...boardTools(), ...outputTools()];
     // hand_off: every ordinary agent has it, wired to a Fleet yet or not (never a Fleet, a Manager or a mission's team).
     // run_command and answer_dialog: every role acts on its own sub-agents (a Manager on its team, a Fleet also on its Manager).
     return { tools: [...own, ...subAgentTools(), ...handOffTools(call.nodeId), readNodeSpec(), notesToolSpec()] };

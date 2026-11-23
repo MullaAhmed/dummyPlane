@@ -13,6 +13,7 @@ import { LEVELS } from "@/mission/router";
 import { trackChildReport } from "@/mission/stalls";
 import { isFleetClosed, memberOf, missionOf, missionRunner, unsentMemberOf, updateMember } from "@/mission/store";
 import { EXTRA_ARGS, listExtras, missingExtras, REQUIRED_EXTRA_KINDS, spawnAgent } from "@/agents/spawn";
+import { choosePreset, presetLines, type RepoPresets } from "@/agents/spawnPreset";
 import { followChildReport } from "@/agents/carriedSteps";
 import { markReported, MAX_SPAWN_DEPTH, spawnedByOf } from "@/agents/spawnFamily";
 import { WORK_KINDS } from "@/agents/spawnModel";
@@ -34,8 +35,12 @@ export const refused = (text: string): ToolResult => ({ ...said(text), isError: 
 
 const t = () => messages(agentMessages);
 
-/** The tools of any Claude session, described in the interface's language. */
-export function agentTools() {
+/**
+ * The tools of any Claude session, described in the interface's language. `repo`: the presets of the session's project
+ * when it has some (`@/agents/spawnPreset` listedPresetsOf): spawn_agent and installed_extras then speak of them. Left out,
+ * the tools are as they were before presets.
+ */
+export function agentTools(repo?: RepoPresets) {
   const d = t().tools;
   return [
     {
@@ -65,17 +70,23 @@ export function agentTools() {
         required: ["summary", "status"],
       },
     },
-    spawnAgentSpec(),
-    installedExtrasSpec(),
+    spawnAgentSpec(false, repo),
+    installedExtrasSpec(repo),
   ];
 }
 
-/** spawn_agent: an agent's, or a Fleet's (`fleet`), told it is for ad-hoc work beside its mission's queue. */
-export function spawnAgentSpec(fleet = false) {
+/**
+ * spawn_agent: an agent's, or a Fleet's (`fleet`), told it is for ad-hoc work beside its mission's queue. In a repo that has
+ * presets (`repo`) its description lists them, one line each, and `preset` is an argument: the lists are then required of
+ * a call that gives no preset only, which the handler checks (`spawnAgentTool`), so the schema asks for the task alone.
+ */
+export function spawnAgentSpec(fleet = false, repo?: RepoPresets) {
   const d = t().tools;
+  const presets = repo !== undefined && repo.presets.length > 0;
+  const listed = presets ? " " + d.spawnPresets(presetLines(repo), repo.subagentDefault?.name, !fleet) : "";
   return {
     name: "spawn_agent",
-    description: (fleet ? d.fleetSpawnAgent : d.spawnAgent)(MAX_SPAWN_DEPTH),
+    description: (fleet ? d.fleetSpawnAgent : d.spawnAgent)(MAX_SPAWN_DEPTH, presets) + listed,
     inputSchema: {
       type: "object",
       properties: {
@@ -83,9 +94,10 @@ export function spawnAgentSpec(fleet = false) {
         title: { type: "string", maxLength: 60, description: d.spawnTitle },
         model: { type: "string", description: d.spawnModel },
         level: { type: "string", enum: Object.values(LEVELS).map((l) => l.label), description: d.spawnLevel },
-        skills: { type: "array", items: { type: "string" }, description: d.spawnSkills },
-        mcp_servers: { type: "array", items: { type: "string" }, description: d.spawnMcpServers },
-        plugins: { type: "array", items: { type: "string" }, description: d.spawnPlugins },
+        skills: { type: "array", items: { type: "string" }, description: presets ? d.spawnSkillsPresets : d.spawnSkills },
+        mcp_servers: { type: "array", items: { type: "string" }, description: presets ? d.spawnMcpServersPresets : d.spawnMcpServers },
+        plugins: { type: "array", items: { type: "string" }, description: presets ? d.spawnPluginsPresets : d.spawnPlugins },
+        ...(presets ? { preset: { type: "string", description: d.spawnPreset(!fleet) } } : {}),
         // An agent's only: a Fleet splits its work through its mission, and its sub-agent does the work. kind too: a
         // Fleet's ad-hoc sub-agents are lookups and checks, held to low or medium while its mission runs.
         ...(fleet
@@ -96,15 +108,17 @@ export function spawnAgentSpec(fleet = false) {
               kind: { type: "string", enum: [...WORK_KINDS], description: d.spawnKind },
             }),
       },
-      // Every kind of a pick, the spawner's choice for this task (`[]` for none): none is left to the CLI's defaults.
-      required: ["task", ...REQUIRED_EXTRA_KINDS.map((kind) => EXTRA_ARGS[kind])],
+      // Every kind of a pick, the spawner's choice for this task (`[]` for none): none is left to the CLI's defaults. Where
+      // presets exist a preset gives the kit instead, and the handler asks for the lists of a call that names none.
+      required: ["task", ...(presets ? [] : REQUIRED_EXTRA_KINDS.map((kind) => EXTRA_ARGS[kind]))],
     },
   };
 }
 
 /** installed_extras: what spawn_agent's skills, mcp_servers and plugins can name, for the CLI a sub-agent of the caller runs. */
-export function installedExtrasSpec() {
-  return { name: "installed_extras", description: t().tools.installedExtras, inputSchema: { type: "object", properties: {}, required: [] as string[] } };
+export function installedExtrasSpec(repo?: RepoPresets) {
+  const d = t().tools;
+  return { name: "installed_extras", description: repo && repo.presets.length > 0 ? d.installedExtrasPresets : d.installedExtras, inputSchema: { type: "object", properties: {}, required: [] as string[] } };
 }
 
 /** Internal names of the agents' tools (`./protocol.ts`), linked agents' (`./linkTools.ts`) and outputs' (`./nodeTools.ts`) included; spawn_agent is a Fleet's too. */
@@ -143,14 +157,20 @@ export async function installedExtrasTool(nodeId: string): Promise<ToolResult> {
 }
 
 /**
- * spawn_agent: a sub-agent opens as a terminal beside the caller (`@/agents/spawn`). The call must pick every kind
- * (`REQUIRED_EXTRA_KINDS`) even though the schema says so: a session keeps the tool list it read at its start, and a
- * model may ignore it. Refused first, naming what is missing: nothing is read or opened.
+ * spawn_agent: a sub-agent opens as a terminal beside the caller (`@/agents/spawn`). The preset comes first
+ * (`choosePreset`, the table of the design): a preset of the repo stands in for the lists, and so does the repo's
+ * Sub-agent default for a call that gives neither. Without one, the call must pick every kind (`REQUIRED_EXTRA_KINDS`)
+ * even though the schema says so: a session keeps the tool list it read at its start, and a model may ignore it. Refused
+ * first, naming what is missing or what to do instead: nothing is read or opened.
  */
 export async function spawnAgentTool(nodeId: string, args: Record<string, unknown>): Promise<ToolResult> {
-  const missing = missingExtras(args);
-  if (missing) return refused(missing);
-  const result = await spawnAgent(nodeId, args);
+  const chosen = await choosePreset(nodeId, args);
+  if (chosen.refusal) return refused(chosen.refusal);
+  if (!chosen.preset) {
+    const missing = missingExtras(args);
+    if (missing) return refused(missing);
+  }
+  const result = await spawnAgent(nodeId, args, chosen);
   return result.error ? refused(result.text) : said(result.text);
 }
 
