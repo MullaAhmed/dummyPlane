@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { showAbout } from "@/app/about";
 import { arrive } from "@/canvas/arrive";
@@ -11,6 +11,7 @@ import { currentWaitingAgents } from "@/agents/waitingAgents";
 import { addProject } from "@/home/addProject";
 import { focusCommandBar } from "@/shell/commandBarFocus";
 import { closeWindow, minimizeWindow, toggleMaximizeWindow, windowStore } from "@/shell/windowState";
+import { settingsPageStore } from "@/settings/settingsStore";
 import { removeWorkspace } from "@/shell/workspaceActions";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
@@ -260,5 +261,50 @@ describe("Projets, Fenêtre, Aide", () => {
     expect(labelOf(find(APP, "window.maximize"), home)).toBe("Maximize");
     windowStore.setState({ maximized: true });
     expect(labelOf(find(APP, "window.maximize"), home)).toBe("Restore");
+  });
+});
+
+describe("Settings", () => {
+  beforeEach(() => settingsPageStore.setState({ open: false, section: null }));
+  afterEach(() => document.body.replaceChildren());
+
+  it("opens the page on Ctrl+,, in a project only", async () => {
+    const settings = find(APP, "app.settings");
+    expect(settings.shortcut).toBe("Ctrl+,");
+    expect(labelOf(settings, busy)).toBe("Open settings");
+    expect(settings.keywords).toEqual(expect.arrayContaining(["settings", "preferences", "options", "config"]));
+    expect(settings.available(home)).toBe(false);
+    expect(settings.available(busy)).toBe(true);
+    await settings.run(busy);
+    expect(settingsPageStore.getState()).toEqual({ open: true, section: null });
+  });
+
+  it("opens the page on the section it showed last", async () => {
+    settingsPageStore.setState({ open: false, section: "alerts" });
+    await find(APP, "app.settings").run(busy);
+    expect(settingsPageStore.getState()).toEqual({ open: true, section: "alerts" });
+  });
+
+  it("gives an open page the keyboard instead of opening it again", async () => {
+    document.body.innerHTML = '<div data-settings-page><button role="tab" data-state="active"></button></div>';
+    settingsPageStore.setState({ open: true, section: "canvas" });
+    await find(APP, "app.settings").run(busy);
+    expect(document.activeElement).toBe(document.querySelector('[role="tab"]'));
+    expect(settingsPageStore.getState()).toEqual({ open: true, section: "canvas" });
+  });
+
+  it.each([
+    ["app.settings.modelLevels", "Models by level", ["model", "router", "level", "codex", "settings"]],
+    ["app.settings.fleetAgent", "Fleet agent CLI", ["fleet", "cli", "agent", "codex", "claude", "settings"]],
+  ])("%s goes straight to the Agents section, in a project only", async (id, label, keywords) => {
+    const link = find(APP, id);
+    expect(link.shortcut).toBeUndefined();
+    expect(labelOf(link, busy)).toBe(label);
+    expect(link.keywords).toEqual(keywords);
+    expect(link.available(home)).toBe(false);
+    expect(link.available(busy)).toBe(true);
+    settingsPageStore.setState({ open: true, section: "canvas" });
+    await link.run(busy);
+    expect(settingsPageStore.getState()).toEqual({ open: true, section: "agents" });
   });
 });

@@ -154,10 +154,52 @@ describe("the page among the work windows", () => {
     root = createRoot(host);
   });
 
-  it("stands where the Notes page does, on the work windows' layer, and hides the canvas's floating bars", () => {
+  it("stands where the Notes page does, on the work windows' layer, and hides the canvas's floating bars, kept mounted", () => {
     const source = readSource("settings/SettingsPage.tsx");
     expect(source).toContain("absolute z-20");
     expect(source).toContain("style={{ top: LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: place.right }}");
-    expect(readSource("shell/ProjectView.tsx")).toContain("const canvasBars = canvas && !settingsOpen;");
+    const view = readSource("shell/ProjectView.tsx");
+    expect(view).toContain("{canvas && !settingsOpen && <ToolRail />}");
+    // The command bar keeps a draft being written: hidden, not unmounted, as are the git chip and the zoom.
+    expect(view.match(/hidden=\{settingsOpen\}/g)).toHaveLength(3);
+    expect(view).toMatch(/hidden=\{settingsOpen\} data-bottom-band/);
+  });
+});
+
+describe("the canvas under the page", () => {
+  let canvas: HTMLDivElement;
+  beforeEach(() => {
+    canvas = document.createElement("div");
+    canvas.setAttribute("data-canvas-view", "");
+    canvas.innerHTML = '<div class="excalidraw" tabindex="-1"><textarea data-terminal-input></textarea></div>';
+    document.body.append(canvas);
+  });
+  afterEach(() => canvas.remove());
+
+  it("closes the page when something gives a node the keyboard (Ctrl+Tab, Go to, a row of the Agents panel)", async () => {
+    await act(async () => openSettings());
+    await act(async () => canvas.querySelector("textarea")!.focus());
+    expect(settingsPageStore.getState().open).toBe(false);
+  });
+
+  it("stays when Excalidraw focuses its own container, as it does by itself", async () => {
+    await act(async () => openSettings());
+    await act(async () => canvas.querySelector<HTMLElement>(".excalidraw")!.focus());
+    expect(settingsPageStore.getState().open).toBe(true);
+  });
+
+  it("gives the keyboard back to a field that stood under it once it has gone", async () => {
+    // The command bar's field is hidden while the page is open: it takes the keyboard back once the page closes.
+    const bar = document.createElement("div");
+    const unsub = settingsPageStore.subscribe((s) => (bar.hidden = s.open));
+    const field = document.createElement("textarea");
+    bar.append(field);
+    document.body.append(bar);
+    field.focus();
+    await act(async () => openSettings());
+    await act(async () => void document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    expect(document.activeElement).toBe(field);
+    unsub();
+    bar.remove();
   });
 });
