@@ -1,4 +1,4 @@
-import { useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Pencil, Plus, Trash2, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -123,6 +123,9 @@ function ServerForm(props: { server?: CarriedMcpServer; onSave: (server: Carried
   const [env, setEnv] = useState(joinEnv(props.server?.env ?? {}));
   const [error, setError] = useState<string | null>(null);
   const errorId = useId();
+  const form = useRef<HTMLFormElement>(null);
+  // Opened low in the tab, its Save may stand under the fold: the tab brings the whole form into view, at once.
+  useEffect(() => form.current?.scrollIntoView?.({ block: "nearest" }), []);
   const submit = async () => {
     const refused = await props.onSave({ name: name.trim(), command: command.trim(), args: splitArgs(args), env: splitEnv(env) });
     setError(refused);
@@ -130,6 +133,7 @@ function ServerForm(props: { server?: CarriedMcpServer; onSave: (server: Carried
   };
   return (
     <form
+      ref={form}
       data-server-form
       className="flex flex-col gap-2 rounded-lg border border-dp-line p-3"
       onSubmit={(e) => {

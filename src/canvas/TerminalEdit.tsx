@@ -421,7 +421,7 @@ function PresetRow({ nodeId, session }: { nodeId: string; session: TerminalPaylo
                         aria-label={words.installPluginLabel(item.name)}
                         onMouseDown={keepCanvasFocus}
                         onClick={() => void installPresetPlugin(item.name)}
-                        className="ml-1 align-baseline text-xs font-normal text-dp-text-2 hover:text-dp-text"
+                        className="mt-0.5 flex text-xs font-normal text-dp-text-2 hover:text-dp-text"
                       >
                         {words.installPlugin}
                       </Button>
