@@ -136,8 +136,10 @@ function readability(root: unknown, context: CheckContext): string[] {
       const path = typeof p.path === "string" ? p.path.trim() : "";
       const alt = typeof p.alt === "string" ? p.alt : "";
       const named = `The Image "${opening(alt || path)}"`;
-      if (!LOCAL_PATH.test(path))
-        warnings.push(`${named} has the path "${opening(path)}", which is not an absolute path on a local drive: write it in full, with forward slashes (D:/shots/home.png); a backslash inside a string is an escape and is lost.`);
+      if (/[\\\u0000-\u001f]/.test(path))
+        warnings.push(`${named} has a backslash in its path "${opening(path)}": in a string \\n and \\t are escapes, so D:\\new\\tmp.png breaks. Write the path with forward slashes (D:/shots/home.png).`);
+      else if (!LOCAL_PATH.test(path))
+        warnings.push(`${named} has the path "${opening(path)}", which is not an absolute path on a local drive: write it in full, with forward slashes (D:/shots/home.png).`);
       else if (!IMAGE_FILE.test(path)) warnings.push(`${named} points to a file that is not a png, jpg, jpeg, webp or gif image (SVG is not shown): it will show a placeholder.`);
       if (!alt.trim()) warnings.push(`${named} has no alt text: say what the picture shows.`);
     }

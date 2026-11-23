@@ -146,7 +146,7 @@ const Link = defineComponent({
 const Img = defineComponent({
   name: "Image",
   description:
-    "A picture from a file on this machine, drawn as a thumbnail the user clicks to enlarge: Image(\"D:/shots/home-375-dark.png\", \"Home, 375 px, dark\", \"optional caption\", 160). path: absolute, local, with forward slashes (a backslash in a string is an escape), png, jpg, jpeg, webp or gif, 20 MB at most; alt: what it shows; width: the thumbnail's pixels, 48 to 520, 160 by default. A missing or refused file shows a small placeholder saying why. In a Row, Images keep their own width; in a Table cell, put an Image and its Badge in a Stack.",
+    "A picture from a file on this machine, drawn as a thumbnail the user clicks to enlarge: Image(\"D:/shots/home-375-dark.png\", \"Home, 375 px, dark\", \"optional caption\", 160). path: absolute, local, with forward slashes (in a string \\n and \\t are escapes), png, jpg, jpeg, webp or gif, 20 MB at most; alt: what it shows; width: the thumbnail's pixels, 48 to 520, 160 by default. A missing or refused file shows a small placeholder saying why. In a Row, Images keep their own width; in a Table cell, put an Image and its Badge in a Stack.",
   props: z.object({ path: z.string(), alt: z.string(), caption: z.string().optional(), width: z.number().optional() }),
   component: ({ props }) => <Picture {...props} />,
 });
