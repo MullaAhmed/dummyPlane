@@ -64,7 +64,8 @@ beforeEach(async () => {
   projectsStore.setState({
     projects: [{ id: PROJECT, name: "Repo", path: "D:/repo", position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 }],
     activeId: PROJECT,
-    view: "project",
+    // The floating page, Settings with no project open: its Escape is the one a section's own dialog or field must keep.
+    view: "home",
   });
   workspacesStore.setState({ workspaces: [], activeId: null });
   agentPresetsStore.setState({ byProject: {}, status: {}, deleted: {}, version: 0 });
