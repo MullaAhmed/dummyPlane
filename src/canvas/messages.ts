@@ -161,6 +161,20 @@ export const canvasMessages = defineMessages(
       leftOutByPick: "Left out by its spawner's pick",
       // Above a list whose kind a sub-agent's spawner picked: what is on follows the pick, the switches act on top of it.
       pickedKind: "Picked by its spawner: what it left out is off",
+      // The same for a terminal started from an agent preset: a fixed set, the switches turn off more on top of it.
+      presetKind: "Set by its preset: what the preset leaves out is off",
+      // A row its preset leaves out: no switch here turns it on; the preset does (Settings, Agent presets).
+      leftOutByPreset: "Not in its preset",
+      // Where a row's source would be: a name a preset holds that this folder lacks.
+      missingTag: "missing",
+      // General, under Next launch: the agent preset the terminal starts from.
+      preset: "Preset",
+      // Its preset was deleted since: it launches without one.
+      presetDeleted: "Preset deleted",
+      // Under the preset's name: the switches of the other tabs and the fields above act on top of it, for this terminal.
+      presetNote: "Its own settings here act on top of the preset",
+      // Under the preset: what its last launch went without.
+      presetMissing: (count: number) => `${count} missing`,
       // A sub-agent's row under Next launch: the skills, MCP servers and plugins its spawner picked with spawn_agent.
       extras: "Picked",
       extrasKinds: { skills: "Skills", mcpServers: "MCP servers", plugins: "Plugins" },

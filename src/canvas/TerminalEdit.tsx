@@ -31,6 +31,7 @@ import { folderChange, folderLockOf, sameFolder, type FolderLock } from "@/nodes
 import { newConversation, SHELL_LABELS, shellsFor } from "@/nodes/terminal/launch";
 import { StatusPill } from "@/nodes/terminal/StatusPill";
 import type { TerminalPayload } from "@/nodes/types";
+import { presetBaseline, useTerminalPreset } from "@/agentPresets/terminalPreset";
 import { useActivity } from "@/store/agentActivity";
 import { nodeNameOf, nodesStore, sessionOf, updateSession, useNodes, type NodeRecord } from "@/store/nodes";
 import { isRunning, useTerminalStatus } from "@/store/terminalStatus";
@@ -107,6 +108,9 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () =>
   // else the saved one. The next launch still starts in the saved folder.
   const { folder, live } = useClaudeFolder(nodeId, session?.cwd ?? "");
   const { lists, retry } = useClaudeExtensions(folder, session?.accountId, claude && shown !== "general");
+  // What the lists' switches act on top of: a sub-agent's spawner's pick, else the preset it started from.
+  const preset = useTerminalPreset(nodeId, session);
+  const baseline = session?.extras ? { extras: session.extras } : preset.preset ? presetBaseline(preset.preset) : undefined;
   if (!record) return null;
 
   const general = <General nodeId={nodeId} record={record} session={session} liveFolder={claude ? live : null} />;
@@ -152,7 +156,7 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () =>
             </PanelTabsContent>
             {KINDS.map((kind) => (
               <PanelTabsContent key={kind} value={kind} className="min-h-0 flex-1">
-                <ExtensionList nodeId={nodeId} kind={kind} cwd={folder} saved={live ? session.cwd : null} choice={session.extensions} extras={session.extras} lists={lists} onRetry={retry} />
+                <ExtensionList nodeId={nodeId} kind={kind} cwd={folder} saved={live ? session.cwd : null} choice={session.extensions} baseline={baseline} lists={lists} onRetry={retry} />
               </PanelTabsContent>
             ))}
           </PanelTabs>
