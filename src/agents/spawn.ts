@@ -36,6 +36,7 @@ import { adHocLimit, costlyModel, fullCap, whoWaits } from "./seats";
 import { fullRect } from "./selectionGroup";
 import { COSTLY_LEVELS, readWorkKind, routineLevel, spawnModel, unroutedText, type SpawnModel } from "./spawnModel";
 import { MAX_SPAWN_DEPTH, markLaunching, spawnDepth } from "./spawnFamily";
+import { groupItemAnchors } from "./attachments";
 import { withFamilyGroup, type FamilyOptions } from "./spawnGroup";
 import type { PresetChoice } from "./spawnPreset";
 import { reflowSpawnTree, spawnedBy, spawnLayoutOf } from "./spawnTree";
@@ -347,6 +348,7 @@ function familyOptions(pantheon: string): FamilyOptions {
     pantheon,
     isManager: isManagerNode,
     fullRect,
+    itemAnchor: groupItemAnchors,
   };
 }
 

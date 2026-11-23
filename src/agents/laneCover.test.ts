@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { createNodeElement } from "@/canvas/nodeElement";
-import { placeOutput } from "@/nodes/output/placement";
+import { placeBeside } from "@/agents/placeBeside";
 import { placeSubagent } from "@/nodes/subagent/placement";
 import { LANE_ROOM, workArea } from "@/shell/layout";
 import { laneCover } from "./laneCover";
@@ -65,7 +65,7 @@ describe("the occupied lane, as a placement obstacle", () => {
 
   it("keeps an agent's output, placed right of it, out from under the lane", () => {
     const output = at("output", parent.x + parent.width + 24, parent.y);
-    const kept = placeOutput([parent], output, parent.id, [lane]).find((e) => e.id === output.id)!;
+    const kept = placeBeside([parent], output, parent.id, [lane]).find((e) => e.id === output.id)!;
     expect(covers(kept, lane)).toBe(false);
     expect(covers(kept, parent)).toBe(false);
     expect(covers(kept, area(1440, 900))).toBe(true);

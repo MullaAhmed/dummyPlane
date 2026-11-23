@@ -8,7 +8,7 @@ import { cameraMotion, type CameraInput } from "@/canvas/viewActions";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
-import { anchorsOf } from "./attachments";
+import { anchorsOf, isGroupItem } from "./attachments";
 import { boundsOf, frameAround, overlap } from "./groupLayout";
 import { pantheonForNewGroup } from "./naming";
 import { PANTHEONS } from "./names";
@@ -51,8 +51,8 @@ export function fullRect(terminal: ExcalidrawElement): Rect {
  *   carry is not in the way: a quick note of one of them, which its own watch
  *   keeps beside its host (src/nodes/note), so it goes where the group goes, and
  *   Arrange puts it right of its host, between two terminals; and an output one
- *   of them showed (src/nodes/output), which belongs in its agent's group and
- *   becomes a member of it. See `groupBox`.
+ *   of them showed (src/nodes/output) or a board it opened (open_board), which
+ *   belongs in its agent's group and becomes a member of it. See `groupBox`.
  * The box is checked for a single terminal too: linking two agents may make a
  * group around one of them (./linkGroup.ts).
  */
@@ -76,9 +76,10 @@ export function groupingOf(elements: readonly ExcalidrawElement[], ids: readonly
  * What a group of `terminals` holds on the canvas: their box, grown around what
  * they carry that stands in it (a stack of notes may run past the terminals'
  * bottom, an output too), and `carried`, every quick note kept beside one of
- * them and every output one of them showed. The frame goes around this box, so
- * this box is the one nothing else may stand in. `outputs` are the carried
- * outputs it holds: they become members of the group. A carried note stays in
+ * them and every output or board one of them made (`isGroupItem`). The frame
+ * goes around this box, so this box is the one nothing else may stand in.
+ * `outputs` are the carried outputs and boards it holds: they become members
+ * of the group. A carried note stays in
  * no frame (its watch keeps it beside its host); a carried item outside the box
  * stays outside the frame, as it did.
  */
@@ -88,7 +89,7 @@ function groupBox(live: readonly ExcalidrawElement[], terminals: readonly Excali
   const items = live.filter((e) => {
     const attachment = anchorOf(e);
     if (!attachment || !members.has(attachment.anchor)) return false;
-    return attachment.beside === true || nodeKindOf(e) === "output";
+    return attachment.beside === true || isGroupItem(e);
   });
   const held: Rect[] = terminals.map(fullRect);
   const outputs = new Set<string>();
@@ -99,7 +100,7 @@ function groupBox(live: readonly ExcalidrawElement[], terminals: readonly Excali
     const reached = waiting.filter((n) => overlap(n, box) > 0);
     if (reached.length === 0) break;
     held.push(...reached);
-    for (const item of reached) if (nodeKindOf(item) === "output") outputs.add(item.id);
+    for (const item of reached) if (isGroupItem(item)) outputs.add(item.id);
     box = boundsOf(held);
     waiting = waiting.filter((n) => !reached.includes(n));
   }
@@ -185,7 +186,7 @@ function labelShows(frame: Rect, view: CanvasView): boolean {
  * `elements` with `terminals` (a grouping `groupingOf` lets through) wrapped in a
  * new general group of `pantheon`, named after it, and that group's frame. The
  * frame fits the terminals and what they carry between them: the outputs they
- * showed there join the group with them; a quick note stays in no frame, as
+ * showed and the boards they opened there join the group with them; a quick note stays in no frame, as
  * beside any grouped terminal (a frame would clip it, and the note watch takes
  * it out again). The frame comes last: Excalidraw keeps a frame above its
  * children. Nothing moves.

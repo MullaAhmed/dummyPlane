@@ -6,12 +6,13 @@ import { groupInfoOf, insertIntoFrame, type Rect } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 
 /**
- * `elements` with the output node `element` (not among them) beside `sourceId`, the agent or Fleet that showed it:
- * right of it, NODE_GAP apart, its top level with the source's, then moved to the nearest spot clear of every node.
+ * `elements` with `element` (not among them), an item an agent or a Fleet made beside itself, `sourceId`: an output it
+ * showed (show_output, src/nodes/output) or a board it opened (open_board, src/mcp/boardTools.ts). Right of the source,
+ * NODE_GAP apart, its top level with the source's, then moved to the nearest spot clear of every node.
  *
- * - The source in a group (a terminal member, or a Fleet dragged into one): the output goes into that group too, a
+ * - The source in a group (a terminal member, or a Fleet dragged into one): the item goes into that group too, a
  *   child of its frame (its `frameId`), and the frame grows to hold it with the grid's padding (`frameAround`), as it
- *   does for a new agent. An agent's output belongs to its group: Arrange lays it out beside its agent in the grid, a
+ *   does for a new agent. An agent's item belongs to its group: Arrange lays it out beside its agent in the grid, a
  *   drag of the group takes it along, and "Remove from group" takes it out with its agent. The frame's other members
  *   are obstacles; the frame itself is not.
  * - Elsewhere, as before: clear of every group frame too, in none. A frame drawn by hand is no group: never joined.
@@ -19,7 +20,7 @@ import { nodeKindOf } from "@/canvas/nodeElement";
  * Its wires to the frame (a Fleet's) are routed again when the frame grows. Unplaced, `element` is appended as it is
  * when the source is not on the scene. It keeps clear of `avoid` too (an occupied lane, agents/laneCover.ts).
  */
-export function placeOutput(
+export function placeBeside(
   elements: readonly ExcalidrawElement[],
   element: ExcalidrawElement,
   sourceId: string,

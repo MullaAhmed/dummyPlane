@@ -1,13 +1,12 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { missionRunsBoard, wiredBoardsOf, type WiredBoard } from "@/agents/boardLinks";
-import { freeSpotClear, NODE_GAP } from "@/agents/groupLayout";
 import { laneCovers } from "@/agents/laneCover";
-import type { Rect } from "@/canvas/groups";
+import { placeBeside } from "@/agents/placeBeside";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { clip } from "@/agents/taskSummary";
 import { talk } from "@/agents/talkWires";
 import { boardLinksOf, withBoardLink } from "@/agents/wires";
-import { createNodeElement, NODE_SIZE, nodeKindOf } from "@/canvas/nodeElement";
+import { createNodeElement } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
 import { addCard, emptyBoard, type CardDraft } from "@/kanban/board";
 import { moveCardWithGithub } from "@/kanban/github";
@@ -232,20 +231,15 @@ function boardDraft(args: Record<string, unknown>): { title: string; columns: st
 }
 
 /**
- * Right of the caller, its top level with the caller's; then the nearest spot that covers no node nor group frame, and,
- * as it arrives without moving the view, none under the occupied lane of the canvas on screen (`avoid`, laneCovers).
- */
-function besideCaller(caller: ExcalidrawElement, elements: readonly ExcalidrawElement[], avoid: readonly Rect[] = []) {
-  const { width, height } = NODE_SIZE.kanban;
-  const obstacles = elements.filter((e) => !e.isDeleted && (nodeKindOf(e) !== null || e.type === "frame")).map(({ x, y, width, height }) => ({ x, y, width, height }));
-  return freeSpotClear({ x: caller.x + caller.width + NODE_GAP, y: caller.y, width, height }, obstacles, avoid);
-}
-
-/**
  * open_board: a new board beside the caller (an agent's terminal or a Fleet), in its workspace on screen or not, wired
  * to it in the same undo step, as "+ Link" wires one (`withBoardLink`): editable at once by the board tools. It takes
  * neither the view nor the keyboard, as a node nobody asked for (`@/agents/arrivals`). No `orchestrator`: a Fleet's
  * board of its own is not handed to its mission (`setUpBoard` takes only those).
+ *
+ * Placed as an output is (`placeBeside`): right of the caller, clear of every node and, as it arrives without moving
+ * the view, of the occupied lane; in the caller's group when it stands in one, the frame grown to hold it. Attached
+ * to the caller (`customData.attachedTo`, @/agents/attachments): Arrange keeps it beside its agent, and a group made
+ * around the agent later, or "Remove from group", takes it along.
  */
 async function openBoard(nodeId: string, args: Record<string, unknown>): Promise<ToolResult> {
   const b = t().boards;
@@ -269,11 +263,8 @@ async function openBoard(nodeId: string, args: Record<string, unknown>): Promise
   const now = sceneAccess(workspaceId);
   const caller = now?.elements().find((e) => e.id === nodeId && !e.isDeleted);
   if (!now || !caller) return refused(now ? b.gone : t().links.noCanvas);
-  const elements = now.elements();
-  const spot = besideCaller(caller, elements, laneCovers(workspaceId));
-  // A new element, not yet on the scene: placed by its coordinates alone.
-  const placed = { ...element, x: spot.x, y: spot.y } as ExcalidrawElement;
-  now.write(withBoardLink([...elements, placed], nodeId, element.id));
+  const attached = { ...element, customData: { ...element.customData, attachedTo: nodeId } } as ExcalidrawElement;
+  now.write(withBoardLink(placeBeside(now.elements(), attached, nodeId, laneCovers(workspaceId)), nodeId, element.id));
   if (!boardLinksOf(now.elements(), nodeId).includes(element.id)) return refused(b.notWiredAfterAll(draft.title, element.id));
   talk(nodeId, element.id);
   const view = {

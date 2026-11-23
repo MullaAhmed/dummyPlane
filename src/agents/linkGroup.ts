@@ -2,8 +2,8 @@ import { newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { groupInfoOf } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
-import { placeOutput } from "@/nodes/output/placement";
-import { anchorsOf } from "./attachments";
+import { placeBeside } from "./placeBeside";
+import { anchorsOf, isGroupItem } from "./attachments";
 import { overlap } from "./groupLayout";
 import { groupingOf, withNewGroup } from "./selectionGroup";
 import { spawnTreeOf, type ParentOf } from "./spawnLayout";
@@ -128,7 +128,8 @@ function splitFamily(elements: readonly ExcalidrawElement[], moving: readonly st
  * `elements` with terminal `joiner` in the group `groupId`: in the first free
  * cell of its grid, the frame grown if it was full and unfolded (`placeTerminal`,
  * as for a new agent of the group, a folded group's terminals unlocked). The
- * outputs it showed come with it, each beside it in the group (`placeOutput`).
+ * outputs it showed and the boards it opened come with it, each beside it in
+ * the group (`placeBeside`).
  * The wires of what moved, and of the frame (a Fleet's), are routed again.
  * Null when the frame, grown, would cover a node or a frame it did not cover
  * before: the grid's free cells are counted inside the frame only.
@@ -144,9 +145,9 @@ function joined(elements: readonly ExcalidrawElement[], joiner: ExcalidrawElemen
     groupId,
   );
   const attachedTo = anchorsOf(next);
-  const outputs = next.filter((e) => !e.isDeleted && nodeKindOf(e) === "output" && attachedTo(e)?.anchor === joiner.id);
+  const outputs = next.filter((e) => !e.isDeleted && isGroupItem(e) && attachedTo(e)?.anchor === joiner.id);
   for (const output of outputs) {
-    next = placeOutput(
+    next = placeBeside(
       next.filter((e) => e.id !== output.id),
       output,
       joiner.id,

@@ -19,6 +19,11 @@ import { spawnTreeOf, type ParentOf } from "./spawnLayout";
  * the frame grows with the tree, Arrange keeps the tree whole, folding the
  * group folds the family, and closing or ungrouping it does what it does to
  * any group. The parent closed alone leaves its sub-agents in the group.
+ *
+ * What its agents made beside them before it (an output, a board) joins it
+ * too when the frame would cover it, as "Group" takes a selection's outputs in:
+ * left out, it stood in the way and no group was made, or it stayed behind,
+ * outside the frame, when the group moved or was laid out.
  */
 
 export interface FamilyOptions {
@@ -33,6 +38,11 @@ export interface FamilyOptions {
   isManager: (nodeId: string) => boolean;
   /** The room a terminal takes once open (a minimized one expands): Excalidraw clips a child to its frame. */
   fullRect: (element: ExcalidrawElement) => Rect;
+  /**
+   * The agent each output or board of the scene goes into a group with (./attachments.ts, `groupItemAnchors`); null
+   * for anything else. Without it, nothing but the tree goes in.
+   */
+  itemAnchor?: (elements: readonly ExcalidrawElement[]) => (element: ExcalidrawElement) => string | null;
 }
 
 const random = () => Math.floor(Math.random() * 2 ** 31);
@@ -52,7 +62,10 @@ function changed<T extends ExcalidrawElement>(element: T, fields: Partial<T>): T
  * side, and, for a parent with no live child yet, the spot its first one takes
  * right of it (the flowchart's), so the frame is the size it ends at. The
  * members' quick notes are not in the way: they stand in no frame, beside
- * their host. The frame comes last, above its members, as Excalidraw keeps it.
+ * their host. Their outputs and boards in no frame that the frame would cover
+ * go in with them, the frame grown around them (one taken in may reach the
+ * next); the others stay where they stand, and the frame does not stretch to
+ * reach them. The frame comes last, above its members, as Excalidraw keeps it.
  */
 export function withFamilyGroup(
   elements: readonly ExcalidrawElement[],
@@ -71,14 +84,27 @@ export function withFamilyGroup(
   if (!tree.children[parentId]?.length) {
     rects.push({ x: parent.x + parent.width + GROUP_GAP, y: parent.y, width: NODE_SIZE.terminal.width, height: NODE_SIZE.terminal.height });
   }
-  const box = frameAround(rects);
+  const anchorOf = options.itemAnchor?.(elements);
+  let waiting = anchorOf ? live.filter((e) => !e.frameId && !tree.ids.has(e.id) && tree.ids.has(anchorOf(e) ?? "")) : [];
+  const items = new Set<string>();
+  let box = frameAround(rects);
+  for (;;) {
+    const reached = waiting.filter((e) => overlap(e, box) > 0);
+    if (reached.length === 0) break;
+    for (const item of reached) {
+      items.add(item.id);
+      rects.push({ x: item.x, y: item.y, width: item.width, height: item.height });
+    }
+    waiting = waiting.filter((e) => !items.has(e.id));
+    box = frameAround(rects);
+  }
   const byHost = notesByHost(elements);
   const notes = new Set(members.flatMap((m) => (byHost.get(m.id) ?? []).map((n) => n.id)));
-  const inTheWay = live.some((e) => !tree.ids.has(e.id) && !notes.has(e.id) && (nodeKindOf(e) !== null || e.type === "frame") && overlap(e, box) > 0);
+  const inTheWay = live.some((e) => !tree.ids.has(e.id) && !items.has(e.id) && !notes.has(e.id) && (nodeKindOf(e) !== null || e.type === "frame") && overlap(e, box) > 0);
   if (inTheWay) return null;
   const frame = createGroupFrame(box, options.label(tree.rootId), { role: "general", pantheon: options.pantheon });
   return {
-    elements: [...elements.map((e) => (tree.ids.has(e.id) ? changed(e, { frameId: frame.id }) : e)), frame],
+    elements: [...elements.map((e) => (tree.ids.has(e.id) || items.has(e.id) ? changed(e, { frameId: frame.id }) : e)), frame],
     frameId: frame.id,
   };
 }

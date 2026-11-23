@@ -7,7 +7,8 @@ import { laneStore } from "@/shell/lane";
 import { canvasStore, EMPTY_VIEW } from "@/canvas/canvasStore";
 import { createNodeElement, type NodeKind } from "@/canvas/nodeElement";
 import { cachedElements, forgetScene, rememberScene } from "@/canvas/sceneCache";
-import { NODE_GAP } from "@/agents/groupLayout";
+import { frameAround, NODE_GAP } from "@/agents/groupLayout";
+import { createGroupFrame } from "@/canvas/groups";
 import { boardLinksOf, withBoardLink } from "@/agents/wires";
 import { moveCardWithGithub } from "@/kanban/github";
 import type { Mission } from "@/mission/mission";
@@ -17,7 +18,10 @@ import type { KanbanPayload } from "@/nodes/types";
 import { MAX_ANSWER_CHARS } from "./compact";
 import { answer } from "./router";
 
-vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" } }));
+vi.mock("@excalidraw/excalidraw", () => ({
+  CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" },
+  newElementWith: (e: { version: number }, patch: object) => ({ ...e, ...patch, version: e.version + 1 }),
+}));
 vi.mock("@/nodes/terminal/registry", () => ({ terminalText: vi.fn(() => "") }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
 vi.mock("@/kanban/github", async (importOriginal) => {
@@ -416,6 +420,20 @@ describe("open_board", () => {
     expect(titles(view.board, view.columns[2].id)).toEqual(["#13 Docs"]);
     // Nobody else's.
     expect(textOf(await call("cyborg", "linked_boards"))).toContain("No Kanban board is wired to you");
+  });
+
+  it("opens it in the caller's group, a member of its frame, which grows to hold it; attached to the caller, it goes where it goes", async () => {
+    const batman = nodes.find((e) => e.id === "batman")!;
+    const frame = createGroupFrame(frameAround([batman]), "Batman's sub-agents", { role: "general", pantheon: "norse" });
+    scene = [...nodes.map((e) => (e.id === "batman" ? { ...e, frameId: frame.id } : e)), frame];
+    const view = opened(await call("batman", "open_board", { title: "Issues" }));
+    const placed = live(view.board)!;
+    const grown = live(frame.id)!;
+    expect(placed.frameId).toBe(frame.id);
+    expect(placed.x >= grown.x && placed.y >= grown.y && placed.x + placed.width <= grown.x + grown.width && placed.y + placed.height <= grown.y + grown.height).toBe(true);
+    expect(placed.customData?.attachedTo).toBe("batman");
+    for (const other of nodes) expect(overlap(placed, live(other.id)!), other.id).toBe(false);
+    expect(boardLinksOf(scene, "batman")).toEqual([view.board]);
   });
 
   it("takes the columns named, in order, cards as bare titles, and lists sent as JSON text", async () => {

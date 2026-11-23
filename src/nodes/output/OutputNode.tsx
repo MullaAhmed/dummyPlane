@@ -5,6 +5,7 @@ import { toastError } from "@/lib/errorToast";
 import { removeNode } from "@/agents/terminals";
 import { useCanvas } from "@/canvas/canvasStore";
 import { nodeLink } from "@/canvas/nodeElement";
+import { useInFoldedGroup } from "@/nodes/foldedGroup";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { formatClock } from "@/i18n/format";
 import { useMessages } from "@/i18n";
@@ -45,11 +46,8 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
   const sourceId = payload?.source ?? "";
   const sourceName = useNodes((s) => (terminalOf(s.nodes[sourceId]) ? nodeNameOf(s.nodes[sourceId]) || "the agent" : ""));
   const selected = useCanvas((s) => s.view.selectedIds.includes(nodeId));
-  // In its agent's group (./placement.ts), a folded group hides it with its members (NodeHost knows its terminals only).
-  const hidden = useCanvas((s) => {
-    const frameId = s.api?.getSceneElements().find((e) => e.id === nodeId)?.frameId;
-    return !!frameId && s.frames.some((f) => f.id === frameId && f.group?.folded);
-  });
+  // In its agent's group (@/agents/placeBeside), a folded group hides it with its members.
+  const hidden = useInFoldedGroup(nodeId);
   const [source, setSource] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const title = payload?.title || t.untitled;

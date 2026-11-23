@@ -11,12 +11,12 @@ import { oneLine } from "@/mission/mission";
 import type { OutputPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { laneCovers } from "@/agents/laneCover";
-import { placeOutput } from "./placement";
+import { placeBeside } from "@/agents/placeBeside";
 
 /**
  * show_output: an agent, or a Fleet, shows a result in an output node beside
  * its terminal (its own node, for a Fleet), wired to it, or updates one it showed before. An agent in a group shows
- * it inside that group, whose frame grows to hold it (./placement.ts). The content is OpenUI Lang,
+ * it inside that group, whose frame grows to hold it (@/agents/placeBeside). The content is OpenUI Lang,
  * checked before anything is drawn: an agent gets its errors back in plain
  * words and calls again.
  *
@@ -125,7 +125,7 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
   const source = scene.elements().find((e) => e.id === sourceId && !e.isDeleted);
   if (!source) return refuse(t().gone);
   const { width, height } = NODE_SIZE.output;
-  // Right of its agent, NODE_GAP apart, its top level with the terminal's; placeOutput then moves it clear of any
+  // Right of its agent, NODE_GAP apart, its top level with the terminal's; placeBeside then moves it clear of any
   // neighbour, and into its agent's group when it stands in one.
   const element = createNodeElement("output", { x: source.x + source.width + NODE_GAP + width / 2, y: source.y + height / 2 });
   // The node's row comes before its element: a scene save purges the rows of nodes it does not list.
@@ -135,7 +135,7 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
   if (!now) return refuse(t().noCanvas);
   const elements = now.elements();
   // Out from under an occupied lane on the canvas on screen: it arrives without moving the view.
-  now.write(withWire(placeOutput(elements, element, sourceId, laneCovers(workspaceId)), sourceId, element.id));
+  now.write(withWire(placeBeside(elements, element, sourceId, laneCovers(workspaceId)), sourceId, element.id));
   signalWire(element.id, "toAgent", sourceId);
   return { text: t().shown(element.id, nodeLink("output", element.id)) + warnings, id: element.id };
 }

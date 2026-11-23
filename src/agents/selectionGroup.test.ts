@@ -218,6 +218,18 @@ describe("grouping terminals that carry quick notes", () => {
   });
 });
 
+describe("grouping terminals with the board one of them opened (open_board)", () => {
+  it("takes the board in, a member of the frame, as it takes their outputs", () => {
+    const a = terminal("a", 0, 0);
+    const b = terminal("b", 1120, 0);
+    const board = { ...createNodeElement("kanban", { x: 0, y: 0 }), id: "k", x: 736, y: 0, customData: { ...createNodeElement("kanban", { x: 0, y: 0 }).customData, attachedTo: "a" } } as unknown as ExcalidrawElement;
+    scene = [a, b, board];
+    const id = groupSelection(["a", "b"], "keyboard")!;
+    expect(id).toBeTruthy();
+    expect(scene.find((e) => e.id === "k")!.frameId).toBe(id);
+  });
+});
+
 describe("ungrouping a group whose terminals carry quick notes", () => {
   const group = (id: string) => frame(id, { x: -32, y: -48, width: 1904, height: 600, groupIds: [], customData: { dummyplane: { kind: "group", role: "general", pantheon: "egyptian" } } });
   const a = terminal("a", 0, 0, { frameId: "g" });
