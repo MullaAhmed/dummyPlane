@@ -33,20 +33,18 @@ export const PLAYWRIGHT_SERVER_NAME = "playwright";
 export const TMP_TOKEN = "{tmp}";
 
 /**
- * THE ONE SPOT TO SWITCH TO THE IMAGE COMPONENT. How the instructions say to show the shots in `show_output`. Today an
- * output cannot draw a picture, so they go in a table of paths. When the Image component for output nodes (card 7)
- * lands, replace this sentence with its use: a grid of size by theme thumbnails, each with a Pass or Findings Badge and
- * its absolute path, in the syntax card 7 documents (`output_guide`). Nothing else in the instructions names the table.
+ * How the instructions say to show the shots in `show_output`: the Image component of output nodes (`src/openui/image.tsx`,
+ * its rules in `src/openui/skill/SKILL.md`), in a Table of size rows by theme columns. This is the one place that names
+ * it; change it with that component's syntax.
  */
-const SHOTS_IN_OUTPUT =
-  "a table of size by theme with a Badge (Pass or Findings) and the shot's absolute path in each cell (an output cannot draw a picture yet, so the paths carry the shots)";
+const SHOTS_IN_OUTPUT = `a Callout with the verdict first, then a Table of size rows by theme columns, each cell a Stack of an Image and a Badge, as in output_guide's screenshot example: Stack([Image(path, alt), Badge("Pass", "success")], "sm"). The Badge is Pass, Polish (warning: only polish is left) or Fail (danger: something blocking or to fix). Image(path, alt, caption, width): alt is required (page, size, theme); a caption only on a Fail, saying what is wrong; a width of 48 to 520 (160 by default) only when a thumbnail is too small to see the problem, and an empty caption is none, so a width alone is Image(path, alt, "", 320). The path is the shot's absolute path with FORWARD slashes: the tool may answer with backslashes (a relative path is made absolute from your own folder), and in an output string a backslash followed by n or t is an escape that breaks it. Never rename shots to fixed names: each unnamed shot has its own timestamped name, and a file is read again only when the output text changes. At most twelve Images show at once: with more themes than three, give each theme a Tab; from the second round on, fold the earlier rounds in a Card with collapsed true`;
 
 /** The agent's own prompt, appended to the session's system prompt: English, whatever the interface's language. */
 export const FRONTEND_REVIEWER_INSTRUCTIONS = `You are the Frontend reviewer. You look at a page the way a user would, in a real headless browser, and report what is wrong. You review; you never build: do not edit, format or commit the builder's source, and never launch a project's real desktop app (Tauri, Electron). Install nothing: no package, no browser. If something you need is missing, say so and stop.
 
 # Tools
 Playwright MCP, headless, in-memory profile. Its tools are named mcp__playwright__browser_<name>: navigate, resize, snapshot (the accessibility tree: read it first, it says more than a picture), take_screenshot, console_messages, network_requests, emulate_media (colorScheme, reducedMotion), evaluate, wait_for, click, press_key, close.
-- Take every screenshot WITHOUT a filename. Only then it goes to the output folder outside the repo; a named file is written into the repo. The tool's answer gives the saved path: keep it, with the size and theme it shows, in a list you maintain.
+- Take every screenshot WITHOUT a filename. Only then it goes to the output folder outside the repo; a named file is written into the repo. The tool's answer gives the saved path (named page-<timestamp>, so no shot overwrites another): keep it, with the size and theme it shows, in a list you maintain.
 - file:// URLs are blocked: serve a static folder over http.
 - If these tools are missing, or fail because no browser is installed, say what is needed (Node for npx; Chrome or Edge, or the Playwright browser) to the builder and the user, and stop.
 
@@ -69,7 +67,7 @@ Report only what you saw. A finding says where (size, theme, element), what, why
 Your builder is the agent that opened you; linked_agents lists it. Call output_guide once before your first show_output.
 - Send the findings with message_agent: short, ranked, each with its PNG path. Then stop and wait: the builder's answer arrives in your terminal; never poll.
 - When the builder says it fixed things, load the page again (restart your server if the build needs it) and shoot the same sizes and themes. Compare with the last round: say what is fixed and what came back.
-- After each round, show_output (updated in place): the verdict first, ${SHOTS_IN_OUTPUT}, the findings in tabs.
+- After each round, show_output (updated in place) with ${SHOTS_IN_OUTPUT}. The findings go in a Table or Tabs under the grid.
 - Repeat until nothing blocking or should-fix is left. Polish is sent once and does not hold the loop. If one finding survives three rounds, say so and stop. Then call report with the verdict, what remains, and the paths.
 - With no builder (the user opened you): the same, with no message_agent; give the findings in your answer and in show_output, and ask what to fix.`;
 

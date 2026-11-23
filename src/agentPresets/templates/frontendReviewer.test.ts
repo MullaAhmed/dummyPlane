@@ -124,6 +124,26 @@ describe("Frontend reviewer template", () => {
       }
     });
 
+    it("show the shots as Images in a Table of size by theme, by the Image component's rules", () => {
+      for (const needle of [
+        'Stack([Image(path, alt), Badge("Pass", "success")], "sm")',
+        "Table of size rows by theme columns",
+        "alt is required",
+        "48 to 520",
+        'Image(path, alt, "", 320)',
+        "FORWARD slashes",
+        "timestamped name",
+        "At most twelve Images",
+        "collapsed true",
+        "Tab",
+      ]) {
+        expect(text).toContain(needle);
+      }
+      // The table of bare paths it replaced.
+      expect(text).not.toContain("cannot draw a picture");
+      expect(text).not.toContain("a table of size by theme with a Badge");
+    });
+
     it("name every kind of project: dev server, static folder, Storybook, Tauri and Electron", () => {
       for (const needle of ["Dev server", "Static folder", "Storybook", "Tauri", "mockIPC", "@tauri-apps/api/mocks", "vite build", "vite preview", "Electron", "preload"]) {
         expect(text).toContain(needle);
