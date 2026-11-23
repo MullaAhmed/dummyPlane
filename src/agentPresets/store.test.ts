@@ -74,6 +74,17 @@ describe("storage is per project", () => {
     expect(names(store.getState().list("p2"))).toEqual(["Backend"]);
   });
 
+  it("keeps every change made in one go: none is computed from a state another replaced", async () => {
+    const store = createAgentPresetsStore();
+    const [a, b] = await Promise.all([store.getState().create("p1", { name: "A" }), store.getState().create("p1", { name: "B" })]);
+    await Promise.all([store.getState().setDefault("p1", a.id), store.getState().setSubagentDefault("p1", b.id), store.getState().duplicate("p1", a.id)]);
+    expect(names(store.getState().list("p1"))).toEqual(["A", "A (2)", "B"]);
+    expect(store.getState().byProject.p1).toMatchObject({ defaultId: a.id, subagentDefaultId: b.id });
+    // What is saved last is the whole of it.
+    expect(lastSaved()).toEqual({ key: "agentPresets.p1", value: store.getState().byProject.p1 });
+    expect(names((db.get("agentPresets.p1") as { presets: AgentPreset[] }).presets)).toEqual(["A", "A (2)", "B"]);
+  });
+
   it("gives a fresh store what the first one saved", async () => {
     await createAgentPresetsStore().getState().create("p1", { name: "Frontend", model: "opus", skills: ["pdf"] });
     const again = createAgentPresetsStore();

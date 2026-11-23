@@ -8,6 +8,7 @@ import type { Workspace } from "@/ipc/db";
 import { MANAGER_ROLE, STORED_FLEET_ROLE } from "@/ipc/pty";
 import { managerPayload } from "@/mission/manager";
 import { missionOf } from "@/mission/store";
+import { nodesMessages } from "@/nodes/messages";
 import { buildSpawnSpec, fleetSession, launchSettingsOf, newTerminalPayload, sameLaunch } from "@/nodes/terminal/launch";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
@@ -253,17 +254,17 @@ describe("launchPresetOf", () => {
     expect(called("projects_of_nodes")).toEqual([{ nodeIds: ["stored"] }]);
   });
 
-  it("gives nothing when no project knows the terminal", async () => {
-    expect(await launchPresetOf("nobody", { ...claude(), presetId: "a1" })).toEqual({});
+  it("refuses when no project knows the terminal: its preset is unknown, not gone", async () => {
+    await expect(launchPresetOf("nobody", { ...claude(), presetId: "a1" })).rejects.toThrow(nodesMessages.presetsNotRead);
     expect(called("get_setting")).toEqual([]);
   });
 
-  it("gives nothing, not `deleted`, when the presets could not be read: it launches as it would without one", async () => {
+  it("refuses, rather than launch with everything, when the presets could not be read", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     readFails = true;
     const payload = { ...claude(), presetId: "a1" };
     inW1(payload);
-    expect(await launchPresetOf("n1", payload)).toEqual({});
+    await expect(launchPresetOf("n1", payload)).rejects.toThrow(nodesMessages.presetsNotRead);
     warn.mockRestore();
   });
 });

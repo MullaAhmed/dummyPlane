@@ -1,4 +1,6 @@
+import { messages } from "@/i18n";
 import { projectsOfNodes } from "@/ipc/db";
+import { nodesMessages } from "@/nodes/messages";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
@@ -26,16 +28,17 @@ export async function projectOfNode(nodeId: string): Promise<string | null> {
 
 /**
  * What a terminal's launch takes of its preset: the preset, read from its project (loaded first), or `deleted` when
- * the terminal names one its project no longer has. Nothing for a terminal it does not apply to (`presetApplies`),
- * nor when the presets could not be read: it then launches as it would without one.
+ * the terminal names one its project no longer has (it then launches without one, and says so). Nothing for a
+ * terminal it does not apply to (`presetApplies`). Throws when its project or its presets could not be read: the
+ * preset is unknown, not gone, and the terminal would start with everything (as `withAccount` waits for its account).
  */
 export async function launchPresetOf(nodeId: string, payload: TerminalPayload): Promise<{ preset?: AgentPreset; deleted?: true }> {
   if (!presetApplies(payload) || !payload.presetId) return {};
   const projectId = await projectOfNode(nodeId);
-  if (!projectId) return {};
-  const store = agentPresetsStore.getState();
-  await store.load(projectId);
-  if (agentPresetsStore.getState().status[projectId] !== "ready") return {};
+  const notRead = () => new Error(messages(nodesMessages).presetsNotRead);
+  if (!projectId) throw notRead();
+  await agentPresetsStore.getState().load(projectId);
+  if (agentPresetsStore.getState().status[projectId] !== "ready") throw notRead();
   const preset = agentPresetsStore.getState().get(projectId, payload.presetId);
   return preset ? { preset } : { deleted: true };
 }

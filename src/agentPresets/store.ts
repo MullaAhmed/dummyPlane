@@ -100,11 +100,14 @@ export function createAgentPresetsStore() {
       await savePresets(projectId, next);
     };
 
-    /** The project read first: a change made before would overwrite what is saved. */
-    const loaded = async (projectId: string): Promise<ProjectPresets> => {
+    /**
+     * The project read first: a change made before would overwrite what is saved. Each change then reads the presets
+     * after it, with no wait until its commit: two changes made in one go both count, neither computed from a state
+     * the other replaced.
+     */
+    const loaded = async (projectId: string): Promise<void> => {
       await get().load(projectId);
       if (get().status[projectId] !== "ready") throw new PresetError("notRead");
-      return of(projectId);
     };
 
     const find = (presets: ProjectPresets, id: string): AgentPreset => {
@@ -144,7 +147,8 @@ export function createAgentPresetsStore() {
       byName: (projectId, name) => of(projectId).presets.find((p) => sameName(p.name, name)),
 
       create: async (projectId, input) => {
-        const current = await loaded(projectId);
+        await loaded(projectId);
+        const current = of(projectId);
         const preset = checked(
           {
             agent: "claude",
@@ -167,14 +171,16 @@ export function createAgentPresetsStore() {
       },
 
       update: async (projectId, id, patch) => {
-        const current = await loaded(projectId);
+        await loaded(projectId);
+        const current = of(projectId);
         const preset = checked({ ...find(current, id), ...patch, id }, current.presets);
         await commit(projectId, { ...current, presets: current.presets.map((p) => (p.id === id ? preset : p)) });
         return preset;
       },
 
       duplicate: async (projectId, id) => {
-        const current = await loaded(projectId);
+        await loaded(projectId);
+        const current = of(projectId);
         const source = find(current, id);
         const copy = checked({ ...source, id: crypto.randomUUID(), name: freeCopyName(source.name, current.presets) }, current.presets);
         const at = current.presets.indexOf(source) + 1;
@@ -183,7 +189,8 @@ export function createAgentPresetsStore() {
       },
 
       delete: async (projectId, id) => {
-        const current = await loaded(projectId);
+        await loaded(projectId);
+        const current = of(projectId);
         find(current, id);
         await commit(
           projectId,
@@ -197,13 +204,15 @@ export function createAgentPresetsStore() {
       },
 
       setDefault: async (projectId, id) => {
-        const current = await loaded(projectId);
+        await loaded(projectId);
+        const current = of(projectId);
         if (id !== null) find(current, id);
         if (current.defaultId !== id) await commit(projectId, { ...current, defaultId: id });
       },
 
       setSubagentDefault: async (projectId, id) => {
-        const current = await loaded(projectId);
+        await loaded(projectId);
+        const current = of(projectId);
         if (id !== null) find(current, id);
         if (current.subagentDefaultId !== id) await commit(projectId, { ...current, subagentDefaultId: id });
       },

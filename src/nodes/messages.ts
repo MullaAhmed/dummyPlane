@@ -135,5 +135,7 @@ export const nodesMessages = defineMessages(
       retry: "Try again",
       openLogs: "Open the logs folder",
     },
+    /** A terminal's agent preset could not be read: it waits rather than start with everything. */
+    presetsNotRead: "This repo's agent presets could not be read: this terminal waits, so as not to start without its preset",
   },
 );

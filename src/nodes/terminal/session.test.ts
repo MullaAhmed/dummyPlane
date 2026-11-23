@@ -4,6 +4,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { accountsStore, openAccounts } from "@/accounts/store";
 import { agentPresetsStore } from "@/agentPresets/store";
 import { MANAGER_ROLE } from "@/ipc/pty";
+import { nodesMessages } from "@/nodes/messages";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
 import { isAlive, isRestarting, statusOf, terminalStatusStore } from "@/store/terminalStatus";
@@ -481,13 +482,12 @@ describe("a Claude terminal with an agent preset", () => {
     expect(statusOf("pc").state).toBe("running");
   });
 
-  it("launches as it would without a preset when its presets could not be read, and says nothing is missing", async () => {
+  it("does not start when its presets could not be read: never with everything instead of its preset", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     answers.readFails = true;
-    await start({ ...claudeWithPreset(), presetMissing: [{ kind: "skill", name: "pdf", reason: "notInstalled" }] });
-    expect(spawned().claude).not.toHaveProperty("preset");
-    expect(sessionOf(nodesStore.getState().nodes.pc)?.presetMissing).toBeUndefined();
-    expect(statusOf("pc").state).toBe("running");
+    await start(claudeWithPreset());
+    expect(calls.some((c) => c.cmd === "pty_spawn")).toBe(false);
+    expect(statusOf("pc")).toEqual({ state: "error", message: nodesMessages.presetsNotRead });
     warn.mockRestore();
   });
 
