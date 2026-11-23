@@ -574,6 +574,7 @@ mod tests {
             config_dir: None,
             extensions: None,
             extras: None,
+            preset: None,
         }
     }
 

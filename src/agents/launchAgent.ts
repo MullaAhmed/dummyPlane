@@ -1,3 +1,4 @@
+import { projectOfWorkspace, withDefaultPreset } from "@/agentPresets/launch";
 import { canvasStore } from "@/canvas/canvasStore";
 import { groupAt } from "@/canvas/groups";
 import type { AgentId, OllamaLaunch, ShellKind } from "@/ipc/pty";
@@ -32,14 +33,16 @@ export function defaultLaunchOptions(workspaceId?: string | null): LaunchOptions
 /**
  * Creates and starts an agent of the active workspace at `center` (scene
  * coordinates). Inside a group it takes the group's next free cell and a name
- * from the group's pantheon.
+ * from the group's pantheon. A Claude agent starts from `presetId`, an agent preset of the project the user chose
+ * (the Presets panel), else from the project's Default preset, if it has one.
  */
-export async function launchAgent(agent: AgentId, options: LaunchOptions, center: Point): Promise<string | null> {
+export async function launchAgent(agent: AgentId, options: LaunchOptions, center: Point, presetId?: string): Promise<string | null> {
   const workspaceId = workspacesStore.getState().activeId;
   if (!workspaceId) return null;
   const group = groupAt(canvasStore.getState().frames, center);
   const name = await nameForNewAgent(workspaceId, group?.group.pantheon);
-  const nodeId = await addTerminal(workspaceId, newTerminalPayload({ ...options, agent }, name), center, group?.id ?? null);
+  const payload = await withDefaultPreset(newTerminalPayload({ ...options, agent }, name), projectOfWorkspace(workspaceId), presetId);
+  const nodeId = await addTerminal(workspaceId, payload, center, group?.id ?? null);
   // Its first question (trust this folder?) is the user's, and waits as any question does.
   if (nodeId) watchFirstQuestion(nodeId, agent);
   return nodeId;
