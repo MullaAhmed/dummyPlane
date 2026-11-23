@@ -305,6 +305,26 @@ it("leaves the outputs its agents showed when it closes a group, in no frame, as
   }
 });
 
+it("leaves a board that stood in a group when the group closes, in no frame, as it leaves the outputs", () => {
+  const group = () => [
+    { id: "t1", type: "embeddable", isDeleted: false, frameId: "f1", customData: { kind: "terminal" } },
+    { id: "b1", type: "embeddable", isDeleted: false, frameId: "f1", customData: { kind: "kanban", attachedTo: "t1" } },
+    { id: "f1", type: "frame", isDeleted: false, frameId: null, customData: { dummyplane: { kind: "group", role: "general", pantheon: "egyptian" } } },
+  ];
+  scene = group() as never;
+  closeGroup("f1");
+  expect(scene.filter((e) => e.isDeleted).map((e) => e.id)).toEqual(["t1", "f1"]);
+  expect(scene.find((e) => e.id === "b1")).toMatchObject({ isDeleted: false, frameId: null });
+  workspacesStore.setState({ activeId: "other" });
+  rememberScene("w1", group() as never, {} as never, {}, []);
+  try {
+    closeStoredGroup("w1", "f1");
+    expect(cachedElements("w1")!.find((e) => e.id === "b1")).toMatchObject({ isDeleted: false, frameId: null });
+  } finally {
+    forgetScene("w1");
+  }
+});
+
 it("folds and unfolds a group as one undoable step, keeping everything else", () => {
   const data = { kind: "group", role: "general", pantheon: "egyptian", speciality: "API" };
   scene = [{ id: "f1", type: "frame", customData: { dummyplane: data } }, { id: "plain", type: "frame" }, { id: "t1", type: "embeddable", customData: { kind: "terminal" }, frameId: "f1" } as never];

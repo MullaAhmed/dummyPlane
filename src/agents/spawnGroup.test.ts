@@ -7,7 +7,8 @@ import { groupInfoOf, type Rect } from "@/canvas/groups";
 import { createNodeElement } from "@/canvas/nodeElement";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
-import { frameAround, GROUP_GAP, ROW_GAP } from "./groupLayout";
+import { groupItemAnchors } from "./attachments";
+import { frameAround, GROUP_GAP, NODE_GAP, overlap, ROW_GAP } from "./groupLayout";
 import { spawnAgent } from "./spawn";
 import { withFamilyGroup } from "./spawnGroup";
 import { layoutSpawnTree } from "./spawnLayout";
@@ -59,14 +60,22 @@ const terminal = (name: string, extra: Partial<TerminalPayload> = {}): TerminalP
   ...extra,
 });
 
-const node = (kind: "terminal" | "note", id: string, x: number, y: number, data: object = {}) => {
+const node = (kind: "terminal" | "note" | "output" | "kanban", id: string, x: number, y: number, data: object = {}) => {
   const base = createNodeElement(kind, { x: 0, y: 0 }) as unknown as ExcalidrawElement;
   return { ...base, id, x, y, customData: { ...base.customData, ...data } } as ExcalidrawElement;
 };
 
 const rect = (e: Rect): Rect => ({ x: e.x, y: e.y, width: e.width, height: e.height });
 const at = (id: string) => scene.find((e) => e.id === id)!;
-const options = { label: () => "Batman's sub-agents", pantheon: "norse", isManager: () => false, fullRect: rect };
+const options = { label: () => "Batman's sub-agents", pantheon: "norse", isManager: () => false, fullRect: rect, itemAnchor: groupItemAnchors };
+/** Whether `inner` lies whole inside `outer`, as Excalidraw clips a frame's child to it. */
+const inside = (inner: Rect, outer: Rect) =>
+  inner.x >= outer.x && inner.y >= outer.y && inner.x + inner.width <= outer.x + outer.width && inner.y + inner.height <= outer.y + outer.height;
+/** An output Batman showed (show_output), at (x, y). */
+async function batmanShowed(id: string, x: number, y: number) {
+  await nodesStore.getState().create(id, { workspaceId: "w1", kind: "output", payload: { title: id, source: "batman", ui: "root = Stack([])", updatedAt: 1 } });
+  scene = [...scene, node("output", id, x, y)];
+}
 
 beforeEach(async () => {
   mockIPC(() => undefined);
@@ -119,5 +128,54 @@ describe("a family's group as spawn_agent leaves it", () => {
     // Laid out already: the next reflow moves nothing. And it arrived quietly: the view never moved to it.
     expect(layoutSpawnTree(scene, spawnedBy, "batman")).toBeNull();
     expect(revealNode).not.toHaveBeenCalled();
+  });
+});
+
+describe("a family's group and what its agents showed", () => {
+  it("takes in the output its parent showed beside it, where its first sub-agent goes: it stood in the way of the group", async () => {
+    const parent = at("batman");
+    await batmanShowed("out", parent.x + parent.width + NODE_GAP, parent.y);
+    const result = withFamilyGroup(scene, "batman", () => null, options);
+    expect(result).not.toBeNull();
+    const frame = result!.elements.find((e) => e.id === result!.frameId)!;
+    const output = result!.elements.find((e) => e.id === "out")!;
+    expect(output.frameId).toBe(frame.id);
+    expect(inside(rect(output), rect(frame))).toBe(true);
+  });
+
+  it("takes in the board its parent opened beside it (open_board), attached to it", () => {
+    const parent = at("batman");
+    scene = [...scene, node("kanban", "board", parent.x + parent.width + NODE_GAP, parent.y, { attachedTo: "batman" })];
+    const result = withFamilyGroup(scene, "batman", () => null, options);
+    expect(result).not.toBeNull();
+    const frame = result!.elements.find((e) => e.id === result!.frameId)!;
+    const board = result!.elements.find((e) => e.id === "board")!;
+    expect(board.frameId).toBe(frame.id);
+    expect(inside(rect(board), rect(frame))).toBe(true);
+  });
+
+  it("leaves an output that stands away from the family where it is, in no frame: the frame does not stretch to reach it", async () => {
+    const parent = at("batman");
+    await batmanShowed("far", parent.x - 3000, parent.y);
+    const result = withFamilyGroup(scene, "batman", () => null, options)!;
+    const frame = result.elements.find((e) => e.id === result.frameId)!;
+    const spot = { x: parent.x + parent.width + GROUP_GAP, y: parent.y, width: parent.width, height: parent.height };
+    expect(rect(frame)).toEqual(frameAround([rect(parent), spot]));
+    expect(result.elements.find((e) => e.id === "far")!.frameId).toBeNull();
+  });
+
+  it("keeps the parent's output in the group as spawn_agent adds sub-agents, inside its frame, no sub-agent on it", async () => {
+    const parent = at("batman");
+    await batmanShowed("out", parent.x + parent.width + NODE_GAP, parent.y);
+    for (const task of ["One", "Two", "Three", "Four", "Five"]) {
+      await spawnAgent("batman", { task });
+      const frames = scene.filter((e) => e.type === "frame" && !e.isDeleted);
+      expect(frames, task).toHaveLength(1);
+      const output = at("out");
+      expect(output.frameId, task).toBe(frames[0].id);
+      expect(inside(rect(output), rect(frames[0])), task).toBe(true);
+      const children = scene.filter((e) => !e.isDeleted && spawnedBy(e.id) === "batman");
+      for (const child of children) expect(overlap(child, output), `${task}: ${child.id}`).toBe(0);
+    }
   });
 });
