@@ -1,10 +1,11 @@
 import { Check } from "lucide-react";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { PALETTES, readThemeChoice, setThemeChoice, usePalette, type ThemeChoice } from "@/app/theme";
 import { shellMessages } from "@/shell/messages";
 import { settingsMessages } from "../messages";
-import { SettingsGroup } from "../parts";
+import { SETTING_HINT, SettingsGroup } from "../parts";
 
 /**
  * A palette in a small frame: its ground, and its ink as two lines of text would stand on it. Lines, not a dot: the
@@ -27,7 +28,7 @@ export function AppearanceSection() {
   const choice = usePalette();
   return (
     <SettingsGroup label={t.theme}>
-      <p className="pb-2 text-xs text-dp-text-2">{hints.theme}</p>
+      <p className={cn("pb-2", SETTING_HINT)}>{hints.theme}</p>
       <ToggleGroup
         type="single"
         variant="choice"
@@ -43,7 +44,8 @@ export function AppearanceSection() {
             value={palette}
             data-palette-choice={palette}
             aria-label={t.palettes[palette]}
-            className="h-auto w-full flex-col items-stretch gap-2 rounded-lg p-2 text-left"
+            // The keyboard's ring stands 2 px off the card, so it never reads as the chosen one's border.
+            className="h-auto w-full flex-col items-stretch gap-2 rounded-lg p-2 text-left focus-visible:ring-offset-2 focus-visible:ring-offset-dp-surface"
           >
             <Preview palette={palette} />
             <span className="flex min-w-0 items-center gap-2 text-(length:--text-ui)">

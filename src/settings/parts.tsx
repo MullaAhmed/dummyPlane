@@ -9,9 +9,12 @@ import { cn } from "@/lib/utils";
  * `text-xs`, the control at the right, and for an on/off setting the quiet box, the whole row its label.
  */
 
-/** A section's name, over its groups: what the list's row says, as a heading. */
+/**
+ * A section's name, over its groups: what the list's row says, as a heading. It leads the section at the dialog
+ * title's step (`text-base`), a step over the page's own header and two over the groups' labels.
+ */
 export function SectionTitle({ children, className }: { children: ReactNode; className?: string }) {
-  return <h3 className={cn("shrink-0 text-sm font-medium text-dp-text", className)}>{children}</h3>;
+  return <h3 className={cn("shrink-0 text-base font-medium text-dp-text", className)}>{children}</h3>;
 }
 
 /** A group of rows under a label (`.dp-label`), which names the group for a screen reader too. Unlabelled, it only sets the rows apart. */
@@ -29,6 +32,12 @@ export function SettingsGroup({ label, children }: { label?: string; children: R
   );
 }
 
+/**
+ * What a setting does, under its name or over its group: `text-xs` in the second ink, whole and wrapping, its lines
+ * balanced so none ends on a lone word (`text-pretty`).
+ */
+export const SETTING_HINT = "text-xs leading-4 text-pretty text-dp-text-2";
+
 /** A row's name and, under it, what it does: whole, wrapping, never cut. */
 function RowText({ label, hint, hintId, htmlFor, greyed }: { label: string; hint?: ReactNode; hintId: string; htmlFor?: string; greyed?: boolean }) {
   const name = <span className={cn("block text-(length:--text-ui) leading-5", greyed ? "text-dp-text-3" : "text-dp-text")}>{label}</span>;
@@ -36,7 +45,7 @@ function RowText({ label, hint, hintId, htmlFor, greyed }: { label: string; hint
     <>
       {htmlFor ? <label htmlFor={htmlFor}>{name}</label> : name}
       {hint && (
-        <span id={hintId} className="block text-xs leading-4 text-dp-text-2">
+        <span id={hintId} className={cn("block", SETTING_HINT)}>
           {hint}
         </span>
       )}
