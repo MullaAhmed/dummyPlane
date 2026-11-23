@@ -339,6 +339,99 @@ describe("a preset's permission and its spawner's", () => {
   });
 });
 
+describe("what a sub-agent inherits is its parent's effective permission", () => {
+  const REVIEWER = preset("Frontend reviewer", { permission: "work" });
+  const EDITOR = preset("Editor", { permission: "edits" });
+  const night = (permission: Mission["permission"]): Mission => ({ ...NEW_MISSION, state: "en_cours", overnight: true, budgetMin: 480, permission });
+  /** The permission a launch of this sub-agent's payload reads: none of a preset's, a plain sub-agent has no preset. */
+  const launched = (index: number) => buildSpawnSpec(vi.mocked(addTerminal).mock.calls[index][1], "new").claude?.permission;
+  const plain = (nodeId: string) => spawn({ ...NONE }, nodeId);
+
+  it("night Fleet (work) -> a preset child whose preset sets work -> a plain grandchild: work, and the night's push block with it", async () => {
+    repoHas([REVIEWER]);
+    await addFleet("claude", night("work"));
+    await spawn({ preset: "Frontend reviewer" }, "fleet");
+    // The child holds no permission of its own: the launch reads the preset's.
+    expect(vi.mocked(addTerminal).mock.calls[0][1]).not.toHaveProperty("permission");
+    const result = await plain("child1");
+    expect(result.isError).toBeUndefined();
+    expect(launched(1)).toBe("work");
+  });
+
+  it("an ask parent -> a Frontend reviewer (work) -> a plain grandchild: the reviewer's work, not the top parent's ask", async () => {
+    repoHas([REVIEWER]);
+    nodesStore.setState({ nodes: {} });
+    scene = [];
+    await addAgent("batman", { permission: "ask" });
+    await spawn({ preset: "Frontend reviewer" });
+    expect(buildSpawnSpec(vi.mocked(addTerminal).mock.calls[0][1], "new", REVIEWER).claude?.permission).toBe("work");
+    await plain("child1");
+    expect(launched(1)).toBe("work");
+  });
+
+  it("a rail-launched preset terminal (no permission of its own, its preset sets edits) -> a plain child: edits", async () => {
+    repoHas([EDITOR]);
+    nodesStore.setState({ nodes: {} });
+    scene = [];
+    await addAgent("batman", { presetId: EDITOR.id });
+    const result = await plain("batman");
+    expect(result.isError).toBeUndefined();
+    expect(launched(0)).toBe("edits");
+  });
+
+  it("a preset child whose preset sets none, under night work -> a plain grandchild: still the night's work", async () => {
+    repoHas([LEAN]);
+    await addFleet("claude", night("work"));
+    await spawn({ preset: "Lean" }, "fleet");
+    expect(vi.mocked(addTerminal).mock.calls[0][1].permission).toBe("work");
+    await plain("child1");
+    expect(launched(1)).toBe("work");
+  });
+
+  it("a child preset that sets a permission still wins over what it inherits, a parent's preset permission included", async () => {
+    repoHas([EDITOR, REVIEWER]);
+    nodesStore.setState({ nodes: {} });
+    scene = [];
+    await addAgent("batman", { presetId: EDITOR.id });
+    await spawn({ preset: "Frontend reviewer" });
+    expect(vi.mocked(addTerminal).mock.calls[0][1]).not.toHaveProperty("permission");
+    expect(buildSpawnSpec(vi.mocked(addTerminal).mock.calls[0][1], "new", REVIEWER).claude?.permission).toBe("work");
+  });
+
+  it("a parent's own permission still wins over its preset's, as its launch reads it", async () => {
+    repoHas([EDITOR]);
+    nodesStore.setState({ nodes: {} });
+    scene = [];
+    await addAgent("batman", { presetId: EDITOR.id, permission: "ask" });
+    await plain("batman");
+    expect(launched(0)).toBe("ask");
+  });
+
+  it("a parent whose preset is gone passes on its raw field only: none here, its own where it holds one", async () => {
+    repoHas([LEAN]);
+    nodesStore.setState({ nodes: {} });
+    scene = [];
+    await addAgent("batman", { presetId: "deleted-long-ago" });
+    await addAgent("robin", { presetId: "deleted-long-ago", permission: "work" });
+    const none = await plain("batman");
+    expect(none.isError).toBeUndefined();
+    expect(vi.mocked(addTerminal).mock.calls[0][1]).not.toHaveProperty("permission");
+    await plain("robin");
+    expect(launched(1)).toBe("work");
+  });
+
+  it("a parent whose presets cannot be read passes on its raw field only, and the call still goes through", async () => {
+    nodesStore.setState({ nodes: {} });
+    scene = [];
+    await addAgent("batman", { presetId: "any" });
+    // Its project is unknown: the presets cannot be read, the parent's preset neither found nor known to be gone.
+    workspacesStore.setState({ projectId: null, workspaces: [] });
+    const result = await plain("batman");
+    expect(result.isError).toBeUndefined();
+    expect(vi.mocked(addTerminal).mock.calls[0][1]).not.toHaveProperty("permission");
+  });
+});
+
 describe("the launch of a sub-agent opened with a preset", () => {
   it("reads the preset's kit and its model, and no pick of the spawner's", async () => {
     repoHas([FRONTEND]);

@@ -1,3 +1,5 @@
+import { presetApplies } from "@/agentPresets/fingerprint";
+import { launchPresetOf } from "@/agentPresets/launch";
 import { FLEET_CAPABLE } from "@/fleet/capable";
 import { framesFromScene, groupOf } from "@/canvas/groups";
 import { signalWire } from "@/canvas/wireActivity";
@@ -6,7 +8,7 @@ import { profileNamed } from "@/accounts/store";
 import { cardAdHocAgent } from "@/kanban/adHocCards";
 import { readExtensionChoice, type ExtensionChoice } from "@/ipc/claudeExtensions";
 import { AppError } from "@/ipc/invoke";
-import { ptySendText, ptyWrite, type AgentId } from "@/ipc/pty";
+import { ptySendText, ptyWrite, type AgentId, type Permission } from "@/ipc/pty";
 import { checkSubagentExtras, EXTRA_KINDS, readSubagentExtras, subagentExtras, type ExtraItem, type ExtraKind, type SubagentExtras } from "@/ipc/subagentExtras";
 import { agentMessages } from "@/mcp/messages";
 import { outLevel } from "@/mcp/protocol";
@@ -152,9 +154,10 @@ export const childAgentOf = (parent: TerminalPayload): AgentId => (FLEET_CAPABLE
 
 /**
  * The sub-agent's terminal: its parent's folder, shell, account, skills and plugins (its Edit panel's choice, and the
- * kinds its own spawner picked for it) and mission permissions, its own conversation.
+ * kinds its own spawner picked for it) and mission permissions, its own conversation. `permission`: what the parent runs
+ * under (`effectivePermission`), which its raw field is not when its preset sets it.
  */
-export function childPayload(parent: TerminalPayload, parentId: string, name: string, title: string, model?: string, task?: string): TerminalPayload {
+export function childPayload(parent: TerminalPayload, parentId: string, name: string, title: string, model?: string, task?: string, permission?: Permission): TerminalPayload {
   const agent = childAgentOf(parent);
   const payload = newTerminalPayload({ title, cwd: parent.cwd, agent, command: "", shell: parent.shell, accountId: parent.accountId }, name);
   if (model) payload.model = model;
@@ -164,11 +167,28 @@ export function childPayload(parent: TerminalPayload, parentId: string, name: st
   // So does what its own spawner picked for it, kind by kind, on the same CLI: a kind its spawn_agent names replaces it (`withExtras`).
   const extras = agent === parent.agent ? readSubagentExtras(parent.extras) : undefined;
   if (extras) payload.extras = extras;
-  // An unattended mission agent's rules (no git push…) bind what it delegates too.
-  if (parent.permission) payload.permission = parent.permission;
+  // An unattended mission agent's rules (no git push…) bind what it delegates too: what the parent runs under, its preset's
+  // permission included, not only the field its own terminal holds.
+  const inherited = permission ?? parent.permission;
+  if (inherited) payload.permission = inherited;
   payload.spawnedBy = parentId;
   if (task) payload.task = cutWhole(task, MAX_STORED_TASK);
   return payload;
+}
+
+/**
+ * What `parent` runs under, as its launch reads it (`effectiveLaunch`): its own permission, else its preset's. A sub-agent
+ * inherits this, not the raw field: a parent that launched from a preset holds none of its own, and its sub-agents would
+ * start asking where it works, a mission's night rules (no git push) lost on the way. A preset gone, or presets that
+ * cannot be read, leave the raw field: the call goes on, the parent's own permission as before presets.
+ */
+export async function effectivePermission(parentId: string, parent: TerminalPayload): Promise<Permission | undefined> {
+  if (parent.permission || !presetApplies(parent)) return parent.permission;
+  try {
+    return (await launchPresetOf(parentId, parent)).preset?.permission ?? undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 /**
@@ -412,6 +432,7 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   // Its skills, MCP servers and plugins, as picked: checked before the scene is read, nothing opens on a refusal.
   const picked = await checkedExtras(parent, extras, left());
   if (typeof picked === "string") return refuse(picked);
+  const inherited = await effectivePermission(parentId, parent);
   if (left() <= 0) return refuse(t().queuedTooLong);
   const workspaceId = record.workspaceId;
   const scene = sceneAccess(workspaceId);
@@ -428,7 +449,7 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   if (left() <= 0) return refuse(t().queuedTooLong);
   // Right of the parent, NODE_GAP apart; addTerminal then moves it clear of any neighbour.
   const center = { x: element.x + element.width * 1.5 + NODE_GAP, y: element.y + element.height / 2 };
-  const payload = withExtras(childPayload(parent, parentId, name, titleOf(args.title, task), undefined, task), picked);
+  const payload = withExtras(childPayload(parent, parentId, name, titleOf(args.title, task), undefined, task, inherited), picked);
   // A preset is the whole kit: what its spawner picked or switched off in its Edit panel (inherited above) is dropped, as the
   // launch would prefer it per kind to the preset's own. The launch applies the preset (`launchPresetOf`).
   if (preset) {
