@@ -19,7 +19,7 @@ function sceneName(): string {
   return workspaces.find((w) => w.id === activeId)?.name ?? "scene";
 }
 
-/** "Export the scene…" of the settings menu and the palette. */
+/** "Export the scene…" of the palette. */
 export const exportCurrentScene = () => run((api) => exportScene(api, sceneName()), "exportFailed");
 
 /** "Import a scene…". */

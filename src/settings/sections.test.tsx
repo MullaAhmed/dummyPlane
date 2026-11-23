@@ -57,7 +57,7 @@ it("holds every setting the gear menu offered, each in its section", async () =>
     appearance: ["Calm and Playful", "Electric and Energetic", "Dark and Expressive"],
     agents: ["Change…", "Sub-agents as terminals", "Stop finished agents", "Model router"],
     alerts: ["Windows notifications", "Go to agents that ask", "Alert when an agent finishes"],
-    canvas: ["Auto-arrange", "Export the scene…", "Import a scene…", "Export as PNG…"],
+    canvas: ["Auto-arrange", "Arrange layout"],
     updates: ["Check automatically", "Check now"],
     help: ["Troubleshooting…", "Open the logs folder"],
   };
@@ -172,5 +172,11 @@ describe("Canvas", () => {
     expect(options[0].getAttribute("aria-selected")).toBe("true");
     await act(async () => options.find((option) => option.textContent === "Tree")!.click());
     expect(arrangeLayoutStore.getState().layout).toBe("tree");
+  });
+
+  it("holds no scene files: they act on one canvas, which may not be on screen under Settings", async () => {
+    const content = await show("canvas");
+    expect(content.textContent).not.toMatch(/Export the scene|Import a scene|Export as PNG/);
+    expect(content.querySelectorAll("button:not([role])")).toHaveLength(0);
   });
 });
