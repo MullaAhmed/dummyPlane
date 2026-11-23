@@ -1,0 +1,155 @@
+import { defineMessages, plural } from "@/i18n";
+import type { PresetErrorCode } from "./store";
+import type { PresetMissingReason } from "./types";
+
+/**
+ * Agent presets' words (docs/design/agent-presets.md): the Settings page's section, its templates, the right rail's
+ * panel and what a preset's launch goes without. "Agent presets" in the interface; the team presets of `@/presets`
+ * keep their name.
+ */
+export const agentPresetsMessages = defineMessages({
+  /** One line under the section's name, and the rail panel's empty state: what a preset is. */
+  what: "A preset sets up an agent terminal in advance: its model, skills, plugins, MCP servers and instructions, for this repo",
+  noProject: "Open a project to see its agent presets",
+  reading: "Reading the presets…",
+  readFailed: "Could not read the presets",
+  readNext: "Try again. Nothing was changed",
+  retry: "Try again",
+  list: "Presets of this repo",
+  newPreset: "New preset",
+  /** The name a new preset gets, made free ("New preset (2)") when it is taken. */
+  newName: "New preset",
+  fromTemplate: "New from template",
+  noTemplates: "No templates yet",
+  empty: "No presets in this repo yet",
+  pickOne: "Pick a preset to edit it",
+  // The marks, as words beside a name (docs/design-system.md, Marks): never a dot.
+  defaultMark: "Default",
+  subagentMark: "Sub-agents",
+  defaultMarkHint: "New terminals in this repo start from it",
+  subagentMarkHint: "Sub-agents opened without a preset or lists get it",
+  duplicate: "Duplicate",
+  delete: "Delete",
+  deleteTitle: (name: string) => `Delete the preset ${name}?`,
+  deleteBody: "Terminals started from it keep running. At their next launch they start without a preset and say so",
+  deleteDefault: (name: string) =>
+    `Terminals started from it keep running. At their next launch they start without a preset and say so. New terminals no longer start from ${name}`,
+  deleteConfirm: "Delete",
+  cancel: "Cancel",
+  saveFailed: "Could not save the preset",
+  saveNext: "Try again. What is on screen is what will be saved",
+  /** A preset's changes reach the terminals started from it at their next launch, never a running one. */
+  appliesNext: "Changes apply when a terminal started from it restarts: running ones are offered a restart",
+  /** How many of a kind a preset names: a list row's summary, a template's contents. */
+  counts: {
+    skills: (n: number) => plural(n, "skill", "skills"),
+    plugins: (n: number) => plural(n, "plugin", "plugins"),
+    mcpServers: (n: number) => plural(n, "MCP server", "MCP servers"),
+    subagents: (n: number) => plural(n, "subagent", "subagents"),
+  },
+  /** A list row's summary when the preset names no model. */
+  routerShort: "Router",
+  tabs: { general: "General", skills: "Skills", plugins: "Plugins", mcp: "MCP servers", agents: "Subagents", instructions: "Instructions" },
+  general: {
+    identity: "Preset",
+    name: "Name",
+    nameHint: "Sub-agents name it: spawn_agent(preset)",
+    agent: "Agent",
+    claude: "Claude",
+    codex: "Codex",
+    // Shown, never picked: Codex comes in a later version (docs/design/agent-presets.md, Decided 2).
+    codexLater: "later",
+    launch: "Launch",
+    model: "Model",
+    // No model: the router picks it from a sub-agent's level, else the terminal's own model or Claude's settings.
+    routerDecides: "The router decides",
+    modelHint: "With no model named, the model router picks it, else Claude's settings do",
+    effort: "Effort",
+    effortOwn: "Claude's own",
+    permission: "Permissions",
+    permissionOwn: "Claude's settings",
+    marks: "Defaults",
+    isDefault: "Default for new terminals",
+    isSubagentDefault: "Default for sub-agents",
+  },
+  instructions: {
+    label: "Instructions",
+    hint: "Added to the agent's system prompt at each launch. Saved when you leave the field",
+    placeholder: "You review the frontend. Shoot each page at three sizes…",
+  },
+  /** Refusals of the store (`PresetError`), said where they happen. */
+  errors: {
+    blankName: "A preset needs a name",
+    nameTaken: (name: string) => `Another preset is already named ${name}`,
+    notFound: "This preset is gone: it was deleted meanwhile",
+    blankServer: "A server needs a name and a command",
+    reservedServerName: (name: string) => `${name} is dummyPlane's own name: pick another`,
+    serverTwice: (name: string) => `This preset already carries a server named ${name}`,
+    notRead: "The presets could not be read: nothing was saved",
+  } satisfies Record<PresetErrorCode, string | ((subject: string) => string)>,
+  carried: {
+    title: "Servers it carries",
+    hint: "Started for this preset alone, from its own MCP file: nothing is installed on this PC",
+    none: "None. Add one the preset brings itself, such as Playwright through npx",
+    add: "Add a server",
+    edit: (name: string) => `Edit ${name}`,
+    remove: (name: string) => `Remove ${name}`,
+    name: "Name",
+    command: "Command",
+    args: "Arguments",
+    argsHint: "Separated by spaces. Quote one that holds a space",
+    env: "Environment",
+    envHint: "One KEY=value a line",
+    save: "Save",
+    cancel: "Cancel",
+    ready: "Ready",
+  },
+  /** Why a name of the preset is missing, in a row or a terminal's edit panel. */
+  missing: {
+    count: (n: number) => `${n} missing`,
+    reasons: {
+      notInstalled: "Not installed in this folder",
+      notApproved: "A project server you haven't approved: approve it in Claude to let it run",
+      needsPluginSetup: "Its plugin needs a setting first: run /plugin in a Claude terminal",
+      commandNotFound: "Its command isn't on this PC",
+      reservedName: "Named like dummyPlane's own server: rename it",
+      presetDeleted: "Its preset was deleted: it starts without one",
+    } satisfies Record<PresetMissingReason, string>,
+    /** A carried server whose command is not on the PATH: what to install, by the command. */
+    install: {
+      node: "Needs Node.js (npx): install it from nodejs.org, then restart dummyPlane",
+      uv: "Needs uv (uvx): install it from docs.astral.sh/uv, then restart dummyPlane",
+      python: "Needs Python: install it from python.org, then restart dummyPlane",
+      docker: "Needs Docker: install Docker Desktop, then restart dummyPlane",
+      bun: "Needs Bun (bunx): install it from bun.sh, then restart dummyPlane",
+      deno: "Needs Deno: install it from deno.com, then restart dummyPlane",
+      other: (command: string) => `${command} isn't on the PATH: install it, or give its full path`,
+    },
+    /** In a kind's list: the kind's word, and how many it holds. */
+    kinds: { skill: "skill", plugin: "plugin", mcpServer: "MCP server", subagent: "subagent", preset: "preset" },
+  },
+  templates: {
+    title: (name: string) => `New preset from ${name}`,
+    includes: "What it sets up",
+    model: (model: string) => `Model: ${model}`,
+    effort: (effort: string) => `Effort: ${effort}`,
+    instructions: "Instructions of its own",
+    checking: "Checking what this PC has…",
+    allHere: "Everything it names is here",
+    missingHere: (n: number) => `${n} missing here: it still works, without them`,
+    add: "Add to this repo",
+    added: (name: string) => `Added ${name}`,
+  },
+  panel: {
+    title: "Presets",
+    open: "Open presets",
+    close: "Close presets",
+    edit: "Edit presets",
+    editHint: "Settings, Agent presets",
+    start: (name: string) => `Start an agent from ${name}`,
+    dragHint: "Click to start an agent, or drag it onto the canvas",
+    noCanvas: "Show a canvas to start an agent from a preset",
+    launchFailed: "Could not start the agent",
+    launchNext: "Check the repo's folder, then try again",
+  },
+});
