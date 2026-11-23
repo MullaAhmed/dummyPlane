@@ -62,7 +62,8 @@ it("puts the cursor in the command bar's field (\"Write an instruction\")", () =
 it("keeps one implementation of each action: the buttons call the shared ones", () => {
   expect(readSource("shell/ToolRail.tsx")).toContain("fitScene");
   expect(readSource("shell/ZoomControl.tsx")).toContain("zoomTo(");
-  expect(readSource("settings/sections/CanvasSection.tsx")).toContain("exportCurrentScene");
+  // The scene's files: the palette's Scene commands, no longer a Settings section's buttons.
+  expect(readSource("commands/catalog/drawing.ts")).toContain("exportCurrentScene");
   expect(readSource("settings/sections/HelpSection.tsx")).toContain("showTroubleshooting");
   expect(readSource("home/HomeScreen.tsx")).toContain('from "./addProject"');
   expect(readSource("shell/WorkspaceTabs.tsx")).toContain('from "./workspaceActions"');
