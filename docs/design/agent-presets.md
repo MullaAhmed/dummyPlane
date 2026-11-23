@@ -1,0 +1,128 @@
+# Agent presets
+
+Status: draft for review, 2026-11-23. Nothing built yet.
+
+## What it is
+
+An agent preset is an ordinary agent terminal whose harness is set up in advance: the agent, its model, effort and
+permission, the skills, plugins, MCP servers and subagents it gets, and instructions of its own. Presets belong to a
+repo (a dummyPlane project): each repo has its own set.
+
+Two uses drive it:
+
+1. **A default state for a repo** without touching the real Claude config. Every new terminal in the repo starts from
+   the repo's Default preset instead of `~/.claude` as it stands.
+2. **Lean specialists for sub-agents.** A parent opens a sub-agent with `spawn_agent(preset: "Frontend")`. It no longer
+   calls `installed_extras` (every skill, plugin and server with its description, all landing in the parent's context)
+   or passes three lists, and the sub-agent loads only the Frontend kit.
+
+Naming: "Team presets" (`src/presets/`, setting `presets.teams`) already exist and save a team's shape. These are
+**Agent presets** in the interface; team presets keep their name.
+
+## Where you see it
+
+- **Right rail:** a Presets button beside Agents, Studio and Notes. It opens a panel in the right lane listing the
+  repo's presets, marking Default and Sub-agent default. Click one, or drag it onto the canvas, to open a terminal with
+  it. A link opens the page.
+- **Presets page**, laid out like the Notes page, to create, edit, duplicate and delete. One preset has these tabs:
+  - General: name, agent (Claude or Codex), model (or "the router decides"), effort, permission
+  - Skills, Plugins, MCP servers, Subagents: each item on or off (reuses `src/canvas/ExtensionList.tsx`)
+  - Instructions: text added to the agent's system prompt
+- **Nothing is saved from a terminal.** The terminal's edit panel stays for one-off tweaks and shows which preset the
+  terminal started from.
+
+## How it applies
+
+- **The real config is never edited.** dummyPlane already starts each Claude session with files of its own:
+  `--settings` (skills through `skillOverrides`, plugins through `enabledPlugins`), `--mcp-config` with
+  `--strict-mcp-config`, and `--append-system-prompt-file`. A preset fills those files; `~/.claude` and the repo's
+  `.claude/` are only read.
+- **A fixed set, not changes from your setup.** A preset lists what is on; anything installed later stays off in it.
+  This uses the mechanism `spawn_agent` picks already use (`src-tauri/src/agents/extras.rs`, `Pick`, `for_claude`,
+  `for_codex`), not the edit panel's switches. The difference matters for context: a pick leaves an MCP server out
+  of the session entirely, while the panel's MCP switch only denies its tools.
+- **Subagents** are not a `Pick` kind today: a preset's subagent list goes through the edit panel's mechanism
+  (`agentsOff`, denying `Agent(name)`).
+- **Instructions** are appended to the system prompt file dummyPlane already writes (`prompts.rs`). Claude first; Codex
+  when its equivalent is settled.
+- **Layering:** the preset first, then the terminal's own one-off switches on top.
+- **Missing items:** a preset naming something this machine or folder lacks (a plugin not installed, a skill since
+  deleted) still launches without it, and the terminal shows "2 missing". A missing plugin offers to install itself.
+- **Editing a preset** never changes a running agent. Its terminals show the restart offer they already show when a
+  launch setting changes.
+
+## Sub-agents
+
+- `spawn_agent` gets an optional `preset` argument. Presets add a shortcut; today's way stays, unchanged, whenever
+  no preset applies:
+
+  | The parent gives | The sub-agent gets |
+  |---|---|
+  | `preset` naming one of the repo's presets | that preset; giving lists as well is refused |
+  | `preset` naming none of them | refused, listing the repo's presets and saying to use the lists instead |
+  | the three lists, no `preset` | today's way: `installed_extras`, then the lists |
+  | neither, and the repo has a Sub-agent default | the Sub-agent default preset |
+  | neither, and no Sub-agent default | refused, as today: the three lists are required |
+
+- The tool's description lists the repo's presets, one line each, so the parent can choose without calling anything.
+  A repo with no presets keeps today's description.
+- **Model:** a preset that names a model wins. One left to the router takes the `level` the parent gives, as today.
+- **Fleet, mission and manager agents** keep their own role setups in the first version; presets don't apply to them.
+- Mission worktrees are the same repo, so they see the same presets.
+
+### No limit from the parent (decided 2026-11-23)
+
+Today a sub-agent gets no more than its parent has, when the parent is itself restricted
+(`ceiling_of` and `within` in `extras.rs`). That limit goes, for every sub-agent, with or without a preset: a
+sub-agent can be given anything its CLI lists in its folder, whatever its parent runs with. This is what lets a parent
+on a lean preset open a Frontend sub-agent with Playwright.
+
+What stays:
+- Only names the CLI lists are accepted (`check`).
+- A project MCP server the user hasn't approved never runs.
+- dummyPlane's own MCP server is always kept.
+- The switches in the sub-agent's own edit panel still win over what it was given.
+
+Change:
+- Rust: remove `Ceiling`, `Spawner`, `ceiling_of`, `within` and `Pick.ceiling` from `extras.rs`, and their uses in
+  `codex_profile.rs` and `commands/agents.rs`. Payloads already saved with a `ceiling` are still read; it is ignored.
+- Interface: stop carrying the ceiling in `src/agents/spawn.ts` and `src/ipc/subagentExtras.ts`.
+- Prompts (`prompts.rs`): drop "A sub-agent gets at most what you have yourself…" in both places, and the manager's
+  "the skills, mcp_servers and plugins you give it are the most its sub-agents can get".
+- Tests that check the limit are rewritten to check that it's gone.
+
+## Decided
+
+1. **Storage: dummyPlane's database, keyed by the repo** (like `command.history.<project>`). Only the user writes a
+   preset; nothing goes in the repo, so presets aren't shared through git. Files in `.dummyplane/presets/` were
+   rejected: a cloned repo, or any agent with write access, could author a preset, permission mode and instructions
+   included.
+2. **Claude only in the first version.** Codex follows: picks and the launch already handle it, but instructions and
+   the subagents kind need work there.
+
+## Not settled by reading the code
+
+- Whether `--strict-mcp-config` also keeps claude.ai connectors out; `extras.rs` says a connector "is left out" of
+  what can be picked. If they still load, presets can't remove them.
+- Synced skills (`anthropic-skills:*`) appear in the listing; check that `skillOverrides` turns them off.
+
+## How we'll know it works
+
+A Claude session started from a preset shows only that preset's skills, plugins, MCP servers and subagents in
+`/context`, and a parent that opens a sub-agent with `preset` never calls `installed_extras`.
+
+## Touch points
+
+- Rust: `src-tauri/src/agents/extras.rs` (picks and the limit), `claude_settings.rs` and `mcp_files.rs` (session
+  files), `prompts.rs` (instructions), a migration or settings key for storage.
+- Interface: a new `src/agentPresets/` (page, panel, store), `src/shell/ActivityRail.tsx` (rail button),
+  `src/canvas/ExtensionList.tsx` (reused), `src/canvas/TerminalEdit.tsx` (shows the preset).
+- Sub-agents: `src/mcp/agentTools.ts` (the `preset` argument and the list in the description), `src/agents/spawn.ts`.
+
+## First preset to ship: Frontend reviewer
+
+- Claude with Microsoft's Playwright MCP, headless: screenshots, accessibility tree, clicks, console.
+- Skills: `impeccable`, `design-taste-frontend`, and a new `frontend-preview` that knows how to bring up a preview
+  for each kind of project: dev server, static folder, Storybook, faked backend for Tauri or Electron.
+- Instructions: shoot the builder's page at three sizes and in each theme, then send findings and PNG paths back with
+  `message_agent` and put the shots on the canvas with `show_output`. Repeat until it passes.
