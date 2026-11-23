@@ -67,8 +67,10 @@ export function ToggleRow({
       <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
         <RowText label={label} hint={hint} hintId={hintId} />
       </label>
+      {/* Named by its name alone, as the edit panel's rows are: the label wraps the hint too, which is its description. */}
       <Checkbox
         id={id}
+        aria-label={label}
         aria-describedby={hint ? hintId : undefined}
         checked={checked}
         onCheckedChange={(next) => onCheckedChange(next === true)}

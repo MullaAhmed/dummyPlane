@@ -4,7 +4,7 @@ import { checkForUpdate } from "@/app/updates";
 import { addProject } from "@/home/addProject";
 import { closeWindow, minimizeWindow, toggleMaximizeWindow, windowStore } from "@/shell/windowState";
 import { showTroubleshooting } from "@/shell/troubleshoot";
-import { enterSettings, openSettings, settingsOpen } from "@/settings/settingsStore";
+import { enterSettings, openSettings, openSettingsAt, settingsOpen } from "@/settings/settingsStore";
 import { projectsStore } from "@/store/projects";
 import type { Command } from "../command";
 import { command, sectionNamed } from "./define";
@@ -29,7 +29,7 @@ export const APP: readonly Command[] = [
   command("window.close", { section: windowSection, available: always, run: () => closeWindow() }),
   // The Settings page lives in an open project (ProjectView mounts it): offered there only. Open already, Ctrl+, hands it the keyboard.
   command("app.settings", { section: help, shortcut: "Ctrl+,", available: inProject, run: () => (settingsOpen() ? void enterSettings() : openSettings()) }),
-  command("app.settings.modelLevels", { section: help, available: inProject, run: () => openSettings("agents") }),
+  command("app.settings.modelLevels", { section: help, available: inProject, run: () => openSettingsAt("agents", "[data-model-levels]") }),
   command("app.settings.fleetAgent", { section: help, available: inProject, run: () => openSettings("agents") }),
   command("app.about", { section: help, available: always, run: () => showAbout() }),
   command("app.updates", { section: help, available: always, run: () => checkForUpdate({ manual: true }) }),

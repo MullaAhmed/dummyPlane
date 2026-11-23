@@ -84,9 +84,9 @@ export function ProjectView() {
   const kind = useWorkspaces((s) => s.workspaces.find((w) => w.id === s.activeId)?.kind ?? "canvas");
   const projectId = useProjects((s) => s.activeId);
   const canvas = kind === "canvas";
-  // The Settings page takes the whole work area, as the Notes page does, the canvas's floating bars' places too: they go while it is open.
+  // The Settings page takes the whole work area, as the Notes page does, the canvas's floating bars' places too: they
+  // hide while it is open, kept mounted (the command bar keeps a draft being written).
   const settingsOpen = useSettingsPage((s) => s.open);
-  const canvasBars = canvas && !settingsOpen;
   const panelOpen = useAgentsPanel((s) => s.open);
   // The work area's right inset, published beside `--dp-bottom-band`: the activity rail's room, or the lane's while it has an occupant.
   const zones = { [LANE_ROOM_PROPERTY]: `${workArea(useLaneOccupied()).right}px` } as CSSProperties;
@@ -122,7 +122,7 @@ export function ProjectView() {
               <Canvas workspaceId={activeId} />
             )}
           </ErrorBoundary>
-          {canvasBars && <ToolRail />}
+          {canvas && !settingsOpen && <ToolRail />}
           <ActivityRail />
           {panelOpen && (
             <ErrorBoundary scope="agents panel" fallback={panelCrash}>
@@ -131,22 +131,18 @@ export function ProjectView() {
           )}
           <WaitingNotice />
           {/* The canvas's floating bars: the code and notes workspaces have their own. */}
-          {canvasBars && (
-            <>
-              {/* One gutter from the bottom and the side (`layout.ts`): the foot of the corner's stack, in the command band. */}
-              <div style={{ bottom: GIT_CHIP_BOTTOM, left: BOTTOM_GUTTER }} className="absolute z-30">
-                <GitChip />
-              </div>
-              <div ref={publishBand} data-bottom-band className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex flex-col items-center gap-2">
-                <CommandBar />
-              </div>
-              <div className="absolute bottom-3 right-3 z-30">
-                <ZoomControl />
-              </div>
-            </>
-          )}
           {canvas && (
             <>
+              {/* One gutter from the bottom and the side (`layout.ts`): the foot of the corner's stack, in the command band. */}
+              <div hidden={settingsOpen} style={{ bottom: GIT_CHIP_BOTTOM, left: BOTTOM_GUTTER }} className="absolute z-30">
+                <GitChip />
+              </div>
+              <div ref={publishBand} hidden={settingsOpen} data-bottom-band className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex flex-col items-center gap-2">
+                <CommandBar />
+              </div>
+              <div hidden={settingsOpen} className="absolute bottom-3 right-3 z-30">
+                <ZoomControl />
+              </div>
               <PlacementGhost />
               <LinkMode />
               <RadialMenu />
