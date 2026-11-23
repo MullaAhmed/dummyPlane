@@ -1,71 +1,183 @@
-import { useEffect, useRef, type ReactNode } from "react";
-import { Settings2, SlidersHorizontal, X } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Plus, Settings2, SlidersHorizontal, X } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useMessages } from "@/i18n";
-import { returnFocus, useOpener } from "@/lib/focusReturn";
 import { cn } from "@/lib/utils";
 import { modelLabel } from "@/mission/router";
-import { IconButton } from "@/shell/buttons";
-import { LANE_BOTTOM, LANE_RIGHT, LANE_TOP } from "@/shell/layout";
-import { useLaneOccupant } from "@/shell/lane";
+import { IconButton, ToolButton } from "@/shell/buttons";
+import { CrashNotice } from "@/shell/CrashNotice";
 import { useProjects } from "@/store/projects";
 import { isCanvas, useWorkspaces } from "@/store/workspaces";
+import { createBlankPreset } from "./createPreset";
 import { launchPresetAt } from "./launchPreset";
 import { agentPresetsMessages } from "./messages";
 import { Marks } from "./Marks";
 import { presetCounts } from "./presetLists";
-import { endPresetDrag, startPresetDrag } from "./presetDrag";
-import { closePresetsPanel, editPresets, installPresetsPanelFold, usePresetsPanel } from "./presetsPanelState";
+import { endPresetDrag, onPresetDropTaken, startPresetDrag } from "./presetDrag";
+import { editPresets } from "./presetsPanelState";
+import { showFreshPreset, showTemplate } from "./presetsIntentStore";
 import { agentPresetsStore, useAgentPresets } from "./store";
+import { TemplateMenu } from "./TemplateMenu";
+import { AGENT_PRESET_TEMPLATES, type AgentPresetTemplate } from "./templates";
 import type { AgentPreset } from "./types";
 
 const NO_PRESETS: readonly AgentPreset[] = [];
 
 /**
- * Where the Presets panel lives in the project view: while it is open, in the right lane. It gives way to the Agents
- * panel and to a work window (`installPresetsPanelFold`). An error stays inside it, the way `fallback` draws it.
+ * The right rail's Presets button and the pop-up it opens, beside it to its left as the Notifications bell's does
+ * (the toasts lift clear of it): the repo's agent presets. Click one to start an agent from it, or drag it onto the
+ * canvas to start it there; Default and Sub-agent default are marked. "New preset" and "New from template" make one and
+ * open Settings on it, "Edit presets" opens Settings on the Agent presets section. It stands over the canvas and holds
+ * no lane: nothing around it moves. While a preset is dragged it lets the pointer through (it stands over the canvas,
+ * where the drop may land), and it goes once the canvas has taken the drop. An error stays inside it.
+ * `templates`: what "New from template" offers, the registry's unless a test gives its own.
  */
-export function PresetsPanelHost({ fallback }: { fallback: (error: Error, retry: () => void) => ReactNode }) {
-  const open = usePresetsPanel((s) => s.open);
-  useEffect(() => installPresetsPanelFold(), []);
-  if (!open) return null;
+export function PresetsButton({ templates = AGENT_PRESET_TEMPLATES }: { templates?: readonly AgentPresetTemplate[] }) {
+  const t = useMessages(agentPresetsMessages);
+  const inProject = useProjects((s) => s.activeId !== null);
+  const [open, setOpen] = useState(false);
+  // Closed by a choice (an agent started, Settings opened): the keyboard goes where the choice led, not back to the button.
+  const leaving = useRef(false);
+  const content = useRef<HTMLDivElement>(null);
+  // A preset is being dragged out of it: it is still mounted (a drag whose source goes is cancelled), but it takes no
+  // pointer and shows nothing, so a drop on the strip it covers reaches the canvas under it.
+  const [dragging, setDragging] = useState(false);
+  const dragTimer = useRef(0);
+  const drag = useCallback((on: boolean) => {
+    window.clearTimeout(dragTimer.current);
+    // Not in the dragstart itself: a source that changes there can cancel the drag.
+    if (on) dragTimer.current = window.setTimeout(() => setDragging(true), 0);
+    else setDragging(false);
+  }, []);
+  const leave = useCallback(() => {
+    leaving.current = true;
+    drag(false);
+    setOpen(false);
+  }, [drag]);
+  // A drop the canvas took starts the agent where it landed, and the pop-up goes at once: its source row goes with it,
+  // so no dragend comes to say so.
+  useEffect(() => onPresetDropTaken(leave), [leave]);
+  useEffect(() => () => window.clearTimeout(dragTimer.current), []);
+  // Whatever ends a drag shows the pop-up again; a press elsewhere closes it, as for the other pop-ups.
+  useEffect(() => {
+    if (!dragging) return;
+    const end = () => setDragging(false);
+    const events = ["dragend", "pointerdown"] as const;
+    events.forEach((name) => window.addEventListener(name, end, true));
+    return () => events.forEach((name) => window.removeEventListener(name, end, true));
+  }, [dragging]);
+
   return (
-    <ErrorBoundary scope="presets panel" fallback={fallback}>
-      <PresetsPanel />
-    </ErrorBoundary>
+    <Popover
+      open={open}
+      onOpenChange={(next) => {
+        leaving.current = false;
+        drag(false);
+        setOpen(next);
+      }}
+    >
+      <PopoverTrigger asChild>
+        <ToolButton hintSide="left" data-presets-toggle label={t.panel.title} active={open} disabled={!inProject}>
+          <SlidersHorizontal />
+        </ToolButton>
+      </PopoverTrigger>
+      {/* It opens beside its button, left of the activity rail, its top on the button's. */}
+      <PopoverContent
+        ref={content}
+        data-presets-panel
+        side="left"
+        align="start"
+        sideOffset={12}
+        // The toasts lift clear of it (shell/toastLift.ts).
+        data-rail-overlay=""
+        data-dragging={dragging || undefined}
+        aria-label={t.panel.title}
+        className={cn("flex w-96 max-h-[min(36rem,var(--radix-popover-content-available-height))] flex-col overflow-hidden p-0", dragging && "pointer-events-none opacity-0")}
+        // The keyboard starts on the first preset, so Tab and Enter work at once.
+        onOpenAutoFocus={(event) => {
+          const first = content.current?.querySelector<HTMLElement>("[data-panel-preset]");
+          if (!first) return;
+          event.preventDefault();
+          first.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          if (leaving.current) event.preventDefault();
+        }}
+      >
+        <ErrorBoundary scope="presets panel" fallback={(error, retry) => <CrashNotice error={error} retry={retry} compact />}>
+          <PresetsPanel templates={templates} onLeave={leave} onDrag={drag} onClose={() => setOpen(false)} />
+        </ErrorBoundary>
+      </PopoverContent>
+    </Popover>
   );
 }
 
-/**
- * The repo's agent presets, in the right lane (shell/layout.ts), its width and its edges, as the Agents panel stands:
- * the one occupant while it is open. Click one to start an agent from it, or drag it onto the canvas to start it
- * there; Default and Sub-agent default are marked. "Edit presets" opens Settings on the Agent presets section.
- */
-export function PresetsPanel() {
+/** The pop-up's content: its header, the list or what to do with none, and the way to make and edit presets. */
+function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeave: () => void; onDrag: (on: boolean) => void; onClose: () => void }) {
+  const { templates, onLeave, onDrag, onClose } = props;
   const t = useMessages(agentPresetsMessages);
   const p = t.panel;
-  // On screen, it holds the lane: the work area, the launches and the camera keep clear of it.
-  useLaneOccupant("presets");
   const projectId = useProjects((s) => s.activeId);
   const status = useAgentPresets((s) => (projectId ? s.status[projectId] : undefined));
   const presets = useAgentPresets((s) => (projectId ? (s.byProject[projectId]?.presets ?? NO_PRESETS) : NO_PRESETS));
   const defaultId = useAgentPresets((s) => (projectId ? (s.byProject[projectId]?.defaultId ?? null) : null));
   const subagentDefaultId = useAgentPresets((s) => (projectId ? (s.byProject[projectId]?.subagentDefaultId ?? null) : null));
   const canvas = useWorkspaces((s) => isCanvas(s.workspaces.find((w) => w.id === s.activeId)));
-  // Its Close gives the keyboard back to what opened it (the rail's Presets button), else to that button.
-  const opener = useOpener();
-  const panel = useRef<HTMLElement>(null);
-  const close = () => {
-    returnFocus(opener, panel.current) || returnFocus(document.querySelector<HTMLElement>("[data-presets-toggle]"), panel.current);
-    closePresetsPanel();
-  };
+  const ready = projectId !== null && status === "ready";
+  // A second press while the first still makes its preset would make another.
+  const creating = useRef(false);
 
   useEffect(() => {
     if (projectId) void agentPresetsStore.getState().load(projectId);
   }, [projectId]);
+
+  /** A blank preset, then Settings on it with its name field ready to type: the pop-up goes, the keyboard with the page. */
+  const newPreset = async () => {
+    if (!projectId || creating.current) return;
+    creating.current = true;
+    try {
+      const preset = await createBlankPreset(projectId);
+      if (!preset) return;
+      onLeave();
+      showFreshPreset(projectId, preset.id);
+    } finally {
+      creating.current = false;
+    }
+  };
+  /** A template: Settings on its dialog, what it sets up and what this PC lacks. Nothing is added until it is confirmed there. */
+  const fromTemplate = (template: AgentPresetTemplate) => {
+    if (!projectId) return;
+    onLeave();
+    showTemplate(projectId, template.id);
+  };
+  const edit = () => {
+    onLeave();
+    editPresets();
+  };
+  const actions = (empty: boolean) => (
+    <div className={cn("flex flex-wrap items-center gap-1", empty && "justify-center")}>
+      <Button
+        type="button"
+        variant={empty ? "outline" : "ghost"}
+        size="sm"
+        data-new-preset
+        onClick={() => void newPreset()}
+        className={cn(!empty && "text-dp-text-2 hover:text-dp-text")}
+      >
+        <Plus data-icon="inline-start" />
+        {t.newPreset}
+      </Button>
+      <TemplateMenu templates={templates} onPick={fromTemplate} />
+      <Button type="button" variant="ghost" size="sm" data-edit-presets onClick={edit} className="text-dp-text-2 hover:text-dp-text">
+        <Settings2 data-icon="inline-start" />
+        {p.edit}
+      </Button>
+    </div>
+  );
 
   const body = !projectId ? (
     <EmptyState place="list">{t.noProject}</EmptyState>
@@ -76,13 +188,10 @@ export function PresetsPanel() {
       {t.reading}
     </EmptyState>
   ) : presets.length === 0 ? (
-    // What presets are, in one line, and the way to make one.
+    // What presets are, in one line, and the ways to make one.
     <div data-presets-empty className="flex flex-col items-center gap-2 px-3 py-4 text-center">
       <p className="text-xs text-dp-text-2">{t.what}</p>
-      <Button type="button" variant="outline" size="sm" data-edit-presets onClick={editPresets}>
-        <Settings2 data-icon="inline-start" />
-        {p.edit}
-      </Button>
+      {actions(true)}
     </div>
   ) : (
     <>
@@ -90,7 +199,14 @@ export function PresetsPanel() {
       <ul aria-label={t.list} className="flex flex-col">
         {presets.map((preset) => (
           <li key={preset.id}>
-            <PanelRow preset={preset} isDefault={preset.id === defaultId} isSubagentDefault={preset.id === subagentDefaultId} canvas={canvas} />
+            <PanelRow
+              preset={preset}
+              isDefault={preset.id === defaultId}
+              isSubagentDefault={preset.id === subagentDefaultId}
+              canvas={canvas}
+              onLaunched={onLeave}
+              onDrag={onDrag}
+            />
           </li>
         ))}
       </ul>
@@ -98,43 +214,47 @@ export function PresetsPanel() {
   );
 
   return (
-    <aside
-      ref={panel}
-      data-presets-panel
-      aria-label={p.title}
-      className="dp-glass-strong absolute z-30 flex w-84 flex-col overflow-hidden rounded-xl"
-      style={{ right: LANE_RIGHT, top: LANE_TOP, maxHeight: `calc(100% - ${LANE_TOP + LANE_BOTTOM}px)` }}
-    >
+    <div className="flex min-h-0 flex-1 flex-col">
       {/* The header of the other panels: icon, title, then the actions, the close last. */}
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3">
-        <SlidersHorizontal className="size-4 shrink-0 text-dp-text-2" />
+        <SlidersHorizontal aria-hidden className="size-4 shrink-0 text-dp-text-2" />
         <span className="shrink-0 text-sm font-medium">{p.title}</span>
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          <IconButton label={p.close} onClick={close}>
+          <IconButton label={t.newPreset} data-new-preset disabled={!ready} onClick={() => void newPreset()}>
+            <Plus />
+          </IconButton>
+          <IconButton label={p.close} data-close onClick={onClose}>
             <X />
           </IconButton>
         </div>
       </header>
-      {/* A native scroller: the panel has only a max-height. */}
+      {/* A native scroller: the pop-up has only a max-height. */}
       <div className="min-h-0 flex-1 overflow-y-auto p-2">{body}</div>
-      {/* The way to the section: under the list, or in the empty state, which says what presets are. */}
-      {status === "ready" && presets.length > 0 && (
-        <div className="shrink-0 border-t border-dp-line p-2">
-          <Button type="button" variant="ghost" size="sm" data-edit-presets onClick={editPresets} className="w-full justify-start text-dp-text-2 hover:text-dp-text">
-            <Settings2 data-icon="inline-start" />
-            {p.edit}
-          </Button>
+      {/* The ways to make and edit presets: under the list, or in the empty state, which says what presets are. */}
+      {ready && presets.length > 0 && (
+        <div data-presets-footer className="shrink-0 border-t border-dp-line p-2">
+          {actions(false)}
         </div>
       )}
-    </aside>
+    </div>
   );
 }
 
 /**
- * A preset of the panel: a press starts an agent from it, a drag onto the canvas starts it where it lands. Its name and
- * marks, then what it sets up. Without a canvas on screen it is greyed by its ink, the line over the list saying why.
+ * A preset of the pop-up: a press starts an agent from it and the pop-up goes once it has (`onLaunched`); a drag onto
+ * the canvas starts it where it lands (`presetDrag.ts`), the pop-up letting the pointer through meanwhile (`onDrag`).
+ * Its name and marks, then what it sets up. Without a canvas on screen it is
+ * greyed by its ink, the line over the list saying why.
  */
-function PanelRow({ preset, isDefault, isSubagentDefault, canvas }: { preset: AgentPreset; isDefault: boolean; isSubagentDefault: boolean; canvas: boolean }) {
+function PanelRow(props: {
+  preset: AgentPreset;
+  isDefault: boolean;
+  isSubagentDefault: boolean;
+  canvas: boolean;
+  onLaunched: () => void;
+  onDrag: (on: boolean) => void;
+}) {
+  const { preset, canvas } = props;
   const t = useMessages(agentPresetsMessages);
   const summary = [preset.model ? modelLabel(preset.model) : t.routerShort, ...presetCounts(preset, t.counts)].join(" · ");
   return (
@@ -144,9 +264,17 @@ function PanelRow({ preset, isDefault, isSubagentDefault, canvas }: { preset: Ag
       aria-label={t.panel.start(preset.name)}
       aria-disabled={!canvas}
       draggable={canvas}
-      onDragStart={(e) => startPresetDrag(e, preset.id, preset.name)}
-      onDragEnd={endPresetDrag}
-      onClick={() => canvas && void launchPresetAt(preset.id)}
+      onDragStart={(e) => {
+        startPresetDrag(e, preset.id, preset.name);
+        props.onDrag(true);
+      }}
+      onDragEnd={() => {
+        endPresetDrag();
+        props.onDrag(false);
+      }}
+      onClick={() => {
+        if (canvas) void launchPresetAt(preset.id).then((node) => node && props.onLaunched());
+      }}
       className={cn(
         "block w-full rounded-md px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none focus-visible:ring-inset",
         canvas ? "cursor-grab hover:bg-dp-hover active:cursor-grabbing" : "cursor-not-allowed",
@@ -154,7 +282,7 @@ function PanelRow({ preset, isDefault, isSubagentDefault, canvas }: { preset: Ag
     >
       <span className="flex items-center gap-2">
         <span className={cn("min-w-0 flex-1 truncate text-(length:--text-ui) leading-5", canvas ? "text-dp-text" : "text-dp-text-3")}>{preset.name}</span>
-        <Marks isDefault={isDefault} isSubagentDefault={isSubagentDefault} />
+        <Marks isDefault={props.isDefault} isSubagentDefault={props.isSubagentDefault} />
       </span>
       <span className="block truncate text-xs text-dp-text-3">{summary}</span>
     </button>

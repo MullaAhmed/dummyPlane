@@ -21,10 +21,13 @@ Naming: "Team presets" (`src/presets/`, setting `presets.teams`) already exist a
 
 ## Where you see it
 
-- **Right rail:** a Presets button beside Agents, Studio and Notes. It opens a panel in the right lane listing the
-  repo's presets, marking Default and Sub-agent default. Click one, or drag it onto the canvas, to open a terminal with
-  it. "Edit presets" opens Settings › Agent presets. The lane holds one panel at a time: the Presets panel takes the
-  Agents panel's place, which comes back when it closes (`src/agentPresets/presetsPanelState.ts`).
+- **Right rail:** a Presets button beside Agents, Studio and Notes. It opens a pop-up beside it, to its left, as the
+  Notifications bell's does, listing the repo's presets and marking Default and Sub-agent default. Click one, or drag
+  it onto the canvas, to open a terminal with it; the pop-up goes once it has. "New preset" (also a + in its header) makes
+  a blank preset and "New from template" picks one of the templates; each opens Settings › Agent presets on the result
+  (a new preset chosen with its name ready to type, or the template's dialog), through a note the section reads once
+  (`src/agentPresets/presetsIntentStore.ts`). "Edit presets" opens Settings › Agent presets as it was. The pop-up holds
+  no lane and folds nothing (`src/agentPresets/PresetsPanel.tsx`).
 - **Settings › Agent presets**, a section of the Settings page (`src/agentPresets/AgentPresetsSection.tsx`, registered in
   `src/settings/sections.tsx`): the repo's presets listed on its left like the Notes page's files, to create (blank or
   from a template), edit, duplicate, delete and mark as Default or Sub-agent default. One preset has these tabs:
