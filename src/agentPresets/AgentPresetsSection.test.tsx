@@ -100,7 +100,8 @@ async function show(templates?: readonly AgentPresetTemplate[]) {
       </>,
     ),
   );
-  await vi.waitFor(() => expect(host.querySelector('ul[aria-label="Presets of this repo"]')).not.toBeNull());
+  // Read: the list, or with none yet the one message and its two ways to make one.
+  await vi.waitFor(() => expect(host.querySelector('ul[aria-label="Presets of this repo"], [data-presets-empty]')).not.toBeNull());
 }
 
 const rows = () => [...host.querySelectorAll<HTMLButtonElement>("button[data-preset]")];
@@ -160,6 +161,10 @@ describe("the list", () => {
     expect(names()).toEqual([]);
     expect(host.textContent).toContain("No presets in this repo yet");
     expect(host.querySelector("[data-preset-editor]")).toBeNull();
+    // One message with its two ways to make one under it: no empty list beside a blank editor.
+    const empty = host.querySelector<HTMLElement>("[data-presets-empty]")!;
+    expect([...empty.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["New preset", "New from template"]);
+    expect(host.querySelector('ul[aria-label="Presets of this repo"]')).toBeNull();
   });
 
   it("edits the preset picked", async () => {

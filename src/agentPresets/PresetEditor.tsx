@@ -61,7 +61,9 @@ export function PresetEditor(props: {
   return (
     <section aria-label={preset.name} data-preset-editor={preset.id} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex h-12 shrink-0 items-center gap-2 pr-4 pl-6">
-        <h4 className="min-w-0 truncate text-sm font-medium text-dp-text">{preset.name}</h4>
+        <h4 title={preset.name} className="min-w-0 truncate text-sm font-medium text-dp-text">
+          {preset.name}
+        </h4>
         <Marks isDefault={props.isDefault} isSubagentDefault={props.isSubagentDefault} />
         {missingCount > 0 && (
           <span data-missing-count className="flex shrink-0 items-center gap-1 text-xs text-dp-text-2">
@@ -101,7 +103,7 @@ export function PresetEditor(props: {
           <Instructions projectId={props.projectId} preset={preset} />
         </PanelTabsContent>
       </PanelTabs>
-      <p className="shrink-0 border-t border-dp-line px-6 py-2 text-xs text-dp-text-2">{t.appliesNext}</p>
+      <p className="shrink-0 border-t border-dp-line px-6 py-2 text-xs text-pretty text-dp-text-2">{t.appliesNext}</p>
     </section>
   );
 }

@@ -43,7 +43,7 @@ export default function AgentPresetsSection({ templates = AGENT_PRESET_TEMPLATES
     <div data-agent-presets className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 px-6 pt-5 pb-4">
         <SectionTitle>{label}</SectionTitle>
-        <p className="mt-1 max-w-2xl text-xs text-dp-text-2">{t.what}</p>
+        <p className="mt-1 max-w-2xl text-xs text-pretty text-dp-text-2">{t.what}</p>
       </div>
       {projectId ? <ProjectPresets key={projectId} projectId={projectId} templates={templates} /> : <EmptyState>{t.noProject}</EmptyState>}
     </div>
@@ -134,15 +134,35 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
   }
   if (status !== "ready") return <EmptyState grace>{t.reading}</EmptyState>;
 
-  return (
-    <div className="flex min-h-0 flex-1 border-t border-dp-line">
-      <div className="flex w-64 shrink-0 flex-col border-r border-dp-line">
-        <div className="flex shrink-0 flex-wrap items-center gap-1 p-2">
+  const dialog = <TemplateDialog template={template} cwd={cwd} onAdd={(from) => void addTemplate(from)} onClose={() => setTemplate(null)} />;
+  // None yet: one message in the middle, the two ways to make one under it, as the Presets pop-up says it. No empty
+  // list beside a blank editor, the line 500 px from the buttons that answer it.
+  if (presets.length === 0) {
+    return (
+      <div data-presets-empty className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 border-t border-dp-line p-6 text-center">
+        <p className="text-xs text-dp-text-2">{t.empty}</p>
+        <div className="flex flex-wrap items-center justify-center gap-1">
           <Button type="button" variant="outline" size="sm" onClick={() => void create()}>
             <Plus data-icon="inline-start" />
             {t.newPreset}
           </Button>
           <TemplateMenu templates={templates} onPick={setTemplate} />
+        </div>
+        {dialog}
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-1 border-t border-dp-line">
+      <div className="flex w-64 shrink-0 flex-col border-r border-dp-line">
+        {/* The two ways to make one, stacked as wide as the list: side by side they wrap in its 256 px anyway. */}
+        <div className="flex shrink-0 flex-col items-stretch gap-1 p-2">
+          <Button type="button" variant="outline" size="sm" onClick={() => void create()} className="justify-start">
+            <Plus data-icon="inline-start" />
+            {t.newPreset}
+          </Button>
+          <TemplateMenu templates={templates} onPick={setTemplate} className="justify-start" />
         </div>
         <ul aria-label={t.list} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           {presets.map((preset) => (
@@ -170,9 +190,9 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
           onMark={(which, on) => mark(chosen, which, on)}
         />
       ) : (
-        <EmptyState>{presets.length === 0 ? t.empty : t.pickOne}</EmptyState>
+        <EmptyState>{t.pickOne}</EmptyState>
       )}
-      <TemplateDialog template={template} cwd={cwd} onAdd={(from) => void addTemplate(from)} onClose={() => setTemplate(null)} />
+      {dialog}
     </div>
   );
 }
@@ -197,7 +217,10 @@ function PresetRow(props: { preset: AgentPreset; chosen: boolean; isDefault: boo
       )}
     >
       <span className="flex items-center gap-2">
-        <span className="min-w-0 flex-1 truncate text-(length:--text-ui) leading-5 text-dp-text">{preset.name}</span>
+        {/* Cut to its width, its whole name in a native title (docs/design-system.md, Interaction: Hints). */}
+        <span title={preset.name} className="min-w-0 flex-1 truncate text-(length:--text-ui) leading-5 text-dp-text">
+          {preset.name}
+        </span>
         <Marks isDefault={props.isDefault} isSubagentDefault={props.isSubagentDefault} />
       </span>
       <span className="block truncate text-xs text-dp-text-3">{summary}</span>

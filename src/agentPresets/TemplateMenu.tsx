@@ -2,28 +2,32 @@ import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { agentPresetsMessages } from "./messages";
 import type { AgentPresetTemplate } from "./templates";
 
 /**
  * "New from template": the registry's templates, each with its line. Picking one shows what it sets up before it is
  * added. With none yet, the menu says so on a row greyed by its ink (docs/design-system.md, Disabled). The Settings
- * section's and the Presets pop-up's.
+ * section's and the Presets pop-up's; `className` places its button where it stands (the section stacks it under New
+ * preset, as wide).
  */
 export function TemplateMenu({
   templates,
   onPick,
   disabled,
+  className,
 }: {
   templates: readonly AgentPresetTemplate[];
   onPick: (template: AgentPresetTemplate) => void;
   disabled?: boolean;
+  className?: string;
 }) {
   const t = useMessages(agentPresetsMessages);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" data-template-menu disabled={disabled} className="text-dp-text-2 hover:text-dp-text">
+        <Button type="button" variant="ghost" size="sm" data-template-menu disabled={disabled} className={cn("text-dp-text-2 hover:text-dp-text", className)}>
           {t.fromTemplate}
           <ChevronDown data-icon="inline-end" />
         </Button>
