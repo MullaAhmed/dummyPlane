@@ -140,7 +140,14 @@ describe("Models by level, inline under the model router", () => {
     expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { codex: { eleve: "gpt-big" } } });
     await typeAndLeave(field("moyen"), "gpt mid; rm");
     expect(field("moyen").getAttribute("aria-invalid")).toBe("true");
+    // Not by its colour alone: the error's octagon stands in the field, and leaves with the refusal.
+    expect(field("moyen").parentElement?.querySelector("[data-refused]")).not.toBeNull();
+    expect(field("eleve").parentElement?.querySelector("[data-refused]")).toBeNull();
     expect(modelRouterStore.getState().levels).toEqual({ codex: { eleve: "gpt-big" } });
+    await typeAndLeave(field("moyen"), "gpt-mid");
+    expect(field("moyen").hasAttribute("aria-invalid")).toBe(false);
+    expect(field("moyen").parentElement?.querySelector("[data-refused]")).toBeNull();
+    await typeAndLeave(field("moyen"), "");
     await typeAndLeave(field("eleve"), "");
     expect(modelRouterStore.getState().levels).toEqual({});
   });
@@ -148,7 +155,9 @@ describe("Models by level, inline under the model router", () => {
   it("says so while the global router is off", async () => {
     modelRouterStore.setState({ on: false });
     const content = await show("agents");
-    expect(content.textContent).toContain("The model router is off");
+    expect(content.querySelector("[data-router-off]")?.textContent).toContain("The model router is off");
+    modelRouterStore.setState({ on: true });
+    expect((await show("agents")).querySelector("[data-router-off]")).toBeNull();
   });
 });
 

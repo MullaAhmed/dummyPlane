@@ -1,10 +1,13 @@
 import { useId, useState } from "react";
+import { Info, OctagonX } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
 import { setCliLevel, useModelRouter } from "@/app/modelRouterSetting";
 import { Input } from "@/components/ui/input";
 import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { LEVELS, MAPPED_CLIS, type Level, type MappedCli } from "@/mission/router";
 import { shellMessages } from "@/shell/messages";
+import { SETTING_HINT } from "./parts";
 
 const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 
@@ -12,7 +15,8 @@ const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
  * "Models by level", in the Settings page's Agents section: the model each level of the router picks, a row per
  * level. Claude's column is dummyPlane's own table (`@/mission/router` LEVELS); each other CLI dummyPlane passes a
  * model to has a field per level, saved when it loses focus or on Enter. An empty field leaves that level unrouted on
- * that CLI; a model its command line would refuse is not kept, and its field says so.
+ * that CLI; a model its command line would refuse is not kept, and its field says so: outlined in danger and marked
+ * with the error's octagon, never by its colour alone. The table reads at the UI step, as the rows above it do.
  */
 export function ModelLevels() {
   const t = useMessages(shellMessages).modelLevels;
@@ -24,15 +28,22 @@ export function ModelLevels() {
       <h5 id={title} className="text-(length:--text-ui) leading-5 text-dp-text">
         {t.title}
       </h5>
-      <p className="text-xs leading-4 text-dp-text-2">{t.description}</p>
-      {!on && <p className="pt-1 text-xs leading-4 text-dp-text-2">{t.off}</p>}
-      <table className="mt-1 w-full table-fixed border-separate border-spacing-y-1 text-sm">
+      <p className={SETTING_HINT}>{t.description}</p>
+      {/* Off, the table still holds: a level picks under a node whose switch is on. Said apart, with the info mark. */}
+      {!on && (
+        <p data-router-off className={cn("flex items-start gap-1.5 pt-1", SETTING_HINT)}>
+          <Info aria-hidden className="size-4 shrink-0 text-dp-accent-ink" />
+          {t.off}
+        </p>
+      )}
+      <table className="mt-1 w-full table-fixed border-separate border-spacing-y-1 text-(length:--text-ui)">
         <thead>
           <tr className="text-left text-xs text-dp-text-2">
             <th scope="col" className="w-20 font-normal">
               {t.level}
             </th>
-            <th scope="col" className="font-normal">
+            {/* Claude's names are short: its column keeps to them, and the fields take the rest, out to the controls' edge. */}
+            <th scope="col" className="w-28 font-normal">
               {AGENTS.claude.label}
             </th>
             {MAPPED_CLIS.map((cli) => (
@@ -58,7 +69,7 @@ export function ModelLevels() {
           ))}
         </tbody>
       </table>
-      <p id={format} className="text-xs leading-4 text-dp-text-3">
+      <p id={format} className="text-xs leading-4 text-pretty text-dp-text-3">
         {t.format}
       </p>
     </section>
@@ -82,21 +93,25 @@ function ModelField({ cli, level, describedBy }: { cli: MappedCli; level: Level;
     });
   };
   return (
-    <Input
-      value={draft}
-      placeholder={t.empty}
-      spellCheck={false}
-      autoComplete="off"
-      aria-label={t.modelFor(AGENTS[cli].label, t.levels[level].toLowerCase())}
-      aria-invalid={invalid || undefined}
-      aria-describedby={describedBy}
-      data-cli={cli}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={save}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") save();
-      }}
-      className="h-7 font-mono text-xs"
-    />
+    <span className="relative block">
+      <Input
+        value={draft}
+        placeholder={t.empty}
+        spellCheck={false}
+        autoComplete="off"
+        aria-label={t.modelFor(AGENTS[cli].label, t.levels[level].toLowerCase())}
+        aria-invalid={invalid || undefined}
+        aria-describedby={describedBy}
+        data-cli={cli}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={save}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") save();
+        }}
+        className={cn("h-7 font-mono text-xs", invalid && "pr-7")}
+      />
+      {/* Not kept: the toasts' error octagon beside the danger outline, so the colour is never the only sign. */}
+      {invalid && <OctagonX aria-hidden data-refused className="pointer-events-none absolute top-1/2 right-2 size-3.5 -translate-y-1/2 text-dp-danger" />}
+    </span>
   );
 }
