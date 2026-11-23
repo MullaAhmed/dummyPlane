@@ -6,6 +6,7 @@ pub mod github;
 pub mod mission;
 pub mod notes;
 pub mod paste;
+pub mod presets;
 pub mod project;
 pub mod pty;
 pub mod repo;

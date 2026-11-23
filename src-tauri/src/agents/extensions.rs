@@ -910,11 +910,38 @@ pub fn servers_picked(
     plugin_on: &dyn Fn(&str, bool) -> bool,
     plugin_named: &dyn Fn(&str) -> bool,
 ) -> Result<Map<String, Value>, String> {
+    let (servers, unfilled) = servers_kept(places, picked, plugin_on, plugin_named);
+    match unfilled.first() {
+        None => Ok(servers),
+        Some(server) => Err(format!(
+            "the MCP server {} of the plugin {} needs a plugin setting that only Claude fills: leave mcp_servers out, or leave that plugin out",
+            server.id, server.plugin
+        )),
+    }
+}
+
+/// A plugin's MCP server whose definition needs a plugin setting only Claude fills (`${user_config.…}`).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unfilled {
+    pub id: String,
+    /// Its plugin, `name@marketplace`.
+    pub plugin: String,
+}
+
+/// `servers_picked`'s servers, a plugin's server it cannot fill left out and named in the second list, in the
+/// order they are listed: an agent preset launches without it (`agents::presets`), its plugin still on.
+pub fn servers_kept(
+    places: &Places,
+    picked: &BTreeSet<String>,
+    plugin_on: &dyn Fn(&str, bool) -> bool,
+    plugin_named: &dyn Fn(&str) -> bool,
+) -> (Map<String, Value>, Vec<Unfilled>) {
     let scoped = places.scoped_settings();
     let settings: Vec<Value> = scoped.iter().map(|(_, file)| file.clone()).collect();
     let claude_json = read_json(&places.claude_json).unwrap_or(Value::Null);
     let installed = installed_plugins(places, &scoped);
     let mut servers = Map::new();
+    let mut unfilled = Vec::new();
     for entry in mcp_entries(places, &settings, &claude_json, &installed) {
         let id = entry.item.id;
         if id.eq_ignore_ascii_case(OWN_SERVER) {
@@ -926,18 +953,22 @@ pub fn servers_picked(
                 if plugin_on(&plugin.id, plugin.enabled)
                     && (plugin_named(&plugin.id) || !entry.switched_off) =>
             {
-                with_plugin_paths(&entry.server, plugin, places).ok_or_else(|| {
-                    format!(
-                        "the MCP server {id} of the plugin {} needs a plugin setting that only Claude fills: leave mcp_servers out, or leave that plugin out",
-                        plugin.id
-                    )
-                })?
+                match with_plugin_paths(&entry.server, plugin, places) {
+                    Some(server) => server,
+                    None => {
+                        unfilled.push(Unfilled {
+                            id,
+                            plugin: plugin.id.clone(),
+                        });
+                        continue;
+                    }
+                }
             }
             _ => continue,
         };
         servers.insert(id, server);
     }
-    Ok(servers)
+    (servers, unfilled)
 }
 
 /// The user's own `skillOverrides`, local settings winning over the project's, the project's over the user's.

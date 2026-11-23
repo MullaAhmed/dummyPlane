@@ -1,5 +1,9 @@
+import { presetApplies } from "@/agentPresets/fingerprint";
+import { presetMissing } from "@/agentPresets/ipc";
+import { launchPresetOf } from "@/agentPresets/launch";
+import type { PresetMissing } from "@/agentPresets/types";
 import { AppError } from "@/ipc/invoke";
-import { getScrollback, ptyAttach, ptyKill, ptyResize, ptySpawn } from "@/ipc/pty";
+import { getScrollback, ptyAttach, ptyKill, ptyResize, ptySpawn, type SpawnSpec } from "@/ipc/pty";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
 import { isRunning, restartInTurn, statusOf, stillOpen, terminalStatusStore, waitForExit } from "@/store/terminalStatus";
@@ -70,6 +74,26 @@ function noteLaunched(nodeId: string, payload: TerminalPayload) {
   if (!stored || !sameLaunch(stored, launched)) updateSession(nodeId, { launched });
 }
 
+/** The same missing items, in the same order. */
+const sameMissing = (a: readonly PresetMissing[] | undefined, b: readonly PresetMissing[] | undefined) => JSON.stringify(a ?? []) === JSON.stringify(b ?? []);
+
+/**
+ * What its preset names and this launch goes without, kept with the node (`presetMissing`) for its "N missing": the
+ * launch's own reckoning, read from its folder beside the spawn. A preset deleted since is said alone; a terminal
+ * without a preset has nothing missing. Written only when it changed, like `noteLaunched`.
+ */
+function notePresetMissing(nodeId: string, payload: TerminalPayload, spec: SpawnSpec, deleted: true | undefined) {
+  const keep = (missing: PresetMissing[] | undefined) => {
+    const stored = sessionOf(nodesStore.getState().nodes[nodeId])?.presetMissing;
+    const next = missing?.length ? missing : undefined;
+    if (!sameMissing(stored, next)) updateSession(nodeId, { presetMissing: next });
+  };
+  if (deleted && payload.presetId) return keep([{ kind: "preset", name: payload.presetId, reason: "presetDeleted" }]);
+  const launch = spec.claude?.preset;
+  if (!launch) return keep(undefined);
+  presetMissing(spec.cwd, spec.claude?.configDir, launch).then(keep, (error: unknown) => console.warn("preset's missing items not read", error));
+}
+
 export async function startSession(nodeId: string, term: TermSink, payload: TerminalPayload, mode: LaunchMode) {
   // Closed while it starts (its close, its workspace's or project's deletion): the kill that came with it found no
   // process yet, and the one spawned must not run on for a node gone from the canvas.
@@ -83,9 +107,12 @@ export async function startSession(nodeId: string, term: TermSink, payload: Term
   if (sessionOf(nodesStore.getState().nodes[nodeId])?.fromShell) updateSession(nodeId, { fromShell: undefined });
   try {
     const started = withConversationId(nodeId, await withAccount(nodeId, payload, mode));
-    // The account a new conversation was given meanwhile.
+    // Its agent preset, read from its project now: the preset as it stands is what this process starts with.
+    const { preset, deleted } = presetApplies(started) ? await launchPresetOf(nodeId, started) : {};
+    // The account a new conversation was given meanwhile, and the preset read.
     noteLaunched(nodeId, started);
-    const spec = buildSpawnSpec(started, mode);
+    const spec = buildSpawnSpec(started, mode, preset);
+    notePresetMissing(nodeId, started, spec, deleted);
     // A resumed conversation brings its earlier spending: the usage counts this launch's only.
     if (payload.agent === "claude" && mode !== "new") markResumedLaunch(nodeId);
     // What the previous run reported (its model, its tokens) no longer stands.

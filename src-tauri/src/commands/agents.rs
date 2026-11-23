@@ -19,7 +19,7 @@ use crate::agents::hooks_server::{self, HookHit, HookServer, HookSink};
 use crate::agents::mcp::{Pending, Tokens};
 use crate::agents::subagents::{Emit, Job, SubagentHook, SubagentSnapshot, Subagents};
 use crate::agents::{
-    claude_settings, claude_theme, codex_profile, forked_skills, mcp_files, prompts,
+    claude_settings, claude_theme, codex_profile, forked_skills, mcp_files, presets, prompts,
 };
 use crate::error::{AppError, AppResult};
 use crate::pty::shell::{
@@ -429,20 +429,44 @@ pub fn hooks_for(
             // The terminal's own skills, plugins, MCP servers and subagents, from its folder and profile.
             let choice = claude.and_then(|c| c.extensions.as_ref());
             let places = Places::of(cwd, config_dir);
-            let mut extensions = choice
-                .zip(places.as_ref())
-                .and_then(|(choice, places)| extensions::settings_patch(choice, places));
             // A sub-agent's pick, over that choice: applied, or the sub-agent does not start (`pick_applied`).
             let pick = claude
                 .and_then(|c| c.extras.as_ref())
                 .filter(|pick| !pick.is_empty());
-            let picked = match (pick, places.as_ref()) {
-                (None, _) => extras::ClaudeExtras::default(),
-                (Some(pick), Some(places)) => match extras::for_claude(pick, choice, places) {
-                    Ok(picked) => picked,
-                    Err(cause) => return refused(cause),
-                },
+            // An agent's preset: its fixed sets, the servers it carries and its subagents, the choice on top
+            // (`agents::presets`); what this folder lacks is left out. Applied, or the agent does not start.
+            let preset = claude.and_then(ClaudeLaunch::applied_preset);
+            let (preset_choice, preset_picked) = match (preset, places.as_ref()) {
+                (None, _) => (None, None),
+                (Some(preset), Some(places)) => {
+                    match presets::for_claude(preset, pick, choice, places, &which_locate) {
+                        Ok(applied) => (
+                            Some(applied.choice),
+                            Some(extras::ClaudeExtras {
+                                settings: applied.settings,
+                                servers: Some(applied.servers),
+                                chrome: applied.chrome,
+                            }),
+                        ),
+                        Err(cause) => return refused(cause),
+                    }
+                }
                 (Some(_), None) => return refused("no Claude config folder".into()),
+            };
+            let choice = preset_choice.as_ref().or(choice);
+            let mut extensions = choice
+                .zip(places.as_ref())
+                .and_then(|(choice, places)| extensions::settings_patch(choice, places));
+            let picked = match (preset_picked, pick, places.as_ref()) {
+                (Some(picked), _, _) => picked,
+                (None, None, _) => extras::ClaudeExtras::default(),
+                (None, Some(pick), Some(places)) => {
+                    match extras::for_claude(pick, choice, places) {
+                        Ok(picked) => picked,
+                        Err(cause) => return refused(cause),
+                    }
+                }
+                (None, Some(_), None) => return refused("no Claude config folder".into()),
             };
             if let Some(patch) = &picked.settings {
                 match extensions.as_mut() {
@@ -486,7 +510,7 @@ pub fn hooks_for(
                 &server.mcp_url(),
                 &token,
                 &servers,
-                prompts::for_role(role),
+                &presets::prompt(prompts::for_role(role), preset),
                 linear,
             )
             .inspect_err(|err| log::error!("tools of {node_id} not written: {err}"))

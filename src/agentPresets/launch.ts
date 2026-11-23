@@ -44,10 +44,13 @@ export async function launchPresetOf(nodeId: string, payload: TerminalPayload): 
  * A new terminal of `projectId` with the project's Default preset, when it has one: a Claude agent created by the
  * user (the launch menu, a group of their own, "Add an agent"). Not a fleet's session, a Manager, a mission's agent
  * nor a sub-agent: their creators never call this, and a payload with a role or a preset already is left as it is.
+ * `chosen`: a preset the user picked for it (the Presets panel), over the Default; one the project does not have
+ * falls back to the Default.
  */
-export async function withDefaultPreset(payload: TerminalPayload, projectId: string | null): Promise<TerminalPayload> {
+export async function withDefaultPreset(payload: TerminalPayload, projectId: string | null, chosen?: string): Promise<TerminalPayload> {
   if (!projectId || payload.agent !== "claude" || payload.role || payload.presetId) return payload;
   const presets = await agentPresetsStore.getState().load(projectId);
-  const preset = presets.defaultId ? presets.presets.find((p) => p.id === presets.defaultId) : undefined;
+  const find = (id: string | null | undefined) => (id ? presets.presets.find((p) => p.id === id) : undefined);
+  const preset = find(chosen) ?? find(presets.defaultId);
   return preset ? { ...payload, presetId: preset.id } : payload;
 }

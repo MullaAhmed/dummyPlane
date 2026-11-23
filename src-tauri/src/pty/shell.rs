@@ -145,6 +145,16 @@ pub struct ClaudeLaunch {
     /// A sub-agent's: the skills, MCP servers and plugins its spawner picked for it (`agents::extras`).
     #[serde(default)]
     pub extras: Option<crate::agents::extras::Pick>,
+    /// The agent preset it starts from (`agents::presets`): an agent's only, a fleet or a Manager ignores it.
+    #[serde(default)]
+    pub preset: Option<crate::agents::presets::PresetLaunch>,
+}
+
+impl ClaudeLaunch {
+    /// Its preset, when it applies: an agent's, not a fleet's nor a Manager's, whose role setups stay their own.
+    pub fn applied_preset(&self) -> Option<&crate::agents::presets::PresetLaunch> {
+        self.preset.as_ref().filter(|_| self.role == Role::Agent)
+    }
 }
 
 /// Claude Code's effort levels, as `claude --effort` takes them (Claude Code
@@ -231,6 +241,17 @@ impl SpawnSpec {
             _ => None,
         };
         pick.filter(|pick| !pick.is_empty())
+    }
+
+    /// Whether it starts with a set of its own, a sub-agent's pick or an agent preset: then with it, or not at all
+    /// (`pick_applied`), never with everything.
+    pub fn restricted(&self) -> bool {
+        self.extras().is_some()
+            || (self.agent == Agent::Claude
+                && self
+                    .claude
+                    .as_ref()
+                    .is_some_and(|c| c.applied_preset().is_some()))
     }
 
     /// What its mission lets it do unasked.
@@ -1132,6 +1153,7 @@ mod tests {
             config_dir: None,
             extensions: None,
             extras: None,
+            preset: None,
         })
     }
 
@@ -1282,6 +1304,7 @@ mod tests {
             config_dir: None,
             extensions: None,
             extras: None,
+            preset: None,
         });
         let err = agent_command(
             &spec(Agent::Claude, launch),
@@ -1315,6 +1338,7 @@ mod tests {
             config_dir: None,
             extensions: None,
             extras: None,
+            preset: None,
         })
     }
 
