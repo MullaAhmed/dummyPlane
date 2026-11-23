@@ -1,6 +1,6 @@
 # Agent presets
 
-Status: draft for review, 2026-11-23. Nothing built yet.
+Status: built and on main (2026-11-23). The rest of this page is the design it was built from.
 
 ## What it is
 
@@ -57,7 +57,8 @@ Naming: "Team presets" (`src/presets/`, setting `presets.teams`) already exist a
   when its equivalent is settled.
 - **Layering:** the preset first, then the terminal's own one-off switches on top.
 - **Missing items:** a preset naming something this machine or folder lacks (a plugin not installed, a skill since
-  deleted) still launches without it, and the terminal shows "2 missing". A missing plugin offers to install itself.
+  deleted) still launches without it, and the terminal shows "2 missing". A missing plugin offers Install, which runs
+  `claude plugin install` in a terminal on the canvas, in plain sight.
 - **Editing a preset** never changes a running agent. Its terminals show the restart offer they already show when a
   launch setting changes.
 
@@ -77,6 +78,10 @@ Naming: "Team presets" (`src/presets/`, setting `presets.teams`) already exist a
 - The tool's description lists the repo's presets, one line each, so the parent can choose without calling anything.
   A repo with no presets keeps today's description.
 - **Model:** a preset that names a model wins. One left to the router takes the `level` the parent gives, as today.
+- **Permission:** a preset that sets a permission wins too, over its parent's, a mission's night included (decided
+  2026-11-23): a Frontend reviewer that works unasked is not held to the prompts of an "ask" builder. One that sets none
+  inherits its parent's, as today, the mission's night rules with it. The sub-agent's payload carries no permission of
+  its own in the first case, so the launch reads the preset's (`effectiveLaunch`), as it reads its kit.
 - **Fleet, mission and manager agents** keep their own role setups in the first version; presets don't apply to them.
 - Mission worktrees are the same repo, so they see the same presets.
 
@@ -132,7 +137,8 @@ A Claude session started from a preset shows only that preset's skills, plugins,
 ## First preset to ship: Frontend reviewer
 
 - Claude with Microsoft's Playwright MCP, headless: screenshots, accessibility tree, clicks, console.
-- Skills: `impeccable`, `design-taste-frontend`, and a new `frontend-preview` that knows how to bring up a preview
-  for each kind of project: dev server, static folder, Storybook, faked backend for Tauri or Electron.
+- Skills: `impeccable`, `design-taste-frontend`. The know-how to bring up a preview for each kind of project (dev server,
+  static folder, Storybook, faked backend for Tauri or Electron) lives in its instructions, not in a skill: a skill
+  dummyPlane installed would have to be written into `~/.claude` or the repo, which presets never do.
 - Instructions: shoot the builder's page at three sizes and in each theme, then send findings and PNG paths back with
   `message_agent` and put the shots on the canvas with `show_output`. Repeat until it passes.
