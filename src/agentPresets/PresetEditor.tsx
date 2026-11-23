@@ -47,8 +47,9 @@ export function PresetEditor(props: {
   lists: ExtensionLists;
   onRetryLists: () => void;
   missing: PresetMissing[] | null;
-  /** Gives the name field the keyboard: a preset just created. */
+  /** Gives the name field the keyboard: a preset just created, once (`onFreshDone` when it is left). */
   fresh: boolean;
+  onFreshDone: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
   onMark: (mark: "default" | "subagent", on: boolean) => void;
@@ -149,7 +150,11 @@ function General(props: Parameters<typeof PresetEditor>[0]) {
               onFocus={(e) => props.fresh && e.currentTarget.select()}
               aria-invalid={nameError !== null}
               aria-describedby={describedBy}
-              onBlur={(e) => void commitName(e.currentTarget)}
+              onBlur={(e) => {
+                // The keyboard was given once: a rename that remounts the field, or a return to the tab, leaves it where it is.
+                if (props.fresh) props.onFreshDone();
+                void commitName(e.currentTarget);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
                   e.currentTarget.value = preset.name;

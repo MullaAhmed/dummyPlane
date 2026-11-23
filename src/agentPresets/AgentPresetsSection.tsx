@@ -146,6 +146,7 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
           onRetryLists={retry}
           missing={missing}
           fresh={chosen.id === freshId}
+          onFreshDone={() => setFreshId(null)}
           onDuplicate={() => void duplicate(chosen)}
           onDelete={() => void remove(chosen)}
           onMark={(which, on) => mark(chosen, which, on)}
