@@ -445,9 +445,9 @@ describe("a manager sub-agent (spawn_agent's role)", () => {
     expect(text.startsWith("[dummyPlane · sub-agent of Batman] You are a manager")).toBe(true);
     // The cap's refusal tells an ordinary agent it may "do this task yourself": a manager never does, nor does its refusal say so.
     expect(text).toContain("never take a card's work yourself");
-    // Its own spawn_agent calls need the three lists too (and what it was given is the most its sub-agents can get).
-    expect(text).toContain("skills, mcp_servers and plugins: only what that card's work needs, [] for a kind it needs none of");
-    expect(text).toContain("a sub-agent gets at most the ones you were given");
+    // Its own spawn_agent calls need the three lists too, and nothing limits them to what it was given.
+    expect(text).toContain("skills, mcp_servers and plugins: only what that card's work needs, [] for a kind it needs none of; installed_extras lists the names)");
+    expect(text).not.toContain("at most");
     const at = text.indexOf(task);
     for (const tool of ["open_board", "spawn_agent", "move_board_card", "message_agent", "report"]) {
       expect(text.indexOf(tool)).toBeGreaterThan(-1);
@@ -609,15 +609,15 @@ describe("what a sub-agent inherits of its parent's skills and plugins", () => {
 
 describe("a sub-agent's skills, MCP servers and plugins, picked by its spawner", () => {
   /** What Rust is asked to check, and what it answers: the pick as Claude writes the names, or a refusal. */
-  let checks: { agent: string; cwd: string; pick: Record<string, string[]>; spawner?: unknown }[] = [];
+  let checks: { agent: string; cwd: string; pick: Record<string, string[]> }[] = [];
   let answer: (pick: Record<string, string[]>) => unknown = (pick) => pick;
   beforeEach(() => {
     checks = [];
     answer = (pick) => pick;
     mockIPC((cmd, args) => {
       if (cmd !== "check_subagent_extras") return undefined;
-      const { agent, cwd, pick, spawner } = args as { agent: string; cwd: string; pick: Record<string, string[]>; spawner?: unknown };
-      checks.push({ agent, cwd, pick, spawner });
+      const { agent, cwd, pick } = args as { agent: string; cwd: string; pick: Record<string, string[]> };
+      checks.push({ agent, cwd, pick });
       return answer(pick);
     });
   });
@@ -731,44 +731,51 @@ describe("a sub-agent's skills, MCP servers and plugins, picked by its spawner",
   });
 });
 
-describe("a sub-agent gets at most what its spawner has", () => {
-  let checks: { agent: string; pick: Record<string, string[]>; spawner?: unknown }[] = [];
+describe("a sub-agent can be given anything its CLI lists, whatever its spawner runs with", () => {
+  /** Everything Rust is sent to check a pick, as it is sent. */
+  let sent: Record<string, unknown>[] = [];
   let answer: (pick: Record<string, string[]>) => unknown = (pick) => pick;
   beforeEach(() => {
-    checks = [];
+    sent = [];
     answer = (pick) => pick;
     mockIPC((cmd, args) => {
       if (cmd !== "check_subagent_extras") return undefined;
-      const { agent, pick, spawner } = args as { agent: string; pick: Record<string, string[]>; spawner?: unknown };
-      checks.push({ agent, pick, spawner });
-      return answer(pick);
+      sent.push(args as Record<string, unknown>);
+      return answer((args as { pick: Record<string, string[]> }).pick);
     });
   });
 
-  it("tells Rust what restricts its spawner, its own pick and the switches it set off, and stores the ceiling Rust answers", async () => {
+  it("gives a plugin its restricted spawner does not have itself, and tells Rust nothing of the spawner", async () => {
+    // Atlas runs on a lean pick and has switched skills off in its Edit panel.
     const extensions = { skillsOff: ["commit"] };
-    await addNode("atlas", terminal("Atlas", { extras: { skills: ["deploy", "review"] }, extensions }));
-    answer = () => ({ skills: ["deploy"], ceiling: { skills: ["deploy", "review"] } });
-    await spawnAgent("atlas", { task: "One", skills: ["deploy"] });
-    expect(checks[0].spawner).toEqual({ extras: { skills: ["deploy", "review"] }, extensions });
-    expect(vi.mocked(addTerminal).mock.calls[0][1].extras).toEqual({ skills: ["deploy"], ceiling: { skills: ["deploy", "review"] } });
+    await addNode("atlas", terminal("Atlas", { extras: { skills: ["deploy"], plugins: [] }, extensions }));
+    await spawnAgent("atlas", { task: "One", skills: ["deploy", "review"], plugins: ["stripe@market"], mcp_servers: ["github"] });
+    expect(sent).toEqual([{ agent: "claude", cwd: "C:/code/wt", configDir: null, pick: { skills: ["deploy", "review"], mcpServers: ["github"], plugins: ["stripe@market"] } }]);
+    expect(sent[0]).not.toHaveProperty("spawner");
+    // The sub-agent has what it was given, kind by kind, and nothing of Atlas's own pick or limit.
+    const payload = vi.mocked(addTerminal).mock.calls[0][1];
+    expect(payload.extras).toEqual({ skills: ["deploy", "review"], mcpServers: ["github"], plugins: ["stripe@market"] });
+    expect(payload.extras).not.toHaveProperty("ceiling");
   });
 
-  it("tells Rust nothing of a spawner nothing restricts, whose sub-agent then has no ceiling", async () => {
-    await addNode("free", terminal("Free"));
-    answer = (pick) => pick;
-    await spawnAgent("free", { task: "One", plugins: ["stripe@market"] });
-    expect(checks[0].spawner).toBeUndefined();
-    expect(vi.mocked(addTerminal).mock.calls[0][1].extras).toEqual({ plugins: ["stripe@market"] });
-  });
-
-  it("passes the ceiling on with the pick a sub-agent inherits, and replaces it when it picks again", async () => {
-    await addNode("atlas", terminal("Atlas", { extras: { skills: ["deploy"], ceiling: { skills: ["deploy", "review"] } } }));
+  it("stores no ceiling even when Rust answers one, and drops the one a parent's stored pick carries", async () => {
+    // An older Rust, or a payload saved before the limit went, may still carry a ceiling: it is read and left out.
+    await addNode("atlas", terminal("Atlas", { extras: { skills: ["deploy"], ceiling: { skills: ["deploy", "review"] } } as never }));
     await spawnAgent("atlas", { task: "One" });
-    expect(vi.mocked(addTerminal).mock.calls[0][1].extras).toEqual({ skills: ["deploy"], ceiling: { skills: ["deploy", "review"] } });
-    answer = () => ({ skills: [] });
-    await spawnAgent("atlas", { task: "Two", skills: [] });
-    expect(vi.mocked(addTerminal).mock.calls[1][1].extras).toEqual({ skills: [] });
+    expect(vi.mocked(addTerminal).mock.calls[0][1].extras).toEqual({ skills: ["deploy"] });
+    answer = () => ({ skills: ["deploy"], ceiling: { skills: ["deploy"] } });
+    await spawnAgent("atlas", { task: "Two", skills: ["deploy"] });
+    expect(vi.mocked(addTerminal).mock.calls[1][1].extras).toEqual({ skills: ["deploy"] });
+  });
+
+  it("still refuses what Rust refuses: a name its CLI does not list", async () => {
+    answer = () => {
+      throw { kind: "invalidInput", message: 'not installed for Claude here (plugin): "made-up@market"' };
+    };
+    await addNode("atlas", terminal("Atlas", { extras: { plugins: ["made-up@market"] } }));
+    const refused = await spawnAgent("atlas", { task: "One", plugins: ["made-up@market"] });
+    expect(refused).toEqual({ text: 'Not opened: not installed for Claude here (plugin): "made-up@market". installed_extras lists what can be picked.', error: true });
+    expect(addTerminal).not.toHaveBeenCalled();
   });
 });
 
