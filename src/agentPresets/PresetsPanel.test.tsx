@@ -293,37 +293,90 @@ describe("starting an agent from a preset", () => {
 });
 
 describe("dragging a preset out of the pop-up", () => {
-  it("leaves the pop-up open at the drag's start, carrying the preset, and blocks no pointer", async () => {
+  /** A frame later: the pop-up goes inert after the dragstart, never in it. */
+  const tick = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 5))));
+  const canvasOf = () => {
+    const canvas = document.createElement("div");
+    canvas.className = "excalidraw";
+    document.body.append(canvas);
+    return canvas;
+  };
+
+  it("stays mounted at the drag's start, carrying the preset, then lets the pointer through and shows nothing", async () => {
     hold([preset("a", "Alpha")]);
     await show();
+    const source = rowOf("a");
     const { event, data } = dragEvent("dragstart");
-    await act(async () => void rowOf("a").dispatchEvent(event));
+    await act(async () => void source.dispatchEvent(event));
     expect(data.setData).toHaveBeenCalledWith(PRESET_DRAG_MIME, "a");
+    // Its source stays where it is: a drag whose source is removed in its start is cancelled.
     expect(panel()).not.toBeNull();
+    expect(source.isConnected).toBe(true);
+    expect(panel()!.hasAttribute("data-dragging")).toBe(false);
+    await tick();
+    // A drop on the strip it covers then reaches the canvas under it.
+    expect(panel()!.hasAttribute("data-dragging")).toBe(true);
+    expect(panel()!.className).toContain("pointer-events-none");
+    expect(panel()!.className).toContain("opacity-0");
+    expect(source.isConnected).toBe(true);
     // A modal popover would put `pointer-events: none` on the page: the canvas would never hear the drop.
     expect(document.body.style.pointerEvents).not.toBe("none");
   });
 
-  it("starts the agent where the drop lands on the canvas, and the pop-up goes with the accepted drop", async () => {
+  it("shows again, as it was, when the drag ends with no drop taken", async () => {
     hold([preset("a", "Alpha")]);
     await show();
-    const canvas = document.createElement("div");
-    canvas.className = "excalidraw";
-    document.body.append(canvas);
     await act(async () => void rowOf("a").dispatchEvent(dragEvent("dragstart").event));
+    await tick();
+    await act(async () => void rowOf("a").dispatchEvent(dragEvent("dragend").event));
+    expect(panel()).not.toBeNull();
+    expect(panel()!.hasAttribute("data-dragging")).toBe(false);
+    expect(panel()!.className).not.toContain("pointer-events-none");
+  });
+
+  it("never goes inert for a drag that ended before the frame", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    await act(async () => {
+      rowOf("a").dispatchEvent(dragEvent("dragstart").event);
+      rowOf("a").dispatchEvent(dragEvent("dragend").event);
+    });
+    await tick();
+    expect(panel()!.hasAttribute("data-dragging")).toBe(false);
+  });
+
+  it("shows again at a press, whatever ended the drag", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    await act(async () => void rowOf("a").dispatchEvent(dragEvent("dragstart").event));
+    await tick();
+    expect(panel()!.hasAttribute("data-dragging")).toBe(true);
+    await act(async () => void document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    if (!panel()) await act(async () => toggle().click());
+    expect(panel()!.hasAttribute("data-dragging")).toBe(false);
+  });
+
+  it("starts the agent where the drop lands on the canvas, and the pop-up goes at once, shown whole when it opens again", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    const canvas = canvasOf();
+    await act(async () => void rowOf("a").dispatchEvent(dragEvent("dragstart").event));
+    await tick();
     const over = dragEvent("dragover", { types: [PRESET_DRAG_MIME], x: 400, y: 300 });
     canvas.dispatchEvent(over.event);
     // The canvas takes the drag: the drop is allowed there.
     expect(over.event.defaultPrevented).toBe(true);
     expect(over.data.dropEffect).toBe("copy");
-    const drop = dragEvent("drop", { types: [PRESET_DRAG_MIME], x: 400, y: 300 });
-    await act(async () => void canvas.dispatchEvent(drop.event));
-    await vi.waitFor(() => expect(launchAgent).toHaveBeenCalledWith("claude", expect.any(Object), expect.objectContaining({ x: expect.any(Number), y: expect.any(Number) }), "a"));
-    await act(async () => void rowOf("a").dispatchEvent(dragEvent("dragend", { dropEffect: "copy" }).event));
+    await act(async () => void canvas.dispatchEvent(dragEvent("drop", { types: [PRESET_DRAG_MIME], x: 400, y: 300 }).event));
+    // Its source went with it: no dragend comes, and the pop-up does not wait for one.
     expect(panel()).toBeNull();
+    await vi.waitFor(() => expect(launchAgent).toHaveBeenCalledWith("claude", expect.any(Object), expect.objectContaining({ x: expect.any(Number), y: expect.any(Number) }), "a"));
+    await act(async () => toggle().click());
+    expect(panel()).not.toBeNull();
+    expect(panel()!.hasAttribute("data-dragging")).toBe(false);
   });
 
-  it("takes no drop over the pop-up itself: it is not the canvas", async () => {
+  it("starts nothing for a drop on the pop-up itself: it is not the canvas, and it stays", async () => {
     hold([preset("a", "Alpha")]);
     await show();
     await act(async () => void rowOf("a").dispatchEvent(dragEvent("dragstart").event));
@@ -332,13 +385,6 @@ describe("dragging a preset out of the pop-up", () => {
     expect(over.event.defaultPrevented).toBe(false);
     await act(async () => void rowOf("a").dispatchEvent(dragEvent("drop", { types: [PRESET_DRAG_MIME] }).event));
     expect(launchAgent).not.toHaveBeenCalled();
-  });
-
-  it("stays open when the drag ends with no drop taken", async () => {
-    hold([preset("a", "Alpha")]);
-    await show();
-    await act(async () => void rowOf("a").dispatchEvent(dragEvent("dragstart").event));
-    await act(async () => void rowOf("a").dispatchEvent(dragEvent("dragend", { dropEffect: "none" }).event));
     expect(panel()).not.toBeNull();
   });
 });

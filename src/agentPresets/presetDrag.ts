@@ -9,8 +9,18 @@ import { launchPresetAt } from "./launchPreset";
 export const PRESET_DRAG_MIME = "application/x-dummyplane-agent-preset";
 
 let dragging: string | null = null;
+const takenListeners = new Set<() => void>();
 let lastPoint: { x: number; y: number } | null = null;
 let tracking = false;
+
+/**
+ * Runs `listener` the moment a drop on the canvas takes a preset, before the agent it starts has arrived (the Presets
+ * pop-up goes then), until the stop it returns is called.
+ */
+export function onPresetDropTaken(listener: () => void): () => void {
+  takenListeners.add(listener);
+  return () => void takenListeners.delete(listener);
+}
 
 /** A drag that carries one of our presets: a file from the OS, a tab or a card is none of ours. */
 const carriesPreset = (event: DragEvent) => dragging !== null && !!event.dataTransfer?.types.includes(PRESET_DRAG_MIME);
@@ -42,6 +52,7 @@ function track() {
       const presetId = dragging!;
       const point = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : (lastPoint ?? undefined);
       endPresetDrag();
+      takenListeners.forEach((listener) => listener());
       void launchPresetAt(presetId, point);
     },
     true,

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Settings2, SlidersHorizontal, X } from "lucide-react";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -17,7 +17,7 @@ import { launchPresetAt } from "./launchPreset";
 import { agentPresetsMessages } from "./messages";
 import { Marks } from "./Marks";
 import { presetCounts } from "./presetLists";
-import { endPresetDrag, startPresetDrag } from "./presetDrag";
+import { endPresetDrag, onPresetDropTaken, startPresetDrag } from "./presetDrag";
 import { editPresets } from "./presetsPanelState";
 import { showFreshPreset, showTemplate } from "./presetsIntentStore";
 import { agentPresetsStore, useAgentPresets } from "./store";
@@ -32,7 +32,8 @@ const NO_PRESETS: readonly AgentPreset[] = [];
  * (the toasts lift clear of it): the repo's agent presets. Click one to start an agent from it, or drag it onto the
  * canvas to start it there; Default and Sub-agent default are marked. "New preset" and "New from template" make one and
  * open Settings on it, "Edit presets" opens Settings on the Agent presets section. It stands over the canvas and holds
- * no lane: nothing around it moves. An error stays inside it.
+ * no lane: nothing around it moves. While a preset is dragged it lets the pointer through (it stands over the canvas,
+ * where the drop may land), and it goes once the canvas has taken the drop. An error stays inside it.
  * `templates`: what "New from template" offers, the registry's unless a test gives its own.
  */
 export function PresetsButton({ templates = AGENT_PRESET_TEMPLATES }: { templates?: readonly AgentPresetTemplate[] }) {
@@ -42,16 +43,40 @@ export function PresetsButton({ templates = AGENT_PRESET_TEMPLATES }: { template
   // Closed by a choice (an agent started, Settings opened): the keyboard goes where the choice led, not back to the button.
   const leaving = useRef(false);
   const content = useRef<HTMLDivElement>(null);
-  const leave = () => {
+  // A preset is being dragged out of it: it is still mounted (a drag whose source goes is cancelled), but it takes no
+  // pointer and shows nothing, so a drop on the strip it covers reaches the canvas under it.
+  const [dragging, setDragging] = useState(false);
+  const dragTimer = useRef(0);
+  const drag = useCallback((on: boolean) => {
+    window.clearTimeout(dragTimer.current);
+    // Not in the dragstart itself: a source that changes there can cancel the drag.
+    if (on) dragTimer.current = window.setTimeout(() => setDragging(true), 0);
+    else setDragging(false);
+  }, []);
+  const leave = useCallback(() => {
     leaving.current = true;
+    drag(false);
     setOpen(false);
-  };
+  }, [drag]);
+  // A drop the canvas took starts the agent where it landed, and the pop-up goes at once: its source row goes with it,
+  // so no dragend comes to say so.
+  useEffect(() => onPresetDropTaken(leave), [leave]);
+  useEffect(() => () => window.clearTimeout(dragTimer.current), []);
+  // Whatever ends a drag shows the pop-up again; a press elsewhere closes it, as for the other pop-ups.
+  useEffect(() => {
+    if (!dragging) return;
+    const end = () => setDragging(false);
+    const events = ["dragend", "pointerdown"] as const;
+    events.forEach((name) => window.addEventListener(name, end, true));
+    return () => events.forEach((name) => window.removeEventListener(name, end, true));
+  }, [dragging]);
 
   return (
     <Popover
       open={open}
       onOpenChange={(next) => {
         leaving.current = false;
+        drag(false);
         setOpen(next);
       }}
     >
@@ -69,8 +94,9 @@ export function PresetsButton({ templates = AGENT_PRESET_TEMPLATES }: { template
         sideOffset={12}
         // The toasts lift clear of it (shell/toastLift.ts).
         data-rail-overlay=""
+        data-dragging={dragging || undefined}
         aria-label={t.panel.title}
-        className="flex w-96 max-h-[min(36rem,var(--radix-popover-content-available-height))] flex-col overflow-hidden p-0"
+        className={cn("flex w-96 max-h-[min(36rem,var(--radix-popover-content-available-height))] flex-col overflow-hidden p-0", dragging && "pointer-events-none opacity-0")}
         // The keyboard starts on the first preset, so Tab and Enter work at once.
         onOpenAutoFocus={(event) => {
           const first = content.current?.querySelector<HTMLElement>("[data-panel-preset]");
@@ -83,7 +109,7 @@ export function PresetsButton({ templates = AGENT_PRESET_TEMPLATES }: { template
         }}
       >
         <ErrorBoundary scope="presets panel" fallback={(error, retry) => <CrashNotice error={error} retry={retry} compact />}>
-          <PresetsPanel templates={templates} onLeave={leave} onClose={() => setOpen(false)} />
+          <PresetsPanel templates={templates} onLeave={leave} onDrag={drag} onClose={() => setOpen(false)} />
         </ErrorBoundary>
       </PopoverContent>
     </Popover>
@@ -91,7 +117,8 @@ export function PresetsButton({ templates = AGENT_PRESET_TEMPLATES }: { template
 }
 
 /** The pop-up's content: its header, the list or what to do with none, and the way to make and edit presets. */
-function PresetsPanel({ templates, onLeave, onClose }: { templates: readonly AgentPresetTemplate[]; onLeave: () => void; onClose: () => void }) {
+function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeave: () => void; onDrag: (on: boolean) => void; onClose: () => void }) {
+  const { templates, onLeave, onDrag, onClose } = props;
   const t = useMessages(agentPresetsMessages);
   const p = t.panel;
   const projectId = useProjects((s) => s.activeId);
@@ -178,6 +205,7 @@ function PresetsPanel({ templates, onLeave, onClose }: { templates: readonly Age
               isSubagentDefault={preset.id === subagentDefaultId}
               canvas={canvas}
               onLaunched={onLeave}
+              onDrag={onDrag}
             />
           </li>
         ))}
@@ -213,11 +241,19 @@ function PresetsPanel({ templates, onLeave, onClose }: { templates: readonly Age
 }
 
 /**
- * A preset of the pop-up: a press starts an agent from it, a drag onto the canvas starts it where it lands, and the
- * pop-up goes once it has (`onLaunched`). Its name and marks, then what it sets up. Without a canvas on screen it is
+ * A preset of the pop-up: a press starts an agent from it and the pop-up goes once it has (`onLaunched`); a drag onto
+ * the canvas starts it where it lands (`presetDrag.ts`), the pop-up letting the pointer through meanwhile (`onDrag`).
+ * Its name and marks, then what it sets up. Without a canvas on screen it is
  * greyed by its ink, the line over the list saying why.
  */
-function PanelRow(props: { preset: AgentPreset; isDefault: boolean; isSubagentDefault: boolean; canvas: boolean; onLaunched: () => void }) {
+function PanelRow(props: {
+  preset: AgentPreset;
+  isDefault: boolean;
+  isSubagentDefault: boolean;
+  canvas: boolean;
+  onLaunched: () => void;
+  onDrag: (on: boolean) => void;
+}) {
   const { preset, canvas } = props;
   const t = useMessages(agentPresetsMessages);
   const summary = [preset.model ? modelLabel(preset.model) : t.routerShort, ...presetCounts(preset, t.counts)].join(" · ");
@@ -228,11 +264,13 @@ function PanelRow(props: { preset: AgentPreset; isDefault: boolean; isSubagentDe
       aria-label={t.panel.start(preset.name)}
       aria-disabled={!canvas}
       draggable={canvas}
-      onDragStart={(e) => startPresetDrag(e, preset.id, preset.name)}
-      // The drop is the window's (`presetDrag.ts`): a drag that ended on the canvas, accepted, started an agent.
-      onDragEnd={(e) => {
+      onDragStart={(e) => {
+        startPresetDrag(e, preset.id, preset.name);
+        props.onDrag(true);
+      }}
+      onDragEnd={() => {
         endPresetDrag();
-        if ((e.dataTransfer?.dropEffect ?? "none") !== "none") props.onLaunched();
+        props.onDrag(false);
       }}
       onClick={() => {
         if (canvas) void launchPresetAt(preset.id).then((node) => node && props.onLaunched());
