@@ -7,10 +7,10 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { answerConfirm, usePendingConfirm } from "@/components/confirm";
 import { gitWindowStore } from "@/git/gitWindowStore";
 import { reviewStore } from "@/review/reviewStore";
-import { SettingsHost } from "@/settings/SettingsPage";
-import { closeSettings, openSettings, settingsPageStore } from "@/settings/settingsStore";
+import { SettingsHost, SettingsWorkspace } from "@/settings/SettingsPage";
+import { closeSettings, openSettings, settingsPageStore, stopWaitingForSettings } from "@/settings/settingsStore";
 import { projectsStore } from "@/store/projects";
-import { workspacesStore } from "@/store/workspaces";
+import { useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
 import { showFreshPreset, showTemplate } from "./presetsIntentStore";
 import { agentPresetsStore } from "./store";
 import { AGENT_PRESET_TEMPLATES } from "./templates";
@@ -61,6 +61,8 @@ beforeEach(async () => {
     if (cmd === "set_setting") return void settings.set(a.key as string, structuredClone(a.value));
     if (cmd === "claude_extensions") return { skills: [], plugins: [], mcp: [], agents: [] };
     if (cmd === "agent_preset_missing") return [];
+    // The project's Settings tab, once a project is open (the tab's tests below): the backend creates it, as for Notes.
+    if (cmd === "create_workspace") return { id: "s1", projectId: PROJECT, name: a.name, position: 1, pantheon: null, kind: a.kind, folder: null };
     return undefined;
   });
   projectsStore.setState({
@@ -90,6 +92,7 @@ beforeEach(async () => {
   await vi.waitFor(() => expect(document.querySelector("[data-preset-editor]")).not.toBeNull());
 });
 afterEach(async () => {
+  stopWaitingForSettings();
   answerConfirm(false);
   await act(async () => root.unmount());
   host.remove();
@@ -150,5 +153,46 @@ describe("the Agent presets section in the Settings page", () => {
     await act(async () => showTemplate(PROJECT, AGENT_PRESET_TEMPLATES[0].id));
     await vi.waitFor(() => expect(document.querySelector("[data-template-dialog]")).not.toBeNull());
     expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Frontend"]);
+  });
+});
+
+describe("the Agent presets section in the project's Settings tab", () => {
+  const CANVAS: Workspace = { id: "w1", projectId: PROJECT, name: "Main", position: 0, pantheon: null, kind: "canvas", folder: null };
+  const activeKind = () => workspacesStore.getState().workspaces.find((w) => w.id === workspacesStore.getState().activeId)?.kind;
+  /** The project view's part here: the Settings tab while it is the workspace on screen. */
+  function View() {
+    const settings = useWorkspaces((s) => s.workspaces.find((w) => w.id === s.activeId)?.kind === "settings");
+    return settings ? <SettingsWorkspace /> : null;
+  }
+
+  // The project opens, on its canvas; the floating page the file's set-up opened goes.
+  beforeEach(async () => {
+    await act(async () => closeSettings());
+    projectsStore.setState({ view: "project" });
+    workspacesStore.setState({ projectId: PROJECT, workspaces: [CANVAS], activeId: "w1", status: "ready" });
+    await act(async () => root.render(<View />));
+    // What the pop-up's button had is gone with it: nothing holds the keyboard.
+    (document.activeElement as HTMLElement | null)?.blur();
+  });
+
+  it("opens on a preset the Presets pop-up made, its name field ready to type, the tab leaving it there once drawn", async () => {
+    const made = await agentPresetsStore.getState().create(PROJECT, { name: "New preset" });
+    await act(async () => showFreshPreset(PROJECT, made.id));
+    await vi.waitFor(() => expect(nameField()?.value).toBe("New preset"));
+    expect(activeKind()).toBe("settings");
+    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
+    expect(document.querySelector("[data-settings-workspace] [data-preset-editor]")).not.toBeNull();
+    // A few frames on: the tab, drawn, gives its section's row the keyboard only when nothing took it.
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 100))));
+    expect(document.activeElement).toBe(nameField());
+  });
+
+  it("opens on the dialog of a template the Presets pop-up picked, the dialog keeping the keyboard", async () => {
+    await act(async () => showTemplate(PROJECT, AGENT_PRESET_TEMPLATES[0].id));
+    await vi.waitFor(() => expect(document.querySelector("[data-template-dialog]")).not.toBeNull());
+    expect(activeKind()).toBe("settings");
+    expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Frontend"]);
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 100))));
+    expect(document.querySelector("[data-template-dialog]")?.contains(document.activeElement)).toBe(true);
   });
 });

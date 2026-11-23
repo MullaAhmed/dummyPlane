@@ -79,10 +79,13 @@ function whenDrawn(selector: string | null, then: (page: HTMLElement, target: HT
   };
 }
 
-/** Nothing took the keyboard since Settings was asked for: it is where it was then, on the page, or nowhere. */
-function keyboardFree(opener: HTMLElement | null, page: HTMLElement): boolean {
+/**
+ * Nothing took the keyboard since Settings was asked for: it is where it was then, or nowhere. What took it keeps it, a
+ * field of the page included (a fresh preset's name, ready to type) and a dialog a section opened (a template's).
+ */
+function keyboardFree(opener: HTMLElement | null): boolean {
   const active = document.activeElement;
-  return !active || active === document.body || !active.isConnected || active === opener || page.contains(active);
+  return !active || active === document.body || !active.isConnected || active === opener;
 }
 
 /**
@@ -107,7 +110,7 @@ async function showSettings(section: SettingsSectionId | undefined, reveal: stri
   else closeSettings();
   if (tab === null && reveal === null) return;
   whenDrawn(reveal, (page, target) => {
-    if (tab !== null && keyboardFree(opener, page)) enterSettings(page);
+    if (tab !== null && keyboardFree(opener)) enterSettings(page);
     if (reveal !== null) target.scrollIntoView({ block: "start" });
   });
 }
