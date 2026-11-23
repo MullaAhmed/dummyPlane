@@ -40,6 +40,15 @@ export function closeSettings() {
 /** Whether the page is open, read outside React (the work windows' fold, the palette). */
 export const settingsOpen = (): boolean => settingsPageStore.getState().open;
 
+/**
+ * Opens the page on `section` and brings what `selector` names inside it into view once it is drawn, at once (the palette's
+ * deep links: "Models by level" stands below the fold at the window's smallest size).
+ */
+export function openSettingsAt(section: SettingsSectionId, selector: string) {
+  openSettings(section);
+  requestAnimationFrame(() => document.querySelector(`[data-settings-page] ${selector}`)?.scrollIntoView({ block: "start" }));
+}
+
 /** Gives the page the keyboard: the chosen section's row of its list. False when the page is not on screen. */
 export function enterSettings(root: ParentNode | null = document.querySelector("[data-settings-page]")): boolean {
   const row = root?.querySelector<HTMLElement>('[role="tab"][data-state="active"]');

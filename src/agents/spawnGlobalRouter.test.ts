@@ -199,7 +199,7 @@ describe("a Codex sub-agent", () => {
     await addFleet(undefined, "codex");
     const result = await spawnAgent("fleet", { task: "Fix the bug", niveau: "moyen" });
     expect(lastModel()).toBeUndefined();
-    expect(result.text).toContain("Its level (medium) picked no model: Codex has no model for the medium level (Settings › Models by level…). It runs Codex's own default model.");
+    expect(result.text).toContain("Its level (medium) picked no model: Codex has no model for the medium level (Settings › Agents › Models by level). It runs Codex's own default model.");
     // No level: medium, which the map leaves empty too.
     expect((await spawnAgent("fleet", { task: "Fix another bug" })).text).toContain("Codex has no model for the medium level");
   });

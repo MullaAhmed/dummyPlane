@@ -1,4 +1,5 @@
 import { Suspense, useCallback, useEffect, useRef } from "react";
+import { flushSync } from "react-dom";
 import { Settings, X } from "lucide-react";
 import { Tabs as TabsPrimitive } from "radix-ui";
 import { EmptyState } from "@/components/EmptyState";
@@ -71,13 +72,26 @@ export function SettingsPage() {
   // What opened it (the gear menu's "All settings…", the palette, a link): Escape and Close give the keyboard back to it.
   const opener = useOpener();
   const frame = useRef<HTMLElement>(null);
-  // A work window: the toasts keep off it (shell/toastLift.ts).
+  // A work window the toasts keep off (shell/toastLift.ts): spanning the work area, it sends them to the bottom band.
   const frameRef = useKeepToastsOff(frame);
 
+  // Closed first, at once: what opened it may stand under it (the command bar's field, hidden while it is open).
   const dismiss = useCallback(() => {
-    returnFocus(opener, frame.current) || returnFocus(document.querySelector<HTMLElement>("[data-settings-toggle]"), frame.current);
-    closeSettings();
+    const surface = frame.current;
+    flushSync(closeSettings);
+    returnFocus(opener, surface) || returnFocus(document.querySelector<HTMLElement>("[data-settings-toggle]"), surface);
   }, [opener]);
+
+  // Whatever gives the canvas the keyboard (Ctrl+Tab, Go to, a row of the Agents panel, Shift+Tab past the rail) closes
+  // the page: nothing could be worked on under it. Not Excalidraw focusing its own container, which it does by itself.
+  useEffect(() => {
+    const onFocusIn = (e: FocusEvent) => {
+      const target = e.target;
+      if (target instanceof Element && target.closest("[data-canvas-view]") && !target.matches(".excalidraw")) closeSettings();
+    };
+    document.addEventListener("focusin", onFocusIn);
+    return () => document.removeEventListener("focusin", onFocusIn);
+  }, []);
 
   // Opened, it takes the keyboard: the chosen section's row. Not when something else took it meanwhile.
   useEffect(() => {

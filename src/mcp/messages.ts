@@ -457,7 +457,7 @@ export const agentMessages = defineMessages({
       /** The switch of a node above the caller, or of the Fleet a task goes to. */
       at: (name: string) => `the user turned the model router off at ${name}, for it and every agent under it`,
       settings: "the model router is off in dummyPlane's Settings",
-      noModel: (cli: string, level: string) => `${cli} has no model for the ${level} level (Settings › Models by level…)`,
+      noModel: (cli: string, level: string) => `${cli} has no model for the ${level} level (Settings › Agents › Models by level)`,
     },
     agent: {
       declared: (count: number) => `${plural(count, "step", "steps")} declared.`,

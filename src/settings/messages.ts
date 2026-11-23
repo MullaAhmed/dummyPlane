@@ -27,7 +27,6 @@ export const settingsMessages = defineMessages({
     subagents: "Sub-agents",
     modelRouter: "Model router",
     layout: "Layout",
-    scene: "Scene",
   },
   fleetAgent: "Fleet agent",
   hints: {

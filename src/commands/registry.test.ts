@@ -57,7 +57,7 @@ describe("the registry", () => {
     expect(new Set(ids).size).toBe(ids.length);
     const shortcuts = COMMANDS.flatMap((c) => (c.shortcut ? [c.shortcut] : []));
     expect(new Set(shortcuts).size).toBe(shortcuts.length);
-    expect(new Set(shortcuts)).toEqual(new Set(["Ctrl+Tab", "Ctrl+Shift+Tab", "Ctrl+P", "Ctrl+Shift+P", "Shift+Escape", "Ctrl+Shift+A", "Ctrl+G", "Ctrl+Shift+G", "Ctrl+Shift+B"]));
+    expect(new Set(shortcuts)).toEqual(new Set(["Ctrl+Tab", "Ctrl+Shift+Tab", "Ctrl+P", "Ctrl+Shift+P", "Shift+Escape", "Ctrl+Shift+A", "Ctrl+G", "Ctrl+Shift+G", "Ctrl+Shift+B", "Ctrl+,"]));
   });
 
   it("offers the terminal steps only with terminals, the palette everywhere", () => {
@@ -91,6 +91,8 @@ describe("the registry", () => {
     expect(commandFor(COMMANDS, "Ctrl+Tab", busy)?.id).toBe("terminal.next");
     expect(commandFor(COMMANDS, "Ctrl+Tab", empty)).toBeNull();
     expect(commandFor(COMMANDS, "Ctrl+P", home)?.id).toBe("palette.goTo");
+    expect(commandFor(COMMANDS, "Ctrl+,", empty)?.id).toBe("app.settings");
+    expect(commandFor(COMMANDS, "Ctrl+,", home)).toBeNull();
   });
 
   it("says when a command fails", async () => {
