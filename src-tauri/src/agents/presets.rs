@@ -34,6 +34,8 @@ const CHROME_SERVER: &str = "claude-in-chrome";
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct PresetLaunch {
+    /// The preset's id: names its own temporary folder (`TMP_TOKEN`).
+    pub id: String,
     pub skills: Vec<String>,
     pub plugins: Vec<String>,
     pub mcp_servers: Vec<String>,
@@ -156,23 +158,56 @@ fn kept(
     keep
 }
 
-/// A carried server as `--mcp-config` holds it. On Windows a command that is a batch file (`npx.cmd`) runs through
-/// `cmd /c`, which Claude Code needs to start one.
-fn carried_json(server: &CarriedServer, located: &Path, windows: bool) -> Value {
+/// What a carried server's arguments and environment values may say for a folder of dummyPlane's own, outside the
+/// repo: `<OS temp>/dummyplane/<preset id>`, created at need. Nothing else is expanded.
+pub const TMP_TOKEN: &str = "{tmp}";
+
+/// The temporary folder of the preset `id` under `root`: its id, made safe for a path.
+fn tmp_folder(root: &Path, id: &str) -> PathBuf {
+    let safe: String = id
+        .chars()
+        .map(|c| {
+            if c.is_ascii_alphanumeric() || c == '-' || c == '_' {
+                c
+            } else {
+                '_'
+            }
+        })
+        .collect();
+    root.join(if safe.is_empty() { "preset" } else { &safe })
+}
+
+/// A carried server as `--mcp-config` holds it, `{tmp}` replaced by `tmp` (`TMP_TOKEN`). On Windows a command that
+/// is a batch file (`npx.cmd`) runs through `cmd /c`, which Claude Code needs to start one (it dies otherwise:
+/// "Connection closed"); the preset keeps the plain command.
+fn carried_json(server: &CarriedServer, located: &Path, windows: bool, tmp: &Path) -> Value {
+    let tmp_text = tmp.to_string_lossy();
+    let expand = |text: &str| text.replace(TMP_TOKEN, &tmp_text);
+    let uses_tmp = server.args.iter().any(|a| a.contains(TMP_TOKEN))
+        || server.env.values().any(|v| v.contains(TMP_TOKEN));
+    if uses_tmp && let Err(err) = std::fs::create_dir_all(tmp) {
+        log::warn!(
+            "temporary folder {} of a preset's server not made: {err}",
+            tmp.display()
+        );
+    }
     let batch = located
         .extension()
         .and_then(|ext| ext.to_str())
         .is_some_and(|ext| ext.eq_ignore_ascii_case("cmd") || ext.eq_ignore_ascii_case("bat"));
+    let args: Vec<String> = server.args.iter().map(|a| expand(a)).collect();
     let (command, args) = if windows && batch {
-        let mut args = vec!["/c".to_string(), server.command.trim().to_string()];
-        args.extend(server.args.iter().cloned());
-        ("cmd".to_string(), args)
+        let mut wrapped = vec!["/c".to_string(), server.command.trim().to_string()];
+        wrapped.extend(args);
+        ("cmd".to_string(), wrapped)
     } else {
-        (server.command.trim().to_string(), server.args.clone())
+        (server.command.trim().to_string(), args)
     };
     let mut entry = json!({ "type": "stdio", "command": command, "args": args });
     if !server.env.is_empty() {
-        entry["env"] = json!(server.env);
+        let env: BTreeMap<&String, String> =
+            server.env.iter().map(|(k, v)| (k, expand(v))).collect();
+        entry["env"] = json!(env);
     }
     entry
 }
@@ -184,6 +219,7 @@ fn carried(
     choice: Option<&ExtensionChoice>,
     locate: Locate,
     windows: bool,
+    tmp_root: &Path,
     missing: &mut Vec<Missing>,
 ) -> Map<String, Value> {
     let mut servers = Map::new();
@@ -205,7 +241,11 @@ fn carried(
         }
         match locate(server.command.trim()) {
             Some(located) => {
-                servers.insert(name.to_string(), carried_json(server, &located, windows));
+                let tmp = tmp_folder(tmp_root, &preset.id);
+                servers.insert(
+                    name.to_string(),
+                    carried_json(server, &located, windows, &tmp),
+                );
             }
             None => missing.push(
                 Missing::new(MissingKind::McpServer, name, Reason::CommandNotFound)
@@ -244,9 +284,9 @@ fn with_subagents(
 }
 
 /// A preset over a Claude agent's launch: the preset first, then its terminal's own switches (`choice`), which win.
-/// A sub-agent's `extras`, if it has any, win over the preset kind by kind. Refused only for what refuses a
-/// sub-agent's pick today (a plugin the panel switched on needing a setting only Claude fills is not among them: it is
-/// left out and said).
+/// A sub-agent's `extras`, if it has any, win over the preset kind by kind. What this folder lacks is left out
+/// and said in `missing`, a plugin's server needing a setting only Claude fills included: the launch goes on.
+/// May make the preset's temporary folder (`TMP_TOKEN`), nothing else.
 pub fn for_claude(
     preset: &PresetLaunch,
     extras: Option<&Pick>,
@@ -254,7 +294,16 @@ pub fn for_claude(
     places: &Places,
     locate: Locate,
 ) -> Result<Applied, String> {
-    for_claude_on(preset, extras, choice, places, locate, cfg!(windows))
+    let tmp_root = std::env::temp_dir().join("dummyplane");
+    for_claude_on(
+        preset,
+        extras,
+        choice,
+        places,
+        locate,
+        cfg!(windows),
+        &tmp_root,
+    )
 }
 
 fn for_claude_on(
@@ -264,6 +313,7 @@ fn for_claude_on(
     places: &Places,
     locate: Locate,
     windows: bool,
+    tmp_root: &Path,
 ) -> Result<Applied, String> {
     let installed = extras::claude_installed(places);
     let mut missing = Vec::new();
@@ -291,19 +341,31 @@ fn for_claude_on(
         pick.skills.as_deref().unwrap_or_default(),
         &installed.skills,
         MissingKind::Skill,
-        if from_preset.0 { &mut missing } else { &mut not_said },
+        if from_preset.0 {
+            &mut missing
+        } else {
+            &mut not_said
+        },
     );
     let plugins_kept = kept(
         pick.plugins.as_deref().unwrap_or_default(),
         &installed.plugins,
         MissingKind::Plugin,
-        if from_preset.1 { &mut missing } else { &mut not_said },
+        if from_preset.1 {
+            &mut missing
+        } else {
+            &mut not_said
+        },
     );
     let servers_kept = kept(
         &mcp_names,
         &installed.mcp_servers,
         MissingKind::McpServer,
-        if from_preset.2 { &mut missing } else { &mut not_said },
+        if from_preset.2 {
+            &mut missing
+        } else {
+            &mut not_said
+        },
     );
     let picked = extras::for_claude(&pick, choice, places)?;
     let chrome = installed
@@ -330,8 +392,9 @@ fn for_claude_on(
                 .about(&server.plugin),
         );
     }
-    // A carried server takes the place of an installed one of its name.
-    for (name, server) in carried(preset, choice, locate, windows, &mut missing) {
+    // A carried server takes the place of an installed one of its name, and is not missing for want of one.
+    for (name, server) in carried(preset, choice, locate, windows, tmp_root, &mut missing) {
+        missing.retain(|m| !(m.kind == MissingKind::McpServer && m.name == name));
         servers.insert(name, server);
     }
 

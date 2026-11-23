@@ -7,7 +7,8 @@ use crate::pty::shell::which_locate;
 
 /// What a Claude agent launched from `preset` in `cwd`, with this profile folder
 /// (none: the default account), would go without: the launch's own reckoning
-/// (`presets::for_claude`), read from the folder now. Nothing is written.
+/// (`presets::for_claude`), read from the folder now. Nothing is written but
+/// the preset's own temporary folder, when a carried server names `{tmp}`.
 #[tauri::command]
 pub async fn agent_preset_missing(
     cwd: String,

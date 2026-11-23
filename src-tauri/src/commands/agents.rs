@@ -460,10 +460,12 @@ pub fn hooks_for(
             let picked = match (preset_picked, pick, places.as_ref()) {
                 (Some(picked), _, _) => picked,
                 (None, None, _) => extras::ClaudeExtras::default(),
-                (None, Some(pick), Some(places)) => match extras::for_claude(pick, choice, places) {
-                    Ok(picked) => picked,
-                    Err(cause) => return refused(cause),
-                },
+                (None, Some(pick), Some(places)) => {
+                    match extras::for_claude(pick, choice, places) {
+                        Ok(picked) => picked,
+                        Err(cause) => return refused(cause),
+                    }
+                }
                 (None, Some(_), None) => return refused("no Claude config folder".into()),
             };
             if let Some(patch) = &picked.settings {

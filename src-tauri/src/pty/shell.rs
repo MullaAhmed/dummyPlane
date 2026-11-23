@@ -1153,6 +1153,7 @@ mod tests {
             config_dir: None,
             extensions: None,
             extras: None,
+            preset: None,
         })
     }
 
@@ -1303,6 +1304,7 @@ mod tests {
             config_dir: None,
             extensions: None,
             extras: None,
+            preset: None,
         });
         let err = agent_command(
             &spec(Agent::Claude, launch),
@@ -1336,6 +1338,7 @@ mod tests {
             config_dir: None,
             extensions: None,
             extras: None,
+            preset: None,
         })
     }
 

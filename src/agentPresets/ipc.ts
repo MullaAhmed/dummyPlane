@@ -8,6 +8,8 @@ import { presetsKey, readPresetMissing, readProjectPresets, type AgentPreset, ty
  * own fields, under the terminal's (`effectiveLaunch`).
  */
 export interface PresetLaunch {
+  /** The preset's id: names the temporary folder its carried servers' `{tmp}` stands for. */
+  id: string;
   skills: string[];
   plugins: string[];
   mcpServers: string[];
@@ -17,6 +19,7 @@ export interface PresetLaunch {
 }
 
 export const presetLaunchOf = (preset: AgentPreset): PresetLaunch => ({
+  id: preset.id,
   skills: preset.skills,
   plugins: preset.plugins,
   mcpServers: preset.mcpServers,

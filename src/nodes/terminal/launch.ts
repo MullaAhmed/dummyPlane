@@ -1,3 +1,6 @@
+import { effectiveLaunch, presetApplies, presetLaunchKey, samePresetKey } from "@/agentPresets/fingerprint";
+import { presetLaunchOf } from "@/agentPresets/ipc";
+import type { AgentPreset } from "@/agentPresets/types";
 import { readExtensionChoice } from "@/ipc/claudeExtensions";
 import { readSubagentExtras } from "@/ipc/subagentExtras";
 import { STORED_FLEET_ROLE, type AgentId, type OllamaLaunch, type ShellKind, type SpawnSpec } from "@/ipc/pty";
@@ -67,10 +70,13 @@ export function newTerminalPayload(input: LaunchInput, name = ""): TerminalPaylo
   return payload;
 }
 
-/** The launch settings a launch of `payload` reads. */
+/**
+ * The launch settings a launch of `payload` reads. Its agent preset, read from the presets loaded, is one of them
+ * (`presetLaunchKey`): editing the preset offers its running terminals a restart, as any of these does.
+ */
 export const launchSettingsOf = (payload: TerminalPayload): LaunchSettings => {
   const claude = payload.agent === "claude";
-  return {
+  const settings: LaunchSettings = {
     cwd: payload.cwd,
     shell: payload.shell,
     command: payload.agent === "custom" ? payload.command : "",
@@ -79,10 +85,13 @@ export const launchSettingsOf = (payload: TerminalPayload): LaunchSettings => {
     permission: claude ? (payload.permission ?? "") : "",
     accountId: claude ? (payload.accountId ?? "") : "",
   };
+  const preset = presetLaunchKey(payload);
+  if (preset) settings.preset = preset;
+  return settings;
 };
 
 /** Whether two launches read the same settings. */
-export const sameLaunch = (a: LaunchSettings, b: LaunchSettings): boolean => LAUNCH_SETTING_KEYS.every((key) => a[key] === b[key]);
+export const sameLaunch = (a: LaunchSettings, b: LaunchSettings): boolean => LAUNCH_SETTING_KEYS.every((key) => a[key] === b[key]) && samePresetKey(a.preset, b.preset);
 
 /** A fresh conversation: Claude's own id, Codex's to come, none of the previous one's steps nor report. */
 export function newConversation(): Partial<TerminalPayload> {
@@ -103,18 +112,26 @@ export const relaunchMode = (payload: TerminalPayload): LaunchMode => (canResume
  * spawner's pick of skills, MCP servers and plugins, named in the old CLI's words.
  */
 export function switchedAgent(payload: TerminalPayload, agent: AgentId): Partial<TerminalPayload> {
-  const left = { agent, steps: undefined, lastReport: undefined, oneShot: undefined, codexSessionId: undefined, fromShell: undefined, extras: undefined };
+  const left = { agent, steps: undefined, lastReport: undefined, oneShot: undefined, codexSessionId: undefined, fromShell: undefined, extras: undefined, presetMissing: undefined };
   return agent === "claude" && !payload.claudeSessionId ? { ...left, claudeSessionId: crypto.randomUUID() } : left;
 }
 
-export function buildSpawnSpec(payload: TerminalPayload, mode: LaunchMode): SpawnSpec {
+/**
+ * The spawn spec of a launch of `payload`. `preset`: its agent preset as read for this launch (`launchPresetOf`):
+ * its model, effort and permission under the terminal's own, its sets, carried servers and instructions in
+ * `claude.preset`. Ignored for a terminal it does not apply to (`presetApplies`: a fleet's, a Manager's, another CLI).
+ */
+export function buildSpawnSpec(payload: TerminalPayload, mode: LaunchMode, preset?: AgentPreset): SpawnSpec {
   const spec: SpawnSpec = { cwd: payload.cwd, shell: payload.shell, agent: payload.agent, command: payload.command };
   if (payload.agent === "claude") {
     spec.claude = { mode, sessionId: payload.claudeSessionId ?? crypto.randomUUID(), title: payload.title, role: payload.role ?? "agent" };
     if (payload.remoteControl) spec.claude.remoteControl = payload.name || payload.title;
-    if (payload.model) spec.claude.model = payload.model;
-    if (payload.effort) spec.claude.effort = payload.effort;
-    if (payload.permission) spec.claude.permission = payload.permission;
+    const applied = preset && presetApplies(payload) && preset.id === payload.presetId ? preset : undefined;
+    const { model, effort, permission } = effectiveLaunch(payload, applied);
+    if (model) spec.claude.model = model;
+    if (effort) spec.claude.effort = effort;
+    if (permission) spec.claude.permission = permission;
+    if (applied) spec.claude.preset = presetLaunchOf(applied);
     if (payload.linear) spec.claude.linear = true;
     const extensions = readExtensionChoice(payload.extensions);
     if (extensions) spec.claude.extensions = extensions;
