@@ -1,7 +1,7 @@
 # Troubleshooting
 
 
-Start with the **Troubleshooting** dialog: the settings menu (the gear), the command palette (`Ctrl+Shift+P`, then type "troubleshooting"), or the link at the bottom of the home screen. It shows dummyPlane's version, the agents it finds and where, Git, Git Bash and the local server, and gives you the diagnostics to copy into a bug report.
+Start with the **Troubleshooting** dialog: Settings, Help (the gear's *All settings…*, or `Ctrl+,`), the command palette (`Ctrl+Shift+P`, then type "troubleshooting"), or the link at the bottom of the home screen. It shows dummyPlane's version, the agents it finds and where, Git, Git Bash and the local server, and gives you the diagnostics to copy into a bug report.
 
 ## Windows SmartScreen stops the installer
 
@@ -15,7 +15,7 @@ dummyPlane launches the agent CLIs installed on your PC; it looks for them on Wi
 2. In dummyPlane, click **Check again** (on the home screen, or in the Troubleshooting dialog). It reads Windows' `PATH` again, so an agent installed while dummyPlane runs is found without restarting it.
 3. Still not found: `where.exe claude` in PowerShell shows the folder it is in. That folder must be in your user or system `PATH` (Windows settings → "Edit environment variables for your account").
 
-Claude Code is needed for the usage meter and, by default, for the Fleet and missions. A Fleet can also run on Codex (*Fleet agent…* in the settings menu). Claude Code's official installer, in PowerShell: `irm https://claude.ai/install.ps1 | iex` (see [Claude Code's setup page](https://code.claude.com/docs/en/setup)).
+Claude Code is needed for the usage meter and, by default, for the Fleet and missions. A Fleet can also run on Codex (*Fleet agent* in Settings, Agents). Claude Code's official installer, in PowerShell: `irm https://claude.ai/install.ps1 | iex` (see [Claude Code's setup page](https://code.claude.com/docs/en/setup)).
 
 ### Installing an agent from dummyPlane
 
@@ -90,7 +90,7 @@ dummyPlane runs once, on purpose: two copies would fight over the database and t
 
 ## Where the logs and data are
 
-- Logs: `%LOCALAPPDATA%\dev.dummyplane.app\logs\dummyplane.log`. They never hold a token, a terminal's text or an instruction. **Open the logs folder** in the Troubleshooting dialog or the settings menu.
+- Logs: `%LOCALAPPDATA%\dev.dummyplane.app\logs\dummyplane.log`. They never hold a token, a terminal's text or an instruction. **Open the logs folder** in the Troubleshooting dialog or in Settings, Help.
 - Data (projects, canvases, terminals' history): `%APPDATA%\dev.dummyplane.app\dummyplane.db`. Before upgrading its database, dummyPlane keeps a copy next to it (`dummyplane.v<N>-backup.db`). **Open the data folder** in the Troubleshooting dialog.
 
 ## Report a bug

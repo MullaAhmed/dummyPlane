@@ -145,6 +145,16 @@ pub struct ClaudeLaunch {
     /// A sub-agent's: the skills, MCP servers and plugins its spawner picked for it (`agents::extras`).
     #[serde(default)]
     pub extras: Option<crate::agents::extras::Pick>,
+    /// The agent preset it starts from (`agents::presets`): an agent's only, a fleet or a Manager ignores it.
+    #[serde(default)]
+    pub preset: Option<crate::agents::presets::PresetLaunch>,
+}
+
+impl ClaudeLaunch {
+    /// Its preset, when it applies: an agent's, not a fleet's nor a Manager's, whose role setups stay their own.
+    pub fn applied_preset(&self) -> Option<&crate::agents::presets::PresetLaunch> {
+        self.preset.as_ref().filter(|_| self.role == Role::Agent)
+    }
 }
 
 /// Claude Code's effort levels, as `claude --effort` takes them (Claude Code
@@ -231,6 +241,17 @@ impl SpawnSpec {
             _ => None,
         };
         pick.filter(|pick| !pick.is_empty())
+    }
+
+    /// Whether it starts with a set of its own, a sub-agent's pick or an agent preset: then with it, or not at all
+    /// (`pick_applied`), never with everything.
+    pub fn restricted(&self) -> bool {
+        self.extras().is_some()
+            || (self.agent == Agent::Claude
+                && self
+                    .claude
+                    .as_ref()
+                    .is_some_and(|c| c.applied_preset().is_some()))
     }
 
     /// What its mission lets it do unasked.
@@ -1132,6 +1153,7 @@ mod tests {
             config_dir: None,
             extensions: None,
             extras: None,
+            preset: None,
         })
     }
 
@@ -1282,6 +1304,7 @@ mod tests {
             config_dir: None,
             extensions: None,
             extras: None,
+            preset: None,
         });
         let err = agent_command(
             &spec(Agent::Claude, launch),
@@ -1315,6 +1338,7 @@ mod tests {
             config_dir: None,
             extensions: None,
             extras: None,
+            preset: None,
         })
     }
 
@@ -2365,6 +2389,49 @@ mod tests {
         assert!(Role::Fleet.reads_linear());
         assert!(!Role::Manager.reads_linear());
         assert!(!Role::Agent.reads_linear());
+    }
+
+    /// A Claude launch of `role` that carries an agent preset.
+    fn launch_with_preset(role: Role) -> ClaudeLaunch {
+        ClaudeLaunch {
+            role,
+            preset: Some(crate::agents::presets::PresetLaunch {
+                id: "p-1".into(),
+                ..Default::default()
+            }),
+            ..claude(ClaudeMode::New, "t").unwrap()
+        }
+    }
+
+    #[test]
+    fn a_preset_applies_to_an_agent_alone_never_to_a_fleet_or_a_manager() {
+        assert_eq!(
+            launch_with_preset(Role::Agent)
+                .applied_preset()
+                .map(|preset| preset.id.as_str()),
+            Some("p-1")
+        );
+        assert!(launch_with_preset(Role::Fleet).applied_preset().is_none());
+        assert!(launch_with_preset(Role::Manager).applied_preset().is_none());
+        // An agent without one has none to apply.
+        assert!(
+            claude(ClaudeMode::New, "t")
+                .unwrap()
+                .applied_preset()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_claude_agent_with_a_preset_starts_restricted_a_fleet_with_one_does_not() {
+        let with = |role| spec(Agent::Claude, Some(launch_with_preset(role)));
+        assert!(with(Role::Agent).restricted());
+        assert!(!with(Role::Fleet).restricted());
+        assert!(!with(Role::Manager).restricted());
+        // Neither a preset nor a pick: it starts with everything.
+        assert!(!spec(Agent::Claude, claude(ClaudeMode::New, "t")).restricted());
+        // The preset is Claude's: another agent's spec never carries it.
+        assert!(!spec(Agent::Codex, Some(launch_with_preset(Role::Agent))).restricted());
     }
 
     #[test]

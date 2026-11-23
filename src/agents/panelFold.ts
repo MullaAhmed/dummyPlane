@@ -1,12 +1,13 @@
 import { foldEditPanel } from "@/canvas/editPanel";
 import { gitWindowStore } from "@/git/gitWindowStore";
 import { reviewStore } from "@/review/reviewStore";
+import { settingsOpen, settingsPageStore } from "@/settings/settingsStore";
 import { isCode, isNotes, workspacesStore } from "@/store/workspaces";
 import { holdAgentsPanel, releaseAgentsPanel } from "./agentsPanelState";
 
-const WINDOWS = ["review", "git", "code", "notes"] as const;
+const WINDOWS = ["review", "git", "code", "notes", "settings"] as const;
 
-/** Which work windows are on screen: the review panel, the git window, and the Code Studio and Notes workspaces. */
+/** Which work windows are on screen: the review panel, the git window, the Code Studio and Notes workspaces, and the Settings page. */
 export function openWorkWindows(): Record<(typeof WINDOWS)[number], boolean> {
   const { workspaces, activeId } = workspacesStore.getState();
   const active = workspaces.find((w) => w.id === activeId);
@@ -15,6 +16,7 @@ export function openWorkWindows(): Record<(typeof WINDOWS)[number], boolean> {
     git: gitWindowStore.getState().path !== null,
     code: isCode(active),
     notes: isNotes(active),
+    settings: settingsOpen(),
   };
 }
 
@@ -43,6 +45,6 @@ export function installPanelFold(): () => void {
       foldEditPanel();
     } else if (anyBefore && !anyNow) releaseAgentsPanel();
   };
-  const stops = [reviewStore.subscribe(check), gitWindowStore.subscribe(check), workspacesStore.subscribe(check)];
+  const stops = [reviewStore.subscribe(check), gitWindowStore.subscribe(check), workspacesStore.subscribe(check), settingsPageStore.subscribe(check)];
   return () => stops.forEach((stop) => stop());
 }

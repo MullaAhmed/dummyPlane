@@ -1,4 +1,5 @@
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
+import { projectOfWorkspace, withDefaultPreset } from "@/agentPresets/launch";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { canvasStore } from "@/canvas/canvasStore";
 import { returnKeyboardToCanvas } from "@/canvas/keyboardFocus";
@@ -97,6 +98,8 @@ export async function launchGroup(
   const name = plan.name.trim() || ROLES[plan.role].label;
   const frame = createGroupFrame({ ...origin, width: grid.width, height: grid.height }, name, { role: plan.role, pantheon });
   const taken = namesInWorkspace(workspaceId);
+  // A group of the user's starts from its repo's Default preset; a mission's agents (`staffing`) keep their own setups.
+  const presetProject = staffing ? null : projectOfWorkspace(workspaceId);
   const terminals: ExcalidrawElement[] = [];
   const nodeIds: string[] = [];
   const names: string[] = [];
@@ -109,7 +112,10 @@ export async function launchGroup(
     await nodesStore.getState().create(node.id, {
       workspaceId,
       kind: "terminal",
-      payload: withExtensions(withPermission(withModel(newTerminalPayload({ ...options, cwd: staffing?.cwds[i] ?? options.cwd, agent }, agentName), staffing?.models?.[i]), staffing?.permission), staffing?.extensions),
+      payload: await withDefaultPreset(
+        withExtensions(withPermission(withModel(newTerminalPayload({ ...options, cwd: staffing?.cwds[i] ?? options.cwd, agent }, agentName), staffing?.models?.[i]), staffing?.permission), staffing?.extensions),
+        presetProject,
+      ),
     });
     markForAutostart(node.id, i * LAUNCH_STAGGER_MS);
     terminals.push({ ...node, frameId: frame.id });
@@ -161,7 +167,9 @@ export async function addAgentToGroup(groupId: string, agent: AgentId) {
   if (!workspaceId || !group || !isGroup(group)) return;
   const name = await nameForNewAgent(workspaceId, group.group.pantheon);
   const center = { x: group.x + group.width / 2, y: group.y + group.height / 2 };
-  const nodeId = await addTerminal(workspaceId, newTerminalPayload({ ...defaultLaunchOptions(), agent }, name), center, groupId, IN_VIEW, (elements, element) =>
+  // A new agent of the user's starts from its repo's Default preset, if it has one.
+  const payload = await withDefaultPreset(newTerminalPayload({ ...defaultLaunchOptions(), agent }, name), projectOfWorkspace(workspaceId));
+  const nodeId = await addTerminal(workspaceId, payload, center, groupId, IN_VIEW, (elements, element) =>
     placeTerminal(isFolded(elements, groupId) ? withFolded(elements, groupId, false) : elements, element, groupId),
   );
   arriveLaunched(nodeId);

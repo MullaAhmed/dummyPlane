@@ -15,6 +15,8 @@ export type PresetAgent = (typeof PRESET_AGENTS)[number];
  * An MCP server the preset brings itself (stdio), not one installed on the machine: at launch it goes into the
  * session's own `--mcp-config` file beside the picked ones, nothing written anywhere else. Its name wins over an
  * installed server of the same name. Left out, and listed missing (`commandNotFound`), when `command` is not on the PATH.
+ * On Windows a command that is a batch file on the PATH (`npx.cmd`) is written as `cmd /c <command> …`. In `args` and
+ * `env` values, `{tmp}` stands for a folder of dummyPlane's own, `<OS temp>/dummyplane/<preset id>`, never in the repo.
  */
 export interface CarriedMcpServer {
   /** The server's name: its tools are `mcp__<name>__…`. Never `dummyplane` nor `claude-in-chrome` (`RESERVED_SERVER_NAMES`). */

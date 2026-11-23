@@ -147,6 +147,9 @@ describe("nothing the keyboard sets off, nor what the pointer sweeps, is animate
       // The Settings menu's rows are the menu primitive's, with only their padding set here.
       ["shell/SettingsMenu.tsx", /const ITEM =\s*"[^"]*"/],
       ["shell/SettingsMenu.tsx", /const CHOICE =\s*"[^"]*"/],
+      // The Settings page's section list, swept by the arrows, and its on/off rows, swept by the pointer.
+      ["settings/SettingsPage.tsx", /const SECTION_ROW =\s*"[^"]*"/],
+      ["settings/parts.tsx", /"group\/row -mx-2 flex min-h-10[^"]*"/],
     ];
     for (const [file, row] of rows) {
       const classes = row.exec(readSource(file));

@@ -463,6 +463,7 @@ describe("when it does not go", () => {
     ["a menu", '<div role="menu" data-state="open"></div>'],
     ["a popover", '<div data-radix-popper-content-wrapper><div data-state="open"></div></div>'],
     ["the radial menu", "<div data-radial></div>"],
+    ["the Settings page", "<section data-settings-page></section>"],
   ])("waits for %s to close", (_, html) => {
     document.body.innerHTML = html;
     wait("a");

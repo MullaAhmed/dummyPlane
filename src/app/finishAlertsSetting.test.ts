@@ -50,8 +50,8 @@ describe("the \"Alert when an agent finishes\" setting", () => {
     expect(errorToasts(vi.mocked(toast.error))[0].description).toContain("It applies for now");
   });
 
-  it("is in the settings menu, read at boot, and finishes are heard once the activity snapshot is known", () => {
-    expect(readSource("shell/SettingsMenu.tsx")).toContain("setFinishAlerts(on === true)");
+  it("is on the Settings page, read at boot, and finishes are heard once the activity snapshot is known", () => {
+    expect(readSource("settings/sections/AlertsSection.tsx")).toContain("setFinishAlerts(on === true)");
     const boot = readSource("app/boot.ts");
     expect(boot).toContain("await loadFinishAlerts()");
     expect(boot.indexOf("installFinishAlerts()")).toBeGreaterThan(boot.indexOf("agentActivityStore.getState().load"));

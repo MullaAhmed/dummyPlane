@@ -1,4 +1,6 @@
+import { messages } from "@/i18n";
 import { projectsOfNodes } from "@/ipc/db";
+import { nodesMessages } from "@/nodes/messages";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
@@ -26,16 +28,17 @@ export async function projectOfNode(nodeId: string): Promise<string | null> {
 
 /**
  * What a terminal's launch takes of its preset: the preset, read from its project (loaded first), or `deleted` when
- * the terminal names one its project no longer has. Nothing for a terminal it does not apply to (`presetApplies`),
- * nor when the presets could not be read: it then launches as it would without one.
+ * the terminal names one its project no longer has (it then launches without one, and says so). Nothing for a
+ * terminal it does not apply to (`presetApplies`). Throws when its project or its presets could not be read: the
+ * preset is unknown, not gone, and the terminal would start with everything (as `withAccount` waits for its account).
  */
 export async function launchPresetOf(nodeId: string, payload: TerminalPayload): Promise<{ preset?: AgentPreset; deleted?: true }> {
   if (!presetApplies(payload) || !payload.presetId) return {};
   const projectId = await projectOfNode(nodeId);
-  if (!projectId) return {};
-  const store = agentPresetsStore.getState();
-  await store.load(projectId);
-  if (agentPresetsStore.getState().status[projectId] !== "ready") return {};
+  const notRead = () => new Error(messages(nodesMessages).presetsNotRead);
+  if (!projectId) throw notRead();
+  await agentPresetsStore.getState().load(projectId);
+  if (agentPresetsStore.getState().status[projectId] !== "ready") throw notRead();
   const preset = agentPresetsStore.getState().get(projectId, payload.presetId);
   return preset ? { preset } : { deleted: true };
 }
@@ -44,10 +47,13 @@ export async function launchPresetOf(nodeId: string, payload: TerminalPayload): 
  * A new terminal of `projectId` with the project's Default preset, when it has one: a Claude agent created by the
  * user (the launch menu, a group of their own, "Add an agent"). Not a fleet's session, a Manager, a mission's agent
  * nor a sub-agent: their creators never call this, and a payload with a role or a preset already is left as it is.
+ * `chosen`: a preset the user picked for it (the Presets panel), over the Default; one the project does not have
+ * falls back to the Default.
  */
-export async function withDefaultPreset(payload: TerminalPayload, projectId: string | null): Promise<TerminalPayload> {
+export async function withDefaultPreset(payload: TerminalPayload, projectId: string | null, chosen?: string): Promise<TerminalPayload> {
   if (!projectId || payload.agent !== "claude" || payload.role || payload.presetId) return payload;
   const presets = await agentPresetsStore.getState().load(projectId);
-  const preset = presets.defaultId ? presets.presets.find((p) => p.id === presets.defaultId) : undefined;
+  const find = (id: string | null | undefined) => (id ? presets.presets.find((p) => p.id === id) : undefined);
+  const preset = find(chosen) ?? find(presets.defaultId);
   return preset ? { ...payload, presetId: preset.id } : payload;
 }
