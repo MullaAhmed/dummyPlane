@@ -68,6 +68,38 @@ it("opens the notes in their workspace tab, and shows when they are on screen", 
   host.remove();
 });
 
+it("shows when the Settings tab is on screen: the gear says where the user is, as the Notes button does", async () => {
+  projectsStore.setState({ activeId: "p1" });
+  workspacesStore.setState({
+    activeId: "w1",
+    workspaces: [
+      { id: "w1", projectId: "p1", name: "Workspace 1", position: 0, pantheon: null, kind: "canvas", folder: null },
+      { id: "s1", projectId: "p1", name: "Settings", position: 1, pantheon: null, kind: "settings", folder: null },
+      { id: "n1", projectId: "p1", name: "Notes", position: 2, pantheon: null, kind: "notes", folder: null },
+    ],
+  } as never);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<ActivityRail />));
+  const gear = host.querySelector<HTMLButtonElement>("[data-settings-toggle]")!;
+  expect(gear.hasAttribute("aria-current")).toBe(false);
+  expect(gear.hasAttribute("aria-pressed")).toBe(false);
+  await act(async () => workspacesStore.setState({ activeId: "s1" }));
+  expect(gear.getAttribute("aria-current")).toBe("page");
+  expect(gear.hasAttribute("aria-pressed")).toBe(false);
+  // Only the Settings tab lights it, and the Notes button stays unlit then.
+  expect(host.querySelector('[aria-label="Notes"]')!.hasAttribute("aria-current")).toBe(false);
+  await act(async () => workspacesStore.setState({ activeId: "n1" }));
+  expect(gear.hasAttribute("aria-current")).toBe(false);
+  expect(host.querySelector('[aria-label="Notes"]')!.getAttribute("aria-current")).toBe("page");
+  await act(async () => workspacesStore.setState({ activeId: "w1" }));
+  expect(gear.hasAttribute("aria-current")).toBe(false);
+  projectsStore.setState({ activeId: null });
+  await act(async () => root.unmount());
+  host.remove();
+});
+
 it("opens the code studio", async () => {
   projectsStore.setState({ activeId: "p1" });
   const host = document.createElement("div");

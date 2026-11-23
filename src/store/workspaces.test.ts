@@ -31,7 +31,7 @@ function fakeBackend(initial: string[] = [], activeSetting: string | null = null
       case "list_workspaces":
         return db.workspaces.filter((w) => w.projectId === args.projectId).map((w) => ({ ...w }));
       case "create_workspace": {
-        // One code and one notes workspace per project: the backend hands back the existing one.
+        // One code, one notes and one settings workspace per project: the backend hands back the existing one.
         const existing = args.kind !== "canvas" && db.workspaces.find((w) => w.kind === args.kind);
         if (existing) return existing;
         const w = make(args.name, db.workspaces.length, (args.kind as Workspace["kind"]) ?? "canvas");
@@ -353,6 +353,50 @@ describe("workspaces store", () => {
     db.workspaces = [{ id: "n1", projectId: "p1", name: "Notes", position: 0, pantheon: null, kind: "notes", folder: null }];
     await state().load("p1");
     expect(state().workspaces.map((w) => w.kind)).toEqual(["canvas", "notes"]);
+  });
+
+  it("opens the settings in a tab of their own, created once and selected", async () => {
+    const db = fakeBackend(["A"]);
+    await state().load("p1");
+    const settings = await state().openSettings();
+    expect(state().activeId).toBe(settings);
+    expect(state().workspaces.find((w) => w.id === settings)).toMatchObject({ kind: "settings", name: "Settings" });
+    state().select("w1");
+    expect(await state().openSettings()).toBe(settings);
+    expect(state().activeId).toBe(settings);
+    expect(db.workspaces.filter((w) => w.kind === "settings")).toHaveLength(1);
+    expect(state().workspaces).toHaveLength(2);
+  });
+
+  it("never takes the settings tab for a canvas: the last canvas stays, the settings tab may go", async () => {
+    const db = fakeBackend(["A"]);
+    await state().load("p1");
+    state().select("w1");
+    const settings = await state().openSettings();
+    expect(state().lastCanvasId).toBe("w1");
+    const [canvas, settingsTab] = state().workspaces;
+    expect(canRemove(state().workspaces, canvas)).toBe(false);
+    expect(canRemove(state().workspaces, settingsTab)).toBe(true);
+    await state().remove(settings!);
+    expect(names()).toEqual(["A"]);
+    // A project left with its settings tab only gets a canvas back.
+    db.workspaces = [{ id: "s1", projectId: "p1", name: "Settings", position: 0, pantheon: null, kind: "settings", folder: null }];
+    await state().load("p1");
+    expect(state().workspaces.map((w) => w.kind)).toEqual(["canvas", "settings"]);
+  });
+
+  it("keeps the kind of a listed settings row, and reads an unknown kind as a canvas", async () => {
+    const db = fakeBackend(["A"]);
+    db.workspaces.push(
+      { id: "s1", projectId: "p1", name: "Settings", position: 1, pantheon: null, kind: "settings", folder: null },
+      { id: "f1", projectId: "p1", name: "Future", position: 2, pantheon: null, kind: "whiteboard" as never, folder: null },
+    );
+    await state().load("p1");
+    expect(state().workspaces.map((w) => [w.name, w.kind])).toEqual([
+      ["A", "canvas"],
+      ["Settings", "settings"],
+      ["Future", "canvas"],
+    ]);
   });
 
   it("reports a backend failure", async () => {

@@ -7,7 +7,7 @@ import { agentsPanelStore, setAgentsPanel } from "@/agents/agentsPanelState";
 import { launchAgent } from "@/agents/launchAgent";
 import { gitWindowStore } from "@/git/gitWindowStore";
 import { reviewStore } from "@/review/reviewStore";
-import { settingsPageStore } from "@/settings/settingsStore";
+import { settingsPageStore, stopWaitingForSettings } from "@/settings/settingsStore";
 import { laneStore } from "@/shell/lane";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
@@ -81,6 +81,8 @@ beforeEach(() => {
 afterEach(async () => {
   stopFold?.();
   stopFold = undefined;
+  // A Settings tab asked for waits for its page to be drawn: no page is here, and the wait must not reach the next test.
+  stopWaitingForSettings();
   await act(async () => root.unmount());
   host.remove();
   clearMocks();
@@ -200,6 +202,17 @@ describe("starting an agent from a preset", () => {
 });
 
 describe("with no preset", () => {
+  // In a project Settings opens as a workspace tab of its own: the backend creates it, as it does for Notes.
+  beforeEach(() =>
+    mockIPC((cmd, raw) => {
+      if (cmd === "get_setting") return null;
+      if (cmd !== "create_workspace") return undefined;
+      const { name, kind } = raw as { name: string; kind: Workspace["kind"] };
+      return { id: "s1", projectId: PROJECT, name, position: 1, pantheon: null, kind, folder: null };
+    }),
+  );
+  const activeKind = () => workspacesStore.getState().workspaces.find((w) => w.id === workspacesStore.getState().activeId)?.kind;
+
   it("says what presets are in one line, and its link opens Settings on Agent presets", async () => {
     hold([]);
     await show();
@@ -209,7 +222,8 @@ describe("with no preset", () => {
     const edit = empty.querySelector<HTMLButtonElement>("button[data-edit-presets]")!;
     expect(edit.textContent).toBe("Edit presets");
     await act(async () => edit.click());
-    expect(settingsPageStore.getState()).toMatchObject({ open: true, section: "agent-presets" });
+    expect(activeKind()).toBe("settings");
+    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
   });
 
   it("keeps its way to Settings under a list too", async () => {
@@ -218,7 +232,8 @@ describe("with no preset", () => {
     const edit = panel()!.querySelector<HTMLButtonElement>("button[data-edit-presets]")!;
     expect(edit.textContent).toBe("Edit presets");
     await act(async () => edit.click());
-    expect(settingsPageStore.getState()).toMatchObject({ open: true, section: "agent-presets" });
+    expect(activeKind()).toBe("settings");
+    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
   });
 });
 

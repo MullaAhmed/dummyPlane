@@ -11,7 +11,7 @@ import { currentWaitingAgents } from "@/agents/waitingAgents";
 import { addProject } from "@/home/addProject";
 import { focusCommandBar } from "@/shell/commandBarFocus";
 import { closeWindow, minimizeWindow, toggleMaximizeWindow, windowStore } from "@/shell/windowState";
-import { settingsPageStore } from "@/settings/settingsStore";
+import { settingsPageStore, stopWaitingForSettings } from "@/settings/settingsStore";
 import { removeWorkspace } from "@/shell/workspaceActions";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
@@ -265,10 +265,34 @@ describe("Projets, Fenêtre, Aide", () => {
 });
 
 describe("Settings", () => {
-  beforeEach(() => settingsPageStore.setState({ open: false, section: null }));
-  afterEach(() => document.body.replaceChildren());
+  const w1 = { id: "w1", projectId: "p1", name: "Workspace 1", position: 0, pantheon: null };
+  const w2 = { id: "w2", projectId: "p1", name: "Backend", position: 1, pantheon: null };
+  const settingsTab = { id: "s1", projectId: "p1", name: "Settings", position: 2, pantheon: null, kind: "settings", folder: null };
+  /** The `create_workspace` calls the backend got. */
+  let created: unknown[];
+  const kindOnScreen = () => {
+    const { workspaces, activeId } = workspacesStore.getState();
+    return workspaces.find((w) => w.id === activeId)?.kind;
+  };
 
-  it("opens the page on Ctrl+,, in a project only", async () => {
+  beforeEach(() => {
+    created = [];
+    settingsPageStore.setState({ open: false, section: null });
+    // In a project, Settings opens as a workspace tab of its own: the backend creates it, as it does for Notes.
+    workspacesStore.setState({ projectId: "p1" });
+    mockIPC((cmd, raw) => {
+      if (cmd !== "create_workspace") return undefined;
+      created.push(raw);
+      const { name, kind } = raw as { name: string; kind: string };
+      return { ...settingsTab, name, kind };
+    });
+  });
+  afterEach(() => {
+    stopWaitingForSettings();
+    document.body.replaceChildren();
+  });
+
+  it("opens the Settings tab on Ctrl+,, in a project only", async () => {
     const settings = find(APP, "app.settings");
     expect(settings.shortcut).toBe("Ctrl+,");
     expect(labelOf(settings, busy)).toBe("Open settings");
@@ -276,35 +300,67 @@ describe("Settings", () => {
     expect(settings.available(home)).toBe(false);
     expect(settings.available(busy)).toBe(true);
     await settings.run(busy);
-    expect(settingsPageStore.getState()).toEqual({ open: true, section: null });
+    expect(created).toEqual([{ projectId: "p1", name: "Settings", kind: "settings" }]);
+    expect(kindOnScreen()).toBe("settings");
+    expect(settingsPageStore.getState()).toEqual({ open: false, section: null });
   });
 
-  it("opens the page on the section it showed last", async () => {
+  it("opens the tab on the section it showed last", async () => {
     settingsPageStore.setState({ open: false, section: "alerts" });
     await find(APP, "app.settings").run(busy);
-    expect(settingsPageStore.getState()).toEqual({ open: true, section: "alerts" });
+    expect(kindOnScreen()).toBe("settings");
+    expect(settingsPageStore.getState()).toEqual({ open: false, section: "alerts" });
   });
 
-  it("gives an open page the keyboard instead of opening it again", async () => {
-    document.body.innerHTML = '<div data-settings-page><button role="tab" data-state="active"></button></div>';
+  it("gives the Settings tab, on screen already, the keyboard instead of opening it again", async () => {
+    document.body.innerHTML = '<div data-settings-workspace><section data-settings-page><button role="tab" data-state="active"></button></section></div>';
+    workspacesStore.setState({ workspaces: [w1, w2, settingsTab] as never, activeId: "s1" });
+    settingsPageStore.setState({ open: false, section: "canvas" });
+    await find(APP, "app.settings").run(busy);
+    expect(document.activeElement).toBe(document.querySelector('[role="tab"]'));
+    expect(created).toEqual([]);
+    expect(kindOnScreen()).toBe("settings");
+    expect(settingsPageStore.getState()).toEqual({ open: false, section: "canvas" });
+  });
+
+  it("gives an open floating page the keyboard instead of opening it again", async () => {
+    document.body.innerHTML = '<section data-settings-page data-floating><button role="tab" data-state="active"></button></section>';
     settingsPageStore.setState({ open: true, section: "canvas" });
     await find(APP, "app.settings").run(busy);
     expect(document.activeElement).toBe(document.querySelector('[role="tab"]'));
+    expect(created).toEqual([]);
     expect(settingsPageStore.getState()).toEqual({ open: true, section: "canvas" });
   });
 
   it.each([
     ["app.settings.modelLevels", "Models by level", ["model", "router", "level", "codex", "settings"]],
     ["app.settings.fleetAgent", "Fleet agent CLI", ["fleet", "cli", "agent", "codex", "claude", "settings"]],
-  ])("%s goes straight to the Agents section, in a project only", async (id, label, keywords) => {
+  ])("%s goes straight to the Agents section, in the Settings tab, in a project only", async (id, label, keywords) => {
     const link = find(APP, id);
     expect(link.shortcut).toBeUndefined();
     expect(labelOf(link, busy)).toBe(label);
     expect(link.keywords).toEqual(keywords);
     expect(link.available(home)).toBe(false);
     expect(link.available(busy)).toBe(true);
-    settingsPageStore.setState({ open: true, section: "canvas" });
+    settingsPageStore.setState({ open: false, section: "canvas" });
     await link.run(busy);
-    expect(settingsPageStore.getState()).toEqual({ open: true, section: "agents" });
+    expect(created).toEqual([{ projectId: "p1", name: "Settings", kind: "settings" }]);
+    expect(kindOnScreen()).toBe("settings");
+    expect(settingsPageStore.getState()).toEqual({ open: false, section: "agents" });
+  });
+
+  it("app.settings.modelLevels brings Models by level into view once the tab has drawn it", async () => {
+    const scroll = vi.fn();
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    try {
+      document.body.innerHTML = '<div data-settings-workspace><section data-settings-page><button role="tab" data-state="active"></button><div data-model-levels></div></section></div>';
+      await find(APP, "app.settings.modelLevels").run(busy);
+      await vi.waitFor(() => expect(scroll).toHaveBeenCalledTimes(1));
+      expect(scroll).toHaveBeenCalledWith({ block: "start" });
+      expect(scroll.mock.contexts).toEqual([document.querySelector("[data-model-levels]")]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
   });
 });

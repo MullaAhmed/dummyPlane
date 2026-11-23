@@ -463,7 +463,7 @@ describe("when it does not go", () => {
     ["a menu", '<div role="menu" data-state="open"></div>'],
     ["a popover", '<div data-radix-popper-content-wrapper><div data-state="open"></div></div>'],
     ["the radial menu", "<div data-radial></div>"],
-    ["the Settings page", "<section data-settings-page></section>"],
+    ["the floating Settings page", "<section data-settings-page data-floating></section>"],
   ])("waits for %s to close", (_, html) => {
     document.body.innerHTML = html;
     wait("a");
@@ -471,6 +471,12 @@ describe("when it does not go", () => {
     expect(goToAgent).not.toHaveBeenCalled();
     document.body.innerHTML = "";
     pass(RETRY_MS);
+    expect(gone()).toEqual(["a"]);
+  });
+
+  it("does not wait for the Settings tab: a workspace tab, it is left for the agent that asks, as the Notes tab is", () => {
+    document.body.innerHTML = "<div data-settings-workspace><section data-settings-page></section></div>";
+    wait("a");
     expect(gone()).toEqual(["a"]);
   });
 

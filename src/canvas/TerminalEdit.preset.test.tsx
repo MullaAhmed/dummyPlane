@@ -7,10 +7,10 @@ import { agentPresetsStore } from "@/agentPresets/store";
 import { presetsKey, type AgentPreset, type PresetMissing } from "@/agentPresets/types";
 import { modelLabel } from "@/mission/router";
 import type { TerminalPayload } from "@/nodes/types";
-import { settingsPageStore } from "@/settings/settingsStore";
+import { settingsPageStore, stopWaitingForSettings } from "@/settings/settingsStore";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
-import { workspacesStore } from "@/store/workspaces";
+import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { TerminalEdit } from "./TerminalEdit";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately" }, mutateElement: vi.fn() }));
@@ -56,6 +56,11 @@ beforeEach(() => {
   savedPresets = storedWith(preset("p1", "Frontend"), preset("p2", "Backend"));
   mockIPC((cmd, args) => {
     if (cmd === "get_setting") return (args as { key: string }).key === presetsKey(PROJECT) ? savedPresets : null;
+    // In a project Settings opens as a workspace tab of its own: the backend creates it, as it does for Notes.
+    if (cmd === "create_workspace") {
+      const { name, kind } = args as { name: string; kind: Workspace["kind"] };
+      return { id: "s1", projectId: PROJECT, name, position: 1, pantheon: null, kind, folder: null };
+    }
     return undefined;
   });
   projectsStore.setState({
@@ -75,6 +80,8 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(async () => {
+  // A Settings tab asked for waits for its page to be drawn: no page is here, and the wait must not reach the next test.
+  stopWaitingForSettings();
   await act(async () => root.unmount());
   host.remove();
   nodesStore.setState({ nodes: {} });
@@ -174,7 +181,9 @@ describe("a terminal's preset in its edit panel", () => {
     const edit = presetLine()!.parentElement!.querySelector<HTMLButtonElement>("button")!;
     expect(edit.textContent).toBe("Edit");
     await act(async () => edit.click());
-    expect(settingsPageStore.getState()).toMatchObject({ open: true, section: "agent-presets" });
+    const { workspaces, activeId } = workspacesStore.getState();
+    expect(workspaces.find((w) => w.id === activeId)?.kind).toBe("settings");
+    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
   });
 
   it("names the preset's model, effort and permission where the terminal sets none of its own", async () => {
