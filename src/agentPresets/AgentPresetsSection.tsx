@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { Plus } from "lucide-react";
 import { useClaudeExtensions } from "@/canvas/ExtensionList";
@@ -91,13 +91,26 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
     setChosenId(preset.id);
     setFreshId(preset.id);
   };
+  // A preset a template just added takes the keyboard on its row, once drawn: the dialog's Add has gone, and from the
+  // empty state so has the button that opened it. The dialog's own return to its opener is held off meanwhile.
+  const [focusId, setFocusId] = useState<string | null>(null);
+  const adding = useRef(false);
   const addTemplate = async (from: AgentPresetTemplate) => {
+    adding.current = true;
     setTemplate(null);
     const preset = await presetsChange(() =>
       agentPresetsStore.getState().create(projectId, { ...from.preset, name: freeName(from.preset.name.trim() || t.newName, agentPresetsStore.getState().list(projectId)) }),
     );
-    if (preset) setChosenId(preset.id);
+    if (preset) {
+      setChosenId(preset.id);
+      setFocusId(preset.id);
+    } else adding.current = false;
   };
+  useEffect(() => {
+    if (!focusId) return;
+    document.querySelector<HTMLElement>(`[data-agent-presets] button[data-preset="${focusId}"]`)?.focus();
+    setFocusId(null);
+  }, [focusId]);
   const duplicate = async (preset: AgentPreset) => {
     const copy = await presetsChange(() => agentPresetsStore.getState().duplicate(projectId, preset.id));
     if (copy) setChosenId(copy.id);
@@ -134,11 +147,24 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
   }
   if (status !== "ready") return <EmptyState grace>{t.reading}</EmptyState>;
 
-  const dialog = <TemplateDialog template={template} cwd={cwd} onAdd={(from) => void addTemplate(from)} onClose={() => setTemplate(null)} />;
+  // One place in the tree, whichever of the two below shows: the first preset added swaps them under it.
+  const dialog = (
+    <TemplateDialog
+      template={template}
+      cwd={cwd}
+      onAdd={(from) => void addTemplate(from)}
+      onClose={() => setTemplate(null)}
+      onCloseAutoFocus={(event) => {
+        if (!adding.current) return;
+        adding.current = false;
+        event.preventDefault();
+      }}
+    />
+  );
   // None yet: one message in the middle, the two ways to make one under it, as the Presets pop-up says it. No empty
   // list beside a blank editor, the line 500 px from the buttons that answer it.
-  if (presets.length === 0) {
-    return (
+  const body =
+    presets.length === 0 ? (
       <div data-presets-empty className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 border-t border-dp-line p-6 text-center">
         <p className="text-xs text-dp-text-2">{t.empty}</p>
         <div className="flex flex-wrap items-center justify-center gap-1">
@@ -148,54 +174,56 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
           </Button>
           <TemplateMenu templates={templates} onPick={setTemplate} />
         </div>
-        {dialog}
+      </div>
+    ) : (
+      // A size container: the list gives way on a narrow section (a 960 px window, 176 px for it), so the editor's six
+      // tabs, which must fit (PanelTabsList's line look never scrolls), keep their room beside it.
+      <div className="@container flex min-h-0 flex-1 border-t border-dp-line">
+        <div className="flex w-44 shrink-0 flex-col border-r border-dp-line @3xl:w-64">
+          {/* The two ways to make one, stacked as wide as the list: side by side they wrap in its 256 px anyway. */}
+          <div className="flex shrink-0 flex-col items-stretch gap-1 p-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => void create()} className="justify-start">
+              <Plus data-icon="inline-start" />
+              {t.newPreset}
+            </Button>
+            <TemplateMenu templates={templates} onPick={setTemplate} className="justify-start" />
+          </div>
+          <ul aria-label={t.list} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+            {presets.map((preset) => (
+              <li key={preset.id}>
+                <PresetRow preset={preset} chosen={preset.id === chosen?.id} isDefault={preset.id === defaultId} isSubagentDefault={preset.id === subagentDefaultId} onPick={() => setChosenId(preset.id)} />
+              </li>
+            ))}
+          </ul>
+        </div>
+        {chosen ? (
+          <PresetEditor
+            key={chosen.id}
+            projectId={projectId}
+            preset={chosen}
+            isDefault={chosen.id === defaultId}
+            isSubagentDefault={chosen.id === subagentDefaultId}
+            cwd={cwd}
+            lists={lists}
+            onRetryLists={retry}
+            missing={missing}
+            fresh={chosen.id === freshId}
+            onFreshDone={() => setFreshId(null)}
+            onDuplicate={() => void duplicate(chosen)}
+            onDelete={() => void remove(chosen)}
+            onMark={(which, on) => mark(chosen, which, on)}
+          />
+        ) : (
+          <EmptyState>{t.pickOne}</EmptyState>
+        )}
       </div>
     );
-  }
 
   return (
-    // A size container: the list gives way on a narrow section (a 960 px window, 176 px for it), so the editor's six
-    // tabs, which must fit (PanelTabsList's line look never scrolls), keep their room beside it.
-    <div className="@container flex min-h-0 flex-1 border-t border-dp-line">
-      <div className="flex w-44 shrink-0 flex-col border-r border-dp-line @3xl:w-64">
-        {/* The two ways to make one, stacked as wide as the list: side by side they wrap in its 256 px anyway. */}
-        <div className="flex shrink-0 flex-col items-stretch gap-1 p-2">
-          <Button type="button" variant="outline" size="sm" onClick={() => void create()} className="justify-start">
-            <Plus data-icon="inline-start" />
-            {t.newPreset}
-          </Button>
-          <TemplateMenu templates={templates} onPick={setTemplate} className="justify-start" />
-        </div>
-        <ul aria-label={t.list} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-          {presets.map((preset) => (
-            <li key={preset.id}>
-              <PresetRow preset={preset} chosen={preset.id === chosen?.id} isDefault={preset.id === defaultId} isSubagentDefault={preset.id === subagentDefaultId} onPick={() => setChosenId(preset.id)} />
-            </li>
-          ))}
-        </ul>
-      </div>
-      {chosen ? (
-        <PresetEditor
-          key={chosen.id}
-          projectId={projectId}
-          preset={chosen}
-          isDefault={chosen.id === defaultId}
-          isSubagentDefault={chosen.id === subagentDefaultId}
-          cwd={cwd}
-          lists={lists}
-          onRetryLists={retry}
-          missing={missing}
-          fresh={chosen.id === freshId}
-          onFreshDone={() => setFreshId(null)}
-          onDuplicate={() => void duplicate(chosen)}
-          onDelete={() => void remove(chosen)}
-          onMark={(which, on) => mark(chosen, which, on)}
-        />
-      ) : (
-        <EmptyState>{t.pickOne}</EmptyState>
-      )}
+    <>
+      {body}
       {dialog}
-    </div>
+    </>
   );
 }
 

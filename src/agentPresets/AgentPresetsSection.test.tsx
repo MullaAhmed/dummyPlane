@@ -425,6 +425,15 @@ describe("New from template", () => {
     await vi.waitFor(() => expect(dialog()).toBeNull());
   });
 
+  it("gives the first preset, added from the empty state, the keyboard on its row: the button that asked has gone", async () => {
+    await show([playwright]);
+    await pick("playwright");
+    await act(async () => void dialogButton("Add to this repo").click());
+    await vi.waitFor(() => expect(names()).toEqual(["Playwright"]));
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    await vi.waitFor(() => expect(document.activeElement).toBe(chosen()));
+  });
+
   it('adds it under "Name (2)" when its name is taken, whatever the case', async () => {
     seed([preset("a", "playwright")]);
     await show([playwright]);

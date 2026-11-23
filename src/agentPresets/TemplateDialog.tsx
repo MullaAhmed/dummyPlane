@@ -30,9 +30,16 @@ export function templatePreset(template: AgentPresetTemplate): AgentPreset {
 
 /**
  * What a template sets up and what this PC lacks of it, before it is added to the repo: "Add to this repo" makes it
- * an ordinary preset (`onAdd`); Cancel, or Escape, adds nothing.
+ * an ordinary preset (`onAdd`); Cancel, or Escape, adds nothing. `onCloseAutoFocus` lets the caller keep the keyboard
+ * where an add sent it (the dialog's own return goes to what opened it otherwise).
  */
-export function TemplateDialog(props: { template: AgentPresetTemplate | null; cwd: string; onAdd: (template: AgentPresetTemplate) => void; onClose: () => void }) {
+export function TemplateDialog(props: {
+  template: AgentPresetTemplate | null;
+  cwd: string;
+  onAdd: (template: AgentPresetTemplate) => void;
+  onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
+}) {
   const { template } = props;
   const t = useMessages(agentPresetsMessages);
   const sel = useMessages(canvasMessages).selection;
@@ -49,7 +56,7 @@ export function TemplateDialog(props: { template: AgentPresetTemplate | null; cw
     : [];
   return (
     <Dialog open={template !== null} onOpenChange={(open) => !open && props.onClose()}>
-      <DialogContent data-template-dialog showCloseButton={false}>
+      <DialogContent data-template-dialog showCloseButton={false} onCloseAutoFocus={props.onCloseAutoFocus}>
         <DialogHeader>
           <DialogTitle>{template ? m.title(template.preset.name) : ""}</DialogTitle>
           <DialogDescription>{template?.description(t)}</DialogDescription>
