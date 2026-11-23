@@ -1,0 +1,52 @@
+import { lazy, type ComponentType } from "react";
+import { Bell, Bot, LayoutGrid, LifeBuoy, Palette, RefreshCw, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import type { settingsMessages } from "./messages";
+import { AgentsSection } from "./sections/AgentsSection";
+import { AlertsSection } from "./sections/AlertsSection";
+import { AppearanceSection } from "./sections/AppearanceSection";
+import { CanvasSection } from "./sections/CanvasSection";
+import { HelpSection } from "./sections/HelpSection";
+import { UpdatesSection } from "./sections/UpdatesSection";
+
+/*
+ * The Settings page's sections, in the order of its list: the one place a section is registered. The page
+ * (`SettingsPage.tsx`) draws the list from it and shows the chosen section's component; nothing else names them.
+ *
+ * To add a section, add an entry: a new `id` (what `openSettings(id)` takes), its name in `settingsMessages.sections`,
+ * a lucide icon and its component. `layout` says who lays the section out:
+ * - "form": the page does. The section's component returns its groups (`SettingsGroup`, `parts.tsx`) and the page
+ *   sets them in a padded column under the section's name, scrolling as a whole.
+ * - "full": the section does, on the whole right side (a list beside tabs, say). The page gives it a flex column with
+ *   no padding and no scroll: the section scrolls what it needs to, and names itself.
+ * A component may be lazy (`lazy(() => import(…))`): the page waits for it behind a quiet frame.
+ */
+
+type SettingsText = typeof settingsMessages;
+
+export interface SettingsSection {
+  readonly id: string;
+  readonly label: (t: SettingsText) => string;
+  readonly icon: LucideIcon;
+  readonly component: ComponentType;
+  readonly layout: "form" | "full";
+}
+
+// Agent presets' own module (card 3 owns `src/agentPresets/`): loaded when the section is first shown.
+const AgentPresetsSection = lazy(() => import("@/agentPresets/AgentPresetsSection"));
+
+export const SETTINGS_SECTIONS = [
+  { id: "appearance", label: (t) => t.sections.appearance, icon: Palette, component: AppearanceSection, layout: "form" },
+  { id: "agents", label: (t) => t.sections.agents, icon: Bot, component: AgentsSection, layout: "form" },
+  { id: "agent-presets", label: (t) => t.sections.agentPresets, icon: SlidersHorizontal, component: AgentPresetsSection, layout: "full" },
+  { id: "alerts", label: (t) => t.sections.alerts, icon: Bell, component: AlertsSection, layout: "form" },
+  { id: "canvas", label: (t) => t.sections.canvas, icon: LayoutGrid, component: CanvasSection, layout: "form" },
+  { id: "updates", label: (t) => t.sections.updates, icon: RefreshCw, component: UpdatesSection, layout: "form" },
+  { id: "help", label: (t) => t.sections.help, icon: LifeBuoy, component: HelpSection, layout: "form" },
+] as const satisfies readonly SettingsSection[];
+
+export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"];
+
+/** A section by its id; an unknown one (a saved id since removed) is the first. */
+export function settingsSection(id: SettingsSectionId | null): SettingsSection & { id: SettingsSectionId } {
+  return SETTINGS_SECTIONS.find((section) => section.id === id) ?? SETTINGS_SECTIONS[0];
+}

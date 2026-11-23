@@ -13,6 +13,8 @@ import { ReviewPanel } from "@/review/ReviewPanel";
 import { PlacementGhost } from "@/agents/PlacementGhost";
 import { useProjects } from "@/store/projects";
 import { useWorkspaces } from "@/store/workspaces";
+import { SettingsHost } from "@/settings/SettingsPage";
+import { useSettingsPage } from "@/settings/settingsStore";
 import { ActivityRail } from "./ActivityRail";
 import { CommandBar } from "./CommandBar";
 import { CrashNotice } from "./CrashNotice";
@@ -82,6 +84,9 @@ export function ProjectView() {
   const kind = useWorkspaces((s) => s.workspaces.find((w) => w.id === s.activeId)?.kind ?? "canvas");
   const projectId = useProjects((s) => s.activeId);
   const canvas = kind === "canvas";
+  // The Settings page takes the whole work area, as the Notes page does, the canvas's floating bars' places too: they go while it is open.
+  const settingsOpen = useSettingsPage((s) => s.open);
+  const canvasBars = canvas && !settingsOpen;
   const panelOpen = useAgentsPanel((s) => s.open);
   // The work area's right inset, published beside `--dp-bottom-band`: the activity rail's room, or the lane's while it has an occupant.
   const zones = { [LANE_ROOM_PROPERTY]: `${workArea(useLaneOccupied()).right}px` } as CSSProperties;
@@ -117,7 +122,7 @@ export function ProjectView() {
               <Canvas workspaceId={activeId} />
             )}
           </ErrorBoundary>
-          {canvas && <ToolRail />}
+          {canvasBars && <ToolRail />}
           <ActivityRail />
           {panelOpen && (
             <ErrorBoundary scope="agents panel" fallback={panelCrash}>
@@ -126,7 +131,7 @@ export function ProjectView() {
           )}
           <WaitingNotice />
           {/* The canvas's floating bars: the code and notes workspaces have their own. */}
-          {canvas && (
+          {canvasBars && (
             <>
               {/* One gutter from the bottom and the side (`layout.ts`): the foot of the corner's stack, in the command band. */}
               <div style={{ bottom: GIT_CHIP_BOTTOM, left: BOTTOM_GUTTER }} className="absolute z-30">
@@ -138,6 +143,10 @@ export function ProjectView() {
               <div className="absolute bottom-3 right-3 z-30">
                 <ZoomControl />
               </div>
+            </>
+          )}
+          {canvas && (
+            <>
               <PlacementGhost />
               <LinkMode />
               <RadialMenu />
@@ -150,6 +159,9 @@ export function ProjectView() {
           </ErrorBoundary>
           <ErrorBoundary scope="notes" fallback={panelCrash}>
             <Notes />
+          </ErrorBoundary>
+          <ErrorBoundary scope="settings" fallback={panelCrash}>
+            <SettingsHost />
           </ErrorBoundary>
         </>
       ) : (

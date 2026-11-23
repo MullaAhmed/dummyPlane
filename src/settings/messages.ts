@@ -1,0 +1,52 @@
+import { defineMessages } from "@/i18n";
+
+/**
+ * The Settings page's own words: its frame, its sections' names and what each setting does. The settings' labels
+ * are the gear menu's (`shellMessages.settings`), so a setting reads the same in both places.
+ */
+export const settingsMessages = defineMessages({
+  title: "Settings",
+  close: "Close settings",
+  /** The list of sections, for a screen reader. */
+  sectionList: "Sections",
+  /** The gear menu's way to the page. */
+  allSettings: "All settings…",
+  sections: {
+    appearance: "Appearance",
+    agents: "Agents",
+    agentPresets: "Agent presets",
+    alerts: "Alerts",
+    canvas: "Canvas",
+    updates: "Updates",
+    help: "Help",
+  },
+  /** A section's error, in the crash notice's words: what failed. */
+  sectionScope: (section: string) => `the ${section} settings`,
+  groups: {
+    fleet: "Fleet",
+    subagents: "Sub-agents",
+    modelRouter: "Model router",
+    layout: "Layout",
+    scene: "Scene",
+  },
+  fleetAgent: "Fleet agent",
+  hints: {
+    theme: "The canvas, the panels and the terminals follow it",
+    fleetAgent: "The Fleet runs on this CLI, and so does every agent it starts",
+    change: "Change…",
+    subagentTerminals: "An agent delegates with spawn_agent and its sub-agents open as terminals. Off, Claude's own sub-agents and workflows run and show as read-only mirrors.",
+    maxSpawned: "Sub-agents opened with spawn_agent that may run at once, all trees together",
+    stopFinished: "A sub-agent that reported done and shrank to its card stops a minute later, its screen and conversation kept",
+    modelRouter: "The level of a sub-agent's or a mission agent's task picks its model, unless a terminal's or a Fleet's own switch is off",
+    nativeNotifications: "When an agent asks or finishes while dummyPlane is in the background. The notice in the window shows either way.",
+    followWaiting: "The view moves to an agent that starts waiting for you",
+    finishAlerts: "A main agent that reports or ends its turn says so",
+    autoArrange: "The canvas tidies itself whenever a node opens or closes. It moves what you placed by hand.",
+    arrangeLayout: "The shape Arrange, a group's Arrange and Auto-arrange give the canvas",
+    autoUpdates: "Looks for a new version shortly after the start, then every 6 hours",
+    help: "What dummyPlane sees on this PC, and its logs to attach to a problem report",
+  },
+  agentPresets: {
+    empty: "Agent presets will set up an agent terminal in advance: its model, skills, plugins, MCP servers and instructions, for this repo",
+  },
+});
