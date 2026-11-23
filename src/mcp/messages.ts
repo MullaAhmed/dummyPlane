@@ -68,6 +68,14 @@ const EXTRAS_HINT =
   "Call installed_extras before your first spawn_agent to see the names. A plugin's own skills and MCP servers come with it; the dummyplane server is always kept.";
 
 /**
+ * The same, in a repo that has agent presets (`@/agentPresets`): a preset is the shortcut, and installed_extras is for
+ * the lists a spawner picks itself. Only those repos read it: without presets the hint above stands as it was.
+ */
+const EXTRAS_HINT_PRESETS =
+  "Without a preset, skills, mcp_servers and plugins are all required: choose each for this sub-agent's task, only what the task needs, among what installed_extras lists for its CLI in your folder, and give [] for a kind it needs none of; a call that leaves one out is refused, and none is left to the CLI's defaults. " +
+  "Call installed_extras only when you pick the lists yourself, before the first such spawn_agent, to see the names. A plugin's own skills and MCP servers come with it; the dummyplane server is always kept.";
+
+/**
  * What dummyPlane says to the agents: the MCP
  * tools' descriptions and answers, the plan's and steps' checks, and the
  * `[dummyPlane]` lines typed into terminals. Tool and argument names are English
@@ -82,7 +90,7 @@ export const agentMessages = defineMessages({
       reportCheck: "What the user will have to check by hand, if anything.",
       reportSummary: "Markdown, or OpenUI Lang (root = Stack([...]); see output_guide) for a table or figures: dummyPlane draws it, and passes it on as text.",
       finishSummary: "Markdown, or OpenUI Lang (root = Stack([...]); see output_guide) for a table or figures: dummyPlane draws it in your panel.",
-      spawnAgent: (depth: number) =>
+      spawnAgent: (depth: number, presets = false) =>
         "Delegate a task to a sub-agent that opens as a new Claude terminal beside yours, in your folder (same worktree): the user can watch it and type into it. " +
         "Use it instead of the built-in Agent/Task tool or a Workflow: one call per sub-agent, several calls to work in parallel. It returns at once: do not wait or poll. " +
         "When the sub-agent is done it calls report, and its summary is typed into your terminal as \"[dummyPlane] <name> reported (<status>): <summary>\". " +
@@ -93,8 +101,8 @@ export const agentMessages = defineMessages({
         `A sub-agent can spawn its own, ${depth} levels below a top agent at most; the number running at once is capped by a setting. ` +
         "While the Fleet's mission runs, an agent that is one of its ad-hoc sub-agents, or opened under one, opens its own at level low or medium only (no Opus or Fable named by hand either): a costlier task is told to its parent, who puts it into the mission or asks the user. " +
         'For a large task with several parts, role "manager" opens a sub-agent that runs it with sub-agents of its own instead of doing it. ' +
-        EXTRAS_HINT,
-      fleetSpawnAgent:(depth: number) =>
+        (presets ? EXTRAS_HINT_PRESETS : EXTRAS_HINT),
+      fleetSpawnAgent:(depth: number, presets = false) =>
         "For ad-hoc work outside your mission's queue (a lookup, a check, a one-off task): a sub-agent opens as a new terminal beside you, in your workspace's folder, running your CLI. " +
         "It is a regular agent, not a manager: it edits files and runs commands, with the user's usual permissions (overnight, what the night lets the team do). The user can watch it and type into it. " +
         "A mission's work still goes through propose_plan or add_tasks. While your mission runs, this ad-hoc sub-agent, and the ones it opens in turn, take level low or medium only: high or extreme work goes into the mission with add_tasks, or you ask the user first. " +
@@ -102,7 +110,31 @@ export const agentMessages = defineMessages({
         "When the sub-agent is done it calls report, and its summary is typed into your terminal as \"[dummyPlane] <name> reported (<status>): <summary>\"; it is not on your team: no merge, reassign or next_task for it. " +
         "Give level on every call, the difficulty of this task: with your model router on (mission: router; on unless the user turned it off), it picks the sub-agent's model as a sub-task's level does, the answer naming it, and a Claude model named with no level is refused. " +
         `A sub-agent can spawn its own, ${depth} levels below you at most; the number running at once is capped by a setting. ` +
-        EXTRAS_HINT,
+        (presets ? EXTRAS_HINT_PRESETS : EXTRAS_HINT),
+      /**
+       * Added to spawn_agent's description in a repo that has presets, after the hint: what a preset is, how it is given,
+       * what neither a preset nor the lists means, and one line per preset (`@/mcp/agentTools` presetLines). `manager`: the
+       * description of an agent's (a Fleet's has no role).
+       */
+      spawnPresets: (lines: readonly string[], defaultName: string | undefined, manager: boolean) =>
+        "This repo has agent presets, kits the user set up in advance (a model, skills, plugins, MCP servers, instructions): preset, the name of one of them, is the shortcut. " +
+        "Give it alone, with skills, mcp_servers and plugins left out (giving both is refused), and you need not call installed_extras: the sub-agent loads only that kit. A preset that names a model wins over level. " +
+        (defaultName
+          ? `Give neither a preset nor the lists, and the sub-agent gets the Sub-agent default, ${defaultName}. `
+          : "Give neither a preset nor the lists, and the call is refused. ") +
+        "When no preset fits, pick skills, mcp_servers and plugins yourself, as installed_extras lists them. " +
+        (manager ? 'role "manager" takes no preset, only the three lists. ' : "") +
+        `Presets (name, model, kit):\n${lines.join("\n")}`,
+      spawnPreset: (manager: boolean) =>
+        "Optional: the name of one of this repo's presets, as the description lists them: the sub-agent gets that kit (model, skills, plugins, MCP servers, subagents, instructions). Give it alone: leave skills, mcp_servers and plugins out. A preset that names a model wins over level." +
+        (manager ? ' Not with role "manager".' : ""),
+      /** The lists, in a repo that has presets: required unless a preset (or the Sub-agent default) gives the kit. */
+      spawnSkillsPresets:
+        "The skills the sub-agent gets, by name: only the ones its task needs, among those installed_extras lists. [] for none. Required unless you give preset or the repo has a Sub-agent default; never together with preset. A plugin's own skills come with the plugin: pick the plugin.",
+      spawnMcpServersPresets:
+        "The MCP servers the sub-agent gets, by name: only the ones its task needs, among those installed_extras lists. [] for none but the dummyplane server, which it always keeps. Required unless you give preset or the repo has a Sub-agent default; never together with preset. A plugin's own servers come with the plugin.",
+      spawnPluginsPresets:
+        "The plugins the sub-agent gets (name@marketplace): only the ones its task needs, among those installed_extras lists. [] for none. Required unless you give preset or the repo has a Sub-agent default; never together with preset. A plugin brings its own skills and MCP servers.",
       spawnTask: "The complete instructions: the sub-agent starts from nothing and knows only this.",
       spawnTitle: "A short title for its terminal.",
       spawnStep: "The exact title of one of your own declared steps that this sub-agent carries: dummyPlane marks it in_progress when the sub-agent opens, and done or failed with its report (blocked leaves it in_progress). Leave it out when no step is its.",
@@ -128,6 +160,10 @@ export const agentMessages = defineMessages({
       installedExtras:
         "The skills, MCP servers and plugins a sub-agent of yours could be given with spawn_agent's skills, mcp_servers and plugins (all three required there, [] for none): what its CLI loads in your folder, each described, with whether it is on by default, and why one cannot be picked. " +
         "Call it before your first spawn_agent, and pick for each sub-agent only what its task needs.",
+      /** In a repo that has presets: a preset is the shortcut, this is for the lists. */
+      installedExtrasPresets:
+        "The skills, MCP servers and plugins a sub-agent of yours could be given with spawn_agent's skills, mcp_servers and plugins ([] for none): what its CLI loads in your folder, each described, with whether it is on by default, and why one cannot be picked. " +
+        "This repo has presets: with spawn_agent's preset you need none of this, the preset is the kit. Call it only when no preset fits and you pick the lists yourself, and pick for that sub-agent only what its task needs.",
       linkedAgents:
         "The agents linked to yours by a wire on the canvas (the user draws one with \"+ Link\" under a terminal; spawn_agent's wire to a sub-agent counts too) and, in a mission its Manager runs, your Manager and your teammates, and the Fleet the user linked you to (relation \"fleet\": message_agent reaches it, hand_off hands it a task, read_agent does not read it): name, id, state and relation. Only these can be messaged or read; the first message to one with no wire draws one.",
       messageAgent:
@@ -342,10 +378,15 @@ export const agentMessages = defineMessages({
       managerOfManager:
         "Not opened: you are a manager yourself, and a manager cannot open another. Leave role out: give the task to a sub-agent that does the work.",
       /** Put before a manager's task (spawn_agent's role "manager"), in the text typed into it only: it runs the task with sub-agents of its own. */
-      managerBrief: (parent: string) =>
+      managerBrief: (parent: string, presets = false) =>
         "You are a manager: you run this task with sub-agents of your own, and do not do its work yourself.\n" +
         "- Split it into items, and open a board of your own with open_board, one card per item.\n" +
-        "- Open one sub-agent per card with spawn_agent (complete instructions, a title, a level, and skills, mcp_servers and plugins: only what that card's work needs, [] for a kind it needs none of; installed_extras lists the names), as many at once as the cap on sub-agents running at once allows, and move its card to In progress with move_board_card. " +
+        // This repo has presets: one is the shortcut (no lists, no installed_extras), the lists are for when none fits.
+        `- Open one sub-agent per card with spawn_agent (${
+          presets
+            ? "complete instructions, a title, a level, and a preset from spawn_agent's description or, when none fits, skills, mcp_servers and plugins: only what that card's work needs, [] for a kind it needs none of; installed_extras lists the names for the lists"
+            : "complete instructions, a title, a level, and skills, mcp_servers and plugins: only what that card's work needs, [] for a kind it needs none of; installed_extras lists the names"
+        }), as many at once as the cap on sub-agents running at once allows, and move its card to In progress with move_board_card. ` +
         `When spawn_agent refuses for the cap, wait and open the next one when a report frees a seat; if none of yours is running, tell ${parent} with message_agent. Whatever a refusal says, never take a card's work yourself.\n` +
         `- Their reports are typed into your terminal: move each card as its report comes in, to Done on done; on blocked (it needs a decision or help from outside: answer it with message_agent, or ask ${parent}) or failed (it gave up), give that sub-agent new work with message_agent, or open another.\n` +
         `- When a decision is not yours to make, ask ${parent} with message_agent, and carry on with what it does not hold up.\n` +
@@ -425,6 +466,31 @@ export const agentMessages = defineMessages({
           "the names of only what its task needs, as installed_extras gives them, or [] for none. Nothing was started."
         );
       },
+      /** spawn_agent's `preset` and its lists (`@/agents/spawnPreset`): the refusals, each naming what to do instead. */
+      presetShape: "Not opened: preset must be the name of one of this repo's presets, as spawn_agent's description lists them.",
+      presetManager:
+        "Not opened: a manager keeps its own setup and takes no preset. Leave preset out and give skills, mcp_servers and plugins, as installed_extras lists them; the sub-agents it opens may take presets.",
+      presetCli: (cli: string) =>
+        `Not opened: presets are for Claude sub-agents, and yours runs ${cli}. Leave preset out and give skills, mcp_servers and plugins, as installed_extras lists them.`,
+      presetUnread:
+        "Not opened: this repo's presets could not be read. Leave preset out and give skills, mcp_servers and plugins, as installed_extras lists them.",
+      presetUnknown: (name: string, names: readonly string[]) =>
+        (names.length
+          ? `Not opened: this repo has no preset named "${name}". Its presets: ${names.join(", ")}. `
+          : `Not opened: this repo has no presets, so none is named "${name}". `) +
+        "Leave preset out and give skills, mcp_servers and plugins instead, as installed_extras lists them" +
+        (names.length ? ", or name one of its presets." : "."),
+      presetWithLists: (name: string, lists: readonly string[]) =>
+        `Not opened: preset ${name} is the sub-agent's whole kit, and you gave ${lists.join(", ")} as well. Call again with preset alone, or leave preset out and give all three of skills, mcp_servers and plugins.`,
+      /** After the answer's first sentence: the preset the sub-agent starts from, named or the repo's Sub-agent default. */
+      presetGets: (name: string, fromDefault: boolean) =>
+        fromDefault
+          ? `It starts from the repo's Sub-agent default preset, ${name}, as you gave neither a preset nor the lists.`
+          : `It starts from the preset ${name}.`,
+      /** The sub-agent's model in the answer's brackets when its preset names one. */
+      presetModel: (name: string) => `the preset ${name}'s model, which wins over the model router`,
+      /** After the answer's first sentence: a level or a model the spawner gave, which the preset's model made moot. */
+      presetModelWins: (given: string) => `The preset names its model, so ${given} chose nothing: it wins over the model router.`,
       extrasRefused: (why: string) => `Not opened: ${why}. installed_extras lists what can be picked.`,
       /** A first listing of Codex's, which fetches its marketplaces, takes about a minute: the router gives up on a call after 30 s. */
       extrasSlow: (cli: string) => `Not opened: ${cli} is still listing what it has installed (a first listing takes about a minute). Nothing was started; ask again in a minute and it will be answered at once.`,

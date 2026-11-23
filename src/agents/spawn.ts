@@ -35,6 +35,7 @@ import { fullRect } from "./selectionGroup";
 import { COSTLY_LEVELS, readWorkKind, routineLevel, spawnModel, unroutedText, type SpawnModel } from "./spawnModel";
 import { MAX_SPAWN_DEPTH, markLaunching, spawnDepth } from "./spawnFamily";
 import { withFamilyGroup, type FamilyOptions } from "./spawnGroup";
+import type { PresetChoice } from "./spawnPreset";
 import { reflowSpawnTree, spawnedBy, spawnLayoutOf } from "./spawnTree";
 import { clip, taskSummary } from "./taskSummary";
 import { addTerminal, placeTerminal, type PlaceTerminal } from "./terminals";
@@ -73,6 +74,11 @@ export interface SpawnArgs {
   kind?: unknown;
   /** The title of one of the spawner's own steps that this sub-agent carries: it follows the sub-agent's report (`./carriedSteps`). */
   step?: unknown;
+  /**
+   * The name of one of the repo's agent presets. Read by the tool's handler (`choosePreset`), which hands the preset it
+   * chose to `spawnAgent`: nothing here opens a sub-agent from the name alone.
+   */
+  preset?: unknown;
 }
 
 /** What spawn_agent answers: a text for the agent, an error when it refused. */
@@ -84,10 +90,13 @@ export interface SpawnResult {
 /** Calls run one at a time: two spawns of one turn would read the same names, spots and count. */
 let chain: Promise<unknown> = Promise.resolve();
 
-/** spawn_agent of `parentId`'s agent. */
-export function spawnAgent(parentId: string, args: SpawnArgs): Promise<SpawnResult> {
+/**
+ * spawn_agent of `parentId`'s agent. `chosen`: the preset the call's table gave it (`./spawnPreset` choosePreset), which
+ * stands in for the three lists.
+ */
+export function spawnAgent(parentId: string, args: SpawnArgs, chosen?: PresetChoice): Promise<SpawnResult> {
   const arrived = Date.now();
-  const run = chain.then(() => spawnNow(parentId, args, arrived));
+  const run = chain.then(() => spawnNow(parentId, args, arrived, chosen));
   chain = run.catch(() => undefined);
   return run;
 }
@@ -347,7 +356,7 @@ function costlyBrief(parentId: string, routed: SpawnModel): string {
   return t().costlyBrief(modelLabel(routed.model), outLevel(routed.level));
 }
 
-async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now()): Promise<SpawnResult> {
+async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(), chosen?: PresetChoice): Promise<SpawnResult> {
   /** What is left of the time this call may take, from when it arrived: it waited its turn in the queue too. */
   const left = () => CALL_DEADLINE_MS - (Date.now() - arrived);
   if (left() <= 0) return refuse(t().queuedTooLong);
@@ -371,7 +380,10 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now())
   const role = args.role == null || args.role === "" ? undefined : args.role;
   if (role !== undefined && role !== "manager") return refuse(t().role(String(role)));
   const manager = role === "manager";
-  const extras = askedExtras(args);
+  // A preset stands in for the three lists, never beside them (`choosePreset` refused that): a manager keeps its own setup.
+  const preset = chosen?.preset;
+  if (manager && preset) return refuse(t().presetManager);
+  const extras = preset ? {} : askedExtras(args);
   if ("bad" in extras) return refuse(t().extrasShape(extras.bad, REQUIRED_EXTRA_KINDS.some((kind) => EXTRA_ARGS[kind] === extras.bad)));
   const record = nodesStore.getState().nodes[parentId];
   const parent = spawnerOf(record, parentId);
@@ -382,8 +394,10 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now())
   const limit = adHocLimit(parentId);
   if (limit) {
     if (level === "eleve" || level === "extreme") return refuse(t().adHocLevel(outLevel(level), limit));
-    // With the router off, a model named by hand spends as the level that picks it: the gate is not read around.
-    if (costlyModel(model)) return refuse(t().adHocModel(model, limit));
+    // With the router off, a model named by hand spends as the level that picks it: the gate is not read around. A
+    // preset's model is read the same way: it is the model the sub-agent runs on.
+    const named = preset?.model || model;
+    if (costlyModel(named)) return refuse(t().adHocModel(named, limit));
   }
   // Another agent already works on this task: it is theirs to message or read, not to start again (`@/mission/duplicateTask`).
   const given = typeof args.title === "string" ? oneLine(args.title) : "";
@@ -415,6 +429,13 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now())
   // Right of the parent, NODE_GAP apart; addTerminal then moves it clear of any neighbour.
   const center = { x: element.x + element.width * 1.5 + NODE_GAP, y: element.y + element.height / 2 };
   const payload = withExtras(childPayload(parent, parentId, name, titleOf(args.title, task), undefined, task), picked);
+  // A preset is the whole kit: what its spawner picked or switched off in its Edit panel (inherited above) is dropped, as the
+  // launch would prefer it per kind to the preset's own. The launch applies the preset (`launchPresetOf`).
+  if (preset) {
+    delete payload.extras;
+    delete payload.extensions;
+    payload.presetId = preset.id;
+  }
   // Its marker, not a mission Manager's role: an ordinary sub-agent, whose brief alone makes it a manager.
   if (manager) payload.coordinator = true;
   const carried = carriedStep(parentId, args.step);
@@ -422,7 +443,10 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now())
   // Named but declared by nobody: the call goes through and says the link was not made.
   const stepNote = !carried && typeof args.step === "string" && args.step.trim() ? t().stepUnknown(args.step.trim()) : "";
   // A model router over the spawner chooses the model from the task's level, and refuses a model with no level (`./spawnModel`).
-  const routed = spawnModel(parentId, payload.agent, { model, level });
+  // A preset that names a model wins over the router, whatever level or model its spawner gave; one left to the router
+  // (no model) takes the level as given, as before presets. Its model is the preset's own: payload.model stays unset.
+  const presetModel = preset?.model || undefined;
+  const routed: SpawnModel = presetModel ? {} : spawnModel(parentId, payload.agent, { model, level });
   if (routed.needsLevel) return refuse(t().levelNotModel(routed.needsLevel));
   if (routed.model) payload.model = routed.model;
   // One write, one undo step: a Ctrl+Z takes the sub-agent, its spawn wire and the group made for its family back
@@ -449,12 +473,17 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now())
   // A manager's brief goes before its task, in the text typed only: its terminal keeps the task (`payload.task`).
   // So does what a sub-agent the router put on a costly model is told of it (`costlyBrief`).
   const spawner = parent.name || "your parent agent";
-  const lead = manager ? t().managerBrief(spawner) : costlyBrief(parentId, routed);
+  const lead = manager ? t().managerBrief(spawner, Boolean(chosen?.repo)) : costlyBrief(parentId, routed);
   void deliver(parentId, childId, name, t().brief(spawner, `${lead}${task}`));
   const note = modelNote(parentId, payload.agent, routed);
   const loweredNote = lowered && kind ? t().levelLowered(outLevel(lowered), outLevel(level!), kind) : undefined;
-  const after = [loweredNote, note.after, extrasNote(payload.extras)].filter(Boolean).join(" ") || undefined;
-  return { text: [t().spawned(name, routed.model && modelLabel(routed.model), { ...note, after }), stepNote].filter(Boolean).join(" ") };
+  // What its spawner gave that the preset's own model made moot: a level, a model named by hand.
+  const unused = [rated ? `your level (${outLevel(rated)})` : "", model ? `the model you named (${model})` : ""].filter(Boolean).join(" and ");
+  const presetNotes = preset ? [t().presetGets(preset.name, Boolean(chosen?.fromDefault)), presetModel && unused ? t().presetModelWins(unused) : ""] : [];
+  const after = [loweredNote, note.after, extrasNote(payload.extras), ...presetNotes].filter(Boolean).join(" ") || undefined;
+  const runsOn = presetModel ?? routed.model;
+  const why = presetModel && preset ? t().presetModel(preset.name) : note.why;
+  return { text: [t().spawned(name, runsOn && modelLabel(runsOn), { ...note, why, after }), stepNote].filter(Boolean).join(" ") };
 }
 
 /**

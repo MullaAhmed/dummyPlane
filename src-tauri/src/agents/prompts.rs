@@ -150,6 +150,21 @@ pub fn for_role(role: Role) -> &'static str {
     }
 }
 
+/// What an agent or a Fleet is told more in a repo that has agent presets (`ClaudeLaunch::presets_hint`): a preset is
+/// spawn_agent's shortcut, and installed_extras is for the lists. Said after its instructions and none of them edited:
+/// without presets the prompt is as it was, to the byte.
+const PRESETS_HINT: &str = "This repo has agent presets: kits the user set up in advance (a model, skills, plugins, MCP servers, instructions), which spawn_agent's description lists. Where the text above says skills, mcp_servers and plugins are all required and to call installed_extras before your first spawn_agent, that is for a call with no preset. A preset is the shortcut: give spawn_agent preset, the name of one of them, and leave skills, mcp_servers and plugins out; you need not call installed_extras, and the sub-agent loads only that kit. installed_extras is for the other way, when no preset fits and you pick the three lists yourself.";
+
+/// The role's instructions, with the presets' shortcut after them when its repo has presets. A Manager opens no
+/// sub-agent of its own, so it is told nothing.
+pub fn with_presets_hint(prompt: &str, role: Role, hint: bool) -> String {
+    if hint && role != Role::Manager {
+        format!("{prompt}\n\n{PRESETS_HINT}\n")
+    } else {
+        prompt.to_string()
+    }
+}
+
 /// What reads otherwise for a Codex session, in the agent's role: its sub-agents run
 /// Codex too, its built-in ones are not refused, and its tools are named after their server.
 const CODEX_AGENT: [(&str, &str); 7] = [
@@ -554,6 +569,32 @@ mod tests {
         // A Fleet's own board is not its mission's, which still comes with the go-ahead.
         assert!(FLEET_EN.contains("a board you open is not the mission's"));
         assert!(FLEET_EN.contains("never open one for it"));
+    }
+
+    #[test]
+    fn a_repo_with_presets_adds_the_shortcut_to_an_agent_s_and_a_fleet_s_prompt_only() {
+        for role in [Role::Agent, Role::Fleet] {
+            let plain = for_role(role);
+            // No presets: the prompt is as it was.
+            assert_eq!(with_presets_hint(plain, role, false), plain);
+            let hinted = with_presets_hint(plain, role, true);
+            // None of the text it follows is edited: the hint comes after it.
+            assert!(hinted.starts_with(plain));
+            for phrase in [
+                "This repo has agent presets",
+                "give spawn_agent preset, the name of one of them, and leave skills, mcp_servers and plugins out",
+                "you need not call installed_extras",
+                "installed_extras is for the other way, when no preset fits and you pick the three lists yourself",
+            ] {
+                assert!(hinted.contains(phrase), "{phrase}");
+                assert!(!plain.contains(phrase), "{phrase}");
+            }
+        }
+        // A Manager opens no sub-agent of its own.
+        assert_eq!(
+            with_presets_hint(MANAGER_EN, Role::Manager, true),
+            MANAGER_EN
+        );
     }
 
     #[test]
