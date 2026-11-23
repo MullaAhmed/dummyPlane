@@ -2391,6 +2391,49 @@ mod tests {
         assert!(!Role::Agent.reads_linear());
     }
 
+    /// A Claude launch of `role` that carries an agent preset.
+    fn launch_with_preset(role: Role) -> ClaudeLaunch {
+        ClaudeLaunch {
+            role,
+            preset: Some(crate::agents::presets::PresetLaunch {
+                id: "p-1".into(),
+                ..Default::default()
+            }),
+            ..claude(ClaudeMode::New, "t").unwrap()
+        }
+    }
+
+    #[test]
+    fn a_preset_applies_to_an_agent_alone_never_to_a_fleet_or_a_manager() {
+        assert_eq!(
+            launch_with_preset(Role::Agent)
+                .applied_preset()
+                .map(|preset| preset.id.as_str()),
+            Some("p-1")
+        );
+        assert!(launch_with_preset(Role::Fleet).applied_preset().is_none());
+        assert!(launch_with_preset(Role::Manager).applied_preset().is_none());
+        // An agent without one has none to apply.
+        assert!(
+            claude(ClaudeMode::New, "t")
+                .unwrap()
+                .applied_preset()
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn a_claude_agent_with_a_preset_starts_restricted_a_fleet_with_one_does_not() {
+        let with = |role| spec(Agent::Claude, Some(launch_with_preset(role)));
+        assert!(with(Role::Agent).restricted());
+        assert!(!with(Role::Fleet).restricted());
+        assert!(!with(Role::Manager).restricted());
+        // Neither a preset nor a pick: it starts with everything.
+        assert!(!spec(Agent::Claude, claude(ClaudeMode::New, "t")).restricted());
+        // The preset is Claude's: another agent's spec never carries it.
+        assert!(!spec(Agent::Codex, Some(launch_with_preset(Role::Agent))).restricted());
+    }
+
     #[test]
     fn a_manager_reads_only_its_own_mcp_config_and_never_waits_at_night() {
         let manager = |permission| {
