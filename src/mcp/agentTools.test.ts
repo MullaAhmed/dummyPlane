@@ -160,8 +160,8 @@ it("lets an agent's spawn_agent open a manager (role), optional, its one value m
   expect(role).toMatchObject({ type: "string", enum: ["manager"] });
   expect(role.description).toContain("open_board");
   expect(role.description).toContain("a manager cannot open another");
-  // Its lists are the ceiling of its own sub-agents: a spawner told to pick only what a manager needs would starve them.
-  expect(role.description).toContain("the most its own sub-agents can get, so choose them for what those will need, not only for what a manager needs");
+  // A sub-agent can be given anything its CLI lists, whatever its spawner runs with: the description states no limit.
+  expect(role.description).not.toMatch(/at most what|the most its own sub-agents can get/);
   expect(spawn.inputSchema.required).not.toContain("role");
   expect(spawn.description).toContain('role "manager"');
   // A Fleet splits work through its mission; its spawn_agent opens a sub-agent that does the work.

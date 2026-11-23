@@ -15,11 +15,8 @@ describe("a sub-agent's stored pick", () => {
     expect(readSubagentExtras(null)).toBeUndefined();
   });
 
-  it("keeps the ceiling its spawner's check gave it, kind by kind, beside a pick, and never alone", () => {
-    expect(readSubagentExtras({ skills: ["deploy"], ceiling: { skills: [" deploy ", "review", 3], mcpServers: [], plugins: "x" } })).toEqual({
-      skills: ["deploy"],
-      ceiling: { skills: ["deploy", "review"], mcpServers: [] },
-    });
+  it("reads a pick saved with a ceiling (an older version's) as the pick alone, and never a ceiling alone", () => {
+    expect(readSubagentExtras({ skills: ["deploy"], ceiling: { skills: [" deploy ", "review", 3], mcpServers: [], plugins: "x" } })).toEqual({ skills: ["deploy"] });
     expect(readSubagentExtras({ ceiling: { skills: ["deploy"] } })).toBeUndefined();
     expect(readSubagentExtras({ skills: ["deploy"], ceiling: "all" })).toEqual({ skills: ["deploy"] });
   });
@@ -33,5 +30,16 @@ describe("a sub-agent's stored pick", () => {
   it("reads Rust's checked pick back, a kind it leaves out read as none picked", async () => {
     mockIPC((cmd, args) => (cmd === "check_subagent_extras" ? { ...(args as { pick: object }).pick, plugins: undefined } : undefined));
     await expect(checkSubagentExtras("claude", "C:/code", undefined, { skills: ["deploy"] })).resolves.toEqual({ skills: ["deploy"] });
+  });
+
+  it("sends Rust the pick alone, and reads a ceiling in its answer as nothing", async () => {
+    const sent: unknown[] = [];
+    mockIPC((cmd, args) => {
+      if (cmd !== "check_subagent_extras") return undefined;
+      sent.push(args);
+      return { skills: ["deploy"], ceiling: { skills: ["deploy"] } };
+    });
+    await expect(checkSubagentExtras("claude", "C:/code", undefined, { skills: ["deploy", "review"] })).resolves.toEqual({ skills: ["deploy"] });
+    expect(sent).toEqual([{ agent: "claude", cwd: "C:/code", configDir: null, pick: { skills: ["deploy", "review"] } }]);
   });
 });
