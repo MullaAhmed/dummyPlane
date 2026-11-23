@@ -434,6 +434,10 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   if (preset) {
     delete payload.extras;
     delete payload.extensions;
+    // Its permission is the preset's own when the preset sets one, a mission's night included (the user's decision): a
+    // Frontend reviewer that works unasked is not held to its builder's prompts. A preset that sets none leaves the
+    // parent's, stamped by `childPayload`, as before presets. `effectiveLaunch` reads the terminal's own over the preset's.
+    if (preset.permission) delete payload.permission;
     payload.presetId = preset.id;
   }
   // Its marker, not a mission Manager's role: an ordinary sub-agent, whose brief alone makes it a manager.

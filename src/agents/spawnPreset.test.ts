@@ -7,7 +7,7 @@ import { modelRouterStore } from "@/app/modelRouterSetting";
 import { subagentSettingsStore } from "@/app/subagentSettings";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { answer } from "@/mcp/router";
-import { NEW_MISSION } from "@/mission/mission";
+import { NEW_MISSION, type Mission } from "@/mission/mission";
 import { buildSpawnSpec, fleetSession } from "@/nodes/terminal/launch";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
@@ -50,9 +50,9 @@ async function addAgent(id = "batman", extra: Partial<TerminalPayload> = {}) {
   running(id);
 }
 
-async function addFleet(agent: "claude" | "codex" = "claude") {
+async function addFleet(agent: "claude" | "codex" = "claude", mission: Mission = { ...NEW_MISSION }) {
   const session = fleetSession("Fleet", { cwd: "C:/code/elsewhere", shell: "pwsh" }, agent);
-  await nodesStore.getState().create("fleet", { workspaceId: "w1", kind: "fleet", payload: { name: "Fleet", session, mission: { ...NEW_MISSION } } });
+  await nodesStore.getState().create("fleet", { workspaceId: "w1", kind: "fleet", payload: { name: "Fleet", session, mission } });
   scene.push({ ...createNodeElement("fleet", { x: 0, y: 0 }), id: "fleet" } as unknown as ExcalidrawElement);
   running("fleet");
 }
@@ -253,13 +253,14 @@ describe("a sub-agent opened with a preset", () => {
     expect(payload.agent).toBe("claude");
   });
 
-  it("keeps the permission of a spawner an unattended mission bound: it wins over the preset's, as the launch reads it", async () => {
-    repoHas([preset("Careful", { permission: "ask" })]);
+  it("is opened under its parent's permission when its preset sets none, as before presets", async () => {
+    repoHas([LEAN]);
     nodesStore.setState({ nodes: {} });
     scene = [];
-    await addAgent("batman", { permission: "work" });
-    await spawn({ preset: "Careful" });
-    expect(opened().permission).toBe("work");
+    await addAgent("batman", { permission: "ask" });
+    await spawn({ preset: "Lean" });
+    expect(opened().permission).toBe("ask");
+    expect(buildSpawnSpec(opened(), "new", LEAN).claude?.permission).toBe("ask");
   });
 
   it("is opened for a Fleet's ad-hoc work as for an agent's", async () => {
@@ -268,6 +269,73 @@ describe("a sub-agent opened with a preset", () => {
     const result = await spawn({ preset: "Frontend" }, "fleet");
     expect(result.isError).toBeUndefined();
     expect(opened().presetId).toBe(FRONTEND.id);
+  });
+});
+
+describe("a preset's permission and its spawner's", () => {
+  const REVIEWER = preset("Frontend reviewer", { permission: "work", model: "opus", mcpServers: ["playwright"] });
+  /** A Fleet whose night is on, its agents allowed to work unasked or held to what its mission sets. */
+  const night = (permission: Mission["permission"]): Mission => ({ ...NEW_MISSION, state: "en_cours", overnight: true, budgetMin: 480, permission });
+
+  it("is the preset's own when it sets one, over a parent that asks: the sub-agent launches in work mode", async () => {
+    repoHas([REVIEWER]);
+    nodesStore.setState({ nodes: {} });
+    scene = [];
+    await addAgent("batman", { permission: "ask" });
+    const result = await spawn({ preset: "Frontend reviewer" });
+    expect(result.isError).toBeUndefined();
+    // No permission of its own: the launch reads the preset's, as it reads its kit.
+    expect(opened()).not.toHaveProperty("permission");
+    expect(buildSpawnSpec(opened(), "new", REVIEWER).claude?.permission).toBe("work");
+  });
+
+  it("is the preset's over the stricter one too: a preset that asks holds a parent that works", async () => {
+    const careful = preset("Careful", { permission: "ask" });
+    repoHas([careful]);
+    nodesStore.setState({ nodes: {} });
+    scene = [];
+    await addAgent("batman", { permission: "work" });
+    await spawn({ preset: "Careful" });
+    expect(buildSpawnSpec(opened(), "new", careful).claude?.permission).toBe("ask");
+  });
+
+  it("is the preset's over a mission's night, a Fleet's sub-agent included", async () => {
+    repoHas([preset("Careful", { permission: "ask" })]);
+    await addFleet("claude", night("work"));
+    // Without a preset the night's permission reaches its sub-agent, as before presets.
+    const plain = await spawn({ ...NONE }, "fleet");
+    expect(plain.isError).toBeUndefined();
+    expect(vi.mocked(addTerminal).mock.calls[0][1].permission).toBe("work");
+    const result = await spawn({ preset: "Careful" }, "fleet");
+    expect(result.isError).toBeUndefined();
+    const payload = vi.mocked(addTerminal).mock.calls[1][1];
+    expect(payload).not.toHaveProperty("permission");
+    expect(buildSpawnSpec(payload, "new", preset("Careful", { permission: "ask", id: payload.presetId })).claude?.permission).toBe("ask");
+  });
+
+  it("is the Sub-agent default's, the same as a preset named", async () => {
+    repoHas([REVIEWER], REVIEWER);
+    nodesStore.setState({ nodes: {} });
+    scene = [];
+    await addAgent("batman", { permission: "ask" });
+    await spawn({});
+    expect(opened().presetId).toBe(REVIEWER.id);
+    expect(buildSpawnSpec(opened(), "new", REVIEWER).claude?.permission).toBe("work");
+  });
+
+  it("is the mission night's when its preset sets none: the night's rules still bind it", async () => {
+    repoHas([LEAN]);
+    await addFleet("claude", night("work"));
+    await spawn({ preset: "Lean" }, "fleet");
+    expect(opened().permission).toBe("work");
+    expect(buildSpawnSpec(opened(), "new", LEAN).claude?.permission).toBe("work");
+  });
+
+  it("is nothing when neither sets one: the launch asks as Claude does", async () => {
+    repoHas([LEAN]);
+    await spawn({ preset: "Lean" });
+    expect(opened()).not.toHaveProperty("permission");
+    expect(buildSpawnSpec(opened(), "new", LEAN).claude?.permission).toBeUndefined();
   });
 });
 
