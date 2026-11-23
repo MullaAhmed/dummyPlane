@@ -91,7 +91,13 @@ export const MANY_PARTS = 6;
 export const MANY_SERIES = 4;
 /** Past five columns, a Table crowds a 560-pixel output and may scroll sideways. */
 export const MANY_COLUMNS = 5;
+/** Past a dozen thumbnails an output is a wall of pictures: the first screen shows six. */
+export const MANY_IMAGES = 12;
 const MAX_READABILITY_WARNINGS = 5;
+/** What `read_output_image` shows (`src-tauri/src/commands/output_image.rs`). */
+const IMAGE_FILE = /\.(png|jpe?g|webp|gif)$/i;
+/** An absolute path on a local drive, forward slashes: `D:/shots/a.png`, `/home/me/a.png` (not `//server/share`). */
+const LOCAL_PATH = /^(?:[A-Za-z]:\/|\/(?!\/))/;
 
 type Element = { type: "element"; typeName: string; props: Record<string, unknown> };
 const isElement = (value: unknown): value is Element => typeof value === "object" && value !== null && (value as { type?: unknown }).type === "element";
@@ -109,12 +115,14 @@ const plain = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
  * What will read badly in an output that parses: long prose, lists of
  * sentences, a column of open Cards, a Card in a Card, the title said twice,
  * too many Callouts, a strip of too many figures, a chart of one bar or of too
- * many parts or lines, a Table wider than the output.
+ * many parts or lines, a Table wider than the output, an Image whose path will
+ * be refused or that says nothing to a screen reader, a wall of Images.
  */
 function readability(root: unknown, context: CheckContext): string[] {
   const warnings: string[] = [];
   let callouts = 0;
   let headings = 0;
+  let images = 0;
   const title = plain(context.title ?? "");
   const visit = (node: unknown, inCard = false): void => {
     if (Array.isArray(node)) return node.forEach((child) => visit(child, inCard));
@@ -123,6 +131,16 @@ function readability(root: unknown, context: CheckContext): string[] {
     const text = typeof p.text === "string" ? p.text : "";
     const name = typeof p.title === "string" ? p.title : "";
     if (node.typeName === "Callout") callouts++;
+    if (node.typeName === "Image") {
+      images++;
+      const path = typeof p.path === "string" ? p.path.trim() : "";
+      const alt = typeof p.alt === "string" ? p.alt : "";
+      const named = `The Image "${opening(alt || path)}"`;
+      if (!LOCAL_PATH.test(path))
+        warnings.push(`${named} has the path "${opening(path)}", which is not an absolute path on a local drive: write it in full, with forward slashes (D:/shots/home.png); a backslash inside a string is an escape and is lost.`);
+      else if (!IMAGE_FILE.test(path)) warnings.push(`${named} points to a file that is not a png, jpg, jpeg, webp or gif image (SVG is not shown): it will show a placeholder.`);
+      if (!alt.trim()) warnings.push(`${named} has no alt text: say what the picture shows.`);
+    }
     if (node.typeName === "Heading" && headings++ === 0 && title && plain(text) === title)
       warnings.push(`The Heading "${opening(text)}" repeats the output's title, which its header already shows: remove it.`);
     if (node.typeName === "Card" && inCard) warnings.push(`The Card "${opening(name)}" sits inside another Card: lay its content out in the outer one, or make the two Tabs.`);
@@ -156,6 +174,7 @@ function readability(root: unknown, context: CheckContext): string[] {
     for (const value of Object.values(p)) if (typeof value === "object" && value !== null) visit(value, inCard || node.typeName === "Card");
   };
   visit(root);
+  if (images > MANY_IMAGES) warnings.push(`${images} Images in one output: show the ${MANY_IMAGES} that matter, or put the rest behind Tabs or a Card with collapsed true.`);
   if (callouts > MANY_CALLOUTS) warnings.push(`${callouts} Callouts: when everything stands out, nothing does. Keep one verdict, two at most; make the rest Badges in a Table.`);
   return warnings.slice(0, MAX_READABILITY_WARNINGS);
 }

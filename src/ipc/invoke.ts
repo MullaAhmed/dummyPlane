@@ -1,6 +1,6 @@
 import { invoke, type InvokeArgs, type InvokeOptions } from "@tauri-apps/api/core";
 
-export type AppErrorKind = "invalidInput" | "notFound" | "pty" | "io" | "db" | "toolsUnavailable" | "github";
+export type AppErrorKind = "invalidInput" | "notFound" | "tooLarge" | "pty" | "io" | "db" | "toolsUnavailable" | "github";
 
 /** Error raised by a Tauri command; mirrors Rust's `AppError` (`{ kind, message }`). */
 export class AppError extends Error {

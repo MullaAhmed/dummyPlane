@@ -83,8 +83,8 @@ export function Stack(props: { children: unknown; gap?: unknown; renderNode: Ren
 
 const listOf = (items: unknown): unknown[] => (Array.isArray(items) ? items : items == null ? [] : [items]);
 
-/** What keeps its own width in a Row: a control or a word, never stretched to a share. */
-const FIT = new Set(["Button", "Badge", "Link"]);
+/** What keeps its own width in a Row: a control, a word or a thumbnail, never stretched to a share. */
+const FIT = new Set(["Button", "Badge", "Link", "Image"]);
 const fits = (item: unknown) => isElement(item) && FIT.has(item.typeName);
 
 /**
@@ -96,8 +96,10 @@ export function Row(props: { children: unknown; gap?: unknown; renderNode: Rende
   const items = listOf(props.children);
   if (items.length > 1 && items.every((item) => isElement(item) && item.typeName === "Stat")) return <Stats items={items} renderNode={props.renderNode} />;
   const cluster = items.every(fits);
+  // Thumbnails hang from the top of their line; a button or a badge beside them is centred on it.
+  const align = items.some((item) => isElement(item) && item.typeName === "Image") ? "items-start" : "items-center";
   return (
-    <div className={cn("flex min-w-0 flex-wrap", items.some(fits) && "items-center", gapOf(props.gap, cluster ? "sm" : "md"))}>
+    <div className={cn("flex min-w-0 flex-wrap", items.some(fits) && align, gapOf(props.gap, cluster ? "sm" : "md"))}>
       {items.map((item, i) => (
         <div key={i} className={fits(item) ? "max-w-full min-w-0 flex-none" : "flex min-w-28 flex-1 flex-col *:grow"}>
           <Children items={[item]} renderNode={props.renderNode} />
@@ -128,7 +130,7 @@ function Stats(props: { items: unknown[]; renderNode: RenderNode }) {
 }
 
 /** The house focus ring, on every control generated output draws. */
-const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70";
+export const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70";
 
 /** A fold's chevron, turned while closed, as the agents panel's groups. */
 const CHEVRON = "size-3.5 shrink-0 text-dp-text-2 transition-[rotate] duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none";

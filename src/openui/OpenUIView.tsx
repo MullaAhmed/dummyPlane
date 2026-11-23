@@ -6,6 +6,7 @@ import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { OutputActionsProvider } from "./actions";
 import type { GeneratedTextProps } from "./GeneratedText";
+import { ImageRevision } from "./imageCache";
 import { outputLibrary } from "./library";
 import { openuiMessages } from "./messages";
 import { readOpenUI } from "./parse";
@@ -31,7 +32,10 @@ export default function OpenUIView(props: GeneratedTextProps) {
         <ErrorBoundary scope="generated text" fallback={() => <Markdown text={text} compact={compact} />}>
           {/* A panel's small print starts a level down: its sections sit as close as a group's lines. */}
           <Depth.Provider value={compact ? 1 : 0}>
-            <Renderer response={text} library={outputLibrary} isStreaming={isStreaming} />
+            {/* An image is read again when the output changes, never for each chunk of one streaming. */}
+            <ImageRevision.Provider value={isStreaming ? "" : text}>
+              <Renderer response={text} library={outputLibrary} isStreaming={isStreaming} />
+            </ImageRevision.Provider>
           </Depth.Provider>
         </ErrorBoundary>
         {broken && !isStreaming && (

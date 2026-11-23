@@ -15,4 +15,11 @@ export const openuiMessages = defineMessages({
   sortBy: (column: string) => (column ? `Sort by ${column}` : "Sort by this column"),
   allRows: (count: number) => `Show all ${count.toLocaleString("en-US")} rows`,
   fewerRows: "Show fewer rows",
+  enlargeImage: (alt: string) => (alt ? `Enlarge ${alt}` : "Enlarge the image"),
+  imageLoading: "Loading the image",
+  imageNotFound: "Image not found",
+  imageRefused: "Not a PNG, JPEG, WebP or GIF image",
+  imageTooLarge: "Image is over 20 MB",
+  imageUnreadable: "Image could not be read",
+  imageBroken: "Image could not be drawn",
 });

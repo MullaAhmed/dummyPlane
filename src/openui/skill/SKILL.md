@@ -41,6 +41,7 @@ So build every output in this order, and stop as soon as the user has what they 
 | Code, a command, a diff | Code with its language | Markdown fences inside Text |
 | Prose that has to stay prose | Markdown inside a collapsed Card | A long Text at the top |
 | Where to read more | Link | A raw URL in Text |
+| Screenshots or pictures saved on this machine | Image, a Badge under each, laid out in a Table | A Link to the file, a path in Text |
 | A follow-up the user may ask for | Button | "Let me know if you want me to..." |
 
 ## Words
@@ -72,6 +73,7 @@ Tone only what is news. A Stat's tone inks its figure and its delta, so give one
 - **Buttons, Links and Badges in a Row keep their own width**: a cluster, never stretched.
 - **Five columns at most** in a Table: past them it crowds 560 pixels and may scroll sideways. Past eight rows it folds behind "Show all" and the user can sort it, so give all the rows and order them by what matters.
 - **Two to five Tabs**, each with its count, the one that needs action first.
+- **Images are thumbnails.** 160 pixels wide unless you give a width (48 to 520); the user clicks one to see it larger. The path is absolute and local, written with forward slashes (D:/shots/home.png: a backslash in a string is an escape and is lost), and the file a png, jpg, jpeg, webp or gif of 20 MB at most; an SVG or any other file shows a placeholder saying so. Compare screenshots in a Table, one size or theme per column, each cell a Stack of its Image and its Badge; a few loose ones go in a Row, where Images keep their own width. Always give the alt text. Twelve Images at most in one output. A file is read again when the output changes, so give each new capture its own file name.
 - **Cards are for a titled section.** Open at most three; fold detail with collapsed true; never a Card inside a Card.
 - **Headings are rare.** Tabs and Cards carry titles. Use Heading level 2 or 3 to title a section of a long Stack.
 
@@ -124,6 +126,19 @@ figures = Row([Stat("p95 now", "98 ms", "−22 ms vs Monday", "success"), Stat("
 trend = LineChart(["Mon", "Tue", "Wed", "Thu", "Fri"], [{name: "p95 ms", values: [120, 118, 121, 104, 98]}, {name: "p50 ms", values: [40, 41, 40, 35, 32]}], "Latency this week, ms")
 facts = KeyValue([{label: "Branch", value: "perf/cache-ttl"}, {label: "Deployed", value: "Thu 09:40"}, {label: "Change", value: "TTL from 30 s to 5 min on `/search`"}])
 next = Row([Button("Roll out to EU", "Roll the cache change out to the EU region"), Link("Dashboard", "https://grafana.example.com/d/search")])
+```
+
+**Good**: screenshots to review. The verdict, then a Table of size by theme, each cell a thumbnail with its status.
+
+```openui
+root = Stack([verdict, shots, next])
+verdict = Callout("danger", "The navigation overflows at 375 px in the dark theme.", "One of four screenshots fails")
+shots = Table(["Size", "Light", "Dark"], [["375 px", narrowLight, narrowDark], ["768 px", wideLight, wideDark]])
+narrowLight = Stack([Image("D:/shots/home-375-light.png", "Home, 375 px, light"), Badge("Pass", "success")], "sm")
+narrowDark = Stack([Image("D:/shots/home-375-dark.png", "Home, 375 px, dark", "Nav wraps off screen"), Badge("Fail", "danger")], "sm")
+wideLight = Stack([Image("D:/shots/home-768-light.png", "Home, 768 px, light"), Badge("Pass", "success")], "sm")
+wideDark = Stack([Image("D:/shots/home-768-dark.png", "Home, 768 px, dark"), Badge("Pass", "success")], "sm")
+next = Button("Fix the navigation", "Fix the navigation overflow at 375 px in the dark theme")
 ```
 
 **Good**: work in progress, updated in place as it runs.

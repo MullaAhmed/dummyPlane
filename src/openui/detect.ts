@@ -51,6 +51,7 @@ export const COMPONENT_NAMES = [
   "Code",
   "Progress",
   "Link",
+  "Image",
   "Divider",
   "BarChart",
   "LineChart",

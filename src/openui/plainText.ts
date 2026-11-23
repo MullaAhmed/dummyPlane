@@ -77,6 +77,9 @@ function toText(value: unknown): string {
     }
     case "Link":
       return `[${str(p.label) || str(p.url)}](${str(p.url)})`;
+    case "Image":
+      // The picture is a file of this machine: an agent reading the text gets its path, to open it.
+      return [`![${str(p.alt)}](<${str(p.path)}>)`, str(p.caption)].filter(Boolean).join("\n");
     case "Divider":
       return "---";
     case "BarChart": {

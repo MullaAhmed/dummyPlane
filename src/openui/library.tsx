@@ -1,6 +1,7 @@
 import { createLibrary, defineComponent } from "@openuidev/react-lang";
 import { z } from "zod/v4";
 import { BarChart, Breakdown, LineChart } from "./charts";
+import { Picture } from "./image";
 import * as P from "./parts";
 import SKILL from "./skill/SKILL.md?raw";
 import { TONES } from "./tones";
@@ -10,8 +11,9 @@ import { TONES } from "./tones";
  * (show_output), drawn with the app's own parts on the palette's tokens.
  * Small on purpose: each description feeds `outputGuide()`, the text an
  * agent reads before it writes OpenUI Lang, with the design rules of
- * `./skill/SKILL.md`. No raw HTML, no images, no Query()/Mutation(): output
- * is data, and nothing in it runs by itself.
+ * `./skill/SKILL.md`. No raw HTML, no Query()/Mutation(): output is data, and
+ * nothing in it runs by itself. The one picture is Image, a file of this
+ * machine read by a command that answers for image files only.
  */
 
 /** Any component of this library, for a container's children: set below, once every component exists. */
@@ -73,7 +75,7 @@ const Text = defineComponent({
 
 const Markdown = defineComponent({
   name: "Markdown",
-  description: "A block of Markdown: headings, lists, tables, quotes, fenced code. No HTML, no images.",
+  description: "A block of Markdown: headings, lists, tables, quotes, fenced code. No HTML, no images (use Image).",
   props: z.object({ text: z.string() }),
   component: ({ props }) => <P.Markdown {...props} />,
 });
@@ -141,6 +143,14 @@ const Link = defineComponent({
   component: ({ props }) => <P.Link {...props} />,
 });
 
+const Img = defineComponent({
+  name: "Image",
+  description:
+    "A picture from a file on this machine, drawn as a thumbnail the user clicks to enlarge: Image(\"D:/shots/home-375-dark.png\", \"Home, 375 px, dark\", \"optional caption\", 160). path: absolute, local, with forward slashes (a backslash in a string is an escape), png, jpg, jpeg, webp or gif, 20 MB at most; alt: what it shows; width: the thumbnail's pixels, 48 to 520, 160 by default. A missing or refused file shows a small placeholder saying why. In a Row, Images keep their own width; in a Table cell, put an Image and its Badge in a Stack.",
+  props: z.object({ path: z.string(), alt: z.string(), caption: z.string().optional(), width: z.number().optional() }),
+  component: ({ props }) => <Picture {...props} />,
+});
+
 const Divider = defineComponent({
   name: "Divider",
   description: "A horizontal rule between sections.",
@@ -176,7 +186,7 @@ const Button = defineComponent({
   component: ({ props }) => <P.ActionButton {...props} />,
 });
 
-const COMPONENTS = [Stack, Row, Card, Tabs, Tab, Heading, Text, Markdown, List, Table, KeyValue, Stat, Parts, Badge, Callout, Code, Progress, Link, Divider, Bars, Lines, Button];
+const COMPONENTS = [Stack, Row, Card, Tabs, Tab, Heading, Text, Markdown, List, Table, KeyValue, Stat, Parts, Badge, Callout, Code, Progress, Link, Img, Divider, Bars, Lines, Button];
 
 child = z.union(COMPONENTS.map((c) => c.ref) as unknown as [z.ZodType, z.ZodType, ...z.ZodType[]]);
 
