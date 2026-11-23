@@ -10,6 +10,7 @@ import {
   setSetting,
   type Project,
 } from "@/ipc/db";
+import { agentPresetsStore } from "@/agentPresets/store";
 import { flushAll } from "@/lib/flush";
 import { rebaseTerminalFolders } from "./nodes";
 import { rebaseWorkspaceFolders, workspacesStore } from "./workspaces";
@@ -43,6 +44,11 @@ export function startupProject(projects: readonly Project[], saved: string | nul
 
 export interface ProjectsDeps {
   loadWorkspaces: (projectId: string) => Promise<void>;
+  /**
+   * Reads the project's agent presets while it opens, so that what launches in it later (a terminal restored with the
+   * project, the prompt's presets hint) already knows them. Never awaited, a failure only logged: the open does not wait.
+   */
+  loadPresets?: (projectId: string) => Promise<unknown>;
   forgetWorkspaces: (workspaceIds: string[]) => void;
   /** Moves the folder of the terminals in memory, as Rust did for the saved ones. */
   rebaseTerminals: (from: string, to: string) => void;
@@ -93,6 +99,13 @@ export function createProjectsStore(deps: ProjectsDeps) {
 
     open: async (id) => {
       const asked = ++opens;
+      void (async () => {
+        try {
+          await deps.loadPresets?.(id);
+        } catch (error) {
+          console.warn("agent presets not read", error);
+        }
+      })();
       await flushAll();
       await openProject(id);
       await deps.loadWorkspaces(id);
@@ -171,6 +184,7 @@ export function setForgetWorkspaces(forget: (workspaceIds: string[]) => void) {
 
 export const projectsStore = createProjectsStore({
   loadWorkspaces: (projectId) => workspacesStore.getState().load(projectId),
+  loadPresets: (projectId) => agentPresetsStore.getState().load(projectId),
   forgetWorkspaces: (workspaceIds) => forgetHook(workspaceIds),
   rebaseTerminals: rebaseTerminalFolders,
   rebaseWorkspaces: rebaseWorkspaceFolders,
