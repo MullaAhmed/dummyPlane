@@ -1310,11 +1310,27 @@ mod tests {
         )
         .unwrap();
         assert_eq!(checked.mcp_servers, Some(vec!["github".to_string()]));
-        // Alone, it leaves an empty pick of servers, and the launch still writes it into the server file.
+        // Claude: a pick of servers alone leaves the `--mcp-config` file's servers to dummyPlane's own, which the file
+        // writer (`mcp_files::config_json`) always puts in and no pick can replace.
         let alone = check(&pick(None, Some(&["dummyplane"]), None), &found, "Claude").unwrap();
         assert_eq!(alone.mcp_servers, Some(vec![]));
-        let extras = for_claude(&alone, None, &places).unwrap();
-        assert!(!extras.servers.unwrap().contains_key("dummyplane"));
+        let servers = for_claude(&alone, None, &places).unwrap().servers.unwrap();
+        assert!(!servers.contains_key("dummyplane"));
+        let config =
+            crate::agents::mcp_files::config_json("http://127.0.0.1:1/mcp", "tok", &servers);
+        assert_eq!(
+            config["mcpServers"]["dummyplane"]["url"],
+            "http://127.0.0.1:1/mcp"
+        );
+        // Codex: an empty pick of servers turns every other one off on the command line, never dummyPlane's own.
+        let found = codex_installed(&codex(SKILLS), Kinds::ALL).unwrap();
+        let args = for_codex(&pick(None, Some(&[]), None), &found).unwrap();
+        assert!(
+            args.iter()
+                .any(|a| a.contains("mcp_servers.supabase.enabled=false")),
+            "{args:?}"
+        );
+        assert!(!args.iter().any(|a| a.contains("dummyplane")), "{args:?}");
     }
 
     #[test]

@@ -40,7 +40,7 @@ const names = (raw: unknown): string[] | undefined => {
 
 /**
  * A stored pick, checked: each kind a list of names (an empty one kept: it means none); undefined when no kind is picked.
- * Anything else a saved payload carries (the `ceiling` of an older version) is left out.
+ * Any other field of a saved payload (one an older version wrote) is left out.
  */
 export function readSubagentExtras(raw: unknown): SubagentExtras | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
