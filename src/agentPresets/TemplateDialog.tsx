@@ -52,7 +52,7 @@ export function TemplateDialog(props: { template: AgentPresetTemplate | null; cw
       <DialogContent data-template-dialog showCloseButton={false}>
         <DialogHeader>
           <DialogTitle>{template ? m.title(template.preset.name) : ""}</DialogTitle>
-          <DialogDescription>{template?.description}</DialogDescription>
+          <DialogDescription>{template?.description(t)}</DialogDescription>
         </DialogHeader>
         <DialogBody className="flex flex-col gap-3">
           {lines.length > 0 && (

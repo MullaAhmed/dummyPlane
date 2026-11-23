@@ -132,6 +132,8 @@ export const agentPresetsMessages = defineMessages({
       other: (command: string) => `${command} isn't on the PATH: install it, or give its full path`,
     },
   },
+  /** Each template's line (`templates.ts`), by template: what it is for. */
+  templateLines: {},
   templates: {
     title: (name: string) => `New preset from ${name}`,
     includes: "What it sets up",
