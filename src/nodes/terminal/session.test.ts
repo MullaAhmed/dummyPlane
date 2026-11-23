@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { accountsStore, openAccounts } from "@/accounts/store";
-import { agentPresetsStore } from "@/agentPresets";
-import { workspacesStore } from "@/store/workspaces";
+import { agentPresetsStore } from "@/agentPresets/store";
+import { MANAGER_ROLE } from "@/ipc/pty";
+import { nodesMessages } from "@/nodes/messages";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
 import { isAlive, isRestarting, statusOf, terminalStatusStore } from "@/store/terminalStatus";
+import { workspacesStore } from "@/store/workspaces";
 import { folderChange } from "./folder";
 import { relaunchMode } from "./launch";
 import { acceptsInput, attachSession, reattachSession, relaunchSession, restoreSession, startSession, type TermSink } from "./session";
@@ -429,4 +431,125 @@ it("turns a shell that reattaches with an agent running in it into that agent's 
   await nodesStore.getState().create("a", { workspaceId: "w", kind: "terminal", payload: { ...payload } });
   await attachSession("a", fakeTerm(), { replaying: false });
   await vi.waitFor(() => expect(sessionOf(nodesStore.getState().nodes.a)).toMatchObject({ agent: "codex", fromShell: true }));
+});
+
+describe("a Claude terminal with an agent preset", () => {
+  const SAVED = { id: "a1", name: "Frontend", agent: "claude", model: "claude-opus-5-5", effort: "high", skills: ["pdf"], mcpServers: ["github"], instructions: "Be brief." };
+  const claudeWithPreset = (presetId = "a1"): TerminalPayload => ({ ...payload, agent: "claude", claudeSessionId: "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10", presetId });
+  let answers: { saved: unknown; missing: unknown; readFails: boolean; missingFails: boolean };
+
+  beforeEach(() => {
+    answers = { saved: { presets: [SAVED], defaultId: null, subagentDefaultId: null }, missing: [], readFails: false, missingFails: false };
+    agentPresetsStore.setState({ byProject: {}, status: {}, deleted: {}, version: 0 });
+    accountsStore.setState({ profiles: [], active: null, loaded: true, unread: false });
+    mockIPC((cmd, args) => {
+      calls.push({ cmd, args: args as Record<string, unknown> });
+      // Its workspace is not on screen: its project is the database's.
+      if (cmd === "projects_of_nodes") return { pc: "p1" };
+      if (cmd === "set_setting") return null;
+      if (cmd === "get_setting") {
+        if (answers.readFails) throw { kind: "db", message: "database is locked" };
+        return (args as { key: string }).key === "agentPresets.p1" ? answers.saved : null;
+      }
+      if (cmd === "agent_preset_missing") {
+        if (answers.missingFails) throw { kind: "io", message: "no folder" };
+        return answers.missing;
+      }
+      return 1;
+    });
+  });
+
+  const spawned = () => calls.find((c) => c.cmd === "pty_spawn")!.args.spec as { cwd: string; claude: Record<string, unknown> };
+  const start = async (terminal: TerminalPayload, mode: "new" | "resume" = "new") => {
+    await nodesStore.getState().create("pc", { workspaceId: "wx", kind: "terminal", payload: terminal });
+    await startSession("pc", fakeTerm(), terminal, mode);
+  };
+
+  it("sends its project's preset to the spawn, its model under the terminal's own, and keeps the launch's key with the node", async () => {
+    await start(claudeWithPreset());
+    expect(spawned().claude).toMatchObject({
+      model: "claude-opus-5-5",
+      effort: "high",
+      preset: { id: "a1", skills: ["pdf"], plugins: [], mcpServers: ["github"], subagents: [], carriedMcpServers: [], instructions: "Be brief." },
+    });
+    // The key of the preset as read, not the `<id>:?` noted before its project was read: an edit must offer a restart.
+    expect(sessionOf(nodesStore.getState().nodes.pc)?.launched?.preset).toMatch(/^a1:[0-9a-f]{8}$/);
+    expect(statusOf("pc").state).toBe("running");
+  });
+
+  it("keeps what the launch goes without with the node: the answer of agent_preset_missing, asked for its folder and its preset", async () => {
+    answers.missing = [{ kind: "skill", name: "pdf", reason: "notInstalled" }, { kind: "mcpServer", name: "github", reason: "notApproved" }, { nope: true }];
+    await start(claudeWithPreset());
+    await vi.waitFor(() =>
+      expect(sessionOf(nodesStore.getState().nodes.pc)?.presetMissing).toEqual([
+        { kind: "skill", name: "pdf", reason: "notInstalled" },
+        { kind: "mcpServer", name: "github", reason: "notApproved" },
+      ]),
+    );
+    const asked = calls.find((c) => c.cmd === "agent_preset_missing")!.args;
+    expect(asked).toMatchObject({ cwd: "C:/code", configDir: null, preset: spawned().claude.preset });
+  });
+
+  it("forgets what an earlier launch went without once this one goes without nothing", async () => {
+    await start({ ...claudeWithPreset(), presetMissing: [{ kind: "plugin", name: "docs@market", reason: "notInstalled" }] });
+    await vi.waitFor(() => expect(sessionOf(nodesStore.getState().nodes.pc)?.presetMissing).toBeUndefined());
+  });
+
+  it("launches without its preset, and says it was deleted, for one its project no longer has", async () => {
+    await start(claudeWithPreset("gone"));
+    expect(spawned().claude).not.toHaveProperty("preset");
+    expect(spawned().claude).not.toHaveProperty("model");
+    expect(sessionOf(nodesStore.getState().nodes.pc)?.presetMissing).toEqual([{ kind: "preset", name: "gone", reason: "presetDeleted" }]);
+    // Nothing asked of the backend: there is no preset to reckon.
+    expect(calls.some((c) => c.cmd === "agent_preset_missing")).toBe(false);
+    expect(statusOf("pc").state).toBe("running");
+  });
+
+  it("does not start when its presets could not be read: never with everything instead of its preset", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    answers.readFails = true;
+    await start(claudeWithPreset());
+    expect(calls.some((c) => c.cmd === "pty_spawn")).toBe(false);
+    expect(statusOf("pc")).toEqual({ state: "error", message: nodesMessages.presetsNotRead });
+    warn.mockRestore();
+  });
+
+  it("launches on when what it goes without cannot be read", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    answers.missingFails = true;
+    await start(claudeWithPreset());
+    await vi.waitFor(() => expect(warn).toHaveBeenCalled());
+    expect(spawned().claude).toHaveProperty("preset");
+    expect(statusOf("pc").state).toBe("running");
+    warn.mockRestore();
+  });
+
+  it("gives a Manager or a fleet's session no preset, whatever its presetId says, and reads no presets for it", async () => {
+    for (const role of [MANAGER_ROLE, "orchestrator"] as const) {
+      calls.length = 0;
+      await start({ ...claudeWithPreset(), role, fleet: role === MANAGER_ROLE ? "chef" : undefined });
+      expect(spawned().claude, role).not.toHaveProperty("preset");
+      expect(spawned().claude, role).not.toHaveProperty("model");
+      expect(calls.some((c) => c.cmd === "get_setting" || c.cmd === "agent_preset_missing"), role).toBe(false);
+      expect(sessionOf(nodesStore.getState().nodes.pc)?.presetMissing, role).toBeUndefined();
+    }
+  });
+
+  it("starts a terminal without a preset as before: no preset key in its launch settings, nothing asked of the presets", async () => {
+    await start({ ...claudeWithPreset(), presetId: undefined });
+    expect(spawned().claude).not.toHaveProperty("preset");
+    expect(sessionOf(nodesStore.getState().nodes.pc)?.launched).not.toHaveProperty("preset");
+    expect(calls.some((c) => c.cmd === "get_setting" || c.cmd === "agent_preset_missing")).toBe(false);
+  });
+
+  it("reads the preset as it stands at each launch: an edit between two restarts reaches the second", async () => {
+    await start(claudeWithPreset());
+    expect(spawned().claude).toMatchObject({ model: "claude-opus-5-5" });
+    const before = sessionOf(nodesStore.getState().nodes.pc)?.launched?.preset;
+    await agentPresetsStore.getState().update("p1", "a1", { model: "claude-haiku-5-5" });
+    calls.length = 0;
+    await startSession("pc", fakeTerm(), claudeWithPreset(), "resume");
+    expect(spawned().claude).toMatchObject({ mode: "resume", model: "claude-haiku-5-5" });
+    expect(sessionOf(nodesStore.getState().nodes.pc)?.launched?.preset).not.toBe(before);
+  });
 });

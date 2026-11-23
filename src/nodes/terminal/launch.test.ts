@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { presetLaunchOf } from "@/agentPresets/ipc";
+import type { AgentPreset } from "@/agentPresets/types";
 import { readTerminalPayload, type TerminalPayload } from "@/nodes/types";
-import { STORED_FLEET_ROLE } from "@/ipc/pty";
+import { MANAGER_ROLE, STORED_FLEET_ROLE } from "@/ipc/pty";
 import { buildSpawnSpec, canResume, defaultTitle, launchSettingsOf, newConversation, newTerminalPayload, fleetSession, relaunchMode, shellsFor, switchedAgent } from "./launch";
 
 const base = { title: "", cwd: "C:\\code\\dummyplane", agent: "shell" as const, command: "", shell: "default" as const };
@@ -165,6 +167,109 @@ describe("buildSpawnSpec", () => {
     const spec = buildSpawnSpec(newTerminalPayload(base), "new");
     expect(spec.claude).toBeUndefined();
     expect(spec.ollama).toBeUndefined();
+  });
+});
+
+describe("buildSpawnSpec of a terminal with an agent preset", () => {
+  const preset: AgentPreset = {
+    id: "p-1",
+    name: "Frontend",
+    agent: "claude",
+    model: "claude-opus-5-5",
+    effort: "high",
+    permission: "edits",
+    skills: ["pdf"],
+    plugins: ["docs@market"],
+    mcpServers: ["github"],
+    subagents: ["reviewer"],
+    carriedMcpServers: [{ name: "browser", command: "npx", args: ["-y", "browser-mcp"], env: { HOME: "{tmp}" } }],
+    instructions: "Be brief.",
+  };
+  const claude = { ...newTerminalPayload({ ...base, agent: "claude", title: "Agent" }, "Batman"), presetId: preset.id };
+
+  it("gives the launch the preset's sets, servers and instructions, its id with them, and its model, effort and permission", () => {
+    const spec = buildSpawnSpec(claude, "new", preset);
+    expect(spec.claude?.preset).toEqual(presetLaunchOf(preset));
+    expect(spec.claude?.preset).toEqual({
+      id: "p-1",
+      skills: ["pdf"],
+      plugins: ["docs@market"],
+      mcpServers: ["github"],
+      subagents: ["reviewer"],
+      carriedMcpServers: preset.carriedMcpServers,
+      instructions: "Be brief.",
+    });
+    expect(spec.claude).toMatchObject({ model: "claude-opus-5-5", effort: "high", permission: "edits" });
+    // Its name and agent are no launch's.
+    expect(spec.claude?.preset).not.toHaveProperty("name");
+    expect(spec.claude?.preset).not.toHaveProperty("model");
+  });
+
+  it("starts the same on every mode", () => {
+    for (const mode of ["new", "resume", "continue"] as const) expect(buildSpawnSpec(claude, mode, preset).claude).toMatchObject({ mode, model: "claude-opus-5-5", preset: { id: "p-1" } });
+  });
+
+  it("lets the terminal's own model, effort and permission win over the preset's", () => {
+    const own = { ...claude, model: "claude-haiku-5-5", effort: "low" as const, permission: "work" as const };
+    expect(buildSpawnSpec(own, "new", preset).claude).toMatchObject({ model: "claude-haiku-5-5", effort: "low", permission: "work", preset: { id: "p-1" } });
+  });
+
+  it("takes the preset's for what the terminal has none of, one by one", () => {
+    expect(buildSpawnSpec({ ...claude, model: "claude-haiku-5-5" }, "new", preset).claude).toMatchObject({ model: "claude-haiku-5-5", effort: "high", permission: "edits" });
+    expect(buildSpawnSpec({ ...claude, effort: "max" }, "new", preset).claude).toMatchObject({ model: "claude-opus-5-5", effort: "max", permission: "edits" });
+    expect(buildSpawnSpec({ ...claude, permission: "ask" }, "new", preset).claude).toMatchObject({ model: "claude-opus-5-5", effort: "high", permission: "ask" });
+  });
+
+  it("leaves no --model, effort nor permission for a preset with none: the terminal launches as it would without one", () => {
+    const bare = { ...preset, model: null, effort: null, permission: null };
+    const spec = buildSpawnSpec(claude, "new", bare);
+    expect(spec.claude).not.toHaveProperty("model");
+    expect(spec.claude).not.toHaveProperty("effort");
+    expect(spec.claude).not.toHaveProperty("permission");
+    expect(spec.claude?.preset).toEqual(presetLaunchOf(bare));
+    // The terminal's own model is still its own.
+    expect(buildSpawnSpec({ ...claude, model: "claude-haiku-5-5" }, "new", bare).claude?.model).toBe("claude-haiku-5-5");
+  });
+
+  it("takes nothing of a preset the terminal does not name, nor when none is given", () => {
+    expect(buildSpawnSpec(claude, "new").claude).toEqual({ mode: "new", sessionId: claude.claudeSessionId, title: "Agent", role: "agent" });
+    expect(buildSpawnSpec({ ...claude, presetId: undefined }, "new", preset).claude).toEqual({ mode: "new", sessionId: claude.claudeSessionId, title: "Agent", role: "agent" });
+    expect(buildSpawnSpec({ ...claude, presetId: "p-2" }, "new", preset).claude).not.toHaveProperty("preset");
+    expect(buildSpawnSpec({ ...claude, presetId: "p-2" }, "new", preset).claude).not.toHaveProperty("model");
+  });
+
+  it("is a launch as before for a terminal with no preset: nothing of the preset's fields in its spec", () => {
+    const plain = newTerminalPayload({ ...base, agent: "claude", title: "Agent" });
+    expect(buildSpawnSpec(plain, "new").claude).toEqual({ mode: "new", sessionId: plain.claudeSessionId, title: "Agent", role: "agent" });
+    expect(launchSettingsOf(plain)).not.toHaveProperty("preset");
+  });
+
+  it("gives a fleet's session and a Manager no preset, whatever its presetId says, nor the preset's model", () => {
+    const fleet = { ...fleetSession("Chef", { cwd: "C:/code", shell: "pwsh" }), presetId: preset.id };
+    const manager: TerminalPayload = { ...claude, role: MANAGER_ROLE, fleet: "chef" };
+    for (const payload of [fleet, manager]) {
+      const spec = buildSpawnSpec(payload, "new", preset);
+      expect(spec.claude, payload.role).not.toHaveProperty("preset");
+      expect(spec.claude, payload.role).not.toHaveProperty("model");
+      expect(spec.claude, payload.role).not.toHaveProperty("effort");
+      expect(spec.claude, payload.role).not.toHaveProperty("permission");
+      expect(spec.claude?.role).toBe(payload.role);
+      expect(launchSettingsOf(payload)).not.toHaveProperty("preset");
+    }
+    // Its own model is still its own.
+    expect(buildSpawnSpec({ ...manager, model: "claude-haiku-5-5", permission: "work" }, "new", preset).claude).toMatchObject({ model: "claude-haiku-5-5", permission: "work" });
+  });
+
+  it("gives a Codex terminal nothing of a Claude preset", () => {
+    const codex: TerminalPayload = { ...claude, agent: "codex", claudeSessionId: undefined };
+    const spec = buildSpawnSpec(codex, "new", preset);
+    expect(spec.claude).toBeUndefined();
+    expect(spec.codex).toEqual({ role: "agent" });
+  });
+
+  it("keeps its other Claude options beside the preset's", () => {
+    const spec = buildSpawnSpec({ ...claude, remoteControl: true, linear: true }, "resume", preset);
+    expect(spec.claude).toMatchObject({ mode: "resume", remoteControl: "Batman", linear: true, preset: { id: "p-1" } });
   });
 });
 
