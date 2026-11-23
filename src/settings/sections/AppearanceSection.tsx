@@ -15,7 +15,7 @@ function Preview({ palette }: { palette: ThemeChoice }) {
   return (
     <span aria-hidden className="flex h-14 flex-col justify-center gap-1.5 rounded-md px-3 ring-1 ring-dp-line ring-inset" style={{ backgroundColor: canvas }}>
       <span className="h-1.5 w-3/5 rounded-xs" style={{ backgroundColor: accent }} />
-      <span className="h-1.5 w-2/5 rounded-xs opacity-60" style={{ backgroundColor: accent }} />
+      <span className="h-1.5 w-2/5 rounded-xs" style={{ backgroundColor: accent }} />
     </span>
   );
 }
