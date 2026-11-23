@@ -40,12 +40,13 @@ export function placeKanban(at?: Point) {
  * `elements` with `element`, a new board, where it was placed. Its center in a group's frame (the topmost): it joins
  * that group, as a terminal placed there does (@/agents/launchAgent), a child of the frame, which grows to hold it with
  * the grid's padding; Excalidraw would not take in a node added by code, and a drag of the group would leave it
- * behind. Elsewhere, in no frame. A frame drawn by hand is no group: never joined.
+ * behind. Elsewhere, in no frame. A frame drawn by hand is no group: never joined; nor is a folded group, whose fold
+ * would hide the board as it appears.
  */
 export function withPlacedBoard(elements: readonly ExcalidrawElement[], element: ExcalidrawElement): readonly ExcalidrawElement[] {
   const live = elements.filter((e) => !e.isDeleted);
   const group = groupAt(framesFromScene(live), { x: element.x + element.width / 2, y: element.y + element.height / 2 });
-  const frame = group ? live.find((e) => e.id === group.id) : undefined;
+  const frame = group && !group.group.folded ? live.find((e) => e.id === group.id) : undefined;
   if (!frame) return [...elements, element];
   const grown = boundsOf([frame, frameAround([element])]);
   return rerouteWires(insertIntoFrame(elements, { ...element, frameId: frame.id }, newElementWith(frame, grown)), new Set([frame.id]));

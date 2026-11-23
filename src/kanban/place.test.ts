@@ -42,6 +42,14 @@ it("puts a board placed inside a group in that group: a member of its frame, whi
   expect(inside(placed, grown)).toBe(true);
 });
 
+it("leaves a board placed over a folded group out of it: in it, the fold would hide it as it appears", async () => {
+  const folded = { ...frame, customData: { dummyplane: { ...(frame.customData?.dummyplane as object), folded: true } } } as ExcalidrawElement;
+  scene = [{ ...terminal, frameId: frame.id }, folded];
+  await addKanban("w1", { x: frame.x + 40, y: frame.y + frame.height - 20 });
+  expect(board().frameId).toBeNull();
+  expect(scene.find((e) => e.id === frame.id)).toEqual(folded);
+});
+
 it("leaves a board placed outside every group in none, where it was placed", async () => {
   await addKanban("w1", { x: frame.x - 2000, y: frame.y });
   const placed = board();
