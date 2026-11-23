@@ -247,6 +247,20 @@ it("tells it nothing in a repo with no presets: its prompt is as it was", async 
   expect((await claudeSpecWith([])).claude.presetsHint).toBeUndefined();
 });
 
+it("reads nothing of a repo whose presets are not loaded: no hint, no read of the settings", async () => {
+  workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+  agentPresetsStore.setState({ byProject: {}, status: {} });
+  const claude: TerminalPayload = { ...payload, agent: "claude", claudeSessionId: "s1" };
+  mockIPC((cmd, args) => {
+    calls.push({ cmd, args: args as Record<string, unknown> });
+    return 1;
+  });
+  await nodesStore.getState().create("c", { workspaceId: "w1", kind: "terminal", payload: claude });
+  await startSession("c", fakeTerm(), claude, "new");
+  expect((calls.find((c) => c.cmd === "pty_spawn")!.args.spec as { claude: { presetsHint?: boolean } }).claude.presetsHint).toBeUndefined();
+  expect(calls.some((c) => c.cmd === "get_setting")).toBe(false);
+});
+
 it("shows a failed launch in the terminal and as an error status", async () => {
   mockIPC(() => {
     throw { kind: "notFound", message: "folder not found: C:/gone" };
