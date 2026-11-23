@@ -1,3 +1,4 @@
+import { readPresetMissing, type PresetMissing } from "@/agentPresets/types";
 import { FLEET_CAPABLE } from "@/fleet/capable";
 import { readExtensionChoice, type ExtensionChoice } from "@/ipc/claudeExtensions";
 import type { IssueState } from "@/ipc/github";
@@ -106,6 +107,14 @@ export interface TerminalPayload {
    */
   extras?: SubagentExtras;
   /**
+   * The agent preset it started from (`@/agentPresets`), read from its project's presets at each launch: the
+   * preset first, then this terminal's own switches on top (its model, effort, permission and `extensions`). Claude
+   * agents only: a fleet's session or a Manager (`role`) ignores it.
+   */
+  presetId?: string;
+  /** What its preset names and its latest launch went without (a plugin not installed, a command not on the PATH). */
+  presetMissing?: PresetMissing[];
+  /**
    * The launch settings its latest process started with, kept when it starts (`startSession`). Its process outlives
    * a webview reload, so this is stored with the node: while it runs, a setting changed since (its folder above all)
    * is still offered a restart after a reload. Read only while it runs: a stopped terminal starts with what is stored.
@@ -142,6 +151,11 @@ export interface LaunchSettings {
    * that offers a restart.
    */
   claudeSessionId?: string;
+  /**
+   * Its agent preset as the launch read it (`presetLaunchKey`): its id and a fingerprint of what of it a launch
+   * reads, so that editing the preset offers its running terminals a restart. Absent: no preset.
+   */
+  preset?: string;
 }
 
 export const LAUNCH_SETTING_KEYS = ["cwd", "shell", "command", "model", "effort", "permission", "accountId"] as const satisfies readonly (keyof LaunchSettings)[];
@@ -153,6 +167,7 @@ function readLaunchSettings(raw: unknown): LaunchSettings | undefined {
   if (!LAUNCH_SETTING_KEYS.every((key) => typeof r[key] === "string")) return undefined;
   const settings = Object.fromEntries(LAUNCH_SETTING_KEYS.map((key) => [key, r[key]])) as unknown as LaunchSettings;
   if (typeof r.claudeSessionId === "string") settings.claudeSessionId = r.claudeSessionId;
+  if (typeof r.preset === "string" && r.preset) settings.preset = r.preset;
   return settings;
 }
 
@@ -394,6 +409,9 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (extensions) payload.extensions = extensions;
   const extras = readSubagentExtras(r.extras);
   if (extras) payload.extras = extras;
+  if (typeof r.presetId === "string" && r.presetId.trim()) payload.presetId = r.presetId.trim();
+  const presetMissing = readPresetMissing(r.presetMissing);
+  if (presetMissing) payload.presetMissing = presetMissing;
   const launched = readLaunchSettings(r.launched);
   if (launched) payload.launched = launched;
   return payload;

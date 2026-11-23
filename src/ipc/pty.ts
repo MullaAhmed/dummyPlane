@@ -3,6 +3,7 @@ import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import type { EffortLevel } from "@/mission/router";
 import type { ExtensionChoice } from "./claudeExtensions";
 import type { SubagentExtras } from "./subagentExtras";
+import type { PresetLaunch } from "@/agentPresets/ipc";
 import { call } from "./invoke";
 
 export type ShellKind = "default" | "powershell" | "pwsh" | "cmd" | "gitbash" | "wsl";
@@ -49,6 +50,8 @@ export interface ClaudeLaunch {
   extensions?: ExtensionChoice;
   /** A sub-agent's: the skills, MCP servers and plugins its spawner picked for it. */
   extras?: SubagentExtras;
+  /** The agent preset it starts from (`@/agentPresets`): its fixed sets, the servers it carries, its instructions. An agent's only. */
+  preset?: PresetLaunch;
 }
 
 /** What a Codex terminal is for, as `ClaudeLaunch` says it for Claude. Mirrors Rust's `CodexLaunch`. */

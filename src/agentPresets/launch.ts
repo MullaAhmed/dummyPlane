@@ -1,0 +1,53 @@
+import { projectsOfNodes } from "@/ipc/db";
+import type { TerminalPayload } from "@/nodes/types";
+import { nodesStore } from "@/store/nodes";
+import { workspacesStore } from "@/store/workspaces";
+import { presetApplies } from "./fingerprint";
+import { agentPresetsStore } from "./store";
+import type { AgentPreset } from "./types";
+
+/**
+ * The project of a workspace: presets belong to the project (the repo), never to a folder, so that a mission's
+ * worktree or a workspace started in another folder sees the same presets. Null for a workspace of no project open.
+ */
+export function projectOfWorkspace(workspaceId: string | null | undefined): string | null {
+  const { workspaces, projectId } = workspacesStore.getState();
+  if (!workspaceId) return projectId;
+  return workspaces.find((w) => w.id === workspaceId)?.projectId ?? null;
+}
+
+/** The project of a terminal: its workspace's, else as the database knows it (a project not on screen). */
+export async function projectOfNode(nodeId: string): Promise<string | null> {
+  const fromWorkspace = projectOfWorkspace(nodesStore.getState().nodes[nodeId]?.workspaceId ?? null);
+  if (fromWorkspace && nodesStore.getState().nodes[nodeId]) return fromWorkspace;
+  const projects = await projectsOfNodes([nodeId]).catch(() => ({}) as Record<string, string>);
+  return projects[nodeId] ?? null;
+}
+
+/**
+ * What a terminal's launch takes of its preset: the preset, read from its project (loaded first), or `deleted` when
+ * the terminal names one its project no longer has. Nothing for a terminal it does not apply to (`presetApplies`),
+ * nor when the presets could not be read: it then launches as it would without one.
+ */
+export async function launchPresetOf(nodeId: string, payload: TerminalPayload): Promise<{ preset?: AgentPreset; deleted?: true }> {
+  if (!presetApplies(payload) || !payload.presetId) return {};
+  const projectId = await projectOfNode(nodeId);
+  if (!projectId) return {};
+  const store = agentPresetsStore.getState();
+  await store.load(projectId);
+  if (agentPresetsStore.getState().status[projectId] !== "ready") return {};
+  const preset = agentPresetsStore.getState().get(projectId, payload.presetId);
+  return preset ? { preset } : { deleted: true };
+}
+
+/**
+ * A new terminal of `projectId` with the project's Default preset, when it has one: a Claude agent created by the
+ * user (the launch menu, a group of their own, "Add an agent"). Not a fleet's session, a Manager, a mission's agent
+ * nor a sub-agent: their creators never call this, and a payload with a role or a preset already is left as it is.
+ */
+export async function withDefaultPreset(payload: TerminalPayload, projectId: string | null): Promise<TerminalPayload> {
+  if (!projectId || payload.agent !== "claude" || payload.role || payload.presetId) return payload;
+  const presets = await agentPresetsStore.getState().load(projectId);
+  const preset = presets.defaultId ? presets.presets.find((p) => p.id === presets.defaultId) : undefined;
+  return preset ? { ...payload, presetId: preset.id } : payload;
+}
