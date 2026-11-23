@@ -5,6 +5,7 @@ pub mod git;
 pub mod github;
 pub mod mission;
 pub mod notes;
+pub mod output_image;
 pub mod paste;
 pub mod presets;
 pub mod project;

@@ -8,6 +8,9 @@ pub enum AppError {
     InvalidInput(String),
     #[error("{0}")]
     NotFound(String),
+    /// A file past the size a command accepts (an image shown in an output).
+    #[error("{0}")]
+    TooLarge(String),
     #[error("{0}")]
     Pty(String),
     /// A fleet without dummyPlane's tools and guards does not start.
@@ -29,6 +32,7 @@ impl AppError {
         match self {
             AppError::InvalidInput(_) => "invalidInput",
             AppError::NotFound(_) => "notFound",
+            AppError::TooLarge(_) => "tooLarge",
             AppError::Pty(_) => "pty",
             AppError::ToolsUnavailable(_) => "toolsUnavailable",
             AppError::Github(_) => "github",
@@ -57,6 +61,15 @@ mod tests {
         assert_eq!(
             json,
             serde_json::json!({ "kind": "toolsUnavailable", "message": "x" })
+        );
+    }
+
+    #[test]
+    fn a_file_that_is_too_large_has_its_own_kind() {
+        let json = serde_json::to_value(AppError::TooLarge("over 20 MB".into())).unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({ "kind": "tooLarge", "message": "over 20 MB" })
         );
     }
 

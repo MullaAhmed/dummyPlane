@@ -112,6 +112,7 @@ pub fn run() {
             commands::app::open_data_dir,
             commands::app::diagnostics,
             commands::app::prepare_for_update,
+            commands::output_image::read_output_image,
             commands::paste::save_pasted_image,
             commands::pty::pty_spawn,
             commands::pty::pty_attach,
