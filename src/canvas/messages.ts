@@ -175,6 +175,8 @@ export const canvasMessages = defineMessages(
       presetNote: "Its own settings here act on top of the preset",
       // Under the preset: what its last launch went without.
       presetMissing: (count: number) => `${count} missing`,
+      // Beside the preset's name: Settings, on the Agent presets section, where it is edited.
+      editPreset: "Edit",
       // A sub-agent's row under Next launch: the skills, MCP servers and plugins its spawner picked with spawn_agent.
       extras: "Picked",
       extrasKinds: { skills: "Skills", mcpServers: "MCP servers", plugins: "Plugins" },

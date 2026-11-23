@@ -14,6 +14,7 @@ import { EFFORT_LEVELS, MODEL_CHOICES, modelLabel, type EffortLevel } from "@/mi
 import { SettingRow, SettingsGroup, ToggleRow } from "@/settings/parts";
 import { IconButton } from "@/shell/buttons";
 import { CarriedServers } from "./CarriedServers";
+import { Marks } from "./Marks";
 import { agentPresetsMessages } from "./messages";
 import { MISSING_KIND, missingFor, missingText, presetRows, presetRowState, presetSwitch } from "./presetLists";
 import { presetErrorText, savePreset } from "./save";
@@ -112,29 +113,6 @@ function countMissing(preset: AgentPreset, lists: ExtensionLists, missing: Prese
   if (lists.state !== "ready") return 0;
   return KINDS.reduce((sum, kind) => sum + presetRows(kind, lists.data[kind] ?? [], preset).missingNames.size, 0);
 }
-
-/** Default and Sub-agent default, as words beside a name (docs/design-system.md, Marks): never a dot. */
-export function Marks({ isDefault, isSubagentDefault, className }: { isDefault: boolean; isSubagentDefault: boolean; className?: string }) {
-  const t = useMessages(agentPresetsMessages);
-  if (!isDefault && !isSubagentDefault) return null;
-  return (
-    <span className={cn("flex shrink-0 items-center gap-1", className)}>
-      {isDefault && (
-        <span data-mark="default" title={t.defaultMarkHint} className={MARK}>
-          {t.defaultMark}
-        </span>
-      )}
-      {isSubagentDefault && (
-        <span data-mark="subagent" title={t.subagentMarkHint} className={MARK}>
-          {t.subagentMark}
-        </span>
-      )}
-    </span>
-  );
-}
-
-/** A mark: a word in a hairline tag, the chip's radius, quiet ink. */
-const MARK = "rounded-sm border border-dp-line px-1.5 text-xs leading-5 text-dp-text-2";
 
 function General(props: Parameters<typeof PresetEditor>[0]) {
   const { projectId, preset } = props;
