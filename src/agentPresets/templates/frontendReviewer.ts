@@ -1,4 +1,7 @@
-import type { AgentPreset } from "../types";
+import type { AgentPreset, CarriedMcpServer } from "../types";
+// The one place the server is written: src-tauri's `presets.rs` tests read this same file, so what they check at launch
+// (commandNotFound without npx, `cmd /c` on Windows, `{tmp}` expanded) is the server this template ships.
+import carriedServers from "./frontendReviewer.servers.json";
 
 /**
  * The "Frontend reviewer" template (docs/design/agent-presets.md, "First preset to ship"): a Claude agent that looks at a
@@ -69,13 +72,6 @@ export const frontendReviewerTemplate: Omit<AgentPreset, "id"> = {
   plugins: [],
   mcpServers: [],
   subagents: [],
-  carriedMcpServers: [
-    {
-      name: PLAYWRIGHT_SERVER_NAME,
-      command: "npx",
-      args: ["@playwright/mcp@latest", "--headless", "--isolated", "--output-dir", TMP_TOKEN],
-      env: {},
-    },
-  ],
+  carriedMcpServers: carriedServers satisfies CarriedMcpServer[],
   instructions: FRONTEND_REVIEWER_INSTRUCTIONS,
 };

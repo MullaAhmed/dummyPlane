@@ -99,6 +99,7 @@ describe("Frontend reviewer template", () => {
       const store = createAgentPresetsStore();
       const preset = await store.getState().create(PROJECT, frontendReviewerTemplate);
       expect(presetLaunchOf(preset)).toEqual({
+        id: preset.id,
         skills: ["impeccable", "design-taste-frontend"],
         plugins: [],
         mcpServers: [],
