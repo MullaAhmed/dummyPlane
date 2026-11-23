@@ -8,10 +8,12 @@ import { answerConfirm, usePendingConfirm } from "@/components/confirm";
 import { gitWindowStore } from "@/git/gitWindowStore";
 import { reviewStore } from "@/review/reviewStore";
 import { SettingsHost } from "@/settings/SettingsPage";
-import { openSettings, settingsPageStore } from "@/settings/settingsStore";
+import { closeSettings, openSettings, settingsPageStore } from "@/settings/settingsStore";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
+import { showFreshPreset, showTemplate } from "./presetsIntentStore";
 import { agentPresetsStore } from "./store";
+import { AGENT_PRESET_TEMPLATES } from "./templates";
 import { presetsKey, type AgentPreset } from "./types";
 
 /*
@@ -130,5 +132,23 @@ describe("the Agent presets section in the Settings page", () => {
     await act(async () => field.blur());
     await vi.waitFor(() => expect(nameField().value).toBe("Reviewer"));
     expect(document.activeElement).not.toBe(nameField());
+  });
+
+  it("opens on a preset the Presets pop-up made, its name field ready to type", async () => {
+    await act(async () => closeSettings());
+    await vi.waitFor(() => expect(document.querySelector("[data-preset-editor]")).toBeNull());
+    const made = await agentPresetsStore.getState().create(PROJECT, { name: "New preset" });
+    await act(async () => showFreshPreset(PROJECT, made.id));
+    await vi.waitFor(() => expect(nameField()?.value).toBe("New preset"));
+    expect(settingsPageStore.getState()).toMatchObject({ open: true, section: "agent-presets" });
+    expect(document.activeElement).toBe(nameField());
+  });
+
+  it("opens on the dialog of a template the Presets pop-up picked", async () => {
+    await act(async () => closeSettings());
+    await vi.waitFor(() => expect(document.querySelector("[data-preset-editor]")).toBeNull());
+    await act(async () => showTemplate(PROJECT, AGENT_PRESET_TEMPLATES[0].id));
+    await vi.waitFor(() => expect(document.querySelector("[data-template-dialog]")).not.toBeNull());
+    expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Frontend"]);
   });
 });

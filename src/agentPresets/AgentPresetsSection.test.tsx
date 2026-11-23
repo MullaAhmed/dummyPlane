@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import AgentPresetsSection from "./AgentPresetsSection";
+import { presetsIntentStore } from "./presetsIntentStore";
 import { agentPresetsStore } from "./store";
 import type { AgentPresetTemplate } from "./templates";
 import { presetsKey, type AgentPreset, type PresetMissing, type ProjectPresets } from "./types";
@@ -427,5 +428,71 @@ describe("New from template", () => {
     await vi.waitFor(() => expect(names()).toEqual(["playwright", "Playwright (2)"]));
     expect(rowName(chosen()!)).toBe("Playwright (2)");
     await vi.waitFor(() => expect(saved().presets.map((p) => p.name)).toEqual(["playwright", "Playwright (2)"]));
+  });
+});
+
+describe("what the Presets pop-up asks for", () => {
+  const playwright: AgentPresetTemplate = {
+    id: "playwright",
+    description: () => "Drives a browser to check a page",
+    preset: { name: "Playwright", mcpServers: ["playwright"], instructions: "Shoot each page" },
+  };
+  const dialog = () => document.querySelector<HTMLElement>("[data-template-dialog]");
+  const nameField = () => host.querySelector<HTMLInputElement>("[data-preset-name] input");
+  const ask = (intent: NonNullable<ReturnType<typeof presetsIntentStore.getState>["intent"]>) => presetsIntentStore.setState({ intent });
+
+  beforeEach(() => presetsIntentStore.setState({ intent: null }));
+  afterEach(() => presetsIntentStore.setState({ intent: null }));
+
+  it("chooses the preset it just made, its name field ready to type, and reads the note once", async () => {
+    seed([preset("a", "Alpha"), preset("b", "Beta")]);
+    ask({ kind: "fresh", projectId: PROJECT, presetId: "b" });
+    await show();
+    expect(chosen()?.dataset.preset).toBe("b");
+    expect(editor()?.dataset.presetEditor).toBe("b");
+    await vi.waitFor(() => expect(document.activeElement).toBe(nameField()));
+    expect(presetsIntentStore.getState().intent).toBeNull();
+    // Shown again, the section starts where it always does: the first preset, no field taking the keyboard.
+    await act(async () => root.render(null));
+    await show();
+    expect(chosen()?.dataset.preset).toBe("a");
+    expect(document.activeElement).not.toBe(nameField());
+  });
+
+  it("opens the dialog of the template it picked, as if picked here, adding nothing until it is confirmed", async () => {
+    seed([preset("a", "Alpha")]);
+    ask({ kind: "template", projectId: PROJECT, templateId: "playwright" });
+    await show([playwright]);
+    expect(dialog()).not.toBeNull();
+    expect(dialog()!.textContent).toContain("New preset from Playwright");
+    expect(dialog()!.textContent).toContain("Drives a browser to check a page");
+    expect(presetsIntentStore.getState().intent).toBeNull();
+    expect(names()).toEqual(["Alpha"]);
+    await press([...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "Add to this repo")!);
+    await vi.waitFor(() => expect(names()).toEqual(["Alpha", "Playwright"]));
+    expect(dialog()).toBeNull();
+  });
+
+  it("takes a note that comes while it is on screen too", async () => {
+    seed([preset("a", "Alpha"), preset("b", "Beta")]);
+    await show([playwright]);
+    expect(chosen()?.dataset.preset).toBe("a");
+    await act(async () => ask({ kind: "fresh", projectId: PROJECT, presetId: "b" }));
+    expect(chosen()?.dataset.preset).toBe("b");
+    await vi.waitFor(() => expect(document.activeElement).toBe(nameField()));
+    await act(async () => ask({ kind: "template", projectId: PROJECT, templateId: "playwright" }));
+    expect(dialog()).not.toBeNull();
+    expect(presetsIntentStore.getState().intent).toBeNull();
+  });
+
+  it("drops a note for another project, and one for a template it does not have", async () => {
+    seed([preset("a", "Alpha"), preset("b", "Beta")]);
+    ask({ kind: "fresh", projectId: "other", presetId: "b" });
+    await show([playwright]);
+    expect(chosen()?.dataset.preset).toBe("a");
+    expect(presetsIntentStore.getState().intent).toBeNull();
+    await act(async () => ask({ kind: "template", projectId: PROJECT, templateId: "gone" }));
+    expect(dialog()).toBeNull();
+    expect(presetsIntentStore.getState().intent).toBeNull();
   });
 });

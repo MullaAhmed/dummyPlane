@@ -1,7 +1,6 @@
 import type { ComponentProps } from "react";
-import { BookOpen, Code2, Settings, SlidersHorizontal, Users } from "lucide-react";
-import { agentPresetsMessages } from "@/agentPresets/messages";
-import { togglePresetsPanel, usePresetsPanel } from "@/agentPresets/presetsPanelState";
+import { BookOpen, Code2, Settings, Users } from "lucide-react";
+import { PresetsButton } from "@/agentPresets/PresetsPanel";
 import { Separator } from "@/components/ui/separator";
 import { useWorkspaceAgentCounts } from "@/agents/agentCounts";
 import { setAgentsPanel, useAgentsPanel } from "@/agents/agentsPanelState";
@@ -32,8 +31,6 @@ export function ActivityRail() {
   const codeOnScreen = useWorkspaces((s) => isCode(s.workspaces.find((w) => w.id === s.activeId)));
   const notesOnScreen = useWorkspaces((s) => isNotes(s.workspaces.find((w) => w.id === s.activeId)));
   const settingsOnScreen = useSettingsTabOnScreen();
-  const presetsOpen = usePresetsPanel((s) => s.open);
-  const presetsLabel = useMessages(agentPresetsMessages).panel.title;
   return (
     <nav className="dp-glass absolute right-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-lg p-1">
       {/* Its name carries the pip's number: "Agents, 2 waiting" (WCAG 2.5.3 label in name). */}
@@ -48,10 +45,8 @@ export function ActivityRail() {
           </span>
         )}
       </RailButton>
-      {/* The repo's agent presets, in the lane in the Agents panel's place (agentPresets/presetsPanelState.ts). */}
-      <RailButton toggle data-presets-toggle label={presetsLabel} active={presetsOpen} disabled={!inProject} onClick={togglePresetsPanel}>
-        <SlidersHorizontal />
-      </RailButton>
+      {/* The repo's agent presets: a pop-up beside its button, like the notifications' (agentPresets/PresetsPanel.tsx). */}
+      <PresetsButton />
       <RailButton
         label={studioLabel}
         active={codeOnScreen}

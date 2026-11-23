@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
-import { ChevronDown, Plus } from "lucide-react";
+import { useStore } from "zustand";
+import { Plus } from "lucide-react";
 import { useClaudeExtensions } from "@/canvas/ExtensionList";
 import { confirmAction } from "@/components/confirm";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { modelLabel } from "@/mission/router";
@@ -13,14 +13,17 @@ import { settingsMessages } from "@/settings/messages";
 import { SectionTitle } from "@/settings/parts";
 import { useProjects } from "@/store/projects";
 import { useActiveFolder } from "@/store/workspaceFolder";
+import { createBlankPreset } from "./createPreset";
 import { agentPresetsMessages } from "./messages";
 import { Marks } from "./Marks";
 import { PresetEditor } from "./PresetEditor";
 import { freeName, presetCounts } from "./presetLists";
 import { usePresetMissing } from "./presetMissing";
+import { presetsIntentStore, takePresetsIntent } from "./presetsIntentStore";
 import { presetsChange } from "./save";
 import { agentPresetsStore, useAgentPresets } from "./store";
 import { TemplateDialog } from "./TemplateDialog";
+import { TemplateMenu } from "./TemplateMenu";
 import { AGENT_PRESET_TEMPLATES, type AgentPresetTemplate } from "./templates";
 import type { AgentPreset } from "./types";
 
@@ -67,8 +70,23 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
     void agentPresetsStore.getState().load(projectId);
   }, [projectId, attempt]);
 
+  // What the Presets pop-up asked for (`presetsIntentStore`), read once, when the section mounts or the note changes: a
+  // preset it just created, chosen with its name field ready, or a template, its dialog showing as if picked here.
+  const intent = useStore(presetsIntentStore, (s) => s.intent);
+  useEffect(() => {
+    if (!intent) return;
+    const note = takePresetsIntent();
+    if (!note || note.projectId !== projectId) return;
+    if (note.kind === "fresh") {
+      setChosenId(note.presetId);
+      setFreshId(note.presetId);
+    } else {
+      setTemplate(templates.find((candidate) => candidate.id === note.templateId) ?? null);
+    }
+  }, [intent, projectId, templates]);
+
   const create = async () => {
-    const preset = await presetsChange(() => agentPresetsStore.getState().create(projectId, { name: freeName(t.newName, agentPresetsStore.getState().list(projectId)) }));
+    const preset = await createBlankPreset(projectId);
     if (!preset) return;
     setChosenId(preset.id);
     setFreshId(preset.id);
@@ -184,37 +202,5 @@ function PresetRow(props: { preset: AgentPreset; chosen: boolean; isDefault: boo
       </span>
       <span className="block truncate text-xs text-dp-text-3">{summary}</span>
     </button>
-  );
-}
-
-/**
- * "New from template": the registry's templates, each with its line. Picking one shows what it sets up before it is
- * added. With none yet, the menu says so on a row greyed by its ink (docs/design-system.md, Disabled).
- */
-function TemplateMenu({ templates, onPick }: { templates: readonly AgentPresetTemplate[]; onPick: (template: AgentPresetTemplate) => void }) {
-  const t = useMessages(agentPresetsMessages);
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" size="sm" className="text-dp-text-2 hover:text-dp-text">
-          {t.fromTemplate}
-          <ChevronDown data-icon="inline-end" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-72">
-        {templates.length === 0 ? (
-          <DropdownMenuItem disabled className="data-disabled:text-dp-text-3 data-disabled:opacity-100">
-            {t.noTemplates}
-          </DropdownMenuItem>
-        ) : (
-          templates.map((template) => (
-            <DropdownMenuItem key={template.id} data-template={template.id} onSelect={() => onPick(template)} className="flex-col items-start gap-0">
-              <span className="text-(length:--text-ui) text-dp-text">{template.preset.name}</span>
-              <span className="text-xs text-dp-text-2">{template.description(t)}</span>
-            </DropdownMenuItem>
-          ))
-        )}
-      </DropdownMenuContent>
-    </DropdownMenu>
   );
 }

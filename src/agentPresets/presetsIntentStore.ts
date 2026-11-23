@@ -1,0 +1,35 @@
+import { createStore } from "zustand";
+import { openSettings } from "@/settings/settingsStore";
+
+/*
+ * What the Presets pop-up asks of the Settings section: the section's chosen preset, its fresh name field and its
+ * template dialog are its own state (`AgentPresetsSection.tsx`), so the pop-up leaves a note here and opens the page.
+ * The section reads the note when it mounts or when it changes, and clears it: a note is read once, never again.
+ */
+
+export type PresetsIntent =
+  /** A preset just created (blank): chosen in the editor, its name field ready to type. */
+  | { kind: "fresh"; projectId: string; presetId: string }
+  /** A template of the registry picked: its dialog showing, as if picked in the section's own menu. */
+  | { kind: "template"; projectId: string; templateId: string };
+
+export const presetsIntentStore = createStore<{ intent: PresetsIntent | null }>()(() => ({ intent: null }));
+
+/** Leaves the note, then opens Settings on Agent presets, where the section takes it. */
+function ask(intent: PresetsIntent) {
+  presetsIntentStore.setState({ intent });
+  openSettings("agent-presets");
+}
+
+/** Settings on Agent presets with `presetId`, which was just created, chosen and its name field ready to type. */
+export const showFreshPreset = (projectId: string, presetId: string) => ask({ kind: "fresh", projectId, presetId });
+
+/** Settings on Agent presets with the dialog of the template `templateId` showing: what it sets up, what this PC lacks. */
+export const showTemplate = (projectId: string, templateId: string) => ask({ kind: "template", projectId, templateId });
+
+/** The note, left unread and cleared in one go: null when there is none. */
+export function takePresetsIntent(): PresetsIntent | null {
+  const { intent } = presetsIntentStore.getState();
+  if (intent) presetsIntentStore.setState({ intent: null });
+  return intent;
+}

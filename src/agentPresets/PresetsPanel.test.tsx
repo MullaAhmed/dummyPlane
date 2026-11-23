@@ -3,21 +3,23 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { agentsPanelStore, setAgentsPanel } from "@/agents/agentsPanelState";
+import { agentsPanelStore } from "@/agents/agentsPanelState";
 import { launchAgent } from "@/agents/launchAgent";
-import { gitWindowStore } from "@/git/gitWindowStore";
-import { reviewStore } from "@/review/reviewStore";
+import { toastError } from "@/lib/errorToast";
 import { settingsPageStore, stopWaitingForSettings } from "@/settings/settingsStore";
 import { laneStore } from "@/shell/lane";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { launchPresetAt } from "./launchPreset";
-import { PresetsPanel, PresetsPanelHost } from "./PresetsPanel";
-import { closePresetsPanel, installPresetsPanelFold, openPresetsPanel, presetsPanelStore, togglePresetsPanel } from "./presetsPanelState";
+import { endPresetDrag, PRESET_DRAG_MIME } from "./presetDrag";
+import { PresetsButton } from "./PresetsPanel";
+import { presetsIntentStore } from "./presetsIntentStore";
 import { agentPresetsStore } from "./store";
-import type { AgentPreset } from "./types";
+import type { AgentPresetTemplate } from "./templates";
+import { presetsKey, type AgentPreset } from "./types";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
+vi.mock("@/lib/errorToast", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/errorToast")>()), toastError: vi.fn() }));
 vi.mock("@/agents/launchAgent", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/agents/launchAgent")>()),
   launchAgent: vi.fn(async () => "node1"),
@@ -33,7 +35,8 @@ const FOLDER = "D:/repo";
 
 let host: HTMLDivElement;
 let root: Root;
-let stopFold: (() => void) | undefined;
+/** The database's settings, as the faked backend keeps them. */
+let settings: Map<string, unknown>;
 
 const preset = (id: string, name: string, patch: Partial<AgentPreset> = {}): AgentPreset => ({
   id,
@@ -54,12 +57,32 @@ const preset = (id: string, name: string, patch: Partial<AgentPreset> = {}): Age
 const workspace = (kind: Workspace["kind"]): Workspace => ({ id: "w1", projectId: PROJECT, name: "Main", position: 0, pantheon: null, kind, folder: null });
 
 /** The project's presets as the store holds them once read. */
-const hold = (presets: AgentPreset[], defaultId: string | null = null, subagentDefaultId: string | null = null) =>
+const hold = (presets: AgentPreset[], defaultId: string | null = null, subagentDefaultId: string | null = null) => {
+  settings.set(presetsKey(PROJECT), { presets, defaultId, subagentDefaultId });
   agentPresetsStore.setState({ byProject: { [PROJECT]: { presets, defaultId, subagentDefaultId } }, status: { [PROJECT]: "ready" } });
+};
+
+const playwright: AgentPresetTemplate = {
+  id: "playwright",
+  description: () => "Drives a browser to check a page",
+  preset: { name: "Playwright", mcpServers: ["playwright"], instructions: "Shoot each page" },
+};
 
 beforeEach(() => {
-  mockIPC((cmd) => (cmd === "get_setting" ? null : undefined));
+  settings = new Map();
+  mockIPC((cmd, args) => {
+    const a = (args ?? {}) as Record<string, unknown>;
+    if (cmd === "get_setting") return settings.get(a.key as string) ?? null;
+    if (cmd === "set_setting") {
+      settings.set(a.key as string, structuredClone(a.value));
+      return null;
+    }
+    // In a project Settings opens as a workspace tab of its own: the backend creates it, as it does for Notes.
+    if (cmd === "create_workspace") return { id: "s1", projectId: PROJECT, name: a.name, position: 1, pantheon: null, kind: a.kind, folder: null };
+    return undefined;
+  });
   vi.mocked(launchAgent).mockClear();
+  vi.mocked(toastError).mockClear();
   arriveLaunched.mockClear();
   projectsStore.setState({
     projects: [{ id: PROJECT, name: "Repo", path: FOLDER, position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 }],
@@ -69,34 +92,115 @@ beforeEach(() => {
   workspacesStore.setState({ projectId: PROJECT, workspaces: [workspace("canvas")], activeId: "w1" });
   agentPresetsStore.setState({ byProject: {}, status: {}, deleted: {}, version: 0 });
   agentsPanelStore.setState({ open: true, filter: "all", held: false });
-  presetsPanelStore.setState({ open: false, heldAgents: false });
   settingsPageStore.setState({ open: false, section: null });
-  gitWindowStore.setState({ path: null });
-  reviewStore.setState({ nodeId: null });
+  presetsIntentStore.setState({ intent: null });
   laneStore.setState({ occupants: [] });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
 });
 afterEach(async () => {
-  stopFold?.();
-  stopFold = undefined;
+  // A Settings tab asked for waits for its page to be drawn: no page is here, and the wait must not reach the next test.
+  stopWaitingForSettings();
+  endPresetDrag();
   await act(async () => root.unmount());
   host.remove();
+  document.body.innerHTML = "";
   clearMocks();
 });
 
-const panel = () => host.querySelector<HTMLElement>("aside[data-presets-panel]");
-const rows = () => [...host.querySelectorAll<HTMLButtonElement>("button[data-panel-preset]")];
-const rowOf = (id: string) => host.querySelector<HTMLButtonElement>(`button[data-panel-preset="${id}"]`)!;
+const panel = () => document.body.querySelector<HTMLElement>("[data-presets-panel]");
+/** The kind of the workspace on screen: "settings" once Settings has opened as the project's tab. */
+const activeKind = () => workspacesStore.getState().workspaces.find((w) => w.id === workspacesStore.getState().activeId)?.kind;
+const rows = () => [...document.body.querySelectorAll<HTMLButtonElement>("button[data-panel-preset]")];
+const rowOf = (id: string) => document.body.querySelector<HTMLButtonElement>(`button[data-panel-preset="${id}"]`)!;
 const rowName = (row: Element) => row.querySelector("span > span")?.textContent;
-const show = () => act(async () => root.render(<PresetsPanel />));
+const toggle = () => host.querySelector<HTMLButtonElement>("button[data-presets-toggle]")!;
+const render = (templates: readonly AgentPresetTemplate[] = [playwright]) => act(async () => root.render(<PresetsButton templates={templates} />));
+const show = async (templates?: readonly AgentPresetTemplate[]) => {
+  await render(templates);
+  await act(async () => toggle().click());
+};
+const press = (element: Element) => act(async () => void (element as HTMLElement).click());
+const headerNew = () => panel()!.querySelector<HTMLButtonElement>("header button[data-new-preset]")!;
+const bodyNew = () => panel()!.querySelector<HTMLButtonElement>("[data-presets-footer] button[data-new-preset], [data-presets-empty] button[data-new-preset]")!;
+const templateTrigger = () => panel()!.querySelector<HTMLButtonElement>("button[data-template-menu]")!;
+const openTemplates = async () =>
+  act(async () => void templateTrigger().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" })));
+const pickTemplate = async (id: string) => {
+  await openTemplates();
+  await act(async () => void document.querySelector<HTMLElement>(`[data-template="${id}"]`)!.click());
+};
+
+/** A drag event as the webview sends it: the dataTransfer the app reads and sets. */
+function dragEvent(type: string, init: { types?: string[]; dropEffect?: string; x?: number; y?: number } = {}) {
+  const event = new MouseEvent(type, { bubbles: true, cancelable: true, clientX: init.x ?? 0, clientY: init.y ?? 0 });
+  const data = { types: init.types ?? [], dropEffect: init.dropEffect ?? "none", effectAllowed: "", setData: vi.fn() };
+  Object.defineProperty(event, "dataTransfer", { value: data });
+  return { event, data };
+}
+
+describe("the pop-up", () => {
+  it("opens from the rail's button beside it, to its left, marked for the toasts to lift clear of, under <body>", async () => {
+    hold([preset("a", "Alpha")]);
+    await render();
+    expect(panel()).toBeNull();
+    expect(toggle().getAttribute("aria-label")).toBe("Presets");
+    await act(async () => toggle().click());
+    expect(panel()).not.toBeNull();
+    expect(panel()!.getAttribute("aria-label")).toBe("Presets");
+    expect(panel()!.getAttribute("data-side")).toBe("left");
+    expect(panel()!.hasAttribute("data-rail-overlay")).toBe(true);
+    // shell/toastLift.ts watches <body>'s children: the portal it opens in is one.
+    let portal: HTMLElement = panel()!;
+    while (portal.parentElement && portal.parentElement !== document.body) portal = portal.parentElement;
+    expect(portal.parentElement).toBe(document.body);
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("closes from its Close, from Escape and from its button again", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    await press(panel()!.querySelector('button[aria-label="Close presets"]')!);
+    expect(panel()).toBeNull();
+    await act(async () => toggle().click());
+    expect(panel()).not.toBeNull();
+    await act(async () => void panel()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    expect(panel()).toBeNull();
+    await act(async () => toggle().click());
+    await act(async () => toggle().click());
+    expect(panel()).toBeNull();
+  });
+
+  it("holds no lane and folds nothing: the Agents panel stays as it was, open or not", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    expect(laneStore.getState().occupants).toEqual([]);
+    expect(agentsPanelStore.getState()).toMatchObject({ open: true, held: false });
+    await press(panel()!.querySelector('button[aria-label="Close presets"]')!);
+    expect(agentsPanelStore.getState()).toMatchObject({ open: true, held: false });
+    agentsPanelStore.setState({ open: false });
+    await act(async () => toggle().click());
+    expect(agentsPanelStore.getState()).toMatchObject({ open: false, held: false });
+  });
+
+  it("is off in no project: its button is greyed", async () => {
+    projectsStore.setState({ activeId: null });
+    await render();
+    expect(toggle().disabled).toBe(true);
+  });
+
+  it("takes the keyboard to the first preset when it opens", async () => {
+    hold([preset("a", "Alpha"), preset("b", "Beta")]);
+    await show();
+    expect(document.activeElement).toBe(rowOf("a"));
+  });
+});
 
 describe("the panel's list", () => {
   it("lists the repo's presets in their order, each named for what a click does, with its marks as words", async () => {
     hold([preset("a", "Alpha"), preset("b", "Beta", { skills: ["lint", "review"] }), preset("c", "Gamma")], "a", "b");
     await show();
-    expect(panel()?.getAttribute("aria-label")).toBe("Presets");
     expect(rows().map((r) => r.dataset.panelPreset)).toEqual(["a", "b", "c"]);
     expect(rows().map(rowName)).toEqual(["Alpha", "Beta", "Gamma"]);
     expect(rows().map((r) => r.getAttribute("aria-label"))).toEqual(["Start an agent from Alpha", "Start an agent from Beta", "Start an agent from Gamma"]);
@@ -106,48 +210,42 @@ describe("the panel's list", () => {
     expect(marks("c")).toEqual([]);
     expect(rowOf("b").textContent).toContain("2 skills");
     expect(panel()?.textContent).toContain("Click to start an agent, or drag it onto the canvas");
-    expect(host.querySelector("[data-presets-empty]")).toBeNull();
+    expect(document.body.querySelector("[data-presets-empty]")).toBeNull();
   });
 
   it("reads the project's presets from the database when they are not read yet", async () => {
-    mockIPC((cmd) => {
-      if (cmd === "get_setting") return { presets: [preset("a", "Alpha")], defaultId: null, subagentDefaultId: null };
-      return undefined;
-    });
+    settings.set(presetsKey(PROJECT), { presets: [preset("a", "Alpha")], defaultId: null, subagentDefaultId: null });
     await show();
     await vi.waitFor(() => expect(rows().map(rowName)).toEqual(["Alpha"]));
   });
 
   it("says to open a project when none is", async () => {
-    projectsStore.setState({ activeId: null });
-    await show();
+    await render();
+    await act(async () => toggle().click());
+    await act(async () => projectsStore.setState({ activeId: null }));
     expect(panel()?.textContent).toContain("Open a project to see its agent presets");
     expect(rows()).toEqual([]);
-  });
-
-  it("holds the right lane while it is on screen, and gives it up when it goes", async () => {
-    hold([preset("a", "Alpha")]);
-    await show();
-    expect(laneStore.getState().occupants).toContain("presets");
-    await act(async () => root.render(null));
-    expect(laneStore.getState().occupants).not.toContain("presets");
+    expect(headerNew().disabled).toBe(true);
   });
 });
 
 describe("starting an agent from a preset", () => {
-  it("launches Claude from the preset's id on a click, then lets the new node arrive", async () => {
+  it("launches Claude from the preset's id on a click, lets the new node arrive, and goes", async () => {
     hold([preset("a", "Alpha"), preset("b", "Beta")]);
     await show();
     await act(async () => rowOf("b").click());
     await vi.waitFor(() => expect(launchAgent).toHaveBeenCalledTimes(1));
     expect(launchAgent).toHaveBeenCalledWith("claude", expect.any(Object), expect.objectContaining({ x: expect.any(Number), y: expect.any(Number) }), "b");
     await vi.waitFor(() => expect(arriveLaunched).toHaveBeenCalledWith("node1"));
+    await vi.waitFor(() => expect(panel()).toBeNull());
   });
 
-  it("starts each preset from its own row", async () => {
+  it("starts each preset from its own row, one at a time", async () => {
     hold([preset("a", "Alpha"), preset("b", "Beta")]);
     await show();
     await act(async () => rowOf("a").click());
+    await vi.waitFor(() => expect(panel()).toBeNull());
+    await act(async () => toggle().click());
     await act(async () => rowOf("b").click());
     await vi.waitFor(() => expect(launchAgent).toHaveBeenCalledTimes(2));
     expect(vi.mocked(launchAgent).mock.calls.map((call) => call[3])).toEqual(["a", "b"]);
@@ -160,7 +258,7 @@ describe("starting an agent from a preset", () => {
     expect(rowOf("a").getAttribute("aria-disabled")).toBe("false");
   });
 
-  it("launches nothing without a canvas: the rows are greyed and say why", async () => {
+  it("launches nothing without a canvas, and stays: the rows are greyed and say why", async () => {
     workspacesStore.setState({ workspaces: [workspace("code")], activeId: "w1" });
     hold([preset("a", "Alpha")]);
     await show();
@@ -169,6 +267,7 @@ describe("starting an agent from a preset", () => {
     expect(panel()?.textContent).toContain("Show a canvas to start an agent from a preset");
     await act(async () => rowOf("a").click());
     expect(launchAgent).not.toHaveBeenCalled();
+    expect(panel()).not.toBeNull();
     expect(await launchPresetAt("a")).toBeNull();
     expect(launchAgent).not.toHaveBeenCalled();
   });
@@ -199,118 +298,243 @@ describe("starting an agent from a preset", () => {
   });
 });
 
-describe("with no preset", () => {
-  // In a project Settings opens as a workspace tab of its own: the backend creates it, as it does for Notes.
-  beforeEach(() =>
-    mockIPC((cmd, raw) => {
-      if (cmd === "get_setting") return null;
-      if (cmd !== "create_workspace") return undefined;
-      const { name, kind } = raw as { name: string; kind: Workspace["kind"] };
-      return { id: "s1", projectId: PROJECT, name, position: 1, pantheon: null, kind, folder: null };
-    }),
-  );
-  // A Settings tab asked for waits for its page to be drawn: no page is here, and the wait must not reach the next test.
-  afterEach(() => stopWaitingForSettings());
-  const activeKind = () => workspacesStore.getState().workspaces.find((w) => w.id === workspacesStore.getState().activeId)?.kind;
+describe("dragging a preset out of the pop-up", () => {
+  /** A frame later: the pop-up goes inert after the dragstart, never in it. */
+  const tick = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 5))));
+  const canvasOf = () => {
+    const canvas = document.createElement("div");
+    canvas.className = "excalidraw";
+    document.body.append(canvas);
+    return canvas;
+  };
 
-  it("says what presets are in one line, and its link opens Settings on Agent presets", async () => {
-    hold([]);
-    await show();
-    const empty = host.querySelector<HTMLElement>("[data-presets-empty]")!;
-    expect(empty.querySelector("p")?.textContent).toBe("A preset sets up an agent terminal in advance: its model, skills, plugins, MCP servers and instructions, for this repo");
-    expect(rows()).toEqual([]);
-    const edit = empty.querySelector<HTMLButtonElement>("button[data-edit-presets]")!;
-    expect(edit.textContent).toBe("Edit presets");
-    await act(async () => edit.click());
-    expect(activeKind()).toBe("settings");
-    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
-  });
-
-  it("keeps its way to Settings under a list too", async () => {
+  it("stays mounted at the drag's start, carrying the preset, then lets the pointer through and shows nothing", async () => {
     hold([preset("a", "Alpha")]);
     await show();
-    const edit = panel()!.querySelector<HTMLButtonElement>("button[data-edit-presets]")!;
-    expect(edit.textContent).toBe("Edit presets");
-    await act(async () => edit.click());
-    expect(activeKind()).toBe("settings");
-    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
+    const source = rowOf("a");
+    const { event, data } = dragEvent("dragstart");
+    // Not inside an act, which could outwait the frame: what the dragstart itself leaves is read as it returns.
+    source.dispatchEvent(event);
+    expect(data.setData).toHaveBeenCalledWith(PRESET_DRAG_MIME, "a");
+    // Its source stays where it is, and nothing changes in the start itself: a drag whose source changes there is cancelled.
+    expect(panel()).not.toBeNull();
+    expect(source.isConnected).toBe(true);
+    expect(panel()!.hasAttribute("data-dragging")).toBe(false);
+    await tick();
+    // A drop on the strip it covers then reaches the canvas under it.
+    expect(panel()!.hasAttribute("data-dragging")).toBe(true);
+    expect(panel()!.className).toContain("pointer-events-none");
+    expect(panel()!.className).toContain("opacity-0");
+    expect(source.isConnected).toBe(true);
+    // A modal popover would put `pointer-events: none` on the page: the canvas would never hear the drop.
+    expect(document.body.style.pointerEvents).not.toBe("none");
+  });
+
+  it("shows again, as it was, when the drag ends with no drop taken", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    await act(async () => void rowOf("a").dispatchEvent(dragEvent("dragstart").event));
+    await tick();
+    await act(async () => void rowOf("a").dispatchEvent(dragEvent("dragend").event));
+    expect(panel()).not.toBeNull();
+    expect(panel()!.hasAttribute("data-dragging")).toBe(false);
+    expect(panel()!.className).not.toContain("pointer-events-none");
+  });
+
+  it("never goes inert for a drag that ended before the frame", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    await act(async () => {
+      rowOf("a").dispatchEvent(dragEvent("dragstart").event);
+      rowOf("a").dispatchEvent(dragEvent("dragend").event);
+    });
+    await tick();
+    expect(panel()!.hasAttribute("data-dragging")).toBe(false);
+  });
+
+  it("shows again at a press, whatever ended the drag", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    await act(async () => void rowOf("a").dispatchEvent(dragEvent("dragstart").event));
+    await tick();
+    expect(panel()!.hasAttribute("data-dragging")).toBe(true);
+    await act(async () => void document.body.dispatchEvent(new Event("pointerdown", { bubbles: true })));
+    if (!panel()) await act(async () => toggle().click());
+    expect(panel()!.hasAttribute("data-dragging")).toBe(false);
+  });
+
+  it("starts the agent where the drop lands on the canvas, and the pop-up goes at once, shown whole when it opens again", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    const canvas = canvasOf();
+    await act(async () => void rowOf("a").dispatchEvent(dragEvent("dragstart").event));
+    await tick();
+    const over = dragEvent("dragover", { types: [PRESET_DRAG_MIME], x: 400, y: 300 });
+    canvas.dispatchEvent(over.event);
+    // The canvas takes the drag: the drop is allowed there.
+    expect(over.event.defaultPrevented).toBe(true);
+    expect(over.data.dropEffect).toBe("copy");
+    await act(async () => void canvas.dispatchEvent(dragEvent("drop", { types: [PRESET_DRAG_MIME], x: 400, y: 300 }).event));
+    // Its source went with it: no dragend comes, and the pop-up does not wait for one.
+    expect(panel()).toBeNull();
+    await vi.waitFor(() => expect(launchAgent).toHaveBeenCalledWith("claude", expect.any(Object), expect.objectContaining({ x: expect.any(Number), y: expect.any(Number) }), "a"));
+    await act(async () => toggle().click());
+    expect(panel()).not.toBeNull();
+    expect(panel()!.hasAttribute("data-dragging")).toBe(false);
+  });
+
+  it("starts nothing for a drop on the pop-up itself: it is not the canvas, and it stays", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    await act(async () => void rowOf("a").dispatchEvent(dragEvent("dragstart").event));
+    const over = dragEvent("dragover", { types: [PRESET_DRAG_MIME] });
+    rowOf("a").dispatchEvent(over.event);
+    expect(over.event.defaultPrevented).toBe(false);
+    await act(async () => void rowOf("a").dispatchEvent(dragEvent("drop", { types: [PRESET_DRAG_MIME] }).event));
+    expect(launchAgent).not.toHaveBeenCalled();
+    expect(panel()).not.toBeNull();
   });
 });
 
-describe("among the right lane's panels", () => {
-  it("folds an open Agents panel while it is open, and gives it back when it closes", () => {
-    expect(agentsPanelStore.getState().open).toBe(true);
-    openPresetsPanel();
-    expect(presetsPanelStore.getState()).toEqual({ open: true, heldAgents: true });
-    expect(agentsPanelStore.getState()).toMatchObject({ open: false, held: true });
-    closePresetsPanel();
-    expect(presetsPanelStore.getState()).toEqual({ open: false, heldAgents: false });
-    expect(agentsPanelStore.getState()).toMatchObject({ open: true, held: false });
+describe("with no preset", () => {
+  it("says what presets are in one line, and offers New preset, New from template and Edit presets", async () => {
+    hold([]);
+    await show();
+    const empty = document.body.querySelector<HTMLElement>("[data-presets-empty]")!;
+    expect(empty.querySelector("p")?.textContent).toBe("A preset sets up an agent terminal in advance: its model, skills, plugins, MCP servers and instructions, for this repo");
+    expect(rows()).toEqual([]);
+    expect(empty.querySelector("button[data-new-preset]")?.textContent).toBe("New preset");
+    expect(empty.querySelector("button[data-template-menu]")?.textContent).toBe("New from template");
+    expect(empty.querySelector("button[data-edit-presets]")?.textContent).toBe("Edit presets");
+    expect(panel()!.querySelector("[data-presets-footer]")).toBeNull();
   });
 
-  it("leaves an Agents panel that was closed closed", () => {
-    agentsPanelStore.setState({ open: false, held: false });
-    openPresetsPanel();
-    expect(presetsPanelStore.getState().heldAgents).toBe(false);
-    closePresetsPanel();
-    expect(agentsPanelStore.getState()).toMatchObject({ open: false, held: false });
-  });
-
-  it("opens and closes from the rail's button again", () => {
-    togglePresetsPanel();
-    expect(presetsPanelStore.getState().open).toBe(true);
-    togglePresetsPanel();
-    expect(presetsPanelStore.getState().open).toBe(false);
-    expect(agentsPanelStore.getState().open).toBe(true);
-  });
-
-  it("does not give the Agents panel back while a work window holds the place", () => {
-    openPresetsPanel();
-    gitWindowStore.setState({ path: "D:/repo" });
-    closePresetsPanel();
-    expect(agentsPanelStore.getState()).toMatchObject({ open: false, held: true });
-  });
-
-  it("closes when the Agents panel is opened, the Agents panel's choice winning", () => {
-    stopFold = installPresetsPanelFold();
-    openPresetsPanel();
-    expect(presetsPanelStore.getState().open).toBe(true);
-    setAgentsPanel(true);
-    expect(presetsPanelStore.getState().open).toBe(false);
-    expect(agentsPanelStore.getState()).toMatchObject({ open: true, held: false });
-  });
-
-  it("closes when a work window opens", () => {
-    stopFold = installPresetsPanelFold();
-    openPresetsPanel();
-    settingsPageStore.setState({ open: true, section: null });
-    expect(presetsPanelStore.getState().open).toBe(false);
-  });
-
-  it("gives way to the Agents panel only once its fold is installed", () => {
-    openPresetsPanel();
-    setAgentsPanel(true);
-    expect(presetsPanelStore.getState().open).toBe(true);
-  });
-
-  it("is drawn by its host only while open, the host installing the fold", async () => {
-    hold([preset("a", "Alpha")]);
-    await act(async () => root.render(<PresetsPanelHost fallback={() => null} />));
+  it("opens Settings on Agent presets from Edit presets, and the pop-up goes", async () => {
+    hold([]);
+    await show();
+    await press(document.body.querySelector("[data-presets-empty] button[data-edit-presets]")!);
+    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
+    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
+    expect(presetsIntentStore.getState().intent).toBeNull();
     expect(panel()).toBeNull();
-    await act(async () => openPresetsPanel());
+  });
+
+  it("makes a blank preset from its New preset, the way the section does", async () => {
+    hold([]);
+    await show();
+    await press(document.body.querySelector("[data-presets-empty] button[data-new-preset]")!);
+    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
+    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
+    expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["New preset"]);
+  });
+});
+
+describe("under a list", () => {
+  it("keeps its way to Settings, which closes the pop-up", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    const edit = panel()!.querySelector<HTMLButtonElement>("[data-presets-footer] button[data-edit-presets]")!;
+    expect(edit.textContent).toBe("Edit presets");
+    await press(edit);
+    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
+    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
+    expect(presetsIntentStore.getState().intent).toBeNull();
+    expect(panel()).toBeNull();
+  });
+
+  it("offers New preset and New from template beside it, and a New preset in its header, before Close", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    const footer = panel()!.querySelector<HTMLElement>("[data-presets-footer]")!;
+    expect([...footer.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["New preset", "New from template", "Edit presets"]);
+    const header = [...panel()!.querySelectorAll<HTMLButtonElement>("header button")];
+    expect(header.map((b) => b.getAttribute("aria-label"))).toEqual(["New preset", "Close presets"]);
+  });
+});
+
+describe("New preset", () => {
+  it.each([
+    ["its header's +", () => headerNew()],
+    ["its footer's button", () => bodyNew()],
+  ])("from %s: makes a blank preset under a free name, opens Settings on it ready to type, and goes", async (_name, button) => {
+    hold([preset("a", "New preset")]);
+    await show();
+    await press(button());
+    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
+    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
+    const made = agentPresetsStore.getState().list(PROJECT).find((p) => p.name === "New preset (2)")!;
+    expect(made).toBeDefined();
+    expect(presetsIntentStore.getState().intent).toEqual({ kind: "fresh", projectId: PROJECT, presetId: made.id });
+    expect(panel()).toBeNull();
+    // It was saved, not only drawn.
+    expect((settings.get(presetsKey(PROJECT)) as { presets: AgentPreset[] }).presets.map((p) => p.name)).toEqual(["New preset", "New preset (2)"]);
+  });
+
+  it("makes one preset from two quick presses", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    const plus = headerNew();
+    await act(async () => {
+      plus.click();
+      plus.click();
+    });
+    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
+    expect(agentPresetsStore.getState().list(PROJECT)).toHaveLength(2);
+  });
+
+  it("stays, with Settings shut, when the preset could not be saved", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    mockIPC((cmd) => {
+      if (cmd === "set_setting") throw new Error("disk full");
+      return undefined;
+    });
+    await press(headerNew());
+    await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith("Could not save the preset", expect.anything()));
+    expect(settingsPageStore.getState().open).toBe(false);
+    expect(activeKind()).toBe("canvas");
+    expect(presetsIntentStore.getState().intent).toBeNull();
     expect(panel()).not.toBeNull();
-    await act(async () => setAgentsPanel(true));
-    expect(panel()).toBeNull();
-    expect(presetsPanelStore.getState().open).toBe(false);
+  });
+});
+
+describe("New from template", () => {
+  it("lists the registry's templates in a menu, each with its line", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    await openTemplates();
+    const item = document.querySelector<HTMLElement>('[data-template="playwright"]')!;
+    expect(item.textContent).toContain("Playwright");
+    expect(item.textContent).toContain("Drives a browser to check a page");
   });
 
-  it("closes from its Close button, the Agents panel it folded coming back", async () => {
+  it("opens Settings on Agent presets with its template picked, adds nothing, and the pop-up goes", async () => {
     hold([preset("a", "Alpha")]);
-    await act(async () => root.render(<PresetsPanelHost fallback={() => null} />));
-    await act(async () => openPresetsPanel());
-    expect(agentsPanelStore.getState().open).toBe(false);
-    await act(async () => panel()!.querySelector<HTMLButtonElement>('button[aria-label="Close presets"]')!.click());
+    await show();
+    await pickTemplate("playwright");
+    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
+    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
+    expect(presetsIntentStore.getState().intent).toEqual({ kind: "template", projectId: PROJECT, templateId: "playwright" });
+    expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Alpha"]);
     expect(panel()).toBeNull();
-    expect(agentsPanelStore.getState().open).toBe(true);
+  });
+
+  it("is offered with no preset too", async () => {
+    hold([]);
+    await show();
+    await pickTemplate("playwright");
+    expect(presetsIntentStore.getState().intent).toEqual({ kind: "template", projectId: PROJECT, templateId: "playwright" });
+  });
+
+  it('says "No templates yet", greyed and never picked, while there are none', async () => {
+    hold([preset("a", "Alpha")]);
+    await show([]);
+    await openTemplates();
+    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "No templates yet")!;
+    expect(item.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => void item.click());
+    expect(presetsIntentStore.getState().intent).toBeNull();
+    expect(settingsPageStore.getState().open).toBe(false);
+    expect(activeKind()).toBe("canvas");
   });
 });

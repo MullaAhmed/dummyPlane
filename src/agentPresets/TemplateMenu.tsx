@@ -1,0 +1,47 @@
+import { ChevronDown } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { useMessages } from "@/i18n";
+import { agentPresetsMessages } from "./messages";
+import type { AgentPresetTemplate } from "./templates";
+
+/**
+ * "New from template": the registry's templates, each with its line. Picking one shows what it sets up before it is
+ * added. With none yet, the menu says so on a row greyed by its ink (docs/design-system.md, Disabled). The Settings
+ * section's and the Presets pop-up's.
+ */
+export function TemplateMenu({
+  templates,
+  onPick,
+  disabled,
+}: {
+  templates: readonly AgentPresetTemplate[];
+  onPick: (template: AgentPresetTemplate) => void;
+  disabled?: boolean;
+}) {
+  const t = useMessages(agentPresetsMessages);
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="ghost" size="sm" data-template-menu disabled={disabled} className="text-dp-text-2 hover:text-dp-text">
+          {t.fromTemplate}
+          <ChevronDown data-icon="inline-end" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-72">
+        {templates.length === 0 ? (
+          <DropdownMenuItem disabled className="data-disabled:text-dp-text-3 data-disabled:opacity-100">
+            {t.noTemplates}
+          </DropdownMenuItem>
+        ) : (
+          templates.map((template) => (
+            <DropdownMenuItem key={template.id} data-template={template.id} onSelect={() => onPick(template)} className="flex-col items-start gap-0">
+              <span className="text-(length:--text-ui) text-dp-text">{template.preset.name}</span>
+              <span className="text-xs text-dp-text-2">{template.description(t)}</span>
+            </DropdownMenuItem>
+          ))
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
