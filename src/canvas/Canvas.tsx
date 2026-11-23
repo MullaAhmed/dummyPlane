@@ -301,7 +301,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
   );
 
   return (
-    // `data-canvas-view`: what gives the canvas the keyboard closes the Settings page over it (src/settings/SettingsPage.tsx).
+    // `data-canvas-view`: what gives the canvas the keyboard closes the floating Settings page over it (src/settings/SettingsPage.tsx).
     <div data-canvas-view className="absolute inset-0">
       <DotGrid />
       <GroupBackdrops />

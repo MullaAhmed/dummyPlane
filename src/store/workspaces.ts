@@ -39,6 +39,8 @@ export interface WorkspacesState {
   openCode: () => Promise<string | null>;
   /** Selects the project's notes tab, creating it the first time; resolves with its id. */
   openNotes: () => Promise<string | null>;
+  /** Selects the project's settings tab, creating it the first time; resolves with its id. */
+  openSettings: () => Promise<string | null>;
   rename: (id: string, name: string) => Promise<void>;
   /** Deletes a workspace (never the last one) and selects its neighbor if it was active. */
   remove: (id: string) => Promise<void>;
@@ -58,21 +60,28 @@ export interface WorkspacesState {
   ensurePantheon: (id: string, taken?: readonly string[]) => Promise<string>;
 }
 
+/** The project's single tabs, one of each at most; every other kind is a canvas. */
+type SingleKind = Exclude<WorkspaceKind, "canvas">;
+
+/** The names the project's single tabs are created with; its keys are the single kinds, read here and by `isCanvas` alike. */
+const SINGLE_NAMES: Record<SingleKind, string> = { code: "Code", notes: "Notes", settings: "Settings" };
+
+const SINGLE_KINDS: readonly string[] = Object.keys(SINGLE_NAMES);
+const isSingleKind = (kind: string | undefined): kind is SingleKind => kind !== undefined && SINGLE_KINDS.includes(kind);
+
 /** Older rows (and an unknown kind) read as a canvas; one without a folder, as the project's own. */
-const withKind = (w: Workspace): Workspace => ({ ...w, kind: w.kind === "code" || w.kind === "notes" ? w.kind : "canvas", folder: w.folder ?? null });
+const withKind = (w: Workspace): Workspace => ({ ...w, kind: isSingleKind(w.kind) ? w.kind : "canvas", folder: w.folder ?? null });
 
 export const isCode = (w: Workspace | undefined) => w?.kind === "code";
 export const isNotes = (w: Workspace | undefined) => w?.kind === "notes";
-/** A free whiteboard: what holds terminals, Fleets and drawings, unlike the project's code and notes tabs. An unknown kind reads as a canvas, as the backend reads it. */
-export const isCanvas = (w: Workspace | undefined): w is Workspace & { kind: "canvas" } => w !== undefined && !isCode(w) && !isNotes(w);
+export const isSettings = (w: Workspace | undefined) => w?.kind === "settings";
+/** A free whiteboard: what holds terminals, Fleets and drawings, unlike the project's code, notes and settings tabs. An unknown kind reads as a canvas, as the backend reads it. */
+export const isCanvas = (w: Workspace | undefined): w is Workspace & { kind: "canvas" } => w !== undefined && !isSingleKind(w.kind);
 
-/** The last canvas workspace is never deleted; the code and notes tabs always may be. */
+/** The last canvas workspace is never deleted; the code, notes and settings tabs always may be. */
 export function canRemove(workspaces: readonly Workspace[], workspace: Workspace): boolean {
   return !isCanvas(workspace) || workspaces.filter(isCanvas).length > 1;
 }
-
-/** The names the project's single tabs are created with. */
-const SINGLE_NAMES: Record<Exclude<WorkspaceKind, "canvas">, string> = { code: "Code", notes: "Notes" };
 
 /**
  * How much of a saved order `inSavedOrder` leaves out: nothing, some entries (one that is no id), or all of it (not a
@@ -126,8 +135,8 @@ export function createWorkspacesStore() {
       setSetting(activeKey(projectId), id).catch((error: unknown) => console.warn("active workspace not saved", error));
     };
 
-    /** The project's code or notes tab: one per project, the backend hands back the existing one too. */
-    const openSingle = async (kind: Exclude<WorkspaceKind, "canvas">): Promise<string | null> => {
+    /** The project's code, notes or settings tab: one per project, the backend hands back the existing one too. */
+    const openSingle = async (kind: SingleKind): Promise<string | null> => {
       const projectId = get().projectId;
       if (!projectId) return null;
       let single = get().workspaces.find((w) => w.kind === kind);
@@ -172,6 +181,7 @@ export function createWorkspacesStore() {
 
       openCode: () => openSingle("code"),
       openNotes: () => openSingle("notes"),
+      openSettings: () => openSingle("settings"),
 
       rename: async (id, name) => {
         const trimmed = name.trim();

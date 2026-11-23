@@ -7,7 +7,7 @@ import { holdAgentsPanel, releaseAgentsPanel } from "./agentsPanelState";
 
 const WINDOWS = ["review", "git", "code", "notes", "settings"] as const;
 
-/** Which work windows are on screen: the review panel, the git window, the Code Studio and Notes workspaces, and the Settings page. */
+/** Which work windows are on screen: the review panel, the git window, the Code Studio and Notes workspaces, and Settings (its tab or its floating page). */
 export function openWorkWindows(): Record<(typeof WINDOWS)[number], boolean> {
   const { workspaces, activeId } = workspacesStore.getState();
   const active = workspaces.find((w) => w.id === activeId);

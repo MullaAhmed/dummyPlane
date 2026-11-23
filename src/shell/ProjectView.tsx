@@ -14,7 +14,7 @@ import { ReviewPanel } from "@/review/ReviewPanel";
 import { PlacementGhost } from "@/agents/PlacementGhost";
 import { useProjects } from "@/store/projects";
 import { useWorkspaces } from "@/store/workspaces";
-import { SettingsHost } from "@/settings/SettingsPage";
+import { SettingsHost, SettingsWorkspace } from "@/settings/SettingsPage";
 import { useSettingsPage } from "@/settings/settingsStore";
 import { ActivityRail } from "./ActivityRail";
 import { CommandBar } from "./CommandBar";
@@ -44,7 +44,7 @@ const NotesWorkspace = lazy(() => import("@/notes/NotesWorkspace"));
 
 const useActiveWorkspace = () => useWorkspaces((s) => s.activeId);
 
-const SCOPES = { canvas: "canvas", code: "code workspace", notes: "notes workspace" } as const;
+const SCOPES = { canvas: "canvas", code: "code workspace", notes: "notes workspace", settings: "settings workspace" } as const;
 
 /**
  * The command band's height (the bar, which grows with the field's lines), published on the view as
@@ -85,8 +85,9 @@ export function ProjectView() {
   const kind = useWorkspaces((s) => s.workspaces.find((w) => w.id === s.activeId)?.kind ?? "canvas");
   const projectId = useProjects((s) => s.activeId);
   const canvas = kind === "canvas";
-  // The Settings page takes the whole work area, as the Notes page does, the canvas's floating bars' places too: they
-  // hide while it is open, kept mounted (the command bar keeps a draft being written).
+  // The floating Settings page takes the whole work area, as the Notes page does, the canvas's floating bars' places
+  // too: they hide while it is open, kept mounted (the command bar keeps a draft being written). The Settings tab is a
+  // workspace of its own, without them.
   const settingsOpen = useSettingsPage((s) => s.open);
   const panelOpen = useAgentsPanel((s) => s.open);
   // The work area's right inset, published beside `--dp-bottom-band`: the activity rail's room, or the lane's while it has an occupant.
@@ -119,6 +120,8 @@ export function ProjectView() {
                   <NotesWorkspace projectId={projectId} />
                 </Suspense>
               )
+            ) : kind === "settings" ? (
+              <SettingsWorkspace />
             ) : (
               <Canvas workspaceId={activeId} />
             )}
@@ -132,7 +135,7 @@ export function ProjectView() {
           )}
           <PresetsPanelHost fallback={panelCrash} />
           <WaitingNotice />
-          {/* The canvas's floating bars: the code and notes workspaces have their own. */}
+          {/* The canvas's floating bars: the code, notes and settings workspaces have their own. */}
           {canvas && (
             <>
               {/* One gutter from the bottom and the side (`layout.ts`): the foot of the corner's stack, in the command band. */}
