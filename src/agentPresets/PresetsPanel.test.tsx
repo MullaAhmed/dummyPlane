@@ -81,8 +81,6 @@ beforeEach(() => {
 afterEach(async () => {
   stopFold?.();
   stopFold = undefined;
-  // A Settings tab asked for waits for its page to be drawn: no page is here, and the wait must not reach the next test.
-  stopWaitingForSettings();
   await act(async () => root.unmount());
   host.remove();
   clearMocks();
@@ -211,6 +209,8 @@ describe("with no preset", () => {
       return { id: "s1", projectId: PROJECT, name, position: 1, pantheon: null, kind, folder: null };
     }),
   );
+  // A Settings tab asked for waits for its page to be drawn: no page is here, and the wait must not reach the next test.
+  afterEach(() => stopWaitingForSettings());
   const activeKind = () => workspacesStore.getState().workspaces.find((w) => w.id === workspacesStore.getState().activeId)?.kind;
 
   it("says what presets are in one line, and its link opens Settings on Agent presets", async () => {
