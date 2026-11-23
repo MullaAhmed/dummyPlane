@@ -15,6 +15,9 @@ import { TABS_HEIGHT } from "./layout";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import { tabTo } from "@/components/ui/tabTo";
 
+// A canvas tab's menu holds the scene files (sceneActions), which reach Excalidraw: never drawn here.
+vi.mock("@excalidraw/excalidraw", () => ({}));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let calls: string[];
@@ -299,6 +302,19 @@ describe("the folder of a workspace", () => {
     await withFolder(null);
     await openMenu("w1");
     expect(document.body.textContent).toContain("terminals already open stay where they are");
+  });
+
+  it("offers a canvas tab's scene files in its menu, beside what they act on, and not a code tab's", async () => {
+    await withFolder(null, [{ kind: "code", name: "Code" }]);
+    await openMenu("w1");
+    expect([...document.body.querySelectorAll<HTMLElement>("[data-scene-action]")].map((e) => e.textContent)).toEqual([
+      "Export the scene…",
+      "Import a scene…",
+      "Export as PNG…",
+    ]);
+    await act(async () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    await openMenu("x0");
+    expect(document.body.querySelector("[data-scene-action]")).toBeNull();
   });
 
   it("is not offered on the code workspace, which stays on the project", async () => {

@@ -22,6 +22,7 @@ import { canRemove as removable, isCanvas, isCode, isNotes, isSettings, useWorks
 import { HintedButton, IconButton } from "./buttons";
 import { TABS_HEIGHT } from "./layout";
 import { shellMessages } from "./messages";
+import { exportCurrentPng, exportCurrentScene, importIntoScene } from "./sceneActions";
 import { removeWorkspace } from "./workspaceActions";
 
 type Failure = "renameFailed" | "deleteFailed" | "createFailed" | "folderFailed";
@@ -37,6 +38,7 @@ let dragged: string | null = null;
 function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; active: boolean; canRemove: boolean; index: number; count: number }) {
   const { workspace, projectFolder, active, canRemove, index, count } = props;
   const t = useMessages(shellMessages).tabs;
+  const scene = useMessages(shellMessages).settings;
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   // The badge counts its workspace's live agents, on screen or not; closing it warns of every process.
@@ -184,6 +186,17 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
                 {t.useProjectFolder}
               </DropdownMenuItem>
               <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal normal-case tracking-normal">{t.folderNote}</DropdownMenuLabel>
+              <DropdownMenuSeparator />
+              {/* This canvas's files, beside what they act on: a tab not on screen is shown first, then its scene is used. */}
+              <DropdownMenuItem data-scene-action="export" onSelect={() => exportCurrentScene(workspace.id)}>
+                {scene.exportScene}
+              </DropdownMenuItem>
+              <DropdownMenuItem data-scene-action="import" onSelect={() => importIntoScene(workspace.id)}>
+                {scene.importScene}
+              </DropdownMenuItem>
+              <DropdownMenuItem data-scene-action="png" onSelect={() => exportCurrentPng(workspace.id)}>
+                {scene.exportPng}
+              </DropdownMenuItem>
               <DropdownMenuSeparator />
             </>
           )}

@@ -53,3 +53,28 @@ it("from the Settings tab, brings the last canvas shown back and exports it unde
   canvasStore.setState({ api });
   await vi.waitFor(() => expect(exportScene).toHaveBeenCalledWith(api, "Backend"));
 });
+
+it("from a canvas tab's menu, acts at once on the tab on screen", () => {
+  workspacesStore.setState({ workspaces: [{ id: "w1", name: "Backend", kind: "canvas" }], activeId: "w1" } as never);
+  exportCurrentScene("w1");
+  expect(exportScene).toHaveBeenCalledWith(api, "Backend");
+});
+
+it("from another canvas tab's menu, shows that tab and exports its own scene once drawn, never the one it replaced", async () => {
+  const frontend = {} as ExcalidrawImperativeAPI;
+  workspacesStore.setState({
+    workspaces: [
+      { id: "w1", name: "Backend", kind: "canvas" },
+      { id: "w2", name: "Frontend", kind: "canvas" },
+    ],
+    activeId: "w1",
+  } as never);
+  exportCurrentPng("w2");
+  expect(workspacesStore.getState().activeId).toBe("w2");
+  // Backend's canvas still holds the store until it unmounts: it is not the one asked for.
+  await Promise.resolve();
+  expect(exportPng).not.toHaveBeenCalled();
+  canvasStore.setState({ api: null });
+  canvasStore.setState({ api: frontend });
+  await vi.waitFor(() => expect(vi.mocked(exportPng).mock.calls[0]?.slice(0, 2)).toEqual([frontend, "Frontend"]));
+});

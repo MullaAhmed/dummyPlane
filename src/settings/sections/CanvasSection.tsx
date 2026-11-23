@@ -10,7 +10,7 @@ import { SettingRow, SettingsGroup, ToggleRow } from "../parts";
 
 /**
  * Canvas: how Arrange lays it out. The scene's files (export, import, PNG) are no setting: they act on one canvas, so
- * they stand with it (the palette's Scene commands), not here, where no canvas may be on screen.
+ * they stand with it, in a canvas tab's menu, and in the palette's Scene commands.
  */
 export function CanvasSection() {
   const t = useMessages(shellMessages).settings;
