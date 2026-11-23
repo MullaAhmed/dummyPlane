@@ -14,7 +14,6 @@ import {
   isOn,
   pickedOf,
   withItem,
-  withItems,
   type ClaudeExtensions,
   type ExtensionChoice,
   type ExtensionItem,
@@ -23,6 +22,7 @@ import type { SubagentExtras } from "@/ipc/subagentExtras";
 import { cn } from "@/lib/utils";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { sameFolder } from "@/nodes/terminal/folder";
+import { Hint } from "@/shell/buttons";
 import { resumeTerminal } from "@/nodes/terminal/registry";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, sessionOf, updateSession, useNodes } from "@/store/nodes";
@@ -113,6 +113,16 @@ function keepListWheel(node: HTMLElement | null): (() => void) | undefined {
 export const folderName = (cwd: string) => cwd.split(/[\\/]/).filter(Boolean).pop() ?? cwd;
 
 /**
+ * What a list's baseline is, under the terminal's own switches: a sub-agent's spawner's pick, or the agent preset the
+ * terminal started from (`@/agentPresets`). A preset is a fixed set: its subagents too, which no pick names.
+ */
+export interface ExtensionBaseline {
+  extras: SubagentExtras;
+  /** The preset's subagents: an installed subagent is on under it only when named here. Undefined: not a preset. */
+  subagents?: readonly string[];
+}
+
+/**
  * One kind's list in the edit panel of a Claude terminal, or of a Fleet (its
  * session's, nested in the node): its items, each on or off for it alone, or
  * fixed and saying why. dummyPlane's own MCP server is one row (`withoutOwnServer`).
@@ -124,15 +134,18 @@ export function ExtensionList(props: {
   cwd: string;
   saved: string | null;
   choice: ExtensionChoice | undefined;
-  /** A sub-agent's: what its spawner picked (`@/ipc/subagentExtras`); the switches act on top of it. */
-  extras?: SubagentExtras;
+  /**
+   * What is on before the switches: a sub-agent's spawner's pick (`@/ipc/subagentExtras`), or the preset the
+   * terminal started from (`presetBaseline`). The switches act on top of it.
+   */
+  baseline?: ExtensionBaseline;
   lists: ExtensionLists;
   onRetry: () => void;
 }) {
-  const { nodeId, kind, lists, extras } = props;
+  const { nodeId, kind, lists, baseline } = props;
+  const extras = baseline?.extras;
   const t = useMessages(canvasMessages);
   const s = t.selection;
-  const [query, setQuery] = useState("");
   const fleet = useNodes((state) => state.nodes[nodeId]?.kind === "fleet");
 
   if (lists.state === "loading") return <Note>{t.loading}</Note>;
@@ -154,8 +167,18 @@ export function ExtensionList(props: {
     );
   }
 
-  const needle = query.trim().toLowerCase();
-  const shown = needle ? items.filter((item) => [item.name, item.id, item.description ?? ""].some((text) => text.toLowerCase().includes(needle))) : items;
+  // A preset's subagents are a fixed set as well: no pick kind carries them, so they are read here (`agentsOff` still
+  // turns off, on top of it). A plugin's subagent follows its plugin in the preset.
+  const presetAgents = kind === "agents" ? baseline?.subagents : undefined;
+  const base = (item: ExtensionItem): boolean => {
+    if (!presetAgents || item.fixed === "own") return baseOn(kind, item, extras);
+    if (item.source === "plugin") return item.plugin && extras?.plugins ? extras.plugins.includes(item.plugin) : item.enabled;
+    return presetAgents.includes(item.id);
+  };
+  const onFor = (item: ExtensionItem, choice: ExtensionChoice | undefined) =>
+    presetAgents ? !item.fixed && base(item) && !choice?.agentsOff?.includes(item.id) : isOn(kind, item, choice, extras);
+  const switchable = (item: ExtensionItem) => (presetAgents ? !item.fixed && base(item) : canSwitch(kind, item, extras));
+
   // The latest stored choice, not the one of this render: two quick clicks both count.
   // Read and written where the session lives: a terminal's payload, a Fleet's `session`.
   const latest = () => sessionOf(nodesStore.getState().nodes[nodeId])?.extensions;
@@ -168,29 +191,102 @@ export function ExtensionList(props: {
     store(before, withItem(kind, item, on, before, extras));
   };
   // Select all, Unselect all: every item shown (the search applies) that a choice can switch, in one change.
-  const switchAll = (on: boolean) => {
+  const switchAll = (shown: readonly ExtensionItem[], on: boolean) => {
     const before = latest();
-    const changing = shown.filter((item) => canSwitch(kind, item, extras) && isOn(kind, item, before, extras) !== on);
-    if (changing.length > 0) store(before, withItems(kind, changing, on, before, extras));
+    const changing = shown.filter((item) => switchable(item) && onFor(item, before) !== on);
+    if (changing.length > 0) store(before, changing.reduce((next, item) => withItem(kind, item, on, next, extras), before));
   };
-  const switchable = shown.filter((item) => canSwitch(kind, item, extras));
-  const onCount = shown.filter((item) => isOn(kind, item, props.choice, extras)).length;
-  // A kind its spawner picked: an item the pick left out (not one that follows its plugin) is off for that reason.
-  const picked = pickedOf(kind, extras) !== undefined;
-  const leftOut = (item: ExtensionItem) => picked && !item.fixed && item.source !== "plugin" && !baseOn(kind, item, extras);
+  // A kind its spawner picked, or its preset sets: an item left out (not one that follows its plugin) is off for that reason.
+  const picked = presetAgents !== undefined || pickedOf(kind, extras) !== undefined;
+  const fromPreset = baseline?.subagents !== undefined;
+  const leftOut = (item: ExtensionItem) => picked && !item.fixed && item.source !== "plugin" && !base(item);
+  const whyOff = (item: ExtensionItem) =>
+    item.fixed === "own"
+      ? fleet
+        ? s.missionServerAlwaysOn
+        : s.ownServerAlwaysOn
+      : item.fixed === "plugin"
+        ? s.followsPlugin
+        : item.source === "plugin"
+          ? s.offWithPlugin
+          : leftOut(item)
+            ? fromPreset
+              ? s.leftOutByPreset
+              : s.leftOutByPick
+            : s.offInSettings;
 
+  return (
+    <ExtensionListView
+      kind={kind}
+      items={items}
+      // Plugins turn on as well as off; the others only turn off what the user's settings (or the pick, or the preset) leave on.
+      stateOf={(item) => ({ on: onFor(item, props.choice), locked: !switchable(item), why: whyOff(item) })}
+      onToggle={toggle}
+      onSwitchAll={switchAll}
+      onPress={keepCanvasFocus}
+      note={picked && <Note>{fromPreset ? s.presetKind : s.pickedKind}</Note>}
+      after={
+        <>
+          {unlisted}
+          <RestartLine nodeId={nodeId} choice={props.choice} saved={props.saved} />
+        </>
+      }
+    />
+  );
+}
+
+/** How one row of a list stands: on or off, switchable or not and why not, or named and missing (`missing` says why). */
+export interface ExtensionRowState {
+  on: boolean;
+  locked: boolean;
+  /** Under a locked row's name: why it can't be switched. */
+  why?: string;
+  /** A name the list holds that this folder lacks: why it is missing, shown in the row's second line. */
+  missing?: string;
+  /** What the row offers beside its box: a missing plugin's install. `label` names it whole, for the hint and a screen reader. */
+  action?: { text: string; label: string; onClick: () => void };
+}
+
+/**
+ * The rows of one kind with their search and Select all, whoever keeps the choice: a terminal's edit panel
+ * (`ExtensionList`, on top of the user's setup) or an agent preset (`@/agentPresets`, a fixed set). The caller says how
+ * each row stands and stores the switches; `onPress` runs on every press (the edit panel keeps the canvas's focus).
+ */
+export function ExtensionListView(props: {
+  kind: ExtensionKind;
+  items: readonly ExtensionItem[];
+  stateOf: (item: ExtensionItem) => ExtensionRowState;
+  onToggle: (item: ExtensionItem, on: boolean) => void;
+  /** Select all, Unselect all: the items shown (the search applies). */
+  onSwitchAll: (shown: readonly ExtensionItem[], on: boolean) => void;
+  onPress?: (event: React.MouseEvent) => void;
+  /** Over the list: what its baseline is. */
+  note?: React.ReactNode;
+  /** Under the list. */
+  after?: React.ReactNode;
+}) {
+  const { kind, items, stateOf, onPress } = props;
+  const s = useMessages(canvasMessages).selection;
+  const [query, setQuery] = useState("");
+  const needle = query.trim().toLowerCase();
+  const shown = needle ? items.filter((item) => [item.name, item.id, item.description ?? ""].some((text) => text.toLowerCase().includes(needle))) : items;
+  const states = new Map(shown.map((item) => [item.id, stateOf(item)]));
+  const stateAt = (item: ExtensionItem) => states.get(item.id) ?? stateOf(item);
+  const switchable = shown.filter((item) => !stateAt(item).locked);
+  const onCount = shown.filter((item) => stateAt(item).on).length;
   const searchable = items.length >= SEARCH_FROM;
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
-      {picked && <Note>{s.pickedKind}</Note>}
+      {props.note}
       {searchable && <SearchField label={s.search(s.kinds[kind])} value={query} onChange={setQuery} />}
       {shown.length > 0 && (
         <ListToolbar
           // While a search narrows the list, it counts the items shown: the ones its buttons switch.
           count={needle ? s.onCountShown(onCount, shown.length) : s.onCount(onCount, items.length)}
-          canSelect={switchable.some((item) => !isOn(kind, item, props.choice, extras))}
-          canUnselect={switchable.some((item) => isOn(kind, item, props.choice, extras))}
-          onSwitchAll={switchAll}
+          canSelect={switchable.some((item) => !stateAt(item).on)}
+          canUnselect={switchable.some((item) => stateAt(item).on)}
+          onSwitchAll={(on) => props.onSwitchAll(shown, on)}
+          onPress={onPress}
           // Under a scrollbar's stable gutter, the checkboxes' column sits 8 px further in.
           gutter={searchable}
         />
@@ -202,26 +298,17 @@ export function ExtensionList(props: {
         // A long list keeps its scrollbar's room: narrowing the search doesn't shift the checkboxes.
         <ul ref={keepListWheel} aria-label={s.tabs[kind]} className={cn("-mx-2 min-h-0 flex-1 overflow-y-auto", searchable && "[scrollbar-gutter:stable]")}>
           {shown.map((item) => (
-            <ExtensionRow
-              key={item.id}
-              item={item}
-              on={isOn(kind, item, props.choice, extras)}
-              // Plugins turn on as well as off; the others only turn off what the user's settings (or the pick) leave on.
-              locked={!canSwitch(kind, item, extras)}
-              leftOut={leftOut(item)}
-              fleet={fleet}
-              onToggle={(on) => toggle(item, on)}
-            />
+            <ExtensionRow key={item.id} item={item} state={stateAt(item)} onPress={onPress} onToggle={(on) => props.onToggle(item, on)} />
           ))}
         </ul>
       )}
-      {unlisted}
-      <RestartLine nodeId={nodeId} choice={props.choice} saved={props.saved} />
+      {props.after}
     </div>
   );
 }
 
-function Note({ children }: { children: React.ReactNode }) {
+/** A quiet line of a list: loading, empty, what it can't show. */
+export function Note({ children }: { children: React.ReactNode }) {
   return (
     <p role="status" className="py-1 text-xs text-dp-text-3">
       {children}
@@ -269,20 +356,27 @@ const QUIET_BUTTON = "font-normal text-dp-text-2 hover:text-dp-text";
  * last button's label ends on the checkboxes' column, its hover as wide as a
  * row's (-mr-2), or the gutter's 8 px further in.
  */
-function ListToolbar(props: { count: string; canSelect: boolean; canUnselect: boolean; onSwitchAll: (on: boolean) => void; gutter: boolean }) {
+function ListToolbar(props: {
+  count: string;
+  canSelect: boolean;
+  canUnselect: boolean;
+  onSwitchAll: (on: boolean) => void;
+  onPress?: (event: React.MouseEvent) => void;
+  gutter: boolean;
+}) {
   const t = useMessages(canvasMessages).selection;
   return (
-    // A press on a disabled button lands here: it must not take the keyboard off the canvas either.
-    <div onMouseDown={keepCanvasFocus} className={cn("flex h-6 shrink-0 items-center justify-between gap-2", !props.gutter && "-mr-2")}>
+    // A press on a disabled button lands here: in the edit panel it must not take the keyboard off the canvas either.
+    <div onMouseDown={props.onPress} className={cn("flex h-6 shrink-0 items-center justify-between gap-2", !props.gutter && "-mr-2")}>
       <p role="status" className="min-w-0 truncate text-xs text-dp-text-3 tabular-nums">
         {props.count}
       </p>
       <div className="flex shrink-0 items-center gap-1">
-        <Button type="button" variant="ghost" size="xs" disabled={!props.canSelect} onMouseDown={keepCanvasFocus} onClick={() => props.onSwitchAll(true)} className={QUIET_BUTTON}>
+        <Button type="button" variant="ghost" size="xs" disabled={!props.canSelect} onMouseDown={props.onPress} onClick={() => props.onSwitchAll(true)} className={QUIET_BUTTON}>
           <ListChecks aria-hidden data-icon="inline-start" className="size-3.5" />
           {t.selectAll}
         </Button>
-        <Button type="button" variant="ghost" size="xs" disabled={!props.canUnselect} onMouseDown={keepCanvasFocus} onClick={() => props.onSwitchAll(false)} className={QUIET_BUTTON}>
+        <Button type="button" variant="ghost" size="xs" disabled={!props.canUnselect} onMouseDown={props.onPress} onClick={() => props.onSwitchAll(false)} className={QUIET_BUTTON}>
           <ListX aria-hidden data-icon="inline-start" className="size-3.5" />
           {t.unselectAll}
         </Button>
@@ -314,46 +408,46 @@ export const HOVERED_BOX = "group-hover/row:border-dp-text-2 data-checked:group-
  */
 const REVEAL = "group-has-[:focus-visible]/row:line-clamp-4 group-has-[:focus-visible]/row:whitespace-normal";
 
-function ExtensionRow(props: { item: ExtensionItem; on: boolean; locked: boolean; leftOut?: boolean; fleet: boolean; onToggle: (on: boolean) => void }) {
-  const { item, on, locked, onToggle } = props;
+function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; onPress?: (event: React.MouseEvent) => void; onToggle: (on: boolean) => void }) {
+  const { item, onToggle } = props;
+  const { on, locked, missing } = props.state;
   const t = useMessages(canvasMessages).selection;
   const id = useId();
   const described = useId();
   const reason = useId();
-  // Fixed, it says what it follows; off, why: a plugin's server or subagent is off because its plugin is, not
-  // because of a setting of its own.
-  const whyOff =
-    item.fixed === "own"
-      ? props.fleet
-        ? t.missionServerAlwaysOn
-        : t.ownServerAlwaysOn
-      : item.fixed === "plugin"
-        ? t.followsPlugin
-        : item.source === "plugin"
-          ? t.offWithPlugin
-          : props.leftOut
-            ? t.leftOutByPick
-            : t.offInSettings;
+  // Fixed, it says what it follows; off, why (the caller's words): a plugin's server or subagent is off because its
+  // plugin is, not because of a setting of its own.
   return (
     <li
       data-extension={item.id}
+      data-missing={missing ? "" : undefined}
       className={cn(
         "group/row flex min-h-10 items-center gap-3 rounded-md px-2 py-0.5",
         !locked && "hover:bg-dp-hover",
       )}
     >
-      <label htmlFor={id} onMouseDown={keepCanvasFocus} className={cn("min-w-0 flex-1", locked ? "cursor-not-allowed" : "cursor-pointer")}>
+      <label htmlFor={id} onMouseDown={props.onPress} className={cn("min-w-0 flex-1", locked ? "cursor-not-allowed" : "cursor-pointer")}>
         <span className="flex items-baseline gap-2">
           <span className={cn("min-w-0 truncate text-(length:--text-ui) leading-5", locked ? "text-dp-text-3" : "text-dp-text")}>{item.name}</span>
-          <span className="shrink-0 font-mono text-xs text-dp-text-3" title={t.sourceHints[item.source]}>
-            {t.sources[item.source]}
-          </span>
+          {/* A name this folder lacks says so by its word, where the source would be: never by a colour alone. */}
+          {missing ? (
+            <span className="shrink-0 font-mono text-xs text-dp-wait">{t.missingTag}</span>
+          ) : (
+            <span className="shrink-0 font-mono text-xs text-dp-text-3" title={t.sourceHints[item.source]}>
+              {t.sources[item.source]}
+            </span>
+          )}
         </span>
         {/* Why it is off or fixed, whole: its checkbox is disabled, so no focus could unfold it. A description is
-            cut to one line, its whole text on hover; the keyboard on the row's checkbox unfolds it, up to four lines (REVEAL). */}
-        {locked ? (
+            cut to one line, its whole text on hover; the keyboard on the row's checkbox unfolds it, up to four lines (REVEAL).
+            A missing one says why, whole: what to install. */}
+        {missing ? (
+          <span id={reason} className="block text-xs text-dp-text-2">
+            {missing}
+          </span>
+        ) : locked ? (
           <span id={reason} className="block text-xs text-dp-text-3">
-            {whyOff}
+            {props.state.why}
           </span>
         ) : (
           item.description && (
@@ -363,14 +457,29 @@ function ExtensionRow(props: { item: ExtensionItem; on: boolean; locked: boolean
           )
         )}
       </label>
+      {props.state.action && (
+        <Hint label={props.state.action.label}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            aria-label={props.state.action.label}
+            onMouseDown={props.onPress}
+            onClick={props.state.action.onClick}
+            className="shrink-0 text-xs font-normal text-dp-text-2 hover:text-dp-text"
+          >
+            {props.state.action.text}
+          </Button>
+        </Hint>
+      )}
       <Checkbox
         id={id}
         aria-label={item.name}
-        aria-describedby={locked ? reason : item.description ? described : undefined}
+        aria-describedby={locked || missing ? reason : item.description ? described : undefined}
         checked={on}
         disabled={locked}
         onCheckedChange={(checked) => onToggle(checked === true)}
-        onMouseDown={keepCanvasFocus}
+        onMouseDown={props.onPress}
         className={cn(QUIET_BOX, !locked && HOVERED_BOX)}
       />
     </li>

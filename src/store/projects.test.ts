@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { agentPresetsStore } from "@/agentPresets/store";
 import type { Project } from "@/ipc/db";
-import { createProjectsStore } from "./projects";
+import { createProjectsStore, projectsStore } from "./projects";
 
 function project(id: string, overrides: Partial<Project> = {}): Project {
   return {
@@ -95,6 +96,57 @@ describe("projects store", () => {
     expect(state().activeId).toBe("b");
     expect(deps.loadWorkspaces).toHaveBeenCalledWith("b");
     expect(db.opened).toEqual(["b"]);
+  });
+
+  it("reads the project's agent presets while it opens, restored at startup or opened by a click", async () => {
+    const loadPresets = vi.fn(async () => undefined);
+    store = createProjectsStore({ ...deps, loadPresets });
+    fakeBackend([project("a"), project("b")], "b");
+    await state().init();
+    expect(loadPresets).toHaveBeenCalledWith("b");
+    await state().open("a");
+    expect(loadPresets.mock.calls.map((call) => (call as unknown[])[0])).toEqual(["b", "a"]);
+  });
+
+  it("opens all the same when its presets cannot be read, the failure only logged", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    store = createProjectsStore({ ...deps, loadPresets: vi.fn(() => Promise.reject(new Error("settings locked"))) });
+    fakeBackend([project("a")], "a");
+    await state().init();
+    expect(state().view).toBe("project");
+    expect(state().activeId).toBe("a");
+    expect(deps.loadWorkspaces).toHaveBeenCalledWith("a");
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledWith("agent presets not read", expect.any(Error)));
+    warn.mockRestore();
+  });
+
+  it("does not wait for a read of its presets that never ends", async () => {
+    store = createProjectsStore({ ...deps, loadPresets: () => new Promise(() => undefined) });
+    fakeBackend([project("a")], "a");
+    await state().init();
+    expect(state().view).toBe("project");
+  });
+
+  it("reads them through the app's own store: a project opened has its presets loaded, a failed read leaves it opened", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    agentPresetsStore.setState({ byProject: {}, status: {}, deleted: {}, version: 0 });
+    const db = fakeBackend([project("a")], "a");
+    // Its presets read as saved: one preset under the project's key.
+    db.settings.set("agentPresets.a", { presets: [{ id: "x", name: "Frontend" }], defaultId: null, subagentDefaultId: null });
+    const real = projectsStore.getState();
+    await real.init();
+    await vi.waitFor(() => expect(agentPresetsStore.getState().status.a).toBe("ready"));
+    expect(agentPresetsStore.getState().list("a").map((p) => p.name)).toEqual(["Frontend"]);
+    // Another project whose settings cannot be read: it opens, its presets stay unread.
+    mockIPC((cmd, raw) => {
+      if (cmd === "get_setting" && (raw as { key: string }).key === "agentPresets.b") throw { kind: "db", message: "database is locked" };
+      if (cmd === "list_projects") return [project("a"), project("b")];
+      return null;
+    });
+    await projectsStore.getState().open("b");
+    expect(projectsStore.getState().activeId).toBe("b");
+    await vi.waitFor(() => expect(agentPresetsStore.getState().status.b).toBe("error"));
+    warn.mockRestore();
   });
 
   it("shows the home screen when the saved project's folder is gone", async () => {

@@ -23,13 +23,23 @@ Naming: "Team presets" (`src/presets/`, setting `presets.teams`) already exist a
 
 - **Right rail:** a Presets button beside Agents, Studio and Notes. It opens a panel in the right lane listing the
   repo's presets, marking Default and Sub-agent default. Click one, or drag it onto the canvas, to open a terminal with
-  it. A link opens the page.
-- **Presets page**, laid out like the Notes page, to create, edit, duplicate and delete. One preset has these tabs:
-  - General: name, agent (Claude or Codex), model (or "the router decides"), effort, permission
-  - Skills, Plugins, MCP servers, Subagents: each item on or off (reuses `src/canvas/ExtensionList.tsx`)
+  it. "Edit presets" opens Settings › Agent presets. The lane holds one panel at a time: the Presets panel takes the
+  Agents panel's place, which comes back when it closes (`src/agentPresets/presetsPanelState.ts`).
+- **Settings › Agent presets**, a section of the Settings page (`src/agentPresets/AgentPresetsSection.tsx`, registered in
+  `src/settings/sections.tsx`): the repo's presets listed on its left like the Notes page's files, to create (blank or
+  from a template), edit, duplicate, delete and mark as Default or Sub-agent default. One preset has these tabs:
+  - General: name, agent (Claude; Codex shown, for later), model (or "the router decides"), effort, permission, and
+    the two marks
+  - Skills, Plugins, MCP servers, Subagents: each item on or off (reuses `src/canvas/ExtensionList.tsx`). A name the
+    preset holds that this folder lacks is listed missing, with why; a missing plugin offers its install
+    (`claude plugin install`, in a terminal on the canvas). The MCP servers tab also lists the servers the
+    preset carries itself, each saying what this PC lacks to run it (a command not on the PATH: what to install)
   - Instructions: text added to the agent's system prompt
+- **Templates** (`src/agentPresets/templates.ts`): ready-made presets offered by "New from template", never created by
+  themselves. Picking one shows what it sets up and what this PC lacks, then adds it as an ordinary preset.
 - **Nothing is saved from a terminal.** The terminal's edit panel stays for one-off tweaks and shows which preset the
-  terminal started from.
+  terminal started from ("Preset deleted" when it is gone), what its last launch went without ("2 missing", with the
+  names and why), and the preset's model, effort and permission wherever the terminal sets none of its own.
 
 ## How it applies
 
@@ -115,7 +125,7 @@ A Claude session started from a preset shows only that preset's skills, plugins,
 
 - Rust: `src-tauri/src/agents/extras.rs` (picks and the limit), `claude_settings.rs` and `mcp_files.rs` (session
   files), `prompts.rs` (instructions), a migration or settings key for storage.
-- Interface: a new `src/agentPresets/` (page, panel, store), `src/shell/ActivityRail.tsx` (rail button),
+- Interface: a new `src/agentPresets/` (the Settings section, the panel, the store), `src/shell/ActivityRail.tsx` (rail button),
   `src/canvas/ExtensionList.tsx` (reused), `src/canvas/TerminalEdit.tsx` (shows the preset).
 - Sub-agents: `src/mcp/agentTools.ts` (the `preset` argument and the list in the description), `src/agents/spawn.ts`.
 
