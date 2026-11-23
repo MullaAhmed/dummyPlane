@@ -27,7 +27,7 @@ export const APP: readonly Command[] = [
     run: () => toggleMaximizeWindow(),
   }),
   command("window.close", { section: windowSection, available: always, run: () => closeWindow() }),
-  // The Settings page lives in an open project (ProjectView mounts it): offered there only. Open already, Ctrl+, hands it the keyboard.
+  // Settings opens as the project's Settings tab (ProjectView draws it): offered in a project only. On screen already, Ctrl+, hands it the keyboard.
   command("app.settings", { section: help, shortcut: "Ctrl+,", available: inProject, run: () => (settingsOpen() ? void enterSettings() : openSettings()) }),
   command("app.settings.modelLevels", { section: help, available: inProject, run: () => openSettingsAt("agents", "[data-model-levels]") }),
   command("app.settings.fleetAgent", { section: help, available: inProject, run: () => openSettings("agents") }),

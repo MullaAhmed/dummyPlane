@@ -4,7 +4,10 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { modelRouterStore } from "@/app/modelRouterSetting";
-import { settingsPageStore } from "@/settings/settingsStore";
+import { SettingsWorkspace } from "@/settings/SettingsPage";
+import { settingsPageStore, stopWaitingForSettings } from "@/settings/settingsStore";
+import { projectsStore } from "@/store/projects";
+import { useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
 import { SettingsMenu } from "./SettingsMenu";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -23,12 +26,16 @@ beforeEach(async () => {
   });
   modelRouterStore.setState({ on: true, levels: {} });
   settingsPageStore.setState({ open: false, section: null });
+  // No project open unless a test opens one: Settings is then the floating page.
+  projectsStore.setState({ view: "home", activeId: null });
+  workspacesStore.setState(workspacesStore.getInitialState(), true);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
   await act(async () => root.render(<SettingsMenu trigger={<button type="button">Settings</button>} />));
 });
 afterEach(async () => {
+  stopWaitingForSettings();
   await act(async () => root.unmount());
   host.remove();
   clearMocks();
@@ -71,12 +78,52 @@ it("turns a switch in place, the menu staying open on its new state", async () =
   expect(document.querySelector('[data-slot="dropdown-menu-content"]')).not.toBeNull();
 });
 
-it("opens the Settings page from All settings…, and closes", async () => {
+it("opens the floating Settings page from All settings…, with no project open, and closes", async () => {
   await openMenu();
   const all = document.querySelector<HTMLElement>("[data-all-settings]")!;
   await act(async () => all.click());
   expect(settingsPageStore.getState().open).toBe(true);
   await vi.waitFor(() => expect(document.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull());
+});
+
+it("opens the project's Settings tab from All settings…, and the chosen row gets the keyboard once the menu has gone", async () => {
+  const created: unknown[] = [];
+  mockIPC((cmd, raw) => {
+    if (cmd === "get_setting") return null;
+    if (cmd !== "create_workspace") return undefined;
+    created.push(raw);
+    const { name, kind } = raw as { name: string; kind: Workspace["kind"] };
+    return { id: "s1", projectId: "p1", name, position: 1, pantheon: null, kind, folder: null };
+  });
+  projectsStore.setState({ view: "project", activeId: "p1" });
+  workspacesStore.setState({
+    projectId: "p1",
+    workspaces: [{ id: "c1", projectId: "p1", name: "Workspace 1", position: 0, pantheon: null, kind: "canvas", folder: null }],
+    activeId: "c1",
+    status: "ready",
+  });
+  // What the project view draws: the Settings tab, beside the gear's menu.
+  function Project() {
+    const kind = useWorkspaces((s) => s.workspaces.find((w) => w.id === s.activeId)?.kind);
+    return (
+      <>
+        <SettingsMenu trigger={<button type="button">Settings</button>} />
+        {kind === "settings" && <SettingsWorkspace />}
+      </>
+    );
+  }
+  await act(async () => root.render(<Project />));
+  await openMenu();
+  const all = document.querySelector<HTMLElement>("[data-all-settings]")!;
+  await act(async () => all.click());
+  await vi.waitFor(() => expect(document.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull());
+  await act(async () => void (await vi.waitFor(() => expect(document.querySelector('[data-settings-page] [role="tab"][data-state="active"]')).not.toBeNull())));
+  const chosen = document.querySelector<HTMLElement>('[data-settings-page] [role="tab"][data-state="active"]')!;
+  await act(async () => void (await vi.waitFor(() => expect(document.activeElement).toBe(chosen))));
+  expect(created).toEqual([{ projectId: "p1", name: "Settings", kind: "settings" }]);
+  expect(workspacesStore.getState().workspaces.find((w) => w.id === workspacesStore.getState().activeId)?.kind).toBe("settings");
+  expect(settingsPageStore.getState().open).toBe(false);
+  expect(document.querySelector("[data-settings-page][data-floating]")).toBeNull();
 });
 
 it("marks its open content for the toasts to lift clear of, in a portal right under <body>, and leaves the padding to the menu", async () => {

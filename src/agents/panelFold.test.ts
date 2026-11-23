@@ -12,6 +12,7 @@ const WORKSPACES = [
   { id: "canvas", projectId: "p1", name: "Canvas", position: 0, kind: "canvas" },
   { id: "code", projectId: "p1", name: "Code", position: 1, kind: "code" },
   { id: "notes", projectId: "p1", name: "Notes", position: 2, kind: "notes" },
+  { id: "settings", projectId: "p1", name: "Settings", position: 3, kind: "settings" },
 ];
 
 const panel = () => agentsPanelStore.getState().open;
@@ -42,7 +43,7 @@ afterEach(() => {
 });
 
 describe("the Agents panel while a work window is open", () => {
-  it("counts the review panel, the git window, Code Studio and Notes, and nothing else", () => {
+  it("counts the review panel, the git window, Code Studio, Notes and the Settings tab, and nothing else", () => {
     expect(workWindowOpen()).toBe(false);
     reviewStore.getState().open("t1");
     expect(workWindowOpen()).toBe(true);
@@ -54,6 +55,9 @@ describe("the Agents panel while a work window is open", () => {
     expect(workWindowOpen()).toBe(true);
     goTo("notes");
     expect(workWindowOpen()).toBe(true);
+    goTo("settings");
+    expect(workWindowOpen()).toBe(true);
+    expect(openWorkWindows()).toEqual({ review: false, git: false, code: false, notes: false, settings: true });
     goTo("canvas");
     expect(workWindowOpen()).toBe(false);
     goTo(null);
@@ -65,6 +69,7 @@ describe("the Agents panel while a work window is open", () => {
     ["the git window", () => gitWindowStore.getState().open("D:/code/api"), () => gitWindowStore.getState().close()],
     ["Code Studio", () => goTo("code"), () => goTo("canvas")],
     ["Notes", () => goTo("notes"), () => goTo("canvas")],
+    ["the Settings tab", () => goTo("settings"), () => goTo("canvas")],
   ])("folds for %s and comes back when it closes", (_name, open, close) => {
     start(true);
     open();
@@ -164,6 +169,28 @@ describe("the Agents panel while a work window is open", () => {
     expect(panel()).toBe(true);
   });
 
+  it("stays folded going from Notes to the Settings tab, and comes back on the canvas", () => {
+    start(true);
+    goTo("notes");
+    expect(panel()).toBe(false);
+    goTo("settings");
+    expect(panel()).toBe(false);
+    goTo("canvas");
+    expect(panel()).toBe(true);
+    expect(saved).toEqual([]);
+  });
+
+  it("folds a panel reopened over Notes when the Settings tab comes up", () => {
+    start(true);
+    goTo("notes");
+    setAgentsPanel(true);
+    expect(panel()).toBe(true);
+    goTo("settings");
+    expect(panel()).toBe(false);
+    goTo("canvas");
+    expect(panel()).toBe(true);
+  });
+
   it("folds a panel reopened over a window when a review opens over it", () => {
     start(true);
     gitWindowStore.getState().open("D:/code/api");
@@ -226,6 +253,7 @@ describe("a terminal's Edit panel, which stands beside its node, not in the lane
     ["the git window", () => gitWindowStore.getState().open("D:/code/api"), () => gitWindowStore.getState().close()],
     ["Code Studio", () => goTo("code"), () => goTo("canvas")],
     ["Notes", () => goTo("notes"), () => goTo("canvas")],
+    ["the Settings tab", () => goTo("settings"), () => goTo("canvas")],
   ])("folds the Edit panel when %s opens, which would hide it, and leaves it folded when it closes", (_name, open, close) => {
     start(true);
     openEditPanel("t1");

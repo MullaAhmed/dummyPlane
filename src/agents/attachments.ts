@@ -5,13 +5,14 @@ import { isManagerRecord, nodesStore } from "@/store/nodes";
 
 /**
  * Items attached to an anchor: a quick note beside its terminal, the output an
- * agent showed beside itself. Arrange (./arrange.ts) moves an item with its
- * anchor as one block:
+ * agent showed beside itself, the board it opened (open_board). Arrange
+ * (./arrange.ts) moves an item with its anchor as one block:
  *
  * - inside a group, an item in its anchor's frame shares the anchor's place in
  *   the grid, where it stood beside it. An agent in a group shows its output
- *   there, a member of the frame (src/nodes/output/placement.ts), and "Group"
- *   or a link that groups agents takes their outputs in with them;
+ *   and opens its board there, members of the frame (./placeBeside.ts); "Group",
+ *   a link that groups agents, and the group a family gets at its first
+ *   sub-agent (./spawnGroup.ts) take them in with their agents (`isGroupItem`);
  * - Arrange never makes an item outside the frame of its anchor's group a
  *   member of it (closing, ungrouping and the grid's free cells go by the
  *   frame): one the user dragged out, or shown before outputs went in. It
@@ -80,6 +81,27 @@ export const missionAnchor: AnchorRule = (element, scene) => {
   const board = fleet?.kind === "fleet" ? fleet.payload.mission?.board : undefined;
   return board && scene.has(board) ? board : record.payload.fleet;
 };
+
+/**
+ * An item that goes into its anchor's group with it, a member of the frame: an output an agent showed, a board it
+ * opened (open_board marks it `attachedTo` its caller). A quick note stays in no frame, beside its host (`beside`).
+ */
+export function isGroupItem(element: ExcalidrawElement): boolean {
+  const kind = nodeKindOf(element);
+  return kind === "output" || kind === "kanban";
+}
+
+/**
+ * For a group made around agents (./spawnGroup.ts): the agent each output or board of `elements` goes in with
+ * (`isGroupItem`); null for anything else, a quick note included.
+ */
+export function groupItemAnchors(elements: readonly ExcalidrawElement[]): (element: ExcalidrawElement) => string | null {
+  const anchorOf = anchorsOf(elements);
+  return (element) => {
+    const attachment = isGroupItem(element) ? anchorOf(element) : null;
+    return attachment && !attachment.beside ? attachment.anchor : null;
+  };
+}
 
 /** Every rule; the first that names a live element wins. */
 export const ANCHOR_RULES: readonly AnchorRule[] = [markedAnchor, outputSource, noteHost, missionAnchor];

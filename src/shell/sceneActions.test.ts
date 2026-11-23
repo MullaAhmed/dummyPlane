@@ -35,3 +35,21 @@ it("says so when an import fails", async () => {
   await vi.waitFor(() => expect(errorToasts(error)).toEqual([{ title: "Could not import the scene", description: expect.stringContaining("unreadable file") }]));
   expect(importScene).toHaveBeenCalledWith(api);
 });
+
+it("from the Settings tab, brings the last canvas shown back and exports it under its name once it is drawn", async () => {
+  canvasStore.setState({ api: null });
+  workspacesStore.setState({
+    workspaces: [
+      { id: "w1", name: "Backend", kind: "canvas" },
+      { id: "s1", name: "Settings", kind: "settings" },
+    ],
+    activeId: "s1",
+    lastCanvasId: "w1",
+  } as never);
+  exportCurrentScene();
+  expect(workspacesStore.getState().activeId).toBe("w1");
+  expect(exportScene).not.toHaveBeenCalled();
+  // The canvas mounts: its Excalidraw is the one the export takes.
+  canvasStore.setState({ api });
+  await vi.waitFor(() => expect(exportScene).toHaveBeenCalledWith(api, "Backend"));
+});

@@ -7,6 +7,7 @@ import { setAgentsPanel, useAgentsPanel } from "@/agents/agentsPanelState";
 import { useMessages } from "@/i18n";
 import { openNotes } from "@/notes/notesStore";
 import { NotificationsButton } from "@/notifications/NotificationPanel";
+import { useSettingsTabOnScreen } from "@/settings/settingsStore";
 import { useProjects } from "@/store/projects";
 import { isCode, isNotes, useWorkspaces } from "@/store/workspaces";
 import { studioMessages } from "@/studio/messages";
@@ -29,6 +30,7 @@ export function ActivityRail() {
   const inProject = useProjects((s) => s.activeId !== null);
   const codeOnScreen = useWorkspaces((s) => isCode(s.workspaces.find((w) => w.id === s.activeId)));
   const notesOnScreen = useWorkspaces((s) => isNotes(s.workspaces.find((w) => w.id === s.activeId)));
+  const settingsOnScreen = useSettingsTabOnScreen();
   return (
     <nav className="dp-glass absolute right-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-lg p-1">
       {/* Its name carries the pip's number: "Agents, 2 waiting" (WCAG 2.5.3 label in name). */}
@@ -63,8 +65,9 @@ export function ActivityRail() {
         side="left"
         align="start"
         trigger={
-          // Where the Settings page gives the keyboard back when what opened it is gone.
-          <RailButton data-settings-toggle label={t.settings}>
+          // Where the floating Settings page gives the keyboard back when what opened it is gone. Lit, as the Notes
+          // button is, while the Settings tab is on screen.
+          <RailButton data-settings-toggle label={t.settings} active={settingsOnScreen} aria-current={settingsOnScreen ? "page" : undefined}>
             <Settings />
           </RailButton>
         }

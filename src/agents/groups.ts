@@ -23,7 +23,7 @@ import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
 import { announceArrival, arriveLaunched, IN_VIEW, type Arrival } from "./arrivals";
 import { readableTargets } from "./groupView";
-import { anchorsOf } from "./attachments";
+import { anchorsOf, isGroupItem } from "./attachments";
 import { clearSpot, frameAround, groupGrid } from "./groupLayout";
 import { fullRect } from "./selectionGroup";
 import { defaultLaunchOptions, type LaunchOptions } from "./launchAgent";
@@ -325,13 +325,13 @@ export function leaveGroup(nodeId: string) {
 /**
  * "Close the group", confirmed: the frame, its terminals and the wires that
  * led to them go (no arrow left bound to nothing, final review H2); one undo
- * brings them back, stopped. The outputs its agents showed in it stay, in no
- * frame, as when an agent alone is closed (`withGroupOutputsFreed`).
+ * brings them back, stopped. The outputs its agents showed in it and the boards
+ * in it stay, in no frame, as when an agent alone is closed (`withGroupItemsFreed`).
  */
 export function closeGroup(groupId: string) {
   const api = canvasStore.getState().api;
   if (!api) return;
-  const elements = withGroupOutputsFreed(api.getSceneElementsIncludingDeleted(), groupId);
+  const elements = withGroupItemsFreed(api.getSceneElementsIncludingDeleted(), groupId);
   const going = goingWithGroup(elements, groupId);
   allowRemoval(going);
   api.updateScene({
@@ -351,20 +351,21 @@ function goingWithGroup(elements: readonly ExcalidrawElement[], groupId: string)
 }
 
 /**
- * `elements` with the outputs in the group `groupId` (src/nodes/output: an agent in a group shows its output in it) out of
- * its frame, where they stand: a result shown stays on the canvas when the group closes, as when its agent alone does.
+ * `elements` with the outputs and boards in the group `groupId` (`isGroupItem`: an agent in a group shows its output and
+ * opens its board in it, a board placed in it joins it) out of its frame, where they stand: a result shown, or cards
+ * written, stay on the canvas when the group closes, as when its agent alone does.
  */
-function withGroupOutputsFreed(elements: readonly ExcalidrawElement[], groupId: string): readonly ExcalidrawElement[] {
-  const freed = (e: ExcalidrawElement) => !e.isDeleted && e.frameId === groupId && nodeKindOf(e) === "output";
+function withGroupItemsFreed(elements: readonly ExcalidrawElement[], groupId: string): readonly ExcalidrawElement[] {
+  const freed = (e: ExcalidrawElement) => !e.isDeleted && e.frameId === groupId && isGroupItem(e);
   return elements.some(freed) ? elements.map((e) => (freed(e) ? newElementWith(e, { frameId: null }) : e)) : elements;
 }
 
-/** Closes a group in a scene not on screen; its outputs stay, as on screen. */
+/** Closes a group in a scene not on screen; its outputs and boards stay, as on screen. */
 export function closeStoredGroup(workspaceId: string, groupId: string) {
   const scene = sceneAccess(workspaceId);
   if (!scene || scene.shown) return;
   const elements = scene.elements();
-  const freed = withGroupOutputsFreed(elements, groupId);
+  const freed = withGroupItemsFreed(elements, groupId);
   if (freed !== elements) scene.write(freed);
   removeFromStoredScene(workspaceId, goingWithGroup(freed, groupId));
 }

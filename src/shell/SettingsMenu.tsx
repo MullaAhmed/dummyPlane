@@ -86,7 +86,7 @@ export function SettingsMenu({
   const followWaiting = useFollowWaiting();
   const autoArrange = useAutoArrange();
   const modelRouter = useModelRouter((s) => s.on);
-  // "All settings…" was chosen: the menu's close gives the keyboard to the page, not back to the gear.
+  // "All settings…" was chosen: the menu's close gives the keyboard to Settings, not back to the gear.
   const toPage = useRef(false);
   return (
     <DropdownMenu>
@@ -137,7 +137,8 @@ export function SettingsMenu({
           </DropdownMenuCheckboxItem>
         </DropdownMenuGroup>
         <DropdownMenuSeparator className={SEPARATOR} />
-        {/* The page opens at once; the keyboard goes to it once the menu has gone (onCloseAutoFocus). */}
+        {/* Settings opens at once, the project's tab created the first time; the keyboard goes to it once the menu has
+            gone (onCloseAutoFocus), or once the new tab is drawn, if that is later (settingsStore). */}
         <DropdownMenuItem
           data-all-settings
           className={ITEM}

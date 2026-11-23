@@ -58,9 +58,10 @@ export function useWorkWindowPlace(): WorkWindowPlace {
 }
 
 /**
- * Whether an open work window (review, git, the Settings page) covers the corner's column, where the loops pill and the
- * waiting notice stand under it: they are then inert, so the keyboard never reaches a button nobody can see. The
- * Settings page takes the whole work area: it always does.
+ * Whether an open work window (review, git, the floating Settings page) covers the corner's column, where the loops
+ * pill and the waiting notice stand under it: they are then inert, so the keyboard never reaches a button nobody can
+ * see. The floating Settings page takes the whole work area: it always does. The Settings tab is a workspace, as the
+ * Notes tab is: it covers nothing.
  */
 export function useCornerCovered(): boolean {
   const width = useWindowWidth();

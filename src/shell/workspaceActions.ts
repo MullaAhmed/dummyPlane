@@ -9,8 +9,8 @@ import { shellMessages } from "./messages";
 
 /**
  * Deletes a workspace after confirmation, stopping its terminals: the tab's × and the palette.
- * The code and notes tabs just close: their files are on disk, and what was being edited stays in memory
- * until the window closes, which asks about it (studio/QuitPrompt.tsx).
+ * The code, notes and settings tabs just close: their files are on disk, and what was being edited stays in memory
+ * until the window closes, which asks about it (studio/QuitPrompt.tsx); the settings are saved as they change.
  */
 export async function removeWorkspace(workspace: Workspace, running: number) {
   if (!isCanvas(workspace)) {

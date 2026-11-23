@@ -131,6 +131,16 @@ describe("makes the two agents a group", () => {
     for (const other of ["batman", "cyborg"]) expect(overlap(rect(live("o")), rect(live(other)))).toBe(0);
   });
 
+  it("brings the board the agent that joins opened (open_board) into the group too, beside it", () => {
+    const frameId = group("Justice League", "batman");
+    const board = createNodeElement("kanban", { x: 6000, y: 6000 });
+    scene = [...scene, { ...board, id: "k", customData: { ...board.customData, attachedTo: "cyborg" } } as unknown as ExcalidrawElement];
+    linkAgents("batman", "cyborg");
+    expect(live("k").frameId).toBe(frameId);
+    expect(holds(live(frameId), live("k"))).toBe(true);
+    for (const other of ["batman", "cyborg"]) expect(overlap(rect(live("k")), rect(live(other)))).toBe(0);
+  });
+
   it("keeps a Fleet's wire to the group bound to it as the frame grows", () => {
     scene = [...scene, { ...createNodeElement("fleet", { x: -2000, y: 0 }), id: "chef" } as unknown as ExcalidrawElement];
     const frameId = group("Justice League", "batman");

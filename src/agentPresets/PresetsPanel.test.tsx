@@ -6,7 +6,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { agentsPanelStore } from "@/agents/agentsPanelState";
 import { launchAgent } from "@/agents/launchAgent";
 import { toastError } from "@/lib/errorToast";
-import { settingsPageStore } from "@/settings/settingsStore";
+import { settingsPageStore, stopWaitingForSettings } from "@/settings/settingsStore";
 import { laneStore } from "@/shell/lane";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
@@ -77,6 +77,8 @@ beforeEach(() => {
       settings.set(a.key as string, structuredClone(a.value));
       return null;
     }
+    // In a project Settings opens as a workspace tab of its own: the backend creates it, as it does for Notes.
+    if (cmd === "create_workspace") return { id: "s1", projectId: PROJECT, name: a.name, position: 1, pantheon: null, kind: a.kind, folder: null };
     return undefined;
   });
   vi.mocked(launchAgent).mockClear();
@@ -98,6 +100,8 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(async () => {
+  // A Settings tab asked for waits for its page to be drawn: no page is here, and the wait must not reach the next test.
+  stopWaitingForSettings();
   endPresetDrag();
   await act(async () => root.unmount());
   host.remove();
@@ -106,6 +110,8 @@ afterEach(async () => {
 });
 
 const panel = () => document.body.querySelector<HTMLElement>("[data-presets-panel]");
+/** The kind of the workspace on screen: "settings" once Settings has opened as the project's tab. */
+const activeKind = () => workspacesStore.getState().workspaces.find((w) => w.id === workspacesStore.getState().activeId)?.kind;
 const rows = () => [...document.body.querySelectorAll<HTMLButtonElement>("button[data-panel-preset]")];
 const rowOf = (id: string) => document.body.querySelector<HTMLButtonElement>(`button[data-panel-preset="${id}"]`)!;
 const rowName = (row: Element) => row.querySelector("span > span")?.textContent;
@@ -416,7 +422,8 @@ describe("with no preset", () => {
     hold([]);
     await show();
     await press(document.body.querySelector("[data-presets-empty] button[data-edit-presets]")!);
-    expect(settingsPageStore.getState()).toMatchObject({ open: true, section: "agent-presets" });
+    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
+    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
     expect(presetsIntentStore.getState().intent).toBeNull();
     expect(panel()).toBeNull();
   });
@@ -425,7 +432,8 @@ describe("with no preset", () => {
     hold([]);
     await show();
     await press(document.body.querySelector("[data-presets-empty] button[data-new-preset]")!);
-    await vi.waitFor(() => expect(settingsPageStore.getState()).toMatchObject({ open: true, section: "agent-presets" }));
+    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
+    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
     expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["New preset"]);
   });
 });
@@ -437,7 +445,8 @@ describe("under a list", () => {
     const edit = panel()!.querySelector<HTMLButtonElement>("[data-presets-footer] button[data-edit-presets]")!;
     expect(edit.textContent).toBe("Edit presets");
     await press(edit);
-    expect(settingsPageStore.getState()).toMatchObject({ open: true, section: "agent-presets" });
+    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
+    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
     expect(presetsIntentStore.getState().intent).toBeNull();
     expect(panel()).toBeNull();
   });
@@ -460,7 +469,8 @@ describe("New preset", () => {
     hold([preset("a", "New preset")]);
     await show();
     await press(button());
-    await vi.waitFor(() => expect(settingsPageStore.getState()).toMatchObject({ open: true, section: "agent-presets" }));
+    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
+    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
     const made = agentPresetsStore.getState().list(PROJECT).find((p) => p.name === "New preset (2)")!;
     expect(made).toBeDefined();
     expect(presetsIntentStore.getState().intent).toEqual({ kind: "fresh", projectId: PROJECT, presetId: made.id });
@@ -477,7 +487,7 @@ describe("New preset", () => {
       plus.click();
       plus.click();
     });
-    await vi.waitFor(() => expect(settingsPageStore.getState().open).toBe(true));
+    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
     expect(agentPresetsStore.getState().list(PROJECT)).toHaveLength(2);
   });
 
@@ -491,6 +501,7 @@ describe("New preset", () => {
     await press(headerNew());
     await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith("Could not save the preset", expect.anything()));
     expect(settingsPageStore.getState().open).toBe(false);
+    expect(activeKind()).toBe("canvas");
     expect(presetsIntentStore.getState().intent).toBeNull();
     expect(panel()).not.toBeNull();
   });
@@ -510,7 +521,8 @@ describe("New from template", () => {
     hold([preset("a", "Alpha")]);
     await show();
     await pickTemplate("playwright");
-    expect(settingsPageStore.getState()).toMatchObject({ open: true, section: "agent-presets" });
+    await vi.waitFor(() => expect(activeKind()).toBe("settings"));
+    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
     expect(presetsIntentStore.getState().intent).toEqual({ kind: "template", projectId: PROJECT, templateId: "playwright" });
     expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Alpha"]);
     expect(panel()).toBeNull();
@@ -532,5 +544,6 @@ describe("New from template", () => {
     await act(async () => void item.click());
     expect(presetsIntentStore.getState().intent).toBeNull();
     expect(settingsPageStore.getState().open).toBe(false);
+    expect(activeKind()).toBe("canvas");
   });
 });

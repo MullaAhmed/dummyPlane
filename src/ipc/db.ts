@@ -16,8 +16,8 @@ export interface Project {
   liveAgents: number;
 }
 
-/** A workspace is a canvas, the project's code workspace (an IDE), or its notes. */
-export type WorkspaceKind = "canvas" | "code" | "notes";
+/** A workspace is a canvas, the project's code workspace (an IDE), its notes, or its settings. */
+export type WorkspaceKind = "canvas" | "code" | "notes" | "settings";
 
 export interface Workspace {
   id: string;

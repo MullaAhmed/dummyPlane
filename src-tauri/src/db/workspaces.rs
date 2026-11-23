@@ -13,7 +13,7 @@ pub struct Workspace {
     pub position: i64,
     /// Pantheon of the agents outside any group.
     pub pantheon: Option<String>,
-    /// `canvas` (free whiteboard), `code` (the project's single code workspace) or `notes` (its single notes tab).
+    /// `canvas` (free whiteboard), `code` (the project's single code workspace), `notes` (its single notes tab) or `settings` (its single settings tab).
     pub kind: String,
     /// The folder its terminals start in; `None` is the project's own, so a moved project is followed.
     pub folder: Option<String>,
@@ -22,12 +22,14 @@ pub struct Workspace {
 pub const CANVAS: &str = "canvas";
 pub const CODE: &str = "code";
 pub const NOTES: &str = "notes";
+pub const SETTINGS: &str = "settings";
 
 /// Unknown or missing kinds read as a canvas, the historical behaviour.
 fn read_kind(kind: Option<String>) -> String {
     match kind.as_deref() {
         Some(CODE) => CODE.to_string(),
         Some(NOTES) => NOTES.to_string(),
+        Some(SETTINGS) => SETTINGS.to_string(),
         _ => CANVAS.to_string(),
     }
 }
@@ -53,11 +55,11 @@ pub fn list(conn: &Connection, project_id: &str) -> AppResult<Vec<Workspace>> {
     Ok(rows.collect::<rusqlite::Result<_>>()?)
 }
 
-/// Creates a workspace of the given kind (`canvas`, `code` or `notes`). A project
-/// has at most one code and one notes workspace: asking for another returns the existing one.
+/// Creates a workspace of the given kind (`canvas`, `code`, `notes` or `settings`). A project
+/// has at most one code, one notes and one settings workspace: asking for another returns the existing one.
 pub fn create(conn: &Connection, project_id: &str, name: &str, kind: &str) -> AppResult<Workspace> {
     let name = valid_name(name)?;
-    if ![CANVAS, CODE, NOTES].contains(&kind) {
+    if ![CANVAS, CODE, NOTES, SETTINGS].contains(&kind) {
         return Err(AppError::InvalidInput(format!(
             "unknown workspace kind: {kind}"
         )));
@@ -119,7 +121,7 @@ pub fn rename(conn: &Connection, id: &str, name: &str) -> AppResult<()> {
 
 /// Deletes a workspace and, by cascade, its scene, files, nodes and scrollback.
 /// The last canvas workspace of a project cannot be deleted: a project always shows
-/// one. A code or notes workspace may always be deleted.
+/// one. A code, notes or settings workspace may always be deleted.
 pub fn delete(conn: &Connection, id: &str) -> AppResult<()> {
     let (project_id, kind): (String, Option<String>) = conn
         .query_row(
@@ -132,7 +134,7 @@ pub fn delete(conn: &Connection, id: &str) -> AppResult<()> {
     let canvases: i64 = conn.query_row(
         // What `read_kind` reads as a canvas: an unknown kind included.
         "SELECT COUNT(*) FROM workspaces
-         WHERE project_id = ?1 AND (kind IS NULL OR kind NOT IN ('code', 'notes'))",
+         WHERE project_id = ?1 AND (kind IS NULL OR kind NOT IN ('code', 'notes', 'settings'))",
         [project_id],
         |row| row.get(0),
     )?;
@@ -472,6 +474,32 @@ mod tests {
                 assert_eq!(delete(conn, &canvas.id).unwrap_err().kind(), "invalidInput");
                 delete(conn, &notes.id)?;
                 assert_eq!(names(conn, &p), vec!["A"]);
+                Ok(())
+            })
+            .unwrap();
+    }
+
+    #[test]
+    fn a_project_has_one_settings_workspace_which_never_counts_as_a_canvas() {
+        Db::open_in_memory()
+            .unwrap()
+            .with(|conn| {
+                let p = project(conn, "C:/p");
+                let canvas = create(conn, &p, "A", CANVAS)?;
+                let settings = create(conn, &p, "Settings", SETTINGS)?;
+                assert_eq!(settings.kind, "settings");
+                assert_eq!(create(conn, &p, "Other name", SETTINGS)?, settings);
+                let kinds: Vec<String> = list(conn, &p)?.into_iter().map(|w| w.kind).collect();
+                assert_eq!(kinds, vec!["canvas", "settings"]);
+                // A settings tab is not a canvas left behind: the last canvas stays.
+                assert_eq!(delete(conn, &canvas.id).unwrap_err().kind(), "invalidInput");
+                delete(conn, &settings.id)?;
+                assert_eq!(names(conn, &p), vec!["A"]);
+                // Even alone, a settings workspace may be deleted.
+                let q = project(conn, "C:/q");
+                let lone = create(conn, &q, "Settings", SETTINGS)?;
+                delete(conn, &lone.id)?;
+                assert!(list(conn, &q)?.is_empty());
                 Ok(())
             })
             .unwrap();

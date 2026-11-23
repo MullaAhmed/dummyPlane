@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ComponentProps, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
-import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
+import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { cn } from "@/lib/utils";
 import { Bot, Calendar, CircleDot, KanbanSquare, MoreHorizontal, Plus, RefreshCw, SignalHigh, SignalLow, SignalMedium, type LucideIcon } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
@@ -39,7 +39,9 @@ import {
   type CardDraft,
   type DuePreset,
 } from "@/kanban/board";
+import { withBoardWidth } from "@/kanban/place";
 import { kanbanWidth } from "@/kanban/width";
+import { useInFoldedGroup } from "@/nodes/foldedGroup";
 import { canvasStore, useCanvas } from "@/canvas/canvasStore";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { endCardDrag, sendCardToTerminal, startCardDrag } from "@/kanban/dropOnTerminal";
@@ -165,16 +167,14 @@ function removeCardUndoable(nodeId: string, cardId: string, t: Messages) {
   });
 }
 
-/** The node grows (or shrinks) to the right so every column shows; its height stays the user's. Not an undo step. */
+/**
+ * The node grows (or shrinks) to the right so every column shows; its height stays the user's. In a group, the frame
+ * grows with it (`withBoardWidth`): a column added never cuts it off at the frame's edge. Not an undo step.
+ */
 function fitWidth(nodeId: string, columnCount: number) {
   const api = canvasStore.getState().api;
-  const element = api?.getSceneElementsIncludingDeleted().find((e) => e.id === nodeId);
-  const width = kanbanWidth(columnCount);
-  if (!api || !element || element.isDeleted || element.width === width) return;
-  api.updateScene({
-    elements: api.getSceneElementsIncludingDeleted().map((e) => (e.id === nodeId ? newElementWith(e, { width }) : e)),
-    captureUpdate: CaptureUpdateAction.NEVER,
-  });
+  const next = api ? withBoardWidth(api.getSceneElementsIncludingDeleted(), nodeId, kanbanWidth(columnCount)) : null;
+  if (api && next) api.updateScene({ elements: next, captureUpdate: CaptureUpdateAction.NEVER });
 }
 
 /** A Kanban board on the canvas (issue #29): columns of cards, dragged between them or onto a terminal. */
@@ -221,8 +221,10 @@ export function KanbanNode({ nodeId }: { nodeId: string }) {
   useEffect(() => {
     if (api && columnCount !== null) fitWidth(nodeId, columnCount);
   }, [api, nodeId, columnCount]);
+  // In a group, a folded group hides it with its members.
+  const hidden = useInFoldedGroup(nodeId);
 
-  if (record?.kind !== "kanban") return null;
+  if (record?.kind !== "kanban" || hidden) return null;
   const board = record.payload;
 
   const sync = async () => {

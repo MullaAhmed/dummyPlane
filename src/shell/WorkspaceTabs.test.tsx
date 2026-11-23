@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore, type Project } from "@/store/projects";
@@ -183,6 +183,29 @@ it("deletes a workspace from its × after the app's own confirmation, never the 
   expect(workspacesStore.getState().workspaces).toHaveLength(2);
   await act(async () => workspacesStore.setState({ workspaces: workspacesStore.getState().workspaces.slice(0, 1) }));
   expect(host.querySelector('[aria-label="Delete the workspace"]')).toBeNull();
+});
+
+it("shows the Settings tab with an icon of its own, and closes it without the erase question even when only one canvas remains", async () => {
+  await act(async () =>
+    workspacesStore.setState({
+      workspaces: [
+        { id: "w1", projectId: "p1", name: "Workspace 1", position: 0, pantheon: null, kind: "canvas", folder: null },
+        { id: "s1", projectId: "p1", name: "Settings", position: 1, pantheon: null, kind: "settings", folder: null },
+      ],
+      activeId: "s1",
+    }),
+  );
+  const [canvas, settings] = tabs();
+  expect(settings.querySelector("[data-settings-icon]")).not.toBeNull();
+  expect(canvas.querySelector("[data-settings-icon]")).toBeNull();
+  expect(settings.querySelector("[data-notes-icon], [data-code-icon]")).toBeNull();
+  // The last canvas has no ×; the Settings tab always does.
+  expect(canvas.querySelector('[aria-label="Delete the workspace"]')).toBeNull();
+  await act(async () => settings.querySelector<HTMLButtonElement>('[aria-label="Delete the workspace"]')!.click());
+  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  await vi.waitFor(() => expect(workspacesStore.getState().workspaces.map((w) => w.id)).toEqual(["w1"]));
+  expect(calls).toContain("delete_workspace");
+  expect(workspacesStore.getState().activeId).toBe("w1");
 });
 
 it("opens a tab's name editor on request (\"Rename the workspace\")", async () => {

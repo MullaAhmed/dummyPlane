@@ -32,6 +32,7 @@ const MIGRATIONS: &[Step] = &[
     Step::Sql(include_str!("migrations/005_workspace_folder.sql")),
     Step::Sql(include_str!("migrations/006_notes_workspace.sql")),
     Step::Sql(include_str!("migrations/007_output_nodes.sql")),
+    Step::Sql(include_str!("migrations/008_settings_workspace.sql")),
 ];
 
 /// The single SQLite connection shared by every command.
@@ -444,6 +445,67 @@ mod tests {
         assert_eq!(count("SELECT COUNT(*) FROM terminal_scrollback"), 0);
         conn.execute("DELETE FROM workspaces", []).unwrap();
         assert_eq!(count("SELECT COUNT(*) FROM nodes"), 0);
+    }
+
+    #[test]
+    fn migration_8_keeps_every_workspace_and_what_it_holds_and_allows_one_settings_workspace() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys = ON;").unwrap();
+        migrate_up_to(&mut conn, 7, "C:/home").unwrap();
+        let (project, workspace) = raw_workspace(&conn);
+        conn.execute_batch(&format!(
+            "UPDATE workspaces SET folder = 'D:/api', pantheon = 'egypt' WHERE id = '{workspace}';
+             INSERT INTO workspaces (id, project_id, name, position, created_at, updated_at, kind)
+               VALUES ('code', '{project}', 'Code', 1, 0, 0, 'code'),
+                      ('notes', '{project}', 'Notes', 2, 0, 0, 'notes');
+             INSERT INTO nodes VALUES ('t1', '{workspace}', 'terminal', '{{}}', 10);
+             INSERT INTO terminal_scrollback VALUES ('t1', x'41', 12);"
+        ))
+        .unwrap();
+        let settings = |conn: &Connection, id: &str| {
+            conn.execute(
+                "INSERT INTO workspaces (id, project_id, name, position, created_at, updated_at, kind)
+                 VALUES (?1, ?2, 'Settings', 3, 0, 0, 'settings')",
+                [id, project.as_str()],
+            )
+        };
+        assert!(settings(&conn, "s0").is_err());
+
+        migrate_up_to(&mut conn, 8, "C:/home").unwrap();
+
+        let listed = workspaces::list(&conn, &project).unwrap();
+        assert_eq!(listed.len(), 3);
+        assert_eq!(
+            (listed[0].folder.as_deref(), listed[0].pantheon.as_deref()),
+            (Some("D:/api"), Some("egypt"))
+        );
+        assert_eq!(listed[1].kind, "code");
+        assert_eq!(listed[2].kind, "notes");
+        settings(&conn, "s1").unwrap();
+        assert!(settings(&conn, "s2").is_err());
+        assert_eq!(
+            workspaces::list(&conn, &project).unwrap()[3].kind,
+            "settings"
+        );
+        let count = |sql: &str| -> i64 { conn.query_row(sql, [], |row| row.get(0)).unwrap() };
+        assert_eq!(
+            count("SELECT COUNT(*) FROM nodes WHERE workspace_id = 'w1'"),
+            1
+        );
+        assert_eq!(
+            count("SELECT COUNT(*) FROM terminal_scrollback WHERE node_id = 't1'"),
+            1
+        );
+        assert_eq!(count("SELECT COUNT(*) FROM pragma_foreign_key_check"), 0);
+        // The cascades still reach the rebuilt table.
+        conn.execute("DELETE FROM workspaces WHERE id = 'w1'", [])
+            .unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM nodes"), 0);
+        assert_eq!(count("SELECT COUNT(*) FROM terminal_scrollback"), 0);
+        conn.execute("DELETE FROM projects WHERE id = 'p1'", [])
+            .unwrap();
+        assert_eq!(count("SELECT COUNT(*) FROM workspaces"), 0);
+        assert_eq!(count("PRAGMA user_version"), 8);
     }
 
     fn base_at_version(path: &Path, version: usize) {

@@ -13,6 +13,7 @@ import { nodesStore } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
 import { blend, contrast } from "@/theme/colorMath";
 import { cssBlock, readSource } from "@/theme/cssBlocks";
+import { kanbanWidth } from "@/kanban/width";
 import { KanbanNode } from "./KanbanNode";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -926,5 +927,27 @@ it("keeps both cards of one issue when a card's delete and its twin's column's a
       expect(view.notes()).toEqual(view.both);
       await view.unmount();
     }
+  }
+});
+
+it("is hidden while the group it stands in is folded, as the group's terminals and outputs are", async () => {
+  mockIPC(() => undefined);
+  await nodesStore.getState().create("folded-board", { workspaceId: "w1", kind: "kanban", payload: { columns: [{ id: "todo", title: "To do", cardIds: [] }], cards: {} } });
+  const frame = { id: "g", name: "Justice League", x: 0, y: 0, width: 100, height: 100, memberIds: ["batman"], group: { role: "general", pantheon: "dc", folded: true } };
+  const scene = [{ id: "folded-board", frameId: "g", isDeleted: false, width: kanbanWidth(1) }];
+  const api = { getSceneElements: () => scene, getSceneElementsIncludingDeleted: () => scene, updateScene: () => undefined };
+  canvasStore.setState({ api: api as never, frames: [frame] as never });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  try {
+    await act(async () => root.render(<KanbanNode nodeId="folded-board" />));
+    expect(host.textContent).not.toContain("To do");
+    await act(async () => canvasStore.setState({ frames: [{ ...frame, group: { ...frame.group, folded: false } }] as never }));
+    expect(host.textContent).toContain("To do");
+  } finally {
+    act(() => root.unmount());
+    host.remove();
+    canvasStore.setState({ api: null, frames: [] });
   }
 });

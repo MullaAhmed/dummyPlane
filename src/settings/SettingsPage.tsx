@@ -28,7 +28,8 @@ const SECTION_ROW =
   "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-(length:--text-ui) text-dp-text-2 outline-none hover:bg-dp-hover hover:text-dp-text focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-dp-accent/70 data-[state=active]:bg-dp-accent-soft data-[state=active]:text-dp-text data-[state=active]:dp-on-soft [&_svg]:size-4 [&_svg]:shrink-0";
 
 /**
- * Where the Settings page lives in the project view: it closes when the project closes or another workspace tab is
+ * Where the floating Settings page lives in the project view, for Settings with no project open, or when the project's
+ * tab could not open (`SettingsWorkspace` is the tab): it closes when the project closes or another workspace tab is
  * shown, and it shares the work windows' place with the review panel and the git window: the one opened last stays.
  */
 export function SettingsHost() {
@@ -59,15 +60,34 @@ export function SettingsHost() {
 }
 
 /**
- * The Settings page: the sections listed down the left (`SETTINGS_SECTIONS`, `sections.tsx`), the chosen one's
- * content on the right. It stands where the Notes page does, the whole work area under the bars, on the work
- * windows' layer (shell/layout.ts): beside an occupied lane where it fits, under it otherwise. Escape, or Close, gives
- * the keyboard back to what opened it.
+ * The project's Settings tab: a workspace tab as the Notes one is, created the first time Settings is opened in the
+ * project and selected after (`openSettings`). It stands as the Notes page does, under the bars, left of the activity
+ * rail or of an occupied lane where it fits (shell/layout.ts). It closes from the tab strip, as every tab does. Opened,
+ * it takes the keyboard (`openSettings` waits for it to be drawn); shown from the tab strip, it leaves it there.
+ */
+export function SettingsWorkspace() {
+  const t = useMessages(settingsMessages);
+  const place = useWorkWindowPlace();
+  return (
+    <div data-settings-workspace className="absolute inset-0 flex pb-3 pl-3 text-dp-text" style={{ paddingTop: LANE_TOP, paddingRight: place.right }}>
+      <section data-settings-page aria-label={t.title} className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+        <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3">
+          <Settings aria-hidden className="size-4 shrink-0 text-dp-text-2" />
+          <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{t.title}</h2>
+        </header>
+        <SettingsSections />
+      </section>
+    </div>
+  );
+}
+
+/**
+ * The floating Settings page: the sections listed down the left, the chosen one's content on the right (`SettingsSections`).
+ * It stands where the Notes page does, the whole work area under the bars, on the work windows' layer (shell/layout.ts):
+ * beside an occupied lane where it fits, under it otherwise. Escape, or Close, gives the keyboard back to what opened it.
  */
 export function SettingsPage() {
   const t = useMessages(settingsMessages);
-  const asked = useSettingsPage((s) => s.section);
-  const current = settingsSection(asked);
   const place = useWorkWindowPlace();
   // What opened it (the gear menu's "All settings…", the palette, a link): Escape and Close give the keyboard back to it.
   const opener = useOpener();
@@ -115,6 +135,8 @@ export function SettingsPage() {
     <section
       ref={frameRef}
       data-settings-page
+      // Over the canvas: Go to agents that ask waits for it, as for a dialog (agents/followWaiting.ts). The tab does not.
+      data-floating
       aria-label={t.title}
       className="dp-glass-strong absolute z-20 flex flex-col overflow-hidden rounded-xl text-dp-text"
       style={{ top: LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: place.right }}
@@ -126,33 +148,42 @@ export function SettingsPage() {
           <X />
         </IconButton>
       </header>
-      <TabsPrimitive.Root
-        orientation="vertical"
-        value={current.id}
-        onValueChange={(next) => showSettingsSection(settingsSection(next as typeof current.id).id)}
-        className="flex min-h-0 flex-1"
-      >
-        <TabsPrimitive.List aria-label={t.sectionList} className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-dp-line p-2">
-          {SETTINGS_SECTIONS.map((section) => (
-            <TabsPrimitive.Trigger key={section.id} value={section.id} data-section={section.id} className={SECTION_ROW}>
-              <section.icon aria-hidden />
-              <span className="min-w-0 truncate">{section.label(t)}</span>
-            </TabsPrimitive.Trigger>
-          ))}
-        </TabsPrimitive.List>
-        {SETTINGS_SECTIONS.map((section) => (
-          // Radix gives the panel a tab stop: from the list, Tab reaches it, and its ring shows inside the page.
-          <TabsPrimitive.Content
-            key={section.id}
-            value={section.id}
-            data-section-content={section.id}
-            className="flex min-w-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-dp-accent/70"
-          >
-            <SectionBody section={section} />
-          </TabsPrimitive.Content>
-        ))}
-      </TabsPrimitive.Root>
+      <SettingsSections />
     </section>
+  );
+}
+
+/** The sections listed down the left (`SETTINGS_SECTIONS`, `sections.tsx`), the chosen one's content on the right: the floating page's and the tab's alike. */
+function SettingsSections() {
+  const t = useMessages(settingsMessages);
+  const current = settingsSection(useSettingsPage((s) => s.section));
+  return (
+    <TabsPrimitive.Root
+      orientation="vertical"
+      value={current.id}
+      onValueChange={(next) => showSettingsSection(settingsSection(next as typeof current.id).id)}
+      className="flex min-h-0 flex-1"
+    >
+      <TabsPrimitive.List aria-label={t.sectionList} className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-dp-line p-2">
+        {SETTINGS_SECTIONS.map((section) => (
+          <TabsPrimitive.Trigger key={section.id} value={section.id} data-section={section.id} className={SECTION_ROW}>
+            <section.icon aria-hidden />
+            <span className="min-w-0 truncate">{section.label(t)}</span>
+          </TabsPrimitive.Trigger>
+        ))}
+      </TabsPrimitive.List>
+      {SETTINGS_SECTIONS.map((section) => (
+        // Radix gives the panel a tab stop: from the list, Tab reaches it, and its ring shows inside the page.
+        <TabsPrimitive.Content
+          key={section.id}
+          value={section.id}
+          data-section-content={section.id}
+          className="flex min-w-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-dp-accent/70"
+        >
+          <SectionBody section={section} />
+        </TabsPrimitive.Content>
+      ))}
+    </TabsPrimitive.Root>
   );
 }
 
