@@ -8,7 +8,7 @@ import { subagentSettingsStore } from "@/app/subagentSettings";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { answer } from "@/mcp/router";
 import { NEW_MISSION } from "@/mission/mission";
-import { fleetSession } from "@/nodes/terminal/launch";
+import { buildSpawnSpec, fleetSession } from "@/nodes/terminal/launch";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
@@ -268,6 +268,34 @@ describe("a sub-agent opened with a preset", () => {
     const result = await spawn({ preset: "Frontend" }, "fleet");
     expect(result.isError).toBeUndefined();
     expect(opened().presetId).toBe(FRONTEND.id);
+  });
+});
+
+describe("the launch of a sub-agent opened with a preset", () => {
+  it("reads the preset's kit and its model, and no pick of the spawner's", async () => {
+    repoHas([FRONTEND]);
+    await spawn({ preset: "Frontend", level: "low" });
+    const spec = buildSpawnSpec(opened(), "new", FRONTEND);
+    expect(spec.claude?.preset).toMatchObject({ skills: FRONTEND.skills, mcpServers: FRONTEND.mcpServers });
+    expect(spec.claude?.model).toBe("opus");
+    expect(spec.claude?.extras).toBeUndefined();
+    expect(spec.claude?.extensions).toBeUndefined();
+  });
+
+  it("takes the model the router chose for a preset left to it", async () => {
+    modelRouterStore.setState({ on: true, levels: {} });
+    repoHas([LEAN]);
+    await spawn({ preset: "Lean", level: "low" });
+    const spec = buildSpawnSpec(opened(), "new", LEAN);
+    expect(spec.claude?.preset).toBeDefined();
+    expect(spec.claude?.model).toBe("claude-haiku-5-5");
+    expect(spec.claude?.extras).toBeUndefined();
+  });
+
+  it("is not given the preset it names when the launch read another (a preset deleted or replaced meanwhile)", async () => {
+    repoHas([FRONTEND]);
+    await spawn({ preset: "Frontend" });
+    expect(buildSpawnSpec(opened(), "new", LEAN).claude?.preset).toBeUndefined();
   });
 });
 

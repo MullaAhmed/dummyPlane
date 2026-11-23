@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { accountsStore, openAccounts } from "@/accounts/store";
+import { agentPresetsStore } from "@/agentPresets";
+import { workspacesStore } from "@/store/workspaces";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
 import { isAlive, isRestarting, statusOf, terminalStatusStore } from "@/store/terminalStatus";
@@ -219,6 +221,28 @@ it("gives a Claude terminal without a conversation id one, and keeps it in its n
   expect(spec.claude.sessionId).toMatch(/^[0-9a-f-]{36}$/);
   expect(spec.claude.mode).toBe("resume");
   expect(nodesStore.getState().nodes.c.payload).toMatchObject({ claudeSessionId: spec.claude.sessionId });
+});
+
+/** What a Claude terminal of workspace w1 (project p1) launches with, its repo holding `presets`. */
+async function claudeSpecWith(presets: { id: string; name: string }[]) {
+  workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+  agentPresetsStore.setState({ byProject: { p1: { presets: presets as never, defaultId: null, subagentDefaultId: null } }, status: { p1: "ready" } });
+  const claude: TerminalPayload = { ...payload, agent: "claude", claudeSessionId: "s1" };
+  mockIPC((cmd, args) => {
+    calls.push({ cmd, args: args as Record<string, unknown> });
+    return 1;
+  });
+  await nodesStore.getState().create("c", { workspaceId: "w1", kind: "terminal", payload: claude });
+  await startSession("c", fakeTerm(), claude, "new");
+  return calls.find((c) => c.cmd === "pty_spawn")!.args.spec as { claude: { presetsHint?: boolean } };
+}
+
+it("tells the launch of a Claude terminal that its repo has presets, so its prompt names the shortcut", async () => {
+  expect((await claudeSpecWith([{ id: "p", name: "Frontend" }])).claude.presetsHint).toBe(true);
+});
+
+it("tells it nothing in a repo with no presets: its prompt is as it was", async () => {
+  expect((await claudeSpecWith([])).claude.presetsHint).toBeUndefined();
 });
 
 it("shows a failed launch in the terminal and as an error status", async () => {
