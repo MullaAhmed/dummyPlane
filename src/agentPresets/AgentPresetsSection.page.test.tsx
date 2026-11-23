@@ -1,0 +1,133 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { answerConfirm, usePendingConfirm } from "@/components/confirm";
+import { gitWindowStore } from "@/git/gitWindowStore";
+import { reviewStore } from "@/review/reviewStore";
+import { SettingsHost } from "@/settings/SettingsPage";
+import { openSettings, settingsPageStore } from "@/settings/settingsStore";
+import { projectsStore } from "@/store/projects";
+import { workspacesStore } from "@/store/workspaces";
+import { agentPresetsStore } from "./store";
+import { presetsKey, type AgentPreset } from "./types";
+
+/*
+ * The section inside the real Settings page: an Escape its own dialogs or fields use is theirs, and the page stays;
+ * a new preset's name field takes the keyboard once.
+ */
+
+vi.mock("@excalidraw/excalidraw", () => ({}));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const PROJECT = "proj1";
+
+const preset = (id: string, name: string): AgentPreset => ({
+  id,
+  name,
+  agent: "claude",
+  model: null,
+  effort: null,
+  permission: null,
+  skills: [],
+  plugins: [],
+  mcpServers: [],
+  subagents: [],
+  carriedMcpServers: [],
+  instructions: "",
+});
+
+let host: HTMLDivElement;
+let root: Root;
+let pending: () => unknown = () => null;
+
+/** What the confirm dialog asks now, read through its hook. */
+function PendingProbe() {
+  const asked = usePendingConfirm();
+  pending = () => asked;
+  return null;
+}
+
+beforeEach(async () => {
+  const settings = new Map<string, unknown>([[presetsKey(PROJECT), { presets: [preset("p1", "Frontend")], defaultId: null, subagentDefaultId: null }]]);
+  mockIPC((cmd, args) => {
+    const a = (args ?? {}) as Record<string, unknown>;
+    if (cmd === "get_setting") return settings.get(a.key as string) ?? null;
+    if (cmd === "set_setting") return void settings.set(a.key as string, structuredClone(a.value));
+    if (cmd === "claude_extensions") return { skills: [], plugins: [], mcp: [], agents: [] };
+    if (cmd === "agent_preset_missing") return [];
+    return undefined;
+  });
+  projectsStore.setState({
+    projects: [{ id: PROJECT, name: "Repo", path: "D:/repo", position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 }],
+    activeId: PROJECT,
+    view: "project",
+  });
+  workspacesStore.setState({ workspaces: [], activeId: null });
+  agentPresetsStore.setState({ byProject: {}, status: {}, deleted: {}, version: 0 });
+  settingsPageStore.setState({ open: false, section: null });
+  gitWindowStore.setState({ path: null });
+  reviewStore.setState({ nodeId: null });
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () =>
+    root.render(
+      <>
+        <SettingsHost />
+        <ConfirmDialog />
+        <PendingProbe />
+      </>,
+    ),
+  );
+  await act(async () => openSettings("agent-presets"));
+  await vi.waitFor(() => expect(document.querySelector("[data-preset-editor]")).not.toBeNull());
+});
+afterEach(async () => {
+  answerConfirm(false);
+  await act(async () => root.unmount());
+  host.remove();
+  clearMocks();
+});
+
+const escape = (target: Element) => act(async () => void target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+const button = (label: string) => document.querySelector<HTMLButtonElement>(`[data-settings-page] button[aria-label="${label}"]`)!;
+const nameField = () => document.querySelector<HTMLInputElement>("[data-preset-name] input")!;
+
+describe("the Agent presets section in the Settings page", () => {
+  it("answers an Escape in its delete question there, the page staying open", async () => {
+    await act(async () => button("Delete").click());
+    await vi.waitFor(() => expect(pending()).not.toBeNull());
+    await escape(document.activeElement ?? document.body);
+    await vi.waitFor(() => expect(pending()).toBeNull());
+    expect(settingsPageStore.getState().open).toBe(true);
+    expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Frontend"]);
+  });
+
+  it("leaves an Escape in the name field to the field, the page staying open", async () => {
+    const field = nameField();
+    await act(async () => field.focus());
+    await escape(field);
+    expect(settingsPageStore.getState().open).toBe(true);
+  });
+
+  it("gives a new preset's name the keyboard once: its rename does not take it back", async () => {
+    const add = [...document.querySelectorAll<HTMLButtonElement>("[data-settings-page] button")].find((b) => b.textContent?.trim() === "New preset")!;
+    await act(async () => add.click());
+    await vi.waitFor(() => expect(nameField().value).toBe("New preset"));
+    expect(document.activeElement).toBe(nameField());
+    const field = nameField();
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    await act(async () => {
+      setter.call(field, "Reviewer");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    // Tab moves on: the field is left, the rename saved, the field drawn again under its new name.
+    await act(async () => field.blur());
+    await vi.waitFor(() => expect(nameField().value).toBe("Reviewer"));
+    expect(document.activeElement).not.toBe(nameField());
+  });
+});

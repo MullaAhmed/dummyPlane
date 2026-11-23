@@ -90,6 +90,3 @@ export const frontendReviewerTemplate: Omit<AgentPreset, "id"> = {
 
 /** Its id in the templates' registry (`../templates.ts`). */
 export const FRONTEND_REVIEWER_ID = "frontend-reviewer";
-
-/** One line in the "New from template" menu and over what the template sets up. */
-export const FRONTEND_REVIEWER_DESCRIPTION = "Looks at a builder's page in a headless browser, at three sizes and in each theme, and sends back findings with screenshots.";

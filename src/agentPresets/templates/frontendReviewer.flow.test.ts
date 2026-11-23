@@ -8,6 +8,7 @@ import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { launchPresetOf } from "../launch";
+import { agentPresetsMessages } from "../messages";
 import { agentPresetsStore } from "../store";
 import { AGENT_PRESET_TEMPLATES } from "../templates";
 import { presetLaunchOf } from "../ipc";
@@ -57,8 +58,11 @@ describe("the Frontend reviewer in the templates' registry", () => {
     const entries = AGENT_PRESET_TEMPLATES.filter((template) => template.id === FRONTEND_REVIEWER_ID);
     expect(entries).toHaveLength(1);
     expect(entries[0]?.preset.name).toBe(FRONTEND_REVIEWER_NAME);
-    expect(entries[0]?.description).toMatch(/\S/);
-    expect(entries[0]?.description).not.toContain("\n");
+    // Its line is read from the messages, one line of text.
+    const line = entries[0]!.description(agentPresetsMessages);
+    expect(line).toMatch(/\S/);
+    expect(line).not.toContain("\n");
+    expect(line).toBe(agentPresetsMessages.templateLines.frontendReviewer);
   });
 
   it("shares no id and no name with another template", () => {

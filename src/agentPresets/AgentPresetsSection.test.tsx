@@ -325,7 +325,7 @@ describe("the name", () => {
 describe("New from template", () => {
   const playwright: AgentPresetTemplate = {
     id: "playwright",
-    description: "Drives a browser to check a page",
+    description: () => "Drives a browser to check a page",
     preset: { name: "Playwright", mcpServers: ["playwright"], instructions: "Shoot each page" },
   };
   const npxMissing: PresetMissing[] = [{ kind: "mcpServer", name: "playwright", reason: "commandNotFound", detail: "npx" }];
@@ -339,6 +339,7 @@ describe("New from template", () => {
 
   it('offers "No templates yet", greyed and never picked, while there are none', async () => {
     seed([preset("a", "Alpha")]);
+    // None given, whatever the registry holds.
     await show([]);
     await openTemplateMenu();
     const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "No templates yet")!;

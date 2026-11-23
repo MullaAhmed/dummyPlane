@@ -14,6 +14,7 @@ import { EFFORT_LEVELS, MODEL_CHOICES, modelLabel, type EffortLevel } from "@/mi
 import { SettingRow, SettingsGroup, ToggleRow } from "@/settings/parts";
 import { IconButton } from "@/shell/buttons";
 import { CarriedServers } from "./CarriedServers";
+import { canInstallPlugin, installPresetPlugin } from "./installPlugin";
 import { Marks } from "./Marks";
 import { agentPresetsMessages } from "./messages";
 import { MISSING_KIND, missingFor, missingText, presetRows, presetRowState, presetSwitch } from "./presetLists";
@@ -46,8 +47,9 @@ export function PresetEditor(props: {
   lists: ExtensionLists;
   onRetryLists: () => void;
   missing: PresetMissing[] | null;
-  /** Gives the name field the keyboard: a preset just created. */
+  /** Gives the name field the keyboard: a preset just created, once (`onFreshDone` when it is left). */
   fresh: boolean;
+  onFreshDone: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
   onMark: (mark: "default" | "subagent", on: boolean) => void;
@@ -148,7 +150,11 @@ function General(props: Parameters<typeof PresetEditor>[0]) {
               onFocus={(e) => props.fresh && e.currentTarget.select()}
               aria-invalid={nameError !== null}
               aria-describedby={describedBy}
-              onBlur={(e) => void commitName(e.currentTarget)}
+              onBlur={(e) => {
+                // The keyboard was given once: a rename that remounts the field, or a return to the tab, leaves it where it is.
+                if (props.fresh) props.onFreshDone();
+                void commitName(e.currentTarget);
+              }}
               onKeyDown={(e) => {
                 if (e.key === "Escape") {
                   e.currentTarget.value = preset.name;
@@ -287,7 +293,12 @@ function PresetKindList(props: Parameters<typeof PresetEditor>[0] & { kind: Exte
       items={items}
       stateOf={(item) => {
         const reported = missingFor(props.missing, MISSING_KIND[kind], item.id);
-        if (missingNames.has(item.id)) return { on: true, locked: false, missing: words.missing(reported) };
+        // A plugin this PC lacks offers Claude's own install, in a terminal in plain sight.
+        const install =
+          kind === "plugins" && canInstallPlugin(item.id)
+            ? { text: t.missing.installPlugin, label: t.missing.installPluginLabel(item.id), onClick: () => void installPresetPlugin(item.id) }
+            : undefined;
+        if (missingNames.has(item.id)) return { on: true, locked: false, missing: words.missing(reported), action: install };
         const state = presetRowState(kind, item, preset, words);
         return reported && state.on && !state.locked ? { ...state, missing: words.missing(reported) } : state;
       }}
