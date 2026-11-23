@@ -1,5 +1,7 @@
-import { useId, type ReactElement, type ReactNode } from "react";
-import { Bell, BellRing, Bot, CircleArrowDown, CirclePause, Download, FileText, Gauge, ImageDown, LayoutDashboard, LayoutGrid, LifeBuoy, LocateFixed, RefreshCw, Route, SlidersHorizontal, SquareTerminal, Upload } from "lucide-react";
+import { useId, useRef, type ReactElement, type ReactNode } from "react";
+import { Bell, BellRing, Bot, CircleArrowDown, CirclePause, Download, FileText, Gauge, ImageDown, LayoutDashboard, LayoutGrid, LifeBuoy, LocateFixed, RefreshCw, Route, Settings, SlidersHorizontal, SquareTerminal, Upload } from "lucide-react";
+import { settingsMessages } from "@/settings/messages";
+import { enterSettings, openSettings } from "@/settings/settingsStore";
 import { arrangeWorkspace } from "@/agents/arrangeCanvas";
 import { ARRANGE_LAYOUTS, readArrangeLayout } from "@/agents/arrangeLayout";
 import { setArrangeLayout, useArrangeLayout } from "@/app/arrangeLayoutSetting";
@@ -119,12 +121,27 @@ export function SettingsMenu({
   const maxSpawned = useSubagentSettings((s) => s.maxSpawned);
   const stopFinished = useSubagentSettings((s) => s.stopFinished);
   const modelRouter = useModelRouter((s) => s.on);
+  const pageT = useMessages(settingsMessages);
+  // "All settings…" was chosen: the menu's close gives the keyboard to the page, not to the gear.
+  const toPage = useRef(false);
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
       {/* The menus' own collision padding keeps it under the title bar, where its 15 rows scroll at the 960x600 minimum.
           Opened from the rail: the toasts lift clear of it (toastLift.ts). */}
-      <DropdownMenuContent side={side} align={align} sideOffset={12} data-rail-overlay="" className="w-64 p-1">
+      <DropdownMenuContent
+        side={side}
+        align={align}
+        sideOffset={12}
+        data-rail-overlay=""
+        className="w-64 p-1"
+        onCloseAutoFocus={(event) => {
+          if (!toPage.current) return;
+          toPage.current = false;
+          event.preventDefault();
+          enterSettings();
+        }}
+      >
         <Section label={t.theme}>
           <DropdownMenuRadioGroup value={choice} onValueChange={(value) => void setThemeChoice(readThemeChoice(value))}>
             {(Object.keys(PALETTES) as ThemeChoice[]).map((palette) => (
@@ -278,6 +295,18 @@ export function SettingsMenu({
             </DropdownMenuItem>
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+        <DropdownMenuSeparator className={SEPARATOR} />
+        {/* The page opens at once; the keyboard goes to it, not back to the gear, once the menu has gone (onCloseAutoFocus). */}
+        <DropdownMenuItem
+          data-all-settings
+          className={ITEM}
+          onSelect={() => {
+            toPage.current = true;
+            openSettings();
+          }}
+        >
+          <Settings className={ICON} /> {pageT.allSettings}
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

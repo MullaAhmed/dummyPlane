@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useState } from "react";
 import { createStore, useStore } from "zustand";
 import { gitWindowStore } from "@/git/gitWindowStore";
 import { reviewStore } from "@/review/reviewStore";
+import { settingsPageStore } from "@/settings/settingsStore";
 import { coversCorner, workArea, workWindowPlace, type Insets, type WorkWindowPlace } from "./layout";
 
 /*
@@ -57,13 +58,15 @@ export function useWorkWindowPlace(): WorkWindowPlace {
 }
 
 /**
- * Whether an open work window (review, git) covers the corner's column, where the loops pill and the waiting notice
- * stand under it: they are then inert, so the keyboard never reaches a button nobody can see.
+ * Whether an open work window (review, git, the Settings page) covers the corner's column, where the loops pill and the
+ * waiting notice stand under it: they are then inert, so the keyboard never reaches a button nobody can see. The
+ * Settings page takes the whole work area: it always does.
  */
 export function useCornerCovered(): boolean {
   const width = useWindowWidth();
   const occupied = useLaneOccupied();
   const review = useStore(reviewStore, (s) => s.nodeId !== null);
   const git = useStore(gitWindowStore, (s) => s.path !== null);
-  return (review || git) && coversCorner(width, workWindowPlace(width, occupied));
+  const settings = useStore(settingsPageStore, (s) => s.open);
+  return settings || ((review || git) && coversCorner(width, workWindowPlace(width, occupied)));
 }
