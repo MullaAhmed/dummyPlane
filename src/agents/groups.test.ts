@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import { agentPresetsStore } from "@/agentPresets/store";
+import { readAgentPreset } from "@/agentPresets/types";
 import { canvasStore } from "@/canvas/canvasStore";
 import { toStoredKind } from "@/canvas/nodeElement";
 import { nodesStore, terminalOf } from "@/store/nodes";
@@ -492,5 +494,40 @@ describe("Remove from group, and Ungroup", () => {
     ungroup("f1");
     expect(byId(scene, "f1").isDeleted).toBe(true);
     expect(byId(scene, "t1")).toMatchObject({ frameId: null, locked: false });
+  });
+});
+
+describe("the repo's Default agent preset", () => {
+  const options = { cwd: "C:/code", shell: "default" as const, title: "", command: "" };
+  const lean = readAgentPreset({ id: "d1", name: "Lean" })!;
+
+  beforeEach(() => {
+    workspacesStore.setState({ projectId: "p1", activeId: "w1", workspaces: [{ id: "w1", projectId: "p1", name: "Main", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+    agentPresetsStore.setState({ byProject: { p1: { presets: [lean], defaultId: "d1", subagentDefaultId: null } }, status: { p1: "ready" }, deleted: {}, version: 1 });
+  });
+  afterEach(() => {
+    agentPresetsStore.setState({ byProject: {}, status: {}, deleted: {}, version: 0 });
+    workspacesStore.setState({ projectId: null, workspaces: [] });
+  });
+
+  const presetsOf = (nodeIds: readonly string[]) => nodeIds.map((id) => terminalOf(nodesStore.getState().nodes[id])?.presetId);
+
+  it("starts the Claude agents of a group the user launches from it, not another CLI's", async () => {
+    const made = await launchGroup({ name: "Team", role: "general", agents: ["claude", "codex", "claude"] }, options, { x: 0, y: 0 });
+    expect(presetsOf(made!.nodeIds)).toEqual(["d1", undefined, "d1"]);
+  });
+
+  it("never starts a mission's staffed group from it: its agents keep their own setups", async () => {
+    const staffing = { pantheon: "egyptian", names: ["Batman", "Aquaman"], cwds: ["C:/w/a", "C:/w/b"] };
+    const made = await launchGroup({ name: "Mission Auth", role: "general", agents: ["claude", "claude"] }, options, { x: 0, y: 0 }, staffing, quietly("mission"));
+    expect(presetsOf(made!.nodeIds)).toEqual([undefined, undefined]);
+  });
+
+  it("starts an agent the user adds to a group from it", async () => {
+    const geometry = { x: 0, y: 0, width: 800, height: 500 };
+    scene = [{ id: "f1", type: "frame", ...geometry, customData: { dummyplane: { kind: "group", role: "general", pantheon: "egyptian" } } }] as never;
+    canvasStore.setState({ frames: [{ id: "f1", name: "G", ...geometry, group: { role: "general", pantheon: "egyptian" }, memberIds: [] }] as never });
+    await addAgentToGroup("f1", "claude");
+    expect(vi.mocked(addTerminal).mock.lastCall![1]).toMatchObject({ agent: "claude", presetId: "d1" });
   });
 });

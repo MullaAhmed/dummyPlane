@@ -71,7 +71,8 @@ async function withAccount(nodeId: string, payload: TerminalPayload, mode: Launc
 function noteLaunched(nodeId: string, payload: TerminalPayload) {
   const launched = launchSettingsOf(payload);
   const stored = sessionOf(nodesStore.getState().nodes[nodeId])?.launched;
-  if (!stored || !sameLaunch(stored, launched)) updateSession(nodeId, { launched });
+  // Its preset's key, once read, replaces one noted before its presets were (`<id>:?`): an edit must then show.
+  if (!stored || !sameLaunch(stored, launched) || stored.preset !== launched.preset) updateSession(nodeId, { launched });
 }
 
 /** The same missing items, in the same order. */
