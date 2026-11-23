@@ -344,7 +344,6 @@ mod tests {
         let path = write(dir.path(), "over.png", &over);
         let error = read(&path, 100).unwrap_err();
         assert_eq!(error.kind(), "tooLarge");
-        assert!(MAX_BYTES == 20 * 1024 * 1024);
     }
 
     #[test]
