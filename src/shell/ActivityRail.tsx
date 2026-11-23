@@ -60,7 +60,8 @@ export function ActivityRail() {
         side="left"
         align="start"
         trigger={
-          <RailButton label={t.settings}>
+          // Where the Settings page gives the keyboard back when what opened it is gone.
+          <RailButton data-settings-toggle label={t.settings}>
             <Settings />
           </RailButton>
         }

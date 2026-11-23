@@ -1,0 +1,102 @@
+import { useId, useState } from "react";
+import { AGENTS } from "@/agents/catalog";
+import { setCliLevel, useModelRouter } from "@/app/modelRouterSetting";
+import { Input } from "@/components/ui/input";
+import { useMessages } from "@/i18n";
+import { LEVELS, MAPPED_CLIS, type Level, type MappedCli } from "@/mission/router";
+import { shellMessages } from "@/shell/messages";
+
+const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
+
+/**
+ * "Models by level", in the Settings page's Agents section: the model each level of the router picks, a row per
+ * level. Claude's column is dummyPlane's own table (`@/mission/router` LEVELS); each other CLI dummyPlane passes a
+ * model to has a field per level, saved when it loses focus or on Enter. An empty field leaves that level unrouted on
+ * that CLI; a model its command line would refuse is not kept, and its field says so.
+ */
+export function ModelLevels() {
+  const t = useMessages(shellMessages).modelLevels;
+  const on = useModelRouter((s) => s.on);
+  const title = useId();
+  const format = useId();
+  return (
+    <section data-model-levels aria-labelledby={title} className="flex flex-col gap-1 pt-2">
+      <h5 id={title} className="text-(length:--text-ui) leading-5 text-dp-text">
+        {t.title}
+      </h5>
+      <p className="text-xs leading-4 text-dp-text-2">{t.description}</p>
+      {!on && <p className="pt-1 text-xs leading-4 text-dp-text-2">{t.off}</p>}
+      <table className="mt-1 w-full table-fixed border-separate border-spacing-y-1 text-sm">
+        <thead>
+          <tr className="text-left text-xs text-dp-text-2">
+            <th scope="col" className="w-20 font-normal">
+              {t.level}
+            </th>
+            <th scope="col" className="font-normal">
+              {AGENTS.claude.label}
+            </th>
+            {MAPPED_CLIS.map((cli) => (
+              <th key={cli} scope="col" className="font-normal">
+                {AGENTS[cli].label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {LEVEL_KEYS.map((level) => (
+            <tr key={level} data-level={level}>
+              <th scope="row" className="text-left font-normal text-dp-text">
+                {t.levels[level]}
+              </th>
+              <td className="text-dp-text-2">{LEVELS[level].modelLabel}</td>
+              {MAPPED_CLIS.map((cli) => (
+                <td key={cli} className="pr-1">
+                  <ModelField cli={cli} level={level} describedBy={format} />
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p id={format} className="text-xs leading-4 text-dp-text-3">
+        {t.format}
+      </p>
+    </section>
+  );
+}
+
+/** One CLI's model for one level: what Settings holds, edited in place. */
+function ModelField({ cli, level, describedBy }: { cli: MappedCli; level: Level; describedBy: string }) {
+  const t = useMessages(shellMessages).modelLevels;
+  const stored = useModelRouter((s) => s.levels[cli]?.[level] ?? "");
+  const [draft, setDraft] = useState(stored);
+  const [invalid, setInvalid] = useState(false);
+  const save = () => {
+    if (draft.trim() === stored) {
+      setInvalid(false);
+      return;
+    }
+    void setCliLevel(cli, level, draft).then((kept) => {
+      setInvalid(!kept);
+      if (kept) setDraft(draft.trim());
+    });
+  };
+  return (
+    <Input
+      value={draft}
+      placeholder={t.empty}
+      spellCheck={false}
+      autoComplete="off"
+      aria-label={t.modelFor(AGENTS[cli].label, t.levels[level].toLowerCase())}
+      aria-invalid={invalid || undefined}
+      aria-describedby={describedBy}
+      data-cli={cli}
+      onChange={(event) => setDraft(event.target.value)}
+      onBlur={save}
+      onKeyDown={(event) => {
+        if (event.key === "Enter") save();
+      }}
+      className="h-7 font-mono text-xs"
+    />
+  );
+}
