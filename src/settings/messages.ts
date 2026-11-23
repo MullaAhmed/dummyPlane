@@ -45,7 +45,4 @@ export const settingsMessages = defineMessages({
     autoUpdates: "Looks for a new version shortly after the start, then every 6 hours",
     help: "What dummyPlane sees on this PC, and its logs to attach to a problem report",
   },
-  agentPresets: {
-    empty: "Agent presets will set up an agent terminal in advance: its model, skills, plugins, MCP servers and instructions, for this repo",
-  },
 });

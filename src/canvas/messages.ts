@@ -177,6 +177,11 @@ export const canvasMessages = defineMessages(
       presetMissing: (count: number) => `${count} missing`,
       // Beside the preset's name: Settings, on the Agent presets section, where it is edited.
       editPreset: "Edit",
+      // A launch setting the terminal leaves to its preset: the preset's value, named as such.
+      fromPreset: (value: string) => `${value} · preset`,
+      // The effort slider's first stop under a preset that names a level, and the line under it.
+      effortPreset: "Preset",
+      presetEffortHint: (level: string) => `${level}, from its preset`,
       // A sub-agent's row under Next launch: the skills, MCP servers and plugins its spawner picked with spawn_agent.
       extras: "Picked",
       extrasKinds: { skills: "Skills", mcpServers: "MCP servers", plugins: "Plugins" },

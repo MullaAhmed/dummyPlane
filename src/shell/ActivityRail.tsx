@@ -46,7 +46,7 @@ export function ActivityRail() {
           </span>
         )}
       </RailButton>
-      {/* The repo's agent presets, in the lane in the Agents panel's place (agentPresets/presetsPanel.ts). */}
+      {/* The repo's agent presets, in the lane in the Agents panel's place (agentPresets/presetsPanelState.ts). */}
       <RailButton toggle data-presets-toggle label={presetsLabel} active={presetsOpen} disabled={!inProject} onClick={togglePresetsPanel}>
         <SlidersHorizontal />
       </RailButton>
