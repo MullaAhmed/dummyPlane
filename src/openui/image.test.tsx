@@ -146,6 +146,19 @@ describe("an image that is not shown says why, in a small placeholder", () => {
     });
   }
 
+  it("tells a path that is not absolute and local from a file that is not an image, though the command refuses both alike", async () => {
+    read.mockImplementation(() => Promise.reject(new AppError("invalidInput", "refused")));
+    const reasonOf = (host: HTMLElement) => host.querySelector("[data-image-placeholder]");
+    const relative = await show(one('"shots/a.png", "Home"'));
+    expect(reasonOf(relative.host)?.getAttribute("data-image-placeholder")).toBe("path");
+    expect(reasonOf(relative.host)?.textContent).toContain("Not an absolute local path");
+    const share = await show(one('"//server/share/a.png", "Home"'));
+    expect(reasonOf(share.host)?.getAttribute("data-image-placeholder")).toBe("path");
+    const svg = await show(one('"D:/shots/a.svg", "Home"'));
+    expect(reasonOf(svg.host)?.getAttribute("data-image-placeholder")).toBe("refused");
+    expect(reasonOf(svg.host)?.textContent).toContain("Not a PNG, JPEG, WebP or GIF image");
+  });
+
   it("a file whose bytes do not draw (cut short) swaps its image for the placeholder", async () => {
     const { host } = await show(one());
     const img = host.querySelector("img")!;
@@ -304,6 +317,19 @@ describe("one read, one URL, revoked when the last part showing it goes", () => 
     expect(host.querySelector("img")?.getAttribute("src")).toBe("blob:image/2");
   });
 
+  it("starts over for another path after a refusal too: the old reason never stays under the new file", async () => {
+    read.mockImplementation(() => Promise.reject(new AppError("notFound", "gone")));
+    const { host, update } = await show(one('"D:/shots/a.png", "Home"'));
+    expect(host.querySelector("[data-image-placeholder='notFound']")).not.toBeNull();
+    let arrive!: (value: ReturnType<typeof image>) => void;
+    read.mockImplementation(() => new Promise((resolve) => (arrive = resolve)));
+    await update(one('"D:/shots/b.png", "Other"'));
+    expect(host.querySelector("[data-image-placeholder]")).toBeNull();
+    expect(host.querySelector("[data-image-loading]")).not.toBeNull();
+    await act(async () => arrive(image()));
+    expect(host.querySelector("img")?.alt).toBe("Other");
+  });
+
   it("does not read again for each chunk of an output that is streaming", async () => {
     const lines = one('"D:/shots/a.png", "Home"');
     const { update } = await show(lines, { isStreaming: true });
@@ -356,7 +382,24 @@ describe("what show_output tells an agent about its Images", () => {
   it("says when an output is a wall of pictures", () => {
     const many = (count: number) => `root = Stack([${Array.from({ length: count }, (_, i) => `Image("D:/s/${i}.png", "Shot ${i}")`).join(", ")}])`;
     expect(checkOpenUI(many(MANY_IMAGES)).warnings).toEqual([]);
-    expect(checkOpenUI(many(MANY_IMAGES + 1)).warnings.join(" ")).toMatch(/13 Images in one output/);
+    expect(checkOpenUI(many(MANY_IMAGES + 1)).warnings.join(" ")).toMatch(/13 Images shown at once/);
+  });
+
+  it("counts the Images shown at once, so its advice clears it: a folded Card and the other Tabs hold the rest", () => {
+    const shots = (count: number, from = 0) => Array.from({ length: count }, (_, i) => `Image("D:/s/${from + i}.png", "Shot ${from + i}")`).join(", ");
+    const warns = (body: string) => checkOpenUI(program(`a = ${body}`)).warnings.join(" ");
+    // Thirteen, one of them in a Card folded with collapsed true: twelve show.
+    expect(warns(`Stack([Row([${shots(12)}]), Card("More", [${shots(1, 12)}], true)])`)).toBe("");
+    // A Card that is open, or that can be folded but starts open, hides nothing.
+    expect(warns(`Stack([Row([${shots(12)}]), Card("More", [${shots(1, 12)}], false)])`)).toMatch(/13 Images shown at once/);
+    expect(warns(`Stack([Row([${shots(12)}]), Card("More", [${shots(1, 12)}])])`)).toMatch(/13 Images shown at once/);
+    // Tabs show one at a time: thirteen over two Tabs is seven at most.
+    expect(warns(`Tabs([Tab("Light", [Row([${shots(7)}])], 7), Tab("Dark", [Row([${shots(6, 7)}])], 6)])`)).toBe("");
+    // …but thirteen in one Tab are thirteen.
+    expect(warns(`Tabs([Tab("Light", [Row([${shots(13)}])], 13), Tab("Dark", [Row([${shots(1, 13)}])], 1)])`)).toMatch(/13 Images shown at once/);
+    // A Table's cells count, row by row.
+    const cells = Array.from({ length: 13 }, (_, i) => `[Image("D:/s/${i}.png", "Shot ${i}")]`).join(", ");
+    expect(warns(`Table(["Shot"], [${cells}])`)).toMatch(/13 Images shown at once/);
   });
 
   it("takes only the arguments it declares: a path and an alt text are required", () => {

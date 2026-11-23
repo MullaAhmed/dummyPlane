@@ -1,4 +1,5 @@
 import { createParser, type ParseResult } from "@openuidev/react-lang";
+import { IMAGE_FILE, LOCAL_PATH } from "@/ipc/outputImage";
 import { ROOT_LINE } from "./detect";
 import { outputLibrary } from "./library";
 
@@ -91,13 +92,9 @@ export const MANY_PARTS = 6;
 export const MANY_SERIES = 4;
 /** Past five columns, a Table crowds a 560-pixel output and may scroll sideways. */
 export const MANY_COLUMNS = 5;
-/** Past a dozen thumbnails an output is a wall of pictures: the first screen shows six. */
+/** Past a dozen thumbnails shown at once, an output is a wall of pictures: the first screen shows six. */
 export const MANY_IMAGES = 12;
 const MAX_READABILITY_WARNINGS = 5;
-/** What `read_output_image` shows (`src-tauri/src/commands/output_image.rs`). */
-const IMAGE_FILE = /\.(png|jpe?g|webp|gif)$/i;
-/** An absolute path on a local drive, forward slashes: `D:/shots/a.png`, `/home/me/a.png` (not `//server/share`). */
-const LOCAL_PATH = /^(?:[A-Za-z]:\/|\/(?!\/))/;
 
 type Element = { type: "element"; typeName: string; props: Record<string, unknown> };
 const isElement = (value: unknown): value is Element => typeof value === "object" && value !== null && (value as { type?: unknown }).type === "element";
@@ -107,6 +104,20 @@ const opening = (text: string) => {
   const line = text.replace(/\s+/g, " ").trim();
   return line.length > 40 ? `${line.slice(0, 40)}…` : line;
 };
+
+/**
+ * How many Images show at once: those in a Card folded with collapsed true are
+ * not shown, and Tabs show one Tab at a time (the most of its Tabs counts).
+ */
+function imagesShown(node: unknown): number {
+  if (Array.isArray(node)) return node.reduce((sum: number, child) => sum + imagesShown(child), 0);
+  if (!isElement(node)) return 0;
+  if (node.typeName === "Image") return 1;
+  if (node.typeName === "Card" && node.props.collapsed === true) return 0;
+  const inside = (value: unknown) => (typeof value === "object" && value !== null ? imagesShown(value) : 0);
+  if (node.typeName === "Tabs") return Math.max(0, ...(Array.isArray(node.props.tabs) ? node.props.tabs.map(inside) : []));
+  return Object.values(node.props).reduce((sum: number, value) => sum + inside(value), 0);
+}
 
 const count = (value: unknown) => (Array.isArray(value) ? value.length : 0);
 const plain = (text: string) => text.replace(/\s+/g, " ").trim().toLowerCase();
@@ -122,7 +133,6 @@ function readability(root: unknown, context: CheckContext): string[] {
   const warnings: string[] = [];
   let callouts = 0;
   let headings = 0;
-  let images = 0;
   const title = plain(context.title ?? "");
   const visit = (node: unknown, inCard = false): void => {
     if (Array.isArray(node)) return node.forEach((child) => visit(child, inCard));
@@ -132,7 +142,6 @@ function readability(root: unknown, context: CheckContext): string[] {
     const name = typeof p.title === "string" ? p.title : "";
     if (node.typeName === "Callout") callouts++;
     if (node.typeName === "Image") {
-      images++;
       const path = typeof p.path === "string" ? p.path.trim() : "";
       const alt = typeof p.alt === "string" ? p.alt : "";
       const named = `The Image "${opening(alt || path)}"`;
@@ -176,7 +185,8 @@ function readability(root: unknown, context: CheckContext): string[] {
     for (const value of Object.values(p)) if (typeof value === "object" && value !== null) visit(value, inCard || node.typeName === "Card");
   };
   visit(root);
-  if (images > MANY_IMAGES) warnings.push(`${images} Images in one output: show the ${MANY_IMAGES} that matter, or put the rest behind Tabs or a Card with collapsed true.`);
+  const images = imagesShown(root);
+  if (images > MANY_IMAGES) warnings.push(`${images} Images shown at once: show the ${MANY_IMAGES} that matter, or put the rest behind Tabs (one Tab each) or a Card with collapsed true.`);
   if (callouts > MANY_CALLOUTS) warnings.push(`${callouts} Callouts: when everything stands out, nothing does. Keep one verdict, two at most; make the rest Badges in a Table.`);
   return warnings.slice(0, MAX_READABILITY_WARNINGS);
 }

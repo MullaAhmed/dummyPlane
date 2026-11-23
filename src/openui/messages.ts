@@ -19,6 +19,7 @@ export const openuiMessages = defineMessages({
   imageLoading: "Loading the image",
   imageNotFound: "Image not found",
   imageRefused: "Not a PNG, JPEG, WebP or GIF image",
+  imagePath: "Not an absolute local path",
   imageTooLarge: "Image is over 20 MB",
   imageUnreadable: "Image could not be read",
   imageBroken: "Image could not be drawn",

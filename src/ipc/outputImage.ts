@@ -7,6 +7,11 @@ import { AppError, call } from "./invoke";
  * milliseconds (eight bytes, big-endian), then the image itself.
  */
 
+/** What the command shows (`src-tauri/src/commands/output_image.rs` is the judge; the page uses these to say why, and to warn an agent). */
+export const IMAGE_FILE = /\.(png|jpe?g|webp|gif)$/i;
+/** An absolute path on a local drive, with forward slashes: `D:/shots/a.png`, `/home/me/a.png` (not `//server/share`). */
+export const LOCAL_PATH = /^(?:[A-Za-z]:\/|\/(?!\/))/;
+
 /** The type byte of the frame, as Rust's `Kind` numbers it. */
 const MIME = ["image/png", "image/jpeg", "image/webp", "image/gif"] as const;
 const HEADER = 1 + 8;

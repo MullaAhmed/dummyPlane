@@ -3,7 +3,7 @@ import { ImageIcon, ImageOff } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
-import type { ImageRefusal } from "@/ipc/outputImage";
+import { LOCAL_PATH, type ImageRefusal } from "@/ipc/outputImage";
 import { ImageRevision, useOutputImage } from "./imageCache";
 import { openuiMessages } from "./messages";
 import { FOCUS } from "./parts";
@@ -17,6 +17,9 @@ export const MAX_WIDTH = 520;
 export function thumbnailWidth(width: unknown): number {
   return typeof width === "number" && Number.isFinite(width) ? Math.round(Math.min(Math.max(width, MIN_WIDTH), MAX_WIDTH)) : DEFAULT_WIDTH;
 }
+
+/** Why a placeholder stands where an image should: the command's refusals, a path that is not absolute and local, a file that does not draw. */
+type Reason = ImageRefusal | "path" | "broken";
 
 const words = (value: unknown) => (typeof value === "string" ? value : typeof value === "number" ? String(value) : "").trim();
 
@@ -40,7 +43,9 @@ export function Picture(props: { path: unknown; alt: unknown; caption?: unknown;
   // A file that passed the command's checks but does not draw (cut short): its URL, not the file, is what failed.
   const [failed, setFailed] = useState<string | null>(null);
   const url = image.status === "ready" ? image.url : null;
-  const reason: ImageRefusal | "broken" | null = image.status === "refused" ? image.reason : url && failed === url ? "broken" : null;
+  // The command refuses a relative or network path with the words of any refusal; the page knows which it was.
+  const refusal = image.status === "refused" ? (image.reason === "refused" && !LOCAL_PATH.test(path) ? "path" : image.reason) : null;
+  const reason: Reason | null = refusal ?? (url && failed === url ? "broken" : null);
 
   return (
     <figure data-image className="m-0 flex max-w-full min-w-0 flex-col gap-1 self-start" style={{ width }}>
@@ -81,11 +86,12 @@ export function Picture(props: { path: unknown; alt: unknown; caption?: unknown;
 }
 
 /** Why an image is not there, small, at the thumbnail's width: the reason first, the file's name under it. */
-function Placeholder(props: { reason: ImageRefusal | "broken"; alt: string; path: string }) {
+function Placeholder(props: { reason: Reason; alt: string; path: string }) {
   const t = useMessages(openuiMessages);
   const why = {
     notFound: t.imageNotFound,
     refused: t.imageRefused,
+    path: t.imagePath,
     tooLarge: t.imageTooLarge,
     unreadable: t.imageUnreadable,
     broken: t.imageBroken,

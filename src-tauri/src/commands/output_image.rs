@@ -7,8 +7,11 @@
 //!    no `\\?\` or `\\.\` path, which would name a device or a network share);
 //! 2. an image extension (png, jpg, jpeg, webp, gif), on the path as given and on
 //!    the file it resolves to, so a link `shot.png` to a text file is refused;
-//! 3. a regular file (no folder, device or pipe), checked before it is opened
-//!    (opening a pipe blocks) and again on the opened file;
+//! 3. a regular file, checked before it is opened (opening a pipe blocks) and
+//!    again on the opened file. That keeps out a folder, and on Unix a device or
+//!    a pipe; on Windows `is_file` says only "not a folder, not a link", and a
+//!    device or a pipe is reached there only through a `\\.\` path or a reserved
+//!    name, which the checks of 1 refuse;
 //! 4. at most `MAX_BYTES`;
 //! 5. an image's own first bytes: the type is read from them, never from the
 //!    extension, so a `.png` that holds text is refused.
@@ -399,6 +402,9 @@ mod tests {
             made.ok().map(|()| path)
         };
         let Some(lies) = link(&text, "lies.png") else {
+            eprintln!(
+                "no right to make a link here: judges_a_link_by_the_file_it_leads_to did not run"
+            );
             return;
         };
         assert_eq!(kind_of(read(&lies, MAX_BYTES)), "invalidInput");
@@ -439,6 +445,9 @@ mod tests {
             r"\\?\UNC\server\share\shot.png",
             r"\\.\C:\shot.png",
             r"\\.\COM1.png",
+            // Two different separators: not the two the text check looks for, so the prefix itself refuses them.
+            r"/\server\share\shot.png",
+            r"\/server/share/shot.png",
             verbatim.as_str(),
             device.as_str(),
             slashes.as_str(),
@@ -451,6 +460,41 @@ mod tests {
                 "invalidInput",
                 "{path}"
             );
+        }
+    }
+
+    /// Devices and pipes are reached on Windows only by a `\\.\` path or a reserved name: whichever way the system
+    /// resolves them, no image comes of it. (`is_file` is no proof there: it only says "not a folder, not a link".)
+    #[cfg(windows)]
+    #[test]
+    fn gives_no_image_for_a_device_or_a_pipe() {
+        let dir = tempfile::tempdir().unwrap();
+        for name in ["con.png", "nul.png", "aux.png", "COM1.png", "lpt1.gif"] {
+            let path = dir.path().join(name);
+            assert!(read(&path, MAX_BYTES).is_err(), "{name}");
+        }
+        for path in [
+            r"\\.\pipe\dummyplane.png",
+            r"\\.\CON",
+            r"\\?\GLOBALROOT\Device\Null.png",
+        ] {
+            assert!(read(Path::new(path), MAX_BYTES).is_err(), "{path}");
+        }
+    }
+
+    /// The text check looks for two like separators; a path is also a local drive's by its prefix.
+    #[cfg(windows)]
+    #[test]
+    fn a_path_names_a_local_drive_by_its_prefix_not_by_its_text_alone() {
+        assert!(is_plain_absolute(Path::new(r"C:\shots\a.png")));
+        assert!(is_plain_absolute(Path::new("C:/shots/a.png")));
+        for path in [
+            r"/\server\share\a.png",
+            r"\/server/share/a.png",
+            r"C:a.png",
+            r"\a.png",
+        ] {
+            assert!(!is_plain_absolute(Path::new(path)), "{path}");
         }
     }
 

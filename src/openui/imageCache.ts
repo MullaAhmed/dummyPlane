@@ -64,7 +64,13 @@ export const ImageRevision = createContext("");
 
 /** The state of the image at `path`: reading, a URL to draw, or why it is refused. A URL is revoked when its last user goes. */
 export function useOutputImage(path: string, revision: string): ImageState {
-  const [state, setState] = useState<ImageState>({ status: "loading" });
+  // What is shown is of one path: another path reads as loading at once, never as the last one's image or refusal.
+  const [shown, setShown] = useState<{ path: string; state: ImageState }>({ path, state: { status: "loading" } });
+  const setState = (update: (now: ImageState) => ImageState) =>
+    setShown((now) => {
+      const state = update(now.path === path ? now.state : { status: "loading" });
+      return now.path === path && state === now.state ? now : { path, state };
+    });
   const current = useRef<Held | null>(null);
   const drop = () => {
     if (current.current) release(current.current);
@@ -72,10 +78,7 @@ export function useOutputImage(path: string, revision: string): ImageState {
   };
   useEffect(() => {
     let live = true;
-    if (current.current && current.current.path !== path) {
-      drop();
-      setState({ status: "loading" });
-    }
+    if (current.current && current.current.path !== path) drop();
     acquire(path).then(
       (entry) => {
         if (!live) return release(entry);
@@ -88,7 +91,7 @@ export function useOutputImage(path: string, revision: string): ImageState {
       (error: unknown) => {
         if (!live) return;
         drop();
-        setState({ status: "refused", reason: refusalOf(error) });
+        setState(() => ({ status: "refused", reason: refusalOf(error) }));
       },
     );
     return () => {
@@ -96,5 +99,5 @@ export function useOutputImage(path: string, revision: string): ImageState {
     };
   }, [path, revision]);
   useEffect(() => drop, []);
-  return state;
+  return shown.path === path ? shown.state : { status: "loading" };
 }
