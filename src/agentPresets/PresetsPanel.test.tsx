@@ -189,6 +189,15 @@ describe("the pop-up", () => {
     await show();
     expect(document.activeElement).toBe(rowOf("a"));
   });
+
+  it("reads the repo's presets before it first opens, so the keyboard lands on the first one, not on Close", async () => {
+    // Saved, not yet read: the button reads them as it mounts, ahead of the first click.
+    settings.set(presetsKey(PROJECT), { presets: [preset("a", "Alpha"), preset("b", "Beta")], defaultId: null, subagentDefaultId: null });
+    await render();
+    await vi.waitFor(() => expect(agentPresetsStore.getState().status[PROJECT]).toBe("ready"));
+    await act(async () => toggle().click());
+    expect(document.activeElement).toBe(rowOf("a"));
+  });
 });
 
 describe("the panel's list", () => {

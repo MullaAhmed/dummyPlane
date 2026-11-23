@@ -38,8 +38,14 @@ const NO_PRESETS: readonly AgentPreset[] = [];
  */
 export function PresetsButton({ templates = AGENT_PRESET_TEMPLATES }: { templates?: readonly AgentPresetTemplate[] }) {
   const t = useMessages(agentPresetsMessages);
-  const inProject = useProjects((s) => s.activeId !== null);
+  const projectId = useProjects((s) => s.activeId);
+  const inProject = projectId !== null;
   const [open, setOpen] = useState(false);
+  // Read before it opens: the keyboard then lands on the first preset at once, never on Close while the list is read
+  // (Radix gives an empty pop-up's first button the focus). A read that failed is tried again when it opens.
+  useEffect(() => {
+    if (projectId) void agentPresetsStore.getState().load(projectId);
+  }, [projectId]);
   // Closed by a choice (an agent started, Settings opened): the keyboard goes where the choice led, not back to the button.
   const leaving = useRef(false);
   const content = useRef<HTMLDivElement>(null);
@@ -281,7 +287,9 @@ function PanelRow(props: {
       )}
     >
       <span className="flex items-center gap-2">
-        <span className={cn("min-w-0 flex-1 truncate text-(length:--text-ui) leading-5", canvas ? "text-dp-text" : "text-dp-text-3")}>{preset.name}</span>
+        <span title={preset.name} className={cn("min-w-0 flex-1 truncate text-(length:--text-ui) leading-5", canvas ? "text-dp-text" : "text-dp-text-3")}>
+          {preset.name}
+        </span>
         <Marks isDefault={props.isDefault} isSubagentDefault={props.isSubagentDefault} />
       </span>
       <span className="block truncate text-xs text-dp-text-3">{summary}</span>
