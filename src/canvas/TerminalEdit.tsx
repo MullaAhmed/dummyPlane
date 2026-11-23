@@ -31,6 +31,7 @@ import { folderChange, folderLockOf, sameFolder, type FolderLock } from "@/nodes
 import { newConversation, SHELL_LABELS, shellsFor } from "@/nodes/terminal/launch";
 import { StatusPill } from "@/nodes/terminal/StatusPill";
 import type { TerminalPayload } from "@/nodes/types";
+import { canInstallPlugin, installPresetPlugin } from "@/agentPresets/installPlugin";
 import { agentPresetsMessages } from "@/agentPresets/messages";
 import { missingText } from "@/agentPresets/presetLists";
 import { editPresets } from "@/agentPresets/presetsPanelState";
@@ -410,6 +411,22 @@ function PresetRow({ nodeId, session }: { nodeId: string; session: TerminalPaylo
               {missing.map((item) => (
                 <span key={`${item.kind}:${item.name}`} data-missing-item={item.name} className="block break-words">
                   <span className="font-mono text-dp-text-2">{item.name}</span> · {missingText(item, words)}
+                  {/* A plugin this PC lacks offers Claude's own install, in a terminal in plain sight. */}
+                  {item.kind === "plugin" && item.reason === "notInstalled" && canInstallPlugin(item.name) && (
+                    <Hint label={words.installPluginLabel(item.name)}>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="xs"
+                        aria-label={words.installPluginLabel(item.name)}
+                        onMouseDown={keepCanvasFocus}
+                        onClick={() => void installPresetPlugin(item.name)}
+                        className="ml-1 align-baseline text-xs font-normal text-dp-text-2 hover:text-dp-text"
+                      >
+                        {words.installPlugin}
+                      </Button>
+                    </Hint>
+                  )}
                 </span>
               ))}
             </span>

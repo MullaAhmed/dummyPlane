@@ -1,0 +1,42 @@
+import { defaultLaunchOptions, launchAgent } from "@/agents/launchAgent";
+import { viewportCenter } from "@/agents/placement";
+import { arrive } from "@/canvas/arrive";
+import { canvasStore } from "@/canvas/canvasStore";
+import { messages } from "@/i18n";
+import { toastError } from "@/lib/errorToast";
+import { currentWorkArea } from "@/shell/lane";
+import { canvasShown } from "./launchPreset";
+import { agentPresetsMessages } from "./messages";
+
+/**
+ * A plugin a preset names that this PC lacks offers to install itself (docs/design/agent-presets.md, Missing items):
+ * Claude Code's own `claude plugin install`, typed into a terminal in plain sight on the canvas, never in the
+ * background, as an agent's install is (`installAgent`). Nothing else a preset lacks is installed by the app: a
+ * carried server's missing command is only said.
+ */
+
+/** A plugin id as Claude names one (`name@marketplace`): only these letters reach the shell. */
+const PLUGIN_ID = /^[\w.-]+(@[\w.-]+)?$/;
+
+export const canInstallPlugin = (plugin: string): boolean => PLUGIN_ID.test(plugin);
+
+/** Opens the install terminal of `plugin` in the middle of the canvas, with the keyboard. Its id, or null with the reason shown. */
+export async function installPresetPlugin(plugin: string): Promise<string | null> {
+  const t = messages(agentPresetsMessages).missing;
+  if (!canInstallPlugin(plugin)) return null;
+  if (!canvasShown()) {
+    toastError(t.installNoCanvas);
+    return null;
+  }
+  try {
+    const center = viewportCenter(canvasStore.getState().view, currentWorkArea());
+    const nodeId = await launchAgent("custom", { ...defaultLaunchOptions(), title: t.installTitle(plugin), command: `claude plugin install ${plugin}`, oneShot: true }, center);
+    if (!nodeId) toastError(t.installNoCanvas);
+    // Claude may ask something (the scope, a trust): the terminal comes into view with the keyboard.
+    else arrive(nodeId);
+    return nodeId;
+  } catch (error) {
+    toastError(t.installFailed, { error });
+    return null;
+  }
+}

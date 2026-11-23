@@ -251,7 +251,7 @@ What each small mark means is fixed, so the round dot stays the one signature of
 - A step is a segment of its frieze (`STEP_LOOK`): done thin, under way thicker, to come dashed, failed ending on a stop. It reads by its shape as much as its colour.
 - Unread is a row's weight and ink (medium, `--dp-text`, with a screen-reader word), not a dot. Unsaved is its word ("Unsaved changes"), and a pencil in a file's tab.
 - A default is its word in a hairline tag beside the name: an agent preset's "Default" and "Sub-agents" (`Marks`, `src/agentPresets/Marks.tsx`), `rounded-sm`, `border-dp-line`, `text-xs` in `--dp-text-2`. Never a dot, never a colour alone.
-- Missing is its word: a name an agent preset holds that the folder lacks reads "missing" where its source would be, in `--dp-wait` and the code font, and says why on its second line; a count of them ("2 missing") takes the warning's triangle in `--dp-wait` beside the words, which stay in the text's ink.
+- Missing is its word: a name an agent preset holds that the folder lacks reads "missing" where its source would be, in `--dp-wait` and the code font, and says why on its second line; a count of them ("2 missing") takes the warning's triangle in `--dp-wait` beside the words, which stay in the text's ink. A missing plugin offers "Install", which opens Claude's own `claude plugin install` in a terminal on the canvas, in plain sight (`src/agentPresets/installPlugin.ts`); the app installs nothing else, and a carried server's missing command only says what to install.
 - Role hues stay at least 25° of OKLCH hue from every palette's wait colour, so a frame beside a waiting agent never reads as waiting. A grey has no hue to mistake (`sceneColors.test.ts`).
 
 ## Alerts

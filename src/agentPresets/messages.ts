@@ -115,6 +115,12 @@ export const agentPresetsMessages = defineMessages({
       reservedName: "Named like dummyPlane's own server: rename it",
       presetDeleted: "Its preset was deleted: it starts without one",
     } satisfies Record<PresetMissingReason, string>,
+    /** A missing plugin's offer: Claude's own install, in a terminal on the canvas. */
+    installPlugin: "Install",
+    installPluginLabel: (plugin: string) => `Install ${plugin} in a terminal`,
+    installTitle: (plugin: string) => `Install ${plugin}`,
+    installNoCanvas: "Show a canvas to open the install terminal",
+    installFailed: "Could not open the install terminal",
     /** A carried server whose command is not on the PATH: what to install, by the command. */
     install: {
       node: "Needs Node.js (npx): install it from nodejs.org, then restart dummyPlane",

@@ -31,7 +31,8 @@ Naming: "Team presets" (`src/presets/`, setting `presets.teams`) already exist a
   - General: name, agent (Claude; Codex shown, for later), model (or "the router decides"), effort, permission, and
     the two marks
   - Skills, Plugins, MCP servers, Subagents: each item on or off (reuses `src/canvas/ExtensionList.tsx`). A name the
-    preset holds that this folder lacks is listed missing, with why. The MCP servers tab also lists the servers the
+    preset holds that this folder lacks is listed missing, with why; a missing plugin offers its install
+    (`claude plugin install`, in a terminal on the canvas). The MCP servers tab also lists the servers the
     preset carries itself, each saying what this PC lacks to run it (a command not on the PATH: what to install)
   - Instructions: text added to the agent's system prompt
 - **Templates** (`src/agentPresets/templates.ts`): ready-made presets offered by "New from template", never created by

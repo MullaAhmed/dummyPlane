@@ -14,6 +14,7 @@ import { EFFORT_LEVELS, MODEL_CHOICES, modelLabel, type EffortLevel } from "@/mi
 import { SettingRow, SettingsGroup, ToggleRow } from "@/settings/parts";
 import { IconButton } from "@/shell/buttons";
 import { CarriedServers } from "./CarriedServers";
+import { canInstallPlugin, installPresetPlugin } from "./installPlugin";
 import { Marks } from "./Marks";
 import { agentPresetsMessages } from "./messages";
 import { MISSING_KIND, missingFor, missingText, presetRows, presetRowState, presetSwitch } from "./presetLists";
@@ -287,7 +288,12 @@ function PresetKindList(props: Parameters<typeof PresetEditor>[0] & { kind: Exte
       items={items}
       stateOf={(item) => {
         const reported = missingFor(props.missing, MISSING_KIND[kind], item.id);
-        if (missingNames.has(item.id)) return { on: true, locked: false, missing: words.missing(reported) };
+        // A plugin this PC lacks offers Claude's own install, in a terminal in plain sight.
+        const install =
+          kind === "plugins" && canInstallPlugin(item.id)
+            ? { text: t.missing.installPlugin, label: t.missing.installPluginLabel(item.id), onClick: () => void installPresetPlugin(item.id) }
+            : undefined;
+        if (missingNames.has(item.id)) return { on: true, locked: false, missing: words.missing(reported), action: install };
         const state = presetRowState(kind, item, preset, words);
         return reported && state.on && !state.locked ? { ...state, missing: words.missing(reported) } : state;
       }}

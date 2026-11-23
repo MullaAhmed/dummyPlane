@@ -22,6 +22,7 @@ import type { SubagentExtras } from "@/ipc/subagentExtras";
 import { cn } from "@/lib/utils";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { sameFolder } from "@/nodes/terminal/folder";
+import { Hint } from "@/shell/buttons";
 import { resumeTerminal } from "@/nodes/terminal/registry";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, sessionOf, updateSession, useNodes } from "@/store/nodes";
@@ -242,6 +243,8 @@ export interface ExtensionRowState {
   why?: string;
   /** A name the list holds that this folder lacks: why it is missing, shown in the row's second line. */
   missing?: string;
+  /** What the row offers beside its box: a missing plugin's install. `label` names it whole, for the hint and a screen reader. */
+  action?: { text: string; label: string; onClick: () => void };
 }
 
 /**
@@ -454,6 +457,21 @@ function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; on
           )
         )}
       </label>
+      {props.state.action && (
+        <Hint label={props.state.action.label}>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            aria-label={props.state.action.label}
+            onMouseDown={props.onPress}
+            onClick={props.state.action.onClick}
+            className="shrink-0 text-xs font-normal text-dp-text-2 hover:text-dp-text"
+          >
+            {props.state.action.text}
+          </Button>
+        </Hint>
+      )}
       <Checkbox
         id={id}
         aria-label={item.name}
