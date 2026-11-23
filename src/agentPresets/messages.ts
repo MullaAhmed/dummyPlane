@@ -4,11 +4,11 @@ import type { PresetMissingReason } from "./types";
 
 /**
  * Agent presets' words (docs/design/agent-presets.md): the Settings page's section, its templates, the right rail's
- * panel and what a preset's launch goes without. "Agent presets" in the interface; the team presets of `@/presets`
+ * pop-up and what a preset's launch goes without. "Agent presets" in the interface; the team presets of `@/presets`
  * keep their name.
  */
 export const agentPresetsMessages = defineMessages({
-  /** One line under the section's name, and the rail panel's empty state: what a preset is. */
+  /** One line under the section's name, and the rail pop-up's empty state: what a preset is. */
   what: "A preset sets up an agent terminal in advance: its model, skills, plugins, MCP servers and instructions, for this repo",
   noProject: "Open a project to see its agent presets",
   reading: "Reading the presets…",
@@ -16,9 +16,11 @@ export const agentPresetsMessages = defineMessages({
   readNext: "Try again. Nothing was changed",
   retry: "Try again",
   list: "Presets of this repo",
+  /** The section's button, the rail pop-up's footer and empty state, and the pop-up's + in its header. */
   newPreset: "New preset",
   /** The name a new preset gets, made free ("New preset (2)") when it is taken. */
   newName: "New preset",
+  /** The section's menu and the rail pop-up's. */
   fromTemplate: "New from template",
   noTemplates: "No templates yet",
   empty: "No presets in this repo yet",
