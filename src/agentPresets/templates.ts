@@ -1,3 +1,4 @@
+import { FRONTEND_REVIEWER_DESCRIPTION, FRONTEND_REVIEWER_ID, frontendReviewerTemplate } from "./templates/frontendReviewer";
 import type { AgentPresetInput } from "./types";
 
 /**
@@ -15,4 +16,6 @@ export interface AgentPresetTemplate {
   readonly preset: AgentPresetInput;
 }
 
-export const AGENT_PRESET_TEMPLATES: readonly AgentPresetTemplate[] = [];
+export const AGENT_PRESET_TEMPLATES: readonly AgentPresetTemplate[] = [
+  { id: FRONTEND_REVIEWER_ID, description: FRONTEND_REVIEWER_DESCRIPTION, preset: frontendReviewerTemplate },
+];

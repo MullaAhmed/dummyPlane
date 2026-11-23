@@ -339,7 +339,7 @@ describe("New from template", () => {
 
   it('offers "No templates yet", greyed and never picked, while there are none', async () => {
     seed([preset("a", "Alpha")]);
-    await show();
+    await show([]);
     await openTemplateMenu();
     const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "No templates yet")!;
     expect(item).toBeDefined();

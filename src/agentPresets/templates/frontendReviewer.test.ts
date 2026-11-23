@@ -63,8 +63,8 @@ describe("Frontend reviewer template", () => {
     expect(FRONTEND_REVIEWER_NAME).toBe("Frontend reviewer");
   });
 
-  it("is Claude, on the router's model, with no permission of its own", () => {
-    expect(frontendReviewerTemplate).toMatchObject({ agent: "claude", model: null, effort: "medium", permission: null });
+  it("is Claude, on the router's model, at medium effort and with permission to work, so a loop of browser calls never asks", () => {
+    expect(frontendReviewerTemplate).toMatchObject({ agent: "claude", model: null, effort: "medium", permission: "work" });
   });
 
   it("gets two skills and nothing else of the machine: no plugin, no installed server, no subagent", () => {

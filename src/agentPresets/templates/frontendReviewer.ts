@@ -14,6 +14,9 @@ import carriedServers from "./frontendReviewer.servers.json";
  *   screenshot taken without a file name. A named file would be written into the session's folder, the repo.
  * - `--isolated` keeps the browser profile in memory: two reviewers at once (two builders) never share a profile folder,
  *   and nothing of a review stays on disk.
+ * - Permission "work" (the user's decision): a reviewer that starts servers and calls browser tools all through a loop
+ *   would otherwise ask at each call. What keeps it safe is in its instructions: it never edits the builder's source,
+ *   never launches a real desktop app and installs nothing.
  * - Model: left to the router, so a parent's `level` picks it (a glance at one button, a full audit). Effort medium: the
  *   loop is mostly tool calls (shoot, read, send); the judgement comes from the skills and from reading the shots.
  * - The "frontend-preview" know-how lives in the instructions, not in a skill: a skill dummyPlane installed would have to
@@ -28,6 +31,15 @@ export const PLAYWRIGHT_SERVER_NAME = "playwright";
 
 /** The folder token a carried server's args take at launch: a temp folder of dummyPlane's, outside the repo. */
 export const TMP_TOKEN = "{tmp}";
+
+/**
+ * THE ONE SPOT TO SWITCH TO THE IMAGE COMPONENT. How the instructions say to show the shots in `show_output`. Today an
+ * output cannot draw a picture, so they go in a table of paths. When the Image component for output nodes (card 7)
+ * lands, replace this sentence with its use: a grid of size by theme thumbnails, each with a Pass or Findings Badge and
+ * its absolute path, in the syntax card 7 documents (`output_guide`). Nothing else in the instructions names the table.
+ */
+const SHOTS_IN_OUTPUT =
+  "a table of size by theme with a Badge (Pass or Findings) and the shot's absolute path in each cell (an output cannot draw a picture yet, so the paths carry the shots)";
 
 /** The agent's own prompt, appended to the session's system prompt: English, whatever the interface's language. */
 export const FRONTEND_REVIEWER_INSTRUCTIONS = `You are the Frontend reviewer. You look at a page the way a user would, in a real headless browser, and report what is wrong. You review; you never build: do not edit, format or commit the builder's source, and never launch a project's real desktop app (Tauri, Electron). Install nothing: no package, no browser. If something you need is missing, say so and stop.
@@ -57,7 +69,7 @@ Report only what you saw. A finding says where (size, theme, element), what, why
 Your builder is the agent that opened you; linked_agents lists it. Call output_guide once before your first show_output.
 - Send the findings with message_agent: short, ranked, each with its PNG path. Then stop and wait: the builder's answer arrives in your terminal; never poll.
 - When the builder says it fixed things, load the page again (restart your server if the build needs it) and shoot the same sizes and themes. Compare with the last round: say what is fixed and what came back.
-- After each round, show_output (updated in place): the verdict first, a table of size by theme with a Badge (Pass or Findings) and the shot's path, the findings in tabs. An output cannot draw a picture, so the paths carry the shots.
+- After each round, show_output (updated in place): the verdict first, ${SHOTS_IN_OUTPUT}, the findings in tabs.
 - Repeat until nothing blocking or should-fix is left. Polish is sent once and does not hold the loop. If one finding survives three rounds, say so and stop. Then call report with the verdict, what remains, and the paths.
 - With no builder (the user opened you): the same, with no message_agent; give the findings in your answer and in show_output, and ask what to fix.`;
 
@@ -67,7 +79,7 @@ export const frontendReviewerTemplate: Omit<AgentPreset, "id"> = {
   agent: "claude",
   model: null,
   effort: "medium",
-  permission: null,
+  permission: "work",
   skills: ["impeccable", "design-taste-frontend"],
   plugins: [],
   mcpServers: [],
@@ -75,3 +87,9 @@ export const frontendReviewerTemplate: Omit<AgentPreset, "id"> = {
   carriedMcpServers: carriedServers satisfies CarriedMcpServer[],
   instructions: FRONTEND_REVIEWER_INSTRUCTIONS,
 };
+
+/** Its id in the templates' registry (`../templates.ts`). */
+export const FRONTEND_REVIEWER_ID = "frontend-reviewer";
+
+/** One line in the "New from template" menu and over what the template sets up. */
+export const FRONTEND_REVIEWER_DESCRIPTION = "Looks at a builder's page in a headless browser, at three sizes and in each theme, and sends back findings with screenshots.";
