@@ -2,7 +2,6 @@ import { lazy, Suspense, useEffect, type CSSProperties, type RefCallback } from 
 import { Canvas } from "@/canvas/Canvas";
 import { ErrorBoundary, QuietBoundary } from "@/components/ErrorBoundary";
 import { AgentsPanel } from "@/agents/AgentsPanel";
-import { PresetsPanelHost } from "@/agentPresets/PresetsPanel";
 import { useAgentsPanel } from "@/agents/agentsPanelState";
 import { useMessages } from "@/i18n";
 import { agentsStore } from "@/agents/agentsStore";
@@ -130,7 +129,6 @@ export function ProjectView() {
               <AgentsPanel />
             </ErrorBoundary>
           )}
-          <PresetsPanelHost fallback={panelCrash} />
           <WaitingNotice />
           {/* The canvas's floating bars: the code and notes workspaces have their own. */}
           {canvas && (
