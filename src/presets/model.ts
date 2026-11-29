@@ -16,10 +16,15 @@ export interface PresetGroup {
   y: number;
 }
 
-/** A fleet of a preset: its name and the groups it is linked to (indexes into `groups`). */
+/**
+ * A fleet of a preset: its name and the groups it is linked to (indexes into `groups`), and its fleet type when it had
+ * one. The type is kept by id: deployed in a project that has no such type (a preset is not tied to a project), the
+ * fleet is Generic. Absent: Generic, as every preset saved before fleet types.
+ */
 export interface PresetFleet {
   name: string;
   groups: number[];
+  fleetTypeId?: string;
 }
 
 /** The shape of a team: never its content. */
@@ -58,8 +63,8 @@ export interface CaptureInput {
   frames: readonly SceneFrame[];
   /** The agent of a terminal node, undefined when unknown. */
   agentOf: (nodeId: string) => AgentId | undefined;
-  /** The fleets of the scene on screen. */
-  fleets: readonly { id: string; name: string }[];
+  /** The fleets of the scene on screen, with their fleet type when they have one. */
+  fleets: readonly { id: string; name: string; fleetTypeId?: string }[];
   links: Readonly<Record<string, Links>>;
 }
 
@@ -87,7 +92,7 @@ export function capturePreset(input: CaptureInput, name: string, id: string, now
   const indexOf = new Map(kept.map((e, i) => [e.frame.id, i]));
   const fleets = input.fleets.flatMap((o) => {
     const linked = (input.links[o.id]?.groupIds ?? []).flatMap((groupId) => indexOf.get(groupId) ?? []);
-    return linked.length > 0 ? [{ name: o.name, groups: linked }] : [];
+    return linked.length > 0 ? [{ name: o.name, groups: linked, ...(o.fleetTypeId ? { fleetTypeId: o.fleetTypeId } : {}) }] : [];
   });
   return { id, name, savedAt: now, groups, fleets };
 }
@@ -118,7 +123,9 @@ function readPreset(raw: unknown): TeamPreset | null {
   for (const o of storedFleets) {
     if (!isObject(o) || typeof o.name !== "string" || !Array.isArray(o.groups) || o.groups.length === 0) return null;
     if (!o.groups.every((g): g is number => Number.isInteger(g) && g >= 0 && g < groups.length)) return null;
-    fleets.push({ name: o.name, groups: o.groups });
+    // A type from a build that knew none is absent; an id that is not a text is left out, the fleet stays in.
+    const fleetTypeId = typeof o.fleetTypeId === "string" && o.fleetTypeId.trim() !== "" ? o.fleetTypeId.trim() : undefined;
+    fleets.push({ name: o.name, groups: o.groups, ...(fleetTypeId ? { fleetTypeId } : {}) });
   }
   return { id: raw.id, name, savedAt: raw.savedAt, groups: groups as PresetGroup[], fleets };
 }

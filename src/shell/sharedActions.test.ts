@@ -41,14 +41,17 @@ it("launches an agent, or places a fleet, at the center of the work area", () =>
   expect(agent).toBe("codex");
   expect(center).toEqual({ x: 500, y: 406 });
   placeFleet();
-  expect(addFleet).toHaveBeenCalledWith("w1", { x: 500, y: 406 });
+  // No fleet type picked: a Generic fleet.
+  expect(addFleet).toHaveBeenCalledWith("w1", { x: 500, y: 406 }, undefined);
 });
 
 it("launches an agent or places a fleet where the radial menu was opened", () => {
   launchAt("codex", { x: 10, y: 20 });
   expect(vi.mocked(launchAgent).mock.lastCall?.[2]).toEqual({ x: 10, y: 20 });
   placeFleet({ x: 30, y: 40 });
-  expect(addFleet).toHaveBeenLastCalledWith("w1", { x: 30, y: 40 });
+  expect(addFleet).toHaveBeenLastCalledWith("w1", { x: 30, y: 40 }, undefined);
+  placeFleet({ x: 30, y: 40 }, "t-audit");
+  expect(addFleet).toHaveBeenLastCalledWith("w1", { x: 30, y: 40 }, "t-audit");
 });
 
 it("puts the cursor in the command bar's field (\"Write an instruction\")", () => {

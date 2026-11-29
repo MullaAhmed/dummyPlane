@@ -16,6 +16,23 @@ export const fleetTypesMessages = defineMessages({
     /** Under Generic's line, where its editor would be. */
     readOnly: "It is built in: it has no playbook, roster or phases to edit. A Fleet started with no type runs as it",
   },
+  /**
+   * Where a fleet is made (docs/design/fleets.md, "Where you see it"): the ＋ menu's Fleet view, the group menu's Link a
+   * fleet and the palette's lines. They offer a choice only when the repo has a fleet type: Generic comes first.
+   */
+  picker: {
+    /** The ＋ menu's view and its list, a screen reader's name for the group of rows. */
+    title: "Fleet type",
+    /** The group menu's list of types, under its "Link a fleet". */
+    list: "Fleet types",
+    /** A row's line when its type has no description: what it holds, as in Settings › Fleets. */
+    summary: (roles: number, phases: number) => (roles === 0 && phases === 0 ? "No roles or phases yet" : `${plural(roles, "role", "roles")}, ${plural(phases, "phase", "phases")}`),
+    /** The palette's lines for a type: the plain "Fleet" and "Link a fleet" stay Generic's. */
+    fleet: (name: string) => `Fleet: ${name}`,
+    linkFleet: (name: string) => `Link a fleet: ${name}`,
+  },
+  /** On a Fleet's header, beside its type (`useFleetType`): when its type was deleted, the fleet runs as Generic. */
+  deletedType: "Its fleet type was deleted: it runs as Generic",
   /** One line under the section's name: what a fleet type is. */
   what: "A fleet type sets a Fleet up in advance for one kind of work: a playbook, a roster of roles and the mission's defaults, for this repo",
   noProject: "Open a project to see its fleet types",

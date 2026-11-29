@@ -16,10 +16,12 @@ import { goTo } from "./goToRun";
 import { commandsMessages } from "./messages";
 import { closePalette, modeOf, setPaletteQuery, stripPrefix, usePalette } from "./paletteState";
 import { agentsStore, useAgents } from "@/agents/agentsStore";
+import { useFleetTypeChoices } from "@/fleetTypes/choice";
 import { loopCommands } from "@/loops/commands";
 import { presetCommands } from "@/presets/commands";
 import { presetsStore, usePresets } from "@/presets/store";
 import { rememberFunction, useRecentFunctions } from "./recent";
+import { withFleetTypes } from "./catalog/fleetTypes";
 import { COMMANDS } from "./registry";
 import { useGoToData } from "./useGoToData";
 
@@ -58,7 +60,9 @@ function PaletteBody() {
   // The saved team presets add their lines to the registry's.
   const presets = usePresets((s) => s.presets);
   const loops = useMemo(() => loopCommands(), []);
-  const commands = useMemo(() => [...COMMANDS, ...presetCommands(presets), ...loops], [presets, loops]);
+  // The repo's fleet types add a line to each way of making a fleet: "Fleet: <type>", "Link a fleet: <type>".
+  const fleetTypes = useFleetTypeChoices();
+  const commands = useMemo(() => [...withFleetTypes(COMMANDS, fleetTypes), ...presetCommands(presets), ...loops], [fleetTypes, presets, loops]);
   const projectId = useProjects((s) => (s.view === "project" ? s.activeId : null));
   const fileIndex = useFileIndex(mode === "goTo" ? projectId : null);
   const fileQuery = parseFileQuery(search);

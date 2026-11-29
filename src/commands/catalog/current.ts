@@ -8,6 +8,9 @@ import { arrangeWorkspace } from "@/agents/arrangeCanvas";
 import { groupHolding } from "@/agents/groupHolding";
 import { groupMembers, leaveGroup, requestCloseGroup, setGroupFolded, ungroup } from "@/agents/groups";
 import { addFleetToGroup } from "@/fleet/fleets";
+import { fleetTypesMessages } from "@/fleetTypes/messages";
+import type { FleetType } from "@/fleetTypes/types";
+import { messages } from "@/i18n";
 import { duplicateTerminal, requestClose } from "@/agents/terminals";
 import type { TerminalPayload } from "@/nodes/types";
 import { expandTerminal, minimizeTerminal } from "@/nodes/terminal/minimize";
@@ -25,7 +28,7 @@ import { uiStore } from "@/store/ui";
 import { inputOf, type Command, type CommandContext } from "../command";
 import { requestUi } from "../uiRequests";
 import { askArrangeLayout } from "./arrangeMenu";
-import { command } from "./define";
+import { command, derived } from "./define";
 import { windowPointOf } from "./menuPoint";
 import { catalog } from "./messages";
 
@@ -68,6 +71,27 @@ function terminalSection(ctx: CommandContext): string {
 }
 
 const groupSection = (ctx: CommandContext) => catalog().sections.group(groupOfCurrent(ctx)?.name ?? "");
+
+/**
+ * "Link a fleet: <type>", one line per fleet type of the repo, listed right after the plain "Link a fleet", which stays
+ * Generic's (`withFleetTypes`, src/commands/catalog/fleetTypes.ts). Added to the registry's commands when the palette lists them.
+ */
+export function linkFleetCommands(types: readonly FleetType[]): Command[] {
+  return types.map((type) =>
+    derived(
+      {
+        id: `group.linkFleet.${type.id}`,
+        section: groupSection,
+        available: hasGroup,
+        run: forGroup(async (id) => {
+          await addFleetToGroup(id, type.id);
+        }),
+      },
+      () => messages(fleetTypesMessages).picker.linkFleet(type.name),
+      () => [...catalog().commands["group.linkFleet"].keywords, type.name],
+    ),
+  );
+}
 
 export const CURRENT: readonly Command[] = [
   command("terminal.rename", {

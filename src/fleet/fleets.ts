@@ -12,6 +12,7 @@ import { nodesStore } from "@/store/nodes";
 import { isAlive } from "@/store/terminalStatus";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
+import { fleetTypeIdFor } from "@/fleetTypes/choice";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { agentInstalled } from "@/agents/agentsStore";
 import { AGENTS } from "@/agents/catalog";
@@ -23,12 +24,17 @@ import { withWire } from "@/agents/wires";
 import { ensureFleetAgent, fleetAgent } from "./fleetAgent";
 import { fleetMessages } from "./messages";
 
-/** A new fleet with its session on the Fleet's CLI, which starts when it is shown. */
-async function createFleet(id: string, workspaceId: string) {
+/**
+ * A new fleet with its session on the Fleet's CLI, which starts when it is shown. It remembers its type (`fleetTypeId`)
+ * when the workspace's project has it; without one, or with an id the project no longer has or could not read, it is
+ * Generic and stores none (`fleetTypeIdFor`).
+ */
+async function createFleet(id: string, workspaceId: string, fleetTypeId?: string) {
   // A new fleet is named in the interface's language.
   const name = messages(nodesMessages).fleet.defaultName;
   const session = fleetSession(name, defaultLaunchOptions(workspaceId), fleetAgent());
-  await nodesStore.getState().create(id, { workspaceId, kind: "fleet", payload: { name, session } });
+  const typeId = fleetTypeId ? await fleetTypeIdFor(workspaceId, fleetTypeId) : undefined;
+  await nodesStore.getState().create(id, { workspaceId, kind: "fleet", payload: { name, session, ...(typeId ? { fleetTypeId: typeId } : {}) } });
   markForAutostart(id);
 }
 
@@ -44,8 +50,8 @@ export async function refusedWithoutItsCli(): Promise<boolean> {
   return true;
 }
 
-/** "Link a fleet" of the group menu: a new fleet left of the group, wired to it, in one undo step. */
-export async function addFleetToGroup(groupId: string): Promise<string | null> {
+/** "Link a fleet" of the group menu: a new fleet left of the group, wired to it, in one undo step. `fleetTypeId`: the type the user picked, none for Generic. */
+export async function addFleetToGroup(groupId: string, fleetTypeId?: string): Promise<string | null> {
   const api = canvasStore.getState().api;
   const workspaceId = workspacesStore.getState().activeId;
   const group = canvasStore.getState().frames.find((f) => f.id === groupId);
@@ -59,7 +65,7 @@ export async function addFleetToGroup(groupId: string): Promise<string | null> {
     .map(({ x, y, width, height }) => ({ x, y, width, height }));
   const clear = clearSpot({ x: spot.x - width / 2, y: spot.y - height / 2, width, height }, obstacles);
   const element = createNodeElement("fleet", { x: clear.x + width / 2, y: clear.y + height / 2 });
-  await createFleet(element.id, workspaceId);
+  await createFleet(element.id, workspaceId, fleetTypeId);
   api.updateScene({
     elements: withWire([...api.getSceneElementsIncludingDeleted(), element], element.id, groupId),
     captureUpdate: CaptureUpdateAction.IMMEDIATELY,
@@ -67,12 +73,12 @@ export async function addFleetToGroup(groupId: string): Promise<string | null> {
   return element.id;
 }
 
-/** The menu's "Fleet", placed with a click like an agent. Its id, null when none was made. */
-export async function addFleet(workspaceId: string, center: Point): Promise<string | null> {
+/** The menu's "Fleet", placed with a click like an agent. `fleetTypeId`: the type the user picked, none for Generic. Its id, null when none was made. */
+export async function addFleet(workspaceId: string, center: Point, fleetTypeId?: string): Promise<string | null> {
   const api = canvasStore.getState().api;
   if (!api || (await refusedWithoutItsCli())) return null;
   const element = createNodeElement("fleet", center);
-  await createFleet(element.id, workspaceId);
+  await createFleet(element.id, workspaceId, fleetTypeId);
   api.updateScene({
     elements: [...api.getSceneElementsIncludingDeleted(), element],
     captureUpdate: CaptureUpdateAction.IMMEDIATELY,
