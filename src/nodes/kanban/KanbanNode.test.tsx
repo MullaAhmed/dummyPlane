@@ -951,3 +951,21 @@ it("is hidden while the group it stands in is folded, as the group's terminals a
     canvasStore.setState({ api: null, frames: [] });
   }
 });
+
+it("copies its dummyplane:// link from the board menu, which an agent reads with read_node", async () => {
+  mockIPC(() => undefined);
+  const writeText = vi.fn(() => Promise.resolve());
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  await nodesStore.getState().create("copy-board", { workspaceId: "w1", kind: "kanban", payload: { columns: [{ id: "todo", title: "To do", cardIds: [] }], cards: {} } });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<KanbanNode nodeId="copy-board" />));
+  await act(async () => press(host.querySelector('button[aria-label="Board menu"]')!, "Enter"));
+  const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "Copy link")!;
+  await act(async () => entry.click());
+  expect(writeText).toHaveBeenCalledWith("dummyplane://kanban/copy-board");
+  expect(toast).toHaveBeenCalledWith("Link copied: paste it to an agent, it reads it with read_node");
+  act(() => root.unmount());
+  host.remove();
+});

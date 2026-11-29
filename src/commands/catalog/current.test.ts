@@ -98,6 +98,7 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
       "Remove from group",
       "Copy",
       "Paste",
+      "Copy link",
       "Rename the group",
       "Add an agent…",
       "Link a fleet",
@@ -129,6 +130,7 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
       "terminal.leaveGroup",
       "terminal.copy",
       "terminal.paste",
+      "terminal.copyLink",
       "group.rename",
       "group.addAgent",
       "group.linkFleet",
@@ -143,7 +145,7 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
       "group.frame",
     ]);
     // Cyborg is stopped and outside any group.
-    expect(ids(ctx("cyborg"))).toEqual(["terminal.rename", "terminal.duplicate", "terminal.review", "terminal.relaunch", "terminal.minimize", "terminal.note", "terminal.close", "terminal.copy", "terminal.paste"]);
+    expect(ids(ctx("cyborg"))).toEqual(["terminal.rename", "terminal.duplicate", "terminal.review", "terminal.relaunch", "terminal.minimize", "terminal.note", "terminal.close", "terminal.copy", "terminal.paste", "terminal.copyLink"]);
   });
 
   it("restarts nothing while the terminal is being started already: a second start would kill the first's session (review 12 Nov)", async () => {
@@ -241,6 +243,13 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
     expect(navigator.clipboard.writeText).toHaveBeenCalledWith("ls -la");
     await find("terminal.paste").run(ctx("batman"));
     expect(pasteIntoTerminal).toHaveBeenCalledWith("batman", "echo hi");
+  });
+
+  it("copies the terminal's dummyplane:// link, which an agent reads with read_node", async () => {
+    Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(() => Promise.resolve()) }, configurable: true });
+    expect(labelOf(find("terminal.copyLink"), ctx("batman"))).toBe("Copy link");
+    await find("terminal.copyLink").run(ctx("batman"));
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("dummyplane://terminal/batman");
   });
 
   it("pastes a clipboard image into the terminal as Ctrl+V does, not as text", async () => {

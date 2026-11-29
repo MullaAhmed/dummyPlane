@@ -42,6 +42,8 @@ import {
 import { withBoardWidth } from "@/kanban/place";
 import { kanbanWidth } from "@/kanban/width";
 import { useInFoldedGroup } from "@/nodes/foldedGroup";
+import { copyNodeLink } from "@/nodes/copyLink";
+import { nodesMessages } from "@/nodes/messages";
 import { canvasStore, useCanvas } from "@/canvas/canvasStore";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { endCardDrag, sendCardToTerminal, startCardDrag } from "@/kanban/dropOnTerminal";
@@ -180,6 +182,7 @@ function fitWidth(nodeId: string, columnCount: number) {
 /** A Kanban board on the canvas (issue #29): columns of cards, dragged between them or onto a terminal. */
 export function KanbanNode({ nodeId }: { nodeId: string }) {
   const t = useMessages(kanbanNodeMessages);
+  const copyLinkLabel = useMessages(nodesMessages).link.copy;
   const record = useNodes((s) => s.nodes[nodeId]);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -370,6 +373,8 @@ export function KanbanNode({ nodeId }: { nodeId: string }) {
             )}
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={newColumn}>{t.addColumn}</DropdownMenuItem>
+            {/* Its dummyplane:// address, which an agent reads with read_node. */}
+            <DropdownMenuItem onSelect={() => void copyNodeLink("kanban", nodeId)}>{copyLinkLabel}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </header>

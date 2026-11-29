@@ -30,6 +30,7 @@ import { NameField } from "../terminal/NameField";
 import { HeaderButton, HeaderMenu, keepFocusAfterMenu, NodeHeader, NodeHeaderEnd, WIDE_ONLY } from "../terminal/NodeHeader";
 import { noteMessages } from "../note/messages";
 import { quickNote } from "../note/quickNote";
+import { copyNodeLink } from "../copyLink";
 import { ResumeCard } from "../terminal/ResumeCard";
 import { StatusPill } from "../terminal/StatusPill";
 import { keepFieldWheel } from "./keepWheel";
@@ -124,6 +125,7 @@ function FleetHeader(props: {
   const { nodeId, name, session, status, activity, clock, agentIds } = props;
   const t = useMessages(nodesMessages).fleet;
   const quickNoteLabel = useMessages(noteMessages).add;
+  const copyLinkLabel = useMessages(nodesMessages).link.copy;
   const [editing, setEditing] = useState(false);
   // "Rename" of the Fleet's radial menu.
   useUiRequest("renameFleet", (request) => {
@@ -167,6 +169,8 @@ function FleetHeader(props: {
           >
             {quickNoteLabel}
           </DropdownMenuItem>
+          {/* Its dummyplane:// address, which an agent reads with read_node. */}
+          <DropdownMenuItem onSelect={() => void copyNodeLink("fleet", nodeId)}>{copyLinkLabel}</DropdownMenuItem>
           <LeaveGroupItem nodeId={nodeId} />
         </HeaderMenu>
         <HeaderButton label={t.close} onClick={() => requestCloseFleet(nodeId)}>

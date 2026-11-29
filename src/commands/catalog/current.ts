@@ -16,6 +16,7 @@ import { pasteImageIntoTerminal, pasteIntoTerminal, relaunchTerminal, stopTermin
 import { restartByHand } from "@/nodes/terminal/restartByHand";
 import { clipboardTextOf, readClipboard } from "@/radial/bridges";
 import { quickNote } from "@/nodes/note/quickNote";
+import { copyNodeLink } from "@/nodes/copyLink";
 import { openReview } from "@/review/reviewStore";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, terminalOf } from "@/store/nodes";
@@ -177,6 +178,12 @@ export const CURRENT: readonly Command[] = [
       const text = clipboardTextOf(data);
       if (text !== null) pasteIntoTerminal(terminalId(ctx), text);
     },
+  }),
+  // Its dummyplane:// address, which an agent reads with read_node (the header's ⋯ has the same).
+  command("terminal.copyLink", {
+    section: terminalSection,
+    available: hasTerminal,
+    run: (ctx) => copyNodeLink("terminal", terminalId(ctx)),
   }),
   command("group.rename", {
     section: groupSection,

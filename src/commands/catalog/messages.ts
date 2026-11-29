@@ -108,6 +108,7 @@ export const catalogMessages = defineMessages({
       "terminal.close": e("Close", "close", "terminal"),
       "terminal.copy": e("Copy", "copy", "selection", "clipboard"),
       "terminal.paste": e("Paste", "paste", "clipboard"),
+      "terminal.copyLink": e("Copy link", "copy", "link", "address", "path", "dummyplane", "read_node", "clipboard"),
       "terminal.note": e("Quick note on this terminal", "note", "quick note", "sticky", "memo", "annotate", "comment"),
       "terminal.leaveGroup": e("Remove from group", "group", "leave", "remove", "ungroup", "frame", "out"),
       "group.rename": e("Rename the group", "group", "name"),

@@ -178,6 +178,7 @@ describe("what each context lists", () => {
         "terminal.close",
         "terminal.copy",
         "terminal.paste",
+        "terminal.copyLink",
       ]
     `);
   });

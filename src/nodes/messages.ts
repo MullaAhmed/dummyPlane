@@ -74,6 +74,12 @@ export const nodesMessages = defineMessages(
       expand: "Expand",
       doubleClickExpand: "Double-click to expand",
     },
+    /** A node's address on the canvas (`dummyplane://…`), copied from its header (src/nodes/copyLink.ts). */
+    link: {
+      copy: "Copy link",
+      copied: "Link copied: paste it to an agent, it reads it with read_node",
+      failed: "Could not copy the link",
+    },
     /** The title of a member's budget bar under its terminal: its time over its budget, in minutes. */
     budgetBar: {
       spent: (spent: number, budget: number) => `${spent} / ${budget} min`,

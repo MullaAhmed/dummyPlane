@@ -88,6 +88,18 @@ it("closing it removes its node and keeps it from coming back", async () => {
   await act(async () => root.unmount());
 });
 
+it("copies its dummyplane:// link, which read_node reads while its session lasts; an ended one offers none", async () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  const { host, root } = await render("el-1");
+  await act(async () => host.querySelector<HTMLButtonElement>("button[aria-label='Copy link']")!.click());
+  expect(writeText).toHaveBeenCalledWith("dummyplane://subagent/el-1");
+  await act(async () => root.unmount());
+  const ended = await render("el-gone");
+  expect(ended.host.querySelector("button[aria-label='Copy link']")).toBeNull();
+  await act(async () => ended.root.unmount());
+});
+
 it("draws its answer on a surface of its own once it is done: its last words, never a tool's output", async () => {
   subagentNodesStore.getState().append("a1", [{ kind: "text", text: "Found **3** hooks:\n- start\n- stop\n- report" }]);
   const { host, root } = await render("el-1");

@@ -162,7 +162,17 @@ describe("its header, the same chrome as a terminal's", () => {
     const menu = host.querySelector<HTMLButtonElement>('button[aria-label="Fleet menu"]')!;
     await act(async () => menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     const items = [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
-    expect(items).toEqual(["Pause all", "Resume all", "Remote Control for the team", "Turn off Remote Control", "Quick note"]);
+    expect(items).toEqual(["Pause all", "Resume all", "Remote Control for the team", "Turn off Remote Control", "Quick note", "Copy link"]);
+  });
+
+  it("copies its dummyplane:// link from its menu, as it is stored (orchestrator), which read_node reads", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+    const menu = host.querySelector<HTMLButtonElement>('button[aria-label="Fleet menu"]')!;
+    await act(async () => menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === "Copy link")!;
+    await act(async () => entry.click());
+    expect(writeText).toHaveBeenCalledWith("dummyplane://orchestrator/chef");
   });
 
   it("offers « Remove from group » once it is dragged into a group's frame", async () => {

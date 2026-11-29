@@ -269,7 +269,7 @@ it("keeps the essentials on its row and the rest behind « ⋯ »: Review, Resta
   // The agent, Remote Control, Edit (its panel, beside the node), the menu, Close: no more. The model router is in the foot, beside Link.
   expect(labels).toEqual(["Agent", expect.stringContaining("Remote Control"), expect.stringMatching(/^Edit /), "More actions", "Close"]);
   const items = await openMore(view.host);
-  expect(textOf(items())).toEqual(["Review changes", "Minimize", "Duplicate", "Quick note", "Resume the session", "New session", "Latest in the folder", "Stop the process"]);
+  expect(textOf(items())).toEqual(["Review changes", "Minimize", "Duplicate", "Quick note", "Copy link", "Resume the session", "New session", "Latest in the folder", "Stop the process"]);
   await act(async () => items()[2]!.click());
   expect(onDuplicate).toHaveBeenCalledOnce();
   await act(async () => view.host.querySelector<HTMLButtonElement>('button[aria-label="Close"]')!.click());
@@ -306,8 +306,8 @@ it("offers « Remove from group » in its menu when it stands in a group, and ta
   try {
     const view = await mount(<TerminalHeader nodeId="batman" payload={{ ...claude, agent: "shell" }} status={{ state: "stopped" }} />);
     const items = await openMore(view.host);
-    expect(textOf(items())).toEqual(["Review changes", "Minimize", "Quick note", "Remove from group", "Restart"]);
-    await act(async () => items()[3]!.click());
+    expect(textOf(items())).toEqual(["Review changes", "Minimize", "Quick note", "Copy link", "Remove from group", "Restart"]);
+    await act(async () => items()[4]!.click());
     await vi.waitFor(() => expect(leaveGroup).toHaveBeenCalledWith("batman"));
     await view.unmount();
   } finally {
@@ -337,8 +337,8 @@ it("restarts a Claude session three ways, and stops the process, from its menu",
 it("restarts any other agent with one entry, and offers no Stop once nothing runs", async () => {
   const view = await mount(<TerminalHeader nodeId="batman" payload={{ ...claude, agent: "shell" }} status={{ state: "stopped" }} />);
   const items = await openMore(view.host);
-  expect(textOf(items())).toEqual(["Review changes", "Minimize", "Quick note", "Restart"]);
-  await act(async () => items()[3]!.click());
+  expect(textOf(items())).toEqual(["Review changes", "Minimize", "Quick note", "Copy link", "Restart"]);
+  await act(async () => items()[4]!.click());
   expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ agent: "shell" }), "new");
   await view.unmount();
 });
@@ -487,6 +487,16 @@ it("writes a quick note from « ⋯ », and the closing menu leaves the keyboard
   expect(document.activeElement).not.toBe(more);
   await act(async () => new Promise((resolve) => setTimeout(resolve, 200)));
   expect(document.activeElement).toBe(document.querySelector("[data-new-note]"));
+  await view.unmount();
+});
+
+it("copies its dummyplane:// link from « ⋯ », which an agent reads with read_node: Excalidraw's link bar is hidden on nodes", async () => {
+  const writeText = vi.fn(() => Promise.resolve());
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  const view = await mount(<TerminalHeader nodeId="batman" payload={claude} status={{ state: "stopped" }} />);
+  const items = await openMore(view.host);
+  await act(async () => items().find((item) => item.textContent === "Copy link")!.click());
+  expect(writeText).toHaveBeenCalledWith("dummyplane://terminal/batman");
   await view.unmount();
 });
 

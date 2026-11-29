@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties } from "react";
-import { Bot, X } from "lucide-react";
+import { Bot, Link, X } from "lucide-react";
 import { usePalette } from "@/app/theme";
 import { useCanvas } from "@/canvas/canvasStore";
 import { removeNode } from "@/agents/terminals";
@@ -7,6 +7,8 @@ import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { GeneratedText } from "@/openui/GeneratedText";
 import { nodeNameOf, useNodes } from "@/store/nodes";
+import { copyNodeLink } from "@/nodes/copyLink";
+import { nodesMessages } from "@/nodes/messages";
 import { HeaderButton, NodeHeader, NodeHeaderEnd, NodeTitle } from "@/nodes/terminal/NodeHeader";
 import { frameStyle, NODE_FRAME } from "@/nodes/terminal/frame";
 import { STATUS_TEXT } from "@/nodes/terminal/StatusPill";
@@ -98,6 +100,7 @@ function Answer({ line }: { line: SubagentLine }) {
  */
 export function SubagentNode({ nodeId }: { nodeId: string }) {
   const t = useMessages(subagentMessages);
+  const copyLinkLabel = useMessages(nodesMessages).link.copy;
   const entry = useSubagentNode(nodeId);
   const parent = useSubagentEntry(entry?.parentAgentId);
   const terminalName = useNodes((s) => (entry ? nodeNameOf(s.nodes[entry.nodeId]) : ""));
@@ -164,6 +167,12 @@ export function SubagentNode({ nodeId }: { nodeId: string }) {
             <StatusDot state={done ? "done" : "working"} />
             {done ? t.done : t.running}
           </span>
+          {/* Its dummyplane:// address, which an agent reads with read_node while its session lasts. */}
+          {entry && (
+            <HeaderButton label={copyLinkLabel} onClick={() => void copyNodeLink("subagent", nodeId)}>
+              <Link />
+            </HeaderButton>
+          )}
           <HeaderButton label={t.close} onClick={close}>
             <X />
           </HeaderButton>

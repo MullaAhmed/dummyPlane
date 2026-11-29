@@ -44,6 +44,7 @@ import { StatusPill } from "./StatusPill";
 import { TerminalOptionsDialog } from "./TerminalOptionsDialog";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
+import { copyNodeLink } from "@/nodes/copyLink";
 
 // Other parts of the app (the agents panel) draw their rows with the header's button.
 export { HeaderButton };
@@ -64,6 +65,7 @@ function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running
   const t = useMessages(nodesMessages).header;
   const duplicate = useMessages(nodesMessages).terminal.duplicate;
   const quickNoteLabel = useMessages(noteMessages).add;
+  const copyLinkLabel = useMessages(nodesMessages).link.copy;
   // While a restart is under way its entries wait: a second one would kill the session the first is opening.
   const restarting = useRestarting(nodeId);
   const relaunch = (mode: LaunchMode) => restartByHand(nodeId, () => relaunchTerminal(nodeId, payload, mode));
@@ -86,6 +88,8 @@ function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running
       >
         {quickNoteLabel}
       </DropdownMenuItem>
+      {/* Its dummyplane:// address, which an agent reads with read_node. */}
+      <DropdownMenuItem onSelect={() => void copyNodeLink("terminal", nodeId)}>{copyLinkLabel}</DropdownMenuItem>
       <LeaveGroupItem nodeId={nodeId} />
       <DropdownMenuSeparator />
       {payload.agent === "claude" ? (
