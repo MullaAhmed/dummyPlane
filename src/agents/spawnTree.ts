@@ -5,6 +5,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { editStoredScene } from "@/canvas/sceneCache";
 import { sameInputs, sceneStamp, type SceneStamp } from "@/canvas/sceneChanges";
 import { isManagerNode, nodesStore } from "@/store/nodes";
+import { withRoomForGroups } from "./groupRoom";
 import { fleetOfMissionNode, laidOutWithMission, missionBlockOf, missionOfFleet, settledMission } from "./missionLayout";
 import { sceneAccess } from "./sceneAccess";
 import { isDownTree, isPinned } from "./spawnLayout";
@@ -62,12 +63,18 @@ export function reflowSpawnTree(workspaceId: string, nodeId: string, pin: readon
   return next ? writeLaidOut(workspaceId, next) : false;
 }
 
-/** The scene `reflowSpawnTree` lays out for `nodeId`'s tree, `pin` first pinned, unwritten: null when nothing changes. */
+/**
+ * The scene `reflowSpawnTree` lays out for `nodeId`'s tree, `pin` first pinned, what a group frame it grew now covers
+ * moved out of its way (./groupRoom.ts), unwritten: null when nothing changes.
+ */
 export function spawnLayoutOf(before: readonly ExcalidrawElement[], nodeId: string, pin: readonly string[] = []): readonly ExcalidrawElement[] | null {
   const pinned = withPins(before, new Set(pin));
   const byId = new Map(pinned.map((e) => [e.id, e]));
   const isDownRoot = (id: string) => isManagerNode(id) || isDownTree(byId.get(id));
-  return laidOutWithMission(pinned, spawnedBy, nodeId, isDownRoot) ?? (pinned === before ? null : pinned);
+  const laid = laidOutWithMission(pinned, spawnedBy, nodeId, isDownRoot);
+  // The tree grew its group: what the frame now covers moves out of its way (./groupRoom.ts).
+  if (laid) return withRoomForGroups(before, laid);
+  return pinned === before ? null : pinned;
 }
 
 /** A layout's scene written out of the undo history, on screen or stored. False when it could not be. */

@@ -595,6 +595,37 @@ export function arrangedElements(input: ArrangeInput): { elements: ExcalidrawEle
   return arrange(input, false);
 }
 
+/**
+ * `input.elements`, a change of `before` that grew group frames (an agent opened in the group, its spawn tree took more
+ * room, an output or a board came in), with the blocks a grown frame now covers moved out of its way, right or down,
+ * whole, as a group's Arrange makes room for the frame it grows (./arrangeRoom.ts): unrelated agents, other groups,
+ * never left under it. Only what the growth reached moves; a folded group's frame pushes nothing. Null when nothing is
+ * in its way.
+ */
+export function roomForGroups(
+  before: readonly ExcalidrawElement[],
+  input: Pick<ArrangeInput, "elements" | "parentOf" | "isMinimized" | "attachedTo">,
+): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {
+  const stood = new Map(before.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
+  // A new frame stood nowhere: whatever it covers, it grew into.
+  const grew = (frame: ExcalidrawElement) => {
+    const was = stood.get(frame.id);
+    if (!was) return true;
+    return frame.x < was.x - 0.5 || frame.y < was.y - 0.5 || frame.x + frame.width > was.x + was.width + 0.5 || frame.y + frame.height > was.y + was.height + 0.5;
+  };
+  const grown = input.elements.filter((e) => !e.isDeleted && groupInfoOf(e) !== null && !groupInfoOf(e)!.folded && grew(e));
+  if (grown.length === 0) return null;
+  const reading = readScene({ ...input, scope: "canvas" });
+  const scope = new Set(grown.map((frame) => reading.unitOf(frame.id)));
+  const was = (e: ExcalidrawElement): Rect => {
+    const then = stood.get(e.id);
+    return then ? boxOf(then) : e.type === "frame" ? { x: e.x, y: e.y, width: 0, height: 0 } : boxOf(e);
+  };
+  const targets = new Map<string, Rect>();
+  makeRoom(reading, input.isMinimized, scope, targets, was);
+  return targets.size === 0 ? null : written(input.elements, reading, targets, new Set(), new Set());
+}
+
 /** `arrangedElements`; `treesLaid` once the tree's spawn trees are laid out downward (./arrangeTree.ts). */
 /**
  * What an arrange reads of the scene before it lays anything out: its blocks (units), and which of them the selection
@@ -699,7 +730,8 @@ export function arrangesWholeCanvas(input: ArrangeInput): boolean {
 
 function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<string> = new Set()): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {
   const { elements, parentOf, isMinimized } = input;
-  const { aspect, layout, live, byId, frames, frameIds, nodes, nodeIds, inFrame, liveParent, attachmentOf, anchorOf, groupFrameOf, units, unitOf, unitMembers, selected, insideOne, alone, scope } = readScene(input);
+  const reading = readScene(input);
+  const { aspect, layout, live, byId, frames, nodes, nodeIds, inFrame, liveParent, attachmentOf, anchorOf, groupFrameOf, unitOf, unitMembers, selected, insideOne, alone, scope } = reading;
   // The selection alone, and nothing in it to arrange (drawings outside frames): nothing moves, not even the rest.
   if (alone && selected.length === 0) return null;
 
@@ -798,22 +830,7 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
   }
 
   // The blocks, as they stand once their groups are tidied.
-  const rectNow = (e: ExcalidrawElement): Rect => targets.get(e.id) ?? rectOf(e);
-  const boxNow = (e: ExcalidrawElement): Rect => {
-    const box = boxOf(e);
-    const to = targets.get(e.id);
-    return to ? { x: box.x + to.x - e.x, y: box.y + to.y - e.y, width: box.width + to.width - e.width, height: box.height + to.height - e.height } : box;
-  };
-  const blockOf = (unit: string): Block => {
-    const members = unitMembers.get(unit) ?? [];
-    const ids = new Set(members.map((m) => m.id));
-    const held = new Set(members.filter((m) => frameIds.has(m.id)).map((m) => m.id));
-    for (const e of live) if (e.frameId && held.has(e.frameId)) ids.add(e.id);
-    const unitNodes = hostsIn(members, nodeIds, anchorOf);
-    const lone = members.length === 1 && nodeIds.has(members[0].id);
-    const tab = held.size === 0 && unitNodes.length > 0 && unitNodes.every((n) => isMinimized(n.id));
-    return { ids, rect: boundsOf(members.map(boxNow)), compound: !lone, tab };
-  };
+  const { rectNow, blockOf } = standingOf(reading, isMinimized, targets);
   const blocks: Block[] = insideOne ? [] : [...scope].map(blockOf);
 
   if (blocks.length > 0) {
@@ -856,34 +873,85 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
     }
   }
 
-  // What was arranged, over the blocks left out (a group tidied where it stands, its frame grown; a selection laid out over the rest):
-  // those move out of its way (./arrangeRoom.ts). The whole canvas leaves none out.
+  // What was arranged, over the blocks left out: those move out of its way. The whole canvas leaves none out.
+  makeRoom(reading, isMinimized, scope, targets, boxOf);
+  return written(elements, reading, targets, followers, pins);
+}
+
+type SceneReading = ReturnType<typeof readScene>;
+
+/** Where the elements of the scene stand once `targets` (where an arrange takes them) is applied, and the blocks they make. */
+function standingOf(reading: SceneReading, isMinimized: (nodeId: string) => boolean, targets: ReadonlyMap<string, Rect>) {
+  const { live, frameIds, nodeIds, anchorOf, unitMembers } = reading;
+  const rectNow = (e: ExcalidrawElement): Rect => targets.get(e.id) ?? rectOf(e);
+  const boxNow = (e: ExcalidrawElement): Rect => {
+    const box = boxOf(e);
+    const to = targets.get(e.id);
+    return to ? { x: box.x + to.x - e.x, y: box.y + to.y - e.y, width: box.width + to.width - e.width, height: box.height + to.height - e.height } : box;
+  };
+  const blockOf = (unit: string): Block => {
+    const members = unitMembers.get(unit) ?? [];
+    const ids = new Set(members.map((m) => m.id));
+    const held = new Set(members.filter((m) => frameIds.has(m.id)).map((m) => m.id));
+    for (const e of live) if (e.frameId && held.has(e.frameId)) ids.add(e.id);
+    const unitNodes = hostsIn(members, nodeIds, anchorOf);
+    const lone = members.length === 1 && nodeIds.has(members[0].id);
+    const tab = held.size === 0 && unitNodes.length > 0 && unitNodes.every((n) => isMinimized(n.id));
+    return { ids, rect: boundsOf(members.map(boxNow)), compound: !lone, tab };
+  };
+  return { rectNow, boxNow, blockOf };
+}
+
+/**
+ * What was laid out (the units of `scope`: a group tidied where it stands, its frame grown; a selection laid out over
+ * the rest; a group's frame a new member grew), over the blocks left out: those move out of its way, right or down,
+ * whole (./arrangeRoom.ts), their moves added to `targets`. `was`: an element's box before (an arrange's, where it stands).
+ */
+function makeRoom(reading: SceneReading, isMinimized: (nodeId: string) => boolean, scope: ReadonlySet<string>, targets: Map<string, Rect>, was: (e: ExcalidrawElement) => Rect) {
+  const { byId, unitMembers, groupFrameOf, inFrame, unitOf } = reading;
   const others = [...unitMembers.keys()].filter((unit) => !scope.has(unit));
-  if (others.length > 0) {
-    // A block's boxes: its frames, and what of it stands outside them (a frame covers what it holds).
-    const outline = (unit: string) =>
-      (unitMembers.get(unit) ?? []).filter((m) => {
-        const holder = groupFrameOf(m) ?? inFrame(m);
-        return !holder || unitOf(holder) !== unit;
-      });
-    const standing = (unit: string): Block & Body => {
-      const boxes = outline(unit);
-      return { ...blockOf(unit), was: boxes.map(boxOf), now: boxes.map(boxNow), fixed: scope.has(unit) };
-    };
-    const arranged = readingOrder([...scope].map(standing), (b) => b.rect);
-    const bodies = [...arranged, ...readingOrder(others.map(standing), (b) => b.rect)];
-    const shifts = roomMade(bodies, hGap, (above, below) => vGap([above], [below]));
-    bodies.forEach((body, i) => {
-      const { x: dx, y: dy } = shifts[i];
-      if (Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) return;
-      for (const id of body.ids) {
-        const e = byId.get(id);
-        if (!e) continue;
-        const at = rectNow(e);
-        targets.set(id, { ...at, x: at.x + dx, y: at.y + dy });
-      }
+  if (others.length === 0) return;
+  const { rectNow, boxNow, blockOf } = standingOf(reading, isMinimized, targets);
+  // A block's boxes: its frames, and what of it stands outside them (a frame covers what it holds).
+  const outline = (unit: string) =>
+    (unitMembers.get(unit) ?? []).filter((m) => {
+      const holder = groupFrameOf(m) ?? inFrame(m);
+      return !holder || unitOf(holder) !== unit;
     });
-  }
+  const standing = (unit: string): Block & Body => {
+    const boxes = outline(unit);
+    return { ...blockOf(unit), was: boxes.map(was), now: boxes.map(boxNow), fixed: scope.has(unit) };
+  };
+  const arranged = readingOrder([...scope].map(standing), (b) => b.rect);
+  const bodies = [...arranged, ...readingOrder(others.map(standing), (b) => b.rect)];
+  const shifts = roomMade(bodies, hGap, (above, below) => vGap([above], [below]));
+  bodies.forEach((body, i) => {
+    const { x: dx, y: dy } = shifts[i];
+    if (Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) return;
+    for (const id of body.ids) {
+      const e = byId.get(id);
+      if (!e) continue;
+      const at = rectNow(e);
+      targets.set(id, { ...at, x: at.x + dx, y: at.y + dy });
+    }
+  });
+}
+
+/**
+ * The scene with `targets` applied, the elements that moved changed and every other one as it was: the arrows that
+ * follow their ends (`followers`, and the drawn ones outside frames bound to something) reshaped, the labels with their
+ * containers, the nodes of `pins` pinned, the quick notes settled; the ids of the nodes and frames that moved. Null when
+ * nothing changes.
+ */
+function written(
+  elements: readonly ExcalidrawElement[],
+  reading: SceneReading,
+  targets: Map<string, Rect>,
+  followers: Set<string>,
+  pins: ReadonlySet<string>,
+): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {
+  const { live, byId, units, inFrame, nodeIds, frameIds } = reading;
+  const rectNow = (e: ExcalidrawElement): Rect => targets.get(e.id) ?? rectOf(e);
 
   // Arrows that follow their ends: those a group left to them, and the drawn ones outside frames bound to something.
   for (const e of live) {

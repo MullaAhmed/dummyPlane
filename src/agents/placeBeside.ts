@@ -1,6 +1,8 @@
 import { newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { boundsOf, frameAround, freeSpotClear, NODE_GAP } from "@/agents/groupLayout";
+import { withRoomForGroups } from "@/agents/groupRoom";
+import { anchorsOf } from "@/agents/attachments";
 import { rerouteWires } from "@/agents/wires";
 import { groupInfoOf, insertIntoFrame, type Rect } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
@@ -14,7 +16,8 @@ import { nodeKindOf } from "@/canvas/nodeElement";
  *   child of its frame (its `frameId`), and the frame grows to hold it with the grid's padding (`frameAround`), as it
  *   does for a new agent. An agent's item belongs to its group: Arrange lays it out beside its agent in the grid, a
  *   drag of the group takes it along, and "Remove from group" takes it out with its agent. The frame's other members
- *   are obstacles; the frame itself is not.
+ *   are obstacles; the frame itself is not, nor what stands outside it: what the grown frame covers moves out of its
+ *   way, right or down (./groupRoom.ts).
  * - Elsewhere, as before: clear of every group frame too, in none. A frame drawn by hand is no group: never joined.
  *
  * Its wires to the frame (a Fleet's) are routed again when the frame grows. Unplaced, `element` is appended as it is
@@ -30,14 +33,19 @@ export function placeBeside(
   if (!source) return [...elements, element];
   const frame = source.frameId ? elements.find((e) => e.id === source.frameId && !e.isDeleted && groupInfoOf(e) !== null) : undefined;
   const beside = { x: source.x + source.width + NODE_GAP, y: source.y, width: element.width, height: element.height };
+  // In a group, only its members and their quick notes (beside them, in no frame) are in the way: what else stands
+  // outside the frame makes room for it once it has grown.
+  const anchorOf = anchorsOf(elements);
+  const member = (id: string) => elements.some((e) => e.id === id && !e.isDeleted && e.frameId === frame?.id);
+  const inTheWay = (e: ExcalidrawElement) => !frame || e.frameId === frame.id || (anchorOf(e)?.beside === true && member(anchorOf(e)!.anchor));
   const obstacles = elements
-    .filter((e) => !e.isDeleted && e.id !== element.id && e.id !== frame?.id && (nodeKindOf(e) !== null || e.type === "frame"))
+    .filter((e) => !e.isDeleted && e.id !== element.id && e.id !== frame?.id && inTheWay(e) && (nodeKindOf(e) !== null || e.type === "frame"))
     .map(({ x, y, width, height }) => ({ x, y, width, height }));
   const spot = freeSpotClear(beside, obstacles, avoid);
   if (!frame) return [...elements, moved(element, spot, null)];
   const grown = boundsOf([frame, frameAround([spot])]);
   const next = insertIntoFrame(elements, moved(element, spot, frame.id), newElementWith(frame, grown));
-  return rerouteWires(next, new Set([frame.id]));
+  return withRoomForGroups(elements, rerouteWires(next, new Set([frame.id])));
 }
 
 /** `element` at `spot`, in frame `frameId`: itself when it already stands so. */

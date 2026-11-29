@@ -1,5 +1,5 @@
 import type { ExcalidrawArrowElement, ExcalidrawElement, FixedPointBinding } from "@excalidraw/excalidraw/element/types";
-import type { Rect } from "@/canvas/groups";
+import { groupInfoOf, type Rect } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { footprint, notesByHost, settleNotes } from "@/nodes/note/link";
 import { flowLayout, type Size } from "./flowLayout";
@@ -128,7 +128,8 @@ export type IsDownRoot = (nodeId: string) => boolean;
 /**
  * The scene with a spawn tree laid out: the root stays, its descendants take
  * their places, moved down or right as one block when they would cover a node
- * or a frame outside the tree; a pinned node stays too and lays out its own
+ * or a frame outside the tree (in a group, one in its frame: the caller moves
+ * what the grown frame covers out of its way); a pinned node stays too and lays out its own
  * subtree. A group frame holding the root grows to hold its descendants in it,
  * and the wires of whatever moved are routed again. A node's quick notes stand
  * beside it: the layout makes room for them, and they follow (src/nodes/note).
@@ -186,10 +187,23 @@ export function layoutSpawnTree(
   const root = node(tree.rootId);
   // A group's frame, or a plain one: Excalidraw clips its members to it either way.
   const rootFrame = root.frameId ? elements.find((e) => e.id === root.frameId && !e.isDeleted && e.type === "frame") : undefined;
-  // What the tree must not cover: nodes outside it (its own notes are in it), frames other than its group's.
+  // What the tree must not cover: nodes outside it (its own notes are in it), frames other than its group's. A tree in a
+  // group goes around what stands in its frame only: the frame grows over the rest, which then moves out of its way
+  // (./groupRoom.ts, `spawnLayoutOf`), as after the group's Arrange, the tree keeping its place beside its root.
   const ownNotes = new Set([...tree.ids].flatMap((id) => (notes.get(id) ?? []).map((n) => n.id)));
+  const group = rootFrame && groupInfoOf(rootFrame) ? rootFrame : undefined;
+  const makesRoom = (e: ExcalidrawElement) => group !== undefined && e.frameId !== group.id && !within(e, group);
   const outside: Rect[] = elements
-    .filter((e) => !e.isDeleted && !tree.ids.has(e.id) && !ownNotes.has(e.id) && e.id !== rootFrame?.id && !yielding?.has(e.id) && (nodeKindOf(e) !== null || e.type === "frame"))
+    .filter(
+      (e) =>
+        !e.isDeleted &&
+        !tree.ids.has(e.id) &&
+        !ownNotes.has(e.id) &&
+        e.id !== rootFrame?.id &&
+        !yielding?.has(e.id) &&
+        !makesRoom(e) &&
+        (nodeKindOf(e) !== null || e.type === "frame"),
+    )
     .map(rectOf);
   // Neither may one block cover the root, a pinned node or a block placed before it.
   const placed: Rect[] = subRoots.map((id) => printOf(id).rect);
@@ -262,6 +276,9 @@ export function layoutSpawnTree(
 }
 
 const near = (a: number, b: number) => Math.abs(a - b) <= 0.5;
+
+/** Whether `a` lies inside `b`, edges included. */
+const within = (a: Rect, b: Rect) => a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.width <= b.x + b.width + 0.5 && a.y + a.height <= b.y + b.height + 0.5;
 
 /** Whether an arrow's binding is `b`: the same element, the same fixed point on it. */
 function sameBinding(a: ExcalidrawArrowElement["startBinding"], b: FixedPointBinding): boolean {
