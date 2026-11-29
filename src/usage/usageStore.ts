@@ -63,6 +63,11 @@ export function useNodeFolder(nodeId: string): string | null {
   return useUsage((s) => nodeSession(s.sessions, nodeId, s.launchedAt[nodeId])?.folder ?? null);
 }
 
+/** The folder the terminal's current run of Claude works in now, as its status line says; null before its first one, or when it says none. */
+export function useNodeCwd(nodeId: string): string | null {
+  return useUsage((s) => nodeSession(s.sessions, nodeId, s.launchedAt[nodeId])?.cwd ?? null);
+}
+
 /** For the app's whole life: every status line updates the usage. */
 export async function installUsage() {
   await onClaudeStatus((event) => usageStore.getState().apply(event, Date.now()));

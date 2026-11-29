@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import { cn } from "@/lib/utils";
 import { StatusDot, type DotState } from "../terminal/StatusDot";
 
@@ -13,12 +13,13 @@ export function StatusLine(props: {
   label: string;
   /** The label's tooltip: an error's message. */
   title?: string;
-  facts?: readonly (string | false | null | undefined)[];
+  /** Texts, or an element for a fact with an icon or a hint of its own (an agent's worktree). */
+  facts?: readonly (ReactNode | false | null | undefined)[];
   end?: ReactNode;
   className?: string;
 }) {
   const { dot, label, title, facts = [], end, className } = props;
-  const shown = facts.filter((fact): fact is string => typeof fact === "string" && fact !== "");
+  const shown = facts.filter((fact) => fact !== null && fact !== undefined && fact !== false && fact !== "");
   return (
     <div data-status-line className={cn("flex h-8 min-w-0 items-center gap-2 px-3 text-xs", className)}>
       <StatusDot state={dot} />
@@ -26,7 +27,16 @@ export function StatusLine(props: {
         <span title={title} className="text-dp-text">
           {label}
         </span>
-        {shown.length > 0 && <span className="text-dp-text-2">{shown.map((fact) => ` · ${fact}`).join("")}</span>}
+        {shown.length > 0 && (
+          <span className="text-dp-text-2">
+            {shown.map((fact, index) => (
+              <Fragment key={index}>
+                {" · "}
+                {fact}
+              </Fragment>
+            ))}
+          </span>
+        )}
       </span>
       {end && <div className="ml-auto flex shrink-0 items-center gap-2">{end}</div>}
     </div>
