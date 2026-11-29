@@ -1,6 +1,6 @@
 import { createStore, useStore } from "zustand";
 import { onClaudeStatus, type StatusEvent } from "@/ipc/usage";
-import { dropCarried, mergeLimits, nodeSession, readStatus, type Limits, type NodeAccount, type SessionUsage } from "./usage";
+import { layLimits, nodeSession, readStatus, type Limits, type NodeAccount, type SessionUsage } from "./usage";
 
 interface UsageState {
   /** Each Claude session of this run of the app, by its session id. */
@@ -10,7 +10,7 @@ interface UsageState {
    * gave them: after a `/login`, the new account's never merge with the old one's. The meter picks one (`planLimits`).
    */
   accountLimits: Record<string, Limits>;
-  /** The account each terminal's Claude reported from last (`@/ipc/usage`), with what `TerminalAccount` adds. */
+  /** The account each terminal's Claude reported from last (`@/ipc/usage`), and the limits it reported last. */
   nodeAccounts: Record<string, TerminalAccount>;
   /** When each terminal last started Claude: what it reported before belongs to an earlier run. */
   launchedAt: Record<string, number>;
@@ -18,10 +18,8 @@ interface UsageState {
 }
 
 export interface TerminalAccount extends NodeAccount {
-  /** The limits its process reported last: what it still holds when its account changes. */
+  /** The limits its process reported last, whatever the account: what it still holds until its next answer. */
   last: Limits | null;
-  /** The previous account's windows its process may still report under this one (`dropCarried`). */
-  carried: Limits | null;
 }
 
 /** What the status lines of dummyPlane's Claude sessions report; kept in memory. */
@@ -42,12 +40,11 @@ export const usageStore = createStore<UsageState>()((set) => ({
     const account = event.account ?? "";
     set((s) => {
       const node = s.nodeAccounts[event.nodeId];
-      // Another account than this terminal's last report: its process still holds the previous account's limits.
-      let carried = node && node.account !== account ? node.last : (node?.carried ?? null);
-      let fresh = limits;
-      if (limits && carried) ({ read: fresh, carried } = dropCarried(limits, carried));
-      const accountLimits = fresh ? { ...s.accountLimits, [account]: mergeLimits(s.accountLimits[account] ?? null, fresh) } : s.accountLimits;
-      const terminal: TerminalAccount = { account, at: now, last: limits ?? node?.last ?? null, carried };
+      const laid = limits && layLimits(s.accountLimits[account] ?? null, limits, node?.last ?? null);
+      // After a `/login`, nothing until the new account's first answer: the old account's limits it repeats are left out.
+      const any = laid && (laid.fiveHour || laid.sevenDay || laid.models.length);
+      const accountLimits = any ? { ...s.accountLimits, [account]: laid } : s.accountLimits;
+      const terminal: TerminalAccount = { account, at: now, last: limits ?? node?.last ?? null };
       return { sessions: { ...s.sessions, [session.sessionId]: session }, accountLimits, nodeAccounts: { ...s.nodeAccounts, [event.nodeId]: terminal } };
     });
   },
@@ -71,7 +68,7 @@ export function markResumedLaunch(nodeId: string) {
 export function markLaunch(nodeId: string, now = Date.now()) {
   usageStore.setState((s) => {
     const node = s.nodeAccounts[nodeId];
-    const nodeAccounts = node ? { ...s.nodeAccounts, [nodeId]: { ...node, last: null, carried: null } } : s.nodeAccounts;
+    const nodeAccounts = node ? { ...s.nodeAccounts, [nodeId]: { ...node, last: null } } : s.nodeAccounts;
     return { launchedAt: { ...s.launchedAt, [nodeId]: now }, nodeAccounts };
   });
 }

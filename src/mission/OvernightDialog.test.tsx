@@ -263,7 +263,7 @@ it("opens again on a night already set, to change it", async () => {
 });
 
 it("warns on the plan's usage without blocking, and says what can still put the PC to sleep", async () => {
-  usageStore.setState({ accountLimits: { "": { fiveHour: { usedPercent: 85 }, models: [] } as never }, nodeAccounts: { n: { account: "", at: 1, last: null, carried: null } } });
+  usageStore.setState({ accountLimits: { "": { fiveHour: { usedPercent: 85 }, models: [] } as never }, nodeAccounts: { n: { account: "", at: 1, last: null } } });
   await show();
   const checks = document.querySelector("[data-checks]")?.textContent;
   expect(checks).toContain("Plan usage at 85 %");

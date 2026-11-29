@@ -58,6 +58,20 @@ describe("after /login to another account", () => {
     expect(used(shown())).toEqual([6, 10]);
   });
 
+  it("lets the next answer replace one the old login gave that landed after the /login", () => {
+    apply("a", "old", OLD, 1);
+    apply("b", "old", status({ used: 85, resets: 2_000 }, { used: 62, resets: 9_000 }), 2);
+    apply("a", "new", NEW, 3);
+    // b's answer was on its way on the old login: new figures, filed under the new account, with a later reset.
+    apply("b", "new", status({ used: 88, resets: 2_000 }, { used: 63, resets: 9_000 }), 4);
+    expect(used(shown())).toEqual([88, 63]);
+    apply("a", "new", status({ used: 6, resets: 1_500 }, { used: 11, resets: 8_000 }), 5);
+    expect(used(shown())).toEqual([6, 11]);
+    // b's status line drawn again holds nothing new.
+    apply("b", "new", status({ used: 88, resets: 2_000 }, { used: 63, resets: 9_000 }), 6);
+    expect(used(shown())).toEqual([6, 11]);
+  });
+
   it("takes each window apart: one that changed counts while the other still repeats the old account's", () => {
     apply("a", "old", OLD, 1);
     apply("a", "new", status({ used: 5, resets: 1_500 }, { used: 60, resets: 9_000 }), 2);

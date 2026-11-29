@@ -83,53 +83,44 @@ function later(a: Limit | undefined, b: Limit | undefined): Limit | undefined {
   return a.usedPercent >= b.usedPercent ? a : b;
 }
 
+const sameLimit = (a: Limit | undefined, b: Limit | undefined) => !!a && !!b && a.usedPercent === b.usedPercent && a.resetsAt === b.resetsAt;
+
+/** One window of a terminal's reading over its account's (`layLimits`). */
+function lay(known: Limit | undefined, read: Limit | undefined, last: Limit | undefined): Limit | undefined {
+  if (!read) return known;
+  if (!last) return later(known, read);
+  return sameLimit(read, last) ? known : read;
+}
+
 /**
- * Each session's status line carries the limits of its own last answer: an older session's must not take the meter
- * back, and a window missing from a reading stays as it was. Readings of one account only: another account's windows
- * reset at other times (`usageStore` keeps each account's).
+ * A terminal's reading laid over its account's limits, window by window, against `last`, what that terminal reported
+ * before (null for its first report). A Claude process keeps its last answer's limits until its next answer: a window it
+ * repeats says nothing new (an idle session's status line, or one drawn after a `/login` that still holds the previous
+ * account's limits), and a window missing from a reading stays as it was. A window that changed comes from an answer
+ * just given: the account's latest, even lower or resetting earlier, so a reading filed under the wrong account (an
+ * answer the old login gave, landing after a `/login`) lasts until the next answer. A first report may be an old one
+ * (the app reloaded while Claude ran): it only takes the meter on (`later`). Readings of one account only: another
+ * account's windows reset at other times (`usageStore` keeps each account's).
  */
-export function mergeLimits(known: Limits | null, read: Limits): Limits {
-  if (!known) return read;
-  const merged: Limits = { models: [], at: Math.max(known.at, read.at) };
-  const fiveHour = later(known.fiveHour, read.fiveHour);
-  const sevenDay = later(known.sevenDay, read.sevenDay);
+export function layLimits(known: Limits | null, read: Limits, last: Limits | null): Limits {
+  const merged: Limits = { models: [], at: Math.max(known?.at ?? 0, read.at) };
+  const fiveHour = lay(known?.fiveHour, read.fiveHour, last?.fiveHour);
+  const sevenDay = lay(known?.sevenDay, read.sevenDay, last?.sevenDay);
   if (fiveHour) merged.fiveHour = fiveHour;
   if (sevenDay) merged.sevenDay = sevenDay;
-  const keys = [...new Set([...known.models, ...read.models].map((m) => m.key))];
+  const keys = [...new Set([...(known?.models ?? []), ...read.models].map((m) => m.key))];
   for (const key of keys) {
-    const a = known.models.find((m) => m.key === key);
+    const a = known?.models.find((m) => m.key === key);
     const b = read.models.find((m) => m.key === key);
-    const limit = later(a?.limit, b?.limit)!;
-    merged.models.push({ key, label: (b ?? a)!.label, limit });
+    const limit = lay(a?.limit, b?.limit, last?.models.find((m) => m.key === key)?.limit);
+    if (limit) merged.models.push({ key, label: (b ?? a)!.label, limit });
   }
   return merged;
 }
 
-const sameLimit = (a: Limit | undefined, b: Limit | undefined) => !!a && !!b && a.usedPercent === b.usedPercent && a.resetsAt === b.resetsAt;
-
-/**
- * A Claude process keeps its last answer's limits until its next answer: after a `/login`, its own or another
- * terminal's on the same Claude folder, its status lines name the new account and still carry the previous one's
- * windows. Of a terminal's reading, the windows it repeats of `carried` (what it reported under the account before) are
- * left out; a window that differs is the new account's, and no longer in doubt. Null when no window is left.
- */
-export function dropCarried(read: Limits, carried: Limits): { read: Limits | null; carried: Limits | null } {
-  const kept: Limits = { models: [], at: read.at };
-  const doubt: Limits = { models: [], at: carried.at };
-  for (const key of ["fiveHour", "sevenDay"] as const) {
-    if (sameLimit(read[key], carried[key])) doubt[key] = carried[key];
-    else if (read[key]) kept[key] = read[key];
-    // A window the reading leaves out stays in doubt.
-    else if (carried[key]) doubt[key] = carried[key];
-  }
-  for (const m of read.models) {
-    const before = carried.models.find((c) => c.key === m.key);
-    if (sameLimit(m.limit, before?.limit)) doubt.models.push(before!);
-    else kept.models.push(m);
-  }
-  doubt.models.push(...carried.models.filter((c) => !read.models.some((m) => m.key === c.key)));
-  const any = (l: Limits) => !!(l.fiveHour || l.sevenDay || l.models.length);
-  return { read: any(kept) ? kept : null, carried: any(doubt) ? doubt : null };
+/** A window past its reset starts again from zero, until the next answer says more. */
+export function currentLimit(limit: Limit, now: number): Limit {
+  return limit.resetsAt !== null && limit.resetsAt <= now ? { usedPercent: 0, resetsAt: null } : limit;
 }
 
 /** The Claude account a terminal reported from last ("" when unknown), and when. */
@@ -153,10 +144,6 @@ export function shownAccount(nodes: Readonly<Record<string, NodeAccount>>, onAct
   return (active ?? latest)?.account ?? null;
 }
 
-/** A window past its reset starts again from zero, until the next answer says more. */
-export function currentLimit(limit: Limit, now: number): Limit {
-  return limit.resetsAt !== null && limit.resetsAt <= now ? { usedPercent: 0, resetsAt: null } : limit;
-}
 
 /** One status line's JSON: the session's usage, and the limits once the first answer came (null before). */
 export function readStatus(raw: unknown, nodeId: string, now: number): { session: SessionUsage | null; limits: Limits | null } {
