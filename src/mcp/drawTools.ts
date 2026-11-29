@@ -237,19 +237,24 @@ async function draw(nodeId: string, args: Record<string, unknown>): Promise<Tool
   const box = boxOfElements(finished.elements);
   let rest: readonly ExcalidrawElement[] = elements;
   let at: { x: number; y: number } | null;
+  let frameId: string | null = null;
   if (replacing) {
     const own = ownDrawing(elements, nodeId, replacing);
     if (isRefusal(own)) return own;
-    // Where it stands now: the user may have moved it.
+    // Where it stands now: the user may have moved it, into a group too, where it stays.
     const old = boxOfElements(own);
     at = { x: old.x, y: old.y };
+    const frames = new Set(own.map((e) => e.frameId));
+    const [only] = frames;
+    frameId = frames.size === 1 && only && elements.some((e) => e.id === only && !e.isDeleted && e.type === "frame") ? only : null;
     rest = deleteSelection(elements, Object.fromEntries(own.map((e) => [e.id, true as const])));
   } else {
     // Out from under an occupied lane on the canvas on screen: it arrives without moving the view.
     at = drawingSpot(elements, box, nodeId, laneCovers(workspaceId));
   }
   if (!at) return refused(d.gone);
-  now.write([...rest, ...movedBy(finished.elements, at.x - box.x, at.y - box.y)]);
+  const placed = movedBy(finished.elements, at.x - box.x, at.y - box.y);
+  now.write([...rest, ...(frameId ? placed.map((e) => ({ ...e, frameId }) as ExcalidrawElement) : placed)]);
   const done = replacing ? d.redrawn(title, drawingId, finished.elements.length) : d.drawn(title, drawingId, finished.elements.length);
   const left = [...dropped, ...finished.dropped];
   return said([done, ...(left.length ? [d.dropped(left)] : [])].join("\n"));

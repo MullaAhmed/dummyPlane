@@ -410,6 +410,10 @@ export function skeletonsOf(specs: readonly ElementSpec[]): ExcalidrawElementSke
     if (isShape(spec)) boxes.set(spec.key, spec);
     else if (spec.type === "text") boxes.set(spec.key, { type: "text", x: spec.x, y: spec.y, ...textSize(spec.text, spec.fontSize) });
   }
+  // Excalidraw's converter moves a text an arrow is bound to next to the arrow's start: a text's binding is
+  // `finishDrawing`'s alone. A shape it binds where it stands.
+  const shapeKeys = new Set(specs.filter(isShape).map((spec) => spec.key));
+  const bound = (end: string | null) => end !== null && shapeKeys.has(end);
   return specs.map((spec): ExcalidrawElementSkeleton => {
     const stroke = { strokeColor: spec.color, ...keyed(spec) };
     const label = (text: string) => (text ? { label: { text, fontSize: spec.fontSize, fontFamily: EXCALIFONT, strokeColor: spec.color } } : {});
@@ -423,8 +427,8 @@ export function skeletonsOf(specs: readonly ElementSpec[]): ExcalidrawElementSke
         ...common,
         endArrowhead: "arrow",
         startArrowhead: null,
-        ...(spec.start ? { start: { id: spec.start } } : {}),
-        ...(spec.end ? { end: { id: spec.end } } : {}),
+        ...(bound(spec.start) ? { start: { id: spec.start } } : {}),
+        ...(bound(spec.end) ? { end: { id: spec.end } } : {}),
         ...label(spec.label),
       } as unknown as ExcalidrawElementSkeleton;
     }
@@ -500,9 +504,14 @@ export function finishDrawing(converted: readonly ExcalidrawElement[], options: 
     const points = linkPoints(link, boxes);
     Object.assign(element, linearGeometry(points));
     if (element.type === "arrow") {
+      // Each end bound through its shape's middle, and listed by that shape (a text's included, which the converter
+      // was not given): Excalidraw moves an arrow with what lists it.
       const binding = (end: string | null) => {
         const shape = end ? byKey.get(end) : undefined;
-        return shape ? { elementId: shape.id, focus: 0, gap: ARROW_GAP } : null;
+        if (!shape) return null;
+        const listed = (shape.boundElements ?? []).filter((b) => b.id !== element.id);
+        Object.assign(shape, { boundElements: [...listed, { id: element.id, type: "arrow" }] });
+        return { elementId: shape.id, focus: 0, gap: ARROW_GAP };
       };
       Object.assign(element, { startBinding: binding(link.start), endBinding: binding(link.end) });
     }

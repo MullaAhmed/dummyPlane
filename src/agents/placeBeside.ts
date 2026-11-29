@@ -2,6 +2,7 @@ import { newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { boundsOf, frameAround, freeSpotClear, NODE_GAP } from "@/agents/groupLayout";
 import { rerouteWires } from "@/agents/wires";
+import { agentDrawings, boxOfElements } from "@/canvas/drawings";
 import { groupInfoOf, insertIntoFrame, type Rect } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 
@@ -33,6 +34,9 @@ export function placeBeside(
   const obstacles = elements
     .filter((e) => !e.isDeleted && e.id !== element.id && e.id !== frame?.id && (nodeKindOf(e) !== null || e.type === "frame"))
     .map(({ x, y, width, height }) => ({ x, y, width, height }));
+  // An agent's drawing too (draw, src/mcp/drawTools.ts), one box each: it stands beside its agent, where an output
+  // shown after it would land.
+  obstacles.push(...[...agentDrawings(elements).values()].map(boxOfElements));
   const spot = freeSpotClear(beside, obstacles, avoid);
   if (!frame) return [...elements, moved(element, spot, null)];
   const grown = boundsOf([frame, frameAround([spot])]);

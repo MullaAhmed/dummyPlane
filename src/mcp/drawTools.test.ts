@@ -298,6 +298,38 @@ describe("draw", () => {
     expect(copied.copies.every((copyId) => !byId(copyId).isDeleted)).toBe(true);
   });
 
+  it("binds an arrow to a text itself, never through the converter, which would move the text beside the arrow", async () => {
+    const id = drawingIn(await call("batman", "draw", { elements: [{ type: "rectangle", id: "box", x: 0, y: 0 }, { type: "text", id: "note", text: "A note", x: 0, y: 400 }, { type: "arrow", start: "box", end: "note" }] }));
+    const skeletons = vi.mocked(convertToExcalidrawElements).mock.calls[0][0] as unknown as Record<string, unknown>[];
+    const arrowSkeleton = skeletons.find((s) => s.type === "arrow")!;
+    expect(arrowSkeleton.start).toEqual({ id: "k0" });
+    expect(arrowSkeleton).not.toHaveProperty("end");
+    const members = drawingMembers(scene, id);
+    const note = members.find((m) => drawingMarkOf(m)?.ref === "note")!;
+    const box = members.find((m) => drawingMarkOf(m)?.ref === "box")!;
+    const arrow = members.find((m) => m.type === "arrow") as ExcalidrawArrowElement;
+    expect(arrow.endBinding).toEqual({ elementId: note.id, focus: 0, gap: ARROW_GAP });
+    expect(note.boundElements).toEqual([{ id: arrow.id, type: "arrow" }]);
+    // Where it was asked for, 400 under the box's top.
+    expect(note.y - box.y).toBe(400);
+  });
+
+  it("keeps a drawing the user dragged into a group in that group when it is redrawn", async () => {
+    const id = drawingIn(await call("batman", "draw", { elements: PLAN }));
+    const group = createGroupFrame(frameAround(drawingMembers(scene, id)), "Plans", { role: "general", pantheon: "norse" });
+    scene = [group as ExcalidrawElement, ...scene.map((e) => (drawingIdOf(e) === id ? ({ ...e, frameId: group.id } as ExcalidrawElement) : e))];
+    await call("batman", "draw", { drawing: id, elements: [{ type: "rectangle", label: "Again" }] });
+    expect(drawingMembers(scene, id).every((m) => m.frameId === group.id)).toBe(true);
+  });
+
+  it("leaves room for an output or a board opened beside the agent after its drawing", async () => {
+    const drawing = boxOfElements(drawingMembers(scene, drawingIn(await call("batman", "draw", { elements: PLAN }))));
+    const opened = await call("batman", "open_board", { title: "Tasks" });
+    const board = scene.find((e) => e.type === "embeddable" && !nodes.includes(e))!;
+    expect(opened.isError).toBeFalsy();
+    expect(overlap(board, drawing)).toBe(0);
+  });
+
   it("never redraws a drawing of another agent's, nor a sketch of the user's", async () => {
     const robins = drawingIn(await call("robin", "draw", { elements: PLAN }));
     const before = scene;
