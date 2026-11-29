@@ -138,7 +138,8 @@ export function readDrawings(elements: readonly ExcalidrawElement[], options: Re
     const named = drawing.members.map((e) => drawingMarkOf(e)?.ref).filter((ref): ref is string => Boolean(ref));
     let next = 1;
     for (const e of drawing.members) {
-      if (containerOf(e) && byId.has(containerOf(e)!)) continue;
+      // A label is its shape's; the title is the drawing's.
+      if ((containerOf(e) && byId.has(containerOf(e)!)) || (drawing.agent && drawingMarkOf(e)?.role === "title")) continue;
       const own = drawing.agent ? drawingMarkOf(e)?.ref : undefined;
       let ref = own && !used.has(own) ? own : "";
       // e1, e2…: never one the agent gave another element of the drawing.
