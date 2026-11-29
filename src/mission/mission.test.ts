@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { budgetBar, budgetOf, clockText, conflictPending, memberTime, NEW_MISSION, nightMin, noNewWork, oneLine, overruns, proposedPlan, proposedTasks, readMission, remainingGlobal, sameName, spentMin, squashMessage, subTasksNamedBy, windingDown, worktreeOwners, type Member, type Mission } from "./mission";
+import { budgetBar, budgetOf, clockText, conflictPending, memberTime, NEW_MISSION, nightMin, noNewWork, oneLine, overruns, proposedPlan, proposedTasks, readMission, remainingGlobal, sameName, spentMin, squashMessage, subTasksNamedBy, windingDown, worktreeOwners, type Member, type Mission, type PresetLookup } from "./mission";
 
 const task = (agent: string, budget = 20) => ({ titre: "Login", consigne: "Fais le login", agent, budget_min: budget });
 const args = (...sous_taches: object[]) => ({ nom: "Auth", tache: "Ajoute l'authentification", sous_taches });
@@ -423,4 +423,93 @@ it("keeps a finished mission's summary as the fleet wrote it in OpenUI Lang, bes
   expect(saved.summary).toBe("All done");
   expect(saved.summaryUi).toBe(ui);
   expect(readMission({ ...NEW_MISSION, state: "terminee", summaryUi: 3 })!.summaryUi).toBeUndefined();
+});
+
+describe("a sub-task's agent preset", () => {
+  const presets = (extra: Partial<PresetLookup> = {}): PresetLookup => {
+    const known = [{ id: "p1", name: "Frontend" }, { id: "p2", name: "Reviewer" }];
+    return { names: known.map((p) => p.name), find: (name) => known.find((p) => p.name.toLowerCase() === name.trim().toLowerCase()), ...extra };
+  };
+  const item = (extra: object = {}) => ({ titre: "A", consigne: "Fais-le", budget_min: 20, ...extra });
+  const added = (...tasks: unknown[]) => ({ tasks });
+
+  it("is stored as its id and its name, whatever case the agent wrote it in", () => {
+    const plan = proposedPlan(args({ ...task("nouveau"), preset: "  FRONTEND " }), NEW_MISSION, [], [], [], presets());
+    expect(plan).toMatchObject({ plan: [{ agent: "nouveau", preset: { id: "p1", name: "Frontend" } }] });
+    expect(proposedTasks(added(item({ preset: "reviewer" })), NEW_MISSION, [], [], presets())).toEqual([{ title: "A", brief: "Fais-le", budgetMin: 20, preset: { id: "p2", name: "Reviewer" } }]);
+  });
+
+  it("is refused when the repo has no such preset, listing the ones it has", () => {
+    expect(proposedPlan(args({ ...task("nouveau"), preset: "Backend" }), NEW_MISSION, [], [], [], presets())).toBe(
+      'Task 1: this repo has no agent preset named "Backend". Its presets: Frontend, Reviewer. Name one of them, or leave preset out.',
+    );
+    expect(proposedTasks(added(item({ preset: "Backend" })), NEW_MISSION, [], [], presets())).toContain("Its presets: Frontend, Reviewer");
+  });
+
+  it("is refused in a repo with none, which says so", () => {
+    const none = presets({ names: [], find: () => undefined });
+    expect(proposedPlan(args({ ...task("nouveau"), preset: "Backend" }), NEW_MISSION, [], [], [], none)).toBe('Task 1: this repo has no agent presets, so none is named "Backend": leave preset out.');
+    expect(proposedTasks(added(item({ preset: "Backend" })), NEW_MISSION, [], [], none)).toContain("this repo has no agent presets");
+  });
+
+  it("is refused when it is not a name", () => {
+    const shape = "Task 1: preset is the name of one of this repo's agent presets, as spawn_agent's description lists them.";
+    expect(proposedPlan(args({ ...task("nouveau"), preset: 3 }), NEW_MISSION, [], [], [], presets())).toBe(shape);
+    expect(proposedPlan(args({ ...task("nouveau"), preset: "   " }), NEW_MISSION, [], [], [], presets())).toBe(shape);
+    expect(proposedTasks(added(item({ preset: ["Frontend"] })), NEW_MISSION, [], [], presets())).toBe(shape);
+  });
+
+  it("is refused when the team runs a CLI that takes none, naming it", () => {
+    const codex = presets({ cli: "Codex" });
+    const refusal = "Task 1: agent presets are for Claude agents, and this mission's team runs Codex: leave preset out.";
+    expect(proposedPlan(args({ ...task("nouveau"), preset: "Frontend" }), NEW_MISSION, [], [], [], codex)).toBe(refusal);
+    expect(proposedTasks(added(item({ preset: "Frontend" })), NEW_MISSION, [], [], codex)).toBe(refusal);
+  });
+
+  it("is refused, when the repo's presets could not be read, as unread rather than unknown", () => {
+    const unread = presets({ names: [], find: () => undefined, unread: true });
+    const refusal = "Task 1: this repo's agent presets could not be read: leave preset out, or try again.";
+    expect(proposedPlan(args({ ...task("nouveau"), preset: "Frontend" }), NEW_MISSION, [], [], [], unread)).toBe(refusal);
+    expect(proposedTasks(added(item({ preset: "Frontend" })), NEW_MISSION, [], [], unread)).toBe(refusal);
+  });
+
+  it("is refused on a linked agent's sub-task, which keeps its own setup", () => {
+    expect(proposedPlan(args({ ...task("Hulk"), preset: "Frontend" }), NEW_MISSION, ["Hulk"], [], [], presets())).toBe('Sub-task 1: preset only goes with agent "new": a linked agent keeps its own setup.');
+  });
+
+  it("is none when left out, null or empty", () => {
+    for (const preset of [undefined, null, ""]) {
+      const plan = proposedPlan(args({ ...task("nouveau"), preset }), NEW_MISSION, [], [], [], presets());
+      expect(plan).toMatchObject({ plan: [{ agent: "nouveau" }] });
+      expect((plan as { plan: object[] }).plan[0]).not.toHaveProperty("preset");
+      expect(proposedTasks(added(item({ preset })), NEW_MISSION, [], [], presets())).toEqual([{ title: "A", brief: "Fais-le", budgetMin: 20 }]);
+    }
+    // Not even a linked agent's sub-task is refused for an empty preset.
+    expect(proposedPlan(args({ ...task("Hulk"), preset: "" }), NEW_MISSION, ["Hulk"], [], [], presets())).toMatchObject({ plan: [{ agent: "Hulk" }] });
+  });
+
+  it("is not read without the repo's presets: hand_off takes none", () => {
+    expect(proposedPlan(args({ ...task("nouveau"), preset: "Backend" }), NEW_MISSION, [])).toMatchObject({ plan: [{ agent: "nouveau" }] });
+    expect(proposedTasks(added(item({ preset: 3 })), NEW_MISSION, [])).toEqual([{ title: "A", brief: "Fais-le", budgetMin: 20 }]);
+  });
+
+  it("is saved with the mission, on its plan, its queue and its amendment; one without an id is dropped", () => {
+    const preset = { id: "p1", name: "Frontend" };
+    const waiting = { title: "B", brief: "b", budgetMin: 5, preset };
+    const saved = readMission(
+      JSON.parse(
+        JSON.stringify({
+          state: "en_cours",
+          plan: [{ ...waiting, title: "A", agent: "nouveau" }],
+          queue: [waiting, { ...waiting, title: "C", preset: { name: "Ghost" } }, { ...waiting, title: "D", preset: "Frontend" }],
+          amendment: { task: "More", tasks: [{ ...waiting, title: "E" }], drop: [] },
+          members: [],
+        }),
+      ),
+    );
+    expect(saved?.plan?.[0].preset).toEqual(preset);
+    expect(saved?.queue?.map((t) => t.preset)).toEqual([preset, undefined, undefined]);
+    expect(saved?.amendment?.tasks[0].preset).toEqual(preset);
+    expect(readMission(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+  });
 });

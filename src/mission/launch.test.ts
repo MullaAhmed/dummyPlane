@@ -2,6 +2,8 @@
 import { STORED_FLEET_KIND } from "@/canvas/nodeElement";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { agentPresetsStore, type AgentPreset } from "@/agentPresets";
+import { effectiveLaunch, presetApplies } from "@/agentPresets/fingerprint";
 import { canvasStore } from "@/canvas/canvasStore";
 import { userIsTyping } from "@/canvas/typing";
 import { clearWirePulses, wireActivityStore } from "@/canvas/wireActivity";
@@ -23,6 +25,7 @@ import { notify } from "./events";
 import { whenReady } from "./ready";
 import { onFinish, type FinishSignal } from "@/agents/finishes";
 import { assign, cleanMission, deliveryPending, endMission, handoverText, launchMission, mergeMission, reassignTask, subTaskText, withTicketNote } from "./launch";
+import { presetGone } from "./presets";
 import { installRedelivery } from "./redeliver";
 import { stopMission } from "./stop";
 import { activeCount } from "./active";
@@ -2151,5 +2154,238 @@ describe("an agent made for the mission, once its work is merged (Stop finished 
     // With the setting off it would still take it once merged: the old advice stands.
     subagentSettingsStore.setState({ stopFinished: false });
     expect(await reassignTask("chef", "batman", "Aquaman")).toBe('Aquaman finished "API" but its branch is not merged: call merge first.');
+  });
+});
+
+describe("a sub-task's agent preset", () => {
+  const preset = (name: string, extra: Partial<AgentPreset> = {}): AgentPreset => ({
+    id: `id-${name.toLowerCase()}`,
+    name,
+    agent: "claude",
+    model: null,
+    effort: null,
+    permission: null,
+    skills: [],
+    plugins: [],
+    mcpServers: [],
+    subagents: [],
+    carriedMcpServers: [],
+    instructions: "",
+    ...extra,
+  });
+  const FRONTEND = preset("Frontend", { model: "claude-sonnet-5-5", permission: "work", skills: ["impeccable"] });
+  const LEAN = preset("Lean", { permission: "work" });
+  const planned = (p: AgentPreset) => ({ id: p.id, name: p.name });
+  const extensions = { skillsOff: ["commit"], plugins: { "caveman@caveman": false } };
+  /** Batman's sub-task, then the new agent's, which names `p`. */
+  const named = (p: AgentPreset, extra: Record<string, unknown> = {}) => [plan[0], { ...plan[1], preset: planned(p), ...extra }];
+  const repoHas = (presets: AgentPreset[]) => agentPresetsStore.setState({ byProject: { p1: { presets, defaultId: null, subagentDefaultId: null } }, status: { p1: "ready" }, deleted: {}, version: 0 });
+  const opened = () => vi.mocked(addTerminal).mock.calls[0][1];
+  const toManager = () => vi.mocked(notify).mock.calls.filter(([id]) => id === "m1").map(([, line]) => line);
+
+  beforeEach(() => {
+    workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+    repoHas([FRONTEND, LEAN]);
+  });
+
+  it("is the kit of the new agent made for the sub-task, in place of the Fleet's Edit-panel offs, and the linked agent keeps its own", async () => {
+    // A linked agent's sub-task naming one (a plan saved by hand): the go-ahead does not read it.
+    await setup({ plan: [{ ...plan[0], preset: planned(LEAN) }, { ...plan[1], preset: planned(FRONTEND) }] });
+    nodesStore.getState().update("chef", { session: { ...session, extensions } });
+    await launchMission("chef");
+    expect(opened()).toMatchObject({ presetId: FRONTEND.id, spawnedBy: "m1", task: "API" });
+    expect(opened()).not.toHaveProperty("extensions");
+    expect(presetApplies(opened())).toBe(true);
+    expect(terminalOf(nodesStore.getState().nodes.batman)).not.toHaveProperty("presetId");
+    expect(vi.mocked(relaunchTerminal).mock.calls[0][1]).not.toHaveProperty("presetId");
+  });
+
+  it("leaves a new agent whose sub-task names none with the Fleet's offs, as before presets", async () => {
+    await setup();
+    nodesStore.getState().update("chef", { session: { ...session, extensions } });
+    await launchMission("chef");
+    expect(opened().extensions).toEqual(extensions);
+    expect(opened()).not.toHaveProperty("presetId");
+  });
+
+  it("is the kit of an agent that joins a chosen group too", async () => {
+    canvasStore.setState({
+      frames: [{ id: "g1", name: "Interface", x: 100, y: 100, width: 200, height: 100, memberIds: [], group: { role: "frontend", pantheon: "norse", speciality: "Frontend" } }],
+      links: { chef: { groupIds: ["g1"], nodeIds: [] } },
+    });
+    terminalStatusStore.getState().set("n9", { state: "running" });
+    await setup({ plan: [{ ...plan[1], group: { id: "g1", name: "Interface" }, preset: planned(FRONTEND) }] });
+    nodesStore.getState().update("chef", { session: { ...session, extensions } });
+    await launchMission("chef");
+    expect(addTerminal).toHaveBeenCalledWith("w1", expect.objectContaining({ presetId: FRONTEND.id }), { x: 200, y: 150 }, "g1", inView);
+    expect(opened()).not.toHaveProperty("extensions");
+  });
+
+  it("is not given to a team on Codex, which takes none", async () => {
+    await setup({ plan: [{ ...plan[1], preset: planned(FRONTEND) }] });
+    nodesStore.getState().update("chef", { session: { ...session, agent: "codex" } });
+    await launchMission("chef");
+    expect(opened().agent).toBe("codex");
+    expect(opened()).not.toHaveProperty("presetId");
+  });
+
+  describe("sets the model of its agent", () => {
+    const levels = (p: AgentPreset) => [{ ...plan[0], level: "eleve" as const }, { ...plan[1], level: "faible" as const, preset: planned(p) }];
+
+    it("over its level's, the router on: the terminal names none, its launch reads the preset's", async () => {
+      await setup({ router: true, plan: levels(FRONTEND) });
+      await launchMission("chef");
+      expect(opened().model).toBeUndefined();
+      expect(presetApplies(opened())).toBe(true);
+      expect(effectiveLaunch(opened(), FRONTEND).model).toBe("claude-sonnet-5-5");
+      expect(missionNow().members.map((m) => m.model)).toEqual(["claude-opus-5-5", "claude-sonnet-5-5"]);
+    });
+
+    it("over its level's with Settings' router on, the Fleet's own switch unset", async () => {
+      modelRouterStore.setState({ on: true, levels: {} });
+      await setup({ plan: levels(FRONTEND) });
+      await launchMission("chef");
+      expect(opened().model).toBeUndefined();
+      expect(effectiveLaunch(opened(), FRONTEND).model).toBe("claude-sonnet-5-5");
+      expect(missionNow().members[1].model).toBe("claude-sonnet-5-5");
+    });
+
+    it("by its level when the preset sets none", async () => {
+      await setup({ router: true, plan: levels(LEAN) });
+      await launchMission("chef");
+      expect(opened().model).toBe("claude-haiku-5-5");
+      expect(presetApplies(opened())).toBe(true);
+      expect(effectiveLaunch(opened(), LEAN).model).toBe("claude-haiku-5-5");
+      expect(missionNow().members[1].model).toBe("claude-haiku-5-5");
+    });
+
+    it("by the preset's, the router off", async () => {
+      await setup({ plan: named(FRONTEND) });
+      await launchMission("chef");
+      expect(opened().model).toBeUndefined();
+      expect(effectiveLaunch(opened(), FRONTEND).model).toBe("claude-sonnet-5-5");
+      expect(missionNow().members[1].model).toBe("claude-sonnet-5-5");
+    });
+  });
+
+  describe("sets the permission of its agent", () => {
+    it("under the mission's own, a night's, which binds over the preset's", async () => {
+      await setup({ permission: "edits", plan: named(FRONTEND) });
+      await launchMission("chef");
+      expect(opened().permission).toBe("edits");
+      expect(effectiveLaunch(opened(), FRONTEND).permission).toBe("edits");
+    });
+
+    it("by the preset's own by day, when the mission sets none", async () => {
+      await setup({ plan: named(FRONTEND) });
+      await launchMission("chef");
+      expect(opened().permission).toBeUndefined();
+      expect(presetApplies(opened())).toBe(true);
+      expect(effectiveLaunch(opened(), FRONTEND).permission).toBe("work");
+    });
+  });
+
+  describe("deleted before the go-ahead", () => {
+    it("is left out: the agent starts without it, with the Fleet's offs, and the Manager hears so after its orders", async () => {
+      repoHas([LEAN]);
+      await setup({ plan: named(FRONTEND, { level: undefined }) });
+      nodesStore.getState().update("chef", { session: { ...session, extensions } });
+      await launchMission("chef");
+      expect(opened()).not.toHaveProperty("presetId");
+      expect(opened().extensions).toEqual(extensions);
+      expect(missionNow().members[1].model).toBeUndefined();
+      const fresh = missionNow().members[1].name;
+      const heard = toManager();
+      expect(heard).toHaveLength(2);
+      expect(heard[0]).toContain(`${fresh} (API)`);
+      expect(heard[1]).toBe(presetGone(fresh, "API", planned(FRONTEND)));
+      expect(heard[1]).toContain('started without its preset "Frontend"');
+    });
+
+    it("says nothing of a preset still there, or of a sub-task that names none", async () => {
+      await setup({ plan: named(FRONTEND) });
+      await launchMission("chef");
+      expect(toManager()).toHaveLength(1);
+    });
+  });
+
+  describe("reassigned to a new agent", () => {
+    const report = { summary: "Login fait", status: "termine" as const, at: 1 };
+    const team = (extra: Partial<Mission> = {}) =>
+      setup({
+        state: "en_cours",
+        project: "C:/code/proj",
+        slug: "auth",
+        frameId: "f1",
+        manager: "m1",
+        plan: [{ ...plan[0], agent: "nouveau", preset: planned(FRONTEND) }, plan[1]],
+        members: [member("batman", "Batman", true, { task: "Login", report }), member("n1", "Aquaman", false, { task: "API" })],
+        ...extra,
+      });
+
+    it("starts from the sub-task's preset, as at the go-ahead", async () => {
+      await team();
+      nodesStore.getState().update("chef", { session: { ...session, extensions } });
+      expect(await reassignTask("chef", "batman", "nouveau")).toEqual({ name: expect.any(String) });
+      expect(opened()).toMatchObject({ presetId: FRONTEND.id, spawnedBy: "m1", task: "Login" });
+      expect(opened()).not.toHaveProperty("extensions");
+      expect(opened().model).toBeUndefined();
+      expect(missionNow().members.find((m) => m.nodeId === "n9")?.model).toBe("claude-sonnet-5-5");
+    });
+
+    it("tells the mission's runner when the preset was deleted since the plan, and starts the agent without it", async () => {
+      repoHas([LEAN]);
+      await team();
+      nodesStore.getState().update("chef", { session: { ...session, extensions } });
+      const result = await reassignTask("chef", "batman", "nouveau");
+      const name = (result as { name: string }).name;
+      expect(opened()).not.toHaveProperty("presetId");
+      expect(opened().extensions).toEqual(extensions);
+      expect(toManager()).toContain(presetGone(name, "Login", planned(FRONTEND)));
+    });
+
+    it("starts a group's agent from it too, with no Manager to take it", async () => {
+      await team({ manager: undefined });
+      nodesStore.getState().update("chef", { session: { ...session, extensions } });
+      vi.mocked(launchGroup).mockResolvedValueOnce({ frameId: "f1", nodeIds: ["n7"] });
+      terminalStatusStore.getState().set("n7", { state: "running" });
+      await reassignTask("chef", "batman", "nouveau");
+      const staffing = vi.mocked(launchGroup).mock.calls[0][3];
+      expect(staffing).toMatchObject({ presetIds: [FRONTEND.id] });
+      expect(staffing).not.toHaveProperty("extensions");
+      expect(staffing?.models).toEqual([undefined]);
+    });
+  });
+
+  describe("reassigned to an agent that reported", () => {
+    const report = { summary: "API faite", status: "termine" as const, at: 1 };
+    const team = async (aquaman: Partial<TerminalPayload>) => {
+      await setup({
+        state: "en_cours",
+        project: "C:/code/proj",
+        slug: "auth",
+        frameId: "f1",
+        plan: [{ ...plan[0], agent: "nouveau", preset: planned(FRONTEND) }, plan[1]],
+        members: [member("batman", "Batman", true, { task: "Login" }), member("n1", "Aquaman", false, { task: "API", report, merged: true })],
+      });
+      await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "terminal", payload: { ...session, role: undefined, name: "Aquaman", claudeSessionId: "s-aquaman", ...aquaman } });
+    };
+
+    it("says it keeps the kit it was started with, naming the preset only a new agent starts from", async () => {
+      await team({});
+      expect(await reassignTask("chef", "batman", "aquaman")).toEqual({ name: "Aquaman", keptKit: "Frontend" });
+      expect(missionNow().members[1]).toMatchObject({ task: "Login" });
+    });
+
+    it("says nothing of a kit when its terminal runs that very preset", async () => {
+      await team({ presetId: FRONTEND.id });
+      expect(await reassignTask("chef", "batman", "aquaman")).toEqual({ name: "Aquaman" });
+    });
+
+    it("says nothing of a kit for a sub-task that names no preset", async () => {
+      await team({});
+      nodesStore.getState().update("chef", { mission: { ...missionNow(), plan: plan } });
+      expect(await reassignTask("chef", "batman", "aquaman")).toEqual({ name: "Aquaman" });
+    });
   });
 });
