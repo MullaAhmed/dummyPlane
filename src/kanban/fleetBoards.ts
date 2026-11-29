@@ -4,7 +4,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { addFleet } from "@/fleet/fleets";
 import { messages } from "@/i18n";
 import { notify } from "@/mission/events";
-import type { Member, SubTask } from "@/mission/mission";
+import { oneLine, type Member, type SubTask } from "@/mission/mission";
 import { missionOf } from "@/mission/store";
 import type { KanbanAgentStatus, KanbanPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
@@ -181,16 +181,22 @@ export function missionBoard(fleetId: string): { nodeId: string; board: KanbanPa
 }
 
 /**
- * Tasks added to a mission a Manager runs: each one without a card gets one in the board's to-do column
- * (`todoColumnOf`). The tasks with their cards; as they were without a board.
+ * A mission card's notes: its task's brief, on one line, after the agent preset its new agent starts from when it
+ * names one, so that the board shows each task's kit (and a board's short notes never cut it off).
  */
-export function addTaskCards<T extends CardTask>(fleetId: string, tasks: readonly T[]): T[] {
+export const taskNotes = (task: CardTask & Pick<SubTask, "preset">) => (task.preset ? t().presetNotes(task.preset.name, oneLine(task.brief)) : oneLine(task.brief));
+
+/**
+ * Tasks added to a mission a Manager runs: each one without a card gets one in the board's to-do column
+ * (`todoColumnOf`), its notes naming its preset (`taskNotes`). The tasks with their cards; as they were without a board.
+ */
+export function addTaskCards<T extends CardTask & Pick<SubTask, "preset">>(fleetId: string, tasks: readonly T[]): T[] {
   const found = missionBoard(fleetId);
   const column = found ? todoColumnOf(found.board, fleetId) : undefined;
   if (!found || !column) return [...tasks];
   // A task handling a card of another board handed to the fleet keeps it: that card follows it.
   const elsewhere = new Set(linkedBoards(fleetId).flatMap(({ nodeId, board }) => (nodeId === found.nodeId ? [] : Object.keys(board.cards))));
-  const carded = withTaskCards(found.board, column.id, tasks, undefined, (cardId) => elsewhere.has(cardId));
+  const carded = withTaskCards(found.board, column.id, tasks, undefined, (cardId) => elsewhere.has(cardId), taskNotes);
   if (carded.board !== found.board) nodesStore.getState().update(found.nodeId, { columns: carded.board.columns, cards: carded.board.cards });
   return carded.tasks;
 }

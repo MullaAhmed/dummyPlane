@@ -55,6 +55,8 @@ export interface GroupStaffing {
   permission?: Permission;
   /** The skills, plugins, servers and subagents its Fleet turned off: they start without them too. */
   extensions?: ExtensionChoice;
+  /** The agent preset each agent starts from, its sub-task's (`@/mission/presets`): that kit instead of the Fleet's offs. */
+  presetIds?: readonly (string | undefined)[];
   /** The fleet's workspace, on screen or not. */
   workspaceId?: string;
 }
@@ -62,6 +64,7 @@ export interface GroupStaffing {
 const withModel = (payload: TerminalPayload, model: string | undefined): TerminalPayload => (model ? { ...payload, model } : payload);
 const withPermission = (payload: TerminalPayload, permission: Permission | undefined): TerminalPayload => (permission ? { ...payload, permission } : payload);
 const withExtensions = (payload: TerminalPayload, extensions: ExtensionChoice | undefined): TerminalPayload => (extensions && payload.agent === "claude" ? { ...payload, extensions } : payload);
+const withPreset = (payload: TerminalPayload, presetId: string | undefined): TerminalPayload => (presetId && payload.agent === "claude" ? { ...payload, presetId } : payload);
 
 /** Long enough for a render: a timer, since frames stop while the window is minimized. */
 const MOUNT_MS = 100;
@@ -113,7 +116,10 @@ export async function launchGroup(
       workspaceId,
       kind: "terminal",
       payload: await withDefaultPreset(
-        withExtensions(withPermission(withModel(newTerminalPayload({ ...options, cwd: staffing?.cwds[i] ?? options.cwd, agent }, agentName), staffing?.models?.[i]), staffing?.permission), staffing?.extensions),
+        withPreset(
+          withExtensions(withPermission(withModel(newTerminalPayload({ ...options, cwd: staffing?.cwds[i] ?? options.cwd, agent }, agentName), staffing?.models?.[i]), staffing?.permission), staffing?.extensions),
+          staffing?.presetIds?.[i],
+        ),
         presetProject,
       ),
     });
