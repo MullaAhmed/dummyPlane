@@ -1030,9 +1030,6 @@ async function relaunch(fleetId: string, mission: Mission, args: Record<string, 
   if (!payload) return refused(f.relaunchClosed(member.name));
   // Stopped once its sub-task was typed, it holds no seat (`@/mission/active`): the queue may have taken it, and Max agents caps the agents at work.
   if (relaunchTakesSeat(mission, member) && activeCount(fleetId, mission) >= mission.maxAgents) return refused(f.relaunchTeamFull(member.name, seatsOf(fleetId, mission)));
-  // Its preset deleted since it was made: it starts again without it, and its runner hears so, as at its creation.
-  const gone = presetApplies(payload) && (await launchPresetOf(member.nodeId, payload).catch(() => ({}) as { deleted?: true })).deleted === true;
-  const presetNote = gone ? ` ${f.relaunchPresetGone(member.name, mission.plan?.find((s) => s.title === member.task)?.preset?.name)}` : "";
   // Counted at work, once, from here until its new process runs (`relaunchSession` marks it restarting at once).
   let failure: string | undefined;
   try {
@@ -1045,6 +1042,10 @@ async function relaunch(fleetId: string, mission: Mission, args: Record<string, 
   if (failure === undefined && status.state === "error") failure = status.message;
   // The seat it held while starting is free again: the queue moves on (`@/mission/restartWatch`).
   if (failure !== undefined) return refused(f.relaunchFailed(member.name, failure));
+  // Its preset deleted since it was made: it started again without it, and its runner hears so, as at its creation.
+  // Read once it has started, never between the checks above and its start: two relaunches of one turn would both pass them.
+  const gone = presetApplies(payload) && (await launchPresetOf(member.nodeId, payload).catch(() => ({}) as { deleted?: true })).deleted === true;
+  const presetNote = gone ? ` ${f.relaunchPresetGone(member.name, mission.plan?.find((s) => s.title === member.task)?.preset?.name)}` : "";
   const now = missionOf(nodesStore.getState().nodes[fleetId])?.members.find((m) => m.nodeId === member.nodeId);
   return said((now?.sentAt === undefined && now?.brief ? f.relaunchedBrief(member.name) : f.relaunched(member.name)) + presetNote);
 }
