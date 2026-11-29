@@ -107,6 +107,29 @@ describe("a group's frame grown by its spawn tree's layout", () => {
   });
 });
 
+describe("what goes with a group, outside its frame", () => {
+  it("is gone around by a new sub-agent, never covered: a member's board is the group's, and makes no room", () => {
+    nodesStore.setState({ nodes: { root: record(), a: record("root"), b: record("root") } });
+    const root = node("terminal", "root", PADDING, PADDING_TOP, "g");
+    const a = node("terminal", "a", root.x + W + GROUP_GAP, root.y, "g");
+    const frame = group("g", frameAround([root, a]));
+    // a's board, outside the frame, under a's column: where its next sibling would go.
+    const board = {
+      ...(createNodeElement("kanban", { x: 0, y: 0 }) as unknown as ExcalidrawElement),
+      id: "board",
+      x: a.x,
+      y: frame.y + frame.height + GROUP_GAP,
+      frameId: null,
+      customData: { ...createNodeElement("kanban", { x: 0, y: 0 }).customData, attachedTo: "a" },
+    } as ExcalidrawElement;
+    const scene = withWire([root, a, frame, board], "root", "a", "calm", true);
+    const placed = withWire(placeTerminal(scene, node("terminal", "b", 0, 0), "g"), "root", "b", undefined, true);
+    const after = spawnLayoutOf(placed, "b") ?? placed;
+    expect(overlap(get(after, "b"), get(after, "board"))).toBe(0);
+    expect(at(after, "board")).toEqual(at(scene, "board"));
+  });
+});
+
 describe("a group's frame grown by an output its agent shows", () => {
   it("puts the output beside its agent and pushes the terminal right of the frame out of its way", () => {
     nodesStore.setState({ nodes: {} });

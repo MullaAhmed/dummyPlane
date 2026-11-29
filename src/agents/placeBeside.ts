@@ -1,8 +1,7 @@
 import { newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { boundsOf, frameAround, freeSpotClear, NODE_GAP } from "@/agents/groupLayout";
-import { withRoomForGroups } from "@/agents/groupRoom";
-import { anchorsOf } from "@/agents/attachments";
+import { makingRoomFor, withRoomForGroups } from "@/agents/groupRoom";
 import { rerouteWires } from "@/agents/wires";
 import { groupInfoOf, insertIntoFrame, type Rect } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
@@ -33,13 +32,10 @@ export function placeBeside(
   if (!source) return [...elements, element];
   const frame = source.frameId ? elements.find((e) => e.id === source.frameId && !e.isDeleted && groupInfoOf(e) !== null) : undefined;
   const beside = { x: source.x + source.width + NODE_GAP, y: source.y, width: element.width, height: element.height };
-  // In a group, only its members and their quick notes (beside them, in no frame) are in the way: what else stands
-  // outside the frame makes room for it once it has grown.
-  const anchorOf = anchorsOf(elements);
-  const member = (id: string) => elements.some((e) => e.id === id && !e.isDeleted && e.frameId === frame?.id);
-  const inTheWay = (e: ExcalidrawElement) => !frame || e.frameId === frame.id || (anchorOf(e)?.beside === true && member(anchorOf(e)!.anchor));
+  // In a group, only its own block is in the way (its members, their items and quick notes): the rest makes room for the frame once it has grown.
+  const makingRoom = frame ? makingRoomFor(elements, frame.id) : new Set<string>();
   const obstacles = elements
-    .filter((e) => !e.isDeleted && e.id !== element.id && e.id !== frame?.id && inTheWay(e) && (nodeKindOf(e) !== null || e.type === "frame"))
+    .filter((e) => !e.isDeleted && e.id !== element.id && e.id !== frame?.id && !makingRoom.has(e.id) && (nodeKindOf(e) !== null || e.type === "frame"))
     .map(({ x, y, width, height }) => ({ x, y, width, height }));
   const spot = freeSpotClear(beside, obstacles, avoid);
   if (!frame) return [...elements, moved(element, spot, null)];

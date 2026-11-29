@@ -1,6 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { nodesStore } from "@/store/nodes";
-import { roomForGroups } from "./arrange";
+import { outsideGroup, roomForGroups } from "./arrange";
 import { anchorsOf } from "./attachments";
 import { rerouteWires } from "./wires";
 
@@ -8,6 +8,14 @@ import { rerouteWires } from "./wires";
 function spawnerOf(nodeId: string): string | null {
   const record = nodesStore.getState().nodes[nodeId];
   return record?.kind === "terminal" ? (record.payload.spawnedBy ?? null) : null;
+}
+
+/**
+ * What makes room for the group `frameId`'s frame as it grows rather than stands in its way: the nodes and frames of
+ * other blocks (./arrange.ts `outsideGroup`). What the group lays out (its spawn tree, an output) goes around the rest.
+ */
+export function makingRoomFor(elements: readonly ExcalidrawElement[], frameId: string): ReadonlySet<string> {
+  return outsideGroup(frameId, { elements, parentOf: spawnerOf, isMinimized: () => false, attachedTo: anchorsOf(elements) });
 }
 
 /**

@@ -4,11 +4,16 @@ import type { AppState } from "@excalidraw/excalidraw/types";
 import { canvasStore } from "@/canvas/canvasStore";
 import { editStoredScene } from "@/canvas/sceneCache";
 import { sameInputs, sceneStamp, type SceneStamp } from "@/canvas/sceneChanges";
-import { isManagerNode, nodesStore } from "@/store/nodes";
-import { withRoomForGroups } from "./groupRoom";
+import { isManagerNode, nodesStore, terminalOf } from "@/store/nodes";
+import { arrangedLayoutOf, groupInfoOf, withArrangedLayout } from "@/canvas/groups";
+import { arrangedElements } from "./arrange";
+import type { ArrangeLayout } from "./arrangeLayout";
+import { anchorsOf } from "./attachments";
+import { makingRoomFor, withRoomForGroups } from "./groupRoom";
 import { fleetOfMissionNode, laidOutWithMission, missionBlockOf, missionOfFleet, settledMission } from "./missionLayout";
 import { sceneAccess } from "./sceneAccess";
-import { isDownTree, isPinned } from "./spawnLayout";
+import { isDownTree, isPinned, spawnTreeOf } from "./spawnLayout";
+import { rerouteWires } from "./wires";
 import type { Point } from "./terminals";
 
 /** The terminal whose agent spawned `nodeId` (spawn_agent), closed ones included: their records stay. */
@@ -54,27 +59,74 @@ function withPins(elements: readonly ExcalidrawElement[], ids: ReadonlySet<strin
  * its mission Manager's, takes the mission along (./missionLayout.ts): it
  * settles beside its Fleet once the tree is laid out. For spawn_agent,
  * after it opens or closes a child, and for a mission's Manager once its team
- * is wired to it. False when nothing changed.
+ * is wired to it; `byHand` for a drag. False when nothing changed.
  */
-export function reflowSpawnTree(workspaceId: string, nodeId: string, pin: readonly string[] = []): boolean {
+export function reflowSpawnTree(workspaceId: string, nodeId: string, pin: readonly string[] = [], byHand = false): boolean {
   const scene = sceneAccess(workspaceId);
   if (!scene) return false;
-  const next = spawnLayoutOf(scene.elements(), nodeId, pin);
+  const next = spawnLayoutOf(scene.elements(), nodeId, pin, byHand);
   return next ? writeLaidOut(workspaceId, next) : false;
 }
 
 /**
  * The scene `reflowSpawnTree` lays out for `nodeId`'s tree, `pin` first pinned, what a group frame it grew now covers
  * moved out of its way (./groupRoom.ts), unwritten: null when nothing changes.
+ *
+ * A tree in a group its own Arrange laid out (`arrangedLayoutOf`) is laid out with the group in that layout instead, as
+ * its agents open, close, expand and minimize: its frame keeps the shape the user picked, pins aside. Not while the
+ * group is folded (nothing then). A drag (`byHand`), or the family out of its frame, makes the group's layout give way:
+ * its mark taken off, its sub-agents pinned where they stand, the tree laid out as any other from there.
  */
-export function spawnLayoutOf(before: readonly ExcalidrawElement[], nodeId: string, pin: readonly string[] = []): readonly ExcalidrawElement[] | null {
-  const pinned = withPins(before, new Set(pin));
+export function spawnLayoutOf(before: readonly ExcalidrawElement[], nodeId: string, pin: readonly string[] = [], byHand = false): readonly ExcalidrawElement[] | null {
+  const tree = spawnTreeOf(before, spawnedBy, nodeId);
+  const root = tree ? before.find((e) => e.id === tree.rootId && !e.isDeleted) : undefined;
+  const frame = root?.frameId ? before.find((e) => e.id === root.frameId && !e.isDeleted && groupInfoOf(e) !== null) : undefined;
+  const layout = arrangedLayoutOf(frame);
+  let scene = before;
+  if (tree && frame && layout) {
+    if (groupInfoOf(frame)!.folded) return null;
+    const whole = [...tree.ids].every((id) => before.some((e) => e.id === id && !e.isDeleted && e.frameId === frame.id));
+    if (whole && !byHand) return laidOutInGroup(before, frame.id, layout);
+    scene = released(before, frame.id);
+  }
+  const pinned = withPins(scene, new Set(pin));
   const byId = new Map(pinned.map((e) => [e.id, e]));
   const isDownRoot = (id: string) => isManagerNode(id) || isDownTree(byId.get(id));
-  const laid = laidOutWithMission(pinned, spawnedBy, nodeId, isDownRoot);
+  // In a group, the tree goes around its own block only: the rest makes room for the frame once it has grown.
+  const yielding = frame ? makingRoomFor(pinned, frame.id) : undefined;
+  const laid = laidOutWithMission(pinned, spawnedBy, nodeId, isDownRoot, missionOfFleet, yielding);
   // The tree grew its group: what the frame now covers moves out of its way (./groupRoom.ts).
   if (laid) return withRoomForGroups(before, laid);
   return pinned === before ? null : pinned;
+}
+
+const changedWith = (e: ExcalidrawElement, fields: Partial<ExcalidrawElement>) =>
+  ({ ...e, ...fields, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2 ** 31), updated: Date.now() }) as ExcalidrawElement;
+
+/** `elements` with the group `frameId` laid out again in the layout its own Arrange gave it (./arrange.ts), its wires routed again. */
+function laidOutInGroup(elements: readonly ExcalidrawElement[], frameId: string, layout: ArrangeLayout): readonly ExcalidrawElement[] | null {
+  const { view } = canvasStore.getState();
+  const result = arrangedElements({
+    elements,
+    parentOf: spawnedBy,
+    isMinimized: (id) => terminalOf(nodesStore.getState().nodes[id])?.minimized === true,
+    attachedTo: anchorsOf(elements),
+    only: [frameId],
+    layout,
+    aspect: view.width > 0 && view.height > 0 ? view.width / view.height : undefined,
+    clearTreeMarks: true,
+    isDownRoot: isManagerNode,
+  });
+  return result ? rerouteWires(result.elements, result.movedNodeIds) : null;
+}
+
+/** `elements` with the group `frameId`'s layout given up: its mark off, its sub-agents pinned where they stand, as moved by hand. */
+function released(elements: readonly ExcalidrawElement[], frameId: string): readonly ExcalidrawElement[] {
+  return elements.map((e) => {
+    if (e.id === frameId) return changedWith(e, { customData: withArrangedLayout(e.customData, null) });
+    if (!e.isDeleted && e.frameId === frameId && spawnedBy(e.id) !== null && !isPinned(e)) return changedWith(e, { customData: { ...e.customData, pinned: true } });
+    return e;
+  });
 }
 
 /** A layout's scene written out of the undo history, on screen or stored. False when it could not be. */
@@ -166,7 +218,7 @@ export function createSpawnDragWatch(workspaceId: string) {
     const pin = ids.filter((id) => spawnedBy(id) !== null && !hasAncestorIn(id, moved) && !carried.has(id));
     requestAnimationFrame(() => {
       for (const { fleetId, delta } of follows) followMission(workspaceId, fleetId, delta, moved);
-      ids.forEach((id) => reflowSpawnTree(workspaceId, id, pin));
+      ids.forEach((id) => reflowSpawnTree(workspaceId, id, pin, true));
     });
   };
 }
