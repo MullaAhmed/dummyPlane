@@ -1,0 +1,23 @@
+{
+  "version": "0.5.0",
+  "notes": "",
+  "pub_date": "2026-11-29T21:24:40.554Z",
+  "platforms": {
+    "windows-x86_64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTR1hwUVlVQysxcy9jcHVhVFRLQU9qQUVPek1jU2ptUTA3cmJyVW9zaGJZNWpnTE9JSE92VWdWdW5GcWt3cVJxZkZzVDRGOEo2T0MvUUp1a0FkTzU0akRXZjR1MG9rMXdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTg2ODM1CWZpbGU6ZHVtbXlQbGFuZV8wLjUuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC41LjAKWEVoTzlKa0tnUVNOeHp5SEpwbDFldXZCaXFEMElUL1prY1RZcEFFdisrMkFYZVNYZHVzMjNpVHVOU2NUWGY5OWV2L1kxUTY3b1VvNm5PYmdnRG1KQ1E9PQo=",
+      "url": "https://github.com/MullaAhmed/dummyPlane/releases/download/v0.5.0/dummyPlane_0.5.0_x64-setup.exe"
+    },
+    "windows-x86_64-nsis": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTR1hwUVlVQysxcy9jcHVhVFRLQU9qQUVPek1jU2ptUTA3cmJyVW9zaGJZNWpnTE9JSE92VWdWdW5GcWt3cVJxZkZzVDRGOEo2T0MvUUp1a0FkTzU0akRXZjR1MG9rMXdrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTg2ODM1CWZpbGU6ZHVtbXlQbGFuZV8wLjUuMF94NjQtc2V0dXAuZXhlCXZlcnNpb246MC41LjAKWEVoTzlKa0tnUVNOeHp5SEpwbDFldXZCaXFEMElUL1prY1RZcEFFdisrMkFYZVNYZHVzMjNpVHVOU2NUWGY5OWV2L1kxUTY3b1VvNm5PYmdnRG1KQ1E9PQo=",
+      "url": "https://github.com/MullaAhmed/dummyPlane/releases/download/v0.5.0/dummyPlane_0.5.0_x64-setup.exe"
+    },
+    "darwin-aarch64": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTR1hwUVlVQysxczJuUHdjb1NCWi85cjg5RlZicVlVMjBodVpqemJON0NEcDQ3TUYvc290dEVubVYxcHFFRlk2MUJNNG1uRUJCN0Q3UFAzY1ZUbmgxejhvRnhSNEN5a1FrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTg3NDc0CWZpbGU6ZHVtbXlQbGFuZS5hcHAudGFyLmd6CXZlcnNpb246MC41LjAKL2k0MWhrMW9tR3NzZmh0d04zTzJkVnVodGQxVXpNZWs3NFl5WEdsZlFCQU8zTmY1TUlXc1ZiT0oxV2xtcUV6ZmF6VGwyRTdXWXV4OXlWb3U3ODBNQkE9PQo=",
+      "url": "https://github.com/MullaAhmed/dummyPlane/releases/download/v0.5.0/dummyPlane_0.5.0_aarch64.app.tar.gz"
+    },
+    "darwin-aarch64-app": {
+      "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVTR1hwUVlVQysxczJuUHdjb1NCWi85cjg5RlZicVlVMjBodVpqemJON0NEcDQ3TUYvc290dEVubVYxcHFFRlk2MUJNNG1uRUJCN0Q3UFAzY1ZUbmgxejhvRnhSNEN5a1FrPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk1OTg3NDc0CWZpbGU6ZHVtbXlQbGFuZS5hcHAudGFyLmd6CXZlcnNpb246MC41LjAKL2k0MWhrMW9tR3NzZmh0d04zTzJkVnVodGQxVXpNZWs3NFl5WEdsZlFCQU8zTmY1TUlXc1ZiT0oxV2xtcUV6ZmF6VGwyRTdXWXV4OXlWb3U3ODBNQkE9PQo=",
+      "url": "https://github.com/MullaAhmed/dummyPlane/releases/download/v0.5.0/dummyPlane_0.5.0_aarch64.app.tar.gz"
+    }
+  }
+}
