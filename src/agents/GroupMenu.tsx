@@ -14,6 +14,8 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { messages, useMessages } from "@/i18n";
+import { useFleetTypeChoices } from "@/fleetTypes/choice";
+import { fleetTypesMessages } from "@/fleetTypes/messages";
 import { GroupNotesItem } from "@/notes/GroupNotesItem";
 import { uiStore } from "@/store/ui";
 import { shellMessages } from "@/shell/messages";
@@ -36,11 +38,21 @@ function arrangeGroupAs(groupId: string, layout: ArrangeLayout) {
   if (workspaceId) arrangeAs(workspaceId, { kind: "group", id: groupId }, layout);
 }
 
+/** "Link a fleet" of a group, Generic without a type id; a failure is said as the other creations say it. */
+function linkFleetOfType(groupId: string, fleetTypeId?: string) {
+  void (fleetTypeId ? addFleetToGroup(groupId, fleetTypeId) : addFleetToGroup(groupId)).catch((error: unknown) =>
+    toastError(messages(agentsMessages).fleetFailed, { error }),
+  );
+}
+
 /**
  * The menu of a group: the `⌄` of its label on the canvas, or `trigger`, the ⋯ of its header in the agents panel.
  */
 export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: ReactElement }) {
   const t = useMessages(agentsMessages);
+  const fleetTypesText = useMessages(fleetTypesMessages);
+  // The repo's fleet types: with none, "Link a fleet" links a Generic fleet at once, as it always did.
+  const fleetTypes = useFleetTypeChoices();
   const layouts = useMessages(shellMessages).settings.arrangeLayouts;
   const [open, setOpen] = useState(false);
   // Rename hands the keyboard to the label's name field once the menu has closed: focus must not come back then.
@@ -117,13 +129,26 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
             })}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-        <DropdownMenuItem
-          onSelect={() =>
-            void addFleetToGroup(groupId).catch((error: unknown) => toastError(messages(agentsMessages).fleetFailed, { error }))
-          }
-        >
-          {t.groupMenu.linkFleet}
-        </DropdownMenuItem>
+        {fleetTypes.length === 0 ? (
+          <DropdownMenuItem onSelect={() => linkFleetOfType(groupId)}>{t.groupMenu.linkFleet}</DropdownMenuItem>
+        ) : (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>{t.groupMenu.linkFleet}</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent aria-label={fleetTypesText.picker.list} data-fleet-types className="w-72">
+              {/* Generic first: today's Fleet. Each type's line, when it has one, follows its name. */}
+              <DropdownMenuItem data-fleet-type-pick="generic" onSelect={() => linkFleetOfType(groupId)}>
+                <span className="shrink-0">{fleetTypesText.generic.name}</span>
+                <span className="min-w-0 truncate text-xs text-dp-text-2">{fleetTypesText.generic.description}</span>
+              </DropdownMenuItem>
+              {fleetTypes.map((type) => (
+                <DropdownMenuItem key={type.id} data-fleet-type-pick={type.id} onSelect={() => linkFleetOfType(groupId, type.id)}>
+                  <span className="shrink-0">{type.name}</span>
+                  <span className="min-w-0 truncate text-xs text-dp-text-2">{type.description}</span>
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
         <DropdownMenuItem onSelect={() => void pauseAll(groupMembers(groupId))}>{t.groupMenu.pauseAll}</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void resumeAll(groupMembers(groupId))}>{t.groupMenu.resumeAll}</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void setRemoteControlAll(groupMembers(groupId), true)}>{t.remote.turnOn}</DropdownMenuItem>

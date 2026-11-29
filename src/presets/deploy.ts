@@ -17,8 +17,8 @@ export interface DeployDeps {
   /** Poses a group centered on `at`; null when it could not. */
   launchGroup: (plan: GroupPlan, at: Point) => Promise<{ frameId: string; nodeIds: string[] } | null>;
   setSpeciality: (frameId: string, speciality: string) => void;
-  /** A new fleet linked to a group; its id, or null (without Claude Code, nothing is posed). */
-  addFleet: (groupId: string) => Promise<string | null>;
+  /** A new fleet linked to a group, of the fleet type the preset kept when it kept one; its id, or null (without Claude Code, nothing is posed). */
+  addFleet: (groupId: string, fleetTypeId?: string) => Promise<string | null>;
   link: (fleetId: string, groupId: string) => void;
   rename: (fleetId: string, name: string) => void;
   /** Brings the view onto what was posed: every group and fleet, once, at the end. */
@@ -68,7 +68,7 @@ export async function deployPreset(preset: TeamPreset, deps: DeployDeps): Promis
       result.fleetsSkipped += 1;
       continue;
     }
-    const id = await deps.addFleet(targets[0]);
+    const id = await (fleet.fleetTypeId ? deps.addFleet(targets[0], fleet.fleetTypeId) : deps.addFleet(targets[0]));
     if (id === null) {
       result.fleetsSkipped += 1;
       continue;

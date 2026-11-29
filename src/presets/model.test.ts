@@ -41,6 +41,12 @@ describe("capturePreset", () => {
     expect(presetAgentCount(preset)).toBe(3);
   });
 
+  it("keeps the fleet type of a fleet that has one, and no key for a Generic fleet", () => {
+    const preset = capturePreset(input({ fleets: [{ id: "chef", name: "Chef", fleetTypeId: "t-audit" }, { id: "seul", name: "Seul" }], links: { chef: { groupIds: ["back"], nodeIds: [] }, seul: { groupIds: ["tests"], nodeIds: [] } } }), "X", "i", 1)!;
+    expect(preset.fleets).toEqual([{ name: "Chef", groups: [0], fleetTypeId: "t-audit" }, { name: "Seul", groups: [1] }]);
+    expect("fleetTypeId" in preset.fleets[1]).toBe(false);
+  });
+
   it("leaves out a group without agent, and is null without any group to keep", () => {
     const preset = capturePreset(input({ frames: [frame("vide", 0, 0, "docs", []), frame("back", 40, 60, "backend", ["a"])] }), "X", "i", 1)!;
     expect(preset.groups.map((g) => g.name)).toEqual(["BACK"]);
@@ -92,6 +98,22 @@ describe("readPresets", () => {
   it("saves the fleets under the stored key, so an older build still reads them", () => {
     expect(storedPresets([good])).toEqual({ version: 1, presets: [saved] });
     expect(readPresets(storedPresets([good]))).toEqual([good]);
+  });
+
+  it("reads a preset saved before fleet types, whose fleets have none: they stay Generic", () => {
+    const [read] = readPresets({ version: 1, presets: [saved] });
+    expect(read.fleets).toEqual([{ name: "C", groups: [0] }]);
+    expect("fleetTypeId" in read.fleets[0]).toBe(false);
+  });
+
+  it("keeps a fleet's type through a save and a read, and drops one that is not a text without losing the fleet", () => {
+    const typed: TeamPreset = { ...good, fleets: [{ name: "C", groups: [0], fleetTypeId: "t-audit" }] };
+    expect(storedPresets([typed]).presets[0]).toMatchObject({ orchestrators: [{ name: "C", groups: [0], fleetTypeId: "t-audit" }] });
+    expect(readPresets(storedPresets([typed]))).toEqual([typed]);
+    for (const fleetTypeId of [4, null, {}, "", "  "]) {
+      expect(readPresets({ version: 1, presets: [{ ...goodFields, orchestrators: [{ name: "C", groups: [0], fleetTypeId }] }] }), String(fleetTypeId)).toEqual([good]);
+    }
+    expect(readPresets({ version: 1, presets: [{ ...goodFields, orchestrators: [{ name: "C", groups: [0], fleetTypeId: " t-audit " }] }] })[0].fleets[0].fleetTypeId).toBe("t-audit");
   });
 
   it("does not read the in-memory key as a stored one", () => {

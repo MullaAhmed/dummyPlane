@@ -5,6 +5,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { groupInfoOf, groupOf, insertIntoFrame, withGroupFolded, type Rect } from "@/canvas/groups";
 import { allowRemoval } from "@/canvas/removalGuard";
 import { createNodeElement, nodeKindOf, nodeLink } from "@/canvas/nodeElement";
+import { fleetTypeIdFor } from "@/fleetTypes/choice";
 import { expandedSize } from "@/nodes/terminal/minimize";
 import { disposeTerminal, markForAutostart, startUnseen } from "@/nodes/terminal/registry";
 import { emptyNotesOf, remapCopiedNotes } from "@/nodes/note/link";
@@ -154,8 +155,10 @@ export async function adoptCopies(workspaceId: string, copies: readonly { id: st
         refused.add(id);
         continue;
       }
-      // A copied fleet keeps its name; its session, created when shown, and its wires are its own.
-      await nodesStore.getState().create(id, { workspaceId, kind: "fleet", payload: { name: source.payload.name } });
+      // A copied fleet keeps its name and its type (when the project still has it: a type is only ever stored as one it has);
+      // its session, created when shown, and its wires are its own.
+      const fleetTypeId = source.payload.fleetTypeId ? await fleetTypeIdFor(workspaceId, source.payload.fleetTypeId) : undefined;
+      await nodesStore.getState().create(id, { workspaceId, kind: "fleet", payload: { name: source.payload.name, ...(fleetTypeId ? { fleetTypeId } : {}) } });
       continue;
     }
     if (source.kind === "file") {

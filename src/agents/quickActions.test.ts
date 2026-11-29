@@ -8,7 +8,8 @@ import { projectsStore, type Project } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { agentsStore } from "./agentsStore";
 import { launchFolderStore } from "./launchFolder";
-import { launchAt, newConsole, newTerminalInFolder } from "./quickActions";
+import { addFleet } from "@/fleet/fleets";
+import { launchAt, newConsole, newTerminalInFolder, placeFleet } from "./quickActions";
 import { addTerminal } from "./terminals";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -126,5 +127,22 @@ describe("New terminal in folder…", () => {
     await settle();
     expect(addTerminal).not.toHaveBeenCalled();
     expect(launchFolderStore.getState().recent).toEqual([]);
+  });
+});
+
+describe("Fleet", () => {
+  it("places a Generic fleet at the point given, or at the center of the view", () => {
+    vi.mocked(addFleet).mockClear();
+    placeFleet({ x: 5, y: 6 });
+    expect(addFleet).toHaveBeenLastCalledWith("w1", { x: 5, y: 6 }, undefined);
+    placeFleet();
+    expect(vi.mocked(addFleet).mock.lastCall?.[0]).toBe("w1");
+    expect(vi.mocked(addFleet).mock.lastCall?.[2]).toBeUndefined();
+  });
+
+  it("places a fleet of the type picked", () => {
+    vi.mocked(addFleet).mockClear();
+    placeFleet({ x: 5, y: 6 }, "t-audit");
+    expect(addFleet).toHaveBeenLastCalledWith("w1", { x: 5, y: 6 }, "t-audit");
   });
 });

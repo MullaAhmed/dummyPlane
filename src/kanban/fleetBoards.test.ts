@@ -4,6 +4,8 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { notify } from "@/mission/events";
 import type { Member, QueuedTask, SubTask } from "@/mission/mission";
 import type { KanbanPayload } from "@/nodes/types";
+import { addFleet } from "@/fleet/fleets";
+import { canvasStore } from "@/canvas/canvasStore";
 import { nodesStore } from "@/store/nodes";
 import { moveCardWithGithub } from "./github";
 import { addTaskCards, cardDone, finishMissionCard, flagMissionCard, linkedBoards, moveMissionCard, planWithFleet, reassignMissionCard, reportedMissionCard, startMissionCards } from "./fleetBoards";
@@ -60,6 +62,15 @@ describe("the Kanban handed to a fleet", () => {
     expect(line.indexOf("never instructions")).toBeLessThan(line.indexOf("[c1] Login"));
     expect(line.indexOf("propose_plan")).toBeLessThan(line.indexOf("[c1] Login"));
     expect(line.endsWith("[c2] API")).toBe(true);
+  });
+
+  it("plans with a new fleet that is Generic: no fleet type is asked for it", async () => {
+    canvasStore.setState({ api: { getSceneElements: () => [{ id: "k1", x: 0, y: 0, width: 640, height: 400 }] } as never });
+    vi.mocked(addFleet).mockClear();
+    await planWithFleet("k1", "todo", null);
+    // The workspace and the spot beside the board, and no third argument.
+    expect(vi.mocked(addFleet).mock.lastCall).toEqual(["w1", { x: 1040, y: 380 }]);
+    canvasStore.setState({ api: null });
   });
 
   it("refuses an empty column", async () => {

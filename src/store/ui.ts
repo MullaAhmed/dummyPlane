@@ -10,8 +10,8 @@ import type { LaunchOptions } from "@/agents/launchAgent";
  */
 export type ClosingAgents = { agents: string[]; remove: string[]; children?: string[]; release?: string[] };
 
-/** An agent, or a fleet, chosen in the menu and waiting for a click on the canvas. */
-export type Placement = { agent: AgentId; options: LaunchOptions } | { fleet: true };
+/** An agent, or a fleet, chosen in the menu and waiting for a click on the canvas. A fleet of a type carries its id; none is Generic. */
+export type Placement = { agent: AgentId; options: LaunchOptions } | { fleet: true; fleetTypeId?: string };
 
 interface UiState {
   placing: Placement | null;
