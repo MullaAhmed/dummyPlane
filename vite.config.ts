@@ -20,6 +20,15 @@ export default defineConfig(() => ({
       "@openuidev/devtools": fileURLToPath(new URL("./src/openui/devtoolsStub.ts", import.meta.url)),
     },
   },
+  // Two pages: the app, and the corner widget's own window (src/widget), which loads none of the canvas.
+  build: {
+    rolldownOptions: {
+      input: {
+        main: fileURLToPath(new URL("./index.html", import.meta.url)),
+        widget: fileURLToPath(new URL("./widget.html", import.meta.url)),
+      },
+    },
+  },
   // Tauri expects a fixed port and its own Rust errors left visible.
   clearScreen: false,
   server: {

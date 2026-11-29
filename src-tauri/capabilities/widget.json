@@ -1,0 +1,11 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "widget",
+  "description": "Capability for the corner widget: it hears the snapshots the main window hands it, nothing more. Its own commands (src-tauri/src/widget.rs) are the app's.",
+  "windows": [
+    "widget"
+  ],
+  "permissions": [
+    "core:event:default"
+  ]
+}
