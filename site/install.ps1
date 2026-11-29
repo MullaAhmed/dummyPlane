@@ -49,7 +49,8 @@ function Install-DummyPlane {
         if ($env:DUMMYPLANE_SILENT -eq '1') {
             # A silent setup closes a running dummyPlane without asking, and the terminals in it.
             if (Get-Process -Name dummyplane -ErrorAction SilentlyContinue) { throw 'dummyPlane is running, and a silent setup would close it without asking. Close it first, or run without DUMMYPLANE_SILENT: the setup then asks.' }
-            Start-Process -FilePath $file -ArgumentList '/S', '/R' -Wait   # /S: no wizard; /R: open dummyPlane when done
+            $setup = Start-Process -FilePath $file -ArgumentList '/S', '/R' -Wait -PassThru   # /S: no wizard; /R: open dummyPlane when done
+            if ($setup.ExitCode -ne 0) { throw "The setup did not finish (exit code $($setup.ExitCode))." }
             Write-Host 'dummyPlane is installed and opening.'
         } else {
             Write-Host 'Running the setup...'

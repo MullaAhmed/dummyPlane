@@ -24,7 +24,7 @@ bunx dummyplane
 
 Intel Macs, Windows on ARM and Linux are not covered yet: the command says so and points at [Build from source](https://github.com/MullaAhmed/dummyPlane#build-from-source).
 
-dummyPlane is not code-signed yet. On Windows, SmartScreen may stop the setup: choose **More info**, then **Run anyway**. On macOS the installer removes the quarantine mark, so the first launch is not blocked.
+dummyPlane is not code-signed yet. On Windows, SmartScreen may stop the setup: choose **More info**, then **Run anyway**. On macOS the installer removes the quarantine mark from the app it copies.
 
 ## Options
 

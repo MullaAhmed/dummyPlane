@@ -64,6 +64,7 @@ main() {
   [ -d "$dir/dummyPlane.app" ] || die "dummyPlane.app is not in the download."
   apps=/Applications
   [ -w "$apps" ] || { apps=$HOME/Applications; mkdir -p "$apps"; }
+  rm -rf "$apps/.dummyPlane.app.new"   # ditto merges into a folder that is already there
   ditto "$dir/dummyPlane.app" "$apps/.dummyPlane.app.new"   # ditto keeps symlinks and the code signature
   rm -rf "$apps/dummyPlane.app"
   mv "$apps/.dummyPlane.app.new" "$apps/dummyPlane.app"
