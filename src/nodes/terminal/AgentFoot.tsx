@@ -1,5 +1,5 @@
 import { useMemo, useRef } from "react";
-import { Plus } from "lucide-react";
+import { GitBranch, Plus } from "lucide-react";
 import { useCanvas } from "@/canvas/canvasStore";
 import { Button } from "@/components/ui/button";
 import { AGENTS, INDIGO } from "@/agents/catalog";
@@ -17,10 +17,13 @@ import type { AgentActivity } from "@/store/agentActivity";
 import { useNodes } from "@/store/nodes";
 import type { TerminalStatus } from "@/store/terminalStatus";
 import { uiStore, useUi } from "@/store/ui";
+import { useNodeCwd } from "@/usage/usageStore";
+import type { Worktree } from "@/ipc/git";
 import { StatusLine } from "../foot/StatusLine";
 import { nodesMessages } from "../messages";
 import { pillActivity, pillOf } from "./pill";
 import { DOT_OF_TONE } from "./StatusDot";
+import { agentFolder, useWorktree, worktreeName } from "./worktree";
 
 /** The terminals that get a foot: the AI agents, the ones that take instructions (not a plain shell, not a custom command). */
 export function hasAgentFoot(agent: AgentId): boolean {
@@ -29,7 +32,7 @@ export function hasAgentFoot(agent: AgentId): boolean {
 
 /**
  * Under an agent's terminal, one status line: its dot, where it stands and for
- * how long, the Fleets that command it, then its model router and Link. The status lives here rather
+ * how long, the Fleets that command it, the worktree it works in, then its model router and Link. The status lives here rather
  * than in the header: one dot per agent, beside the question it may be asking
  * at the bottom of its terminal. An agent is messaged from the command bar at
  * the bottom of the canvas (shell/CommandBar.tsx), where selecting it puts its
@@ -67,6 +70,8 @@ function AgentStatus(props: { nodeId: string; payload: TerminalPayload; status: 
       .join(", "),
   );
   const running = status.state === "running";
+  // The worktree it works in now: where its Claude says it is, else its process's folder.
+  const worktree = useWorktree(agentFolder(payload, useNodeCwd(nodeId), running));
   const pill = pillOf(status, pillActivity(status, activity, payload.agent === "shell"), AGENTS[payload.agent].tint === INDIGO, payload.lastReport?.status, payload.stoppedFinished === true);
   // How long only when the activity store dates it: a process's start or stop is not dated.
   const since = running && activity ? formatDuration(now - activity.since) : null;
@@ -75,7 +80,7 @@ function AgentStatus(props: { nodeId: string; payload: TerminalPayload; status: 
       dot={DOT_OF_TONE[pill.tone]}
       label={pill.label}
       title={status.state === "error" ? status.message : undefined}
-      facts={[since, from && t.from(from)]}
+      facts={[since, from && t.from(from), worktree && <WorktreeFact worktree={worktree} />]}
       end={
         <>
           {/* Greyed out, with why, where it has nothing to route (a Manager, a CLI without dummyPlane's tools). */}
@@ -84,6 +89,18 @@ function AgentStatus(props: { nodeId: string; payload: TerminalPayload; status: 
         </>
       }
     />
+  );
+}
+
+/** "⑂ auth-fix (dummyplane/auth)": the worktree's name and its branch; its whole folder in the hint. */
+function WorktreeFact({ worktree }: { worktree: Worktree }) {
+  const t = useMessages(nodesMessages).foot;
+  return (
+    <span data-worktree title={t.worktreeHint(worktree.root, worktree.branch, worktree.linked)}>
+      <GitBranch aria-hidden className="mr-1 inline size-3 align-[-2px] text-dp-text-3" />
+      <span className="sr-only">{t.worktreeLabel} </span>
+      {t.worktree(worktreeName(worktree), worktree.branch)}
+    </span>
   );
 }
 

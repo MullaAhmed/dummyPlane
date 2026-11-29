@@ -85,11 +85,11 @@ describe("the notes tool", () => {
 describe("the agent's tools", () => {
   it("lists them for any Claude session", async () => {
     const list = (await answer({ callId: 1, nodeId: "batman", method: "tools/list", params: {} })) as { tools: { name: string; inputSchema: object }[] };
-    expect(list.tools.map((t) => t.name)).toEqual(["declare_steps", "step", "report", "spawn_agent", "installed_extras", "linked_agents", "message_agent", "read_agent", "link_agent", "linked_boards", "add_board_card", "move_board_card", "open_board", "show_output", "output_guide", "run_command", "answer_dialog", "hand_off", "read_node", "notes"]);
+    expect(list.tools.map((t) => t.name)).toEqual(["declare_steps", "step", "report", "spawn_agent", "installed_extras", "quick_note", "linked_agents", "message_agent", "read_agent", "link_agent", "linked_boards", "add_board_card", "move_board_card", "open_board", "show_output", "output_guide", "run_command", "answer_dialog", "hand_off", "read_node", "notes"]);
     expect(list.tools.every((t) => typeof t.inputSchema === "object")).toBe(true);
   });
 
-  it("lists every agent tool to a manager sub-agent, none denied, spawn_agent with its role: no mission's Manager's", async () => {
+  it("lists every agent tool to a manager sub-agent but the top agent's quick note, spawn_agent with its role: no mission's Manager's", async () => {
     await nodesStore.getState().create("robin", {
       workspaceId: "w1",
       kind: "terminal",
@@ -97,7 +97,7 @@ describe("the agent's tools", () => {
     });
     const list = (await answer({ callId: 1, nodeId: "robin", method: "tools/list", params: {} })) as { tools: { name: string; inputSchema: { properties: object } }[] };
     const agent = (await answer({ callId: 1, nodeId: "batman", method: "tools/list", params: {} })) as { tools: { name: string }[] };
-    expect(list.tools.map((t) => t.name)).toEqual(agent.tools.map((t) => t.name));
+    expect(list.tools.map((t) => t.name)).toEqual(agent.tools.map((t) => t.name).filter((name) => name !== "quick_note"));
     for (const name of ["spawn_agent", "open_board", "move_board_card", "message_agent", "link_agent", "report"]) expect(list.tools.map((t) => t.name)).toContain(name);
     expect(list.tools.find((t) => t.name === "spawn_agent")!.inputSchema.properties).toHaveProperty("role");
     nodesStore.getState().close("robin");
@@ -1070,5 +1070,53 @@ describe("every call gets its reply, even under load or a failing reply", () => 
     await handleCall(stepCall(1, "batman"), reply);
     expect(seen).toHaveLength(1);
     expect(seen[0]).toMatchObject({ isError: true });
+  });
+});
+
+describe("quick_note", () => {
+  it("is a top agent's: a sub-agent is told so, nothing written and no error; a fleet is refused", async () => {
+    await nodesStore.getState().create("nightwing", {
+      workspaceId: "w1",
+      kind: "terminal",
+      payload: { title: "", name: "Nightwing", agent: "claude", cwd: "C:/code", shell: "default", command: "", spawnedBy: "batman" },
+    });
+    const names = ((await answer({ callId: 1, nodeId: "nightwing", method: "tools/list", params: {} })) as { tools: { name: string }[] }).tools.map((t) => t.name);
+    expect(names).not.toContain("quick_note");
+    const result = (await call("nightwing", "quick_note", { text: "Fix login redirect" })) as { isError?: boolean };
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toBe("Only a top agent keeps a quick note: nothing written.");
+    expect(textOf(await call("chef", "quick_note", { text: "Plan the work" }))).toBe("This tool is for agents.");
+    nodesStore.getState().close("nightwing");
+  });
+
+  // A top agent of its own: by now Batman works for a mission, whose agents keep no quick note.
+  beforeAll(async () => {
+    await nodesStore.getState().create("alfred", {
+      workspaceId: "w1",
+      kind: "terminal",
+      payload: { title: "", name: "Alfred", agent: "claude", cwd: "C:/code", shell: "default", command: "" },
+    });
+  });
+
+  it("is listed to a top agent", async () => {
+    const names = ((await answer({ callId: 1, nodeId: "alfred", method: "tools/list", params: {} })) as { tools: { name: string }[] }).tools.map((t) => t.name);
+    expect(names).toContain("quick_note");
+    // A built-in sub-agent calls as its parent: the description tells it the note is not its own.
+    const spec = ((await answer({ callId: 1, nodeId: "alfred", method: "tools/list", params: {} })) as { tools: { name: string; description: string }[] }).tools.find((t) => t.name === "quick_note")!;
+    expect(spec.description).toContain("at most 4 words each");
+    expect(spec.description).toContain("a built-in sub-agent never calls it");
+  });
+
+  it("names a sentence of five words or more, to shorten, and refuses an empty note", async () => {
+    const result = (await call("alfred", "quick_note", { text: "Fix login redirect\nRead the whole auth module first" })) as { isError?: boolean };
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe('At most 4 words per sentence. Shorten "Read the whole auth module first", then call again.');
+    expect(textOf(await call("alfred", "quick_note", { text: "  \n " }))).toContain("Write something in text");
+  });
+
+  it("says so when its terminal is on no loaded canvas", async () => {
+    const result = (await call("alfred", "quick_note", { text: "Fix login redirect" })) as { isError?: boolean };
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe("Your terminal is not on a loaded canvas: nothing written.");
   });
 });

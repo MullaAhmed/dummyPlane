@@ -158,6 +158,7 @@ pub fn run() {
             commands::workspace::set_workspace_pantheon,
             commands::workspace::set_workspace_folder,
             commands::git::git_status,
+            commands::git::git_worktree,
             commands::repo::repo_state,
             commands::repo::repo_history,
             commands::repo::repo_commit,

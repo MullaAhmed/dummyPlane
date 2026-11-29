@@ -35,6 +35,11 @@ export interface SessionUsage {
    * shell and start `claude` by hand somewhere else than the terminal's folder. Not `cwd`, which follows Bash `cd`s.
    */
   folder: string | null;
+  /**
+   * The folder Claude works in now (`workspace.current_dir`, else `cwd`), when Claude Code sends it: it follows a Bash
+   * `cd` and a worktree Claude entered, so the agent's foot shows the worktree it is in (`@/nodes/terminal/worktree`).
+   */
+  cwd?: string;
   costUsd: number;
   apiMs: number;
   wallMs: number;
@@ -114,12 +119,14 @@ export function readStatus(raw: unknown, nodeId: string, now: number): { session
   const context = object(r.context_window) ?? {};
   const model = object(r.model);
   const cache = object(r.prompt_cache);
+  const cwd = text(object(r.workspace)?.current_dir) ?? text(r.cwd);
   const session: SessionUsage = {
     sessionId,
     nodeId,
     model: model && text(model.id) ? { id: text(model.id)!, name: text(model.display_name) ?? text(model.id)! } : null,
     effort: text(object(r.effort)?.level),
     folder: text(object(r.workspace)?.project_dir),
+    ...(cwd ? { cwd } : {}),
     costUsd: number(cost.total_cost_usd) ?? 0,
     apiMs: number(cost.total_api_duration_ms) ?? 0,
     wallMs: number(cost.total_duration_ms) ?? 0,

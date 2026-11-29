@@ -50,6 +50,13 @@ describe("readStatus", () => {
     expect(readStatus(status, "batman", 0).session?.folder).toBe("D:/work/wt/upload");
   });
 
+  it("reads the folder Claude works in now, which a cd or a worktree it entered changes, and none when not sent", () => {
+    const status = { ...STATUS, cwd: "D:/work/api", workspace: { current_dir: "D:/work/wt/upload/src", project_dir: "D:/work/wt/upload" } };
+    expect(readStatus(status, "batman", 0).session?.cwd).toBe("D:/work/wt/upload/src");
+    expect(readStatus({ ...STATUS, cwd: "D:/work/api" }, "batman", 0).session?.cwd).toBe("D:/work/api");
+    expect(readStatus(STATUS, "batman", 0).session).not.toHaveProperty("cwd");
+  });
+
   it("has no folder when Claude Code sends no project_dir", () => {
     expect(readStatus(STATUS, "batman", 0).session?.folder).toBeNull();
     expect(readStatus({ ...STATUS, cwd: "D:/work/api" }, "batman", 0).session?.folder).toBeNull();

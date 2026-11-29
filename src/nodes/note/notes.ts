@@ -32,21 +32,30 @@ export function canHaveNotes(nodeId: string): boolean {
 
 const random = () => Math.floor(Math.random() * 2 ** 31);
 
+/** How a note is added: the user's, empty and taking the keyboard, or an agent's (quick_note), written and left alone. */
+export interface NewNote {
+  text?: string;
+  /** Its element's `customData` gets these too: an agent's note is marked as such (`./agentNote`). */
+  mark?: Record<string, unknown>;
+  /** On screen, it comes into view and takes the keyboard: the user's, never an agent's. */
+  focus?: boolean;
+}
+
 /**
- * A new, empty note beside the terminal or the Fleet `hostId`, in one undo
+ * A new note beside the terminal or the Fleet `hostId`, in one undo
  * step: right of it, under the notes it already has, clear of every other
  * node and group (src/nodes/note/placement.ts). Beside an agent of a spawn
  * tree (spawn_agent), it takes its place right of the agent and the tree is
- * laid out again around it, the agent's sub-agents moving right. On screen, it
- * comes into view and takes the keyboard. Its id, or null when the host is not
- * on a canvas.
+ * laid out again around it, the agent's sub-agents moving right. Empty, and on
+ * screen it comes into view and takes the keyboard, unless `options` say
+ * otherwise. Its id, or null when the host is not on a canvas.
  */
-export async function addNote(hostId: string): Promise<string | null> {
+export async function addNote(hostId: string, { text = "", mark, focus = true }: NewNote = {}): Promise<string | null> {
   const record = nodesStore.getState().nodes[hostId];
   if (!record || !canHaveNotes(hostId) || !sceneAccess(record.workspaceId)) return null;
   const element = createNodeElement("note", { x: 0, y: 0 });
   // Its row before its element, as every node's: the scene's save keeps the rows of the nodes it holds.
-  await nodesStore.getState().create(element.id, { workspaceId: record.workspaceId, kind: "note", payload: { text: "" } });
+  await nodesStore.getState().create(element.id, { workspaceId: record.workspaceId, kind: "note", payload: { text } });
   // Read after the wait: the scene may have changed meanwhile, and the user may have left it.
   const scene = sceneAccess(record.workspaceId);
   const elements = scene?.elements() ?? [];
@@ -62,13 +71,13 @@ export async function addNote(hostId: string): Promise<string | null> {
     ...element,
     x: rect.x,
     y: rect.y,
-    customData: withNoteLink(element.customData, linkFor(hostId, rect, host)),
+    customData: { ...withNoteLink(element.customData, linkFor(hostId, rect, host)), ...mark },
     version: element.version + 1,
     versionNonce: random(),
   };
   scene.write([...elements, note]);
   if (others.length > 0) reflowSpawnTree(record.workspaceId, hostId);
-  if (scene.shown) {
+  if (scene.shown && focus) {
     revealNode(note.id);
     focusNote(note.id);
   }

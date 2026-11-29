@@ -18,6 +18,7 @@ import { followChildReport } from "@/agents/carriedSteps";
 import { markReported, MAX_SPAWN_DEPTH, spawnedByOf } from "@/agents/spawnFamily";
 import { WORK_KINDS } from "@/agents/spawnModel";
 import { onAgentReported } from "@/nodes/terminal/minimize";
+import { checkAgentNote, NOTE_CHARS, NOTE_LINES, NOTE_WORDS, writeAgentNote } from "@/nodes/note/agentNote";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { splitGenerated } from "@/openui/detect";
@@ -122,7 +123,40 @@ export function installedExtrasSpec(repo?: RepoPresets) {
 }
 
 /** Internal names of the agents' tools (`./protocol.ts`), linked agents' (`./linkTools.ts`) and outputs' (`./nodeTools.ts`) included; spawn_agent is a Fleet's too. */
-export const AGENT_ONLY = new Set(["declarer_etapes", "etape", "rendre_compte", "linked_agents", "message_agent", "read_agent", "link_agent", "hand_off", "show_output"]);
+export const AGENT_ONLY = new Set(["declarer_etapes", "etape", "rendre_compte", "quick_note", "linked_agents", "message_agent", "read_agent", "link_agent", "hand_off", "show_output"]);
+
+/**
+ * Whether the agent `nodeId` keeps a quick note of its own (quick_note): a top agent, the user's. A sub-agent (spawn_agent)
+ * and a mission's agent (its Fleet's, started by its Manager) do not: their task is their parent's to show. Its unsent
+ * agents too: a session lists its tools before dummyPlane types its sub-task.
+ */
+export const keepsQuickNote = (nodeId: string) => !spawnedByOf(nodeId) && !memberOf(nodeId, { evenUnsent: true });
+
+/** quick_note: listed to a top agent only (`keepsQuickNote`). */
+export function quickNoteSpec() {
+  const d = t().tools;
+  return {
+    name: "quick_note",
+    description: d.quickNote(NOTE_WORDS, NOTE_LINES),
+    inputSchema: { type: "object", properties: { text: { type: "string", maxLength: NOTE_CHARS, description: d.quickNoteText } }, required: ["text"] },
+  };
+}
+
+/**
+ * A top agent writes what it is on in its own quick note, beside its terminal (`@/nodes/note/agentNote`): short sentences
+ * only, which the check enforces. A sub-agent that calls it anyway is told so, with nothing written and no error.
+ */
+export async function quickNoteTool(nodeId: string, args: Record<string, unknown>): Promise<ToolResult> {
+  const n = t().note;
+  if (!keepsQuickNote(nodeId)) return said(n.notTop);
+  const check = checkAgentNote(args.text);
+  if ("error" in check) {
+    if (check.error === "words") return refused(n.words(NOTE_WORDS, check.sentences));
+    return refused(check.error === "lines" ? n.lines(NOTE_LINES) : check.error === "chars" ? n.chars(NOTE_CHARS) : n.empty);
+  }
+  const written = await writeAgentNote(nodeId, check.text);
+  return written ? said(written === "created" ? n.created : n.updated) : refused(n.noCanvas);
+}
 
 /** Who hears an agent's news over a wire: whoever runs its mission (its Manager, or its Fleet run the old way), else the agent that spawned it. */
 const listenerOf = (nodeId: string) => {
