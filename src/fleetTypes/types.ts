@@ -21,8 +21,9 @@ export interface FleetRole {
   maxAtOnce: number | null;
   /**
    * "own": each agent gets its own worktree and branch, squash-merged on its report (today). "shared": the role's agents
-   * of one phase work in one worktree and branch, made by the first of them, merged once when all of them reported
-   * (auditors writing one report each, a fixer and its verifier). Never no worktree: the user chose worktrees for all.
+   * of one phase work in one worktree and branch, made by the first of them (auditors writing one report each). They
+   * write but never commit (parallel commits in one worktree race on git's index lock): dummyPlane commits what they
+   * wrote once the last of them reported, then merges it like any branch. Never no worktree: the user chose worktrees.
    */
   isolation: "own" | "shared";
 }

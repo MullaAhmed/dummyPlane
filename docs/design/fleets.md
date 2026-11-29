@@ -49,8 +49,9 @@ behaviour. What the user finds rigid, and what answers it:
   planned from what the one before found, and approved at its gate (an audit cannot plan its fixes before it has
   found anything).
 - **Same kit, same isolation for every agent** → each role has its preset (the kit) and its `isolation`: its own
-  worktree and branch (today), or one worktree and branch shared by the role's agents of a phase, merged once when
-  all of them reported. No agent works without a worktree (Decided 2).
+  worktree and branch (today), or one worktree and branch shared by the role's agents of a phase. Agents of a shared
+  worktree write but never commit (parallel commits there would race on git's index lock): dummyPlane commits what
+  they wrote once the last of them reported, then merges it. No agent works without a worktree (Decided 2).
 - **Budgets** may be targets only (`budgets: "targets"`), as an overnight run's are, for work whose length is unknown.
 
 Not rigid, kept: the Fleet plans and babysits and a Manager runs the team, in every type.
