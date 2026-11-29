@@ -1,0 +1,3 @@
+# The one-line installers and the npx bin are run as served or installed: a CRLF would break their shebang and `sh`.
+site/install.sh text eol=lf
+installer/bin/*.mjs text eol=lf
