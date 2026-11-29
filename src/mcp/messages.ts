@@ -85,6 +85,9 @@ export const agentMessages = defineMessages({
     tools: {
       declareSteps: "Declare your task's steps, in order (short titles). dummyPlane shows them as a timeline under your terminal. Replaces the steps already declared.",
       step: "Mark a step: in_progress when you start it, done when it is finished, failed if it fails. An unknown step is added at the end.",
+      quickNote: (words: number, lines: number) =>
+        `Your quick note, beside your terminal: what you are on, for the user to see at a glance. Call it when you start a task (its name, then a few short notes on what you do) and when you finish (what you did). One sentence per line, at most ${words} words each, ${lines} lines at most, plain words. Replaces the text of your own note, created the first time; the user's notes stay as they are. Only the session's main agent writes it: a built-in sub-agent never calls it.`,
+      quickNoteText: "The note's text: one short sentence per line.",
       report:
         "Report your mission sub-task to whoever runs your mission (its Manager, or its fleet), or your task to the agent that opened you with spawn_agent: a summary and a status: done when the work is finished and its checks pass, failed when you could not finish it, blocked only when you need a decision or help from outside (failing checks, tests or a build are not blocked: keep fixing them).",
       reportCheck: "What the user will have to check by hand, if anything.",
@@ -524,6 +527,16 @@ export const agentMessages = defineMessages({
       at: (name: string) => `the user turned the model router off at ${name}, for it and every agent under it`,
       settings: "the model router is off in dummyPlane's Settings",
       noModel: (cli: string, level: string) => `${cli} has no model for the ${level} level (Settings › Agents › Models by level)`,
+    },
+    note: {
+      created: "Quick note written beside your terminal.",
+      updated: "Quick note updated.",
+      notTop: "Only a top agent keeps a quick note: nothing written.",
+      empty: "Write something in text: the task's name, then a few short notes.",
+      lines: (max: number) => `Too many lines: ${max} at most. Keep the essentials, then call again.`,
+      chars: (max: number) => `Too long: ${max} characters at most. Keep the essentials, then call again.`,
+      words: (max: number, sentences: string[]) => `At most ${max} words per sentence. Shorten ${sentences.map((s) => `"${s}"`).join(", ")}, then call again.`,
+      noCanvas: "Your terminal is not on a loaded canvas: nothing written.",
     },
     agent: {
       declared: (count: number) => `${plural(count, "step", "steps")} declared.`,

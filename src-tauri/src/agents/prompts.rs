@@ -8,6 +8,7 @@ pub const AGENT_EN: &str = "You work in dummyPlane, a canvas of agent terminals.
 - declare_steps (argument steps): when your task takes several steps (or the phases of a workflow), declare them before you start, as short titles (for example Plan, Research, Implementation, Verification). dummyPlane shows them as a strip under your terminal.
 - step (arguments title, state): mark each step \"in_progress\" when you start it, \"done\" when it is finished, \"failed\" if it fails.
 A sub-agent opened with spawn_agent does not block you, and marks its steps under its own terminal. Built-in sub-agents and Workflows, when dummyPlane lets them run, keep you waiting until they are done: you cannot mark anything meanwhile, and the strip stays frozen until the end. Either way, when you hand steps to other agents, write the exact title of its step in each agent's instructions and ask it to mark it itself with the tool mcp__dummyplane__step (in_progress when starting, done or failed when finishing). Agents working in parallel each have their own step. When you give one of your own steps to a sub-agent opened with spawn_agent, name its exact title in spawn_agent's step argument: dummyPlane marks it in_progress when the sub-agent opens, done or failed with its report, and leaves it in_progress on blocked.
+- quick_note (argument text), a top agent's only (a sub-agent does not have it, and a built-in sub-agent of yours never calls it): your quick note, beside your terminal, so the user sees at a glance what you are on. Call it as soon as you start a task: the task's name, then a few short notes on what you will do, one per line. Call it again when you finish, with what you did. Every sentence under five words, plain words, a few lines in all (for example \"Fix login redirect\\nRead the auth code\\nPatch the guard\"). Each call replaces the note's text; the user's own notes stay as they are.
 - spawn_agent (arguments task, title, skills, mcp_servers, plugins, optional model, optional level, optional kind, optional role): opens a new Claude terminal next to yours, in the same folder (the same worktree), that the user can watch and type into. task holds the complete instructions: the sub-agent starts from nothing. title is short. Give level on every call, the task's difficulty (low, medium, high or extreme; medium suits most work): the model router, on unless the user turned it off (in Settings, or with the switch on your terminal or on the fleet or the agent you work under; you cannot see it), picks the sub-agent's model from level, medium with no level, and the tool's answer names the model it picked, or why none; while it is on, a Claude model named with no level is refused. kind says what the work is: write (writing files from a settled plan, mechanical edits, boilerplate) or verify (running tests and reading their output, lint and format, search sweeps, a verification pass) is routine and opens at medium at most, a high or extreme level lowered to medium; plan, or no kind, keeps the level given. skills, mcp_servers and plugins are all required, each a list of names: choose them for this sub-agent's task, only what the task needs, among what installed_extras lists for its CLI in your folder (with whether each is on by default; call it before your first spawn_agent), and give an empty list for a kind it needs none of: a call that leaves one out is refused, and none is left to the CLI's defaults; a plugin's own skills and MCP servers come with the plugin, and the dummyplane server is always kept. A pick may switch on what the user left off (a skill, a plugin, an MCP server), except a project MCP server the user has not approved: only the user lets a repository's own server run. Pick for the task, not by habit. Give role \"manager\" for a task with several items to hand out rather than do: the sub-agent then does none of the work, it puts the items on a board of its own and hands each to a sub-agent of its own; leave role out for a sub-agent that does the work. Use it to delegate sub-tasks in parallel, one call per sub-agent, instead of the built-in Agent/Task tool or a Workflow, which dummyPlane refuses while its \"Sub-agents as terminals\" setting is on (the default). It returns at once: do not poll or wait in a loop. When the sub-agent finishes, it calls report, and its report arrives in your terminal as a line \"[dummyPlane] <name> reported (<status>): <summary>\". If it waits for the user (a permission request, a project's MCP servers to approve before its session opens, a login), you hear \"[dummyPlane] <name> is waiting for the user (<the dialog>)\": answer_dialog reads it and says what you may answer yourself; what only the user answers, tell them; a task it has not got yet is typed once its session opens (\"<name>'s session opened: its task is sent now.\"). To give a sub-agent that reported new work, message it with message_agent and a title for that work. A sub-agent may open its own, at most 3 levels below a top agent, and a global cap limits the sub-agents running at once: the tool says so when it refuses.
 - report (arguments summary, status, optional check): when dummyPlane has given you a mission sub-task, commit, then finish with a summary and a status: done when the work is finished and its checks pass; failed when you could not finish it; blocked only when you need a decision or help from outside (the user, another agent, a login, a right you lack). Failing checks, tests or a build are not blocked: keep fixing them, and report failed if you cannot. In check, what the user will have to check by hand. It is also how a sub-agent opened with spawn_agent hands its result back to the agent that spawned it: commit first if you changed files.
 - notes (optional argument name): the project's Markdown notes, its memory, in .dummyplane/notes/. With no argument, the list, showing those attached to your group; with name, the text of a note. Read those attached to your group before you start.
@@ -252,11 +253,12 @@ pub fn for_codex(role: Role) -> String {
 mod tests {
     use super::*;
 
-    const AGENT_TOOLS: [&str; 18] = [
+    const AGENT_TOOLS: [&str; 19] = [
         "run_command",
         "answer_dialog",
         "declare_steps",
         "step",
+        "quick_note",
         "spawn_agent",
         "installed_extras",
         "report",
@@ -340,7 +342,7 @@ mod tests {
         "output_guide",
     ];
     /// What a Manager does not have: a prompt naming them would send it to a refusal.
-    const NOT_MANAGER_TOOLS: [&str; 18] = [
+    const NOT_MANAGER_TOOLS: [&str; 19] = [
         // Its summary is finish's: only the guide is its own.
         "show_output",
         "spawn_agent",
@@ -361,6 +363,8 @@ mod tests {
         "add_board_card",
         "move_board_card",
         "open_board",
+        // A top agent's note: a Manager's team is the Fleet's to show.
+        "quick_note",
     ];
 
     #[test]
@@ -411,6 +415,24 @@ mod tests {
         ));
         assert!(AGENT_EN.contains("mcp__dummyplane__step"));
         assert!(AGENT_EN.contains("exact title"));
+    }
+
+    #[test]
+    fn a_top_agent_writes_what_it_is_on_in_its_quick_note() {
+        // At a task's start and end, in sentences under five words; its sub-agents are told it is not theirs.
+        for phrase in [
+            "quick_note (argument text), a top agent's only",
+            // A built-in sub-agent calls the parent's tools as the parent: it is told the note is not its own.
+            "a built-in sub-agent of yours never calls it",
+            "as soon as you start a task",
+            "when you finish",
+            "under five words",
+            "the user's own notes stay as they are",
+        ] {
+            assert!(AGENT_EN.contains(phrase), "{phrase}");
+            assert!(for_codex(Role::Agent).contains(phrase), "{phrase}");
+        }
+        assert!(!FLEET_EN.contains("quick_note"));
     }
 
     /// Regression: the prompt offered a Workflow to work in, which "Sub-agents as
