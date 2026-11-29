@@ -1,5 +1,19 @@
 import type { agentPresetsMessages } from "./messages";
+import { bugTriager } from "./templates/bugTriager";
+import { captureEngineer } from "./templates/captureEngineer";
+import { cardWriter } from "./templates/cardWriter";
+import { DESIGN_AUDITORS } from "./templates/designAuditors";
+import { docsChecker } from "./templates/docsChecker";
+import { docsFixer } from "./templates/docsFixer";
+import { findingsSummariser } from "./templates/findingsSummariser";
+import { fixer } from "./templates/fixer";
+import { fixVerifier } from "./templates/fixVerifier";
 import { FRONTEND_REVIEWER_ID, frontendReviewerTemplate } from "./templates/frontendReviewer";
+import { harnessEngineer } from "./templates/harnessEngineer";
+import { REVIEWERS } from "./templates/reviewers";
+import { skillScout } from "./templates/skillScout";
+import { threatModeller } from "./templates/threatModeller";
+import { uxAuditor } from "./templates/uxAuditor";
 import type { AgentPresetInput } from "./types";
 
 /**
@@ -12,6 +26,9 @@ import type { AgentPresetInput } from "./types";
  * itself (an `AgentPresetInput`: its name, and any field of a preset; what it leaves out is an empty preset's, nothing on):
  *
  *   { id: "frontend-reviewer", description: (t) => t.templateLines.frontendReviewer, preset: { name: "Frontend reviewer", … } }
+ *
+ * After the Frontend reviewer come the presets the fleet type templates' roles run on (src/fleetTypes/templates), one
+ * per distinct kit, in the order of the types that first use them; a fleet type names them by `id`.
  */
 export interface AgentPresetTemplate {
   readonly id: string;
@@ -22,4 +39,23 @@ export interface AgentPresetTemplate {
 
 export const AGENT_PRESET_TEMPLATES: readonly AgentPresetTemplate[] = [
   { id: FRONTEND_REVIEWER_ID, description: (t) => t.templateLines.frontendReviewer, preset: frontendReviewerTemplate },
+  // Design audit.
+  harnessEngineer,
+  skillScout,
+  captureEngineer,
+  ...DESIGN_AUDITORS,
+  uxAuditor,
+  findingsSummariser,
+  cardWriter,
+  // Bug sweep.
+  bugTriager,
+  fixer,
+  fixVerifier,
+  // Code review; its security lens is the Security sweep's surface reviewer too.
+  ...REVIEWERS,
+  // Security sweep.
+  threatModeller,
+  // Docs drift.
+  docsChecker,
+  docsFixer,
 ];
