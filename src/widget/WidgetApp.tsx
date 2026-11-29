@@ -48,16 +48,17 @@ export function WidgetApp() {
     let alive = true;
     const listening = onWidgetSnapshot((next) => {
       if (alive) setSnapshot(next);
-    }).catch(warn);
-    // One the event already brought is newer than the one read.
-    widgetState()
+    });
+    // Read once the listener is in place, so no snapshot falls between the two; one the event already brought is newer.
+    listening
+      .then(() => widgetState())
       .then((last) => {
         if (alive && last) setSnapshot((current) => current ?? last);
       })
       .catch(warn);
     return () => {
       alive = false;
-      void listening.then((unlisten) => unlisten?.());
+      void listening.then((unlisten) => unlisten()).catch(warn);
     };
   }, []);
 

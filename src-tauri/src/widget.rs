@@ -39,16 +39,19 @@ const WIDTH_RANGE: (f64, f64) = (120.0, 420.0);
 const HEIGHT_RANGE: (f64, f64) = (36.0, 560.0);
 /// Its gap to the edges of the work area, in logical pixels.
 const MARGIN: f64 = 16.0;
-/// How long after the main window loses its focus its state is read again.
+/// How often the main window's state is read while it is not focused: quickly
+/// at first (a minimize lands a moment after the focus goes), then slower.
 const SETTLE: Duration = Duration::from_millis(300);
+const QUICK_READS: u32 = 6;
+const SLOW_READ: Duration = Duration::from_millis(1200);
 
 pub struct WidgetState {
     /// The setting "Corner widget while minimized", told by the interface (on by default).
     enabled: AtomicBool,
     /// Closed with its own button: hidden until the main window is minimized again.
     dismissed: AtomicBool,
-    /// A delayed read of the main window's state is on its way.
-    pending: AtomicBool,
+    /// A thread reads the main window's state while it is not focused.
+    watching: AtomicBool,
     /// The last snapshot the main window handed over.
     snapshot: Mutex<Value>,
     /// The size the widget asked for, in logical pixels.
@@ -60,7 +63,7 @@ impl Default for WidgetState {
         Self {
             enabled: AtomicBool::new(true),
             dismissed: AtomicBool::new(false),
-            pending: AtomicBool::new(false),
+            watching: AtomicBool::new(false),
             snapshot: Mutex::new(Value::Null),
             size: Mutex::new(DEFAULT_SIZE),
         }
@@ -69,7 +72,9 @@ impl Default for WidgetState {
 
 /// Builds the widget's window, hidden: shown only while the main window is
 /// minimized. It never takes the focus (it would take it from the app the user
-/// went to), stays on top, and has no taskbar button of its own.
+/// went to), stays on top, has no taskbar button of its own and cannot be
+/// closed (Alt+F4 hides it like its close button), and a first click on it
+/// already counts, though another app is active.
 pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>> {
     WebviewWindowBuilder::new(app, LABEL, WebviewUrl::App("widget.html".into()))
         .title("dummyPlane")
@@ -83,16 +88,29 @@ pub fn build<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<WebviewWindow<R>> 
         .visible(false)
         .focused(false)
         .focusable(false)
+        .closable(false)
+        .accept_first_mouse(true)
         .shadow(true)
         .build()
 }
 
 /// The main window's events: a minimize shows the widget, a restore or the focus back hides it.
 pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
+    let app = window.app_handle();
+    if window.label() == LABEL {
+        // Built once and never again: a close only hides it until the next minimize.
+        if let WindowEvent::CloseRequested { api, .. } = event {
+            api.prevent_close();
+            app.state::<WidgetState>()
+                .dismissed
+                .store(true, Ordering::SeqCst);
+            hide(app);
+        }
+        return;
+    }
     if window.label() != MAIN {
         return;
     }
-    let app = window.app_handle();
     match event {
         WindowEvent::Focused(true) => {
             // Back in the main window: a later minimize shows the widget again.
@@ -104,7 +122,7 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
         WindowEvent::Resized(_) => follow_main(app),
         WindowEvent::Focused(false) => {
             follow_main(app);
-            read_again_soon(app);
+            watch_while_away(app);
         }
         // dummyPlane closes with its main window: a hidden widget left open
         // would keep the process, and its agents, running with no window.
@@ -119,23 +137,52 @@ pub fn on_window_event<R: Runtime>(window: &Window<R>, event: &WindowEvent) {
     }
 }
 
-/// Reads the main window's state again in a moment: on some systems the window
-/// is not minimized yet when it loses the focus. One read at a time.
-fn read_again_soon<R: Runtime>(app: &AppHandle<R>) {
+/// Whether the main window is there and not focused.
+fn main_away<R: Runtime>(app: &AppHandle<R>) -> bool {
+    app.get_webview_window(MAIN)
+        .is_some_and(|main| !main.is_focused().unwrap_or(true))
+}
+
+/// Reads the main window's state again and again while it is not focused, on
+/// the main thread, where window events are handled too, so a read and what
+/// follows it never straddle a restore. On macOS a minimize sends no event of
+/// its own and lands after the focus is lost, a long animation later. One
+/// reader at a time; it stops once the main window has the focus again, or is gone.
+fn watch_while_away<R: Runtime>(app: &AppHandle<R>) {
     if app
         .state::<WidgetState>()
-        .pending
+        .watching
         .swap(true, Ordering::SeqCst)
     {
         return;
     }
     let app = app.clone();
     std::thread::spawn(move || {
-        std::thread::sleep(SETTLE);
-        app.state::<WidgetState>()
-            .pending
-            .store(false, Ordering::SeqCst);
-        follow_main(&app);
+        loop {
+            let mut round = 0;
+            while main_away(&app) {
+                std::thread::sleep(if round < QUICK_READS {
+                    SETTLE
+                } else {
+                    SLOW_READ
+                });
+                round += 1;
+                let handle = app.clone();
+                if app
+                    .run_on_main_thread(move || follow_main(&handle))
+                    .is_err()
+                {
+                    break;
+                }
+            }
+            let state = app.state::<WidgetState>();
+            state.watching.store(false, Ordering::SeqCst);
+            // The focus may have left again between the last read and now: its
+            // event found this reader still running, so this reader goes on.
+            if !main_away(&app) || state.watching.swap(true, Ordering::SeqCst) {
+                break;
+            }
+        }
     });
 }
 
@@ -167,8 +214,7 @@ fn show<R: Runtime>(app: &AppHandle<R>) {
         return;
     }
     place(app, &widget);
-    // `show` on a window that cannot take the focus leaves it where it is.
-    if let Err(error) = widget.show() {
+    if let Err(error) = show_quietly(&widget) {
         log::warn!("corner widget not shown: {error}");
     }
 }
@@ -178,10 +224,44 @@ fn hide<R: Runtime>(app: &AppHandle<R>) {
         return;
     };
     if widget.is_visible().unwrap_or(true)
-        && let Err(error) = widget.hide()
+        && let Err(error) = hide_quietly(&widget)
     {
         log::warn!("corner widget not hidden: {error}");
     }
+}
+
+/// Shows the widget without activating it. On Windows tao's own `show` runs
+/// `ShowWindow(SW_SHOW)`, which activates even a window that cannot take the
+/// focus: `SW_SHOWNA` shows it as it is. Elsewhere `show` leaves a window that
+/// cannot become key where it is.
+#[cfg(windows)]
+fn show_quietly<R: Runtime>(widget: &WebviewWindow<R>) -> tauri::Result<()> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SW_SHOWNA, ShowWindow};
+    let hwnd = widget.hwnd()?;
+    // SAFETY: the handle is the widget's own window, alive while it is looked up by its label.
+    unsafe { ShowWindow(hwnd.0, SW_SHOWNA) };
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn show_quietly<R: Runtime>(widget: &WebviewWindow<R>) -> tauri::Result<()> {
+    widget.show()
+}
+
+/// Hides the widget the way it was shown: after a native show, tao's own
+/// `hide` would do nothing, its flags still saying the window is hidden.
+#[cfg(windows)]
+fn hide_quietly<R: Runtime>(widget: &WebviewWindow<R>) -> tauri::Result<()> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{SW_HIDE, ShowWindow};
+    let hwnd = widget.hwnd()?;
+    // SAFETY: as in `show_quietly`.
+    unsafe { ShowWindow(hwnd.0, SW_HIDE) };
+    Ok(())
+}
+
+#[cfg(not(windows))]
+fn hide_quietly<R: Runtime>(widget: &WebviewWindow<R>) -> tauri::Result<()> {
+    widget.hide()
 }
 
 /// A rectangle in physical pixels: its top-left corner and its size.
@@ -244,9 +324,13 @@ fn place<R: Runtime>(app: &AppHandle<R>, widget: &WebviewWindow<R>) {
         height: work.size.height,
     };
     let (x, y) = corner(area, size, physical(MARGIN));
+    // Moved onto the monitor first, then sized: a move to a monitor of another
+    // scale rescales the window, and would undo a size set before it.
+    let position = PhysicalPosition::new(x, y);
     let placed = widget
-        .set_size(PhysicalSize::new(size.0, size.1))
-        .and_then(|()| widget.set_position(PhysicalPosition::new(x, y)));
+        .set_position(position)
+        .and_then(|()| widget.set_size(PhysicalSize::new(size.0, size.1)))
+        .and_then(|()| widget.set_position(position));
     if let Err(error) = placed {
         log::warn!("corner widget not placed: {error}");
     }
@@ -291,7 +375,6 @@ pub fn widget_set_enabled(app: AppHandle, enabled: bool) {
 /// where to go (`target`, from the widget's row); with no target it only comes back.
 #[tauri::command]
 pub fn widget_go(app: AppHandle, target: Option<Value>) {
-    hide(&app);
     let Some(main) = app.get_webview_window(MAIN) else {
         return;
     };
@@ -302,6 +385,8 @@ pub fn widget_go(app: AppHandle, target: Option<Value>) {
     {
         log::warn!("the main window did not come back from the corner widget: {error}");
     }
+    // After the main window has the focus: nothing else is handed it meanwhile.
+    hide(&app);
     if let Some(target) = target
         && let Err(error) = app.emit_to(MAIN, GO_EVENT, target)
     {
