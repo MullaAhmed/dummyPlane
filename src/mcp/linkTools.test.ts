@@ -811,6 +811,32 @@ describe("link_agent: an agent links itself to the one it talks with", () => {
     expect(textOf(await call("batman", "read_agent", { agent: "Zorro" }))).toContain("link yourself to it first with link_agent");
   });
 
+  it("takes the live agent when a closed one of the same name still has its record, kept for an undo", async () => {
+    await terminal("zorro-old", "Zorro");
+    scene = [...world, { ...element("terminal", "zorro-old", 12_000), isDeleted: true } as ExcalidrawElement];
+    try {
+      expect(textOf(await call("batman", "link_agent", { agent: "Zorro" }))).toContain("Linked to Zorro");
+      expect(wires().map(ends)).toEqual([["batman", ZED]]);
+      // Only the closed one left: nothing to wire, whatever it is named.
+      scene = [...world.filter((e) => e.id !== ZED), { ...element("terminal", "zorro-old", 12_000), isDeleted: true } as ExcalidrawElement];
+      updateScene.mockClear();
+      for (const agent of ["zorro-old", "dummyplane://terminal/zorro-old"]) {
+        expect(textOf(await call("batman", "link_agent", { agent }))).toBe("The wire to Zorro could not be drawn: it is not on your canvas.");
+      }
+      expect(updateScene).not.toHaveBeenCalled();
+    } finally {
+      nodesStore.getState().close("zorro-old");
+    }
+  });
+
+  it("does not say it is linked to an agent closed since, whatever wire is left to it", async () => {
+    scene = withAgentLink(world, "batman", ZED).map((e) => (e.id === ZED ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e));
+    const result = await call("batman", "link_agent", { agent: ZED });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe("The wire to Zorro could not be drawn: it is not on your canvas.");
+    expect(updateScene).not.toHaveBeenCalled();
+  });
+
   it("is listed with its one argument, and linked_agents and message_agent send an agent to it", async () => {
     const list = (await answer({ callId: 1, nodeId: "batman", method: "tools/list", params: {} })) as { tools: { name: string; description: string; inputSchema: { properties: object; required: string[] } }[] };
     const spec = (name: string) => list.tools.find((tool) => tool.name === name)!;

@@ -53,10 +53,21 @@ function kindWord(record: NodeRecord): string {
 }
 
 /**
- * The nodes `raw` names, the caller's workspace first: by a dummyplane:// link or a node id, by a session id, then by
- * name or title. Only a terminal answers to a name or a session id, a Fleet to a name alone, and an agent first.
+ * `found`, the nodes a name or a session id fits, narrowed to what the caller can link to: those of its own canvas, and
+ * among them the ones it still shows (a closed terminal's record is kept for an undo, and must not make a live one's
+ * name ambiguous). Only when none is shown are the rest kept, to be refused.
  */
-function nodesNamed(raw: string, workspaceId: string): string[] {
+function narrowed(found: readonly (readonly [string, NodeRecord])[], workspaceId: string, live: ReadonlySet<string>): string[] {
+  const here = found.filter(([, r]) => r.workspaceId === workspaceId);
+  const shown = here.filter(([id]) => live.has(id));
+  return (shown.length > 0 ? shown : here.length > 0 ? here : found).map(([id]) => id);
+}
+
+/**
+ * The nodes `raw` names: by a dummyplane:// link or a node id, by a session id, then by name or title. Only a terminal
+ * answers to a name or a session id, a Fleet to a name alone, and an agent first.
+ */
+function nodesNamed(raw: string, workspaceId: string, live: ReadonlySet<string>): string[] {
   const nodes = nodesStore.getState().nodes;
   const link = parseNodeLink(raw);
   const id = link?.id ?? raw;
@@ -67,18 +78,19 @@ function nodesNamed(raw: string, workspaceId: string): string[] {
   const wanted = raw.toLowerCase();
   const entries = Object.entries(nodes);
   const bySession = entries.filter(([, r]) => r.kind === "terminal" && (r.payload.claudeSessionId?.toLowerCase() === wanted || r.payload.codexSessionId?.toLowerCase() === wanted));
-  if (bySession.length > 0) return bySession.map(([nodeId]) => nodeId);
+  if (bySession.length > 0) return narrowed(bySession, workspaceId, live);
   const agents = entries.filter(([, r]) => r.kind === "terminal" && answersTo(r.payload, raw));
-  const found = agents.length > 0 ? agents : entries.filter(([, r]) => r.kind === "fleet" && sameName(r.payload.name, raw));
-  const here = found.filter(([, r]) => r.workspaceId === workspaceId);
-  return (here.length > 0 ? here : found).map(([nodeId]) => nodeId);
+  return narrowed(agents.length > 0 ? agents : entries.filter(([, r]) => r.kind === "fleet" && sameName(r.payload.name, raw)), workspaceId, live);
 }
 
+/** What the caller's canvas shows now: the terminals and Fleets it has not closed. */
+const shownOn = (elements: readonly ExcalidrawElement[]): Set<string> =>
+  new Set(elements.filter((e) => !e.isDeleted && (nodeKindOf(e) === "terminal" || nodeKindOf(e) === "fleet")).map((e) => e.id));
+
 /** The agents of the caller's canvas it can link to, as `name (id)`, those it is linked to already marked, cut short. */
-function linkable(callerId: string, workspaceId: string, elements: readonly ExcalidrawElement[]): string {
+function linkable(callerId: string, workspaceId: string, elements: readonly ExcalidrawElement[], live: ReadonlySet<string>): string {
   const nodes = nodesStore.getState().nodes;
   const l = t();
-  const live = new Set(elements.filter((e) => !e.isDeleted && nodeKindOf(e) === "terminal").map((e) => e.id));
   const entries = Object.entries(nodes)
     .flatMap(([id, r]) => {
       const payload = terminalOf(r);
@@ -99,10 +111,11 @@ export function linkAgentTool(callerId: string, args: Record<string, unknown>): 
   const scene = workspaceId ? sceneAccess(workspaceId) : null;
   if (!caller || !workspaceId || !scene) return refused(l.noCanvas);
   const elements = scene.elements();
+  const live = shownOn(elements);
   const raw = typeof args.agent === "string" ? args.agent.trim() : "";
-  if (!raw) return refused(l.whom(linkable(callerId, workspaceId, elements)));
-  const found = nodesNamed(raw, workspaceId);
-  if (found.length === 0) return refused(l.unknown(raw, linkable(callerId, workspaceId, elements)));
+  if (!raw) return refused(l.whom(linkable(callerId, workspaceId, elements, live)));
+  const found = nodesNamed(raw, workspaceId, live);
+  if (found.length === 0) return refused(l.unknown(raw, linkable(callerId, workspaceId, elements, live)));
   if (found.length > 1) return refused(l.ambiguous(raw, found.map((id) => `${called(id)}: ${id}`).join(", ")));
   const [peerId] = found;
   const record = nodes[peerId];
@@ -112,6 +125,8 @@ export function linkAgentTool(callerId: string, args: Record<string, unknown>): 
   if (peerId === callerId) return refused(l.self);
   if (record.workspaceId !== workspaceId) return refused(l.otherCanvas(name, workspacesStore.getState().workspaces.find((w) => w.id === record.workspaceId)?.name ?? ""));
   if (!linkableAgent(peerId)) return refused(l.notInstructable(name));
+  // Closed since (its record waits for an undo), or never on this canvas: no wire reaches it, whatever a stale one says.
+  if (!live.has(peerId)) return refused(l.notDrawn(name));
   // Any wire joins them (a "+ Link", a spawn wire, a message's talk wire), either way round: nothing is written.
   if (joiningWire(elements, callerId, peerId)) return said(l.already(name));
   return joinWithTalkWire(callerId, peerId) ? said(l.linked(name)) : refused(l.notDrawn(name));
