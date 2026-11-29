@@ -1,0 +1,179 @@
+# Fleets
+
+Status: draft (2026-11-30), not built. The user's decisions of 2026-11-30 are marked **Decided**.
+
+## What it is
+
+Today there is one Fleet: a Claude or Codex session that plans a mission with you, then babysits it while a Manager
+runs a team (docs/fleet.md). It knows nothing in advance about the kind of work, and every team agent starts with the
+same kit: everything installed, minus what the Fleet's Edit panel turned off.
+
+**Fleets** turn that into fleet types. A fleet type is a Fleet set up in advance for one kind of work:
+
+- **Generic** is today's Fleet, unchanged. A fleet with no type is Generic.
+- **A specialised type** adds a playbook (how to plan this kind of work), a roster of roles, each running on an
+  agent preset, and the mission's defaults. The first is **Design audit**, packaged from the audit Design Pass is
+  running now (`D:\temp\design-audit-3`).
+
+Why: a specialised fleet plans faster (it knows the phases and asks only what varies), and its agents start lean
+(each loads only its preset's kit, as `spawn_agent(preset)` already does for sub-agents).
+
+## What a fleet type holds
+
+| Part | What it is | Design audit's |
+|---|---|---|
+| Name, description | Shown in the picker and on the Fleet's header | "Design audit": a rendered, multi-skill design and UX audit |
+| Playbook | Text added to the Fleet's role prompt (and the Manager's): the phases, what each hands the next, what done means, what to ask the user first | Harness, then capture, then audit, then summary, then cards; ask which lenses, stories and skills |
+| Roster | The roles its plan may use. Each role has a preset (one of the repo's agent presets), a default level and a cap on how many run at once | Harness engineer, journey engineer (cap 2: Chrome), one auditor per design skill, UX auditor, summariser, card writer |
+| Plan skeleton | Optional sub-tasks with `waits_for` that the Fleet fills in from the goal | The five phases, auditors waiting for capture |
+| Mission defaults | Max active agents, permission, budgets | 6 agents, "edits" |
+
+The data model is `src/fleetTypes/types.ts` (`FleetType`, `FleetRole`, `FleetPhase`, `FleetSwitches`). Levels are
+stored as the router's internal values (`faible`, `moyen`, `eleve`, `extreme`), as everywhere else.
+
+## Less rigid
+
+The user's word on 2026-11-30: today's Fleet "has a lot of good features to pick up from but it's too rigid". Every
+mission follows one fixed flow (plan, approve the whole plan, launch, a Manager, merge, land, clean up), whatever the
+work. A specialised type therefore keeps today's parts (the board and its cards, the merge queue, Land, the clean-up
+that never loses work, the stall watch, relaunch and reassign, the router's levels) but **switches** the ones that do
+not fit its work (`FleetSwitches`; Generic keeps today's values):
+
+- **Manager:** a Manager terminal runs the team (today), or the Fleet runs it itself (the path missions from before
+  the Manager still take), for a small team where a second terminal is only overhead.
+- **Budgets:** enforced (told at 80 % and 100 %, red at twice), or targets only, as an overnight run's are.
+- **Plan approval:** the whole plan up front (today), or phase by phase: the user approves the first phase, and each
+  later phase is planned at its gate, from what the phase before found (an audit cannot plan its fixes before it has
+  found anything).
+
+Phases and gates (`FleetPhase`) give a type its own flow instead of one plan. My call (the user did not pick among
+the options): reuse and switch today's parts, not a new lighter fleet. Other rigid points (the Fleet cannot act
+itself; amendments only touch waiting tasks) are open for the UI rework.
+
+Agent presets stay the unit of a kit; a fleet type only points at them. Team presets (`src/presets/`, "Deploy
+team") save a canvas layout and keep their name; they are a different thing.
+
+## Where you see it
+
+- **Creating a fleet:** the ＋ menu's "Fleet", the group menu's "Link a fleet" and the palette's command each offer the
+  repo's fleet types (Generic first). With only Generic, nothing changes: no extra click.
+- **On the Fleet:** its type shows beside its name in the header. The type is fixed once a plan is proposed.
+- **Settings › Fleets**, a section beside Settings › Agent presets, built like it: the repo's fleet types on the left,
+  one type's tabs on the right (General, Playbook, Roster, Plan). "New from template" adds Design audit, and creates
+  any of its presets the repo lacks (Generic is built in, cannot be deleted, and has no editor).
+- **The mission panel and board** show each sub-task's role (its preset) on its row and card.
+
+**Decided 1, who defines types:** per repo and editable, like agent presets, with built-in templates.
+
+## How it applies
+
+- **Storage:** the settings key `fleetTypes.<projectId>`, like `agentPresets.<projectId>`. Never in the repo, never
+  in `~/.claude`.
+- **The node:** the Fleet's payload gets an optional `fleetTypeId`; absent means Generic. The stored kind stays
+  `orchestrator` (`STORED_FLEET_KIND`, src-tauri/src/db/nodes.rs) and the code keeps its `fleet` names: only words the
+  user reads change, through the messages files. No migration.
+- **The Fleet's session:** the playbook and a roster block (role, preset, level, cap) are appended to its role prompt
+  through the `--append-system-prompt-file` dummyPlane already writes. The Manager's prompt gets the roster too.
+- **The plan:** `propose_plan` and `add_tasks` sub-tasks take an optional `role` (one of the roster's) on a
+  specialised fleet, and an optional `preset` (any of the repo's) on Generic. A role brings its preset, its default
+  level and its cap. A name that is not on the roster is refused, listing the roster. So Generic missions gain
+  presets per sub-task too.
+- **The launch:** a mission agent's terminal gets the preset's `presetId`. `presetApplies` already takes mission
+  agents (they have no `role`), so `launchPresetOf` applies the kit. A preset replaces the Fleet's Edit-panel offs for
+  that agent. A mission's own rules (no push, the night's mode) still bind over a preset's permission.
+- **Caps:** a role at its cap holds its next task in the queue, on top of Max active agents, and the queue says why.
+
+## Worktrees, project skills and reports
+
+Every mission agent keeps today's worktree and branch, its work squash-merged into the mission branch, then landed.
+Two things are added so that audit and review work fits:
+
+- **Project skills reach the worktrees.** `.claude/` is gitignored, so the project's own skills (`unslop`,
+  `frontend-design`, `impeccable`, `emil-design-eng`, `design-taste-frontend`, `ux-audit` in `.claude/skills`) are
+  absent from every mission worktree today. At the worktree's creation dummyPlane copies `.claude/skills/`,
+  `.claude/agents/` and `.claude/commands/` from the project folder into it (copies, not junctions: a junction
+  must be removed before its folder is deleted, and an agent could write through one). Never `.claude/worktrees/`,
+  never `settings.local.json`. Being ignored, the copies are never committed, and the clean-up already deletes an
+  ignored file that is an untouched copy of the checkout's own. The preset still decides which skills are on.
+- **Reports are commits.** An agent whose work is a report commits it on its branch, under the fleet type's reports
+  folder (Design audit: `docs/audits/<mission>/`). It is merged and landed like code, or the user discards the
+  mission. A tool a role builds and nobody keeps (the audit's rendered harness, its captures) stays outside the repo,
+  in the folder the playbook names.
+- **The audited source is the worktree itself.** Every agent's worktree starts from the commit of the go-ahead, so an
+  auditor reads exactly the code that was captured; no pinned worktree is needed.
+
+**Decided 2:** worktrees plus copied skills, reports committed (the user chose this over a no-worktree report mode).
+
+## Design audit, the first specialised type
+
+Taken from the live audit (`D:\temp\design-audit-3`: BRIEF.md, CAPTURE-BRIEF.md, RULES.md, and the ROLES.md Design
+Pass was asked to write):
+
+1. **Harness:** rebuild or reuse the rendered harness (a vite build of the worktree's commit, Tauri's `mockIPC`,
+   headless Chrome) outside the repo, then a spike. The Manager asks the user "is this your app?" (`need_user`)
+   before anything is captured.
+2. **Capture** (cap 2 for Chrome): one journey engineer per story, captures outside the repo, each journey's report
+   committed.
+3. **Audit:** one auditor per design skill, each on a preset holding that one skill and nothing else, plus one UX
+   auditor (`ux-audit`) for whole stories, each committing its report. The brief's "isolation gate" (an auditor stops
+   if it sees another design skill) becomes the preset itself.
+4. **Summary:** scores, shared root causes, decisions for the user, shown with `show_output`.
+5. **Cards:** findings become cards on the mission's board, each with its agent setup.
+
+It asks first: which lenses, which stories, which skills, and whether to reuse a harness.
+
+Its roster (from Design Pass's `D:\temp\design-audit-3\ROLES.md`): harness engineer (high, 1), skill scout (medium, 1,
+only when a role's skill is not installed), journey engineer (medium, up to 5, Chrome capped at 2), interactions and
+bundle engineer (medium, 1), five single-skill auditors (high, one skill each), UX auditor (high, one UX skill),
+summariser (high, 1), card writer (medium, 1). Every role writes under the audit's folder, none commits.
+
+**Gates** are a part of the playbook: points where the Manager stops and asks the user (`need_user`) before the next
+phase starts. Design audit has four: the plan and its cost; the spike ("is this your app?"); which candidate skill to
+install when one is missing; which fixes from the summary become cards.
+
+## The Fleet component rework
+
+The Fleet node (src/nodes/fleet/FleetNode.tsx) and the mission panel (src/mission/MissionPanel.tsx) get a UI rework
+driven by Design Pass's findings on story S6 (missions and the Fleet), which it tags `[fleet]`. Nothing in those two
+files changes until S6 is captured; the plumbing above goes first.
+
+**Decided 3:** plumbing now, then a visual and flow rework from the audit's S6 findings (Design Pass: S6 lands about
+3 to 4 hours after 2026-11-30 03:10, judged on 661702c4).
+
+## Build order
+
+1. `fleetTypeId` on the payload, "Generic" in the words, the type on the header.
+2. `preset` and `role` per sub-task in `propose_plan` and `add_tasks`; the launch applies them (Generic benefits first).
+3. Fleet types storage, Settings › Fleets, templates.
+4. Project skills copied into mission worktrees; reports folder per type.
+5. The type reaches the Fleet and the Manager (playbook, roster, phases in their prompts), roles in the plan, role
+   caps in the queue.
+6. The switches: Manager, budgets, plan approval by phase.
+7. The templates and their presets: Design audit, Bug sweep, Code review, Security sweep, Docs drift.
+8. The picker in the ＋ menu, "Link a fleet" and the palette.
+9. The Fleet UI rework, from the audit.
+
+**Decided 4:** the first build ships Design audit, Bug sweep, Code review, Security sweep and Docs drift (the last
+two picked from a web search: migration, flaky-test hunt, research spike and release were offered and left out).
+
+### Security sweep
+
+A threat-model lead maps the surfaces (for dummyPlane: secrets, command and path injection, the Tauri IPC surface,
+dependency CVEs) → one reviewer per surface → a patcher per confirmed finding → a verifier who did not patch.
+
+### Docs drift
+
+One checker per doc compares every claim with the code and lists what drifted, with the line that proves it → a
+fixer per doc → a reviewer reads the fixed doc against the code once more.
+
+### Bug sweep
+
+Triage (issues, `BACKLOG.md` or Linear, as the overnight run reads them) → reproduce each bug as a failing test → fix
+→ an independent verifier who did not write the fix. The verifier flags a fix that deletes, skips or loosens a test
+(agents "fixing" tests by deleting them is a known failure at scale). One bug per agent; fits an overnight run.
+
+### Code review
+
+One reviewer per lens (correctness, security, tests, copy and i18n, performance), each adversarial and on a preset
+of its own, reading the same diff or folder; a summariser merges and deduplicates; findings become cards; an optional
+fix wave takes the cards the user picks.
