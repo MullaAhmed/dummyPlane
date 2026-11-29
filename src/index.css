@@ -131,6 +131,9 @@
   }
   html {
     @apply font-sans;
+    /* A finger pinch on a touch screen sends no wheel for src/app/pageZoom.ts to stop: it would scale the
+       window, now that WebView2's pinch is on for the touchpad's. Excalidraw takes its canvas's touches itself. */
+    touch-action: pan-x pan-y;
   }
   /* The WebView's own scrollbars: 8 px, a thumb of the ink on a clear track, no arrow buttons.
      WebView2 otherwise draws Windows' classic ones, and `scrollbar-width: thin` keeps their arrows,

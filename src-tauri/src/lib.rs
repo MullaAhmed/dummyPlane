@@ -60,9 +60,14 @@ pub fn run() {
         .manage(PtyManager::default())
         .manage(power::KeepAwake::default())
         .setup(|app| {
-            // Built here, not from the config, for the one thing the config cannot
-            // say: the page reads the clipboard without WebView2's prompt, since
-            // the radial menu's Coller has no Ctrl+V to carry it.
+            // Built here, not from the config, for what the config cannot say: the
+            // page reads the clipboard without WebView2's prompt, since the radial
+            // menu's Coller has no Ctrl+V to carry it; and, on Windows only, the
+            // touchpad pinch reaches the page. wry ties WebView2's pinch to its zoom
+            // keys: with both off, a pinch is dropped before the page sees it, so the
+            // canvas never zooms. Both on, and the page keeps the window's own zoom
+            // off itself (src/app/pageZoom.ts). Not on macOS, where the flag injects
+            // a zoom script of Tauri's instead.
             let main = app
                 .config()
                 .app
@@ -72,6 +77,7 @@ pub fn run() {
                 .ok_or("no window labelled main in tauri.conf.json")?;
             WebviewWindowBuilder::from_config(app.handle(), main)?
                 .enable_clipboard_access()
+                .zoom_hotkeys_enabled(cfg!(windows))
                 .build()?;
             log::info!(
                 "dummyPlane {} on {} {}",

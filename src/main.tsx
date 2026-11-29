@@ -7,6 +7,7 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 import { AppCrash } from "./shell/CrashNotice";
 import { installLogging } from "./app/log";
 import { startTheme } from "./app/theme";
+import { installPageZoomGuard } from "./app/pageZoom";
 import { trackTerminalFocus } from "./canvas/keyboardFocus";
 import { installShortcuts } from "./commands/dispatch";
 import { installRadial } from "./radial/install";
@@ -18,6 +19,7 @@ installLogging();
 document.documentElement.lang = "en";
 startTheme();
 // For the app's whole life.
+installPageZoomGuard(window);
 installShortcuts(window);
 trackTerminalFocus(document);
 installRadial(window);
