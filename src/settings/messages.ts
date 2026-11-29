@@ -15,6 +15,7 @@ export const settingsMessages = defineMessages({
     appearance: "Appearance",
     agents: "Agents",
     agentPresets: "Agent presets",
+    fleets: "Fleets",
     alerts: "Alerts",
     canvas: "Canvas",
     updates: "Updates",

@@ -206,6 +206,8 @@ export interface FleetPayload {
   mission?: Mission;
   /** Its message field, folded unless the user opened it. */
   inputOpen?: boolean;
+  /** Its fleet type (an id of the project's `@/fleetTypes` types, docs/design/fleets.md); absent: Generic, today's Fleet. */
+  fleetTypeId?: string;
 }
 
 export const FLEET_DEFAULT_NAME = "Fleet";
@@ -343,6 +345,7 @@ export function readFleetPayload(raw: unknown): FleetPayload {
   const mission = readMission(r.mission);
   if (mission) payload.mission = mission;
   if (r.inputOpen === true) payload.inputOpen = true;
+  if (typeof r.fleetTypeId === "string" && r.fleetTypeId.trim()) payload.fleetTypeId = r.fleetTypeId.trim();
   return payload;
 }
 

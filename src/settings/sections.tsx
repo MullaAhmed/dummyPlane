@@ -1,5 +1,5 @@
 import { lazy, type ComponentType } from "react";
-import { Bell, Bot, LayoutGrid, LifeBuoy, Palette, RefreshCw, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Bell, Bot, LayoutGrid, LifeBuoy, Network, Palette, RefreshCw, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import type { settingsMessages } from "./messages";
 import { AgentsSection } from "./sections/AgentsSection";
 import { AlertsSection } from "./sections/AlertsSection";
@@ -33,11 +33,14 @@ export interface SettingsSection {
 
 // Agent presets' own module (card 3 owns `src/agentPresets/`): loaded when the section is first shown.
 const AgentPresetsSection = lazy(() => import("@/agentPresets/AgentPresetsSection"));
+// Fleet types' too (`src/fleetTypes/`): it reads the agent presets, so it comes after them.
+const FleetTypesSection = lazy(() => import("@/fleetTypes/FleetTypesSection"));
 
 export const SETTINGS_SECTIONS = [
   { id: "appearance", label: (t) => t.sections.appearance, icon: Palette, component: AppearanceSection, layout: "form" },
   { id: "agents", label: (t) => t.sections.agents, icon: Bot, component: AgentsSection, layout: "form" },
   { id: "agent-presets", label: (t) => t.sections.agentPresets, icon: SlidersHorizontal, component: AgentPresetsSection, layout: "full" },
+  { id: "fleets", label: (t) => t.sections.fleets, icon: Network, component: FleetTypesSection, layout: "full" },
   { id: "alerts", label: (t) => t.sections.alerts, icon: Bell, component: AlertsSection, layout: "form" },
   { id: "canvas", label: (t) => t.sections.canvas, icon: LayoutGrid, component: CanvasSection, layout: "form" },
   { id: "updates", label: (t) => t.sections.updates, icon: RefreshCw, component: UpdatesSection, layout: "form" },

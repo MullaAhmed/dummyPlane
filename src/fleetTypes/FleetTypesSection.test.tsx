@@ -1,0 +1,625 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { toast } from "sonner";
+import { agentPresetsStore } from "@/agentPresets/store";
+import { AGENT_PRESET_TEMPLATES } from "@/agentPresets/templates";
+import { presetsKey, type AgentPreset } from "@/agentPresets/types";
+import { answerConfirm } from "@/components/confirm";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { projectsStore } from "@/store/projects";
+import FleetTypesSection from "./FleetTypesSection";
+import { fleetTypesStore } from "./store";
+import { fleetTypesKey, GENERIC_SWITCHES, type FleetPhase, type FleetRole, type FleetType, type FleetTypeTemplate, type ProjectFleetTypes } from "./types";
+
+vi.mock("@excalidraw/excalidraw", () => ({}));
+vi.mock("sonner", async (importOriginal) => {
+  const original = await importOriginal<typeof import("sonner")>();
+  return { ...original, toast: Object.assign(vi.fn(), original.toast) };
+});
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const PROJECT = "proj1";
+const KEY = fleetTypesKey(PROJECT);
+
+let host: HTMLDivElement;
+let root: Root;
+/** The database's settings, as the faked backend keeps them. */
+let settings: Map<string, unknown>;
+
+const role = (name: string, patch: Partial<FleetRole> = {}): FleetRole => ({ name, description: "", presetId: null, level: null, maxAtOnce: null, isolation: "own", ...patch });
+const phase = (title: string, patch: Partial<FleetPhase> = {}): FleetPhase => ({ title, goal: "", roles: [], gate: "", ...patch });
+const type = (id: string, name: string, patch: Partial<FleetType> = {}): FleetType => ({
+  id,
+  name,
+  description: "",
+  playbook: "",
+  roles: [],
+  phases: [],
+  switches: { ...GENERIC_SWITCHES },
+  maxActive: null,
+  reportsFolder: "",
+  templateId: null,
+  ...patch,
+});
+const preset = (id: string, name: string): AgentPreset => ({
+  id,
+  name,
+  agent: "claude",
+  model: null,
+  effort: null,
+  permission: null,
+  skills: [],
+  plugins: [],
+  mcpServers: [],
+  subagents: [],
+  carriedMcpServers: [],
+  instructions: "",
+});
+
+/** Saves types under the project's key, as an earlier run of the app did. */
+const seed = (types: FleetType[]) => settings.set(KEY, { types } satisfies ProjectFleetTypes);
+const seedPresets = (presets: AgentPreset[]) => settings.set(presetsKey(PROJECT), { presets, defaultId: null, subagentDefaultId: null });
+const saved = () => settings.get(KEY) as ProjectFleetTypes;
+const savedType = (id: string) => saved().types.find((t) => t.id === id)!;
+
+beforeEach(() => {
+  settings = new Map();
+  vi.mocked(toast).mockClear();
+  mockIPC((cmd, args) => {
+    const a = (args ?? {}) as Record<string, unknown>;
+    switch (cmd) {
+      case "get_setting":
+        return settings.get(a.key as string) ?? null;
+      case "set_setting":
+        settings.set(a.key as string, structuredClone(a.value));
+        return null;
+      default:
+        return null;
+    }
+  });
+  projectsStore.setState({
+    projects: [{ id: PROJECT, name: "Repo", path: "D:/repo", position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 }],
+    activeId: PROJECT,
+    view: "project",
+  });
+  agentPresetsStore.setState({ byProject: {}, status: {}, deleted: {}, version: 0 });
+  fleetTypesStore.setState({ byProject: {}, status: {} });
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  answerConfirm(false);
+  await act(async () => root.unmount());
+  host.remove();
+  clearMocks();
+});
+
+async function show(templates?: readonly FleetTypeTemplate[]) {
+  await act(async () =>
+    root.render(
+      <>
+        <FleetTypesSection templates={templates} />
+        <ConfirmDialog />
+      </>,
+    ),
+  );
+  await vi.waitFor(() => expect(host.querySelector('ul[aria-label="Fleet types of this repo"]')).not.toBeNull());
+}
+
+const rows = () => [...host.querySelectorAll<HTMLButtonElement>("button[data-fleet-type]")];
+/** A row's name: the first span inside a span of the button, before its mark and its summary. */
+const rowName = (row: Element) => row.querySelector("span > span")?.textContent;
+const names = () => rows().map(rowName);
+const chosen = () => host.querySelector<HTMLButtonElement>('button[data-fleet-type][aria-current="true"]');
+const editor = () => host.querySelector<HTMLElement>("[data-fleet-type-editor]");
+const row = (name: string) => rows().find((r) => rowName(r) === name)!;
+const press = (element: Element) => act(async () => void (element as HTMLElement).click());
+const byLabel = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
+const newTypeButton = () => host.querySelector<HTMLButtonElement>("[data-new-fleet-type]")!;
+const tab = (value: string) => host.querySelector<HTMLElement>(`[data-fleet-type-tab="${value}"]`)!;
+const goTo = (value: string) => press(tab(value));
+
+/** Types `text` into a field as React reads it, then leaves the field: what saves it. */
+async function typeAndLeave(field: HTMLInputElement | HTMLTextAreaElement, text: string) {
+  const setter = Object.getOwnPropertyDescriptor(field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype, "value")!.set!;
+  await act(async () => {
+    setter.call(field, text);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => {
+    field.dispatchEvent(new FocusEvent("focusout", { bubbles: true }));
+  });
+}
+const input = (selector: string) => host.querySelector<HTMLInputElement>(`${selector} input`)!;
+const textarea = (selector: string) => host.querySelector<HTMLTextAreaElement>(`${selector} textarea`)!;
+
+/** A select's trigger inside `scope`, and its options, opened with the keyboard as a user does. */
+const combo = (scope: string) => host.querySelector<HTMLButtonElement>(`${scope} button[role="combobox"]`)!;
+async function optionsOf(scope: string): Promise<string[]> {
+  await act(async () => {
+    combo(scope).focus();
+    combo(scope).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  });
+  const options = [...document.body.querySelectorAll<HTMLElement>("[role='option']")].map((o) => o.textContent ?? "");
+  await act(async () => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  return options;
+}
+async function pick(scope: string, option: string) {
+  // Radix scrolls the chosen option into view; happy-dom has no layout to do it with.
+  const scrollIntoView = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = () => undefined;
+  try {
+    await act(async () => {
+      combo(scope).focus();
+      combo(scope).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    const found = [...document.body.querySelectorAll<HTMLElement>("[role='option']")].find((o) => o.textContent === option)!;
+    await act(async () => {
+      found.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, pointerType: "mouse", button: 0 }));
+      found.click();
+    });
+  } finally {
+    Element.prototype.scrollIntoView = scrollIntoView;
+  }
+}
+
+/** Opens the "New from template" menu as a click does. */
+async function openTemplateMenu() {
+  const trigger = host.querySelector<HTMLButtonElement>("[data-template-menu]")!;
+  await act(async () => void trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" })));
+}
+
+describe("the list", () => {
+  it("shows Generic first, built in and read-only, then the repo's types in their order, the first one chosen and edited", async () => {
+    seed([type("a", "Design audit", { roles: [role("Auditor")], phases: [phase("Audit"), phase("Summary")] }), type("b", "Bug sweep")]);
+    await show();
+    expect(names()).toEqual(["Generic", "Design audit", "Bug sweep"]);
+    expect(row("Generic").textContent).toContain("Built in");
+    expect(row("Generic").textContent).toContain("Today's Fleet");
+    expect(row("Design audit").textContent).toContain("1 role · 2 phases");
+    expect(row("Bug sweep").textContent).toContain("No roles or phases yet");
+    expect(chosen()?.dataset.fleetType).toBe("a");
+    expect(editor()?.dataset.fleetTypeEditor).toBe("a");
+  });
+
+  it("shows Generic's own pane, with nothing to edit, when it is picked", async () => {
+    seed([type("a", "Design audit")]);
+    await show();
+    await press(row("Generic"));
+    expect(chosen()?.dataset.fleetType).toBe("generic");
+    expect(editor()).toBeNull();
+    const pane = host.querySelector<HTMLElement>("[data-fleet-type-generic]")!;
+    expect(pane.textContent).toContain("Today's Fleet");
+    expect(pane.querySelector("input, textarea, button")).toBeNull();
+    // It has no delete nor duplicate: they are the editor's.
+    expect(host.querySelector('button[aria-label="Delete"]')).toBeNull();
+  });
+
+  it("has Generic alone, chosen, and says so when the repo has no type yet", async () => {
+    await show();
+    expect(names()).toEqual(["Generic"]);
+    expect(chosen()?.dataset.fleetType).toBe("generic");
+    expect(host.querySelector("[data-fleet-type-generic]")?.textContent).toContain("No fleet types in this repo yet");
+  });
+
+  it("edits the type picked", async () => {
+    seed([type("a", "Alpha"), type("b", "Beta")]);
+    await show();
+    await press(row("Beta"));
+    expect(chosen()?.dataset.fleetType).toBe("b");
+    expect(editor()?.dataset.fleetTypeEditor).toBe("b");
+  });
+
+  it("asks to open a project when none is", async () => {
+    projectsStore.setState({ activeId: null });
+    await act(async () => root.render(<FleetTypesSection />));
+    expect(host.textContent).toContain("Open a project to see its fleet types");
+    expect(host.querySelector("ul")).toBeNull();
+  });
+
+  it("says the types could not be read, and offers another try", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "get_setting") throw { kind: "db", message: "database is locked" };
+      return null;
+    });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await act(async () => root.render(<FleetTypesSection />));
+    await vi.waitFor(() => expect(host.textContent).toContain("Could not read the fleet types"));
+    expect(host.querySelector("ul")).toBeNull();
+    expect([...host.querySelectorAll("button")].map((b) => b.textContent?.trim())).toContain("Try again");
+    warn.mockRestore();
+  });
+});
+
+describe("making and removing types", () => {
+  it('adds "New fleet type", then "New fleet type (2)", and chooses each, its name field ready to type', async () => {
+    await show();
+    await press(newTypeButton());
+    await vi.waitFor(() => expect(names()).toEqual(["Generic", "New fleet type"]));
+    expect(chosen()?.dataset.fleetType).toBe(editor()?.dataset.fleetTypeEditor);
+    await vi.waitFor(() => expect(document.activeElement).toBe(input("[data-fleet-type-name]")));
+    await press(newTypeButton());
+    await vi.waitFor(() => expect(names()).toEqual(["Generic", "New fleet type", "New fleet type (2)"]));
+    expect(rowName(chosen()!)).toBe("New fleet type (2)");
+    await vi.waitFor(() => expect(saved().types.map((t) => t.name)).toEqual(["New fleet type", "New fleet type (2)"]));
+    // An empty type: Generic's switches, nothing else set.
+    expect(saved().types[0]).toMatchObject({ description: "", playbook: "", roles: [], phases: [], switches: GENERIC_SWITCHES, maxActive: null, reportsFolder: "", templateId: null });
+  });
+
+  it('duplicates the chosen type under "Name (2)", right after it', async () => {
+    seed([type("a", "Alpha", { roles: [role("Auditor")], playbook: "Plan first" }), type("b", "Beta")]);
+    await show();
+    await press(byLabel("Duplicate"));
+    await vi.waitFor(() => expect(names()).toEqual(["Generic", "Alpha", "Alpha (2)", "Beta"]));
+    expect(rowName(chosen()!)).toBe("Alpha (2)");
+    await vi.waitFor(() => expect(saved().types.map((t) => t.name)).toEqual(["Alpha", "Alpha (2)", "Beta"]));
+    expect(saved().types[1]).toMatchObject({ playbook: "Plan first", roles: [role("Auditor")] });
+  });
+
+  it("asks before it deletes, and a no changes nothing", async () => {
+    seed([type("a", "Alpha"), type("b", "Beta")]);
+    await show();
+    await press(byLabel("Delete"));
+    const dialog = document.querySelector('[role="dialog"]')!;
+    expect(dialog.textContent).toContain("Delete the fleet type Alpha?");
+    const writes = settings.get(KEY);
+    await act(async () => answerConfirm(false));
+    expect(names()).toEqual(["Generic", "Alpha", "Beta"]);
+    expect(settings.get(KEY)).toBe(writes);
+  });
+
+  it("deletes on a yes, and edits its neighbour", async () => {
+    seed([type("a", "Alpha"), type("b", "Beta"), type("c", "Gamma")]);
+    await show();
+    await press(row("Beta"));
+    await press(byLabel("Delete"));
+    await act(async () => answerConfirm(true));
+    await vi.waitFor(() => expect(names()).toEqual(["Generic", "Alpha", "Gamma"]));
+    expect(chosen()?.dataset.fleetType).toBe("c");
+    await vi.waitFor(() => expect(saved().types.map((t) => t.id)).toEqual(["a", "c"]));
+  });
+
+  it("falls back to the type before when the last one goes, and to Generic when it was the only one", async () => {
+    seed([type("a", "Alpha"), type("b", "Beta")]);
+    await show();
+    await press(row("Beta"));
+    await press(byLabel("Delete"));
+    await act(async () => answerConfirm(true));
+    await vi.waitFor(() => expect(names()).toEqual(["Generic", "Alpha"]));
+    expect(chosen()?.dataset.fleetType).toBe("a");
+    await press(byLabel("Delete"));
+    await act(async () => answerConfirm(true));
+    await vi.waitFor(() => expect(names()).toEqual(["Generic"]));
+    expect(chosen()?.dataset.fleetType).toBe("generic");
+    expect(saved().types).toEqual([]);
+  });
+});
+
+describe("New from template", () => {
+  const frontend = AGENT_PRESET_TEMPLATES[0];
+  const template: FleetTypeTemplate = {
+    id: "ui-audit",
+    description: () => "Audits a UI, page by page",
+    type: {
+      name: "UI audit",
+      playbook: "Capture, then audit",
+      roles: [{ name: "Reviewer", description: "Looks at pages", presetTemplateId: frontend.id, level: "eleve", maxAtOnce: 2, isolation: "shared" }],
+      phases: [{ title: "Audit", goal: "Look", roles: ["Reviewer"], gate: "" }],
+      switches: { budgets: "targets", planApproval: "phase" },
+      maxActive: 4,
+      reportsFolder: "docs/ui/{mission}",
+    },
+  };
+
+  it("has no menu while there are no templates, not even a greyed item", async () => {
+    await show([]);
+    expect(host.querySelector("[data-template-menu]")).toBeNull();
+    expect([...host.querySelectorAll("button")].some((b) => b.textContent?.includes("New from template"))).toBe(false);
+  });
+
+  it("lists its templates, each with its line", async () => {
+    await show([template]);
+    await openTemplateMenu();
+    const item = document.querySelector<HTMLElement>('[data-template="ui-audit"]')!;
+    expect(item.textContent).toContain("UI audit");
+    expect(item.textContent).toContain("Audits a UI, page by page");
+  });
+
+  it("adds it as an ordinary type, chosen, and says it made the agent preset its role needed", async () => {
+    await show([template]);
+    await openTemplateMenu();
+    await act(async () => void document.querySelector<HTMLElement>('[data-template="ui-audit"]')!.click());
+    await vi.waitFor(() => expect(names()).toEqual(["Generic", "UI audit"]));
+    expect(rowName(chosen()!)).toBe("UI audit");
+    expect(editor()?.dataset.fleetTypeEditor).toBe(chosen()?.dataset.fleetType);
+    await vi.waitFor(() => expect(saved().types).toHaveLength(1));
+    const made = saved().types[0];
+    const presets = (settings.get(presetsKey(PROJECT)) as { presets: AgentPreset[] }).presets;
+    expect(presets.map((p) => p.name)).toEqual([frontend.preset.name]);
+    expect(made).toMatchObject({ description: "Audits a UI, page by page", templateId: "ui-audit", playbook: "Capture, then audit", maxActive: 4, switches: { budgets: "targets", planApproval: "phase" } });
+    expect(made.roles[0]).toMatchObject({ name: "Reviewer", presetId: presets[0].id, level: "eleve", maxAtOnce: 2, isolation: "shared" });
+    expect(toast).toHaveBeenCalledWith("Added UI audit and 1 agent preset");
+  });
+
+  it("says nothing of presets when the repo had them all, and takes a free name when its own is taken", async () => {
+    seedPresets([preset("p1", frontend.preset.name.toLowerCase())]);
+    seed([type("a", "ui audit")]);
+    await show([template]);
+    await openTemplateMenu();
+    await act(async () => void document.querySelector<HTMLElement>('[data-template="ui-audit"]')!.click());
+    await vi.waitFor(() => expect(names()).toEqual(["Generic", "ui audit", "UI audit (2)"]));
+    expect(rowName(chosen()!)).toBe("UI audit (2)");
+    await vi.waitFor(() => expect(saved().types).toHaveLength(2));
+    expect(saved().types[1].roles[0].presetId).toBe("p1");
+    expect((settings.get(presetsKey(PROJECT)) as { presets: AgentPreset[] }).presets).toHaveLength(1);
+    expect(toast).not.toHaveBeenCalled();
+  });
+});
+
+describe("General", () => {
+  it("refuses the name Generic, whatever its case, says so in place, and keeps the stored name", async () => {
+    seed([type("a", "Alpha")]);
+    await show();
+    await typeAndLeave(input("[data-fleet-type-name]"), "generic");
+    await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-name]")?.textContent).toContain("generic is the name of today's Fleet"));
+    expect(host.querySelector("[data-fleet-type-name] input")?.getAttribute("aria-invalid")).toBe("true");
+    expect(names()).toEqual(["Generic", "Alpha"]);
+    expect(savedType("a").name).toBe("Alpha");
+  });
+
+  it("refuses a name another type has, and a blank one", async () => {
+    seed([type("a", "Alpha"), type("b", "Beta")]);
+    await show();
+    await typeAndLeave(input("[data-fleet-type-name]"), "beta");
+    await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-name]")?.textContent).toContain("Another fleet type is already named beta"));
+    await typeAndLeave(input("[data-fleet-type-name]"), "   ");
+    await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-name]")?.textContent).toContain("A fleet type needs a name"));
+    expect(names()).toEqual(["Generic", "Alpha", "Beta"]);
+    expect(savedType("a").name).toBe("Alpha");
+  });
+
+  it("renames on a free name, saved, the list following", async () => {
+    seed([type("a", "Alpha"), type("b", "Beta")]);
+    await show();
+    await typeAndLeave(input("[data-fleet-type-name]"), "  Omega ");
+    await vi.waitFor(() => expect(names()).toEqual(["Generic", "Omega", "Beta"]));
+    await vi.waitFor(() => expect(savedType("a").name).toBe("Omega"));
+    expect(host.querySelector("[data-fleet-type-name]")?.textContent).not.toContain("already named");
+  });
+
+  it("saves the description and the reports folder when each field is left", async () => {
+    seed([type("a", "Alpha")]);
+    await show();
+    const fields = host.querySelectorAll<HTMLInputElement>("[data-fleet-type-editor] input");
+    // Name, description, max active, reports folder.
+    expect(fields).toHaveLength(4);
+    await typeAndLeave(fields[1], "A kind of work");
+    await vi.waitFor(() => expect(savedType("a").description).toBe("A kind of work"));
+    await typeAndLeave(input("[data-fleet-type-reports]"), "docs/audits/{mission}");
+    await vi.waitFor(() => expect(savedType("a").reportsFolder).toBe("docs/audits/{mission}"));
+  });
+
+  it("switches the budgets to targets and the plan approval to a phase at a time, and back", async () => {
+    seed([type("a", "Alpha")]);
+    await show();
+    expect(combo("[data-fleet-type-budgets]").textContent).toBe("Enforced");
+    expect(combo("[data-fleet-type-plan]").textContent).toBe("The whole plan");
+    await pick("[data-fleet-type-budgets]", "Targets only");
+    await vi.waitFor(() => expect(savedType("a").switches).toEqual({ budgets: "targets", planApproval: "whole" }));
+    await pick("[data-fleet-type-plan]", "One phase at a time");
+    await vi.waitFor(() => expect(savedType("a").switches).toEqual({ budgets: "targets", planApproval: "phase" }));
+    expect(host.querySelector("[data-fleet-type-budgets]")?.textContent).toContain("Only targets");
+    await pick("[data-fleet-type-budgets]", "Enforced");
+    await vi.waitFor(() => expect(savedType("a").switches).toEqual({ budgets: "enforced", planApproval: "phase" }));
+  });
+
+  it("saves the max active agents, empty for the mission's default, and refuses what is not a whole number", async () => {
+    seed([type("a", "Alpha")]);
+    await show();
+    await typeAndLeave(input("[data-fleet-type-max]"), "6");
+    await vi.waitFor(() => expect(savedType("a").maxActive).toBe(6));
+    await typeAndLeave(input("[data-fleet-type-max]"), "many");
+    await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-max]")?.textContent).toContain("A cap is a whole number of 1 or more"));
+    expect(savedType("a").maxActive).toBe(6);
+    await typeAndLeave(input("[data-fleet-type-max]"), "0");
+    await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-max]")?.textContent).toContain("A cap is a whole number"));
+    await typeAndLeave(input("[data-fleet-type-max]"), "");
+    await vi.waitFor(() => expect(savedType("a").maxActive).toBeNull());
+    expect(host.querySelector("[data-fleet-type-max]")?.textContent).not.toContain("A cap is");
+  });
+});
+
+describe("Playbook", () => {
+  it("saves the playbook when the field is left, never at a key", async () => {
+    seed([type("a", "Alpha", { playbook: "Old" })]);
+    await show();
+    await goTo("playbook");
+    const field = host.querySelector<HTMLTextAreaElement>("textarea")!;
+    expect(field.value).toBe("Old");
+    const before = settings.get(KEY);
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(field, "Harness, then capture");
+      field.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    expect(settings.get(KEY)).toBe(before);
+    await act(async () => void field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+    await vi.waitFor(() => expect(savedType("a").playbook).toBe("Harness, then capture"));
+  });
+});
+
+describe("Roster", () => {
+  const roles = () => [...host.querySelectorAll<HTMLElement>("[data-role]")].map((r) => r.dataset.role);
+  const card = (name: string) => `[data-role="${name}"]`;
+
+  it("says there are no roles yet, and adds one at the end, under a free name, with nothing set", async () => {
+    seed([type("a", "Alpha")]);
+    await show();
+    await goTo("roster");
+    expect(host.querySelector("[data-roster-empty]")?.textContent).toContain("No roles yet");
+    await press(host.querySelector("[data-add-role]")!);
+    await vi.waitFor(() => expect(roles()).toEqual(["New role"]));
+    await press(host.querySelector("[data-add-role]")!);
+    await vi.waitFor(() => expect(roles()).toEqual(["New role", "New role (2)"]));
+    expect(savedType("a").roles).toEqual([role("New role"), role("New role (2)")]);
+  });
+
+  it("shows each role's fields as stored, the level as the interface says it", async () => {
+    seedPresets([preset("p1", "Reviewer preset")]);
+    seed([type("a", "Alpha", { roles: [role("Auditor", { description: "Reads", presetId: "p1", level: "eleve", maxAtOnce: 2, isolation: "shared" })] })]);
+    await show();
+    await goTo("roster");
+    await vi.waitFor(() => expect(combo("[data-role-preset]").textContent).toBe("Reviewer preset"));
+    expect(input(`${card("Auditor")} [data-role-name]`).value).toBe("Auditor");
+    expect(textarea(card("Auditor")).value).toBe("Reads");
+    expect(combo("[data-role-level]").textContent).toBe("High");
+    expect(input("[data-role-max]").value).toBe("2");
+    expect(combo("[data-role-isolation]").textContent).toBe("Shared in a phase");
+  });
+
+  it("offers the repo's presets and none, and says Preset deleted for one the repo no longer has", async () => {
+    seedPresets([preset("p1", "Frontend"), preset("p2", "Backend")]);
+    seed([type("a", "Alpha", { roles: [role("Auditor", { presetId: "gone" })] })]);
+    await show();
+    await goTo("roster");
+    await vi.waitFor(() => expect(combo("[data-role-preset]").textContent).toBe("Preset deleted"));
+    expect(await optionsOf("[data-role-preset]")).toEqual(["The Fleet's own kit", "Frontend", "Backend", "Preset deleted"]);
+    await pick("[data-role-preset]", "Backend");
+    await vi.waitFor(() => expect(savedType("a").roles[0].presetId).toBe("p2"));
+    expect(await optionsOf("[data-role-preset]")).toEqual(["The Fleet's own kit", "Frontend", "Backend"]);
+    await pick("[data-role-preset]", "The Fleet's own kit");
+    await vi.waitFor(() => expect(savedType("a").roles[0].presetId).toBeNull());
+  });
+
+  it("saves the level as the router's internal value, and the plan's again as none", async () => {
+    seed([type("a", "Alpha", { roles: [role("Auditor")] })]);
+    await show();
+    await goTo("roster");
+    expect(await optionsOf("[data-role-level]")).toEqual(["The plan's", "Low", "Medium", "High", "Extreme"]);
+    await pick("[data-role-level]", "Low");
+    await vi.waitFor(() => expect(savedType("a").roles[0].level).toBe("faible"));
+    await pick("[data-role-level]", "Extreme");
+    await vi.waitFor(() => expect(savedType("a").roles[0].level).toBe("extreme"));
+    await pick("[data-role-level]", "The plan's");
+    await vi.waitFor(() => expect(savedType("a").roles[0].level).toBeNull());
+  });
+
+  it("saves the cap and the isolation, and refuses a cap that is not a whole number", async () => {
+    seed([type("a", "Alpha", { roles: [role("Auditor")] })]);
+    await show();
+    await goTo("roster");
+    await typeAndLeave(input("[data-role-max]"), "3");
+    await vi.waitFor(() => expect(savedType("a").roles[0].maxAtOnce).toBe(3));
+    await typeAndLeave(input("[data-role-max]"), "-1");
+    await vi.waitFor(() => expect(host.querySelector("[data-role-max]")?.textContent).toContain("A cap is a whole number"));
+    expect(savedType("a").roles[0].maxAtOnce).toBe(3);
+    await pick("[data-role-isolation]", "Shared in a phase");
+    await vi.waitFor(() => expect(savedType("a").roles[0].isolation).toBe("shared"));
+    expect(host.querySelector("[data-role-isolation]")?.textContent).toContain("share one worktree");
+  });
+
+  it("renames a role in the phases that name it, refuses a name the roster has or a blank one", async () => {
+    seed([type("a", "Alpha", { roles: [role("Auditor"), role("Scout")], phases: [phase("Audit", { roles: ["Auditor", "Scout"] })] })]);
+    await show();
+    await goTo("roster");
+    const nameOf = (role: string) => input(`${card(role)} [data-role-name]`);
+    await typeAndLeave(nameOf("Scout"), "auditor");
+    await vi.waitFor(() => expect(host.querySelector(`${card("Scout")} [data-role-name]`)?.textContent).toContain("already has a role named auditor"));
+    await typeAndLeave(nameOf("Scout"), "  ");
+    await vi.waitFor(() => expect(host.querySelector(`${card("Scout")} [data-role-name]`)?.textContent).toContain("A role needs a name"));
+    expect(savedType("a").roles.map((r) => r.name)).toEqual(["Auditor", "Scout"]);
+    await typeAndLeave(nameOf("Scout"), "Explorer");
+    await vi.waitFor(() => expect(roles()).toEqual(["Auditor", "Explorer"]));
+    expect(savedType("a").phases[0].roles).toEqual(["Auditor", "Explorer"]);
+  });
+
+  it("moves a role up and down, the ends not moving, and removes one from the roster and the phases", async () => {
+    seed([type("a", "Alpha", { roles: [role("One"), role("Two"), role("Three")], phases: [phase("Run", { roles: ["One", "Two", "Three"] })] })]);
+    await show();
+    await goTo("roster");
+    expect(byLabel("Move One up").disabled).toBe(true);
+    expect(byLabel("Move Three down").disabled).toBe(true);
+    await press(byLabel("Move Three up"));
+    await vi.waitFor(() => expect(roles()).toEqual(["One", "Three", "Two"]));
+    await press(byLabel("Move One down"));
+    await vi.waitFor(() => expect(roles()).toEqual(["Three", "One", "Two"]));
+    expect(savedType("a").roles.map((r) => r.name)).toEqual(["Three", "One", "Two"]);
+    await press(byLabel("Remove One"));
+    await vi.waitFor(() => expect(roles()).toEqual(["Three", "Two"]));
+    expect(savedType("a").roles.map((r) => r.name)).toEqual(["Three", "Two"]);
+    expect(savedType("a").phases[0].roles).toEqual(["Two", "Three"]);
+  });
+});
+
+describe("Phases", () => {
+  const phases = () => [...host.querySelectorAll<HTMLElement>("[data-phase]")].map((p) => p.dataset.phase);
+  const card = (title: string) => `[data-phase="${title}"]`;
+  const box = (title: string, name: string) => host.querySelector<HTMLElement>(`${card(title)} [data-role-box="${name}"] [role="checkbox"]`)!;
+
+  it("says there are no phases yet, and adds one at the end, under a free title, with no roles and no gate", async () => {
+    seed([type("a", "Alpha")]);
+    await show();
+    await goTo("phases");
+    expect(host.querySelector("[data-phases-empty]")?.textContent).toContain("No phases yet");
+    await press(host.querySelector("[data-add-phase]")!);
+    await vi.waitFor(() => expect(phases()).toEqual(["New phase"]));
+    await press(host.querySelector("[data-add-phase]")!);
+    await vi.waitFor(() => expect(phases()).toEqual(["New phase", "New phase (2)"]));
+    expect(savedType("a").phases).toEqual([phase("New phase"), phase("New phase (2)")]);
+  });
+
+  it("saves a phase's goal and gate when each is left, and its title, refusing one the flow has or a blank", async () => {
+    seed([type("a", "Alpha", { phases: [phase("Capture"), phase("Audit")] })]);
+    await show();
+    await goTo("phases");
+    await typeAndLeave(textarea(card("Capture")), "Shoot each story");
+    await vi.waitFor(() => expect(savedType("a").phases[0].goal).toBe("Shoot each story"));
+    await typeAndLeave(host.querySelector<HTMLInputElement>(`${card("Capture")} input[placeholder="Is this your app?"]`)!, "Is this your app?");
+    await vi.waitFor(() => expect(savedType("a").phases[0].gate).toBe("Is this your app?"));
+    const title = (name: string) => input(`${card(name)} [data-phase-title]`);
+    await typeAndLeave(title("Audit"), "capture");
+    await vi.waitFor(() => expect(host.querySelector(`${card("Audit")} [data-phase-title]`)?.textContent).toContain("already has a phase titled capture"));
+    await typeAndLeave(title("Audit"), " ");
+    await vi.waitFor(() => expect(host.querySelector(`${card("Audit")} [data-phase-title]`)?.textContent).toContain("A phase needs a title"));
+    expect(savedType("a").phases.map((p) => p.title)).toEqual(["Capture", "Audit"]);
+    await typeAndLeave(title("Audit"), "Review");
+    await vi.waitFor(() => expect(phases()).toEqual(["Capture", "Review"]));
+  });
+
+  it("ticks the roster's roles for a phase, kept in the roster's order, and only those", async () => {
+    seed([type("a", "Alpha", { roles: [role("Harness"), role("Auditor"), role("Writer")], phases: [phase("Audit", { roles: ["Writer"] })] })]);
+    await show();
+    await goTo("phases");
+    expect(host.querySelectorAll(`${card("Audit")} [data-role-box]`)).toHaveLength(3);
+    expect(box("Audit", "Writer").getAttribute("aria-checked")).toBe("true");
+    expect(box("Audit", "Harness").getAttribute("aria-checked")).toBe("false");
+    await press(box("Audit", "Harness"));
+    await vi.waitFor(() => expect(savedType("a").phases[0].roles).toEqual(["Harness", "Writer"]));
+    await press(box("Audit", "Writer"));
+    await vi.waitFor(() => expect(savedType("a").phases[0].roles).toEqual(["Harness"]));
+  });
+
+  it("asks for roles in the roster first when there are none to tick", async () => {
+    seed([type("a", "Alpha", { phases: [phase("Audit")] })]);
+    await show();
+    await goTo("phases");
+    expect(host.querySelector(`${card("Audit")} [data-phase-roles]`)?.textContent).toContain("Add roles to the roster");
+  });
+
+  it("moves a phase up and down, and removes one", async () => {
+    seed([type("a", "Alpha", { phases: [phase("One"), phase("Two"), phase("Three")] })]);
+    await show();
+    await goTo("phases");
+    expect(byLabel("Move One up").disabled).toBe(true);
+    expect(byLabel("Move Three down").disabled).toBe(true);
+    await press(byLabel("Move Three up"));
+    await vi.waitFor(() => expect(phases()).toEqual(["One", "Three", "Two"]));
+    await press(byLabel("Remove One"));
+    await vi.waitFor(() => expect(phases()).toEqual(["Three", "Two"]));
+    expect(savedType("a").phases.map((p) => p.title)).toEqual(["Three", "Two"]);
+  });
+});

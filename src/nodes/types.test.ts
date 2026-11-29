@@ -121,6 +121,11 @@ describe("readFleetPayload", () => {
     expect(readFleetPayload({ name: "Chef", inputOpen: false })).toEqual({ name: "Chef" });
     expect(readFleetPayload({ name: "Chef", inputOpen: "yes" })).toEqual({ name: "Chef" });
   });
+
+  it("keeps its fleet type, and has none (Generic) when there is none or it is not an id", () => {
+    expect(readFleetPayload({ name: "Chef", fleetTypeId: " t1 " })).toEqual({ name: "Chef", fleetTypeId: "t1" });
+    for (const fleetTypeId of [undefined, "", "  ", 4, null, {}]) expect(readFleetPayload({ name: "Chef", fleetTypeId }), String(fleetTypeId)).toEqual({ name: "Chef" });
+  });
 });
 
 describe("a fleet's session", () => {
