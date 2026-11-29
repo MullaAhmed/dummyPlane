@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 import { focusTerminal } from "@/nodes/terminal/registry";
 import { AccentButton, QuietButton } from "@/shell/buttons";
 import { nodesStore, sessionOf, useNodes } from "@/store/nodes";
-import { useUsage } from "@/usage/usageStore";
+import { usePlanLimits } from "@/usage/planLimits";
 import { MAX_AGENTS, windDownMin } from "./mission";
 import { useMissionFolder } from "./folder";
 import { missionMessages } from "./messages";
@@ -102,7 +102,7 @@ function OvernightForm({ nodeId, onOpenChange }: { nodeId: string; onOpenChange:
   };
   // Until the checks answer, the night cannot start: `gh auth status` can take seconds, longer offline.
   const checking = Boolean(project) && checks === null && checkError === null;
-  const limits = useUsage((s) => s.limits);
+  const limits = usePlanLimits();
   const now = Date.now();
   const usage = usageWarning(limits, now);
   const blocked = checks ? blockers(checks, kind, linearOn) : [];

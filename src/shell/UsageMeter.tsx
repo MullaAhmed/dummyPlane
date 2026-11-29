@@ -13,6 +13,7 @@ import { useNow } from "@/lib/useNow";
 import { sessionOf, useNodes } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { currentLimit, formatTokens, formatUsd, limitTone, liveCacheSessions, totals, type Limit, type Limits } from "@/usage/usage";
+import { usePlanLimits } from "@/usage/planLimits";
 import { useUsage } from "@/usage/usageStore";
 import { HintedButton } from "./buttons";
 import { shellMessages } from "./messages";
@@ -59,7 +60,7 @@ function useGitBashMissing(enabled: boolean): boolean {
  */
 /** The limits as of now: a window past its reset shows as reset. */
 function useCurrentLimits(): Limits | null {
-  const limits = useUsage((s) => s.limits);
+  const limits = usePlanLimits();
   const now = useNow(60_000);
   if (!limits) return null;
   return {

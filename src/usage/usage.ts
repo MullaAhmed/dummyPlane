@@ -84,9 +84,9 @@ function later(a: Limit | undefined, b: Limit | undefined): Limit | undefined {
 }
 
 /**
- * Each session's status line carries the limits of its own last answer
- *: an older session's must not take the meter back,
- * and a window missing from a reading stays as it was.
+ * Each session's status line carries the limits of its own last answer: an older session's must not take the meter
+ * back, and a window missing from a reading stays as it was. Readings of one account only: another account's windows
+ * reset at other times (`usageStore` keeps each account's).
  */
 export function mergeLimits(known: Limits | null, read: Limits): Limits {
   if (!known) return read;
@@ -103,6 +103,54 @@ export function mergeLimits(known: Limits | null, read: Limits): Limits {
     merged.models.push({ key, label: (b ?? a)!.label, limit });
   }
   return merged;
+}
+
+const sameLimit = (a: Limit | undefined, b: Limit | undefined) => !!a && !!b && a.usedPercent === b.usedPercent && a.resetsAt === b.resetsAt;
+
+/**
+ * A Claude process keeps its last answer's limits until its next answer: after a `/login`, its own or another
+ * terminal's on the same Claude folder, its status lines name the new account and still carry the previous one's
+ * windows. Of a terminal's reading, the windows it repeats of `carried` (what it reported under the account before) are
+ * left out; a window that differs is the new account's, and no longer in doubt. Null when no window is left.
+ */
+export function dropCarried(read: Limits, carried: Limits): { read: Limits | null; carried: Limits | null } {
+  const kept: Limits = { models: [], at: read.at };
+  const doubt: Limits = { models: [], at: carried.at };
+  for (const key of ["fiveHour", "sevenDay"] as const) {
+    if (sameLimit(read[key], carried[key])) doubt[key] = carried[key];
+    else if (read[key]) kept[key] = read[key];
+    // A window the reading leaves out stays in doubt.
+    else if (carried[key]) doubt[key] = carried[key];
+  }
+  for (const m of read.models) {
+    const before = carried.models.find((c) => c.key === m.key);
+    if (sameLimit(m.limit, before?.limit)) doubt.models.push(before!);
+    else kept.models.push(m);
+  }
+  doubt.models.push(...carried.models.filter((c) => !read.models.some((m) => m.key === c.key)));
+  const any = (l: Limits) => !!(l.fiveHour || l.sevenDay || l.models.length);
+  return { read: any(kept) ? kept : null, carried: any(doubt) ? doubt : null };
+}
+
+/** The Claude account a terminal reported from last ("" when unknown), and when. */
+export interface NodeAccount {
+  account: string;
+  at: number;
+}
+
+/**
+ * The account whose limits the meter shows: the one the active profile's terminals reported from last, so with
+ * several profiles at work it stays on the account new agents start with; else the one any terminal reported from
+ * last. A `/login` changes it at the next status line of its terminal. Null before any status line.
+ */
+export function shownAccount(nodes: Readonly<Record<string, NodeAccount>>, onActiveProfile: (nodeId: string) => boolean): string | null {
+  let latest: NodeAccount | undefined;
+  let active: NodeAccount | undefined;
+  for (const [nodeId, n] of Object.entries(nodes)) {
+    if (!latest || n.at >= latest.at) latest = n;
+    if (onActiveProfile(nodeId) && (!active || n.at >= active.at)) active = n;
+  }
+  return (active ?? latest)?.account ?? null;
 }
 
 /** A window past its reset starts again from zero, until the next answer says more. */
