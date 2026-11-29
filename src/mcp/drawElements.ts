@@ -535,7 +535,7 @@ export function finishDrawing(converted: readonly ExcalidrawElement[], options: 
       customData: { ...rest, dummyplane: mark },
       frameId: null,
       index: null,
-      strokeColor: EXCALIDRAW_BLACKS.includes(element.strokeColor.toLowerCase()) ? INK : element.strokeColor,
+      strokeColor: !element.strokeColor || EXCALIDRAW_BLACKS.includes(element.strokeColor.toLowerCase()) ? INK : element.strokeColor,
     });
   }
 

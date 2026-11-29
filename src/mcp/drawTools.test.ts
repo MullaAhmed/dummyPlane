@@ -159,6 +159,9 @@ describe("who draws", () => {
     for (const id of ["batman", "chef"]) expect(await names(id)).toEqual(expect.arrayContaining(["draw", "read_drawings", "erase_drawing"]));
     const boss = await names("boss");
     for (const tool of ["draw", "read_drawings", "erase_drawing"]) expect(boss).not.toContain(tool);
+    // Called all the same, it draws nothing.
+    expect((await call("boss", "draw", { elements: PLAN })).isError).toBe(true);
+    expect(scene).toBe(nodes);
   });
 
   it("lets a Fleet draw beside its own node", async () => {
