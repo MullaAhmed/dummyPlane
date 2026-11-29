@@ -8,7 +8,7 @@ import { roomMade, type Body } from "./arrangeRoom";
 import { treesLaidBack, treesLaidDown, treesOf, wireParents } from "./arrangeTree";
 import type { Attachment } from "./attachments";
 import { COLUMN_GAP, GROUP_GAP, MAX_ROWS, NODE_GAP, PADDING, PADDING_BOTTOM, PADDING_TOP, ROW_GAP } from "./groupLayout";
-import { isDownTree, type ParentOf } from "./spawnLayout";
+import { isDownTree, isPinned, type ParentOf } from "./spawnLayout";
 import type { Point } from "./terminals";
 import { isWire } from "./wires";
 
@@ -33,7 +33,9 @@ import { isWire } from "./wires";
  * it, the tabs under them. A folded group is left as it is (its terminals are
  * hidden), and so is one whose spawn tree reaches out of its frame (the
  * flowchart wins). A group's Arrange (the group alone) tidies it where it
- * stands; a selection is laid out from the corner of where its blocks stood. When
+ * stands, each of its agents a piece of its own (the family an "X's
+ * sub-agents" group holds would else be one piece, the same in every layout),
+ * its sub-agents pinned where they go; a selection is laid out from the corner of where its blocks stood. When
  * either now covers blocks it left out (a frame grown by a layout that
  * changes its shape, a selection in one long row), those move out of its
  * way, right or down, whole (./arrangeRoom.ts). Pure: the caller writes the
@@ -289,6 +291,11 @@ interface GroupScene {
   aspect: number;
   /** The shape of the group's grid. */
   layout: ArrangeLayout;
+  /**
+   * Whether a spawned node is laid out with its spawner, its tree one piece (its flowchart, or the tree's downward shape,
+   * kept); else it is a piece of its own, and pinned where it goes, so the next sub-agent, close or undo leaves it there.
+   */
+  withSpawner: (nodeId: string) => boolean;
 }
 
 /** Members of a group laid out together, and the room they take. */
@@ -303,7 +310,9 @@ interface Piece {
  * outside). Null when it holds nothing to move, or when one of its spawn trees
  * reaches out of its frame.
  *
- * Its pieces: a spawn tree whole (its flowchart kept), a node with what is
+ * Its pieces: a spawn tree whole (its flowchart kept; in the group's own
+ * Arrange, each of its nodes apart, see `withSpawner`, hung under its spawner
+ * in the tree), a node with what is
  * attached to it, an Excalidraw group whole, a shape with its label, drawings
  * joined by arrows (a diagram) whole, a frame drawn by hand with what it holds,
  * an arrow bound at one end with that end; else each member alone. The pieces
@@ -315,7 +324,11 @@ interface Piece {
  * member: it stays outside and moves with the side of the frame it stands by,
  * or, kept `beside` its anchor (a quick note), it is laid out with it.
  */
-function tidyGroup(frame: ExcalidrawElement, members: readonly ExcalidrawElement[], scene: GroupScene): { targets: Map<string, Rect>; followers: Set<string> } | null {
+function tidyGroup(
+  frame: ExcalidrawElement,
+  members: readonly ExcalidrawElement[],
+  scene: GroupScene,
+): { targets: Map<string, Rect>; followers: Set<string>; pins: Set<string> } | null {
   const { byId, nodeIds, isMinimized, liveParent, attachmentOf } = scene;
   const anchorOf = (e: ExcalidrawElement) => attachmentOf(e)?.anchor ?? null;
   // Wires are routed again between their ends once these stand where they go.
@@ -334,6 +347,9 @@ function tidyGroup(frame: ExcalidrawElement, members: readonly ExcalidrawElement
   });
   const own = [...kept, ...besides];
   const ownIds = new Set(own.map((m) => m.id));
+  // The sub-agents laid out apart from their spawner: each its own piece, pinned where it goes.
+  const apart = (id: string) => nodeIds.has(id) && liveParent(id) !== null && !scene.withSpawner(id);
+  const pins = new Set(kept.filter((m) => apart(m.id)).map((m) => m.id));
 
   // Arrows bound at both ends (outside an Excalidraw group): placed with their ends when one piece holds both, else following them.
   const links = own.filter((m) => {
@@ -349,7 +365,7 @@ function tidyGroup(frame: ExcalidrawElement, members: readonly ExcalidrawElement
     const container = containerOf(m);
     if (pieces.has(container)) pieces.join(m.id, container);
     if (pieces.has(m.frameId)) pieces.join(m.id, m.frameId);
-    const parent = nodeIds.has(m.id) ? liveParent(m.id) : null;
+    const parent = nodeIds.has(m.id) && !apart(m.id) ? liveParent(m.id) : null;
     if (pieces.has(parent)) pieces.join(m.id, parent);
     const anchor = anchorOf(m);
     if (pieces.has(anchor)) pieces.join(m.id, anchor);
@@ -417,7 +433,16 @@ function tidyGroup(frame: ExcalidrawElement, members: readonly ExcalidrawElement
   // The tree: its pieces hung under one another by their wires, the trees side by side (./arrangeTree.ts).
   if (tree && grid.length > 0) {
     const pieceOf = new Map(grid.flatMap((piece) => piece.elements.map((e) => [e.id, piece] as const)));
-    const parents = wireParents(grid, (id) => pieceOf.get(id), scene.live, (id) => nodeIds.has(id) && liveParent(id) !== null);
+    const parents = withSpawners(
+      grid,
+      wireParents(grid, (id) => pieceOf.get(id), scene.live, (id) => nodeIds.has(id) && liveParent(id) !== null),
+      (piece) => {
+        // A sub-agent laid out apart hangs under its spawner's piece, as the tree lays out a family.
+        const node = nodesOf(piece).find((n) => apart(n.id));
+        const spawner = node && liveParent(node.id);
+        return (spawner && pieceOf.get(spawner)) || undefined;
+      },
+    );
     const trees = treesOf(grid, parents, boxOfPiece);
     const packed = bestShelves(trees, (t) => t, scene.aspect, () => COLUMN_GAP, () => ROW_GAP);
     for (const { item: laid, x: tx, y: ty } of packed.placed) for (const [piece, p] of laid.placed) at.set(piece, { x: left + tx + p.x, y: top + ty + p.y });
@@ -484,7 +509,29 @@ function tidyGroup(frame: ExcalidrawElement, members: readonly ExcalidrawElement
     const dy = box.y >= frame.y + frame.height ? fitted.height - frame.height : 0;
     if (dx !== 0 || dy !== 0) targets.set(e.id, { ...rectOf(e), x: e.x + dx, y: e.y + dy });
   }
-  return { targets, followers };
+  return { targets, followers, pins };
+}
+
+/**
+ * Who hangs under whom in a group laid out as a tree: each piece under its spawner's (`spawnerOf`) first, else under the
+ * one its wires name (`byWires`), never under its own descendant.
+ */
+function withSpawners<T>(items: readonly T[], byWires: ReadonlyMap<T, T>, spawnerOf: (item: T) => T | undefined): Map<T, T> {
+  const parents = new Map<T, T>();
+  const above = (item: T, other: T) => {
+    const seen = new Set<T>();
+    for (let up: T | undefined = item; up !== undefined && !seen.has(up); up = parents.get(up)) {
+      if (up === other) return true;
+      seen.add(up);
+    }
+    return false;
+  };
+  const hang = (child: T, parent: T | undefined) => {
+    if (parent !== undefined && parent !== child && !parents.has(child) && !above(parent, child)) parents.set(child, parent);
+  };
+  for (const item of items) hang(item, spawnerOf(item));
+  for (const [child, parent] of byWires) hang(child, parent);
+  return parents;
 }
 
 /** The nodes of `elements` that are not attached to another of them: those that make it a grid's piece or a tab. */
@@ -650,7 +697,7 @@ export function arrangesWholeCanvas(input: ArrangeInput): boolean {
   return !insideOne && !alone;
 }
 
-function arrange(input: ArrangeInput, treesLaid: boolean): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {
+function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<string> = new Set()): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {
   const { elements, parentOf, isMinimized } = input;
   const { aspect, layout, live, byId, frames, frameIds, nodes, nodeIds, inFrame, liveParent, attachmentOf, anchorOf, groupFrameOf, units, unitOf, unitMembers, selected, insideOne, alone, scope } = readScene(input);
   // The selection alone, and nothing in it to arrange (drawings outside frames): nothing moves, not even the rest.
@@ -680,9 +727,12 @@ function arrange(input: ArrangeInput, treesLaid: boolean): { elements: Excalidra
     return !insideOne && (unitMembers.get(unitOf(rootId)) ?? []).every((e) => ids.has(e.id) || note(e));
   };
   let laid: { elements: readonly ExcalidrawElement[]; moved: Set<string> } | null = null;
+  // The roots of the trees the tree laid out downward, whole: their shape is the spawn layout's.
+  let downRoots = laidDown;
   if (layout === "tree" && !treesLaid) {
     const spawners = new Set(nodes.map((n) => liveParent(n.id)).filter((id): id is string => id !== null));
     const roots = [...spawners].filter((id) => liveParent(id) === null && scope.has(unitOf(id)) && tidied(id));
+    downRoots = new Set(roots);
     laid = treesLaidDown(elements, roots, parentOf);
   } else if (input.clearTreeMarks && !treesLaid) {
     // The user's Arrange in another layout: what the tree laid out downward loses its mark, and the trees the rest is tidied
@@ -702,7 +752,7 @@ function arrange(input: ArrangeInput, treesLaid: boolean): { elements: Excalidra
     laid = treesLaidBack(elements, new Set(marked.map((n) => n.id)), roots, parentOf, input.isDownRoot ?? (() => false));
   }
   if (laid && laid.elements !== elements) {
-    const inner = arrange({ ...input, elements: laid.elements }, true);
+    const inner = arrange({ ...input, elements: laid.elements }, true, downRoots);
     if (!inner) return { elements: [...laid.elements], movedNodeIds: laid.moved };
     for (const id of laid.moved) inner.movedNodeIds.add(id);
     return inner;
@@ -710,9 +760,27 @@ function arrange(input: ArrangeInput, treesLaid: boolean): { elements: Excalidra
 
   const targets = new Map<string, Rect>();
   const followers = new Set<string>();
+  const pins = new Set<string>();
+
+  // The user's Arrange of one group (its menu's, its ring's, a selection in it) lays out each of its agents in the layout
+  // picked: a family, which is all an "X's sub-agents" group holds, would else be one piece, the same in every layout. Its
+  // sub-agents are pinned where they go. Not a tree the tree laid out downward whole, nor a Manager's (its team keeps the
+  // vertical tree); and not Auto-arrange, nor a group tidied by the canvas's Arrange: a tree moves whole there.
+  const ownArrange = insideOne !== null && input.clearTreeMarks === true;
+  const withSpawner = (nodeId: string): boolean => {
+    if (!ownArrange) return true;
+    const seen = new Set<string>();
+    let root = nodeId;
+    for (let up: string | null = nodeId; up && !seen.has(up); up = liveParent(up)) {
+      if (input.isDownRoot?.(up)) return true;
+      seen.add(up);
+      root = up;
+    }
+    return downRoots.has(root);
+  };
 
   // Inside each group in scope: every member laid out again. Not a folded group (its terminals are hidden).
-  const groupScene: GroupScene = { live, byId, nodeIds, isMinimized, liveParent, attachmentOf, loose: (e) => inFrame(e) === null, aspect, layout };
+  const groupScene: GroupScene = { live, byId, nodeIds, isMinimized, liveParent, attachmentOf, loose: (e) => inFrame(e) === null, aspect, layout, withSpawner };
   const tidyFrames = insideOne ? [byId.get(insideOne)!] : frames.filter((f) => scope.has(unitOf(f.id)));
   for (const frame of tidyFrames) {
     const info = groupInfoOf(frame);
@@ -726,6 +794,7 @@ function arrange(input: ArrangeInput, treesLaid: boolean): { elements: Excalidra
     // The frame stays where it is and fits its members.
     for (const [id, rect] of tidy.targets) targets.set(id, rect);
     for (const id of tidy.followers) followers.add(id);
+    for (const id of tidy.pins) pins.add(id);
   }
 
   // The blocks, as they stand once their groups are tidied.
@@ -870,10 +939,16 @@ function arrange(input: ArrangeInput, treesLaid: boolean): { elements: Excalidra
       return changed(e, shape);
     }
     const target = targets.get(e.id);
-    if (!target || !differs(rectOf(e), target)) return e;
+    // A sub-agent the group's Arrange laid out apart from its spawner keeps its place: the spawn reflow leaves a pinned node.
+    const pin = pins.has(e.id) && !isPinned(e) ? { customData: { ...e.customData, pinned: true } } : null;
+    if (!target || !differs(rectOf(e), target)) {
+      if (!pin) return e;
+      any = true;
+      return changed(e, pin);
+    }
     any = true;
     if (nodeIds.has(e.id) || frameIds.has(e.id)) movedNodeIds.add(e.id);
-    return changed(e, target);
+    return changed(e, { ...target, ...pin });
   });
   // Each quick note at its place beside its host, in no frame (src/nodes/note): what `beside` laid out, settled.
   const settled = settleNotes(next);

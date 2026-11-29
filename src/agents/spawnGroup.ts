@@ -16,7 +16,7 @@ import { spawnTreeOf, type ParentOf } from "./spawnLayout";
  * other frame for an obstacle, so children in a frame their parent is not in
  * would be pushed out of it; and a group's Arrange leaves alone a group whose
  * spawn tree reaches out of its frame (`tidyGroup`). With the parent in it,
- * the frame grows with the tree, Arrange keeps the tree whole, folding the
+ * the frame grows with the tree, Arrange lays the family out inside it (each agent apart in the group's own Arrange), folding the
  * group folds the family, and closing or ungrouping it does what it does to
  * any group. The parent closed alone leaves its sub-agents in the group.
  *

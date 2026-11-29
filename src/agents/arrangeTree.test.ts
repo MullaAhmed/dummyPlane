@@ -4,7 +4,7 @@ import { createGroupFrame } from "@/canvas/groups";
 import { createNodeElement, NODE_SIZE } from "@/canvas/nodeElement";
 import { arrangedElements, type ArrangeInput } from "./arrange";
 import { anchorsOf } from "./attachments";
-import { COLUMN_GAP, GROUP_GAP, NODE_GAP, PADDING, PADDING_BOTTOM, PADDING_TOP } from "./groupLayout";
+import { COLUMN_GAP, GROUP_GAP, NODE_GAP, overlap, PADDING, PADDING_BOTTOM, PADDING_TOP, ROW_GAP } from "./groupLayout";
 import { isDownTree, isPinned, layoutSpawnTree } from "./spawnLayout";
 import { rerouteWires, wireFlagsOf, withWire, withWireBetween } from "./wires";
 
@@ -211,23 +211,36 @@ describe("the user's Arrange in another layout, after the tree", () => {
     for (const id of ["root", "k1", "k2", "k3"]) expect(at(result!.elements, id), id).toEqual(at(down, id));
   });
 
-  it("lays a group's family back into its flowchart inside its frame, the frame fitted: the group's Arrange and the canvas's", () => {
+  it("lays a group's family back into its flowchart inside its frame, the frame fitted, in the canvas's Arrange", () => {
     const frame = createGroupFrame({ x: 0, y: 0, width: 4000, height: 3000 }, "Batman's sub-agents", { role: "general", pantheon: "norse" }) as unknown as ExcalidrawElement;
     const scene = [...flowchart().map((e) => (e.type === "arrow" ? e : { ...e, x: e.x + PADDING, y: e.y + PADDING_TOP, frameId: frame.id })), frame];
     const down = arranged(tree({ elements: scene, only: [frame.id], aspect: 4 }));
     expect(marks(down)).toEqual(["root"]);
-    for (const only of [[frame.id], undefined]) {
-      const after = arranged(grid({ elements: down, only, aspect: 4 }));
-      expect(marks(after), String(only)).toEqual([]);
-      const root = at(after, "root");
-      expect(at(after, "k1"), String(only)).toEqual({ x: root.x + W + GROUP_GAP, y: root.y });
-      for (const id of ["root", "k1", "k2", "k3"]) expect(after.find((e) => e.id === id)!.frameId, id).toBe(frame.id);
-      // The frame fits the flowchart: wider than tall now, its members inside it.
-      const fitted = after.find((e) => e.id === frame.id)!;
-      for (const id of ["k1", "k2", "k3"]) expect(at(after, id).x + W, id).toBeLessThanOrEqual(fitted.x + fitted.width);
-      expect(reflow(after, "root"), String(only)).toBeNull();
-      expect(arrangedElements(grid({ elements: after, only, aspect: 4 })), String(only)).toBeNull();
-    }
+    const after = arranged(grid({ elements: down, aspect: 4 }));
+    expect(marks(after)).toEqual([]);
+    const root = at(after, "root");
+    expect(at(after, "k1")).toEqual({ x: root.x + W + GROUP_GAP, y: root.y });
+    for (const id of ["root", "k1", "k2", "k3"]) expect(after.find((e) => e.id === id)!.frameId, id).toBe(frame.id);
+    // The frame fits the flowchart: wider than tall now, its members inside it.
+    const fitted = after.find((e) => e.id === frame.id)!;
+    for (const id of ["k1", "k2", "k3"]) expect(at(after, id).x + W, id).toBeLessThanOrEqual(fitted.x + fitted.width);
+    expect(reflow(after, "root")).toBeNull();
+    expect(arrangedElements(grid({ elements: after, aspect: 4 }))).toBeNull();
+  });
+
+  it("lays a group's family out agent by agent in the group's own Arrange, its mark off, its sub-agents pinned", () => {
+    const frame = createGroupFrame({ x: 0, y: 0, width: 4000, height: 3000 }, "Batman's sub-agents", { role: "general", pantheon: "norse" }) as unknown as ExcalidrawElement;
+    const scene = [...flowchart().map((e) => (e.type === "arrow" ? e : { ...e, x: e.x + PADDING, y: e.y + PADDING_TOP, frameId: frame.id })), frame];
+    const down = arranged(tree({ elements: scene, only: [frame.id], aspect: 4 }));
+    const after = arranged(grid({ elements: down, only: [frame.id], layout: "row", aspect: 4 }));
+    expect(marks(after)).toEqual([]);
+    // One row, in the order the tree read: the root, then its children.
+    const row = ["root", "k1", "k2", "k3"].map((id) => at(after, id));
+    row.forEach((p, i) => expect(p, String(i)).toEqual({ x: PADDING + i * (W + COLUMN_GAP), y: PADDING_TOP }));
+    expect(after.filter((e) => isPinned(e)).map((e) => e.id)).toEqual(["k1", "k2", "k3"]);
+    for (const wire of after.filter((e) => e.type === "arrow")) expect(wireFlagsOf(wire).down, wire.id).toBeFalsy();
+    expect(reflow(after, "root")).toBeNull();
+    expect(arrangedElements(grid({ elements: after, only: [frame.id], layout: "row", aspect: 4 }))).toBeNull();
   });
 
   it("takes off a mark down the tree too: a root an undo put under its spawner again", () => {
@@ -235,5 +248,98 @@ describe("the user's Arrange in another layout, after the tree", () => {
     const after = arranged(grid({ elements: down }));
     expect(marks(after)).toEqual([]);
     expect(reflow(after, "root")).toBeNull();
+  });
+});
+
+describe("a group's own Arrange of the family it holds", () => {
+  /** The flowchart's family in a group of its own, as spawn_agent gathers it: "Batman's sub-agents". */
+  const family = () => {
+    const frame = createGroupFrame({ x: 0, y: 0, width: 4000, height: 3000 }, "Batman's sub-agents", { role: "general", pantheon: "norse" }) as unknown as ExcalidrawElement;
+    return { frame, scene: [...flowchart().map((e) => (e.type === "arrow" ? e : { ...e, x: e.x + PADDING, y: e.y + PADDING_TOP, frameId: frame.id })), frame] };
+  };
+  /** The user's Arrange of the group alone, from its menu or its ring. */
+  const own = (elements: readonly ExcalidrawElement[], frameId: string, layout: ArrangeInput["layout"], rest: Partial<ArrangeInput> = {}) =>
+    tree({ elements: [...elements], only: [frameId], layout, clearTreeMarks: true, attachedTo: anchorsOf(elements), ...rest });
+  const ids = ["root", "k1", "k2", "k3"];
+  const boxes = (elements: readonly ExcalidrawElement[], of: readonly string[]) => of.map((id) => elements.find((e) => e.id === id)!);
+  const noOverlap = (elements: readonly ExcalidrawElement[], of: readonly string[]) => {
+    const list = boxes(elements, of);
+    list.forEach((a, i) => list.slice(i + 1).forEach((b) => expect(overlap(a, b), `${a.id} ${b.id}`).toBe(0)));
+  };
+
+  it("lays it out in the layout picked, one row and one column apart, where the family was one piece the same in every layout", () => {
+    const { frame, scene } = family();
+    const row = arranged(own(scene, frame.id, "row"));
+    const column = arranged(own(scene, frame.id, "column"));
+    ids.forEach((id, i) => expect(at(row, id), id).toEqual({ x: PADDING + i * (W + COLUMN_GAP), y: PADDING_TOP }));
+    ids.forEach((id, i) => expect(at(column, id), id).toEqual({ x: PADDING, y: PADDING_TOP + i * (H + ROW_GAP) }));
+    for (const after of [row, column]) {
+      const fitted = after.find((e) => e.id === frame.id)!;
+      for (const e of boxes(after, ids)) {
+        expect(e.frameId, e.id).toBe(frame.id);
+        expect(e.x + e.width, e.id).toBeLessThanOrEqual(fitted.x + fitted.width);
+        expect(e.y + e.height, e.id).toBeLessThanOrEqual(fitted.y + fitted.height);
+      }
+      noOverlap(after, ids);
+    }
+    // A grid of four terminals: one column of MAX_ROWS, as for any four members.
+    const gridded = arranged(own(scene, frame.id, "grid"));
+    ids.forEach((id, i) => expect(at(gridded, id), id).toEqual({ x: PADDING, y: PADDING_TOP + i * (H + ROW_GAP) }));
+  });
+
+  it("stays as it is laid out: arranged again, or the tree reflowed by a close or an undo, nothing moves; a new sub-agent opens clear of the others, in the frame", () => {
+    const { frame, scene } = family();
+    const after = arranged(own(scene, frame.id, "columns-2"));
+    expect(after.filter((e) => isPinned(e)).map((e) => e.id)).toEqual(["k1", "k2", "k3"]);
+    expect(isPinned(after.find((e) => e.id === "root")!)).toBe(false);
+    expect(arrangedElements(own(after, frame.id, "columns-2"))).toBeNull();
+    expect(reflow(after, "root")).toBeNull();
+    spawned.k4 = "root";
+    try {
+      const kid = node("terminal", "k4", 9000, 9000, { frameId: frame.id });
+      const grown = reflow(withWire([...after, kid], "root", "k4", "calm", true), "k4")!;
+      for (const id of ids) expect(at(grown, id), id).toEqual(at(after, id));
+      noOverlap(grown, [...ids, "k4"]);
+      const fitted = grown.find((e) => e.id === frame.id)!;
+      const k4 = grown.find((e) => e.id === "k4")!;
+      expect(k4.x + k4.width).toBeLessThanOrEqual(fitted.x + fitted.width);
+      expect(k4.y + k4.height).toBeLessThanOrEqual(fitted.y + fitted.height);
+    } finally {
+      delete spawned.k4;
+    }
+  });
+
+  it("keeps the family whole in Auto-arrange and in the canvas's Arrange, and a Manager's team in its vertical tree", () => {
+    const { frame, scene } = family();
+    const shape = (elements: readonly ExcalidrawElement[]) =>
+      Object.fromEntries(ids.map((id) => [id, { x: at(elements, id).x - at(elements, "root").x, y: at(elements, id).y - at(elements, "root").y }]));
+    const auto = arrangedElements(own(scene, frame.id, "row", { clearTreeMarks: false }))?.elements ?? scene;
+    const canvas = arrangedElements(tree({ elements: [...scene, node("terminal", "far", 9000, 0)], layout: "row", clearTreeMarks: true }))?.elements ?? scene;
+    for (const kept of [auto, canvas]) {
+      expect(shape(kept)).toEqual(shape(scene));
+      expect(kept.filter((e) => e.id !== "k2" && isPinned(e)).map((e) => e.id)).toEqual([]);
+    }
+    const managed = arrangedElements(own(scene, frame.id, "row", { isDownRoot: (id) => id === "root" }))?.elements ?? scene;
+    expect(shape(managed)).toEqual(shape(scene));
+    expect(managed.filter((e) => e.id !== "k2" && isPinned(e)).map((e) => e.id)).toEqual([]);
+  });
+
+  it("lays a family that carries a board out as a tree too, its sub-agents under their spawner, the board beside its agent", () => {
+    const { frame, scene } = family();
+    const boardSize = NODE_SIZE.kanban;
+    const board = node("kanban", "board", PADDING, PADDING_TOP + 3 * H, { frameId: frame.id, customData: { ...createNodeElement("kanban", { x: 0, y: 0 }).customData, attachedTo: "root" } });
+    const withBoard = [...scene.slice(0, -1), board, frame];
+    const after = arranged(own(withBoard, frame.id, "tree"));
+    const root = at(after, "root");
+    // The board goes with its agent, where it stood beside it; the sub-agents in rows under them.
+    expect({ x: at(after, "board").x - root.x, y: at(after, "board").y - root.y }).toEqual({ x: 0, y: 3 * H });
+    const firstRow = root.y + 3 * H + boardSize.height + GROUP_GAP;
+    expect(at(after, "k1")).toEqual({ x: root.x, y: firstRow });
+    expect(at(after, "k2")).toEqual({ x: root.x + W + COLUMN_GAP, y: firstRow });
+    expect(at(after, "k3")).toEqual({ x: root.x, y: firstRow + H + GROUP_GAP });
+    noOverlap(after, [...ids, "board"]);
+    expect(after.filter((e) => isPinned(e)).map((e) => e.id)).toEqual(["k1", "k2", "k3"]);
+    expect(reflow(after, "root")).toBeNull();
+    expect(arrangedElements(own(after, frame.id, "tree"))).toBeNull();
   });
 });
