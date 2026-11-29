@@ -8,7 +8,7 @@ import { addFleet } from "@/fleet/fleets";
 import { canvasStore } from "@/canvas/canvasStore";
 import { nodesStore } from "@/store/nodes";
 import { moveCardWithGithub } from "./github";
-import { addTaskCards, cardDone, finishMissionCard, flagMissionCard, linkedBoards, moveMissionCard, planWithFleet, reassignMissionCard, reportedMissionCard, startMissionCards } from "./fleetBoards";
+import { addTaskCards, taskNotes, cardDone, finishMissionCard, flagMissionCard, linkedBoards, moveMissionCard, planWithFleet, reassignMissionCard, reportedMissionCard, startMissionCards } from "./fleetBoards";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
@@ -153,6 +153,16 @@ describe("the cards of a mission its Manager runs", () => {
     expect(column("Done")?.cardIds).toEqual([task.card]);
   });
 
+  it("names a task's agent preset first in its card's notes, and a task without one only its brief", () => {
+    const [named, plain] = addTaskCards<QueuedTask>("sitter", [
+      { title: "Frontend", brief: "Build the page\nthen shoot it", budgetMin: 5, preset: { id: "p1", name: "Frontend" } },
+      { title: "Backend", brief: "Build the API", budgetMin: 5 },
+    ]);
+    expect(board().cards[named.card!].notes).toBe("Preset: Frontend. Build the page then shoot it");
+    expect(board().cards[plain.card!].notes).toBe("Build the API");
+    expect(named.preset).toEqual({ id: "p1", name: "Frontend" });
+  });
+
   it("moves a card for the Manager, its GitHub issue following like any move", async () => {
     const [task] = addTaskCards<QueuedTask>("sitter", [{ title: "Lint", brief: "Run the lint", budgetMin: 5 }]);
     await moveMissionCard("sitter", task.card!, "backlog");
@@ -210,5 +220,12 @@ describe("the card of an agent that reported done, until its branch is merged", 
     nodesStore.getState().update("merger", { mission: mission({ worktree: undefined }) });
     await reportedMissionCard("merger", plan, "Search");
     expect(board2().columns.find((c) => c.id === "done")?.cardIds).toEqual(["s1"]);
+  });
+});
+
+describe("a mission card's notes", () => {
+  it("are the task's brief on one line, after its preset's name when it names one", () => {
+    expect(taskNotes({ title: "A", brief: "Do it\n  now" })).toBe("Do it now");
+    expect(taskNotes({ title: "A", brief: "Do it\n  now", preset: { id: "p1", name: "Frontend" } })).toBe("Preset: Frontend. Do it now");
   });
 });

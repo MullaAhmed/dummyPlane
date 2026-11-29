@@ -2,7 +2,7 @@ import { talk } from "@/agents/talkWires";
 import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { removeCard, updateCard } from "@/kanban/board";
-import { addTaskCards, missionBoard } from "@/kanban/fleetBoards";
+import { addTaskCards, missionBoard, taskNotes } from "@/kanban/fleetBoards";
 import { agentMessages } from "@/mcp/messages";
 import { nodesStore } from "@/store/nodes";
 import { seatHeld } from "./active";
@@ -10,7 +10,7 @@ import { duplicateWork } from "./activeWork";
 import { notify } from "./events";
 import { fleetNameOf } from "./manager";
 import { missionMessages } from "./messages";
-import { MAX_QUEUE, namedCard, NEW_AGENT, oneLine, readTaskFields, sameName, type Amendment, type Mission, type PlanGroup, type QueuedTask } from "./mission";
+import { MAX_QUEUE, namedCard, namedPreset, NEW_AGENT, readTaskFields, sameName, type Amendment, type Mission, type PlanGroup, type PresetLookup, type QueuedTask } from "./mission";
 import { pumpQueue } from "./queue";
 import { missionOf, setMission } from "./store";
 import { resolvedWaits, startedTitles, waitState } from "./waits";
@@ -109,7 +109,8 @@ export function settledAmendment(mission: Mission, amendment: Amendment, inFligh
 /**
  * `propose_plan` on a running mission: its arguments (internal names, `@/mcp/protocol`) as an amendment, checked
  * against the mission, or what is wrong. `task`: what the user asked, restated; `sous_taches`: tasks to add, or, under
- * the title of a waiting one, to replace it; `drop`: titles of waiting tasks to drop.
+ * the title of a waiting one, to replace it; `drop`: titles of waiting tasks to drop. `presets`: the repo's agent
+ * presets, read when a task names one.
  */
 export function proposedAmendment(
   args: Record<string, unknown>,
@@ -117,6 +118,7 @@ export function proposedAmendment(
   inFlight: readonly string[],
   groups: readonly PlanGroup[] = [],
   cards: readonly string[] = [],
+  presets?: PresetLookup,
 ): { amendment: Amendment; changes: Changes } | string {
   const e = t();
   const task = text(args.tache);
@@ -143,12 +145,22 @@ export function proposedAmendment(
     if (wanted && !group) return e.plan.notLinkedGroup(n, wanted);
     const card = namedCard(r, cards);
     if (card === null) return e.plan.card(n, String(r.card));
-    // An edit keeps what it does not say: its group, its card, and the tasks it waits for.
+    const named = namedPreset(r, n, presets);
+    if (named && "refusal" in named) return named.refusal;
+    // An edit keeps what it does not say: its group, its card, the tasks it waits for and its preset (`preset` null
+    // or "" takes that one away).
     const waiting = queue.find((other) => same(other.title, fields.title));
     const waitsFor = Array.isArray(r.waits_for) ? fields.waitsFor : waiting?.waitsFor;
     const kept = group ?? waiting?.group;
     const carded = card || waiting?.card;
-    tasks.push({ ...fields, ...(kept ? { group: { id: kept.id, name: kept.name } } : {}), ...(carded ? { card: carded } : {}), ...(waitsFor?.length ? { waitsFor } : {}) });
+    const preset = r.preset === undefined ? waiting?.preset : (named ?? undefined);
+    tasks.push({
+      ...fields,
+      ...(kept ? { group: { id: kept.id, name: kept.name } } : {}),
+      ...(carded ? { card: carded } : {}),
+      ...(waitsFor?.length ? { waitsFor } : {}),
+      ...(preset ? { preset: { id: preset.id, name: preset.name } } : {}),
+    });
   }
   const drop = asked.map((title) => queue.find((other) => same(other.title, text(title)))?.title ?? text(title));
   const replaces = tasks.flatMap((other) => queue.filter((waiting) => same(waiting.title, other.title)).map((waiting) => waiting.title));
@@ -181,7 +193,7 @@ function followOnBoard(fleetId: string, mission: Mission, edited: readonly Queue
   const kept: string[] = [];
   let board = found?.board;
   for (const task of edited) {
-    if (found && mission.boardMade && task.card && board?.cards[task.card]) board = updateCard(board, task.card, { notes: oneLine(task.brief) });
+    if (found && mission.boardMade && task.card && board?.cards[task.card]) board = updateCard(board, task.card, { notes: taskNotes(task) });
   }
   for (const task of dropped) {
     const card = task.card ? board?.cards[task.card] : undefined;

@@ -1,6 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { agentPresetsStore, type AgentPreset } from "@/agentPresets";
+import { effectiveLaunch, presetApplies } from "@/agentPresets/fingerprint";
 import { canvasStore } from "@/canvas/canvasStore";
 import { launchGroup } from "@/agents/groups";
 import { addTerminal } from "@/agents/terminals";
@@ -19,6 +21,7 @@ import { notify } from "./events";
 import { cleanMission, endMission, launchMission, mergeLineKept, mergeMember, reassignTask } from "./launch";
 import type { Member, Mission, QueuedTask } from "./mission";
 import { morningReport } from "./morning";
+import { presetGone } from "./presets";
 import { afterReport, giveNext, pumpQueue, settleQueue, toldKept } from "./queue";
 import { missionOf, setFleetClosed, setMission, updateMember } from "./store";
 import { addTeamMember } from "./manager";
@@ -1511,5 +1514,68 @@ describe("merge", () => {
     expect((await fleetTool("chef", "fusionner", { agent: "Batman" })).isError).toBe(true);
     expect((await fleetTool("chef", "fusionner", { agent: "Nobody" })).isError).toBe(true);
     expect(missionNow().members[0].report).toBeUndefined();
+  });
+});
+
+describe("a queued task's agent preset", () => {
+  const preset = (name: string, extra: Partial<AgentPreset> = {}): AgentPreset => ({
+    id: `id-${name.toLowerCase()}`, name, agent: "claude", model: null, effort: null, permission: null, skills: [], plugins: [], mcpServers: [], subagents: [], carriedMcpServers: [], instructions: "", ...extra,
+  });
+  const FRONTEND = preset("Frontend", { model: "claude-sonnet-5-5", permission: "work" });
+  const LEAN = preset("Lean");
+  const planned = (p: AgentPreset) => ({ id: p.id, name: p.name });
+  const extensions = { skillsOff: ["commit"], plugins: { "caveman@caveman": false } };
+  const repoHas = (presets: AgentPreset[]) => agentPresetsStore.setState({ byProject: { p1: { presets, defaultId: null, subagentDefaultId: null } }, status: { p1: "ready" }, deleted: {}, version: 0 });
+  const opened = () => vi.mocked(addTerminal).mock.calls[0][1];
+
+  beforeEach(() => {
+    workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+    repoHas([FRONTEND, LEAN]);
+  });
+
+  it("starts its new agent from the preset, in place of the Fleet's Edit-panel offs", async () => {
+    await setup({ queue: [{ ...next, preset: planned(FRONTEND) }] });
+    nodesStore.getState().update("chef", { session: { ...session, extensions } });
+    await afterReport("chef", "batman");
+    expect(created()).toEqual([expect.objectContaining({ task: "API" })]);
+    expect(opened()).toMatchObject({ presetId: FRONTEND.id });
+    expect(opened()).not.toHaveProperty("extensions");
+    expect(presetApplies(opened())).toBe(true);
+  });
+
+  it("runs the agent on the model the preset sets, over the level's, and the preset's permission by day", async () => {
+    await setup({ router: true, queue: [{ ...next, level: "faible", preset: planned(FRONTEND) }] });
+    await afterReport("chef", "batman");
+    expect(opened().model).toBeUndefined();
+    expect(effectiveLaunch(opened(), FRONTEND)).toMatchObject({ model: "claude-sonnet-5-5", permission: "work" });
+    expect(created()[0].model).toBe("claude-sonnet-5-5");
+  });
+
+  it("runs the agent on its level's model when the preset sets none, under the mission's permission", async () => {
+    await setup({ router: true, permission: "edits", queue: [{ ...next, level: "faible", preset: planned(LEAN) }] });
+    await afterReport("chef", "batman");
+    expect(opened().model).toBe("claude-haiku-5-5");
+    expect(presetApplies(opened())).toBe(true);
+    expect(effectiveLaunch(opened(), LEAN)).toEqual({ model: "claude-haiku-5-5", permission: "edits" });
+  });
+
+  it("starts without a preset deleted since the task was queued, with the Fleet's offs, and tells the Fleet", async () => {
+    repoHas([LEAN]);
+    await setup({ queue: [{ ...next, preset: planned(FRONTEND) }] });
+    nodesStore.getState().update("chef", { session: { ...session, extensions } });
+    await afterReport("chef", "batman");
+    expect(opened()).not.toHaveProperty("presetId");
+    expect(opened().extensions).toEqual(extensions);
+    expect(lines()).toContain(presetGone(created()[0].name, "API", planned(FRONTEND)));
+  });
+
+  it("is named by add_tasks and read back by queue, then given to the agent that takes the task", async () => {
+    await setup({ queue: [], members: [member("batman", "Batman", { report: done, merged: true })] });
+    const added = await fleetTool("chef", "add_tasks", { tasks: [{ titre: "API", consigne: "Fais l'API", budget_min: 30, preset: " FRONTEND " }, { titre: "Docs", consigne: "Write them", budget_min: 10 }] });
+    expect(added.isError).toBeUndefined();
+    expect(missionNow().queue).toEqual([expect.objectContaining({ title: "API", preset: planned(FRONTEND) }), expect.not.objectContaining({ preset: expect.anything() })]);
+    await afterReport("chef", "batman");
+    expect(opened()).toMatchObject({ presetId: FRONTEND.id });
+    expect(created()).toEqual([expect.objectContaining({ task: "API" })]);
   });
 });

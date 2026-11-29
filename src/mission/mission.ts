@@ -26,6 +26,29 @@ export interface SubTask {
   handedBy?: string;
   /** Titles of the mission's tasks it waits for: it is handed to no agent before each is done and merged (`./waits`). */
   waitsFor?: string[];
+  /** The agent preset its new agent starts from (`./presets`): that preset's kit, not the Fleet's. */
+  preset?: PlanPreset;
+}
+
+/**
+ * One of the repo's agent presets, as a task names it: its id, which the launch reads (`TerminalPayload.presetId`),
+ * and its name when it was planned, to show once it is renamed or deleted.
+ */
+export interface PlanPreset {
+  id: string;
+  name: string;
+}
+
+/**
+ * The repo's presets as a plan reads a task's `preset` (`namedPreset`), read beforehand by its caller (`./presets`
+ * planPresets): `find` takes a name as spawn_agent does. `cli`: the team runs that CLI, which takes no preset;
+ * `unread`: the repo's presets could not be read.
+ */
+export interface PresetLookup {
+  names: readonly string[];
+  find: (name: string) => PlanPreset | undefined;
+  cli?: string;
+  unread?: boolean;
 }
 
 /** A task waiting for a new agent. */
@@ -405,7 +428,14 @@ function readQueued(task: QueuedTask): QueuedTask {
     ...(typeof task.card === "string" && task.card ? { card: task.card } : {}),
     ...(typeof task.handedBy === "string" && task.handedBy ? { handedBy: task.handedBy } : {}),
     ...(waitsFor.length > 0 ? { waitsFor } : {}),
+    ...(readPlanPreset(task.preset) ?? {}),
   };
+}
+
+/** A task's preset as saved, `{ preset }`; nothing when absent or unreadable. */
+function readPlanPreset(raw: unknown): { preset: PlanPreset } | undefined {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  return typeof r.id === "string" && r.id && typeof r.name === "string" ? { preset: { id: r.id, name: r.name } } : undefined;
 }
 
 function readAmendment(raw: unknown): Amendment | undefined {
@@ -539,8 +569,26 @@ export function namedCard(r: Record<string, unknown>, cards: readonly string[]):
   return cards.includes(card) ? card : null;
 }
 
+/** A preset argument given: left out, null and an empty text are none (spawn_agent's reading). */
+export const presetGiven = (r: Record<string, unknown>) => r.preset !== undefined && r.preset !== null && r.preset !== "";
+
+/**
+ * The preset a task names (`preset`), read against the repo's (`presets`), as spawn_agent reads one: the preset, null
+ * when none is given, or why it is refused (its shape, a team that takes none, a name the repo lacks). Without
+ * `presets` (hand_off, which takes none) the argument is not read.
+ */
+export function namedPreset(r: Record<string, unknown>, n: number, presets: PresetLookup | undefined): PlanPreset | null | { refusal: string } {
+  const e = messages(agentMessages).plan;
+  if (!presets || !presetGiven(r)) return null;
+  if (typeof r.preset !== "string" || !r.preset.trim()) return { refusal: e.presetShape(n) };
+  if (presets.cli) return { refusal: e.presetCli(n, presets.cli) };
+  const found = presets.find(r.preset);
+  if (found) return found;
+  return { refusal: presets.unread ? e.presetUnread(n) : e.presetUnknown(n, r.preset.trim(), presets.names) };
+}
+
 /** `add_tasks`' arguments as tasks for the queue, or what is wrong. `cards`: ids of the cards of its linked boards. */
-export function proposedTasks(args: Record<string, unknown>, mission: Mission, groups: readonly PlanGroup[], cards: readonly string[] = []): QueuedTask[] | string {
+export function proposedTasks(args: Record<string, unknown>, mission: Mission, groups: readonly PlanGroup[], cards: readonly string[] = [], presets?: PresetLookup): QueuedTask[] | string {
   const e = messages(agentMessages).plan;
   const raw = args.tasks;
   if (!Array.isArray(raw) || raw.length === 0) return e.atLeastOne;
@@ -560,15 +608,18 @@ export function proposedTasks(args: Record<string, unknown>, mission: Mission, g
     if (wanted && !group) return e.notLinkedGroup(i + 1, wanted);
     const card = namedCard(r, cards);
     if (card === null) return e.card(i + 1, String(r.card));
+    const preset = namedPreset(r, i + 1, presets);
+    if (preset && "refusal" in preset) return preset.refusal;
     taken.push({ title: fields.title, by: { kind: "call", n: i + 1 } });
-    tasks.push({ ...fields, ...(group ? { group: { id: group.id, name: group.name } } : {}), ...(card ? { card } : {}) });
+    tasks.push({ ...fields, ...(group ? { group: { id: group.id, name: group.name } } : {}), ...(card ? { card } : {}), ...(preset ? { preset } : {}) });
   }
   return tasks;
 }
 
 /**
  * `propose_plan`'s arguments (internal names, `@/mcp/protocol`) as a plan, or what is wrong.
- * `linked`: names of the linked Claude agents; `groups`: the linked groups; `cards`: ids of the cards of its linked boards.
+ * `linked`: names of the linked Claude agents; `groups`: the linked groups; `cards`: ids of the cards of its linked boards;
+ * `presets`: the repo's agent presets, read when a sub-task names one.
  */
 export function proposedPlan(
   args: Record<string, unknown>,
@@ -576,6 +627,7 @@ export function proposedPlan(
   linked: readonly string[],
   groups: readonly PlanGroup[] = [],
   cards: readonly string[] = [],
+  presets?: PresetLookup,
 ): { name: string; task: string; plan: SubTask[] } | string {
   const e = messages(agentMessages).plan;
   const name = text(args.nom);
@@ -610,7 +662,11 @@ export function proposedPlan(
     if (wanted && !group) return e.notLinkedGroup(n, wanted);
     const card = namedCard(r, cards);
     if (card === null) return e.card(n, String(r.card));
-    plan.push({ ...fields, agent: known, ...(group ? { group: { id: group.id, name: group.name } } : {}), ...(card ? { card } : {}) });
+    const preset = namedPreset(r, n, presets);
+    if (preset && "refusal" in preset) return preset.refusal;
+    // A linked agent keeps its own setup: a preset is the kit of a new agent, made for the sub-task.
+    if (preset && known !== NEW_AGENT) return e.presetForNew(n);
+    plan.push({ ...fields, agent: known, ...(group ? { group: { id: group.id, name: group.name } } : {}), ...(card ? { card } : {}), ...(preset ? { preset } : {}) });
   }
   return { name, task, plan };
 }

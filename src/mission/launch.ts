@@ -43,6 +43,7 @@ import { unreported } from "./unreported";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 import { levelModel, modelLabel } from "./router";
 import { levelsRequired, routesLinked, teamAgent, teamModel } from "./teamModel";
+import { presetGone, teamPreset, type TeamPreset } from "./presets";
 import { agentState, canvasKnown, linkedTeamAgents, linkedGroups, missionOf, missionRunner, fleetShown, releaseSpawnedPermission, setMission, spawnedUnder, updateMember, workspaceCanvas } from "./store";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -122,12 +123,35 @@ const frameCenter = (frame: { x: number; y: number; width: number; height: numbe
 /** What the Fleet's own Edit panel turned off (skills, plugins, MCP servers, subagents): its new agents start without them too. */
 const fleetExtensions = (fleetId: string): ExtensionChoice | undefined => readExtensionChoice(sessionOf(nodesStore.getState().nodes[fleetId])?.extensions);
 
-/** The terminal of an agent created for the mission, in its worktree, on its team's CLI. */
-const agentPayload = (agent: AgentId, name: string, cwd: string, model?: string, permission?: Permission, extensions?: ExtensionChoice) => ({
+/** What a team agent starts with: everything installed but what the Fleet turned off, or its sub-task's preset. */
+interface TeamKit {
+  extensions?: ExtensionChoice;
+  presetId?: string;
+}
+
+/**
+ * The kit of a new agent of the team: its sub-task's preset (`./presets` teamPreset), which is the whole kit, as for
+ * spawn_agent(preset): the Fleet's Edit-panel offs give way to it, as the launch would prefer them per kind to the
+ * preset's own. Without one (none planned, or deleted since), the Fleet's offs, as before presets.
+ */
+const teamKit = (fleetId: string, preset: TeamPreset): TeamKit => (preset.presetId ? { presetId: preset.presetId } : { extensions: fleetExtensions(fleetId) });
+
+/**
+ * The model its terminal names: none under a preset that sets one, whose own model its launch reads then
+ * (`effectiveLaunch`) and which wins over the level's, as for spawn_agent(preset); else the router's, as before presets.
+ */
+const payloadModel = (preset: TeamPreset, model: string | undefined) => (preset.model ? undefined : model);
+
+/**
+ * The terminal of an agent created for the mission, in its worktree, on its team's CLI. The mission's permission (a
+ * night's) is its own field, so it binds over a preset's, which its launch reads only where the terminal sets none.
+ */
+const agentPayload = (agent: AgentId, name: string, cwd: string, model?: string, permission?: Permission, kit: TeamKit = {}) => ({
   ...newTerminalPayload({ ...defaultLaunchOptions(), cwd, agent }, name),
   ...(model ? { model } : {}),
   ...(permission ? { permission } : {}),
-  ...(extensions && agent === "claude" ? { extensions } : {}),
+  ...(kit.extensions && agent === "claude" ? { extensions: kit.extensions } : {}),
+  ...(kit.presetId && agent === "claude" ? { presetId: kit.presetId } : {}),
 });
 
 /** Like a linked agent, a group chosen in the plan may be gone at the go-ahead. */
@@ -151,8 +175,9 @@ type Restarts = Map<string, Promise<void>>;
 /**
  * dummyPlane — not the AI — forms the team: every worktree first, then the board and its Manager
  * (`./manager`), then the agents, the new ones as the Manager's sub-agents in a tree under it. A failure takes back what this launch made.
+ * `gone`: what the Manager is to hear of the agents whose sub-task's preset was deleted since the plan (`presetGone`).
  */
-async function formTeam(fleetId: string, workspaceId: string, project: string, mission: Mission, restarts: Restarts): Promise<Team> {
+async function formTeam(fleetId: string, workspaceId: string, project: string, mission: Mission, restarts: Restarts, gone: string[] = []): Promise<Team> {
   const plan = mission.plan ?? [];
   const linked = linkedTeamAgents(fleetId);
   const agents = plan.map((task) => (task.agent === NEW_AGENT ? null : (linked.find((a) => sameName(a.name, task.agent)) ?? null)));
@@ -169,6 +194,8 @@ async function formTeam(fleetId: string, workspaceId: string, project: string, m
     const root = await missionPrepare(project, mission.name ?? "mission");
     made.push(root);
     const members: Member[] = [];
+    // Each new agent's preset, read once its worktree is made: a linked agent keeps its own setup (`proposedPlan`).
+    const presets: TeamPreset[] = [];
     for (const [i, task] of plan.entries()) {
       const agent = agents[i];
       const name = agent?.name ?? nextName(pantheonOf(task), taken);
@@ -176,7 +203,10 @@ async function formTeam(fleetId: string, workspaceId: string, project: string, m
       const tree = await missionAddAgent(project, root.slug, name);
       made.push(tree);
       const linkedPayload = terminalOf(nodesStore.getState().nodes[agent?.nodeId ?? ""]);
-      const model = teamModel(fleetId, mission, task, linkedPayload);
+      const preset = agent === null && task.preset ? await teamPreset(fleetId, task) : {};
+      presets.push(preset);
+      if (preset.gone) gone.push(presetGone(name, task.title, preset.gone));
+      const model = preset.model ?? teamModel(fleetId, mission, task, linkedPayload);
       members.push({
         nodeId: agent?.nodeId ?? "",
         name,
@@ -197,7 +227,7 @@ async function formTeam(fleetId: string, workspaceId: string, project: string, m
     setup = await setUpBoard(fleetId, workspaceId, mission, teamAgent(fleetId), teamArrival(), pantheon);
     for (const [i, member] of members.entries()) {
       if (member.linked || member.group) continue;
-      const payload = agentPayload(teamAgent(fleetId), member.name, member.worktree, member.model, mission.permission, fleetExtensions(fleetId));
+      const payload = agentPayload(teamAgent(fleetId), member.name, member.worktree, payloadModel(presets[i], member.model), mission.permission, teamKit(fleetId, presets[i]));
       const nodeId = await addTeamMember(workspaceId, setup.managerId, payload, plan[i].title, quietly("mission"));
       if (!nodeId) throw new Error(t().launch.groupFailed);
       member.nodeId = nodeId;
@@ -209,7 +239,8 @@ async function formTeam(fleetId: string, workspaceId: string, project: string, m
       if (!group) continue;
       const frame = workspaceCanvas(workspaceId).frames.find((f) => f.id === group.id);
       if (!frame) throw new Error(t().launch.groupLost(group.name));
-      const nodeId = await addTerminal(workspaceId, agentPayload(teamAgent(fleetId), member.name, member.worktree, member.model, mission.permission, fleetExtensions(fleetId)), frameCenter(frame), frame.id, teamArrival());
+      const payload = agentPayload(teamAgent(fleetId), member.name, member.worktree, payloadModel(presets[i], member.model), mission.permission, teamKit(fleetId, presets[i]));
+      const nodeId = await addTerminal(workspaceId, payload, frameCenter(frame), frame.id, teamArrival());
       if (!nodeId) throw new Error(t().launch.groupFailed);
       member.nodeId = nodeId;
       joined.push(nodeId);
@@ -355,9 +386,10 @@ export async function launchMission(fleetId: string): Promise<void> {
   const restarts: Restarts = new Map();
   // Every agent of the team starts in a new worktree: what it is told of its dependencies is read while the team forms.
   const lookingUp = newWorktreeLine(fleetId, record.workspaceId);
+  const presetsGone: string[] = [];
   let team: Team;
   try {
-    team = await formTeam(fleetId, record.workspaceId, missionFolder(fleetId) || session.cwd, { ...mission, plan }, restarts);
+    team = await formTeam(fleetId, record.workspaceId, missionFolder(fleetId) || session.cwd, { ...mission, plan }, restarts, presetsGone);
   } catch (error) {
     setMission(fleetId, { state: "plan", error: errorText(error) });
     notify(fleetId, t().lines.couldNotStart(errorText(error)));
@@ -374,6 +406,8 @@ export async function launchMission(fleetId: string): Promise<void> {
   // The Manager gets its orders; the Fleet hears nothing of the team from now on (`missionRunner`).
   const names = team.members.map((m) => `${m.name} (${m.task})`).join(", ");
   notify(team.manager, t().lines.managerOrders(mission.name ?? "", fleetNameOf(fleetId), oneLine(mission.task ?? ""), team.board, names, team.branch, mission.maxAgents));
+  // After its orders: a preset deleted since the plan is said, never left for the Manager to find.
+  for (const line of presetsGone) notify(team.manager, line);
   talk(fleetId, team.board);
   talk(team.board, team.manager);
   void startMissionCards(fleetId, team.members, carded).catch(() => undefined);
@@ -785,22 +819,34 @@ export async function newMember(fleetId: string, workspaceId: string, mission: M
       return errorText(error);
     }
   }
-  const model = teamModel(fleetId, mission, task);
+  // Its sub-task's preset, read now: one deleted since the plan is said once the agent is made.
+  const preset: TeamPreset = task.preset ? await teamPreset(fleetId, task) : {};
+  const model = preset.model ?? teamModel(fleetId, mission, task);
+  const kit = teamKit(fleetId, preset);
   let nodeId: string | null = null;
   if (mission.manager && !chosen) {
     // Under its Manager: one more of its sub-agents, in its tree. It arrives on its own, never taking the view nor the keyboard.
-    const payload = agentPayload(teamAgent(fleetId), name, tree.path, model, mission.permission, fleetExtensions(fleetId));
+    const payload = agentPayload(teamAgent(fleetId), name, tree.path, payloadModel(preset, model), mission.permission, kit);
     nodeId = await addTeamMember(workspaceId, mission.manager, payload, task.title, quietly("mission"));
     if (nodeId) reflowTeam(workspaceId, mission.manager);
   } else if (frame) {
     // A queue's or a handover's agent arrives on its own, whenever a seat frees up: it never takes the view nor the keyboard.
-    nodeId = await addTerminal(workspaceId, agentPayload(teamAgent(fleetId), name, tree.path, model, mission.permission, fleetExtensions(fleetId)), frameCenter(frame), frame.id, quietly("mission"));
+    nodeId = await addTerminal(workspaceId, agentPayload(teamAgent(fleetId), name, tree.path, payloadModel(preset, model), mission.permission, kit), frameCenter(frame), frame.id, quietly("mission"));
   } else {
     const group = await launchGroup(
       { name: `Mission ${mission.name}`, role: "general", agents: [teamAgent(fleetId)] },
       defaultLaunchOptions(),
       besideFleet(fleetId, workspaceId, 1),
-      { pantheon, names: [name], cwds: [tree.path], models: [model], permission: mission.permission, extensions: fleetExtensions(fleetId), workspaceId },
+      {
+        pantheon,
+        names: [name],
+        cwds: [tree.path],
+        models: [payloadModel(preset, model)],
+        permission: mission.permission,
+        ...(kit.extensions ? { extensions: kit.extensions } : {}),
+        ...(kit.presetId ? { presetIds: [kit.presetId] } : {}),
+        workspaceId,
+      },
       quietly("mission"),
     );
     if (group) {
@@ -814,6 +860,7 @@ export async function newMember(fleetId: string, workspaceId: string, mission: M
     if (!worktreeOf) await missionDiscard(mission.project, [tree]).catch(() => undefined);
     return t().reassign.createFailed;
   }
+  if (preset.gone) notify(missionRunner(fleetId), presetGone(name, task.title, preset.gone));
   return {
     nodeId,
     name,
@@ -830,8 +877,11 @@ export async function newMember(fleetId: string, workspaceId: string, mission: M
   };
 }
 
-/** `reassign`: to a member who reported, or to a new agent; it gets the previous one's report and branch. */
-export async function reassignTask(fleetId: string, fromNodeId: string, target: string): Promise<{ name: string } | string> {
+/**
+ * `reassign`: to a member who reported, or to a new agent; it gets the previous one's report and branch. A member keeps
+ * its own kit: `keptKit` names the sub-task's preset it does not run, which only a new agent starts from.
+ */
+export async function reassignTask(fleetId: string, fromNodeId: string, target: string): Promise<{ name: string; keptKit?: string } | string> {
   const r = t().reassign;
   const record = nodesStore.getState().nodes[fleetId];
   const mission = missionOf(record);
@@ -847,6 +897,7 @@ export async function reassignTask(fleetId: string, fromNodeId: string, target: 
     return holder?.abandoned ? r.abandoned(holder.task, titles) : t().fleet.noSubtask(holder?.task ?? "", titles);
   }
   let to: Member;
+  let keptKit: string | undefined;
   // A finished member dummyPlane stopped to free its memory starts again on its conversation for the sub-task (`@/agents/finishedStop`).
   let asleep = false;
   // A new agent in the holder's worktree, on its branch: its work, committed or not, is there to go on with.
@@ -899,6 +950,8 @@ export async function reassignTask(fleetId: string, fromNodeId: string, target: 
     // Back to work, it takes a seat: one more, unless it or the agent it takes over from holds one now, which it frees.
     const addsSeat = !hasSeat(mission, found.nodeId) && !hasSeat(mission, from.nodeId);
     if (addsSeat && activeCount(fleetId, mission) >= mission.maxAgents) return r.targetTeamFull(found.name, task.title, seatsOf(fleetId, mission));
+    // Its terminal runs the kit it was made with: the sub-task's preset is a new agent's, and its runner hears so.
+    if (task.preset && terminalOf(nodesStore.getState().nodes[found.nodeId])?.presetId !== task.preset.id) keptKit = task.preset.name;
     to = {
       ...found,
       task: task.title,
@@ -940,7 +993,7 @@ export async function reassignTask(fleetId: string, fromNodeId: string, target: 
   // Started again once it holds the sub-task: its relaunch's start finds it waiting to be typed, not a stopped member to tell of.
   const restarted = asleep ? (wakingUp(to.nodeId) ?? wakeFinished(to.nodeId)).then(() => undefined) : undefined;
   void assign(fleetId, to, withTicketNote(fleetId, mission, withTeamNote(mission, subTaskText(mission.name ?? "", task, to.branch, handoverText(from, inPlace), setup)), task), restarted);
-  return { name: to.name };
+  return { name: to.name, ...(keptKit ? { keptKit } : {}) };
 }
 
 /**
