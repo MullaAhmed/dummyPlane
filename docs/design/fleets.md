@@ -24,7 +24,7 @@ Why: a specialised fleet plans faster (it knows the phases and asks only what va
 |---|---|---|
 | Name, description | Shown in the picker and on the Fleet's header | "Design audit": a rendered, multi-skill design and UX audit |
 | Playbook | Text added to the Fleet's role prompt (and the Manager's): the phases, what each hands the next, what done means, what to ask the user first | Harness, then capture, then audit, then summary, then cards; ask which lenses, stories and skills |
-| Roster | The roles its plan may use. Each role has a preset (one of the repo's agent presets), a default level and a cap on how many run at once | Harness engineer, journey engineer (cap 2: Chrome), one auditor per design skill, UX auditor, summariser, card writer |
+| Roster | The roles its plan may use. Each role has a preset (one of the repo's agent presets), a default level, a cap on how many run at once and its isolation (own or shared worktree) | Harness engineer, journey engineer (cap 2: Chrome), one auditor per design skill, UX auditor, summariser, card writer |
 | Plan skeleton | Optional sub-tasks with `waits_for` that the Fleet fills in from the goal | The five phases, auditors waiting for capture |
 | Mission defaults | Max active agents, permission, budgets | 6 agents, "edits" |
 
@@ -39,16 +39,21 @@ work. A specialised type therefore keeps today's parts (the board and its cards,
 that never loses work, the stall watch, relaunch and reassign, the router's levels) but **switches** the ones that do
 not fit its work (`FleetSwitches`; Generic keeps today's values):
 
-- **Manager:** a Manager terminal runs the team (today), or the Fleet runs it itself (the path missions from before
-  the Manager still take), for a small team where a second terminal is only overhead.
-- **Budgets:** enforced (told at 80 % and 100 %, red at twice), or targets only, as an overnight run's are.
-- **Plan approval:** the whole plan up front (today), or phase by phase: the user approves the first phase, and each
-  later phase is planned at its gate, from what the phase before found (an audit cannot plan its fixes before it has
-  found anything).
+**Decided 5** (the user, 2026-11-30): reuse and switch today's parts, not a new lighter fleet; Generic keeps today's
+behaviour. What the user finds rigid, and what answers it:
 
-Phases and gates (`FleetPhase`) give a type its own flow instead of one plan. My call (the user did not pick among
-the options): reuse and switch today's parts, not a new lighter fleet. Other rigid points (the Fleet cannot act
-itself; amendments only touch waiting tasks) are open for the UI rework.
+- **One fixed flow** → phases with gates (`FleetPhase`): a type has its own flow, and a gate holds a phase for the
+  user's answer.
+- **The whole plan up front, then amendments** → `planApproval: "phase"`: the user approves the first phase; inside
+  an approved phase the Fleet adds, edits and drops tasks nobody holds without an amendment; each later phase is
+  planned from what the one before found, and approved at its gate (an audit cannot plan its fixes before it has
+  found anything).
+- **Same kit, same isolation for every agent** → each role has its preset (the kit) and its `isolation`: its own
+  worktree and branch (today), or one worktree and branch shared by the role's agents of a phase, merged once when
+  all of them reported. No agent works without a worktree (Decided 2).
+- **Budgets** may be targets only (`budgets: "targets"`), as an overnight run's are, for work whose length is unknown.
+
+Not rigid, kept: the Fleet plans and babysits and a Manager runs the team, in every type.
 
 Agent presets stay the unit of a kit; a fleet type only points at them. Team presets (`src/presets/`, "Deploy
 team") save a canvas layout and keep their name; they are a different thing.
@@ -148,7 +153,7 @@ files changes until S6 is captured; the plumbing above goes first.
 4. Project skills copied into mission worktrees; reports folder per type.
 5. The type reaches the Fleet and the Manager (playbook, roster, phases in their prompts), roles in the plan, role
    caps in the queue.
-6. The switches: Manager, budgets, plan approval by phase.
+6. The switches: phases and gates, plan approval by phase, shared isolation per role, budgets as targets.
 7. The templates and their presets: Design audit, Bug sweep, Code review, Security sweep, Docs drift.
 8. The picker in the ＋ menu, "Link a fleet" and the palette.
 9. The Fleet UI rework, from the audit.

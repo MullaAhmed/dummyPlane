@@ -19,6 +19,12 @@ export interface FleetRole {
   level: Level | null;
   /** How many agents of this role work at once; null: no cap but the mission's. */
   maxAtOnce: number | null;
+  /**
+   * "own": each agent gets its own worktree and branch, squash-merged on its report (today). "shared": the role's agents
+   * of one phase work in one worktree and branch, made by the first of them, merged once when all of them reported
+   * (auditors writing one report each, a fixer and its verifier). Never no worktree: the user chose worktrees for all.
+   */
+  isolation: "own" | "shared";
 }
 
 /** One phase of a type's flow: the Fleet plans it, the Manager runs it, and a gate may hold it for the user. */
@@ -38,15 +44,18 @@ export interface FleetPhase {
  * today's values.
  */
 export interface FleetSwitches {
-  /** "separate": a Manager terminal runs the team (today). "fleet": the Fleet runs the team itself. */
-  manager: "separate" | "fleet";
   /** "enforced": told at 80 % and 100 %, red at twice the budget (today). "targets": budgets are only targets, as at night. */
   budgets: "enforced" | "targets";
-  /** "whole": the whole plan is approved before anything starts (today). "phase": the first phase is approved; each later phase is planned and approved at its gate. */
+  /**
+   * "whole": the whole plan is approved before anything starts, later changes as amendments (today). "phase": the user
+   * approves the first phase; inside an approved phase the Fleet adds, edits and drops tasks nobody holds without an
+   * amendment; each later phase is planned from what the one before found and approved at its gate.
+   */
   planApproval: "whole" | "phase";
 }
 
-export const GENERIC_SWITCHES: FleetSwitches = { manager: "separate", budgets: "enforced", planApproval: "whole" };
+/** Today's Fleet: what a fleet with no type runs on. The Manager stays in every type (the user did not find it rigid). */
+export const GENERIC_SWITCHES: FleetSwitches = { budgets: "enforced", planApproval: "whole" };
 
 export interface FleetType {
   id: string;
@@ -66,6 +75,25 @@ export interface FleetType {
   reportsFolder: string;
   /** The template it was made from (`FLEET_TYPE_TEMPLATES`), so a newer template can be offered later; null: made by hand. */
   templateId: string | null;
+}
+
+/** A template's role: it names an agent preset TEMPLATE, made in the repo (or found there by name) when the type is added. */
+export interface FleetRoleTemplate extends Omit<FleetRole, "presetId"> {
+  /** The id of an agent preset template (`AGENT_PRESET_TEMPLATES`, src/agentPresets/templates.ts); null: no preset. */
+  presetTemplateId: string | null;
+}
+
+/**
+ * A ready-made fleet type (`FLEET_TYPE_TEMPLATES`, src/fleetTypes/templates/index.ts): never created by itself. Settings ›
+ * Fleets' "New from template" adds it to the repo as an ordinary type, the user's to edit, after making each role's
+ * preset the repo lacks from its preset template.
+ */
+export interface FleetTypeTemplate {
+  readonly id: string;
+  /** One line in the interface's language, read from the messages when called: the picker's and the type's description. */
+  readonly description: () => string;
+  /** The type it adds, but for what adding it fills in: its id, its description, its roles' preset ids and `templateId`. */
+  readonly type: Omit<FleetType, "id" | "description" | "roles" | "templateId"> & { roles: FleetRoleTemplate[] };
 }
 
 /** One project's fleet types, as saved under `fleetTypesKey(projectId)`. */
