@@ -8,6 +8,78 @@ dummyPlane's first release will be 0.1.0; until then, its changes are listed und
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-11-29
+
+### Added
+
+- a canvas tab's menu exports, imports and saves as PNG its own scene, that tab shown first when it is not on screen
+- the Presets panel is a pop-up beside its rail button, with New preset and New from template
+- Settings opens as a workspace tab like Notes
+- the backend knows the settings workspace kind, one per project
+- the Frontend reviewer shows its shots as Images in a table of size by theme
+- an Image component for outputs: a local screenshot as a thumbnail the user clicks to enlarge
+- read_output_image, a command that gives the page an image file's bytes and nothing else
+- register the Frontend reviewer template, with permission work, and test it from the registry to spawn_agent and the launch
+- a preset's missing plugin offers Claude's own install, in a terminal on the canvas
+- a project's agent presets are read while it opens, so a restored terminal's prompt gets the presets hint
+- Presets panel on the right rail (click or drag a preset onto the canvas) and the terminal's preset in its edit panel
+- Agent presets section of Settings: list, marks, tabs, carried servers and templates
+- the edit panel's lists act on top of the terminal's agent preset; ExtensionListView for any owner of a choice
+- the tool list and a session's prompt speak of presets in a repo that has them
+- gear menu trimmed to the theme, four switches and All settings…; Models by level inline on the Settings page
+- palette's Open settings (Ctrl+,) and deep links to the Settings page
+- spawn_agent takes a preset: the table of the design, per-repo description and the preset's model
+- launch a terminal from its agent preset, a new one from the repo's Default
+- Frontend reviewer agent preset template, with Playwright MCP carried and its preview instructions
+- Settings page shell, its section registry and openSettings
+- apply an agent preset at a Claude agent's launch
+- agent presets contract: types, per-project store and the terminal's preset fields
+
+### Fixed
+
+- a touchpad pinch zooms the canvas on Windows, and the window itself never zooms
+- a preset added from a template takes the keyboard on its row, which the empty state's own button no longer can
+- a Settings section's crash notice stands on its rows' edge, and at 960 px the presets list gives way so the editor's six tabs fit
+- a tab shows its agent count only on a canvas: the Settings, Notes and Code tabs showed a 0 they never change
+- the Presets pop-up reads the repo's presets before it first opens, so the keyboard lands on the first one, not on Close
+- Agent presets with none says so once, its two ways to make one under it; the list's actions stack as wide as it; a cut name keeps its whole name in a title
+- the Settings tab leaves the keyboard to a field or dialog that took it, a fresh preset's name and a template's dialog
+- a refused model says which in a spoken line under the table, and its field's mark is the octagon's '!', never read as a clear button
+- a board placed over a folded group stays out of it, where the fold would hide it
+- the Settings tab's scene files bring the last canvas back and act on it, as Code Studio's Insert does
+- outputs and boards join their agent's group: open_board, a board placed in a group, the family group at a first sub-agent; a widened board grows its frame, a folded group hides it, closing frees it
+- the Presets pop-up lets the pointer through while a preset is dragged, and goes once the canvas takes the drop
+- a refused model is marked by the error's octagon, not its colour alone; Models by level reads at the UI step and says the router is off on a line of its own
+- a Settings section's title leads its groups at the dialog title's step, its hints wrap without a lone word, and a palette's focus ring stands off the chosen border
+- Settings' Canvas section drops the scene files, which act on one canvas that may not be on screen under it
+- a sub-agent inherits its parent's effective permission, its preset's when the parent runs one
+- a preset that sets a permission gives it to its sub-agent over its parent's, a mission's night included
+- Image's count warning counts only what shows at once, a relative path has its own placeholder reason, another path never shows the last one's refusal, and more Windows path tests
+- the Frontend reviewer's line ends without a period, as the wording rule says
+- the edit panel's Install sits flush under its reason; the server form comes into view when it opens
+- a new preset's name takes the keyboard once; test: Escape in the section's dialog and fields leaves the Settings page open
+- a session's presets hint reads only the presets the app already holds, so a launch asks nothing of a terminal's presets
+- the edit panel names the preset's model, effort and permission where the terminal sets none; the section's placeholder copy goes
+- a terminal whose presets cannot be read waits rather than start with everything; preset changes made in one go all count
+- the Settings page closes when the canvas takes the keyboard, keeps the command bar's draft, and holds Go to agents that ask
+- a terminal's first launch keeps its preset's key once its presets are read
+- the theme preview draws its second line at full ink, no opacity
+
+### Changed
+
+- a template's line is read from the messages; the empty-templates test names its empty list
+- the Frontend reviewer's Playwright server in a JSON file its Rust tests read too
+- a sub-agent can be given anything its CLI lists, whatever its spawner runs with
+
+### Documentation
+
+- a sub-agent inherits its parent's effective permission
+- agent presets are built; the preset's permission wins for its sub-agent; the install and frontend-preview notes match what was built
+- agent presets live in Settings › Agent presets; the rail panel, templates and the edit panel's preset line
+- the lane's two occupants, the presets' marks and missing words, a preset dragged onto the canvas
+- the Settings page, its sections and the trimmed gear menu
+- agent presets and the settings page, design draft
+
 ## [0.4.0] - 2026-11-23
 
 ### Added
