@@ -6,8 +6,9 @@ import { rolePreset } from "./kit";
  * are reported and lists the real ones, which the Fleet plans the fixes from. Its list is its report: nothing is written
  * in the repo.
  *
- * - No Linear plugin: it would bring Linear's server into every triager's session for one source among several. For
- *   Linear, the Fleet reads the tickets itself (its own tools reach them) and puts their text in the brief.
+ * - No Linear plugin: it would bring Linear's server into every triager's session for one source among several. On an
+ *   overnight run the Fleet reads Linear's tickets itself (`tickets`: its night gets Linear's read-only server) and puts
+ *   their text in the brief; by day the user pastes them, or adds the plugin to this preset.
  * - Permission "work": it runs gh and git to read issues and history; asked at each call, it would hold the mission.
  * - Effort medium: reading and sorting, with the code read only to point at the suspects.
  */

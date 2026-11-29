@@ -6,9 +6,9 @@ import { COMMIT_RULE, rolePreset } from "./kit";
  * Design audit and the Code review.
  *
  * - It writes the cards into CARDS.md and gives them in its report; it opens no board. A mission's own board is its
- *   Manager's (read-only to the team), and a board a team agent opens stands in the mission's group, which goes at the
- *   clean-up. So the playbooks have the Fleet open the fixes' board beside itself from this report: it outlives the
- *   mission, and a fix mission can be planned from its column.
+ *   Manager's (read-only to the team), and a board a team agent opens stands in the mission's group, beside an agent
+ *   that closes once merged: whether it outlives the clean-up is not settled. So the playbooks have the Fleet open the
+ *   fixes' board beside itself from this report, outside the mission, where a fix mission can be planned from its column.
  * - Permission "edits": it reads the summary and the code, and writes one file; no shell.
  * - Effort medium: the decisions were the user's and the summariser's; this is careful writing.
  */
