@@ -6,6 +6,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { canvasStore } from "@/canvas/canvasStore";
 import { addFleetToGroup } from "@/fleet/fleets";
 import { fleetTypesStore } from "@/fleetTypes/store";
+import { getSetting } from "@/ipc/db";
 import { GENERIC_SWITCHES, type FleetType } from "@/fleetTypes/types";
 import { workspacesStore } from "@/store/workspaces";
 import { GroupMenu } from "./GroupMenu";
@@ -72,8 +73,11 @@ describe("Link a fleet in the group menu", () => {
     expect(addFleetToGroup).toHaveBeenCalledExactlyOnceWith("g");
   });
 
-  it("is the same while the fleet types are not read yet", async () => {
+  it("is the same while the fleet types are still being read", async () => {
+    // The read never ends: the repo's types are unknown, so none is offered.
+    vi.mocked(getSetting).mockReturnValue(new Promise(() => undefined));
     await openMenu();
+    expect(fleetTypesStore.getState().status.p1).toBe("loading");
     expect(subTrigger()).toBeUndefined();
     await act(async () => plainItem()!.click());
     expect(addFleetToGroup).toHaveBeenCalledExactlyOnceWith("g");

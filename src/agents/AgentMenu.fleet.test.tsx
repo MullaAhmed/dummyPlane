@@ -94,9 +94,15 @@ describe("Fleet in the ＋ menu, with no fleet type in the repo", () => {
     expect(menuOpen()).toBe(false);
   });
 
-  it("does the same while the fleet types are not read yet, or outside a project", async () => {
+  it("does the same while the fleet types are still being read", async () => {
+    // The read never ends: the repo's types are unknown, so none is offered.
+    mockIPC((cmd, args) => {
+      if ((args as { key?: string } | undefined)?.key?.startsWith("fleetTypes.")) return new Promise(() => undefined);
+      return cmd === "list_agents" ? AGENT_IDS.map((id) => ({ id, available: id === "claude" || id === "shell" })) : cmd === "list_shells" ? ["powershell"] : undefined;
+    });
     workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "w1", position: 0, pantheon: null, kind: "canvas", folder: null }], activeId: "w1", status: "ready" });
     await openMenu();
+    expect(fleetTypesStore.getState().status.p1).toBe("loading");
     await act(async () => fleetRow().click());
     expect(uiStore.getState().placing).toEqual({ fleet: true });
   });
