@@ -39,6 +39,7 @@ const TOOLS: Record<string, string> = {
   linked_agents: "linked_agents",
   message_agent: "message_agent",
   read_agent: "read_agent",
+  link_agent: "link_agent",
   linked_boards: "linked_boards",
   add_board_card: "add_board_card",
   move_board_card: "move_board_card",

@@ -18,21 +18,18 @@ import { joiningWire, wireReading, withTalkWire } from "./wires";
  */
 
 /**
- * A message passed from `fromId` to `toId`: the wire that joins them (either
- * way round, of any kind; a Fleet's wire to a group joins it with each of the
- * group's members) shows it, a talk wire drawn first when none does, in their
- * workspace's scene, on screen or stored. Ends: a terminal, a Fleet or a Kanban
- * board, alive. A scene never read, or an end it lacks: only the pulse.
+ * The wire that joins `fromId` and `toId` (either way round, of any kind; a
+ * Fleet's wire to a group joins it with each of the group's members), a talk
+ * wire drawn first when none does, in their workspace's scene, on screen or
+ * stored. Ends: a terminal, a Fleet or a Kanban board, alive. Null when the
+ * scene was never read or the two are in different workspaces; else the scene
+ * as it stands now, and that wire, null when an end is not alive in it.
  */
-export function talk(fromId: string, toId: string): void {
-  if (fromId === toId) return;
+function joinWith(fromId: string, toId: string): { elements: readonly ExcalidrawElement[]; wire: ExcalidrawArrowElement | null } | null {
   const nodes = nodesStore.getState().nodes;
   const workspaceId = nodes[fromId]?.workspaceId;
   const scene = workspaceId && nodes[toId]?.workspaceId === workspaceId ? sceneAccess(workspaceId) : null;
-  if (!scene) {
-    assumedPulse(fromId, toId);
-    return;
-  }
+  if (!scene) return null;
   let elements = scene.elements();
   let wire = joiningWire(elements, fromId, toId);
   if (!wire) {
@@ -44,7 +41,28 @@ export function talk(fromId: string, toId: string): void {
       wire = joiningWire(elements, fromId, toId);
     }
   }
-  pulse(elements, wire, fromId, toId);
+  return { elements, wire };
+}
+
+/**
+ * A message passed from `fromId` to `toId`: the wire that joins them shows it,
+ * a talk wire drawn first when none does (`joinWith`). A scene never read, or
+ * an end it lacks: only the pulse.
+ */
+export function talk(fromId: string, toId: string): void {
+  if (fromId === toId) return;
+  const joined = joinWith(fromId, toId);
+  if (!joined) assumedPulse(fromId, toId);
+  else pulse(joined.elements, joined.wire, fromId, toId);
+}
+
+/**
+ * The wire that joins `fromId` and `toId`, a talk wire drawn first when none
+ * does, and no pulse: no message passed. For an agent that links itself to
+ * another (link_agent). Null when none could be drawn (`joinWith`).
+ */
+export function joinWithTalkWire(fromId: string, toId: string): ExcalidrawArrowElement | null {
+  return fromId === toId ? null : (joinWith(fromId, toId)?.wire ?? null);
 }
 
 /**

@@ -165,9 +165,15 @@ export const agentMessages = defineMessages({
         "The skills, MCP servers and plugins a sub-agent of yours could be given with spawn_agent's skills, mcp_servers and plugins ([] for none): what its CLI loads in your folder, each described, with whether it is on by default, and why one cannot be picked. " +
         "This repo has presets: with spawn_agent's preset you need none of this, the preset is the kit. Call it only when no preset fits and you pick the lists yourself, and pick for that sub-agent only what its task needs.",
       linkedAgents:
-        "The agents linked to yours by a wire on the canvas (the user draws one with \"+ Link\" under a terminal; spawn_agent's wire to a sub-agent counts too) and, in a mission its Manager runs, your Manager and your teammates, and the Fleet the user linked you to (relation \"fleet\": message_agent reaches it, hand_off hands it a task, read_agent does not read it): name, id, state and relation. Only these can be messaged or read; the first message to one with no wire draws one.",
+        "The agents linked to yours by a wire on the canvas (the user draws one with \"+ Link\" under a terminal; spawn_agent's wire to a sub-agent counts too) and, in a mission its Manager runs, your Manager and your teammates, and the Fleet the user linked you to (relation \"fleet\": message_agent reaches it, hand_off hands it a task, read_agent does not read it): name, id, state and relation. Only these can be messaged or read; the first message to one with no wire draws one. An agent you talk with that is not listed: link_agent links you to it.",
+      linkAgent:
+        "Link yourself to another agent on your canvas that you talk with (through Claude Code's own SendMessage, or because the user told you about it), so that message_agent and read_agent reach it, and it reaches you the same way. " +
+        "One call, at once: no approval, and nothing is sent to it. Name it by its name or title (the name linked_agents and its terminal show, and that Claude's other sessions see), by its dummyplane:// link, by its id, or by its session id. " +
+        "It must be an agent that takes instructions (not a plain shell), on your own canvas (workspace), and not a Fleet or a board. A wrong or ambiguous name is refused with the agents you can link to. " +
+        "The link is a dashed wire on the canvas, the same one a message between two agents draws; the user deletes it to unlink.",
+      linkAgentWhom: "The agent to link yourself to: its name or title, its dummyplane:// link (the user copies it from its terminal's menu), its id, or its Claude or Codex session id.",
       messageAgent:
-        "Send a message to a linked agent: it is typed into its terminal and submitted, as \"[dummyPlane] Message from <your name> …: <text>\". " +
+        "Send a message to a linked agent (an agent not linked to you yet: link_agent first): it is typed into its terminal and submitted, as \"[dummyPlane] Message from <your name> …: <text>\". " +
         "An answer, if any, arrives in your terminal the same way: do not wait or poll for it. " +
         "To give new work to a sub-agent of yours that has reported, pass a title for that work: its terminal then shows the new task, not the one it finished. " +
         "A finished agent whose session dummyPlane stopped to free memory starts again on its own conversation, and gets the message once its session is ready. " +
@@ -605,9 +611,9 @@ export const agentMessages = defineMessages({
     /** Two agents linked by a wire (`./linkTools.ts`). */
     links: {
       noCanvas: "Your workspace's canvas is not loaded: open it in dummyPlane, then try again.",
-      none: "No agent is linked to you. The user links two agents with \"+ Link\" under a terminal, then a click on the other agent.",
+      none: "No agent is linked to you. The user links two agents with \"+ Link\" under a terminal, then a click on the other agent; or link yourself to an agent you talk with, with link_agent.",
       whom: "Name the linked agent (agent).",
-      notLinked: (name: string, linked: string) => `"${name}" is not linked to you. Linked: ${linked}.`,
+      notLinked: (name: string, linked: string) => `"${name}" is not linked to you. Linked: ${linked}. To reach another agent on your canvas, link yourself to it first with link_agent.`,
       ambiguous: (name: string, ids: string) => `Several linked agents are named "${name}": give its id instead (${ids}).`,
       nothingToSend: "Nothing to send (text).",
       stopped: (name: string) => `${name} is stopped: its terminal is not running, the message is not sent.`,
@@ -640,6 +646,25 @@ export const agentMessages = defineMessages({
       wakeSlow: (name: string) =>
         `${name}'s session has not opened after a minute: a question may be waiting for the user in its terminal (answer_dialog reads it if it is your sub-agent; else only the user answers it). dummyPlane types your message as soon as it opens: do not send it again.`,
       emptyTerminal: "(empty terminal)",
+    },
+    /** link_agent: an agent links itself to another, with a talk wire (`./linkAgent.ts`). */
+    linkAgent: {
+      noCanvas: "Your workspace's canvas is not loaded: open it in dummyPlane, then try again.",
+      whom: (list: string) => `Which agent (agent)? Its name or title, its dummyplane:// link, its id or its session id. Agents on your canvas you can link to: ${list}.`,
+      unknown: (name: string, list: string) => `No agent "${name}" on your canvas. Agents you can link to: ${list}. Name one by its name or title, its dummyplane:// link, its id or its session id.`,
+      nobody: "none: no other agent that takes instructions is on your canvas",
+      linkedAlready: "linked",
+      more: (left: number) => `, and ${left} more (give an id or a dummyplane:// link)`,
+      ambiguous: (name: string, picks: string) => `Several agents are named "${name}": give one's id instead (${picks}).`,
+      self: "That is you: link_agent links you to another agent.",
+      notAnAgent: (name: string, what: string) => `${name} is ${what}, not an agent: link_agent links agents only.`,
+      otherCanvas: (name: string, workspace: string) =>
+        `${name} is on another canvas${workspace ? ` (the workspace "${workspace}")` : ""}: a wire joins two agents of the same canvas only, so you cannot link to it. Only the user can bring you onto one canvas.`,
+      notInstructable: (name: string) => `${name} is a plain terminal, not an agent that takes instructions: it would run a message as a command. link_agent links agents only.`,
+      already: (name: string) => `Already linked to ${name}: message_agent and read_agent reach it. Nothing was changed.`,
+      linked: (name: string) =>
+        `Linked to ${name}: a dashed wire joins you on the canvas, and message_agent and read_agent reach it now (it reaches you the same way). Nothing was sent to it. The user deletes the wire to unlink you.`,
+      notDrawn: (name: string) => `The wire to ${name} could not be drawn: it is not on your canvas.`,
     },
     /** show_output and output_guide (`@/nodes/output/show`). */
     boards: {
