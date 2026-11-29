@@ -89,3 +89,26 @@ describe("links", () => {
     canvasStore.getState().setLinks({});
   });
 });
+
+describe("the drawn selection last cleared", () => {
+  const drawn = (id: string, version = 1) => ({ id, version }) as never;
+
+  it("is kept with its time when the selection is cleared, as a click into a terminal clears it", () => {
+    canvasStore.setState({ drawnSelection: [], lastDrawnSelection: null });
+    canvasStore.getState().setDrawnSelection([drawn("a"), drawn("b")]);
+    expect(canvasStore.getState().lastDrawnSelection).toBeNull();
+    // Another selection is no clearing.
+    canvasStore.getState().setDrawnSelection([drawn("c")]);
+    expect(canvasStore.getState().lastDrawnSelection).toBeNull();
+    const before = Date.now();
+    canvasStore.getState().setDrawnSelection([]);
+    const kept = canvasStore.getState().lastDrawnSelection!;
+    expect(kept.ids).toEqual(["c"]);
+    expect(kept.at).toBeGreaterThanOrEqual(before);
+    // A new selection leaves it: it is replaced when that one is cleared in turn.
+    canvasStore.getState().setDrawnSelection([drawn("d")]);
+    expect(canvasStore.getState().lastDrawnSelection).toBe(kept);
+    canvasStore.getState().setDrawnSelection([]);
+    expect(canvasStore.getState().lastDrawnSelection!.ids).toEqual(["d"]);
+  });
+});

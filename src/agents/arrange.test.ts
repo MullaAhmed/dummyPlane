@@ -730,3 +730,33 @@ describe("arrangesWholeCanvas", () => {
     expect(arrangesWholeCanvas(input(tidy, { only: ["a", "b"] }))).toBe(false);
   });
 });
+
+describe("an agent's drawing", () => {
+  /** What draw leaves on the scene (src/mcp/drawTools.ts): its elements marked and in one group, an arrow bound between two of them. */
+  const drawing = (x: number, y: number, fields: Record<string, unknown> = {}) => {
+    const mark = { groupIds: ["d1"], customData: { dummyplane: { kind: "drawing", drawing: "d1", drawnBy: "a" } }, ...fields };
+    return [
+      shape("d-a", x, y, mark),
+      shape("d-b", x + 200, y, mark),
+      shape("d-r", x + 50, y + 25, { ...mark, type: "arrow", points: [[0, 0], [150, 0]], startBinding: { elementId: "d-a", focus: 0, gap: 8 }, endBinding: { elementId: "d-b", focus: 0, gap: 8 } }),
+    ];
+  };
+
+  it("stays where it stands, whole, outside frames when the canvas is arranged", () => {
+    const elements = [node("a", 3000, 2000), node("b", 0, 0), ...drawing(800, 0)];
+    const result = arrangedElements(input(elements));
+    expect(result).not.toBeNull();
+    for (const id of ["d-a", "d-b", "d-r"]) expect(at(result, id)).toMatchObject({ x: elements.find((e) => e.id === id)!.x, y: elements.find((e) => e.id === id)!.y });
+  });
+
+  it("moves whole, by one shift, when the group the user dragged it into is arranged", () => {
+    const elements = [frame("g", 0, 0, 3000, 2000), node("a", 1500, 900, { frameId: "g" }), ...drawing(100, 1600, { frameId: "g" })];
+    const result = arrangedElements(input(elements));
+    const shifts = ["d-a", "d-b", "d-r"].map((id) => {
+      const before = elements.find((e) => e.id === id)!;
+      return [at(result, id).x - before.x, at(result, id).y - before.y];
+    });
+    expect(shifts[1]).toEqual(shifts[0]);
+    expect(shifts[2]).toEqual(shifts[0]);
+  });
+});
