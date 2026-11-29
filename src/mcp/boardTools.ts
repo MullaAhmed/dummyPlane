@@ -184,7 +184,7 @@ async function moveBoardCard(nodeId: string, args: Record<string, unknown>): Pro
 }
 
 /** A list argument: an array, or the JSON text of one (some clients send a list as a string); null otherwise. */
-function listArg(raw: unknown): unknown[] | null {
+export function listArg(raw: unknown): unknown[] | null {
   if (Array.isArray(raw)) return raw;
   if (typeof raw !== "string") return null;
   try {

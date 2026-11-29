@@ -121,6 +121,11 @@ interface CanvasState {
   /** The drawn (non-node) elements selected on screen: what the selection panel acts on. */
   drawnSelection: ExcalidrawElement[];
   setDrawnSelection: (elements: ExcalidrawElement[]) => void;
+  /**
+   * The drawn selection last cleared, and when: a click into a terminal clears the selection, so an agent asked about
+   * the sketch the user had selected reads it from here (read_drawings, src/mcp/drawTools.ts).
+   */
+  lastDrawnSelection: { ids: string[]; at: number } | null;
   /** Each quick note's host, while that terminal or Fleet is on the canvas (src/nodes/note/link.ts). */
   noteHosts: Record<string, string>;
   setNoteHosts: (hosts: Record<string, string>) => void;
@@ -160,8 +165,12 @@ export const canvasStore = createStore<CanvasState>()((set, get) => ({
   },
   drawnSelection: [],
   setDrawnSelection: (elements) => {
-    if (!sameDrawn(get().drawnSelection, elements)) set({ drawnSelection: elements });
+    const current = get().drawnSelection;
+    if (sameDrawn(current, elements)) return;
+    const cleared = current.length > 0 && elements.length === 0;
+    set(cleared ? { drawnSelection: elements, lastDrawnSelection: { ids: current.map((e) => e.id), at: Date.now() } } : { drawnSelection: elements });
   },
+  lastDrawnSelection: null,
   noteHosts: {},
   setNoteHosts: (hosts) => {
     const current = get().noteHosts;

@@ -65,7 +65,7 @@ afterEach(() => {
 describe("linked agents' tools", () => {
   it("are listed for agents after their own tools, and refused to a fleet", async () => {
     const list = (await answer({ callId: 1, nodeId: "batman", method: "tools/list", params: {} })) as { tools: { name: string }[] };
-    expect(list.tools.map((t) => t.name)).toEqual(["declare_steps", "step", "report", "spawn_agent", "installed_extras", "linked_agents", "message_agent", "read_agent", "linked_boards", "add_board_card", "move_board_card", "open_board", "show_output", "output_guide", "run_command", "answer_dialog", "hand_off", "read_node", "notes"]);
+    expect(list.tools.map((t) => t.name)).toEqual(["declare_steps", "step", "report", "spawn_agent", "installed_extras", "linked_agents", "message_agent", "read_agent", "linked_boards", "add_board_card", "move_board_card", "open_board", "show_output", "output_guide", "draw", "read_drawings", "erase_drawing", "run_command", "answer_dialog", "hand_off", "read_node", "notes"]);
     const manager = (await answer({ callId: 1, nodeId: "chef", method: "tools/list", params: {} })) as { tools: { name: string }[] };
     expect(manager.tools.map((t) => t.name)).not.toContain("message_agent");
     // A Fleet reaches its mission's Manager with a tool of its own (`./router.test.ts`).
