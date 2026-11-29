@@ -30,7 +30,7 @@ let uninstall: () => void;
 beforeEach(() => {
   mockIPC(() => undefined);
   nodesStore.setState({ nodes: {} } as never);
-  usageStore.setState({ sessions: {}, limits: null, launchedAt: {} });
+  usageStore.setState({ sessions: {}, accountLimits: {}, nodeAccounts: {}, launchedAt: {} });
   uninstall = installClaudeConversations();
 });
 
