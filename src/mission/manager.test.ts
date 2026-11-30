@@ -184,6 +184,40 @@ describe("the Manager's terminal", () => {
     expect(payload.claudeSessionId).toBeUndefined();
   });
 
+  describe("of a typed mission (its scratch folder, --add-dir)", () => {
+    const scratch = "C:/Temp/dummyplane/p1/x/auth";
+
+    it("is granted the mission's scratch folder, read from the store at the go-ahead", async () => {
+      await fleet({ folders: { reports: "docs/audits/auth", scratch } });
+      const payload = managerPayload("chef", missionOf(nodesStore.getState().nodes.chef)!, "claude", "Manager")!;
+      expect(payload.addDirs).toEqual([scratch]);
+    });
+
+    it("is granted the folder the store holds now, whatever the mission it was handed: the go-ahead sets it after that one was read", async () => {
+      await fleet();
+      const handed = missionOf(nodesStore.getState().nodes.chef)!;
+      expect(managerPayload("chef", handed, "claude", "Manager")).not.toHaveProperty("addDirs");
+      nodesStore.getState().update("chef", { mission: { ...handed, folders: { scratch } } });
+      expect(managerPayload("chef", handed, "claude", "Manager")!.addDirs).toEqual([scratch]);
+    });
+
+    it("is granted nothing on Codex, which has no such grant, nor on a mission without a scratch folder", async () => {
+      await fleet({ folders: { scratch } });
+      expect(managerPayload("chef", missionOf(nodesStore.getState().nodes.chef)!, "codex", "Manager")).not.toHaveProperty("addDirs");
+      nodesStore.setState({ nodes: {} });
+      await fleet({ folders: { reports: "docs/audits/auth" } });
+      expect(managerPayload("chef", missionOf(nodesStore.getState().nodes.chef)!, "claude", "Manager")).not.toHaveProperty("addDirs");
+    });
+
+    it("is left without a grant while the mission is only drafted or planned", async () => {
+      for (const state of ["redaction", "plan"]) {
+        nodesStore.setState({ nodes: {} });
+        await fleet({ state, folders: { scratch } });
+        expect(managerPayload("chef", missionOf(nodesStore.getState().nodes.chef)!, "claude", "Manager")).not.toHaveProperty("addDirs");
+      }
+    });
+  });
+
   it("is named Manager, numbered when the workspace has one already", async () => {
     await fleet();
     await nodesStore.getState().create("old", { workspaceId: "w1", kind: "terminal", payload: { ...session, role: undefined, name: "Manager" } });

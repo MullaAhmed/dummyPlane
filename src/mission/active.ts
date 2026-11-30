@@ -28,6 +28,8 @@ export function freeSeat(fleetId: string, title: string) {
 
 export const seatHeld = (fleetId: string, title: string) => seats.get(fleetId)?.has(title) === true;
 export const seatsHeld = (fleetId: string) => seats.get(fleetId)?.size ?? 0;
+/** The seats held for new agents on their way, by the title each holds them under (`reassign:<title>` for a reassign's). */
+export const seatTitles = (fleetId: string): string[] => [...(seats.get(fleetId) ?? [])];
 
 /**
  * Members whose seat reassign "new" holds for the agent it creates in their place: the held seat counts for both, once.

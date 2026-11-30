@@ -4,12 +4,15 @@ import { agentMessages } from "@/mcp/messages";
 import { nodesStore } from "@/store/nodes";
 import { activeCount, freeSeat, holdSeat, moving, oneAtATime, seatHeld, seatsHeld, seatsOf } from "./active";
 import { duplicateWork } from "./activeWork";
+import { capHold, withinCaps } from "./caps";
 import type { ActiveWork } from "./duplicateTask";
 import { notify } from "./events";
+import { fleetTypeOf, GENERIC_READ, typedBriefNote, typedFleet } from "./fleetType";
 import { assign, leftBehind, mergeMember, newMember, subTaskText, withTeamNote, withTicketNote } from "./launch";
 import { newWorktreeLine } from "./setup";
 import { conflictPending, NEW_AGENT, noNewWork, type Member, type Mission, type QueuedTask, type Report, type SubTask } from "./mission";
 import { agentState, canvasKnown, isFleetClosed, missionOf, missionRunner, setMission, updateMember } from "./store";
+import { teamAgent } from "./teamModel";
 import { waitingOn, waitState } from "./waits";
 
 const t = () => messages(agentMessages);
@@ -126,14 +129,19 @@ function skipped(fleetId: string, mission: Mission, task: QueuedTask, tell = tru
   return true;
 }
 
+/** The queue's tasks nobody is starting on yet, that wait for no other task and that nobody else is at work on. */
+function openTasks(fleetId: string, mission: Mission, tell = true): QueuedTask[] {
+  // A task waiting for others (`waitsFor`) takes no seat, nor a merging member's, before each of them is in.
+  return (mission.queue ?? []).filter((task) => !seatHeld(fleetId, task.title) && waitingOn(mission, task).length === 0 && !skipped(fleetId, mission, task, tell));
+}
+
 /**
- * The queue's tasks nobody is starting on yet, and nobody else is at work on; the first ones wait for the members
- * being merged, whose seats they will take. A skipped duplicate takes no seat: the tasks behind it start.
+ * The queue's tasks that may start now: open (`openTasks`), and whose role is not at its cap (`./caps`); the first ones wait
+ * for the members being merged, whose seats they will take. A skipped duplicate, or a task its role's cap holds, takes no
+ * seat: the tasks behind it start.
  */
 function unclaimed(fleetId: string, mission: Mission, tell = true): QueuedTask[] {
-  // A task waiting for others (`waitsFor`) takes no seat, nor a merging member's, before each of them is in.
-  const left = (mission.queue ?? []).filter((task) => !seatHeld(fleetId, task.title) && waitingOn(mission, task).length === 0 && !skipped(fleetId, mission, task, tell));
-  return left.slice(mission.members.filter((m) => moving.has(m.nodeId)).length);
+  return withinCaps(fleetId, mission, openTasks(fleetId, mission, tell)).slice(mission.members.filter((m) => moving.has(m.nodeId)).length);
 }
 
 /** What a new agent's creation has to say, and the agent: it joined and took `task`, or why not; nothing when the mission no longer wants it. */
@@ -150,6 +158,8 @@ async function create(fleetId: string, task: QueuedTask): Promise<{ said: string
   const made = await newMember(fleetId, record.workspaceId, mission, { ...task, agent: NEW_AGENT });
   if (typeof made === "string") return { said: t().lines.newFailed(task.title, made) };
   const setup = await lookingUp;
+  // A typed mission's agent is told its role, its folders and its commit rule (`./fleetType`); Generic's brief is as it was.
+  const typed = typedFleet(fleetId) ? await fleetTypeOf(fleetId) : GENERIC_READ;
   const now = missionNow(fleetId);
   // Finished meanwhile: its team is gone, this one would sit idle in its worktree.
   if (now?.state !== "en_cours") {
@@ -162,7 +172,8 @@ async function create(fleetId: string, task: QueuedTask): Promise<{ said: string
   // In the tick it joins the team: counted once, never twice nor not at all.
   freeSeat(fleetId, task.title);
   void startMissionCards(fleetId, [made], [subTask]).catch(() => undefined);
-  void assign(fleetId, made, withTicketNote(fleetId, now, withTeamNote(now, subTaskText(now.name ?? "", subTask, made.branch, undefined, setup)), task));
+  const note = typedBriefNote(typed, now, subTask, teamAgent(fleetId));
+  void assign(fleetId, made, withTicketNote(fleetId, now, withTeamNote(now, subTaskText(now.name ?? "", subTask, made.branch, undefined, setup, note)), task));
   return { said: t().lines.newAgent(made.name, task.title, queue.length), made };
 }
 
@@ -289,7 +300,12 @@ export async function giveNext(fleetId: string, member: Member): Promise<{ given
     if (held?.who) return { refused: t().lines.duplicateNext(held.task.title, held.who) };
     // Or tasks that wait for others: say for which.
     const blocked = waiting.find((task) => waitingOn(mission, task).length > 0);
-    return { refused: blocked ? t().lines.nextWaits(blocked.title, unmet(mission, blocked)) : t().lines.nothingFor(member.name) };
+    if (blocked) return { refused: t().lines.nextWaits(blocked.title, unmet(mission, blocked)) };
+    // Or tasks whose role is at its cap: say which role holds them, and who.
+    const capped = openTasks(fleetId, mission, false)
+      .map((task) => ({ task, hold: capHold(fleetId, mission, task) }))
+      .find(({ hold }) => hold);
+    return { refused: capped?.hold ? t().lines.roleCapped(capped.task.title, capped.hold) : t().lines.nothingFor(member.name) };
   }
   if (!canvasKnown(fleetId)) return { refused: t().reassign.hidden };
   if (!seatLeft(fleetId, mission)) return { refused: t().lines.noSeat(seatsOf(fleetId, mission)) };

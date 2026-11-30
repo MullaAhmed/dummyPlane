@@ -44,6 +44,8 @@ import { modelRouterStore } from "@/app/modelRouterSetting";
 import { levelModel, modelLabel } from "./router";
 import { levelsRequired, routesLinked, teamAgent, teamModel } from "./teamModel";
 import { presetGone, teamPreset, type TeamPreset } from "./presets";
+import { startsAtGoAhead } from "./caps";
+import { fleetTypeOf, GENERIC_READ, missionFolders, missionScratch, scratchRefusal, typedBriefNote, typedFleet } from "./fleetType";
 import { agentState, canvasKnown, linkedTeamAgents, linkedGroups, missionOf, missionRunner, fleetShown, releaseSpawnedPermission, setMission, spawnedUnder, updateMember, workspaceCanvas } from "./store";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -51,12 +53,14 @@ const t = () => messages(agentMessages);
 
 /**
  * What an agent of the mission reads first. `setup`: what the agent of a new worktree is told of its dependencies
- * (`./setup`); none for one that took over a stopped agent's worktree.
+ * (`./setup`); none for one that took over a stopped agent's worktree. `typed`: what an agent of a typed mission is
+ * told more (`./fleetType` typedBriefNote): its role, its folders and its commit rule; "" on Generic.
  */
-export function subTaskText(mission: string, task: SubTask, branch: string, handover?: string, setup?: string): string {
+export function subTaskText(mission: string, task: SubTask, branch: string, handover?: string, setup?: string, typed = ""): string {
   const brief = oneLine(task.brief);
   const text = t().lines.subTask(mission, task.title, `${brief}${/[.!?]$/.test(brief) ? "" : "."}`, task.budgetMin, branch, setup);
-  return handover ? `${text} ${handover}` : text;
+  const told = typed ? `${text} ${typed}` : text;
+  return handover ? `${told} ${handover}` : told;
 }
 
 /**
@@ -98,10 +102,11 @@ export function handoverText(from: Member, inPlace = false): string {
  * the one it kept, or none to go back to its CLI's own; likewise for what its
  * mission lets it do unasked.
  */
-export function restartIn(nodeId: string, cwd: string, model?: string, permission?: Permission): Promise<void> {
+export function restartIn(nodeId: string, cwd: string, model?: string, permission?: Permission, addDirs?: string[]): Promise<void> {
   const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
   if (!payload) return Promise.resolve();
-  const patch = { cwd, model, permission, ...newConversation() };
+  // `addDirs`: a typed mission's scratch folder for its linked agent; none takes it away (the mission's end).
+  const patch = { cwd, model, permission, addDirs, ...newConversation() };
   nodesStore.getState().update(nodeId, patch);
   return relaunchTerminal(nodeId, { ...payload, ...patch }, "new");
 }
@@ -123,18 +128,31 @@ const frameCenter = (frame: { x: number; y: number; width: number; height: numbe
 /** What the Fleet's own Edit panel turned off (skills, plugins, MCP servers, subagents): its new agents start without them too. */
 const fleetExtensions = (fleetId: string): ExtensionChoice | undefined => readExtensionChoice(sessionOf(nodesStore.getState().nodes[fleetId])?.extensions);
 
-/** What a team agent starts with: everything installed but what the Fleet turned off, or its sub-task's preset. */
+/**
+ * What a team agent starts with: everything installed but what the Fleet turned off, or its sub-task's preset; and a
+ * typed mission's scratch folder, which its Claude may read and write (`--add-dir`).
+ */
 interface TeamKit {
   extensions?: ExtensionChoice;
   presetId?: string;
+  addDirs?: string[];
 }
+
+/** A typed mission's scratch folder, as a terminal of its team is granted it (`TerminalPayload.addDirs`); none on Generic. */
+const scratchGrant = (fleetId: string): string[] | undefined => {
+  const scratch = missionScratch(fleetId);
+  return scratch ? [scratch] : undefined;
+};
 
 /**
  * The kit of a new agent of the team: its sub-task's preset (`./presets` teamPreset), which is the whole kit, as for
  * spawn_agent(preset): the Fleet's Edit-panel offs give way to it, as the launch would prefer them per kind to the
  * preset's own. Without one (none planned, or deleted since), the Fleet's offs, as before presets.
  */
-const teamKit = (fleetId: string, preset: TeamPreset): TeamKit => (preset.presetId ? { presetId: preset.presetId } : { extensions: fleetExtensions(fleetId) });
+const teamKit = (fleetId: string, preset: TeamPreset): TeamKit => {
+  const addDirs = scratchGrant(fleetId);
+  return { ...(preset.presetId ? { presetId: preset.presetId } : { extensions: fleetExtensions(fleetId) }), ...(addDirs ? { addDirs } : {}) };
+};
 
 /**
  * The model its terminal names: none under a preset that sets one, whose own model its launch reads then
@@ -152,6 +170,7 @@ const agentPayload = (agent: AgentId, name: string, cwd: string, model?: string,
   ...(permission ? { permission } : {}),
   ...(kit.extensions && agent === "claude" ? { extensions: kit.extensions } : {}),
   ...(kit.presetId && agent === "claude" ? { presetId: kit.presetId } : {}),
+  ...(kit.addDirs?.length && agent === "claude" ? { addDirs: [...kit.addDirs] } : {}),
 });
 
 /** Like a linked agent, a group chosen in the plan may be gone at the go-ahead. */
@@ -223,6 +242,10 @@ async function formTeam(fleetId: string, workspaceId: string, project: string, m
     // Shown or not, its scene must be known to take the team.
     if (!canvasKnown(fleetId)) throw new Error(t().launch.leftWorkspace);
     checkGroups(fleetId, plan);
+    // A typed mission's folders, its scratch folder made, before its Manager and new agents exist: they are started
+    // with it (`./fleetType`). Generic waits for nothing here.
+    const folders = typedFleet(fleetId) ? await missionFolders(fleetId, project, root.slug) : undefined;
+    if (folders) setMission(fleetId, { folders });
     // The board beside the Fleet, its Manager under it in the team's group: the user just asked for them, they come into view.
     setup = await setUpBoard(fleetId, workspaceId, mission, teamAgent(fleetId), teamArrival(), pantheon);
     for (const [i, member] of members.entries()) {
@@ -249,7 +272,7 @@ async function formTeam(fleetId: string, workspaceId: string, project: string, m
     const groups = [...new Set(members.flatMap((m) => m.group ?? []))];
     if (groups.length > 0 && fleetShown(fleetId) && !userIsTyping()) showGroups(groups);
     // Linked agents move only once the whole team exists (final review H2).
-    for (const member of members) if (member.linked) restarts.set(member.nodeId, restartIn(member.nodeId, member.worktree, member.model, mission.permission));
+    for (const member of members) if (member.linked) restarts.set(member.nodeId, restartIn(member.nodeId, member.worktree, member.model, mission.permission, scratchGrant(fleetId)));
     return { project, slug: root.slug, branch: root.branch, worktree: root.path, ...(root.base ? { base: root.base } : {}), members, manager: setup.managerId, board: setup.boardId };
   } catch (error) {
     // Its terminals first: no agent may sit in a folder that goes.
@@ -379,9 +402,18 @@ export async function launchMission(fleetId: string): Promise<void> {
     const medium = levelModel(teamAgent(fleetId), "moyen", modelRouterStore.getState().levels);
     notify(fleetId, t().lines.queuedMedium(levelless.map((task) => task.title), medium && modelLabel(medium)));
   }
-  // Max agents start at once; the plan's other sub-tasks wait at the head of the queue for a seat, those that wait for
-  // other tasks (`waitsFor`) whatever their place: they are handed out as those are done.
-  const plan = mission.plan.filter((task) => !task.waitsFor?.length).slice(0, mission.maxAgents);
+  // A typed fleet's scratch folder that Rust will not make (not absolute, inside the repo) refuses the go-ahead before
+  // any worktree is made.
+  const refusal = typedFleet(fleetId) ? await scratchRefusal(fleetId, missionFolder(fleetId) || session.cwd) : null;
+  if (refusal) {
+    setMission(fleetId, { state: "plan", error: refusal });
+    notify(fleetId, t().lines.couldNotStart(refusal));
+    return;
+  }
+  // Max agents start at once, each role of a typed fleet up to its cap (`./caps`); the plan's other sub-tasks wait at
+  // the head of the queue for a seat, those that wait for other tasks (`waitsFor`) whatever their place: they are handed
+  // out as those are done.
+  const plan = startsAtGoAhead(mission.plan, mission.maxAgents);
   const waiting = mission.plan.filter((task) => !plan.includes(task)).map(queuedTask);
   const restarts: Restarts = new Map();
   // Every agent of the team starts in a new worktree: what it is told of its dependencies is read while the team forms.
@@ -391,12 +423,15 @@ export async function launchMission(fleetId: string): Promise<void> {
   try {
     team = await formTeam(fleetId, record.workspaceId, missionFolder(fleetId) || session.cwd, { ...mission, plan }, restarts, presetsGone);
   } catch (error) {
-    setMission(fleetId, { state: "plan", error: errorText(error) });
+    // The folders it resolved go with it: a plan launched again resolves them again.
+    setMission(fleetId, { state: "plan", error: errorText(error), folders: undefined });
     notify(fleetId, t().lines.couldNotStart(errorText(error)));
     return;
   }
   // Already read, or nearly: no wait to speak of between the team formed and the team set.
   const setup = await lookingUp;
+  // A typed mission's agents are told their role, folders and commit rule (`./fleetType`); Generic's briefs are as they were.
+  const typed = typedFleet(fleetId) ? await fleetTypeOf(fleetId) : GENERIC_READ;
   // `add_tasks` may have queued more while the team formed. Every task, the plan's and the queue's, is a card of the board.
   const queue = [...waiting, ...(missionOf(nodesStore.getState().nodes[fleetId])?.queue ?? mission.queue ?? [])];
   const carded = addTaskCards(fleetId, plan);
@@ -411,7 +446,10 @@ export async function launchMission(fleetId: string): Promise<void> {
   talk(fleetId, team.board);
   talk(team.board, team.manager);
   void startMissionCards(fleetId, team.members, carded).catch(() => undefined);
-  team.members.forEach((member, i) => void assign(fleetId, member, withTicketNote(fleetId, started, withTeamNote(started, subTaskText(mission.name ?? "", carded[i], member.branch, undefined, setup)), carded[i]), restarts.get(member.nodeId)));
+  team.members.forEach((member, i) => {
+    const note = typedBriefNote(typed, started, carded[i], teamAgent(fleetId));
+    void assign(fleetId, member, withTicketNote(fleetId, started, withTeamNote(started, subTaskText(mission.name ?? "", carded[i], member.branch, undefined, setup, note)), carded[i]), restarts.get(member.nodeId));
+  });
   // Fewer sub-tasks than Max agents, and tasks queued: new agents take them now. Imported late: the queue imports this module.
   if (plan.length < mission.maxAgents && queue?.length) void import("./queue").then(({ pumpQueue }) => pumpQueue(fleetId)).catch(() => undefined);
 }
@@ -971,6 +1009,8 @@ export async function reassignTask(fleetId: string, fromNodeId: string, target: 
       past: [...(found.past ?? []), pastTask(found, found.report)],
     };
   }
+  // Its new holder of a typed mission is told the task's role, folders and commit rule (`./fleetType`).
+  const typed = typedFleet(fleetId) ? await fleetTypeOf(fleetId) : GENERIC_READ;
   const latest = missionOf(nodesStore.getState().nodes[fleetId]) ?? mission;
   const members = latest.members.map((m) => (m.nodeId === from.nodeId ? { ...m, handedTo: to.name } : m.nodeId === to.nodeId ? to : m));
   setMission(fleetId, { members: members.some((m) => m.nodeId === to.nodeId) ? members : [...members, to] });
@@ -992,7 +1032,8 @@ export async function reassignTask(fleetId: string, fromNodeId: string, target: 
   }
   // Started again once it holds the sub-task: its relaunch's start finds it waiting to be typed, not a stopped member to tell of.
   const restarted = asleep ? (wakingUp(to.nodeId) ?? wakeFinished(to.nodeId)).then(() => undefined) : undefined;
-  void assign(fleetId, to, withTicketNote(fleetId, mission, withTeamNote(mission, subTaskText(mission.name ?? "", task, to.branch, handoverText(from, inPlace), setup)), task), restarted);
+  const note = typedBriefNote(typed, latest, task, teamAgent(fleetId));
+  void assign(fleetId, to, withTicketNote(fleetId, mission, withTeamNote(mission, subTaskText(mission.name ?? "", task, to.branch, handoverText(from, inPlace), setup, note)), task), restarted);
   return { name: to.name, ...(keptKit ? { keptKit } : {}) };
 }
 

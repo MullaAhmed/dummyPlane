@@ -10,7 +10,7 @@ import { duplicateWork } from "./activeWork";
 import { notify } from "./events";
 import { fleetNameOf } from "./manager";
 import { missionMessages } from "./messages";
-import { MAX_QUEUE, namedCard, namedPreset, NEW_AGENT, readTaskFields, sameName, type Amendment, type Mission, type PlanGroup, type PresetLookup, type QueuedTask } from "./mission";
+import { MAX_QUEUE, namedCard, namedPreset, namedRole, NEW_AGENT, readTaskFields, sameName, withRoleLevel, type Amendment, type Mission, type PlanGroup, type PlanPreset, type PlanRole, type PresetLookup, type QueuedTask, type RoleLookup } from "./mission";
 import { pumpQueue } from "./queue";
 import { missionOf, setMission } from "./store";
 import { resolvedWaits, startedTitles, waitState } from "./waits";
@@ -110,7 +110,7 @@ export function settledAmendment(mission: Mission, amendment: Amendment, inFligh
  * `propose_plan` on a running mission: its arguments (internal names, `@/mcp/protocol`) as an amendment, checked
  * against the mission, or what is wrong. `task`: what the user asked, restated; `sous_taches`: tasks to add, or, under
  * the title of a waiting one, to replace it; `drop`: titles of waiting tasks to drop. `presets`: the repo's agent
- * presets, read when a task names one.
+ * presets, read when a task names one; `roles`: the fleet type's roster, read when one names a role.
  */
 export function proposedAmendment(
   args: Record<string, unknown>,
@@ -119,6 +119,7 @@ export function proposedAmendment(
   groups: readonly PlanGroup[] = [],
   cards: readonly string[] = [],
   presets?: PresetLookup,
+  roles?: RoleLookup,
 ): { amendment: Amendment; changes: Changes } | string {
   const e = t();
   const task = text(args.tache);
@@ -131,7 +132,7 @@ export function proposedAmendment(
   const queue = mission.queue ?? [];
   const tasks: QueuedTask[] = [];
   for (const [i, item] of raw.entries()) {
-    const r = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+    const r = withRoleLevel((typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>, roles);
     const n = i + 1;
     const fields = readTaskFields(r, n, mission);
     if (typeof fields === "string") return fields;
@@ -147,19 +148,24 @@ export function proposedAmendment(
     if (card === null) return e.plan.card(n, String(r.card));
     const named = namedPreset(r, n, presets);
     if (named && "refusal" in named) return named.refusal;
-    // An edit keeps what it does not say: its group, its card, the tasks it waits for and its preset (`preset` null
-    // or "" takes that one away).
+    const role = namedRole(r, n, roles, named);
+    if (role && "refusal" in role) return role.refusal;
+    // An edit keeps what it does not say: its group, its card, the tasks it waits for, its role and its preset
+    // (`preset` or `role` null or "" takes that one away).
     const waiting = queue.find((other) => same(other.title, fields.title));
     const waitsFor = Array.isArray(r.waits_for) ? fields.waitsFor : waiting?.waitsFor;
     const kept = group ?? waiting?.group;
     const carded = card || waiting?.card;
-    const preset = r.preset === undefined ? waiting?.preset : (named ?? undefined);
+    const kit = keptKit(r, n, waiting, role, named);
+    if (typeof kit === "string") return kit;
+    const { preset, role: keptRole } = kit;
     tasks.push({
       ...fields,
       ...(kept ? { group: { id: kept.id, name: kept.name } } : {}),
       ...(carded ? { card: carded } : {}),
       ...(waitsFor?.length ? { waitsFor } : {}),
       ...(preset ? { preset: { id: preset.id, name: preset.name } } : {}),
+      ...(keptRole ? { role: keptRole } : {}),
     });
   }
   const drop = asked.map((title) => queue.find((other) => same(other.title, text(title)))?.title ?? text(title));
@@ -169,6 +175,29 @@ export function proposedAmendment(
   if (typeof settled === "string") return settled;
   // As they will be: the waits resolved to titles.
   return { amendment: { ...amendment, tasks: [...settled.edited, ...settled.added] }, changes: settled };
+}
+
+/**
+ * The role and preset of a task an amendment adds or edits, or why it is refused. A role and the preset it brought go
+ * together: an edit that names a role takes its preset (`role` null or "" takes the role away, and the preset it
+ * brought with it); one that leaves `role` out keeps the waiting task's role, and with it its preset, which a `preset`
+ * of the edit may then only name again.
+ */
+function keptKit(
+  r: Record<string, unknown>,
+  n: number,
+  waiting: QueuedTask | undefined,
+  role: { role: PlanRole; preset?: PlanPreset } | null,
+  named: PlanPreset | null,
+): Pick<QueuedTask, "role" | "preset"> | string {
+  if (r.role !== undefined) {
+    if (role) return { role: role.role, preset: role.preset };
+    // Its role taken away: the preset it brought goes with it, unless the edit names one.
+    return { preset: r.preset !== undefined ? (named ?? undefined) : waiting?.role ? undefined : waiting?.preset };
+  }
+  if (r.preset === undefined) return { role: waiting?.role, preset: waiting?.preset };
+  if (waiting?.role && (named ?? undefined)?.id !== waiting.preset?.id) return t().plan.roleKeepsPreset(n, waiting.role.name, waiting.preset?.name);
+  return { role: waiting?.role, preset: named ?? undefined };
 }
 
 /** The agents' view of what an amendment changes: titles only. */

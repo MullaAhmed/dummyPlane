@@ -22,6 +22,8 @@ import { cleanMission, endMission, launchMission, mergeLineKept, mergeMember, re
 import type { Member, Mission, QueuedTask } from "./mission";
 import { morningReport } from "./morning";
 import { presetGone } from "./presets";
+import { fleetTypesStore } from "@/fleetTypes/store";
+import { GENERIC_SWITCHES, type FleetType } from "@/fleetTypes/types";
 import { afterReport, giveNext, pumpQueue, settleQueue, toldKept } from "./queue";
 import { missionOf, setFleetClosed, setMission, updateMember } from "./store";
 import { addTeamMember } from "./manager";
@@ -1577,5 +1579,224 @@ describe("a queued task's agent preset", () => {
     await afterReport("chef", "batman");
     expect(opened()).toMatchObject({ presetId: FRONTEND.id });
     expect(created()).toEqual([expect.objectContaining({ task: "API" })]);
+  });
+});
+
+describe("a role's cap in the queue (docs/design/fleets.md, \"Caps\")", () => {
+  const JOURNEY = { name: "Journey", maxAtOnce: 1 };
+  const PAIR = { name: "Journey", maxAtOnce: 2 };
+  const AUDITOR = { name: "Auditor" };
+  const reported = { summary: "ok", status: "termine" as const, at: 1 };
+  const stuck = { summary: "Bloque", status: "bloque" as const, at: 60_000 };
+  const walk = (title: string, role = JOURNEY): QueuedTask => ({ ...next, title, role });
+  const plain = (title: string): QueuedTask => ({ ...next, title });
+  /** Aquaman is at work on Walk0, a task of the Journey role; Max agents leaves the other seats free. */
+  const walking = (extra: Partial<Mission> = {}) =>
+    setup({
+      maxAgents: 3,
+      plan: [
+        { title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 },
+        { title: "Walk0", brief: "Walk it", agent: "Aquaman", budgetMin: 20, role: JOURNEY },
+      ],
+      members: [member("aquaman", "Aquaman", { task: "Walk0" })],
+      queue: [],
+      ...extra,
+    });
+  const aquamanReports = () =>
+    nodesStore.getState().update("chef", { mission: { ...missionNow(), members: missionNow().members.map((m) => (m.nodeId === "aquaman" ? { ...m, report: reported, merged: true } : m)) } });
+  const titles = () => missionNow().queue?.map((task) => task.title);
+
+  it("holds a task whose role is at its cap while the other tasks take the free seats", async () => {
+    await walking({ queue: [walk("Walk1"), plain("Plain"), { ...plain("Audit"), role: AUDITOR }] });
+    await pumpQueue("chef");
+    // Two seats were free: the held task is passed over, the role-less one and another role's start.
+    expect(created().map((m) => m.task).sort()).toEqual(["Audit", "Plain"]);
+    expect(titles()).toEqual(["Walk1"]);
+    expect(missionAddAgent).toHaveBeenCalledTimes(2);
+  });
+
+  it("starts the held task once a member of its role reports", async () => {
+    await walking({ queue: [walk("Walk1")] });
+    await pumpQueue("chef");
+    expect(created()).toEqual([]);
+    expect(titles()).toEqual(["Walk1"]);
+    aquamanReports();
+    await pumpQueue("chef");
+    await vi.waitFor(() => expect(created().map((m) => m.task)).toEqual(["Walk1"]));
+    expect(titles()).toEqual([]);
+    // The agent made for it holds the role's seat from then on: the task keeps its role.
+    expect(missionNow().plan?.find((task) => task.title === "Walk1")?.role).toEqual(JOURNEY);
+  });
+
+  it("counts what it starts in the same pass: three tasks of a role capped at two start two, the third waits", async () => {
+    await setup({ maxAgents: 4, members: [], plan: [{ title: "Login", brief: "Fais le login", agent: "nouveau", budgetMin: 20 }], queue: [walk("J1", PAIR), walk("J2", PAIR), walk("J3", PAIR), plain("Plain")] });
+    await pumpQueue("chef");
+    expect(created().map((m) => m.task).sort()).toEqual(["J1", "J2", "Plain"]);
+    expect(titles()).toEqual(["J3"]);
+  });
+
+  it("counts a new agent on its way as holding a seat of its role: two pumps at once start one agent of a role capped at one", async () => {
+    await setup({ maxAgents: 4, members: [], queue: [walk("J1"), walk("J2")] });
+    await Promise.all([pumpQueue("chef"), pumpQueue("chef")]);
+    expect(created().map((m) => m.task)).toEqual(["J1"]);
+    expect(titles()).toEqual(["J2"]);
+  });
+
+  it("takes the seat a report frees for the next task that is not held, whatever its place in the queue", async () => {
+    await walking({ maxAgents: 2, queue: [walk("Walk1"), plain("Plain")] });
+    await pumpQueue("chef");
+    expect(created().map((m) => m.task)).toEqual(["Plain"]);
+    expect(titles()).toEqual(["Walk1"]);
+  });
+
+  it("is no rule for a task without a role or a role without a cap: the queue starts as it did", async () => {
+    await walking({ queue: [{ ...plain("Audit1"), role: AUDITOR }, { ...plain("Audit2"), role: AUDITOR }, plain("Docs")] });
+    await pumpQueue("chef");
+    expect(created().map((m) => m.task)).toEqual(["Audit1", "Audit2"]);
+    expect(titles()).toEqual(["Docs"]);
+  });
+
+  describe("next_task", () => {
+    it("refuses when only tasks whose role is at its cap wait, naming the role, the cap and who holds it", async () => {
+      await walking({ members: [member("batman", "Batman", { report: stuck }), member("aquaman", "Aquaman", { task: "Walk0" })], queue: [walk("Walk1")] });
+      expect(await giveNext("chef", missionNow().members[0])).toEqual({
+        refused: '"Walk1" waits: its role Journey is at its cap, 1 of 1 at once (Aquaman). It starts once one of them reports.',
+      });
+      expect(missionAddAgent).not.toHaveBeenCalled();
+      expect(missionNow().members[0].abandoned).toBeUndefined();
+      expect(titles()).toEqual(["Walk1"]);
+    });
+
+    it("gives the held task once the role is below its cap", async () => {
+      await walking({ members: [member("batman", "Batman", { report: stuck }), member("aquaman", "Aquaman", { task: "Walk0" })], queue: [walk("Walk1")] });
+      aquamanReports();
+      const result = await giveNext("chef", missionNow().members[0]);
+      expect(result).toEqual({ given: expect.stringContaining('takes "Walk1"') });
+      expect(created().map((m) => m.task)).toEqual(["Walk1"]);
+    });
+
+    it("gives the next task that is not held, and refuses nothing for the role's cap", async () => {
+      await walking({ members: [member("batman", "Batman", { report: stuck }), member("aquaman", "Aquaman", { task: "Walk0" })], queue: [walk("Walk1"), plain("Plain")] });
+      expect(await giveNext("chef", missionNow().members[0])).toEqual({ given: expect.stringContaining('takes "Plain"') });
+      expect(titles()).toEqual(["Walk1"]);
+    });
+
+    it("says what it said before for a queue that is empty: no task waits", async () => {
+      await walking({ queue: [], members: [member("batman", "Batman", { report: stuck })] });
+      expect(await giveNext("chef", missionNow().members[0])).toEqual({ refused: "No task waiting for Batman." });
+    });
+  });
+
+  describe("the queue tool", () => {
+    type Entry = { title: string; role?: string; held?: string };
+    const waiting = async () => (JSON.parse((await fleetTool("chef", "queue", {})).content[0].text) as { waiting: Entry[] }).waiting;
+
+    it("names a waiting task's role, and says what holds it while its role is at its cap", async () => {
+      await walking({ queue: [walk("Walk1"), plain("Plain"), { ...plain("Audit"), role: AUDITOR }] });
+      const [held, free, other] = await waiting();
+      expect(held).toMatchObject({ title: "Walk1", role: "Journey", held: "its role Journey is at its cap: 1 of 1 at once (Aquaman); it starts once one of them reports" });
+      expect(free).not.toHaveProperty("role");
+      expect(free).not.toHaveProperty("held");
+      expect(other).toMatchObject({ title: "Audit", role: "Auditor" });
+      expect(other).not.toHaveProperty("held");
+    });
+
+    it("says nothing is held once the role is below its cap, the role still named", async () => {
+      await walking({ queue: [walk("Walk1")] });
+      aquamanReports();
+      const [entry] = await waiting();
+      expect(entry).toMatchObject({ title: "Walk1", role: "Journey" });
+      expect(entry).not.toHaveProperty("held");
+    });
+
+    it("names an agent on its way with the others that hold the role's seats", async () => {
+      await setup({ maxAgents: 4, members: [], queue: [walk("J1", PAIR), walk("J2", PAIR), walk("J3", PAIR)] });
+      await pumpQueue("chef");
+      const [entry] = await waiting();
+      expect(entry).toMatchObject({ title: "J3", role: "Journey" });
+      expect(entry.held).toMatch(/^its role Journey is at its cap: 2 of 2 at once \(.+, .+\); it starts once one of them reports$/);
+    });
+
+    it("leaves a Generic queue's entries as they were: no role, no held", async () => {
+      await walking({ queue: [plain("Plain")] });
+      const [entry] = await waiting();
+      expect(entry).not.toHaveProperty("role");
+      expect(entry).not.toHaveProperty("held");
+    });
+  });
+});
+
+describe("a typed mission's queued task (docs/design/fleets.md, \"How it applies\")", () => {
+  const AUDITOR = { name: "Auditor", maxAtOnce: 2, shared: true as const };
+  const AUDIT: FleetType = {
+    id: "t-audit",
+    name: "Design audit",
+    description: "Audit a UI.",
+    playbook: "",
+    roles: [{ name: "Auditor", description: "Audits one screen.", presetId: null, level: null, maxAtOnce: 2, isolation: "shared" }],
+    phases: [],
+    switches: { ...GENERIC_SWITCHES },
+    maxActive: null,
+    reportsFolder: "docs/audits/{mission}",
+    scratchFolder: "{tmp}/x/{mission}",
+    templateId: null,
+  };
+  const SCRATCH = "C:/Temp/dummyplane/p1/x/auth";
+  const REPORTS = "docs/audits/auth";
+  const sentTo = (nodeId: string) => vi.mocked(ptySendText).mock.calls.filter(([id]) => id === nodeId).map(([, text]) => text);
+
+  beforeEach(() => {
+    workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+    fleetTypesStore.setState({ byProject: { p1: { types: [AUDIT] } }, status: { p1: "ready" } });
+  });
+
+  /** A typed mission with a seat free and its folders resolved (the go-ahead did it), the queue as given. */
+  async function typed(queue: QueuedTask[]) {
+    await setup({ frameId: "f1", maxAgents: 2, members: [member("batman", "Batman")], folders: { reports: REPORTS, scratch: SCRATCH }, queue });
+    nodesStore.getState().update("chef", { fleetTypeId: AUDIT.id });
+  }
+
+  it("makes its new agent with the scratch folder granted, and types it its role, the folders and the commit rule after its sub-task", async () => {
+    await typed([{ ...next, role: AUDITOR }]);
+    await pumpQueue("chef");
+    expect(created().map((m) => m.task)).toEqual(["API"]);
+    expect(vi.mocked(addTerminal).mock.calls[0][1].addDirs).toEqual([SCRATCH]);
+    await vi.waitFor(() => expect(sentTo("n1")).toHaveLength(1));
+    const [brief] = sentTo("n1");
+    expect(brief).toContain(`Your role: Auditor (Audits one screen). Commit your report under ${REPORTS}. Scratch folder, outside the repo and shared with the mission's agents: ${SCRATCH}`);
+    // A shared role's agent commits too, until card 7 gives them one worktree (TODO card 7).
+    expect(brief).toContain("This worktree is yours alone: commit your work on your branch.");
+    expect(brief).not.toContain("never commit");
+    expect(brief.indexOf("API —")).toBeLessThan(brief.indexOf("Your role: Auditor"));
+  });
+
+  it("tells a task with no role the folders and the rule, and no role", async () => {
+    await typed([next]);
+    await pumpQueue("chef");
+    await vi.waitFor(() => expect(sentTo("n1")).toHaveLength(1));
+    expect(sentTo("n1")[0]).toContain(`Commit your report under ${REPORTS}.`);
+    expect(sentTo("n1")[0]).not.toContain("Your role:");
+    expect(vi.mocked(addTerminal).mock.calls[0][1].addDirs).toEqual([SCRATCH]);
+  });
+
+  it("is told, by next_task, as a task the queue starts is", async () => {
+    await setup({ maxAgents: 2, members: [member("batman", "Batman", { report: { summary: "Bloque", status: "bloque" as const, at: 60_000 } })], folders: { reports: REPORTS }, queue: [{ ...next, role: AUDITOR }] });
+    nodesStore.getState().update("chef", { fleetTypeId: AUDIT.id });
+    expect(await giveNext("chef", missionNow().members[0])).toEqual({ given: expect.stringContaining('takes "API"') });
+    await vi.waitFor(() => expect(sentTo("n1")).toHaveLength(1));
+    expect(sentTo("n1")[0]).toContain(`Your role: Auditor (Audits one screen). Commit your report under ${REPORTS}.`);
+    // No scratch folder in this mission's folders: none is granted nor told.
+    expect(sentTo("n1")[0]).not.toContain("Scratch folder");
+    expect(vi.mocked(addTerminal).mock.calls[0][1]).not.toHaveProperty("addDirs");
+  });
+
+  it("is a Generic mission's as before: no role, no folder, no grant", async () => {
+    await setup({ frameId: "f1", maxAgents: 2, members: [member("batman", "Batman")], queue: [next] });
+    await pumpQueue("chef");
+    await vi.waitFor(() => expect(sentTo("n1")).toHaveLength(1));
+    expect(sentTo("n1")[0]).not.toContain("Your role:");
+    expect(sentTo("n1")[0]).not.toContain("Commit your report");
+    expect(sentTo("n1")[0]).not.toContain("yours alone");
+    expect(vi.mocked(addTerminal).mock.calls[0][1]).not.toHaveProperty("addDirs");
   });
 });

@@ -163,6 +163,16 @@ describe("the cards of a mission its Manager runs", () => {
     expect(named.preset).toEqual({ id: "p1", name: "Frontend" });
   });
 
+  it("names a task's role before its preset in its card's notes, which a board's short notes never cut off", () => {
+    const [audit, plain] = addTaskCards<QueuedTask>("sitter", [
+      { title: "Audit", brief: "Audit the page\nonce", budgetMin: 5, role: { name: "Auditor" }, preset: { id: "p1", name: "Auditor kit" } },
+      { title: "Docs", brief: "Write the docs", budgetMin: 5 },
+    ]);
+    expect(board().cards[audit.card!].notes).toBe("Role: Auditor. Preset: Auditor kit. Audit the page once");
+    expect(board().cards[plain.card!].notes).toBe("Write the docs");
+    expect(audit.role).toEqual({ name: "Auditor" });
+  });
+
   it("moves a card for the Manager, its GitHub issue following like any move", async () => {
     const [task] = addTaskCards<QueuedTask>("sitter", [{ title: "Lint", brief: "Run the lint", budgetMin: 5 }]);
     await moveMissionCard("sitter", task.card!, "backlog");
@@ -227,5 +237,19 @@ describe("a mission card's notes", () => {
   it("are the task's brief on one line, after its preset's name when it names one", () => {
     expect(taskNotes({ title: "A", brief: "Do it\n  now" })).toBe("Do it now");
     expect(taskNotes({ title: "A", brief: "Do it\n  now", preset: { id: "p1", name: "Frontend" } })).toBe("Preset: Frontend. Do it now");
+  });
+});
+
+describe("a mission card's notes, for a task with a fleet type's role", () => {
+  it("name the role before the preset its role brought: 'Role: X. Preset: Y. brief', and 'Role: X. brief' with none", () => {
+    const role = { name: "Auditor", maxAtOnce: 2, shared: true as const };
+    expect(taskNotes({ title: "A", brief: "Audit\n  it", role, preset: { id: "p1", name: "Auditor kit" } })).toBe("Role: Auditor. Preset: Auditor kit. Audit it");
+    expect(taskNotes({ title: "A", brief: "Audit\n  it", role })).toBe("Role: Auditor. Audit it");
+    expect(taskNotes({ title: "A", brief: "Audit it", role: { name: "Journey" } })).toBe("Role: Journey. Audit it");
+  });
+
+  it("are a Generic task's as they were: its preset's name or its brief alone", () => {
+    expect(taskNotes({ title: "A", brief: "Do it" })).toBe("Do it");
+    expect(taskNotes({ title: "A", brief: "Do it", preset: { id: "p1", name: "Frontend" } })).toBe("Preset: Frontend. Do it");
   });
 });

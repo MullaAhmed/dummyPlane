@@ -16,6 +16,8 @@ export const kanbanMessages = defineMessages({
   adHoc: (spawner: string, task: string) => `Ad hoc, outside the plan: opened by ${spawner} with spawn_agent. ${task}`,
   /** The notes of a mission card whose task names an agent preset (`taskNotes`): its new agent starts with that kit. */
   presetNotes: (preset: string, brief: string) => `Preset: ${preset}. ${brief}`,
+  /** The notes of a mission card whose task names a fleet type's role (`taskNotes`): before its preset, which the role brought. */
+  roleNotes: (role: string, notes: string) => `Role: ${role}. ${notes}`,
   /** The column a mission's card goes to when its agent reports blocked or failed (its chip tells which). */
   blocked: "Blocked",
   /** The column a mission's card waits in once its agent reported done and its branch is not merged yet: Done is the merge's. */

@@ -112,6 +112,11 @@ export interface TerminalPayload {
    * agents only: a fleet's session or a Manager (`role`) ignores it.
    */
   presetId?: string;
+  /**
+   * Folders its Claude may read and write beyond its own (`--add-dir`): a typed mission's scratch folder, given to its
+   * Manager and team agents when they are made and to their sub-agents after them (`@/mission/fleetType`).
+   */
+  addDirs?: string[];
   /** What its preset names and its latest launch went without (a plugin not installed, a command not on the PATH). */
   presetMissing?: PresetMissing[];
   /**
@@ -413,6 +418,8 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   const extras = readSubagentExtras(r.extras);
   if (extras) payload.extras = extras;
   if (typeof r.presetId === "string" && r.presetId.trim()) payload.presetId = r.presetId.trim();
+  const addDirs = Array.isArray(r.addDirs) ? r.addDirs.filter((dir): dir is string => typeof dir === "string" && dir.trim() !== "").map((dir) => dir.trim()) : [];
+  if (addDirs.length > 0) payload.addDirs = addDirs;
   const presetMissing = readPresetMissing(r.presetMissing);
   if (presetMissing) payload.presetMissing = presetMissing;
   const launched = readLaunchSettings(r.launched);

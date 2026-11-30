@@ -28,6 +28,8 @@ export interface SubTask {
   waitsFor?: string[];
   /** The agent preset its new agent starts from (`./presets`): that preset's kit, not the Fleet's. */
   preset?: PlanPreset;
+  /** The role of its fleet type's roster it was planned for (`./fleetType`): the preset it brought is `preset`. */
+  role?: PlanRole;
 }
 
 /**
@@ -37,6 +39,39 @@ export interface SubTask {
 export interface PlanPreset {
   id: string;
   name: string;
+}
+
+/**
+ * One of the fleet type's roles, as a task names it: its name, and what holds its agents as it stood when the task was
+ * planned. Kept with the task: the queue's start rule reads it without waiting for the fleet types, and a type edited
+ * or deleted since never changes a mission under way.
+ */
+export interface PlanRole {
+  name: string;
+  /** How many agents of the role work at once (`./caps`); none: only Max active agents. */
+  maxAtOnce?: number;
+  /**
+   * Its agents share one worktree per phase (docs/design/fleets.md, "Less rigid"). TODO(card 7, shared isolation):
+   * until card 7 makes that worktree, each of them runs in a worktree of its own, as an "own" role's.
+   */
+  shared?: true;
+}
+
+/**
+ * The fleet type's roster as a plan reads a task's `role` (`namedRole`), read beforehand by its caller (`./fleetType`
+ * planRoles). `find` takes a name whatever its case; `none` says why the fleet has no roster.
+ */
+export interface RoleLookup {
+  names: readonly string[];
+  find: (name: string) => RoleFound | undefined;
+  none?: "generic" | "deleted" | "unread";
+}
+
+/** A role of the roster as a task takes it: what it holds, the preset it brings (a Claude team's only) and its default level. */
+export interface RoleFound {
+  role: PlanRole;
+  preset?: PlanPreset;
+  level?: Level;
 }
 
 /**
@@ -260,6 +295,25 @@ export interface Mission {
   amendment?: Amendment;
   /** The board was made for the mission, not handed over by the user ("Plan with the fleet"). */
   boardMade?: boolean;
+  /**
+   * Its fleet type's folders, resolved for this mission at its go-ahead (`./fleetType` missionFolders): where its agents
+   * commit their reports, from the repo's root, and the scratch folder dummyPlane made outside the repo, which every
+   * Claude session of the mission is started with `--add-dir` on. None on a Generic fleet, or a type without them.
+   */
+  folders?: MissionFolders;
+}
+
+/** A typed mission's folders (`Mission.folders`), `{mission}` replaced by its slug. */
+export interface MissionFolders {
+  reports?: string;
+  scratch?: string;
+}
+
+function readFolders(raw: unknown): MissionFolders | undefined {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const reports = text(r.reports);
+  const scratch = text(r.scratch);
+  return reports || scratch ? { ...(reports ? { reports } : {}), ...(scratch ? { scratch } : {}) } : undefined;
 }
 
 /** An ad-hoc agent's card, as `Mission.adHoc` keeps it: the agent's node, the board and the card on it. */
@@ -429,6 +483,7 @@ function readQueued(task: QueuedTask): QueuedTask {
     ...(typeof task.handedBy === "string" && task.handedBy ? { handedBy: task.handedBy } : {}),
     ...(waitsFor.length > 0 ? { waitsFor } : {}),
     ...(readPlanPreset(task.preset) ?? {}),
+    ...(readPlanRole(task.role) ?? {}),
   };
 }
 
@@ -436,6 +491,15 @@ function readQueued(task: QueuedTask): QueuedTask {
 function readPlanPreset(raw: unknown): { preset: PlanPreset } | undefined {
   const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
   return typeof r.id === "string" && r.id && typeof r.name === "string" ? { preset: { id: r.id, name: r.name } } : undefined;
+}
+
+/** A task's role as saved, `{ role }`; nothing when absent or unreadable. A cap that is not a whole number of one or more is none. */
+function readPlanRole(raw: unknown): { role: PlanRole } | undefined {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const name = text(r.name);
+  if (!name) return undefined;
+  const cap = typeof r.maxAtOnce === "number" && Number.isInteger(r.maxAtOnce) && r.maxAtOnce >= 1 ? r.maxAtOnce : undefined;
+  return { role: { name, ...(cap !== undefined ? { maxAtOnce: cap } : {}), ...(r.shared === true ? { shared: true as const } : {}) } };
 }
 
 function readAmendment(raw: unknown): Amendment | undefined {
@@ -487,6 +551,8 @@ export function readMission(raw: unknown): Mission | undefined {
   if (r.permission === "ask" || r.permission === "edits" || r.permission === "work") mission.permission = r.permission;
   const landing = readLandRequest(r.landing);
   if (landing) mission.landing = landing;
+  const folders = readFolders(r.folders);
+  if (folders) mission.folders = folders;
   return mission;
 }
 
@@ -587,8 +653,38 @@ export function namedPreset(r: Record<string, unknown>, n: number, presets: Pres
   return { refusal: presets.unread ? e.presetUnread(n) : e.presetUnknown(n, r.preset.trim(), presets.names) };
 }
 
-/** `add_tasks`' arguments as tasks for the queue, or what is wrong. `cards`: ids of the cards of its linked boards. */
-export function proposedTasks(args: Record<string, unknown>, mission: Mission, groups: readonly PlanGroup[], cards: readonly string[] = [], presets?: PresetLookup): QueuedTask[] | string {
+/** A role argument given: left out, null and an empty text are none, as for `preset`. */
+export const roleGiven = (r: Record<string, unknown>) => r.role !== undefined && r.role !== null && r.role !== "";
+
+/**
+ * A task's arguments with its role's level when it gives none (`niveau`), read before anything else: the router's rule
+ * then counts it as given, and `add_tasks`' medium for want of a level does not replace it.
+ */
+export function withRoleLevel(r: Record<string, unknown>, roles: RoleLookup | undefined): Record<string, unknown> {
+  if (!roles || typeof r.role !== "string" || (r.niveau !== undefined && r.niveau !== null)) return r;
+  const level = roles.find(r.role)?.level;
+  return level ? { ...r, niveau: level } : r;
+}
+
+/**
+ * The role a task names (`role`), read against its fleet type's roster (`roles`), with the preset it brings: the role,
+ * null when none is given, or why it is refused (a fleet with no roster, a name not on it, a `preset` that is not the
+ * role's: giving both says one kit twice, or two kits for one agent). `preset`: what the task's own `preset` named
+ * (`namedPreset`). Without `roles` (hand_off, which takes none) the argument is not read.
+ */
+export function namedRole(r: Record<string, unknown>, n: number, roles: RoleLookup | undefined, preset: PlanPreset | null): { role: PlanRole; preset?: PlanPreset } | null | { refusal: string } {
+  const e = messages(agentMessages).plan;
+  if (!roles || !roleGiven(r)) return null;
+  if (typeof r.role !== "string" || !r.role.trim()) return { refusal: e.roleShape(n) };
+  if (roles.none) return { refusal: e.roleNone(n, roles.none) };
+  const found = roles.find(r.role);
+  if (!found) return { refusal: e.roleUnknown(n, r.role.trim(), roles.names) };
+  if (preset && preset.id !== found.preset?.id) return { refusal: e.rolePreset(n, found.role.name, preset.name, found.preset?.name) };
+  return { role: found.role, ...(found.preset ? { preset: found.preset } : {}) };
+}
+
+/** `add_tasks`' arguments as tasks for the queue, or what is wrong. `cards`: ids of the cards of its linked boards; `roles`: the fleet type's roster, read when a task names a role. */
+export function proposedTasks(args: Record<string, unknown>, mission: Mission, groups: readonly PlanGroup[], cards: readonly string[] = [], presets?: PresetLookup, roles?: RoleLookup): QueuedTask[] | string {
   const e = messages(agentMessages).plan;
   const raw = args.tasks;
   if (!Array.isArray(raw) || raw.length === 0) return e.atLeastOne;
@@ -598,7 +694,7 @@ export function proposedTasks(args: Record<string, unknown>, mission: Mission, g
   const taken = takenTitles(mission, true);
   const tasks: QueuedTask[] = [];
   for (const [i, item] of raw.entries()) {
-    const r = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+    const r = withRoleLevel((typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>, roles);
     const fields = readTaskFields(r, i + 1, mission);
     if (typeof fields === "string") return fields;
     const clash = heldBy(taken, fields.title);
@@ -608,10 +704,13 @@ export function proposedTasks(args: Record<string, unknown>, mission: Mission, g
     if (wanted && !group) return e.notLinkedGroup(i + 1, wanted);
     const card = namedCard(r, cards);
     if (card === null) return e.card(i + 1, String(r.card));
-    const preset = namedPreset(r, i + 1, presets);
-    if (preset && "refusal" in preset) return preset.refusal;
+    const named = namedPreset(r, i + 1, presets);
+    if (named && "refusal" in named) return named.refusal;
+    const role = namedRole(r, i + 1, roles, named);
+    if (role && "refusal" in role) return role.refusal;
+    const preset = role ? role.preset : named;
     taken.push({ title: fields.title, by: { kind: "call", n: i + 1 } });
-    tasks.push({ ...fields, ...(group ? { group: { id: group.id, name: group.name } } : {}), ...(card ? { card } : {}), ...(preset ? { preset } : {}) });
+    tasks.push({ ...fields, ...(group ? { group: { id: group.id, name: group.name } } : {}), ...(card ? { card } : {}), ...(preset ? { preset } : {}), ...(role ? { role: role.role } : {}) });
   }
   return tasks;
 }
@@ -619,7 +718,8 @@ export function proposedTasks(args: Record<string, unknown>, mission: Mission, g
 /**
  * `propose_plan`'s arguments (internal names, `@/mcp/protocol`) as a plan, or what is wrong.
  * `linked`: names of the linked Claude agents; `groups`: the linked groups; `cards`: ids of the cards of its linked boards;
- * `presets`: the repo's agent presets, read when a sub-task names one.
+ * `presets`: the repo's agent presets, read when a sub-task names one; `roles`: the fleet type's roster, read when one
+ * names a role.
  */
 export function proposedPlan(
   args: Record<string, unknown>,
@@ -628,6 +728,7 @@ export function proposedPlan(
   groups: readonly PlanGroup[] = [],
   cards: readonly string[] = [],
   presets?: PresetLookup,
+  roles?: RoleLookup,
 ): { name: string; task: string; plan: SubTask[] } | string {
   const e = messages(agentMessages).plan;
   const name = text(args.nom);
@@ -642,7 +743,7 @@ export function proposedPlan(
   // A plan replaces the pending one: only the queue's titles stand against it.
   const taken = takenTitles(mission, false);
   for (const [i, item] of raw.entries()) {
-    const r = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+    const r = withRoleLevel((typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>, roles);
     const n = i + 1;
     const fields = readTaskFields(r, n, mission);
     if (typeof fields === "string") return fields;
@@ -662,11 +763,23 @@ export function proposedPlan(
     if (wanted && !group) return e.notLinkedGroup(n, wanted);
     const card = namedCard(r, cards);
     if (card === null) return e.card(n, String(r.card));
-    const preset = namedPreset(r, n, presets);
-    if (preset && "refusal" in preset) return preset.refusal;
+    const named = namedPreset(r, n, presets);
+    if (named && "refusal" in named) return named.refusal;
     // A linked agent keeps its own setup: a preset is the kit of a new agent, made for the sub-task.
-    if (preset && known !== NEW_AGENT) return e.presetForNew(n);
-    plan.push({ ...fields, agent: known, ...(group ? { group: { id: group.id, name: group.name } } : {}), ...(card ? { card } : {}), ...(preset ? { preset } : {}) });
+    if (named && known !== NEW_AGENT) return e.presetForNew(n);
+    const role = namedRole(r, n, roles, named);
+    if (role && "refusal" in role) return role.refusal;
+    // So is a role's: its kit, its level and its cap are a new agent's.
+    if (role && known !== NEW_AGENT) return e.roleForNew(n);
+    const preset = role ? role.preset : named;
+    plan.push({
+      ...fields,
+      agent: known,
+      ...(group ? { group: { id: group.id, name: group.name } } : {}),
+      ...(card ? { card } : {}),
+      ...(preset ? { preset } : {}),
+      ...(role ? { role: role.role } : {}),
+    });
   }
   return { name, task, plan };
 }

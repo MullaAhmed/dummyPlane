@@ -230,3 +230,22 @@ describe("a report written in OpenUI Lang", () => {
     expect(readTerminalPayload({ ...base, lastReport: { status: "done", summary: "ok", ui: 4 } })?.lastReport).toEqual({ status: "done", summary: "ok" });
   });
 });
+describe("the folders a terminal is granted (--add-dir)", () => {
+  const base = { title: "T", name: "N", agent: "claude", cwd: "C:/", shell: "default", command: "" };
+
+  it("keeps them, trimmed, and drops what is not a folder: non-strings and blanks", () => {
+    expect(readTerminalPayload({ ...base, addDirs: ["C:/Temp/x/auth", "  D:/other  ", "", "   ", 3, null, { dir: "x" }] })?.addDirs).toEqual(["C:/Temp/x/auth", "D:/other"]);
+  });
+
+  it("keeps none when there is none to keep: a list of nothing, or not a list", () => {
+    for (const addDirs of [[], ["", "  "], [1, 2], "C:/Temp/x", null, { 0: "C:/x" }, undefined]) {
+      expect(readTerminalPayload({ ...base, addDirs })).not.toHaveProperty("addDirs");
+    }
+  });
+
+  it("round-trips through what is saved", () => {
+    const saved = readTerminalPayload(JSON.parse(JSON.stringify({ ...base, addDirs: ["C:/Temp/x/auth"] })));
+    expect(saved?.addDirs).toEqual(["C:/Temp/x/auth"]);
+    expect(readTerminalPayload(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+  });
+});

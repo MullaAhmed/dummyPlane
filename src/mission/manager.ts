@@ -22,6 +22,7 @@ import { relaunchTerminal, stopTerminal } from "@/nodes/terminal/registry";
 import type { TerminalPayload } from "@/nodes/types";
 import { isManagerRecord, nodeNameOf, nodesStore, sessionOf } from "@/store/nodes";
 import { statusOf } from "@/store/terminalStatus";
+import { missionScratch } from "./fleetType";
 import { missionFolder } from "./folder";
 import type { Mission } from "./mission";
 import { fleetShown, managedFleet, missionOf, setMission } from "./store";
@@ -83,6 +84,9 @@ export function managerPayload(fleetId: string, mission: Mission, agent: AgentId
   if (session.effort) payload.effort = session.effort;
   if (session.extensions) payload.extensions = session.extensions;
   if (mission.permission) payload.permission = mission.permission;
+  // A typed mission's scratch folder, read from the store: the go-ahead sets it after the mission it hands here was read.
+  const scratch = missionScratch(fleetId);
+  if (scratch && agent === "claude") payload.addDirs = [scratch];
   return payload;
 }
 

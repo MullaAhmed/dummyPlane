@@ -182,15 +182,19 @@ export function missionBoard(fleetId: string): { nodeId: string; board: KanbanPa
 
 /**
  * A mission card's notes: its task's brief, on one line, after the agent preset its new agent starts from when it
- * names one, so that the board shows each task's kit (and a board's short notes never cut it off).
+ * names one, and the fleet type's role it was planned for before that, so that the board shows each task's role and kit
+ * (and a board's short notes never cut them off).
  */
-export const taskNotes = (task: CardTask & Pick<SubTask, "preset">) => (task.preset ? t().presetNotes(task.preset.name, oneLine(task.brief)) : oneLine(task.brief));
+export const taskNotes = (task: CardTask & Pick<SubTask, "preset" | "role">) => {
+  const notes = task.preset ? t().presetNotes(task.preset.name, oneLine(task.brief)) : oneLine(task.brief);
+  return task.role ? t().roleNotes(task.role.name, notes) : notes;
+};
 
 /**
  * Tasks added to a mission a Manager runs: each one without a card gets one in the board's to-do column
  * (`todoColumnOf`), its notes naming its preset (`taskNotes`). The tasks with their cards; as they were without a board.
  */
-export function addTaskCards<T extends CardTask & Pick<SubTask, "preset">>(fleetId: string, tasks: readonly T[]): T[] {
+export function addTaskCards<T extends CardTask & Pick<SubTask, "preset" | "role">>(fleetId: string, tasks: readonly T[]): T[] {
   const found = missionBoard(fleetId);
   const column = found ? todoColumnOf(found.board, fleetId) : undefined;
   if (!found || !column) return [...tasks];

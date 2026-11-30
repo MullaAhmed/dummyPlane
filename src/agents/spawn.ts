@@ -147,7 +147,9 @@ export function spawnerOf(record: NodeRecord | undefined, nodeId: string): Termi
   if (record?.kind !== "fleet" || !record.payload.session) return undefined;
   const { session, mission, name } = record.payload;
   const permission = mission && mission.state !== "terminee" ? mission.permission : undefined;
-  return { ...session, name, cwd: missionFolder(nodeId) || session.cwd, permission };
+  // A typed mission's scratch folder, from its go-ahead: the Fleet's sub-agents may read and write it too (`--add-dir`).
+  const scratch = mission && mission.state !== "redaction" && mission.state !== "plan" ? mission.folders?.scratch : undefined;
+  return { ...session, name, cwd: missionFolder(nodeId) || session.cwd, permission, ...(scratch ? { addDirs: [scratch] } : {}) };
 }
 
 /** The CLI a sub-agent of `parent` runs: its parent's when that one has dummyPlane's tools (Claude, Codex), else Claude. */
@@ -172,6 +174,8 @@ export function childPayload(parent: TerminalPayload, parentId: string, name: st
   // permission included, not only the field its own terminal holds.
   const inherited = permission ?? parent.permission;
   if (inherited) payload.permission = inherited;
+  // And the folders its mission granted it (a typed mission's scratch folder): what it delegates works there too.
+  if (agent === "claude" && parent.addDirs?.length) payload.addDirs = [...parent.addDirs];
   payload.spawnedBy = parentId;
   if (task) payload.task = cutWhole(task, MAX_STORED_TASK);
   return payload;
