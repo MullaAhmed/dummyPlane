@@ -5,7 +5,7 @@ import { nodesStore } from "@/store/nodes";
 import { notify } from "./events";
 import { endMission } from "./launch";
 import { fleetNameOf } from "./manager";
-import { missionOf } from "./store";
+import { missionOf, setMission } from "./store";
 
 const t = () => messages(agentMessages);
 
@@ -25,6 +25,8 @@ export function stopMission(fleetId: string, stopper: Stopper): boolean {
   const fleet = fleetNameOf(fleetId);
   const user = stopper.by === "user";
   endMission(fleetId, user ? l.userStopSummary : l.stopSummary(fleet, stopper.reason));
+  // Ended by a stop, not finished: its panel says so (`MissionPanel`).
+  setMission(fleetId, { stopped: stopper.by });
   if (mission.manager) {
     if (mission.board) {
       talk(fleetId, mission.board);

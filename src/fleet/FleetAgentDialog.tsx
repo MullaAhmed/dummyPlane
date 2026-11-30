@@ -17,6 +17,7 @@ export function FleetAgentDialog() {
 
 function Choice() {
   const t = useMessages(fleetMessages).agent;
+  const instant = useFleetAgent((s) => s.instant);
   const agents = useAgents((s) => s.agents);
   const installed = (id: AgentId) => agents.some((info) => info.id === id && info.available);
   const usable = (id: AgentId) => installed(id) && whyNot(id) === null;
@@ -28,7 +29,7 @@ function Choice() {
   };
   return (
     <Dialog open onOpenChange={(open) => !open && answerFleetAgent(null)}>
-      <DialogContent showCloseButton={false} className="sm:max-w-md">
+      <DialogContent showCloseButton={false} instant={instant} className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>{t.title}</DialogTitle>
           <DialogDescription>{t.description}</DialogDescription>

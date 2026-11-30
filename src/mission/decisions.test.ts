@@ -97,10 +97,13 @@ describe("decisionOf, a phase at its gate", () => {
     for (const state of ["redaction", "plan", "terminee"] as const) expect(decisionOf({ ...atGate, state })).not.toEqual({ kind: "gate" });
   });
 
-  it("comes after Land, Clean up and the changes to the waiting tasks, which the panel asks first", () => {
-    expect(decisionOf({ ...atGate, landing })).toEqual({ kind: "land", at: 500 });
+  it("comes after Clean up and the changes to the waiting tasks, which the panel asks first", () => {
     expect(decisionOf(atGate, leftovers)).toEqual({ kind: "leftovers", at: 700 });
     expect(decisionOf({ ...atGate, amendment: { task: "More", tasks: [], drop: [] } })).toEqual({ kind: "changes" });
+  });
+
+  it("stands over a Land question asked earlier: no Land while a phase is left, the panel offers none and land refuses it", () => {
+    expect(decisionOf({ ...atGate, landing })).toEqual({ kind: "gate" });
   });
 
   it("is no decision for a mission with no phases: a Generic mission at work", () => {

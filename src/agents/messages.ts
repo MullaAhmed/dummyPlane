@@ -29,7 +29,6 @@ export const agentsMessages = defineMessages({
     launchNext: "Check that the agent is installed and its folder exists, then try again",
     fleetFailed: "Could not create the fleet",
     foldWaiting: "Wait for the group's agents to start before folding it: a hidden agent does not start",
-    noClaude: 'Claude Code is not installed: a fleet needs it. Install it (see "Getting started" on the home screen), then try again.',
     settingNotSaved: "Could not save the setting",
     /** A setting already applied on screen, whose saving failed. */
     settingForNow: "It applies for now; dummyPlane will not remember it after a restart",

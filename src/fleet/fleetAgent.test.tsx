@@ -19,7 +19,7 @@ beforeEach(() => {
     if (cmd === "set_setting") settings.set(a.key, a.value);
     return undefined;
   });
-  fleetAgentStore.setState({ agent: null, asking: null });
+  fleetAgentStore.setState({ agent: null, asking: null, instant: false });
   installed(["claude", "codex", "opencode"]);
 });
 
@@ -76,6 +76,18 @@ describe("the CLI the Fleet runs on", () => {
     answerFleetAgent(null);
     await expect(second).resolves.toBeNull();
   });
+
+  it("is instant only when a command asked, and is no longer once it is answered", async () => {
+    const byClick = chooseFleetAgent();
+    expect(fleetAgentStore.getState().instant).toBe(false);
+    answerFleetAgent(null);
+    await byClick;
+    const byCommand = chooseFleetAgent({ instant: true });
+    expect(fleetAgentStore.getState().instant).toBe(true);
+    answerFleetAgent("claude");
+    await expect(byCommand).resolves.toBe("claude");
+    expect(fleetAgentStore.getState().instant).toBe(false);
+  });
 });
 
 describe("the dialog", () => {
@@ -109,5 +121,15 @@ describe("the dialog", () => {
     await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Use Claude")!.click());
     await expect(answer).resolves.toBe("claude");
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("eases in when a click opened it, and shows at once when a command did", async () => {
+    await act(async () => void chooseFleetAgent());
+    expect(document.querySelector('[data-slot="dialog-content"]')!.hasAttribute("data-instant")).toBe(false);
+    await act(async () => answerFleetAgent(null));
+    await act(async () => void chooseFleetAgent({ instant: true }));
+    expect(document.querySelector('[data-slot="dialog-content"]')!.hasAttribute("data-instant")).toBe(true);
+    expect(document.querySelector('[data-slot="dialog-overlay"]')!.hasAttribute("data-instant")).toBe(true);
+    await act(async () => answerFleetAgent(null));
   });
 });

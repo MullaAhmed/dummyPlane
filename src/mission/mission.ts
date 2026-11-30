@@ -252,7 +252,10 @@ export interface Mission {
   summary?: string;
   /** The summary as the fleet wrote it in OpenUI Lang (finish), when it did: what the panel draws. */
   summaryUi?: string;
+  /** Why the go-ahead did not start it (`launchMission`): the mission waits at its plan. */
   error?: string;
+  /** Who stopped it (`stopMission`), when it ended so rather than finished: its panel says Stopped, not Finished. */
+  stopped?: "user" | "fleet";
   /** The go-ahead: the night's time runs from then. */
   startedAt?: number;
   /** "finish": the members' times stop there. */
@@ -595,6 +598,7 @@ export function readMission(raw: unknown): Mission | undefined {
   if (amendment) mission.amendment = amendment;
   if (typeof r.startedAt === "number") mission.startedAt = r.startedAt;
   if (typeof r.endedAt === "number") mission.endedAt = r.endedAt;
+  if (r.stopped === "user" || r.stopped === "fleet") mission.stopped = r.stopped;
   if (r.globalOverdue === true) mission.globalOverdue = true;
   if (typeof r.router === "boolean") mission.router = r.router;
   if (r.overnight === true) mission.overnight = true;

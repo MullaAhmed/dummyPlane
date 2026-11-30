@@ -17,6 +17,11 @@ export const fleetMessages = defineMessages({
     notSaved: "Could not save the Fleet's agent",
     /** Chosen on screen, not on disk. */
     forNow: "It applies for now; dummyPlane will not remember it after a restart",
-    notInstalled: (agent: string) => `${agent} is not installed, and the Fleet runs on it. Install it, or choose another CLI in Settings, Fleet agent.`,
+    /** The CLI the Fleet would run on is missing, and another that can carry one is installed. */
+    notInstalledTitle: (agent: string) => `${agent} is not installed`,
+    notInstalledNext: "The Fleet runs on it. Install it, or choose another CLI in Settings, Fleet agent",
+    /** No CLI that can carry a Fleet is installed: nothing to install first and nothing to choose. */
+    noneInstalled: "No installed CLI can run a Fleet",
+    noneInstalledNext: 'A Fleet runs on Claude Code or Codex: install one (see "Getting started" on the home screen), then try again',
   },
 });

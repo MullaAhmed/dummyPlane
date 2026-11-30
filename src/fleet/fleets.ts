@@ -18,10 +18,9 @@ import { agentInstalled } from "@/agents/agentsStore";
 import { AGENTS } from "@/agents/catalog";
 import { clearSpot, fleetSpot } from "@/agents/groupLayout";
 import { defaultLaunchOptions } from "@/agents/launchAgent";
-import { agentsMessages } from "@/agents/messages";
 import type { Point } from "@/agents/terminals";
 import { withWire } from "@/agents/wires";
-import { ensureFleetAgent, fleetAgent } from "./fleetAgent";
+import { ensureFleetAgent, FLEET_CAPABLE, fleetAgent } from "./fleetAgent";
 import { fleetMessages } from "./messages";
 
 /**
@@ -40,13 +39,18 @@ async function createFleet(id: string, workspaceId: string, fleetTypeId?: string
 
 /**
  * A fleet runs on the CLI the user chose for it (asked before the first one, when there is a choice):
- * without it installed, nothing is created.
+ * without it installed, nothing is created. The toast names that CLI when another that can carry a Fleet is
+ * installed; with none installed it says so, since `fleetAgent` then falls back to Claude, which would send a
+ * machine that has only Gemini to install Claude as if nothing else could do.
  */
 export async function refusedWithoutItsCli(): Promise<boolean> {
   const agent = await ensureFleetAgent();
   if (agent === null) return true;
   if (await agentInstalled(agent)) return false;
-  toastError(agent === "claude" ? messages(agentsMessages).noClaude : messages(fleetMessages).agent.notInstalled(AGENTS[agent].label));
+  const t = messages(fleetMessages).agent;
+  const capable = await Promise.all(FLEET_CAPABLE.map((id) => agentInstalled(id)));
+  if (capable.some(Boolean)) toastError(t.notInstalledTitle(AGENTS[agent].label), { next: t.notInstalledNext });
+  else toastError(t.noneInstalled, { next: t.noneInstalledNext });
   return true;
 }
 

@@ -11,8 +11,15 @@ export const missionMessages = defineMessages({
       en_cours: "In progress",
       terminee: "Finished",
     },
-    // Instead of the state, beside the red dot: the words agree with it; the error itself is the line's hint and the alert below.
-    stateError: "Stopped on an error",
+    // Instead of the state, beside the red dot, when the go-ahead did not start the mission (`mission.error`): nothing
+    // ran, it waits at its plan. The reason is the line's hint, and the problem in the foot says it with the next step.
+    stateError: "Not launched",
+    launchFailed: {
+      title: "The mission did not launch",
+      next: "The Fleet was told why: launch again once it is fixed, or ask it for another plan",
+    },
+    // A mission ended by a stop, the user's or the Fleet's (`stopMission`), where one that finished says Finished.
+    stopped: "Stopped",
     report: { termine: inLine(stateWords.done), bloque: inLine(stateWords.blocked), echec: inLine(stateWords.failed) },
     // The rows' words, the state table's in a line; "stopped" is no table state: no process runs (stopped, starting, or its agent exited back to the shell).
     agent: { travaille: inLine(stateWords.working), attend: inLine(stateWords.waiting), inactif: inLine(stateWords.ready), arrêté: "stopped" },
@@ -46,6 +53,8 @@ export const missionMessages = defineMessages({
     link: "Link",
     total: (total: number, away: number | undefined) => `${total} agent minutes${away ? ` · ${away} min away` : ""}`,
     waitingTasks: (count: number) => `Waiting (${count})`,
+    // The same tasks once the mission ended: no agent will take them.
+    notStarted: (count: number) => `Not started (${count})`,
     // A waiting task that waits for others (`waitsFor`): no agent takes it before each is done and merged.
     waitsFor: (titles: string) => `waits for ${titles}`,
     // The Fleet's proposed change to the waiting tasks while the mission runs: nothing changes before the user applies it.
@@ -295,6 +304,10 @@ export const missionMessages = defineMessages({
     // first, with what becomes of each: only the user's Clean up acts (`./leftovers.ts`).
     leftovers: {
       button: "Clean up leftovers",
+      // The Fleet's ⋯ menu row that asks it: the question then stands in the panel's foot.
+      menu: "Clean up leftovers…",
+      // The mission's status line while the question stands, beside the "waiting" dot.
+      state: "Leftovers to clean up · waiting for your answer",
       hint: "Worktrees and branches that past missions left in this project",
       title: "Clean up the leftovers of past missions?",
       body: (worktrees: number, branches: number) =>
@@ -349,6 +362,8 @@ export const missionMessages = defineMessages({
       `${name} started again: ${active} agents are at work${mission ? ` in mission ${mission}` : ""}, past its Max active agents (${max}). No new agent starts until fewer are at work.`,
     // The question `land` asks, in the Fleet's panel and a toast: only the user's click lands (`./land.ts`).
     land: {
+      // The mission's status line while the question stands, beside the "waiting" dot.
+      state: (target: string) => `Ready to land on ${target} · waiting for your answer`,
       title: (target: string) => `Land the mission on ${target}?`,
       body: (target: string, count: number, branch: string) => `${target} gets ${plural(count, "commit", "commits")} of ${branch}, by fast-forward. Nothing is pushed.`,
       moved: (target: string, branch: string) =>

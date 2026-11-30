@@ -358,6 +358,33 @@ describe("a whole plan's gate", () => {
     expect(host.querySelector("[data-mission-gate]")).toBeNull();
   });
 
+  it("keeps the keyboard in the panel once Open takes the prompt away: the foot's first control, Stop, on a click and on Enter in the field", async () => {
+    await show(atGate());
+    const home = () => host.querySelector("[data-mission-foot] [data-mission-actions] button");
+    const nextFrames = () =>
+      act(async () => {
+        for (let frame = 0; frame < 2; frame++) await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+      });
+    const open = host.querySelector<HTMLButtonElement>("[data-mission-gate] button")!;
+    open.focus();
+    expect(document.activeElement).toBe(open);
+    await act(async () => open.click());
+    await nextFrames();
+    expect(host.querySelector("[data-mission-gate]")).toBeNull();
+    expect(home()).not.toBeNull();
+    expect(document.activeElement).toBe(home());
+    // Enter in the answer field: the field goes with the prompt, and the keyboard with it.
+    await act(async () => root.unmount());
+    host.remove();
+    nodesStore.setState({ nodes: {} });
+    await show(atGate());
+    host.querySelector<HTMLInputElement>("[data-mission-gate] input")!.focus();
+    await act(async () => host.querySelector<HTMLFormElement>("[data-mission-gate] form")!.requestSubmit());
+    await nextFrames();
+    expect(host.querySelector("[data-mission-gate]")).toBeNull();
+    expect(document.activeElement).toBe(home());
+  });
+
   it("opens it on Enter in the answer field too, with no words of the user's", async () => {
     await show(atGate());
     await act(async () => host.querySelector<HTMLFormElement>("[data-mission-gate] form")!.requestSubmit());
@@ -384,8 +411,33 @@ describe("an amendment that opens a phase", () => {
       ...atGate({ flow: flow({ approval: "phase", planned: ["Capture"] }), queue: [] }),
       amendment: { task: "Audit the pages", tasks: [queued("Page A", { phase: "Audit" })], drop: [], opens: "Audit" },
     });
-    expect(host.querySelector("[data-amendment-opens]")!.textContent).toBe(t.amendment.opens("Audit"));
-    expect([...host.querySelectorAll("[data-mission-actions] button")].map((b) => b.textContent)).toContain(t.amendment.applyOpens("Audit"));
+    // The question's prompt, in the foot: its title, the phase approving it opens, then Decline and the button that opens it.
+    const prompt = host.querySelector<HTMLElement>("[data-mission-foot] [data-mission-amendment]")!;
+    expect(prompt.querySelector("[data-amendment-opens]")!.textContent).toBe(t.amendment.opens("Audit"));
+    expect([...prompt.querySelectorAll("button")].map((b) => b.textContent)).toEqual([t.amendment.decline, t.amendment.applyOpens("Audit")]);
+    // The list of changes in the body carries neither the title nor that line any more.
+    const list = host.querySelector("[data-amendment]")!;
+    expect(list.querySelector("[data-amendment-opens]")).toBeNull();
+    expect(list.textContent).not.toContain(t.amendment.title);
+    expect(host.querySelector("[data-mission-body]")!.contains(prompt)).toBe(false);
+    // The mission's own row holds Stop alone.
+    expect([...host.querySelectorAll("[data-mission-actions] button")].map((b) => b.textContent)).toEqual([t.stop]);
+  });
+
+  it("opens the phase on the user's click, the keyboard going to the foot's Stop once the prompt is gone", async () => {
+    await show({
+      ...atGate({ flow: flow({ approval: "phase", planned: ["Capture"] }), queue: [] }),
+      amendment: { task: "Audit the pages", tasks: [queued("Page A", { phase: "Audit" })], drop: [], opens: "Audit" },
+    });
+    const apply = [...host.querySelectorAll<HTMLButtonElement>("[data-mission-amendment] button")].find((b) => b.textContent === t.amendment.applyOpens("Audit"))!;
+    apply.focus();
+    await act(async () => apply.click());
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+    });
+    expect(missionNow().flow?.opened).toEqual(["Capture", "Audit"]);
+    expect(host.querySelector("[data-mission-amendment]")).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector("[data-mission-actions] button"));
   });
 });
 

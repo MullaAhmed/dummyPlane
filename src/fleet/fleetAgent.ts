@@ -27,9 +27,11 @@ interface FleetAgentState {
   agent: AgentId | null;
   /** The question is open: its answer resolves the call that asked. */
   asking: ((agent: AgentId | null) => void) | null;
+  /** A command asked (the palette): the dialog shows and leaves at once. Reset when it is answered. */
+  instant: boolean;
 }
 
-export const fleetAgentStore = createStore<FleetAgentState>()(() => ({ agent: null, asking: null }));
+export const fleetAgentStore = createStore<FleetAgentState>()(() => ({ agent: null, asking: null, instant: false }));
 export const useFleetAgent = <T,>(selector: (state: FleetAgentState) => T) => useStore(fleetAgentStore, selector);
 
 const isAgentId = (value: unknown): value is AgentId => typeof value === "string" && (AGENT_IDS as readonly string[]).includes(value);
@@ -60,18 +62,21 @@ export function fleetAgent(): AgentId {
   return installed ?? "claude";
 }
 
-/** Opens the choice (the settings menu, or before a first Fleet); resolves with the CLI picked, null when it is closed. */
-export function chooseFleetAgent(): Promise<AgentId | null> {
+/**
+ * Opens the choice (the settings menu, the palette, or before a first Fleet); resolves with the CLI picked, null when
+ * it is closed. `instant`: a command opened it, so it shows at once (docs/design-system.md, Motion).
+ */
+export function chooseFleetAgent({ instant = false }: { instant?: boolean } = {}): Promise<AgentId | null> {
   return new Promise((resolve) => {
     fleetAgentStore.getState().asking?.(null);
-    fleetAgentStore.setState({ asking: resolve });
+    fleetAgentStore.setState({ asking: resolve, instant });
   });
 }
 
 /** The dialog's answer: saved when it is one, and handed to whoever asked. */
 export function answerFleetAgent(agent: AgentId | null) {
   const { asking } = fleetAgentStore.getState();
-  fleetAgentStore.setState({ asking: null });
+  fleetAgentStore.setState({ asking: null, instant: false });
   if (agent) void setFleetAgent(agent);
   asking?.(agent);
 }

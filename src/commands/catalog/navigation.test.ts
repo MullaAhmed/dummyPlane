@@ -16,7 +16,8 @@ import { removeWorkspace } from "@/shell/workspaceActions";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { labelOf, type Command, type CommandContext } from "../command";
+import { answerFleetAgent, fleetAgentStore } from "@/fleet/fleetAgent";
+import { labelOf, sectionOf, type Command, type CommandContext } from "../command";
 import { goToNextWaiting } from "../goToRun";
 import { pendingUiRequest } from "../uiRequests";
 import { APP } from "./app";
@@ -332,14 +333,11 @@ describe("Settings", () => {
     expect(settingsPageStore.getState()).toEqual({ open: true, section: "canvas" });
   });
 
-  it.each([
-    ["app.settings.modelLevels", "Models by level", ["model", "router", "level", "codex", "settings"]],
-    ["app.settings.fleetAgent", "Fleet agent CLI", ["fleet", "cli", "agent", "codex", "claude", "settings"]],
-  ])("%s goes straight to the Agents section, in the Settings tab, in a project only", async (id, label, keywords) => {
-    const link = find(APP, id);
+  it("app.settings.modelLevels goes straight to the Agents section, in the Settings tab, in a project only", async () => {
+    const link = find(APP, "app.settings.modelLevels");
     expect(link.shortcut).toBeUndefined();
-    expect(labelOf(link, busy)).toBe(label);
-    expect(link.keywords).toEqual(keywords);
+    expect(labelOf(link, busy)).toBe("Models by level");
+    expect(link.keywords).toEqual(["model", "router", "level", "codex", "settings"]);
     expect(link.available(home)).toBe(false);
     expect(link.available(busy)).toBe(true);
     settingsPageStore.setState({ open: false, section: "canvas" });
@@ -347,6 +345,30 @@ describe("Settings", () => {
     expect(created).toEqual([{ projectId: "p1", name: "Settings", kind: "settings" }]);
     expect(kindOnScreen()).toBe("settings");
     expect(settingsPageStore.getState()).toEqual({ open: false, section: "agents" });
+  });
+
+  describe("app.settings.fleetAgent opens the choice of the Fleet's CLI itself, not Settings", () => {
+    beforeEach(() => fleetAgentStore.setState({ agent: null, asking: null, instant: false }));
+    afterEach(() => answerFleetAgent(null));
+
+    it("is « Fleet agent… » in the Agents section, in a project only", () => {
+      const link = find(APP, "app.settings.fleetAgent");
+      expect(link.shortcut).toBeUndefined();
+      expect(labelOf(link, busy)).toBe("Fleet agent…");
+      expect(sectionOf(link, busy)).toBe("Agents");
+      expect(link.keywords).toEqual(["fleet", "cli", "agent", "codex", "claude", "settings"]);
+      expect(link.available(home)).toBe(false);
+      expect(link.available(busy)).toBe(true);
+    });
+
+    it("asks the choice at once, as a command did, and leaves Settings where it was", async () => {
+      settingsPageStore.setState({ open: false, section: "canvas" });
+      await find(APP, "app.settings.fleetAgent").run(busy);
+      expect(fleetAgentStore.getState().asking).not.toBeNull();
+      expect(fleetAgentStore.getState().instant).toBe(true);
+      expect(created).toEqual([]);
+      expect(settingsPageStore.getState()).toEqual({ open: false, section: "canvas" });
+    });
   });
 
   it("app.settings.modelLevels brings Models by level into view once the tab has drawn it", async () => {

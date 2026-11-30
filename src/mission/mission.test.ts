@@ -306,6 +306,21 @@ describe("readMission", () => {
     expect(readMission({ state: "partie" })).toBeUndefined();
     expect(readMission("x")).toBeUndefined();
   });
+
+  it("reads back who stopped a mission, the user or the Fleet, and drops anything else", () => {
+    const ended = { state: "terminee", maxAgents: 4, members: [], summary: "Stopped by the user." };
+    expect(readMission({ ...ended, stopped: "user" })?.stopped).toBe("user");
+    expect(readMission({ ...ended, stopped: "fleet" })?.stopped).toBe("fleet");
+    // What a saved record may hold by mistake: it reads as a mission that finished.
+    for (const junk of ["manager", "", true, 1, null, ["user"], { by: "user" }]) {
+      expect(readMission({ ...ended, stopped: junk })).not.toHaveProperty("stopped");
+    }
+    expect(readMission(ended)).not.toHaveProperty("stopped");
+    // It survives what the store does to a record: saved as JSON, read again.
+    const saved = JSON.parse(JSON.stringify({ ...NEW_MISSION, ...ended, stopped: "fleet" }));
+    expect(readMission(saved)).toEqual(readMission({ ...NEW_MISSION, ...ended, stopped: "fleet" }));
+    expect(readMission(saved)?.stopped).toBe("fleet");
+  });
 });
 
 it("compares names case and accents aside, and keeps typed text on one line", () => {

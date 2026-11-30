@@ -135,8 +135,11 @@ export const nodesMessages = defineMessages(
       notFound: "Fleet not found",
       clockTitle: "Time spent / overall budget",
       menu: "Fleet menu",
+      rename: "Rename",
       pauseAll: "Pause all",
       resumeAll: "Resume all",
+      /** Beside the greyed Pause all and Resume all: they reach the agents wired to the Fleet, and none is. */
+      noAgentLinked: "no agent linked",
       remoteTeam: "Remote Control for the team",
       remoteOff: "Turn off Remote Control",
       close: "Close the fleet",

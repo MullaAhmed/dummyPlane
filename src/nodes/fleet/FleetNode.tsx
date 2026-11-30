@@ -5,19 +5,24 @@ import { useUiRequest } from "@/commands/uiRequests";
 import { DropdownMenuItem, DropdownMenuSeparator } from "@/components/ui/dropdown-menu";
 import { pauseAll, resumeAll } from "@/agents/broadcast";
 import { AGENTS, INDIGO } from "@/agents/catalog";
+import { groupHolding } from "@/agents/groupHolding";
 import { LeaveGroupItem } from "@/agents/LeaveGroupItem";
 import { RemoteButton } from "@/agents/RemoteButton";
 import { setRemoteControlAll } from "@/agents/remoteControl";
 import { defaultLaunchOptions } from "@/agents/launchAgent";
 import { renameFleet, requestCloseFleet } from "@/fleet/fleets";
 import { linkedAgents, NO_LINKS } from "@/agents/wires";
+import { toastError } from "@/lib/errorToast";
 import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/useNow";
+import { askLeftovers } from "@/mission/leftovers";
+import { missionMessages } from "@/mission/messages";
 import { clockText } from "@/mission/mission";
 import { MissionPanel } from "@/mission/MissionPanel";
 import { NodeRouterToggle, RouterMenuItem } from "@/mission/RouterToggle";
+import { missionOf } from "@/mission/store";
 import { useActivity, type AgentActivity } from "@/store/agentActivity";
-import { nodesStore, useNodes } from "@/store/nodes";
+import { nodesStore, sessionOf, useNodes, type NodeRecord } from "@/store/nodes";
 import { useTerminalStatus, type TerminalStatus } from "@/store/terminalStatus";
 import { frameStyle, NODE_FRAME, TERMINAL_BODY } from "../terminal/frame";
 import { fleetAgent } from "@/fleet/fleetAgent";
@@ -112,8 +117,8 @@ export function FleetNode({ nodeId }: { nodeId: string }) {
 /**
  * The Fleet's header, built like a terminal's (../terminal/TerminalHeader.tsx):
  * its icon, its name and its fleet type (none for Generic), where its session
- * stands, Remote Control's state, Edit, "⋯" for the rest, Close. The clock of
- * its mission joins them from 28rem on.
+ * stands, Remote Control's state (a Claude Fleet's), Edit, "⋯" for the rest,
+ * Close. The clock of its mission joins them from 28rem on.
  */
 function FleetHeader(props: {
   nodeId: string;
@@ -136,6 +141,9 @@ function FleetHeader(props: {
     return true;
   });
   const running = status.state === "running";
+  // Remote Control is Claude Code's alone (`hasRemote`): a Codex Fleet has none. The pill's tint is its own CLI's, as a terminal's.
+  const claude = session?.agent === "claude";
+  const noTeam = agentIds.length === 0;
   return (
     <NodeHeader>
       <Network className="size-4 shrink-0 text-dp-accent" />
@@ -151,19 +159,20 @@ function FleetHeader(props: {
           )}
           <NodeRouterToggle nodeId={nodeId} />
         </div>
-        <StatusPill status={status} activity={activity} indigo={AGENTS.claude.tint === INDIGO} labelClassName="@max-xs/head:sr-only" />
-        {session && <RemoteButton nodeId={nodeId} wanted={session.remoteControl === true} running={running} />}
+        <StatusPill status={status} activity={activity} indigo={AGENTS[session?.agent ?? "claude"].tint === INDIGO} labelClassName="@max-xs/head:sr-only" />
+        {claude && <RemoteButton nodeId={nodeId} wanted={session.remoteControl === true} running={running} />}
         <EditButton nodeId={nodeId} />
         <HeaderMenu label={t.menu}>
-          <DropdownMenuItem onSelect={() => void pauseAll(agentIds)}>{t.pauseAll}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void resumeAll(agentIds)}>{t.resumeAll}</DropdownMenuItem>
-          <DropdownMenuSeparator />
-          {/* The Fleet and its team, followed from the phone. */}
-          <DropdownMenuItem onSelect={() => void setRemoteControlAll([nodeId, ...agentIds], true)}>{t.remoteTeam}</DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => void setRemoteControlAll([nodeId, ...agentIds], false)}>{t.remoteOff}</DropdownMenuItem>
-          {/* The router's switch is in the header from 28rem on; here it is, at any width. */}
-          <RouterMenuItem nodeId={nodeId} />
-          <DropdownMenuSeparator />
+          <DropdownMenuItem
+            onSelect={() => {
+              // The name field takes the keyboard: the closing menu must not hand it back to "⋯", and the field waits
+              // until the menu's focus trap has let go, or it would lose the focus at once and end the rename (as ProjectCard's).
+              keepFocusAfterMenu();
+              requestAnimationFrame(() => setEditing(true));
+            }}
+          >
+            {t.rename}
+          </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => {
               keepFocusAfterMenu();
@@ -174,12 +183,97 @@ function FleetHeader(props: {
           </DropdownMenuItem>
           {/* Its dummyplane:// address, which an agent reads with read_node. */}
           <DropdownMenuItem onSelect={() => void copyNodeLink("fleet", nodeId)}>{copyLinkLabel}</DropdownMenuItem>
-          <LeaveGroupItem nodeId={nodeId} />
+          <DropdownMenuSeparator />
+          {/* The agents wired to the Fleet. With none, there is nothing to pause: greyed by its ink, the reason beside it (as PlanMenu's). */}
+          {noTeam ? (
+            <>
+              <NoTeamItem label={t.pauseAll} reason={t.noAgentLinked} />
+              <NoTeamItem label={t.resumeAll} reason={t.noAgentLinked} />
+            </>
+          ) : (
+            <>
+              <DropdownMenuItem onSelect={() => void pauseAll(agentIds)}>{t.pauseAll}</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => void resumeAll(agentIds)}>{t.resumeAll}</DropdownMenuItem>
+            </>
+          )}
+          {claude && <RemoteMenuItems nodeId={nodeId} agentIds={agentIds} />}
+          {/* The router's switch is in the header from 28rem on; here it is, at any width. */}
+          <RouterMenuItem nodeId={nodeId} />
+          <MenuFoot nodeId={nodeId} />
         </HeaderMenu>
         <HeaderButton label={t.close} onClick={() => requestCloseFleet(nodeId)}>
           <X />
         </HeaderButton>
       </NodeHeaderEnd>
     </NodeHeader>
+  );
+}
+
+/** A row of the ⋯ menu that has nothing to act on: greyed by its ink, not by the menu's opacity-50, so the reason beside it stays at text-3's 4.5:1. */
+function NoTeamItem({ label, reason }: { label: string; reason: string }) {
+  return (
+    <DropdownMenuItem disabled className="text-dp-text-3 data-disabled:opacity-100">
+      {label}
+      <span className="ml-auto text-xs text-dp-text-3">{reason}</span>
+    </DropdownMenuItem>
+  );
+}
+
+/** How many of these sessions that run Claude want Remote Control: none, some or all (none counted when none runs Claude). */
+function remoteWish(nodes: Record<string, NodeRecord>, ids: readonly string[]): "none" | "some" | "all" {
+  const claude = ids.flatMap((id) => {
+    const session = sessionOf(nodes[id]);
+    return session?.agent === "claude" ? [session] : [];
+  });
+  const wanting = claude.filter((session) => session.remoteControl === true).length;
+  return wanting === 0 ? "none" : wanting === claude.length ? "all" : "some";
+}
+
+/**
+ * The Fleet and its team, followed from the phone: on while one of them lacks it, off while one has it. Rows of a Claude
+ * Fleet only; each shows only when it would change something.
+ */
+function RemoteMenuItems({ nodeId, agentIds }: { nodeId: string; agentIds: readonly string[] }) {
+  const t = useMessages(nodesMessages).fleet;
+  const ids = [nodeId, ...agentIds];
+  // A string, not an object: a selector that returned a new one each time would draw again for ever.
+  const wish = useNodes((s) => remoteWish(s.nodes, ids));
+  return (
+    <>
+      {wish !== "all" && <DropdownMenuItem onSelect={() => void setRemoteControlAll(ids, true)}>{t.remoteTeam}</DropdownMenuItem>}
+      {wish !== "none" && <DropdownMenuItem onSelect={() => void setRemoteControlAll(ids, false)}>{t.remoteOff}</DropdownMenuItem>}
+    </>
+  );
+}
+
+/**
+ * The foot of the ⋯ menu: what the Fleet needs only now and then. "Clean up leftovers…" reads what past missions left in
+ * the project and asks first; its question stands in the mission panel's foot. Not while the team forms: a launch is
+ * under way in the project. No separator when nothing follows it.
+ */
+function MenuFoot({ nodeId }: { nodeId: string }) {
+  const leftovers = useMessages(missionMessages).leftovers;
+  const askable = useNodes((s) => {
+    const state = missionOf(s.nodes[nodeId])?.state;
+    return state !== undefined && state !== "lancement";
+  });
+  // The frames change when the Fleet joins or leaves a group: "Remove from group" (LeaveGroupItem) follows while the menu is open.
+  useCanvas((s) => s.frames);
+  if (!askable && groupHolding(nodeId) === null) return null;
+  return (
+    <>
+      <DropdownMenuSeparator />
+      {askable && (
+        <DropdownMenuItem
+          onSelect={async () => {
+            const asked = await askLeftovers(nodeId);
+            if (asked.refused) toastError(leftovers.failed, { error: asked.text });
+          }}
+        >
+          {leftovers.menu}
+        </DropdownMenuItem>
+      )}
+      <LeaveGroupItem nodeId={nodeId} />
+    </>
   );
 }

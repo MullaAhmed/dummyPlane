@@ -4,7 +4,7 @@ import { fleetDecisionsStore, type FleetDecision, type FleetDecisionKind } from 
 import { leftoversStore, type LeftoversRequest } from "./leftovers";
 import { missionMessages } from "./messages";
 import type { Mission } from "./mission";
-import { gateForUser } from "./phases";
+import { gateForUser, phasesLeft } from "./phases";
 
 /**
  * The decisions a Fleet's panel asks of the person are waits, as an agent's question is: the counts, the Agents
@@ -14,12 +14,13 @@ import { gateForUser } from "./phases";
 
 /**
  * The decision `mission` (and the leftovers question held for its Fleet) waits on, or null: as its panel asks it.
- * Land while its question stands (the panel's `LandPrompt`), Clean up while one is asked, the go-ahead of a plan or of
+ * Land while its question stands and no phase is left (the panel's `LandPrompt`), Clean up while one is asked, the go-ahead of a plan or of
  * changes to the waiting tasks while the panel's dot says it waits (none on an error: the panel shows that instead).
  * An overnight run that launches itself waits on no go-ahead: the night's dialog was it.
  */
 export function decisionOf(mission: Mission | undefined, leftovers?: LeftoversRequest): { kind: FleetDecisionKind; at?: number } | null {
-  if (mission?.landing && (mission.state === "en_cours" || mission.state === "terminee")) return { kind: "land", at: mission.landing.at };
+  // Never Land while a phase is left: the panel offers none (`land` refuses it too), so nothing waits on it.
+  if (mission?.landing && (mission.state === "en_cours" || mission.state === "terminee") && !phasesLeft(mission)) return { kind: "land", at: mission.landing.at };
   if (leftovers) return { kind: "leftovers", at: leftovers.at };
   if (!mission || mission.error) return null;
   if (mission.state === "plan" && !(mission.overnight && mission.autoLaunch)) return { kind: "plan" };

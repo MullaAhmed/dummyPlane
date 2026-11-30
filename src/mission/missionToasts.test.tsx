@@ -2,7 +2,7 @@
 import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { toast, type ToastT } from "sonner";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 import { canvasStore, EMPTY_VIEW } from "@/canvas/canvasStore";
@@ -70,7 +70,7 @@ const mission = () => missionOf(nodesStore.getState().nodes.chef);
 
 /** The Fleet "chef" on the canvas, 600 x 500 at the origin, and the view over it (1440 x 900, at 100 %). */
 const FLEET = { id: "chef", x: 0, y: 0, width: 600, height: 500, isDeleted: false };
-let view = { scrollX: 0, scrollY: 0, zoom: { value: 1 }, width: 1440, height: 900 };
+let view: { scrollX: number; scrollY: number; zoom: { value: number }; width: number; height: number; offsetTop?: number } = { scrollX: 0, scrollY: 0, zoom: { value: 1 }, width: 1440, height: 900 };
 /** Where the view is: the Fleet whole in the band between the bars, its top half only (its foot under the command bar), or far away. */
 const AT = { inSight: { scrollX: 100, scrollY: 200 }, topHalf: { scrollX: 100, scrollY: 500 }, away: { scrollX: 3000, scrollY: 3000 } };
 const place = (at: keyof typeof AT) => (view = { ...view, ...AT[at] });
@@ -85,6 +85,8 @@ beforeEach(async () => {
   leftoversStore.setState({ asks: {} });
   workspacesStore.setState({ activeId: "w1" });
   projectsStore.setState({ view: "project" });
+  // The view as the canvas has it, with no bar of the app above it (offsetTop is the canvas's own distance from the window's top).
+  view = { ...view, width: 1440, height: 900, offsetTop: undefined };
   place("away");
   canvasStore.setState({ api: { getSceneElements: () => [FLEET], getSceneElementsIncludingDeleted: () => [FLEET], getAppState: () => view } as never });
   agentActivityStore.setState({ activities: {} });
@@ -96,6 +98,11 @@ beforeEach(async () => {
   vi.mocked(missionLanding).mockResolvedValue(landing);
   vi.mocked(missionLeftovers).mockResolvedValue(found);
   vi.mocked(missionCleanLeftovers).mockResolvedValue({ removed: ["alpha-thor"], kept: ["alpha-storm (Storm is open there)"], saved: [] });
+});
+
+afterEach(() => {
+  // The panels the tests drew (`drawFoot`).
+  document.querySelectorAll("[data-mission]").forEach((panel) => panel.remove());
 });
 
 describe("the Land question's toast", () => {
@@ -316,6 +323,94 @@ describe("one home per question: the Fleet's panel, a toast only while the Fleet
     look("inSight");
     expect(shown()).not.toContain("leftovers-chef");
     expect(leftoversStore.getState().asks.chef).toBeDefined();
+  });
+
+  /**
+   * The Fleet's panel as drawn, its foot at `rect` in the window's pixels (no layout in happy-dom, so the test says where
+   * it stands). A rect with no height is a foot mounted and not laid out.
+   */
+  function drawFoot(rect: { top: number; bottom: number }, fleetId = "chef") {
+    const panel = document.createElement("section");
+    panel.dataset.mission = fleetId;
+    const foot = document.createElement("div");
+    foot.setAttribute("data-mission-foot", "");
+    foot.getBoundingClientRect = () => ({ ...rect, x: 0, y: rect.top, left: 0, right: 600, width: 600, height: rect.bottom - rect.top, toJSON: () => ({}) }) as DOMRect;
+    panel.append(foot);
+    document.body.append(panel);
+    return foot;
+  }
+  /** The view of a 960x600 window: the Fleet's own bottom (590) is under the command bar (540). */
+  const smallWindow = () => {
+    view = { ...view, scrollX: 0, scrollY: 90, width: 960, height: 600 };
+    canvasStore.getState().setView({ ...EMPTY_VIEW, scrollX: ++moves });
+  };
+
+  it("Land at 960x600: the foot lifted above the command bar is in sight where it is drawn, so the panel asks alone", async () => {
+    smallWindow();
+    // The node's own bottom is under the command bar; its foot, lifted over its body, stands at 440 to 520 above it.
+    drawFoot({ top: 440, bottom: 520 });
+    await askToLand("chef", "chef");
+    expect(mission()?.landing).toBeDefined();
+    expect(shown()).not.toContain("land-chef");
+  });
+
+  it("Land at 960x600 with no panel drawn: the node's own geometry says, as before, and the toast asks", async () => {
+    smallWindow();
+    await askToLand("chef", "chef");
+    expect(shown()).toContain("land-chef");
+  });
+
+  it("Clean up leftovers asks in its panel alone at 960x600 too, where the foot is drawn in the band", async () => {
+    smallWindow();
+    drawFoot({ top: 440, bottom: 520 });
+    await askLeftovers("chef", "chef");
+    expect(leftoversStore.getState().asks.chef).toBeDefined();
+    expect(shown()).not.toContain("leftovers-chef");
+  });
+
+  it("takes the foot's place from the canvas's own offset: it does not start at the window's top", async () => {
+    view = { ...view, scrollX: 0, scrollY: 0, offsetTop: 80 };
+    canvasStore.getState().setView({ ...EMPTY_VIEW, scrollX: ++moves });
+    // 900 in the window is 820 in the view's pixels: above the command bar (840).
+    drawFoot({ top: 780, bottom: 900 });
+    await askToLand("chef", "chef");
+    expect(shown()).not.toContain("land-chef");
+    // 930 is 850: under it.
+    document.querySelectorAll("[data-mission]").forEach((panel) => panel.remove());
+    drawFoot({ top: 790, bottom: 930 });
+    await askToLand("chef", "chef");
+    expect(shown()).toContain("land-chef");
+  });
+
+  it("Land: a foot drawn under the command bar is out of sight, whatever the node's geometry says", async () => {
+    look("inSight");
+    drawFoot({ top: 760, bottom: 880 });
+    await askToLand("chef", "chef");
+    expect(shown()).toContain("land-chef");
+  });
+
+  it("Land: the toast goes once the foot is drawn in the band, with the view's next move", async () => {
+    look("inSight");
+    const foot = drawFoot({ top: 760, bottom: 880 });
+    await askToLand("chef", "chef");
+    expect(shown()).toContain("land-chef");
+    foot.getBoundingClientRect = () => ({ top: 560, bottom: 680, x: 0, y: 560, left: 0, right: 600, width: 600, height: 120, toJSON: () => ({}) }) as DOMRect;
+    look("inSight");
+    expect(shown()).not.toContain("land-chef");
+    expect(mission()?.landing).toBeDefined();
+  });
+
+  it("Land: a foot mounted and not laid out (no height), or another Fleet's foot, leaves the node's geometry to say", async () => {
+    look("topHalf");
+    // Mounted with no height: not where anything is drawn.
+    drawFoot({ top: 700, bottom: 700 });
+    // Another Fleet's foot, in the band: not this Fleet's.
+    drawFoot({ top: 560, bottom: 680 }, "other");
+    await askToLand("chef", "chef");
+    expect(shown()).toContain("land-chef");
+    // In sight by its geometry, and the same two feet: no toast.
+    look("inSight");
+    expect(shown()).not.toContain("land-chef");
   });
 
   it("a question asked again while the Fleet is in sight takes the earlier toast away", async () => {

@@ -159,7 +159,7 @@ export const catalogMessages = defineMessages({
       "window.close": e("Close dummyPlane", "window", "close", "quit", "exit"),
       "app.settings": e("Open settings", "settings", "preferences", "options", "config"),
       "app.settings.modelLevels": e("Models by level", "model", "router", "level", "codex", "settings"),
-      "app.settings.fleetAgent": e("Fleet agent CLI", "fleet", "cli", "agent", "codex", "claude", "settings"),
+      "app.settings.fleetAgent": e("Fleet agent…", "fleet", "cli", "agent", "codex", "claude", "settings"),
       "app.about": e("About dummyPlane", "version", "help", "about"),
       "app.updates": e("Check for updates", "update", "version", "new", "upgrade", "help"),
       "app.logs": e("Open the logs folder", "log", "logs", "bug", "help"),

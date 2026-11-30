@@ -1,7 +1,7 @@
-import { useId, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Check, ChevronDown, Plus } from "lucide-react";
-import { toastError } from "@/lib/errorToast";
 import { cn } from "@/lib/utils";
+import { InlineProblem } from "@/components/InlineProblem";
 import { GeneratedText } from "@/openui/GeneratedText";
 import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
@@ -29,7 +29,10 @@ import { confirmAction } from "@/components/confirm";
 import { approveAmendment, changesOf, declineAmendment } from "./amendment";
 import { cleanFromPanel } from "./cleanup";
 import { launchMission } from "./launch";
-import { answerLeftovers, askLeftovers, useLeftoversAsk, type LeftoversRequest } from "./leftovers";
+import { answerLeftovers, useLeftoversAsk, type LeftoversRequest } from "./leftovers";
+import { decisionOf } from "./decisions";
+import type { FleetDecisionKind } from "@/store/fleetDecisions";
+import { FocusHome, keepFocusIn, useKeepFocus } from "./focusHome";
 import { answerLand } from "./land";
 import { subTaskModel } from "./teamModel";
 import { stopMission } from "./stop";
@@ -97,13 +100,19 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
   useNativeKeyDown(header, () => undefined);
   const setup = mission.state === "redaction" || mission.state === "plan";
   const running = mission.state === "en_cours" || mission.state === "terminee";
+  const planning = mission.state === "plan" || mission.state === "lancement";
   const leftovers = useLeftoversAsk(nodeId);
-  // A whole plan's phase at its gate, which the foot's GatePrompt opens: the panel waits on the user, as for a plan.
+  // The decision the panel waits on, as the waiting notice, the badge and Notifications read it (`decisionOf`): one source.
+  const decision = decisionOf(mission, leftovers);
+  const status = statusOf(mission, decision?.kind, t);
+  // A whole plan's phase at its gate, which the foot's GatePrompt opens: it stands whatever else is asked meanwhile.
   const gate = mission.state === "en_cours" && !mission.amendment ? gateForUser(mission) : null;
+  const morning = morningShown(mission, now);
   const body = useRef<HTMLDivElement>(null);
   // Its rows and its actions (Launch the mission, Clean up, Stop): the toasts keep off the panel where it stands in view.
   const panel = useRef<HTMLElement>(null);
   const panelRef = useKeepToastsOff(panel);
+  const keepFocus = useMemo(() => keepFocusIn(() => panel.current), []);
   return (
     <section
       ref={panelRef}
@@ -113,14 +122,14 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
       aria-label={t.title(mission.name ?? "")}
       className="flex max-h-[55%] shrink-0 flex-col border-t border-dp-line text-xs text-dp-text-2"
     >
-      <header ref={header} className="shrink-0">
+      {/* The keyboard's home once an answer took its control away (`focusHome`): its keys stay off the canvas. */}
+      <header ref={header} data-mission-status tabIndex={-1} className="shrink-0 outline-none">
         <StatusLine
-          // A running mission with changes to its waiting tasks proposed asks for the user, as a plan does.
-          dot={mission.error ? "error" : (mission.state === "en_cours" && mission.amendment) || gate ? "waiting" : MISSION_DOT[mission.state]}
-          // The words agree with the red dot, which a screen reader does not hear.
-          label={mission.error ? t.stateError : mission.state === "en_cours" && mission.amendment ? t.amendment.state : gate ? t.gate.state(gate.title) : t.state[mission.state]}
+          dot={status.dot}
+          // The words agree with the dot, which a screen reader does not hear.
+          label={status.label}
           title={mission.error}
-          facts={[mission.name, mission.state === "redaction" && t.writeTask]}
+          facts={[mission.name, planning && mission.plan && planTotal(mission, t), mission.state === "redaction" && !decision && t.writeTask]}
           end={
             <>
               {mission.overnight && <NightBadge mission={mission} now={now} />}
@@ -131,16 +140,14 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
         />
       </header>
       <div ref={body} data-mission-body className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3 empty:hidden">
-        {mission.overnight && mission.state !== "terminee" && <NightSummary nodeId={nodeId} mission={mission} />}
+        {/* The changes the Fleet proposes come first while they wait: they are what the foot's question is about. */}
+        {mission.state === "en_cours" && mission.amendment && <AmendmentView nodeId={nodeId} mission={mission} />}
+        {/* The night's settings give way to its morning report. */}
+        {mission.overnight && mission.state !== "terminee" && !morning && <NightSummary nodeId={nodeId} mission={mission} />}
         {setup && <Setup nodeId={nodeId} mission={mission} />}
-        {(mission.state === "plan" || mission.state === "lancement") && <PhaseStrip mission={mission} />}
-        {mission.plan && (mission.state === "plan" || mission.state === "lancement") && <Plan nodeId={nodeId} mission={mission} />}
-        {mission.error && (
-          <p role="alert" className="text-dp-danger">
-            {mission.error}
-          </p>
-        )}
-        {morningShown(mission, now) && <MorningReportView mission={mission} />}
+        {planning && <PhaseStrip mission={mission} />}
+        {mission.plan && planning && <Plan nodeId={nodeId} mission={mission} />}
+        {morning && <MorningReportView mission={mission} />}
         {running && (
           // Its lines stack at 28px, as the setup's do: who runs it, its scratch folder, its roles against their caps.
           <div className="flex flex-col empty:hidden">
@@ -153,22 +160,64 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
         {running && <Team nodeId={nodeId} mission={mission} />}
         {running && <GroupsView nodeId={nodeId} mission={mission} />}
         {mission.queue && mission.queue.length > 0 && <Queue nodeId={nodeId} mission={mission} />}
-        {mission.state === "en_cours" && mission.amendment && <AmendmentView nodeId={nodeId} mission={mission} />}
         {mission.state === "terminee" && <GeneratedText text={mission.summaryUi ?? mission.summary ?? ""} compact className="text-dp-text" />}
       </div>
-      {/* Actions stay out of the scrolling body, so they are always visible. */}
-      <MissionFoot nodeId={nodeId} body={body}>
-        {/* Never Land while a phase is left: the mission is not over (`land` refuses it too). */}
-        {mission.landing && running && !phasesLeft(mission) && <LandPrompt nodeId={nodeId} landing={mission.landing} />}
-        {gate && <GatePrompt nodeId={nodeId} mission={mission} />}
-        {leftovers && <LeftoversPrompt nodeId={nodeId} ask={leftovers} />}
-        {mission.plan && (mission.state === "plan" || mission.state === "lancement") && <PlanActions nodeId={nodeId} mission={mission} />}
-        {mission.state === "en_cours" && <RunningActions nodeId={nodeId} mission={mission} />}
-        {mission.state === "terminee" && <SummaryActions nodeId={nodeId} />}
-        {mission.state === "redaction" && !leftovers && <IdleActions nodeId={nodeId} />}
-      </MissionFoot>
+      {/*
+        Actions stay out of the scrolling body, so they are always visible. Each question stands here in one shape (its
+        title, its lines, its answers at the right end, the accent last), then the mission's own row, its one action at
+        the right: nothing to press at the foot's left, where the waiting notice stands over the canvas.
+      */}
+      <FocusHome.Provider value={keepFocus}>
+        <MissionFoot nodeId={nodeId} body={body}>
+          {/* Never Land while a phase is left: the mission is not over (`land` refuses it too). */}
+          {mission.landing && running && !phasesLeft(mission) && <LandPrompt nodeId={nodeId} landing={mission.landing} />}
+          {gate && <GatePrompt nodeId={nodeId} mission={mission} />}
+          {mission.state === "en_cours" && mission.amendment && <AmendmentPrompt nodeId={nodeId} mission={mission} />}
+          {leftovers && <LeftoversPrompt nodeId={nodeId} ask={leftovers} />}
+          {/* Where the eye is when the go-ahead failed: above Launch, not under the plan. */}
+          {mission.error && mission.state === "plan" && (
+            <InlineProblem place="row" title={t.launchFailed.title} next={t.launchFailed.next} error={mission.error} className="border-t border-dp-line px-3 py-2" />
+          )}
+          {mission.plan && planning && <PlanActions nodeId={nodeId} mission={mission} />}
+          {mission.state === "en_cours" && <RunningActions nodeId={nodeId} mission={mission} />}
+          {mission.state === "terminee" && <SummaryActions nodeId={nodeId} />}
+        </MissionFoot>
+      </FocusHome.Provider>
     </section>
   );
+}
+
+/**
+ * The status line's dot and words: an error first (the go-ahead did not start it), then the decision the panel waits on
+ * (`decisionOf`, what the waiting notice says too), then the mission's state; a stopped mission is not Finished.
+ */
+function statusOf(mission: Mission, decision: FleetDecisionKind | undefined, t: typeof missionMessages): { dot: DotState; label: string } {
+  if (mission.error) return { dot: "error", label: t.stateError };
+  const waiting = (label: string) => ({ dot: "waiting" as const, label });
+  switch (decision) {
+    case "plan":
+      return waiting(t.state.plan);
+    case "changes":
+      return waiting(t.amendment.state);
+    case "gate": {
+      const phase = gateForUser(mission);
+      if (phase) return waiting(t.gate.state(phase.title));
+      break;
+    }
+    case "land":
+      if (mission.landing) return waiting(t.land.state(mission.landing.target));
+      break;
+    case "leftovers":
+      return waiting(t.leftovers.state);
+  }
+  if (mission.state === "terminee" && mission.stopped) return { dot: "stopped", label: t.stopped };
+  return { dot: MISSION_DOT[mission.state], label: t.state[mission.state] };
+}
+
+/** "65 agent minutes" of a plan, and the night's length: a fact of its status line, out of the foot's left end. */
+function planTotal(mission: Mission, t: typeof missionMessages): string {
+  const total = (mission.plan ?? []).reduce((sum, s) => sum + s.budgetMin, 0);
+  return t.total(total, nightMin(mission));
 }
 
 /**
@@ -400,7 +449,7 @@ function Plan({ nodeId, mission }: { nodeId: string; mission: Mission }) {
 const hasFacts = (task: Pick<SubTask, "role" | "phase" | "preset"> | undefined, extra: readonly string[] = []) =>
   task?.role !== undefined || task?.phase !== undefined || task?.preset !== undefined || extra.some(Boolean);
 
-/** The tasks no agent has taken yet; on a typed mission, a task's facts and what holds it on a line under it. */
+/** The tasks no agent has taken yet (none will, once the mission ended); on a typed mission, a task's facts and what holds it on a line under it. */
 function Queue({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const t = useMessages(missionMessages);
   // What holds a task (a role's seats, a group's merge) moves with the team and the seats held.
@@ -410,7 +459,8 @@ function Queue({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const queue = mission.queue ?? [];
   return (
     <div data-queue className="flex flex-col gap-1">
-      <span className="font-medium text-dp-text">{t.waitingTasks(queue.length)}</span>
+      {/* An ended mission's queue waits for nobody: no agent will take its tasks. */}
+      <span className="font-medium text-dp-text">{mission.state === "terminee" ? t.notStarted(queue.length) : t.waitingTasks(queue.length)}</span>
       <ol className="flex flex-col gap-1">
         {queue.map((task) => (
           <QueueRow key={task.title} nodeId={nodeId} mission={mission} task={task} />
@@ -447,7 +497,8 @@ function QueueRow({ nodeId, mission, task }: { nodeId: string; mission: Mission;
 
 /**
  * The Fleet's proposed change to the waiting tasks, laid out as the first plan was: what the user asked as the Fleet
- * restated it, then the tasks it adds, edits and drops. Nothing changes until the user applies it, in the footer.
+ * restated it, then the tasks it adds, edits and drops. First in the body while it waits; its question, and the only
+ * way to apply it, stand in the foot (`AmendmentPrompt`).
  */
 function AmendmentView({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const t = useMessages(missionMessages);
@@ -461,13 +512,6 @@ function AmendmentView({ nodeId, mission }: { nodeId: string; mission: Mission }
   ].filter((group) => group.tasks.length > 0);
   return (
     <div data-amendment className="flex flex-col gap-2">
-      <span className="font-medium text-dp-text">{t.amendment.title}</span>
-      {/* Plan approval by phase: approving it is the next phase's gate answered. */}
-      {amendment.opens && (
-        <p data-amendment-opens className="text-dp-text">
-          {t.amendment.opens(amendment.opens)}
-        </p>
-      )}
       <GeneratedText text={amendment.task} compact />
       {groups.map((group) => (
         <div key={group.key} data-amendment-group={group.key} className="flex flex-col gap-1">
@@ -495,20 +539,47 @@ function AmendmentView({ nodeId, mission }: { nodeId: string; mission: Mission }
   );
 }
 
+/**
+ * The changes' question, in the foot as Land's and the gate's: what the Fleet proposes, the phase approving it opens,
+ * then Decline and Apply at the right end. The list of changes is the body's first part (`AmendmentView`).
+ */
+function AmendmentPrompt({ nodeId, mission }: { nodeId: string; mission: Mission }) {
+  const t = useMessages(missionMessages).amendment;
+  const keepFocus = useKeepFocus();
+  const opens = mission.amendment?.opens;
+  return (
+    <div data-mission-amendment role="group" aria-label={t.title} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
+      <p className="font-medium text-dp-text">{t.title}</p>
+      {/* Plan approval by phase: approving it is the next phase's gate answered. */}
+      {opens && (
+        <p data-amendment-opens className="text-dp-text">
+          {t.opens(opens)}
+        </p>
+      )}
+      <div className="flex justify-end gap-2">
+        <Hint label={opens ? t.declineOpens(opens) : t.declineTitle}>
+          <Button variant="ghost" size="sm" className="text-dp-text-2 hover:text-dp-text" onClick={() => keepFocus(() => declineAmendment(nodeId))}>
+            {t.decline}
+          </Button>
+        </Hint>
+        <Hint label={t.applyTitle}>
+          <AccentButton size="sm" onClick={() => keepFocus(() => approveAmendment(nodeId))}>
+            {opens ? t.applyOpens(opens) : t.apply}
+          </AccentButton>
+        </Hint>
+      </div>
+    </div>
+  );
+}
+
+/** The go-ahead: "Launch the mission" at the right end, its total on the status line, out of the waiting notice's corner. */
 function PlanActions({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const t = useMessages(missionMessages);
-  const total = (mission.plan ?? []).reduce((sum, s) => sum + s.budgetMin, 0);
+  const keepFocus = useKeepFocus();
   const launching = mission.state === "lancement";
   return (
-    <footer data-mission-actions className="flex shrink-0 items-center gap-2 border-t border-dp-line px-3 py-2">
-      <span className="font-mono tabular-nums">{t.total(total, nightMin(mission))}</span>
-      {/* Not while it launches: its worktrees being made are no leftovers. */}
-      {!launching && (
-        <span className="ml-auto">
-          <LeftoversButton nodeId={nodeId} />
-        </span>
-      )}
-      <AccentButton size="sm" disabled={launching} onClick={() => void launchMission(nodeId)} className={cn(launching && "ml-auto")}>
+    <footer data-mission-actions className="flex shrink-0 items-center justify-end gap-2 border-t border-dp-line px-3 py-2">
+      <AccentButton size="sm" disabled={launching} onClick={() => keepFocus(() => launchMission(nodeId))}>
         {launching ? t.launching : t.launch}
       </AccentButton>
     </footer>
@@ -579,8 +650,8 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
               </Hint>
             )}
             {member.model && <span className="shrink-0 font-mono text-dp-text-3">{modelLabel(member.model)}</span>}
-            {/* An agent at rest that reported says its report, once: the report word at the row's end is its state. */}
-            <span className="ml-auto shrink-0">{state === "inactif" && member.report ? null : t.agent[state]}</span>
+            {/* An agent at rest or stopped that reported says its report, once: the report word at the row's end is its state. */}
+            <span className="ml-auto shrink-0">{(state === "inactif" || state === "arrêté") && member.report ? null : t.agent[state]}</span>
             {steps.length > 0 && (
               <span className="shrink-0 font-mono tabular-nums">
                 {done}/{steps.length}
@@ -685,26 +756,7 @@ function RunningActions({ nodeId, mission }: { nodeId: string; mission: Mission 
     if (yes) stopMission(nodeId, { by: "user" });
   };
   return (
-    <footer data-mission-actions className="flex shrink-0 items-center gap-2 border-t border-dp-line px-3 py-2">
-      {/* The go-ahead of the Fleet's changes to the waiting tasks, as "Launch the mission" was the plan's. */}
-      {mission.amendment && (
-        <>
-          <Hint label={t.amendment.applyTitle}>
-            <AccentButton size="sm" onClick={() => approveAmendment(nodeId)}>
-              {mission.amendment.opens ? t.amendment.applyOpens(mission.amendment.opens) : t.amendment.apply}
-            </AccentButton>
-          </Hint>
-          <Hint label={mission.amendment.opens ? t.amendment.declineOpens(mission.amendment.opens) : t.amendment.declineTitle}>
-            <Button variant="outline" size="sm" onClick={() => declineAmendment(nodeId)}>
-              {t.amendment.decline}
-            </Button>
-          </Hint>
-        </>
-      )}
-      {/* The leftovers of past missions: this one's own are never among them. */}
-      <span className="ml-auto">
-        <LeftoversButton nodeId={nodeId} />
-      </span>
+    <footer data-mission-actions className="flex shrink-0 items-center justify-end gap-2 border-t border-dp-line px-3 py-2">
       <Button variant="outline" size="sm" onClick={() => void stop()}>
         {t.stop}
       </Button>
@@ -718,6 +770,7 @@ function RunningActions({ nodeId, mission }: { nodeId: string; mission: Mission 
  */
 function LandPrompt({ nodeId, landing }: { nodeId: string; landing: LandRequest }) {
   const t = useMessages(missionMessages).land;
+  const keepFocus = useKeepFocus();
   const more = landing.count - landing.commits.length;
   return (
     <div data-mission-land role="group" aria-label={t.title(landing.target)} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
@@ -733,10 +786,10 @@ function LandPrompt({ nodeId, landing }: { nodeId: string; landing: LandRequest 
         {more > 0 && <li>{t.more(more)}</li>}
       </ul>
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" className="text-dp-text-2 hover:text-dp-text" onClick={() => void answerLand(nodeId, landing.at, false)}>
+        <Button variant="ghost" size="sm" className="text-dp-text-2 hover:text-dp-text" onClick={() => keepFocus(() => answerLand(nodeId, landing.at, false))}>
           {t.notNow}
         </Button>
-        <AccentButton size="sm" onClick={() => void answerLand(nodeId, landing.at, true)}>
+        <AccentButton size="sm" onClick={() => keepFocus(() => answerLand(nodeId, landing.at, true))}>
           {t.land}
         </AccentButton>
       </div>
@@ -744,44 +797,18 @@ function LandPrompt({ nodeId, landing }: { nodeId: string; landing: LandRequest 
   );
 }
 
-/** "Clean up the mission": the one path the Fleet's clean_up_mission takes too (`cleanFromPanel`), its toast shown once. */
+/**
+ * "Clean up the mission": the one path the Fleet's clean_up_mission takes too (`cleanFromPanel`), its toast shown once.
+ * The leftovers of past missions are the Fleet's ⋯ menu's (`FleetNode`): two clean-ups side by side read alike.
+ */
 function SummaryActions({ nodeId }: { nodeId: string }) {
   const t = useMessages(missionMessages);
+  const keepFocus = useKeepFocus();
   return (
     <footer data-mission-actions className="flex shrink-0 justify-end gap-2 border-t border-dp-line px-3 py-2">
-      <LeftoversButton nodeId={nodeId} />
-      <Button variant="outline" size="sm" onClick={() => void cleanFromPanel(nodeId)}>
+      <Button variant="outline" size="sm" onClick={() => keepFocus(() => cleanFromPanel(nodeId))}>
         {t.clean}
       </Button>
-    </footer>
-  );
-}
-
-/** "Clean up leftovers": reads what past missions left in the project and asks first (`askLeftovers`); it acts on nothing. */
-function LeftoversButton({ nodeId }: { nodeId: string }) {
-  const t = useMessages(missionMessages).leftovers;
-  const [reading, setReading] = useState(false);
-  const ask = async () => {
-    setReading(true);
-    try {
-      const asked = await askLeftovers(nodeId);
-      if (asked.refused) toastError(t.failed, { error: asked.text });
-    } finally {
-      setReading(false);
-    }
-  };
-  return (
-    <HintedButton variant="ghost" size="sm" className="text-dp-text-2 hover:text-dp-text" hint={t.hint} disabled={reading} onClick={() => void ask()}>
-      {t.button}
-    </HintedButton>
-  );
-}
-
-/** Between missions: the way to the leftovers of past ones. */
-function IdleActions({ nodeId }: { nodeId: string }) {
-  return (
-    <footer data-mission-actions className="flex shrink-0 justify-end border-t border-dp-line px-3 py-2">
-      <LeftoversButton nodeId={nodeId} />
     </footer>
   );
 }
@@ -793,6 +820,7 @@ function IdleActions({ nodeId }: { nodeId: string }) {
  */
 function LeftoversPrompt({ nodeId, ask }: { nodeId: string; ask: LeftoversRequest }) {
   const t = useMessages(missionMessages).leftovers;
+  const keepFocus = useKeepFocus();
   const { worktrees, branches, trash, strays, keptFolder, target } = ask.leftovers;
   const worktreeLine = (w: LeftoversRequest["leftovers"]["worktrees"][number]) => {
     if (w.kept) return t.kept(w.kept);
@@ -819,10 +847,10 @@ function LeftoversPrompt({ nodeId, ask }: { nodeId: string; ask: LeftoversReques
         {strays.length > 0 && <li>{t.strays(strays.join(", "))}</li>}
       </ul>
       <div className="flex justify-end gap-2">
-        <Button variant="ghost" size="sm" className="text-dp-text-2 hover:text-dp-text" onClick={() => void answerLeftovers(nodeId, ask.at, false)}>
+        <Button variant="ghost" size="sm" className="text-dp-text-2 hover:text-dp-text" onClick={() => keepFocus(() => answerLeftovers(nodeId, ask.at, false))}>
           {t.notNow}
         </Button>
-        <AccentButton size="sm" onClick={() => void answerLeftovers(nodeId, ask.at, true)}>
+        <AccentButton size="sm" onClick={() => keepFocus(() => answerLeftovers(nodeId, ask.at, true))}>
           {t.clean}
         </AccentButton>
       </div>

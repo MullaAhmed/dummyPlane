@@ -7,6 +7,7 @@ import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { cn } from "@/lib/utils";
 import { AccentButton, Hint } from "@/shell/buttons";
 import type { FlowPhase } from "./flow";
+import { useKeepFocus } from "./focusHome";
 import { missionMessages } from "./messages";
 import type { Mission } from "./mission";
 import { gateForUser, passGateByUser, phasesLeft, phaseStateList, type PhaseState } from "./phases";
@@ -88,10 +89,13 @@ function GateForm({ nodeId, phase }: { nodeId: string; phase: FlowPhase }) {
   const block = useRef<HTMLDivElement>(null);
   // No key typed in the answer reaches the canvas: Backspace would delete the node.
   useNativeKeyDown(block, () => undefined);
-  const open = () => {
-    const result = passGateByUser(nodeId, phase.title, answer);
-    if ("refused" in result) toastError(t.failed, { error: result.refused });
-  };
+  // Open takes the prompt away with the field and the button: the keyboard goes home in the panel (`focusHome`).
+  const keepFocus = useKeepFocus();
+  const open = () =>
+    keepFocus(() => {
+      const result = passGateByUser(nodeId, phase.title, answer);
+      if ("refused" in result) toastError(t.failed, { error: result.refused });
+    });
   return (
     <div ref={block} data-mission-gate role="group" aria-label={t.title(phase.title)} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
       <p className="font-medium text-dp-text">{t.title(phase.title)}</p>

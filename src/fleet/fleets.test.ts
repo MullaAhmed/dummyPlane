@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { STORED_FLEET_KIND } from "@/canvas/nodeElement";
-import { beforeEach, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
@@ -10,6 +10,7 @@ import { nodesStore, sessionOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { uiStore } from "@/store/ui";
 import { agentsStore } from "@/agents/agentsStore";
+import { fleetAgentStore } from "./fleetAgent";
 import { addFleet, addFleetToGroup, requestCloseFleet } from "./fleets";
 import { adoptCopies } from "@/agents/terminals";
 
@@ -21,6 +22,8 @@ let scene: { id: string; isDeleted?: boolean; link?: string; customData?: object
 beforeEach(() => {
   mockIPC(() => undefined);
   vi.clearAllMocks();
+  // No choice made: the Fleet runs on the first installed CLI that can carry one.
+  fleetAgentStore.setState({ agent: null, asking: null, instant: false });
   agentsStore.setState({ agents: [{ id: "claude", available: true }], shells: [], loaded: true });
   scene = [];
   const api = {
@@ -55,14 +58,68 @@ it("starts the Fleet's session in the folder of its workspace, else in the proje
   workspacesStore.setState({ workspaces: [], activeId: null });
 });
 
-it("refuses a fleet without Claude Code, and creates nothing", async () => {
-  agentsStore.setState({ agents: [{ id: "claude", available: false }], shells: [], loaded: true });
-  await addFleet("w1", { x: 0, y: 0 });
-  expect(scene).toEqual([]);
-  expect(markForAutostart).not.toHaveBeenCalled();
-  expect(toast.error).toHaveBeenCalledWith(
-    'Claude Code is not installed: a fleet needs it. Install it (see "Getting started" on the home screen), then try again.',
-  );
+/** The lines of a toast's description: what to do next, then the error's own text. */
+const textOf = (node: unknown): string => {
+  if (typeof node === "string") return node;
+  if (Array.isArray(node)) return node.map(textOf).filter(Boolean).join("\n");
+  return node && typeof node === "object" && "props" in node ? textOf((node as { props: { children?: unknown } }).props.children) : "";
+};
+/** The last error toast: its title, and its next step. */
+const lastToast = () => {
+  const calls = vi.mocked(toast.error).mock.calls;
+  const [title, options] = calls[calls.length - 1] as unknown as [string, { description?: unknown } | undefined];
+  return { title, next: textOf(options?.description) };
+};
+
+describe("a Fleet whose CLI is not installed", () => {
+  it("is refused when no installed CLI can carry one, and creates nothing", async () => {
+    agentsStore.setState({ agents: [{ id: "claude", available: false }], shells: [], loaded: true });
+    await addFleet("w1", { x: 0, y: 0 });
+    expect(scene).toEqual([]);
+    expect(markForAutostart).not.toHaveBeenCalled();
+    expect(lastToast()).toEqual({
+      title: "No installed CLI can run a Fleet",
+      next: 'A Fleet runs on Claude Code or Codex: install one (see "Getting started" on the home screen), then try again',
+    });
+  });
+
+  it("does not tell a machine with only Gemini to install Claude", async () => {
+    agentsStore.setState({ agents: [{ id: "claude", available: false }, { id: "codex", available: false }, { id: "gemini", available: true }], shells: [], loaded: true });
+    await addFleet("w1", { x: 0, y: 0 });
+    expect(scene).toEqual([]);
+    expect(toast.error).toHaveBeenCalledTimes(1);
+    expect(lastToast().title).toBe("No installed CLI can run a Fleet");
+    expect(lastToast().title).not.toContain("Claude");
+  });
+
+  it("names the CLI the user chose when it is missing and another that can carry a Fleet is installed", async () => {
+    fleetAgentStore.setState({ agent: "codex" });
+    agentsStore.setState({ agents: [{ id: "claude", available: true }, { id: "codex", available: false }], shells: [], loaded: true });
+    await addFleet("w1", { x: 0, y: 0 });
+    expect(scene).toEqual([]);
+    expect(lastToast()).toEqual({
+      title: "Codex is not installed",
+      next: "The Fleet runs on it. Install it, or choose another CLI in Settings, Fleet agent",
+    });
+  });
+
+  it("says the same of Claude, with no special case", async () => {
+    fleetAgentStore.setState({ agent: "claude" });
+    agentsStore.setState({ agents: [{ id: "claude", available: false }, { id: "codex", available: true }], shells: [], loaded: true });
+    await addFleet("w1", { x: 0, y: 0 });
+    expect(scene).toEqual([]);
+    expect(lastToast()).toEqual({
+      title: "Claude is not installed",
+      next: "The Fleet runs on it. Install it, or choose another CLI in Settings, Fleet agent",
+    });
+  });
+
+  it("takes the one CLI that can carry a Fleet without a choice made, and makes it", async () => {
+    agentsStore.setState({ agents: [{ id: "claude", available: false }, { id: "codex", available: true }], shells: [], loaded: true });
+    await addFleet("w1", { x: 0, y: 0 });
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(sessionOf(nodesStore.getState().nodes[scene[0].id])).toMatchObject({ agent: "codex", role: "orchestrator" });
+  });
 });
 
 it("looks for the agents first when they were never listed", async () => {

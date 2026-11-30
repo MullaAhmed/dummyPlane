@@ -6,8 +6,10 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { canvasStore, EMPTY_VIEW } from "@/canvas/canvasStore";
 import { requestUi } from "@/commands/uiRequests";
 import { agentActivityStore } from "@/store/agentActivity";
-import { NEW_MISSION } from "@/mission/mission";
-import type { FleetPayload } from "@/nodes/types";
+import { toastError } from "@/lib/errorToast";
+import { askLeftovers } from "@/mission/leftovers";
+import { NEW_MISSION, type MissionState } from "@/mission/mission";
+import type { FleetPayload, TerminalPayload } from "@/nodes/types";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { markForAutostart, mountTerminal } from "../terminal/registry";
@@ -16,6 +18,23 @@ import { FleetNode } from "./FleetNode";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
+// The leftovers' question is the panel's; the menu only asks it.
+vi.mock("@/mission/leftovers", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/mission/leftovers")>()),
+  askLeftovers: vi.fn(() => Promise.resolve({ text: "" })),
+}));
+vi.mock("@/lib/errorToast", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/errorToast")>()), toastError: vi.fn() }));
+// The real pill, with its tint noted: both working tones draw the same dot, so only the prop tells the Fleet's CLI.
+const pillSeen = vi.hoisted(() => ({ indigo: undefined as boolean | undefined }));
+vi.mock("../terminal/StatusPill", async (importOriginal) => {
+  const real = await importOriginal<typeof import("../terminal/StatusPill")>();
+  return {
+    StatusPill: (props: Parameters<typeof real.StatusPill>[0]) => {
+      pillSeen.indigo = props.indigo;
+      return real.StatusPill(props);
+    },
+  };
+});
 vi.mock("../terminal/registry", () => ({
   mountTerminal: vi.fn(),
   unmountTerminal: vi.fn(),
@@ -158,11 +177,197 @@ describe("its header, the same chrome as a terminal's", () => {
     expect(word()).toBe("Tools unavailable");
   });
 
-  it("opens its menu on « Fleet menu »: pause, resume and Remote Control for the team", async () => {
-    const menu = host.querySelector<HTMLButtonElement>('button[aria-label="Fleet menu"]')!;
-    await act(async () => menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-    const items = [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
-    expect(items).toEqual(["Pause all", "Resume all", "Remote Control for the team", "Turn off Remote Control", "Quick note", "Copy link"]);
+  const openMenu = () => act(async () => void host.querySelector<HTMLButtonElement>('button[aria-label="Fleet menu"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+  /** The open menu's rows in order, a separator as « — ». */
+  const rows = () => [...document.querySelector('[role="menu"]')!.children].map((row) => (row.getAttribute("role") === "separator" ? "—" : row.textContent));
+  const row = (label: string) => [...document.querySelectorAll<HTMLElement>('[role="menu"] > *')].find((r) => r.textContent?.startsWith(label));
+  const update = (patch: Partial<FleetPayload>) => act(async () => nodesStore.getState().update("chef", patch));
+  const setMission = (state: MissionState) => update({ mission: { ...((nodesStore.getState().nodes.chef?.payload as FleetPayload).mission ?? NEW_MISSION), state } });
+  /** The Fleet's CLI, the session it was given when shown. */
+  const runOn = (agent: TerminalPayload["agent"], remoteControl?: true) => update({ session: { ...sessionOf(nodesStore.getState().nodes.chef)!, agent, remoteControl } });
+  /** A terminal wired to the Fleet. */
+  async function linkTerminal(id: string, agent: TerminalPayload["agent"], remoteControl?: true) {
+    await nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload: { name: id, agent, ...(remoteControl ? { remoteControl } : {}) } as TerminalPayload });
+    await act(async () => canvasStore.setState((s) => ({ links: { ...s.links, chef: { groupIds: [], nodeIds: [...(s.links.chef?.nodeIds ?? []), id] } } })));
+  }
+  const remoteButton = () => host.querySelector("header [data-remote]");
+
+  it("opens its menu on « Fleet menu »: its name and notes, its team, Remote Control, the router, then the rarer ones", async () => {
+    await openMenu();
+    expect(rows()).toEqual([
+      "Rename",
+      "Quick note",
+      "Copy link",
+      "—",
+      "Pause allno agent linked",
+      "Resume allno agent linked",
+      "Remote Control for the team",
+      "Model router",
+      "—",
+      "Clean up leftovers…",
+    ]);
+  });
+
+  describe("Rename", () => {
+    /** Picks Rename and lets the frame pass in which the name field mounts, once the menu's focus trap has let go. */
+    const pickRename = () =>
+      act(async () => {
+        row("Rename")!.click();
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+      });
+
+    it("puts its name in edit mode, as the ring's Rename does, and the keyboard goes to the field, not back to « ⋯ »", async () => {
+      await openMenu();
+      expect(host.querySelector("header input")).toBeNull();
+      await pickRename();
+      const field = host.querySelector<HTMLInputElement>("header input")!;
+      expect(field.value).toBe("Chef");
+      expect(document.activeElement).toBe(field);
+      await act(async () => void press(field, "Escape"));
+      expect(host.querySelector("header input")).toBeNull();
+      expect(nameOf()).toBe("Chef");
+    });
+
+    it("commits what is typed, as the ring's does", async () => {
+      await openMenu();
+      await pickRename();
+      const field = host.querySelector<HTMLInputElement>("header input")!;
+      typeInto(field, "Quartz");
+      await act(async () => void press(field, "Enter"));
+      expect(nameOf()).toBe("Quartz");
+    });
+  });
+
+  describe("Pause all and Resume all", () => {
+    it("are greyed by their ink, with the reason beside them, while no agent is linked", async () => {
+      await openMenu();
+      for (const label of ["Pause all", "Resume all"]) {
+        const item = row(label)!;
+        expect(item.hasAttribute("data-disabled")).toBe(true);
+        expect(item.getAttribute("aria-disabled")).toBe("true");
+        expect(item.className).toContain("text-dp-text-3");
+        expect(item.className).toContain("data-disabled:opacity-100");
+        expect(item.querySelector("span")!.textContent).toBe("no agent linked");
+      }
+    });
+
+    it("are plain rows once an agent is linked", async () => {
+      await linkTerminal("t1", "claude");
+      await openMenu();
+      for (const label of ["Pause all", "Resume all"]) {
+        const item = row(label)!;
+        expect(item.textContent).toBe(label);
+        expect(item.hasAttribute("data-disabled")).toBe(false);
+      }
+    });
+  });
+
+  describe("Remote Control, Claude Code's alone", () => {
+    it("is on a Claude Fleet: the phone in its header and the team's row in its menu", async () => {
+      expect(sessionOf(nodesStore.getState().nodes.chef)!.agent).toBe("claude");
+      expect(remoteButton()).not.toBeNull();
+      await openMenu();
+      expect(rows()).toContain("Remote Control for the team");
+    });
+
+    it("is nowhere on a Codex Fleet: no phone, no row, even with a Claude agent linked", async () => {
+      await runOn("codex");
+      await linkTerminal("t1", "claude");
+      expect(remoteButton()).toBeNull();
+      await openMenu();
+      const shown = rows();
+      expect(shown.some((text) => text?.includes("Remote Control"))).toBe(false);
+      expect(shown).toEqual(["Rename", "Quick note", "Copy link", "—", "Pause all", "Resume all", "Model router", "—", "Clean up leftovers…"]);
+    });
+
+    it("shows « Turn off » only when the Fleet or a linked Claude agent has it", async () => {
+      await runOn("claude", true);
+      await openMenu();
+      // Only the Fleet, and it has it: nothing left to turn on for the team.
+      expect(rows().filter((text) => text?.includes("Remote Control"))).toEqual(["Turn off Remote Control"]);
+    });
+
+    it("offers both while some of the team has it and some does not", async () => {
+      await linkTerminal("t1", "claude");
+      await runOn("claude", true);
+      await openMenu();
+      expect(rows().filter((text) => text?.includes("Remote Control"))).toEqual(["Remote Control for the team", "Turn off Remote Control"]);
+    });
+
+    it("offers only « Turn off » once the Fleet and every linked Claude agent have it, and counts no agent of another CLI", async () => {
+      await linkTerminal("t1", "claude", true);
+      await linkTerminal("t2", "codex");
+      await runOn("claude", true);
+      await openMenu();
+      expect(rows().filter((text) => text?.includes("Remote Control"))).toEqual(["Turn off Remote Control"]);
+    });
+
+    it("offers « Turn off » when only a linked Claude agent has it", async () => {
+      await linkTerminal("t1", "claude", true);
+      await openMenu();
+      expect(rows().filter((text) => text?.includes("Remote Control"))).toEqual(["Remote Control for the team", "Turn off Remote Control"]);
+    });
+  });
+
+  describe("Clean up leftovers…", () => {
+    beforeEach(() => {
+      vi.mocked(askLeftovers).mockClear();
+      vi.mocked(toastError).mockClear();
+    });
+
+    it("asks the question of the panel's foot, for this Fleet", async () => {
+      await openMenu();
+      await act(async () => row("Clean up leftovers…")!.click());
+      expect(askLeftovers).toHaveBeenCalledWith("chef");
+      expect(toastError).not.toHaveBeenCalled();
+    });
+
+    it("says so when the question was refused", async () => {
+      vi.mocked(askLeftovers).mockResolvedValueOnce({ text: "git said no", refused: true });
+      await openMenu();
+      await act(async () => row("Clean up leftovers…")!.click());
+      expect(toastError).toHaveBeenCalledWith("Could not clean up the leftovers", { error: "git said no" });
+    });
+
+    it.each<MissionState>(["redaction", "plan", "en_cours", "terminee"])("is there while the mission is %s", async (state) => {
+      await setMission(state);
+      await openMenu();
+      expect(rows()).toContain("Clean up leftovers…");
+    });
+
+    it("is not there while the team forms, and no separator is left hanging at the menu's end", async () => {
+      await setMission("lancement");
+      await openMenu();
+      const shown = rows();
+      expect(shown).not.toContain("Clean up leftovers…");
+      expect(shown[shown.length - 1]).toBe("Model router");
+    });
+
+    it("comes back with « Remove from group » last, in the foot the two share", async () => {
+      await setMission("lancement");
+      await act(async () =>
+        canvasStore.setState({
+          api: { getSceneElements: () => [{ id: "chef", frameId: "g1" }] } as never,
+          frames: [{ id: "g1", name: "Serveurs", x: 0, y: 0, width: 10, height: 10, group: { role: "backend", pantheon: "egypt" }, memberIds: [] }],
+        }),
+      );
+      try {
+        await openMenu();
+        expect(rows().slice(-2)).toEqual(["—", "Remove from group"]);
+        await setMission("en_cours");
+        expect(rows().slice(-3)).toEqual(["—", "Clean up leftovers…", "Remove from group"]);
+      } finally {
+        canvasStore.setState({ api: null });
+      }
+    });
+  });
+
+  it("tints its status pill by the Fleet's own CLI, not Claude's", async () => {
+    expect(pillSeen.indigo).toBe(false);
+    await runOn("codex");
+    expect(pillSeen.indigo).toBe(true);
+    await runOn("claude");
+    expect(pillSeen.indigo).toBe(false);
   });
 
   it("copies its dummyplane:// link from its menu, as it is stored (orchestrator), which read_node reads", async () => {

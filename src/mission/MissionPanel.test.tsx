@@ -11,7 +11,8 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { cleanMission, launchMission } from "./launch";
 import { NEW_MISSION, type Mission } from "./mission";
 import { MissionPanel } from "./MissionPanel";
-import { missionOf } from "./store";
+import { missionOf, setMission } from "./store";
+import { stopMission } from "./stop";
 import { focusNode } from "@/canvas/focusNode";
 import { answerConfirm } from "@/components/confirm";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
@@ -48,8 +49,9 @@ beforeAll(() => mockIPC(() => undefined));
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
-  // The question store is the module's: a question left open would answer the next test's.
+  // The question stores are the module's: a question left open would answer the next test's.
   answerConfirm(false);
+  leftoversStore.setState({ asks: {} });
   if (dialogRoot) {
     const mounted = dialogRoot;
     dialogRoot = null;
@@ -97,6 +99,37 @@ async function openSettings() {
 }
 /** The model router's checkbox: in plain view, no fold to open first. */
 const routerSwitch = () => host.querySelector<HTMLButtonElement>('[aria-label="Model router"]');
+/** The status line: its dot, and all its words (state, then its facts). Its header is the keyboard's home (`focusHome`). */
+const dotOf = () => host.querySelector("header [data-status]")!.getAttribute("data-status");
+const statusText = () => host.querySelector("header[data-mission-status] [data-status-line]")!.textContent ?? "";
+const foot = () => host.querySelector<HTMLElement>("[data-mission-foot]")!;
+const labelsIn = (scope: ParentNode) => [...scope.querySelectorAll("button")].map((b) => b.textContent);
+/** Two frames on: where `focusHome` has sent the keyboard once an answer took its control away. */
+const frames = () =>
+  act(async () => {
+    for (let frame = 0; frame < 2; frame++) await new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
+  });
+
+const planOf65 = [
+  { title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 },
+  { title: "API", brief: "Fais l'API", agent: "Robin", budgetMin: 45 },
+];
+/** Land's question as `land` asks it: the mission's branch, the commits main would get. */
+const landQuestion = { target: "main", branch: "dummyplane/auth", tip: "abc", commits: ["a1b2c3d API"], count: 1, fastForward: true, at: 7 };
+/** The leftovers' question for the Fleet "chef", with one worktree and one branch. */
+const oneLeftover = {
+  at: 9,
+  project: "C:/code/proj",
+  leftovers: {
+    target: "main",
+    keptFolder: "C:\\code\\proj.worktrees\\.kept",
+    worktrees: [{ name: "alpha-thor", branch: "dummyplane/alpha-thor", wip: false, moves: [], moveCount: 0, gone: false }],
+    branches: [{ name: "dummyplane/alpha", head: "a1" }],
+    trash: [],
+    strays: [],
+  },
+};
+const asksLeftovers = () => act(async () => leftoversStore.setState({ asks: { chef: oneLeftover } }));
 
 beforeEach(() => {
   // The router as before Settings had one: only a switch set on routes. The global setting has its own tests.
@@ -226,6 +259,33 @@ it("shows a running night read-only, with the time it still has", async () => {
   expect(night.textContent).toContain("UnaskedEdit files and run commands");
   expect(night.querySelector("button")).toBeNull();
   expect(host.querySelector("header")!.textContent).toContain("overnight · 420 min left");
+  // Its settings stand while the night is not over: no morning report yet.
+  expect(host.querySelector("[data-morning]")).toBeNull();
+});
+
+it("gives way, once its night is over, to the morning report: the night's settings no longer push it down", async () => {
+  const member = { nodeId: "a", name: "Batman", task: "Login", budgetMin: 20, linked: false, branch: "dummyplane/nuit-batman", worktree: "w", sentAt: 0, report: { summary: "Login fait", status: "termine" as const, at: 10 * 60_000 } };
+  // The 480 minutes ran out an hour ago: the report shows while the mission still runs.
+  await show({ state: "en_cours", overnight: true, budgetMin: 480, startedAt: Date.now() - 540 * 60_000, members: [member] });
+  expect(host.querySelector("[data-morning]")).not.toBeNull();
+  expect(host.querySelector("[data-night]")).toBeNull();
+  expect(host.querySelector("[data-mission-body]")!.textContent).not.toContain("Overnight run");
+  // The report is the body's first part, not under six rows of settings.
+  expect(host.querySelector("[data-mission-body]")!.firstElementChild).toBe(host.querySelector("[data-morning]"));
+  await act(async () => root.unmount());
+  host.remove();
+  nodesStore.setState({ nodes: {} });
+  // Before its end: the settings, and no report.
+  await show({ state: "en_cours", overnight: true, budgetMin: 480, startedAt: Date.now() - 60 * 60_000, members: [member] });
+  expect(host.querySelector("[data-night]")).not.toBeNull();
+  expect(host.querySelector("[data-morning]")).toBeNull();
+  await act(async () => root.unmount());
+  host.remove();
+  nodesStore.setState({ nodes: {} });
+  // Planned, not started: the night's settings are what the user changes or calls off.
+  await show({ state: "plan", overnight: true, budgetMin: 480, plan: planOf65 });
+  expect(host.querySelector("[data-night]")).not.toBeNull();
+  expect(host.querySelector("[data-morning]")).toBeNull();
 });
 
 it("shows the morning report of a night, what to check first", async () => {
@@ -268,6 +328,40 @@ it("shows the tasks waiting in the queue", async () => {
   expect(host.querySelector("[data-queue]")?.textContent).toContain("Waiting (2)");
   expect(host.querySelector("[data-queue]")?.textContent).toContain("API");
   expect(host.querySelector("[data-queue]")?.textContent).toContain("Docs");
+});
+
+it("calls the queue of a finished mission 'Not started', no agent being left to take its tasks, and Waiting while it can still be taken", async () => {
+  const queue = [{ title: "API", brief: "b", budgetMin: 30 }, { title: "Docs", brief: "b", budgetMin: 10 }];
+  await show({ state: "en_cours", name: "Auth", members: [], queue });
+  expect(host.querySelector("[data-queue] span")?.textContent).toBe("Waiting (2)");
+  await act(async () => root.unmount());
+  host.remove();
+  nodesStore.setState({ nodes: {} });
+  await show({ state: "terminee", name: "Auth", summary: "Fini.", members: [], queue });
+  expect(host.querySelector("[data-queue] span")?.textContent).toBe("Not started (2)");
+  expect(host.querySelector("[data-queue]")?.textContent).not.toContain("Waiting");
+  // Its tasks are the same ones.
+  expect(host.querySelector("[data-queue]")?.textContent).toContain("Docs");
+});
+
+it("says a stopped or finished agent that reported only by its report: 'stopped' beside 'done' would say it twice", async () => {
+  // No terminal on the canvas for these members: their processes are not running, the state "stopped".
+  const member = (name: string, report?: { summary: string; status: "termine" | "bloque" | "echec"; at: number }) => ({
+    nodeId: name.toLowerCase(), name, task: "Login", budgetMin: 20, linked: true, branch: "b", worktree: "C:/w", sentAt: 0, ...(report ? { report } : {}),
+  });
+  await show({
+    state: "en_cours",
+    name: "Auth",
+    members: [member("Batman", { summary: "ok", status: "termine", at: 1 }), member("Robin", { summary: "stuck", status: "bloque", at: 1 }), member("Alfred", { summary: "no", status: "echec", at: 1 }), member("Cyborg")],
+  });
+  const row = (name: string) => host.querySelector<HTMLElement>(`[data-member="${name}"]`)!;
+  for (const [name, word] of [["Batman", "done"], ["Robin", "blocked"], ["Alfred", "failed"]]) {
+    expect(row(name).querySelector("[data-report]")!.textContent).toBe(word);
+    expect(row(name).textContent).not.toContain("stopped");
+  }
+  // Without a report, the state is all its row can say.
+  expect(row("Cyborg").textContent).toContain("stopped");
+  expect(row("Cyborg").querySelector("[data-report]")).toBeNull();
 });
 
 it("shows no runaway time for a mission ended before end times were kept", async () => {
@@ -357,10 +451,128 @@ it("leads with the mission's status line: its dot, its state, and how to start i
   host.remove();
   await show({ state: "en_cours", error: "git failed", members: [] });
   expect(host.querySelector("header [data-status]")!.getAttribute("data-status")).toBe("error");
-  // Its words agree with the red dot: not "In progress" beside it (audit P2 #50).
-  expect(host.querySelector("header")!.textContent).toContain("Stopped on an error");
+  // Its words agree with the red dot: not "In progress" beside it (audit P2 #50), and not "Stopped": nothing ran, the
+  // go-ahead did not start it.
+  expect(host.querySelector("header")!.textContent).toContain("Not launched");
+  expect(host.querySelector("header")!.textContent).not.toContain("Stopped on an error");
   expect(host.querySelector("header")!.textContent).not.toContain("In progress");
   expect(host.querySelector("header")!.textContent).not.toContain("Overnight run…");
+});
+
+it("says on its status line what it waits on, from the source the waiting notice reads: Land and the leftovers ask the user", async () => {
+  await show({ state: "en_cours", name: "Auth", members: [], landing: landQuestion });
+  // Not "In progress" with the working dot while Land waits for the user's answer.
+  expect(dotOf()).toBe("waiting");
+  expect(statusText()).toContain("Ready to land on main · waiting for your answer");
+  expect(statusText()).not.toContain("In progress");
+  expect(host.querySelector("header[data-mission-status]")!.contains(host.querySelector("[data-status-line]"))).toBe(true);
+  // Land stays asked once the mission ended: the dot and the words stay.
+  await act(async () => setMission("chef", { state: "terminee", summary: "Fini." }));
+  expect(dotOf()).toBe("waiting");
+  expect(statusText()).toContain("Ready to land on main · waiting for your answer");
+  expect(statusText()).not.toContain("Finished");
+  // The answer takes the question away, and the status line says where the mission stands again.
+  await act(async () => setMission("chef", { landing: undefined }));
+  expect(dotOf()).toBe("done");
+  expect(statusText()).toContain("Finished");
+  expect(statusText()).not.toContain("waiting for your answer");
+
+  await act(async () => root.unmount());
+  host.remove();
+  await show({ state: "en_cours", name: "Auth", members: [] });
+  expect(dotOf()).toBe("working");
+  await asksLeftovers();
+  expect(dotOf()).toBe("waiting");
+  expect(statusText()).toContain("Leftovers to clean up · waiting for your answer");
+  expect(statusText()).not.toContain("In progress");
+  // Land is asked first when both are: the one question that moves their branch.
+  await act(async () => setMission("chef", { landing: landQuestion }));
+  expect(statusText()).toContain("Ready to land on main · waiting for your answer");
+  expect(statusText()).not.toContain("Leftovers to clean up");
+  await act(async () => leftoversStore.setState({ asks: {} }));
+  await act(async () => setMission("chef", { landing: undefined }));
+  expect(dotOf()).toBe("working");
+  expect(statusText()).toContain("In progress");
+});
+
+it("tells to write the task in the terminal above only in redaction, when no decision stands", async () => {
+  await show({ state: "redaction", members: [] });
+  expect(statusText()).toContain("Waiting for a task · write it in the terminal above");
+  await asksLeftovers();
+  // A question stands: the user answers it first, and the line says so.
+  expect(statusText()).toContain("Leftovers to clean up · waiting for your answer");
+  expect(statusText()).not.toContain("write it in the terminal above");
+  await act(async () => leftoversStore.setState({ asks: {} }));
+  expect(statusText()).toContain("write it in the terminal above");
+  for (const mission of [
+    { state: "plan" as const, plan: planOf65 },
+    { state: "en_cours" as const, members: [] },
+    { state: "terminee" as const, summary: "Fini.", members: [] },
+  ]) {
+    await act(async () => root.unmount());
+    host.remove();
+    nodesStore.setState({ nodes: {} });
+    await show(mission);
+    expect(statusText()).not.toContain("write it in the terminal above");
+  }
+});
+
+it("states the plan's total on its status line, the night's time away with it: the foot's row holds the go-ahead alone", async () => {
+  await show({ state: "plan", name: "Auth", plan: planOf65 });
+  expect(statusText()).toContain("Plan proposed · waiting for the go-ahead · Auth · 65 agent minutes");
+  expect(foot().textContent).not.toContain("agent minutes");
+  expect(labelsIn(host.querySelector("[data-mission-actions]")!)).toEqual(["Launch the mission"]);
+  expect(host.querySelector("[data-mission-actions]")!.textContent).toBe("Launch the mission");
+  // The team forming: the same fact, the go-ahead disabled.
+  await act(async () => root.unmount());
+  host.remove();
+  nodesStore.setState({ nodes: {} });
+  await show({ state: "lancement", name: "Auth", plan: planOf65 });
+  expect(statusText()).toContain("65 agent minutes");
+  expect(host.querySelector("[data-mission-actions]")!.textContent).toBe("Launching…");
+  // A night adds the time it is away.
+  await act(async () => root.unmount());
+  host.remove();
+  nodesStore.setState({ nodes: {} });
+  await show({ state: "plan", name: "Auth", plan: planOf65, overnight: true, budgetMin: 480 });
+  expect(statusText()).toContain("65 agent minutes · 480 min away");
+  // Once it runs, the plan's total is not a fact of the line any more.
+  await act(async () => root.unmount());
+  host.remove();
+  nodesStore.setState({ nodes: {} });
+  await show({ state: "en_cours", name: "Auth", plan: planOf65, members: [] });
+  expect(statusText()).not.toContain("agent minutes");
+});
+
+it("says a launch the Fleet refused in the foot, above Launch: what failed, what to do, the reason; the status line says Not launched", async () => {
+  const error = "git worktree add failed: the branch dummyplane/auth exists";
+  await show({ state: "plan", name: "Auth", plan: planOf65, error });
+  expect(dotOf()).toBe("error");
+  expect(statusText()).toContain("Not launched · Auth · 65 agent minutes");
+  expect(statusText()).not.toContain("Stopped on an error");
+  // The whole reason stays the status word's own title.
+  expect(host.querySelector("header [data-status-line] span[title]")?.getAttribute("title")).toBe(error);
+  // An alert in the foot, as every problem of the app: its title, the next step, the reason as its detail.
+  const problem = foot().querySelector<HTMLElement>('[role="alert"][data-problem="error"]')!;
+  expect(problem).not.toBeNull();
+  const lines = [...problem.querySelectorAll("p")].map((p) => p.textContent);
+  expect(lines).toEqual(["The mission did not launch", "The Fleet was told why: launch again once it is fixed, or ask it for another plan", error]);
+  // Not a paragraph under the plan any more, out of view in the scrolling body.
+  const body = host.querySelector("[data-mission-body]")!;
+  expect(body.querySelector('[role="alert"]')).toBeNull();
+  expect(body.textContent).not.toContain(error);
+  // Above Launch, which stays to try again.
+  const actions = host.querySelector("[data-mission-actions]")!;
+  expect(problem.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(button("Launch the mission").disabled).toBe(false);
+  expect(planOf65.every((task) => body.textContent?.includes(task.title))).toBe(true);
+});
+
+it("shows no problem in the foot when nothing was refused", async () => {
+  await show({ state: "plan", name: "Auth", plan: planOf65 });
+  expect(foot().querySelector("[data-problem]")).toBeNull();
+  expect(dotOf()).toBe("waiting");
+  expect(statusText()).not.toContain("Not launched");
 });
 
 it("folds its settings into one line of their values, so the terminal keeps its height", async () => {
@@ -590,7 +802,7 @@ it("stops the mission once the user says yes, as the Fleet's stop_mission does: 
   expect(missionOf(nodesStore.getState().nodes.chef)?.state).toBe("en_cours");
   await act(async () => dialogButton("Stop the mission").click());
   expect(dialog()).toBeNull();
-  expect(missionOf(nodesStore.getState().nodes.chef)).toMatchObject({ state: "terminee", summary: "Stopped by the user." });
+  expect(missionOf(nodesStore.getState().nodes.chef)).toMatchObject({ state: "terminee", summary: "Stopped by the user.", stopped: "user" });
   expect(vi.mocked(notify).mock.calls).toEqual([
     ["boss", "The user stopped the mission from the Fleet's panel."],
     ["chef", expect.stringContaining("The user stopped the mission from your panel.")],
@@ -598,8 +810,37 @@ it("stops the mission once the user says yes, as the Fleet's stop_mission does: 
   // Its cleanup is there as after any mission.
   expect(stopButton()).toBeNull();
   expect(host.textContent).toContain("Stopped by the user.");
+  // Not "Finished": the user stopped it, and the status line says so, the dot at rest.
+  expect(statusText()).toContain("Stopped");
+  expect(statusText()).not.toContain("Finished");
+  expect(dotOf()).toBe("stopped");
   await act(async () => button("Clean up the mission").click());
   expect(cleanMission).toHaveBeenCalledWith("chef");
+});
+
+it("reads Stopped for a mission the Fleet stopped too, Finished only for one that finished, and records who stopped it", async () => {
+  vi.mocked(notify).mockClear();
+  const queue = [{ title: "Docs", brief: "b", budgetMin: 10 }];
+  await show({ state: "en_cours", name: "Auth", members: [], queue });
+  expect(missionOf(nodesStore.getState().nodes.chef)).not.toHaveProperty("stopped");
+  await act(async () => void stopMission("chef", { by: "fleet", reason: "The user wants to stop here." }));
+  expect(missionOf(nodesStore.getState().nodes.chef)).toMatchObject({ state: "terminee", stopped: "fleet" });
+  expect(dotOf()).toBe("stopped");
+  expect(statusText()).toContain("Stopped · Auth");
+  expect(statusText()).not.toContain("Finished");
+  // Its waiting task will never be taken: the queue says so.
+  expect(host.querySelector("[data-queue] span")?.textContent).toBe("Not started (1)");
+  // Stopping a mission that is not running does nothing: no one is recorded as its stopper.
+  expect(stopMission("chef", { by: "user" })).toBe(false);
+  expect(missionOf(nodesStore.getState().nodes.chef)?.stopped).toBe("fleet");
+  await act(async () => root.unmount());
+  host.remove();
+  nodesStore.setState({ nodes: {} });
+  // A mission that finished by itself is no stopped one.
+  await show({ state: "terminee", name: "Auth", summary: "Fini.", members: [] });
+  expect(dotOf()).toBe("done");
+  expect(statusText()).toContain("Finished");
+  expect(statusText()).not.toContain("Stopped");
 });
 
 it("leaves the mission running when the user cancels, and names no Manager for a mission run the old way", async () => {
@@ -641,15 +882,54 @@ it("shows the Fleet's proposed changes to the waiting tasks with what they add, 
   // Nothing changed before the user says so; the status line asks for them as a plan does.
   expect(missionOf(nodesStore.getState().nodes.chef)?.queue).toEqual(waiting);
   expect(host.textContent).toContain("Changes proposed · waiting for the go-ahead");
-  // The go-ahead and the refusal stand in the footer, outside the scrolling body, beside Stop.
+  expect(dotOf()).toBe("waiting");
+  // The go-ahead and the refusal stand in the foot, outside the scrolling body, in the question's own prompt: not in
+  // the mission's row, which holds Stop alone.
   const apply = button("Apply the changes");
   expect(host.querySelector("[data-mission-body]")!.contains(apply)).toBe(false);
-  expect(apply.closest("[data-mission-actions]")).toBe(stopButton()!.closest("[data-mission-actions]"));
+  expect(foot().contains(apply)).toBe(true);
+  expect(apply.closest("[data-mission-amendment]")).toBe(button("Decline").closest("[data-mission-amendment]"));
+  expect(apply.closest("[data-mission-actions]")).toBeNull();
+  expect(labelsIn(stopButton()!.closest("[data-mission-actions]")!)).toEqual(["Stop the mission"]);
   // What each does is in the app's hint, which the keyboard reaches too: no native title.
   expect(apply.hasAttribute("title")).toBe(false);
   expect(button("Decline")!.hasAttribute("title")).toBe(false);
   await act(async () => tabTo(apply));
   expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Change the waiting tasks as proposed. The tasks at work stay as they are.");
+});
+
+it("lists the proposed changes first in the body, and asks the question in the foot: its title, then Decline and Apply, the accent last", async () => {
+  await show({ state: "en_cours", name: "Auth", members: [], queue: waiting, amendment: proposed });
+  const body = host.querySelector("[data-mission-body]")!;
+  const list = host.querySelector("[data-amendment]")!;
+  // The first thing of the body while it waits, ahead of the team and the queue it changes.
+  expect(body.firstElementChild).toBe(list);
+  expect(host.querySelector("[data-queue]")!.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+  // The question is the prompt's, not the list's.
+  expect(list.textContent).not.toContain("The Fleet proposes changing the waiting tasks");
+  expect(list.querySelector("[data-amendment-opens]")).toBeNull();
+  const prompt = foot().querySelector<HTMLElement>("[data-mission-amendment]")!;
+  expect(prompt.getAttribute("role")).toBe("group");
+  expect(prompt.getAttribute("aria-label")).toBe("The Fleet proposes changing the waiting tasks");
+  expect(prompt.textContent).toContain("The Fleet proposes changing the waiting tasks");
+  // No phase to open: no line about it.
+  expect(prompt.querySelector("[data-amendment-opens]")).toBeNull();
+  expect(body.contains(prompt)).toBe(false);
+  const [decline, apply] = [...prompt.querySelectorAll("button")];
+  expect(labelsIn(prompt)).toEqual(["Decline", "Apply the changes"]);
+  expect(decline.dataset.variant).toBe("ghost");
+  expect(apply.dataset.variant).toBe("default");
+  expect(prompt.querySelector(".justify-end")!.contains(apply)).toBe(true);
+  // Taking it away takes the list and the prompt together.
+  await act(async () => button("Decline").click());
+  expect(host.querySelector("[data-amendment]")).toBeNull();
+  expect(host.querySelector("[data-mission-amendment]")).toBeNull();
+});
+
+it("asks no question for the changes of a mission that is not running", async () => {
+  await show({ state: "terminee", summary: "Fini.", members: [], queue: waiting, amendment: proposed });
+  expect(host.querySelector("[data-amendment]")).toBeNull();
+  expect(host.querySelector("[data-mission-amendment]")).toBeNull();
 });
 
 it("applies the proposed changes on 'Apply the changes': the waiting tasks as proposed, the proposal gone", async () => {
@@ -709,12 +989,94 @@ it("shows the leftovers' question with what becomes of each before any click: wh
   await act(async () => leftoversStore.setState({ asks: {} }));
 });
 
-it("between missions, and on a finished one, Clean up leftovers asks first and acts on nothing", async () => {
+it("has no Clean up leftovers button in any phase (the Fleet's ⋯ menu has it); its question still stands in the foot, and acts on nothing before the answer", async () => {
+  vi.mocked(askLeftovers).mockClear();
+  vi.mocked(answerLeftovers).mockClear();
   leftoversStore.setState({ asks: {} });
-  await show({ state: "redaction", members: [] });
-  await act(async () => button("Clean up leftovers").click());
-  expect(askLeftovers).toHaveBeenCalledWith("chef");
+  const missions: Partial<Mission>[] = [
+    { state: "redaction", members: [] },
+    { state: "plan", plan: planOf65 },
+    { state: "lancement", plan: planOf65 },
+    { state: "en_cours", name: "Auth", members: [] },
+    { state: "terminee", summary: "Fini.", members: [] },
+  ];
+  for (const mission of missions) {
+    await show(mission);
+    expect(button("Clean up leftovers")).toBeUndefined();
+    expect(host.textContent).not.toContain("Clean up leftovers");
+    // No question asked: no prompt either, and nothing read from the project.
+    expect(host.querySelector("[data-mission-leftovers]")).toBeNull();
+    // The question the Fleet asks (or the menu's row) stands in the foot, with its answers, in every phase.
+    await asksLeftovers();
+    const prompt = foot().querySelector("[data-mission-leftovers]")!;
+    expect(prompt).not.toBeNull();
+    expect(prompt.textContent).toContain("Clean up the leftovers of past missions?");
+    expect(labelsIn(prompt)).toEqual(["Not now", "Clean up"]);
+    // Still no button of the old kind, and the mission's own action is not displaced.
+    expect(button("Clean up leftovers")).toBeUndefined();
+    await act(async () => leftoversStore.setState({ asks: {} }));
+    expect(host.querySelector("[data-mission-leftovers]")).toBeNull();
+    await act(async () => root.unmount());
+    host.remove();
+    nodesStore.setState({ nodes: {} });
+  }
+  expect(askLeftovers).not.toHaveBeenCalled();
   expect(answerLeftovers).not.toHaveBeenCalled();
+  // Re-mounted for the afterEach that unmounts it.
+  await show();
+});
+
+it("keeps the mission's own row to one action at its right: Launch on a plan, Stop while it runs, Clean up the mission once over, none in redaction", async () => {
+  const cases: [Partial<Mission>, string[]][] = [
+    [{ state: "redaction", members: [] }, []],
+    [{ state: "plan", plan: planOf65 }, ["Launch the mission"]],
+    [{ state: "lancement", plan: planOf65 }, ["Launching…"]],
+    [{ state: "en_cours", name: "Auth", members: [] }, ["Stop the mission"]],
+    [{ state: "terminee", summary: "Fini.", members: [] }, ["Clean up the mission"]],
+  ];
+  for (const [mission, labels] of cases) {
+    await show(mission);
+    const row = host.querySelector("[data-mission-actions]");
+    expect(row ? labelsIn(row) : []).toEqual(labels);
+    // At the right end, and nothing of the plan's total or the old clean-up beside it at the left.
+    if (row) {
+      expect(row.className).toContain("justify-end");
+      expect(row.textContent).toBe(labels[0]);
+    }
+    await act(async () => root.unmount());
+    host.remove();
+    nodesStore.setState({ nodes: {} });
+  }
+  // Between missions the foot holds nothing at all: it is not drawn.
+  await show({ state: "redaction", members: [] });
+  expect(foot().childElementCount).toBe(0);
+  expect(foot().className).toContain("empty:hidden");
+});
+
+it("asks every question in one shape in the foot, the mission's own row last: the title, the lines, the answers at the right end, the accent last", async () => {
+  await show({ state: "en_cours", name: "Auth", members: [], queue: waiting, amendment: proposed, landing: landQuestion });
+  await asksLeftovers();
+  const kinds = ["mission-land", "mission-amendment", "mission-leftovers", "mission-actions"];
+  expect([...foot().children].map((child) => kinds.find((kind) => child.hasAttribute(`data-${kind}`)))).toEqual(kinds);
+  const answers: [string, string[]][] = [
+    ["mission-land", ["Not now", "Land"]],
+    ["mission-amendment", ["Decline", "Apply the changes"]],
+    ["mission-leftovers", ["Not now", "Clean up"]],
+  ];
+  for (const [kind, labels] of answers) {
+    const prompt = foot().querySelector<HTMLElement>(`[data-${kind}]`)!;
+    expect(prompt.getAttribute("role")).toBe("group");
+    // A title first, in the medium weight.
+    expect(prompt.firstElementChild!.className).toContain("font-medium");
+    const buttons = [...prompt.querySelectorAll<HTMLButtonElement>("button")];
+    expect(buttons.map((b) => b.textContent)).toEqual(labels);
+    // The accent is the last, the one before it quiet; both at the right end of one row, the prompt's last.
+    expect(buttons.map((b) => b.dataset.variant === "default")).toEqual([false, true]);
+    const row = buttons[0].parentElement!;
+    expect(row.className).toContain("justify-end");
+    expect(row.contains(buttons[1])).toBe(true);
+    expect(prompt.lastElementChild).toBe(row);
+  }
 });
 
 it("lifts the go-ahead over the panel's body when the Fleet runs below the window (960x600 at 100 %), and lets it down in view", async () => {
@@ -724,6 +1086,8 @@ it("lifts the go-ahead over the panel's body when the Fleet runs below the windo
   canvasStore.setState({ nodeRects: { chef: { x: 0, y: 0, width: 717, height: 600 } }, view: { ...EMPTY_VIEW, width: 960, height: 600, zoom: 1, scrollY: 90 } });
   await show({ state: "plan", name: "Auth", task: "Ajoute l'authentification", plan: [{ title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 }] });
   const foot = host.querySelector<HTMLElement>("[data-mission-foot]")!;
+  // Where the toasts read the foot as drawn (`footInSight`): a panel carrying its Fleet's id around the foot.
+  expect(host.querySelector('[data-mission="chef"] [data-mission-foot]')).toBe(foot);
   expect(foot.contains(button("Launch the mission"))).toBe(true);
   expect(host.querySelector("[data-mission-body]")!.contains(foot)).toBe(false);
   // Its foot at y 690, the band over the command bar from y 532: 158 px up.
@@ -732,4 +1096,84 @@ it("lifts the go-ahead over the panel's body when the Fleet runs below the windo
   expect(foot.style.transform).toBe("");
   height.mockRestore();
   canvasStore.setState({ nodeRects: {}, view: EMPTY_VIEW });
+});
+
+/** Presses a button as a keyboard user does, from its focus: the answer may take the control away from under it. */
+async function press(target: HTMLButtonElement) {
+  target.focus();
+  expect(document.activeElement).toBe(target);
+  await act(async () => target.click());
+  await frames();
+}
+const statusLine = () => host.querySelector<HTMLElement>("header[data-mission-status]")!;
+
+it("keeps the keyboard in the panel once an answer takes its control away: the foot's first control, else the status line", async () => {
+  await show({ state: "en_cours", name: "Auth", members: [], landing: landQuestion });
+  // The status line is the keyboard's home: focusable by script, never by Tab, its keys kept off the canvas.
+  expect(statusLine().tabIndex).toBe(-1);
+  // Land and Not now: the prompt goes with its answer, the keyboard goes to what is left in the foot, Stop.
+  for (const answer of ["Land", "Not now"]) {
+    await act(async () => setMission("chef", { landing: landQuestion }));
+    vi.mocked(answerLand).mockImplementationOnce(async () => setMission("chef", { landing: undefined }));
+    await press(button(answer));
+    expect(host.querySelector("[data-mission-land]")).toBeNull();
+    expect(document.activeElement).toBe(stopButton());
+    expect(foot().contains(document.activeElement)).toBe(true);
+  }
+  // Apply the changes and Decline: the changes' prompt goes, and the list with it.
+  for (const answer of ["Apply the changes", "Decline"]) {
+    await act(async () => setMission("chef", { queue: waiting, amendment: proposed }));
+    await press(button(answer));
+    expect(host.querySelector("[data-mission-amendment]")).toBeNull();
+    expect(document.activeElement).toBe(stopButton());
+  }
+});
+
+it("sends the keyboard to the status line when the answer leaves nothing to press in the foot: the leftovers' answers, and Clean up the mission", async () => {
+  vi.mocked(answerLeftovers).mockImplementation(async () => void leftoversStore.setState({ asks: {} }));
+  try {
+    for (const answer of ["Not now", "Clean up"]) {
+      await show({ state: "redaction", members: [] });
+      await asksLeftovers();
+      await press(button(answer));
+      expect(host.querySelector("[data-mission-leftovers]")).toBeNull();
+      // The foot is empty between missions: the status line has the keys, off the canvas.
+      expect(document.activeElement).toBe(statusLine());
+      await act(async () => root.unmount());
+      host.remove();
+      nodesStore.setState({ nodes: {} });
+    }
+    // Clean up the mission frees the Fleet: its mission is blank, its foot with it.
+    vi.mocked(cleanMission).mockImplementationOnce(async () => {
+      nodesStore.getState().update("chef", { mission: { ...NEW_MISSION } });
+      return { removed: ["auth"], kept: [], open: [] };
+    });
+    await show({ state: "terminee", name: "Auth", summary: "Fini.", members: [] });
+    await press(button("Clean up the mission"));
+    expect(host.querySelector("[data-mission-actions]")).toBeNull();
+    expect(document.activeElement).toBe(statusLine());
+  } finally {
+    vi.mocked(answerLeftovers).mockImplementation(() => Promise.resolve());
+  }
+});
+
+it("sends the keyboard from Launch to the status line while the team forms: the button is disabled under it", async () => {
+  vi.mocked(launchMission).mockImplementationOnce(async () => setMission("chef", { state: "lancement" }));
+  await show({ state: "plan", name: "Auth", plan: planOf65 });
+  await press(button("Launch the mission"));
+  expect(button("Launching…").disabled).toBe(true);
+  expect(launchMission).toHaveBeenCalledWith("chef");
+  expect(document.activeElement).toBe(statusLine());
+});
+
+it("leaves the keyboard where it is when something else holds it: a field of the panel", async () => {
+  await show({ state: "plan", name: "Auth", plan: planOf65 });
+  await openSettings();
+  const field = maxAgents()!;
+  field.focus();
+  expect(document.activeElement).toBe(field);
+  // The answer does not move what the user is typing in.
+  await act(async () => button("Launch the mission").click());
+  await frames();
+  expect(document.activeElement).toBe(field);
 });

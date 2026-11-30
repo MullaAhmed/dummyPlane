@@ -64,18 +64,31 @@ export function trackQuestionToast(id: string, stands: () => boolean): void {
 const QUESTION_ROOM = 220;
 
 /**
+ * Where the foot of the Fleet's panel is drawn, in the view's pixels: lifted over the panel's body when the node runs
+ * below the window (`footLift`), so the node's own bottom does not say where the question stands. Undefined while no
+ * panel is mounted (another workspace, a Fleet never shown).
+ */
+function drawnFootBottom(fleetId: string, offsetTop: number): number | undefined {
+  const foot = document.querySelector<HTMLElement>(`[data-mission="${CSS.escape(fleetId)}"] [data-mission-foot]`);
+  if (!foot?.isConnected) return undefined;
+  const rect = foot.getBoundingClientRect();
+  return rect.height > 0 ? rect.bottom - offsetTop : undefined;
+}
+
+/**
  * The foot of the Fleet shows whole in the usable band of the view, between the bars, at the zoom the view has: where
  * its panel asks, its answers at the bottom right. Some of the Fleet showing is not enough: its top half in view hides
- * the question.
+ * the question. The foot as it is drawn counts: at 960x600 it rises over the body above the command bar, and asks there,
+ * so a toast would ask the same question a second time.
  */
 function footInSight(fleetId: string): boolean {
   const api = canvasStore.getState().api;
   const element = api?.getSceneElements().find((e) => e.id === fleetId && !e.isDeleted);
   if (!api || !element) return false;
-  const { scrollX, scrollY, zoom, width, height } = api.getAppState();
+  const { scrollX, scrollY, zoom, width, height, offsetTop } = api.getAppState();
   const left = (element.x + scrollX) * zoom.value;
   const right = (element.x + element.width + scrollX) * zoom.value;
-  const bottom = (element.y + element.height + scrollY) * zoom.value;
+  const bottom = drawnFootBottom(fleetId, offsetTop ?? 0) ?? (element.y + element.height + scrollY) * zoom.value;
   const top = bottom - Math.min(element.height, QUESTION_ROOM) * zoom.value;
   return left >= 0 && right <= width && top >= TOP_ROW_HEIGHT && bottom <= height - BOTTOM_BAR_HEIGHT;
 }
