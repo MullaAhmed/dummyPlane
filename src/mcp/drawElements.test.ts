@@ -10,6 +10,7 @@ import {
   labelPoint,
   linkPoints,
   MAX_ELEMENTS,
+  roomInEllipses,
   skeletonsOf,
   TITLE_GAP,
   type ElementSpec,
@@ -73,6 +74,9 @@ describe("elementSpecs", () => {
     expect(a).toMatchObject({ x: 0, y: 0 });
     expect(b).toMatchObject({ x: a.width + 80, y: 0 });
     expect(c).toMatchObject({ x: 0, y: 500 });
+    // An arrow's label between two of them widens the row, so that the arrow shows either side of it.
+    const [d, e] = shapes(specs([{ type: "rectangle", id: "d" }, { type: "rectangle", id: "e" }, { type: "arrow", start: "d", end: "e", label: "a longer label" }]));
+    expect(e.x - (d.x + d.width)).toBeGreaterThan(14 * 20 * 0.6);
   });
 });
 
@@ -190,5 +194,26 @@ describe("finishDrawing", () => {
     const label = elements.find((e) => e.id === "L")!;
     expect(label.x + label.width / 2).toBeCloseTo(arrow.x + arrow.points[1][0] / 2);
     expect(label.y + label.height / 2).toBeCloseTo(arrow.y + arrow.points[1][1] / 2);
+  });
+});
+
+describe("roomInEllipses", () => {
+  it("grows a Mermaid circle too tight for its word around its middle, and moves the arrows' ends to its new edge", () => {
+    const circle = { type: "ellipse", id: "F", x: 100, y: 0, width: 52, height: 52, label: { text: "Ship", fontSize: 20 } };
+    const arrow = { type: "arrow", x: 0, y: 26, points: [[0, 0], [100, 0]], start: { id: "A" }, end: { id: "F" } };
+    const wide = { type: "ellipse", id: "W", x: 0, y: 300, width: 300, height: 100, label: { text: "Plenty of room" } };
+    const double = { type: "ellipse", id: "D", x: 0, y: 600, width: 40, height: 40, groupIds: ["doublecircle_D}"], label: { text: "Done" } };
+    const [grown, moved, kept, twice] = roomInEllipses([circle, arrow, wide, double] as never) as unknown as Record<string, number & unknown>[];
+    // Its longest word fits the rectangle inscribed in it, where Excalidraw writes its label.
+    expect(Number(grown.width) * Math.SQRT1_2 - 10).toBeGreaterThanOrEqual(4 * 20 * 0.6);
+    expect(grown.height).toBe(grown.width);
+    expect(Number(grown.x) + Number(grown.width) / 2).toBeCloseTo(126);
+    expect(Number(grown.y) + Number(grown.height) / 2).toBeCloseTo(26);
+    // The arrow now ends on the grown circle's left edge, level as it was.
+    const points = moved.points as unknown as [number, number][];
+    expect(Number(moved.x) + points[1][0]).toBeCloseTo(Number(grown.x));
+    expect(Number(moved.y) + points[1][1]).toBeCloseTo(26);
+    expect(kept).toBe(wide);
+    expect(twice).toBe(double);
   });
 });

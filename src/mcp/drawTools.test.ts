@@ -374,7 +374,8 @@ describe("draw with Mermaid", () => {
     });
     const result = await call("batman", "draw", { mermaid: "flowchart TD\nA[Start] --> B[End]" });
     expect(result.isError).toBeFalsy();
-    expect(parseMermaidToExcalidraw).toHaveBeenCalledWith("flowchart TD\nA[Start] --> B[End]");
+    // Laid out in the font the drawing shows its text in, or a label would not fit the shape Mermaid sized for it.
+    expect(parseMermaidToExcalidraw).toHaveBeenCalledWith("flowchart TD\nA[Start] --> B[End]", expect.objectContaining({ fontFamily: "Excalifont", themeVariables: { fontFamily: "Excalifont" } }));
     expect(convertToExcalidrawElements).toHaveBeenCalledTimes(1);
     const id = drawingIn(result);
     const members = drawingMembers(scene, id);
