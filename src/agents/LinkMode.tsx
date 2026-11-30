@@ -97,8 +97,9 @@ function candidatesFor(linking: string, origin: Origin, elements: readonly Excal
     }
   } else if (origin === "fleet") {
     const wired = links[linking] ?? NO_LINKS;
+    // A group of groups links no Fleet (src/agents/nests.ts): its groups are offered, each.
     for (const frame of frames) {
-      if (frame.group) list.push({ id: frame.id, name: frame.name, kind: "group", linked: wired.groupIds.includes(frame.id), rect: frame });
+      if (frame.group && !frame.nest) list.push({ id: frame.id, name: frame.name, kind: "group", linked: wired.groupIds.includes(frame.id), rect: frame });
     }
     for (const e of elements) {
       if (!live(e) || nodeKindOf(e) !== "terminal" || frames.some((f) => f.group && f.memberIds.includes(e.id))) continue;

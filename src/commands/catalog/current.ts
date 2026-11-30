@@ -6,7 +6,7 @@ import { canPause, canResume, pauseAgents, pauseAll, resumeAgent, resumeAll, typ
 import { AGENTS } from "@/agents/catalog";
 import { arrangeWorkspace } from "@/agents/arrangeCanvas";
 import { groupHolding } from "@/agents/groupHolding";
-import { groupMembers, isNest, leaveGroup, requestCloseGroup, setGroupFolded, ungroup } from "@/agents/groups";
+import { groupMembers, leaveGroup, requestCloseGroup, setGroupFolded, ungroup } from "@/agents/groups";
 import { addFleetToGroup } from "@/fleet/fleets";
 import { fleetTypesMessages } from "@/fleetTypes/messages";
 import type { FleetType } from "@/fleetTypes/types";
@@ -61,7 +61,7 @@ const hasGroup = (ctx: CommandContext) => groupOfCurrent(ctx) !== null;
  */
 const hasAgentGroup = (ctx: CommandContext) => {
   const group = groupOfCurrent(ctx);
-  return group !== null && !isNest(group.id);
+  return group !== null && !group.nest;
 };
 // `available` guarantees both before `run`.
 const terminalId = (ctx: CommandContext) => ctx.terminalId as string;

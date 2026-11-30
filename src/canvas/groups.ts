@@ -34,6 +34,8 @@ export interface SceneFrame extends Rect {
   memberIds: string[];
   /** A group of groups (./nests.ts): it holds groups, no agent of its own, and nothing lands in it. */
   nest?: true;
+  /** The group of groups this group stands in, both agreeing (./nests.ts). */
+  nestOf?: string;
 }
 
 export type SceneGroup = SceneFrame & { group: GroupInfo };
@@ -162,7 +164,23 @@ export function framesFromScene(elements: readonly ExcalidrawElement[]): SceneFr
     if (element.isDeleted || !element.frameId || nodeKindOf(element) !== "terminal") continue;
     frames.get(element.frameId)?.memberIds.push(element.id);
   }
+  // A group in a nest, the nest listing it (./nests.ts): a link kept to a nest deleted, for an undo, is none.
+  const byId = new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
+  for (const frame of frames.values()) {
+    const link = (byId.get(frame.id)?.customData?.dummyplane as Record<string, unknown> | undefined)?.nest;
+    const parent = typeof link === "string" ? frames.get(link) : undefined;
+    const holds = (byId.get(link as string)?.customData?.dummyplane as Record<string, unknown> | undefined)?.holds;
+    if (parent?.nest && !frame.nest && Array.isArray(holds) && holds.includes(frame.id)) frame.nestOf = parent.id;
+  }
   return [...frames.values()];
+}
+
+/**
+ * The terminals a group counts and reaches: its own; a group of groups', those of its groups (./nests.ts), so its
+ * label, `@` and the command bar never take it for a group with no agent.
+ */
+export function groupMemberIds(frame: SceneFrame, frames: readonly SceneFrame[]): string[] {
+  return frame.nest ? frames.filter((f) => f.nestOf === frame.id).flatMap((f) => f.memberIds) : frame.memberIds;
 }
 
 export function isGroup(frame: SceneFrame): frame is SceneGroup {

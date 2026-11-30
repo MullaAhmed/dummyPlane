@@ -3,7 +3,7 @@ import { ComposerPrimitive, useAui, useAuiState } from "@assistant-ui/react";
 import { ArrowUp, X } from "lucide-react";
 import { useStore } from "zustand";
 import { cn } from "@/lib/utils";
-import type { SceneFrame } from "@/canvas/groups";
+import { groupMemberIds, type SceneFrame } from "@/canvas/groups";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { Hint } from "@/shell/buttons";
@@ -123,7 +123,10 @@ function CommandField(props: CommandInputProps & { deliver: RefObject<(text: str
   const [refused, setRefused] = useState<readonly Target[]>(NO_TARGETS);
   const autoKeys = autoTargets.map(targetKey).join(" ");
   // A refused target of the moment is not reached without `@` either: neither the agent, nor a group's members.
-  const refusedIds = new Set(refused.flatMap((r) => (r.kind === "agent" ? [r.id] : r.kind === "group" ? (groups.find((g) => g.id === r.id)?.memberIds ?? []) : [])));
+  const refusedGroup = (id: string) => groups.find((g) => g.id === id);
+  const refusedIds = new Set(
+    refused.flatMap((r) => (r.kind === "agent" ? [r.id] : r.kind === "group" && refusedGroup(r.id) ? groupMemberIds(refusedGroup(r.id)!, groups) : [])),
+  );
   const fallback = refusedIds.size > 0 ? props.fallback.filter((id) => !refusedIds.has(id)) : props.fallback;
   const listId = useId();
   const history = useStore(historyStore, (s) => s.entries);
