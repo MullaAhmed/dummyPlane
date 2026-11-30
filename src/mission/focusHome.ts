@@ -20,16 +20,29 @@ export function focusHome(panel: HTMLElement | null): void {
   home?.focus({ preventScroll: true });
 }
 
-/** Runs `answer`, then sends the keyboard home in the panel once the screen changed (and once more when an answer that waits settles). */
+/**
+ * Runs `answer`, then sends the keyboard home in the panel once the screen changed, and once more when an answer that
+ * waits settles, only if what held the keyboard after the first look has gone since (its prompt closed late): a click
+ * elsewhere meanwhile, on the canvas, is the user's, and the keyboard is not pulled back to the panel seconds later.
+ */
 export type KeepFocus = (answer: () => unknown) => void;
 
 export function keepFocusIn(panel: () => HTMLElement | null, frame: (run: () => void) => void = requestAnimationFrame): KeepFocus {
   return (answer) => {
     const result = answer();
-    const check = () => frame(() => focusHome(panel()));
-    check();
+    let held: Element | null = null;
+    frame(() => {
+      focusHome(panel());
+      held = document.activeElement;
+    });
+    if (!(result instanceof Promise)) return;
+    const settled = () =>
+      frame(() => {
+        const stays = held !== null && held !== document.body && held.isConnected && (held as HTMLButtonElement).disabled !== true;
+        if (!stays) focusHome(panel());
+      });
     // Its failure is the answer's own to report: this only waits for it.
-    if (result instanceof Promise) void result.then(check, check);
+    void result.then(settled, settled);
   };
 }
 

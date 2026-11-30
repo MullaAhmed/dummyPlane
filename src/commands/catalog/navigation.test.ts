@@ -351,11 +351,11 @@ describe("Settings", () => {
     beforeEach(() => fleetAgentStore.setState({ agent: null, asking: null, instant: false }));
     afterEach(() => answerFleetAgent(null));
 
-    it("is « Fleet agent… » in the Agents section, in a project only", () => {
+    it("is « Fleet agent… » in the Help section with the other settings, in a project only", () => {
       const link = find(APP, "app.settings.fleetAgent");
       expect(link.shortcut).toBeUndefined();
       expect(labelOf(link, busy)).toBe("Fleet agent…");
-      expect(sectionOf(link, busy)).toBe("Agents");
+      expect(sectionOf(link, busy)).toBe("Help");
       expect(link.keywords).toEqual(["fleet", "cli", "agent", "codex", "claude", "settings"]);
       expect(link.available(home)).toBe(false);
       expect(link.available(busy)).toBe(true);

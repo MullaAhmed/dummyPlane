@@ -1,11 +1,13 @@
 import { toast } from "sonner";
 import { canvasStore } from "@/canvas/canvasStore";
+import type { Rect } from "@/canvas/groups";
 import { showDecisionToast, type Decision } from "@/shell/DecisionToast";
 import { BOTTOM_BAR_HEIGHT, TOP_ROW_HEIGHT } from "@/shell/layout";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
+import { footLift } from "./footLift";
 
 /**
  * The toasts a mission leaves on screen until they are dealt with (`duration: Infinity`): a question to the user
@@ -65,14 +67,17 @@ const QUESTION_ROOM = 220;
 
 /**
  * Where the foot of the Fleet's panel is drawn, in the view's pixels: lifted over the panel's body when the node runs
- * below the window (`footLift`), so the node's own bottom does not say where the question stands. Undefined while no
- * panel is mounted (another workspace, a Fleet never shown).
+ * below the window (`footLift`), so the node's own bottom does not say where the question stands. An empty foot (between
+ * missions, before the question is drawn in it) has no box: it stands where `footLift` will lift it, by the body's
+ * height. Undefined while no panel is mounted (another workspace, a Fleet never shown).
  */
-function drawnFootBottom(fleetId: string, offsetTop: number): number | undefined {
-  const foot = document.querySelector<HTMLElement>(`[data-mission="${CSS.escape(fleetId)}"] [data-mission-foot]`);
-  if (!foot?.isConnected) return undefined;
-  const rect = foot.getBoundingClientRect();
-  return rect.height > 0 ? rect.bottom - offsetTop : undefined;
+function drawnFootBottom(fleetId: string, node: Rect, view: { scrollY: number; zoom: number; height: number; offsetTop: number }): number | undefined {
+  const panel = document.querySelector<HTMLElement>(`[data-mission="${CSS.escape(fleetId)}"]`);
+  if (!panel?.isConnected) return undefined;
+  const rect = panel.querySelector<HTMLElement>("[data-mission-foot]")?.getBoundingClientRect();
+  if (rect && rect.height > 0) return rect.bottom - view.offsetTop;
+  const room = panel.querySelector<HTMLElement>("[data-mission-body]")?.offsetHeight ?? 0;
+  return (node.y + node.height + view.scrollY - footLift(node, view, room)) * view.zoom;
 }
 
 /**
@@ -88,7 +93,8 @@ function footInSight(fleetId: string): boolean {
   const { scrollX, scrollY, zoom, width, height, offsetTop } = api.getAppState();
   const left = (element.x + scrollX) * zoom.value;
   const right = (element.x + element.width + scrollX) * zoom.value;
-  const bottom = drawnFootBottom(fleetId, offsetTop ?? 0) ?? (element.y + element.height + scrollY) * zoom.value;
+  const drawn = drawnFootBottom(fleetId, element, { scrollY, zoom: zoom.value, height, offsetTop: offsetTop ?? 0 });
+  const bottom = drawn ?? (element.y + element.height + scrollY) * zoom.value;
   const top = bottom - Math.min(element.height, QUESTION_ROOM) * zoom.value;
   return left >= 0 && right <= width && top >= TOP_ROW_HEIGHT && bottom <= height - BOTTOM_BAR_HEIGHT;
 }

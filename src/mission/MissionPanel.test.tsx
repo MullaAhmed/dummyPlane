@@ -1131,6 +1131,41 @@ it("gives a body that scrolls room at its end while the foot is risen over it, s
   canvasStore.setState({ nodeRects: {}, view: EMPTY_VIEW });
 });
 
+it("measures the body again when what it holds changes with the view still: changes arriving make it scroll, and it gets its room", async () => {
+  const { canvasStore, EMPTY_VIEW } = await import("@/canvas/canvasStore");
+  const holder = (name: string) => {
+    let proto: object | null = HTMLElement.prototype;
+    while (proto && !Object.getOwnPropertyDescriptor(proto, name)) proto = Object.getPrototypeOf(proto);
+    return proto as HTMLElement;
+  };
+  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
+  const client = vi.spyOn(holder("clientHeight"), "clientHeight", "get").mockReturnValue(200);
+  const scroll = vi.spyOn(holder("scrollHeight"), "scrollHeight", "get").mockReturnValue(200);
+  canvasStore.setState({ nodeRects: { chef: { x: 0, y: 0, width: 717, height: 600 } }, view: { ...EMPTY_VIEW, width: 960, height: 600, zoom: 1, scrollY: 90 } });
+  await show({ state: "plan", name: "Auth", task: "Ajoute l'authentification", plan: [{ title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 }] });
+  const body = host.querySelector<HTMLElement>("[data-mission-body]")!;
+  // Risen, over a body that does not scroll: no room.
+  expect(host.querySelector<HTMLElement>("[data-mission-foot]")!.style.transform).toBe("translateY(-158px)");
+  expect(body.dataset.footLift).toBeUndefined();
+  // A longer plan arrives; the view has not moved.
+  scroll.mockReturnValue(400);
+  await act(async () => setMission("chef", { plan: [{ title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 }, { title: "Logout", brief: "Fais le logout", agent: "Batman", budgetMin: 10 }] }));
+  expect(body.dataset.footLift).toBe("");
+  expect(body.style.getPropertyValue("--dp-foot-lift")).toBe("158px");
+  scroll.mockRestore();
+  client.mockRestore();
+  height.mockRestore();
+  canvasStore.setState({ nodeRects: {}, view: EMPTY_VIEW });
+});
+
+it("shows the keyboard where it went when the status line takes it: the focus ring, inside its edges", async () => {
+  await show({ state: "redaction" });
+  const header = host.querySelector<HTMLElement>("header[data-mission-status]")!;
+  expect(header.className).toContain("focus-visible:ring-2");
+  expect(header.className).toContain("focus-visible:ring-dp-accent/70");
+  expect(header.className).toContain("focus-visible:ring-inset");
+});
+
 /** Presses a button as a keyboard user does, from its focus: the answer may take the control away from under it. */
 async function press(target: HTMLButtonElement) {
   target.focus();

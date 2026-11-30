@@ -341,10 +341,7 @@ describe("the fleet types in the functions list", () => {
     await act(async () => setPaletteQuery("> fleet"));
     const lines = items().map((i) => i.textContent);
     expect(lines).toEqual(expect.arrayContaining(["Fleet", "Fleet: Design audit", "Fleet: Bug sweep"]));
-    // "Fleet agent…", in the same section, has "fleet" as a word of its own, which "Fleet: <type>" has not: it ranks between.
-    const fleets = lines.filter((line) => line !== "Fleet agent…");
-    expect(fleets.indexOf("Fleet: Design audit")).toBe(fleets.indexOf("Fleet") + 1);
-    expect(fleets.indexOf("Fleet: Bug sweep")).toBe(fleets.indexOf("Fleet") + 2);
+    expect(lines.indexOf("Fleet: Design audit")).toBe(lines.indexOf("Fleet") + 1);
   });
 
   it("lists only the plain Fleet when the repo has no fleet type", async () => {

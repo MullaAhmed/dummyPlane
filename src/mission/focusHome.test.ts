@@ -180,6 +180,26 @@ describe("keepFocusIn", () => {
     expect(active()).toBe(panel.querySelector("#stop"));
   });
 
+  it("leaves the keyboard where the user put it meanwhile: a click on the canvas while a slow answer runs is not undone when it settles", async () => {
+    const panel = panelOf(`<button id="stop">Stop</button>`);
+    const { frame, queued, step } = frames();
+    const keep = keepFocusIn(() => panel, frame);
+    let settle: () => void = () => undefined;
+    keep(() => new Promise<void>((resolve) => (settle = resolve)));
+    step();
+    const stop = panel.querySelector<HTMLButtonElement>("#stop")!;
+    expect(active()).toBe(stop);
+    // A click on the bare canvas: nothing holds the keyboard, and Stop, where the first look put it, is still there.
+    stop.blur();
+    expect(active()).toBe(document.body);
+    settle();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(queued()).toBe(1);
+    step();
+    expect(active()).toBe(document.body);
+  });
+
   it("checks again when the answer fails, and the failure stays the answer's own: no unhandled rejection", async () => {
     const panel = panelOf(`<button id="stop">Stop</button>`);
     const { frame, queued, step } = frames();

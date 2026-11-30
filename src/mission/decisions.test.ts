@@ -104,6 +104,8 @@ describe("decisionOf, a phase at its gate", () => {
 
   it("stands over a Land question asked earlier: no Land while a phase is left, the panel offers none and land refuses it", () => {
     expect(decisionOf({ ...atGate, landing })).toEqual({ kind: "gate" });
+    // Ended (finished, or stopped by the Fleet) with its later phases never opened: nothing is left to run, it lands.
+    expect(decisionOf({ ...atGate, state: "terminee", landing })).toEqual({ kind: "land", at: 500 });
   });
 
   it("is no decision for a mission with no phases: a Generic mission at work", () => {

@@ -123,7 +123,7 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
       className="flex max-h-[55%] shrink-0 flex-col border-t border-dp-line text-xs text-dp-text-2"
     >
       {/* The keyboard's home once an answer took its control away (`focusHome`): its keys stay off the canvas. */}
-      <header ref={header} data-mission-status tabIndex={-1} className="shrink-0 outline-none">
+      <header ref={header} data-mission-status tabIndex={-1} className="shrink-0 outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset">
         <StatusLine
           dot={status.dot}
           // The words agree with the dot, which a screen reader does not hear.
@@ -236,6 +236,7 @@ function planTotal(mission: Mission, t: typeof missionMessages): string {
  */
 function MissionFoot({ nodeId, body, children }: { nodeId: string; body: RefObject<HTMLDivElement | null>; children: ReactNode }) {
   const lift = useFootLift(nodeId, body);
+  // At every render, not only when the lift changes: a plan or changes arriving while the view stays still make a body scroll.
   useLayoutEffect(() => {
     const element = body.current;
     if (!element) return;
@@ -247,7 +248,7 @@ function MissionFoot({ nodeId, body, children }: { nodeId: string; body: RefObje
     } else {
       element.style.removeProperty("--dp-foot-lift");
     }
-  }, [body, lift]);
+  });
   return (
     <div data-mission-foot className="shrink-0 bg-dp-terminal-head empty:hidden" style={lift > 0 ? { transform: `translateY(${-lift}px)` } : undefined}>
       {children}

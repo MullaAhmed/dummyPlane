@@ -368,6 +368,31 @@ describe("one home per question: the Fleet's panel, a toast only while the Fleet
     expect(shown()).not.toContain("leftovers-chef");
   });
 
+  /** A panel between missions: its foot empty (no box), its body `bodyHeight` tall (no layout in happy-dom). */
+  function drawEmptyFoot(bodyHeight: number, fleetId = "chef") {
+    const foot = drawFoot({ top: 0, bottom: 0 }, fleetId);
+    const body = document.createElement("div");
+    body.setAttribute("data-mission-body", "");
+    Object.defineProperty(body, "offsetHeight", { value: bodyHeight });
+    foot.before(body);
+  }
+
+  it("Clean up leftovers between missions at 960x600: the empty foot stands where its lift will put it, so the panel asks alone", async () => {
+    smallWindow();
+    // The node's bottom 50 px under the band's top (590 against 540): a body of 200 lets the foot rise all the way.
+    drawEmptyFoot(200);
+    await askLeftovers("chef", "chef");
+    expect(leftoversStore.getState().asks.chef).toBeDefined();
+    expect(shown()).not.toContain("leftovers-chef");
+  });
+
+  it("Clean up leftovers between missions at 960x600: a body too short to rise over leaves the foot under the command bar, and the toast asks", async () => {
+    smallWindow();
+    drawEmptyFoot(20);
+    await askLeftovers("chef", "chef");
+    expect(shown()).toContain("leftovers-chef");
+  });
+
   it("takes the foot's place from the canvas's own offset: it does not start at the window's top", async () => {
     view = { ...view, scrollX: 0, scrollY: 0, offsetTop: 80 };
     canvasStore.getState().setView({ ...EMPTY_VIEW, scrollX: ++moves });

@@ -16,8 +16,6 @@ const always = () => true;
 const projects = sectionNamed((s) => s.projects);
 const windowSection = sectionNamed((s) => s.window);
 const help = sectionNamed((s) => s.help);
-/** Only "Fleet agent…" stands in it: the rest of the section is `./agents.ts`'s. */
-const agents = sectionNamed((s) => s.agents);
 
 /** Projects, Window and Help, the last sections of the palette. */
 export const APP: readonly Command[] = [
@@ -33,8 +31,9 @@ export const APP: readonly Command[] = [
   // Settings opens as the project's Settings tab (ProjectView draws it): offered in a project only. On screen already, Ctrl+, hands it the keyboard.
   command("app.settings", { section: help, shortcut: "Ctrl+,", available: inProject, run: () => (settingsOpen() ? void enterSettings() : openSettings()) }),
   command("app.settings.modelLevels", { section: help, available: inProject, run: () => openSettingsAt("agents", "[data-model-levels]") }),
-  // Opens the choice itself, in its dialog, not Settings: a command opened it, so it shows at once.
-  command("app.settings.fleetAgent", { section: agents, available: inProject, run: () => void chooseFleetAgent({ instant: true }) }),
+  // Opens the choice itself, in its dialog, not Settings: a command opened it, so it shows at once. In Help with the other
+  // settings, not in Agents, where "fleet" would rank it between Fleet and Fleet: <type>, the commands that make one.
+  command("app.settings.fleetAgent", { section: help, available: inProject, run: () => void chooseFleetAgent({ instant: true }) }),
   command("app.about", { section: help, available: always, run: () => showAbout() }),
   command("app.updates", { section: help, available: always, run: () => checkForUpdate({ manual: true }) }),
   command("app.logs", { section: help, available: always, run: () => openLogDir() }),
