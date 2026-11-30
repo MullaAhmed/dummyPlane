@@ -30,6 +30,12 @@ export interface SubTask {
   preset?: PlanPreset;
   /** The role of its fleet type's roster it was planned for (`./fleetType`): the preset it brought is `preset`. */
   role?: PlanRole;
+  /**
+   * The title of its fleet type's phase it belongs to, as the type spelled it when planned (docs/design/fleets.md,
+   * "The switches, as built"): it starts only while its phase is open, and a shared role's worktree is one per role and
+   * phase. Absent on Generic and on a type without phases.
+   */
+  phase?: string;
 }
 
 /**

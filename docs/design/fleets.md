@@ -56,6 +56,57 @@ behaviour. What the user finds rigid, and what answers it:
 
 Not rigid, kept: the Fleet plans and babysits and a Manager runs the team, in every type.
 
+### The switches, as built (card 7)
+
+The lead's rules for card 7, in two halves built side by side: **7a** phases, gates, plan approval and budgets;
+**7b** shared worktrees. Both read this section; the lead merges them.
+
+**A task's phase.** `SubTask.phase` (src/mission/mission.ts) holds the title of one of the type's phases. On a type
+with phases, `propose_plan` and `add_tasks` take a `phase` per task and require it. It is matched like `role`: whatever
+the case, refused off the type's phases (the refusal lists them), refused on Generic and on a type without phases. A
+task's role must be one of its phase's `roles`. A role may work in several phases, so the phase is never inferred from
+the role.
+
+**Open, settled.** A phase is *open* once it may start: the first at the go-ahead, a later one once the one before
+settled and its gate, if any, was passed. It is *settled* once every task of it reported and was merged (a shared
+role's tasks count as merged at their group's merge, 7b), and its queue holds none of its tasks. A task of a phase that
+is not open is *held* in the queue with a reason, as a role at its cap is (`src/mission/caps.ts`), on every start path:
+the go-ahead (`formTeam`), the queue and `newMember`, `next_task`, the group path, reassign and relaunch.
+
+**Gates and approval** (7a).
+- `planApproval: "whole"`: the whole plan, every phase in it, is approved at the go-ahead, as today. A later phase's
+  gate holds it once the one before settled: the Manager asks the gate with `need_user`, and the phase opens when the
+  user's answer comes back.
+- `planApproval: "phase"`: `propose_plan` holds the first phase's tasks only, and the go-ahead approves them. **The first
+  phase's gate is the go-ahead's question**: it is never asked a second time. Inside an open phase the Fleet adds,
+  edits and drops tasks nobody holds without an amendment. Once a phase settles, the Fleet is told (it plans the
+  next): it asks the next phase's gate in its terminal, then proposes that phase's tasks; the user approves them as an
+  amendment (the existing surface, its `task` naming the phase and its gate), and the approval opens the phase.
+- **A later phase without a gate**, under `"phase"` approval: no stop. Once the one before settled the Fleet is told,
+  and the tasks it adds for that phase start as an open phase's do, without an approval. The user chose no gate.
+- **The mission's end.** While a later phase is still to plan or to open, the mission is not over: no "all done",
+  no Land offered, no clean-up when the team and the queue are empty. A mission held at a gate only waits on the user:
+  the budget clock and the stall watch treat it as a mission that waits on the user (src/mission/clock.ts).
+
+**Budgets** (7a). `budgets: "targets"` takes the night's rule for budgets on a day mission: overruns are told as
+targets, never toasted at twice the budget (the `mission.overnight` branches of `clock.ts`, made to read the switch).
+
+**Shared worktrees** (7b).
+- **Group:** one per (role, phase) of a mission (phase `""` on a type without phases). The first task of a group to
+  start makes its worktree and branch; the next ones start in it. Its agents are told to write and never commit
+  (flip `SHARED_WORKTREES` in src/mission/fleetType.ts, and Han's interim lines: src/mcp/messages.ts, the "card 7"
+  tests in fleetType.test.ts, launch.test.ts and queue.test.ts).
+- **A shared agent's report** never merges nor cleans up on its own: no per-agent squash merge, no clean-up that would
+  remove the group's worktree. Relaunch and reassign keep the group's worktree as it is. `waitsFor` on a shared task
+  resolves at its group's merge.
+- **The group commit:** once no task of the group is at work and none waits in the queue, dummyPlane commits what the
+  worktree holds (`git add -A` there: ignored files, the copied skills among them, stay out), with a message naming the
+  group and its agents, then merges it like any branch, through the merge queue. If something was written outside the
+  type's reports folder, the Manager is told which files. Nothing to commit: the group is merged as empty, its tasks
+  count as merged.
+- **Repeatable:** a task of the same (role, phase) that starts after its group committed opens a new group (a new
+  worktree and branch); a committed group's branch is never committed again.
+
 Agent presets stay the unit of a kit; a fleet type only points at them. Team presets (`src/presets/`, "Deploy
 team") save a canvas layout and keep their name; they are a different thing.
 
