@@ -8,6 +8,12 @@ dummyPlane's first release will be 0.1.0; until then, its changes are listed und
 
 ## [Unreleased]
 
+### Added
+
+- **Install in one line.** `npx dummyplane` downloads the latest release for your computer (Windows x64, or macOS on Apple Silicon), checks its signature against dummyPlane's update key, installs it and opens it. Without Node.js, `irm https://mullaahmed.github.io/dummyPlane/install.ps1 | iex` (Windows PowerShell) or `curl -fsSL https://mullaahmed.github.io/dummyPlane/install.sh | sh` (macOS) does the same, checking the SHA-256 GitHub records for the file. The npm package lives in `installer/`.
+- **A launch website**, one page in `site/`, published to GitHub Pages at https://mullaahmed.github.io/dummyPlane/. It also serves the install scripts.
+- **A corner widget while minimized.** Minimize dummyPlane and a small window in the corner of the screen lists the agents waiting for you and the unread notifications. A click brings dummyPlane back on that agent. It never takes the focus from the app you went to. Switch it off in Settings, Alerts (*Corner widget while minimized*).
+
 ## [0.5.0] - 2026-11-29
 
 ### Added
