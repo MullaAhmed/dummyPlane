@@ -185,6 +185,23 @@ describe("a nest kept around its groups", () => {
     });
   });
 
+  it("changes nothing the second time: its rule, the canvas's Arrange, Auto-arrange and its own Arrange", () => {
+    const scene = withNestsKept(nested());
+    expect(withNestsKept(scene)).toBe(scene);
+    const far = terminal("far", 20000, 9000);
+    nodesStore.setState({ nodes: { ...nodesStore.getState().nodes, far: record() } });
+    const twice = (elements: readonly ExcalidrawElement[], rest: Partial<ArrangeInput>) => {
+      const input = (els: readonly ExcalidrawElement[]): ArrangeInput => ({ elements: els, parentOf: spawnedBy, isMinimized: () => false, attachedTo: anchorsOf(els), layout: "grid", clearTreeMarks: true, ...rest });
+      const first = arrangedElements(input(elements));
+      const settled = withNestsKept(first ? rerouteWires(first.elements, first.movedNodeIds) : elements);
+      expect(withNestsKept(settled)).toBe(settled);
+      return arrangedElements(input(settled));
+    };
+    expect(twice([...scene, far], {})).toBeNull();
+    expect(twice([...scene, far], { clearTreeMarks: false })).toBeNull();
+    expect(twice(scene, { only: ["n"], layout: "column" })).toBeNull();
+  });
+
   it("4. never takes a copy for one of its own: a copied group comes out on its own, a copied nest goes", () => {
     const scene = withNestsKept(nested());
     const copyOfA = { ...get(scene, "a"), id: "a-copy", x: 9000 } as ExcalidrawElement;

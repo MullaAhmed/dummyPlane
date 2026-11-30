@@ -32,6 +32,8 @@ export interface SceneFrame extends Rect {
   group: GroupInfo | null;
   /** Terminal nodes whose frameId is this frame, in scene order. */
   memberIds: string[];
+  /** A group of groups (./nests.ts): it holds groups, no agent of its own, and nothing lands in it. */
+  nest?: true;
 }
 
 export type SceneGroup = SceneFrame & { group: GroupInfo };
@@ -152,7 +154,9 @@ export function framesFromScene(elements: readonly ExcalidrawElement[]): SceneFr
   for (const element of elements) {
     if (element.isDeleted || element.type !== "frame") continue;
     const { id, x, y, width, height } = element;
-    frames.set(id, { id, name: element.name ?? "", x, y, width, height, group: groupInfoOf(element), memberIds: [] });
+    const holds = (element.customData?.dummyplane as Record<string, unknown> | undefined)?.holds;
+    const nest = Array.isArray(holds) && holds.length > 0;
+    frames.set(id, { id, name: element.name ?? "", x, y, width, height, group: groupInfoOf(element), memberIds: [], ...(nest ? { nest: true as const } : {}) });
   }
   for (const element of elements) {
     if (element.isDeleted || !element.frameId || nodeKindOf(element) !== "terminal") continue;
@@ -169,7 +173,8 @@ export function isGroup(frame: SceneFrame): frame is SceneGroup {
 export function groupAt(frames: readonly SceneFrame[], point: { x: number; y: number }): SceneGroup | null {
   for (let i = frames.length - 1; i >= 0; i--) {
     const f = frames[i];
-    if (isGroup(f) && point.x >= f.x && point.x <= f.x + f.width && point.y >= f.y && point.y <= f.y + f.height) return f;
+    // A group of groups takes nothing in: a point in its padding stands in no group.
+    if (isGroup(f) && !f.nest && point.x >= f.x && point.x <= f.x + f.width && point.y >= f.y && point.y <= f.y + f.height) return f;
   }
   return null;
 }

@@ -19,6 +19,7 @@ import { cloneTerminalPayload } from "./clone";
 import { laneCovers } from "./laneCover";
 import { watchLaunched } from "./firstQuestion";
 import { arrangeInFrame, freeCellClear, freeSpotClear, NODE_GAP } from "./groupLayout";
+import { heldOf } from "@/canvas/nests";
 import { withRoomForGroups } from "./groupRoom";
 import { nameForNewAgent, pantheonsForCopiedGroups } from "./naming";
 import { sceneAccess } from "./sceneAccess";
@@ -57,7 +58,8 @@ export function placeTerminal(
   groupId: string | null,
   avoid: readonly Rect[] = [],
 ): ExcalidrawElement[] {
-  const frame = groupId ? elements.find((e) => e.id === groupId && !e.isDeleted && groupInfoOf(e)) : undefined;
+  // A group of groups takes no agent of its own (./nests.ts): one asked into it opens free, clear of its frame.
+  const frame = groupId ? elements.find((e) => e.id === groupId && !e.isDeleted && groupInfoOf(e) && heldOf(e).length === 0) : undefined;
   return frame ? withRoomForGroups(elements, joinGroup(elements, element, frame, avoid)) : [...elements, placeFree(elements, element, avoid)];
 }
 
