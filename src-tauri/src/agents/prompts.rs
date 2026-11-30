@@ -744,8 +744,17 @@ mod tests {
             assert!(MANAGER_EN.contains(phrase), "{phrase}");
         }
         // A paragraph of its own, after the one on a merge conflict; the Codex twin reads it as it is.
-        let after_conflict = MANAGER_EN.split("On a merge conflict, ask the agent concerned").nth(1).unwrap();
-        assert!(after_conflict.split_once('\n').unwrap().1.starts_with("A role whose roster line says"));
+        let after_conflict = MANAGER_EN
+            .split("On a merge conflict, ask the agent concerned")
+            .nth(1)
+            .unwrap();
+        assert!(
+            after_conflict
+                .split_once('\n')
+                .unwrap()
+                .1
+                .starts_with("A role whose roster line says")
+        );
         assert!(for_codex(Role::Manager).contains(shared));
         assert!(!FLEET_EN.contains("Worktree: shared") && !AGENT_EN.contains("Worktree: shared"));
     }

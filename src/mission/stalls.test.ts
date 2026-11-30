@@ -229,6 +229,46 @@ describe("a runner idle while its mission has open work", () => {
   });
 });
 
+describe("a runner idle while a shared worktree's agents report", () => {
+  const AUDITOR = { name: "Auditor", shared: true as const };
+  const task = (title: string) => ({ title, brief: `Do ${title}`, budgetMin: 10, agent: "nouveau", role: AUDITOR });
+  const ready = { summary: "ok", status: "termine" as const, at: 1 };
+  /** Batman and Aquaman audit in one worktree, on one branch: their group is committed and merged as one. */
+  const sharing = (batman: Partial<Member>, aquaman: Partial<Member>): Member[] => [
+    { ...member("batman", "Batman"), shared: true, branch: "b-shared", ...batman },
+    { ...member("aquaman", "Aquaman"), shared: true, branch: "b-shared", ...aquaman },
+  ];
+  const next = { title: "Next", brief: "b", budgetMin: 10 };
+  afterEach(() => setMission("chef", { plan: undefined, groups: undefined }));
+
+  it("lets it rest while a teammate of the group works, though a report waits and a task is queued: no merge is due for it", () => {
+    setMission("chef", { plan: [task("Batman's task"), task("Aquaman's task")], members: sharing({ report: ready }, {}), queue: [next] });
+    act("chef", "idle", 0);
+    checkStalls(10 * RUNNER_IDLE_MS);
+    expect(notify).not.toHaveBeenCalled();
+    // An agent on its own worktree in the same state is the runner's to merge: the queued task waits behind it.
+    setMission("chef", { members: [{ ...member("batman", "Batman"), report: ready }, member("aquaman", "Aquaman")], queue: [next] });
+    checkStalls(10 * RUNNER_IDLE_MS);
+    expect(lines()).toEqual([["chef", expect.stringContaining("done, not merged: Batman")]]);
+  });
+
+  it("tells it once every agent of the group reported and its commit is recorded but not merged", () => {
+    setMission("chef", { plan: [task("Batman's task"), task("Aquaman's task")], members: sharing({ report: ready }, { report: ready }), groups: [{ branch: "b-shared", commit: "abc1234" }] });
+    act("chef", "idle", 0);
+    checkStalls(RUNNER_IDLE_MS);
+    expect(lines()).toEqual([["chef", expect.stringContaining("done, not merged: Batman, Aquaman")]]);
+  });
+
+  it("lists no agent of a group that was merged: only the mission's finish is left", () => {
+    setMission("chef", { plan: [task("Batman's task"), task("Aquaman's task")], members: sharing({ report: ready }, { report: ready }), groups: [{ branch: "b-shared", commit: "abc1234", merged: true }] });
+    act("chef", "idle", 0);
+    checkStalls(RUNNER_IDLE_MS);
+    expect(lines()).toHaveLength(1);
+    expect(lines()[0][1]).not.toContain("not merged");
+    expect(lines()[0][1]).toContain("every agent reported and the queue is empty, the mission is not finished");
+  });
+});
+
 describe("a report typed into a parent that never took it up", () => {
   const typedAt = 1000;
   afterEach(() => forgetStalls());

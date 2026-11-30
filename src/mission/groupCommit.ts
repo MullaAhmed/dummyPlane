@@ -159,7 +159,11 @@ export async function settleGroups(fleetId: string, { tell = true, stuck: again 
     }
     if (groupHeld(mission, group, seats, open)) continue;
     commitStarts(group.worktree);
-    jobs.push(commitGroup(fleetId, mission, group));
+    const job = commitGroup(fleetId, mission, group);
+    // A caller that answers a tool (`merge`, within the 30 s a tool has) does not wait out an agent's turn, up to a
+    // minute: that commit goes on, and its runner hears it as it ends.
+    if (!tell && group.members.some((member) => agentState(member.nodeId) === "travaille")) void job.then((line) => line && notify(missionRunner(fleetId), line));
+    else jobs.push(job);
   }
   const lines = (await Promise.all(jobs)).filter(Boolean);
   if (tell) for (const line of lines) notify(missionRunner(fleetId), line);

@@ -6,7 +6,7 @@ import { effectiveLaunch, presetApplies } from "@/agentPresets/fingerprint";
 import { canvasStore } from "@/canvas/canvasStore";
 import { launchGroup } from "@/agents/groups";
 import { addTerminal } from "@/agents/terminals";
-import { missionAddAgent, missionCleanup, missionMerge, missionPrepare } from "@/ipc/mission";
+import { missionAddAgent, missionCleanup, missionCommitShared, missionMerge, missionPrepare } from "@/ipc/mission";
 import { ptySendText } from "@/ipc/pty";
 import { buildSpawnSpec } from "@/nodes/terminal/launch";
 import { relaunchTerminal, stopTerminal } from "@/nodes/terminal/registry";
@@ -19,7 +19,7 @@ import { toast } from "sonner";
 import { workspacesStore } from "@/store/workspaces";
 import { notify } from "./events";
 import { cleanMission, endMission, launchMission, mergeLineKept, mergeMember, reassignTask } from "./launch";
-import type { Member, Mission, QueuedTask } from "./mission";
+import type { Member, Mission, QueuedTask, SubTask } from "./mission";
 import { morningReport } from "./morning";
 import { presetGone } from "./presets";
 import { fleetTypesStore } from "@/fleetTypes/store";
@@ -37,7 +37,15 @@ import { modelRouterStore } from "@/app/modelRouterSetting";
 import { subagentSettingsStore } from "@/app/subagentSettings";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
-vi.mock("@/ipc/mission", () => ({ missionPrepare: vi.fn(), missionAddAgent: vi.fn(), missionMerge: vi.fn(), missionCleanup: vi.fn(), missionDiscard: vi.fn(), missionRemoveAgent: vi.fn() }));
+vi.mock("@/ipc/mission", () => ({
+  missionPrepare: vi.fn(),
+  missionAddAgent: vi.fn(),
+  missionMerge: vi.fn(),
+  missionCommitShared: vi.fn(() => Promise.resolve({ commit: "abc1234", files: ["docs/audits/auth/a.md"], left: [] })),
+  missionCleanup: vi.fn(),
+  missionDiscard: vi.fn(),
+  missionRemoveAgent: vi.fn(),
+}));
 vi.mock("@/ipc/pty", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/ipc/pty")>()),
   ptySendText: vi.fn(() => Promise.resolve()),
@@ -1798,5 +1806,135 @@ describe("a typed mission's queued task (docs/design/fleets.md, \"How it applies
     expect(sentTo("n1")[0]).not.toContain("Commit your report");
     expect(sentTo("n1")[0]).not.toContain("yours alone");
     expect(vi.mocked(addTerminal).mock.calls[0][1]).not.toHaveProperty("addDirs");
+  });
+});
+
+describe("shared worktrees (docs/design/fleets.md, \"Shared worktrees (7b)\")", () => {
+  const AUDITOR = { name: "Auditor", maxAtOnce: 2, shared: true as const };
+  /** The worktree Aquaman made for the Auditor tasks of one phase; Cyborg joined it. */
+  const GROUP = { branch: "dummyplane/auth-aquaman", worktree: "C:/w/aquaman" };
+  const audit = (title: string, agent: string): SubTask => ({ title, brief: `Audit ${title}`, agent, budgetMin: 20, role: AUDITOR });
+  const aquaman = (extra: Partial<Member> = {}) => member("aquaman", "Aquaman", { linked: false, task: "A1", shared: true, ...GROUP, ...extra });
+  const cyborg = (extra: Partial<Member> = {}) => member("cyborg", "Cyborg", { linked: false, task: "A2", shared: true, ...GROUP, worktreeOf: "Aquaman", ...extra });
+  const waiting = (title: string, extra: Partial<QueuedTask> = {}): QueuedTask => ({ ...next, title, ...extra });
+  const startedOf = (title: string) => missionNow().members.find((m) => m.task === title);
+  const sentTo = (nodeId: string) => vi.mocked(ptySendText).mock.calls.filter(([id]) => id === nodeId).map(([, text]) => text);
+  const MESSAGE = expect.stringContaining("Auditor: shared worktree of Aquaman, Cyborg");
+  const GROUP_LINE = "Auditor: dummyPlane committed the shared worktree of Aquaman, Cyborg (abc1234, 1 file). Auditor: merged into the mission's branch; its tasks count as merged.";
+
+  /** A mission whose Auditor tasks A1 (Aquaman) and A2 (Cyborg) share a worktree, with the queue as given. */
+  const team = (members: Member[], queue: QueuedTask[], extra: Partial<Mission> = {}) => setup({ maxAgents: 4, plan: [audit("A1", "Aquaman"), audit("A2", "Cyborg")], members, queue, ...extra });
+
+  beforeEach(() => {
+    vi.mocked(missionCommitShared).mockResolvedValue({ commit: "abc1234", files: ["docs/audits/auth/a.md"], left: [] });
+    terminalStatusStore.getState().set("cyborg", { state: "running" });
+  });
+
+  describe("a queued task of a shared role", () => {
+    it("starts in the open group's worktree: none is made, and it is the group's member", async () => {
+      // Aquaman is at work, Cyborg reported: the group is open, one seat of the role's two free.
+      await team([aquaman(), cyborg({ report: done })], [waiting("A3", { role: AUDITOR })]);
+      await pumpQueue("chef");
+      expect(missionAddAgent).not.toHaveBeenCalled();
+      expect(startedOf("A3")).toMatchObject({ shared: true, branch: GROUP.branch, worktree: GROUP.worktree, worktreeOf: "Aquaman" });
+      expect(missionNow().queue).toEqual([]);
+      expect(vi.mocked(addTerminal).mock.calls[0][1]).toMatchObject({ cwd: GROUP.worktree });
+      await vi.waitFor(() => expect(sentTo("n1")).toHaveLength(1));
+      expect(sentTo("n1")[0]).toContain("write your files without committing them");
+      // Nothing is committed while it works.
+      expect(missionCommitShared).not.toHaveBeenCalled();
+    });
+
+    it("starts in a new worktree once the group was committed: its record names the branch", async () => {
+      await team([aquaman({ report: done, merged: true }), cyborg({ report: done, merged: true })], [waiting("A3", { role: AUDITOR })], { groups: [{ branch: GROUP.branch, commit: "abc1234", merged: true }] });
+      await pumpQueue("chef");
+      expect(missionAddAgent).toHaveBeenCalledTimes(1);
+      const made = startedOf("A3")!;
+      // Still a shared role's task: the first of a new group.
+      expect(made.shared).toBe(true);
+      expect(made.branch).not.toBe(GROUP.branch);
+      expect(made.worktree).not.toBe(GROUP.worktree);
+      expect(made.worktreeOf).toBeUndefined();
+      // A committed group's branch is never committed nor merged again.
+      expect(missionCommitShared).not.toHaveBeenCalled();
+      expect(missionMerge).not.toHaveBeenCalled();
+      await vi.waitFor(() => expect(sentTo("n1")).toHaveLength(1));
+    });
+  });
+
+  describe("a shared agent's report", () => {
+    it("merges nothing while its teammate works; the last teammate's report commits the group once and merges it once", async () => {
+      // Docs waits for A2: held while A2's group is not merged, so the queue is not empty and the report could try a merge.
+      await team([aquaman(), cyborg()], [waiting("Docs", { waitsFor: ["A2"] })]);
+      updateMember("chef", "aquaman", { report: done });
+      await afterReport("chef", "aquaman");
+      expect(missionMerge).not.toHaveBeenCalled();
+      expect(missionCommitShared).not.toHaveBeenCalled();
+      expect(missionNow().groups).toBeUndefined();
+      expect(missionNow().members[0].merged).toBeUndefined();
+      expect(missionAddAgent).not.toHaveBeenCalled();
+
+      updateMember("chef", "cyborg", { report: { ...done, at: 700_000 } });
+      await afterReport("chef", "cyborg");
+      expect(missionCommitShared).toHaveBeenCalledExactlyOnceWith(GROUP.worktree, GROUP.branch, MESSAGE);
+      expect(missionMerge).toHaveBeenCalledExactlyOnceWith("C:/w/auth", GROUP.worktree, GROUP.branch, MESSAGE);
+      expect(vi.mocked(missionCommitShared).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(missionMerge).mock.invocationCallOrder[0]);
+      expect(missionNow().groups).toEqual([{ branch: GROUP.branch, commit: "abc1234", merged: true }]);
+      expect(missionNow().members.slice(0, 2).map((m) => [m.task, m.merged])).toEqual([["A1", true], ["A2", true]]);
+      // Its runner hears it once, as one line.
+      expect(lines().filter((line) => line === GROUP_LINE)).toHaveLength(1);
+      // Docs, which waited for the group's merge, starts now: let its brief be typed.
+      await vi.waitFor(() => expect(sentTo("n1")).toHaveLength(1));
+    });
+
+    it("holds a queued task that waits for a shared task until its group was merged, not at that task's report", async () => {
+      await team([aquaman(), cyborg()], [waiting("Docs", { waitsFor: ["A1"] })]);
+      // A1's agent reported, its teammate works: A1's work is not in the mission's branch.
+      updateMember("chef", "aquaman", { report: done });
+      await afterReport("chef", "aquaman");
+      expect(missionAddAgent).not.toHaveBeenCalled();
+      expect(missionNow().queue?.map((task) => task.title)).toEqual(["Docs"]);
+      // The last one reported: the group is committed and merged, then Docs starts.
+      updateMember("chef", "cyborg", { report: { ...done, at: 700_000 } });
+      await afterReport("chef", "cyborg");
+      expect(missionMerge).toHaveBeenCalledTimes(1);
+      expect(missionAddAgent).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(missionMerge).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(missionAddAgent).mock.invocationCallOrder[0]);
+      expect(missionNow().queue).toEqual([]);
+      expect(startedOf("Docs")).toBeDefined();
+      await vi.waitFor(() => expect(sentTo("n1")).toHaveLength(1));
+    });
+
+    it("is not held by a queued task of its own role and phase that waits for one of its tasks: the group commits, the task starts in a new worktree", async () => {
+      // A3 waits for A1, which only the group's merge brings in: were it to hold the commit, neither would ever come.
+      await team([aquaman({ report: done }), cyborg({ report: done })], [waiting("A3", { role: AUDITOR, waitsFor: ["A1"] })]);
+      await afterReport("chef", "cyborg");
+      expect(missionCommitShared).toHaveBeenCalledTimes(1);
+      expect(missionMerge).toHaveBeenCalledTimes(1);
+      expect(missionNow().groups).toEqual([{ branch: GROUP.branch, commit: "abc1234", merged: true }]);
+      expect(missionAddAgent).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(missionCommitShared).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(missionAddAgent).mock.invocationCallOrder[0]);
+      const made = startedOf("A3")!;
+      expect(made.shared).toBe(true);
+      expect(made.branch).not.toBe(GROUP.branch);
+      expect(made.worktree).not.toBe(GROUP.worktree);
+      expect(made.worktreeOf).toBeUndefined();
+      await vi.waitFor(() => expect(sentTo("n1")).toHaveLength(1));
+    });
+  });
+
+  describe("next_task", () => {
+    it("does not merge a shared agent that reported done: it goes in with its group", async () => {
+      await team([aquaman({ report: done }), cyborg()], [waiting("Docs")]);
+      expect(await giveNext("chef", missionNow().members[0])).toEqual({ given: expect.stringContaining('takes "Docs"') });
+      expect(missionMerge).not.toHaveBeenCalled();
+      expect(missionCommitShared).not.toHaveBeenCalled();
+      expect(missionNow().members[0].merged).toBeUndefined();
+      expect(missionNow().groups).toBeUndefined();
+      // Docs is a role-less task: it got a worktree of its own, never the group's.
+      expect(missionAddAgent).toHaveBeenCalledTimes(1);
+      expect(startedOf("Docs")?.worktree).not.toBe(GROUP.worktree);
+      await vi.waitFor(() => expect(sentTo("n1")).toHaveLength(1));
+    });
   });
 });
