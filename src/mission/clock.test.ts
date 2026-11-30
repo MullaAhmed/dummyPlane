@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import { nodesStore } from "@/store/nodes";
-import { checkBudgets } from "./clock";
+import { checkBudgets, forgetLooks } from "./clock";
 import { notify } from "./events";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { missionOf, setMission, setFleetClosed, updateMember } from "./store";
@@ -214,4 +214,60 @@ it("tells a mission's Manager, not its Fleet, of a budget used up and of the nig
   } finally {
     setMission("sitter", { state: "terminee" });
   }
+});
+
+describe("a day mission whose fleet type's budgets are targets", () => {
+  const fresh = { nodeId: "batman", name: "Batman", task: "Login", budgetMin: 10, linked: false, branch: "b", worktree: "w", sentAt: 0 };
+  const flow = { phases: [], approval: "whole" as const, targets: true as const, opened: [], planned: [] };
+  const targets = () => setMission("chef", { state: "en_cours", overnight: undefined, budgetMin: undefined, startedAt: 0, members: [{ ...fresh }], globalOverdue: undefined, windDownTold: undefined, flow });
+
+  beforeEach(() => {
+    // An earlier test left the fleet "busy": its lines are typed at once again, and none is left waiting.
+    vi.mocked(notify).mockReset();
+    vi.mocked(notify).mockImplementation((_fleet: string, _line: string, typed?: () => void) => typed?.());
+    vi.mocked(toast.warning).mockClear();
+    forgetLooks();
+    terminalStatusStore.getState().set("batman", { state: "running" });
+  });
+  afterEach(() => setMission("chef", { flow: undefined, overnight: undefined, members: [{ ...fresh }], budgetMin: undefined }));
+
+  it("tells a passed budget as a target, not as used up, and no toast at twice the budget", () => {
+    targets();
+    checkBudgets(11 * min);
+    expect(vi.mocked(notify).mock.calls.map(([to, line]) => [to, line])).toEqual([
+      ["chef", "Target passed: Batman (Login) went past its 10 min, which is only a target. See where it stands with read_output; let it finish if it is moving."],
+    ]);
+    checkBudgets(21 * min);
+    checkBudgets(40 * min);
+    expect(toast.warning).not.toHaveBeenCalled();
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(missionOf(nodesStore.getState().nodes.chef)?.members[0].overdue).toBe(2);
+  });
+
+  it("tells it as a night's agent is told", () => {
+    targets();
+    checkBudgets(11 * min);
+    const told = vi.mocked(notify).mock.calls[0][1];
+    vi.mocked(notify).mockClear();
+    setMission("chef", { flow: undefined, overnight: true, budgetMin: 100, members: [{ ...fresh }] });
+    checkBudgets(11 * min);
+    expect(vi.mocked(notify).mock.calls[0][1]).toBe(told);
+  });
+
+  it("warns nobody at 80 % of the budget", () => {
+    targets();
+    checkBudgets(8 * min);
+    checkBudgets(9 * min);
+    expect(notify).not.toHaveBeenCalled();
+    expect(missionOf(nodesStore.getState().nodes.chef)?.members[0].nearTold).toBeUndefined();
+  });
+
+  it("is told as an enforced budget once the flow has no targets: used up, and the toast at twice the budget", () => {
+    targets();
+    setMission("chef", { flow: { ...flow, targets: undefined } });
+    checkBudgets(11 * min);
+    expect(vi.mocked(notify).mock.calls[0][1]).toBe("Budget used up: Batman (Login) went past its 10 min without reporting. Decide: write, extend, interrupt or reassign.");
+    checkBudgets(21 * min);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+  });
 });

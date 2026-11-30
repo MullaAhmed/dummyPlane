@@ -2,6 +2,8 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
+import { messages } from "@/i18n";
+import { agentMessages } from "@/mcp/messages";
 import { recordNotification } from "@/notifications/capture";
 import { freshText } from "@/nodes/terminal/registry";
 import { agentActivityStore } from "@/store/agentActivity";
@@ -9,8 +11,10 @@ import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { installMissionClock } from "./clock";
 import { notify } from "./events";
-import type { Member } from "./mission";
-import { HELD_MS, LOGIN_MS, MEMBER_IDLE_MS, RUNNER_IDLE_MS, UNHEARD_MS, checkStalls, forgetStalls, trackChildReport } from "./stalls";
+import type { MissionFlow } from "./flow";
+import type { Member, Mission } from "./mission";
+import { phasesLeft } from "./phases";
+import { HELD_MS, LOGIN_MS, MEMBER_IDLE_MS, RUNNER_IDLE_MS, UNHEARD_MS, checkStalls, forgetStalls, openWork, trackChildReport } from "./stalls";
 import { setMission, updateMember } from "./store";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -259,5 +263,85 @@ describe("a report typed into a parent that never took it up", () => {
     act("parent", "idle", typedAt + 2000);
     checkStalls(typedAt + 5 * UNHEARD_MS);
     expect(notify).not.toHaveBeenCalled();
+  });
+});
+
+describe("the open work of a mission with phases", () => {
+  const phases = [
+    { title: "Explore", gate: "", roles: [] },
+    { title: "Build", gate: "Build it?", roles: [] },
+  ];
+  const flow = (extra: Partial<MissionFlow> = {}): MissionFlow => ({ phases, approval: "phase", opened: ["Explore"], planned: ["Explore"], ...extra });
+  const through = (nodeId: string, task: string): Member => ({ ...member(nodeId, nodeId), task, report: { summary: "ok", status: "termine", at: 1 }, merged: true });
+  /** Every agent reported and merged, the queue empty: where a mission with no phase is finished. */
+  const done = (extra: Partial<Mission> = {}): Mission => ({ state: "en_cours", maxAgents: 4, members: [through("Thor", "Scout it")], flow: flow(), ...extra });
+  const l = () => messages(agentMessages).lines;
+
+  it("is as it was on Generic: the finish when all is reported and merged, the work left otherwise", () => {
+    const generic = done({ flow: undefined });
+    expect(openWork(generic)).toEqual([l().openFinish]);
+    const unmerged = { ...generic, members: [{ ...through("Thor", "Scout it"), merged: false }] };
+    expect(openWork(unmerged)).toEqual([l().openUnmerged("Thor")]);
+  });
+
+  it("never says to finish while a phase waits at its gate", () => {
+    const m = done();
+    expect(phasesLeft(m)).toMatchObject({ phase: "Build", why: "gate" });
+    expect(openWork(m)).toEqual([]);
+    expect(openWork(m)).not.toContain(l().openFinish);
+    // The same team without the flow is through.
+    expect(openWork({ ...m, flow: undefined })).toEqual([l().openFinish]);
+  });
+
+  it("never says to finish while a phase is still to come: everyone reported and merged, a task of the phase held by nobody", () => {
+    const plan = [
+      { title: "Scout it", brief: "b", budgetMin: 10, agent: "nouveau", phase: "Explore" },
+      { title: "Scout more", brief: "b", budgetMin: 10, agent: "nouveau", phase: "Explore" },
+    ];
+    const before = done({ plan });
+    expect(phasesLeft(before)).toEqual({ phase: "Build", why: "before", after: "Explore" });
+    expect(openWork(before)).toEqual([]);
+    // The same team and queue on Generic: nothing more to wait for, the finish.
+    expect(openWork({ ...before, flow: undefined })).toEqual([l().openFinish]);
+  });
+
+  it("never says to finish while a whole plan's next phase is about to open", () => {
+    const opening = done({ flow: flow({ approval: "whole", opened: ["Explore"], planned: ["Explore", "Build"] }) });
+    expect(phasesLeft(opening)).toMatchObject({ why: "open" });
+    expect(openWork(opening)).toEqual([]);
+    expect(openWork({ ...opening, flow: undefined })).toEqual([l().openFinish]);
+  });
+
+  it("says the phase to plan: the Fleet plans a phase opened with no task", () => {
+    const m = done({ flow: flow({ opened: ["Explore", "Build"], planned: ["Explore"] }), members: [through("Thor", "Scout it"), through("Loki", "Make")] });
+    expect(phasesLeft(m)).toEqual({ phase: "Build", why: "plan" });
+    expect(openWork(m)).toEqual([messages(agentMessages).phases.lines.openPlan("Build")]);
+    expect(openWork(m)[0]).toBe('phase "Build" waits for its tasks: the Fleet plans it');
+  });
+
+  it("lists the work left rather than the phase to plan, when a report waits to be merged or decided", () => {
+    const unmerged = done({ flow: flow({ opened: ["Explore", "Build"], planned: ["Explore"] }), members: [{ ...through("Thor", "Scout it"), merged: false }] });
+    expect(openWork(unmerged)).toEqual([l().openUnmerged("Thor")]);
+    const blocked = done({ flow: flow({ opened: ["Explore", "Build"], planned: ["Explore"] }), members: [{ ...through("Thor", "Scout it"), report: { summary: "?", status: "bloque", at: 1 }, merged: undefined }] });
+    expect(openWork(blocked)).toEqual([l().openUndecided("Thor")]);
+    // The same work is listed at a gate, with no phase named.
+    expect(openWork(done({ members: [{ ...through("Thor", "Scout it"), merged: false }] }))).toEqual([l().openUnmerged("Thor")]);
+  });
+
+  it("says the finish again for the same mission once its last phase is open, planned and all is merged", () => {
+    const m = done({ flow: flow({ opened: ["Explore", "Build"], planned: ["Explore", "Build"] }), members: [through("Thor", "Scout it"), through("Loki", "Make")] });
+    expect(phasesLeft(m)).toBeNull();
+    expect(openWork(m)).toEqual([l().openFinish]);
+  });
+
+  it("says the finish for a type without phases, whatever its other switches", () => {
+    const m = done({ flow: { phases: [], approval: "whole", targets: true, opened: [], planned: [] } });
+    expect(openWork(m)).toEqual([l().openFinish]);
+  });
+
+  it("is held back by the queue as before: a task waiting for a new agent is no finish", () => {
+    const m = done({ flow: flow({ opened: ["Explore", "Build"], planned: ["Explore", "Build"] }), members: [through("Thor", "Scout it")], queue: [{ title: "Make", brief: "b", budgetMin: 10, phase: "Build" }] });
+    expect(phasesLeft(m)).toBeNull();
+    expect(openWork(m)).toEqual([]);
   });
 });

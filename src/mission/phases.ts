@@ -4,6 +4,7 @@ import { nodeNameOf, nodesStore } from "@/store/nodes";
 import { notify } from "./events";
 import { flowOf, type FlowPhase, type MissionFlow } from "./flow";
 import { fleetTypeOf, typedFleet } from "./fleetType";
+import { managerNameOf } from "./manager";
 import { NEW_AGENT, sameName, type Amendment, type Mission, type QueuedTask, type SubTask } from "./mission";
 import { missionOf, missionRunner, setMission } from "./store";
 import { taskIn, waitState } from "./waits";
@@ -450,7 +451,7 @@ export function passGate(fleetId: string, managerId: string, given: string, answ
   if (mission.flow.asked !== phase.title) return { refused: g.askFirst(phase.title, phase.gate) };
   if (!answer) return { refused: g.answerMissing };
   setMission(fleetId, { flow: { ...mission.flow, opened: [...mission.flow.opened, phase.title], asked: undefined } });
-  notify(fleetId, t().lines.gatePassed(nodeNameOf(nodesStore.getState().nodes[managerId]) || "The Manager", phase.title, answer));
+  notify(fleetId, t().lines.gatePassed(nodeNameOf(nodesStore.getState().nodes[managerId]) || managerNameOf(fleetId), phase.title, answer));
   pump(fleetId);
   return { said: g.passed(phase.title, countOf(mission, phase.title)) };
 }

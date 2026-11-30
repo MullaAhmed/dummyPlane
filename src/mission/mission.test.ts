@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { budgetBar, budgetOf, clockText, conflictPending, memberTime, NEW_MISSION, nightMin, noNewWork, oneLine, overruns, proposedPlan, proposedTasks, readMission, remainingGlobal, sameName, spentMin, squashMessage, subTasksNamedBy, windingDown, worktreeOwners, type Member, type Mission, type PresetLookup } from "./mission";
+import type { MissionFlow } from "./flow";
 
 const task = (agent: string, budget = 20) => ({ titre: "Login", consigne: "Fais le login", agent, budget_min: budget });
 const args = (...sous_taches: object[]) => ({ nom: "Auth", tache: "Ajoute l'authentification", sous_taches });
@@ -511,5 +512,73 @@ describe("a sub-task's agent preset", () => {
     expect(saved?.queue?.map((t) => t.preset)).toEqual([preset, undefined, undefined]);
     expect(saved?.amendment?.tasks[0].preset).toEqual(preset);
     expect(readMission(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+  });
+});
+
+describe("a task's phase and a mission's flow, saved with it", () => {
+  const flow: MissionFlow = {
+    phases: [
+      { title: "Explore", gate: "", roles: ["Scout"] },
+      { title: "Build", gate: "Build it?", roles: ["Dev"] },
+    ],
+    approval: "phase",
+    targets: true,
+    opened: ["Explore"],
+    planned: ["Explore"],
+    asked: "Build",
+    told: ["Build:gate"],
+  };
+  const waiting = { title: "B", brief: "b", budgetMin: 5, phase: "Build" };
+  const through = (mission: unknown) => readMission(JSON.parse(JSON.stringify(mission)));
+
+  it("keeps a queued task's phase, a plan sub-task's and an amendment task's, as the task's role is kept", () => {
+    const saved = through({
+      state: "en_cours",
+      plan: [{ ...waiting, title: "A", agent: "nouveau", phase: "Explore" }],
+      queue: [waiting, { ...waiting, title: "C", phase: "  Review  " }],
+      amendment: { task: "More", tasks: [{ ...waiting, title: "E" }], drop: [] },
+      members: [],
+    });
+    expect(saved?.plan?.[0].phase).toBe("Explore");
+    expect(saved?.queue?.map((task) => task.phase)).toEqual(["Build", "Review"]);
+    expect(saved?.amendment?.tasks[0].phase).toBe("Build");
+    expect(through(saved)).toEqual(saved);
+  });
+
+  it("drops a phase that is no text or an empty one, and none stays none", () => {
+    const saved = through({
+      state: "en_cours",
+      queue: [{ ...waiting, title: "A", phase: "" }, { ...waiting, title: "B", phase: "   " }, { ...waiting, title: "C", phase: 3 }, { ...waiting, title: "D", phase: ["Build"] }, { title: "E", brief: "b", budgetMin: 5 }],
+      members: [],
+    });
+    expect(saved?.queue).toHaveLength(5);
+    for (const task of saved!.queue!) expect(task).not.toHaveProperty("phase");
+  });
+
+  it("keeps the mission's flow through a save, whole", () => {
+    const saved = through({ state: "en_cours", members: [], flow });
+    expect(saved?.flow).toEqual(flow);
+    expect(through(saved)).toEqual(saved);
+  });
+
+  it("keeps the flow on a mission at any state, and none when there is none or it is unreadable", () => {
+    for (const state of ["redaction", "plan", "en_cours", "terminee"]) expect(through({ state, members: [], flow })?.flow).toEqual(flow);
+    expect(through({ state: "en_cours", members: [] })).not.toHaveProperty("flow");
+    expect(through({ state: "en_cours", members: [], flow: "Explore" })).not.toHaveProperty("flow");
+    expect(through({ state: "en_cours", members: [], flow: { phases: [] } })).not.toHaveProperty("flow");
+  });
+
+  it("keeps the phase an amendment opens on a running mission, trimmed", () => {
+    const amendment = { task: "Phase \"Build\" — More", tasks: [waiting], drop: [], opens: "Build" };
+    expect(through({ state: "en_cours", amendment, members: [] })?.amendment).toEqual({ task: amendment.task, tasks: [waiting], drop: [], opens: "Build" });
+    expect(through({ state: "en_cours", amendment: { ...amendment, opens: " Build " }, members: [] })?.amendment?.opens).toBe("Build");
+  });
+
+  it("reads an amendment that opens nothing as one that opens nothing", () => {
+    for (const opens of ["", "  ", 3, null, undefined]) expect(through({ state: "en_cours", amendment: { task: "t", tasks: [waiting], drop: [], opens }, members: [] })?.amendment).not.toHaveProperty("opens");
+  });
+
+  it("lets go of the amendment, and so of what it opens, once the mission is not running", () => {
+    expect(through({ state: "plan", amendment: { task: "t", tasks: [waiting], drop: [], opens: "Build" }, members: [] })?.amendment).toBeUndefined();
   });
 });
