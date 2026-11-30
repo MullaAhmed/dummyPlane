@@ -27,7 +27,7 @@ let root: Root;
 
 beforeEach(async () => {
   mockIPC(() => undefined);
-  usageStore.setState({ sessions: {}, limits: null });
+  usageStore.setState({ sessions: {}, accountLimits: {}, nodeAccounts: {} });
   terminalStatusStore.setState({ statuses: {} });
   await nodesStore.getState().create("batman", {
     workspaceId: "w1",
@@ -86,6 +86,18 @@ it("shows the session's and the week's use of the plan in the title bar, then th
   for (const piece of ["Session (5 h)", "Week (all models)", "Week (Fable)", "Total cost", "$0.0074", "API time", "1 min", "Elapsed time", "1 h 05", "+12", "−3", "Haiku 5.5", "67.8 k", "CO₂", "Batman", "warm", "48%"]) {
     expect(detail).toContain(piece);
   }
+});
+
+it("shows the new account's use after a /login in an agent, though it is lower and resets earlier", async () => {
+  await act(async () => usageStore.getState().apply({ nodeId: "batman", status: STATUS, account: "old" }, 1_000));
+  expect(meter().textContent).toContain("Session 29%");
+  const login = { ...STATUS, rate_limits: { five_hour: { resets_at: 4102441200, used_percentage: 4 }, seven_day: { resets_at: 4102500000, used_percentage: 12 } } };
+  // The status line drawn right after the /login still carries the old account's limits: the meter waits.
+  await act(async () => usageStore.getState().apply({ nodeId: "batman", status: STATUS, account: "new" }, 2_000));
+  expect(meter().textContent).not.toContain("29%");
+  await act(async () => usageStore.getState().apply({ nodeId: "batman", status: login, account: "new" }, 3_000));
+  expect(meter().textContent).toContain("Session 4%");
+  expect(meter().textContent).toContain("Week 12%");
 });
 
 it("opens the 30-day tokens from the detail, and comes back to it", async () => {

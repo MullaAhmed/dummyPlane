@@ -1,7 +1,7 @@
 //! Agent activity as the frontend sees it: the
 //! hook server, the tracker, the `agent-activity` event and the snapshot.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -12,6 +12,7 @@ use serde_json::Value;
 use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::agents::activity::{Activity, Change, HookSource, Tracker};
+use crate::agents::claude_account::AccountCache;
 use crate::agents::delete_guard;
 use crate::agents::extensions::{self, ClaudeExtensions, Places};
 use crate::agents::extras;
@@ -47,6 +48,9 @@ pub struct AgentState {
     mcp_tokens: Tokens,
     mcp_calls: Pending,
     subagents: Mutex<Subagents>,
+    /// The `.claude.json` each Claude terminal's account is read from: its profile's, else the default one.
+    claude_json: Mutex<HashMap<String, PathBuf>>,
+    accounts: AccountCache,
 }
 
 impl AgentState {
@@ -99,6 +103,9 @@ struct CodexSessionEvent {
 struct StatusEvent {
     node_id: String,
     status: Value,
+    /// The account the terminal's Claude is logged in to now, as an opaque id: none when its `.claude.json` names none.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    account: Option<String>,
 }
 
 #[derive(Clone, Serialize)]
@@ -196,6 +203,8 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         mcp_tokens: Tokens::default(),
         mcp_calls: Pending::default(),
         subagents: Mutex::new(Subagents::default()),
+        claude_json: Mutex::new(HashMap::new()),
+        accounts: AccountCache::default(),
     });
     let ticker = app.clone();
     std::thread::spawn(move || {
@@ -282,18 +291,23 @@ impl HookSink for AppSink {
     }
 
     fn status(&self, node_id: &str, status: Value) {
+        let mut account = None;
         // A Claude started by hand in a shell its agent had left: the node has its agent again.
         if let Some(state) = self.0.try_state::<AgentState>() {
             let back = lock(&state.tracker).status(node_id, Instant::now());
             if let Some(change) = back {
                 emit(&self.0, &change);
             }
+            // Read at each status line: `/login` changes the account without a restart.
+            let file = lock(&state.claude_json).get(node_id).cloned();
+            account = file.and_then(|file| state.accounts.account(&file));
         }
         let _ = self.0.emit(
             "claude-status",
             StatusEvent {
                 node_id: node_id.into(),
                 status,
+                account,
             },
         );
     }
@@ -429,6 +443,9 @@ pub fn hooks_for(
             // The terminal's own skills, plugins, MCP servers and subagents, from its folder and profile.
             let choice = claude.and_then(|c| c.extensions.as_ref());
             let places = Places::of(cwd, config_dir);
+            if let Some(places) = &places {
+                lock(&state.claude_json).insert(node_id.into(), places.claude_json.clone());
+            }
             // A sub-agent's pick, over that choice: applied, or the sub-agent does not start (`pick_applied`).
             let pick = claude
                 .and_then(|c| c.extras.as_ref())
@@ -643,6 +660,7 @@ pub fn input(app: &AppHandle, node_id: &str, data: &[u8]) {
 pub fn ended(app: &AppHandle, node_id: &str) {
     let state = app.state::<AgentState>();
     lock(&state.tracker).remove(node_id);
+    lock(&state.claude_json).remove(node_id);
     claude_settings::remove(&state.hooks_dir, node_id);
     state.mcp_tokens.revoke(node_id);
     mcp_files::remove(&state.mcp_dir, node_id);

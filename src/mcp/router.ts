@@ -4,7 +4,21 @@ import { mcpReply, onMcpCall, type McpCall } from "@/ipc/mcp";
 import { notesTool, notesToolSpec } from "@/notes/agentTool";
 import { missionOf } from "@/mission/store";
 import { isManagerRecord, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
-import { AGENT_ONLY, agentTools, declareSteps, installedExtrasSpec, installedExtrasTool, markStep, refused, reportTool, spawnAgentSpec, spawnAgentTool } from "./agentTools";
+import {
+  AGENT_ONLY,
+  agentTools,
+  declareSteps,
+  installedExtrasSpec,
+  installedExtrasTool,
+  keepsQuickNote,
+  markStep,
+  quickNoteSpec,
+  quickNoteTool,
+  refused,
+  reportTool,
+  spawnAgentSpec,
+  spawnAgentTool,
+} from "./agentTools";
 import { BOARD_TOOLS, boardTool, boardTools } from "./boardTools";
 import { DRAW_TOOLS, drawTool, drawTools } from "./drawTools";
 import { linkTool, linkTools } from "./linkTools";
@@ -37,7 +51,8 @@ export async function answer(call: McpCall): Promise<unknown> {
       ? [...fleetTools({ legacy: runsTheOldWay(missionOf(record)), claude }), spawnAgentSpec(true, repo), installedExtrasSpec(repo), ...boardTools(), ...outputTools(), ...drawTools()]
       : manager
         ? [...managerTools(), outputGuideSpec()]
-        : [...agentTools(repo), ...linkTools(), ...boardTools(), ...outputTools(), ...drawTools()];
+        : // quick_note: a top agent's only, the user's own (a sub-agent's task is its parent's to show).
+          [...agentTools(repo), ...(keepsQuickNote(call.nodeId) ? [quickNoteSpec()] : []), ...linkTools(), ...boardTools(), ...outputTools(), ...drawTools()];
     // hand_off: every ordinary agent has it, wired to a Fleet yet or not (never a Fleet, a Manager or a mission's team).
     // run_command and answer_dialog: every role acts on its own sub-agents (a Manager on its team, a Fleet also on its Manager).
     return { tools: [...own, ...subAgentTools(), ...handOffTools(call.nodeId), readNodeSpec(), notesToolSpec()] };
@@ -77,6 +92,8 @@ export async function answer(call: McpCall): Promise<unknown> {
       return markStep(call.nodeId, args);
     case "rendre_compte":
       return reportTool(call.nodeId, args);
+    case "quick_note":
+      return quickNoteTool(call.nodeId, args);
     case "spawn_agent":
       return spawnAgentTool(call.nodeId, args);
     case "installed_extras":

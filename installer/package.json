@@ -1,0 +1,29 @@
+{
+  "name": "dummyplane",
+  "version": "0.1.0",
+  "description": "Install dummyPlane, a canvas of agent terminals: downloads the latest release, checks its signature, installs and opens it.",
+  "keywords": ["dummyplane", "installer", "tauri", "agents", "terminal"],
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "dummyplane": "bin/dummyplane.mjs"
+  },
+  "files": [
+    "bin",
+    "lib",
+    "LICENSE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MullaAhmed/dummyPlane.git",
+    "directory": "installer"
+  },
+  "homepage": "https://github.com/MullaAhmed/dummyPlane#install",
+  "bugs": {
+    "url": "https://github.com/MullaAhmed/dummyPlane/issues"
+  }
+}

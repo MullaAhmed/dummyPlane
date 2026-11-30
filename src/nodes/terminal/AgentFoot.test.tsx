@@ -14,6 +14,9 @@ import { uiStore } from "@/store/ui";
 import { relaunchTerminal } from "./registry";
 import { TerminalNode } from "./TerminalNode";
 import { tabTo } from "@/components/ui/tabTo";
+import { usageStore } from "@/usage/usageStore";
+import type { SessionUsage } from "@/usage/usage";
+import { forgetWorktrees } from "./worktree";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("./useTerminalHost", () => ({ useTerminalHost: () => undefined }));
@@ -265,3 +268,100 @@ describe("the foot of an agent's terminal", () => {
     expect(seen).not.toHaveBeenCalled();
   });
 });
+
+describe("the worktree an agent works in", () => {
+  const answering = (worktrees: Record<string, unknown>, asked: string[] = []) =>
+    mockIPC((command, args) => {
+      if (command !== "git_worktree") return undefined;
+      const path = (args as { path: string }).path;
+      asked.push(path);
+      return worktrees[path] ?? null;
+    });
+
+  beforeEach(() => {
+    forgetWorktrees();
+    usageStore.setState({ sessions: {}, launchedAt: {} });
+  });
+
+  it("names it and its branch in the status line, its whole folder in the hint", async () => {
+    answering({ "C:/code": { root: "C:/code/.claude/worktrees/auth-fix", branch: "dummyplane/auth", linked: true } });
+    await show();
+    await act(async () => undefined);
+    const fact = statusLine().querySelector<HTMLElement>("[data-worktree]")!;
+    expect(fact.textContent).toBe("Worktree auth-fix (dummyplane/auth)");
+    expect(statusLine().textContent).toContain(" · Worktree auth-fix (dummyplane/auth)");
+    expect(fact.title).toBe("Worktree C:/code/.claude/worktrees/auth-fix · branch dummyplane/auth");
+  });
+
+  it("says the branch once when the worktree is named after it, and calls the repository's own the main one", async () => {
+    answering({ "C:/code": { root: "C:/code", branch: "code", linked: false } });
+    await show();
+    await act(async () => undefined);
+    const fact = statusLine().querySelector<HTMLElement>("[data-worktree]")!;
+    expect(fact.textContent).toBe("Worktree code");
+    expect(fact.title).toBe("Main worktree C:/code · branch code");
+  });
+
+  it("follows the folder its Claude says it works in now, a worktree it entered", async () => {
+    const asked: string[] = [];
+    answering(
+      {
+        "C:/code": { root: "C:/code", branch: "main", linked: false },
+        "C:/code/.claude/worktrees/auth": { root: "C:/code/.claude/worktrees/auth", branch: "auth", linked: true },
+      },
+      asked,
+    );
+    await show();
+    await act(async () => undefined);
+    expect(statusLine().querySelector("[data-worktree]")!.textContent).toBe("Worktree code (main)");
+    await act(async () => {
+      usageStore.setState({ sessions: { s1: { ...reported, cwd: "C:/code/.claude/worktrees/auth" } } });
+    });
+    await act(async () => undefined);
+    expect(statusLine().querySelector("[data-worktree]")!.textContent).toBe("Worktree auth");
+    expect(asked).toEqual(["C:/code", "C:/code/.claude/worktrees/auth"]);
+  });
+
+  it("stays on screen while the agent moves within its worktree, no blink at each cd", async () => {
+    const asked: string[] = [];
+    const auth = { root: "C:/code", branch: "auth", linked: false };
+    answering({ "C:/code": auth, "C:/code/src-tauri": auth }, asked);
+    await show();
+    await act(async () => undefined);
+    const before = statusLine().querySelector<HTMLElement>("[data-worktree]")!;
+    await act(async () => {
+      usageStore.setState({ sessions: { s1: { ...reported, cwd: "C:/code/src-tauri" } } });
+    });
+    await act(async () => undefined);
+    expect(asked).toEqual(["C:/code", "C:/code/src-tauri"]);
+    // The same element all along: it was never taken off while the new folder was read.
+    expect(before.isConnected).toBe(true);
+    expect(statusLine().querySelector("[data-worktree]")).toBe(before);
+  });
+
+  it("shows none outside a git repository", async () => {
+    answering({});
+    await show();
+    await act(async () => undefined);
+    expect(statusLine().querySelector("[data-worktree]")).toBeNull();
+  });
+});
+
+/** What a status line of Batman's Claude reported. */
+const reported: SessionUsage = {
+  sessionId: "s1",
+  nodeId: "batman",
+  model: null,
+  effort: null,
+  folder: null,
+  costUsd: 0,
+  apiMs: 0,
+  wallMs: 0,
+  linesAdded: 0,
+  linesRemoved: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  contextPercent: null,
+  cache: null,
+  at: 1,
+};

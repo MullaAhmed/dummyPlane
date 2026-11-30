@@ -1,4 +1,5 @@
 pub mod activity;
+pub mod claude_account;
 pub mod claude_settings;
 pub mod claude_theme;
 pub mod codex_profile;

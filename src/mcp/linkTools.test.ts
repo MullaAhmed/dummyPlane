@@ -1,8 +1,9 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { canvasStore } from "@/canvas/canvasStore";
+import { cachedElements, forgetScene, rememberScene } from "@/canvas/sceneCache";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { subagentSettingsStore } from "@/app/subagentSettings";
 import { wireActivityStore } from "@/canvas/wireActivity";
@@ -10,7 +11,7 @@ import { wakeFinished, wakingUp } from "@/agents/finishedStop";
 import { fullCap } from "@/agents/seats";
 import { atWork, markLaunching, markReported, releaseWake, unmarkReported, WAKE_HOLD_MS } from "@/agents/spawnFamily";
 import { spawnedTask } from "@/agents/taskSummary";
-import { withAgentLink, withWire } from "@/agents/wires";
+import { isTalkWire, withAgentLink, withWire } from "@/agents/wires";
 import { activeWork } from "@/mission/activeWork";
 import { notify, sendCommand } from "@/mission/events";
 import { terminalText } from "@/nodes/terminal/registry";
@@ -21,7 +22,7 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { answer } from "./router";
 
-vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately" } }));
+vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" } }));
 vi.mock("@/nodes/terminal/registry", () => ({ terminalText: vi.fn(() => "line 1\nline 2"), isLiveInRust: vi.fn(() => false) }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn(), sendCommand: vi.fn() }));
 // The start of a stopped finished agent (`@/agents/finishedStop`): its own tests cover it, here it is a promise the test resolves.
@@ -31,9 +32,13 @@ const call = (nodeId: string, name: string, args: Record<string, unknown> = {}) 
   answer({ callId: 1, nodeId, method: "tools/call", params: { name, arguments: args } }) as Promise<{ content: { text: string }[]; isError?: boolean }>;
 const textOf = (result: { content: { text: string }[] }) => result.content[0].text;
 
-const element = (kind: "terminal" | "fleet", id: string, x: number) => ({ ...createNodeElement(kind, { x, y: 0 }), id }) as unknown as ExcalidrawElement;
+const element = (kind: "terminal" | "fleet" | "kanban", id: string, x: number) => ({ ...createNodeElement(kind, { x, y: 0 }), id }) as unknown as ExcalidrawElement;
 const nodes = [element("terminal", "batman", 0), element("terminal", "cyborg", 1200), element("terminal", "aquaman", 2400), element("terminal", "sh", 3600), element("fleet", "chef", 4800)];
 let scene: readonly ExcalidrawElement[] = nodes;
+// What a canvas on screen is told to show: the scene the next call reads (`@/agents/sceneAccess`).
+const updateScene = vi.fn((update: { elements: readonly ExcalidrawElement[] }) => {
+  scene = update.elements;
+});
 
 const terminal = (id: string, name: string, agent: "claude" | "shell" = "claude") =>
   nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload: { title: "", name, agent, cwd: "C:/code", shell: "default", command: "" } });
@@ -41,7 +46,7 @@ const terminal = (id: string, name: string, agent: "claude" | "shell" = "claude"
 beforeAll(async () => {
   mockIPC(() => undefined);
   workspacesStore.setState({ activeId: "w1" });
-  canvasStore.setState({ api: { getSceneElements: () => scene.filter((e) => !e.isDeleted), getSceneElementsIncludingDeleted: () => scene } as never });
+  canvasStore.setState({ api: { getSceneElements: () => scene.filter((e) => !e.isDeleted), getSceneElementsIncludingDeleted: () => scene, updateScene } as never });
   await terminal("batman", "Batman");
   await terminal("cyborg", "Cyborg");
   await terminal("aquaman", "Aquaman");
@@ -65,7 +70,7 @@ afterEach(() => {
 describe("linked agents' tools", () => {
   it("are listed for agents after their own tools, and refused to a fleet", async () => {
     const list = (await answer({ callId: 1, nodeId: "batman", method: "tools/list", params: {} })) as { tools: { name: string }[] };
-    expect(list.tools.map((t) => t.name)).toEqual(["declare_steps", "step", "report", "spawn_agent", "installed_extras", "linked_agents", "message_agent", "read_agent", "linked_boards", "add_board_card", "move_board_card", "open_board", "show_output", "output_guide", "draw", "read_drawings", "erase_drawing", "run_command", "answer_dialog", "hand_off", "read_node", "notes"]);
+    expect(list.tools.map((t) => t.name)).toEqual(["declare_steps", "step", "report", "spawn_agent", "installed_extras", "quick_note", "linked_agents", "message_agent", "read_agent", "link_agent", "linked_boards", "add_board_card", "move_board_card", "open_board", "show_output", "output_guide", "draw", "read_drawings", "erase_drawing", "run_command", "answer_dialog", "hand_off", "read_node", "notes"]);
     const manager = (await answer({ callId: 1, nodeId: "chef", method: "tools/list", params: {} })) as { tools: { name: string }[] };
     expect(manager.tools.map((t) => t.name)).not.toContain("message_agent");
     // A Fleet reaches its mission's Manager with a tool of its own (`./router.test.ts`).
@@ -110,7 +115,7 @@ describe("linked agents' tools", () => {
     scene = withAgentLink(nodes, "batman", "cyborg");
     const refused = await call("batman", "message_agent", { agent: "Aquaman", text: "hi" });
     expect(refused.isError).toBe(true);
-    expect(textOf(refused)).toBe('"Aquaman" is not linked to you. Linked: Cyborg.');
+    expect(textOf(refused)).toBe('"Aquaman" is not linked to you. Linked: Cyborg. To reach another agent on your canvas, link yourself to it first with link_agent.');
     expect((await call("batman", "read_agent", { agent: "Aquaman" })).isError).toBe(true);
     expect(notify).not.toHaveBeenCalled();
     expect(terminalText).not.toHaveBeenCalled();
@@ -545,5 +550,305 @@ describe("new work for a sub-agent that reported", () => {
     } finally {
       nodesStore.getState().update("batman", { lastReport: undefined });
     }
+  });
+});
+
+describe("link_agent: an agent links itself to the one it talks with", () => {
+  const SESSION = "5f0d7a52-1c2e-4a73-9b8e-0a1b2c3d4e5f";
+  /** Zorro, whose id is none of its names: the one the tests link to. */
+  const ZED = "zed-1c9";
+  const world = [...nodes, element("terminal", ZED, 6000), element("terminal", "twin1", 7200), element("terminal", "twin2", 8400), element("kanban", "board1", 9600)];
+  const wires = () => scene.filter((e) => !e.isDeleted && e.type === "arrow") as ExcalidrawArrowElement[];
+  const ends = (wire: ExcalidrawArrowElement) => [wire.startBinding?.elementId, wire.endBinding?.elementId];
+  /** Where each node stands: a link moves none, and puts none in a group. */
+  const placed = (elements: readonly ExcalidrawElement[]) => elements.filter((e) => e.type !== "arrow").map(({ id, x, y, width, height, frameId, groupIds }) => ({ id, x, y, width, height, frameId, groupIds }));
+
+  beforeAll(async () => {
+    await terminal(ZED, "Zorro");
+    await terminal("twin1", "Twin");
+    await terminal("twin2", "Twin");
+    await nodesStore.getState().create("board1", { workspaceId: "w1", kind: "kanban", payload: { columns: [{ id: "todo", title: "To do", cardIds: [] }], cards: {} } as never });
+    // The same name on another canvas, and an agent there.
+    await nodesStore.getState().create("wonder", { workspaceId: "w2", kind: "terminal", payload: { title: "", name: "Wonder", agent: "claude", cwd: "C:/code", shell: "default", command: "" } });
+    await nodesStore.getState().create("wanda", { workspaceId: "w2", kind: "terminal", payload: { title: "", name: "Wanda", agent: "claude", cwd: "C:/code", shell: "default", command: "" } });
+    await nodesStore.getState().create("zorro2", { workspaceId: "w2", kind: "terminal", payload: { title: "", name: "Zorro", agent: "claude", cwd: "C:/code", shell: "default", command: "" } });
+    nodesStore.getState().update(ZED, { title: 'Review the "API"', claudeSessionId: SESSION });
+    for (const id of [ZED, "wonder", "wanda"]) terminalStatusStore.getState().set(id, { state: "running" });
+  });
+  beforeEach(() => {
+    scene = world;
+    updateScene.mockClear();
+  });
+
+  it("draws one dashed talk wire between the two, and moves, groups and undoes nothing", async () => {
+    const before = placed(world);
+    const result = await call("batman", "link_agent", { agent: "Zorro" });
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toContain("Linked to Zorro");
+    expect(textOf(result)).toContain("message_agent and read_agent reach it now");
+    const [wire, ...others] = wires();
+    expect(others).toEqual([]);
+    expect(ends(wire)).toEqual(["batman", ZED]);
+    expect(isTalkWire(wire)).toBe(true);
+    expect(wire.strokeStyle).toBe("dashed");
+    expect(placed(scene)).toEqual(before);
+    expect(scene.filter((e) => e.type === "frame")).toEqual([]);
+    // On screen it is written outside the user's undo history, as a message's talk wire is.
+    expect(updateScene).toHaveBeenCalledTimes(1);
+    expect(updateScene.mock.calls[0][0]).toMatchObject({ captureUpdate: "never" });
+    // No message passed: nothing typed to Zorro, and no light along the new wire.
+    expect(notify).not.toHaveBeenCalled();
+    expect(wireActivityStore.getState().pulses).toEqual({});
+  });
+
+  it("then lets both message and read each other, and list each other, over that one wire", async () => {
+    await call("batman", "link_agent", { agent: "Zorro" });
+    expect(textOf(await call("batman", "message_agent", { agent: "Zorro", text: "The API is ready." }))).toContain("Sent to Zorro");
+    expect(notify).toHaveBeenLastCalledWith(ZED, expect.stringMatching(/^Message from Batman .*: The API is ready\.$/));
+    expect(textOf(await call(ZED, "message_agent", { agent: "Batman", text: "Thanks." }))).toContain("Sent to Batman");
+    expect(notify).toHaveBeenLastCalledWith("batman", expect.stringContaining("Message from Zorro"));
+    expect(textOf(await call("batman", "read_agent", { agent: "Zorro" }))).toBe("line 1\nline 2");
+    expect(terminalText).toHaveBeenLastCalledWith(ZED, 50);
+    expect(textOf(await call(ZED, "read_agent", { agent: "Batman" }))).toBe("line 1\nline 2");
+    expect(terminalText).toHaveBeenLastCalledWith("batman", 50);
+    expect(JSON.parse(textOf(await call("batman", "linked_agents")))).toMatchObject([{ name: "Zorro", id: ZED, relation: "linked" }]);
+    expect(JSON.parse(textOf(await call(ZED, "linked_agents")))).toMatchObject([{ name: "Batman", id: "batman", relation: "linked" }]);
+    // The messages found the wire: none drawn over it.
+    expect(wires()).toHaveLength(1);
+  });
+
+  it.each([
+    ["its name, whatever the case", "zORRO"],
+    ["its title, the name Claude's other sessions see", "review the api"],
+    ["its title as it was typed, quotes and all", 'Review the "API"'],
+    ["a dummyplane:// link, as its terminal's menu copies it", `dummyplane://terminal/${ZED}`],
+    ["that link between angle brackets, as a chat pastes it", `<dummyplane://terminal/${ZED}>`],
+    ["its node id", ZED],
+    ["its Claude session id", SESSION],
+    ["its session id in capitals", SESSION.toUpperCase()],
+  ])("links by %s", async (_how, agent) => {
+    const result = await call("batman", "link_agent", { agent });
+    expect(textOf(result)).toContain("Linked to Zorro");
+    expect(wires().map(ends)).toEqual([["batman", ZED]]);
+  });
+
+  it("takes the agent of the caller's own canvas when another has the same name", async () => {
+    expect(textOf(await call("batman", "link_agent", { agent: "Zorro" }))).toContain("Linked to Zorro");
+    expect(wires().map(ends)).toEqual([["batman", ZED]]);
+  });
+
+  it("says it is already linked to an agent joined to it by any wire, either way round, and writes nothing", async () => {
+    for (const joined of [withAgentLink(world, "batman", ZED), withAgentLink(world, ZED, "batman"), withWire(world, "batman", ZED, "calm", true)]) {
+      scene = joined;
+      updateScene.mockClear();
+      const result = await call("batman", "link_agent", { agent: "Zorro" });
+      expect(result.isError).toBeUndefined();
+      expect(textOf(result)).toBe("Already linked to Zorro: message_agent and read_agent reach it. Nothing was changed.");
+      expect(scene).toBe(joined);
+      expect(updateScene).not.toHaveBeenCalled();
+    }
+    // Asked a second time, or from the other end: the same.
+    scene = world;
+    await call("batman", "link_agent", { agent: "Zorro" });
+    updateScene.mockClear();
+    expect(textOf(await call("batman", "link_agent", { agent: "Zorro" }))).toContain("Already linked to Zorro");
+    expect(textOf(await call(ZED, "link_agent", { agent: "Batman" }))).toContain("Already linked to Batman");
+    expect(updateScene).not.toHaveBeenCalled();
+    expect(wires()).toHaveLength(1);
+  });
+
+  it("refuses to link an agent to itself, named any way", async () => {
+    for (const agent of ["Batman", "batman", "dummyplane://terminal/batman"]) {
+      const result = await call("batman", "link_agent", { agent });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe("That is you: link_agent links you to another agent.");
+    }
+    expect(updateScene).not.toHaveBeenCalled();
+  });
+
+  it("refuses an agent of another canvas, naming it, whatever way it is named", async () => {
+    const before = workspacesStore.getState().workspaces;
+    workspacesStore.setState({ workspaces: [{ id: "w1", name: "Main" }, { id: "w2", name: "Side project" }] as never });
+    try {
+      for (const agent of ["Wonder", "wonder", "dummyplane://terminal/wonder"]) {
+        const result = await call("batman", "link_agent", { agent });
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toContain('Wonder is on another canvas (the workspace "Side project")');
+      }
+      expect(updateScene).not.toHaveBeenCalled();
+      expect(wires()).toEqual([]);
+    } finally {
+      workspacesStore.setState({ workspaces: before });
+    }
+  });
+
+  it("refuses a plain shell, which would run the message as a command", async () => {
+    for (const agent of ["Shell", "sh"]) {
+      const result = await call("batman", "link_agent", { agent });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain("Shell is a plain terminal");
+    }
+    expect(updateScene).not.toHaveBeenCalled();
+  });
+
+  it("refuses a Fleet and a Kanban board, which are not agents: their links are made elsewhere", async () => {
+    for (const [agent, what] of [
+      ["Chef", "a Fleet"],
+      ["dummyplane://orchestrator/chef", "a Fleet"],
+      ["board1", "a Kanban board"],
+      ["dummyplane://kanban/board1", "a Kanban board"],
+    ]) {
+      const result = await call("batman", "link_agent", { agent });
+      expect(result.isError, agent).toBe(true);
+      expect(textOf(result), agent).toMatch(new RegExp(`^(Chef|board1) is ${what}, not an agent: link_agent links agents only\\.$`));
+    }
+    expect(updateScene).not.toHaveBeenCalled();
+  });
+
+  it("refuses an unknown name with the agents of its canvas it could link to, by name and id, itself and the rest left out", async () => {
+    const result = await call("batman", "link_agent", { agent: "Nobody" });
+    expect(result.isError).toBe(true);
+    const text = textOf(result);
+    expect(text).toContain('No agent "Nobody" on your canvas.');
+    for (const listed of ["Aquaman (aquaman)", "Cyborg (cyborg)", `Zorro (${ZED})`, "Twin (twin1)", "Twin (twin2)"]) expect(text).toContain(listed);
+    // Not itself, not a shell, a Fleet, a board, nor an agent of another canvas.
+    for (const left of ["Batman", "Shell", "Chef", "board1", "Wonder", "Wanda"]) expect(text).not.toContain(left);
+    // One already linked is marked, not hidden.
+    scene = withAgentLink(world, "batman", "cyborg");
+    expect(textOf(await call("batman", "link_agent", { agent: "Nobody" }))).toContain("Cyborg (cyborg, linked)");
+    // A link to a node that is gone is no name: the same list.
+    expect(textOf(await call("batman", "link_agent", { agent: "dummyplane://terminal/ghost" }))).toContain("Aquaman (aquaman)");
+    // Nor is a word that happens to be a property of every object.
+    expect(textOf(await call("batman", "link_agent", { agent: "constructor" }))).toContain('No agent "constructor" on your canvas.');
+    expect(updateScene).not.toHaveBeenCalled();
+  });
+
+  it("asks which agent when none is named, with the same list", async () => {
+    for (const args of [{}, { agent: "  " }, { agent: 42 }]) {
+      const result = await call("batman", "link_agent", args);
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain("Which agent (agent)?");
+      expect(textOf(result)).toContain("Cyborg (cyborg)");
+    }
+  });
+
+  it("refuses an ambiguous name, giving the ids to pick from, and links the one picked by its id", async () => {
+    const result = await call("batman", "link_agent", { agent: "Twin" });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe('Several agents are named "Twin": give one\'s id instead (Twin: twin1, Twin: twin2).');
+    expect(updateScene).not.toHaveBeenCalled();
+    expect(textOf(await call("batman", "link_agent", { agent: "twin2" }))).toContain("Linked to Twin");
+    expect(wires().map(ends)).toEqual([["batman", "twin2"]]);
+  });
+
+  it("cuts the list of a canvas of many agents to a sane length, counting what it leaves out", async () => {
+    const crew = Array.from({ length: 80 }, (_, i) => `crew${i}`);
+    for (const id of crew) await terminal(id, `Crew Member Number ${id.slice(4)}`);
+    scene = [...world, ...crew.map((id, i) => element("terminal", id, 10_000 + i * 1200))];
+    try {
+      const result = await call("batman", "link_agent", { agent: "Nobody" });
+      expect(result.isError).toBe(true);
+      const text = textOf(result);
+      expect(text.length).toBeLessThan(2400);
+      expect(text).toMatch(/, and \d+ more \(give an id or a dummyplane:\/\/ link\)\. Name one by/);
+      // What is shown is a prefix of the alphabetical list: every entry whole, name and id.
+      expect(text).toContain("Aquaman (aquaman)");
+      expect(text).not.toContain("Crew Member Number 79 (crew79)");
+    } finally {
+      for (const id of crew) nodesStore.getState().close(id);
+    }
+  });
+
+  it("writes to a canvas that is not on screen, as a message's wire is, and the two reach each other there", async () => {
+    rememberScene("w2", [element("terminal", "wonder", 0), element("terminal", "wanda", 1200), element("terminal", "zorro2", 2400)], {} as never, {}, []);
+    try {
+      expect(textOf(await call("wonder", "link_agent", { agent: "Wanda" }))).toContain("Linked to Wanda");
+      const stored = cachedElements("w2")!;
+      const [wire, ...others] = stored.filter((e) => e.type === "arrow" && !e.isDeleted) as ExcalidrawArrowElement[];
+      expect(others).toEqual([]);
+      expect(ends(wire)).toEqual(["wonder", "wanda"]);
+      expect(isTalkWire(wire)).toBe(true);
+      // The canvas on screen is left alone.
+      expect(scene).toBe(world);
+      expect(updateScene).not.toHaveBeenCalled();
+      expect(textOf(await call("wonder", "message_agent", { agent: "Wanda", text: "hi" }))).toContain("Sent to Wanda");
+      expect(textOf(await call("wanda", "read_agent", { agent: "Wonder" }))).toBe("line 1\nline 2");
+      // The same name on the canvas on screen is another canvas's.
+      expect(textOf(await call("wonder", "link_agent", { agent: "Zorro" }))).toContain("Linked to Zorro");
+      expect(cachedElements("w2")!.filter((e) => e.type === "arrow" && !e.isDeleted).map((e) => ends(e as ExcalidrawArrowElement))).toEqual([
+        ["wonder", "wanda"],
+        ["wonder", "zorro2"],
+      ]);
+    } finally {
+      forgetScene("w2");
+    }
+  });
+
+  it("refuses when the caller's canvas was never read: nothing to wire", async () => {
+    await nodesStore.getState().create("lost", { workspaceId: "w3", kind: "terminal", payload: { title: "", name: "Lost", agent: "claude", cwd: "C:/code", shell: "default", command: "" } });
+    try {
+      const result = await call("lost", "link_agent", { agent: "Wanda" });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe("Your workspace's canvas is not loaded: open it in dummyPlane, then try again.");
+    } finally {
+      nodesStore.getState().close("lost");
+    }
+  });
+
+  it("refuses an agent whose terminal is not on the canvas, writing nothing", async () => {
+    scene = world.filter((e) => e.id !== ZED);
+    const result = await call("batman", "link_agent", { agent: "Zorro" });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe("The wire to Zorro could not be drawn: it is not on your canvas.");
+    expect(updateScene).not.toHaveBeenCalled();
+  });
+
+  it("points an agent at link_agent when it names one that is not linked", async () => {
+    const refused = await call("batman", "message_agent", { agent: "Zorro", text: "hi" });
+    expect(textOf(refused)).toContain("No agent is linked to you");
+    expect(textOf(refused)).toContain("link_agent");
+    scene = withAgentLink(world, "batman", "cyborg");
+    expect(textOf(await call("batman", "read_agent", { agent: "Zorro" }))).toContain("link yourself to it first with link_agent");
+  });
+
+  it("takes the live agent when a closed one of the same name still has its record, kept for an undo", async () => {
+    await terminal("zorro-old", "Zorro");
+    scene = [...world, { ...element("terminal", "zorro-old", 12_000), isDeleted: true } as ExcalidrawElement];
+    try {
+      expect(textOf(await call("batman", "link_agent", { agent: "Zorro" }))).toContain("Linked to Zorro");
+      expect(wires().map(ends)).toEqual([["batman", ZED]]);
+      // Only the closed one left: nothing to wire, whatever it is named.
+      scene = [...world.filter((e) => e.id !== ZED), { ...element("terminal", "zorro-old", 12_000), isDeleted: true } as ExcalidrawElement];
+      updateScene.mockClear();
+      for (const agent of ["zorro-old", "dummyplane://terminal/zorro-old"]) {
+        expect(textOf(await call("batman", "link_agent", { agent }))).toBe("The wire to Zorro could not be drawn: it is not on your canvas.");
+      }
+      expect(updateScene).not.toHaveBeenCalled();
+    } finally {
+      nodesStore.getState().close("zorro-old");
+    }
+  });
+
+  it("does not say it is linked to an agent closed since, whatever wire is left to it", async () => {
+    scene = withAgentLink(world, "batman", ZED).map((e) => (e.id === ZED ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e));
+    const result = await call("batman", "link_agent", { agent: ZED });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe("The wire to Zorro could not be drawn: it is not on your canvas.");
+    expect(updateScene).not.toHaveBeenCalled();
+  });
+
+  it("is listed with its one argument, and linked_agents and message_agent send an agent to it", async () => {
+    const list = (await answer({ callId: 1, nodeId: "batman", method: "tools/list", params: {} })) as { tools: { name: string; description: string; inputSchema: { properties: object; required: string[] } }[] };
+    const spec = (name: string) => list.tools.find((tool) => tool.name === name)!;
+    expect(Object.keys(spec("link_agent").inputSchema.properties)).toEqual(["agent"]);
+    expect(spec("link_agent").inputSchema.required).toEqual(["agent"]);
+    expect(spec("link_agent").description).toContain("dashed wire");
+    expect(spec("linked_agents").description).toContain("link_agent");
+    expect(spec("message_agent").description).toContain("link_agent");
+  });
+
+  it("is refused to a Fleet, which is no agent", async () => {
+    expect(textOf(await call("chef", "link_agent", { agent: "Batman" }))).toBe("This tool is for agents.");
+    expect(updateScene).not.toHaveBeenCalled();
   });
 });
