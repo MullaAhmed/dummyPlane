@@ -355,12 +355,20 @@ describe("the scratch folder a mission grants its Claude sessions", () => {
 describe("the block a typed fleet's prompts carry", () => {
   const lines = (block: string | undefined) => (block ?? "").split("\n");
 
-  it("overrules a playbook's shared worktrees while there are none (card 7): a roster with a shared role says every agent commits", async () => {
+  it("says once under the roster how a shared role's worktree is committed and merged, only for a roster that has one", async () => {
     vi.mocked(readSavedFleetTypes).mockResolvedValue({ types: [AUDIT, { ...AUDIT, id: "t-own", name: "Own", roles: [JOURNEY] }] });
     await addFleet({ typeId: "t-audit" });
-    const shared = "For now no worktree is shared: every agent, a shared role's too, works in a worktree of its own and commits its work on its branch";
-    expect(await fleetTypeBlock("chef", "fleet", "claude")).toContain(shared);
-    expect(await fleetTypeBlock("chef", "manager", "claude")).toContain(shared);
+    const shared = 'A role with "Worktree: shared" puts its agents of one phase in one worktree and branch, made by the first of them: they write and never commit.';
+    for (const reader of ["fleet", "manager"] as const) {
+      const block = await fleetTypeBlock("chef", reader, "claude");
+      expect(block).toContain(shared);
+      expect(block?.split(shared)).toHaveLength(2);
+      // Under the roster, its last line.
+      const at = lines(block).findIndex((line) => line.startsWith(shared));
+      expect(lines(block)[at - 1]).toMatch(/^- .*Worktree: (own|shared)\.$/);
+      expect(lines(block)[at + 1] ?? "").toBe("");
+      expect(block).not.toContain("For now no worktree is shared");
+    }
     nodesStore.setState({ nodes: {} });
     await addFleet({ typeId: "t-own" });
     expect(await fleetTypeBlock("chef", "fleet", "claude")).not.toContain(shared);
@@ -382,7 +390,8 @@ describe("the block a typed fleet's prompts carry", () => {
     const manager = (await fleetTypeBlock("chef", "manager", "claude")) ?? "";
     expect(fleet).toContain(template.playbook.trim());
     expect(fleet.split("\n").filter((line) => line.startsWith("- ")).length).toBeGreaterThanOrEqual(template.roles.length);
-    expect(fleet).toContain("For now no worktree is shared");
+    expect(fleet).toContain('A role with "Worktree: shared" puts its agents of one phase in one worktree');
+    expect(fleet).not.toContain("For now no worktree is shared");
     // About 9,000 characters (some 2,300 tokens) for the whole type, the playbook half of it: kept under 11,000 for each reader.
     expect(fleet.length).toBeLessThan(11_000);
     expect(manager.length).toBeLessThan(11_000);
@@ -609,13 +618,16 @@ describe("what each agent of a typed mission is told beyond its sub-task", () =>
     expect(typedBriefNote(read(bare), mission(), { role: { name: "Auditor" } }, "claude")).toBe(`Your role: Auditor. ${own}`);
   });
 
-  it("does not share a worktree, even for a shared role, until card 7 gives them one: its agent commits on its own branch", () => {
-    // TODO(card 7, shared isolation): flip with SHARED_WORKTREES; then a shared role is told to write and never commit.
-    expect(sharesWorktree({ name: "Auditor", shared: true })).toBe(false);
+  it("tells a shared role's agent to write its report and never commit, and an own role's to commit it", () => {
+    expect(sharesWorktree({ name: "Auditor", shared: true })).toBe(true);
     expect(sharesWorktree({ name: "Journey" })).toBe(false);
     expect(sharesWorktree(undefined)).toBe(false);
     const note = typedBriefNote(read(), mission(RESOLVED), { role: { name: "Auditor", maxAtOnce: 2, shared: true } }, "claude");
-    expect(note.endsWith(own)).toBe(true);
-    expect(note).not.toContain("never commit");
+    expect(note).toContain(`Write your report under ${RESOLVED.reports}.`);
+    expect(note).not.toContain("Commit your report");
+    expect(note.endsWith("This worktree is shared with your role's agents of this phase: write your files but never commit; dummyPlane commits what you all wrote once the last of you reported.")).toBe(true);
+    const ownNote = typedBriefNote(read(), mission(RESOLVED), { role: { name: "Journey" } }, "claude");
+    expect(ownNote).toContain(`Commit your report under ${RESOLVED.reports}.`);
+    expect(ownNote.endsWith(own)).toBe(true);
   });
 });

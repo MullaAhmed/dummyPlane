@@ -56,10 +56,7 @@ export interface PlanRole {
   name: string;
   /** How many agents of the role work at once (`./caps`); none: only Max active agents. */
   maxAtOnce?: number;
-  /**
-   * Its agents share one worktree per phase (docs/design/fleets.md, "Less rigid"). TODO(card 7, shared isolation):
-   * until card 7 makes that worktree, each of them runs in a worktree of its own, as an "own" role's.
-   */
+  /** Its agents of one phase share one worktree and branch, and never commit (`./sharedGroups`). */
   shared?: true;
 }
 
@@ -213,6 +210,11 @@ export interface Member {
   keptModel?: true;
   /** The existing group it joined; it closes alone at the end. */
   group?: string;
+  /**
+   * It works in its role's shared worktree for its phase (`./sharedGroups`): the members on the same branch with it are
+   * one group, which dummyPlane commits and merges once none of them is at work. Never merged on its own.
+   */
+  shared?: true;
   /** The tasks it went through before this one. */
   past?: PastTask[];
 }
@@ -307,6 +309,30 @@ export interface Mission {
    * Claude session of the mission is started with `--add-dir` on. None on a Generic fleet, or a type without them.
    */
   folders?: MissionFolders;
+  /** What became of its shared worktrees (`./sharedGroups`), by branch: their commit, and their merge. */
+  groups?: SharedGroup[];
+}
+
+/**
+ * A shared worktree that dummyPlane committed (`./groupCommit`): once there, no task joins it and it is never committed
+ * again. `commit`: its short sha, "" when it held nothing to commit.
+ */
+export interface SharedGroup {
+  branch: string;
+  commit: string;
+  /** Its branch is in the mission's: its members' tasks count as merged. */
+  merged?: true;
+  /** The `at` of the merge that conflicted: no merge retries it by itself, only a `merge` (`./groupCommit`). */
+  conflictAt?: number;
+}
+
+function readGroups(raw: unknown): SharedGroup[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry): SharedGroup[] => {
+    const r = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+    if (typeof r.branch !== "string" || !r.branch || typeof r.commit !== "string") return [];
+    return [{ branch: r.branch, commit: r.commit, ...(r.merged === true ? { merged: true as const } : {}), ...(typeof r.conflictAt === "number" ? { conflictAt: r.conflictAt } : {}) }];
+  });
 }
 
 /** A typed mission's folders (`Mission.folders`), `{mission}` replaced by its slug. */
@@ -459,6 +485,7 @@ function readMember(raw: unknown): Member | null {
   if (typeof r.model === "string" && r.model) member.model = r.model;
   if (r.keptModel === true) member.keptModel = true;
   if (typeof r.group === "string") member.group = r.group;
+  if (r.shared === true) member.shared = true;
   if (Array.isArray(r.past)) member.past = r.past.map(readPast).filter((p): p is PastTask => p !== null);
   return member;
 }
@@ -490,6 +517,7 @@ function readQueued(task: QueuedTask): QueuedTask {
     ...(waitsFor.length > 0 ? { waitsFor } : {}),
     ...(readPlanPreset(task.preset) ?? {}),
     ...(readPlanRole(task.role) ?? {}),
+    ...(typeof task.phase === "string" && task.phase ? { phase: task.phase } : {}),
   };
 }
 
@@ -559,6 +587,8 @@ export function readMission(raw: unknown): Mission | undefined {
   if (landing) mission.landing = landing;
   const folders = readFolders(r.folders);
   if (folders) mission.folders = folders;
+  const groups = readGroups(r.groups);
+  if (groups.length > 0) mission.groups = groups;
   return mission;
 }
 

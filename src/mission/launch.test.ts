@@ -2544,12 +2544,12 @@ describe("a typed fleet's go-ahead (docs/design/fleets.md, \"How it applies\")",
     await launchMission("chef");
     await vi.waitFor(() => expect(sent("n9").length + sent("batman").length).toBe(2));
     const [api] = sent("n9");
-    expect(api).toContain(`Your role: Auditor (Audits one screen). Commit your report under ${REPORTS}. Scratch folder, outside the repo and shared with the mission's agents: ${SCRATCH}`);
-    expect(api).toContain("This worktree is yours alone: commit your work on your branch.");
+    expect(api).toContain(`Your role: Auditor (Audits one screen). Write your report under ${REPORTS}. Scratch folder, outside the repo and shared with the mission's agents: ${SCRATCH}`);
+    // A shared role's agent writes and never commits: dummyPlane commits its group's worktree (`./groupCommit`).
+    expect(api).toContain("This worktree is shared with your role's agents of this phase: write your files but never commit; dummyPlane commits what you all wrote once the last of you reported.");
+    expect(api).not.toContain("This worktree is yours alone");
     // After the sub-task itself, before its closing duties: the sub-task's own words come first.
     expect(api.indexOf("API —")).toBeLessThan(api.indexOf("Your role: Auditor"));
-    // A shared role is still told to commit: its agents get a worktree each until card 7 (TODO card 7).
-    expect(api).not.toContain("never commit");
     // Batman, a linked agent with no role, is told the folders and the rule, not a role.
     const [login] = sent("batman");
     expect(login).toContain(`Commit your report under ${REPORTS}. Scratch folder, outside the repo`);
@@ -2631,7 +2631,7 @@ describe("a typed fleet's go-ahead (docs/design/fleets.md, \"How it applies\")",
       expect(missionNow().folders).toEqual({ reports: REPORTS });
       expect(opened()).not.toHaveProperty("addDirs");
       await vi.waitFor(() => expect(sent("n9")).toHaveLength(1));
-      expect(sent("n9")[0]).toContain(`Commit your report under ${REPORTS}.`);
+      expect(sent("n9")[0]).toContain(`Write your report under ${REPORTS}.`);
       expect(sent("n9")[0]).not.toContain("Scratch folder");
     });
 
@@ -2640,7 +2640,7 @@ describe("a typed fleet's go-ahead (docs/design/fleets.md, \"How it applies\")",
       await launchMission("chef");
       expect(missionNow().folders).toBeUndefined();
       await vi.waitFor(() => expect(sent("n9")).toHaveLength(1));
-      expect(sent("n9")[0]).toContain("Your role: Auditor (Audits one screen). This worktree is yours alone");
+      expect(sent("n9")[0]).toContain("Your role: Auditor (Audits one screen). This worktree is shared with your role's agents of this phase");
     });
   });
 
@@ -2673,8 +2673,10 @@ describe("a typed fleet's go-ahead (docs/design/fleets.md, \"How it applies\")",
       });
       expect(await reassignTask("chef", "batman", "nouveau")).toEqual({ name: expect.any(String) });
       await vi.waitFor(() => expect(sent("n9")).toHaveLength(1));
-      expect(sent("n9")[0]).toContain(`Your role: Auditor (Audits one screen). Commit your report under ${REPORTS}. Scratch folder, outside the repo`);
+      expect(sent("n9")[0]).toContain(`Your role: Auditor (Audits one screen). Write your report under ${REPORTS}. Scratch folder, outside the repo`);
+      // In a shared worktree of its own (Batman worked in none): it merges no branch, its group's commit takes the work in.
       expect(sent("n9")[0]).toContain("Taking over Batman's work");
+      expect(sent("n9")[0]).toContain("merge no branch yourself");
       // The handover goes after the typed note, as it goes after the sub-task.
       expect(sent("n9")[0].indexOf("Your role: Auditor")).toBeLessThan(sent("n9")[0].indexOf("Taking over Batman's work"));
       // Its terminal was made with the folder granted.

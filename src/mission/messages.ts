@@ -226,6 +226,8 @@ export const missionMessages = defineMessages({
       underWay: "The leftovers are being cleaned up already",
     },
     // Why a team terminal stays open (`./keptOpen.ts`): at the cleanup, and to its Manager's close_agent.
+    /** Why the clean-up keeps a shared worktree dummyPlane never committed (`@/mission/sharedGroups`): its agents, by name. */
+    sharedUncommitted: (names: string) => `shared worktree of ${names}, never committed`,
     openWhy: {
       launching: "still starting",
       restarting: "starting again",

@@ -144,13 +144,6 @@ export async function missionFolders(fleetId: string, project: string, slug: str
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/**
- * Whether shared roles' agents share a worktree. TODO(card 7, shared isolation): false until card 7 gives a shared
- * role's agents of a phase one worktree; meanwhile each runs in its own and commits, as an "own" role's, its brief
- * says so (`sharesWorktree`), and the block overrules a playbook that says otherwise (`block.sharedForNow`).
- */
-const SHARED_WORKTREES = false;
-
 /** Who reads the block: the Fleet plans by it, the Manager runs the team by it. */
 export type BlockReader = "fleet" | "manager";
 
@@ -183,7 +176,8 @@ async function folderLines(fleetId: string, read: Extract<FleetTypeRead, { kind:
   const { type } = read;
   const lines: string[] = [];
   const resolved = mission?.state !== "redaction" && mission?.state !== "plan" ? mission?.folders : undefined;
-  if (type.reportsFolder) lines.push(resolved?.reports ? b.reports(resolved.reports) : b.reportsLater(type.reportsFolder));
+  const shared = type.roles.some((role) => role.isolation === "shared");
+  if (type.reportsFolder) lines.push(resolved?.reports ? b.reports(resolved.reports, shared) : b.reportsLater(type.reportsFolder, shared));
   if (type.scratchFolder) {
     const codex = agent === "claude" ? "" : ` ${b.scratchCodex}`;
     if (resolved?.scratch) lines.push(b.scratch(resolved.scratch) + codex);
@@ -216,10 +210,9 @@ export async function fleetTypeBlock(fleetId: string, reader: BlockReader, agent
   const mission = missionOf(nodesStore.getState().nodes[fleetId]);
   const parts: string[] = [b.header(type.name, oneLine(type.description), reader)];
   if (type.playbook.trim()) parts.push(`${b.playbook}\n${type.playbook.trim()}`);
-  // Until shared worktrees exist (card 7), what a playbook says of a shared role never committing is overruled: each
-  // agent commits on its own branch, or its work would be merged empty.
-  const sharedNow = !SHARED_WORKTREES && type.roles.some((role) => role.isolation === "shared") ? [b.sharedForNow] : [];
-  if (type.roles.length > 0) parts.push([reader === "fleet" ? b.rosterFleet : b.rosterManager, ...type.roles.map((role) => rosterLine(role, presets, agent)), ...sharedNow].join("\n"));
+  // A shared role's worktree, said once under the roster: the Fleet plans its tasks by it, the Manager runs them by it.
+  const sharedHow = type.roles.some((role) => role.isolation === "shared") ? [b.sharedHow] : [];
+  if (type.roles.length > 0) parts.push([reader === "fleet" ? b.rosterFleet : b.rosterManager, ...type.roles.map((role) => rosterLine(role, presets, agent)), ...sharedHow].join("\n"));
   else if (reader === "fleet") parts.push(b.rosterEmpty);
   if (type.phases.length > 0) parts.push([b.phases, ...type.phases.map((phase, i) => b.phase(i + 1, phase.title, oneLine(phase.goal), phase.roles, oneLine(phase.gate)))].join("\n"));
   const settings = [b.budgets[type.switches.budgets], b.approval[type.switches.planApproval], ...(type.maxActive !== null ? [b.maxActive(Math.min(type.maxActive, MAX_AGENTS))] : [])];
@@ -227,8 +220,8 @@ export async function fleetTypeBlock(fleetId: string, reader: BlockReader, agent
   return parts.join("\n\n");
 }
 
-/** Whether a role's agents share a worktree, and so write without committing (`SHARED_WORKTREES`). */
-export const sharesWorktree = (role: PlanRole | undefined) => SHARED_WORKTREES && role?.shared === true;
+/** Whether a role's agents share a worktree, and so write without committing (`./sharedGroups`). */
+export const sharesWorktree = (role: PlanRole | undefined) => role?.shared === true;
 
 /**
  * What an agent of a typed mission is told beyond its sub-task (`subTaskText`'s `typed`): its role and what it does,
@@ -243,7 +236,7 @@ export function typedBriefNote(read: FleetTypeRead, mission: Mission, task: Pick
   const folders = mission.folders;
   return [
     ...(role ? [b.role(role.name, oneLine(described?.description ?? ""))] : []),
-    ...(folders?.reports ? [b.reports(folders.reports)] : []),
+    ...(folders?.reports ? [sharesWorktree(role) ? b.reportsShared(folders.reports) : b.reports(folders.reports)] : []),
     ...(folders?.scratch ? [b.scratch(folders.scratch) + (agent === "claude" ? "" : ` ${b.scratchCodex}`)] : []),
     sharesWorktree(role) ? b.commitShared : b.commitOwn,
   ].join(" ");

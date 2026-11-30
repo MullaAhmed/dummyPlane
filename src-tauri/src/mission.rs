@@ -1059,20 +1059,36 @@ fn inventory(status: &str, root: &Path, path: &Path) -> Inventory {
     found
 }
 
-/// Commits the uncommitted work of the worktree at `path` on its own branch `branch`, as `WIP_MESSAGE`: untracked
-/// files included, ignored ones left out (`git add -A`), and never an `.env*` (`NO_ENV`; one the agent staged is backed
-/// out of the index first) nor what `found` keeps aside; with the user's identity, no hook of the repository, no
-/// signing (nobody is there to answer a prompt) and no `gc` started. Its short sha, none when nothing but what is kept
-/// aside had changed; or why not, its files as they were. Never on a branch dummyPlane did not make for it, a detached
-/// HEAD or a merge under way.
-fn save_wip(path: &Path, branch: &str, found: &Inventory) -> Result<Option<String>, String> {
+/// Whether a commit may be made in the worktree at `path`, or why not: never on a branch dummyPlane did not make for it
+/// (`branch` is the worktree's own), a detached HEAD, a merge under way, nor where git refuses to write.
+fn may_commit(path: &Path, branch: &str) -> Result<(), String> {
     if current_branch(path).as_deref() != Some(branch) {
         return Err(format!("its worktree is not on {branch}"));
     }
     if operation_under_way(path) {
         return Err("a merge or a rebase is under way there".to_string());
     }
-    crate::git::writable(path)?;
+    crate::git::writable(path)
+}
+
+/// Commits the uncommitted work of the worktree at `path` on its own branch `branch`, as `WIP_MESSAGE` (`commit_all`).
+/// Its short sha, none when nothing but what `found` keeps aside had changed; or why not, its files as they were.
+fn save_wip(path: &Path, branch: &str, found: &Inventory) -> Result<Option<String>, String> {
+    may_commit(path, branch)?;
+    commit_all(path, found, WIP_MESSAGE).map(|(sha, _)| sha)
+}
+
+/// Commits everything the worktree at `path` holds, as `message`: untracked files included, ignored ones left out
+/// (`git add -A`), and never an `.env*` (`NO_ENV`; one an agent staged is backed out of the index first) nor what
+/// `found` keeps aside (`Inventory::unignored`); with the user's identity, no hook of the repository, no signing
+/// (nobody is there to answer a prompt), no `gc` started, and the message as given, on git's standard input. Its short
+/// sha, none when nothing was staged (never an empty commit), and the names git staged, as it writes them (forward
+/// slashes, from the worktree's root); or why not, its files as they were. The caller has asked `may_commit`.
+fn commit_all(
+    path: &Path,
+    found: &Inventory,
+    message: &str,
+) -> Result<(Option<String>, Vec<String>), String> {
     let undo = || {
         // Staged by the add only: the files stay as they are, and the worktree with them.
         let _ = squash_git(path, &["reset", "-q"], None);
@@ -1105,8 +1121,9 @@ fn save_wip(path: &Path, branch: &str, found: &Inventory) -> Result<Option<Strin
         return Err("an .env file would have gone into its commit".to_string());
     }
     if names.is_empty() {
-        return Ok(None);
+        return Ok((None, Vec::new()));
     }
+    let names: Vec<String> = names.into_iter().map(str::to_string).collect();
     let commit = [
         "-c",
         "gc.auto=0",
@@ -1118,11 +1135,46 @@ fn save_wip(path: &Path, branch: &str, found: &Inventory) -> Result<Option<Strin
         "-F",
         "-",
     ];
-    if let Err(err) = squash_git(path, &commit, Some(WIP_MESSAGE)) {
+    if let Err(err) = squash_git(path, &commit, Some(message)) {
         undo();
         return Err(first_line(&err));
     }
-    git(path, &["rev-parse", "--short", "HEAD"]).map(Some)
+    let sha = git(path, &["rev-parse", "--short", "HEAD"])?;
+    Ok((Some(sha), names))
+}
+
+/// What the commit of a shared worktree did (`commit_shared`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedCommit {
+    /// Its short sha; none when the worktree held nothing to commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// What it took in, as git names them (forward slashes, from the worktree's root).
+    pub files: Vec<String>,
+    /// What it left out though it is there: `.env*` files and repositories of their own nested inside.
+    pub left: Vec<String>,
+}
+
+/// Commits what the shared worktree at `worktree` holds on its own branch `branch`, as `message`: the work of the
+/// agents of one fleet role, who write there and never commit. Everything goes in (`commit_all`: untracked files
+/// included, ignored ones left out by git itself) but an `.env*` and a repository of its own nested inside, which
+/// `left` names. Nothing to commit is no commit, never an empty one. The status is read without the ignored files:
+/// `--ignored` would walk big ignored folders, such as the copied `.claude/skills`.
+pub fn commit_shared(worktree: &Path, branch: &str, message: &str) -> Result<SharedCommit, String> {
+    may_commit(worktree, branch)?;
+    let status = git_raw(
+        worktree,
+        &["status", "--porcelain", "-z", "--untracked-files=all"],
+    )?;
+    // Without a `!!` entry, the folder to compare ignored files with is never read.
+    let found = inventory(&status, worktree, worktree);
+    let (commit, files) = commit_all(worktree, &found, message)?;
+    Ok(SharedCommit {
+        commit,
+        files,
+        left: found.unignored,
+    })
 }
 
 /// The folder where the worktree `name` keeps `keep`: `.kept\<name>` beside the worktrees, or `.kept\<name>-2`… when
@@ -3010,6 +3062,122 @@ mod tests {
             vec!["dummyplane/auth (WIP saved at clean-up)".to_string()]
         );
         assert_eq!(run(&proj, &["show", "dummyplane/auth:scratch.txt"]), "x");
+    }
+
+    /// A shared worktree is committed whole: what was changed and what is new, named as git names it.
+    #[test]
+    fn commit_shared_takes_in_a_change_and_a_new_file() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let m = Path::new(&mission.path);
+        write_in(m, "a.txt", "a\nchanged\n");
+        write_in(m, "new/b.txt", "b\n");
+        let done = commit_shared(m, &mission.branch, "Fleet role: build").unwrap();
+        assert_eq!(done.commit, Some(run(m, &["rev-parse", "--short", "HEAD"])));
+        assert_eq!(
+            done.files,
+            vec!["a.txt".to_string(), "new/b.txt".to_string()]
+        );
+        assert!(done.left.is_empty());
+        assert_eq!(run(m, &["status", "--porcelain"]), "");
+        assert_eq!(run(m, &["show", "HEAD:new/b.txt"]), "b");
+    }
+
+    /// What git ignores stays out of it by git's own rule; an `.env*` (staged by an agent or not) and a repository of
+    /// its own nested inside stay out by dummyPlane's, named in `left` and left on disk.
+    #[test]
+    fn commit_shared_leaves_out_what_is_ignored_an_env_file_and_a_nested_repository() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let m = Path::new(&mission.path);
+        commit(m, ".gitignore", "ignored.log\n", "ignore the log");
+        write_in(m, "ignored.log", "log\n");
+        write_in(m, ".env.local", "TOKEN=agent\n");
+        run(m, &["add", ".env.local"]);
+        write_in(m, "inner/file.txt", "inner\n");
+        run(&m.join("inner"), &["init", "-q"]);
+        write_in(m, "keep.txt", "keep\n");
+        let done = commit_shared(m, &mission.branch, "Fleet role: build").unwrap();
+        assert!(done.commit.is_some());
+        assert_eq!(done.files, vec!["keep.txt".to_string()]);
+        assert_eq!(
+            done.left,
+            vec![".env.local".to_string(), "inner/".to_string()]
+        );
+        assert_eq!(
+            run(m, &["ls-tree", "-r", "--name-only", "HEAD"]),
+            ".gitignore\na.txt\nkeep.txt"
+        );
+        assert_eq!(read(m, ".env.local"), "TOKEN=agent\n");
+        assert_eq!(read(m, "ignored.log"), "log\n");
+        assert_eq!(read(m, "inner/file.txt"), "inner\n");
+        // What is left is still there to see, untracked and no longer staged.
+        assert_eq!(
+            run(m, &["status", "--porcelain", "--untracked-files=all"]),
+            "?? .env.local\n?? inner/"
+        );
+    }
+
+    /// Nothing to commit is no commit: never an empty one, whether the worktree is clean or holds only what is left out.
+    #[test]
+    fn commit_shared_makes_no_empty_commit() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let m = Path::new(&mission.path);
+        let head = run(m, &["rev-parse", "HEAD"]);
+        let done = commit_shared(m, &mission.branch, "Fleet role: build").unwrap();
+        assert_eq!(
+            done,
+            SharedCommit {
+                commit: None,
+                files: Vec::new(),
+                left: Vec::new()
+            }
+        );
+        assert_eq!(run(m, &["rev-parse", "HEAD"]), head);
+        write_in(m, ".env.local", "TOKEN=agent\n");
+        let done = commit_shared(m, &mission.branch, "Fleet role: build").unwrap();
+        assert_eq!(done.commit, None);
+        assert!(done.files.is_empty());
+        assert_eq!(done.left, vec![".env.local".to_string()]);
+        assert_eq!(run(m, &["rev-parse", "HEAD"]), head);
+    }
+
+    /// A worktree on another branch than the one named is not committed to: its files are as they were.
+    #[test]
+    fn commit_shared_refuses_a_worktree_on_another_branch() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let m = Path::new(&mission.path);
+        write_in(m, "new.txt", "new\n");
+        let head = run(m, &["rev-parse", "HEAD"]);
+        let err = commit_shared(m, "dummyplane/other", "Fleet role: build").unwrap_err();
+        assert_eq!(err, "its worktree is not on dummyplane/other");
+        assert_eq!(run(m, &["rev-parse", "HEAD"]), head);
+        assert_eq!(run(m, &["status", "--porcelain"]), "?? new.txt");
+    }
+
+    /// The message is the one given, whatever it holds: no trailer, no line added; the commit is the user's.
+    #[test]
+    fn commit_shared_commits_as_the_message_it_is_given() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let m = Path::new(&mission.path);
+        write_in(m, "new.txt", "new\n");
+        let message = "Fleet role: build\n\nFirst of the body.\nSecond of the body.";
+        commit_shared(m, &mission.branch, message).unwrap();
+        assert_eq!(run(m, &["log", "-1", "--format=%B"]), message);
+        assert_eq!(run(m, &["log", "-1", "--format=%an <%ae>"]), "t <t@t>");
     }
 
     #[test]

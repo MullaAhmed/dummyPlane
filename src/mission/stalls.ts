@@ -12,6 +12,7 @@ import { isRestarting, isRunning } from "@/store/terminalStatus";
 import { notify } from "./events";
 import { missionMessages } from "./messages";
 import type { Member, Mission } from "./mission";
+import { countsMerged, teammateAtWork } from "./sharedGroups";
 import { isFleetClosed, missionOf, missionRunner } from "./store";
 
 /**
@@ -122,10 +123,13 @@ export function openWork(mission: Mission): string[] {
   const t = messages(agentMessages).lines;
   const names = (members: Member[]) => members.map((m) => m.name).join(", ");
   // A done report waits for its merge, but a runner at rest while its teammates still work is doing what it should: it is
-  // work only once nobody is left at work, or once a queued task waits behind that merge (`notMoved`).
+  // work only once nobody is left at work, or once a queued task waits behind that merge (`notMoved`). A shared
+  // worktree's agent waits for its group's last agent, whose report merges them all: no merge is due for it meanwhile.
   const atWork = mission.members.some(open);
   const unmerged =
-    atWork && !(mission.queue?.length ?? 0) ? [] : mission.members.filter((m) => m.report?.status === "termine" && !m.merged && !m.cleanedUp && !m.handedTo);
+    atWork && !(mission.queue?.length ?? 0)
+      ? []
+      : mission.members.filter((m) => m.report?.status === "termine" && !countsMerged(mission, m) && !teammateAtWork(mission, m) && !m.cleanedUp && !m.handedTo);
   const undecided = mission.members.filter((m) => (m.report?.status === "bloque" || m.report?.status === "echec") && !m.handedTo && !m.abandoned);
   const work = [
     ...(unmerged.length ? [t.openUnmerged(names(unmerged))] : []),

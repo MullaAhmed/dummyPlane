@@ -1763,10 +1763,10 @@ describe("a typed mission's queued task (docs/design/fleets.md, \"How it applies
     expect(vi.mocked(addTerminal).mock.calls[0][1].addDirs).toEqual([SCRATCH]);
     await vi.waitFor(() => expect(sentTo("n1")).toHaveLength(1));
     const [brief] = sentTo("n1");
-    expect(brief).toContain(`Your role: Auditor (Audits one screen). Commit your report under ${REPORTS}. Scratch folder, outside the repo and shared with the mission's agents: ${SCRATCH}`);
-    // A shared role's agent commits too, until card 7 gives them one worktree (TODO card 7).
-    expect(brief).toContain("This worktree is yours alone: commit your work on your branch.");
-    expect(brief).not.toContain("never commit");
+    expect(brief).toContain(`Your role: Auditor (Audits one screen). Write your report under ${REPORTS}. Scratch folder, outside the repo and shared with the mission's agents: ${SCRATCH}`);
+    // A shared role's agent writes and never commits: dummyPlane commits its group's worktree (`./groupCommit`).
+    expect(brief).toContain("This worktree is shared with your role's agents of this phase: write your files but never commit; dummyPlane commits what you all wrote once the last of you reported.");
+    expect(brief).not.toContain("This worktree is yours alone");
     expect(brief.indexOf("API —")).toBeLessThan(brief.indexOf("Your role: Auditor"));
   });
 
@@ -1784,7 +1784,7 @@ describe("a typed mission's queued task (docs/design/fleets.md, \"How it applies
     nodesStore.getState().update("chef", { fleetTypeId: AUDIT.id });
     expect(await giveNext("chef", missionNow().members[0])).toEqual({ given: expect.stringContaining('takes "API"') });
     await vi.waitFor(() => expect(sentTo("n1")).toHaveLength(1));
-    expect(sentTo("n1")[0]).toContain(`Your role: Auditor (Audits one screen). Commit your report under ${REPORTS}.`);
+    expect(sentTo("n1")[0]).toContain(`Your role: Auditor (Audits one screen). Write your report under ${REPORTS}.`);
     // No scratch folder in this mission's folders: none is granted nor told.
     expect(sentTo("n1")[0]).not.toContain("Scratch folder");
     expect(vi.mocked(addTerminal).mock.calls[0][1]).not.toHaveProperty("addDirs");
