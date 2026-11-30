@@ -1,5 +1,6 @@
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { arrangedLayoutOf, arrangedOrderOf, groupInfoOf, withArrangedLayout, type Rect } from "@/canvas/groups";
+import { nestFrameAround, nestIdsOf, nestsOf } from "@/canvas/nests";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { settleNotes } from "@/nodes/note/link";
 import { boxOf, containerOf, endsOf, followedArrow } from "./arrangeDrawings";
@@ -642,7 +643,9 @@ export function roomForGroups(
     if (!was) return true;
     return frame.x < was.x - 0.5 || frame.y < was.y - 0.5 || frame.x + frame.width > was.x + was.width + 0.5 || frame.y + frame.height > was.y + was.height + 0.5;
   };
-  const grown = input.elements.filter((e) => !e.isDeleted && groupInfoOf(e) !== null && !groupInfoOf(e)!.folded && grew(e));
+  // A nest's frame only follows its inner groups (./nests.ts): they make the room, and it is fitted around them after.
+  const nestIds = nestIdsOf(input.elements);
+  const grown = input.elements.filter((e) => !e.isDeleted && groupInfoOf(e) !== null && !groupInfoOf(e)!.folded && !nestIds.has(e.id) && grew(e));
   if (grown.length === 0) return null;
   const reading = readScene({ ...input, scope: "canvas" });
   const scope = new Set(grown.map((frame) => reading.unitOf(frame.id)));
@@ -652,6 +655,7 @@ export function roomForGroups(
   };
   const targets = new Map<string, Rect>();
   makeRoom(reading, input.isMinimized, scope, targets, was);
+  nestsFitted(reading, targets);
   return targets.size === 0 ? null : written(input.elements, reading, targets, new Set(), new Map());
 }
 
@@ -679,7 +683,10 @@ function readScene(input: ArrangeInput) {
   const asked = input.scope ?? "auto";
   const live = elements.filter((e) => !e.isDeleted);
   const byId = new Map(live.map((e) => [e.id, e]));
-  const frames = live.filter((e) => e.type === "frame");
+  // A nest's frame (src/agents/nests.ts) is no block of its own, nor any element's frame: its inner groups are blocks,
+  // kept together by the nest passes (`apartInNests`, `nestsFitted`, `arrangeNest`).
+  const nests = nestsOf(live);
+  const frames = live.filter((e) => e.type === "frame" && !nests.has(e.id));
   const frameIds = new Set(frames.map((f) => f.id));
   const nodes = live.filter((e) => nodeKindOf(e) !== null);
   const nodeIds = new Set(nodes.map((n) => n.id));
@@ -757,7 +764,7 @@ function readScene(input: ArrangeInput) {
   // block stays where it stands. A single element selected in `auto` (a stray selection) is still the whole canvas.
   const alone = asked === "selection" || (asked === "auto" && (input.only ?? []).filter((id) => byId.has(id)).length >= 2);
   const scope = insideOne ? new Set([unitOf(insideOne)]) : alone ? selectedUnits : new Set(unitMembers.keys());
-  return { aspect, layout, live, byId, frames, frameIds, nodes, nodeIds, inFrame, liveParent, attachmentOf, anchorOf, groupFrameOf, units, unitOf, unitMembers, selected, insideOne, alone, scope };
+  return { aspect, layout, live, byId, frames, frameIds, nodes, nodeIds, inFrame, liveParent, attachmentOf, anchorOf, groupFrameOf, units, unitOf, unitMembers, selected, insideOne, alone, scope, nests };
 }
 
 /**
@@ -765,7 +772,9 @@ function readScene(input: ArrangeInput) {
  * and not the selection alone asked for. The reading `arrangedElements` makes, whether or not anything moves.
  */
 export function arrangesWholeCanvas(input: ArrangeInput): boolean {
-  const { insideOne, alone } = readScene(input);
+  const { insideOne, alone, nests } = readScene(input);
+  // A nest alone selected: its own Arrange (`arrangeNest`).
+  if ((input.scope ?? "auto") !== "canvas" && input.only?.length === 1 && nests.has(input.only[0])) return false;
   return !insideOne && !alone;
 }
 
@@ -773,6 +782,9 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
   const { elements, parentOf, isMinimized } = input;
   const reading = readScene(input);
   const { aspect, layout, live, byId, frames, nodes, nodeIds, inFrame, liveParent, attachmentOf, anchorOf, groupFrameOf, unitOf, unitMembers, selected, insideOne, alone, scope } = reading;
+  // A nest's own Arrange (its menu's, its ring's): its inner groups laid out as blocks.
+  const nestAsked = (input.scope ?? "auto") !== "canvas" && input.only?.length === 1 ? input.only[0] : null;
+  if (nestAsked && reading.nests.has(nestAsked)) return arrangeNest(input, reading, nestAsked);
   // The selection alone, and nothing in it to arrange (drawings outside frames): nothing moves, not even the rest.
   if (alone && selected.length === 0) return null;
 
@@ -900,9 +912,10 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
     }
   }
 
-  // The blocks, as they stand once their groups are tidied.
+  // The blocks, as they stand once their groups are tidied; a nest's inner groups kept clear of one another, then one block.
   const { rectNow, blockOf } = standingOf(reading, isMinimized, targets);
-  const blocks: Block[] = insideOne ? [] : [...scope].map(blockOf);
+  if (!insideOne) apartInNests(reading, isMinimized, targets, scope);
+  const blocks: Block[] = insideOne ? [] : nestBlocks(reading, isMinimized, targets, [...scope].map((unit) => ({ unit, block: blockOf(unit) })));
 
   if (blocks.length > 0) {
     const origin = boundsOf(blocks.map((b) => b.rect));
@@ -946,7 +959,114 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
 
   // What was arranged, over the blocks left out: those move out of its way. The whole canvas leaves none out.
   makeRoom(reading, isMinimized, scope, targets, boxOf);
+  nestsFitted(reading, targets);
   return written(elements, reading, targets, followers, data);
+}
+
+/**
+ * Each nest with an inner group in `scope`: its inner groups kept clear of one another as their tidying left them
+ * (one grown over the next pushes it right or down, ./arrangeRoom.ts), their moves added to `targets`.
+ */
+function apartInNests(reading: SceneReading, isMinimized: (nodeId: string) => boolean, targets: Map<string, Rect>, scope: ReadonlySet<string>) {
+  const { byId, unitOf } = reading;
+  const { rectNow, boxNow, blockOf } = standingOf(reading, isMinimized, targets);
+  for (const children of reading.nests.values()) {
+    if (!children.some((c) => scope.has(unitOf(c.id)))) continue;
+    const units = [...new Set(children.map((c) => unitOf(c.id)))];
+    const bodies = units.map((unit) => {
+      const frames = children.filter((c) => unitOf(c.id) === unit);
+      return { ...blockOf(unit), was: frames.map(boxOf), now: frames.map(boxNow), fixed: false };
+    });
+    const shifts = roomMade(bodies, hGap, (above, below) => vGap([above], [below]));
+    bodies.forEach((body, i) => {
+      const { x: dx, y: dy } = shifts[i];
+      if (Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) return;
+      for (const id of body.ids) {
+        const e = byId.get(id);
+        if (!e) continue;
+        const at = rectNow(e);
+        targets.set(id, { ...at, x: at.x + dx, y: at.y + dy });
+      }
+    });
+  }
+}
+
+/**
+ * The canvas's blocks with the inner groups of each nest made one block, the nest's frame with them: it moves whole,
+ * as a group does, its rect the nest's frame fitted around them as they now stand.
+ */
+function nestBlocks(reading: SceneReading, isMinimized: (nodeId: string) => boolean, targets: Map<string, Rect>, blocks: readonly { unit: string; block: Block }[]): Block[] {
+  const { unitOf } = reading;
+  const { rectNow } = standingOf(reading, isMinimized, targets);
+  const nestOfUnit = new Map<string, string>();
+  for (const [nestId, children] of reading.nests) for (const child of children) nestOfUnit.set(unitOf(child.id), nestId);
+  const merged = new Map<string, Block>();
+  const out: Block[] = [];
+  for (const { unit, block } of blocks) {
+    const nestId = nestOfUnit.get(unit);
+    if (!nestId) {
+      out.push(block);
+      continue;
+    }
+    const was = merged.get(nestId);
+    const fitted = nestFrameAround(reading.nests.get(nestId)!.map(rectNow));
+    targets.set(nestId, fitted);
+    const ids = new Set([...(was?.ids ?? []), ...block.ids, nestId]);
+    const nest: Block = { ids, rect: fitted, compound: true, tab: false };
+    if (!was) out.push(nest);
+    else out[out.indexOf(was)] = nest;
+    merged.set(nestId, nest);
+  }
+  return out;
+}
+
+/** Each nest's frame fitted around its inner groups where `targets` takes them (./nests.ts keeps it so between writes). */
+function nestsFitted(reading: SceneReading, targets: Map<string, Rect>) {
+  for (const [nestId, children] of reading.nests) {
+    const nest = reading.byId.get(nestId)!;
+    const fitted = nestFrameAround(children.map((c) => targets.get(c.id) ?? rectOf(c)));
+    if (differs(targets.get(nestId) ?? rectOf(nest), fitted)) targets.set(nestId, fitted);
+  }
+}
+
+/**
+ * A nest's own Arrange: its inner groups laid out as blocks in the layout (one row, one column, N to a row, the grid
+ * packed to the view's shape, the tree hung by their wires), each whole with its frame, its members and their
+ * layout, from the nest's corner; the nest's frame fitted around them, the layout kept on it (`arrangedLayoutOf`). What
+ * they now cover moves out of their way. One undoable step, as any Arrange.
+ */
+function arrangeNest(input: ArrangeInput, reading: SceneReading, nestId: string): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {
+  const { byId, unitOf, live, nodeIds, liveParent, aspect, layout } = reading;
+  const nest = byId.get(nestId)!;
+  const children = reading.nests.get(nestId)!;
+  const targets = new Map<string, Rect>();
+  const { rectNow, blockOf } = standingOf(reading, input.isMinimized, targets);
+  const units = [...new Set(children.map((c) => unitOf(c.id)))];
+  const blocks = readingOrder(units.map(blockOf), (b) => b.rect);
+  const perRow = perRowOf(layout);
+  const main =
+    layout === "tree"
+      ? forest(blocks, live, (id) => nodeIds.has(id) && liveParent(id) !== null, aspect)
+      : perRow === null
+        ? bestShelves(blocks, (b) => b.rect, aspect, hGap, vGap)
+        : shelves(blocks, (b) => b.rect, Infinity, hGap, vGap, perRow);
+  const origin = { x: nest.x + PADDING, y: nest.y + PADDING_TOP };
+  for (const { item, x, y } of main.placed) {
+    const dx = origin.x + x - item.rect.x;
+    const dy = origin.y + y - item.rect.y;
+    if (Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) continue;
+    for (const id of item.ids) {
+      const e = byId.get(id);
+      if (!e) continue;
+      const at = rectNow(e);
+      targets.set(id, { ...at, x: at.x + dx, y: at.y + dy });
+    }
+  }
+  makeRoom(reading, input.isMinimized, new Set(units), targets, boxOf);
+  nestsFitted(reading, targets);
+  const data = new Map<string, ExcalidrawElement["customData"]>();
+  if (arrangedLayoutOf(nest) !== layout) data.set(nestId, withArrangedLayout(nest.customData, layout));
+  return written(input.elements, reading, targets, new Set(), data);
 }
 
 type SceneReading = ReturnType<typeof readScene>;

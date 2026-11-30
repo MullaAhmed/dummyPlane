@@ -384,9 +384,9 @@ describe("the selection ring's Ungroup", () => {
     expect(arcOf(RINGS.selection[6]!, { ...ctx, selectionIds: ["loose", "free"] })!.slots).toHaveLength(7);
   });
 
-  it("greys Ungroup, and says why, for a selection across two groups or past the group's frame", () => {
+  it("greys Ungroup, and says why, for a selection past the group's frame; across two groups, Group makes a group of them", () => {
     selecting("a", "c");
-    expect(seen()).toEqual(["Ungroup selection", "Ungroup", UngroupIcon, false, "the selection spans several groups"]);
+    expect(seen()).toEqual(["Group selection", "Group", Group, true, null]);
     selecting("a", "loose");
     expect(seen()).toEqual(["Ungroup selection", "Ungroup", UngroupIcon, false, "something outside the group is selected"]);
     selecting("g1", "r1", "r2");

@@ -4,6 +4,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { canvasStore } from "@/canvas/canvasStore";
 import { returnKeyboardToCanvas } from "@/canvas/keyboardFocus";
 import { createGroupFrame, foldedAway, groupInfoOf, isGroup, shownAgain, withGroupFolded, withGroupPantheon, withGroupSpeciality } from "@/canvas/groups";
+import { nestLinkOf, nestsOf, withNestLink } from "@/canvas/nests";
 import { allowRemoval } from "@/canvas/removalGuard";
 import { zoneOffsets } from "@/canvas/canvasFocus";
 import { cameraMotion } from "@/canvas/viewActions";
@@ -24,6 +25,7 @@ import { workspacesStore } from "@/store/workspaces";
 import { announceArrival, arriveLaunched, IN_VIEW, type Arrival } from "./arrivals";
 import { readableTargets } from "./groupView";
 import { anchorsOf } from "./attachments";
+import { nestedMemberIds, withNestsKept } from "./nests";
 import { clearSpot, frameAround, groupGrid } from "./groupLayout";
 import { fullRect } from "./selectionGroup";
 import { defaultLaunchOptions, type LaunchOptions } from "./launchAgent";
@@ -273,11 +275,18 @@ export function ungroup(groupId: string) {
   const frame = elements.find((e) => e.id === groupId);
   const folded = frame ? groupInfoOf(frame)?.folded === true : false;
   api.updateScene({
-    elements: elements.map((e) => {
-      if (e.id === groupId) return newElementWith(e, { isDeleted: true });
-      if (e.frameId === groupId) return released(e, folded);
-      return e;
-    }),
+    // A nest's Ungroup takes the nest alone: its groups stay, each whole, out of it. An inner group's leaves its nest
+    // fitted, or gone with fewer than two left: in this step, so one undo brings all of it back.
+    elements: [
+      ...withNestsKept(
+        elements.map((e) => {
+          if (e.id === groupId) return newElementWith(e, { isDeleted: true });
+          if (e.frameId === groupId) return released(e, folded);
+          if (nestLinkOf(e) === groupId) return newElementWith(e, { customData: withNestLink(e.customData, null) });
+          return e;
+        }),
+      ),
+    ],
     captureUpdate: CaptureUpdateAction.IMMEDIATELY,
   });
   returnKeyboardToCanvas();
@@ -327,7 +336,8 @@ export function leaveGroup(nodeId: string) {
   const api = canvasStore.getState().api;
   const next = api ? leftGroup(api.getSceneElementsIncludingDeleted(), nodeId) : null;
   if (!api || !next) return;
-  api.updateScene({ elements: next, captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+  // A group that went with its last agent leaves its nest fitted, or gone, in this step (./nests.ts).
+  api.updateScene({ elements: [...withNestsKept(next)], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
   returnKeyboardToCanvas();
 }
 
@@ -341,11 +351,15 @@ export function leaveGroup(nodeId: string) {
 export function closeGroup(groupId: string) {
   const api = canvasStore.getState().api;
   if (!api) return;
-  const elements = withGroupItemsFreed(api.getSceneElementsIncludingDeleted(), groupId);
-  const going = goingWithGroup(elements, groupId);
+  // A nest closes its groups, each as its own Close does, and goes with them.
+  const scene = api.getSceneElementsIncludingDeleted();
+  const groups = [...(nestsOf(scene).get(groupId)?.map((c) => c.id) ?? []), groupId];
+  const elements = groups.reduce<readonly ExcalidrawElement[]>((current, id) => withGroupItemsFreed(current, id), scene);
+  const going = new Set(groups.flatMap((id) => [...goingWithGroup(elements, id)]));
   allowRemoval(going);
   api.updateScene({
-    elements: elements.map((e) => (going.has(e.id) ? newElementWith(e, { isDeleted: true }) : e)),
+    // An inner group closed leaves its nest fitted, or gone, in this step (./nests.ts).
+    elements: [...withNestsKept(elements.map((e) => (going.has(e.id) ? newElementWith(e, { isDeleted: true }) : e)))],
     captureUpdate: CaptureUpdateAction.IMMEDIATELY,
   });
   returnKeyboardToCanvas();
@@ -385,12 +399,17 @@ export function closeStoredGroup(workspaceId: string, groupId: string) {
 
 /** Asks first when agents of the group are still running. */
 export function requestCloseGroup(groupId: string) {
-  const group = canvasStore.getState().frames.find((f) => f.id === groupId);
-  if (group?.memberIds.some(isAlive)) uiStore.getState().setClosingGroup(groupId);
+  if (groupMembers(groupId).some(isAlive)) uiStore.getState().setClosingGroup(groupId);
   else closeGroup(groupId);
 }
 
-/** The terminals of a group, for its menu's pause and resume. */
+/** The terminals of a group, for its menu's pause and resume: a nest's are those of its groups (./nests.ts). */
 export function groupMembers(groupId: string): string[] {
-  return canvasStore.getState().frames.find((f) => f.id === groupId)?.memberIds ?? [];
+  const { api, frames } = canvasStore.getState();
+  return nestedMemberIds(api?.getSceneElements() ?? [], frames, groupId);
+}
+
+/** Whether the group `groupId` is a nest, a group of groups (./nests.ts): its menu offers what acts on its groups only. */
+export function isNest(groupId: string): boolean {
+  return nestsOf(canvasStore.getState().api?.getSceneElements() ?? []).has(groupId);
 }

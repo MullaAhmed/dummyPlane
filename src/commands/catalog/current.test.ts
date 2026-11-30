@@ -30,7 +30,7 @@ vi.mock("@/agents/broadcast", async (importOriginal) => ({
   pauseAll: vi.fn(() => Promise.resolve()),
   resumeAll: vi.fn(() => Promise.resolve()),
 }));
-vi.mock("@/agents/groups", () => ({ requestCloseGroup: vi.fn(), ungroup: vi.fn(), setGroupFolded: vi.fn(), groupMembers: vi.fn(() => ["batman"]), leaveGroup: vi.fn() }));
+vi.mock("@/agents/groups", () => ({ requestCloseGroup: vi.fn(), ungroup: vi.fn(), setGroupFolded: vi.fn(), groupMembers: vi.fn(() => ["batman"]), leaveGroup: vi.fn(), isNest: vi.fn(() => false) }));
 vi.mock("@/fleet/fleets", () => ({ addFleetToGroup: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/agents/arrangeCanvas", () => ({ arrangeWorkspace: vi.fn() }));
 vi.mock("@/agents/terminals", () => ({ duplicateTerminal: vi.fn(() => Promise.resolve()), requestClose: vi.fn() }));

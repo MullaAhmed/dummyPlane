@@ -24,7 +24,7 @@ import { agentInk, AGENTS, AGENTS_WITHOUT_OPTIONS } from "./catalog";
 import { arrangeAs } from "./arrangeAs";
 import { ARRANGE_LAYOUTS, type ArrangeLayout } from "./arrangeLayout";
 import { agentsMessages } from "./messages";
-import { addAgentToGroup, groupMembers, requestCloseGroup, setGroupFolded, setGroupPantheon, ungroup } from "./groups";
+import { addAgentToGroup, groupMembers, isNest, requestCloseGroup, setGroupFolded, setGroupPantheon, ungroup } from "./groups";
 import { NamesMenu } from "./NamesMenu";
 import { addFleetToGroup } from "@/fleet/fleets";
 import { setRemoteControlAll } from "./remoteControl";
@@ -51,6 +51,9 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
   const folded = useCanvas((s) => s.frames.find((f) => f.id === groupId)?.group?.folded === true);
   // Only the agents found on this machine, as in the list of the ring's and the palette's Add agent (./GroupAgentMenu.tsx).
   const addable = AGENTS_WITHOUT_OPTIONS.filter((id) => isAvailable(agents, id));
+  // A group of groups (./nests.ts): its name, its Arrange, its Ungroup, and what acts on its groups' agents; nothing that
+  // adds to it, links it or folds it. Read when the menu renders, as it opens.
+  const nest = open && isNest(groupId);
   return (
     <DropdownMenu
       open={open}
@@ -95,40 +98,44 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
         >
           {t.groupMenu.rename}
         </DropdownMenuItem>
-        <SpecialityMenu groupId={groupId} speciality={speciality} onDone={() => setOpen(false)} />
-        <NamesMenu current={pantheon} onPick={(id) => setGroupPantheon(groupId, id)} />
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>{t.groupMenu.addAgent}</DropdownMenuSubTrigger>
-          <DropdownMenuSubContent>
-            {addable.map((id) => {
-              const meta = AGENTS[id];
-              return (
-                <DropdownMenuItem
-                  key={id}
-                  onSelect={() =>
-                    void addAgentToGroup(groupId, id).catch((error: unknown) =>
-                      toastError(messages(agentsMessages).launchFailed, { error, next: messages(agentsMessages).launchNext }),
-                    )
-                  }
-                >
-                  <meta.Icon style={{ color: agentInk(meta.tint) }} /> {meta.label}
-                </DropdownMenuItem>
-              );
-            })}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        <DropdownMenuItem
-          onSelect={() =>
-            void addFleetToGroup(groupId).catch((error: unknown) => toastError(messages(agentsMessages).fleetFailed, { error }))
-          }
-        >
-          {t.groupMenu.linkFleet}
-        </DropdownMenuItem>
+        {!nest && <SpecialityMenu groupId={groupId} speciality={speciality} onDone={() => setOpen(false)} />}
+        {!nest && <NamesMenu current={pantheon} onPick={(id) => setGroupPantheon(groupId, id)} />}
+        {!nest && (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>{t.groupMenu.addAgent}</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent>
+              {addable.map((id) => {
+                const meta = AGENTS[id];
+                return (
+                  <DropdownMenuItem
+                    key={id}
+                    onSelect={() =>
+                      void addAgentToGroup(groupId, id).catch((error: unknown) =>
+                        toastError(messages(agentsMessages).launchFailed, { error, next: messages(agentsMessages).launchNext }),
+                      )
+                    }
+                  >
+                    <meta.Icon style={{ color: agentInk(meta.tint) }} /> {meta.label}
+                  </DropdownMenuItem>
+                );
+              })}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        )}
+        {!nest && (
+          <DropdownMenuItem
+            onSelect={() =>
+              void addFleetToGroup(groupId).catch((error: unknown) => toastError(messages(agentsMessages).fleetFailed, { error }))
+            }
+          >
+            {t.groupMenu.linkFleet}
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem onSelect={() => void pauseAll(groupMembers(groupId))}>{t.groupMenu.pauseAll}</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void resumeAll(groupMembers(groupId))}>{t.groupMenu.resumeAll}</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void setRemoteControlAll(groupMembers(groupId), true)}>{t.remote.turnOn}</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void setRemoteControlAll(groupMembers(groupId), false)}>{t.remote.turnOff}</DropdownMenuItem>
-        <GroupNotesItem groupId={groupId} />
+        {!nest && <DropdownMenuItem onSelect={() => void setRemoteControlAll(groupMembers(groupId), true)}>{t.remote.turnOn}</DropdownMenuItem>}
+        {!nest && <DropdownMenuItem onSelect={() => void setRemoteControlAll(groupMembers(groupId), false)}>{t.remote.turnOff}</DropdownMenuItem>}
+        {!nest && <GroupNotesItem groupId={groupId} />}
         <DropdownMenuSeparator />
         {/* Its members inside its frame in a layout of the list, this once (the tree: who opened whom, downward, src/agents/arrangeTree.ts); one undo. */}
         <DropdownMenuSub>
@@ -141,7 +148,7 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
             ))}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-        <DropdownMenuItem onSelect={() => setGroupFolded(groupId, !folded)}>{folded ? t.groupMenu.unfold : t.groupMenu.fold}</DropdownMenuItem>
+        {!nest && <DropdownMenuItem onSelect={() => setGroupFolded(groupId, !folded)}>{folded ? t.groupMenu.unfold : t.groupMenu.fold}</DropdownMenuItem>}
         <DropdownMenuItem onSelect={() => ungroup(groupId)}>{t.groupMenu.ungroup}</DropdownMenuItem>
         <DropdownMenuItem variant="destructive" onSelect={() => requestCloseGroup(groupId)}>
           {t.groupMenu.close}

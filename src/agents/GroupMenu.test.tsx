@@ -113,6 +113,23 @@ it("lists the seven layouts under Arrange, and arranges the group once in the on
   document.body.replaceChildren();
 });
 
+it("offers a group of groups its name, its Arrange, Pause, Resume, Ungroup and Close only: nothing that adds to it, links it or folds it", async () => {
+  mockIPC(() => []);
+  const groupFrame = (id: string, dummyplane: Record<string, unknown>) => ({ id, type: "frame", isDeleted: false, customData: { dummyplane: { kind: "group", role: "general", pantheon: "greek", ...dummyplane } } });
+  const elements = [groupFrame("n", { holds: ["a", "b"] }), groupFrame("a", { nest: "n" }), groupFrame("b", { nest: "n" })];
+  canvasStore.setState({ frames: [{ ...frame(false), id: "n" }] as never, api: { getSceneElements: () => elements } as never });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<GroupMenu groupId="n" />));
+  await act(async () => host.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((i) => i.textContent?.trim());
+  expect(items).toEqual(["Rename", "Pause all", "Resume all", "Arrange", "Ungroup", "Close the group"]);
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+  canvasStore.setState({ api: null } as never);
+});
+
 it("lists under Add an agent the agents this machine has and no more, none greyed, and adds the one picked to the group", async () => {
   mockIPC(() => []);
   vi.clearAllMocks();

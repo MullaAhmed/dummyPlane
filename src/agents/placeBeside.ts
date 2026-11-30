@@ -6,6 +6,7 @@ import { makingRoomFor, withRoomForGroups } from "@/agents/groupRoom";
 import { rerouteWires } from "@/agents/wires";
 import { agentDrawings, boxOfElements } from "@/canvas/drawings";
 import { groupInfoOf, insertIntoFrame, type Rect } from "@/canvas/groups";
+import { nestLinkOf } from "@/canvas/nests";
 import { nodeKindOf } from "@/canvas/nodeElement";
 
 /**
@@ -36,8 +37,10 @@ export function placeBeside(
   const beside = { x: source.x + source.width + NODE_GAP, y: source.y, width: element.width, height: element.height };
   // In a group, only its own block is in the way (its members, their items and quick notes): the rest makes room for the frame once it has grown.
   const makingRoom = frame ? makingRoomFor(elements, frame.id) : new Set<string>();
+  // Nor the nest around its group (src/canvas/nests.ts), which fits it as it grows.
+  const ownNest = nestLinkOf(frame);
   const obstacles = elements
-    .filter((e) => !e.isDeleted && e.id !== element.id && e.id !== frame?.id && !makingRoom.has(e.id) && (nodeKindOf(e) !== null || e.type === "frame"))
+    .filter((e) => !e.isDeleted && e.id !== element.id && e.id !== frame?.id && e.id !== ownNest && !makingRoom.has(e.id) && (nodeKindOf(e) !== null || e.type === "frame"))
     .map(({ x, y, width, height }) => ({ x, y, width, height }));
   // An agent's drawing too (draw, src/mcp/drawTools.ts), one box each: it stands beside its agent, where an output
   // shown after it would land.

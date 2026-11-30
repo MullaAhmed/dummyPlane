@@ -1,5 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { BinaryFileData, BinaryFiles, ExcalidrawInitialDataState } from "@excalidraw/excalidraw/types";
+import { withNestsKept } from "@/agents/nests";
 import { elbowWires } from "@/agents/wires";
 import { loadWorkspace, saveScene } from "@/ipc/db";
 import { withoutSubagents } from "@/nodes/subagent/scene";
@@ -85,8 +86,8 @@ export function editStoredScene(workspaceId: string, edited: readonly Excalidraw
   const scene = cache.get(workspaceId);
   if (!scene) return;
   // A terminal moved or resized off screen takes its quick notes along: no canvas watches this scene (src/nodes/note).
-  // A drawing a fold hid shows again once its group is no longer folded (./groups.ts).
-  const elements = withFoldedDrawingsShown(notesClearOfNodes(settleNotes(edited)));
+  // A drawing a fold hid shows again once its group is no longer folded (./groups.ts); a nest fits its groups (./nests.ts).
+  const elements = withNestsKept(withFoldedDrawingsShown(notesClearOfNodes(settleNotes(edited))));
   cache.set(workspaceId, { ...scene, initialData: { ...scene.initialData, elements } });
   const live = elements.filter((e) => !e.isDeleted);
   // A node's row comes before its element: one on its way is not to purge.

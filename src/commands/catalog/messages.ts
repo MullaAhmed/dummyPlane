@@ -31,6 +31,8 @@ export const catalogMessages = defineMessages({
       groupSelected: "a group is selected",
       alreadyGrouped: "something selected is already in a group or a frame",
       inTheWay: "something is in the way",
+      looseWithGroups: "groups and loose items are selected together: group the loose ones first",
+      alreadyNested: "a group of groups can't go in another",
       manyGroups: "the selection spans several groups",
       outsideGroup: "something outside the group is selected",
     },

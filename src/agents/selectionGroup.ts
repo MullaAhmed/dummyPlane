@@ -3,6 +3,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { LABEL_ROOM, zoneOffsets } from "@/canvas/canvasFocus";
 import { canvasStore, type CanvasView } from "@/canvas/canvasStore";
 import { createGroupFrame, groupInfoOf, type Rect } from "@/canvas/groups";
+import { nestFrameAround, nestLinkOf, nestsOf } from "@/canvas/nests";
 import { NODE_SIZE, nodeKindOf } from "@/canvas/nodeElement";
 import { cameraMotion, type CameraInput } from "@/canvas/viewActions";
 import { nodesStore, terminalOf } from "@/store/nodes";
@@ -13,11 +14,12 @@ import { anchorsOf, isGroupItem } from "./attachments";
 import { boundsOf, frameAround, overlap } from "./groupLayout";
 import { pantheonForNewGroup } from "./naming";
 import { PANTHEONS } from "./names";
+import { withNewNest } from "./nests";
 import { screenRectOf } from "./placement";
 import { isWire } from "./wires";
 
 /** Why a selection cannot be grouped: see `groupingOf`. */
-export type GroupingBlock = "groupSelected" | "alreadyGrouped" | "inTheWay";
+export type GroupingBlock = "groupSelected" | "alreadyGrouped" | "inTheWay" | "looseWithGroups" | "alreadyNested";
 
 export interface Grouping {
   /** The terminals a group would wrap, in scene order. */
@@ -28,6 +30,8 @@ export interface Grouping {
    */
   members: ExcalidrawElement[];
   blocked: GroupingBlock | null;
+  /** Two groups or more selected: the group frames a nest would hold (src/agents/nests.ts), in scene order; else absent. */
+  nest?: string[];
 }
 
 /**
@@ -35,6 +39,7 @@ export interface Grouping {
  * file…). Drawings alone are Excalidraw's to group (Ctrl+G, their own group of shapes), not a group of agents.
  */
 export function canGroup(grouping: Grouping): boolean {
+  if (grouping.nest) return grouping.nest.length >= 2;
   return grouping.members.length >= 2 && grouping.members.some((e) => nodeKindOf(e) !== null);
 }
 
@@ -124,6 +129,8 @@ export function groupingOf(elements: readonly ExcalidrawElement[], ids: readonly
   const live = elements.filter((e) => !e.isDeleted);
   const selected = live.filter((e) => chosen.has(e.id));
   const terminals = selected.filter((e) => nodeKindOf(e) === "terminal");
+  const nesting = nestingOf(live, selected);
+  if (nesting) return { terminals, members: [], ...nesting };
   const picked = wholeDrawings(live, new Set(selected.filter(joins).map((e) => e.id)));
   const chosenMembers = live.filter((e) => picked.has(e.id));
   if (selected.some((e) => e.type === "frame")) return { terminals, members: chosenMembers, blocked: "groupSelected" };
@@ -134,6 +141,41 @@ export function groupingOf(elements: readonly ExcalidrawElement[], ids: readonly
   const inside = new Set(members.map((m) => m.id));
   const inTheWay = live.some((e) => !inside.has(e.id) && !carried.has(e.id) && (e.type === "frame" || nodeKindOf(e) !== null) && overlap(e, box) > 0);
   return { terminals, members, blocked: inTheWay ? "inTheWay" : null };
+}
+
+/**
+ * A selection that touches two groups or more (a group's frame, or any of its members, counts as the group): "Group"
+ * makes a nest around them (src/agents/nests.ts), each keeping its frame, its name and its members. Refused, with its
+ * reason, rather than bent:
+ * - something selected stands in no group (a loose terminal, a text): group the loose ones first, then the groups
+ *   (`looseWithGroups`); a wire or a member's quick note is no such thing;
+ * - one of the groups is a nest, or stands in one: one level only (`alreadyNested`);
+ * - a node or a frame that is none of theirs stands in the nest's box (`inTheWay`).
+ * Null when the selection touches fewer than two groups: an ordinary grouping.
+ */
+function nestingOf(live: readonly ExcalidrawElement[], selected: readonly ExcalidrawElement[]): { nest: string[]; blocked: GroupingBlock | null } | null {
+  const byId = new Map(live.map((e) => [e.id, e]));
+  const groupOf = (e: ExcalidrawElement): string | null => {
+    if (groupInfoOf(e)) return e.id;
+    const frame = e.frameId ? byId.get(e.frameId) : undefined;
+    return frame && groupInfoOf(frame) ? frame.id : null;
+  };
+  const touched = [...new Set(selected.map(groupOf).filter((id): id is string => id !== null))];
+  if (touched.length < 2) return null;
+  const nest = live.filter((e) => touched.includes(e.id)).map((e) => e.id);
+  const anchorOf = anchorsOf(live);
+  const carried = (e: ExcalidrawElement) => {
+    const anchor = anchorOf(e)?.anchor;
+    const host = anchor ? byId.get(anchor) : undefined;
+    return host !== undefined && host.frameId !== null && touched.includes(host.frameId);
+  };
+  if (selected.some((e) => groupOf(e) === null && !isWire(e) && !carried(e))) return { nest, blocked: "looseWithGroups" };
+  const nests = nestsOf(live);
+  if (touched.some((id) => nests.has(id) || nestLinkOf(byId.get(id)) !== null)) return { nest, blocked: "alreadyNested" };
+  const box = nestFrameAround(live.filter((e) => touched.includes(e.id)));
+  const theirs = (e: ExcalidrawElement) => touched.includes(e.id) || (e.frameId !== null && touched.includes(e.frameId)) || carried(e);
+  const inTheWay = live.some((e) => !theirs(e) && (e.type === "frame" || nodeKindOf(e) !== null) && overlap(e, box) > 0);
+  return { nest, blocked: inTheWay ? "inTheWay" : null };
 }
 
 /**
@@ -303,7 +345,9 @@ export function groupSelection(ids: readonly string[], input: CameraInput): stri
   const elements = api.getSceneElementsIncludingDeleted();
   const grouping = groupingOf(elements, ids);
   if (grouping.blocked || !canGroup(grouping)) return null;
-  const { elements: next, frame } = withNewGroup(elements, grouping.members, pantheonForNewGroup(workspaceId));
+  // Two groups or more: a nest around them (src/agents/nests.ts).
+  const made = grouping.nest ? withNewNest(elements, grouping.nest, pantheonForNewGroup(workspaceId)) : null;
+  const { elements: next, frame } = made ?? withNewGroup(elements, grouping.members, pantheonForNewGroup(workspaceId));
   api.updateScene({
     elements: next,
     appState: { selectedElementIds: { [frame.id]: true }, selectedGroupIds: {}, activeEmbeddable: null },
