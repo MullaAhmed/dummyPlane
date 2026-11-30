@@ -3,7 +3,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { LABEL_ROOM, zoneOffsets } from "@/canvas/canvasFocus";
 import { canvasStore, type CanvasView } from "@/canvas/canvasStore";
 import { createGroupFrame, groupInfoOf, type Rect } from "@/canvas/groups";
-import { nestFrameAround, nestLinkOf, nestsOf } from "@/canvas/nests";
+import { nestFrameAround, nestsOf } from "@/canvas/nests";
 import { NODE_SIZE, nodeKindOf } from "@/canvas/nodeElement";
 import { cameraMotion, type CameraInput } from "@/canvas/viewActions";
 import { nodesStore, terminalOf } from "@/store/nodes";
@@ -170,8 +170,10 @@ function nestingOf(live: readonly ExcalidrawElement[], selected: readonly Excali
     return host !== undefined && host.frameId !== null && touched.includes(host.frameId);
   };
   if (selected.some((e) => groupOf(e) === null && !isWire(e) && !carried(e))) return { nest, blocked: "looseWithGroups" };
+  // In a nest: both agreeing, the nest live (a link kept to a nest deleted, for an undo, is none).
   const nests = nestsOf(live);
-  if (touched.some((id) => nests.has(id) || nestLinkOf(byId.get(id)) !== null)) return { nest, blocked: "alreadyNested" };
+  const nested = new Set([...nests.values()].flatMap((children) => children.map((c) => c.id)));
+  if (touched.some((id) => nests.has(id) || nested.has(id))) return { nest, blocked: "alreadyNested" };
   const box = nestFrameAround(live.filter((e) => touched.includes(e.id)));
   const theirs = (e: ExcalidrawElement) => touched.includes(e.id) || (e.frameId !== null && touched.includes(e.frameId)) || carried(e);
   const inTheWay = live.some((e) => !theirs(e) && (e.type === "frame" || nodeKindOf(e) !== null) && overlap(e, box) > 0);

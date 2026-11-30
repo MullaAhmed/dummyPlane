@@ -1,6 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { createGroupFrame, type Rect, type SceneFrame } from "@/canvas/groups";
-import { heldOf, nestFrameAround, nestLinkOf, nestsOf, withHeld, withNestLink } from "@/canvas/nests";
+import { createGroupFrame, groupInfoOf, type Rect, type SceneFrame } from "@/canvas/groups";
+import { heldOf, isDissolved, nestFrameAround, nestLinkOf, nestsOf, withDissolved, withHeld, withNestLink } from "@/canvas/nests";
 import { PANTHEONS } from "./names";
 import { rerouteWires } from "./wires";
 
@@ -26,20 +26,25 @@ const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.l
 
 /**
  * `elements` with every nest kept to its rule (see the top of this file): its frame fitted around its inner groups,
- * its list of them up to date; gone, its inner groups set free, when fewer than two are left; no link left to a parent
- * that does not agree; nothing in its own frame. The scene itself when it all holds already.
+ * its list of them up to date; gone when fewer than two are left; no link left to a parent that does not agree;
+ * nothing in its own frame. The scene itself when it all holds already.
+ *
+ * A nest gone that way is only marked gone (`isDissolved`), its list and its last group's link kept: when two of its
+ * groups stand again (an undo of the Delete that took one, this rule running out of the undo history), it comes back
+ * around them. So does one the user deleted, by undo: a link to a parent deleted is kept, and a nest is live again as
+ * soon as its frame is. A link goes for good when its parent left the scene (not saved, gone at the next load) or
+ * does not list it (a copy).
  */
 export function withNestsKept<T extends ExcalidrawElement>(elements: readonly T[]): readonly T[] {
   const nests = nestsOf(elements);
   const fields = new Map<string, Partial<ExcalidrawElement>>();
   const add = (id: string, more: Partial<ExcalidrawElement>) => fields.set(id, { ...fields.get(id), ...more });
+  const all = new Map(elements.map((e) => [e.id, e]));
   const byId = new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
-  const going = new Set<string>();
   for (const [nestId, children] of nests) {
     const nest = byId.get(nestId)!;
     if (children.length < 2) {
-      going.add(nestId);
-      add(nestId, { isDeleted: true });
+      add(nestId, { isDeleted: true, customData: withDissolved(nest.customData, true) });
       continue;
     }
     const ids = children.map((c) => c.id);
@@ -47,10 +52,21 @@ export function withNestsKept<T extends ExcalidrawElement>(elements: readonly T[
     const fit = nestFrameAround(children);
     if (differs(nest, fit)) add(nestId, fit);
   }
+  // A nest this rule dissolved, two of its groups back: around them again.
+  for (const e of elements) {
+    if (!e.isDeleted || !isDissolved(e)) continue;
+    const back = heldOf(e)
+      .map((id) => byId.get(id))
+      .filter((c): c is T => c !== undefined && groupInfoOf(c) !== null && nestLinkOf(c) === e.id && heldOf(c).length === 0);
+    if (back.length < 2) continue;
+    add(e.id, { isDeleted: false, customData: withDissolved(withHeld(e.customData, back.map((c) => c.id)), false), ...nestFrameAround(back) });
+  }
   for (const e of byId.values()) {
     const link = nestLinkOf(e);
-    // An inner group whose parent went, or never held it (a copy): on its own.
-    if (link && (going.has(link) || !nests.get(link)?.some((c) => c.id === e.id))) add(e.id, { customData: withNestLink(e.customData, null) });
+    const parent = link ? all.get(link) : undefined;
+    // An inner group whose parent left the scene, or does not list it (a copy): on its own. One whose parent is only
+    // deleted keeps its link, for an undo.
+    if (link && (!parent || !heldOf(parent).includes(e.id))) add(e.id, { customData: withNestLink(e.customData, null) });
     // A nest holds nothing of its own: what Excalidraw dropped in its padding stays where it is, in no frame.
     if (e.frameId && nests.has(e.frameId)) add(e.id, { frameId: null });
   }

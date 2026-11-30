@@ -86,7 +86,7 @@ describe("groups of groups, as the user reaches them", () => {
     const again = nestThem();
     ungroup("b");
     expect(get(scene, again).isDeleted).toBe(true);
-    expect(nestLinkOf(get(scene, "a"))).toBeNull();
+    expect(nestsOf(scene).size).toBe(0);
     expect(get(scene, "y").frameId).toBeNull();
   });
 

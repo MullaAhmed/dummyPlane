@@ -33,6 +33,20 @@ export function withNestLink(customData: ExcalidrawElement["customData"], nestId
   return { ...customData, dummyplane: nestId ? { ...dummyplane, nest: nestId } : dummyplane };
 }
 
+/**
+ * Whether the nest rule dissolved this parent (fewer than two of its groups left, src/agents/nests.ts), rather than the
+ * user deleting it: it then comes back when two of its groups stand again, as an undo of the delete brings one back.
+ */
+export function isDissolved(frame: ExcalidrawElement | undefined): boolean {
+  return dataOf(frame).dissolved === true;
+}
+
+/** A parent's `customData` marked as dissolved by the nest rule, or not. */
+export function withDissolved(customData: ExcalidrawElement["customData"], dissolved: boolean): Record<string, unknown> {
+  const { dissolved: _previous, ...dummyplane } = (customData?.dummyplane ?? {}) as Record<string, unknown>;
+  return { ...customData, dummyplane: dissolved ? { ...dummyplane, dissolved: true } : dummyplane };
+}
+
 /** A group frame's `customData` holding the inner groups `ids`, or none. */
 export function withHeld(customData: ExcalidrawElement["customData"], ids: readonly string[] | null): Record<string, unknown> {
   const { holds: _previous, ...dummyplane } = (customData?.dummyplane ?? {}) as Record<string, unknown>;

@@ -90,7 +90,7 @@ describe("Group on two groups", () => {
     expect(groupingOf([...elements, ...third], ["a", "c"]).blocked).toBe("alreadyNested");
   });
 
-  it("goes when one group is left, its last group set free; fits the ones left when more stay", () => {
+  it("goes when one group is left, its last group on its own; fits the ones left when more stay", () => {
     const three = withNewNest([...column("a", 0, 0, ["x"]), ...column("b", 1200, 0, ["y"]), ...column("c", 2400, 0, ["z"])], ["a", "b", "c"], "greek");
     const nestId = three.frame.id;
     const lessC = withNestsKept(three.elements.map((e) => (e.id === "c" || e.frameId === "c" ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e)));
@@ -98,7 +98,33 @@ describe("Group on two groups", () => {
     expect(get(lessC, nestId).width).toBeLessThan(get(three.elements, nestId).width);
     const lessB = withNestsKept(lessC.map((e) => (e.id === "b" || e.frameId === "b" ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e)));
     expect(get(lessB, nestId).isDeleted).toBe(true);
-    expect(nestLinkOf(get(lessB, "a"))).toBeNull();
+    expect(nestsOf(lessB).size).toBe(0);
+  });
+
+  it("comes back with the group whose delete dissolved it, as an undo brings that group back (the Delete key, out of history)", () => {
+    const made = withNewNest([...column("a", 0, 0, ["x"]), ...column("b", 1200, 0, ["y"])], ["a", "b"], "greek");
+    const nestId = made.frame.id;
+    const scene = withNestsKept(made.elements);
+    const deleted = (elements: readonly ExcalidrawElement[], ids: readonly string[], on: boolean) =>
+      elements.map((e) => (ids.includes(e.id) ? ({ ...e, isDeleted: on } as ExcalidrawElement) : e));
+    // Delete on b: the scene watch dissolves the nest, out of the undo history.
+    const gone = withNestsKept(deleted(scene, ["b", "y"], true));
+    expect(get(gone, nestId).isDeleted).toBe(true);
+    expect(nestsOf(gone).size).toBe(0);
+    expect(withNestsKept(gone)).toBe(gone);
+    // Ctrl+Z brings b back (Excalidraw's history): the watch brings the nest back around both, as it was.
+    const undone = withNestsKept(deleted(gone, ["b", "y"], false));
+    expect(get(undone, nestId).isDeleted).toBe(false);
+    expect(nestsOf(undone).get(nestId)?.map((c) => c.id)).toEqual(["a", "b"]);
+    expect(at(undone, nestId)).toEqual(at(scene, nestId));
+    expect([get(undone, nestId).width, get(undone, nestId).height]).toEqual([get(scene, nestId).width, get(scene, nestId).height]);
+    expect(withNestsKept(undone)).toBe(undone);
+    // Delete on the nest itself, then Ctrl+Z: the nest is whole again; gone from the scene for good (a reload), its groups' links go.
+    const nestDeleted = withNestsKept(deleted(scene, [nestId], true));
+    expect(nestsOf(nestDeleted).size).toBe(0);
+    expect(nestsOf(withNestsKept(deleted(nestDeleted, [nestId], false))).get(nestId)?.map((c) => c.id)).toEqual(["a", "b"]);
+    const reloaded = withNestsKept(nestDeleted.filter((e) => e.id !== nestId));
+    for (const id of ["a", "b"]) expect(nestLinkOf(get(reloaded, id)), id).toBeNull();
   });
 });
 
@@ -144,6 +170,16 @@ describe("a nest kept around its groups", () => {
     // Dragged with one of its groups selected: that one moved once, the other follows.
     const both = withNestsKept(withNestsFollowed(moveBy(scene, ["n", "a"], 0, 500), seen));
     for (const id of ["a", "b", "root", "diana"]) expect(at(both, id), id).toEqual({ x: get(scene, id).x, y: get(scene, id).y + 500 });
+    // Two of three groups dragged together (the nest not selected): those two move, the nest fits them, the third stays;
+    // and the change the fit makes moves nothing either, even when the nest only slid, at the same size.
+    const three = withNestsKept(withNewNest([...column("p", 0, 0, ["p1"]), ...column("q", 1000, 0, ["q1"]), ...column("r", 2000, 0, ["r1"])], ["p", "q", "r"], "greek").elements);
+    const threeSeen = nestPlaces(three);
+    const slid = withNestsKept(withNestsFollowed(moveBy(three, ["p", "q"], 3000, 0), threeSeen));
+    expect(at(slid, "r")).toEqual(at(three, "r"));
+    expect(at(slid, "p")).toEqual({ x: get(three, "p").x + 3000, y: get(three, "p").y });
+    const nestOfThree = [...nestsOf(slid).keys()][0];
+    expect(get(slid, nestOfThree).width).toBe(get(three, nestOfThree).width);
+    expect(withNestsKept(withNestsFollowed(slid, nestPlaces(slid)))).toBe(slid);
     // One of its groups dragged alone: the nest follows it, fitted, and takes nothing along.
     const one = withNestsKept(withNestsFollowed(moveBy(scene, ["b"], 0, 900), seen));
     expect(at(one, "a")).toEqual(at(scene, "a"));
