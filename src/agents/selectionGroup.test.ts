@@ -77,10 +77,11 @@ beforeEach(async () => {
 });
 
 describe("what a selection can be grouped into", () => {
-  it("takes the terminals of the selection, in scene order, and leaves a fleet and the drawings out", () => {
+  it("takes the terminals of the selection and the drawings selected with them, in scene order, and leaves a fleet out", () => {
     const elements = [terminal("a", 0, 0), rectangle("r"), fleet("chef", 3000, 0), terminal("b", 800, 0), terminal("c", 1600, 0)];
     const grouping = groupingOf(elements, ["b", "r", "chef", "a"]);
     expect(grouping.terminals.map((t) => t.id)).toEqual(["a", "b"]);
+    expect(grouping.members.map((t) => t.id)).toEqual(["a", "r", "b"]);
     expect(grouping.blocked).toBeNull();
   });
 
@@ -281,16 +282,15 @@ describe("grouping the selection", () => {
     expect(second.name).toBe(PANTHEONS[1].label);
   });
 
-  it("puts the terminals in the group and nothing else: the scene knows its members, the others are untouched", () => {
+  it("puts the terminals and the drawing selected with them in the group and nothing else: the scene knows its members, the others are untouched", () => {
     const outside = terminal("out", 5000, 0);
-    const note = rectangle("r");
-    scene = [terminal("a", 0, 0), note, terminal("b", 800, 0), outside];
+    scene = [terminal("a", 0, 0), rectangle("r"), terminal("b", 800, 0), outside];
     const id = groupSelection(["a", "b", "r"], "keyboard")!;
     const frames = framesFromScene(scene);
     expect(frames.find((f) => f.id === id)).toMatchObject({ memberIds: ["a", "b"] });
     expect(groupOf(frames, "a")?.id).toBe(id);
     expect(groupOf(frames, "out")).toBeNull();
-    expect(scene).toContain(note);
+    expect(scene.find((e) => e.id === "r")?.frameId).toBe(id);
     expect(scene).toContain(outside);
   });
 

@@ -270,7 +270,7 @@ it("closes a group with the wires that led to it (final review H2)", () => {
   const wire = (id: string, to: string): Element => ({ id, type: "arrow", customData: { dummyplane: { kind: "wire" } }, startBinding: { elementId: "chef" }, endBinding: { elementId: to } });
   scene = [
     { id: "f1", type: "frame", customData: { dummyplane: { kind: "group", role: "general", pantheon: "egyptian" } } },
-    { id: "t1", type: "embeddable", frameId: "f1" },
+    { id: "t1", type: "embeddable", frameId: "f1", customData: { kind: "terminal" } },
     wire("w1", "f1"),
     wire("w2", "t1"),
     wire("w3", "ailleurs"),

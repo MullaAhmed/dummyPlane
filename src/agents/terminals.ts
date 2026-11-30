@@ -2,7 +2,7 @@ import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { revealNode } from "@/canvas/arrive";
 import { canvasStore } from "@/canvas/canvasStore";
-import { groupInfoOf, groupOf, insertIntoFrame, withGroupFolded, type Rect } from "@/canvas/groups";
+import { groupInfoOf, groupOf, insertIntoFrame, withFoldedDrawingsShown, withGroupFolded, type Rect } from "@/canvas/groups";
 import { allowRemoval } from "@/canvas/removalGuard";
 import { createNodeElement, nodeKindOf, nodeLink } from "@/canvas/nodeElement";
 import { expandedSize } from "@/nodes/terminal/minimize";
@@ -113,11 +113,16 @@ function placeFree(elements: readonly ExcalidrawElement[], element: ExcalidrawEl
 function joinGroup(elements: readonly ExcalidrawElement[], element: ExcalidrawElement, frame: ExcalidrawElement, avoid: readonly Rect[] = []) {
   const members = elements.filter((e) => !e.isDeleted && e.frameId === frame.id);
   const placed = freeCellClear(frame, members, avoid);
-  return insertIntoFrame(
-    elements,
-    newElementWith(element, { x: placed.cell.x, y: placed.cell.y, frameId: frame.id }),
-    newElementWith(frame, { width: placed.frame.width, height: placed.frame.height, customData: withGroupFolded(frame.customData, false) }),
-  );
+  // Joining unfolds the group: its drawings show again with it.
+  return [
+    ...withFoldedDrawingsShown(
+      insertIntoFrame(
+        elements,
+        newElementWith(element, { x: placed.cell.x, y: placed.cell.y, frameId: frame.id }),
+        newElementWith(frame, { width: placed.frame.width, height: placed.frame.height, customData: withGroupFolded(frame.customData, false) }),
+      ),
+    ),
+  ];
 }
 
 /** "Duplicate" of the header: a copy of the agent to the right of the node, or in its group's grid. */
@@ -206,7 +211,10 @@ export async function adoptCopies(workspaceId: string, copies: readonly { id: st
   // A note copied with its terminal stands beside the terminal's copy.
   const copyOf = new Map(copies.filter(({ id }) => ids.has(id)).map(({ id, sourceId }) => [sourceId, id]));
   const notes = new Set(copies.filter(({ id, sourceId }) => ids.has(id) && nodesStore.getState().nodes[sourceId]?.kind === "note").map(({ id }) => id));
-  api.updateScene({ elements: [...remapCopiedNotes(withRoomForGroups(linked, alignCopies(linked, ids)), copyOf, notes)], captureUpdate: CaptureUpdateAction.NEVER });
+  api.updateScene({
+    elements: [...remapCopiedNotes(withFoldedDrawingsShown(withRoomForGroups(linked, alignCopies(linked, ids))), copyOf, notes)],
+    captureUpdate: CaptureUpdateAction.NEVER,
+  });
 }
 
 /** Copies made inside a group (Ctrl+D, copy-paste) take its first free cells too. */

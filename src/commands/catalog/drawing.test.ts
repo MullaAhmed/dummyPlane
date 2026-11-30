@@ -186,7 +186,7 @@ describe("Dessin, sur la sélection", () => {
 
     it("is greyed, with its reason, when a terminal is already in a group or a group is selected", () => {
       selecting({ a: true, b: true, c: true });
-      expect([group.available(busy), group.disabled?.(busy)]).toEqual([true, "a terminal is already in a group"]);
+      expect([group.available(busy), group.disabled?.(busy)]).toEqual([true, "something selected is already in a group or a frame"]);
       selecting({ a: true, b: true, g1: true });
       expect(group.disabled?.(busy)).toBe("a group is selected");
     });

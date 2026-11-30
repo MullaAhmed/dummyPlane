@@ -3,7 +3,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { clientOf } from "@/agents/placement";
 import { arrangeWorkspace } from "@/agents/arrangeCanvas";
 import { ungroup } from "@/agents/groups";
-import { groupingOf, groupSelection, ungroupingOf } from "@/agents/selectionGroup";
+import { canGroup, groupingOf, groupSelection, ungroupingOf } from "@/agents/selectionGroup";
 import type { Point } from "@/agents/terminals";
 import { CANVAS_KEYS, copyCanvasSelection, openNativeMenuAt, pasteOnCanvasAt, pressCanvasKey, startTextAt, ungroupDrawings } from "@/radial/bridges";
 import { exportCurrentPng, exportCurrentScene, importIntoScene } from "@/shell/sceneActions";
@@ -100,10 +100,11 @@ export const DRAWING: readonly Command[] = [
   command("drawing.copy", { section: drawing, keys: "Ctrl+C", available: withSelection, run: () => copyCanvasSelection() }),
   command("drawing.paste", { section: drawing, keys: "Ctrl+V", available: inProject, run: (ctx) => pasteOnCanvasAt(pointOf(ctx)) }),
   command("drawing.duplicate", { section: drawing, keys: "Ctrl+D", available: withSelection, run: () => pressCanvasKey(CANVAS_KEYS.duplicate) }),
-  // Offered with two terminals selected; greyed, with its reason, when they cannot be grouped (see `groupingOf`).
+  // Offered with two members selected, one a node (two terminals, a terminal and a text…; drawings alone are
+  // Excalidraw's, Ctrl+G); greyed, with its reason, when they cannot be grouped (see `groupingOf`).
   command("selection.group", {
     section: drawing,
-    available: (ctx) => inProject(ctx) && groupingFor(ctx).terminals.length >= 2,
+    available: (ctx) => inProject(ctx) && canGroup(groupingFor(ctx)),
     disabled: (ctx) => {
       const { blocked } = groupingFor(ctx);
       return blocked ? catalog().reasons[blocked] : null;

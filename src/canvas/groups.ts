@@ -88,6 +88,59 @@ export function withArrangedLayout(customData: ExcalidrawElement["customData"], 
   return { ...customData, dummyplane: layout ? { ...dummyplane, arranged: layout, ...(order.length > 0 ? { arrangedOrder: [...order] } : {}) } : dummyplane };
 }
 
+/** What a drawing in a folded group kept to show again (`customData.foldedAway`): its opacity and its lock. */
+interface FoldedAway {
+  opacity: number;
+  locked: boolean;
+}
+
+function foldedAwayOf(element: ExcalidrawElement): FoldedAway | null {
+  const kept = element.customData?.foldedAway as Partial<FoldedAway> | undefined;
+  return kept && typeof kept.opacity === "number" && typeof kept.locked === "boolean" ? { opacity: kept.opacity, locked: kept.locked } : null;
+}
+
+/** The fields a fold changes on a drawing, and gives back. */
+export interface FoldFields {
+  opacity: number;
+  locked: boolean;
+  customData: Record<string, unknown>;
+}
+
+/**
+ * A drawing of a group being folded (a text, a shape grouped with its agents): Excalidraw paints it, so no node host
+ * can hide it as it hides the group's nodes. It goes clear and locked, neither seen nor picked, what it was kept to
+ * show it again (`shownAgain`). The fields to change; null when it is hidden already.
+ */
+export function foldedAway(element: ExcalidrawElement): FoldFields | null {
+  if (foldedAwayOf(element)) return null;
+  return { opacity: 0, locked: true, customData: { ...element.customData, foldedAway: { opacity: element.opacity, locked: element.locked } } };
+}
+
+/** A drawing a folded group hid (`foldedAway`), shown again as it was: the fields to change; null when it was not hidden. */
+export function shownAgain(element: ExcalidrawElement): FoldFields | null {
+  const kept = foldedAwayOf(element);
+  if (!kept) return null;
+  const { foldedAway: _kept, ...customData } = element.customData ?? {};
+  return { opacity: kept.opacity, locked: kept.locked, customData };
+}
+
+/**
+ * `elements` with every drawing a folded group hid shown again when it no longer stands in a folded group: for what
+ * unfolds a group by the way (an agent added to it, copies pasted in it), or takes a drawing out of it. The scene itself
+ * when there is none.
+ */
+export function withFoldedDrawingsShown<T extends ExcalidrawElement>(elements: readonly T[]): readonly T[] {
+  const folded = new Set(elements.filter((e) => !e.isDeleted && groupInfoOf(e)?.folded).map((e) => e.id));
+  let any = false;
+  const next = elements.map((e) => {
+    const fields = !e.isDeleted && !(e.frameId && folded.has(e.frameId)) ? shownAgain(e) : null;
+    if (!fields) return e;
+    any = true;
+    return { ...e, ...fields, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2 ** 31), updated: Date.now() } as T;
+  });
+  return any ? next : elements;
+}
+
 /** The terminals that folded groups keep off the screen. */
 export function hiddenNodeIds(frames: readonly SceneFrame[]): Set<string> {
   return new Set(frames.filter((f) => f.group?.folded).flatMap((f) => f.memberIds));
