@@ -322,6 +322,25 @@ describe("draw", () => {
     expect(drawingMembers(scene, id).every((m) => m.frameId === group.id)).toBe(true);
   });
 
+  it("keeps a board opened in the agent's group, and the frame it grows, clear of the agent's drawing beside the group", async () => {
+    const frame = createGroupFrame(frameAround([byId("batman")]), "Batman's team", { role: "general", pantheon: "norse" });
+    scene = [frame as ExcalidrawElement, ...nodes.map((e) => (e.id === "batman" ? ({ ...e, frameId: frame.id } as ExcalidrawElement) : e))];
+    const id = drawingIn(await call("batman", "draw", { title: "Plan", elements: PLAN }));
+    expect((await call("batman", "open_board", { title: "Tasks" })).isError).toBeFalsy();
+    const board = scene.find((e) => e.type === "embeddable" && !nodes.some((n) => n.id === e.id))!;
+    const grown = byId(frame.id);
+    // The board joined the group, whose frame grew to hold it.
+    expect(board.frameId).toBe(frame.id);
+    expect(grown.width * grown.height).toBeGreaterThan(frame.width * frame.height);
+    // The drawing stands clear of both, whole: its arrows still where its shapes are.
+    const drawing = drawingMembers(scene, id);
+    expect(overlap(boxOfElements(drawing), board)).toBe(0);
+    expect(overlap(boxOfElements(drawing), grown)).toBe(0);
+    const arrow = drawing.find((m) => m.type === "arrow") as ExcalidrawArrowElement;
+    const start = drawing.find((m) => m.id === arrow.startBinding?.elementId)!;
+    expect(arrow.x).toBeCloseTo(start.x + start.width + ARROW_GAP);
+  });
+
   it("leaves room for an output or a board opened beside the agent after its drawing", async () => {
     const drawing = boxOfElements(drawingMembers(scene, drawingIn(await call("batman", "draw", { elements: PLAN }))));
     const opened = await call("batman", "open_board", { title: "Tasks" });

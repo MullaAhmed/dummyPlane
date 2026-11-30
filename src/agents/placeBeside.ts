@@ -1,6 +1,7 @@
 import { newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { boundsOf, frameAround, freeSpotClear, NODE_GAP } from "@/agents/groupLayout";
+import { containerOf } from "@/agents/arrangeDrawings";
+import { boundsOf, frameAround, freeSpot, freeSpotClear, NODE_GAP, overlap } from "@/agents/groupLayout";
 import { makingRoomFor, withRoomForGroups } from "@/agents/groupRoom";
 import { rerouteWires } from "@/agents/wires";
 import { agentDrawings, boxOfElements } from "@/canvas/drawings";
@@ -17,7 +18,7 @@ import { nodeKindOf } from "@/canvas/nodeElement";
  *   does for a new agent. An agent's item belongs to its group: Arrange lays it out beside its agent in the grid, a
  *   drag of the group takes it along, and "Remove from group" takes it out with its agent. The frame's other members
  *   are obstacles; the frame itself is not, nor what stands outside it: what the grown frame covers moves out of its
- *   way, right or down (./groupRoom.ts).
+ *   way, right or down (./groupRoom.ts), an agent's drawing too (`withRoomForDrawings`).
  * - Elsewhere, as before: clear of every group frame too, in none. A frame drawn by hand is no group: never joined.
  *
  * Its wires to the frame (a Fleet's) are routed again when the frame grows. Unplaced, `element` is appended as it is
@@ -45,7 +46,33 @@ export function placeBeside(
   if (!frame) return [...elements, moved(element, spot, null)];
   const grown = boundsOf([frame, frameAround([spot])]);
   const next = insertIntoFrame(elements, moved(element, spot, frame.id), newElementWith(frame, grown));
-  return withRoomForGroups(elements, rerouteWires(next, new Set([frame.id])));
+  return withRoomForDrawings(withRoomForGroups(elements, rerouteWires(next, new Set([frame.id]))), frame);
+}
+
+/**
+ * `elements` with each agent drawing (`@/canvas/drawings`) that the group frame `was` grew over moved whole to the
+ * nearest spot clear of every node, frame and other drawing, right or down first: room-making (./groupRoom.ts) moves
+ * blocks, and a loose drawing is none, yet the one an agent made beside its group must not end up under it. One the
+ * frame already covered, or the user put in a frame, stays where it is.
+ */
+function withRoomForDrawings(elements: readonly ExcalidrawElement[], was: ExcalidrawElement): readonly ExcalidrawElement[] {
+  const frame = elements.find((e) => e.id === was.id && !e.isDeleted);
+  if (!frame) return elements;
+  let next = elements;
+  for (const [id, members] of agentDrawings(elements)) {
+    const box = boxOfElements(members);
+    if (members.some((m) => m.frameId !== null) || overlap(box, frame) === 0 || overlap(box, was) > 0) continue;
+    const obstacles = [
+      ...next.filter((e) => !e.isDeleted && (nodeKindOf(e) !== null || e.type === "frame")).map(({ x, y, width, height }) => ({ x, y, width, height })),
+      ...[...agentDrawings(next).entries()].filter(([other]) => other !== id).map(([, others]) => boxOfElements(others)),
+    ];
+    const spot = freeSpot(box, obstacles);
+    const [dx, dy] = [spot.x - box.x, spot.y - box.y];
+    // Its labels with it, the ones the user typed in its shapes too.
+    const ids = new Set(members.map((m) => m.id));
+    next = next.map((e) => (ids.has(e.id) || ids.has(containerOf(e) ?? "") ? newElementWith(e, { x: e.x + dx, y: e.y + dy }) : e));
+  }
+  return next;
 }
 
 /** `element` at `spot`, in frame `frameId`: itself when it already stands so. */
