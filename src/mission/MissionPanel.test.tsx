@@ -1098,61 +1098,57 @@ it("lifts the go-ahead over the panel's body when the Fleet runs below the windo
   canvasStore.setState({ nodeRects: {}, view: EMPTY_VIEW });
 });
 
-it("gives a body that scrolls room at its end while the foot is risen over it, so its last rows scroll up above the foot; never a short body's", async () => {
+/** The prototype happy-dom keeps a layout getter on, to spy on it there. */
+function holderOf(name: string): HTMLElement {
+  let proto: object | null = HTMLElement.prototype;
+  while (proto && !Object.getOwnPropertyDescriptor(proto, name)) proto = Object.getPrototypeOf(proto);
+  return proto as HTMLElement;
+}
+
+it("gives the body room at its end while the foot is risen over it, its height held, so its last rows scroll up above the foot", async () => {
   const { canvasStore, EMPTY_VIEW } = await import("@/canvas/canvasStore");
   const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
-  // happy-dom keeps them where it keeps them: spied on the prototype that holds each.
-  const holder = (name: string) => {
-    let proto: object | null = HTMLElement.prototype;
-    while (proto && !Object.getOwnPropertyDescriptor(proto, name)) proto = Object.getPrototypeOf(proto);
-    return proto as HTMLElement;
-  };
-  const client = vi.spyOn(holder("clientHeight"), "clientHeight", "get").mockReturnValue(200);
-  // The plan runs 400 px in a body of 200: it scrolls.
-  const scroll = vi.spyOn(holder("scrollHeight"), "scrollHeight", "get").mockReturnValue(400);
+  // A body of 200 that holds just what it shows (it does not scroll): the stopped mission's, the plan after a small pan.
+  const client = vi.spyOn(holderOf("clientHeight"), "clientHeight", "get").mockReturnValue(200);
   canvasStore.setState({ nodeRects: { chef: { x: 0, y: 0, width: 717, height: 600 } }, view: { ...EMPTY_VIEW, width: 960, height: 600, zoom: 1, scrollY: 90 } });
   await show({ state: "plan", name: "Auth", task: "Ajoute l'authentification", plan: [{ title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 }] });
   const body = host.querySelector<HTMLElement>("[data-mission-body]")!;
+  expect(host.querySelector<HTMLElement>("[data-mission-foot]")!.style.transform).toBe("translateY(-158px)");
   expect(body.dataset.footLift).toBe("");
   expect(body.style.getPropertyValue("--dp-foot-lift")).toBe("158px");
+  // Held at the height it has: the room scrolls inside it, the panel and the terminal above keep theirs.
+  expect(body.style.maxHeight).toBe("200px");
   expect(body.className).toContain("data-[foot-lift]:after:h-(--dp-foot-lift)");
-  // In view again: no room left at its end.
+  // In view again: no room, no height held.
   await act(async () => canvasStore.setState({ view: { ...canvasStore.getState().view, scrollY: -100 } }));
   expect(body.dataset.footLift).toBeUndefined();
   expect(body.style.getPropertyValue("--dp-foot-lift")).toBe("");
-  // A short body that does not scroll gets none, risen foot or not: it would grow the panel at every pan.
-  scroll.mockReturnValue(200);
-  await act(async () => canvasStore.setState({ view: { ...canvasStore.getState().view, scrollY: 90 } }));
-  expect(host.querySelector<HTMLElement>("[data-mission-foot]")!.style.transform).toBe("translateY(-158px)");
-  expect(body.dataset.footLift).toBeUndefined();
-  scroll.mockRestore();
+  expect(body.style.maxHeight).toBe("");
   client.mockRestore();
   height.mockRestore();
   canvasStore.setState({ nodeRects: {}, view: EMPTY_VIEW });
 });
 
-it("measures the body again when what it holds changes with the view still: changes arriving make it scroll, and it gets its room", async () => {
+it("measures the body again at each render with the view still: the height it is held at follows what it holds", async () => {
   const { canvasStore, EMPTY_VIEW } = await import("@/canvas/canvasStore");
-  const holder = (name: string) => {
-    let proto: object | null = HTMLElement.prototype;
-    while (proto && !Object.getOwnPropertyDescriptor(proto, name)) proto = Object.getPrototypeOf(proto);
-    return proto as HTMLElement;
-  };
   const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
-  const client = vi.spyOn(holder("clientHeight"), "clientHeight", "get").mockReturnValue(200);
-  const scroll = vi.spyOn(holder("scrollHeight"), "scrollHeight", "get").mockReturnValue(200);
+  const client = vi.spyOn(holderOf("clientHeight"), "clientHeight", "get").mockReturnValue(120);
   canvasStore.setState({ nodeRects: { chef: { x: 0, y: 0, width: 717, height: 600 } }, view: { ...EMPTY_VIEW, width: 960, height: 600, zoom: 1, scrollY: 90 } });
   await show({ state: "plan", name: "Auth", task: "Ajoute l'authentification", plan: [{ title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 }] });
   const body = host.querySelector<HTMLElement>("[data-mission-body]")!;
-  // Risen, over a body that does not scroll: no room.
-  expect(host.querySelector<HTMLElement>("[data-mission-foot]")!.style.transform).toBe("translateY(-158px)");
-  expect(body.dataset.footLift).toBeUndefined();
-  // A longer plan arrives; the view has not moved.
-  scroll.mockReturnValue(400);
+  expect(body.style.maxHeight).toBe("120px");
+  // A longer plan arrives; the view has not moved: the body, measured without the hold, stands taller now.
+  client.mockReturnValue(180);
   await act(async () => setMission("chef", { plan: [{ title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 }, { title: "Logout", brief: "Fais le logout", agent: "Batman", budgetMin: 10 }] }));
+  expect(body.style.maxHeight).toBe("180px");
   expect(body.dataset.footLift).toBe("");
-  expect(body.style.getPropertyValue("--dp-foot-lift")).toBe("158px");
-  scroll.mockRestore();
+  // Scrolled to its end, it stays there through the next measure: taking the room away for it does not pull it up.
+  const top = vi.spyOn(holderOf("scrollTop"), "scrollTop", "get").mockReturnValue(240);
+  const setTop = vi.spyOn(holderOf("scrollTop"), "scrollTop", "set");
+  await act(async () => setMission("chef", { name: "Auth v2" }));
+  expect(setTop).toHaveBeenLastCalledWith(240);
+  setTop.mockRestore();
+  top.mockRestore();
   client.mockRestore();
   height.mockRestore();
   canvasStore.setState({ nodeRects: {}, view: EMPTY_VIEW });

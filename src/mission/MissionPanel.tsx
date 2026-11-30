@@ -229,25 +229,28 @@ function planTotal(mission: Mission, t: typeof missionMessages): string {
  * The actions' row: when the node runs below the window, it rises over the body until it stands above the command
  * bar (footLift), on the head's colour. Its own component, so a pan re-renders it alone.
  *
- * Risen, it covers the body's end: a body that scrolls gets that much room at its end (`data-foot-lift`), so its last
- * rows (the plan's last task, the tasks a stopped mission never started) scroll up above the foot. Only a body that
- * scrolls already, at its full height: room that grew a short body would grow the panel, and shrink the terminal
- * above it, at every pan.
+ * Risen, it covers the body's end: the body gets that much room at its end (`data-foot-lift`), so its last rows (the
+ * plan's last task, the tasks a stopped mission never started) scroll up above the foot. It keeps the height it has
+ * (`max-height`): the room scrolls inside it, and a short body does not grow the panel, nor shrink the terminal above
+ * it, at every pan.
  */
 function MissionFoot({ nodeId, body, children }: { nodeId: string; body: RefObject<HTMLDivElement | null>; children: ReactNode }) {
   const lift = useFootLift(nodeId, body);
-  // At every render, not only when the lift changes: a plan or changes arriving while the view stays still make a body scroll.
+  // At every render, not only when the lift changes: what the body holds changes with the view still (a plan arriving).
   useLayoutEffect(() => {
     const element = body.current;
     if (!element) return;
-    // Measured without the room it may have now.
+    // Measured as it stands without the room, before the screen is drawn: neither the panel nor the terminal sees the step.
+    // Taking the room away would pull a body scrolled to its end back up: its place is kept.
+    const scrolled = element.scrollTop;
     delete element.dataset.footLift;
-    if (lift > 0 && element.scrollHeight > element.clientHeight) {
-      element.style.setProperty("--dp-foot-lift", `${lift}px`);
-      element.dataset.footLift = "";
-    } else {
-      element.style.removeProperty("--dp-foot-lift");
-    }
+    element.style.removeProperty("--dp-foot-lift");
+    element.style.maxHeight = "";
+    if (lift <= 0) return;
+    element.style.maxHeight = `${element.clientHeight}px`;
+    element.style.setProperty("--dp-foot-lift", `${lift}px`);
+    element.dataset.footLift = "";
+    element.scrollTop = scrolled;
   });
   return (
     <div data-mission-foot className="shrink-0 bg-dp-terminal-head empty:hidden" style={lift > 0 ? { transform: `translateY(${-lift}px)` } : undefined}>
