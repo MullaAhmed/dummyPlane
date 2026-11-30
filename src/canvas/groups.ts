@@ -32,6 +32,10 @@ export interface SceneFrame extends Rect {
   group: GroupInfo | null;
   /** Terminal nodes whose frameId is this frame, in scene order. */
   memberIds: string[];
+  /** A group of groups (./nests.ts): it holds groups, no agent of its own, and nothing lands in it. */
+  nest?: true;
+  /** The group of groups this group stands in, both agreeing (./nests.ts). */
+  nestOf?: string;
 }
 
 export type SceneGroup = SceneFrame & { group: GroupInfo };
@@ -88,6 +92,59 @@ export function withArrangedLayout(customData: ExcalidrawElement["customData"], 
   return { ...customData, dummyplane: layout ? { ...dummyplane, arranged: layout, ...(order.length > 0 ? { arrangedOrder: [...order] } : {}) } : dummyplane };
 }
 
+/** What a drawing in a folded group kept to show again (`customData.foldedAway`): its opacity and its lock. */
+interface FoldedAway {
+  opacity: number;
+  locked: boolean;
+}
+
+function foldedAwayOf(element: ExcalidrawElement): FoldedAway | null {
+  const kept = element.customData?.foldedAway as Partial<FoldedAway> | undefined;
+  return kept && typeof kept.opacity === "number" && typeof kept.locked === "boolean" ? { opacity: kept.opacity, locked: kept.locked } : null;
+}
+
+/** The fields a fold changes on a drawing, and gives back. */
+export interface FoldFields {
+  opacity: number;
+  locked: boolean;
+  customData: Record<string, unknown>;
+}
+
+/**
+ * A drawing of a group being folded (a text, a shape grouped with its agents): Excalidraw paints it, so no node host
+ * can hide it as it hides the group's nodes. It goes clear and locked, neither seen nor picked, what it was kept to
+ * show it again (`shownAgain`). The fields to change; null when it is hidden already.
+ */
+export function foldedAway(element: ExcalidrawElement): FoldFields | null {
+  if (foldedAwayOf(element)) return null;
+  return { opacity: 0, locked: true, customData: { ...element.customData, foldedAway: { opacity: element.opacity, locked: element.locked } } };
+}
+
+/** A drawing a folded group hid (`foldedAway`), shown again as it was: the fields to change; null when it was not hidden. */
+export function shownAgain(element: ExcalidrawElement): FoldFields | null {
+  const kept = foldedAwayOf(element);
+  if (!kept) return null;
+  const { foldedAway: _kept, ...customData } = element.customData ?? {};
+  return { opacity: kept.opacity, locked: kept.locked, customData };
+}
+
+/**
+ * `elements` with every drawing a folded group hid shown again when it no longer stands in a folded group: for what
+ * unfolds a group by the way (an agent added to it, copies pasted in it), or takes a drawing out of it. The scene itself
+ * when there is none.
+ */
+export function withFoldedDrawingsShown<T extends ExcalidrawElement>(elements: readonly T[]): readonly T[] {
+  const folded = new Set(elements.filter((e) => !e.isDeleted && groupInfoOf(e)?.folded).map((e) => e.id));
+  let any = false;
+  const next = elements.map((e) => {
+    const fields = !e.isDeleted && !(e.frameId && folded.has(e.frameId)) ? shownAgain(e) : null;
+    if (!fields) return e;
+    any = true;
+    return { ...e, ...fields, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2 ** 31), updated: Date.now() } as T;
+  });
+  return any ? next : elements;
+}
+
 /** The terminals that folded groups keep off the screen. */
 export function hiddenNodeIds(frames: readonly SceneFrame[]): Set<string> {
   return new Set(frames.filter((f) => f.group?.folded).flatMap((f) => f.memberIds));
@@ -99,13 +156,31 @@ export function framesFromScene(elements: readonly ExcalidrawElement[]): SceneFr
   for (const element of elements) {
     if (element.isDeleted || element.type !== "frame") continue;
     const { id, x, y, width, height } = element;
-    frames.set(id, { id, name: element.name ?? "", x, y, width, height, group: groupInfoOf(element), memberIds: [] });
+    const holds = (element.customData?.dummyplane as Record<string, unknown> | undefined)?.holds;
+    const nest = Array.isArray(holds) && holds.length > 0;
+    frames.set(id, { id, name: element.name ?? "", x, y, width, height, group: groupInfoOf(element), memberIds: [], ...(nest ? { nest: true as const } : {}) });
   }
   for (const element of elements) {
     if (element.isDeleted || !element.frameId || nodeKindOf(element) !== "terminal") continue;
     frames.get(element.frameId)?.memberIds.push(element.id);
   }
+  // A group in a nest, the nest listing it (./nests.ts): a link kept to a nest deleted, for an undo, is none.
+  const byId = new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
+  for (const frame of frames.values()) {
+    const link = (byId.get(frame.id)?.customData?.dummyplane as Record<string, unknown> | undefined)?.nest;
+    const parent = typeof link === "string" ? frames.get(link) : undefined;
+    const holds = (byId.get(link as string)?.customData?.dummyplane as Record<string, unknown> | undefined)?.holds;
+    if (parent?.nest && !frame.nest && Array.isArray(holds) && holds.includes(frame.id)) frame.nestOf = parent.id;
+  }
   return [...frames.values()];
+}
+
+/**
+ * The terminals a group counts and reaches: its own; a group of groups', those of its groups (./nests.ts), so its
+ * label, `@` and the command bar never take it for a group with no agent.
+ */
+export function groupMemberIds(frame: SceneFrame, frames: readonly SceneFrame[]): string[] {
+  return frame.nest ? frames.filter((f) => f.nestOf === frame.id).flatMap((f) => f.memberIds) : frame.memberIds;
 }
 
 export function isGroup(frame: SceneFrame): frame is SceneGroup {
@@ -116,7 +191,8 @@ export function isGroup(frame: SceneFrame): frame is SceneGroup {
 export function groupAt(frames: readonly SceneFrame[], point: { x: number; y: number }): SceneGroup | null {
   for (let i = frames.length - 1; i >= 0; i--) {
     const f = frames[i];
-    if (isGroup(f) && point.x >= f.x && point.x <= f.x + f.width && point.y >= f.y && point.y <= f.y + f.height) return f;
+    // A group of groups takes nothing in: a point in its padding stands in no group.
+    if (isGroup(f) && !f.nest && point.x >= f.x && point.x <= f.x + f.width && point.y >= f.y && point.y <= f.y + f.height) return f;
   }
   return null;
 }

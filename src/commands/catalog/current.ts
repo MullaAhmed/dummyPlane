@@ -55,6 +55,14 @@ function factsOf(ctx: CommandContext): AgentFacts | null {
 
 const hasTerminal = (ctx: CommandContext) => payloadOf(ctx) !== undefined;
 const hasGroup = (ctx: CommandContext) => groupOfCurrent(ctx) !== null;
+/**
+ * A group of agents, not a nest (a group of groups, src/agents/nests.ts): what adds to it, links it or folds it. A
+ * nest's own are its name, its Arrange, its Ungroup, and Pause, Resume and Close, which act on its groups' agents.
+ */
+const hasAgentGroup = (ctx: CommandContext) => {
+  const group = groupOfCurrent(ctx);
+  return group !== null && !group.nest;
+};
 // `available` guarantees both before `run`.
 const terminalId = (ctx: CommandContext) => ctx.terminalId as string;
 /** `run` of a group command: nothing happens if the group went between the palette and Enter. */
@@ -220,7 +228,7 @@ export const CURRENT: readonly Command[] = [
   }),
   command("group.addAgent", {
     section: groupSection,
-    available: hasGroup,
+    available: hasAgentGroup,
     // The list of the agents found on this machine (src/agents/GroupAgentMenu.tsx), at the ring's press, else the middle of the canvas; the one picked starts in the group.
     run: (ctx) => {
       const group = groupOfCurrent(ctx);
@@ -229,7 +237,7 @@ export const CURRENT: readonly Command[] = [
   }),
   command("group.linkFleet", {
     section: groupSection,
-    available: hasGroup,
+    available: hasAgentGroup,
     run: forGroup(async (id) => {
       await addFleetToGroup(id);
     }),
@@ -264,7 +272,7 @@ export const CURRENT: readonly Command[] = [
   command("group.fold", {
     label: (ctx) => (groupOfCurrent(ctx)?.group.folded ? catalog().unfoldGroup : catalog().foldGroup),
     section: groupSection,
-    available: hasGroup,
+    available: hasAgentGroup,
     // Folds an unfolded group onto its label, unfolds a folded one.
     run: forGroup((id) => setGroupFolded(id, !canvasStore.getState().frames.find((f) => f.id === id)?.group?.folded)),
   }),

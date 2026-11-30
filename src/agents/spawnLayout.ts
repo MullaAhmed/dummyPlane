@@ -1,5 +1,6 @@
 import type { ExcalidrawArrowElement, ExcalidrawElement, FixedPointBinding } from "@excalidraw/excalidraw/element/types";
 import type { Rect } from "@/canvas/groups";
+import { nestLinkOf } from "@/canvas/nests";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { footprint, notesByHost, settleNotes } from "@/nodes/note/link";
 import { flowLayout, type Size } from "./flowLayout";
@@ -187,10 +188,21 @@ export function layoutSpawnTree(
   const root = node(tree.rootId);
   // A group's frame, or a plain one: Excalidraw clips its members to it either way.
   const rootFrame = root.frameId ? elements.find((e) => e.id === root.frameId && !e.isDeleted && e.type === "frame") : undefined;
-  // What the tree must not cover: nodes outside it (its own notes are in it), frames other than its group's.
+  // What the tree must not cover: nodes outside it (its own notes are in it), frames other than its group's and the
+  // nest around its group (src/canvas/nests.ts), which fits it as it grows.
   const ownNotes = new Set([...tree.ids].flatMap((id) => (notes.get(id) ?? []).map((n) => n.id)));
+  const ownNest = nestLinkOf(rootFrame);
   const outside: Rect[] = elements
-    .filter((e) => !e.isDeleted && !tree.ids.has(e.id) && !ownNotes.has(e.id) && e.id !== rootFrame?.id && !yielding?.has(e.id) && (nodeKindOf(e) !== null || e.type === "frame"))
+    .filter(
+      (e) =>
+        !e.isDeleted &&
+        !tree.ids.has(e.id) &&
+        !ownNotes.has(e.id) &&
+        e.id !== rootFrame?.id &&
+        e.id !== ownNest &&
+        !yielding?.has(e.id) &&
+        (nodeKindOf(e) !== null || e.type === "frame"),
+    )
     .map(rectOf);
   // Neither may one block cover the root, a pinned node or a block placed before it.
   const placed: Rect[] = subRoots.map((id) => printOf(id).rect);

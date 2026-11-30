@@ -315,18 +315,18 @@ describe("the selection ring with terminals selected", () => {
     expect(labels("selection")).toEqual(["Copy", "Group selection", "Duplicate", "Bring to front", "Delete", "Send to back", "Arrange the selection", "More"]);
   });
 
-  it("keeps Paste with a drawing, or a single terminal, selected", () => {
+  it("keeps Paste with a drawing, or a single terminal, selected; a terminal with a drawing groups", () => {
     selecting({ r1: true });
     expect([second().label, second().Icon]).toEqual(["Paste", ClipboardPaste]);
     selecting({ a: true });
     expect(second().label).toBe("Paste");
     selecting({ a: true, r1: true });
-    expect(second().label).toBe("Paste");
+    expect(second().label).toBe("Group selection");
   });
 
   it("greys Group, and says why, when a terminal is already in a group", () => {
     selecting({ a: true, c: true });
-    expect([second().label, second().enabled, second().reason]).toEqual(["Group selection", false, "a terminal is already in a group"]);
+    expect([second().label, second().enabled, second().reason]).toEqual(["Group selection", false, "something selected is already in a group or a frame"]);
   });
 
   it("follows the ring's own selection, not Excalidraw's (the press has not been committed)", () => {
@@ -384,9 +384,9 @@ describe("the selection ring's Ungroup", () => {
     expect(arcOf(RINGS.selection[6]!, { ...ctx, selectionIds: ["loose", "free"] })!.slots).toHaveLength(7);
   });
 
-  it("greys Ungroup, and says why, for a selection across two groups or past the group's frame", () => {
+  it("greys Ungroup, and says why, for a selection past the group's frame; across two groups, Group makes a group of them", () => {
     selecting("a", "c");
-    expect(seen()).toEqual(["Ungroup selection", "Ungroup", UngroupIcon, false, "the selection spans several groups"]);
+    expect(seen()).toEqual(["Group selection", "Group", Group, true, null]);
     selecting("a", "loose");
     expect(seen()).toEqual(["Ungroup selection", "Ungroup", UngroupIcon, false, "something outside the group is selected"]);
     selecting("g1", "r1", "r2");
@@ -402,7 +402,7 @@ describe("the selection ring's Ungroup", () => {
     expect(seen()).toEqual(["Ungroup selection", "Ungroup", UngroupIcon, false, "something outside the group is selected"]);
   });
 
-  it("keeps Group for loose terminals, drawings or not, and Paste for a drawing in no group or a lone terminal with drawings", () => {
+  it("keeps Group for loose terminals, drawings or not, and for a lone terminal with drawings; Paste for a drawing in no group", () => {
     selecting("loose", "free");
     expect(seen()).toEqual(["Group selection", "Group", Group, true, null]);
     selecting("loose", "free", "r1", "r2");
@@ -410,7 +410,7 @@ describe("the selection ring's Ungroup", () => {
     selecting("r3");
     expect([second().label, second().Icon]).toEqual(["Paste", ClipboardPaste]);
     selecting("loose", "r1", "r2");
-    expect(second().label).toBe("Paste");
+    expect(second().label).toBe("Group selection");
   });
 
   it("moves nothing else in the rings: only the second place of the selection ring changes", () => {

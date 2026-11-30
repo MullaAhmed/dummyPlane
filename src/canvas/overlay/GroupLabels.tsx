@@ -15,7 +15,7 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { useStore } from "zustand";
 import { uiStore, useUi } from "@/store/ui";
 import { canvasStore, useCanvas } from "../canvasStore";
-import { groupBeingRenamed, isGroup, type SceneGroup } from "../groups";
+import { groupBeingRenamed, groupMemberIds, isGroup, type SceneGroup } from "../groups";
 import { useMessages } from "@/i18n";
 import { canvasMessages } from "../messages";
 import { scrollLayerPlace, ScrollLayer } from "./layers";
@@ -43,8 +43,9 @@ export function GroupLabels() {
   const statuses = useStore(terminalStatusStore, (s) => s.statuses);
   const nodes = useNodes((s) => s.nodes);
   // The reading every count shares (agentState): a stopped process, an agent that exited or a plain shell is never at work.
+  // A group of groups counts its groups' agents (@/canvas/groups `groupMemberIds`).
   const members = (group: SceneGroup, state: AgentState | readonly AgentState[]) =>
-    membersIn(group.memberIds, state, (id) => agentStateIn(id, nodes, statuses, activities));
+    membersIn(groupMemberIds(group, frames), state, (id) => agentStateIn(id, nodes, statuses, activities));
   const groups = frames.filter(isGroup);
   const renaming = useUi((s) => s.renamingGroup);
   const takeover = groupBeingRenamed(editingFrame, frames);
@@ -97,17 +98,22 @@ const GroupLabel = memo(function GroupLabel(props: { group: SceneGroup; zoom: nu
         borderColor: `color-mix(in srgb, ${role.color} 60%, transparent)`,
       }}
     >
-      {/* A chevron says what it does: a native title is enough, no tooltip over the canvas. */}
-      <Button
-        type="button"
-        variant="ghost"
-        aria-label={folded ? t.unfoldGroup : t.foldGroup}
-        title={folded ? t.unfoldGroup : t.foldGroup}
-        onClick={() => setGroupFolded(group.id, !folded)}
-        className="pointer-events-auto relative h-full w-4 rounded-sm p-0 text-dp-text-2 after:absolute after:-inset-x-1 hover:text-dp-text"
-      >
-        {folded ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
-      </Button>
+      {/* A chevron says what it does: a native title is enough, no tooltip over the canvas. A group of groups folds
+          nothing (its groups fold each on its own): its place stays, empty, so the name keeps its alignment. */}
+      {group.nest ? (
+        <span className="h-full w-4" aria-hidden="true" />
+      ) : (
+        <Button
+          type="button"
+          variant="ghost"
+          aria-label={folded ? t.unfoldGroup : t.foldGroup}
+          title={folded ? t.unfoldGroup : t.foldGroup}
+          onClick={() => setGroupFolded(group.id, !folded)}
+          className="pointer-events-auto relative h-full w-4 rounded-sm p-0 text-dp-text-2 after:absolute after:-inset-x-1 hover:text-dp-text"
+        >
+          {folded ? <ChevronRight className="size-3.5" /> : <ChevronDown className="size-3.5" />}
+        </Button>
+      )}
       {/* The role as a bar (the round dot is an agent's), in a 6 px box: chevron 16 + mark 6 + gap 6 = the 28 px the native name is aligned on. */}
       <RoleMark color={role.color} className="mr-1.5 w-1.5" />
       {renaming ? (

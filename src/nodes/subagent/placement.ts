@@ -1,6 +1,6 @@
 import { newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { groupInfoOf, insertIntoFrame, withGroupFolded } from "@/canvas/groups";
+import { groupInfoOf, insertIntoFrame, withFoldedDrawingsShown, withGroupFolded } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { freeCellClear, freeSpotClear, ROW_GAP } from "@/agents/groupLayout";
 import { withRoomForGroups } from "@/agents/groupRoom";
@@ -30,10 +30,12 @@ export function placeSubagent(
     // The frame grown: what it now covers moves out of its way, as for a new agent of the group.
     return withRoomForGroups(
       elements,
-      insertIntoFrame(
-        elements,
-        newElementWith(element, { x: placed.cell.x, y: placed.cell.y, frameId: frame.id }),
-        newElementWith(frame, { width: placed.frame.width, height: placed.frame.height, customData: withGroupFolded(frame.customData, false) }),
+      withFoldedDrawingsShown(
+        insertIntoFrame(
+          elements,
+          newElementWith(element, { x: placed.cell.x, y: placed.cell.y, frameId: frame.id }),
+          newElementWith(frame, { width: placed.frame.width, height: placed.frame.height, customData: withGroupFolded(frame.customData, false) }),
+        ),
       ),
     );
   }

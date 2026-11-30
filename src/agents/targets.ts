@@ -1,4 +1,4 @@
-import type { SceneFrame } from "@/canvas/groups";
+import { groupMemberIds, type SceneFrame } from "@/canvas/groups";
 import { messages } from "@/i18n";
 import { agentsText } from "./groupSummary";
 import { agentsMessages } from "./messages";
@@ -79,7 +79,8 @@ export function targetOptions(agents: readonly TargetAgent[], groups: readonly S
   const all: TargetOption = { target: { kind: "all" }, label: messages(agentsMessages).targets.all, detail: agentsText(broadcastAgents(agents).length) };
   const groupOptions = groups
     .filter((g) => g.group !== null && slug(g.name))
-    .map((g): TargetOption => ({ target: { kind: "group", id: g.id }, label: `@${slug(g.name)}`, detail: agentsText(g.memberIds.length) }));
+    // A group of groups is reached by its name too: its groups' agents (@/canvas/groups `groupMemberIds`).
+    .map((g): TargetOption => ({ target: { kind: "group", id: g.id }, label: `@${slug(g.name)}`, detail: agentsText(groupMemberIds(g, groups).length) }));
   const agentOptions = agents
     .filter((a) => slug(a.name))
     .map(
@@ -183,7 +184,10 @@ export function resolveTargets(
   if (targets.length === 0) ids.push(...fallback);
   for (const target of targets) {
     if (target.kind === "all") ids.push(...scope.all);
-    else if (target.kind === "group") ids.push(...(scope.groups.find((g) => g.id === target.id)?.memberIds ?? []));
+    else if (target.kind === "group") {
+      const group = scope.groups.find((g) => g.id === target.id);
+      ids.push(...(group ? groupMemberIds(group, scope.groups) : []));
+    }
     else ids.push(target.id);
   }
   const known = scope.known ?? scope.all;
@@ -216,7 +220,7 @@ export function selectionChips(
 ): Target[] {
   const selected = new Set(selectedIds);
   const groups = frames.filter((f) => f.group !== null && selected.has(f.id));
-  const held = new Set(groups.flatMap((g) => g.memberIds));
+  const held = new Set(groups.flatMap((g) => groupMemberIds(g, frames)));
   return [
     ...groups.map((g): Target => ({ kind: "group", id: g.id })),
     ...terminalIds.filter((id) => selected.has(id) && !held.has(id)).map((id): Target => ({ kind: "agent", id })),
@@ -233,7 +237,7 @@ export function selectionTargets(
   for (const id of selectedIds) {
     if (terminalIds.includes(id)) ids.push(id);
     const frame = frames.find((f) => f.id === id && f.group !== null);
-    if (frame) ids.push(...frame.memberIds);
+    if (frame) ids.push(...groupMemberIds(frame, frames));
   }
   return [...new Set(ids)];
 }

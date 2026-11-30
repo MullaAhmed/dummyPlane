@@ -3,24 +3,85 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { LABEL_ROOM, zoneOffsets } from "@/canvas/canvasFocus";
 import { canvasStore, type CanvasView } from "@/canvas/canvasStore";
 import { createGroupFrame, groupInfoOf, type Rect } from "@/canvas/groups";
+import { nestFrameAround, nestsOf } from "@/canvas/nests";
 import { NODE_SIZE, nodeKindOf } from "@/canvas/nodeElement";
 import { cameraMotion, type CameraInput } from "@/canvas/viewActions";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
+import { boxOf, containerOf } from "./arrangeDrawings";
 import { anchorsOf, isGroupItem } from "./attachments";
 import { boundsOf, frameAround, overlap } from "./groupLayout";
 import { pantheonForNewGroup } from "./naming";
 import { PANTHEONS } from "./names";
+import { withNewNest } from "./nests";
 import { screenRectOf } from "./placement";
+import { isWire } from "./wires";
 
 /** Why a selection cannot be grouped: see `groupingOf`. */
-export type GroupingBlock = "groupSelected" | "alreadyGrouped" | "inTheWay";
+export type GroupingBlock = "groupSelected" | "alreadyGrouped" | "inTheWay" | "looseWithGroups" | "alreadyNested";
 
 export interface Grouping {
   /** The terminals a group would wrap, in scene order. */
   terminals: ExcalidrawElement[];
+  /**
+   * What becomes a child of its frame, in scene order: the terminals, the items selected with them (see `groupingOf`),
+   * each drawing whole, and the drawings standing wholly in their box.
+   */
+  members: ExcalidrawElement[];
   blocked: GroupingBlock | null;
+  /** Two groups or more selected: the group frames a nest would hold (src/agents/nests.ts), in scene order; else absent. */
+  nest?: string[];
+}
+
+/**
+ * Whether a grouping makes a group: two members at least, one of them a node (a terminal, an output, a board, a
+ * file…). Drawings alone are Excalidraw's to group (Ctrl+G, their own group of shapes), not a group of agents.
+ */
+export function canGroup(grouping: Grouping): boolean {
+  if (grouping.nest) return grouping.nest.length >= 2;
+  return grouping.members.length >= 2 && grouping.members.some((e) => nodeKindOf(e) !== null);
+}
+
+/**
+ * An element that joins a group when selected for it: a terminal, or an item, which then moves, folds and arranges
+ * with it: another node (an output, a board, a file, a git node, a sub-agent's card) or a drawing (a text, a shape,
+ * an arrow, a line, a freehand stroke, an image, an embed). Not a Fleet, linked to its groups by a wire; nor a quick
+ * note, which its watch keeps beside its host in no frame (src/nodes/note); nor a wire, routed between its nodes; nor
+ * a frame (Excalidraw frames never nest).
+ */
+function joins(element: ExcalidrawElement): boolean {
+  if (element.type === "frame" || element.type === "magicframe" || isWire(element)) return false;
+  const kind = nodeKindOf(element);
+  return kind !== "fleet" && kind !== "note";
+}
+
+/** A drawing, as opposed to a node: what a group takes in when it stands wholly in the group's box. */
+const isDrawing = (element: ExcalidrawElement) => joins(element) && nodeKindOf(element) === null;
+
+/**
+ * `ids` with what goes with each drawing among them, so none is cut in two: the rest of its outermost Excalidraw group
+ * (an agent's drawing is one, ./canvas/drawings.ts), a shape's or an arrow's label, a label's shape. Nodes are taken
+ * as picked: an Excalidraw group never pulls an agent in.
+ */
+function wholeDrawings(live: readonly ExcalidrawElement[], ids: ReadonlySet<string>): Set<string> {
+  const byId = new Map(live.map((e) => [e.id, e]));
+  const whole = new Set(ids);
+  // A label picked alone takes its shape, then the shape its Excalidraw group, then each shape its label.
+  for (const id of ids) {
+    const element = byId.get(id);
+    const container = element ? containerOf(element) : null;
+    if (container && byId.has(container)) whole.add(container);
+  }
+  const groups = new Set(
+    live.filter((e) => whole.has(e.id) && isDrawing(e) && (e.groupIds ?? []).length > 0).map((e) => e.groupIds[e.groupIds.length - 1]),
+  );
+  for (const e of live) if (isDrawing(e) && (e.groupIds ?? []).some((g) => groups.has(g))) whole.add(e.id);
+  for (const e of live) {
+    const container = containerOf(e);
+    if (container && whole.has(container)) whole.add(e.id);
+  }
+  return new Set([...whole].filter((id) => byId.has(id) && joins(byId.get(id)!)));
 }
 
 /**
@@ -37,22 +98,29 @@ export function fullRect(terminal: ExcalidrawElement): Rect {
 }
 
 /**
- * What "Group" does with a selection. Only terminals join the group: a fleet, a
- * note or a drawing in the selection stays where it is, outside the frame (a
- * frame holds terminals, and a fleet is linked to a group by a wire, not by
- * sitting in it). Excalidraw frames never nest, and a frame holds only what is
- * its child, so the selection is refused, with its reason, rather than bent
- * into a group that lies:
- * - it holds a frame, or a terminal already in one (pulling a terminal out of
- *   its group would leave that group's frame empty or overlapped by the new one);
- * - a node or frame that is not one of the terminals stands inside their box
+ * What "Group" does with a selection: its terminals and its items join the
+ * group, children of its frame, moving, folding and arranging with it (`joins`):
+ * a text, a shape, an arrow, a freehand stroke, an image, an output, a board, a
+ * file. A drawing joins whole (`wholeDrawings`: its Excalidraw group, an agent's
+ * drawing, its labels). A Fleet or a quick note in the selection stays where it
+ * is, outside the frame (a Fleet is linked to a group by a wire; a quick note's
+ * watch keeps it beside its host). Excalidraw frames never nest, and a frame
+ * holds only what is its child, so the selection is refused, with its reason,
+ * rather than bent into a group that lies:
+ * - it holds a frame, or a member already in one, a group's or a frame drawn by
+ *   hand (pulling it out would leave that frame empty or overlapped by the new one);
+ * - a node or frame that is not one of the members stands inside their box
  *   (Shift+click on either side of a terminal: the frame would show it in the
- *   group, and a drag of the group would leave it behind). What the terminals
+ *   group, and a drag of the group would leave it behind). What the members
  *   carry is not in the way: a quick note of one of them, which its own watch
  *   keeps beside its host (src/nodes/note), so it goes where the group goes, and
  *   Arrange puts it right of its host, between two terminals; and an output one
  *   of them showed (src/nodes/output) or a board it opened (open_board), which
- *   belongs in its agent's group and becomes a member of it. See `groupBox`.
+ *   belongs in its agent's group and becomes a member of it. A drawing is never
+ *   in the way: one standing wholly in the box joins the group, as Excalidraw
+ *   takes into a frame what is dropped in it; one across its edge stays out. See
+ *   `groupBox`.
+ * It groups when `canGroup`: drawings alone are Excalidraw's (Ctrl+G).
  * The box is checked for a single terminal too: linking two agents may make a
  * group around one of them (./linkGroup.ts).
  */
@@ -61,19 +129,60 @@ export function groupingOf(elements: readonly ExcalidrawElement[], ids: readonly
   const live = elements.filter((e) => !e.isDeleted);
   const selected = live.filter((e) => chosen.has(e.id));
   const terminals = selected.filter((e) => nodeKindOf(e) === "terminal");
-  if (selected.some((e) => e.type === "frame")) return { terminals, blocked: "groupSelected" };
-  if (terminals.some((e) => e.frameId)) return { terminals, blocked: "alreadyGrouped" };
-  if (terminals.length > 0) {
-    const { box, carried } = groupBox(live, terminals);
-    const members = new Set(terminals.map((t) => t.id));
-    const inTheWay = live.some((e) => !members.has(e.id) && !carried.has(e.id) && (e.type === "frame" || nodeKindOf(e) !== null) && overlap(e, box) > 0);
-    if (inTheWay) return { terminals, blocked: "inTheWay" };
-  }
-  return { terminals, blocked: null };
+  const nesting = nestingOf(live, selected);
+  if (nesting) return { terminals, members: [], ...nesting };
+  const picked = wholeDrawings(live, new Set(selected.filter(joins).map((e) => e.id)));
+  const chosenMembers = live.filter((e) => picked.has(e.id));
+  if (selected.some((e) => e.type === "frame")) return { terminals, members: chosenMembers, blocked: "groupSelected" };
+  if (chosenMembers.some((e) => e.frameId)) return { terminals, members: chosenMembers, blocked: "alreadyGrouped" };
+  if (chosenMembers.length === 0) return { terminals, members: chosenMembers, blocked: null };
+  const { box, carried, enclosed } = groupBox(live, chosenMembers);
+  const members = live.filter((e) => picked.has(e.id) || enclosed.has(e.id));
+  const inside = new Set(members.map((m) => m.id));
+  const inTheWay = live.some((e) => !inside.has(e.id) && !carried.has(e.id) && (e.type === "frame" || nodeKindOf(e) !== null) && overlap(e, box) > 0);
+  return { terminals, members, blocked: inTheWay ? "inTheWay" : null };
 }
 
 /**
- * What a group of `terminals` holds on the canvas: their box, grown around what
+ * A selection that touches two groups or more (a group's frame, or any of its members, counts as the group): "Group"
+ * makes a nest around them (src/agents/nests.ts), each keeping its frame, its name and its members. Refused, with its
+ * reason, rather than bent:
+ * - something selected stands in no group (a loose terminal, a text): group the loose ones first, then the groups
+ *   (`looseWithGroups`); a wire or a member's quick note is no such thing;
+ * - one of the groups is a nest, or stands in one: one level only (`alreadyNested`);
+ * - a node or a frame that is none of theirs stands in the nest's box (`inTheWay`).
+ * Null when the selection touches fewer than two groups: an ordinary grouping.
+ */
+function nestingOf(live: readonly ExcalidrawElement[], selected: readonly ExcalidrawElement[]): { nest: string[]; blocked: GroupingBlock | null } | null {
+  const byId = new Map(live.map((e) => [e.id, e]));
+  const groupOf = (e: ExcalidrawElement): string | null => {
+    if (groupInfoOf(e)) return e.id;
+    const frame = e.frameId ? byId.get(e.frameId) : undefined;
+    return frame && groupInfoOf(frame) ? frame.id : null;
+  };
+  const touched = [...new Set(selected.map(groupOf).filter((id): id is string => id !== null))];
+  if (touched.length < 2) return null;
+  const nest = live.filter((e) => touched.includes(e.id)).map((e) => e.id);
+  const anchorOf = anchorsOf(live);
+  const carried = (e: ExcalidrawElement) => {
+    const anchor = anchorOf(e)?.anchor;
+    const host = anchor ? byId.get(anchor) : undefined;
+    return host !== undefined && host.frameId !== null && touched.includes(host.frameId);
+  };
+  if (selected.some((e) => groupOf(e) === null && !isWire(e) && !carried(e))) return { nest, blocked: "looseWithGroups" };
+  // In a nest: both agreeing, the nest live (a link kept to a nest deleted, for an undo, is none).
+  const nests = nestsOf(live);
+  const nested = new Set([...nests.values()].flatMap((children) => children.map((c) => c.id)));
+  if (touched.some((id) => nests.has(id) || nested.has(id))) return { nest, blocked: "alreadyNested" };
+  const box = nestFrameAround(live.filter((e) => touched.includes(e.id)));
+  const theirs = (e: ExcalidrawElement) => touched.includes(e.id) || (e.frameId !== null && touched.includes(e.frameId)) || carried(e);
+  const inTheWay = live.some((e) => !theirs(e) && (e.type === "frame" || nodeKindOf(e) !== null) && overlap(e, box) > 0);
+  return { nest, blocked: inTheWay ? "inTheWay" : null };
+}
+
+/**
+ * What a group of `members` holds on the canvas: their box (a terminal's as it
+ * stands open, `fullRect`; a drawing's, its points included), grown around what
  * they carry that stands in it (a stack of notes may run past the terminals'
  * bottom, an output too), and `carried`, every quick note kept beside one of
  * them and every output or board one of them made (`isGroupItem`). The frame
@@ -81,17 +190,21 @@ export function groupingOf(elements: readonly ExcalidrawElement[], ids: readonly
  * `outputs` are the carried outputs and boards it holds: they become members
  * of the group. A carried note stays in
  * no frame (its watch keeps it beside its host); a carried item outside the box
- * stays outside the frame, as it did.
+ * stays outside the frame, as it did. `enclosed`: the drawings in no frame that
+ * stand wholly in the box, each whole, which join the group too.
  */
-function groupBox(live: readonly ExcalidrawElement[], terminals: readonly ExcalidrawElement[]): { box: Rect; carried: Set<string>; outputs: Set<string> } {
-  const members = new Set(terminals.map((t) => t.id));
+function groupBox(
+  live: readonly ExcalidrawElement[],
+  members: readonly ExcalidrawElement[],
+): { box: Rect; carried: Set<string>; outputs: Set<string>; enclosed: Set<string> } {
+  const memberIds = new Set(members.map((t) => t.id));
   const anchorOf = anchorsOf(live);
   const items = live.filter((e) => {
     const attachment = anchorOf(e);
-    if (!attachment || !members.has(attachment.anchor)) return false;
+    if (memberIds.has(e.id) || !attachment || !memberIds.has(attachment.anchor)) return false;
     return attachment.beside === true || isGroupItem(e);
   });
-  const held: Rect[] = terminals.map(fullRect);
+  const held: Rect[] = members.map((m) => (nodeKindOf(m) === "terminal" ? fullRect(m) : boxOf(m)));
   const outputs = new Set<string>();
   let box = boundsOf(held);
   // An item taken in grows the box, which may reach the next one (a stack of notes).
@@ -104,7 +217,21 @@ function groupBox(live: readonly ExcalidrawElement[], terminals: readonly Excali
     box = boundsOf(held);
     waiting = waiting.filter((n) => !reached.includes(n));
   }
-  return { box, carried: new Set(items.map((n) => n.id)), outputs };
+  const carried = new Set(items.map((n) => n.id));
+  // A drawing wholly in the box would show in the group and stay behind on its drag: it joins, whole, or not at all.
+  const loose = live.filter((e) => isDrawing(e) && !e.frameId && !memberIds.has(e.id) && !carried.has(e.id));
+  const within = (e: ExcalidrawElement) => {
+    const b = boxOf(e);
+    return b.x >= box.x && b.y >= box.y && b.x + b.width <= box.x + box.width && b.y + b.height <= box.y + box.height;
+  };
+  const fits = new Set(loose.filter(within).map((e) => e.id));
+  const enclosed = new Set<string>();
+  for (const id of fits) {
+    if (enclosed.has(id)) continue;
+    const whole = [...wholeDrawings(live, new Set([id]))].filter((other) => !memberIds.has(other));
+    if (whole.every((other) => fits.has(other))) for (const other of whole) enclosed.add(other);
+  }
+  return { box, carried, outputs, enclosed };
 }
 
 /** Why a selection's Ungroup is greyed: see `ungroupingOf`. */
@@ -183,28 +310,30 @@ function labelShows(frame: Rect, view: CanvasView): boolean {
 }
 
 /**
- * `elements` with `terminals` (a grouping `groupingOf` lets through) wrapped in a
- * new general group of `pantheon`, named after it, and that group's frame. The
- * frame fits the terminals and what they carry between them: the outputs they
- * showed and the boards they opened there join the group with them; a quick note stays in no frame, as
- * beside any grouped terminal (a frame would clip it, and the note watch takes
- * it out again). The frame comes last: Excalidraw keeps a frame above its
- * children. Nothing moves.
+ * `elements` with `members` (a grouping `groupingOf` lets through: terminals,
+ * and the items selected with them) wrapped in a new general group of
+ * `pantheon`, named after it, and that group's frame. The frame fits the
+ * members and what they carry between them: the outputs they showed and the
+ * boards they opened there join the group with them, and so do the drawings
+ * standing wholly in their box; a quick note stays in no frame, as beside any
+ * grouped terminal (a frame would clip it, and the note watch takes it out
+ * again). The frame comes last: Excalidraw keeps a frame above its children.
+ * Nothing moves.
  */
-export function withNewGroup(elements: readonly ExcalidrawElement[], terminals: readonly ExcalidrawElement[], pantheon: string): { elements: ExcalidrawElement[]; frame: ExcalidrawElement } {
+export function withNewGroup(elements: readonly ExcalidrawElement[], members: readonly ExcalidrawElement[], pantheon: string): { elements: ExcalidrawElement[]; frame: ExcalidrawElement } {
   // The pantheon is unused by the other groups, so its label is a name no other group has; the agents keep theirs.
   const name = PANTHEONS.find((p) => p.id === pantheon)?.label ?? pantheon;
-  const { box, outputs } = groupBox(
+  const { box, outputs, enclosed } = groupBox(
     elements.filter((e) => !e.isDeleted),
-    terminals,
+    members,
   );
   const frame = createGroupFrame(frameAround([box]), name, { role: "general", pantheon });
-  const members = new Set([...terminals.map((t) => t.id), ...outputs]);
-  return { elements: [...elements.map((e) => (members.has(e.id) ? newElementWith(e, { frameId: frame.id }) : e)), frame], frame };
+  const children = new Set([...members.map((t) => t.id), ...outputs, ...enclosed]);
+  return { elements: [...elements.map((e) => (children.has(e.id) ? newElementWith(e, { frameId: frame.id }) : e)), frame], frame };
 }
 
 /**
- * Wraps the selected terminals in a new group (`withNewGroup`) and starts naming
+ * Wraps the selected terminals and items in a new group (`withNewGroup`) and starts naming
  * it: the frame and the members' `frameId` are one scene update, so one undo
  * takes the group back. The group is selected, so a drag moves it whole;
  * Excalidraw moves a frame's children with it. The view, when it must move to
@@ -216,9 +345,11 @@ export function groupSelection(ids: readonly string[], input: CameraInput): stri
   const workspaceId = workspacesStore.getState().activeId;
   if (!api || !workspaceId) return null;
   const elements = api.getSceneElementsIncludingDeleted();
-  const { terminals, blocked } = groupingOf(elements, ids);
-  if (blocked || terminals.length < 2) return null;
-  const { elements: next, frame } = withNewGroup(elements, terminals, pantheonForNewGroup(workspaceId));
+  const grouping = groupingOf(elements, ids);
+  if (grouping.blocked || !canGroup(grouping)) return null;
+  // Two groups or more: a nest around them (src/agents/nests.ts).
+  const made = grouping.nest ? withNewNest(elements, grouping.nest, pantheonForNewGroup(workspaceId)) : null;
+  const { elements: next, frame } = made ?? withNewGroup(elements, grouping.members, pantheonForNewGroup(workspaceId));
   api.updateScene({
     elements: next,
     appState: { selectedElementIds: { [frame.id]: true }, selectedGroupIds: {}, activeEmbeddable: null },

@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { useCanvas } from "@/canvas/canvasStore";
+import { groupMemberIds } from "@/canvas/groups";
 import { useMessages } from "@/i18n";
 import { closeGroup } from "@/agents/groups";
 import { livingAgents } from "@/agents/groupSummary";
@@ -25,11 +26,13 @@ export function CloseGroupDialog() {
   const t = all.closeGroup;
   const groupId = useUi((s) => s.closingGroup);
   const group = useCanvas((s) => s.frames.find((f) => f.id === groupId) ?? null);
+  const frames = useCanvas((s) => s.frames);
   const nodes = useNodes((s) => s.nodes);
   const statuses = useStore(terminalStatusStore, (s) => s.statuses);
   const restarts = useStore(terminalStatusStore, (s) => s.restarts);
   const alive = (id: string) => statuses[id]?.state === "running" || (restarts[id] ?? 0) > 0;
-  const living = group ? livingAgents(group.memberIds, (id) => nodeNameOf(nodes[id]) || all.fallbackAgent, alive) : [];
+  // A group of groups closes its groups' agents: those it names.
+  const living = group ? livingAgents(groupMemberIds(group, frames), (id) => nodeNameOf(nodes[id]) || all.fallbackAgent, alive) : [];
   const open = groupId !== null;
   // The group is gone once closed: its exit keeps the question it asked.
   const shown = useExitSnapshot(open, { title: t.title(group?.name), description: t.description(living) });
