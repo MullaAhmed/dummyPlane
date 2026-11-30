@@ -14,7 +14,7 @@ import { nodeNameOf, nodesStore } from "@/store/nodes";
 import { refused, said, type ToolResult } from "./agentTools";
 import { listArg } from "./boardTools";
 import { fitted, lined } from "./compact";
-import { DRAW_TYPES, EXCALIFONT, elementSpecs, finishDrawing, movedBy, PEN_NAMES, skeletonsOf, titleSkeleton, type LinkSpec } from "./drawElements";
+import { DRAW_TYPES, EXCALIFONT, elementSpecs, finishDrawing, movedBy, PEN_NAMES, roomInEllipses, skeletonsOf, titleSkeleton, type LinkSpec } from "./drawElements";
 import { readDrawings, type DrawingRead } from "./drawRead";
 import { agentMessages } from "./messages";
 
@@ -143,6 +143,18 @@ async function fontsReady() {
   await Promise.race([Promise.all(loads), new Promise((resolve) => setTimeout(resolve, FONT_WAIT_MS))]);
 }
 
+/**
+ * Mermaid sizes each shape for its text as it measures it, and the drawing shows that text in Excalidraw's
+ * hand-drawn font, wider than Mermaid's own: Mermaid measures in it too (loaded first, `fontsReady`), or a short
+ * label wraps in a shape too narrow for it.
+ */
+const EXCALIFONT_FAMILY = "Excalifont";
+const MERMAID_FONTS = {
+  fontFamily: EXCALIFONT_FAMILY,
+  themeVariables: { fontFamily: EXCALIFONT_FAMILY },
+  sequence: { actorFontFamily: EXCALIFONT_FAMILY, noteFontFamily: EXCALIFONT_FAMILY, messageFontFamily: EXCALIFONT_FAMILY },
+};
+
 /** What a Mermaid diagram becomes: Excalidraw skeletons, its namespaces' frames left out; or why it cannot be drawn. */
 async function mermaidSkeletons(definition: string): Promise<{ skeletons: ExcalidrawElementSkeleton[]; dropped: string[] } | string> {
   const d = t().drawings;
@@ -150,7 +162,7 @@ async function mermaidSkeletons(definition: string): Promise<{ skeletons: Excali
   const { parseMermaidToExcalidraw } = await import("@excalidraw/mermaid-to-excalidraw");
   let result: Awaited<ReturnType<typeof parseMermaidToExcalidraw>>;
   try {
-    result = await parseMermaidToExcalidraw(definition);
+    result = await parseMermaidToExcalidraw(definition, MERMAID_FONTS as never);
   } catch (error) {
     return d.mermaidError(clip(error instanceof Error ? error.message : String(error), 1_500));
   }
@@ -165,7 +177,7 @@ async function mermaidSkeletons(definition: string): Promise<{ skeletons: Excali
       const withFont = (label: unknown) => (label && typeof label === "object" ? { label: { fontFamily: EXCALIFONT, ...(label as object) } } : {});
       return { ...(e.type === "text" ? { fontFamily: EXCALIFONT } : {}), ...e, ...withFont((e as { label?: unknown }).label) } as ExcalidrawElementSkeleton;
     });
-  return { skeletons, dropped: frames.map((frame) => d.droppedFrame((frame as { name?: string }).name ?? "")) };
+  return { skeletons: roomInEllipses(skeletons), dropped: frames.map((frame) => d.droppedFrame((frame as { name?: string }).name ?? "")) };
 }
 
 /** Calls run one at a time: two drawings of one turn would take the same free spot. */
@@ -204,6 +216,8 @@ async function draw(nodeId: string, args: Record<string, unknown>): Promise<Tool
   let skeletons: ExcalidrawElementSkeleton[];
   let links: LinkSpec[] = [];
   let dropped: string[] = [];
+  // Before Mermaid lays the diagram out and the converter measures any text: both measure in the font loaded.
+  await fontsReady();
   if (given) {
     const raw = listArg(args.elements);
     if (!raw) return refused(d.elementsNotList);
@@ -218,7 +232,6 @@ async function draw(nodeId: string, args: Record<string, unknown>): Promise<Tool
     ({ skeletons, dropped } = parsed);
   }
 
-  await fontsReady();
   const drawingId = replacing || newDrawingId();
   let finished: ReturnType<typeof finishDrawing>;
   try {

@@ -3,6 +3,7 @@ import type { AgentBranch } from "@/ipc/mission";
 import type { AgentId, Permission } from "@/ipc/pty";
 import { cutWhole, HALF_CHARACTER } from "@/lib/cut";
 import { agentMessages } from "@/mcp/messages";
+import { budgetTargets, readFlow, type MissionFlow } from "./flow";
 import { readLevel, type Level } from "./router";
 import type { TicketSource } from "./tickets";
 
@@ -26,6 +27,67 @@ export interface SubTask {
   handedBy?: string;
   /** Titles of the mission's tasks it waits for: it is handed to no agent before each is done and merged (`./waits`). */
   waitsFor?: string[];
+  /** The agent preset its new agent starts from (`./presets`): that preset's kit, not the Fleet's. */
+  preset?: PlanPreset;
+  /** The role of its fleet type's roster it was planned for (`./fleetType`): the preset it brought is `preset`. */
+  role?: PlanRole;
+  /**
+   * The title of its fleet type's phase it belongs to, as the type spelled it when planned (docs/design/fleets.md,
+   * "The switches, as built"): it starts only while its phase is open, and a shared role's worktree is one per role and
+   * phase. Absent on Generic and on a type without phases.
+   */
+  phase?: string;
+}
+
+/**
+ * One of the repo's agent presets, as a task names it: its id, which the launch reads (`TerminalPayload.presetId`),
+ * and its name when it was planned, to show once it is renamed or deleted.
+ */
+export interface PlanPreset {
+  id: string;
+  name: string;
+}
+
+/**
+ * One of the fleet type's roles, as a task names it: its name, and what holds its agents as it stood when the task was
+ * planned. Kept with the task: the queue's start rule reads it without waiting for the fleet types, and a type edited
+ * or deleted since never changes a mission under way.
+ */
+export interface PlanRole {
+  name: string;
+  /** How many agents of the role work at once (`./caps`); none: only Max active agents. */
+  maxAtOnce?: number;
+  /** Its agents of one phase share one worktree and branch, and never commit (`./sharedGroups`). */
+  shared?: true;
+}
+
+/**
+ * The fleet type's roster as a plan reads a task's `role` (`namedRole`), read beforehand by its caller (`./fleetType`
+ * planRoles). `find` takes a name whatever its case; `none` says why the fleet has no roster.
+ */
+export interface RoleLookup {
+  names: readonly string[];
+  find: (name: string) => RoleFound | undefined;
+  none?: "generic" | "deleted" | "unread";
+}
+
+/** A role of the roster as a task takes it: what it holds, the preset it brings (a Claude team's only) and its default level. */
+export interface RoleFound {
+  role: PlanRole;
+  preset?: PlanPreset;
+  level?: Level;
+}
+
+/**
+ * The repo's presets as a plan reads a task's `preset` (`namedPreset`), read beforehand by its caller (`./presets`
+ * planPresets): `find` takes a name as spawn_agent does. `cli`: the team runs that CLI, which takes no preset;
+ * `unread`: the repo's presets could not be read.
+ */
+export interface PresetLookup {
+  names: readonly string[];
+  find: (name: string) => PlanPreset | undefined;
+  cli?: string;
+  unread?: boolean;
 }
 
 /** A task waiting for a new agent. */
@@ -51,6 +113,8 @@ export interface Amendment {
   drop: string[];
   /** Titles of the waiting tasks that `tasks` replace: one that waits no more by the time it is applied is no task to add again. */
   replaces?: string[];
+  /** The phase its approval opens (`./phases`, plan approval by phase): the user's answer to that phase's gate. */
+  opens?: string;
 }
 
 /** A task an agent is through with, for the morning report. */
@@ -149,6 +213,11 @@ export interface Member {
   keptModel?: true;
   /** The existing group it joined; it closes alone at the end. */
   group?: string;
+  /**
+   * It works in its role's shared worktree for its phase (`./sharedGroups`): the members on the same branch with it are
+   * one group, which dummyPlane commits and merges once none of them is at work. Never merged on its own.
+   */
+  shared?: true;
   /** The tasks it went through before this one. */
   past?: PastTask[];
 }
@@ -237,6 +306,72 @@ export interface Mission {
   amendment?: Amendment;
   /** The board was made for the mission, not handed over by the user ("Plan with the fleet"). */
   boardMade?: boolean;
+  /**
+   * Its fleet type's folders, resolved for this mission at its go-ahead (`./fleetType` missionFolders): where its agents
+   * commit their reports, from the repo's root, and the scratch folder dummyPlane made outside the repo, which every
+   * Claude session of the mission is started with `--add-dir` on. None on a Generic fleet, or a type without them.
+   */
+  folders?: MissionFolders;
+  /** Its fleet type's phases and switches, as its plan was proposed, and the phases opened since (`./flow`, `./phases`). None on Generic. */
+  flow?: MissionFlow;
+  /** What became of its shared worktrees (`./sharedGroups`), by branch: their commit, and their merge. */
+  groups?: SharedGroup[];
+}
+
+/**
+ * A shared worktree that dummyPlane committed (`./groupCommit`): once there, no task joins it and it is never committed
+ * again. `commit`: its short sha, "" when it held nothing to commit.
+ */
+export interface SharedGroup {
+  branch: string;
+  commit: string;
+  /** Its branch is in the mission's: its members' tasks count as merged. */
+  merged?: true;
+  /** The `at` of the merge that conflicted: no merge retries it by itself, only a `merge` (`./groupCommit`). */
+  conflictAt?: number;
+  /** The files that merge conflicted on, as git named them (at most `GROUP_FILES`); gone with `conflictAt`. */
+  conflicts?: string[];
+  /** The files its commit took in outside the mission's reports folder (at most `GROUP_FILES`): the Manager heard of them. */
+  outside?: string[];
+}
+
+/** The most files a group's record keeps of a conflict, or of what was written outside the reports folder. */
+export const GROUP_FILES = 20;
+
+const fileList = (raw: unknown) => (Array.isArray(raw) ? raw.filter((file): file is string => typeof file === "string" && file !== "").slice(0, GROUP_FILES) : []);
+
+function readGroups(raw: unknown): SharedGroup[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry): SharedGroup[] => {
+    const r = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+    if (typeof r.branch !== "string" || !r.branch || typeof r.commit !== "string") return [];
+    const conflictAt = typeof r.conflictAt === "number" ? r.conflictAt : undefined;
+    const conflicts = conflictAt !== undefined ? fileList(r.conflicts) : [];
+    const outside = fileList(r.outside);
+    return [
+      {
+        branch: r.branch,
+        commit: r.commit,
+        ...(r.merged === true ? { merged: true as const } : {}),
+        ...(conflictAt !== undefined ? { conflictAt } : {}),
+        ...(conflicts.length > 0 ? { conflicts } : {}),
+        ...(outside.length > 0 ? { outside } : {}),
+      },
+    ];
+  });
+}
+
+/** A typed mission's folders (`Mission.folders`), `{mission}` replaced by its slug. */
+export interface MissionFolders {
+  reports?: string;
+  scratch?: string;
+}
+
+function readFolders(raw: unknown): MissionFolders | undefined {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const reports = text(r.reports);
+  const scratch = text(r.scratch);
+  return reports || scratch ? { ...(reports ? { reports } : {}), ...(scratch ? { scratch } : {}) } : undefined;
 }
 
 /** An ad-hoc agent's card, as `Mission.adHoc` keeps it: the agent's node, the board and the card on it. */
@@ -376,6 +511,7 @@ function readMember(raw: unknown): Member | null {
   if (typeof r.model === "string" && r.model) member.model = r.model;
   if (r.keptModel === true) member.keptModel = true;
   if (typeof r.group === "string") member.group = r.group;
+  if (r.shared === true) member.shared = true;
   if (Array.isArray(r.past)) member.past = r.past.map(readPast).filter((p): p is PastTask => p !== null);
   return member;
 }
@@ -405,7 +541,25 @@ function readQueued(task: QueuedTask): QueuedTask {
     ...(typeof task.card === "string" && task.card ? { card: task.card } : {}),
     ...(typeof task.handedBy === "string" && task.handedBy ? { handedBy: task.handedBy } : {}),
     ...(waitsFor.length > 0 ? { waitsFor } : {}),
+    ...(readPlanPreset(task.preset) ?? {}),
+    ...(readPlanRole(task.role) ?? {}),
+    ...(typeof task.phase === "string" && task.phase.trim() ? { phase: task.phase.trim() } : {}),
   };
+}
+
+/** A task's preset as saved, `{ preset }`; nothing when absent or unreadable. */
+function readPlanPreset(raw: unknown): { preset: PlanPreset } | undefined {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  return typeof r.id === "string" && r.id && typeof r.name === "string" ? { preset: { id: r.id, name: r.name } } : undefined;
+}
+
+/** A task's role as saved, `{ role }`; nothing when absent or unreadable. A cap that is not a whole number of one or more is none. */
+function readPlanRole(raw: unknown): { role: PlanRole } | undefined {
+  const r = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
+  const name = text(r.name);
+  if (!name) return undefined;
+  const cap = typeof r.maxAtOnce === "number" && Number.isInteger(r.maxAtOnce) && r.maxAtOnce >= 1 ? r.maxAtOnce : undefined;
+  return { role: { name, ...(cap !== undefined ? { maxAtOnce: cap } : {}), ...(r.shared === true ? { shared: true as const } : {}) } };
 }
 
 function readAmendment(raw: unknown): Amendment | undefined {
@@ -415,7 +569,8 @@ function readAmendment(raw: unknown): Amendment | undefined {
   const drop = Array.isArray(r.drop) ? r.drop.filter((title): title is string => typeof title === "string" && title !== "") : [];
   if (typeof r.task !== "string" || (tasks.length === 0 && drop.length === 0)) return undefined;
   const replaces = Array.isArray(r.replaces) ? r.replaces.filter((title): title is string => typeof title === "string" && title !== "") : [];
-  return { task: r.task, tasks, drop, ...(replaces.length > 0 ? { replaces } : {}) };
+  const opens = typeof r.opens === "string" ? r.opens.trim() : "";
+  return { task: r.task, tasks, drop, ...(replaces.length > 0 ? { replaces } : {}), ...(opens ? { opens } : {}) };
 }
 
 /** A saved mission; undefined when absent or unreadable. A launch cut short by a restart is back to its plan. */
@@ -457,6 +612,12 @@ export function readMission(raw: unknown): Mission | undefined {
   if (r.permission === "ask" || r.permission === "edits" || r.permission === "work") mission.permission = r.permission;
   const landing = readLandRequest(r.landing);
   if (landing) mission.landing = landing;
+  const folders = readFolders(r.folders);
+  if (folders) mission.folders = folders;
+  const flow = readFlow(r.flow);
+  if (flow) mission.flow = flow;
+  const groups = readGroups(r.groups);
+  if (groups.length > 0) mission.groups = groups;
   return mission;
 }
 
@@ -539,8 +700,56 @@ export function namedCard(r: Record<string, unknown>, cards: readonly string[]):
   return cards.includes(card) ? card : null;
 }
 
-/** `add_tasks`' arguments as tasks for the queue, or what is wrong. `cards`: ids of the cards of its linked boards. */
-export function proposedTasks(args: Record<string, unknown>, mission: Mission, groups: readonly PlanGroup[], cards: readonly string[] = []): QueuedTask[] | string {
+/** A preset argument given: left out, null and an empty text are none (spawn_agent's reading). */
+export const presetGiven = (r: Record<string, unknown>) => r.preset !== undefined && r.preset !== null && r.preset !== "";
+
+/**
+ * The preset a task names (`preset`), read against the repo's (`presets`), as spawn_agent reads one: the preset, null
+ * when none is given, or why it is refused (its shape, a team that takes none, a name the repo lacks). Without
+ * `presets` (hand_off, which takes none) the argument is not read.
+ */
+export function namedPreset(r: Record<string, unknown>, n: number, presets: PresetLookup | undefined): PlanPreset | null | { refusal: string } {
+  const e = messages(agentMessages).plan;
+  if (!presets || !presetGiven(r)) return null;
+  if (typeof r.preset !== "string" || !r.preset.trim()) return { refusal: e.presetShape(n) };
+  if (presets.cli) return { refusal: e.presetCli(n, presets.cli) };
+  const found = presets.find(r.preset);
+  if (found) return found;
+  return { refusal: presets.unread ? e.presetUnread(n) : e.presetUnknown(n, r.preset.trim(), presets.names) };
+}
+
+/** A role argument given: left out, null and an empty text are none, as for `preset`. */
+export const roleGiven = (r: Record<string, unknown>) => r.role !== undefined && r.role !== null && r.role !== "";
+
+/**
+ * A task's arguments with its role's level when it gives none (`niveau`), read before anything else: the router's rule
+ * then counts it as given, and `add_tasks`' medium for want of a level does not replace it.
+ */
+export function withRoleLevel(r: Record<string, unknown>, roles: RoleLookup | undefined): Record<string, unknown> {
+  if (!roles || typeof r.role !== "string" || (r.niveau !== undefined && r.niveau !== null)) return r;
+  const level = roles.find(r.role)?.level;
+  return level ? { ...r, niveau: level } : r;
+}
+
+/**
+ * The role a task names (`role`), read against its fleet type's roster (`roles`), with the preset it brings: the role,
+ * null when none is given, or why it is refused (a fleet with no roster, a name not on it, a `preset` that is not the
+ * role's: giving both says one kit twice, or two kits for one agent). `preset`: what the task's own `preset` named
+ * (`namedPreset`). Without `roles` (hand_off, which takes none) the argument is not read.
+ */
+export function namedRole(r: Record<string, unknown>, n: number, roles: RoleLookup | undefined, preset: PlanPreset | null): { role: PlanRole; preset?: PlanPreset } | null | { refusal: string } {
+  const e = messages(agentMessages).plan;
+  if (!roles || !roleGiven(r)) return null;
+  if (typeof r.role !== "string" || !r.role.trim()) return { refusal: e.roleShape(n) };
+  if (roles.none) return { refusal: e.roleNone(n, roles.none) };
+  const found = roles.find(r.role);
+  if (!found) return { refusal: e.roleUnknown(n, r.role.trim(), roles.names) };
+  if (preset && preset.id !== found.preset?.id) return { refusal: e.rolePreset(n, found.role.name, preset.name, found.preset?.name) };
+  return { role: found.role, ...(found.preset ? { preset: found.preset } : {}) };
+}
+
+/** `add_tasks`' arguments as tasks for the queue, or what is wrong. `cards`: ids of the cards of its linked boards; `roles`: the fleet type's roster, read when a task names a role. */
+export function proposedTasks(args: Record<string, unknown>, mission: Mission, groups: readonly PlanGroup[], cards: readonly string[] = [], presets?: PresetLookup, roles?: RoleLookup): QueuedTask[] | string {
   const e = messages(agentMessages).plan;
   const raw = args.tasks;
   if (!Array.isArray(raw) || raw.length === 0) return e.atLeastOne;
@@ -550,7 +759,7 @@ export function proposedTasks(args: Record<string, unknown>, mission: Mission, g
   const taken = takenTitles(mission, true);
   const tasks: QueuedTask[] = [];
   for (const [i, item] of raw.entries()) {
-    const r = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+    const r = withRoleLevel((typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>, roles);
     const fields = readTaskFields(r, i + 1, mission);
     if (typeof fields === "string") return fields;
     const clash = heldBy(taken, fields.title);
@@ -560,15 +769,22 @@ export function proposedTasks(args: Record<string, unknown>, mission: Mission, g
     if (wanted && !group) return e.notLinkedGroup(i + 1, wanted);
     const card = namedCard(r, cards);
     if (card === null) return e.card(i + 1, String(r.card));
+    const named = namedPreset(r, i + 1, presets);
+    if (named && "refusal" in named) return named.refusal;
+    const role = namedRole(r, i + 1, roles, named);
+    if (role && "refusal" in role) return role.refusal;
+    const preset = role ? role.preset : named;
     taken.push({ title: fields.title, by: { kind: "call", n: i + 1 } });
-    tasks.push({ ...fields, ...(group ? { group: { id: group.id, name: group.name } } : {}), ...(card ? { card } : {}) });
+    tasks.push({ ...fields, ...(group ? { group: { id: group.id, name: group.name } } : {}), ...(card ? { card } : {}), ...(preset ? { preset } : {}), ...(role ? { role: role.role } : {}) });
   }
   return tasks;
 }
 
 /**
  * `propose_plan`'s arguments (internal names, `@/mcp/protocol`) as a plan, or what is wrong.
- * `linked`: names of the linked Claude agents; `groups`: the linked groups; `cards`: ids of the cards of its linked boards.
+ * `linked`: names of the linked Claude agents; `groups`: the linked groups; `cards`: ids of the cards of its linked boards;
+ * `presets`: the repo's agent presets, read when a sub-task names one; `roles`: the fleet type's roster, read when one
+ * names a role.
  */
 export function proposedPlan(
   args: Record<string, unknown>,
@@ -576,6 +792,8 @@ export function proposedPlan(
   linked: readonly string[],
   groups: readonly PlanGroup[] = [],
   cards: readonly string[] = [],
+  presets?: PresetLookup,
+  roles?: RoleLookup,
 ): { name: string; task: string; plan: SubTask[] } | string {
   const e = messages(agentMessages).plan;
   const name = text(args.nom);
@@ -590,7 +808,7 @@ export function proposedPlan(
   // A plan replaces the pending one: only the queue's titles stand against it.
   const taken = takenTitles(mission, false);
   for (const [i, item] of raw.entries()) {
-    const r = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+    const r = withRoleLevel((typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>, roles);
     const n = i + 1;
     const fields = readTaskFields(r, n, mission);
     if (typeof fields === "string") return fields;
@@ -610,7 +828,23 @@ export function proposedPlan(
     if (wanted && !group) return e.notLinkedGroup(n, wanted);
     const card = namedCard(r, cards);
     if (card === null) return e.card(n, String(r.card));
-    plan.push({ ...fields, agent: known, ...(group ? { group: { id: group.id, name: group.name } } : {}), ...(card ? { card } : {}) });
+    const named = namedPreset(r, n, presets);
+    if (named && "refusal" in named) return named.refusal;
+    // A linked agent keeps its own setup: a preset is the kit of a new agent, made for the sub-task.
+    if (named && known !== NEW_AGENT) return e.presetForNew(n);
+    const role = namedRole(r, n, roles, named);
+    if (role && "refusal" in role) return role.refusal;
+    // So is a role's: its kit, its level and its cap are a new agent's.
+    if (role && known !== NEW_AGENT) return e.roleForNew(n);
+    const preset = role ? role.preset : named;
+    plan.push({
+      ...fields,
+      agent: known,
+      ...(group ? { group: { id: group.id, name: group.name } } : {}),
+      ...(card ? { card } : {}),
+      ...(preset ? { preset } : {}),
+      ...(role ? { role: role.role } : {}),
+    });
   }
   return { name, task, plan };
 }
@@ -738,11 +972,12 @@ export interface NearBudget {
 }
 
 /**
- * The members at 80 % of their budget with no report, each told once. Not overnight: a night's budgets are targets
- * and nobody is there to extend them. One that went past 100 % between two looks is told that overrun, not this.
+ * The members at 80 % of their budget with no report, each told once. Not where budgets are targets (`budgetTargets`):
+ * a night's, where nobody is there to extend them, and a fleet type's whose work has no known length. One that went past
+ * 100 % between two looks is told that overrun, not this.
  */
 export function nearBudgets(mission: Mission, now: number): NearBudget[] {
-  if (mission.state !== "en_cours" || mission.overnight) return [];
+  if (mission.state !== "en_cours" || budgetTargets(mission)) return [];
   return mission.members.flatMap((m): NearBudget[] => {
     if (m.sentAt === undefined || m.report || m.handedTo || m.abandoned || m.nearTold || m.overdue) return [];
     const budget = budgetOf(m);
@@ -774,20 +1009,29 @@ export function noNewWork(mission: Mission, now: number): boolean {
   return windingDown(mission, now) || (mission.startedAt !== undefined && remainingGlobal(mission, now) === 0);
 }
 
-export type BudgetTone = "ok" | "late" | "over";
+/** "target": a budget that is only a target (`budgetShownAsTarget`), drawn in a quiet ink, never as a warning or an error. */
+export type BudgetTone = "ok" | "late" | "over" | "target";
 
 /** The tone of the complete bar of a reported member: done is ok, blocked waits, failed is in danger. */
 const REPORT_TONE: Record<ReportStatus, BudgetTone> = { termine: "ok", bloque: "late", echec: "over" };
 
 /**
  * A budget's bar: green, orange past 80 %, red past 100 %. A member
- * that reported is finished, its time frozen: its bar is complete, in the tone of its report.
+ * that reported is finished, its time frozen: its bar is complete, in the tone of its report. A budget that is only a
+ * target (`targets`) keeps one quiet tone, full once passed: nothing about it is late.
  */
-export function budgetBar(spent: number, budget: number, report?: ReportStatus): { ratio: number; tone: BudgetTone } {
+export function budgetBar(spent: number, budget: number, report?: ReportStatus, targets = false): { ratio: number; tone: BudgetTone } {
   if (report) return { ratio: 1, tone: REPORT_TONE[report] };
   const ratio = budget > 0 ? spent / budget : 0;
+  if (targets) return { ratio: Math.min(1, ratio), tone: "target" };
   return { ratio: Math.min(1, ratio), tone: ratio > 1 ? "over" : ratio > 0.8 ? "late" : "ok" };
 }
+
+/**
+ * Its budgets are drawn as targets: a day mission whose fleet type sets its budgets to targets (`MissionFlow.targets`).
+ * A night's budgets are targets too for what the Manager is told (`budgetTargets`), but keep today's bar.
+ */
+export const budgetShownAsTarget = (mission: Pick<Mission, "flow">) => mission.flow?.targets === true;
 
 /** The fleet's header during a mission: time spent, over the night's length if overnight. */
 export function clockText(mission: Mission, now: number): string | null {

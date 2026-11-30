@@ -24,7 +24,7 @@ use crate::agents::{
 };
 use crate::error::{AppError, AppResult};
 use crate::pty::shell::{
-    Agent, AgentHooks, ClaudeLaunch, CodexLaunch, find_git_bash, which_locate,
+    Agent, AgentHooks, ClaudeLaunch, CodexLaunch, find_git_bash, usable_add_dir, which_locate,
 };
 use crate::sync::lock;
 
@@ -520,6 +520,13 @@ pub fn hooks_for(
                 return AgentHooks::default();
             };
             let chrome = picked.chrome;
+            // A folder it may work in outside its own (`--add-dir`, a fleet type's scratch folder) is made
+            // again here: one the user or the system's temp cleanup removed would start Claude with a
+            // folder that does not exist. A folder not made never refuses the launch.
+            make_add_dirs(
+                claude.map(|c| c.add_dirs.as_slice()).unwrap_or_default(),
+                node_id,
+            );
             let token = state.mcp_tokens.issue(node_id);
             let files = mcp_files::write(
                 &state.mcp_dir,
@@ -528,10 +535,14 @@ pub fn hooks_for(
                 &token,
                 &servers,
                 &presets::prompt(
-                    &prompts::with_presets_hint(
-                        prompts::for_role(role),
+                    &prompts::with_fleet_type(
+                        &prompts::with_presets_hint(
+                            prompts::for_role(role),
+                            role,
+                            claude.is_some_and(|c| c.presets_hint),
+                        ),
                         role,
-                        claude.is_some_and(|c| c.presets_hint),
+                        claude.and_then(|c| c.fleet_type.as_deref()),
                     ),
                     preset,
                 ),
@@ -563,7 +574,11 @@ pub fn hooks_for(
                 return hooks;
             };
             let role = launch.role;
-            let prompt = prompts::for_codex(role);
+            let prompt = prompts::with_fleet_type(
+                &prompts::for_codex(role),
+                role,
+                launch.fleet_type.as_deref(),
+            );
             let profile = codex_profile::Profile {
                 mcp_url: &server.mcp_url(),
                 prompt: &prompt,
@@ -606,6 +621,21 @@ pub fn hooks_for(
             hooks
         }
         _ => AgentHooks::default(),
+    }
+}
+
+/// Makes each absolute folder of `dirs` (`ClaudeLaunch::add_dirs`) before Claude starts with it as `--add-dir`: a
+/// scratch folder the user, or the system's temp cleanup, removed since the last launch is made again. One the launch
+/// line leaves out (`shell::usable_add_dir`: relative, blank, or holding a control character) is not made; a folder
+/// that cannot be made is logged, never a refusal.
+fn make_add_dirs(dirs: &[String], node_id: &str) {
+    for dir in dirs {
+        if !usable_add_dir(dir) {
+            continue;
+        }
+        if let Err(err) = std::fs::create_dir_all(dir) {
+            log::warn!("folder {dir:?} of {node_id} not made: {err}");
+        }
     }
 }
 
@@ -860,6 +890,40 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
+
+    #[test]
+    fn a_folder_it_may_work_in_is_made_again_before_the_launch() {
+        let tmp = tempfile::tempdir().unwrap();
+        let removed = tmp.path().join("dummyplane").join("p1").join("run");
+        let kept = tmp.path().join("kept");
+        std::fs::create_dir_all(&kept).unwrap();
+        std::fs::write(kept.join("a.txt"), "x").unwrap();
+        make_add_dirs(
+            &[
+                removed.to_string_lossy().into_owned(),
+                kept.to_string_lossy().into_owned(),
+                "relative/dir".into(),
+                String::new(),
+            ],
+            "n1",
+        );
+        assert!(removed.is_dir());
+        assert!(kept.join("a.txt").is_file());
+        // Nothing relative is made in the folder the tests run in.
+        assert!(!std::path::Path::new("relative").exists());
+        // A folder that cannot be made does not stop the others, nor the launch.
+        let file = tmp.path().join("file");
+        std::fs::write(&file, "x").unwrap();
+        let after = tmp.path().join("after");
+        make_add_dirs(
+            &[
+                file.join("inside").to_string_lossy().into_owned(),
+                after.to_string_lossy().into_owned(),
+            ],
+            "n1",
+        );
+        assert!(after.is_dir());
+    }
 
     #[test]
     fn dates_a_change_in_wall_clock_milliseconds() {

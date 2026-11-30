@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
+import { agentPresetsStore, type AgentPreset } from "@/agentPresets";
 import { canvasStore } from "@/canvas/canvasStore";
 import { addTerminal } from "@/agents/terminals";
 import { missionAddAgent, missionMerge } from "@/ipc/mission";
@@ -451,5 +452,96 @@ describe("what a mission saves", () => {
 
   it("drops an amendment the mission outlived", () => {
     expect(readMission({ state: "terminee", maxAgents: 2, members: [], amendment: { task: "t", tasks: [task("A")], drop: [] } })?.amendment).toBeUndefined();
+  });
+});
+
+describe("a waiting task's agent preset", () => {
+  const preset = (name: string): AgentPreset => ({
+    id: `id-${name.toLowerCase()}`, name, agent: "claude", model: null, effort: null, permission: null, skills: [], plugins: [], mcpServers: [], subagents: [], carriedMcpServers: [], instructions: "",
+  });
+  const FRONTEND = preset("Frontend");
+  const REVIEWER = preset("Reviewer");
+  const planned = (p: AgentPreset) => ({ id: p.id, name: p.name });
+  const presetOf = (title: string) => missionNow().queue?.find((q) => q.title === title)?.preset;
+
+  beforeEach(() => {
+    workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+    agentPresetsStore.setState({ byProject: { p1: { presets: [FRONTEND, REVIEWER], defaultId: null, subagentDefaultId: null } }, status: { p1: "ready" }, deleted: {}, version: 0 });
+  });
+
+  it("is kept by an edit that leaves preset out", async () => {
+    await setup({ queue: [task("API", { preset: planned(FRONTEND) }), task("Docs")] });
+    await amend({ sous_taches: [sub("API", { consigne: "Do the API v2" })] });
+    approveAmendment("chef");
+    expect(missionNow().queue?.[0]).toMatchObject({ title: "API", brief: "Do the API v2", preset: planned(FRONTEND) });
+  });
+
+  it("is replaced by an edit that names another, whatever the case of its name", async () => {
+    await setup({ queue: [task("API", { preset: planned(FRONTEND) }), task("Docs")] });
+    await amend({ sous_taches: [sub("API", { preset: " reviewer " })] });
+    expect(missionNow().amendment?.tasks[0].preset).toEqual(planned(REVIEWER));
+    approveAmendment("chef");
+    expect(presetOf("API")).toEqual(planned(REVIEWER));
+  });
+
+  it("is taken away by an edit that gives an empty one, and by null", async () => {
+    await setup({ queue: [task("API", { preset: planned(FRONTEND) }), task("Docs", { preset: planned(REVIEWER) })] });
+    await amend({ sous_taches: [sub("API", { preset: "" }), sub("Docs", { preset: null })] });
+    approveAmendment("chef");
+    expect(presetOf("API")).toBeUndefined();
+    expect(presetOf("Docs")).toBeUndefined();
+  });
+
+  it("is given to a task the amendment adds", async () => {
+    await setup();
+    await amend({ sous_taches: [sub("Tests", { preset: "Frontend" })] });
+    approveAmendment("chef");
+    expect(presetOf("Tests")).toEqual(planned(FRONTEND));
+  });
+
+  it("is refused by name when the repo lacks it, listing the ones it has: nothing is proposed", async () => {
+    await setup({ queue: [task("API", { preset: planned(FRONTEND) })] });
+    const result = await amend({ sous_taches: [sub("API", { preset: "Backend" })] });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('this repo has no agent preset named "Backend". Its presets: Frontend, Reviewer.');
+    expect(missionNow().amendment).toBeUndefined();
+    expect(presetOf("API")).toEqual(planned(FRONTEND));
+  });
+
+  it("is refused on a team that runs Codex, whatever the repo has", async () => {
+    await setup();
+    nodesStore.getState().update("chef", { session: { ...session, agent: "codex" } });
+    const result = await amend({ sous_taches: [sub("Tests", { preset: "Frontend" })] });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("this mission's team runs Codex");
+    expect(missionNow().amendment).toBeUndefined();
+  });
+
+  it("is written in the notes of the edited task's card on a board made for the mission; a task without one keeps its brief", async () => {
+    await setup();
+    await setupBoard();
+    nodesStore.getState().update("chef", { mission: { ...missionNow(), queue: [task("API", { card: "c-api" }), task("Docs", { card: "c-docs" })] } });
+    await amend({ sous_taches: [sub("API", { consigne: "Do the API v2", preset: "Frontend" }), sub("Docs", { consigne: "Do the docs v2" })] });
+    approveAmendment("chef");
+    expect(board().cards["c-api"].notes).toBe("Preset: Frontend. Do the API v2");
+    expect(board().cards["c-docs"].notes).toBe("Do the docs v2");
+    // A task that took its preset away is back to its brief alone; one that kept its preset keeps naming it.
+    await amend({ sous_taches: [sub("API", { consigne: "Do the API v3", preset: "" }), sub("Docs", { consigne: "Do the docs v3", preset: "Reviewer" })] });
+    approveAmendment("chef");
+    expect(board().cards["c-api"].notes).toBe("Do the API v3");
+    expect(board().cards["c-docs"].notes).toBe("Preset: Reviewer. Do the docs v3");
+    await amend({ sous_taches: [sub("Docs", { consigne: "Do the docs v4" })] });
+    approveAmendment("chef");
+    expect(board().cards["c-docs"].notes).toBe("Preset: Reviewer. Do the docs v4");
+  });
+
+  it("is a new card's notes too, when the amendment adds the task", async () => {
+    await setup();
+    await setupBoard();
+    await amend({ sous_taches: [sub("Tests", { consigne: "Cover it", preset: "Reviewer" })] });
+    approveAmendment("chef");
+    const card = missionNow().queue?.find((q) => q.title === "Tests")?.card;
+    expect(card).toBeTruthy();
+    expect(board().cards[card!].notes).toBe("Preset: Reviewer. Cover it");
   });
 });

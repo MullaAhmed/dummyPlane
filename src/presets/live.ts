@@ -25,7 +25,10 @@ export function captureCurrentTeam(name: string): TeamPreset | "noCanvas" | null
   const nodes = nodesStore.getState().nodes;
   const fleets = api.getSceneElements()
     .filter((e) => nodeKindOf(e) === "fleet")
-    .map((e) => ({ id: e.id, name: readFleetPayload(nodes[e.id]?.payload).name }));
+    .map((e) => {
+      const { name, fleetTypeId } = readFleetPayload(nodes[e.id]?.payload);
+      return { id: e.id, name, ...(fleetTypeId ? { fleetTypeId } : {}) };
+    });
   return capturePreset({ frames, agentOf: (id) => terminalOf(nodes[id])?.agent, fleets, links }, name, crypto.randomUUID(), Date.now());
 }
 

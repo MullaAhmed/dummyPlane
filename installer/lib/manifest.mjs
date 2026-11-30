@@ -7,9 +7,10 @@ const DOWNLOADS = `https://github.com/${REPO}/releases/download/`;
 
 // The updater keys latest.json carries for each platform we have an installer for.
 // macOS installs from the signed .app.tar.gz: the .dmg has no signature.
+// `saveAs` is the download's name on disk, fixed: the path that is run never comes from latest.json.
 const TARGETS = {
-  win32: { x64: { name: "Windows (x64)", kind: "nsis", keys: ["windows-x86_64-nsis", "windows-x86_64"], file: /^dummyPlane_.+_x64-setup\.exe$/ } },
-  darwin: { arm64: { name: "macOS (Apple Silicon)", kind: "app", keys: ["darwin-aarch64-app", "darwin-aarch64"], file: /^dummyPlane_.+_aarch64\.app\.tar\.gz$/ } },
+  win32: { x64: { name: "Windows (x64)", kind: "nsis", keys: ["windows-x86_64-nsis", "windows-x86_64"], file: /^dummyPlane_.+_x64-setup\.exe$/, saveAs: "dummyPlane-setup.exe" } },
+  darwin: { arm64: { name: "macOS (Apple Silicon)", kind: "app", keys: ["darwin-aarch64-app", "darwin-aarch64"], file: /^dummyPlane_.+_aarch64\.app\.tar\.gz$/, saveAs: "dummyPlane.app.tar.gz" } },
 };
 const BY_KEY = { "windows-x86_64": ["win32", "x64"], "darwin-aarch64": ["darwin", "arm64"] };
 

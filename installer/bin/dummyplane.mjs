@@ -28,7 +28,7 @@ async function main() {
   console.log(`dummyPlane ${release.version} for ${target.name}`);
 
   const dir = await mkdtemp(join(tmpdir(), "dummyplane-"));
-  const file = join(dir, release.file);
+  const file = join(dir, target.saveAs);
   let keep = false;
   try {
     console.log(`Downloading ${release.file}`);

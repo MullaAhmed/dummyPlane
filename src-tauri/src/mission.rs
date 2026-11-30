@@ -11,6 +11,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde::{Deserialize, Serialize};
 
+mod skills;
+pub use skills::Selection;
+
 /// A worktree dummyPlane made, on a branch of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -274,7 +277,14 @@ fn locate(project: &Path) -> Result<(PathBuf, PathBuf), String> {
     Ok((root, dir))
 }
 
-fn add_worktree(root: &Path, dir: &Path, slug: &str, from: &str) -> Result<Worktree, String> {
+/// `selection`: what of the project's `.claude` the worktree takes (`skills::copy_into`); none, all of it.
+fn add_worktree(
+    root: &Path,
+    dir: &Path,
+    slug: &str,
+    from: &str,
+    selection: Option<&Selection>,
+) -> Result<Worktree, String> {
     let branch = format!("dummyplane/{slug}");
     if git(
         root,
@@ -296,6 +306,8 @@ fn add_worktree(root: &Path, dir: &Path, slug: &str, from: &str) -> Result<Workt
     }
     let shown = path.to_string_lossy().into_owned();
     git(root, &["worktree", "add", "-b", &branch, &shown, from])?;
+    // Never a failure of the launch: what is not copied is logged.
+    skills::copy_into(root, &path, selection);
     Ok(Worktree {
         slug: slug.into(),
         branch,
@@ -320,7 +332,8 @@ pub fn prepare(project: &Path, name: &str) -> Result<Worktree, String> {
     let base = current_branch(&root);
     Ok(Worktree {
         base,
-        ..add_worktree(&root, &dir, &slug(name), "HEAD")?
+        // The mission's own worktree is no agent's: it gets all of the project's skills.
+        ..add_worktree(&root, &dir, &slug(name), "HEAD", None)?
     })
 }
 
@@ -331,12 +344,25 @@ fn current_branch(dir: &Path) -> Option<String> {
         .filter(|branch| !branch.is_empty())
 }
 
-/// An agent's branch, from the mission's, and its worktree. `mission` is the mission's slug.
-pub fn add_agent(project: &Path, mission: &str, agent: &str) -> Result<Worktree, String> {
+/// An agent's branch, from the mission's, and its worktree. `mission` is the mission's slug. `selection`: the skills and
+/// subagents of the agent's preset, the only ones its worktree takes of the project's `.claude`; none (an agent without
+/// a preset, a linked one), all of them.
+pub fn add_agent(
+    project: &Path,
+    mission: &str,
+    agent: &str,
+    selection: Option<&Selection>,
+) -> Result<Worktree, String> {
     let (root, dir) = locate(project)?;
     crate::git::writable(&root)?;
     let name = format!("{mission}-{}", slug(agent));
-    add_worktree(&root, &dir, &name, &format!("dummyplane/{mission}"))
+    add_worktree(
+        &root,
+        &dir,
+        &name,
+        &format!("dummyplane/{mission}"),
+        selection,
+    )
 }
 
 /// Squashes an agent's branch into the mission's, in the mission's worktree: one commit, whose message is `message`
@@ -1033,20 +1059,36 @@ fn inventory(status: &str, root: &Path, path: &Path) -> Inventory {
     found
 }
 
-/// Commits the uncommitted work of the worktree at `path` on its own branch `branch`, as `WIP_MESSAGE`: untracked
-/// files included, ignored ones left out (`git add -A`), and never an `.env*` (`NO_ENV`; one the agent staged is backed
-/// out of the index first) nor what `found` keeps aside; with the user's identity, no hook of the repository, no
-/// signing (nobody is there to answer a prompt) and no `gc` started. Its short sha, none when nothing but what is kept
-/// aside had changed; or why not, its files as they were. Never on a branch dummyPlane did not make for it, a detached
-/// HEAD or a merge under way.
-fn save_wip(path: &Path, branch: &str, found: &Inventory) -> Result<Option<String>, String> {
+/// Whether a commit may be made in the worktree at `path`, or why not: never on a branch dummyPlane did not make for it
+/// (`branch` is the worktree's own), a detached HEAD, a merge under way, nor where git refuses to write.
+fn may_commit(path: &Path, branch: &str) -> Result<(), String> {
     if current_branch(path).as_deref() != Some(branch) {
         return Err(format!("its worktree is not on {branch}"));
     }
     if operation_under_way(path) {
         return Err("a merge or a rebase is under way there".to_string());
     }
-    crate::git::writable(path)?;
+    crate::git::writable(path)
+}
+
+/// Commits the uncommitted work of the worktree at `path` on its own branch `branch`, as `WIP_MESSAGE` (`commit_all`).
+/// Its short sha, none when nothing but what `found` keeps aside had changed; or why not, its files as they were.
+fn save_wip(path: &Path, branch: &str, found: &Inventory) -> Result<Option<String>, String> {
+    may_commit(path, branch)?;
+    commit_all(path, found, WIP_MESSAGE).map(|(sha, _)| sha)
+}
+
+/// Commits everything the worktree at `path` holds, as `message`: untracked files included, ignored ones left out
+/// (`git add -A`), and never an `.env*` (`NO_ENV`; one an agent staged is backed out of the index first) nor what
+/// `found` keeps aside (`Inventory::unignored`); with the user's identity, no hook of the repository, no signing
+/// (nobody is there to answer a prompt), no `gc` started, and the message as given, on git's standard input. Its short
+/// sha, none when nothing was staged (never an empty commit), and the names git staged, as it writes them (forward
+/// slashes, from the worktree's root); or why not, its files as they were. The caller has asked `may_commit`.
+fn commit_all(
+    path: &Path,
+    found: &Inventory,
+    message: &str,
+) -> Result<(Option<String>, Vec<String>), String> {
     let undo = || {
         // Staged by the add only: the files stay as they are, and the worktree with them.
         let _ = squash_git(path, &["reset", "-q"], None);
@@ -1079,8 +1121,9 @@ fn save_wip(path: &Path, branch: &str, found: &Inventory) -> Result<Option<Strin
         return Err("an .env file would have gone into its commit".to_string());
     }
     if names.is_empty() {
-        return Ok(None);
+        return Ok((None, Vec::new()));
     }
+    let names: Vec<String> = names.into_iter().map(str::to_string).collect();
     let commit = [
         "-c",
         "gc.auto=0",
@@ -1092,11 +1135,46 @@ fn save_wip(path: &Path, branch: &str, found: &Inventory) -> Result<Option<Strin
         "-F",
         "-",
     ];
-    if let Err(err) = squash_git(path, &commit, Some(WIP_MESSAGE)) {
+    if let Err(err) = squash_git(path, &commit, Some(message)) {
         undo();
         return Err(first_line(&err));
     }
-    git(path, &["rev-parse", "--short", "HEAD"]).map(Some)
+    let sha = git(path, &["rev-parse", "--short", "HEAD"])?;
+    Ok((Some(sha), names))
+}
+
+/// What the commit of a shared worktree did (`commit_shared`).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SharedCommit {
+    /// Its short sha; none when the worktree held nothing to commit.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub commit: Option<String>,
+    /// What it took in, as git names them (forward slashes, from the worktree's root).
+    pub files: Vec<String>,
+    /// What it left out though it is there: `.env*` files and repositories of their own nested inside.
+    pub left: Vec<String>,
+}
+
+/// Commits what the shared worktree at `worktree` holds on its own branch `branch`, as `message`: the work of the
+/// agents of one fleet role, who write there and never commit. Everything goes in (`commit_all`: untracked files
+/// included, ignored ones left out by git itself) but an `.env*` and a repository of its own nested inside, which
+/// `left` names. Nothing to commit is no commit, never an empty one. The status is read without the ignored files:
+/// `--ignored` would walk big ignored folders, such as the copied `.claude/skills`.
+pub fn commit_shared(worktree: &Path, branch: &str, message: &str) -> Result<SharedCommit, String> {
+    may_commit(worktree, branch)?;
+    let status = git_raw(
+        worktree,
+        &["status", "--porcelain", "-z", "--untracked-files=all"],
+    )?;
+    // Without a `!!` entry, the folder to compare ignored files with is never read.
+    let found = inventory(&status, worktree, worktree);
+    let (commit, files) = commit_all(worktree, &found, message)?;
+    Ok(SharedCommit {
+        commit,
+        files,
+        left: found.unignored,
+    })
 }
 
 /// The folder where the worktree `name` keeps `keep`: `.kept\<name>` beside the worktrees, or `.kept\<name>-2`… when
@@ -2330,7 +2408,7 @@ mod tests {
         };
         let mission = prepare(&proj, "auth").unwrap();
         commit(Path::new(&mission.path), "m.txt", "m\n", "mission base");
-        let agent = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let agent = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         assert_eq!(agent.slug, "auth-hulk");
         assert_eq!(agent.branch, "dummyplane/auth-hulk");
         assert!(same(
@@ -2365,7 +2443,7 @@ mod tests {
             return;
         };
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         commit(Path::new(&hulk.path), "a.txt", "a\nhulk\n", "hulk");
         let m = Path::new(&mission.path);
         commit(m, "a.txt", "mission\na\n", "mission");
@@ -2399,7 +2477,7 @@ mod tests {
             return;
         };
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
         run(
             &proj,
@@ -2444,8 +2522,8 @@ mod tests {
             return;
         };
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
-        let wolverine = add_agent(&proj, &mission.slug, "Wolverine").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let wolverine = add_agent(&proj, &mission.slug, "Wolverine", None).unwrap();
         let h = Path::new(&hulk.path);
         commit(h, "login.txt", "login\n", "login form");
         commit(h, "login.txt", "login\nsubmit\n", "submit button");
@@ -2492,7 +2570,7 @@ mod tests {
             return;
         };
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let h = Path::new(&hulk.path);
         let m = Path::new(&mission.path);
         commit(h, "a.txt", "b\n", "first pass");
@@ -2520,7 +2598,7 @@ mod tests {
             return;
         };
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let h = Path::new(&hulk.path);
         let m = Path::new(&mission.path);
         commit(h, "login.txt", "login\n", "login");
@@ -2543,9 +2621,9 @@ mod tests {
         };
         let mission = prepare(&proj, "auth").unwrap();
         // The agents' work is committed first: the hooks refuse, the test's own commits included.
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
-        let thor = add_agent(&proj, &mission.slug, "Thor").unwrap();
+        let thor = add_agent(&proj, &mission.slug, "Thor", None).unwrap();
         commit(Path::new(&thor.path), "api.txt", "api\n", "api");
         // Each hook would leave a mark, and refuse: those a squash's commit would run, and a merge's, should the squash
         // ever become one. Worktrees share the repository's hooks: those of its own folder (`.git/hooks`), then those
@@ -2622,7 +2700,7 @@ mod tests {
             return;
         };
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
         run(&proj, &["config", "commit.gpgsign", "true"]);
         // `gpg.program` is OpenPGP's, whatever the developer's own config picks.
@@ -2651,7 +2729,7 @@ mod tests {
             return;
         };
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
         run(&proj, &["config", "commit.gpgsign", "true"]);
         run(
@@ -2685,8 +2763,8 @@ mod tests {
             return;
         };
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
-        let thor = add_agent(&proj, &mission.slug, "Thor").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let thor = add_agent(&proj, &mission.slug, "Thor", None).unwrap();
         let m = Path::new(&mission.path);
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
         commit(Path::new(&thor.path), "a.txt", "thor\n", "thor edits a.txt");
@@ -2718,7 +2796,7 @@ mod tests {
             return;
         };
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let m = Path::new(&mission.path);
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
         // An edit of a tracked file the squash does not touch, and a file not tracked: not the squash's, and kept.
@@ -2739,7 +2817,7 @@ mod tests {
             return;
         };
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let m = Path::new(&mission.path);
         commit(m, "a.txt", "mission\n", "mission side");
         let h = Path::new(&hulk.path);
@@ -2765,9 +2843,9 @@ mod tests {
         };
         let mission = prepare(&proj, "auth").unwrap();
         let m = Path::new(&mission.path);
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
-        let wolverine = add_agent(&proj, &mission.slug, "Wolverine").unwrap();
-        let thor = add_agent(&proj, &mission.slug, "Thor").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let wolverine = add_agent(&proj, &mission.slug, "Wolverine", None).unwrap();
+        let thor = add_agent(&proj, &mission.slug, "Thor", None).unwrap();
         // Hulk hands its task over: Wolverine takes its branch in, then finishes; Hulk's gets in through its squash.
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
         let w = Path::new(&wolverine.path);
@@ -2829,8 +2907,8 @@ mod tests {
             return;
         };
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
-        let wolverine = add_agent(&proj, &mission.slug, "Wolverine").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let wolverine = add_agent(&proj, &mission.slug, "Wolverine", None).unwrap();
         commit(Path::new(&wolverine.path), "api.txt", "api\n", "api");
         let done = discard(&proj, &[mission.clone(), hulk, wolverine]).unwrap();
         assert_eq!(
@@ -2856,8 +2934,8 @@ mod tests {
             return;
         };
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
-        let wolverine = add_agent(&proj, &mission.slug, "Wolverine").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let wolverine = add_agent(&proj, &mission.slug, "Wolverine", None).unwrap();
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
         commit(Path::new(&wolverine.path), "api.txt", "api\n", "api");
         let m = Path::new(&mission.path);
@@ -2902,7 +2980,7 @@ mod tests {
         let Some((_parent, proj, mission, _hulk, squashed)) = ignoring() else {
             return;
         };
-        let thor = add_agent(&proj, &mission.slug, "Thor").unwrap();
+        let thor = add_agent(&proj, &mission.slug, "Thor", None).unwrap();
         let t = Path::new(&thor.path);
         // Thor died with a change, a new file and what a build makes again; a hook that fails would stop any commit.
         commit(t, "draft.txt", "first\n", "draft");
@@ -2986,6 +3064,122 @@ mod tests {
         assert_eq!(run(&proj, &["show", "dummyplane/auth:scratch.txt"]), "x");
     }
 
+    /// A shared worktree is committed whole: what was changed and what is new, named as git names it.
+    #[test]
+    fn commit_shared_takes_in_a_change_and_a_new_file() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let m = Path::new(&mission.path);
+        write_in(m, "a.txt", "a\nchanged\n");
+        write_in(m, "new/b.txt", "b\n");
+        let done = commit_shared(m, &mission.branch, "Fleet role: build").unwrap();
+        assert_eq!(done.commit, Some(run(m, &["rev-parse", "--short", "HEAD"])));
+        assert_eq!(
+            done.files,
+            vec!["a.txt".to_string(), "new/b.txt".to_string()]
+        );
+        assert!(done.left.is_empty());
+        assert_eq!(run(m, &["status", "--porcelain"]), "");
+        assert_eq!(run(m, &["show", "HEAD:new/b.txt"]), "b");
+    }
+
+    /// What git ignores stays out of it by git's own rule; an `.env*` (staged by an agent or not) and a repository of
+    /// its own nested inside stay out by dummyPlane's, named in `left` and left on disk.
+    #[test]
+    fn commit_shared_leaves_out_what_is_ignored_an_env_file_and_a_nested_repository() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let m = Path::new(&mission.path);
+        commit(m, ".gitignore", "ignored.log\n", "ignore the log");
+        write_in(m, "ignored.log", "log\n");
+        write_in(m, ".env.local", "TOKEN=agent\n");
+        run(m, &["add", ".env.local"]);
+        write_in(m, "inner/file.txt", "inner\n");
+        run(&m.join("inner"), &["init", "-q"]);
+        write_in(m, "keep.txt", "keep\n");
+        let done = commit_shared(m, &mission.branch, "Fleet role: build").unwrap();
+        assert!(done.commit.is_some());
+        assert_eq!(done.files, vec!["keep.txt".to_string()]);
+        assert_eq!(
+            done.left,
+            vec![".env.local".to_string(), "inner/".to_string()]
+        );
+        assert_eq!(
+            run(m, &["ls-tree", "-r", "--name-only", "HEAD"]),
+            ".gitignore\na.txt\nkeep.txt"
+        );
+        assert_eq!(read(m, ".env.local"), "TOKEN=agent\n");
+        assert_eq!(read(m, "ignored.log"), "log\n");
+        assert_eq!(read(m, "inner/file.txt"), "inner\n");
+        // What is left is still there to see, untracked and no longer staged.
+        assert_eq!(
+            run(m, &["status", "--porcelain", "--untracked-files=all"]),
+            "?? .env.local\n?? inner/"
+        );
+    }
+
+    /// Nothing to commit is no commit: never an empty one, whether the worktree is clean or holds only what is left out.
+    #[test]
+    fn commit_shared_makes_no_empty_commit() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let m = Path::new(&mission.path);
+        let head = run(m, &["rev-parse", "HEAD"]);
+        let done = commit_shared(m, &mission.branch, "Fleet role: build").unwrap();
+        assert_eq!(
+            done,
+            SharedCommit {
+                commit: None,
+                files: Vec::new(),
+                left: Vec::new()
+            }
+        );
+        assert_eq!(run(m, &["rev-parse", "HEAD"]), head);
+        write_in(m, ".env.local", "TOKEN=agent\n");
+        let done = commit_shared(m, &mission.branch, "Fleet role: build").unwrap();
+        assert_eq!(done.commit, None);
+        assert!(done.files.is_empty());
+        assert_eq!(done.left, vec![".env.local".to_string()]);
+        assert_eq!(run(m, &["rev-parse", "HEAD"]), head);
+    }
+
+    /// A worktree on another branch than the one named is not committed to: its files are as they were.
+    #[test]
+    fn commit_shared_refuses_a_worktree_on_another_branch() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let m = Path::new(&mission.path);
+        write_in(m, "new.txt", "new\n");
+        let head = run(m, &["rev-parse", "HEAD"]);
+        let err = commit_shared(m, "dummyplane/other", "Fleet role: build").unwrap_err();
+        assert_eq!(err, "its worktree is not on dummyplane/other");
+        assert_eq!(run(m, &["rev-parse", "HEAD"]), head);
+        assert_eq!(run(m, &["status", "--porcelain"]), "?? new.txt");
+    }
+
+    /// The message is the one given, whatever it holds: no trailer, no line added; the commit is the user's.
+    #[test]
+    fn commit_shared_commits_as_the_message_it_is_given() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let m = Path::new(&mission.path);
+        write_in(m, "new.txt", "new\n");
+        let message = "Fleet role: build\n\nFirst of the body.\nSecond of the body.";
+        commit_shared(m, &mission.branch, message).unwrap();
+        assert_eq!(run(m, &["log", "-1", "--format=%B"]), message);
+        assert_eq!(run(m, &["log", "-1", "--format=%an <%ae>"]), "t <t@t>");
+    }
+
     #[test]
     fn a_worktree_left_mid_merge_is_kept_with_its_conflict_never_committed() {
         let Some((_parent, proj)) = project() else {
@@ -2993,7 +3187,7 @@ mod tests {
         };
         let mission = prepare(&proj, "auth").unwrap();
         let m = Path::new(&mission.path);
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let h = Path::new(&hulk.path);
         commit(m, "a.txt", "mission\n", "mission's");
         commit(h, "a.txt", "hulk\n", "hulk's");
@@ -3034,7 +3228,7 @@ mod tests {
             return;
         };
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let h = Path::new(&hulk.path);
         std::fs::write(h.join("draft.txt"), "draft\n").unwrap();
         // Its sub-agent, at work in a folder of its worktree, written as the canvas may: other slashes, other case.
@@ -3112,7 +3306,7 @@ main"
         let mut agents = Vec::new();
         let mut heads = Vec::new();
         for i in 0..count {
-            let agent = add_agent(proj, &mission.slug, &format!("Agent {i}")).unwrap();
+            let agent = add_agent(proj, &mission.slug, &format!("Agent {i}"), None).unwrap();
             commit(
                 Path::new(&agent.path),
                 &format!("f{i}.txt"),
@@ -3403,8 +3597,8 @@ main"
         };
         let mission = prepare(&proj, "auth").unwrap();
         let m = Path::new(&mission.path);
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
-        let thor = add_agent(&proj, &mission.slug, "Thor").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let thor = add_agent(&proj, &mission.slug, "Thor", None).unwrap();
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
         commit(Path::new(&thor.path), "api.txt", "api\n", "api");
         let hulk_in = squash(m, &hulk);
@@ -3440,8 +3634,8 @@ main"
         };
         let mission = prepare(&proj, "auth").unwrap();
         let m = Path::new(&mission.path);
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
-        let thor = add_agent(&proj, &mission.slug, "Thor").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let thor = add_agent(&proj, &mission.slug, "Thor", None).unwrap();
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
         commit(Path::new(&thor.path), "api.txt", "api\n", "api");
         let hulk_in = squash(m, &hulk);
@@ -3507,7 +3701,7 @@ main"
     ) {
         let (parent, proj) = project().expect("git");
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let h = Path::new(&hulk.path);
         commit(h, "login.txt", "login\n", "login");
         let hulk_in = squash(Path::new(&mission.path), &hulk);
@@ -3548,8 +3742,8 @@ main"
         };
         let mission = prepare(&proj, "auth").unwrap();
         let m = Path::new(&mission.path);
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
-        let thor = add_agent(&proj, &mission.slug, "Thor").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let thor = add_agent(&proj, &mission.slug, "Thor", None).unwrap();
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
         commit(Path::new(&thor.path), "api.txt", "api\n", "api");
         let hulk_in = squash(m, &hulk);
@@ -3608,7 +3802,7 @@ main"
         };
         let mission = prepare(&proj, "auth").unwrap();
         let m = Path::new(&mission.path);
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
         let squashed = squash(m, &hulk).head;
         // A worktree has it checked out: left alone, whatever oid is given.
@@ -3639,7 +3833,7 @@ main"
         };
         let mission = prepare(&proj, "auth").unwrap();
         let m = Path::new(&mission.path);
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let h = Path::new(&hulk.path);
         on_the_agent(h);
         on_the_mission(m);
@@ -3700,7 +3894,7 @@ main"
         };
         let mission = prepare(&proj, "auth").unwrap();
         let m = Path::new(&mission.path);
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let h = Path::new(&hulk.path);
         commit(h, "new.txt", "agent\n", "agent adds new.txt");
         std::fs::write(m.join("new.txt"), "somebody's own file\n").unwrap();
@@ -3721,8 +3915,8 @@ main"
         };
         let mission = prepare(&proj, "auth").unwrap();
         let m = Path::new(&mission.path);
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
-        let thor = add_agent(&proj, &mission.slug, "Thor").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let thor = add_agent(&proj, &mission.slug, "Thor", None).unwrap();
         let (h, t) = (Path::new(&hulk.path), Path::new(&thor.path));
         commit(h, "a.txt", "a\nh1\n", "hulk 1");
         let first = squash(m, &hulk);
@@ -3819,7 +4013,7 @@ main"
             };
             let mission = prepare(&proj, "auth").unwrap();
             let m = Path::new(&mission.path);
-            let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+            let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
             let h = Path::new(&hulk.path);
             on_the_agent(h);
             on_the_mission(m);
@@ -3855,7 +4049,7 @@ main"
         };
         let mission = prepare(&proj, "auth").unwrap();
         let m = Path::new(&mission.path);
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
         let lock = lock_index(m);
         let err = merge_agent(m, Path::new(&hulk.path), &hulk.branch, "Login", None).unwrap_err();
@@ -3903,7 +4097,7 @@ main"
             "ignore what is not source",
         );
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
         let squashed = squash(Path::new(&mission.path), &hulk);
         Some((parent, proj, mission, hulk, squashed))
@@ -4029,7 +4223,7 @@ main"
             return;
         };
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let h = Path::new(&hulk.path);
         commit(h, "login.txt", "login\n", "login");
         let squashed = squash(Path::new(&mission.path), &hulk);
@@ -4193,7 +4387,7 @@ main"
         };
         commit(&proj, ".gitignore", "notes.md\n", "ignore notes");
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         write_in(Path::new(&hulk.path), "notes.md", "my notes\n");
         let done = discard(&proj, &[mission.clone(), hulk.clone()]).unwrap();
         assert!(done.kept.is_empty(), "{done:?}");
@@ -4218,7 +4412,7 @@ main"
             return;
         };
         let mission = prepare(&proj, "auth").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let h = Path::new(&hulk.path);
         write_in(h, "login.txt", "login\n");
         write_in(h, ".env", "TOKEN=agent\n");
@@ -4326,7 +4520,7 @@ main"
         );
         assert!(done.moved.is_empty() && !h.exists(), "{done:?}");
         // A second agent, whose file is no copy: it is moved, whole path under the kept folder.
-        let thor = add_agent(&proj, &mission.slug, "Thor").unwrap();
+        let thor = add_agent(&proj, &mission.slug, "Thor", None).unwrap();
         commit(Path::new(&thor.path), "api.txt", "api\n", "api");
         let thor_in = squash(Path::new(&mission.path), &thor);
         write_in(
@@ -4644,7 +4838,7 @@ main"
             "ignore what is not source",
         );
         let mission = prepare(&proj, "web").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let (m, h) = (Path::new(&mission.path), Path::new(&hulk.path));
         commit(h, "page.tsx", "page\n", "page");
         next_leftovers(h);
@@ -4700,7 +4894,7 @@ main"
             "ignore node_modules",
         );
         let mission = prepare(&proj, "web").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let h = Path::new(&hulk.path);
         commit(h, ".env.example", "TOKEN=\n", "example");
         // Hulk stopped with a note, an .env git does not ignore, one it staged itself, and its example filled in.
@@ -4744,8 +4938,8 @@ main"
         );
         let main_before = run(&proj, &["rev-parse", "main"]);
         let mission = prepare(&proj, "web").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
-        let thor = add_agent(&proj, &mission.slug, "Thor").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let thor = add_agent(&proj, &mission.slug, "Thor", None).unwrap();
         let (m, h, t) = (
             Path::new(&mission.path),
             Path::new(&hulk.path),
@@ -4860,7 +5054,7 @@ main"
             return;
         };
         let mission = prepare(&proj, "web").unwrap();
-        let hulk = add_agent(&proj, &mission.slug, "Hulk").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
         let h = Path::new(&hulk.path);
         let sub = h.join("vendor-lib");
         std::fs::create_dir_all(&sub).unwrap();
@@ -4921,15 +5115,15 @@ main"
             "ignore what is not source",
         );
         let alpha = prepare(&proj, "alpha").unwrap();
-        let hulk = add_agent(&proj, "alpha", "Hulk").unwrap();
-        let thor = add_agent(&proj, "alpha", "Thor").unwrap();
-        let storm = add_agent(&proj, "alpha", "Storm").unwrap();
+        let hulk = add_agent(&proj, "alpha", "Hulk", None).unwrap();
+        let thor = add_agent(&proj, "alpha", "Thor", None).unwrap();
+        let storm = add_agent(&proj, "alpha", "Storm", None).unwrap();
         commit(Path::new(&hulk.path), "login.txt", "login\n", "login");
         commit(Path::new(&thor.path), "api.txt", "api\n", "api");
         write_in(Path::new(&thor.path), "api.txt", "api, unfinished\n");
         write_in(Path::new(&thor.path), ".env", "SECRET=thor\n");
         let beta = prepare(&proj, "beta").unwrap();
-        let rogue = add_agent(&proj, "beta", "Rogue").unwrap();
+        let rogue = add_agent(&proj, "beta", "Rogue", None).unwrap();
         commit(Path::new(&rogue.path), "ui.txt", "ui\n", "ui");
         run(
             Path::new(&beta.path),
@@ -4937,7 +5131,7 @@ main"
         );
         run(&proj, &["merge", "-q", "--ff-only", "dummyplane/beta"]);
         let gamma = prepare(&proj, "gamma").unwrap();
-        let flash = add_agent(&proj, "gamma", "Flash").unwrap();
+        let flash = add_agent(&proj, "gamma", "Flash", None).unwrap();
         write_in(Path::new(&flash.path), "live.txt", "live\n");
         for tree in [&alpha, &hulk, &thor, &storm, &beta, &rogue, &gamma, &flash] {
             next_leftovers(Path::new(&tree.path));
@@ -5217,6 +5411,884 @@ main"
             vec!["dummyplane/alpha (it moved since it was shown)".to_string()]
         );
         assert!(branch_exists(&proj, "dummyplane/alpha"));
+    }
+
+    // ---- the project's own skills, agents and commands: copied into each worktree, deleted with it ----
+
+    /// A project that ignores `.claude/`, with a skill and its reference, another skill, an agent and a command.
+    fn project_with_skills() -> Option<(tempfile::TempDir, PathBuf)> {
+        let (parent, proj) = project()?;
+        commit(&proj, ".gitignore", ".claude/\n", "ignore .claude");
+        for (file, content) in SKILLS {
+            write_in(&proj, file, content);
+        }
+        Some((parent, proj))
+    }
+
+    const SKILLS: [(&str, &str); 5] = [
+        (".claude/skills/unslop/SKILL.md", "unslop\n"),
+        (".claude/skills/unslop/references/rules.md", "rules\n"),
+        (".claude/skills/impeccable/SKILL.md", "impeccable\n"),
+        (".claude/agents/reviewer.md", "reviewer\n"),
+        (".claude/commands/ship.md", "ship\n"),
+    ];
+
+    /// A link from `at` to the folder `to`: a junction on Windows (no right needed), else a symbolic link.
+    fn link(at: &Path, to: &Path) {
+        #[cfg(windows)]
+        {
+            // `mklink` reads a slash as a switch.
+            let (at, to) = (
+                at.to_string_lossy().replace('/', "\\"),
+                to.to_string_lossy().replace('/', "\\"),
+            );
+            let made = Command::new("cmd")
+                .args(["/c", "mklink", "/J"])
+                .arg(at)
+                .arg(to)
+                .output()
+                .unwrap();
+            assert!(made.status.success(), "{made:?}");
+        }
+        #[cfg(not(windows))]
+        std::os::unix::fs::symlink(to, at).unwrap();
+    }
+
+    fn is_there(dir: &Path, file: &str) -> bool {
+        std::fs::symlink_metadata(dir.join(file)).is_ok()
+    }
+
+    #[test]
+    fn a_worktree_gets_the_projects_ignored_skills_agents_and_commands_and_nothing_else_of_claude()
+    {
+        let Some((_parent, proj)) = project_with_skills() else {
+            return;
+        };
+        for (file, content) in [
+            (".claude/settings.json", "{}\n"),
+            (".claude/settings.local.json", "{\"local\":1}\n"),
+            (".claude/worktrees/other/README.md", "another worktree\n"),
+            (".claude/projects/x/memory.md", "memory\n"),
+            (".claude/plugins/p/plugin.json", "{}\n"),
+            (".claude/skills.md", "a file beside the folders\n"),
+        ] {
+            write_in(&proj, file, content);
+        }
+        let mission = prepare(&proj, "auth").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        for tree in [&mission, &hulk] {
+            let t = Path::new(&tree.path);
+            for (file, content) in SKILLS {
+                assert_eq!(read(t, file), content, "{}: {file}", tree.slug);
+            }
+            for never in [
+                ".claude/settings.json",
+                ".claude/settings.local.json",
+                ".claude/worktrees",
+                ".claude/projects",
+                ".claude/plugins",
+                ".claude/skills.md",
+            ] {
+                assert!(!is_there(t, never), "{}: {never}", tree.slug);
+            }
+            // Ignored, so never a change: a commit of the agent's work cannot take them.
+            assert_eq!(run(t, &["status", "--porcelain"]), "", "{}", tree.slug);
+        }
+        // The user's own are as they were.
+        for (file, content) in SKILLS {
+            assert_eq!(read(&proj, file), content);
+        }
+    }
+
+    #[test]
+    fn what_the_repository_tracks_or_does_not_ignore_is_never_copied_nor_overwritten() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        commit(
+            &proj,
+            ".gitignore",
+            ".claude/skills/private/\n.claude/agents/\n",
+            "ignore two",
+        );
+        // Tracked, then edited in the checkout: the worktree holds what the commit holds.
+        write_in(&proj, ".claude/skills/tracked/SKILL.md", "committed\n");
+        run(&proj, &["add", ".claude/skills/tracked/SKILL.md"]);
+        // Tracked in spite of the ignore rule (forced).
+        write_in(&proj, ".claude/agents/forced.md", "forced\n");
+        run(&proj, &["add", "-f", ".claude/agents/forced.md"]);
+        run(&proj, &["commit", "-q", "-m", "skills"]);
+        write_in(&proj, ".claude/skills/tracked/SKILL.md", "edited here\n");
+        write_in(&proj, ".claude/agents/forced.md", "edited here\n");
+        // Neither tracked nor ignored: a copy would show as an untracked file.
+        write_in(&proj, ".claude/skills/draft/SKILL.md", "draft\n");
+        // Ignored: copied.
+        write_in(&proj, ".claude/skills/private/SKILL.md", "private\n");
+        write_in(&proj, ".claude/agents/local.md", "local\n");
+        let mission = prepare(&proj, "auth").unwrap();
+        let m = Path::new(&mission.path);
+        assert_eq!(read(m, ".claude/skills/tracked/SKILL.md"), "committed\n");
+        assert_eq!(read(m, ".claude/agents/forced.md"), "forced\n");
+        assert!(!is_there(m, ".claude/skills/draft"));
+        assert_eq!(read(m, ".claude/skills/private/SKILL.md"), "private\n");
+        assert_eq!(read(m, ".claude/agents/local.md"), "local\n");
+        assert_eq!(run(m, &["status", "--porcelain"]), "");
+        // Asked again, it overwrites nothing and copies nothing more.
+        assert_eq!(skills::copy_into(&proj, m, None), skills::Copied::default());
+        assert_eq!(read(m, ".claude/agents/forced.md"), "forced\n");
+    }
+
+    #[test]
+    fn a_project_without_skills_costs_the_launch_nothing() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let m = Path::new(&mission.path);
+        assert!(!is_there(m, ".claude"));
+        assert_eq!(skills::copy_into(&proj, m, None), skills::Copied::default());
+        // A `.claude` holding none of the three.
+        write_in(&proj, ".claude/settings.json", "{}\n");
+        assert_eq!(skills::copy_into(&proj, m, None), skills::Copied::default());
+        assert!(!is_there(m, ".claude"));
+    }
+
+    #[test]
+    fn a_link_is_never_followed_nor_copied_whether_it_is_a_file_a_folder_or_a_whole_claude() {
+        let Some((parent, proj)) = project() else {
+            return;
+        };
+        commit(&proj, ".gitignore", ".claude/\n", "ignore .claude");
+        let outside = parent.path().join("elsewhere");
+        write_in(&outside, "secret.md", "not the project's\n");
+        let agents = parent.path().join("shared-agents");
+        write_in(&agents, "boss.md", "not the project's\n");
+        write_in(&proj, ".claude/skills/real/SKILL.md", "real\n");
+        write_in(&proj, ".claude/commands/ship.md", "ship\n");
+        link(&proj.join(".claude/skills/shared"), &outside);
+        link(&proj.join(".claude/agents"), &agents);
+        let mission = prepare(&proj, "auth").unwrap();
+        let m = Path::new(&mission.path);
+        assert_eq!(read(m, ".claude/skills/real/SKILL.md"), "real\n");
+        assert_eq!(read(m, ".claude/commands/ship.md"), "ship\n");
+        assert!(!is_there(m, ".claude/skills/shared"));
+        assert!(!is_there(m, ".claude/agents"));
+        let again = skills::copy_into(&proj, m, None);
+        assert_eq!(again.files, 0, "{again:?}");
+        assert!(again.failed.is_empty(), "{again:?}");
+        let mut links = again.links.clone();
+        links.sort();
+        assert_eq!(links, vec![".claude/agents", ".claude/skills/shared"]);
+        // What they point to is as it was.
+        assert_eq!(read(&outside, "secret.md"), "not the project's\n");
+        assert_eq!(read(&agents, "boss.md"), "not the project's\n");
+
+        // A `.claude` that is itself a link is not walked either.
+        let whole = parent.path().join("whole");
+        write_in(&whole, "skills/x/SKILL.md", "x\n");
+        let other = project_beside(&parent, "other");
+        link(&other.join(".claude"), &whole);
+        let mission = prepare(&other, "auth").unwrap();
+        let o = Path::new(&mission.path);
+        assert!(!is_there(o, ".claude"));
+        let found = skills::copy_into(&other, o, None);
+        assert_eq!(found.links, vec![".claude"]);
+        assert_eq!(found.files, 0);
+        assert_eq!(read(&whole, "skills/x/SKILL.md"), "x\n");
+    }
+
+    /// Another repository, `<name>`, beside `proj` in the same temporary folder, ignoring `.claude`.
+    fn project_beside(parent: &tempfile::TempDir, name: &str) -> PathBuf {
+        let dir = parent.path().join(name);
+        std::fs::create_dir(&dir).unwrap();
+        run(&dir, &["init", "-q", "-b", "main"]);
+        for (key, value) in [
+            ("user.name", "t"),
+            ("user.email", "t@t"),
+            ("commit.gpgsign", "false"),
+            ("core.autocrlf", "false"),
+        ] {
+            run(&dir, &["config", key, value]);
+        }
+        commit(&dir, ".gitignore", ".claude\n", "ignore .claude");
+        dir
+    }
+
+    #[test]
+    fn a_path_past_windows_260_characters_is_copied_and_cleaned_up_like_any_other() {
+        let Some((parent, proj)) = project_with_skills() else {
+            return;
+        };
+        let mut deep = proj.join(".claude").join("skills").join("deep");
+        while deep.as_os_str().len() < 330 {
+            deep = deep.join("a-folder-with-a-rather-long-name");
+        }
+        std::fs::create_dir_all(&deep).unwrap();
+        std::fs::write(deep.join("SKILL.md"), "deep\n").unwrap();
+        let rel = deep.strip_prefix(&proj).unwrap().to_path_buf();
+        let mission = prepare(&proj, "auth").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let h = Path::new(&hulk.path);
+        assert_eq!(
+            std::fs::read_to_string(h.join(&rel).join("SKILL.md")).unwrap(),
+            "deep\n"
+        );
+        assert!(h.join(&rel).as_os_str().len() > 300);
+        assert_eq!(run(h, &["status", "--porcelain"]), "");
+        let squashed = squash(Path::new(&mission.path), &hulk);
+        let done =
+            remove_agent(&proj, &mission.slug, &agent("Hulk", Some(&squashed.head))).unwrap();
+        assert_eq!(
+            done.removed,
+            vec![hulk.slug.clone(), hulk.branch.clone()],
+            "{done:?}"
+        );
+        assert!(done.moved.is_empty() && done.kept.is_empty(), "{done:?}");
+        assert!(!h.exists());
+        assert!(!parent.path().join("proj.worktrees").join(".kept").exists());
+    }
+
+    #[test]
+    fn a_copy_that_fails_is_told_and_never_fails_the_launch_nor_the_other_copies() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        commit(&proj, ".gitignore", ".claude/\n", "ignore .claude");
+        // The commit holds a file where the project's checkout has the agents' folder: no folder can be made there.
+        write_in(&proj, ".claude/agents", "a file\n");
+        run(&proj, &["add", "-f", ".claude/agents"]);
+        run(&proj, &["commit", "-q", "-m", "a file"]);
+        std::fs::remove_file(proj.join(".claude/agents")).unwrap();
+        write_in(&proj, ".claude/agents/reviewer.md", "reviewer\n");
+        write_in(&proj, ".claude/skills/unslop/SKILL.md", "unslop\n");
+        let mission = prepare(&proj, "auth").unwrap();
+        let m = Path::new(&mission.path);
+        assert_eq!(read(m, ".claude/skills/unslop/SKILL.md"), "unslop\n");
+        assert_eq!(read(m, ".claude/agents"), "a file\n");
+        let again = skills::copy_into(&proj, m, None);
+        assert_eq!(again.files, 0, "{again:?}");
+        assert_eq!(again.failed.len(), 1, "{again:?}");
+        assert!(
+            again.failed[0].starts_with(".claude/agents/reviewer.md ("),
+            "{again:?}"
+        );
+    }
+
+    #[test]
+    fn an_empty_folder_and_a_folder_holding_only_a_link_are_not_made_in_the_worktree() {
+        let Some((parent, proj)) = project_with_skills() else {
+            return;
+        };
+        std::fs::create_dir_all(proj.join(".claude/skills/empty/nested")).unwrap();
+        std::fs::create_dir_all(proj.join(".claude/skills/linked")).unwrap();
+        let outside = parent.path().join("elsewhere");
+        write_in(&outside, "a.md", "a\n");
+        link(&proj.join(".claude/skills/linked/out"), &outside);
+        let mission = prepare(&proj, "auth").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let h = Path::new(&hulk.path);
+        assert!(!is_there(h, ".claude/skills/empty"));
+        assert!(!is_there(h, ".claude/skills/linked"));
+        // So nothing of them waits in the kept folder at the clean-up.
+        commit(h, "login.txt", "login\n", "login");
+        let squashed = squash(Path::new(&mission.path), &hulk);
+        let done =
+            remove_agent(&proj, &mission.slug, &agent("Hulk", Some(&squashed.head))).unwrap();
+        assert!(done.moved.is_empty() && done.kept.is_empty(), "{done:?}");
+        assert!(!h.exists());
+        assert_eq!(read(&outside, "a.md"), "a\n");
+    }
+
+    // ---- an agent on a preset: only the skills and subagents its preset names ----
+
+    /// What a preset names: its skills and its subagents.
+    fn picked(skills: &[&str], agents: &[&str]) -> skills::Selection {
+        let own = |names: &[&str]| names.iter().map(|name| name.to_string()).collect();
+        skills::Selection {
+            skills: own(skills),
+            agents: own(agents),
+        }
+    }
+
+    /// A project that ignores `.claude/`, and its mission's worktree made before any skill was written: a copy into it
+    /// is its first, and the `skills::Copied` it answers says exactly what that copy took.
+    fn bare_mission() -> Option<(tempfile::TempDir, PathBuf, Worktree)> {
+        let (parent, proj) = project()?;
+        commit(&proj, ".gitignore", ".claude/\n", "ignore .claude");
+        let mission = prepare(&proj, "auth").unwrap();
+        Some((parent, proj, mission))
+    }
+
+    #[test]
+    fn a_selection_copies_only_the_named_skills_and_subagents_and_never_the_commands() {
+        let Some((_parent, proj, mission)) = bare_mission() else {
+            return;
+        };
+        for (file, content) in SKILLS {
+            write_in(&proj, file, content);
+        }
+        write_in(&proj, ".claude/skills/impeccable/assets/big.bin", "big\n");
+        write_in(&proj, ".claude/agents/planner.md", "planner\n");
+        let m = Path::new(&mission.path);
+        let took = skills::copy_into(&proj, m, Some(&picked(&["unslop"], &["reviewer"])));
+        assert_eq!(
+            took,
+            skills::Copied {
+                files: 3,
+                ..skills::Copied::default()
+            }
+        );
+        assert_eq!(read(m, ".claude/skills/unslop/SKILL.md"), "unslop\n");
+        assert_eq!(
+            read(m, ".claude/skills/unslop/references/rules.md"),
+            "rules\n"
+        );
+        assert_eq!(read(m, ".claude/agents/reviewer.md"), "reviewer\n");
+        for never in [
+            ".claude/skills/impeccable",
+            ".claude/agents/planner.md",
+            ".claude/commands",
+        ] {
+            assert!(!is_there(m, never), "{never}");
+        }
+        assert_eq!(run(m, &["status", "--porcelain"]), "");
+        // A name taken for a skill is no command, and one taken for a subagent is no skill.
+        let other = skills::copy_into(&proj, m, Some(&picked(&["ship"], &["unslop", "ship"])));
+        assert_eq!(other, skills::Copied::default());
+        assert!(!is_there(m, ".claude/commands"));
+    }
+
+    #[test]
+    fn a_selection_names_an_item_as_the_edit_panel_does_by_its_front_matter_too() {
+        let Some((_parent, proj, mission)) = bare_mission() else {
+            return;
+        };
+        // A skill whose folder is not its name, and a subagent whose file is not.
+        write_in(
+            &proj,
+            ".claude/skills/design-taste/SKILL.md",
+            "---\nname: design-taste-frontend\ndescription: d\n---\nbody\n",
+        );
+        write_in(&proj, ".claude/skills/design-taste/assets/big.bin", "big\n");
+        write_in(
+            &proj,
+            ".claude/agents/code-reviewer.md",
+            "---\nname: reviewer\ndescription: r\n---\nbody\n",
+        );
+        // Others the preset does not name, by either.
+        write_in(
+            &proj,
+            ".claude/skills/impeccable/SKILL.md",
+            "---\nname: impeccable-design\n---\nbody\n",
+        );
+        write_in(&proj, ".claude/skills/plain/SKILL.md", "no front matter\n");
+        write_in(
+            &proj,
+            ".claude/agents/planner.md",
+            "---\nname: planner\n---\nbody\n",
+        );
+        let m = Path::new(&mission.path);
+        let took = skills::copy_into(
+            &proj,
+            m,
+            Some(&picked(&["design-taste-frontend"], &["reviewer"])),
+        );
+        assert_eq!(
+            took,
+            skills::Copied {
+                files: 3,
+                ..skills::Copied::default()
+            }
+        );
+        assert!(is_there(m, ".claude/skills/design-taste/SKILL.md"));
+        assert_eq!(
+            read(m, ".claude/skills/design-taste/assets/big.bin"),
+            "big\n"
+        );
+        assert!(is_there(m, ".claude/agents/code-reviewer.md"));
+        for never in [
+            ".claude/skills/impeccable",
+            ".claude/skills/plain",
+            ".claude/agents/planner.md",
+        ] {
+            assert!(!is_there(m, never), "{never}");
+        }
+        // The file name is a name too, whatever its front matter says.
+        let by_file = skills::copy_into(&proj, m, Some(&picked(&["impeccable"], &["planner"])));
+        assert_eq!(by_file.files, 2, "{by_file:?}");
+        assert!(is_there(m, ".claude/skills/impeccable/SKILL.md"));
+        assert!(is_there(m, ".claude/agents/planner.md"));
+        assert!(!is_there(m, ".claude/skills/plain"));
+    }
+
+    #[test]
+    fn an_agent_on_a_preset_gets_its_skills_while_the_mission_and_an_agent_without_one_get_all() {
+        let Some((_parent, proj)) = project_with_skills() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let hulk = add_agent(
+            &proj,
+            &mission.slug,
+            "Hulk",
+            Some(&picked(&["impeccable"], &[])),
+        )
+        .unwrap();
+        let thor = add_agent(&proj, &mission.slug, "Thor", None).unwrap();
+        for tree in [&mission, &thor] {
+            for (file, content) in SKILLS {
+                assert_eq!(
+                    read(Path::new(&tree.path), file),
+                    content,
+                    "{}: {file}",
+                    tree.slug
+                );
+            }
+        }
+        let h = Path::new(&hulk.path);
+        assert_eq!(
+            read(h, ".claude/skills/impeccable/SKILL.md"),
+            "impeccable\n"
+        );
+        for never in [
+            ".claude/skills/unslop",
+            ".claude/agents",
+            ".claude/commands",
+        ] {
+            assert!(!is_there(h, never), "{never}");
+        }
+        assert_eq!(run(h, &["status", "--porcelain"]), "");
+    }
+
+    #[test]
+    fn a_selection_leaves_out_a_name_that_is_not_there_or_is_no_name_without_a_word() {
+        let Some((_parent, proj, mission)) = bare_mission() else {
+            return;
+        };
+        for (file, content) in SKILLS {
+            write_in(&proj, file, content);
+        }
+        for (file, content) in [
+            (".claude/settings.local.json", "{\"local\":1}\n"),
+            (".claude/worktrees/other/README.md", "another worktree\n"),
+            (".claude/skills/notes.md", "a file, not a skill\n"),
+        ] {
+            write_in(&proj, file, content);
+        }
+        let m = Path::new(&mission.path);
+        let took = skills::copy_into(
+            &proj,
+            m,
+            Some(&picked(
+                // A plugin's skill, a file where a folder should be, and what is no name: a path, or a folder's own.
+                &[
+                    "ghost",
+                    "plugin:skill",
+                    "notes.md",
+                    "",
+                    ".",
+                    "..",
+                    ".git",
+                    "../agents",
+                    "..\\agents",
+                    "unslop/references",
+                    "C:x",
+                ],
+                &[
+                    "ghost",
+                    "reviewer.md",
+                    "../skills/notes",
+                    "..\\settings.local",
+                    "sub/reviewer",
+                    "",
+                    "..",
+                ],
+            )),
+        );
+        assert_eq!(took, skills::Copied::default());
+        assert!(!is_there(m, ".claude"));
+    }
+
+    #[test]
+    fn a_selection_naming_nothing_copies_nothing_and_reads_from_what_the_interface_sends() {
+        let Some((_parent, proj, mission)) = bare_mission() else {
+            return;
+        };
+        for (file, content) in SKILLS {
+            write_in(&proj, file, content);
+        }
+        let m = Path::new(&mission.path);
+        assert_eq!(
+            skills::copy_into(&proj, m, Some(&skills::Selection::default())),
+            skills::Copied::default()
+        );
+        assert!(!is_there(m, ".claude"));
+        let sent: skills::Selection = serde_json::from_str(r#"{"skills":["a","b"]}"#).unwrap();
+        assert_eq!(sent, picked(&["a", "b"], &[]));
+        let sent: skills::Selection =
+            serde_json::from_str(r#"{"skills":[],"agents":["c"]}"#).unwrap();
+        assert_eq!(sent, picked(&[], &["c"]));
+    }
+
+    #[test]
+    fn what_the_repository_tracks_or_does_not_ignore_is_not_copied_for_a_selection_either() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        commit(
+            &proj,
+            ".gitignore",
+            ".claude/skills/private/\n.claude/agents/\n",
+            "ignore two",
+        );
+        write_in(&proj, ".claude/skills/tracked/SKILL.md", "committed\n");
+        run(&proj, &["add", ".claude/skills/tracked/SKILL.md"]);
+        write_in(&proj, ".claude/agents/forced.md", "forced\n");
+        run(&proj, &["add", "-f", ".claude/agents/forced.md"]);
+        run(&proj, &["commit", "-q", "-m", "skills"]);
+        write_in(&proj, ".claude/skills/tracked/SKILL.md", "edited here\n");
+        write_in(&proj, ".claude/agents/forced.md", "edited here\n");
+        write_in(&proj, ".claude/skills/draft/SKILL.md", "draft\n");
+        write_in(&proj, ".claude/skills/private/SKILL.md", "private\n");
+        write_in(&proj, ".claude/agents/local.md", "local\n");
+        let mission = prepare(&proj, "auth").unwrap();
+        let all = picked(&["tracked", "draft", "private"], &["forced", "local"]);
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", Some(&all)).unwrap();
+        let h = Path::new(&hulk.path);
+        assert_eq!(read(h, ".claude/skills/tracked/SKILL.md"), "committed\n");
+        assert_eq!(read(h, ".claude/agents/forced.md"), "forced\n");
+        assert!(!is_there(h, ".claude/skills/draft"));
+        assert_eq!(read(h, ".claude/skills/private/SKILL.md"), "private\n");
+        assert_eq!(read(h, ".claude/agents/local.md"), "local\n");
+        assert_eq!(run(h, &["status", "--porcelain"]), "");
+        // Asked again, it overwrites nothing and copies nothing more.
+        assert_eq!(
+            skills::copy_into(&proj, h, Some(&all)),
+            skills::Copied::default()
+        );
+        assert_eq!(read(h, ".claude/agents/forced.md"), "forced\n");
+    }
+
+    #[test]
+    fn a_link_is_never_followed_nor_copied_for_a_selection_either() {
+        let Some((parent, proj, mission)) = bare_mission() else {
+            return;
+        };
+        let outside = parent.path().join("elsewhere");
+        write_in(&outside, "secret.md", "not the project's\n");
+        let agents = parent.path().join("shared-agents");
+        write_in(&agents, "boss.md", "not the project's\n");
+        write_in(&proj, ".claude/skills/real/SKILL.md", "real\n");
+        link(&proj.join(".claude/skills/shared"), &outside);
+        link(&proj.join(".claude/agents"), &agents);
+        let m = Path::new(&mission.path);
+        let took = skills::copy_into(&proj, m, Some(&picked(&["real", "shared"], &["boss"])));
+        assert_eq!(took.files, 1, "{took:?}");
+        assert!(took.failed.is_empty(), "{took:?}");
+        let mut links = took.links.clone();
+        links.sort();
+        assert_eq!(links, vec![".claude/agents", ".claude/skills/shared"]);
+        assert_eq!(read(m, ".claude/skills/real/SKILL.md"), "real\n");
+        assert!(!is_there(m, ".claude/skills/shared"));
+        assert!(!is_there(m, ".claude/agents"));
+        assert_eq!(read(&outside, "secret.md"), "not the project's\n");
+        assert_eq!(read(&agents, "boss.md"), "not the project's\n");
+
+        // A `.claude/skills` that is itself a link is not walked either, nor is a `.claude`.
+        let skills_of = parent.path().join("skills-elsewhere");
+        write_in(&skills_of, "x/SKILL.md", "x\n");
+        let second = project_beside(&parent, "second");
+        std::fs::create_dir_all(second.join(".claude")).unwrap();
+        link(&second.join(".claude/skills"), &skills_of);
+        let s = prepare(&second, "auth").unwrap();
+        let found = skills::copy_into(&second, Path::new(&s.path), Some(&picked(&["x"], &[])));
+        assert_eq!(found.links, vec![".claude/skills"]);
+        assert_eq!(found.files, 0);
+        assert!(!is_there(Path::new(&s.path), ".claude"));
+        let whole = parent.path().join("whole");
+        write_in(&whole, "skills/x/SKILL.md", "x\n");
+        let third = project_beside(&parent, "third");
+        link(&third.join(".claude"), &whole);
+        let t = prepare(&third, "auth").unwrap();
+        let found = skills::copy_into(&third, Path::new(&t.path), Some(&picked(&["x"], &["y"])));
+        assert_eq!(found.links, vec![".claude"]);
+        assert_eq!(found.files, 0);
+        assert_eq!(read(&skills_of, "x/SKILL.md"), "x\n");
+        assert_eq!(read(&whole, "skills/x/SKILL.md"), "x\n");
+    }
+
+    #[test]
+    fn an_agents_cleanup_deletes_untouched_copies_with_its_worktree_and_keeps_nothing_of_them() {
+        let Some((parent, proj)) = project_with_skills() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let h = Path::new(&hulk.path);
+        commit(h, "login.txt", "login\n", "login");
+        let squashed = squash(Path::new(&mission.path), &hulk);
+        assert!(is_there(h, ".claude/skills/unslop/SKILL.md"));
+        let done =
+            remove_agent(&proj, &mission.slug, &agent("Hulk", Some(&squashed.head))).unwrap();
+        assert_eq!(
+            done.removed,
+            vec![hulk.slug.clone(), hulk.branch.clone()],
+            "{done:?}"
+        );
+        assert!(
+            done.kept.is_empty() && done.moved.is_empty() && done.saved.is_empty(),
+            "{done:?}"
+        );
+        assert!(!h.exists());
+        assert!(!parent.path().join("proj.worktrees").join(".kept").exists());
+        for (file, content) in SKILLS {
+            assert_eq!(read(&proj, file), content, "the project's own: {file}");
+        }
+    }
+
+    #[test]
+    fn a_copy_an_agent_changed_and_a_file_it_made_move_to_the_kept_folder_alone() {
+        let Some((parent, proj)) = project_with_skills() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let h = Path::new(&hulk.path);
+        commit(h, "login.txt", "login\n", "login");
+        let squashed = squash(Path::new(&mission.path), &hulk);
+        write_in(h, ".claude/skills/unslop/SKILL.md", "tuned by the agent\n");
+        write_in(h, ".claude/skills/made/SKILL.md", "made by the agent\n");
+        let done =
+            remove_agent(&proj, &mission.slug, &agent("Hulk", Some(&squashed.head))).unwrap();
+        assert_eq!(
+            done.removed,
+            vec![hulk.slug.clone(), hulk.branch.clone()],
+            "{done:?}"
+        );
+        assert!(done.kept.is_empty(), "{done:?}");
+        let kept = kept_dir(parent.path(), &hulk.slug);
+        assert_eq!(done.moved.len(), 1, "{done:?}");
+        let mut files = done.moved[0].files.clone();
+        files.sort();
+        assert_eq!(
+            files,
+            vec![
+                // A folder holding only what is kept goes whole.
+                ".claude/skills/made/".to_string(),
+                ".claude/skills/unslop/SKILL.md".to_string()
+            ],
+            "{done:?}"
+        );
+        assert_eq!(done.moved[0].count, 2);
+        assert_eq!(
+            read(&kept, ".claude/skills/unslop/SKILL.md"),
+            "tuned by the agent\n"
+        );
+        assert_eq!(
+            read(&kept, ".claude/skills/made/SKILL.md"),
+            "made by the agent\n"
+        );
+        // The copies it did not touch went with the worktree, not into the kept folder.
+        for untouched in [
+            ".claude/skills/unslop/references",
+            ".claude/skills/impeccable",
+            ".claude/agents",
+            ".claude/commands",
+        ] {
+            assert!(!is_there(&kept, untouched), "{untouched}");
+        }
+        assert!(!h.exists());
+        // The project's own skill is not the agent's.
+        assert_eq!(read(&proj, ".claude/skills/unslop/SKILL.md"), "unslop\n");
+    }
+
+    /// A skill the user edits in their checkout while a mission runs no longer matches the worktree's copy: the existing
+    /// rule keeps it (it may be the agent's own change), in the kept folder, and nothing is lost.
+    #[test]
+    fn a_skill_the_user_edited_since_the_launch_is_kept_like_any_ignored_file_that_differs() {
+        let Some((parent, proj)) = project_with_skills() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        write_in(&proj, ".claude/agents/reviewer.md", "edited by the user\n");
+        let done = cleanup(&proj, &mission.slug, &[], Some("main"), &[]).unwrap();
+        assert_eq!(
+            done.removed,
+            vec![mission.slug.clone(), mission.branch.clone()],
+            "{done:?}"
+        );
+        assert_eq!(done.moved.len(), 1, "{done:?}");
+        // A folder whose every file is kept goes whole, as git names an ignored folder.
+        assert_eq!(done.moved[0].files, vec![".claude/agents/"]);
+        assert_eq!(
+            read(
+                &kept_dir(parent.path(), &mission.slug),
+                ".claude/agents/reviewer.md"
+            ),
+            "reviewer\n"
+        );
+    }
+
+    #[test]
+    fn the_mission_cleanup_treats_the_missions_and_the_agents_copies_the_same_way() {
+        let Some((parent, proj)) = project_with_skills() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let (m, h) = (Path::new(&mission.path), Path::new(&hulk.path));
+        commit(h, "login.txt", "login\n", "login");
+        let squashed = squash(m, &hulk);
+        write_in(m, ".claude/agents/reviewer.md", "tuned in the mission\n");
+        let agents = vec![agent("Hulk", Some(&squashed.head))];
+        let done = cleanup(&proj, &mission.slug, &agents, Some("main"), &[]).unwrap();
+        assert_eq!(
+            done.removed,
+            vec![hulk.slug.clone(), mission.slug.clone()],
+            "{done:?}"
+        );
+        // Hulk's copies are untouched: nothing of them is kept. The mission's changed one is.
+        assert_eq!(done.moved.len(), 1, "{done:?}");
+        assert_eq!(done.moved[0].worktree, mission.slug);
+        // A folder whose every file is kept goes whole, as git names an ignored folder.
+        assert_eq!(done.moved[0].files, vec![".claude/agents/"]);
+        assert_eq!(
+            read(
+                &kept_dir(parent.path(), &mission.slug),
+                ".claude/agents/reviewer.md"
+            ),
+            "tuned in the mission\n"
+        );
+        assert!(!kept_dir(parent.path(), &hulk.slug).exists());
+        assert!(!h.exists() && !m.exists());
+    }
+
+    #[test]
+    fn a_launch_taken_back_leaves_no_copy_in_the_kept_folder() {
+        let Some((parent, proj)) = project_with_skills() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let done = discard(&proj, &[mission.clone(), hulk.clone()]).unwrap();
+        assert_eq!(
+            done.removed,
+            vec![hulk.slug.clone(), mission.slug.clone()],
+            "{done:?}"
+        );
+        assert!(
+            done.kept.is_empty() && done.moved.is_empty() && done.saved.is_empty(),
+            "{done:?}"
+        );
+        assert!(!Path::new(&hulk.path).exists() && !Path::new(&mission.path).exists());
+        assert!(!parent.path().join("proj.worktrees").join(".kept").exists());
+    }
+
+    #[test]
+    fn the_leftovers_read_untouched_copies_as_nothing_to_keep_and_a_changed_one_as_one_file() {
+        let Some((parent, proj)) = project_with_skills() else {
+            return;
+        };
+        let dir = parent.path().join("proj.worktrees");
+        let alpha = prepare(&proj, "alpha").unwrap();
+        let hulk = add_agent(&proj, "alpha", "Hulk", None).unwrap();
+        let thor = add_agent(&proj, "alpha", "Thor", None).unwrap();
+        for tree in [&alpha, &hulk, &thor] {
+            assert!(is_there(Path::new(&tree.path), ".claude/skills/unslop"));
+        }
+        write_in(
+            Path::new(&thor.path),
+            ".claude/skills/unslop/SKILL.md",
+            "tuned by Thor\n",
+        );
+        let shown = leftovers(&proj, &[], &[]).unwrap();
+        let worktree = |name: &str| shown.worktrees.iter().find(|w| w.name == name).unwrap();
+        for untouched in ["alpha", "alpha-hulk"] {
+            let w = worktree(untouched);
+            assert!(w.kept.is_none() && !w.wip, "{w:?}");
+            assert!(w.moves.is_empty() && w.move_count == 0, "{w:?}");
+        }
+        let thor_read = worktree("alpha-thor");
+        assert_eq!(thor_read.moves, vec![".claude/skills/unslop/SKILL.md"]);
+        assert_eq!(thor_read.move_count, 1);
+        // Read only: nothing moved.
+        assert!(is_there(
+            Path::new(&thor.path),
+            ".claude/skills/unslop/SKILL.md"
+        ));
+        assert!(!dir.join(".kept").exists());
+        let chosen = LeftoversChosen {
+            worktrees: shown.worktrees.iter().map(|w| w.name.clone()).collect(),
+            branches: shown.branches.clone(),
+            trash: shown.trash.clone(),
+        };
+        let done = clean_leftovers(&proj, &[], &[], &chosen).unwrap();
+        for gone in ["alpha", "alpha-hulk", "alpha-thor"] {
+            assert!(!dir.join(gone).exists(), "{gone}: {done:?}");
+            assert!(done.removed.contains(&gone.to_string()), "{gone}: {done:?}");
+        }
+        assert_eq!(done.moved.len(), 1, "{done:?}");
+        assert_eq!(done.moved[0].worktree, "alpha-thor");
+        assert_eq!(
+            read(
+                &dir.join(".kept").join("alpha-thor"),
+                ".claude/skills/unslop/SKILL.md"
+            ),
+            "tuned by Thor\n"
+        );
+        for untouched in ["alpha", "alpha-hulk"] {
+            assert!(!dir.join(".kept").join(untouched).exists(), "{untouched}");
+        }
+        assert!(!is_there(
+            &dir.join(".kept").join("alpha-thor"),
+            ".claude/skills/impeccable"
+        ));
+    }
+
+    /// What the project's own skills cost a launch and a clean-up, with as many files as this repository's own
+    /// (`cargo test bench_ -- --ignored --nocapture`): 1 700 files of 25 KB, 42 MB, copied into the mission's worktree and
+    /// into each of 3 agents', then read and deleted by the clean-up.
+    #[test]
+    #[ignore]
+    fn bench_copying_a_big_skills_folder_in_and_the_cleanup_reading_it_out() {
+        let Some((_parent, proj)) = project_with_skills() else {
+            return;
+        };
+        let body = "x".repeat(25 * 1024);
+        for i in 0..1700 {
+            write_in(
+                &proj,
+                &format!(".claude/skills/big/assets/{}/{i}.svg", i % 40),
+                &body,
+            );
+        }
+        let started = std::time::Instant::now();
+        let mission = prepare(&proj, "auth").unwrap();
+        let prepared = started.elapsed();
+        let agents: Vec<Worktree> = (0..3)
+            .map(|n| add_agent(&proj, &mission.slug, &format!("Agent {n}"), None).unwrap())
+            .collect();
+        let launched = started.elapsed();
+        let roster: Vec<AgentBranch> = agents
+            .iter()
+            .map(|a| agent(a.slug.strip_prefix("auth-").unwrap(), None))
+            .collect();
+        let started = std::time::Instant::now();
+        let shown = leftovers(&proj, &[], &[]).unwrap();
+        let read = started.elapsed();
+        assert!(shown.worktrees.iter().all(|w| w.move_count == 0));
+        // Read again, the files are in the system's cache: what the first read costs is the disk's.
+        let started = std::time::Instant::now();
+        leftovers(&proj, &[], &[]).unwrap();
+        let read_again = started.elapsed();
+        let started = std::time::Instant::now();
+        let done = cleanup(&proj, &mission.slug, &roster, Some("main"), &[]).unwrap();
+        let cleaned = started.elapsed();
+        assert!(done.moved.is_empty(), "{done:?}");
+        println!(
+            "prepare {prepared:?}, then 3 agents {:?} more; leftovers read {read:?}, again {read_again:?}; clean-up {cleaned:?}",
+            launched - prepared
+        );
     }
 
     #[test]

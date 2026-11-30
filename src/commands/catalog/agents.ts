@@ -5,6 +5,9 @@ import { pauseAll, resumeAll, workspaceTerminalIds } from "@/agents/broadcast";
 import { AGENTS } from "@/agents/catalog";
 import { AGENT_INSTALLS } from "@/agents/installCommands";
 import { launchAt, newConsole, newTerminalInFolder, placeFleet } from "@/agents/quickActions";
+import { fleetTypesMessages } from "@/fleetTypes/messages";
+import type { FleetType } from "@/fleetTypes/types";
+import { messages } from "@/i18n";
 import { placeKanban } from "@/kanban/place";
 import type { AgentId } from "@/ipc/pty";
 import type { Command } from "../command";
@@ -30,6 +33,20 @@ const installable = (agent: AgentId) => missing(agent) && agent in AGENT_INSTALL
 
 /** One that cannot be installed from here is listed greyed, with why. */
 const notFound = (agent: AgentId) => () => (missing(agent) && !installable(agent) ? catalog().reasons.notFound(AGENTS[agent].binary) : null);
+
+/**
+ * "Fleet: <type>", one line per fleet type of the repo, listed right after the plain "Fleet", which stays Generic's
+ * (`withFleetTypes`, src/commands/catalog/fleetTypes.ts). Added to the registry's commands when the palette lists them.
+ */
+export function fleetTypeCommands(types: readonly FleetType[]): Command[] {
+  return types.map((type) =>
+    derived(
+      { id: `agent.fleet.${type.id}`, section, available: inProject, run: (ctx) => placeFleet(ctx.at, type.id) },
+      () => messages(fleetTypesMessages).picker.fleet(type.name),
+      () => [...catalog().commands["agent.fleet"].keywords, type.name],
+    ),
+  );
+}
 
 export const AGENT_COMMANDS: readonly Command[] = [
   ...LAUNCHED.map(

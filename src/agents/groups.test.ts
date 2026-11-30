@@ -171,6 +171,18 @@ describe("a group that arrives on its own (nobody asked for it)", () => {
   });
 });
 
+it("grants the Claude agents of a staffed group a typed mission's scratch folder, and none without one", async () => {
+  const options = { cwd: "C:/code", shell: "default" as const, title: "", command: "" };
+  const staffing = { pantheon: "egyptian", names: ["Batman", "Aquaman"], cwds: ["C:/a", "C:/b"] };
+  const payloadOf = (id: string) => terminalOf(nodesStore.getState().nodes[id]);
+  const granted = await launchGroup({ name: "Mission Audit", role: "general", agents: ["claude", "codex"] }, options, { x: 0, y: 0 }, { ...staffing, addDirs: ["C:/Temp/dummyplane/p1/audit"] });
+  expect(payloadOf(granted!.nodeIds[0])?.addDirs).toEqual(["C:/Temp/dummyplane/p1/audit"]);
+  // A Codex agent takes no --add-dir.
+  expect(payloadOf(granted!.nodeIds[1])?.addDirs).toBeUndefined();
+  const plain = await launchGroup({ name: "Mission Auth", role: "general", agents: ["claude", "claude"] }, options, { x: 0, y: 0 }, staffing);
+  expect(payloadOf(plain!.nodeIds[0])).not.toHaveProperty("addDirs");
+});
+
 it("gives each agent of a staffed group the model the router chose, and none otherwise (backlog 27 oct)", async () => {
   const made = await launchGroup(
     { name: "Mission Auth", role: "general", agents: ["claude", "claude"] },

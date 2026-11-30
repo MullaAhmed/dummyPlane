@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { agentPresetsStore } from "@/agentPresets";
 import { canvasStore } from "@/canvas/canvasStore";
 import { clearWirePulses, wireActivityStore } from "@/canvas/wireActivity";
 import { relaunchTerminal } from "@/nodes/terminal/registry";
@@ -265,6 +266,59 @@ describe("relaunch", () => {
     expect(result.isError).not.toBe(true);
     expect(relaunchTerminal).toHaveBeenCalledWith("h1", expect.objectContaining({ name: "Hulk", claudeSessionId: "session-h1" }), "resume");
     expect(result.content[0].text).toBe("Hulk is starting again on its own conversation. Once it is up (team, read_output), write tells it what is left.");
+  });
+
+  describe("an agent made from an agent preset", () => {
+    const FRONTEND = { id: "id-frontend", name: "Frontend", agent: "claude" as const, model: null, effort: null, permission: null, skills: [], plugins: [], mcpServers: [], subagents: [], carriedMcpServers: [], instructions: "" };
+    const repoHas = (presets: (typeof FRONTEND)[]) => agentPresetsStore.setState({ byProject: { p1: { presets, defaultId: null, subagentDefaultId: null } }, status: { p1: "ready" }, deleted: {}, version: 0 });
+    const reply = "Hulk is starting again on its own conversation. Once it is up (team, read_output), write tells it what is left.";
+    const goneNote = (preset?: string) => `Its preset${preset ? ` "${preset}"` : ""} was deleted since Hulk was made, so it starts again without it: everything installed.`;
+
+    beforeEach(() => {
+      workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+      nodesStore.getState().update("h1", { presetId: FRONTEND.id });
+      repoHas([FRONTEND]);
+    });
+
+    it("starts again on that preset: its terminal keeps naming it, and nothing is said of it", async () => {
+      const result = await fleetTool("chef", "relaunch", { agent: "Hulk" });
+      expect(result.isError).not.toBe(true);
+      expect(relaunchTerminal).toHaveBeenCalledWith("h1", expect.objectContaining({ name: "Hulk", presetId: FRONTEND.id }), "resume");
+      expect(result.content[0].text).toBe(reply);
+    });
+
+    it("says, once the repo's presets are read without it, that it starts again without the preset deleted since", async () => {
+      repoHas([]);
+      const result = await fleetTool("chef", "relaunch", { agent: "Hulk" });
+      expect(result.isError).not.toBe(true);
+      expect(relaunchTerminal).toHaveBeenCalledWith("h1", expect.objectContaining({ presetId: FRONTEND.id }), "resume");
+      expect(result.content[0].text).toBe(`${reply} ${goneNote()}`);
+    });
+
+    it("names the preset its sub-task was planned with", async () => {
+      nodesStore.getState().update("chef", { mission: { ...missionOf(nodesStore.getState().nodes.chef)!, plan: [{ title: "t", brief: "b", agent: "nouveau", budgetMin: 10, preset: { id: FRONTEND.id, name: "Frontend" } }] } });
+      repoHas([]);
+      const result = await fleetTool("chef", "relaunch", { agent: "Hulk" });
+      expect(result.content[0].text).toBe(`${reply} ${goneNote("Frontend")}`);
+    });
+
+    it("says nothing of a preset whose repo could not be read: unknown is not deleted", async () => {
+      mockIPC(() => {
+        throw new Error("no database");
+      });
+      vi.spyOn(console, "warn").mockImplementation(() => undefined);
+      agentPresetsStore.setState({ byProject: {}, status: { p1: "error" }, deleted: {}, version: 0 });
+      const result = await fleetTool("chef", "relaunch", { agent: "Hulk" });
+      expect(result.isError).not.toBe(true);
+      expect(relaunchTerminal).toHaveBeenCalledWith("h1", expect.objectContaining({ presetId: FRONTEND.id }), "resume");
+      expect(result.content[0].text).toBe(reply);
+    });
+
+    it("says nothing for an agent that never had one, even when the repo has none", async () => {
+      repoHas([]);
+      const result = await fleetTool("chef", "relaunch", { agent: "Sif" });
+      expect(result.content[0].text).not.toContain("deleted");
+    });
   });
 
   it("starts an agent back at its shell too: its terminal runs, its agent does not", async () => {

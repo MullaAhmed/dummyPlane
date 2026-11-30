@@ -32,3 +32,22 @@ export async function presetsOfRepo(nodeId: string): Promise<ProjectPresets | un
     return undefined;
   }
 }
+
+/** A preset of `presets` by the name an agent gave it, as spawn_agent and a Fleet's plan read one: case and spaces at its ends aside. */
+export function presetNamed<P extends { name: string }>(presets: readonly P[], name: string): P | undefined {
+  const wanted = name.trim().toLowerCase();
+  return presets.find((p) => p.name.trim().toLowerCase() === wanted);
+}
+
+/**
+ * Whether the presets of `nodeId`'s project could not be read, rather than the repo having none: what a refusal of a
+ * named preset says (`presetsOfRepo` answers undefined for both).
+ */
+export async function presetsUnread(nodeId: string): Promise<boolean> {
+  try {
+    const projectId = await projectOfNode(nodeId);
+    return projectId !== null && agentPresetsStore.getState().status[projectId] === "error";
+  } catch {
+    return true;
+  }
+}

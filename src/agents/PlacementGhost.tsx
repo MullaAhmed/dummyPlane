@@ -36,7 +36,7 @@ function placeAt(placing: Placement, client: Point) {
   const placed =
     "fleet" in placing
       ? workspaceId
-        ? addFleet(workspaceId, center)
+        ? addFleet(workspaceId, center, placing.fleetTypeId)
         : Promise.resolve()
       : launchAgent(placing.agent, placing.options, center).then(arriveLaunched);
   void placed.catch((error: unknown) => toastError(messages(agentsMessages).launchFailed, { error, next: messages(agentsMessages).launchNext }));

@@ -241,11 +241,19 @@ function General(props: Parameters<typeof PresetEditor>[0]) {
   );
 }
 
-function Choice(props: { id: string; describedBy?: string; value: string; options: readonly { value: string; label: string }[]; onChange: (value: string) => void }) {
+/** A choice among a few, in a Select of the controls' width (`className` sets another: Settings › Fleets' roster fills its cell). */
+export function Choice(props: {
+  id: string;
+  describedBy?: string;
+  value: string;
+  options: readonly { value: string; label: string }[];
+  onChange: (value: string) => void;
+  className?: string;
+}) {
   const { value, onChange } = props;
   return (
     <Select value={value} onValueChange={(next) => next !== value && onChange(next)}>
-      <SelectTrigger id={props.id} size="sm" aria-describedby={props.describedBy} className={CONTROL}>
+      <SelectTrigger id={props.id} size="sm" aria-describedby={props.describedBy} className={props.className ?? CONTROL}>
         <SelectValue />
       </SelectTrigger>
       <SelectContent>

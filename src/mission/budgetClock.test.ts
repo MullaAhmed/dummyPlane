@@ -1,12 +1,14 @@
 // @vitest-environment happy-dom
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
-import { CLOCK_MS, MAX_LOOK_GAP_MS, checkBudgets, forgetLooks } from "./clock";
+import { CLOCK_MS, MAX_LOOK_GAP_MS, checkBudgets, forgetLooks, onlyUserWaits } from "./clock";
 import { notify } from "./events";
 
+import type { MissionFlow } from "./flow";
+import type { Member } from "./mission";
 import { memberBudgets, missionOf, setMission, updateMember } from "./store";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -121,5 +123,85 @@ describe("time spent waiting on the user", () => {
     // The next look comes three hours later: no more than the cap of a look is counted.
     checkBudgets(10 * min + 3 * 60 * min);
     expect(member().pausedMs).toBe(10 * min + MAX_LOOK_GAP_MS);
+  });
+});
+
+describe("a day mission whose fleet type's budgets are targets", () => {
+  it("does not warn at 80 % of a budget, as a night's is not, and tells it as a target once passed", () => {
+    setMission("chef", { flow: { phases: [], approval: "whole", targets: true, opened: [], planned: [] } });
+    checkBudgets(9 * min);
+    expect(notify).not.toHaveBeenCalled();
+    expect(member().nearTold).toBeUndefined();
+    checkBudgets(11 * min);
+    expect(lines()).toEqual(["Target passed: Batman (Login) went past its 10 min, which is only a target. See where it stands with read_output; let it finish if it is moving."]);
+  });
+
+  it("warns as any day mission when the flow has phases and its budgets are enforced", () => {
+    setMission("chef", { flow: { phases: [{ title: "Explore", gate: "", roles: [] }], approval: "whole", opened: ["Explore"], planned: ["Explore"] } });
+    checkBudgets(9 * min);
+    expect(lines()).toHaveLength(1);
+    expect(lines()[0]).toContain("Budget nearly used: Batman (Login) has used 80 %");
+  });
+});
+
+describe("a mission that waits at a phase's gate", () => {
+  const phases = [
+    { title: "Explore", gate: "", roles: [] },
+    { title: "Build", gate: "Build it?", roles: [] },
+  ];
+  const flow = (extra: Partial<MissionFlow> = {}): MissionFlow => ({ phases, approval: "whole", opened: ["Explore"], planned: ["Explore", "Build"], ...extra });
+  const through: Member = { ...batman, report: { summary: "ok", status: "termine", at: 1 }, merged: true };
+  const robin: Member = { ...batman, nodeId: "robin", name: "Robin", task: "Loose" };
+  /** Explore through; Build's tasks wait in the queue behind its gate unless `extra` says otherwise. */
+  const atGate = (extra: Parameters<typeof setMission>[1] = {}) =>
+    setMission("chef", { flow: flow(), plan: [{ title: "Login", brief: "b", budgetMin: 10, agent: "nouveau", phase: "Explore" }], members: [through], queue: [{ title: "Make", brief: "b", budgetMin: 10, phase: "Build" }], ...extra });
+  const now = () => missionOf(nodesStore.getState().nodes.chef)!;
+  const look = (from: number, to: number) => {
+    for (let at = from; at <= to; at += CLOCK_MS) checkBudgets(at);
+  };
+
+  beforeEach(() => {
+    terminalStatusStore.getState().set("robin", { state: "running" });
+    act("robin", "idle");
+    atGate();
+  });
+  afterEach(() => setMission("chef", { flow: undefined, plan: undefined, queue: undefined }));
+
+  it("only waits on the user while nobody works, its runner included", () => {
+    expect(onlyUserWaits("chef", now())).toBe(true);
+    act("chef", "working", 1);
+    expect(onlyUserWaits("chef", now())).toBe(false);
+    act("chef", "idle", 2);
+    setMission("chef", { members: [through, robin] });
+    act("robin", "working", 2);
+    expect(onlyUserWaits("chef", now())).toBe(false);
+    act("robin", "idle", 3);
+    expect(onlyUserWaits("chef", now())).toBe(true);
+  });
+
+  it("does not on the same mission without the gate: the next phase has no task, the phase before has not settled, or there is no flow", () => {
+    // No task waits for Build in a whole plan: it is passed, nobody waits at a gate.
+    atGate({ queue: undefined });
+    expect(onlyUserWaits("chef", now())).toBe(false);
+    // Explore is not through: Build is "before", not at its gate.
+    atGate({ members: [robin], plan: [{ title: "Loose", brief: "b", budgetMin: 10, agent: "nouveau", phase: "Explore" }] });
+    expect(onlyUserWaits("chef", now())).toBe(false);
+    // No flow at all: Generic.
+    atGate({ flow: undefined, members: [through] });
+    expect(onlyUserWaits("chef", now())).toBe(false);
+  });
+
+  it("does not count against an agent's budget: nobody could have used the time", () => {
+    atGate({ members: [through, robin] });
+    look(0, 60 * min);
+    expect(now().members.find((m) => m.nodeId === "robin")?.pausedMs).toBe(60 * min);
+    expect(memberBudgets(nodesStore.getState().nodes, 60 * min).robin.spent).toBe(0);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("counts the time of the same agent once the gate is passed: the phase is open and work goes on", () => {
+    atGate({ members: [through, robin], flow: flow({ opened: ["Explore", "Build"] }) });
+    look(0, 5 * min);
+    expect(now().members.find((m) => m.nodeId === "robin")?.pausedMs).toBeUndefined();
   });
 });

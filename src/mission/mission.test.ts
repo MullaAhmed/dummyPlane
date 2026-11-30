@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { budgetBar, budgetOf, clockText, conflictPending, memberTime, NEW_MISSION, nightMin, noNewWork, oneLine, overruns, proposedPlan, proposedTasks, readMission, remainingGlobal, sameName, spentMin, squashMessage, subTasksNamedBy, windingDown, worktreeOwners, type Member, type Mission } from "./mission";
+import { budgetBar, budgetOf, budgetShownAsTarget, clockText, conflictPending, memberTime, NEW_MISSION, nightMin, noNewWork, oneLine, overruns, proposedPlan, proposedTasks, GROUP_FILES, readMission, remainingGlobal, sameName, spentMin, squashMessage, subTasksNamedBy, windingDown, worktreeOwners, type Member, type Mission, type PresetLookup } from "./mission";
+import type { MissionFlow } from "./flow";
 
 const task = (agent: string, budget = 20) => ({ titre: "Login", consigne: "Fais le login", agent, budget_min: budget });
 const args = (...sous_taches: object[]) => ({ nom: "Auth", tache: "Ajoute l'authentification", sous_taches });
@@ -405,6 +406,45 @@ describe("the time of a mission", () => {
     expect(budgetBar(80, 50, "termine")).toEqual({ ratio: 1, tone: "ok" });
   });
 
+  it("keeps one quiet tone for a budget that is only a target, full once passed, and never late or over", () => {
+    expect(budgetBar(4, 10, undefined, true)).toEqual({ ratio: 0.4, tone: "target" });
+    expect(budgetBar(9, 10, undefined, true)).toEqual({ ratio: 0.9, tone: "target" });
+    expect(budgetBar(10, 10, undefined, true)).toEqual({ ratio: 1, tone: "target" });
+    expect(budgetBar(25, 10, undefined, true)).toEqual({ ratio: 1, tone: "target" });
+    expect(budgetBar(0, 0, undefined, true)).toEqual({ ratio: 0, tone: "target" });
+  });
+
+  it("keeps the tone of its report for a member that reported, target or not", () => {
+    expect(budgetBar(22, 50, "termine", true)).toEqual({ ratio: 1, tone: "ok" });
+    expect(budgetBar(22, 50, "bloque", true)).toEqual({ ratio: 1, tone: "late" });
+    expect(budgetBar(80, 50, "echec", true)).toEqual({ ratio: 1, tone: "over" });
+  });
+
+  it("is today's bar when the budget is no target: the fourth argument left out or false", () => {
+    for (const spent of [0, 4, 9, 10, 25]) {
+      expect(budgetBar(spent, 10, undefined, false)).toEqual(budgetBar(spent, 10));
+      expect(budgetBar(spent, 10).tone).not.toBe("target");
+    }
+  });
+
+  it("shows budgets as targets for a flow whose type sets them so, and only for it", () => {
+    const flow = (extra: Partial<MissionFlow> = {}): MissionFlow => ({ phases: [], approval: "whole", opened: [], planned: [], ...extra });
+    expect(budgetShownAsTarget({ flow: flow({ targets: true }) })).toBe(true);
+    expect(budgetShownAsTarget({ flow: flow() })).toBe(false);
+    expect(budgetShownAsTarget({})).toBe(false);
+  });
+
+  it("keeps a night's bar as it was: its budgets are targets for what the Manager is told, not for the bar", () => {
+    const night = running([], { overnight: true, budgetMin: 480 });
+    expect(budgetShownAsTarget(night)).toBe(false);
+    expect(budgetShownAsTarget(running([], { overnight: true, budgetMin: 480, flow: { phases: [], approval: "whole", opened: [], planned: [] } }))).toBe(false);
+    // A night whose type sets targets shows them, as a day does.
+    expect(budgetShownAsTarget(running([], { overnight: true, flow: { phases: [], approval: "whole", targets: true, opened: [], planned: [] } }))).toBe(true);
+    // So today's tones stand for a night, whatever the member's time.
+    expect(budgetBar(25, 10, undefined, budgetShownAsTarget(night))).toEqual({ ratio: 1, tone: "over" });
+    expect(budgetBar(9, 10, undefined, budgetShownAsTarget(night))).toEqual({ ratio: 0.9, tone: "late" });
+  });
+
   it("writes the mission's time for the fleet's header", () => {
     expect(clockText(running([], { startedAt: 0, overnight: true, budgetMin: 60 }), 12.4 * min)).toBe("12 / 60 min");
     expect(clockText(running([], { startedAt: 0 }), 3 * min)).toBe("3 min");
@@ -417,10 +457,208 @@ describe("the time of a mission", () => {
   });
 });
 
+describe("the shared groups saved with a mission", () => {
+  const saved = (groups: unknown) => readMission(JSON.parse(JSON.stringify({ state: "en_cours", members: [], groups })))?.groups;
+
+  it("keeps the files a group's merge conflicted on, and those its commit took in outside the reports folder, through a save", () => {
+    const groups = [{ branch: "dummyplane/audit-ares", commit: "abc1234", conflictAt: 9, conflicts: ["docs/a.md", "docs/b.md"], outside: ["src/app.ts"] }];
+    expect(saved(groups)).toEqual(groups);
+    expect(readMission(JSON.parse(JSON.stringify({ state: "en_cours", members: [], groups: saved(groups) })))?.groups).toEqual(groups);
+  });
+
+  it("keeps the files outside of a group whose merge went through, and none of its conflict", () => {
+    const groups = [{ branch: "b", commit: "abc1234", merged: true, outside: ["src/app.ts", "notes.txt"] }];
+    expect(saved(groups)).toEqual(groups);
+  });
+
+  it("reads the conflict's files only with a conflictAt: a conflict that is gone leaves none behind", () => {
+    expect(saved([{ branch: "b", commit: "c", conflicts: ["docs/a.md"] }])).toEqual([{ branch: "b", commit: "c" }]);
+    expect(saved([{ branch: "b", commit: "c", merged: true, conflicts: ["docs/a.md"] }])).toEqual([{ branch: "b", commit: "c", merged: true }]);
+    expect(saved([{ branch: "b", commit: "c", conflictAt: "9", conflicts: ["docs/a.md"] }])).toEqual([{ branch: "b", commit: "c" }]);
+  });
+
+  it("reads a record saved before the files were kept as one with none", () => {
+    expect(saved([{ branch: "b", commit: "c", conflictAt: 9 }])).toEqual([{ branch: "b", commit: "c", conflictAt: 9 }]);
+    expect(saved([{ branch: "b", commit: "c", conflictAt: 9, conflicts: [], outside: [] }])).toEqual([{ branch: "b", commit: "c", conflictAt: 9 }]);
+  });
+
+  it("lets go of what is no file name: no text, or no text at all", () => {
+    expect(saved([{ branch: "b", commit: "c", conflictAt: 9, conflicts: ["docs/a.md", 3, "", null, "docs/b.md"], outside: ["x.md", { file: "y" }, ""] }])).toEqual([
+      { branch: "b", commit: "c", conflictAt: 9, conflicts: ["docs/a.md", "docs/b.md"], outside: ["x.md"] },
+    ]);
+    expect(saved([{ branch: "b", commit: "c", conflictAt: 9, conflicts: "docs/a.md", outside: "x.md" }])).toEqual([{ branch: "b", commit: "c", conflictAt: 9 }]);
+  });
+
+  it("keeps at most GROUP_FILES of each, the first ones", () => {
+    const many = Array.from({ length: GROUP_FILES + 5 }, (_, i) => `docs/file-${i + 1}.md`);
+    const [group] = saved([{ branch: "b", commit: "c", conflictAt: 9, conflicts: many, outside: many }])!;
+    expect(group.conflicts).toEqual(many.slice(0, GROUP_FILES));
+    expect(group.outside).toEqual(many.slice(0, GROUP_FILES));
+    expect(group.conflicts).toHaveLength(20);
+  });
+});
+
 it("keeps a finished mission's summary as the fleet wrote it in OpenUI Lang, beside its text", () => {
   const ui = 'root = Stack([Text("All done")])';
   const saved = readMission({ ...NEW_MISSION, state: "terminee", summary: "All done", summaryUi: ui })!;
   expect(saved.summary).toBe("All done");
   expect(saved.summaryUi).toBe(ui);
   expect(readMission({ ...NEW_MISSION, state: "terminee", summaryUi: 3 })!.summaryUi).toBeUndefined();
+});
+
+describe("a sub-task's agent preset", () => {
+  const presets = (extra: Partial<PresetLookup> = {}): PresetLookup => {
+    const known = [{ id: "p1", name: "Frontend" }, { id: "p2", name: "Reviewer" }];
+    return { names: known.map((p) => p.name), find: (name) => known.find((p) => p.name.toLowerCase() === name.trim().toLowerCase()), ...extra };
+  };
+  const item = (extra: object = {}) => ({ titre: "A", consigne: "Fais-le", budget_min: 20, ...extra });
+  const added = (...tasks: unknown[]) => ({ tasks });
+
+  it("is stored as its id and its name, whatever case the agent wrote it in", () => {
+    const plan = proposedPlan(args({ ...task("nouveau"), preset: "  FRONTEND " }), NEW_MISSION, [], [], [], presets());
+    expect(plan).toMatchObject({ plan: [{ agent: "nouveau", preset: { id: "p1", name: "Frontend" } }] });
+    expect(proposedTasks(added(item({ preset: "reviewer" })), NEW_MISSION, [], [], presets())).toEqual([{ title: "A", brief: "Fais-le", budgetMin: 20, preset: { id: "p2", name: "Reviewer" } }]);
+  });
+
+  it("is refused when the repo has no such preset, listing the ones it has", () => {
+    expect(proposedPlan(args({ ...task("nouveau"), preset: "Backend" }), NEW_MISSION, [], [], [], presets())).toBe(
+      'Task 1: this repo has no agent preset named "Backend". Its presets: Frontend, Reviewer. Name one of them, or leave preset out.',
+    );
+    expect(proposedTasks(added(item({ preset: "Backend" })), NEW_MISSION, [], [], presets())).toContain("Its presets: Frontend, Reviewer");
+  });
+
+  it("is refused in a repo with none, which says so", () => {
+    const none = presets({ names: [], find: () => undefined });
+    expect(proposedPlan(args({ ...task("nouveau"), preset: "Backend" }), NEW_MISSION, [], [], [], none)).toBe('Task 1: this repo has no agent presets, so none is named "Backend": leave preset out.');
+    expect(proposedTasks(added(item({ preset: "Backend" })), NEW_MISSION, [], [], none)).toContain("this repo has no agent presets");
+  });
+
+  it("is refused when it is not a name", () => {
+    const shape = "Task 1: preset is the name of one of this repo's agent presets, as spawn_agent's description lists them.";
+    expect(proposedPlan(args({ ...task("nouveau"), preset: 3 }), NEW_MISSION, [], [], [], presets())).toBe(shape);
+    expect(proposedPlan(args({ ...task("nouveau"), preset: "   " }), NEW_MISSION, [], [], [], presets())).toBe(shape);
+    expect(proposedTasks(added(item({ preset: ["Frontend"] })), NEW_MISSION, [], [], presets())).toBe(shape);
+  });
+
+  it("is refused when the team runs a CLI that takes none, naming it", () => {
+    const codex = presets({ cli: "Codex" });
+    const refusal = "Task 1: agent presets are for Claude agents, and this mission's team runs Codex: leave preset out.";
+    expect(proposedPlan(args({ ...task("nouveau"), preset: "Frontend" }), NEW_MISSION, [], [], [], codex)).toBe(refusal);
+    expect(proposedTasks(added(item({ preset: "Frontend" })), NEW_MISSION, [], [], codex)).toBe(refusal);
+  });
+
+  it("is refused, when the repo's presets could not be read, as unread rather than unknown", () => {
+    const unread = presets({ names: [], find: () => undefined, unread: true });
+    const refusal = "Task 1: this repo's agent presets could not be read: leave preset out, or try again.";
+    expect(proposedPlan(args({ ...task("nouveau"), preset: "Frontend" }), NEW_MISSION, [], [], [], unread)).toBe(refusal);
+    expect(proposedTasks(added(item({ preset: "Frontend" })), NEW_MISSION, [], [], unread)).toBe(refusal);
+  });
+
+  it("is refused on a linked agent's sub-task, which keeps its own setup", () => {
+    expect(proposedPlan(args({ ...task("Hulk"), preset: "Frontend" }), NEW_MISSION, ["Hulk"], [], [], presets())).toBe('Sub-task 1: preset only goes with agent "new": a linked agent keeps its own setup.');
+  });
+
+  it("is none when left out, null or empty", () => {
+    for (const preset of [undefined, null, ""]) {
+      const plan = proposedPlan(args({ ...task("nouveau"), preset }), NEW_MISSION, [], [], [], presets());
+      expect(plan).toMatchObject({ plan: [{ agent: "nouveau" }] });
+      expect((plan as { plan: object[] }).plan[0]).not.toHaveProperty("preset");
+      expect(proposedTasks(added(item({ preset })), NEW_MISSION, [], [], presets())).toEqual([{ title: "A", brief: "Fais-le", budgetMin: 20 }]);
+    }
+    // Not even a linked agent's sub-task is refused for an empty preset.
+    expect(proposedPlan(args({ ...task("Hulk"), preset: "" }), NEW_MISSION, ["Hulk"], [], [], presets())).toMatchObject({ plan: [{ agent: "Hulk" }] });
+  });
+
+  it("is not read without the repo's presets: hand_off takes none", () => {
+    expect(proposedPlan(args({ ...task("nouveau"), preset: "Backend" }), NEW_MISSION, [])).toMatchObject({ plan: [{ agent: "nouveau" }] });
+    expect(proposedTasks(added(item({ preset: 3 })), NEW_MISSION, [])).toEqual([{ title: "A", brief: "Fais-le", budgetMin: 20 }]);
+  });
+
+  it("is saved with the mission, on its plan, its queue and its amendment; one without an id is dropped", () => {
+    const preset = { id: "p1", name: "Frontend" };
+    const waiting = { title: "B", brief: "b", budgetMin: 5, preset };
+    const saved = readMission(
+      JSON.parse(
+        JSON.stringify({
+          state: "en_cours",
+          plan: [{ ...waiting, title: "A", agent: "nouveau" }],
+          queue: [waiting, { ...waiting, title: "C", preset: { name: "Ghost" } }, { ...waiting, title: "D", preset: "Frontend" }],
+          amendment: { task: "More", tasks: [{ ...waiting, title: "E" }], drop: [] },
+          members: [],
+        }),
+      ),
+    );
+    expect(saved?.plan?.[0].preset).toEqual(preset);
+    expect(saved?.queue?.map((t) => t.preset)).toEqual([preset, undefined, undefined]);
+    expect(saved?.amendment?.tasks[0].preset).toEqual(preset);
+    expect(readMission(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
+  });
+});
+
+describe("a task's phase and a mission's flow, saved with it", () => {
+  const flow: MissionFlow = {
+    phases: [
+      { title: "Explore", gate: "", roles: ["Scout"] },
+      { title: "Build", gate: "Build it?", roles: ["Dev"] },
+    ],
+    approval: "phase",
+    targets: true,
+    opened: ["Explore"],
+    planned: ["Explore"],
+    asked: "Build",
+    told: ["Build:gate"],
+  };
+  const waiting = { title: "B", brief: "b", budgetMin: 5, phase: "Build" };
+  const through = (mission: unknown) => readMission(JSON.parse(JSON.stringify(mission)));
+
+  it("keeps a queued task's phase, a plan sub-task's and an amendment task's, as the task's role is kept", () => {
+    const saved = through({
+      state: "en_cours",
+      plan: [{ ...waiting, title: "A", agent: "nouveau", phase: "Explore" }],
+      queue: [waiting, { ...waiting, title: "C", phase: "  Review  " }],
+      amendment: { task: "More", tasks: [{ ...waiting, title: "E" }], drop: [] },
+      members: [],
+    });
+    expect(saved?.plan?.[0].phase).toBe("Explore");
+    expect(saved?.queue?.map((task) => task.phase)).toEqual(["Build", "Review"]);
+    expect(saved?.amendment?.tasks[0].phase).toBe("Build");
+    expect(through(saved)).toEqual(saved);
+  });
+
+  it("drops a phase that is no text or an empty one, and none stays none", () => {
+    const saved = through({
+      state: "en_cours",
+      queue: [{ ...waiting, title: "A", phase: "" }, { ...waiting, title: "B", phase: "   " }, { ...waiting, title: "C", phase: 3 }, { ...waiting, title: "D", phase: ["Build"] }, { title: "E", brief: "b", budgetMin: 5 }],
+      members: [],
+    });
+    expect(saved?.queue).toHaveLength(5);
+    for (const task of saved!.queue!) expect(task).not.toHaveProperty("phase");
+  });
+
+  it("keeps the mission's flow through a save, whole", () => {
+    const saved = through({ state: "en_cours", members: [], flow });
+    expect(saved?.flow).toEqual(flow);
+    expect(through(saved)).toEqual(saved);
+  });
+
+  it("keeps the flow on a mission at any state, and none when there is none or it is unreadable", () => {
+    for (const state of ["redaction", "plan", "en_cours", "terminee"]) expect(through({ state, members: [], flow })?.flow).toEqual(flow);
+    expect(through({ state: "en_cours", members: [] })).not.toHaveProperty("flow");
+    expect(through({ state: "en_cours", members: [], flow: "Explore" })).not.toHaveProperty("flow");
+    expect(through({ state: "en_cours", members: [], flow: { phases: [] } })).not.toHaveProperty("flow");
+  });
+
+  it("keeps the phase an amendment opens on a running mission, trimmed", () => {
+    const amendment = { task: "Phase \"Build\" — More", tasks: [waiting], drop: [], opens: "Build" };
+    expect(through({ state: "en_cours", amendment, members: [] })?.amendment).toEqual({ task: amendment.task, tasks: [waiting], drop: [], opens: "Build" });
+    expect(through({ state: "en_cours", amendment: { ...amendment, opens: " Build " }, members: [] })?.amendment?.opens).toBe("Build");
+  });
+
+  it("reads an amendment that opens nothing as one that opens nothing", () => {
+    for (const opens of ["", "  ", 3, null, undefined]) expect(through({ state: "en_cours", amendment: { task: "t", tasks: [waiting], drop: [], opens }, members: [] })?.amendment).not.toHaveProperty("opens");
+  });
+
+  it("lets go of the amendment, and so of what it opens, once the mission is not running", () => {
+    expect(through({ state: "plan", amendment: { task: "t", tasks: [waiting], drop: [], opens: "Build" }, members: [] })?.amendment).toBeUndefined();
+  });
 });

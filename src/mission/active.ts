@@ -1,5 +1,6 @@
 import { isClosedNode } from "@/agents/closedNode";
 import { isRestarting, isRunning } from "@/store/terminalStatus";
+import { missionLiveChanged } from "./liveSignal";
 import type { Member, Mission } from "./mission";
 
 /**
@@ -18,16 +19,20 @@ export function holdSeat(fleetId: string, title: string) {
   const held = seats.get(fleetId) ?? new Set<string>();
   held.add(title);
   seats.set(fleetId, held);
+  missionLiveChanged();
 }
 
 export function freeSeat(fleetId: string, title: string) {
   const held = seats.get(fleetId);
   held?.delete(title);
   if (held?.size === 0) seats.delete(fleetId);
+  missionLiveChanged();
 }
 
 export const seatHeld = (fleetId: string, title: string) => seats.get(fleetId)?.has(title) === true;
 export const seatsHeld = (fleetId: string) => seats.get(fleetId)?.size ?? 0;
+/** The seats held for new agents on their way, by the title each holds them under (`reassign:<title>` for a reassign's). */
+export const seatTitles = (fleetId: string): string[] => [...(seats.get(fleetId) ?? [])];
 
 /**
  * Members whose seat reassign "new" holds for the agent it creates in their place: the held seat counts for both, once.

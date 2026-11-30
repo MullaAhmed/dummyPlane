@@ -139,7 +139,7 @@ mod tests {
         let id = id(&claude_json(ACCOUNT, ORG)).unwrap();
         assert!(
             !id.contains(ACCOUNT) && !id.contains(ORG) && !id.contains('@'),
-            "{id}"
+            "the id holds the account, the organization or an email"
         );
         assert_eq!(Some(id), self::id(&claude_json(ACCOUNT, ORG)));
     }

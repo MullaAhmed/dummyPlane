@@ -5,6 +5,7 @@ import { useUiRequest } from "@/commands/uiRequests";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
+import { useFleetTypeChoices } from "@/fleetTypes/choice";
 import { GreyedHint } from "@/shell/GreyedHint";
 import { placeKanban } from "@/kanban/place";
 import { placeMarkdown } from "@/studio/placeMarkdown";
@@ -18,6 +19,7 @@ import { arriveLaunched } from "./arrivals";
 import { AGENT_ORDER, agentInk, AGENTS, defaultAgent, DELETES_NOT_BLOCKED } from "./catalog";
 import { installAgent, pullOllamaModel } from "./installAgent";
 import { AGENT_INSTALLS } from "./installCommands";
+import { FleetTypePicker } from "./FleetTypePicker";
 import { InstallPrompt } from "./InstallPrompt";
 import { defaultLaunchOptions, launchAgent, type LaunchOptions } from "./launchAgent";
 import { folderSaveFailed, launchFolderStore, sameFolder, useLaunchFolder } from "./launchFolder";
@@ -33,8 +35,9 @@ import type { Point } from "./terminals";
  * "options" is the Custom agent's form: its command, where and how it runs. The
  * palette's "Launch a custom agent…" asks for it by that name. "launch" is the
  * folder, shell and title of the next agents, the footer's "Options". "shell" is the shells a Shell terminal opens.
+ * "fleet" is the fleet types a Fleet can be made from, offered only when the repo has one.
  */
-type View = "agents" | "options" | "launch" | "ollama" | "shell" | { install: AgentId };
+type View = "agents" | "options" | "launch" | "ollama" | "shell" | "fleet" | { install: AgentId };
 
 /** What takes the keyboard in a view that has none yet: its first control, Back in every sub-view. */
 const FIRST_CONTROL = "button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex='-1'])";
@@ -73,6 +76,8 @@ export function AgentMenu({
   const agents = useAgents((s) => s.agents);
   const shells = useAgents((s) => s.shells);
   const launchFolder = useLaunchFolder();
+  // The repo's fleet types: with none, "Fleet" places a Generic fleet at once, as it always did.
+  const fleetTypes = useFleetTypeChoices();
   // The folder is the workspace's choice, read from the store: the form only types over it until the user leaves it.
   const [typedFolder, setTypedFolder] = useState<string | null>(null);
   const current: LaunchOptions = { ...(options ?? defaultLaunchOptions()), cwd: typedFolder ?? launchFolder.folder };
@@ -205,6 +210,15 @@ export function AgentMenu({
     setTypedFolder(sameFolder(value.cwd, launchFolder.folder) ? null : value.cwd);
   };
 
+  /** A Fleet, placed as an agent is: where the radial menu was pressed, else by a click on the canvas. `fleetTypeId`: none for Generic. */
+  const placeFleetOf = (fleetTypeId?: string) => {
+    setOpen(false);
+    if (placeAt) {
+      if (fleetTypeId) placeFleet(placeAt, fleetTypeId);
+      else placeFleet(placeAt);
+    } else uiStore.getState().setPlacing(fleetTypeId ? { fleet: true, fleetTypeId } : { fleet: true });
+  };
+
   const inTerminal = (run: (at?: Point) => void) => {
     setOpen(false);
     run(placeAt ?? undefined);
@@ -320,11 +334,9 @@ export function AgentMenu({
                 <Button
                   type="button"
                   variant="ghost"
-                  onClick={() => {
-                    setOpen(false);
-                    if (placeAt) placeFleet(placeAt);
-                    else uiStore.getState().setPlacing({ fleet: true });
-                  }}
+                  data-fleet-pick
+                  // Fleet types to choose from: their view, as the Shell's shells. None: the fleet is placed at once.
+                  onClick={() => (fleetTypes.length > 0 ? showView("fleet", "[data-fleet-pick]") : placeFleetOf())}
                   className={ROW}
                 >
                   <span className="grid size-7 place-items-center rounded-md bg-dp-accent-soft text-dp-accent-ink">
@@ -334,6 +346,7 @@ export function AgentMenu({
                     <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.agentMenu.fleet}</span>
                     <span className="block text-xs text-dp-text-2">{t.agentMenu.fleetHint}</span>
                   </span>
+                  {fleetTypes.length > 0 && <ChevronRight className="size-3.5 text-dp-text-2" />}
                 </Button>
                 <Button
                   type="button"
@@ -428,6 +441,14 @@ export function AgentMenu({
             hint={placeAt ? t.agentMenu.placedWhereClicked : t.agentMenu.thenClickCanvas}
             onBack={() => setView("agents")}
             onPick={pickShell}
+          />
+        )}
+        {view === "fleet" && (
+          <FleetTypePicker
+            types={fleetTypes}
+            hint={placeAt ? t.agentMenu.placedWhereClicked : t.agentMenu.thenClickCanvas}
+            onBack={() => setView("agents")}
+            onPick={placeFleetOf}
           />
         )}
         {view === "ollama" && (

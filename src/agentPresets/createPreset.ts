@@ -3,6 +3,7 @@ import { agentPresetsMessages } from "./messages";
 import { freeName } from "./presetLists";
 import { presetsChange } from "./save";
 import { agentPresetsStore } from "./store";
+import type { AgentPresetTemplate } from "./templates";
 import type { AgentPreset } from "./types";
 
 /**
@@ -12,4 +13,15 @@ import type { AgentPreset } from "./types";
 export function createBlankPreset(projectId: string): Promise<AgentPreset | undefined> {
   const name = messages(agentPresetsMessages).newName;
   return presetsChange(() => agentPresetsStore.getState().create(projectId, { name: freeName(name, agentPresetsStore.getState().list(projectId)) }));
+}
+
+/**
+ * An ordinary preset made from a template, under a free name when its own is taken: Settings › Agent presets' "New from
+ * template", and a fleet type template's roles (`@/fleetTypes/fromTemplate`). The project's presets are read first, so
+ * the free name is free among all of them. A refusal of the store is thrown (`PresetError`): each caller says it its way.
+ */
+export async function createPresetFromTemplate(projectId: string, from: AgentPresetTemplate): Promise<AgentPreset> {
+  await agentPresetsStore.getState().load(projectId);
+  const name = freeName(from.preset.name.trim() || messages(agentPresetsMessages).newName, agentPresetsStore.getState().list(projectId));
+  return agentPresetsStore.getState().create(projectId, { ...from.preset, name });
 }

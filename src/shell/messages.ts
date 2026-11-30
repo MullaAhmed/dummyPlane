@@ -24,6 +24,7 @@ export const shellMessages = defineMessages(
         changes: (name: string) => `${name} proposes changes`,
         land: (name: string) => `${name} has a question`,
         leftovers: (name: string) => `${name} has a question`,
+        gate: (name: string) => `${name} waits at a gate`,
       },
       others: (count: number) => `+ ${plural(count, "more", "more")}`,
     },
@@ -42,6 +43,7 @@ export const shellMessages = defineMessages(
         changes: "Proposes changes to the waiting tasks",
         land: "Asks to land its mission",
         leftovers: "Asks to clean up leftovers",
+        gate: "Waits for you to open its next phase",
       },
     },
     /** A main agent finished (`@/shell/finishAlert`): a report, a mission's end, or a turn after real work. */

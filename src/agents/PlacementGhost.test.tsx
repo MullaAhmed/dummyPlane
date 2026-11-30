@@ -118,11 +118,23 @@ it("places with Enter where the ghost is once the pointer has moved over the can
   await act(async () => layer.dispatchEvent(new PointerEvent("pointermove", { clientX: 200, clientY: 140, bubbles: true })));
   press(document.body);
   // (200, 140) in the window: (200 - 0) / 1 - 100, (140 - 40) / 1 - 50.
-  expect(addFleet).toHaveBeenCalledWith("w1", { x: 100, y: 50 });
+  // A fleet with no type is Generic: it is made with none.
+  expect(addFleet).toHaveBeenCalledWith("w1", { x: 100, y: 50 }, undefined);
   // The next placement starts from the middle again.
   await place({ agent: "claude", options: OPTIONS } as never);
   press(document.body);
   expect(launchAgent).toHaveBeenLastCalledWith("claude", OPTIONS, { x: 400, y: 256 });
+  workspacesStore.setState({ activeId: null });
+});
+
+it("places a fleet of the type picked, by a click as by Enter", async () => {
+  workspacesStore.setState({ activeId: "w1" });
+  await place({ fleet: true, fleetTypeId: "t-audit" });
+  host.querySelector<HTMLElement>(".cursor-crosshair")!.dispatchEvent(new MouseEvent("click", { clientX: 200, clientY: 140, bubbles: true }));
+  expect(addFleet).toHaveBeenLastCalledWith("w1", { x: 100, y: 50 }, "t-audit");
+  await place({ fleet: true, fleetTypeId: "t-bugs" });
+  press(document.body);
+  expect(addFleet).toHaveBeenLastCalledWith("w1", { x: 400, y: 256 }, "t-bugs");
   workspacesStore.setState({ activeId: null });
 });
 

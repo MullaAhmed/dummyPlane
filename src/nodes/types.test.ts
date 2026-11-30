@@ -121,6 +121,11 @@ describe("readFleetPayload", () => {
     expect(readFleetPayload({ name: "Chef", inputOpen: false })).toEqual({ name: "Chef" });
     expect(readFleetPayload({ name: "Chef", inputOpen: "yes" })).toEqual({ name: "Chef" });
   });
+
+  it("keeps its fleet type, and has none (Generic) when there is none or it is not an id", () => {
+    expect(readFleetPayload({ name: "Chef", fleetTypeId: " t1 " })).toEqual({ name: "Chef", fleetTypeId: "t1" });
+    for (const fleetTypeId of [undefined, "", "  ", 4, null, {}]) expect(readFleetPayload({ name: "Chef", fleetTypeId }), String(fleetTypeId)).toEqual({ name: "Chef" });
+  });
 });
 
 describe("a fleet's session", () => {
@@ -223,5 +228,24 @@ describe("a report written in OpenUI Lang", () => {
     const ui = 'root = Stack([Text("ok")])';
     expect(readTerminalPayload({ ...base, lastReport: { status: "done", summary: "ok", ui } })?.lastReport).toEqual({ status: "done", summary: "ok", ui });
     expect(readTerminalPayload({ ...base, lastReport: { status: "done", summary: "ok", ui: 4 } })?.lastReport).toEqual({ status: "done", summary: "ok" });
+  });
+});
+describe("the folders a terminal is granted (--add-dir)", () => {
+  const base = { title: "T", name: "N", agent: "claude", cwd: "C:/", shell: "default", command: "" };
+
+  it("keeps them, trimmed, and drops what is not a folder: non-strings and blanks", () => {
+    expect(readTerminalPayload({ ...base, addDirs: ["C:/Temp/x/auth", "  D:/other  ", "", "   ", 3, null, { dir: "x" }] })?.addDirs).toEqual(["C:/Temp/x/auth", "D:/other"]);
+  });
+
+  it("keeps none when there is none to keep: a list of nothing, or not a list", () => {
+    for (const addDirs of [[], ["", "  "], [1, 2], "C:/Temp/x", null, { 0: "C:/x" }, undefined]) {
+      expect(readTerminalPayload({ ...base, addDirs })).not.toHaveProperty("addDirs");
+    }
+  });
+
+  it("round-trips through what is saved", () => {
+    const saved = readTerminalPayload(JSON.parse(JSON.stringify({ ...base, addDirs: ["C:/Temp/x/auth"] })));
+    expect(saved?.addDirs).toEqual(["C:/Temp/x/auth"]);
+    expect(readTerminalPayload(JSON.parse(JSON.stringify(saved)))).toEqual(saved);
   });
 });

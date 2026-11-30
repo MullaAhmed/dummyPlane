@@ -19,7 +19,7 @@ import { isManagerRecord, nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { quietly } from "./arrivals";
 import { nameForNewAgent } from "./naming";
-import { listExtras, spawnAgent } from "./spawn";
+import { childPayload, listExtras, spawnAgent, spawnerOf } from "./spawn";
 import { isLaunching, markLaunching, markReported, runningSpawned, unmarkReported } from "./spawnFamily";
 import { reflowSpawnTree } from "./spawnTree";
 import { addTerminal, placeTerminal } from "./terminals";
@@ -1199,3 +1199,59 @@ function sessionOfFleet(): TerminalPayload {
   if (record?.kind !== "fleet" || !record.payload.session) throw new Error("no fleet session");
   return record.payload.session;
 }
+
+describe("the folders a typed mission grants (--add-dir) reach what its agents delegate", () => {
+  const scratch = "C:/Temp/dummyplane/p1/x/auth";
+  const fleetWith = async (mission: Partial<Mission> | undefined, agent: "claude" | "codex" = "claude") => {
+    await nodesStore.getState().create("typed", {
+      workspaceId: "w1",
+      kind: "fleet",
+      payload: { name: "Fleet", session: fleetSession("Fleet", { cwd: "C:/code/elsewhere", shell: "pwsh" }, agent), ...(mission ? { mission: { ...NEW_MISSION, ...mission } } : {}) },
+    });
+    return nodesStore.getState().nodes.typed;
+  };
+
+  it("is copied by a sub-agent from a Claude parent, as a copy", () => {
+    const parent = terminal("Thor", { addDirs: [scratch, "D:/other"] });
+    const child = childPayload(parent, "thor", "Robin", "Robin");
+    expect(child.addDirs).toEqual([scratch, "D:/other"]);
+    expect(child.addDirs).not.toBe(parent.addDirs);
+  });
+
+  it("is left out when the parent has none, or an empty list, or when the sub-agent runs Codex", () => {
+    expect(childPayload(terminal("Thor"), "thor", "Robin", "Robin")).not.toHaveProperty("addDirs");
+    expect(childPayload(terminal("Thor", { addDirs: [] }), "thor", "Robin", "Robin")).not.toHaveProperty("addDirs");
+    expect(childPayload(terminal("Thor", { agent: "codex", addDirs: [scratch] }), "thor", "Robin", "Robin")).not.toHaveProperty("addDirs");
+  });
+
+  it("is a typed Fleet's own mission's scratch folder, from the go-ahead on, for the sub-agents it spawns", async () => {
+    for (const state of ["lancement", "en_cours", "terminee"] as const) {
+      nodesStore.setState({ nodes: {} });
+      const record = await fleetWith({ state, folders: { reports: "docs/audits/auth", scratch } });
+      expect(spawnerOf(record, "typed")).toMatchObject({ addDirs: [scratch] });
+    }
+  });
+
+  it("is not a Fleet's before its go-ahead, nor one whose mission has no scratch folder, nor Generic's", async () => {
+    for (const state of ["redaction", "plan"] as const) {
+      nodesStore.setState({ nodes: {} });
+      const record = await fleetWith({ state, folders: { scratch } });
+      expect(spawnerOf(record, "typed")).not.toHaveProperty("addDirs");
+    }
+    nodesStore.setState({ nodes: {} });
+    expect(spawnerOf(await fleetWith({ state: "en_cours", folders: { reports: "docs/audits/auth" } }), "typed")).not.toHaveProperty("addDirs");
+    nodesStore.setState({ nodes: {} });
+    expect(spawnerOf(await fleetWith({ state: "en_cours" }), "typed")).not.toHaveProperty("addDirs");
+    nodesStore.setState({ nodes: {} });
+    expect(spawnerOf(await fleetWith(undefined), "typed")).not.toHaveProperty("addDirs");
+  });
+
+  it("is the Fleet's own folder, whatever else it spawns with: the rest of its spawner payload is as it was", async () => {
+    const record = await fleetWith({ state: "en_cours", folders: { scratch } });
+    expect(spawnerOf(record, "typed")).toMatchObject({ name: "Fleet", cwd: "C:/code/project", addDirs: [scratch] });
+    // A sub-agent it spawns carries it on, and its own sub-agents after it.
+    const child = childPayload(spawnerOf(record, "typed")!, "typed", "Robin", "Robin");
+    expect(child.addDirs).toEqual([scratch]);
+    expect(childPayload(child, "robin", "Dick", "Dick").addDirs).toEqual([scratch]);
+  });
+});

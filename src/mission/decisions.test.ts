@@ -6,9 +6,12 @@ import { fleetDecisionsStore } from "@/store/fleetDecisions";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
+import { messages } from "@/i18n";
 import { decisionOf, installFleetDecisions } from "./decisions";
+import type { FlowPhase, MissionFlow } from "./flow";
 import { leftoversStore, type LeftoversRequest } from "./leftovers";
-import { NEW_MISSION, type LandRequest, type Mission } from "./mission";
+import { missionMessages } from "./messages";
+import { NEW_MISSION, type LandRequest, type Member, type Mission } from "./mission";
 
 // Excalidraw does not load under Vitest (roughjs): the leftovers' question reaches it through the toasts' canvas check.
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -17,6 +20,25 @@ const plan: Mission = { ...NEW_MISSION, state: "plan", name: "Checkout coupons",
 const landing: LandRequest = { target: "main", branch: "dummyplane/coupons", tip: "abc1234", commits: [], count: 2, fastForward: true, at: 500 };
 const finished: Mission = { ...NEW_MISSION, state: "terminee", name: "Checkout coupons", project: "C:/code", worktree: "C:/code/.wt", landing };
 const leftovers: LeftoversRequest = { at: 700, project: "C:/code", leftovers: { worktrees: [], branches: [], trash: [], strays: [] } as never };
+
+/** Explore, Build behind a gate, then Ship with none: a typed mission whose Explore is through, so that Build waits at its gate. */
+const PHASES: FlowPhase[] = [
+  { title: "Explore", gate: "", roles: [] },
+  { title: "Build", gate: "Build it?", roles: [] },
+  { title: "Ship", gate: "", roles: [] },
+];
+const scout: Member = { nodeId: "n-thor", name: "Thor", task: "Scout it", budgetMin: 10, linked: false, branch: "b", worktree: "w", sentAt: 0, report: { summary: "ok", status: "termine", at: 1 }, merged: true };
+const flowAt = (extra: Partial<MissionFlow> = {}): MissionFlow => ({ phases: PHASES, approval: "whole", opened: ["Explore"], planned: PHASES.map((p) => p.title), ...extra });
+const atGate: Mission = {
+  ...NEW_MISSION,
+  state: "en_cours",
+  name: "Checkout coupons",
+  maxAgents: 4,
+  flow: flowAt(),
+  plan: [{ title: "Scout it", brief: "", agent: "nouveau", budgetMin: 10, phase: "Explore" }],
+  members: [scout],
+  queue: [{ title: "Make", brief: "", budgetMin: 10, phase: "Build" }],
+};
 
 /** A Fleet of workspace w1, its mission `mission`, its last report `report`. */
 const fleet = (mission?: Mission, report?: "done"): NodeRecord =>
@@ -54,6 +76,39 @@ describe("decisionOf", () => {
   });
 });
 
+describe("decisionOf, a phase at its gate", () => {
+  it("waits on the user to open a whole plan's phase at its gate, as the panel's prompt asks it", () => {
+    expect(decisionOf(atGate)).toEqual({ kind: "gate" });
+  });
+
+  it("waits on nothing while the phase before has not settled, once the phase is open, or when it has no gate or no task to hold", () => {
+    expect(decisionOf({ ...atGate, members: [{ ...scout, report: undefined, merged: undefined }] })).toBeNull();
+    expect(decisionOf({ ...atGate, flow: flowAt({ opened: ["Explore", "Build"] }) })).toBeNull();
+    expect(decisionOf({ ...atGate, queue: [] })).toBeNull();
+    expect(decisionOf({ ...atGate, queue: [{ title: "Look", brief: "", budgetMin: 10, phase: "Ship" }], flow: flowAt({ opened: ["Explore", "Build"] }) })).toBeNull();
+  });
+
+  it("waits on nothing under approval by phase: the approval of the phase's tasks is the Fleet's amendment, not this click", () => {
+    expect(decisionOf({ ...atGate, flow: flowAt({ approval: "phase", planned: ["Explore"] }) })).toBeNull();
+  });
+
+  it("waits on nothing on an error, nor unless the mission runs", () => {
+    expect(decisionOf({ ...atGate, error: "The Manager stopped." })).toBeNull();
+    for (const state of ["redaction", "plan", "terminee"] as const) expect(decisionOf({ ...atGate, state })).not.toEqual({ kind: "gate" });
+  });
+
+  it("comes after Land, Clean up and the changes to the waiting tasks, which the panel asks first", () => {
+    expect(decisionOf({ ...atGate, landing })).toEqual({ kind: "land", at: 500 });
+    expect(decisionOf(atGate, leftovers)).toEqual({ kind: "leftovers", at: 700 });
+    expect(decisionOf({ ...atGate, amendment: { task: "More", tasks: [], drop: [] } })).toEqual({ kind: "changes" });
+  });
+
+  it("is no decision for a mission with no phases: a Generic mission at work", () => {
+    expect(decisionOf({ ...NEW_MISSION, state: "en_cours" })).toBeNull();
+    expect(decisionOf({ ...atGate, flow: { phases: [], approval: "whole", targets: true, opened: [], planned: [] } })).toBeNull();
+  });
+});
+
 describe("installFleetDecisions", () => {
   let uninstall: () => void = () => undefined;
   let now = 1000;
@@ -84,6 +139,27 @@ describe("installFleetDecisions", () => {
     expect(decision()).toEqual({ kind: "plan", since: 1000, message: "Coupons · 4 sub-tasks" });
     setMission({ ...plan, state: "lancement" });
     expect(decision()).toBeUndefined();
+  });
+
+  it("makes a phase at its gate a wait, dated by its first reading, in the panel's words, and lets go once it is open", () => {
+    nodesStore.setState({ nodes: { atlas: fleet(NEW_MISSION) } });
+    setMission(atGate);
+    expect(decision()).toEqual({ kind: "gate", since: 1000, message: messages(missionMessages).gate.title("Build") });
+    expect(decision()?.message).toBe("Open the Build phase?");
+    // Kept at its first date while it stands: a change to the mission that leaves the gate where it is is no news.
+    now = 2000;
+    setMission({ ...atGate, name: "Coupons" });
+    expect(decision()).toEqual({ kind: "gate", since: 1000, message: "Open the Build phase?" });
+    // The user opens it: nothing waits.
+    setMission({ ...atGate, flow: flowAt({ opened: ["Explore", "Build"] }) });
+    expect(decision()).toBeUndefined();
+  });
+
+  it("reads a Fleet that waits at a gate as waiting, with the gate as what it waits on", () => {
+    nodesStore.setState({ nodes: { atlas: fleet(NEW_MISSION, "done") } });
+    agentActivityStore.getState().apply({ nodeId: "atlas", activity: "idle", since: 10 });
+    setMission(atGate);
+    expect(personActivities().atlas).toEqual({ activity: "waiting", since: 1000, message: "Open the Build phase?", decision: "gate" });
   });
 
   it("dates Land and Clean up by their question, and says what they ask in the panel's words", () => {

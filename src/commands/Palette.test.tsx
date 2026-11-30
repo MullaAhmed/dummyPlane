@@ -16,6 +16,8 @@ import { goTo } from "./goToRun";
 import { openPalette, paletteStore, setPaletteQuery } from "./paletteState";
 import { Palette, STATUS_SETTLE_MS } from "./Palette";
 import { recentStore } from "./recent";
+import { fleetTypesStore } from "@/fleetTypes/store";
+import { GENERIC_SWITCHES } from "@/fleetTypes/types";
 import { presetsStore } from "@/presets/store";
 import { openInCodeStudio } from "@/studio/navigate";
 
@@ -318,6 +320,39 @@ describe("the team presets in the functions list", () => {
     await act(async () => setPaletteQuery("> dev hq"));
     expect(items().map((i) => i.textContent).sort()).toEqual(["Delete preset: Dev HQ", "Deploy team: Dev HQ (2 agents)"]);
     expect(document.body.textContent).toContain("Teams");
+  });
+});
+
+describe("the fleet types in the functions list", () => {
+  const type = (id: string, name: string) => ({ id, name, description: "", playbook: "", roles: [], phases: [], switches: { ...GENERIC_SWITCHES }, maxActive: null, reportsFolder: "", scratchFolder: "", templateId: null });
+  const inProject = () => {
+    workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "w1", position: 0, pantheon: null, kind: "canvas", folder: null }], activeId: "w1", status: "ready" } as never);
+    projectsStore.setState({ view: "project", activeId: "p1" } as never);
+  };
+  afterEach(() => {
+    fleetTypesStore.setState({ byProject: {}, status: {} });
+    workspacesStore.setState({ projectId: null, workspaces: [], activeId: null });
+  });
+
+  it("lists a line per type beside the plain Fleet, which stays Generic's", async () => {
+    inProject();
+    fleetTypesStore.setState({ byProject: { p1: { types: [type("t1", "Design audit"), type("t2", "Bug sweep")] } }, status: { p1: "ready" } });
+    await act(async () => openPalette("functions", busy));
+    await act(async () => setPaletteQuery("> fleet"));
+    const lines = items().map((i) => i.textContent);
+    expect(lines).toEqual(expect.arrayContaining(["Fleet", "Fleet: Design audit", "Fleet: Bug sweep"]));
+    expect(lines.indexOf("Fleet: Design audit")).toBe(lines.indexOf("Fleet") + 1);
+  });
+
+  it("lists only the plain Fleet when the repo has no fleet type", async () => {
+    inProject();
+    fleetTypesStore.setState({ byProject: { p1: { types: [] } }, status: { p1: "ready" } });
+    await act(async () => openPalette("functions", busy));
+    await act(async () => setPaletteQuery("> fleet"));
+    await act(async () => undefined);
+    const lines = items().map((i) => i.textContent ?? "");
+    expect(lines).toContain("Fleet");
+    expect(lines.filter((l) => /^(Fleet|Link a fleet): /.test(l))).toEqual([]);
   });
 });
 

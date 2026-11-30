@@ -2,9 +2,10 @@ import { createStore } from "zustand";
 
 /**
  * What a Fleet's panel asks the person to decide: the go-ahead of its plan, or of its changes to the waiting tasks
- * (`changes`), whether to land its mission, whether to clean up the leftovers of past missions.
+ * (`changes`), whether to land its mission, whether to clean up the leftovers of past missions, whether to open the
+ * next phase of a typed mission at its gate (`gate`).
  */
-export type FleetDecisionKind = "plan" | "changes" | "land" | "leftovers";
+export type FleetDecisionKind = "plan" | "changes" | "land" | "leftovers" | "gate";
 
 /** A decision a Fleet waits on: a wait for the person, never for its agent (`@/mission/decisions` keeps it). */
 export interface FleetDecision {

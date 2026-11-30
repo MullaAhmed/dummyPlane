@@ -1,5 +1,5 @@
-import { agentPresetsStore, projectOfNode, type AgentPreset } from "@/agentPresets";
-import { presetsOfRepo } from "@/agentPresets/repo";
+import type { AgentPreset } from "@/agentPresets";
+import { presetNamed, presetsOfRepo, presetsUnread } from "@/agentPresets/repo";
 import { messages } from "@/i18n";
 import { EXTRA_KINDS } from "@/ipc/subagentExtras";
 import { agentMessages } from "@/mcp/messages";
@@ -92,7 +92,7 @@ export async function choosePreset(parentId: string, args: SpawnArgs): Promise<P
   const repo = await repoPresetsOf(parentId);
   if (!named) return repo?.subagentDefault ? { repo, preset: repo.subagentDefault, fromDefault: true } : { repo };
   if (!repo) return { refusal: await unreadOrNone(parentId, name) };
-  const preset = repo.presets.find((p) => p.name.trim().toLowerCase() === name.toLowerCase());
+  const preset = presetNamed(repo.presets, name);
   if (!preset) return { repo, refusal: t().presetUnknown(name, repo.presets.map((p) => p.name)) };
   if (lists.length) return { repo, refusal: t().presetWithLists(preset.name, lists) };
   return { repo, preset };
@@ -103,14 +103,7 @@ const givenLists = (args: SpawnArgs): string[] => EXTRA_KINDS.map((kind) => EXTR
 
 /** Why a named preset has no repo to be found in: its presets could not be read, or the repo has none. */
 async function unreadOrNone(parentId: string, name: string): Promise<string> {
-  try {
-    const projectId = await projectOfNode(parentId);
-    const state = agentPresetsStore.getState();
-    if (projectId && state.status[projectId] === "error") return t().presetUnread;
-  } catch {
-    return t().presetUnread;
-  }
-  return t().presetUnknown(name, []);
+  return (await presetsUnread(parentId)) ? t().presetUnread : t().presetUnknown(name, []);
 }
 
 /** The most presets one description lists: the rest are named by their count. */

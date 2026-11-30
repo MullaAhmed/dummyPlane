@@ -60,6 +60,10 @@ export const missionMessages = defineMessages({
       decline: "Decline",
       applyTitle: "Change the waiting tasks as proposed. The tasks at work stay as they are.",
       declineTitle: "Keep the waiting tasks as they are; the Fleet is told",
+      // An amendment that opens the next phase at its gate (plan approval by phase): approving it is the gate's answer.
+      opens: (phase: string) => `Approving opens the ${phase} phase`,
+      applyOpens: (phase: string) => `Apply and open ${phase}`,
+      declineOpens: (phase: string) => `Keep ${phase} closed and the waiting tasks as they are; the Fleet is told`,
     },
     // Toast title when the user applies changes a task started meanwhile has made out of date: nothing was changed.
     amendmentVoid: "The changes no longer apply",
@@ -186,6 +190,95 @@ export const missionMessages = defineMessages({
     merged: " · merged",
     finishedBefore: (tasks: string) => `Already finished: ${tasks}`,
     spent: (spent: number, budget: number) => `${spent} / ${budget} min`,
+    // A budget that is only a target (a fleet type's "targets"): passing it is no overrun, so it never turns red.
+    spentTarget: (spent: number, budget: number) => `${spent} / ${budget} min target`,
+    // Max active agents, once the fleet type set it at the plan (the user may still change it).
+    setByType: "set by the type",
+    // A typed mission's parts (docs/design/fleets.md, docs/fleet.md "Fleet types"). A Generic mission shows none of them
+    // but a task's preset.
+    typed: {
+      // A task's facts on a quiet line under its title, in this order: its role, its phase, the preset its agent starts from.
+      phase: (title: string) => `${title} phase`,
+      preset: (name: string) => `${name} preset`,
+      // Deleted since the plan: its agent starts without one.
+      presetDeleted: (name: string) => `${name} preset, deleted`,
+      // A role's preset on a team of another CLI: presets apply to Claude agents only.
+      noPreset: (cli: string) => `no preset (${cli})`,
+      // A member of a shared worktree: the others in it.
+      sharedWith: (names: string) => `shared worktree with ${names}`,
+      sharedAlone: "shared worktree",
+    },
+    // What holds a waiting task, on its row: its phase not open yet, its role at its cap, a shared worktree to merge first.
+    hold: {
+      phaseBefore: (phase: string, after: string) => `${phase} opens once ${after} settles`,
+      phaseGate: (phase: string) => `${phase} waits at its gate`,
+      phaseLater: (phase: string) => `${phase} is not open yet`,
+      cap: (role: string, held: number, cap: number) => `held by its role's cap: ${role} ${held} of ${cap}`,
+      group: (title: string) => `waits for ${title}'s shared worktree to merge`,
+    },
+    // Each role with a cap: its agents at work against it.
+    caps: {
+      label: "Roles",
+      role: (role: string, held: number, cap: number) => `${role} ${held} of ${cap}`,
+      hint: "Agents of each role at work, against its cap: a role at its cap holds its next task",
+    },
+    // The mission's phases, as the mission tool gives them: where each stands, the current one clear.
+    phases: {
+      label: "Phases",
+      state: { settled: "settled", open: "open", toPlan: "open, waiting for its tasks", gate: "waiting at its gate", later: "waiting" },
+      // Before the go-ahead: the first phase opens with it, and its gate is the go-ahead's own question.
+      opensAtGoAhead: "opens at the go-ahead",
+      goAheadAnswers: (gate: string) => `Your go-ahead answers its gate: ${gate}`,
+      // Under approval by phase, at the next phase's gate: the Fleet asks it, and the approval of its tasks opens it.
+      gateByFleet: "The Fleet asks you, then proposes its tasks: approving them opens it",
+      gate: (gate: string) => `Gate: ${gate}`,
+    },
+    // A whole plan's phase at its gate: the user opens it here (the Manager's need_user points the Fleet here too).
+    gate: {
+      state: (phase: string) => `${phase} at its gate · waiting for your answer`,
+      title: (phase: string) => `Open the ${phase} phase?`,
+      answer: "Your answer",
+      answerPlaceholder: "Optional: the Fleet and the Manager read it",
+      open: (phase: string) => `Open ${phase}`,
+      openHint: "Its tasks start as seats free up. The Fleet and the Manager hear your answer.",
+      failed: "Could not open the phase",
+    },
+    // A typed mission's shared worktrees (one per role and phase): who is in each and where its commit stands.
+    groups: {
+      label: "Shared worktrees",
+      name: (role: string, phase: string) => (phase ? `${role} · ${phase}` : role),
+      atWork: (names: string) => `${names} at work`,
+      undecided: (names: string) => `${names} to be decided`,
+      coming: (count: number) => `${plural(count, "task", "tasks")} to start`,
+      waits: (parts: string) => `waits: ${parts}`,
+      due: "ready to commit",
+      committing: "committing",
+      committed: (sha: string) => `committed ${sha}, merging`,
+      committedEmpty: "nothing to commit, merging",
+      merged: (sha: string) => `committed ${sha} · merged`,
+      mergedEmpty: "nothing to commit · merged",
+      // A finished mission's group: its merge never came.
+      notMerged: (sha: string) => `committed ${sha}, not merged`,
+      notMergedEmpty: "nothing to commit, not merged",
+      conflict: "merge conflicts",
+      conflictFiles: (files: string) => `merge conflicts: ${files}`,
+      conflictHint: "An agent resolves it in the shared worktree and commits; the Manager's merge then takes it again",
+      commitFailed: "commit failed",
+      mergeFailed: "merge failed",
+      failedHint: "The Manager's next merge tries it again",
+      outside: (folder: string, files: string) => `written outside ${folder}: ${files}`,
+    },
+    // The scratch folder dummyPlane made at the go-ahead, outside the repo: what a type's roles build and nobody keeps.
+    scratch: {
+      label: "Scratch folder",
+      show: "Show",
+      showHint: "Show it in your file manager",
+      // Who may use it: every Claude session of the mission is started with --add-dir on it, no other CLI's.
+      grant: "Every Claude session of the mission may read and write it",
+      grantOther: (cli: string) => `${cli} sessions are not granted it: their sandbox may refuse it`,
+      showFailed: "Could not show the scratch folder",
+      showNext: "It may have been moved or deleted",
+    },
     cleanFailed: "Could not clean up the mission",
     // What a cleanup did, for the user, from the panel's button or the Fleet's clean_up_mission alike (`./cleanup.ts`):
     // the title, then what went, the work saved, and what stays, each with why.
@@ -226,6 +319,8 @@ export const missionMessages = defineMessages({
       underWay: "The leftovers are being cleaned up already",
     },
     // Why a team terminal stays open (`./keptOpen.ts`): at the cleanup, and to its Manager's close_agent.
+    /** Why the clean-up keeps a shared worktree dummyPlane never committed (`@/mission/sharedGroups`): its agents, by name. */
+    sharedUncommitted: (names: string) => `shared worktree of ${names}, never committed`,
     openWhy: {
       launching: "still starting",
       restarting: "starting again",

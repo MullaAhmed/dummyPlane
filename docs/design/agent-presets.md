@@ -39,7 +39,9 @@ Naming: "Team presets" (`src/presets/`, setting `presets.teams`) already exist a
     preset carries itself, each saying what this PC lacks to run it (a command not on the PATH: what to install)
   - Instructions: text added to the agent's system prompt
 - **Templates** (`src/agentPresets/templates.ts`): ready-made presets offered by "New from template", never created by
-  themselves. Picking one shows what it sets up and what this PC lacks, then adds it as an ordinary preset.
+  themselves. Picking one shows what it sets up and what this PC lacks, then adds it as an ordinary preset. After
+  the Frontend reviewer come the presets the fleet type templates' roles run on (docs/design/fleets.md), one per
+  kit: Claude on the router's model, their role's skill alone or none, and the role's know-how as instructions.
 - **Nothing is saved from a terminal.** The terminal's edit panel stays for one-off tweaks and shows which preset the
   terminal started from ("Preset deleted" when it is gone), what its last launch went without ("2 missing", with the
   names and why), and the preset's model, effort and permission wherever the terminal sets none of its own.

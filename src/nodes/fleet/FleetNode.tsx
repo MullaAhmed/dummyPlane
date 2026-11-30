@@ -36,6 +36,7 @@ import { StatusPill } from "../terminal/StatusPill";
 import { keepFieldWheel } from "./keepWheel";
 import { useTerminalHost } from "../terminal/useTerminalHost";
 import { ToolsUnavailable } from "./ToolsUnavailable";
+import { FleetTypeMark } from "./FleetTypeMark";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
 import type { TerminalPayload } from "@/nodes/types";
@@ -110,8 +111,9 @@ export function FleetNode({ nodeId }: { nodeId: string }) {
 
 /**
  * The Fleet's header, built like a terminal's (../terminal/TerminalHeader.tsx):
- * its icon, its name, where its session stands, Remote Control's state, Edit,
- * "⋯" for the rest, Close. The clock of its mission joins them from 28rem on.
+ * its icon, its name and its fleet type (none for Generic), where its session
+ * stands, Remote Control's state, Edit, "⋯" for the rest, Close. The clock of
+ * its mission joins them from 28rem on.
  */
 function FleetHeader(props: {
   nodeId: string;
@@ -138,6 +140,7 @@ function FleetHeader(props: {
     <NodeHeader>
       <Network className="size-4 shrink-0 text-dp-accent" />
       <NameField value={name} editing={editing} onEditingChange={setEditing} onCommit={(next) => renameFleet(nodeId, next)} />
+      {!editing && <FleetTypeMark nodeId={nodeId} />}
       <NodeHeaderEnd>
         {/* From 28rem of header on, like a terminal's chips; a narrower node has the same switch in its Edit panel. Claude's levels, or Settings' map for a Codex team. */}
         <div className={cn(WIDE_ONLY, "items-center gap-1")}>

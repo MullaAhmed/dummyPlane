@@ -148,6 +148,94 @@ describe("the frieze and the bar of an agent that reported", () => {
   });
 });
 
+describe("the bar of an agent whose budget is only a target", () => {
+  const min = 60_000;
+  const claude = { title: "", name: "Wally", agent: "claude" as const, cwd: "C:/code", shell: "default" as const, command: "" };
+
+  /** Wally has worked `minutes` of a 50 min budget in a mission whose type sets its budgets as `targets` (or enforces them); `report` if it reported. */
+  async function show(minutes: number, { targets, report }: { targets: boolean; report?: "termine" }) {
+    mockIPC(() => undefined);
+    nodesStore.setState({ nodes: {} });
+    await nodesStore.getState().create("wally", { workspaceId: "w1", kind: "terminal", payload: { ...claude } });
+    await nodesStore.getState().create("keeper", {
+      workspaceId: "w1",
+      kind: "fleet",
+      payload: {
+        name: "Keeper",
+        mission: {
+          ...NEW_MISSION,
+          state: "en_cours",
+          ...(targets ? { flow: { phases: [], approval: "whole", targets: true, opened: [], planned: [] } } : {}),
+          members: [
+            {
+              nodeId: "wally",
+              name: "Wally",
+              task: "t",
+              budgetMin: 50,
+              linked: false,
+              branch: "b",
+              worktree: "w",
+              sentAt: Date.now() - (minutes + 0.5) * min,
+              ...(report ? { report: { summary: "s", status: report, at: Date.now() - 0.5 * min } } : {}),
+            },
+          ],
+        },
+      },
+    });
+    canvasStore.setState({ view: { ...EMPTY_VIEW }, nodeRects: { wally: { x: 0, y: 0, width: 800, height: 400 } } });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    await act(async () => root.render(<StepTimelines />));
+    const bar = host.querySelector<HTMLElement>("[data-steps] [aria-label]")!;
+    const fill = bar.firstElementChild as HTMLElement;
+    return {
+      title: bar.getAttribute("aria-label"),
+      color: fill.style.backgroundColor,
+      width: parseFloat(fill.style.width),
+      unmount: async () => {
+        await act(async () => root.unmount());
+        host.remove();
+      },
+    };
+  }
+
+  it("fills in the quiet ink, titled as a target, however far it is", async () => {
+    const early = await show(22, { targets: true });
+    expect([early.title, early.color]).toEqual(["22 / 50 min target", "var(--dp-text-2)"]);
+    expect(early.width).toBeCloseTo(45, 0);
+    await early.unmount();
+    // At 90 % an enforced budget turns orange: a target does not.
+    const late = await show(45, { targets: true });
+    expect([late.title, late.color]).toEqual(["45 / 50 min target", "var(--dp-text-2)"]);
+    await late.unmount();
+  });
+
+  it("is full, and neither orange nor red, once past its target", async () => {
+    const over = await show(70, { targets: true });
+    expect([over.title, over.color, over.width]).toEqual(["70 / 50 min target", "var(--dp-text-2)", 100]);
+    await over.unmount();
+  });
+
+  it("is today's bar when the type enforces its budgets: green, orange past 80 %, red past 100 %", async () => {
+    for (const [minutes, title, color] of [
+      [22, "22 / 50 min", "var(--dp-ok)"],
+      [45, "45 / 50 min", "var(--dp-wait)"],
+      [70, "70 / 50 min", "var(--dp-danger)"],
+    ] as const) {
+      const view = await show(minutes, { targets: false });
+      expect([view.title, view.color]).toEqual([title, color]);
+      await view.unmount();
+    }
+  });
+
+  it("keeps the tone of its report once it reported, target or not", async () => {
+    const view = await show(22, { targets: true, report: "termine" });
+    expect([view.title, view.color, view.width]).toEqual(["Done in 22 min of 50", "var(--dp-ok)", 100]);
+    await view.unmount();
+  });
+});
+
 describe("what draws a frieze again", () => {
   const min = 60_000;
   const claude = { title: "", agent: "claude" as const, cwd: "C:/code", shell: "default" as const, command: "" };

@@ -137,6 +137,25 @@ export const agentPresetsMessages = defineMessages({
   /** Each template's line (`templates.ts`), by template: what it is for. */
   templateLines: {
     frontendReviewer: "Looks at a builder's page in a headless browser, at three sizes and in each theme, and sends back findings with screenshots",
+    // The fleet type templates' role presets (src/fleetTypes/templates): one line each, what the role does.
+    harnessEngineer: "Builds a rendered harness of the app outside the repo, a static build with a faked backend and headless Chrome, and proves it with a spike",
+    captureEngineer: "Records whole user stories in a design audit's harness: every step's frame, its text and icons, the states and the motion",
+    skillScout: "Finds and vets skills for a role whose skill is missing, downloads them outside the repo and installs nothing",
+    designAuditor: (skill: string) => `Audits a design audit's captures with one design skill, ${skill}, and nothing else, so the skills can be compared`,
+    uxAuditor: "Walks whole user stories in a design audit's captures with the ux-audit skill and reports where a person gets stuck",
+    findingsSummariser: "Merges independent reports into one summary: what they agree on, the root causes, the order of work, the user's decisions",
+    cardWriter: "Turns the fixes the user agreed to into cards an agent can finish without asking, each with its agent setup",
+    bugTriager: "Reads issues, a backlog or tickets and lists the real bugs, each with how to show it, the files suspected and a priority",
+    fixer: "Fixes one bug or vulnerability: first a test that fails for its reason, then the smallest change that makes it pass",
+    fixVerifier: "Checks a fix it did not write: the test fails without it and passes with it, and no test was deleted, skipped or loosened",
+    reviewerCorrectness: "Reviews a change adversarially for correctness: edge cases, state and races, broken contracts, leaked resources",
+    reviewerSecurity: "Reviews a change or an attack surface adversarially: outside input followed to a shell, a path, a query or a secret",
+    reviewerTests: "Reviews a change's tests adversarially: untested behaviour, assertions that cannot fail, loosened or skipped tests, flakiness",
+    reviewerCopy: "Reviews the words a change shows a person: where they are kept, the project's voice and terms, length, plurals, accessible names",
+    reviewerPerformance: "Reviews a change adversarially for performance: hot paths, repeated work, blocking waits, unbounded memory, size",
+    threatModeller: "Maps where the code can be attacked: entry points, what each reaches, the boundaries and their checks, ranked into surfaces",
+    docsChecker: "Compares each claim of a doc with the code and lists what drifted, with the doc's line and the code's line that prove it",
+    docsFixer: "Fixes the drift a checker found in one doc, in the doc's own voice, and changes nothing else",
   },
   templates: {
     title: (name: string) => `New preset from ${name}`,

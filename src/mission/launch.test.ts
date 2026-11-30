@@ -2,6 +2,8 @@
 import { STORED_FLEET_KIND } from "@/canvas/nodeElement";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { agentPresetsStore, type AgentPreset } from "@/agentPresets";
+import { effectiveLaunch, presetApplies } from "@/agentPresets/fingerprint";
 import { canvasStore } from "@/canvas/canvasStore";
 import { userIsTyping } from "@/canvas/typing";
 import { clearWirePulses, wireActivityStore } from "@/canvas/wireActivity";
@@ -11,7 +13,7 @@ import { closeGroup, closeStoredGroup, launchGroup, showGroups } from "@/agents/
 import { nextName } from "@/agents/names";
 import { linkFleet } from "@/fleet/fleets";
 import { addTerminal, removeFromStoredScene, removeNodes } from "@/agents/terminals";
-import { missionAddAgent, missionCleanup, missionDiscard, missionMerge, missionPrepare, missionProbe, missionRemoveAgent, type Worktree } from "@/ipc/mission";
+import { missionAddAgent, missionCleanup, missionCommitShared, missionDiscard, missionMerge, missionPrepare, missionProbe, missionRemoveAgent, type Worktree } from "@/ipc/mission";
 import { ptySendText } from "@/ipc/pty";
 import { relaunchTerminal, stopTerminal } from "@/nodes/terminal/registry";
 import type { TerminalPayload } from "@/nodes/types";
@@ -22,11 +24,16 @@ import { workspacesStore } from "@/store/workspaces";
 import { notify } from "./events";
 import { whenReady } from "./ready";
 import { onFinish, type FinishSignal } from "@/agents/finishes";
-import { assign, cleanMission, deliveryPending, endMission, handoverText, launchMission, mergeMission, reassignTask, subTaskText, withTicketNote } from "./launch";
+import { assign, cleanMission, deliveryPending, endMission, handoverText, launchMission, mergeMission, reassignTask, restartIn, subTaskText, withTicketNote } from "./launch";
+import { presetGone } from "./presets";
+import { missionScratch } from "./fleetType";
+import { fleetTypesStore } from "@/fleetTypes/store";
+import { GENERIC_SWITCHES, type FleetType } from "@/fleetTypes/types";
+import { fleetScratchFolder } from "@/ipc/fleetScratch";
 import { installRedelivery } from "./redeliver";
 import { stopMission } from "./stop";
 import { activeCount } from "./active";
-import { conflictPending, NEW_MISSION, type Member, type Mission } from "./mission";
+import { conflictPending, NEW_MISSION, type Member, type Mission, type SubTask } from "./mission";
 import { memberOf, missionOf, releaseTeamPermission, setMission, updateMember } from "./store";
 import { addTeamMember, setUpBoard, undoSetup } from "./manager";
 import { isLaunching, markLaunching } from "@/agents/spawnFamily";
@@ -40,6 +47,7 @@ vi.mock("@/ipc/mission", () => ({
   missionPrepare: vi.fn(),
   missionAddAgent: vi.fn(),
   missionMerge: vi.fn(),
+  missionCommitShared: vi.fn(() => Promise.resolve({ commit: "abc1234", files: ["docs/audits/auth/a.md"], left: [] })),
   missionProbe: vi.fn(() => Promise.reject(new Error("no probe"))),
   missionCleanup: vi.fn(),
   missionDiscard: vi.fn(() => Promise.resolve({ removed: [], kept: [] })),
@@ -47,6 +55,7 @@ vi.mock("@/ipc/mission", () => ({
 }));
 // Whether the user took a terminal over reads the canvas's focus: told here.
 vi.mock("@/agents/finishedStop", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/agents/finishedStop")>()), takenOver: vi.fn(() => false) }));
+vi.mock("@/ipc/fleetScratch", () => ({ fleetScratchFolder: vi.fn() }));
 vi.mock("@/ipc/pty", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/ipc/pty")>()),
   ptySendText: vi.fn(() => Promise.resolve()),
@@ -2151,5 +2160,968 @@ describe("an agent made for the mission, once its work is merged (Stop finished 
     // With the setting off it would still take it once merged: the old advice stands.
     subagentSettingsStore.setState({ stopFinished: false });
     expect(await reassignTask("chef", "batman", "Aquaman")).toBe('Aquaman finished "API" but its branch is not merged: call merge first.');
+  });
+});
+
+describe("a sub-task's agent preset", () => {
+  const preset = (name: string, extra: Partial<AgentPreset> = {}): AgentPreset => ({
+    id: `id-${name.toLowerCase()}`,
+    name,
+    agent: "claude",
+    model: null,
+    effort: null,
+    permission: null,
+    skills: [],
+    plugins: [],
+    mcpServers: [],
+    subagents: [],
+    carriedMcpServers: [],
+    instructions: "",
+    ...extra,
+  });
+  const FRONTEND = preset("Frontend", { model: "claude-sonnet-5-5", permission: "work", skills: ["impeccable"] });
+  const LEAN = preset("Lean", { permission: "work" });
+  const planned = (p: AgentPreset) => ({ id: p.id, name: p.name });
+  const extensions = { skillsOff: ["commit"], plugins: { "caveman@caveman": false } };
+  /** Batman's sub-task, then the new agent's, which names `p`. */
+  const named = (p: AgentPreset, extra: Record<string, unknown> = {}) => [plan[0], { ...plan[1], preset: planned(p), ...extra }];
+  const repoHas = (presets: AgentPreset[]) => agentPresetsStore.setState({ byProject: { p1: { presets, defaultId: null, subagentDefaultId: null } }, status: { p1: "ready" }, deleted: {}, version: 0 });
+  const opened = () => vi.mocked(addTerminal).mock.calls[0][1];
+  const toManager = () => vi.mocked(notify).mock.calls.filter(([id]) => id === "m1").map(([, line]) => line);
+
+  beforeEach(() => {
+    workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+    repoHas([FRONTEND, LEAN]);
+  });
+
+  it("is the kit of the new agent made for the sub-task, in place of the Fleet's Edit-panel offs, and the linked agent keeps its own", async () => {
+    // A linked agent's sub-task naming one (a plan saved by hand): the go-ahead does not read it.
+    await setup({ plan: [{ ...plan[0], preset: planned(LEAN) }, { ...plan[1], preset: planned(FRONTEND) }] });
+    nodesStore.getState().update("chef", { session: { ...session, extensions } });
+    await launchMission("chef");
+    expect(opened()).toMatchObject({ presetId: FRONTEND.id, spawnedBy: "m1", task: "API" });
+    expect(opened()).not.toHaveProperty("extensions");
+    expect(presetApplies(opened())).toBe(true);
+    expect(terminalOf(nodesStore.getState().nodes.batman)).not.toHaveProperty("presetId");
+    expect(vi.mocked(relaunchTerminal).mock.calls[0][1]).not.toHaveProperty("presetId");
+  });
+
+  it("leaves a new agent whose sub-task names none with the Fleet's offs, as before presets", async () => {
+    await setup();
+    nodesStore.getState().update("chef", { session: { ...session, extensions } });
+    await launchMission("chef");
+    expect(opened().extensions).toEqual(extensions);
+    expect(opened()).not.toHaveProperty("presetId");
+  });
+
+  it("is the kit of an agent that joins a chosen group too", async () => {
+    canvasStore.setState({
+      frames: [{ id: "g1", name: "Interface", x: 100, y: 100, width: 200, height: 100, memberIds: [], group: { role: "frontend", pantheon: "norse", speciality: "Frontend" } }],
+      links: { chef: { groupIds: ["g1"], nodeIds: [] } },
+    });
+    terminalStatusStore.getState().set("n9", { state: "running" });
+    await setup({ plan: [{ ...plan[1], group: { id: "g1", name: "Interface" }, preset: planned(FRONTEND) }] });
+    nodesStore.getState().update("chef", { session: { ...session, extensions } });
+    await launchMission("chef");
+    expect(addTerminal).toHaveBeenCalledWith("w1", expect.objectContaining({ presetId: FRONTEND.id }), { x: 200, y: 150 }, "g1", inView);
+    expect(opened()).not.toHaveProperty("extensions");
+  });
+
+  it("is not given to a team on Codex, which takes none", async () => {
+    await setup({ plan: [{ ...plan[1], preset: planned(FRONTEND) }] });
+    nodesStore.getState().update("chef", { session: { ...session, agent: "codex" } });
+    await launchMission("chef");
+    expect(opened().agent).toBe("codex");
+    expect(opened()).not.toHaveProperty("presetId");
+  });
+
+  describe("sets what its worktree takes of the project's .claude", () => {
+    const AUDIT = preset("Audit", { skills: ["unslop", "ux-audit"], subagents: ["reviewer"] });
+    /** The selection each worktree of the launch was asked with: undefined, all of the project's skills. */
+    const taken = () => vi.mocked(missionAddAgent).mock.calls.map(([, , , selection]) => selection);
+
+    it("to the preset's skills and subagents for a new agent, and to all for a linked agent", async () => {
+      repoHas([FRONTEND, AUDIT]);
+      await setup({ plan: [{ ...plan[0], preset: planned(AUDIT) }, { ...plan[1], preset: planned(AUDIT) }] });
+      await launchMission("chef");
+      expect(taken()).toEqual([undefined, { skills: ["unslop", "ux-audit"], agents: ["reviewer"] }]);
+      // Asked with the list itself: the ones before it are the project, the mission and the agent.
+      expect(vi.mocked(missionAddAgent).mock.calls[1].slice(0, 3)).toEqual(["C:/code/proj", "auth", missionNow().members[1].name]);
+    });
+
+    it("to nothing but what the preset turns on, even when that is nothing", async () => {
+      await setup({ plan: named(LEAN) });
+      await launchMission("chef");
+      expect(taken()).toEqual([undefined, { skills: [], agents: [] }]);
+    });
+
+    it("to all of them for a new agent whose sub-task names no preset", async () => {
+      await setup();
+      await launchMission("chef");
+      expect(taken()).toEqual([undefined, undefined]);
+      expect(vi.mocked(missionAddAgent).mock.calls.map((call) => call.length)).toEqual([3, 3]);
+    });
+
+    it("to all of them when the preset was deleted since the plan", async () => {
+      repoHas([LEAN]);
+      await setup({ plan: named(FRONTEND) });
+      await launchMission("chef");
+      expect(taken()).toEqual([undefined, undefined]);
+    });
+
+    it("to all of them on a Codex team, which takes no preset", async () => {
+      await setup({ plan: named(AUDIT) });
+      nodesStore.getState().update("chef", { session: { ...session, agent: "codex" } });
+      await launchMission("chef");
+      expect(taken()).toEqual([undefined, undefined]);
+    });
+  });
+
+  describe("sets the model of its agent", () => {
+    const levels = (p: AgentPreset) => [{ ...plan[0], level: "eleve" as const }, { ...plan[1], level: "faible" as const, preset: planned(p) }];
+
+    it("over its level's, the router on: the terminal names none, its launch reads the preset's", async () => {
+      await setup({ router: true, plan: levels(FRONTEND) });
+      await launchMission("chef");
+      expect(opened().model).toBeUndefined();
+      expect(presetApplies(opened())).toBe(true);
+      expect(effectiveLaunch(opened(), FRONTEND).model).toBe("claude-sonnet-5-5");
+      expect(missionNow().members.map((m) => m.model)).toEqual(["claude-opus-5-5", "claude-sonnet-5-5"]);
+    });
+
+    it("over its level's with Settings' router on, the Fleet's own switch unset", async () => {
+      modelRouterStore.setState({ on: true, levels: {} });
+      await setup({ plan: levels(FRONTEND) });
+      await launchMission("chef");
+      expect(opened().model).toBeUndefined();
+      expect(effectiveLaunch(opened(), FRONTEND).model).toBe("claude-sonnet-5-5");
+      expect(missionNow().members[1].model).toBe("claude-sonnet-5-5");
+    });
+
+    it("by its level when the preset sets none", async () => {
+      await setup({ router: true, plan: levels(LEAN) });
+      await launchMission("chef");
+      expect(opened().model).toBe("claude-haiku-5-5");
+      expect(presetApplies(opened())).toBe(true);
+      expect(effectiveLaunch(opened(), LEAN).model).toBe("claude-haiku-5-5");
+      expect(missionNow().members[1].model).toBe("claude-haiku-5-5");
+    });
+
+    it("by the preset's, the router off", async () => {
+      await setup({ plan: named(FRONTEND) });
+      await launchMission("chef");
+      expect(opened().model).toBeUndefined();
+      expect(effectiveLaunch(opened(), FRONTEND).model).toBe("claude-sonnet-5-5");
+      expect(missionNow().members[1].model).toBe("claude-sonnet-5-5");
+    });
+  });
+
+  describe("sets the permission of its agent", () => {
+    it("under the mission's own, a night's, which binds over the preset's", async () => {
+      await setup({ permission: "edits", plan: named(FRONTEND) });
+      await launchMission("chef");
+      expect(opened().permission).toBe("edits");
+      expect(effectiveLaunch(opened(), FRONTEND).permission).toBe("edits");
+    });
+
+    it("by the preset's own by day, when the mission sets none", async () => {
+      await setup({ plan: named(FRONTEND) });
+      await launchMission("chef");
+      expect(opened().permission).toBeUndefined();
+      expect(presetApplies(opened())).toBe(true);
+      expect(effectiveLaunch(opened(), FRONTEND).permission).toBe("work");
+    });
+  });
+
+  describe("deleted before the go-ahead", () => {
+    it("is left out: the agent starts without it, with the Fleet's offs, and the Manager hears so after its orders", async () => {
+      repoHas([LEAN]);
+      await setup({ plan: named(FRONTEND, { level: undefined }) });
+      nodesStore.getState().update("chef", { session: { ...session, extensions } });
+      await launchMission("chef");
+      expect(opened()).not.toHaveProperty("presetId");
+      expect(opened().extensions).toEqual(extensions);
+      expect(missionNow().members[1].model).toBeUndefined();
+      const fresh = missionNow().members[1].name;
+      const heard = toManager();
+      expect(heard).toHaveLength(2);
+      expect(heard[0]).toContain(`${fresh} (API)`);
+      expect(heard[1]).toBe(presetGone(fresh, "API", planned(FRONTEND)));
+      expect(heard[1]).toContain('started without its preset "Frontend"');
+    });
+
+    it("says nothing of a preset still there, or of a sub-task that names none", async () => {
+      await setup({ plan: named(FRONTEND) });
+      await launchMission("chef");
+      expect(toManager()).toHaveLength(1);
+    });
+  });
+
+  describe("reassigned to a new agent", () => {
+    const report = { summary: "Login fait", status: "termine" as const, at: 1 };
+    const team = (extra: Partial<Mission> = {}) =>
+      setup({
+        state: "en_cours",
+        project: "C:/code/proj",
+        slug: "auth",
+        frameId: "f1",
+        manager: "m1",
+        plan: [{ ...plan[0], agent: "nouveau", preset: planned(FRONTEND) }, plan[1]],
+        members: [member("batman", "Batman", true, { task: "Login", report }), member("n1", "Aquaman", false, { task: "API" })],
+        ...extra,
+      });
+
+    it("starts from the sub-task's preset, as at the go-ahead", async () => {
+      await team();
+      nodesStore.getState().update("chef", { session: { ...session, extensions } });
+      expect(await reassignTask("chef", "batman", "nouveau")).toEqual({ name: expect.any(String) });
+      expect(opened()).toMatchObject({ presetId: FRONTEND.id, spawnedBy: "m1", task: "Login" });
+      expect(opened()).not.toHaveProperty("extensions");
+      expect(opened().model).toBeUndefined();
+      expect(missionNow().members.find((m) => m.nodeId === "n9")?.model).toBe("claude-sonnet-5-5");
+    });
+
+    it("tells the mission's runner when the preset was deleted since the plan, and starts the agent without it", async () => {
+      repoHas([LEAN]);
+      await team();
+      nodesStore.getState().update("chef", { session: { ...session, extensions } });
+      const result = await reassignTask("chef", "batman", "nouveau");
+      const name = (result as { name: string }).name;
+      expect(opened()).not.toHaveProperty("presetId");
+      expect(opened().extensions).toEqual(extensions);
+      expect(toManager()).toContain(presetGone(name, "Login", planned(FRONTEND)));
+    });
+
+    it("makes its worktree take only the preset's skills and subagents", async () => {
+      await team();
+      const result = await reassignTask("chef", "batman", "nouveau");
+      const name = (result as { name: string }).name;
+      expect(missionAddAgent).toHaveBeenCalledWith("C:/code/proj", "auth", name, { skills: ["impeccable"], agents: [] });
+    });
+
+    it("makes its worktree take all of them when the preset was deleted since the plan", async () => {
+      repoHas([LEAN]);
+      await team();
+      const result = await reassignTask("chef", "batman", "nouveau");
+      const name = (result as { name: string }).name;
+      expect(missionAddAgent).toHaveBeenCalledWith("C:/code/proj", "auth", name);
+    });
+
+    it("starts a group's agent from it too, with no Manager to take it", async () => {
+      await team({ manager: undefined });
+      nodesStore.getState().update("chef", { session: { ...session, extensions } });
+      vi.mocked(launchGroup).mockResolvedValueOnce({ frameId: "f1", nodeIds: ["n7"] });
+      terminalStatusStore.getState().set("n7", { state: "running" });
+      await reassignTask("chef", "batman", "nouveau");
+      const staffing = vi.mocked(launchGroup).mock.calls[0][3];
+      expect(staffing).toMatchObject({ presetIds: [FRONTEND.id] });
+      expect(staffing).not.toHaveProperty("extensions");
+      expect(staffing?.models).toEqual([undefined]);
+    });
+  });
+
+  describe("reassigned to an agent that reported", () => {
+    const report = { summary: "API faite", status: "termine" as const, at: 1 };
+    const team = async (aquaman: Partial<TerminalPayload>) => {
+      await setup({
+        state: "en_cours",
+        project: "C:/code/proj",
+        slug: "auth",
+        frameId: "f1",
+        plan: [{ ...plan[0], agent: "nouveau", preset: planned(FRONTEND) }, plan[1]],
+        members: [member("batman", "Batman", true, { task: "Login" }), member("n1", "Aquaman", false, { task: "API", report, merged: true })],
+      });
+      await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "terminal", payload: { ...session, role: undefined, name: "Aquaman", claudeSessionId: "s-aquaman", ...aquaman } });
+    };
+
+    it("says it keeps the kit it was started with, naming the preset only a new agent starts from", async () => {
+      await team({});
+      expect(await reassignTask("chef", "batman", "aquaman")).toEqual({ name: "Aquaman", keptKit: "Frontend" });
+      expect(missionNow().members[1]).toMatchObject({ task: "Login" });
+    });
+
+    it("says nothing of a kit when its terminal runs that very preset", async () => {
+      await team({ presetId: FRONTEND.id });
+      expect(await reassignTask("chef", "batman", "aquaman")).toEqual({ name: "Aquaman" });
+    });
+
+    it("makes no worktree, so nothing is copied into one: it takes the stopped agent's", async () => {
+      await team({});
+      await reassignTask("chef", "batman", "aquaman");
+      expect(missionAddAgent).not.toHaveBeenCalled();
+    });
+
+    it("says nothing of a kit for a sub-task that names no preset", async () => {
+      await team({});
+      nodesStore.getState().update("chef", { mission: { ...missionNow(), plan: plan } });
+      expect(await reassignTask("chef", "batman", "aquaman")).toEqual({ name: "Aquaman" });
+    });
+  });
+});
+
+describe("a typed fleet's go-ahead (docs/design/fleets.md, \"How it applies\")", () => {
+  const AUDITOR = { name: "Auditor", maxAtOnce: 2, shared: true as const };
+  const JOURNEY = { name: "Journey", maxAtOnce: 2 };
+  const AUDIT: FleetType = {
+    id: "t-audit",
+    name: "Design audit",
+    description: "Audit a UI.",
+    playbook: "Capture, then audit.",
+    roles: [
+      { name: "Auditor", description: "Audits one screen.", presetId: null, level: null, maxAtOnce: 2, isolation: "shared" },
+      { name: "Journey", description: "Walks a flow.", presetId: null, level: null, maxAtOnce: 2, isolation: "own" },
+    ],
+    phases: [],
+    switches: { ...GENERIC_SWITCHES },
+    maxActive: 6,
+    reportsFolder: "docs/audits/{mission}",
+    scratchFolder: "{tmp}/x/{mission}",
+    templateId: null,
+  };
+  const TMP = "C:/Temp/dummyplane/p1";
+  const SCRATCH = `${TMP}/x/auth`;
+  const REPORTS = "docs/audits/auth";
+  const checkArgs = { project: "C:/code/proj", projectId: "p1", template: "{tmp}/x/{mission}", create: false };
+  const makeArgs = { project: "C:/code/proj", projectId: "p1", template: "{tmp}/x/{mission}", mission: "auth", create: true };
+  const batmanTask = { ...plan[0] };
+  /** An Auditor's sub-task for a new agent, and a role-less one for Batman, a linked agent. */
+  const typedPlan = [batmanTask, { ...plan[1], role: AUDITOR }];
+  const opened = (n = 0) => vi.mocked(addTerminal).mock.calls[n][1];
+  const sent = (nodeId: string) => vi.mocked(ptySendText).mock.calls.filter(([id]) => id === nodeId).map(([, text]) => text);
+
+  async function typedSetup(mission: Partial<Mission> = {}, type: FleetType = AUDIT) {
+    workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+    fleetTypesStore.setState({ byProject: { p1: { types: [type] } }, status: { p1: "ready" } });
+    await setup({ plan: typedPlan, ...mission });
+    nodesStore.getState().update("chef", { fleetTypeId: type.id });
+  }
+
+  beforeEach(() => {
+    terminalStatusStore.getState().set("n9", { state: "running" });
+    vi.mocked(fleetScratchFolder).mockImplementation(async ({ template, mission }) => template.replace("{tmp}", TMP).split("{mission}").join(mission ?? "{mission}"));
+  });
+
+  it("asks Rust whether the scratch folder can be made (create false) before any worktree, then makes it for the mission's slug", async () => {
+    await typedSetup();
+    await launchMission("chef");
+    expect(vi.mocked(fleetScratchFolder).mock.calls.map(([args]) => args)).toEqual([checkArgs, makeArgs]);
+    // The check came before the first worktree was made, the making after it.
+    const order = (mock: { mock: { invocationCallOrder: number[] } }) => mock.mock.invocationCallOrder[0];
+    expect(order(vi.mocked(fleetScratchFolder))).toBeLessThan(order(vi.mocked(missionPrepare)));
+    expect(vi.mocked(fleetScratchFolder).mock.invocationCallOrder[1]).toBeGreaterThan(order(vi.mocked(missionPrepare)));
+    expect(missionNow()).toMatchObject({ state: "en_cours", folders: { reports: REPORTS, scratch: SCRATCH } });
+  });
+
+  it("sets the mission's folders before its Manager is made: it is started with the scratch folder granted", async () => {
+    await typedSetup();
+    let at: { folders: Mission["folders"]; scratch: string | undefined } | undefined;
+    vi.mocked(setUpBoard).mockImplementationOnce(async (fleetId: string) => {
+      at = { folders: missionOf(nodesStore.getState().nodes[fleetId])?.folders, scratch: missionScratch(fleetId) };
+      setMission(fleetId, { board: "b1", manager: "m1", boardMade: true });
+      return { boardId: "b1", boardMade: true, managerId: "m1", managerMade: true };
+    });
+    await launchMission("chef");
+    expect(at).toEqual({ folders: { reports: REPORTS, scratch: SCRATCH }, scratch: SCRATCH });
+  });
+
+  it("starts every new agent of the team with the scratch folder granted, and relaunches a linked agent with it", async () => {
+    await typedSetup();
+    await launchMission("chef");
+    expect(opened()).toMatchObject({ spawnedBy: "m1", task: "API", addDirs: [SCRATCH] });
+    expect(terminalOf(nodesStore.getState().nodes.batman)?.addDirs).toEqual([SCRATCH]);
+    expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ addDirs: [SCRATCH] }), "new");
+  });
+
+  it("gives a Codex team no grant, which has none", async () => {
+    await typedSetup();
+    nodesStore.getState().update("chef", { session: { ...session, agent: "codex" } });
+    await launchMission("chef");
+    expect(opened().agent).toBe("codex");
+    expect(opened()).not.toHaveProperty("addDirs");
+  });
+
+  it("types into each agent its role, its folders and its commit rule, after its sub-task", async () => {
+    await typedSetup();
+    await launchMission("chef");
+    await vi.waitFor(() => expect(sent("n9").length + sent("batman").length).toBe(2));
+    const [api] = sent("n9");
+    expect(api).toContain(`Your role: Auditor (Audits one screen). Write your report under ${REPORTS}. Scratch folder, outside the repo and shared with the mission's agents: ${SCRATCH}`);
+    // A shared role's agent writes and never commits: dummyPlane commits its group's worktree (`./groupCommit`).
+    expect(api).toContain("This worktree is shared with your role's agents of this phase: write your files but never commit, and tell any sub-agent you open here never to commit either; dummyPlane commits what you all wrote once the last of you reported.");
+    expect(api).not.toContain("This worktree is yours alone");
+    // After the sub-task itself, before its closing duties: the sub-task's own words come first.
+    expect(api.indexOf("API —")).toBeLessThan(api.indexOf("Your role: Auditor"));
+    // Batman, a linked agent with no role, is told the folders and the rule, not a role.
+    const [login] = sent("batman");
+    expect(login).toContain(`Commit your report under ${REPORTS}. Scratch folder, outside the repo`);
+    expect(login).toContain("This worktree is yours alone");
+    expect(login).not.toContain("Your role:");
+  });
+
+  it("starts at most a role's cap of its tasks, the third of three waiting at the head of the queue", async () => {
+    const three = ["J1", "J2", "J3"].map((title) => ({ ...plan[1], title, role: JOURNEY }));
+    await typedSetup({ maxAgents: 4, plan: three, queue: [{ title: "Lint", brief: "Lance le lint", budgetMin: 5 }] });
+    vi.mocked(addTerminal).mockResolvedValueOnce("n1").mockResolvedValueOnce("n2");
+    terminalStatusStore.getState().set("n2", { state: "running" });
+    await launchMission("chef");
+    const mission = missionNow();
+    expect(mission.members.map((m) => m.task)).toEqual(["J1", "J2"]);
+    expect(missionAddAgent).toHaveBeenCalledTimes(2);
+    expect(mission.queue?.map((task) => task.title)).toEqual(["J3", "Lint"]);
+    expect(mission.queue?.[0]).toMatchObject({ role: JOURNEY });
+    expect(mission.plan?.map((task) => task.title)).toEqual(["J1", "J2"]);
+  });
+
+  it("has its folders gone once the mission is cleaned up: the Fleet is granted nothing for the next one", async () => {
+    await typedSetup({ state: "terminee", project: "C:/code/proj", slug: "auth", folders: { reports: REPORTS, scratch: SCRATCH }, members: [member("batman", "Batman", true)] });
+    expect(missionScratch("chef")).toBe(SCRATCH);
+    vi.mocked(missionCleanup).mockResolvedValue({ removed: [], kept: [] });
+    await cleanMission("chef");
+    expect(missionNow()).toEqual({ state: "redaction", maxAgents: 4, members: [] });
+    expect(missionScratch("chef")).toBeUndefined();
+  });
+
+  describe("with a scratch folder Rust refuses", () => {
+    it("is refused with the refusal as the mission's error and the Fleet told, before missionPrepare", async () => {
+      await typedSetup();
+      vi.mocked(fleetScratchFolder).mockRejectedValue(new Error("The scratch folder is inside the repo."));
+      await launchMission("chef");
+      const refusal = 'Fleet type "Design audit": The scratch folder is inside the repo.';
+      expect(missionNow()).toMatchObject({ state: "plan", error: refusal });
+      expect(notify).toHaveBeenCalledWith("chef", `The mission could not start: ${refusal}`);
+      expect(missionPrepare).not.toHaveBeenCalled();
+      expect(missionAddAgent).not.toHaveBeenCalled();
+      expect(addTerminal).not.toHaveBeenCalled();
+      expect(vi.mocked(fleetScratchFolder).mock.calls.map(([args]) => args)).toEqual([checkArgs]);
+      expect(missionNow().folders).toBeUndefined();
+    });
+  });
+
+  describe("with a failure after the folders were resolved", () => {
+    it("clears them: a plan launched again resolves its folders again", async () => {
+      await typedSetup();
+      vi.mocked(setUpBoard).mockRejectedValueOnce(new Error("no scene to draw on"));
+      await launchMission("chef");
+      expect(missionNow()).toMatchObject({ state: "plan", error: expect.stringContaining("no scene to draw on") });
+      expect(missionNow().folders).toBeUndefined();
+      expect(vi.mocked(fleetScratchFolder).mock.calls.map(([args]) => args)).toEqual([checkArgs, makeArgs]);
+      // Launched again, it resolves them again.
+      await launchMission("chef");
+      expect(vi.mocked(fleetScratchFolder).mock.calls.map(([args]) => args)).toEqual([checkArgs, makeArgs, checkArgs, makeArgs]);
+      expect(missionNow()).toMatchObject({ state: "en_cours", folders: { reports: REPORTS, scratch: SCRATCH } });
+    });
+
+    it("clears them when the scratch folder cannot be made after all (checked, then refused when made)", async () => {
+      await typedSetup();
+      vi.mocked(fleetScratchFolder).mockImplementation(async (args) => {
+        if (args.create) throw new Error("Access denied.");
+        return args.template;
+      });
+      await launchMission("chef");
+      expect(missionNow()).toMatchObject({ state: "plan", error: 'Fleet type "Design audit": Access denied.' });
+      expect(missionNow().folders).toBeUndefined();
+      expect(notify).toHaveBeenCalledWith("chef", expect.stringContaining("Access denied."));
+    });
+  });
+
+  describe("of a type with a reports folder alone, or none", () => {
+    it("grants no scratch folder, and tells its agents only where to commit their reports", async () => {
+      await typedSetup({}, { ...AUDIT, scratchFolder: "" });
+      await launchMission("chef");
+      expect(fleetScratchFolder).not.toHaveBeenCalled();
+      expect(missionNow().folders).toEqual({ reports: REPORTS });
+      expect(opened()).not.toHaveProperty("addDirs");
+      await vi.waitFor(() => expect(sent("n9")).toHaveLength(1));
+      expect(sent("n9")[0]).toContain(`Write your report under ${REPORTS}.`);
+      expect(sent("n9")[0]).not.toContain("Scratch folder");
+    });
+
+    it("keeps the folders none, and still tells the role and the commit rule", async () => {
+      await typedSetup({}, { ...AUDIT, scratchFolder: "", reportsFolder: "" });
+      await launchMission("chef");
+      expect(missionNow().folders).toBeUndefined();
+      await vi.waitFor(() => expect(sent("n9")).toHaveLength(1));
+      expect(sent("n9")[0]).toContain("Your role: Auditor (Audits one screen). This worktree is shared with your role's agents of this phase");
+    });
+  });
+
+  describe("for a type deleted since the fleet was made", () => {
+    it("runs as Generic: no folders, no grant, the brief as it was", async () => {
+      await typedSetup({}, AUDIT);
+      fleetTypesStore.setState({ byProject: { p1: { types: [] } }, status: { p1: "ready" } });
+      await launchMission("chef");
+      expect(fleetScratchFolder).not.toHaveBeenCalled();
+      expect(missionNow().folders).toBeUndefined();
+      expect(opened()).not.toHaveProperty("addDirs");
+      await vi.waitFor(() => expect(sent("n9")).toHaveLength(1));
+      expect(sent("n9")[0]).toBe(subTaskText("Auth", typedPlan[1], missionNow().members[1].branch));
+    });
+  });
+
+  describe("when the task goes to another agent (reassign)", () => {
+    const report = { summary: "Login fait", status: "termine" as const, at: 1 };
+
+    it("tells the new agent the task's role, the folders and the commit rule, as at the go-ahead", async () => {
+      await typedSetup({
+        state: "en_cours",
+        project: "C:/code/proj",
+        slug: "auth",
+        frameId: "f1",
+        manager: "m1",
+        folders: { reports: REPORTS, scratch: SCRATCH },
+        plan: [{ ...plan[0], agent: "nouveau", role: AUDITOR }, plan[1]],
+        members: [member("batman", "Batman", true, { task: "Login", report }), member("n1", "Aquaman", false, { task: "API" })],
+      });
+      expect(await reassignTask("chef", "batman", "nouveau")).toEqual({ name: expect.any(String) });
+      await vi.waitFor(() => expect(sent("n9")).toHaveLength(1));
+      expect(sent("n9")[0]).toContain(`Your role: Auditor (Audits one screen). Write your report under ${REPORTS}. Scratch folder, outside the repo`);
+      // In a shared worktree of its own (Batman worked in none): it merges no branch, its group's commit takes the work in.
+      expect(sent("n9")[0]).toContain("Taking over Batman's work");
+      expect(sent("n9")[0]).toContain("merge no branch yourself");
+      // The handover goes after the typed note, as it goes after the sub-task.
+      expect(sent("n9")[0].indexOf("Your role: Auditor")).toBeLessThan(sent("n9")[0].indexOf("Taking over Batman's work"));
+      // Its terminal was made with the folder granted.
+      expect(opened()).toMatchObject({ addDirs: [SCRATCH] });
+    });
+
+    it("starts a group's agent with the scratch folder too, when no Manager nor mission group takes it (the fallback group's staffing carries it)", async () => {
+      await typedSetup({
+        state: "en_cours",
+        project: "C:/code/proj",
+        slug: "auth",
+        frameId: "f1",
+        manager: undefined,
+        folders: { reports: REPORTS, scratch: SCRATCH },
+        plan: [{ ...plan[0], agent: "nouveau", role: AUDITOR }, plan[1]],
+        members: [member("batman", "Batman", true, { task: "Login", report }), member("n1", "Aquaman", false, { task: "API" })],
+      });
+      vi.mocked(launchGroup).mockResolvedValueOnce({ frameId: "f1", nodeIds: ["n7"] });
+      terminalStatusStore.getState().set("n7", { state: "running" });
+      await reassignTask("chef", "batman", "nouveau");
+      expect(launchGroup).toHaveBeenCalledTimes(1);
+      // The group's staffing carries the grant (`GroupStaffing.addDirs`), one list for every agent of the group.
+      expect(vi.mocked(launchGroup).mock.calls[0][3]).toMatchObject({ addDirs: [SCRATCH] });
+    });
+  });
+});
+
+describe("a Generic fleet's go-ahead, with fleet types around", () => {
+  it("reads no fleet type, resolves no folder and grants none: its team, briefs and queue are what they were", async () => {
+    const load = vi.spyOn(fleetTypesStore.getState(), "load");
+    await setup({ maxAgents: 1, plan: [plan[0], { ...plan[1], title: "B", waitsFor: ["Login"] }, { ...plan[1], title: "C" }] });
+    await launchMission("chef");
+    expect(load).not.toHaveBeenCalled();
+    expect(fleetScratchFolder).not.toHaveBeenCalled();
+    const mission = missionNow();
+    expect(mission.folders).toBeUndefined();
+    // The old rule: the plan's tasks that wait for nothing, up to Max agents; the others first in the queue.
+    expect(mission.members.map((m) => m.task)).toEqual(["Login"]);
+    expect(mission.queue?.map((task) => task.title)).toEqual(["B", "C"]);
+    expect(terminalOf(nodesStore.getState().nodes.batman)?.addDirs).toBeUndefined();
+    expect(vi.mocked(relaunchTerminal).mock.calls[0][1].addDirs).toBeUndefined();
+    await vi.waitFor(() => expect(missionNow().members.every((m) => m.sentAt !== undefined)).toBe(true));
+    expect(ptySendText).toHaveBeenCalledWith("batman", subTaskText("Auth", plan[0], "dummyplane/auth-batman"));
+  });
+
+  it("makes its new agents without a grant, and briefs them as before", async () => {
+    await setup({ plan: [{ ...plan[1], title: "A" }] });
+    await launchMission("chef");
+    expect(vi.mocked(addTerminal).mock.calls[0][1]).not.toHaveProperty("addDirs");
+    await vi.waitFor(() => expect(ptySendText).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(ptySendText).mock.calls[0][1]).toBe(subTaskText("Auth", { ...plan[1], title: "A" }, missionNow().members[0].branch));
+  });
+});
+
+describe("the sub-task a typed agent reads", () => {
+  const line = "This worktree is new: its dependencies are not installed yet. Install them first, as the project's lockfiles say: pnpm install --frozen-lockfile.";
+
+  it("is the old text with five arguments, and with an empty typed note", () => {
+    const old = subTaskText("Auth", plan[1], "dummyplane/auth-aquaman", "Taking over.", line);
+    expect(subTaskText("Auth", plan[1], "dummyplane/auth-aquaman", "Taking over.", line, "")).toBe(old);
+    expect(old.endsWith("then report with report. Taking over.")).toBe(true);
+  });
+
+  it("has the typed note after the sub-task and before the handover", () => {
+    const text = subTaskText("Auth", plan[1], "dummyplane/auth-aquaman", "Taking over.", undefined, "Your role: Auditor.");
+    expect(text).toBe(`${subTaskText("Auth", plan[1], "dummyplane/auth-aquaman")} Your role: Auditor. Taking over.`);
+    expect(subTaskText("Auth", plan[1], "dummyplane/auth-aquaman", undefined, undefined, "Your role: Auditor.")).toBe(`${subTaskText("Auth", plan[1], "dummyplane/auth-aquaman")} Your role: Auditor.`);
+  });
+});
+
+describe("restarting a linked agent in a mission's worktree", () => {
+  it("grants it the folders it is given, and takes them away when it is given none (the mission's end)", async () => {
+    await setup();
+    await restartIn("batman", "C:/w/batman", undefined, undefined, ["C:/Temp/x/auth"]);
+    expect(terminalOf(nodesStore.getState().nodes.batman)?.addDirs).toEqual(["C:/Temp/x/auth"]);
+    expect(vi.mocked(relaunchTerminal).mock.calls[0][1].addDirs).toEqual(["C:/Temp/x/auth"]);
+    await restartIn("batman", "C:/code/proj");
+    expect(terminalOf(nodesStore.getState().nodes.batman)?.addDirs).toBeUndefined();
+    expect(vi.mocked(relaunchTerminal).mock.calls[1][1].addDirs).toBeUndefined();
+  });
+
+  it("takes its folders away at the mission's end: the linked agent is restarted in its own folder with none", async () => {
+    await setup({ state: "en_cours", project: "C:/code/proj", slug: "auth", worktree: "C:/w/auth", branch: "dummyplane/auth", members: [member("batman", "Batman", true, { task: "Login" })] });
+    nodesStore.getState().update("batman", { addDirs: ["C:/Temp/x/auth"] });
+    endMission("chef", "Fini.");
+    expect(terminalOf(nodesStore.getState().nodes.batman)?.addDirs).toBeUndefined();
+    expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ cwd: "C:/code/proj" }), "new");
+    expect(vi.mocked(relaunchTerminal).mock.lastCall?.[1].addDirs).toBeUndefined();
+  });
+});
+
+describe("shared worktrees (docs/design/fleets.md, \"Shared worktrees (7b)\")", () => {
+  const AUDITOR = { name: "Auditor", maxAtOnce: 2, shared: true as const };
+  const JOURNEY = { name: "Journey", maxAtOnce: 2 };
+  const AUDIT: FleetType = {
+    id: "t-audit",
+    name: "Design audit",
+    description: "Audit a UI.",
+    playbook: "Capture, then audit.",
+    roles: [
+      { name: "Auditor", description: "Audits one screen.", presetId: null, level: null, maxAtOnce: 2, isolation: "shared" },
+      { name: "Journey", description: "Walks a flow.", presetId: null, level: null, maxAtOnce: 2, isolation: "own" },
+    ],
+    phases: [],
+    switches: { ...GENERIC_SWITCHES },
+    maxActive: 6,
+    reportsFolder: "docs/audits/{mission}",
+    scratchFolder: "",
+    templateId: null,
+  };
+  const reported = { summary: "Audit fait", status: "termine" as const, at: 1 };
+  /** The worktree Batman, who joined first, made for the Auditor tasks of one phase; git named it after him. */
+  const GROUP = { branch: "dummyplane/auth-batman", worktree: "C:/w/batman", owner: "Batman" };
+  /** A new agent's sub-task, of a role and a phase when given. */
+  const task = (title: string, role?: SubTask["role"], phase?: string): SubTask => ({ ...plan[1], title, ...(role ? { role } : {}), ...(phase ? { phase } : {}) });
+  /** A member of a shared worktree: the others joined the first's. */
+  const inGroup = (group: typeof GROUP, nodeId: string, name: string, title: string, extra: Partial<Member> = {}) =>
+    member(nodeId, name, false, { task: title, shared: true, branch: group.branch, worktree: group.worktree, ...(name === group.owner ? {} : { worktreeOf: group.owner }), ...extra });
+  /** A mission under way, its Manager m1 and its worktree where the merges run. */
+  const going = (extra: Partial<Mission>): Partial<Mission> => ({ state: "en_cours", project: "C:/code/proj", slug: "auth", worktree: "C:/w/auth", branch: "dummyplane/auth", manager: "m1", frameId: "f1", ...extra });
+  const sent = (nodeId: string) => vi.mocked(ptySendText).mock.calls.filter(([id]) => id === nodeId).map(([, text]) => text);
+  const opened = (n = 0) => vi.mocked(addTerminal).mock.calls[n][1];
+  /** The terminals the next new agents get, in the order they are made: running, as a launched one is. */
+  const terminals = (...ids: string[]) => {
+    for (const id of ids) {
+      vi.mocked(addTerminal).mockResolvedValueOnce(id);
+      terminalStatusStore.getState().set(id, { state: "running" });
+    }
+  };
+  const allTyped = () => vi.waitFor(() => expect(missionNow().members.every((m) => m.sentAt !== undefined)).toBe(true));
+
+  async function typedSetup(tasks: SubTask[], mission: Partial<Mission> = {}) {
+    workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+    fleetTypesStore.setState({ byProject: { p1: { types: [AUDIT] } }, status: { p1: "ready" } });
+    await setup({ maxAgents: 4, plan: tasks, ...mission });
+    nodesStore.getState().update("chef", { fleetTypeId: AUDIT.id });
+  }
+
+  beforeEach(() => {
+    vi.mocked(missionCommitShared).mockResolvedValue({ commit: "abc1234", files: ["docs/audits/auth/a.md"], left: [] });
+    vi.mocked(missionMerge).mockResolvedValue({ merge: { kind: "merged" }, uncommitted: false, head: "h1" });
+    // Nobody is at work in a terminal: a group's commit waits for no turn to end.
+    agentActivityStore.setState({ activities: {}, under: {} });
+  });
+
+  describe("the go-ahead", () => {
+    it("starts two tasks of one shared role in one worktree, made once by the first, and an own role's task beside them in its own", async () => {
+      await typedSetup([task("A1", AUDITOR), task("A2", AUDITOR), task("J1", JOURNEY)]);
+      terminals("n1", "n2", "n3");
+      await launchMission("chef");
+      expect(missionNow().state).toBe("en_cours");
+      const [first, second, own] = missionNow().members;
+      // One worktree for the two Auditors, one for the Journey: the second Auditor made none.
+      expect(missionAddAgent).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(missionAddAgent).mock.calls.map(([, , name]) => name)).toEqual([first.name, own.name]);
+      expect(first).toMatchObject({ task: "A1", shared: true });
+      expect(first.worktreeOf).toBeUndefined();
+      // git named the group's worktree after its first agent: the second says so.
+      expect(second).toMatchObject({ task: "A2", shared: true, branch: first.branch, worktree: first.worktree, worktreeOf: first.name });
+      expect(own.task).toBe("J1");
+      expect(own.branch).not.toBe(first.branch);
+      expect(own.worktree).not.toBe(first.worktree);
+      expect(own.shared).toBeUndefined();
+      expect(own.worktreeOf).toBeUndefined();
+      // Their terminals are opened in the shared worktree, both.
+      expect([opened(0).cwd, opened(1).cwd, opened(2).cwd]).toEqual([first.worktree, first.worktree, own.worktree]);
+      await allTyped();
+    });
+
+    it("starts two tasks of one shared role in two phases in two worktrees: a group is one role in one phase", async () => {
+      await typedSetup([task("Shoot", AUDITOR, "Capture"), task("Review", AUDITOR, "Audit")]);
+      terminals("n1", "n2");
+      await launchMission("chef");
+      const [capture, audit] = missionNow().members;
+      expect(missionAddAgent).toHaveBeenCalledTimes(2);
+      expect(capture.shared).toBe(true);
+      expect(audit.shared).toBe(true);
+      expect(audit.branch).not.toBe(capture.branch);
+      expect(audit.worktree).not.toBe(capture.worktree);
+      // Each is the first of its group: neither took the other's worktree.
+      expect(capture.worktreeOf).toBeUndefined();
+      expect(audit.worktreeOf).toBeUndefined();
+      await allTyped();
+    });
+
+    it("leaves a Generic plan as it was: one worktree per task, no shared member", async () => {
+      await setup({ maxAgents: 4, plan: [task("A1"), task("A2"), task("A3")] });
+      terminals("n1", "n2", "n3");
+      await launchMission("chef");
+      expect(missionAddAgent).toHaveBeenCalledTimes(3);
+      const members = missionNow().members;
+      expect(new Set(members.map((m) => m.branch)).size).toBe(3);
+      expect(new Set(members.map((m) => m.worktree)).size).toBe(3);
+      for (const m of members) {
+        expect(m.shared).toBeUndefined();
+        expect(m.worktreeOf).toBeUndefined();
+      }
+      await allTyped();
+    });
+
+    it("tells only a group's first agent what to install: the others joined its worktree and install nothing there", async () => {
+      // The project locks pnpm: a new worktree's brief names the install.
+      mockIPC((cmd, args) => (cmd === "studio_version" && (args as { path: string }).path === "pnpm-lock.yaml" ? "v1" : cmd === "notes_agent_list" ? [] : undefined));
+      try {
+        await typedSetup([task("A1", AUDITOR), task("A2", AUDITOR), task("J1", JOURNEY)]);
+        terminals("n1", "n2", "n3");
+        await launchMission("chef");
+        await vi.waitFor(() => expect(sent("n1").length + sent("n2").length + sent("n3").length).toBe(3));
+        const first = missionNow().members[0].name;
+        const [maker] = sent("n1");
+        const [joiner] = sent("n2");
+        const [own] = sent("n3");
+        expect(maker).toContain("This worktree is new: its dependencies are not installed yet. Install them first, as the project's lockfiles say: pnpm install --frozen-lockfile.");
+        // Two installs at once in one worktree could break it: the joiner is told whose it is, and installs nothing.
+        expect(joiner).toContain(`This worktree is not new: it is the shared one ${first} made for your role and phase, and only ${first} was told to install its dependencies. Install nothing in it yourself (two installs at once in one worktree can break it): if a dependency you need is missing, ask ${first} with message_agent while it is at work, else say so in your report.`);
+        expect(joiner).not.toContain("This worktree is new");
+        expect(joiner).not.toContain("pnpm install");
+        // An own role's agent has a worktree of its own to set up.
+        expect(own).toContain("This worktree is new: its dependencies are not installed yet. Install them first, as the project's lockfiles say: pnpm install --frozen-lockfile.");
+      } finally {
+        mockIPC(() => undefined);
+      }
+    });
+
+    it("tells each shared agent to write without committing, and an own agent to commit on its branch", async () => {
+      await typedSetup([task("A1", AUDITOR), task("A2", AUDITOR), task("J1", JOURNEY)]);
+      terminals("n1", "n2", "n3");
+      await launchMission("chef");
+      await vi.waitFor(() => expect(sent("n1").length + sent("n2").length + sent("n3").length).toBe(3));
+      for (const id of ["n1", "n2"]) {
+        const [brief] = sent(id);
+        expect(brief).toContain("write your files without committing them");
+        expect(brief).toContain("never commit");
+        expect(brief).not.toContain("commit on your branch");
+      }
+      const [own] = sent("n3");
+      expect(own).toContain("commit on your branch");
+      expect(own).not.toContain("without committing them");
+      expect(own).not.toContain("never commit");
+    });
+  });
+
+  describe("when a task is given to another agent (reassign)", () => {
+    const sharedToNew = (name: string, title: string) =>
+      `"${title}" or ${name} works in a shared worktree: give the sub-task to new, which starts in its role's shared worktree while that one is not committed, in a new one after.`;
+
+    it("refuses a shared task to an agent that reported, and an own task to a shared agent: nothing changes", async () => {
+      await setup(
+        going({
+          plan: [task("A1", AUDITOR), task("A2", AUDITOR), task("J1", JOURNEY), task("J2", JOURNEY)],
+          members: [
+            inGroup(GROUP, "batman", "Batman", "A1"),
+            inGroup(GROUP, "n2", "Cyborg", "A2", { report: reported }),
+            member("n3", "Flash", false, { task: "J1", report: reported, merged: true }),
+            member("n4", "Hulk", false, { task: "J2" }),
+          ],
+        }),
+      );
+      terminalStatusStore.getState().set("n3", { state: "running" });
+      terminalStatusStore.getState().set("n2", { state: "running" });
+      const before = missionNow();
+      // A shared task to an own agent, which reported and was merged.
+      expect(await reassignTask("chef", "batman", "Flash")).toBe(sharedToNew("Flash", "A1"));
+      // An own task to an agent of the shared worktree, which reported.
+      expect(await reassignTask("chef", "n4", "Cyborg")).toBe(sharedToNew("Cyborg", "J2"));
+      expect(missionNow()).toEqual(before);
+      expect(pauseAgents).not.toHaveBeenCalled();
+      expect(missionAddAgent).not.toHaveBeenCalled();
+    });
+
+    it("tells a new agent that joins the group from a holder still at work to install nothing: the worktree is its maker's", async () => {
+      mockIPC((cmd, args) => (cmd === "studio_version" && (args as { path: string }).path === "pnpm-lock.yaml" ? "v1" : cmd === "notes_agent_list" ? [] : undefined));
+      try {
+        await setup(going({ plan: [task("A1", AUDITOR), task("A2", AUDITOR)], members: [inGroup(GROUP, "batman", "Batman", "A1"), inGroup(GROUP, "n2", "Cyborg", "A2")] }));
+        terminalStatusStore.getState().set("batman", { state: "running" });
+        terminalStatusStore.getState().set("n2", { state: "running" });
+        terminals("n7");
+        const result = await reassignTask("chef", "n2", "nouveau");
+        const name = (result as { name: string }).name;
+        // Not in place (Cyborg was at work): it joins the open group, in its worktree, made by Batman.
+        expect(missionAddAgent).not.toHaveBeenCalled();
+        expect(missionNow().members.find((m) => m.name === name)).toMatchObject({ shared: true, branch: GROUP.branch, worktreeOf: GROUP.owner });
+        await vi.waitFor(() => expect(sent("n7")).toHaveLength(1));
+        expect(sent("n7")[0]).toContain("This worktree is not new: it is the shared one Batman made for your role and phase, and only Batman was told to install its dependencies.");
+        expect(sent("n7")[0]).not.toContain("This worktree is new");
+      } finally {
+        mockIPC(() => undefined);
+      }
+    });
+
+    describe("to a new agent, from a holder that stopped before it reported", () => {
+      const stopped = (extra: Partial<Mission> = {}) =>
+        setup(
+          going({
+            plan: [task("A1", AUDITOR), task("A2", AUDITOR)],
+            members: [inGroup(GROUP, "batman", "Batman", "A1"), inGroup(GROUP, "n2", "Cyborg", "A2")],
+            ...extra,
+          }),
+        ).then(() => {
+          // dummyPlane restarted, or its terminal died: its work is in the group's worktree; its teammate goes on there.
+          terminalStatusStore.getState().set("batman", { state: "exited", code: 1 });
+          terminalStatusStore.getState().set("n2", { state: "running" });
+          terminals("n7");
+        });
+
+      it("opens it in the group's worktree, on its branch, while the group is open", async () => {
+        await stopped();
+        const result = await reassignTask("chef", "batman", "nouveau");
+        expect(result).toEqual({ name: expect.any(String) });
+        const name = (result as { name: string }).name;
+        expect(missionAddAgent).not.toHaveBeenCalled();
+        expect(opened().cwd).toBe(GROUP.worktree);
+        expect(missionNow().members.find((m) => m.name === name)).toMatchObject({ nodeId: "n7", task: "A1", shared: true, branch: GROUP.branch, worktree: GROUP.worktree, worktreeOf: GROUP.owner });
+        expect(missionNow().members[0].handedTo).toBe(name);
+        await vi.waitFor(() => expect(sent("n7")).toHaveLength(1));
+        expect(sent("n7")[0]).toContain(`you work in its worktree, on its branch ${GROUP.branch}`);
+      });
+
+      it("tells it nothing of dependencies when it takes the stopped agent's place in the group's worktree", async () => {
+        mockIPC((cmd, args) => (cmd === "studio_version" && (args as { path: string }).path === "pnpm-lock.yaml" ? "v1" : cmd === "notes_agent_list" ? [] : undefined));
+        try {
+          await stopped();
+          await reassignTask("chef", "batman", "nouveau");
+          await vi.waitFor(() => expect(sent("n7")).toHaveLength(1));
+          expect(sent("n7")[0]).not.toContain("This worktree is new");
+          expect(sent("n7")[0]).not.toContain("This worktree is not new");
+        } finally {
+          mockIPC(() => undefined);
+        }
+      });
+
+      it("opens it in a new worktree once the group was committed: its record names the branch", async () => {
+        await stopped({ groups: [{ branch: GROUP.branch, commit: "abc1234", merged: true }] });
+        const result = await reassignTask("chef", "batman", "nouveau");
+        const name = (result as { name: string }).name;
+        expect(missionAddAgent).toHaveBeenCalledTimes(1);
+        const made = missionNow().members.find((m) => m.name === name)!;
+        // Still a shared role's task: it is the first of a new group, in a worktree cut from the mission's branch.
+        expect(made).toMatchObject({ nodeId: "n7", task: "A1", shared: true });
+        expect(made.branch).not.toBe(GROUP.branch);
+        expect(made.worktree).not.toBe(GROUP.worktree);
+        expect(made.worktreeOf).toBeUndefined();
+        expect(opened().cwd).toBe(made.worktree);
+        await vi.waitFor(() => expect(sent("n7")).toHaveLength(1));
+        expect(sent("n7")[0]).not.toContain("you work in its worktree");
+        expect(sent("n7")[0]).toContain("merge no branch yourself");
+      });
+    });
+  });
+
+  describe("merge", () => {
+    const merging = () =>
+      setup(
+        going({
+          plan: [task("A1", AUDITOR), task("A2", AUDITOR)],
+          members: [inGroup(GROUP, "batman", "Batman", "A1", { report: reported }), inGroup(GROUP, "n2", "Cyborg", "A2")],
+        }),
+      ).then(() => terminalStatusStore.getState().set("n2", { state: "running" }));
+    const MESSAGE = expect.stringContaining("Auditor: shared worktree of Batman, Cyborg");
+
+    it("never merges a shared agent that reported while its teammate works, and says why", async () => {
+      await merging();
+      const said = await mergeMission("chef");
+      expect(said).toMatch(/^Not merged: /);
+      expect(said).toContain("Batman (in the shared worktree of Auditor, committed and merged once Cyborg reported)");
+      expect(missionMerge).not.toHaveBeenCalled();
+      expect(missionCommitShared).not.toHaveBeenCalled();
+      expect(missionNow().members[0].merged).toBeUndefined();
+      expect(missionNow().groups).toBeUndefined();
+    });
+
+    it("commits the group once its last agent reported, merges its branch once, and answers with the group's lines", async () => {
+      await merging();
+      await mergeMission("chef");
+      updateMember("chef", "n2", { report: reported });
+      const said = await mergeMission("chef");
+      expect(missionCommitShared).toHaveBeenCalledExactlyOnceWith(GROUP.worktree, GROUP.branch, MESSAGE);
+      expect(missionMerge).toHaveBeenCalledExactlyOnceWith("C:/w/auth", GROUP.worktree, GROUP.branch, MESSAGE);
+      // The commit, then the merge, each once.
+      expect(vi.mocked(missionCommitShared).mock.invocationCallOrder[0]).toBeLessThan(vi.mocked(missionMerge).mock.invocationCallOrder[0]);
+      expect(said).toBe(
+        "Branch dummyplane/auth:\nAuditor: dummyPlane committed the shared worktree of Batman, Cyborg (abc1234, 1 file). Auditor: merged into the mission's branch; its tasks count as merged.",
+      );
+      // Its record closes the group; both agents' own records follow.
+      expect(missionNow().groups).toEqual([{ branch: GROUP.branch, commit: "abc1234", merged: true }]);
+      expect(missionNow().members.map((m) => [m.merged, m.squashed])).toEqual([[true, "h1"], [true, "h1"]]);
+      // Merged once: a later merge commits and merges nothing more, and counts the group's agents as already in.
+      expect(await mergeMission("chef")).toBe("Branch dummyplane/auth:\n2 agents already merged, nothing new.");
+      expect(missionCommitShared).toHaveBeenCalledTimes(1);
+      expect(missionMerge).toHaveBeenCalledTimes(1);
+    });
+
+    it("removes no worktree after a group's merge, as an own agent's merge closes its own (Stop finished agents on)", async () => {
+      subagentSettingsStore.setState({ stopFinished: true });
+      await setup(
+        going({
+          plan: [task("A1", AUDITOR), task("A2", AUDITOR), task("J1", JOURNEY)],
+          members: [inGroup(GROUP, "batman", "Batman", "A1", { report: reported }), inGroup(GROUP, "n2", "Cyborg", "A2", { report: reported }), member("n3", "Flash", false, { task: "J1", report: reported })],
+        }),
+      );
+      terminalStatusStore.getState().set("n2", { state: "running" });
+      terminalStatusStore.getState().set("n3", { state: "running" });
+      const said = (await mergeMission("chef")).split("\n");
+      expect(said).toContain("Flash: merged — it closes now, its worktree and branch removed");
+      expect(said.some((line) => line.includes("Auditor: merged into the mission's branch"))).toBe(true);
+      // The own agent's merge closed it and removed its worktree: the control that makes the rest mean something.
+      await vi.waitFor(() => expect(stopTerminal).toHaveBeenCalledWith("n3"));
+      terminalStatusStore.getState().set("n3", { state: "exited", code: 0 });
+      await vi.waitFor(() => expect(missionRemoveAgent).toHaveBeenCalledWith("C:/code/proj", "auth", { name: "Flash", squashed: "h1" }));
+      // The group's agents stay, with their worktree, through this merge and the next.
+      await mergeMission("chef");
+      expect(missionRemoveAgent).toHaveBeenCalledTimes(1);
+      for (const id of ["batman", "n2"]) expect(stopTerminal).not.toHaveBeenCalledWith(id);
+      expect(missionNow().members.filter((m) => m.shared).map((m) => m.cleanedUp)).toEqual([undefined, undefined]);
+    });
+  });
+
+  describe("the mission's clean-up", () => {
+    const AUDITING = { branch: "dummyplane/auth-flash", worktree: "C:/w/flash", owner: "Flash" };
+
+    it("keeps the worktree of a group dummyPlane never committed, naming its agents, and not one it committed", async () => {
+      await setup({
+        state: "terminee",
+        project: "C:/code/proj",
+        slug: "auth",
+        base: "main",
+        summary: "ok",
+        plan: [task("A1", AUDITOR, "Capture"), task("A2", AUDITOR, "Capture"), task("A3", AUDITOR, "Audit"), task("A4", AUDITOR, "Audit")],
+        members: [
+          inGroup(GROUP, "batman", "Batman", "A1", { report: reported }),
+          inGroup(GROUP, "n2", "Cyborg", "A2", { report: reported }),
+          inGroup(AUDITING, "n3", "Flash", "A3", { report: reported, merged: true }),
+          inGroup(AUDITING, "n4", "Hulk", "A4", { report: reported, merged: true }),
+        ],
+        groups: [{ branch: AUDITING.branch, commit: "def5678", merged: true }],
+      });
+      // Batman's terminal is a node of the store: it finished, so the clean-up closes it at once, nothing to wait for.
+      terminalStatusStore.getState().set("batman", { state: "stopped" });
+      vi.mocked(missionCleanup).mockResolvedValue({ removed: ["auth-flash"], kept: ["dummyplane/auth-batman (commits not in the user's branch)"] });
+      const result = await cleanMission("chef");
+      expect(result).toEqual({ removed: ["auth-flash"], kept: ["dummyplane/auth-batman (commits not in the user's branch)"], open: [] });
+      // Capture's agents wrote and nobody committed: the worktree stays as it is. Audit's was committed: it goes like any other.
+      expect(missionCleanup).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(missionCleanup).mock.calls[0][4]).toEqual([{ path: GROUP.worktree, why: "shared worktree of Batman, Cyborg, never committed" }]);
+    });
   });
 });

@@ -9,7 +9,7 @@ import { agentActivityStore } from "@/store/agentActivity";
 import { isManagerNode, nodesStore, terminalOf, type NodeRecord } from "@/store/nodes";
 import { isRunning, terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
-import { budgetOf, NEW_MISSION, spentMin, type Member, type Mission, type ReportStatus } from "./mission";
+import { budgetOf, budgetShownAsTarget, NEW_MISSION, spentMin, type Member, type Mission, type ReportStatus } from "./mission";
 
 /** A fleet's mission — a fresh one until it has its own; undefined for any other node. */
 export function missionOf(record: NodeRecord | undefined): Mission | undefined {
@@ -244,6 +244,8 @@ export interface MemberBudget {
   spent: number;
   budget: number;
   report?: ReportStatus;
+  /** Its budget is only a target (`budgetShownAsTarget`): a quiet bar, its title says so. */
+  target?: true;
 }
 
 /** The time and budget of each agent of a running mission, by node. */
@@ -255,7 +257,7 @@ export function memberBudgets(nodes: Record<string, NodeRecord>, now: number): R
     if (mission?.state !== "en_cours" || closedFleets.has(fleetId)) continue;
     for (const m of mission.members) {
       if (m.sentAt !== undefined && !m.handedTo) {
-        budgets[m.nodeId] = { spent: spentMin(m, now), budget: budgetOf(m), ...(m.report ? { report: m.report.status } : {}) };
+        budgets[m.nodeId] = { spent: spentMin(m, now), budget: budgetOf(m), ...(m.report ? { report: m.report.status } : {}), ...(budgetShownAsTarget(mission) ? { target: true as const } : {}) };
       }
     }
   }

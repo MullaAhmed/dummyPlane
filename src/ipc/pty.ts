@@ -54,6 +54,10 @@ export interface ClaudeLaunch {
   preset?: PresetLaunch;
   /** The repo has agent presets: its prompt says that a preset is spawn_agent's shortcut (Rust's `prompts::with_presets_hint`). */
   presetsHint?: boolean;
+  /** `--add-dir`, one per folder: what it may read and write beyond its folder (a typed mission's scratch folder). */
+  addDirs?: string[];
+  /** A typed fleet's block (`@/mission/fleetType`), after a Fleet's or a Manager's role prompt (Rust's `prompts::with_fleet_type`). */
+  fleetType?: string;
 }
 
 /** What a Codex terminal is for, as `ClaudeLaunch` says it for Claude. Mirrors Rust's `CodexLaunch`. */
@@ -67,6 +71,8 @@ export interface CodexLaunch {
   model?: string;
   /** A sub-agent's: the skills, MCP servers and plugins its spawner picked for it. */
   extras?: SubagentExtras;
+  /** A typed fleet's block, after a Fleet's or a Manager's role in its profile (Rust's `prompts::with_fleet_type`). */
+  fleetType?: string;
 }
 
 /** Agents of the launch menu, in menu order. */

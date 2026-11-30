@@ -50,6 +50,19 @@ describe("deployPreset", () => {
     expect(result).toEqual({ groups: 2, agents: 3, fleets: 1, substituted: 0, fleetsSkipped: 0 });
   });
 
+  it("poses a fleet of the type the preset kept, and a Generic one with none", async () => {
+    const asked: unknown[][] = [];
+    const { made } = deps({
+      addFleet: vi.fn(async (...args: unknown[]) => {
+        asked.push(args);
+        return `chef${asked.length}`;
+      }),
+    });
+    await deployPreset({ ...preset, fleets: [{ name: "Chef", groups: [1], fleetTypeId: "t-audit" }, { name: "Seul", groups: [0] }] }, made);
+    // The type goes to the fleet's creation, which keeps it only if the project has it; Generic is asked with the group alone.
+    expect(asked).toEqual([["f2", "t-audit"], ["f1"]]);
+  });
+
   it("keeps the team's shape around the view's center: relative positions, each group centered on its own grid", async () => {
     const { made, plans } = deps();
     await deployPreset(preset, made);

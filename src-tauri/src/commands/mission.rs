@@ -3,7 +3,7 @@ use std::path::Path;
 use crate::error::{AppError, AppResult};
 use crate::mission::{
     self, AgentBranch, Cleanup, HeldOpen, LandOutcome, Landing, Leftovers, LeftoversChosen,
-    MergeReport, Probe, ProbeAgent, Worktree,
+    MergeReport, Probe, ProbeAgent, Selection, SharedCommit, Worktree,
 };
 use crate::power::KeepAwake;
 use crate::tickets::{self, ProjectChecks};
@@ -28,13 +28,17 @@ pub async fn mission_prepare(project: String, name: String) -> AppResult<Worktre
     blocking(move || mission::prepare(Path::new(&project), &name)).await
 }
 
+/// `selection`: the skills and subagents of the agent's preset, the only ones its worktree takes of the project's
+/// `.claude`; none, all of them.
 #[tauri::command]
 pub async fn mission_add_agent(
     project: String,
     mission: String,
     agent: String,
+    selection: Option<Selection>,
 ) -> AppResult<Worktree> {
-    blocking(move || mission::add_agent(Path::new(&project), &mission, &agent)).await
+    blocking(move || mission::add_agent(Path::new(&project), &mission, &agent, selection.as_ref()))
+        .await
 }
 
 /// `mission` and `agent` are the worktrees' paths; `message`, the squash's commit message; `since`, the head the
@@ -88,6 +92,17 @@ pub async fn mission_probe(
     agents: Vec<ProbeAgent>,
 ) -> AppResult<Vec<Option<Probe>>> {
     blocking(move || mission::probe_agents(Path::new(&mission), &agents)).await
+}
+
+/// Commits what a shared worktree holds on its own branch `branch`, as `message`, for the merge that follows: `worktree`
+/// is its path. Never an empty commit, never an `.env*` (`mission::commit_shared`).
+#[tauri::command]
+pub async fn mission_commit_shared(
+    worktree: String,
+    branch: String,
+    message: String,
+) -> AppResult<SharedCommit> {
+    blocking(move || mission::commit_shared(Path::new(&worktree), &branch, &message)).await
 }
 
 /// The project's `BACKLOG.md`.

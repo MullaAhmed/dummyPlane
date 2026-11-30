@@ -1,6 +1,7 @@
 pub mod accounts;
 pub mod agents;
 pub mod app;
+pub mod fleet_types;
 pub mod git;
 pub mod github;
 pub mod mission;

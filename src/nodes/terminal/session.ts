@@ -11,6 +11,7 @@ import { isRunning, restartInTurn, statusOf, stillOpen, terminalStatusStore, wai
 import { accountsStore, loadAccounts } from "@/accounts/store";
 import { markLaunch, markResumedLaunch } from "@/usage/usageStore";
 import { readSubagentExtras } from "@/ipc/subagentExtras";
+import { grantedFolders, typeBlockFor } from "@/mission/fleetGrants";
 import { buildSpawnSpec, launchSettingsOf, sameLaunch, type LaunchMode } from "./launch";
 import { applyShellAgent } from "./shellAgent";
 import { accountsMessages } from "@/accounts/messages";
@@ -118,6 +119,14 @@ export async function startSession(nodeId: string, term: TermSink, payload: Term
     // for it (a launch asks nothing of the presets of a terminal without one): a repo not loaded yet this run is told in the
     // tool's description instead, which is read from the database.
     if (spec.claude && loadedPresetsOfRepo(nodeId)) spec.claude.presetsHint = true;
+    // A typed fleet's Fleet and Manager read its type after their role, rebuilt at each launch; Generic's prompt is as it was.
+    const typing = typeBlockFor(nodeId, started);
+    const block = typing ? await typing : undefined;
+    if (block && spec.claude) spec.claude.fleetType = block;
+    if (block && spec.codex) spec.codex.fleetType = block;
+    // A typed mission's scratch folder, for its Claude sessions (`--add-dir`).
+    const granted = grantedFolders(nodeId, started);
+    if (spec.claude && granted.length > 0) spec.claude.addDirs = granted;
     notePresetMissing(nodeId, started, spec, deleted);
     // A resumed conversation brings its earlier spending: the usage counts this launch's only.
     if (payload.agent === "claude" && mode !== "new") markResumedLaunch(nodeId);

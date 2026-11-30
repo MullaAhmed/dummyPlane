@@ -59,6 +59,7 @@ const TOOLS: Record<string, string> = {
   clean_up_leftovers: "clean_up_leftovers",
   move_card: "move_card",
   need_user: "need_user",
+  pass_gate: "pass_gate",
   message_manager: "message_manager",
   message_fleet: "message_fleet",
   hand_off: "hand_off",

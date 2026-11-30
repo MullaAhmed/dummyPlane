@@ -83,6 +83,8 @@ export const nodesMessages = defineMessages(
     /** The title of a member's budget bar under its terminal: its time over its budget, in minutes. */
     budgetBar: {
       spent: (spent: number, budget: number) => `${spent} / ${budget} min`,
+      // A budget that is only a target (a fleet type's "targets"): passing it is no overrun.
+      target: (spent: number, budget: number) => `${spent} / ${budget} min target`,
       done: (spent: number, budget: number) => `${stateWords.done} in ${spent} min of ${budget}`,
       blocked: (spent: number, budget: number) => `${stateWords.blocked} after ${spent} min of ${budget}`,
       failed: (spent: number, budget: number) => `${stateWords.failed} after ${spent} min of ${budget}`,

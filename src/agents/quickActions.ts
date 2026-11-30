@@ -42,11 +42,11 @@ export async function newTerminalInFolder(at?: Point) {
   launchAt(defaultAgent(await loadedAgents()), at, { ...defaultLaunchOptions(), cwd: folder });
 }
 
-/** "Fleet": at `at`, else at the center of the view, like a launch. */
-export function placeFleet(at?: Point) {
+/** "Fleet": at `at`, else at the center of the view, like a launch. `fleetTypeId`: the fleet type picked, none for Generic. */
+export function placeFleet(at?: Point, fleetTypeId?: string) {
   const workspaceId = workspacesStore.getState().activeId;
   if (!workspaceId) return;
-  void addFleet(workspaceId, at ?? viewportCenter(canvasStore.getState().view, currentWorkArea())).catch(reportLaunchError);
+  void addFleet(workspaceId, at ?? viewportCenter(canvasStore.getState().view, currentWorkArea()), fleetTypeId).catch(reportLaunchError);
 }
 
 /**

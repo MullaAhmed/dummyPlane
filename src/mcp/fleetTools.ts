@@ -1,3 +1,5 @@
+import { presetApplies } from "@/agentPresets/fingerprint";
+import { launchPresetOf } from "@/agentPresets/launch";
 import { talk } from "@/agents/talkWires";
 import { pauseAgents } from "@/agents/broadcast";
 import { wakeable, wakeFinished, wakingUp } from "@/agents/finishedStop";
@@ -9,7 +11,10 @@ import { missionFolder } from "@/mission/folder";
 import { closeTerminals, deliveryPending, endMission, launchMission, mergeMission, reassignTask } from "@/mission/launch";
 import { missionMessages } from "@/mission/messages";
 import { levelsRequired, subTaskModel, teamAgent } from "@/mission/teamModel";
-import { BUDGET_WARN_AT, budgetOf, conflictPending, memberTime, NEW_AGENT, nightMin, oneLine, proposedPlan, proposedTasks, reassignable, remainingGlobal, sameName, spentMin, subTasksNamedBy, type Member, type Mission, type QueuedTask, type SubTask } from "@/mission/mission";
+import { BUDGET_WARN_AT, budgetOf, conflictPending, memberTime, NEW_AGENT, nightMin, noNewWork, oneLine, proposedPlan, proposedTasks, reassignable, remainingGlobal, sameName, spentMin, subTasksNamedBy, withRoleLevel, type Member, type Mission, type PlanPreset, type PresetLookup, type QueuedTask, type RoleLookup, type SubTask } from "@/mission/mission";
+import { planPresets, presetLabel, presetModelOf } from "@/mission/presets";
+import { capHold } from "@/mission/caps";
+import { planRoles, typedFleet, typeMaxActive } from "@/mission/fleetType";
 import type { StepState } from "@/nodes/steps";
 import { activeCount, relaunchTakesSeat, seatsOf } from "@/mission/active";
 import { stopMission } from "@/mission/stop";
@@ -17,7 +22,8 @@ import { duplicateWork } from "@/mission/activeWork";
 import { cleanUpFinished } from "@/mission/cleanup";
 import { askLeftovers } from "@/mission/leftovers";
 import { askToLand } from "@/mission/land";
-import { changesOf, inFlightTitles, proposedAmendment, titlesOf } from "@/mission/amendment";
+import { applyAtOnce, changesOf, inFlightTitles, proposedAmendment, titlesOf } from "@/mission/amendment";
+import { amendmentKind, askGate, gateAmendment, GENERIC_PHASES, handedPhases, heldByPhase, notOverText, passGate, phaseHold, phasesLeft, phaseStates, planPhases, planRule, plannedWith, queueRule, runningPhases, withPhases, type PhaseLookup } from "@/mission/phases";
 import { resolvedWaits, startedTitles, waitState } from "@/mission/waits";
 import { giveNext, pumpQueue, settleQueue } from "@/mission/queue";
 import { todoColumnOf } from "@/kanban/missionLink";
@@ -78,6 +84,9 @@ function missionToolSpecs(manager: boolean) {
                 level: { type: "string", enum: ["low", "medium", "high", "extreme"], description: d.planLevel },
                 card: { type: "string", description: d.planCard },
                 waits_for: { type: "array", items: { type: "string" }, description: d.planWaitsFor },
+                preset: { type: "string", description: d.planPreset },
+                role: { type: "string", description: d.planRole },
+                phase: { type: "string", description: t().phases.tools.planPhase },
               },
               required: ["title", "brief", "agent", "budget_min"],
             },
@@ -107,6 +116,9 @@ function missionToolSpecs(manager: boolean) {
                 group: { type: "string", description: d.taskGroup },
                 card: { type: "string", description: d.taskCard },
                 waits_for: { type: "array", items: { type: "string" }, description: d.taskWaitsFor },
+                preset: { type: "string", description: d.taskPreset },
+                role: { type: "string", description: d.taskRole },
+                phase: { type: "string", description: t().phases.tools.taskPhase },
               },
               required: ["title", "brief", "budget_min"],
             },
@@ -181,7 +193,20 @@ function missionToolSpecs(manager: boolean) {
       description: manager ? d.managerFinish : d.finish,
       inputSchema: { type: "object", properties: { summary: { type: "string", description: d.finishSummary }, check: { type: "array", items: { type: "string" }, description: d.finishCheck } }, required: ["summary"] },
     },
-    { name: "need_user", description: d.needUser, inputSchema: { type: "object", properties: { reason: { type: "string", description: d.needUserReason } }, required: ["reason"] } },
+    {
+      name: "need_user",
+      description: d.needUser,
+      inputSchema: { type: "object", properties: { reason: { type: "string", description: d.needUserReason }, gate: { type: "string", description: t().phases.tools.needUserGate } }, required: ["reason"] },
+    },
+    {
+      name: "pass_gate",
+      description: t().phases.tools.passGate,
+      inputSchema: {
+        type: "object",
+        properties: { phase: { type: "string", description: t().phases.tools.passGatePhase }, answer: { type: "string", description: t().phases.tools.passGateAnswer } },
+        required: ["phase", "answer"],
+      },
+    },
     { name: "message_manager", description: d.messageManager, inputSchema: { type: "object", properties: { text: { type: "string", description: d.messageText } }, required: ["text"] } },
     { name: "message_fleet", description: d.messageFleet, inputSchema: { type: "object", properties: { text: { type: "string", description: d.messageText } }, required: ["text"] } },
     { name: "stop_mission", description: d.stopMission, inputSchema: { type: "object", properties: { reason: { type: "string", description: d.stopReason } }, required: ["reason"] } },
@@ -209,7 +234,7 @@ export const FLEET_TOOLS: readonly string[] = ["mission", "propose_plan", "add_t
 /** The team's tools, the Fleet's only for a mission launched before Managers existed: it runs it to its end the old way. */
 export const LEGACY_TOOLS: readonly string[] = ["next_task", "read_output", "write", "extend", "interrupt", "reassign", "merge", "finish"];
 /** A mission's Manager's tools: it runs the board's cards with the team, and answers its Fleet with message_fleet. */
-export const MANAGER_TOOLS: readonly string[] = ["mission", "add_tasks", "queue", "next_task", "board", "move_card", "team", "read_output", "write", "extend", "interrupt", "relaunch", "reassign", "merge", "land", "close_agent", "finish", "need_user", "message_fleet"];
+export const MANAGER_TOOLS: readonly string[] = ["mission", "add_tasks", "queue", "next_task", "board", "move_card", "team", "read_output", "write", "extend", "interrupt", "relaunch", "reassign", "merge", "land", "close_agent", "finish", "need_user", "pass_gate", "message_fleet"];
 
 /** Whether a Fleet's mission runs the old way: under way, with no Manager. Only then does the Fleet list the team's tools. */
 export const runsTheOldWay = (mission: Mission | undefined) => (mission?.state === "en_cours" || mission?.state === "lancement") && !mission.manager;
@@ -257,16 +282,17 @@ export const FLEET_ONLY = new Set([
   "close_agent",
   "move_card",
   "need_user",
+  "pass_gate",
   "message_manager",
   "message_fleet",
 ]);
 
 /** Internal names of the Manager's own tools: a Fleet, or an agent, that calls one is told whose it is. */
-export const MANAGER_ONLY = new Set(["move_card", "need_user", "message_fleet", "close_agent"]);
+export const MANAGER_ONLY = new Set(["move_card", "need_user", "pass_gate", "message_fleet", "close_agent"]);
 /** Internal names of the team's tools the Fleet keeps for a mission run the old way. */
 const LEGACY_INTERNAL = new Set(["next_task", "lire_sortie", "ecrire", "prolonger", "interrompre", "relaunch", "reattribuer", "fusionner", "terminer"]);
 /** Internal names of the Manager's tools; message_manager is not one of them, the Fleet's alone (`FLEET_ONLY`). */
-const MANAGER_INTERNAL = new Set(["mission", "add_tasks", "queue", "next_task", "board", "move_card", "equipe", "lire_sortie", "ecrire", "prolonger", "interrompre", "relaunch", "reattribuer", "fusionner", "land", "close_agent", "terminer", "need_user", "message_fleet"]);
+const MANAGER_INTERNAL = new Set(["mission", "add_tasks", "queue", "next_task", "board", "move_card", "equipe", "lire_sortie", "ecrire", "prolonger", "interrompre", "relaunch", "reattribuer", "fusionner", "land", "close_agent", "terminer", "need_user", "pass_gate", "message_fleet"]);
 
 const json = (value: unknown) => said(JSON.stringify(value, null, 2));
 const formed = (mission: Mission) => mission.state === "en_cours" || mission.state === "terminee";
@@ -278,11 +304,14 @@ function memberNamed(mission: Mission, raw: unknown): Member | string {
   return mission.members.find((m) => sameName(m.name, name)) ?? t().fleet.notMember(name, mission.members.map((m) => m.name));
 }
 
-/** The model a sub-task's agent has, once one holds it; before, the one the go-ahead will give it, a linked agent's included (`subTaskModel`). */
-function modelOfSubTask(fleetId: string, mission: Mission, subtask: { title: string; agent: string; level?: Level }): string | null {
+/**
+ * The model a sub-task's agent has, once one holds it; before, the one the go-ahead will give it, a linked agent's
+ * included (`subTaskModel`), its preset's own when it sets one (`@/mission/presets`).
+ */
+function modelOfSubTask(fleetId: string, mission: Mission, subtask: { title: string; agent: string; level?: Level; preset?: PlanPreset }): string | null {
   const holder = mission.members.find((m) => !m.handedTo && m.task === subtask.title);
   if (holder) return holder.model ? modelLabel(holder.model) : null;
-  const model = subTaskModel(fleetId, mission, subtask);
+  const model = presetModelOf(subtask.preset) ?? subTaskModel(fleetId, mission, subtask);
   return model ? modelLabel(model) : null;
 }
 
@@ -301,6 +330,10 @@ function planEntry(fleetId: string, mission: Mission, s: SubTask, brief: string)
     // Once an agent holds the sub-task, its own model counts: reassign may have given it to one that keeps its own.
     model: modelOfSubTask(fleetId, mission, s),
     card: s.card ?? null,
+    // The role and the kit its new agent starts from: only on a sub-task that names them, the answer stays short.
+    ...(s.role ? { role: s.role.name } : {}),
+    ...(s.preset ? { preset: presetLabel(fleetId, s.preset) } : {}),
+    ...(s.phase ? { phase: s.phase } : {}),
   };
 }
 
@@ -342,6 +375,10 @@ function describeMission(fleetId: string, mission: Mission, args: Record<string,
     // Its switch when set, else the global setting: on, each sub-task's level picks its agent's model.
     router: missionRouterOn(mission),
     branch: mission.branch ?? null,
+    // A typed mission's folders, resolved at its go-ahead: a Fleet that runs on tells the user where they are.
+    ...(mission.folders ? { reports_folder: mission.folders.reports ?? null, scratch_folder: mission.folders.scratch ?? null } : {}),
+    // A typed mission's phases and where each stands (`@/mission/phases`): only on one that has them.
+    ...phaseStates(mission),
     plan: plan && plan.slice(0, shown),
     ...(plan && shown < plan.length ? { plan_left_out: f.left.subtasks(plan.length - shown) } : {}),
     linked_agents: canvasKnown(fleetId)
@@ -388,25 +425,47 @@ function alreadyOnIt(fleetId: string, tasks: readonly { title: string; brief: st
  * `propose_plan` on a running mission: an amendment to its waiting tasks, which the user approves in the panel as they
  * did the first plan (`@/mission/amendment`). Nothing changes before; a later call replaces the pending one.
  */
-function proposeAmendment(fleetId: string, mission: Mission, args: Record<string, unknown>): ToolResult {
+function proposeAmendment(fleetId: string, mission: Mission, args: Record<string, unknown>, presets?: PresetLookup, roles?: RoleLookup): ToolResult {
   const named = Array.isArray(args.sous_taches) && args.sous_taches.some((s) => Boolean((s as Record<string, unknown> | null)?.groupe));
   if (named && !canvasKnown(fleetId)) return refused(t().fleet.hiddenWorkspace);
   const cards = linkedBoards(fleetId).flatMap(({ board }) => Object.keys(board.cards));
-  const result = proposedAmendment(args, asPlanned(fleetId, mission), inFlightTitles(fleetId, mission), linkedGroups(fleetId), cards);
+  const result = proposedAmendment(args, asPlanned(fleetId, mission), inFlightTitles(fleetId, mission), linkedGroups(fleetId), cards, presets, roles);
   if (typeof result === "string") return refused(result);
-  const { amendment, changes } = result;
+  // Each task's phase, as its flow holds them (`@/mission/phases`): an edit keeps the waiting task's.
+  const phases = runningPhases(fleetId, mission);
+  const phased = withPhases(args.sous_taches, result.amendment.tasks, phases, mission.queue ?? []);
+  if (typeof phased === "string") return refused(phased);
+  const changes = changesOf(mission.queue ?? [], { ...result.amendment, tasks: phased });
+  // Under plan approval by phase, a change inside open phases applies at once; the next phase's tasks are its gate's approval.
+  const kind = amendmentKind(mission, [...changes.edited, ...changes.added], changes.dropped, phases);
+  if (typeof kind === "string") return refused(kind);
+  const proposal = { ...result.amendment, tasks: phased };
+  const amendment = kind?.kind === "opens" ? gateAmendment(proposal, kind.phase) : proposal;
   // A task an agent is at work on is not queued again, as for add_tasks: only the tasks the amendment adds.
   const already = alreadyOnIt(fleetId, changes.added, [fleetId, mission.manager]);
   if (already.length > 0) return refused(t().fleet.duplicatePlan(already));
+  if (kind?.kind === "atOnce") {
+    const applied = applyAtOnce(fleetId, amendment);
+    return "said" in applied ? said(applied.said) : refused(applied.refused);
+  }
   const replaced = mission.amendment !== undefined;
   setMission(fleetId, { amendment });
   const proposed = t().fleet.amendmentProposed(changes.added.length, changes.edited.length, changes.dropped.length);
   return said(replaced ? `${t().fleet.amendmentPending} ${proposed}` : proposed);
 }
 
-async function proposePlan(fleetId: string, asked: Mission, args: Record<string, unknown>): Promise<ToolResult> {
+async function proposePlan(fleetId: string, given: Mission, args: Record<string, unknown>): Promise<ToolResult> {
+  // The repo's presets, read first when a sub-task names one (`@/mission/presets`), the fleet type's roster when one
+  // names a role, and a typed fleet's Max active agents (`@/mission/fleetType`): the mission is read again after the wait.
+  const presets = await planPresets(fleetId, args.sous_taches);
+  const roles = await planRoles(fleetId, args.sous_taches);
+  const typed = typedFleet(fleetId);
+  const typeMax = typed ? await typeMaxActive(fleetId) : undefined;
+  // A typed fleet's phases (`@/mission/phases`): its type's, before the go-ahead; Generic waits for nothing.
+  const phases = typed ? await planPhases(fleetId, missionOf(nodesStore.getState().nodes[fleetId]) ?? given, true) : GENERIC_PHASES;
+  const asked = presets || roles || typed ? (missionOf(nodesStore.getState().nodes[fleetId]) ?? given) : given;
   if (asked.state === "lancement") return refused(t().fleet.running);
-  if (asked.state === "en_cours") return proposeAmendment(fleetId, asked, args);
+  if (asked.state === "en_cours") return proposeAmendment(fleetId, asked, args, presets, roles);
   let mission = asked;
   // What the Fleet's cleanup told it, to say with whatever follows: the mission it drafts on is a new one.
   let cleaned = "";
@@ -420,16 +479,25 @@ async function proposePlan(fleetId: string, asked: Mission, args: Record<string,
     // Read again: the mission was reset, its settings (Max agents, the router) kept.
     mission = missionOf(nodesStore.getState().nodes[fleetId]) ?? mission;
   }
+  // A typed fleet's first plan of a mission takes the type's Max active agents; the user may still change it in the
+  // panel, and a night keeps what its dialog set.
+  const maxAgents = typeMax !== undefined && mission.state === "redaction" && !mission.overnight && typeMax !== mission.maxAgents ? typeMax : undefined;
+  if (maxAgents !== undefined) mission = { ...mission, maxAgents };
   const failed = (text: string) => refused(cleaned ? `${cleaned} ${text}` : text);
   const onCanvas = (s: Record<string, unknown> | null) => !sameName(String(s?.agent ?? ""), NEW_AGENT) || Boolean(s?.groupe);
   const named = Array.isArray(args.sous_taches) && args.sous_taches.some((s) => onCanvas(s as Record<string, unknown> | null));
   if (named && !canvasKnown(fleetId)) return failed(t().fleet.hiddenWorkspace);
   const cards = linkedBoards(fleetId).flatMap(({ board }) => Object.keys(board.cards));
   const linked = linkedTeamAgents(fleetId);
-  const drafted = proposedPlan(args, asPlanned(fleetId, mission), linked.map((a) => a.name), linkedGroups(fleetId), cards);
+  const drafted = proposedPlan(args, asPlanned(fleetId, mission), linked.map((a) => a.name), linkedGroups(fleetId), cards, presets, roles);
   if (typeof drafted === "string") return failed(drafted);
+  // Each sub-task's phase, and the plan's rules for them: by phase, the first only; a linked agent's, the first.
+  const phased = withPhases(args.sous_taches, drafted.plan, phases);
+  if (typeof phased === "string") return failed(phased);
+  const ruled = planRule(phased, phases);
+  if (ruled) return failed(ruled);
   // The tasks a sub-task waits for are tasks of this plan, or of the queue: the plan replaces the pending one.
-  const waits = resolvedWaits(drafted.plan, mission.queue ?? [], [], (mission.plan ?? []).map((s) => s.title));
+  const waits = resolvedWaits(phased, mission.queue ?? [], [], (mission.plan ?? []).map((s) => s.title));
   if (typeof waits === "string") return failed(waits);
   // Waiting sub-tasks start from the queue: at the go-ahead some sub-task has to start, or the team would be empty.
   if (waits.every((s) => s.waitsFor?.length)) return failed(t().plan.waitsAll);
@@ -438,7 +506,8 @@ async function proposePlan(fleetId: string, asked: Mission, args: Record<string,
   const taking = linked.filter((a) => result.plan.some((s) => sameName(s.agent, a.name))).map((a) => a.nodeId);
   const already = alreadyOnIt(fleetId, result.plan, [fleetId, mission.manager, ...taking]);
   if (already.length > 0) return failed(t().fleet.duplicatePlan(already));
-  setMission(fleetId, { state: "plan", ...result, error: undefined });
+  // A typed fleet's flow goes with its plan: what the go-ahead opens, as the type stands now (`@/mission/flow`).
+  setMission(fleetId, { state: "plan", ...result, error: undefined, ...(maxAgents !== undefined ? { maxAgents } : {}), ...(typed ? { flow: phases.flow } : {}) });
   // The dialog was the go-ahead: the user has left.
   if (mission.overnight && mission.autoLaunch) {
     void launchMission(fleetId);
@@ -450,6 +519,9 @@ async function proposePlan(fleetId: string, asked: Mission, args: Record<string,
 
 /** `land` (the Fleet, the Manager): asks the user, who alone lands the mission with a click (`@/mission/land`). */
 async function land(fleetId: string, callerId: string): Promise<ToolResult> {
+  // A phase still to plan or to open (`@/mission/phases`): the mission is not through, nothing is offered to land.
+  const left = phasesLeft(missionOf(nodesStore.getState().nodes[fleetId]));
+  if (left) return refused(t().phases.notLanded(notOverText(left)));
   const asked = await askToLand(fleetId, callerId);
   return asked.refused ? refused(asked.text) : said(asked.text);
 }
@@ -503,15 +575,30 @@ async function tickets(fleetId: string, mission: Mission): Promise<ToolResult> {
 /**
  * The core of `add_tasks`, shared with a linked agent's `hand_off` (`./handOff.ts`): the tasks join the queue, each one
  * also a card of the to-do column on a board a Manager runs; `handedBy` names the agent that handed them over. The tasks
- * with their cards and the queue they joined, or what is wrong.
+ * with their cards and the queue they joined, or what is wrong. `presets`: the repo's agent presets, read by add_tasks
+ * when a task names one; hand_off takes none.
  */
-export function enqueueTasks(fleetId: string, mission: Mission, args: Record<string, unknown>, handedBy?: string): { tasks: QueuedTask[]; queue: QueuedTask[]; latest: Mission } | string {
+export function enqueueTasks(
+  fleetId: string,
+  mission: Mission,
+  args: Record<string, unknown>,
+  handedBy?: string,
+  presets?: PresetLookup,
+  roles?: RoleLookup,
+  phases?: PhaseLookup,
+): { tasks: QueuedTask[]; queue: QueuedTask[]; latest: Mission } | string {
   if (mission.state === "terminee") return t().fleet.finished;
   const grouped = Array.isArray(args.tasks) && args.tasks.some((s) => Boolean((s as Record<string, unknown> | null)?.groupe));
   if (grouped && !canvasKnown(fleetId)) return t().fleet.hiddenWorkspace;
   const cards = linkedBoards(fleetId).flatMap(({ board }) => Object.keys(board.cards));
-  const asked = proposedTasks(args, asPlanned(fleetId, mission), linkedGroups(fleetId), cards);
+  const read = proposedTasks(args, asPlanned(fleetId, mission), linkedGroups(fleetId), cards, presets, roles);
+  if (typeof read === "string") return read;
+  // Each task's phase (`@/mission/phases`): add_tasks' as given, and only an open phase's under approval by phase;
+  // hand_off's, which takes none, its mission's current one.
+  const asked = phases ? withPhases(args.tasks, read, phases) : handedPhases(mission, read);
   if (typeof asked === "string") return asked;
+  const ruled = phases ? queueRule(mission, asked, phases) : null;
+  if (ruled) return ruled;
   // What a task waits for: a task of the queue, of the plan (still pending, or running), or one started.
   const proposed = resolvedWaits(asked, mission.queue ?? [], [...startedTitles(mission), ...(mission.plan ?? []).map((s) => s.title)]);
   if (typeof proposed === "string") return proposed;
@@ -522,7 +609,8 @@ export function enqueueTasks(fleetId: string, mission: Mission, args: Record<str
   // Read again: the cards were written meanwhile.
   const latest = missionOf(nodesStore.getState().nodes[fleetId]) ?? mission;
   const queue = [...(latest.queue ?? []), ...tasks];
-  setMission(fleetId, { queue });
+  // Under approval by phase, tasks added to an open phase plan it (`plannedWith`): it may settle once they are through.
+  setMission(fleetId, { queue, ...plannedWith(latest, tasks) });
   return { tasks, queue, latest };
 }
 
@@ -548,11 +636,21 @@ function withDefaultLevels(fleetId: string, mission: Mission, args: Record<strin
   return { args: { ...args, tasks }, defaulted };
 }
 
-function addTasks(fleetId: string, mission: Mission, asked: Record<string, unknown>, caller: string = fleetId): ToolResult {
+async function addTasks(fleetId: string, given: Mission, asked: Record<string, unknown>, caller: string = fleetId): Promise<ToolResult> {
+  // The repo's presets, read first when a task names one (`@/mission/presets`), and the fleet type's roster when one
+  // names a role (`@/mission/fleetType`): the mission is read again after the wait.
+  const presets = await planPresets(fleetId, asked.tasks);
+  const roles = await planRoles(fleetId, asked.tasks);
+  // A typed fleet's phases (`@/mission/phases`); Generic waits for nothing, and refuses a phase.
+  const typed = typedFleet(fleetId);
+  const phases = typed ? await planPhases(fleetId, missionOf(nodesStore.getState().nodes[fleetId]) ?? given) : GENERIC_PHASES;
+  const mission = presets || roles || typed ? (missionOf(nodesStore.getState().nodes[fleetId]) ?? given) : given;
   // Before enqueueTasks: it also serves hand_off, which checks the finished mission itself; here the refusal names who calls.
   if (mission.state === "terminee") return refused(caller === fleetId ? t().fleet.finishedAddTasks : t().fleet.finishedForManager);
-  const { args, defaulted } = withDefaultLevels(fleetId, mission, asked);
-  const added = enqueueTasks(fleetId, mission, args);
+  // A role's level first, where a task gives none: medium for want of a level replaces nothing a role brings.
+  const leveled = roles && Array.isArray(asked.tasks) ? { ...asked, tasks: asked.tasks.map((item: unknown) => (typeof item === "object" && item !== null ? withRoleLevel(item as Record<string, unknown>, roles) : item)) } : asked;
+  const { args, defaulted } = withDefaultLevels(fleetId, mission, leveled);
+  const added = enqueueTasks(fleetId, mission, args, undefined, presets, roles, phases);
   if (typeof added === "string") return refused(added);
   const { tasks, queue, latest } = added;
   if (latest.state === "en_cours" && latest.manager && latest.board) {
@@ -646,12 +744,30 @@ async function moveCardTool(fleetId: string, args: Record<string, unknown>): Pro
 function needUser(fleetId: string, managerId: string, mission: Mission, args: Record<string, unknown>): ToolResult {
   const reason = typeof args.reason === "string" ? oneLine(args.reason) : "";
   if (!reason) return refused(t().fleet.needUserMissing);
+  // A whole plan's gate (`@/mission/phases`): recorded as asked, so that pass_gate opens its phase once the user answered.
+  const gate = typeof args.gate === "string" && args.gate.trim() ? askGate(fleetId, args.gate.trim()) : null;
+  if (typeof gate === "string") return refused(gate);
   if (mission.board) {
     talk(managerId, mission.board);
     talk(mission.board, fleetId);
   }
-  notify(fleetId, t().lines.needsUser(nodeNameOf(nodesStore.getState().nodes[managerId]) || managerNameOf(fleetId), reason));
+  const manager = nodeNameOf(nodesStore.getState().nodes[managerId]) || managerNameOf(fleetId);
+  notify(fleetId, gate ? t().phases.lines.gateAsked(manager, gate.title, reason) : t().lines.needsUser(manager, reason));
   return said(t().fleet.needUserSent(fleetNameOf(fleetId)));
+}
+
+/** `pass_gate` (the Manager, a whole plan): the user answered the gate it asked with need_user; that phase opens (`@/mission/phases`). */
+function passGateTool(fleetId: string, managerId: string, mission: Mission, args: Record<string, unknown>): ToolResult {
+  if (mission.state !== "en_cours") return refused(t().fleet.noMission);
+  const phase = typeof args.phase === "string" ? args.phase.trim() : "";
+  const answer = typeof args.answer === "string" ? oneLine(args.answer) : "";
+  const result = passGate(fleetId, managerId, phase, answer);
+  if ("refused" in result) return refused(result.refused);
+  if (mission.board) {
+    talk(managerId, mission.board);
+    talk(mission.board, fleetId);
+  }
+  return said(result.said);
 }
 
 /** Whether a line typed now reaches the session: its terminal runs, and its CLI has not gone back to its shell, where the line would run as a command. */
@@ -771,6 +887,12 @@ async function closeAgent(fleetId: string, mission: Mission, args: Record<string
   return said(f.closed(member.name, family.length - 1));
 }
 
+/** `held`: what holds a waiting task while its role is at its cap (`@/mission/caps`), for `queue`; nothing otherwise. */
+function heldByCap(fleetId: string, mission: Mission, task: QueuedTask): { held?: string } {
+  const hold = mission.state === "en_cours" ? capHold(fleetId, mission, task) : null;
+  return hold ? { held: t().answers.capHeld(hold) } : {};
+}
+
 function describeQueue(fleetId: string, args: Record<string, unknown> = {}): ToolResult {
   const f = t().answers;
   // What was done outside the queue is no longer waiting in it (`settleQueue`).
@@ -783,7 +905,15 @@ function describeQueue(fleetId: string, args: Record<string, unknown> = {}): Too
     level: s.level ? outLevel(s.level) : null,
     group: s.group?.name ?? null,
     card: s.card ?? null,
+    ...(s.role ? { role: s.role.name } : {}),
+    ...(s.preset ? { preset: presetLabel(fleetId, s.preset) } : {}),
     ...(s.handedBy ? { handed_by: s.handedBy } : {}),
+    // Its phase, on a typed mission that has them.
+    ...(s.phase ? { phase: s.phase } : {}),
+    // Its role at its cap holds it, whatever seats are free: which role, and who holds its seats. Its phase not open
+    // holds it before anything else (`@/mission/phases`).
+    ...heldByCap(fleetId, mission, s),
+    ...heldByPhase(mission, s),
     // What it waits for, and where each stands: it starts once each is done and merged.
     ...(s.waitsFor?.length ? { waits_for: s.waitsFor.map((title) => ({ task: title, state: waitState(mission, title) })) } : {}),
   });
@@ -1010,6 +1140,10 @@ async function relaunch(fleetId: string, mission: Mission, args: Record<string, 
   if (closedByUser(member.nodeId)) return refused(f.relaunchClosed(member.name));
   const payload = terminalOf(nodesStore.getState().nodes[member.nodeId]);
   if (!payload) return refused(f.relaunchClosed(member.name));
+  // Its task's phase not open (`@/mission/phases`): it starts again once it opens.
+  const planned = mission.plan?.find((s) => s.title === member.task);
+  const held = planned ? phaseHold(mission, planned) : null;
+  if (held) return refused(t().phases.heldStart(member.task, held));
   // Stopped once its sub-task was typed, it holds no seat (`@/mission/active`): the queue may have taken it, and Max agents caps the agents at work.
   if (relaunchTakesSeat(mission, member) && activeCount(fleetId, mission) >= mission.maxAgents) return refused(f.relaunchTeamFull(member.name, seatsOf(fleetId, mission)));
   // Counted at work, once, from here until its new process runs (`relaunchSession` marks it restarting at once).
@@ -1024,8 +1158,12 @@ async function relaunch(fleetId: string, mission: Mission, args: Record<string, 
   if (failure === undefined && status.state === "error") failure = status.message;
   // The seat it held while starting is free again: the queue moves on (`@/mission/restartWatch`).
   if (failure !== undefined) return refused(f.relaunchFailed(member.name, failure));
+  // Its preset deleted since it was made: it started again without it, and its runner hears so, as at its creation.
+  // Read once it has started, never between the checks above and its start: two relaunches of one turn would both pass them.
+  const gone = presetApplies(payload) && (await launchPresetOf(member.nodeId, payload).catch(() => ({}) as { deleted?: true })).deleted === true;
+  const presetNote = gone ? ` ${f.relaunchPresetGone(member.name, mission.plan?.find((s) => s.title === member.task)?.preset?.name)}` : "";
   const now = missionOf(nodesStore.getState().nodes[fleetId])?.members.find((m) => m.nodeId === member.nodeId);
-  return said(now?.sentAt === undefined && now?.brief ? f.relaunchedBrief(member.name) : f.relaunched(member.name));
+  return said((now?.sentAt === undefined && now?.brief ? f.relaunchedBrief(member.name) : f.relaunched(member.name)) + presetNote);
 }
 
 /**
@@ -1075,11 +1213,16 @@ async function reassign(fleetId: string, mission: Mission, args: Record<string, 
   // The titles reassign takes, with who holds each, so that a call that passed something else (a whole brief) can be made again right.
   if (!from) return refused(t().fleet.noSubtask(echoed(title), reassignable(mission).map((m) => ({ title: m.task, holder: m.name }))));
   const result = await reassignTask(fleetId, from.nodeId, typeof args.agent === "string" ? args.agent : "");
-  return typeof result === "string" ? refused(result) : said(t().fleet.handedTo(from.task, result.name));
+  if (typeof result === "string") return refused(result);
+  return said(t().fleet.handedTo(from.task, result.name) + (result.keptKit ? ` ${t().fleet.keptKit(result.name, result.keptKit)}` : ""));
 }
 
 async function finish(fleetId: string, mission: Mission, args: Record<string, unknown>): Promise<ToolResult> {
   if (mission.state !== "en_cours") return refused(t().fleet.noMission);
+  // A phase still to plan or to open (`@/mission/phases`): the mission is not over, unless the night is (finish with
+  // what is done). stop_mission, the Fleet's, ends it early.
+  const left = phasesLeft(mission);
+  if (left && !noNewWork(mission, Date.now())) return refused(t().phases.notOver(notOverText(left)));
   const summary = typeof args.bilan === "string" ? args.bilan.trim() : "";
   if (!summary) return refused(t().fleet.summaryMissing);
   // In OpenUI Lang, the panel draws it; its text is what the rest reads. A broken one is refused before anything changes.
@@ -1252,6 +1395,8 @@ export async function managerTool(managerId: string, name: string, args: Record<
       return managerFinish(fleetId, managerId, mission, args);
     case "need_user":
       return needUser(fleetId, managerId, mission, args);
+    case "pass_gate":
+      return passGateTool(fleetId, managerId, mission, args);
     case "message_fleet":
       return messageFleetTool(fleetId, managerId, mission, args);
     default:

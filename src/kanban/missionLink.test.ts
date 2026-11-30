@@ -223,6 +223,19 @@ describe("a mission's cards on the board its Manager runs", () => {
     expect(carded[1]).toMatchObject({ title: "API", brief: "Build the API\nthen test it" });
   });
 
+  it("writes the notes a task's reader gives, in place of its brief on one line", () => {
+    const tasks = [
+      { title: "API", brief: "Build the API\nthen test it", preset: "Frontend" },
+      { title: "Docs", brief: "Write the docs" },
+    ];
+    const notesOf = (task: { brief: string; preset?: string }) => (task.preset ? `Preset: ${task.preset}. ${task.brief.replace(/\s+/g, " ")}` : task.brief);
+    const { board: next } = withTaskCards(board(), "todo", tasks, ids(), () => false, notesOf);
+    expect(next.cards.new1).toEqual({ id: "new1", title: "API", notes: "Preset: Frontend. Build the API then test it", priority: "none" });
+    expect(next.cards.new2.notes).toBe("Write the docs");
+    // Left out, the notes are the brief on one line, whatever the task carries.
+    expect(withTaskCards(board(), "todo", tasks, ids()).board.cards.new1.notes).toBe("Build the API then test it");
+  });
+
   it("leaves a task its card on another board of the fleet: that card follows it", () => {
     const { board: next, tasks } = withTaskCards(board(), "todo", [{ title: "Pay", brief: "b", card: "other1" }], ids(), (id) => id === "other1");
     expect(tasks[0].card).toBe("other1");

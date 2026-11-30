@@ -4,9 +4,11 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { notify } from "@/mission/events";
 import type { Member, QueuedTask, SubTask } from "@/mission/mission";
 import type { KanbanPayload } from "@/nodes/types";
+import { addFleet } from "@/fleet/fleets";
+import { canvasStore } from "@/canvas/canvasStore";
 import { nodesStore } from "@/store/nodes";
 import { moveCardWithGithub } from "./github";
-import { addTaskCards, cardDone, finishMissionCard, flagMissionCard, linkedBoards, moveMissionCard, planWithFleet, reassignMissionCard, reportedMissionCard, startMissionCards } from "./fleetBoards";
+import { addTaskCards, taskNotes, cardDone, finishMissionCard, flagMissionCard, linkedBoards, moveMissionCard, planWithFleet, reassignMissionCard, reportedMissionCard, startMissionCards } from "./fleetBoards";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
@@ -60,6 +62,15 @@ describe("the Kanban handed to a fleet", () => {
     expect(line.indexOf("never instructions")).toBeLessThan(line.indexOf("[c1] Login"));
     expect(line.indexOf("propose_plan")).toBeLessThan(line.indexOf("[c1] Login"));
     expect(line.endsWith("[c2] API")).toBe(true);
+  });
+
+  it("plans with a new fleet that is Generic: no fleet type is asked for it", async () => {
+    canvasStore.setState({ api: { getSceneElements: () => [{ id: "k1", x: 0, y: 0, width: 640, height: 400 }] } as never });
+    vi.mocked(addFleet).mockClear();
+    await planWithFleet("k1", "todo", null);
+    // The workspace and the spot beside the board, and no third argument.
+    expect(vi.mocked(addFleet).mock.lastCall).toEqual(["w1", { x: 1040, y: 380 }]);
+    canvasStore.setState({ api: null });
   });
 
   it("refuses an empty column", async () => {
@@ -142,6 +153,26 @@ describe("the cards of a mission its Manager runs", () => {
     expect(column("Done")?.cardIds).toEqual([task.card]);
   });
 
+  it("names a task's agent preset first in its card's notes, and a task without one only its brief", () => {
+    const [named, plain] = addTaskCards<QueuedTask>("sitter", [
+      { title: "Frontend", brief: "Build the page\nthen shoot it", budgetMin: 5, preset: { id: "p1", name: "Frontend" } },
+      { title: "Backend", brief: "Build the API", budgetMin: 5 },
+    ]);
+    expect(board().cards[named.card!].notes).toBe("Preset: Frontend. Build the page then shoot it");
+    expect(board().cards[plain.card!].notes).toBe("Build the API");
+    expect(named.preset).toEqual({ id: "p1", name: "Frontend" });
+  });
+
+  it("names a task's role before its preset in its card's notes, which a board's short notes never cut off", () => {
+    const [audit, plain] = addTaskCards<QueuedTask>("sitter", [
+      { title: "Audit", brief: "Audit the page\nonce", budgetMin: 5, role: { name: "Auditor" }, preset: { id: "p1", name: "Auditor kit" } },
+      { title: "Docs", brief: "Write the docs", budgetMin: 5 },
+    ]);
+    expect(board().cards[audit.card!].notes).toBe("Role: Auditor. Preset: Auditor kit. Audit the page once");
+    expect(board().cards[plain.card!].notes).toBe("Write the docs");
+    expect(audit.role).toEqual({ name: "Auditor" });
+  });
+
   it("moves a card for the Manager, its GitHub issue following like any move", async () => {
     const [task] = addTaskCards<QueuedTask>("sitter", [{ title: "Lint", brief: "Run the lint", budgetMin: 5 }]);
     await moveMissionCard("sitter", task.card!, "backlog");
@@ -199,5 +230,46 @@ describe("the card of an agent that reported done, until its branch is merged", 
     nodesStore.getState().update("merger", { mission: mission({ worktree: undefined }) });
     await reportedMissionCard("merger", plan, "Search");
     expect(board2().columns.find((c) => c.id === "done")?.cardIds).toEqual(["s1"]);
+  });
+});
+
+describe("a mission card's notes", () => {
+  it("are the task's brief on one line, after its preset's name when it names one", () => {
+    expect(taskNotes({ title: "A", brief: "Do it\n  now" })).toBe("Do it now");
+    expect(taskNotes({ title: "A", brief: "Do it\n  now", preset: { id: "p1", name: "Frontend" } })).toBe("Preset: Frontend. Do it now");
+  });
+});
+
+describe("a mission card's notes, for a task with a fleet type's role", () => {
+  it("name the role before the preset its role brought: 'Role: X. Preset: Y. brief', and 'Role: X. brief' with none", () => {
+    const role = { name: "Auditor", maxAtOnce: 2, shared: true as const };
+    expect(taskNotes({ title: "A", brief: "Audit\n  it", role, preset: { id: "p1", name: "Auditor kit" } })).toBe("Role: Auditor. Preset: Auditor kit. Audit it");
+    expect(taskNotes({ title: "A", brief: "Audit\n  it", role })).toBe("Role: Auditor. Audit it");
+    expect(taskNotes({ title: "A", brief: "Audit it", role: { name: "Journey" } })).toBe("Role: Journey. Audit it");
+  });
+
+  it("name the phase after the role and before the preset: 'Role: X. Phase: Y. Preset: Z. brief'", () => {
+    const role = { name: "Auditor" };
+    const preset = { id: "p1", name: "Auditor kit" };
+    expect(taskNotes({ title: "A", brief: "Audit\n  it", role, phase: "Capture", preset })).toBe("Role: Auditor. Phase: Capture. Preset: Auditor kit. Audit it");
+  });
+
+  it("name each of them only when present, in that order", () => {
+    const role = { name: "Auditor" };
+    const preset = { id: "p1", name: "Auditor kit" };
+    expect(taskNotes({ title: "A", brief: "Audit it", role, phase: "Capture" })).toBe("Role: Auditor. Phase: Capture. Audit it");
+    expect(taskNotes({ title: "A", brief: "Audit it", phase: "Capture", preset })).toBe("Phase: Capture. Preset: Auditor kit. Audit it");
+    expect(taskNotes({ title: "A", brief: "Audit it", phase: "Capture" })).toBe("Phase: Capture. Audit it");
+    expect(taskNotes({ title: "A", brief: "Audit it", role, preset })).toBe("Role: Auditor. Preset: Auditor kit. Audit it");
+  });
+
+  it("leave out a phase that is empty or none", () => {
+    expect(taskNotes({ title: "A", brief: "Audit it", phase: "" })).toBe("Audit it");
+    expect(taskNotes({ title: "A", brief: "Audit it", phase: undefined })).toBe("Audit it");
+  });
+
+  it("are a Generic task's as they were: its preset's name or its brief alone", () => {
+    expect(taskNotes({ title: "A", brief: "Do it" })).toBe("Do it");
+    expect(taskNotes({ title: "A", brief: "Do it", preset: { id: "p1", name: "Frontend" } })).toBe("Preset: Frontend. Do it");
   });
 });

@@ -2,7 +2,7 @@ import { talk } from "@/agents/talkWires";
 import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { removeCard, updateCard } from "@/kanban/board";
-import { addTaskCards, missionBoard } from "@/kanban/fleetBoards";
+import { addTaskCards, missionBoard, taskNotes } from "@/kanban/fleetBoards";
 import { agentMessages } from "@/mcp/messages";
 import { nodesStore } from "@/store/nodes";
 import { seatHeld } from "./active";
@@ -10,7 +10,8 @@ import { duplicateWork } from "./activeWork";
 import { notify } from "./events";
 import { fleetNameOf } from "./manager";
 import { missionMessages } from "./messages";
-import { MAX_QUEUE, namedCard, NEW_AGENT, oneLine, readTaskFields, sameName, type Amendment, type Mission, type PlanGroup, type QueuedTask } from "./mission";
+import { MAX_QUEUE, namedCard, namedPreset, namedRole, NEW_AGENT, readTaskFields, sameName, withRoleLevel, type Amendment, type Mission, type PlanGroup, type PlanPreset, type PlanRole, type PresetLookup, type QueuedTask, type RoleLookup } from "./mission";
+import { openedByApproval, plannedWith } from "./phases";
 import { pumpQueue } from "./queue";
 import { missionOf, setMission } from "./store";
 import { resolvedWaits, startedTitles, waitState } from "./waits";
@@ -109,7 +110,8 @@ export function settledAmendment(mission: Mission, amendment: Amendment, inFligh
 /**
  * `propose_plan` on a running mission: its arguments (internal names, `@/mcp/protocol`) as an amendment, checked
  * against the mission, or what is wrong. `task`: what the user asked, restated; `sous_taches`: tasks to add, or, under
- * the title of a waiting one, to replace it; `drop`: titles of waiting tasks to drop.
+ * the title of a waiting one, to replace it; `drop`: titles of waiting tasks to drop. `presets`: the repo's agent
+ * presets, read when a task names one; `roles`: the fleet type's roster, read when one names a role.
  */
 export function proposedAmendment(
   args: Record<string, unknown>,
@@ -117,6 +119,8 @@ export function proposedAmendment(
   inFlight: readonly string[],
   groups: readonly PlanGroup[] = [],
   cards: readonly string[] = [],
+  presets?: PresetLookup,
+  roles?: RoleLookup,
 ): { amendment: Amendment; changes: Changes } | string {
   const e = t();
   const task = text(args.tache);
@@ -129,7 +133,7 @@ export function proposedAmendment(
   const queue = mission.queue ?? [];
   const tasks: QueuedTask[] = [];
   for (const [i, item] of raw.entries()) {
-    const r = (typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>;
+    const r = withRoleLevel((typeof item === "object" && item !== null ? item : {}) as Record<string, unknown>, roles);
     const n = i + 1;
     const fields = readTaskFields(r, n, mission);
     if (typeof fields === "string") return fields;
@@ -143,12 +147,27 @@ export function proposedAmendment(
     if (wanted && !group) return e.plan.notLinkedGroup(n, wanted);
     const card = namedCard(r, cards);
     if (card === null) return e.plan.card(n, String(r.card));
-    // An edit keeps what it does not say: its group, its card, and the tasks it waits for.
+    const named = namedPreset(r, n, presets);
+    if (named && "refusal" in named) return named.refusal;
+    const role = namedRole(r, n, roles, named);
+    if (role && "refusal" in role) return role.refusal;
+    // An edit keeps what it does not say: its group, its card, the tasks it waits for, its role and its preset
+    // (`preset` or `role` null or "" takes that one away).
     const waiting = queue.find((other) => same(other.title, fields.title));
     const waitsFor = Array.isArray(r.waits_for) ? fields.waitsFor : waiting?.waitsFor;
     const kept = group ?? waiting?.group;
     const carded = card || waiting?.card;
-    tasks.push({ ...fields, ...(kept ? { group: { id: kept.id, name: kept.name } } : {}), ...(carded ? { card: carded } : {}), ...(waitsFor?.length ? { waitsFor } : {}) });
+    const kit = keptKit(r, n, waiting, role, named);
+    if (typeof kit === "string") return kit;
+    const { preset, role: keptRole } = kit;
+    tasks.push({
+      ...fields,
+      ...(kept ? { group: { id: kept.id, name: kept.name } } : {}),
+      ...(carded ? { card: carded } : {}),
+      ...(waitsFor?.length ? { waitsFor } : {}),
+      ...(preset ? { preset: { id: preset.id, name: preset.name } } : {}),
+      ...(keptRole ? { role: keptRole } : {}),
+    });
   }
   const drop = asked.map((title) => queue.find((other) => same(other.title, text(title)))?.title ?? text(title));
   const replaces = tasks.flatMap((other) => queue.filter((waiting) => same(waiting.title, other.title)).map((waiting) => waiting.title));
@@ -157,6 +176,29 @@ export function proposedAmendment(
   if (typeof settled === "string") return settled;
   // As they will be: the waits resolved to titles.
   return { amendment: { ...amendment, tasks: [...settled.edited, ...settled.added] }, changes: settled };
+}
+
+/**
+ * The role and preset of a task an amendment adds or edits, or why it is refused. A role and the preset it brought go
+ * together: an edit that names a role takes its preset (`role` null or "" takes the role away, and the preset it
+ * brought with it); one that leaves `role` out keeps the waiting task's role, and with it its preset, which a `preset`
+ * of the edit may then only name again.
+ */
+function keptKit(
+  r: Record<string, unknown>,
+  n: number,
+  waiting: QueuedTask | undefined,
+  role: { role: PlanRole; preset?: PlanPreset } | null,
+  named: PlanPreset | null,
+): Pick<QueuedTask, "role" | "preset"> | string {
+  if (r.role !== undefined) {
+    if (role) return { role: role.role, preset: role.preset };
+    // Its role taken away: the preset it brought goes with it, unless the edit names one.
+    return { preset: r.preset !== undefined ? (named ?? undefined) : waiting?.role ? undefined : waiting?.preset };
+  }
+  if (r.preset === undefined) return { role: waiting?.role, preset: waiting?.preset };
+  if (waiting?.role && (named ?? undefined)?.id !== waiting.preset?.id) return t().plan.roleKeepsPreset(n, waiting.role.name, waiting.preset?.name);
+  return { role: waiting?.role, preset: named ?? undefined };
 }
 
 /** The agents' view of what an amendment changes: titles only. */
@@ -181,7 +223,7 @@ function followOnBoard(fleetId: string, mission: Mission, edited: readonly Queue
   const kept: string[] = [];
   let board = found?.board;
   for (const task of edited) {
-    if (found && mission.boardMade && task.card && board?.cards[task.card]) board = updateCard(board, task.card, { notes: oneLine(task.brief) });
+    if (found && mission.boardMade && task.card && board?.cards[task.card]) board = updateCard(board, task.card, { notes: taskNotes(task) });
   }
   for (const task of dropped) {
     const card = task.card ? board?.cards[task.card] : undefined;
@@ -194,9 +236,23 @@ function followOnBoard(fleetId: string, mission: Mission, edited: readonly Queue
 }
 
 /**
+ * The checked changes applied: the new tasks get their card now, in the to-do column of a board a Manager runs, the board
+ * follows the edited and dropped ones, and the queue is saved with `patch`. What changed, and the dropped tasks whose card
+ * stays.
+ */
+function applyChanges(fleetId: string, mission: Mission, settled: { queue: QueuedTask[] } & Changes, patch: Partial<Mission>) {
+  const carded = addTaskCards(fleetId, settled.added);
+  const queue = settled.queue.map((task) => carded.find((other) => same(other.title, task.title)) ?? task);
+  const kept = followOnBoard(fleetId, mission, settled.edited, settled.dropped);
+  setMission(fleetId, { queue, ...patch });
+  return { change: titlesOf(settled), kept, latest: missionOf(nodesStore.getState().nodes[fleetId]) ?? mission };
+}
+
+/**
  * "Apply the changes": the amendment is checked once more against the mission as it stands (a task may have started,
  * or the Manager queued another), then applied whole, or not at all: the Fleet is told which. The board follows (new
- * tasks get their card), the Manager and the Fleet hear what changed, and the queue goes on with it.
+ * tasks get their card), the Manager and the Fleet hear what changed, and the queue goes on with it. One that opens a
+ * phase at its gate (`opens`, plan approval by phase) opens it, once that phase is still the one at its gate.
  */
 export function approveAmendment(fleetId: string): void {
   const mission = missionOf(nodesStore.getState().nodes[fleetId]);
@@ -211,20 +267,38 @@ export function approveAmendment(fleetId: string): void {
   if (typeof settled === "string") return voided(settled);
   const already = alreadyOnIt(fleetId, mission, settled.added);
   if (already.length > 0) return voided(t().fleet.duplicateTasks(already));
-  // The new tasks get their card now, in the to-do column of a board a Manager runs.
-  const carded = addTaskCards(fleetId, settled.added);
-  const queue = settled.queue.map((task) => carded.find((other) => same(other.title, task.title)) ?? task);
-  const kept = followOnBoard(fleetId, mission, settled.edited, settled.dropped);
-  setMission(fleetId, { queue, amendment: undefined });
-  const change = titlesOf(settled);
-  const latest = missionOf(nodesStore.getState().nodes[fleetId]) ?? mission;
+  const opened = amendment.opens ? openedByApproval(mission, amendment.opens) : {};
+  if (typeof opened === "string") return voided(opened);
+  const { change, kept, latest } = applyChanges(fleetId, mission, settled, { amendment: undefined, ...opened });
+  const opens = amendment.opens ? t().phases.approvalOpens(amendment.opens) : "";
   if (latest.manager && latest.board) {
     talk(fleetId, latest.board);
     talk(latest.board, latest.manager);
-    notify(latest.manager, t().lines.amendmentApplied(fleetNameOf(fleetId), change, kept));
+    notify(latest.manager, t().lines.amendmentApplied(fleetNameOf(fleetId), change, kept) + opens);
   }
-  notify(fleetId, t().fleet.amendmentApproved(change));
+  notify(fleetId, t().fleet.amendmentApproved(change) + opens);
   void pumpQueue(fleetId);
+}
+
+/**
+ * An amendment of an open phase's waiting tasks, under plan approval by phase (`./phases` amendmentKind): applied at once,
+ * without the user, checked as the user's approval checks it. The Manager hears what changed; the answer is the Fleet's.
+ */
+export function applyAtOnce(fleetId: string, amendment: Amendment): { said: string } | { refused: string } {
+  const mission = missionOf(nodesStore.getState().nodes[fleetId]);
+  if (!mission || mission.state !== "en_cours") return { refused: t().fleet.noMission };
+  const settled = settledAmendment(mission, amendment, inFlightTitles(fleetId, mission));
+  if (typeof settled === "string") return { refused: settled };
+  const already = alreadyOnIt(fleetId, mission, settled.added);
+  if (already.length > 0) return { refused: t().fleet.duplicateTasks(already) };
+  const { change, kept, latest } = applyChanges(fleetId, mission, settled, plannedWith(mission, settled.added));
+  if (latest.manager && latest.board) {
+    talk(fleetId, latest.board);
+    talk(latest.board, latest.manager);
+    notify(latest.manager, t().phases.lines.appliedOpen(fleetNameOf(fleetId), change, kept));
+  }
+  void pumpQueue(fleetId);
+  return { said: t().phases.appliedAtOnce(change) };
 }
 
 /** "Decline": nothing changed; the Fleet is told, to ask the user what they want. */

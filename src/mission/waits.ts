@@ -1,6 +1,7 @@
 import { messages } from "@/i18n";
 import { agentMessages } from "@/mcp/messages";
 import { sameName, type Mission, type QueuedTask } from "./mission";
+import { countsMerged } from "./sharedGroups";
 
 /**
  * A waiting task that waits for others (`waitsFor`): the names of tasks of the same mission, nothing more. It is
@@ -18,13 +19,16 @@ export function startedTitles(mission: Mission): string[] {
   return titles.filter((title, i) => title !== "" && titles.findIndex((other) => sameName(other, title)) === i);
 }
 
-/** Whether a task is done and its branch is in the mission's. A task another agent took over (`reassign`) is its taker's. */
+/**
+ * Whether a task is done and its branch is in the mission's (`countsMerged`: a shared role's task once its group was
+ * merged). A task another agent took over (`reassign`) is its taker's.
+ */
 export function taskIn(mission: Mission, title: string): boolean {
   return mission.members.some(
     (m) =>
       // `reassign` takes a finished task over only once it is merged, so what an agent finished before is in.
       (m.done ?? []).some((done) => sameName(done, title)) ||
-      (!m.handedTo && sameName(m.task, title) && m.report?.status === "termine" && m.merged === true),
+      (!m.handedTo && sameName(m.task, title) && m.report?.status === "termine" && countsMerged(mission, m)),
   );
 }
 

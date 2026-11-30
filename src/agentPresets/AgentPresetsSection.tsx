@@ -13,11 +13,11 @@ import { settingsMessages } from "@/settings/messages";
 import { SectionTitle } from "@/settings/parts";
 import { useProjects } from "@/store/projects";
 import { useActiveFolder } from "@/store/workspaceFolder";
-import { createBlankPreset } from "./createPreset";
+import { createBlankPreset, createPresetFromTemplate } from "./createPreset";
 import { agentPresetsMessages } from "./messages";
 import { Marks } from "./Marks";
 import { PresetEditor } from "./PresetEditor";
-import { freeName, presetCounts } from "./presetLists";
+import { presetCounts } from "./presetLists";
 import { usePresetMissing } from "./presetMissing";
 import { presetsIntentStore, takePresetsIntent } from "./presetsIntentStore";
 import { presetsChange } from "./save";
@@ -98,9 +98,7 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
   const addTemplate = async (from: AgentPresetTemplate) => {
     adding.current = true;
     setTemplate(null);
-    const preset = await presetsChange(() =>
-      agentPresetsStore.getState().create(projectId, { ...from.preset, name: freeName(from.preset.name.trim() || t.newName, agentPresetsStore.getState().list(projectId)) }),
-    );
+    const preset = await presetsChange(() => createPresetFromTemplate(projectId, from));
     if (preset) {
       setChosenId(preset.id);
       setFocusId(preset.id);

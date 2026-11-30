@@ -58,8 +58,10 @@ const PADDING_Y = 36;
 const CHAR_WIDTH = 0.6;
 const LINE_HEIGHT = 1.25;
 const SCALE: Record<ShapeType, number> = { rectangle: 1, ellipse: 1.3, diamond: 1.5 };
-/** Between elements laid out in a row when none of them says where it goes. */
+/** Between elements laid out in a row when none of them says where it goes: wider when an arrow's label must fit between them. */
 const ROW_GAP = 80;
+/** Room around an arrow's label between two shapes, so that the arrow still shows either side of it. */
+const LABEL_ROOM = 64;
 /** Between an arrow's end and the edge of the shape it is bound to. */
 export const ARROW_GAP = 8;
 
@@ -311,12 +313,14 @@ function textSize(text: string, fontSize: number) {
 
 /** Shapes and texts that say neither x nor y, in a row after the one before; one that says only one, 0 for the other. */
 function placeUnplaced(specs: ElementSpec[]) {
+  const labels = specs.filter(isLink).map((link) => longest(link.label) * link.fontSize * CHAR_WIDTH);
+  const gap = Math.max(ROW_GAP, Math.ceil(Math.max(0, ...labels) + LABEL_ROOM));
   let right: number | null = null;
   for (const spec of specs) {
     if (isLink(spec)) continue;
     const size = spec.type === "text" ? textSize(spec.text, spec.fontSize) : spec;
     if (Number.isNaN(spec.x) && Number.isNaN(spec.y)) {
-      spec.x = right === null ? 0 : right + ROW_GAP;
+      spec.x = right === null ? 0 : right + gap;
       spec.y = 0;
     }
     if (Number.isNaN(spec.x)) spec.x = 0;
@@ -447,6 +451,45 @@ export function skeletonsOf(specs: readonly ElementSpec[]): ExcalidrawElementSke
       ...label(spec.label),
     } as unknown as ExcalidrawElementSkeleton;
   });
+}
+
+/** Excalidraw 0.18.1's BOUND_TEXT_PADDING: a label keeps this far from its shape's sides. */
+const BOUND_TEXT_PADDING = 5;
+
+/**
+ * `skeletons`, Mermaid's, with room in its circles: Mermaid draws one tight around its text, and Excalidraw writes an
+ * ellipse's label in the rectangle inscribed in it (√½ of its width), so a short word broke across two lines ("Sh",
+ * "ip"). Each labelled ellipse too narrow for its longest word grows around its middle, its shape kept, and the ends
+ * of the arrows bound to it move out to its new edge. A double circle (two ellipses grouped) is left as drawn.
+ */
+export function roomInEllipses(skeletons: readonly ExcalidrawElementSkeleton[]): ExcalidrawElementSkeleton[] {
+  type Raw = Record<string, unknown> & { type: string; id?: string; x: number; y: number; width?: number; height?: number };
+  const all = skeletons as unknown as Raw[];
+  const grown = new Map<string, Box>();
+  const out = all.map((s) => {
+    const label = s.label as { text?: string; fontSize?: number } | undefined;
+    const doubled = ((s.groupIds as string[] | undefined) ?? []).some((g) => g.startsWith("doublecircle_"));
+    if (s.type !== "ellipse" || !label?.text || doubled || !s.width || !s.height) return s;
+    const word = Math.max(...label.text.split(/\s+/).map((w) => w.length));
+    const needed = Math.ceil((word * (label.fontSize ?? DEFAULT_FONT_SIZE) * CHAR_WIDTH + 2 * BOUND_TEXT_PADDING) / Math.SQRT1_2);
+    if (s.width >= needed) return s;
+    const scale = needed / s.width;
+    const [width, height] = [needed, Math.round(s.height * scale)];
+    const box = { type: "ellipse", x: s.x - (width - s.width) / 2, y: s.y - (height - s.height) / 2, width, height };
+    if (s.id) grown.set(s.id, box);
+    return { ...s, x: box.x, y: box.y, width, height };
+  });
+  if (grown.size === 0) return out as unknown as ExcalidrawElementSkeleton[];
+  return out.map((s) => {
+    if (s.type !== "arrow" || !Array.isArray(s.points) || s.points.length < 2) return s;
+    const from = grown.get((s.start as { id?: string } | undefined)?.id ?? "");
+    const to = grown.get((s.end as { id?: string } | undefined)?.id ?? "");
+    if (!from && !to) return s;
+    const points = (s.points as Point[]).map(([px, py]) => [s.x + px, s.y + py] as Point);
+    if (from) points[0] = edgePoint(from, points[1], 0);
+    if (to) points[points.length - 1] = edgePoint(to, points[points.length - 2], 0);
+    return { ...s, ...linearGeometry(points) };
+  }) as unknown as ExcalidrawElementSkeleton[];
 }
 
 /** The title's skeleton: a text at the origin, moved above the drawing once it is converted (`finishDrawing`). */
