@@ -7,7 +7,7 @@ import { spawnTreeOf } from "@/agents/spawnLayout";
 import { reflowSpawnTree, spawnedBy } from "@/agents/spawnTree";
 import { revealNode } from "@/canvas/arrive";
 import { canvasStore } from "@/canvas/canvasStore";
-import type { Rect } from "@/canvas/groups";
+import { withFoldedDrawingsShown, type Rect } from "@/canvas/groups";
 import { createNodeElement, nodeKindOf } from "@/canvas/nodeElement";
 import { allowRemoval } from "@/canvas/removalGuard";
 import { messages } from "@/i18n";
@@ -205,7 +205,8 @@ export function createNoteWatch() {
     // A gesture began meanwhile: the change that ends it decides again.
     if (busy(appState)) return;
     const current = api.getSceneElementsIncludingDeleted();
-    const next = notesClearOfNodes(settleNotes(relinkNotes(current, pending)));
+    // And a drawing a fold hid shown again once its group is no longer folded, whatever unfolded or removed it (@/canvas/groups).
+    const next = withFoldedDrawingsShown(notesClearOfNodes(settleNotes(relinkNotes(current, pending))));
     pending.clear();
     if (next === current) return;
     // Excalidraw knows its active node by the element object: a note being typed in stays active.
@@ -224,7 +225,7 @@ export function createNoteWatch() {
     if (version === lastVersion) return;
     lastVersion = version;
     for (const [id, link] of noteChanges(elements, seen)) pending.set(id, link);
-    if (pending.size === 0 && notesClearOfNodes(settleNotes(elements)) === elements) return;
+    if (pending.size === 0 && withFoldedDrawingsShown(notesClearOfNodes(settleNotes(elements))) === elements) return;
     frame ??= requestAnimationFrame(apply);
   };
 }

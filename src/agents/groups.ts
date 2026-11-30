@@ -364,10 +364,12 @@ function goingWithGroup(elements: readonly ExcalidrawElement[], groupId: string)
  * `elements` with what the group `groupId` holds besides its agents out of its frame, where it stands: the outputs and
  * boards its agents made (an agent in a group shows its output and opens its board in it), a text, a drawing, a file
  * grouped with them. A result shown, cards written or what the user wrote stay on the canvas when the group closes, as
- * when its agent alone does. A Fleet dragged into it goes with it, as before.
+ * when its agent alone does. A Fleet dragged into it goes with it, as before, and so does a sub-agent's card, whose
+ * session ends with its terminal.
  */
 function withGroupItemsFreed(elements: readonly ExcalidrawElement[], groupId: string): readonly ExcalidrawElement[] {
-  const freed = (e: ExcalidrawElement) => !e.isDeleted && e.frameId === groupId && nodeKindOf(e) !== "terminal" && nodeKindOf(e) !== "fleet";
+  const going = (e: ExcalidrawElement) => ["terminal", "fleet", "subagent"].includes(nodeKindOf(e) ?? "");
+  const freed = (e: ExcalidrawElement) => !e.isDeleted && e.frameId === groupId && !going(e);
   return elements.some(freed) ? elements.map((e) => (freed(e) ? newElementWith(e, { ...(shownAgain(e) ?? {}), frameId: null }) : e)) : elements;
 }
 

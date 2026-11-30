@@ -4,6 +4,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { canvasStore } from "@/canvas/canvasStore";
+import { withFoldedDrawingsShown } from "@/canvas/groups";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { linkFor, withNoteLink } from "@/nodes/note/link";
 import { uiStore } from "@/store/ui";
@@ -110,6 +111,14 @@ describe("Group with texts and canvas items", () => {
     expect(canGroup(groupingOf(elements, ["a"]))).toBe(false);
   });
 
+  it("shows a drawing a fold hid again once its group is no longer folded, however it was unfolded or removed", () => {
+    const hidden = { ...text("t", 0, 0, { frameId: "gone" }), opacity: 0, locked: true, customData: { foldedAway: { opacity: 80, locked: false } } } as ExcalidrawElement;
+    const elements = [hidden];
+    const shown = withFoldedDrawingsShown(elements);
+    expect([shown[0].opacity, shown[0].locked, shown[0].customData?.foldedAway]).toEqual([80, false, undefined]);
+    expect(withFoldedDrawingsShown(shown)).toBe(shown);
+  });
+
   it("hides its drawings when it folds and shows them again as they were when it unfolds, is ungrouped or closes", () => {
     scene = [terminal("a", 0, 0), terminal("b", 800, 0), text("note", 0, 600, { opacity: 60 }), drawn("pinned", "rectangle", 300, 600, 100, 100, { locked: true })];
     const id = groupSelection(["a", "b", "note", "pinned"], "keyboard")!;
@@ -125,12 +134,16 @@ describe("Group with texts and canvas items", () => {
     expect([kept(get(scene, "note")), get(scene, "note").frameId]).toEqual([{ opacity: 60, locked: false }, null]);
   });
 
-  it("leaves its texts and drawings on the canvas when it closes, in no frame, as it leaves its outputs", () => {
-    scene = [terminal("a", 0, 0), terminal("b", 800, 0), text("note", 0, 600), ...agentDrawing(0, 700)];
-    const id = groupSelection(["a", "b", "note", "box1"], "keyboard")!;
+  it("leaves its texts, drawings and files on the canvas when it closes, in no frame, as it leaves its outputs; a sub-agent's card goes with its agent", () => {
+    const card = { ...createNodeElement("subagent", { x: 0, y: 0 }), id: "card", x: 1000, y: 300 } as ExcalidrawElement;
+    const file = { ...createNodeElement("file", { x: 0, y: 0 }), id: "file", x: 1200, y: 600 } as ExcalidrawElement;
+    scene = [terminal("a", 0, 0), terminal("b", 800, 0), text("note", 0, 600), card, file, ...agentDrawing(0, 700)];
+    const id = groupSelection(["a", "b", "note", "box1", "card", "file"], "keyboard")!;
+    expect(get(scene, "card").frameId).toBe(id);
     setGroupFolded(id, true);
     closeGroup(id);
-    for (const member of ["a", "b", id]) expect(get(scene, member).isDeleted, member).toBe(true);
+    for (const member of ["a", "b", "card", id]) expect(get(scene, member).isDeleted, member).toBe(true);
+    expect([get(scene, "file").isDeleted, get(scene, "file").frameId]).toEqual([false, null]);
     for (const member of ["note", "box1", "box1-label", "box2"]) {
       const e = get(scene, member);
       expect([e.isDeleted, e.frameId, e.opacity], member).toEqual([false, null, 100]);

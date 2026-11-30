@@ -5,6 +5,7 @@ import { loadWorkspace, saveScene } from "@/ipc/db";
 import { withoutSubagents } from "@/nodes/subagent/scene";
 import { notesClearOfNodes, settleNotes } from "@/nodes/note/link";
 import { nodesStore } from "@/store/nodes";
+import { withFoldedDrawingsShown } from "./groups";
 import { liveNodeIds, type SavedAppState } from "./sceneSync";
 
 export interface LoadedScene {
@@ -84,7 +85,8 @@ export function editStoredScene(workspaceId: string, edited: readonly Excalidraw
   const scene = cache.get(workspaceId);
   if (!scene) return;
   // A terminal moved or resized off screen takes its quick notes along: no canvas watches this scene (src/nodes/note).
-  const elements = notesClearOfNodes(settleNotes(edited));
+  // A drawing a fold hid shows again once its group is no longer folded (./groups.ts).
+  const elements = withFoldedDrawingsShown(notesClearOfNodes(settleNotes(edited)));
   cache.set(workspaceId, { ...scene, initialData: { ...scene.initialData, elements } });
   const live = elements.filter((e) => !e.isDeleted);
   // A node's row comes before its element: one on its way is not to purge.
