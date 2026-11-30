@@ -128,7 +128,8 @@ export type IsDownRoot = (nodeId: string) => boolean;
 /**
  * The scene with a spawn tree laid out: the root stays, its descendants take
  * their places, moved down or right as one block when they would cover a node
- * or a frame outside the tree; a pinned node stays too and lays out its own
+ * or a frame outside the tree (but those of `yielding`: in a group, what makes
+ * room for its frame, ./groupRoom.ts); a pinned node stays too and lays out its own
  * subtree. A group frame holding the root grows to hold its descendants in it,
  * and the wires of whatever moved are routed again. A node's quick notes stand
  * beside it: the layout makes room for them, and they follow (src/nodes/note).

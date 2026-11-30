@@ -19,6 +19,7 @@ import { cloneTerminalPayload } from "./clone";
 import { laneCovers } from "./laneCover";
 import { watchLaunched } from "./firstQuestion";
 import { arrangeInFrame, freeCellClear, freeSpotClear, NODE_GAP } from "./groupLayout";
+import { withRoomForGroups } from "./groupRoom";
 import { nameForNewAgent, pantheonsForCopiedGroups } from "./naming";
 import { sceneAccess } from "./sceneAccess";
 import { withSpawnedChildren } from "./spawnFamily";
@@ -46,9 +47,9 @@ export function startArrival(nodeId: string, payload: TerminalPayload, shown: bo
 export type PlaceTerminal = (elements: readonly ExcalidrawElement[], element: ExcalidrawElement) => readonly ExcalidrawElement[];
 
 /**
- * `elements` with `element` in the first free cell of the group `groupId` (grown if it was full), or, in none,
- * at the nearest spot clear of the nodes and group frames, and of `avoid` (an occupied lane, `laneCovers`): where a
- * new terminal goes.
+ * `elements` with `element` in the first free cell of the group `groupId` (grown if it was full, what the frame then
+ * covers moved out of its way: ./groupRoom.ts), or, in none, at the nearest spot clear of the nodes and group frames,
+ * and of `avoid` (an occupied lane, `laneCovers`): where a new terminal goes.
  */
 export function placeTerminal(
   elements: readonly ExcalidrawElement[],
@@ -57,7 +58,7 @@ export function placeTerminal(
   avoid: readonly Rect[] = [],
 ): ExcalidrawElement[] {
   const frame = groupId ? elements.find((e) => e.id === groupId && !e.isDeleted && groupInfoOf(e)) : undefined;
-  return frame ? joinGroup(elements, element, frame, avoid) : [...elements, placeFree(elements, element, avoid)];
+  return frame ? withRoomForGroups(elements, joinGroup(elements, element, frame, avoid)) : [...elements, placeFree(elements, element, avoid)];
 }
 
 /**
@@ -205,7 +206,7 @@ export async function adoptCopies(workspaceId: string, copies: readonly { id: st
   // A note copied with its terminal stands beside the terminal's copy.
   const copyOf = new Map(copies.filter(({ id }) => ids.has(id)).map(({ id, sourceId }) => [sourceId, id]));
   const notes = new Set(copies.filter(({ id, sourceId }) => ids.has(id) && nodesStore.getState().nodes[sourceId]?.kind === "note").map(({ id }) => id));
-  api.updateScene({ elements: [...remapCopiedNotes(alignCopies(linked, ids), copyOf, notes)], captureUpdate: CaptureUpdateAction.NEVER });
+  api.updateScene({ elements: [...remapCopiedNotes(withRoomForGroups(linked, alignCopies(linked, ids)), copyOf, notes)], captureUpdate: CaptureUpdateAction.NEVER });
 }
 
 /** Copies made inside a group (Ctrl+D, copy-paste) take its first free cells too. */

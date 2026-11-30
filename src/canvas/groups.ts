@@ -1,4 +1,5 @@
 import type { ExcalidrawElement, ExcalidrawFrameElement } from "@excalidraw/excalidraw/element/types";
+import { ARRANGE_LAYOUTS, type ArrangeLayout } from "@/agents/arrangeLayout";
 import { isRoleId, type RoleId } from "@/agents/roles";
 import { cutWhole } from "@/lib/cut";
 import { nodeKindOf } from "./nodeElement";
@@ -59,6 +60,32 @@ export function withGroupPantheon(customData: ExcalidrawElement["customData"], p
 export function withGroupFolded(customData: ExcalidrawElement["customData"], folded: boolean): Record<string, unknown> {
   const { folded: _previous, ...dummyplane } = (customData?.dummyplane ?? {}) as Record<string, unknown>;
   return { ...customData, dummyplane: folded ? { ...dummyplane, folded: true } : dummyplane };
+}
+
+/**
+ * The layout the group's own Arrange laid its family out in (`customData.dummyplane.arranged`, src/agents/arrange.ts):
+ * the spawn reflow lays the group out in it again as its agents open, close, expand and minimize, as a tree arranged
+ * as a tree stays one. Null for a group no Arrange of its own laid out, or one whose family is a flowchart or a tree.
+ */
+export function arrangedLayoutOf(element: ExcalidrawElement | undefined): ArrangeLayout | null {
+  const raw = (element?.customData?.dummyplane as Record<string, unknown> | undefined)?.arranged;
+  return ARRANGE_LAYOUTS.find((layout) => layout === raw) ?? null;
+}
+
+/**
+ * The order the group's own Arrange laid its agents out in (a node of each piece, `customData.dummyplane.arrangedOrder`),
+ * kept with its layout: the spawn reflow lays them out in it again, a new agent last, so one that expands and
+ * minimizes again goes back to its place.
+ */
+export function arrangedOrderOf(element: ExcalidrawElement | undefined): string[] {
+  const raw = (element?.customData?.dummyplane as Record<string, unknown> | undefined)?.arrangedOrder;
+  return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
+}
+
+/** A group frame's `customData` with the layout its own Arrange laid it out in and the order of its agents, or without them. */
+export function withArrangedLayout(customData: ExcalidrawElement["customData"], layout: ArrangeLayout | null, order: readonly string[] = []): Record<string, unknown> {
+  const { arranged: _previous, arrangedOrder: _order, ...dummyplane } = (customData?.dummyplane ?? {}) as Record<string, unknown>;
+  return { ...customData, dummyplane: layout ? { ...dummyplane, arranged: layout, ...(order.length > 0 ? { arrangedOrder: [...order] } : {}) } : dummyplane };
 }
 
 /** The terminals that folded groups keep off the screen. */

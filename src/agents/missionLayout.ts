@@ -196,7 +196,8 @@ function fleetOfRoot(elements: readonly ExcalidrawElement[], rootId: string, mis
  * Fleet's own tree does not go around the mission, nor the Manager's tree
  * around the Fleet's: each is laid out from its root as if alone, then the
  * mission settles under the Fleet's sub-agents (`settledMission`). Any other
- * tree, as `layoutSpawnTree` lays it out. Null when nothing changes.
+ * tree, as `layoutSpawnTree` lays it out. `alsoYielding`: more nodes the tree
+ * does not go around (what makes room for its group, ./groupRoom.ts). Null when nothing changes.
  */
 export function laidOutWithMission(
   elements: readonly ExcalidrawElement[],
@@ -204,14 +205,18 @@ export function laidOutWithMission(
   nodeId: string,
   isDownRoot?: IsDownRoot,
   missionOf: MissionOf = missionOfFleet,
+  alsoYielding?: ReadonlySet<string>,
 ): ExcalidrawElement[] | null {
   const rootId = spawnTreeOf(elements, parentOf, nodeId)?.rootId;
   const fleetId = rootId ? fleetOfRoot(elements, rootId, missionOf) : null;
   const fleet = fleetId ? elements.find((e) => e.id === fleetId && !e.isDeleted) : undefined;
   const block = fleetId && fleet ? missionBlockOf(elements, fleetId, parentOf, missionOf) : null;
-  if (!fleetId || !fleet || !block) return layoutSpawnTree(elements, parentOf, nodeId, isDownRoot);
-  let yielding: ReadonlySet<string> | undefined;
-  if (isDocked(block, fleet)) yielding = rootId === fleetId ? block.ids : (spawnTreeOf(elements, parentOf, fleetId)?.ids ?? new Set([fleetId]));
+  if (!fleetId || !fleet || !block) return layoutSpawnTree(elements, parentOf, nodeId, isDownRoot, alsoYielding);
+  let yielding: ReadonlySet<string> | undefined = alsoYielding;
+  if (isDocked(block, fleet)) {
+    const mission = rootId === fleetId ? block.ids : (spawnTreeOf(elements, parentOf, fleetId)?.ids ?? new Set([fleetId]));
+    yielding = new Set([...mission, ...(alsoYielding ?? [])]);
+  }
   const laid = layoutSpawnTree(elements, parentOf, nodeId, isDownRoot, yielding);
   return settledMission(laid ?? elements, fleetId, { parentOf, missionOf }) ?? laid;
 }
