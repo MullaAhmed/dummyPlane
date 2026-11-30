@@ -1,5 +1,5 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { framesFromScene, groupOf, isGroup } from "@/canvas/groups";
+import { framesFromScene, groupMemberIds, groupOf, isGroup } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { readingOrder, terminalOrder } from "@/canvas/terminalOrder";
 import { messages } from "@/i18n";
@@ -104,7 +104,8 @@ export function goToItems(input: GoToInput): GoToItem[] {
         targetId: frame.id,
         elsewhere,
         group: { name: frame.name, color: role.color },
-        members: frame.memberIds.length,
+        // A group of groups counts its groups' agents.
+        members: groupMemberIds(frame, frames).length,
       });
     }
     const links = fleetLinks(scene);

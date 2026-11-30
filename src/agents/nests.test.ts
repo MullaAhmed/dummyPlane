@@ -94,11 +94,37 @@ describe("Group on two groups", () => {
     const three = withNewNest([...column("a", 0, 0, ["x"]), ...column("b", 1200, 0, ["y"]), ...column("c", 2400, 0, ["z"])], ["a", "b", "c"], "greek");
     const nestId = three.frame.id;
     const lessC = withNestsKept(three.elements.map((e) => (e.id === "c" || e.frameId === "c" ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e)));
-    expect(heldOf(get(lessC, nestId))).toEqual(["a", "b"]);
+    // c, only deleted, stays listed (an undo brings it back in); the nest fits the two left.
+    expect(heldOf(get(lessC, nestId))).toEqual(["a", "b", "c"]);
+    expect(nestsOf(lessC).get(nestId)?.map((g) => g.id)).toEqual(["a", "b"]);
     expect(get(lessC, nestId).width).toBeLessThan(get(three.elements, nestId).width);
+    expect(withNestsKept(lessC)).toBe(lessC);
     const lessB = withNestsKept(lessC.map((e) => (e.id === "b" || e.frameId === "b" ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e)));
     expect(get(lessB, nestId).isDeleted).toBe(true);
     expect(nestsOf(lessB).size).toBe(0);
+  });
+
+  it("takes back each of three groups an undo brings back: one deleted, then two in turn", () => {
+    const three = withNewNest([...column("a", 0, 0, ["x"]), ...column("b", 1200, 0, ["y"]), ...column("c", 2400, 0, ["z"])], ["a", "b", "c"], "greek");
+    const nestId = three.frame.id;
+    const scene = withNestsKept(three.elements);
+    const deleted = (elements: readonly ExcalidrawElement[], frameId: string, on: boolean) =>
+      elements.map((e) => (e.id === frameId || e.frameId === frameId ? ({ ...e, isDeleted: on } as ExcalidrawElement) : e));
+    const groupsOf = (elements: readonly ExcalidrawElement[]) => nestsOf(elements).get(nestId)?.map((g) => g.id) ?? [];
+    const lessC = withNestsKept(deleted(scene, "c", true));
+    expect(groupsOf(lessC)).toEqual(["a", "b"]);
+    const backC = withNestsKept(deleted(lessC, "c", false));
+    expect(groupsOf(backC)).toEqual(["a", "b", "c"]);
+    expect(nestLinkOf(get(backC, "c"))).toBe(nestId);
+    expect([get(backC, nestId).x, get(backC, nestId).width]).toEqual([get(scene, nestId).x, get(scene, nestId).width]);
+    // b, then c: the nest goes with the second; undo c, then b: it comes back around a and c, then all three.
+    const lessBC = withNestsKept(deleted(withNestsKept(deleted(scene, "b", true)), "c", true));
+    expect(get(lessBC, nestId).isDeleted).toBe(true);
+    const undoC = withNestsKept(deleted(lessBC, "c", false));
+    expect(groupsOf(undoC)).toEqual(["a", "c"]);
+    const undoB = withNestsKept(deleted(undoC, "b", false));
+    expect(groupsOf(undoB)).toEqual(["a", "b", "c"]);
+    expect(withNestsKept(undoB)).toBe(undoB);
   });
 
   it("comes back with the group whose delete dissolved it, as an undo brings that group back (the Delete key, out of history)", () => {

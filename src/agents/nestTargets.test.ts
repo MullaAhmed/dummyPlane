@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { createGroupFrame, framesFromScene, groupMemberIds, type Rect } from "@/canvas/groups";
 import { createNodeElement } from "@/canvas/nodeElement";
+import { canvasStore } from "@/canvas/canvasStore";
+import { createSceneDerivation } from "@/canvas/sceneDerive";
 import { panelSections } from "./agentsView";
 import { withNewNest } from "./nests";
 import { resolveTargets, selectionChips, selectionTargets, targetOptions } from "./targets";
@@ -31,6 +33,18 @@ describe("a group of groups, counted and reached", () => {
     // Deleted (a link kept for an undo): no group is in it.
     const deleted = framesFromScene(elements.map((e) => (e.id === nestId ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e)));
     expect(deleted.some((f) => f.nestOf)).toBe(false);
+  });
+
+  it("reaches the canvas's store, which the label, the palette and a drop read, when a nest forms around unchanged groups", () => {
+    const { elements } = nested();
+    const before = elements.filter((e) => !(e.customData?.dummyplane as Record<string, unknown> | undefined)?.holds).map((e) => ({ ...e, customData: { ...e.customData, dummyplane: { ...(e.customData?.dummyplane as object), nest: undefined } } }) as ExcalidrawElement);
+    const derive = createSceneDerivation({ selection: () => undefined, scene: (els) => canvasStore.getState().setFrames(framesFromScene(els)) });
+    derive(before, 1, {});
+    expect(canvasStore.getState().frames.some((f) => f.nest || f.nestOf)).toBe(false);
+    derive(elements, 2, {});
+    const frames = canvasStore.getState().frames;
+    expect(frames.filter((f) => f.nest).length).toBe(1);
+    expect(frames.filter((f) => f.nestOf).map((f) => f.id)).toEqual(["a", "b"]);
   });
 
   it("is reached by @ with its groups' agents, and its line counts them; selected, it reaches them too", () => {

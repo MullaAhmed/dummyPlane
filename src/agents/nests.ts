@@ -25,9 +25,9 @@ const differs = (a: Rect, b: Rect) => Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y 
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id, i) => id === b[i]);
 
 /**
- * `elements` with every nest kept to its rule (see the top of this file): its frame fitted around its inner groups,
- * its list of them up to date; gone when fewer than two are left; no link left to a parent that does not agree;
- * nothing in its own frame. The scene itself when it all holds already.
+ * `elements` with every nest kept to its rule (see the top of this file): its frame fitted around its live inner
+ * groups, its list of them up to date (a group only deleted stays listed); gone when fewer than two are left; no link
+ * left to a parent that does not agree; nothing in its own frame. The scene itself when it all holds already.
  *
  * A nest gone that way is only marked gone (`isDissolved`), its list and its last group's link kept: when two of its
  * groups stand again (an undo of the Delete that took one, this rule running out of the undo history), it comes back
@@ -47,8 +47,12 @@ export function withNestsKept<T extends ExcalidrawElement>(elements: readonly T[
       add(nestId, { isDeleted: true, customData: withDissolved(nest.customData, true) });
       continue;
     }
-    const ids = children.map((c) => c.id);
-    if (!sameIds(heldOf(nest), ids)) add(nestId, { customData: withHeld(nest.customData, ids) });
+    // Its list keeps a group only deleted (an undo brings it back, listed), and drops one that left the scene or links elsewhere.
+    const listed = heldOf(nest).filter((id) => {
+      const child = all.get(id);
+      return child !== undefined && groupInfoOf(child) !== null && nestLinkOf(child) === nestId;
+    });
+    if (!sameIds(heldOf(nest), listed)) add(nestId, { customData: withHeld(nest.customData, listed) });
     const fit = nestFrameAround(children);
     if (differs(nest, fit)) add(nestId, fit);
   }
@@ -59,7 +63,7 @@ export function withNestsKept<T extends ExcalidrawElement>(elements: readonly T[
       .map((id) => byId.get(id))
       .filter((c): c is T => c !== undefined && groupInfoOf(c) !== null && nestLinkOf(c) === e.id && heldOf(c).length === 0);
     if (back.length < 2) continue;
-    add(e.id, { isDeleted: false, customData: withDissolved(withHeld(e.customData, back.map((c) => c.id)), false), ...nestFrameAround(back) });
+    add(e.id, { isDeleted: false, customData: withDissolved(e.customData, false), ...nestFrameAround(back) });
   }
   for (const e of byId.values()) {
     const link = nestLinkOf(e);
