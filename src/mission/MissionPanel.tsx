@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Check, ChevronDown, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { InlineProblem } from "@/components/InlineProblem";
@@ -139,7 +139,12 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
           }
         />
       </header>
-      <div ref={body} data-mission-body className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3 empty:hidden">
+      <div
+        ref={body}
+        data-mission-body
+        // Room at its end while the foot is risen over it (MissionFoot).
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3 empty:hidden data-[foot-lift]:after:block data-[foot-lift]:after:h-(--dp-foot-lift) data-[foot-lift]:after:shrink-0 data-[foot-lift]:after:content-['']"
+      >
         {/* The changes the Fleet proposes come first while they wait: they are what the foot's question is about. */}
         {mission.state === "en_cours" && mission.amendment && <AmendmentView nodeId={nodeId} mission={mission} />}
         {/* The night's settings give way to its morning report. */}
@@ -223,9 +228,26 @@ function planTotal(mission: Mission, t: typeof missionMessages): string {
 /**
  * The actions' row: when the node runs below the window, it rises over the body until it stands above the command
  * bar (footLift), on the head's colour. Its own component, so a pan re-renders it alone.
+ *
+ * Risen, it covers the body's end: a body that scrolls gets that much room at its end (`data-foot-lift`), so its last
+ * rows (the plan's last task, the tasks a stopped mission never started) scroll up above the foot. Only a body that
+ * scrolls already, at its full height: room that grew a short body would grow the panel, and shrink the terminal
+ * above it, at every pan.
  */
 function MissionFoot({ nodeId, body, children }: { nodeId: string; body: RefObject<HTMLDivElement | null>; children: ReactNode }) {
   const lift = useFootLift(nodeId, body);
+  useLayoutEffect(() => {
+    const element = body.current;
+    if (!element) return;
+    // Measured without the room it may have now.
+    delete element.dataset.footLift;
+    if (lift > 0 && element.scrollHeight > element.clientHeight) {
+      element.style.setProperty("--dp-foot-lift", `${lift}px`);
+      element.dataset.footLift = "";
+    } else {
+      element.style.removeProperty("--dp-foot-lift");
+    }
+  }, [body, lift]);
   return (
     <div data-mission-foot className="shrink-0 bg-dp-terminal-head empty:hidden" style={lift > 0 ? { transform: `translateY(${-lift}px)` } : undefined}>
       {children}
