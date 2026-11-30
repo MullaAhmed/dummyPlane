@@ -485,7 +485,7 @@ fn the_worktrees_a_mission_really_makes_are_known_as_a_missions() {
         return;
     };
     let mission = crate::mission::prepare(&project, "auth").unwrap();
-    let thor = crate::mission::add_agent(&project, &mission.slug, "Thor").unwrap();
+    let thor = crate::mission::add_agent(&project, &mission.slug, "Thor", None).unwrap();
     let checkout = started_in(&project).scope.clone().unwrap();
     for tree in [&thor, &mission] {
         let at = Path::new(&tree.path);

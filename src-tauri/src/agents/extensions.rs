@@ -1232,7 +1232,7 @@ fn short(text: &str) -> String {
 
 /// `name` and `description` of a Markdown file's front matter. Enough YAML for
 /// skills and agents: `key: value`, quoted values, and `>`/`|` blocks.
-fn front_matter(text: &str) -> BTreeMap<String, String> {
+pub(crate) fn front_matter(text: &str) -> BTreeMap<String, String> {
     let mut fields = BTreeMap::new();
     let mut lines = text.trim_start_matches('\u{feff}').lines();
     if lines.next().map(str::trim_end) != Some("---") {

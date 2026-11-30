@@ -2229,6 +2229,48 @@ describe("a sub-task's agent preset", () => {
     expect(opened()).not.toHaveProperty("presetId");
   });
 
+  describe("sets what its worktree takes of the project's .claude", () => {
+    const AUDIT = preset("Audit", { skills: ["unslop", "ux-audit"], subagents: ["reviewer"] });
+    /** The selection each worktree of the launch was asked with: undefined, all of the project's skills. */
+    const taken = () => vi.mocked(missionAddAgent).mock.calls.map(([, , , selection]) => selection);
+
+    it("to the preset's skills and subagents for a new agent, and to all for a linked agent", async () => {
+      repoHas([FRONTEND, AUDIT]);
+      await setup({ plan: [{ ...plan[0], preset: planned(AUDIT) }, { ...plan[1], preset: planned(AUDIT) }] });
+      await launchMission("chef");
+      expect(taken()).toEqual([undefined, { skills: ["unslop", "ux-audit"], agents: ["reviewer"] }]);
+      // Asked with the list itself: the ones before it are the project, the mission and the agent.
+      expect(vi.mocked(missionAddAgent).mock.calls[1].slice(0, 3)).toEqual(["C:/code/proj", "auth", missionNow().members[1].name]);
+    });
+
+    it("to nothing but what the preset turns on, even when that is nothing", async () => {
+      await setup({ plan: named(LEAN) });
+      await launchMission("chef");
+      expect(taken()).toEqual([undefined, { skills: [], agents: [] }]);
+    });
+
+    it("to all of them for a new agent whose sub-task names no preset", async () => {
+      await setup();
+      await launchMission("chef");
+      expect(taken()).toEqual([undefined, undefined]);
+      expect(vi.mocked(missionAddAgent).mock.calls.map((call) => call.length)).toEqual([3, 3]);
+    });
+
+    it("to all of them when the preset was deleted since the plan", async () => {
+      repoHas([LEAN]);
+      await setup({ plan: named(FRONTEND) });
+      await launchMission("chef");
+      expect(taken()).toEqual([undefined, undefined]);
+    });
+
+    it("to all of them on a Codex team, which takes no preset", async () => {
+      await setup({ plan: named(AUDIT) });
+      nodesStore.getState().update("chef", { session: { ...session, agent: "codex" } });
+      await launchMission("chef");
+      expect(taken()).toEqual([undefined, undefined]);
+    });
+  });
+
   describe("sets the model of its agent", () => {
     const levels = (p: AgentPreset) => [{ ...plan[0], level: "eleve" as const }, { ...plan[1], level: "faible" as const, preset: planned(p) }];
 
@@ -2344,6 +2386,21 @@ describe("a sub-task's agent preset", () => {
       expect(toManager()).toContain(presetGone(name, "Login", planned(FRONTEND)));
     });
 
+    it("makes its worktree take only the preset's skills and subagents", async () => {
+      await team();
+      const result = await reassignTask("chef", "batman", "nouveau");
+      const name = (result as { name: string }).name;
+      expect(missionAddAgent).toHaveBeenCalledWith("C:/code/proj", "auth", name, { skills: ["impeccable"], agents: [] });
+    });
+
+    it("makes its worktree take all of them when the preset was deleted since the plan", async () => {
+      repoHas([LEAN]);
+      await team();
+      const result = await reassignTask("chef", "batman", "nouveau");
+      const name = (result as { name: string }).name;
+      expect(missionAddAgent).toHaveBeenCalledWith("C:/code/proj", "auth", name);
+    });
+
     it("starts a group's agent from it too, with no Manager to take it", async () => {
       await team({ manager: undefined });
       nodesStore.getState().update("chef", { session: { ...session, extensions } });
@@ -2380,6 +2437,12 @@ describe("a sub-task's agent preset", () => {
     it("says nothing of a kit when its terminal runs that very preset", async () => {
       await team({ presetId: FRONTEND.id });
       expect(await reassignTask("chef", "batman", "aquaman")).toEqual({ name: "Aquaman" });
+    });
+
+    it("makes no worktree, so nothing is copied into one: it takes the stopped agent's", async () => {
+      await team({});
+      await reassignTask("chef", "batman", "aquaman");
+      expect(missionAddAgent).not.toHaveBeenCalled();
     });
 
     it("says nothing of a kit for a sub-task that names no preset", async () => {

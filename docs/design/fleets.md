@@ -100,7 +100,14 @@ Two things are added so that audit and review work fits:
   `.claude/agents/` and `.claude/commands/` from the project folder into it (copies, not junctions: a junction
   must be removed before its folder is deleted, and an agent could write through one). Never `.claude/worktrees/`,
   never `settings.local.json`. Being ignored, the copies are never committed, and the clean-up already deletes an
-  ignored file that is an untouched copy of the checkout's own. The preset still decides which skills are on.
+  ignored file that is an untouched copy of the checkout's own. The preset still decides which skills are on, and an
+  agent on one gets only those: its worktree takes `.claude/skills/<name>/` for each skill and `.claude/agents/<name>.md`
+  for each subagent the preset names (or the one whose front matter has that `name`, as the edit panel names an item),
+  and no command (a preset has no list of them). A name that is no folder or file there is a plugin's or the user's
+  own, found elsewhere, and is left out. Without a preset (a linked agent, a preset
+  deleted or unread since the plan), and for the mission's own worktree, all three folders are copied, as before. The
+  whole folder was 42 MB and 1,726 files (36 MB in one skill's assets), 1.3 to 4 s per launch, and the clean-up's first
+  read of four worktrees took 37 to 62 s comparing every copy with the checkout.
 - **Reports are commits.** An agent whose work is a report commits it on its branch, under the fleet type's reports
   folder (Design audit: `docs/audits/<mission>/`). It is merged and landed like code, or the user discards the
   mission. A tool a role builds and nobody keeps (the audit's rendered harness, its captures) stays outside the repo,

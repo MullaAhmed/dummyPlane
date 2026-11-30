@@ -43,7 +43,7 @@ import { unreported } from "./unreported";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 import { levelModel, modelLabel } from "./router";
 import { levelsRequired, routesLinked, teamAgent, teamModel } from "./teamModel";
-import { presetGone, teamPreset, type TeamPreset } from "./presets";
+import { copyArgs, presetGone, teamPreset, type TeamPreset } from "./presets";
 import { agentState, canvasKnown, linkedTeamAgents, linkedGroups, missionOf, missionRunner, fleetShown, releaseSpawnedPermission, setMission, spawnedUnder, updateMember, workspaceCanvas } from "./store";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -194,16 +194,16 @@ async function formTeam(fleetId: string, workspaceId: string, project: string, m
     const root = await missionPrepare(project, mission.name ?? "mission");
     made.push(root);
     const members: Member[] = [];
-    // Each new agent's preset, read once its worktree is made: a linked agent keeps its own setup (`proposedPlan`).
+    // Each new agent's preset, read before its worktree is made, which takes only the skills the preset turns on: a linked agent keeps its own setup (`proposedPlan`).
     const presets: TeamPreset[] = [];
     for (const [i, task] of plan.entries()) {
       const agent = agents[i];
       const name = agent?.name ?? nextName(pantheonOf(task), taken);
       taken.push(name);
-      const tree = await missionAddAgent(project, root.slug, name);
+      const preset = agent === null && task.preset ? await teamPreset(fleetId, task) : {};
+      const tree = await missionAddAgent(project, root.slug, name, ...copyArgs(preset));
       made.push(tree);
       const linkedPayload = terminalOf(nodesStore.getState().nodes[agent?.nodeId ?? ""]);
-      const preset = agent === null && task.preset ? await teamPreset(fleetId, task) : {};
       presets.push(preset);
       if (preset.gone) gone.push(presetGone(name, task.title, preset.gone));
       const model = preset.model ?? teamModel(fleetId, mission, task, linkedPayload);
@@ -810,17 +810,18 @@ export async function newMember(fleetId: string, workspaceId: string, mission: M
   const name = nextName(pantheon, [...namesInWorkspace(workspaceId), ...mission.members.map((m) => m.name)]);
   // git named the worktree and branch after the agent that made them: its name goes along to whoever takes them over.
   const worktreeOf = takeOver ? (takeOver.worktreeOf ?? takeOver.name) : undefined;
+  // Its sub-task's preset, read now, before its worktree: that takes only the skills the preset turns on. One deleted since the plan is said once the agent is made.
+  const preset: TeamPreset = task.preset ? await teamPreset(fleetId, task) : {};
   let tree: Worktree;
+  // A worktree it takes over exists: nothing is copied into it.
   if (takeOver && worktreeOf) tree = { slug: worktreeOf, branch: takeOver.branch, path: takeOver.worktree };
   else {
     try {
-      tree = await missionAddAgent(mission.project, mission.slug, name);
+      tree = await missionAddAgent(mission.project, mission.slug, name, ...copyArgs(preset));
     } catch (error) {
       return errorText(error);
     }
   }
-  // Its sub-task's preset, read now: one deleted since the plan is said once the agent is made.
-  const preset: TeamPreset = task.preset ? await teamPreset(fleetId, task) : {};
   const model = preset.model ?? teamModel(fleetId, mission, task);
   const kit = teamKit(fleetId, preset);
   let nodeId: string | null = null;

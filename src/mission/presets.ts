@@ -3,6 +3,7 @@ import { projectOfNode, projectOfWorkspace } from "@/agentPresets/launch";
 import { presetNamed, presetsOfRepo, presetsUnread } from "@/agentPresets/repo";
 import { agentPresetsStore, findLoadedPreset } from "@/agentPresets/store";
 import { messages } from "@/i18n";
+import type { CopySelection } from "@/ipc/mission";
 import { agentMessages } from "@/mcp/messages";
 import { nodesStore } from "@/store/nodes";
 import { presetGiven, type PlanPreset, type PresetLookup, type SubTask } from "./mission";
@@ -44,12 +45,21 @@ export interface TeamPreset {
   model?: string;
   /** The preset was deleted since the plan: the agent starts without it, and its runner hears so (`presetGone`). */
   gone?: PlanPreset;
+  /**
+   * The skills and subagents the preset turns on, the only project files of `.claude` its agent's worktree takes
+   * (`copyArgs`). Only when the preset was read: one gone, one unread, or none has the worktree take all of them.
+   */
+  copy?: CopySelection;
 }
+
+/** The last argument of `missionAddAgent` for an agent started from `preset`: its skills and subagents, or none to take all. */
+export const copyArgs = (preset: TeamPreset): [CopySelection] | [] => (preset.copy ? [preset.copy] : []);
 
 /**
  * The preset a new agent made for `task` starts from, read now: a preset deleted since the plan is `gone`, and the
  * agent starts without it, as before presets. Presets that cannot be read leave its id on the terminal: unknown, not
- * gone, its launch reads them again and says why it cannot (`launchPresetOf`). Nothing for a task without one, read
+ * gone, its launch reads them again and says why it cannot (`launchPresetOf`). A preset read also says which skills and
+ * subagents its agent's worktree takes (`copy`); one gone or unread, all of them. Nothing for a task without one, read
  * without a wait: the queue holds its seats before its first.
  */
 export async function teamPreset(fleetId: string, task: Pick<SubTask, "preset">): Promise<TeamPreset> {
@@ -61,7 +71,7 @@ export async function teamPreset(fleetId: string, task: Pick<SubTask, "preset">)
     const state = agentPresetsStore.getState();
     if (!projectId || state.status[projectId] !== "ready") return { presetId: planned.id };
     const preset = state.get(projectId, planned.id);
-    return preset ? { presetId: preset.id, ...(preset.model ? { model: preset.model } : {}) } : { gone: planned };
+    return preset ? { presetId: preset.id, ...(preset.model ? { model: preset.model } : {}), copy: { skills: [...preset.skills], agents: [...preset.subagents] } } : { gone: planned };
   } catch {
     return { presetId: planned.id };
   }

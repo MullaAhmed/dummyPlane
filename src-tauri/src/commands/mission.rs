@@ -3,7 +3,7 @@ use std::path::Path;
 use crate::error::{AppError, AppResult};
 use crate::mission::{
     self, AgentBranch, Cleanup, HeldOpen, LandOutcome, Landing, Leftovers, LeftoversChosen,
-    MergeReport, Probe, ProbeAgent, Worktree,
+    MergeReport, Probe, ProbeAgent, Selection, Worktree,
 };
 use crate::power::KeepAwake;
 use crate::tickets::{self, ProjectChecks};
@@ -28,13 +28,17 @@ pub async fn mission_prepare(project: String, name: String) -> AppResult<Worktre
     blocking(move || mission::prepare(Path::new(&project), &name)).await
 }
 
+/// `selection`: the skills and subagents of the agent's preset, the only ones its worktree takes of the project's
+/// `.claude`; none, all of them.
 #[tauri::command]
 pub async fn mission_add_agent(
     project: String,
     mission: String,
     agent: String,
+    selection: Option<Selection>,
 ) -> AppResult<Worktree> {
-    blocking(move || mission::add_agent(Path::new(&project), &mission, &agent)).await
+    blocking(move || mission::add_agent(Path::new(&project), &mission, &agent, selection.as_ref()))
+        .await
 }
 
 /// `mission` and `agent` are the worktrees' paths; `message`, the squash's commit message; `since`, the head the
