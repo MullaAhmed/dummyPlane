@@ -8,6 +8,8 @@ dummyPlane's first release will be 0.1.0; until then, its changes are listed und
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-30
+
 ### Added
 
 - **Install in one line.** `npx dummyplane` downloads the latest release for your computer (Windows x64, or macOS on Apple Silicon), checks its signature against dummyPlane's update key, installs it and opens it. Without Node.js, `irm https://mullaahmed.github.io/dummyPlane/install.ps1 | iex` (Windows PowerShell) or `curl -fsSL https://mullaahmed.github.io/dummyPlane/install.sh | sh` (macOS) does the same, checking the SHA-256 GitHub records for the file. The npm package lives in `installer/`.
