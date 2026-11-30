@@ -184,7 +184,7 @@ export function groupsLeft(fleetId: string, mission: Mission): { name: string; h
     if (stuck.has(group.worktree)) return done.map(({ name }) => ({ name, how: t().leftStuck(groupName(group.key)) }));
     if (group.record || commitUnderWay(group.worktree)) return done.map(({ name }) => ({ name, how: t().leftCommitting(groupName(group.key)) }));
     const hold = groupHeld(mission, group, seats, open);
-    return hold ? done.map(({ name }) => ({ name, how: t().leftHeld(groupName(group.key), hold.atWork, hold.coming) })) : [];
+    return hold ? done.map(({ name }) => ({ name, how: t().leftHeld(groupName(group.key), hold.atWork, hold.undecided, hold.coming) })) : [];
   });
 }
 

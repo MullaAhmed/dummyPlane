@@ -99,8 +99,15 @@ export const awaitsGroup = (mission: Mission, member: Member) => member.shared =
 /** On its task: no report, not handed over, not left to a new agent. A stopped one too: its relaunch or reassign goes on in the worktree. */
 const onTask = (member: Member) => !member.report && !member.handedTo && !member.abandoned;
 
-/** A shared member one of whose group is still on its task: their group commits once that one reports, no `merge` due before. */
-export const teammateAtWork = (mission: Mission, member: Member) => groupOfMember(mission, member)?.members.some(onTask) === true;
+/**
+ * Blocked or failed, and nobody decided yet: its runner may answer it and it goes on in the worktree, so its group waits
+ * as an own agent's branch does, which merges by itself only on "done". A `merge` naming it (recorded done), a
+ * `reassign` (handed over) or a `next_task` (left) decides.
+ */
+const undecided = (member: Member) => (member.report?.status === "bloque" || member.report?.status === "echec") && !member.handedTo && !member.abandoned;
+
+/** A shared member one of whose group is on its task, or blocked and undecided: their group commits once that one is through, no `merge` due before. */
+export const teammateAtWork = (mission: Mission, member: Member) => groupOfMember(mission, member)?.members.some((m) => onTask(m) || undecided(m)) === true;
 
 /** The seat a held title stands for: a reassign's new agent holds `reassign:<title>` (`./active`). */
 const REASSIGN = "reassign:";
@@ -120,20 +127,25 @@ function waitsOnAny(queue: readonly QueuedTask[], task: QueuedTask, titles: read
   return false;
 }
 
-/** What keeps a group from its commit, by name: its members on their task, and the tasks of its role and phase still to start in it. */
+/**
+ * What keeps a group from its commit, by name: its members on their task, those blocked or failed that nobody decided
+ * on yet, and the tasks of its role and phase still to start in it.
+ */
 export interface GroupHold {
   atWork: string[];
+  undecided: string[];
   coming: string[];
 }
 
 /**
  * What keeps the group from being committed now, or null when nothing does: one of its members on its task (`onTask`),
- * a new agent on its way for a task of its role and phase (`seats`, `./active` seatTitles), or a task of them waiting in
+ * one blocked or failed that nobody decided on (`undecided`), a new agent on its way for a task of its role and phase (`seats`, `./active` seatTitles), or a task of them waiting in
  * the queue that could start in it. Not a queued task that waits for one of the group's own tasks: those are merged only
  * by this commit, so it would never come; nor any while no new work starts (`queueOpen` false: a night winding down).
  */
 export function groupHeld(mission: Mission, group: Group, seats: readonly string[], queueOpen: boolean): GroupHold | null {
   const atWork = group.members.filter(onTask).map((member) => member.name);
+  const stopped = group.members.filter(undecided).map((member) => member.name);
   const ofKey = (task: Pick<SubTask, "role" | "phase"> | undefined) => {
     const key = task ? groupKeyOf(task) : undefined;
     return key !== undefined && sameKey(key, group.key);
@@ -144,7 +156,7 @@ export function groupHeld(mission: Mission, group: Group, seats: readonly string
   const queue = mission.queue ?? [];
   const waiting = queueOpen ? queue.filter((task) => ofKey(task) && !onTheirWay.includes(task.title) && !waitsOnAny(queue, task, own)).map((task) => task.title) : [];
   const coming = [...onTheirWay, ...waiting];
-  return atWork.length > 0 || coming.length > 0 ? { atWork, coming } : null;
+  return atWork.length > 0 || stopped.length > 0 || coming.length > 0 ? { atWork, undecided: stopped, coming } : null;
 }
 
 /** A group's name in a line or a commit: its role, and its phase in brackets. */

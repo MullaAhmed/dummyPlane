@@ -2547,7 +2547,7 @@ describe("a typed fleet's go-ahead (docs/design/fleets.md, \"How it applies\")",
     const [api] = sent("n9");
     expect(api).toContain(`Your role: Auditor (Audits one screen). Write your report under ${REPORTS}. Scratch folder, outside the repo and shared with the mission's agents: ${SCRATCH}`);
     // A shared role's agent writes and never commits: dummyPlane commits its group's worktree (`./groupCommit`).
-    expect(api).toContain("This worktree is shared with your role's agents of this phase: write your files but never commit; dummyPlane commits what you all wrote once the last of you reported.");
+    expect(api).toContain("This worktree is shared with your role's agents of this phase: write your files but never commit, and tell any sub-agent you open here never to commit either; dummyPlane commits what you all wrote once the last of you reported.");
     expect(api).not.toContain("This worktree is yours alone");
     // After the sub-task itself, before its closing duties: the sub-task's own words come first.
     expect(api.indexOf("API —")).toBeLessThan(api.indexOf("Your role: Auditor"));
@@ -3007,8 +3007,8 @@ describe("shared worktrees (docs/design/fleets.md, \"Shared worktrees (7b)\")", 
       // Its record closes the group; both agents' own records follow.
       expect(missionNow().groups).toEqual([{ branch: GROUP.branch, commit: "abc1234", merged: true }]);
       expect(missionNow().members.map((m) => [m.merged, m.squashed])).toEqual([[true, "h1"], [true, "h1"]]);
-      // Merged once: a later merge commits and merges nothing more.
-      await mergeMission("chef");
+      // Merged once: a later merge commits and merges nothing more, and counts the group's agents as already in.
+      expect(await mergeMission("chef")).toBe("Branch dummyplane/auth:\n2 agents already merged, nothing new.");
       expect(missionCommitShared).toHaveBeenCalledTimes(1);
       expect(missionMerge).toHaveBeenCalledTimes(1);
     });

@@ -1266,8 +1266,12 @@ export const agentMessages = defineMessages({
       failed: (group: string, error: string) => `${group}: merge failed — ${error}. Not retried by itself: call merge once it is fixed.`,
       commitFailed: (group: string, error: string) => `${group}: the commit of its shared worktree failed — ${error}. Not retried by itself: call merge once it is fixed.`,
       /** How `merge` names a shared agent it leaves out, in `merge.notMerged`. */
-      leftHeld: (group: string, atWork: readonly string[], coming: readonly string[]) =>
-        `in the shared worktree of ${group}, committed and merged once ${[...(atWork.length > 0 ? [`${atWork.join(", ")} reported`] : []), ...(coming.length > 0 ? [`its tasks waiting (${coming.map((title) => `"${title}"`).join(", ")}) are done`] : [])].join(" and ")}`,
+      leftHeld: (group: string, atWork: readonly string[], undecided: readonly string[], coming: readonly string[]) =>
+        `in the shared worktree of ${group}, committed and merged once ${[
+          ...(atWork.length > 0 ? [`${atWork.join(", ")} reported`] : []),
+          ...(undecided.length > 0 ? [`${undecided.join(", ")}, blocked or failed, is decided (merge with agent set to it once its work is good, reassign or next_task)`] : []),
+          ...(coming.length > 0 ? [`its tasks waiting (${coming.map((title) => `"${title}"`).join(", ")}) are done`] : []),
+        ].join(" and ")}`,
       leftCommitting: (group: string) => `in the shared worktree of ${group}, its commit and merge under way`,
       leftConflict: (group: string) => `in the shared worktree of ${group}, whose merge conflicted: merged again with merge and agent set to one of its agents`,
       leftStuck: (group: string) => `in the shared worktree of ${group}, whose commit or merge failed: this merge took it again`,
@@ -1473,7 +1477,7 @@ export const agentMessages = defineMessages({
         rosterEmpty: "Its roster is empty: plan with presets, as on a Generic fleet.",
         /** A roster with a shared role: how its worktree works, for the Fleet that plans it and the Manager that runs it. */
         sharedHow:
-          'A role with "Worktree: shared" puts its agents of one phase in one worktree and branch, made by the first of them: they write and never commit. Once none of them is at work and none of its tasks of that phase waits in the queue, dummyPlane commits what they wrote and merges it (the Manager is told); a task that waits for one of theirs starts once that merge is in, and one of that role and phase started later opens a new worktree.',
+          'A role with "Worktree: shared" puts its agents of one phase in one worktree and branch, made by the first of them: they write and never commit. Once none of them is at work or blocked and none of its tasks of that phase waits in the queue, dummyPlane commits what they wrote and merges it (the Manager is told); a task that waits for one of theirs starts once that merge is in, and one of that role and phase started later opens a new worktree.',
         role: (name: string, description: string, preset: string, level: string | null, cap: number | null, shared: boolean) =>
           `- ${name}: ${description}${description && !/[.!?]$/.test(description) ? "." : ""}${description ? " " : ""}Preset: ${preset}. Level: ${level ?? "the plan's"}. Cap: ${cap === null ? "none" : cap}. Worktree: ${shared ? "shared" : "own"}.`,
         presetNone: "none",
@@ -1511,7 +1515,8 @@ export const agentMessages = defineMessages({
         scratch: (folder: string) => `Scratch folder, outside the repo and shared with the mission's agents: ${folder} (what nobody keeps goes there; never copy it into the repo).`,
         scratchCodex: "Codex is not granted it: if your sandbox refuses it, say so in your report.",
         commitOwn: "This worktree is yours alone: commit your work on your branch.",
-        commitShared: "This worktree is shared with your role's agents of this phase: write your files but never commit; dummyPlane commits what you all wrote once the last of you reported.",
+        commitShared:
+          "This worktree is shared with your role's agents of this phase: write your files but never commit, and tell any sub-agent you open here never to commit either; dummyPlane commits what you all wrote once the last of you reported.",
       },
     },
     review: {

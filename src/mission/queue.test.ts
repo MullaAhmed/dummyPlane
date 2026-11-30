@@ -1773,7 +1773,7 @@ describe("a typed mission's queued task (docs/design/fleets.md, \"How it applies
     const [brief] = sentTo("n1");
     expect(brief).toContain(`Your role: Auditor (Audits one screen). Write your report under ${REPORTS}. Scratch folder, outside the repo and shared with the mission's agents: ${SCRATCH}`);
     // A shared role's agent writes and never commits: dummyPlane commits its group's worktree (`./groupCommit`).
-    expect(brief).toContain("This worktree is shared with your role's agents of this phase: write your files but never commit; dummyPlane commits what you all wrote once the last of you reported.");
+    expect(brief).toContain("This worktree is shared with your role's agents of this phase: write your files but never commit, and tell any sub-agent you open here never to commit either; dummyPlane commits what you all wrote once the last of you reported.");
     expect(brief).not.toContain("This worktree is yours alone");
     expect(brief.indexOf("API —")).toBeLessThan(brief.indexOf("Your role: Auditor"));
   });

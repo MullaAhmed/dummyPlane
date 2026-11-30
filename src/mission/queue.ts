@@ -330,6 +330,10 @@ export async function giveNext(fleetId: string, member: Member): Promise<{ given
   holdSeat(fleetId, task.title);
   const result = await startHeld(fleetId, task);
   if (!result?.made) return { refused: result?.said ?? t().lines.nothingFor(member.name) };
-  if (report.status !== "termine") updateMember(fleetId, member.nodeId, { abandoned: true });
+  if (report.status !== "termine") {
+    updateMember(fleetId, member.nodeId, { abandoned: true });
+    // Left to a new agent, a shared worktree's blocked agent holds its group no more.
+    if (member.shared) void settleShared(fleetId);
+  }
   return { given: result.said };
 }

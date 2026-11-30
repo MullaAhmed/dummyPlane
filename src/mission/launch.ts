@@ -46,7 +46,7 @@ import { levelsRequired, routesLinked, teamAgent, teamModel } from "./teamModel"
 import { copyArgs, presetGone, teamPreset, type TeamPreset } from "./presets";
 import { startsAtGoAhead } from "./caps";
 import { fleetTypeOf, GENERIC_READ, missionFolders, missionScratch, scratchRefusal, sharesWorktree, typedBriefNote, typedFleet } from "./fleetType";
-import { groupClosed, groupKeyOf, groupOfMember, openGroupFor, sameKey, uncommittedGroups, type GroupKey } from "./sharedGroups";
+import { countsMerged, groupClosed, groupKeyOf, groupOfMember, openGroupFor, sameKey, uncommittedGroups, type GroupKey } from "./sharedGroups";
 import { agentState, canvasKnown, linkedTeamAgents, linkedGroups, missionOf, missionRunner, fleetShown, releaseSpawnedPermission, setMission, spawnedUnder, updateMember, workspaceCanvas } from "./store";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -697,13 +697,15 @@ export async function mergeMission(fleetId: string, named?: string): Promise<str
   // late: it imports this module.
   const groups = mission.members.some((member) => member.shared) ? await import("./groupCommit").then(({ mergeGroups }) => mergeGroups(fleetId, named)) : { lines: [], left: [] };
   const left = [...unreported(mission), ...fixing.map(({ name }) => ({ name, how: m.fixing })), ...groups.left];
-  if (ready.length === 0 && groups.lines.length === 0) return fixing.length === 0 && groups.left.length === 0 ? m.nothing(left) : m.notMerged(left);
+  // The shared agents whose group was merged before this call: counted with the agents already in.
+  const sharedIn = mission.members.filter((member) => member.shared && member.report?.status === "termine" && !member.handedTo && countsMerged(mission, member)).length;
+  if (ready.length === 0 && groups.lines.length === 0 && sharedIn === 0) return fixing.length === 0 && groups.left.length === 0 ? m.nothing(left) : m.notMerged(left);
   const probes = await probeMerged(mission.worktree, ready);
   const results = [];
   for (const member of ready) results.push(await mergeMember(fleetId, mission.worktree, member, probes.get(member.nodeId)));
   // What changed, line by line; the agents already in and unchanged, once, as a count: the answer does not grow with the roster.
   const lines = results.filter((result) => !result.quiet).map((result) => result.line);
-  const quiet = results.length - lines.length;
+  const quiet = results.length - lines.length + sharedIn;
   if (quiet > 0) lines.push(m.quiet(quiet));
   lines.push(...groups.lines);
   // Never a silent skip: every agent left out, with why.

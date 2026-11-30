@@ -466,10 +466,30 @@ describe("the shared agents a merge leaves out", () => {
     expect(groupsLeft("chef", missionNow())).toEqual([]);
   });
 
-  it("names no agent of a group nothing holds, nor one that reported blocked", async () => {
+  it("names no agent of a group nothing holds, nor the blocked one itself, which is not done", async () => {
     await setup();
     expect(groupsLeft("chef", missionNow())).toEqual([]);
     await setup({}, {}, { report: report("Cannot go on", { status: "bloque" }) });
-    expect(groupsLeft("chef", missionNow())).toEqual([]);
+    // Ares, done, waits for Zeus to be decided on; Zeus, blocked, is no done agent to name.
+    expect(groupsLeft("chef", missionNow())).toEqual([
+      { name: "Ares", how: "in the shared worktree of Auditor (Audit), committed and merged once Zeus, blocked or failed, is decided (merge with agent set to it once its work is good, reassign or next_task)" },
+    ]);
+  });
+
+  it("is held by an agent that reported blocked or failed until it is decided on: recorded done, handed over or left", async () => {
+    for (const status of ["bloque", "echec"] as const) {
+      vi.mocked(missionCommitShared).mockClear();
+      await setup({}, {}, { report: report("Cannot go on", { status }) });
+      await settleGroups("chef");
+      expect(missionCommitShared).not.toHaveBeenCalled();
+    }
+    for (const decided of [{ report: report("Recorded by the Manager") }, { handedTo: "Hera" }, { abandoned: true }] satisfies Partial<Member>[]) {
+      vi.mocked(missionCommitShared).mockClear();
+      vi.mocked(missionCommitShared).mockResolvedValue(committed);
+      vi.mocked(missionMerge).mockResolvedValue(merged);
+      await setup({}, {}, { report: report("Cannot go on", { status: "bloque" }), ...decided });
+      await settleGroups("chef");
+      expect(missionCommitShared).toHaveBeenCalledTimes(1);
+    }
   });
 });

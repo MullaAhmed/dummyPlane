@@ -625,7 +625,7 @@ describe("what each agent of a typed mission is told beyond its sub-task", () =>
     const note = typedBriefNote(read(), mission(RESOLVED), { role: { name: "Auditor", maxAtOnce: 2, shared: true } }, "claude");
     expect(note).toContain(`Write your report under ${RESOLVED.reports}.`);
     expect(note).not.toContain("Commit your report");
-    expect(note.endsWith("This worktree is shared with your role's agents of this phase: write your files but never commit; dummyPlane commits what you all wrote once the last of you reported.")).toBe(true);
+    expect(note.endsWith("This worktree is shared with your role's agents of this phase: write your files but never commit, and tell any sub-agent you open here never to commit either; dummyPlane commits what you all wrote once the last of you reported.")).toBe(true);
     const ownNote = typedBriefNote(read(), mission(RESOLVED), { role: { name: "Journey" } }, "claude");
     expect(ownNote).toContain(`Commit your report under ${RESOLVED.reports}.`);
     expect(ownNote.endsWith(own)).toBe(true);

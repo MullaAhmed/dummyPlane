@@ -234,15 +234,28 @@ describe("what holds a group from its commit", () => {
 
   it("is a member with no report, named, and nothing else", () => {
     const m = audit({}, { report: report() });
-    expect(groupHeld(m, group(m), [], true)).toEqual({ atWork: ["Zeus"], coming: [] });
+    expect(groupHeld(m, group(m), [], true)).toEqual({ atWork: ["Zeus"], undecided: [], coming: [] });
     const both = audit();
-    expect(groupHeld(both, group(both), [], true)).toEqual({ atWork: ["Ares", "Zeus"], coming: [] });
+    expect(groupHeld(both, group(both), [], true)).toEqual({ atWork: ["Ares", "Zeus"], undecided: [], coming: [] });
   });
 
   it("is a member whose terminal stopped without a report, as much as one at work: its relaunch goes on in the worktree", () => {
     terminalStatusStore.getState().set("n-zeus", { state: "stopped" });
     const m = audit({}, { report: report() });
-    expect(groupHeld(m, group(m), [], true)).toEqual({ atWork: ["Zeus"], coming: [] });
+    expect(groupHeld(m, group(m), [], true)).toEqual({ atWork: ["Zeus"], undecided: [], coming: [] });
+  });
+
+  it("is a member that reported blocked or failed and nobody decided on: its runner may answer it, and it goes on in the worktree", () => {
+    for (const status of ["bloque", "echec"] as const) {
+      const m = audit({}, { report: report() }, { report: report("Cannot go on", { status }) });
+      expect(groupHeld(m, group(m), [], true)).toEqual({ atWork: [], undecided: ["Zeus"], coming: [] });
+      expect(teammateAtWork(m, m.members[0])).toBe(true);
+    }
+    // Decided: handed over, left to a new agent, or recorded done by a merge naming it.
+    for (const decided of [{ handedTo: "Hera" }, { abandoned: true }, { report: report("Recorded") }] satisfies Partial<Member>[]) {
+      const m = audit({}, { report: report() }, { report: report("Cannot go on", { status: "bloque" }), ...decided });
+      expect(groupHeld(m, group(m), [], true)).toBeNull();
+    }
   });
 
   it("is not a member that handed its task over, or was left by next_task", () => {
@@ -260,10 +273,10 @@ describe("what holds a group from its commit", () => {
 
   it("is a seat held for a task of its role and phase: a queued one, and a reassign's new agent for a task of the plan", () => {
     const m = audit({ queue: [ofAuditor("Audit docs")] }, { report: report() }, { report: report() });
-    expect(groupHeld(m, group(m), ["Audit docs"], true)).toEqual({ atWork: [], coming: ["Audit docs"] });
+    expect(groupHeld(m, group(m), ["Audit docs"], true)).toEqual({ atWork: [], undecided: [], coming: ["Audit docs"] });
     // A reassign holds its seat as `reassign:<title>`: the title is a task of the plan, here the one its old agent held.
     const reassigned = audit({}, { report: report() }, { report: report() });
-    expect(groupHeld(reassigned, group(reassigned), ["reassign:Audit api"], true)).toEqual({ atWork: [], coming: ["Audit api"] });
+    expect(groupHeld(reassigned, group(reassigned), ["reassign:Audit api"], true)).toEqual({ atWork: [], undecided: [], coming: ["Audit api"] });
   });
 
   it("is not a seat held for a task of another role or phase, or for a title no task bears", () => {
@@ -273,8 +286,8 @@ describe("what holds a group from its commit", () => {
 
   it("is a queued task of its role and phase, named once, even when a seat is held for it too", () => {
     const m = audit({ queue: [ofAuditor("Audit docs"), ofAuditor("Audit tests")] }, { report: report() }, { report: report() });
-    expect(groupHeld(m, group(m), [], true)).toEqual({ atWork: [], coming: ["Audit docs", "Audit tests"] });
-    expect(groupHeld(m, group(m), ["Audit docs"], true)).toEqual({ atWork: [], coming: ["Audit docs", "Audit tests"] });
+    expect(groupHeld(m, group(m), [], true)).toEqual({ atWork: [], undecided: [], coming: ["Audit docs", "Audit tests"] });
+    expect(groupHeld(m, group(m), ["Audit docs"], true)).toEqual({ atWork: [], undecided: [], coming: ["Audit docs", "Audit tests"] });
   });
 
   it("is not a queued task of another role or phase, or of a role with its own worktree", () => {
@@ -301,15 +314,15 @@ describe("what holds a group from its commit", () => {
 
   it("is a queued task that waits for another queued task which does not wait for the group", () => {
     const m = audit({ queue: [ofAuditor("Audit docs", { waitsFor: ["Prepare"] }), queued("Prepare", { role: JOURNEY })] }, { report: report() }, { report: report() });
-    expect(groupHeld(m, group(m), [], true)).toEqual({ atWork: [], coming: ["Audit docs"] });
+    expect(groupHeld(m, group(m), [], true)).toEqual({ atWork: [], undecided: [], coming: ["Audit docs"] });
   });
 
   it("is no queued task while the queue is shut (a night winding down), but still a member at work, and a seat already held", () => {
     const m = audit({ queue: [ofAuditor("Audit docs")] }, { report: report() }, { report: report() });
     expect(groupHeld(m, group(m), [], false)).toBeNull();
-    expect(groupHeld(m, group(m), ["Audit docs"], false)).toEqual({ atWork: [], coming: ["Audit docs"] });
+    expect(groupHeld(m, group(m), ["Audit docs"], false)).toEqual({ atWork: [], undecided: [], coming: ["Audit docs"] });
     const working = audit({ queue: [ofAuditor("Audit docs")] }, { report: report() });
-    expect(groupHeld(working, group(working), [], false)).toEqual({ atWork: ["Zeus"], coming: [] });
+    expect(groupHeld(working, group(working), [], false)).toEqual({ atWork: ["Zeus"], undecided: [], coming: [] });
   });
 });
 
