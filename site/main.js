@@ -52,11 +52,18 @@
   const item = drop && drop.closest('.nav__item');
   const setDrop = (open) => drop && drop.setAttribute('aria-expanded', String(open));
   if (drop) {
-    drop.addEventListener('click', () => setDrop(drop.getAttribute('aria-expanded') !== 'true'));
+    // A click right after the hover opened the panel keeps it open (the pointer meant to open it, not to close it).
+    let byHover = false;
+    drop.addEventListener('click', () => {
+      if (byHover) { byHover = false; setDrop(true); return; }
+      setDrop(drop.getAttribute('aria-expanded') !== 'true');
+    });
     const fine = matchMedia('(hover: hover) and (pointer: fine)');
     let intent;
-    item.addEventListener('pointerenter', () => { if (fine.matches && innerWidth >= 1024) intent = setTimeout(() => setDrop(true), 150); });
-    item.addEventListener('pointerleave', () => { clearTimeout(intent); if (fine.matches && innerWidth >= 1024) setDrop(false); });
+    item.addEventListener('pointerenter', () => {
+      if (fine.matches && innerWidth >= 1024) intent = setTimeout(() => { byHover = drop.getAttribute('aria-expanded') !== 'true'; setDrop(true); }, 150);
+    });
+    item.addEventListener('pointerleave', () => { clearTimeout(intent); byHover = false; if (fine.matches && innerWidth >= 1024) setDrop(false); });
     document.addEventListener('click', (e) => { if (!item.contains(e.target)) setDrop(false); });
     item.addEventListener('focusout', (e) => { if (!item.contains(e.relatedTarget)) setDrop(false); });
   }
