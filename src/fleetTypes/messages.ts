@@ -88,6 +88,9 @@ export const fleetTypesMessages = defineMessages({
     reportsFolder: "Reports folder",
     reportsFolderHint: "Where agents commit their reports, from the repo's root. {mission} stands for the mission's name. Empty: none",
     reportsFolderPlaceholder: "docs/audits/{mission}",
+    scratchFolder: "Scratch folder",
+    scratchFolderHint: "Outside the repo, for what the roles build and nobody keeps. {tmp} is a folder of dummyPlane's in the system's temp folder, {mission} the mission's name. Empty: none",
+    scratchFolderPlaceholder: "{tmp}/{mission}",
   },
   playbook: {
     label: "Playbook",
@@ -160,6 +163,9 @@ export const fleetTypesMessages = defineMessages({
     phaseTwice: (title: string) => `The flow already has a phase titled ${title}`,
     unknownRole: (subject: string) => `A phase names a role the roster does not have (${subject})`,
     badCount: "A cap is a whole number of 1 or more, or empty for none",
+    scratchRelative: "The scratch folder must be a full path, or start with {tmp}",
+    scratchClimbs: "The scratch folder may not use .. to climb out",
+    scratchInRepo: "The scratch folder lies inside the repo: its agents could commit it",
     presetTemplateMissing: (id: string) => `A role names an agent preset template this version does not have (${id})`,
   } satisfies Record<FleetTypeErrorCode, string | ((subject: string) => string)>,
 });

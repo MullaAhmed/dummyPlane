@@ -26,6 +26,7 @@ const type = (id: string, name: string): FleetType => ({
   switches: { ...GENERIC_SWITCHES },
   maxActive: null,
   reportsFolder: "",
+  scratchFolder: "",
   templateId: null,
 });
 const workspace = (id: string, projectId: string) => ({ id, projectId, name: id, position: 0, pantheon: null, kind: "canvas" as const, folder: null });

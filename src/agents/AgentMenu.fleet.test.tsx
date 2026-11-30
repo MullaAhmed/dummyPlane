@@ -34,6 +34,7 @@ const type = (id: string, name: string, description: string, over: Partial<Fleet
   switches: { ...GENERIC_SWITCHES },
   maxActive: null,
   reportsFolder: "",
+  scratchFolder: "",
   templateId: null,
   ...over,
 });

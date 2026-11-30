@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isGenericName, MAX_ROLE_NAME, readFleetPhase, readFleetRole, readFleetSwitches, readFleetType, readProjectFleetTypes, sameName } from "./read";
+import { isGenericName, MAX_ROLE_NAME, readFleetPhase, readFleetRole, readFleetSwitches, readFleetType, readProjectFleetTypes, sameName, scratchFolderRefusal } from "./read";
 import { GENERIC_SWITCHES, type FleetType } from "./types";
 
 const role = (patch: Record<string, unknown> = {}) => ({ name: "Auditor", description: "Reads the code", presetId: "p1", level: "eleve", maxAtOnce: 2, isolation: "shared", ...patch });
@@ -13,6 +13,7 @@ const type = (patch: Record<string, unknown> = {}) => ({
   switches: { budgets: "targets", planApproval: "phase" },
   maxActive: 6,
   reportsFolder: "docs/audits/{mission}",
+  scratchFolder: "{tmp}/audit/{mission}",
   templateId: "design-audit",
   ...patch,
 });
@@ -117,6 +118,7 @@ describe("readFleetType", () => {
       switches: { budgets: "targets", planApproval: "phase" },
       maxActive: 6,
       reportsFolder: "docs/audits/{mission}",
+      scratchFolder: "{tmp}/audit/{mission}",
       templateId: "design-audit",
     } satisfies FleetType);
   });
@@ -132,8 +134,17 @@ describe("readFleetType", () => {
       switches: GENERIC_SWITCHES,
       maxActive: null,
       reportsFolder: "",
+      scratchFolder: "",
       templateId: null,
     });
+  });
+
+  it("keeps the scratch folder trimmed, and reads none (a type saved before it, a non-text) as empty", () => {
+    expect(readFleetType(type({ scratchFolder: "  {tmp}/audit/{mission} " }))?.scratchFolder).toBe("{tmp}/audit/{mission}");
+    expect(readFleetType(type({ scratchFolder: "D:/scratch/x" }))?.scratchFolder).toBe("D:/scratch/x");
+    expect(readFleetType(type({ scratchFolder: undefined }))?.scratchFolder).toBe("");
+    expect(readFleetType(type({ scratchFolder: 4 }))?.scratchFolder).toBe("");
+    expect(readFleetType({ id: "t2", name: "Bare" })?.scratchFolder).toBe("");
   });
 
   it("refuses what has no id, no name, or is not an object", () => {
@@ -218,5 +229,68 @@ describe("readProjectFleetTypes", () => {
   it("is idempotent: a type read and read again is the same", () => {
     const first = readProjectFleetTypes({ types: [type()] }).value;
     expect(readProjectFleetTypes(first).value).toEqual(first);
+  });
+});
+
+describe("scratchFolderRefusal", () => {
+  const REPO = "C:\\code\\app";
+  it.each([
+    ["", null],
+    ["   ", null],
+    ["{tmp}", null],
+    ["{tmp}/", null],
+    ["{tmp}\\design-audit", null],
+    ["{tmp}/x/{mission}", null],
+    ["{tmp}/../x", "scratchClimbs"],
+    ["{tmp}\\x\\..\\y", "scratchClimbs"],
+    ["{tmpx}/y", "scratchRelative"],
+    ["{mission}/x", "scratchRelative"],
+    ["C:\\x", null],
+    ["C:/x/{mission}", null],
+    ["c:\\scratch\\{mission}", null],
+    ["\\\\server\\share\\x", null],
+    ["//server/share/x", null],
+    ["/var/x", null],
+    ["x/y", "scratchRelative"],
+    ["./x", "scratchRelative"],
+    ["C:x", "scratchRelative"],
+    ["\\x", "scratchRelative"],
+    ["..\\x", "scratchRelative"],
+    ["D:/scratch/../../x", "scratchClimbs"],
+    ["/var/../etc", "scratchClimbs"],
+    ["D:/a..b/c", null],
+  ])("answers %j with %s", (value, expected) => {
+    expect(scratchFolderRefusal(value)).toBe(expected);
+  });
+
+  it("trims the value before it judges it", () => {
+    expect(scratchFolderRefusal("  D:/x  ")).toBeNull();
+    expect(scratchFolderRefusal("  x/y  ")).toBe("scratchRelative");
+  });
+
+  it("refuses a folder that is the repo or inside it, whatever the case and the slashes", () => {
+    expect(scratchFolderRefusal("C:\\code\\app", REPO)).toBe("scratchInRepo");
+    expect(scratchFolderRefusal("C:\\code\\app\\", REPO)).toBe("scratchInRepo");
+    expect(scratchFolderRefusal("c:/CODE/App/scratch/{mission}", REPO)).toBe("scratchInRepo");
+    expect(scratchFolderRefusal("C:/code/app/", "C:/code/app/")).toBe("scratchInRepo");
+    expect(scratchFolderRefusal("/home/me/app/tmp", "/home/me/app")).toBe("scratchInRepo");
+  });
+
+  it("lets a sibling of the repo, or the repo's parent, stand", () => {
+    expect(scratchFolderRefusal("C:\\code\\app2", REPO)).toBeNull();
+    expect(scratchFolderRefusal("C:\\code\\app-scratch\\{mission}", REPO)).toBeNull();
+    expect(scratchFolderRefusal("C:\\code", REPO)).toBeNull();
+    expect(scratchFolderRefusal("D:\\code\\app", REPO)).toBeNull();
+  });
+
+  it("never judges a {tmp} folder against the repo, and says what is wrong first when two things are", () => {
+    expect(scratchFolderRefusal("{tmp}/app", "{tmp}/app")).toBeNull();
+    expect(scratchFolderRefusal("x/y", "x/y")).toBe("scratchRelative");
+    expect(scratchFolderRefusal("C:/code/app/../app/x", REPO)).toBe("scratchClimbs");
+  });
+
+  it("judges only the shape when the repo is unknown or blank", () => {
+    expect(scratchFolderRefusal("C:/code/app/x", undefined)).toBeNull();
+    expect(scratchFolderRefusal("C:/code/app/x", "  ")).toBeNull();
   });
 });

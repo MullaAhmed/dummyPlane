@@ -34,6 +34,7 @@ const type = (id: string, name: string): FleetType => ({
   switches: { ...GENERIC_SWITCHES },
   maxActive: null,
   reportsFolder: "",
+  scratchFolder: "",
   templateId: null,
 });
 

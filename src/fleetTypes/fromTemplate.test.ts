@@ -55,6 +55,7 @@ const audit: FleetTypeTemplate = {
     switches: { budgets: "targets", planApproval: "phase" },
     maxActive: 6,
     reportsFolder: "docs/audits/{mission}",
+    scratchFolder: "{tmp}/audit/{mission}",
   },
 };
 
@@ -131,6 +132,7 @@ describe("createFromTemplate", () => {
       switches: { budgets: "targets", planApproval: "phase" },
       maxActive: 6,
       reportsFolder: "docs/audits/{mission}",
+      scratchFolder: "{tmp}/audit/{mission}",
     });
     expect(made.type.roles[0]).toEqual({ name: "Lead", description: "Lead works", presetId: presetsOf()[0].id, level: "eleve", maxAtOnce: 1, isolation: "own" });
     expect(made.type.roles[1]).toMatchObject({ name: "Auditor A", isolation: "shared", maxAtOnce: 2 });

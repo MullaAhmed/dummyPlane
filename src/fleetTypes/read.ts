@@ -10,6 +10,33 @@ export const sameName = (a: string, b: string): boolean => a.trim().toLowerCase(
 /** Generic is the fleet with no type: a stored type may not take its name, whatever the case. */
 export const isGenericName = (name: string): boolean => sameName(name, GENERIC_NAME);
 
+/** Why a scratch folder is refused: it is not a full path, it climbs out with `..`, or it lies inside the repo. */
+export type ScratchFolderRefusal = "scratchRelative" | "scratchClimbs" | "scratchInRepo";
+
+const WITH_TMP = /^\{tmp\}(?:[\\/]|$)/;
+const ABSOLUTE = /^(?:[A-Za-z]:[\\/]|[\\/]{2}[^\\/]|\/)/;
+
+/** A path with its slashes unified, a trailing one dropped, and its case ignored: how two paths are compared for "inside". */
+const comparable = (path: string): string => path.trim().replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
+
+/**
+ * Whether a scratch folder is one dummyPlane may make and grant: "" is none; a value starting with `{tmp}` (alone or
+ * followed by a slash) is a folder of dummyPlane's under the OS temp folder, only its `..` checked; else a full path
+ * (`C:\x`, `\\server\share`, `/var/x`) with no `..` segment and, when the repo's folder is given, not the repo nor inside
+ * it (its agents could commit it). Null when it holds.
+ */
+export function scratchFolderRefusal(value: string, repo?: string): ScratchFolderRefusal | null {
+  const text = value.trim();
+  if (!text) return null;
+  const tmp = WITH_TMP.test(text);
+  if (!tmp && !ABSOLUTE.test(text)) return "scratchRelative";
+  if (text.split(/[\\/]/).includes("..")) return "scratchClimbs";
+  if (tmp || !repo?.trim()) return null;
+  const folder = comparable(text);
+  const root = comparable(repo);
+  return folder === root || folder.startsWith(`${root}/`) ? "scratchInRepo" : null;
+}
+
 /** A count the plan can hold: a whole number of one or more, else none. */
 function readCount(raw: unknown): number | null {
   return typeof raw === "number" && Number.isInteger(raw) && raw >= 1 ? raw : null;
@@ -90,6 +117,7 @@ export function readFleetType(raw: unknown): FleetType | undefined {
     switches: readFleetSwitches(r.switches),
     maxActive: readCount(r.maxActive),
     reportsFolder: typeof r.reportsFolder === "string" ? r.reportsFolder.trim() : "",
+    scratchFolder: typeof r.scratchFolder === "string" ? r.scratchFolder.trim() : "",
     templateId: typeof r.templateId === "string" && r.templateId.trim() ? r.templateId.trim() : null,
   };
 }

@@ -83,5 +83,6 @@ export const bugSweepTemplate: FleetTypeTemplate = {
     switches: { budgets: "enforced", planApproval: "phase" },
     maxActive: 4,
     reportsFolder: "",
+    scratchFolder: "",
   },
 };

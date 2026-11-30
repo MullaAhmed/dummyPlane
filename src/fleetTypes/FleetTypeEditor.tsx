@@ -7,11 +7,14 @@ import { Textarea } from "@/components/ui/textarea";
 import { useMessages } from "@/i18n";
 import { SettingRow, SettingsGroup } from "@/settings/parts";
 import { IconButton } from "@/shell/buttons";
+import { useProjects } from "@/store/projects";
 import { CommitField } from "./fields";
 import { fleetTypesMessages } from "./messages";
+import { scratchFolderRefusal } from "./read";
 import { PhasesTab } from "./PhasesTab";
 import { RosterTab } from "./RosterTab";
 import { fleetTypeErrorText, saveFleetType } from "./save";
+import { FleetTypeError } from "./store";
 import type { FleetType } from "./types";
 
 export type FleetTypeTab = "general" | "playbook" | "roster" | "phases";
@@ -23,6 +26,8 @@ const CONTROL = "w-56";
 const PAGE = "min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-6";
 /** What of the name a refusal is said in place for. */
 const NAME_REFUSALS = ["blankName", "reservedName", "nameTaken"] as const;
+/** What of the scratch folder a refusal is said in place for. */
+const SCRATCH_REFUSALS = ["scratchRelative", "scratchClimbs", "scratchInRepo"] as const;
 
 /**
  * One fleet type, edited in place: its tabs (General; Playbook; Roster; Phases), each change saved as it is made. A
@@ -91,6 +96,12 @@ function General({ projectId, type, fresh, onFreshDone }: Parameters<typeof Flee
   const refusedText = async (patch: Parameters<typeof saveFleetType>[2], inline: Parameters<typeof saveFleetType>[3]) => {
     const refused = await save(patch, inline);
     return refused ? fleetTypeErrorText(refused) : null;
+  };
+  // The store does not know the repo's folder, so the field checks the scratch folder against it before saving.
+  const repo = useProjects((s) => s.projects.find((p) => p.id === projectId)?.path);
+  const scratchText = (scratchFolder: string) => {
+    const refusal = scratchFolderRefusal(scratchFolder, repo);
+    return refusal ? Promise.resolve(fleetTypeErrorText(new FleetTypeError(refusal, scratchFolder))) : refusedText({ scratchFolder }, SCRATCH_REFUSALS);
   };
   return (
     <div className="flex max-w-2xl flex-col gap-6">
@@ -167,6 +178,14 @@ function General({ projectId, type, fresh, onFreshDone }: Parameters<typeof Flee
           data-fleet-type-reports=""
           control={({ id, describedBy }) => (
             <CommitField id={id} describedBy={describedBy} className={CONTROL} placeholder={g.reportsFolderPlaceholder} value={type.reportsFolder} onCommit={(reportsFolder) => void save({ reportsFolder })} />
+          )}
+        />
+        <SettingRow
+          label={g.scratchFolder}
+          hint={g.scratchFolderHint}
+          data-fleet-type-scratch=""
+          control={({ id, describedBy }) => (
+            <CommitField id={id} describedBy={describedBy} className={CONTROL} placeholder={g.scratchFolderPlaceholder} value={type.scratchFolder} onCommit={scratchText} />
           )}
         />
       </SettingsGroup>

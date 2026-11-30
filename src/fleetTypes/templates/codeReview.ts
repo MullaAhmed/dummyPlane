@@ -155,5 +155,6 @@ export const codeReviewTemplate: FleetTypeTemplate = {
     switches: { budgets: "enforced", planApproval: "phase" },
     maxActive: 5,
     reportsFolder: "docs/reviews/{mission}",
+    scratchFolder: "",
   },
 };

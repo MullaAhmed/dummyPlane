@@ -15,6 +15,7 @@ const type = (name: string): FleetType => ({
   switches: { budgets: "enforced", planApproval: "whole" },
   maxActive: null,
   reportsFolder: "",
+  scratchFolder: "",
   templateId: null,
 });
 

@@ -74,6 +74,14 @@ export interface FleetType {
   maxActive: number | null;
   /** Where its agents commit reports, relative to the repo's root; `{mission}` stands for the mission's slug; "" for none. */
   reportsFolder: string;
+  /**
+   * Where its agents build and share what nobody keeps (a harness, captures), outside the repo. `{tmp}` stands for a folder
+   * of dummyPlane's under the OS temp folder (`<OS temp>/dummyplane/<project id>`, as a preset's carried servers' `{tmp}` is
+   * one under it), `{mission}` for the mission's slug; else an absolute path the user gives, never inside the repo; "" for
+   * none. dummyPlane makes it at the go-ahead and starts every Claude session of the mission with `--add-dir` on it (Codex
+   * sessions get no such grant).
+   */
+  scratchFolder: string;
   /** The template it was made from (`FLEET_TYPE_TEMPLATES`), so a newer template can be offered later; null: made by hand. */
   templateId: string | null;
 }

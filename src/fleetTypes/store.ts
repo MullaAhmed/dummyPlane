@@ -1,6 +1,6 @@
 import { createStore, useStore } from "zustand";
 import { readSavedFleetTypes, saveFleetTypes } from "./ipc";
-import { isGenericName, MAX_ROLE_NAME, readFleetType, sameName } from "./read";
+import { isGenericName, MAX_ROLE_NAME, readFleetType, sameName, scratchFolderRefusal } from "./read";
 import { freeTypeName } from "./rosterEdit";
 import { EMPTY_PROJECT_FLEET_TYPES, GENERIC_SWITCHES, type FleetType, type ProjectFleetTypes } from "./types";
 
@@ -18,6 +18,9 @@ export type FleetTypeErrorCode =
   | "phaseTwice"
   | "unknownRole"
   | "badCount"
+  | "scratchRelative"
+  | "scratchClimbs"
+  | "scratchInRepo"
   | "presetTemplateMissing";
 
 export class FleetTypeError extends Error {
@@ -88,6 +91,10 @@ function checked(type: FleetType, others: readonly FleetType[]): FleetType {
     titles.push(title);
   }
   if (!isCount(type.maxActive)) throw new FleetTypeError("badCount");
+  // No repo here: the store does not know its folder. The editor checks that too, with the project's.
+  const scratch = type.scratchFolder.trim();
+  const refusal = scratchFolderRefusal(scratch);
+  if (refusal) throw new FleetTypeError(refusal, scratch);
 
   const read = readFleetType({ ...type, name });
   if (!read) throw new FleetTypeError("blankName");
@@ -163,6 +170,7 @@ export function createFleetTypesStore() {
             switches: { ...GENERIC_SWITCHES },
             maxActive: null,
             reportsFolder: "",
+            scratchFolder: "",
             templateId: null,
             ...input,
             id: crypto.randomUUID(),

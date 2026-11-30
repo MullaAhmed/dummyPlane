@@ -12,8 +12,9 @@ import { fleetTypeTemplatesMessages } from "./messages";
  * Design audit (docs/design/fleets.md, "Design audit, the first specialised type"), packaged from the third design audit
  * Design Pass ran: its roles (ROLES.md), its brief, capture brief and rules, made generic for any repo with an interface.
  *
- * - Harness and captures outside the repo, in a scratch folder the playbook names (the user's folder for temporary
- *   files, else the system's temp folder): they are large, and nobody keeps them. The reports are committed.
+ * - Harness and captures outside the repo, in the type's scratch folder (`{tmp}/design-audit/{mission}`), which dummyPlane
+ *   makes at the go-ahead and grants every agent of the mission with `--add-dir`: they are large, and nobody keeps them.
+ *   The reports are committed.
  * - The audited source is each agent's worktree: every worktree starts from the commit of the go-ahead, and only
  *   reports are merged after it, so an auditor reads the code that was captured. No pinned worktree.
  * - The auditors' isolation gate is their presets (one design skill each). Report writers share a worktree per role
@@ -42,7 +43,7 @@ Ask first (the Fleet, before the first plan):
 - The design skills, one auditor each (unslop, emil-design-eng, impeccable, frontend-design, design-taste-frontend), and whether the UX auditor (ux-audit) walks the stories. Call installed_extras: a chosen skill that is not listed is the skill scout's.
 - The settled design decisions the auditors must not argue again, and the project's design rules (a design-system doc), if any.
 - Whether a harness from an earlier audit is reused, and where it is.
-- The scratch folder: the folder the user's instructions name for temporary files, else the system's temp folder, in a subfolder named after the mission; never inside the repo. Every brief names it.
+- Nothing about the scratch folder: the type gives it. dummyPlane makes it at the go-ahead, outside the repo and one per mission, grants every agent of the mission access to it, and names it in every brief; the block after your instructions says where it is.
 
 Phases:
 1. Harness. The harness engineer builds the harness in the scratch folder from its worktree's commit and runs a spike, one screen of each story, which it shows with show_output; it hands on the harness's README. The skill scout runs only when a chosen skill is not installed: it vets candidates in the scratch folder, prepares a copy and installs nothing.
@@ -170,5 +171,6 @@ export const designAuditTemplate: FleetTypeTemplate = {
     switches: { budgets: "targets", planApproval: "phase" },
     maxActive: 6,
     reportsFolder: "docs/audits/{mission}",
+    scratchFolder: "{tmp}/design-audit/{mission}",
   },
 };

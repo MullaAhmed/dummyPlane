@@ -3,6 +3,7 @@ import { AGENT_PRESET_TEMPLATES } from "@/agentPresets/templates";
 import { DESIGN_AUDIT_SKILLS } from "@/agentPresets/templates/designAuditors";
 import { UX_AUDIT_SKILL } from "@/agentPresets/templates/uxAuditor";
 import { LEVELS } from "@/mission/router";
+import { scratchFolderRefusal } from "../read";
 import { GENERIC_NAME, type FleetTypeTemplate } from "../types";
 import { FLEET_TYPE_TEMPLATES } from "./index";
 import { fleetTypeTemplatesMessages } from "./messages";
@@ -109,6 +110,11 @@ describe.each(FLEET_TYPE_TEMPLATES.map((template) => [template.id, template] as 
     }
   });
 
+  it("keeps its scratch folder outside the repo: empty, or under {tmp}", () => {
+    expect(type.scratchFolder === "" || type.scratchFolder.startsWith("{tmp}/")).toBe(true);
+    expect(scratchFolderRefusal(type.scratchFolder)).toBeNull();
+  });
+
   it("commits its reports inside the repo, under the mission's own folder, or reports nothing", () => {
     const folder = type.reportsFolder;
     if (folder === "") return;
@@ -152,9 +158,12 @@ describe("Design audit", () => {
     expect(phase(template, "Capture").gate).toContain("is this your app?");
   });
 
-  it("keeps the harness and the captures outside the repo, in a scratch folder the Fleet asks for", () => {
-    expect(type.playbook).toContain("scratch folder");
-    expect(type.playbook).toContain("never inside the repo");
+  it("keeps the harness and the captures outside the repo, in the scratch folder its type gives: the Fleet does not ask for one", () => {
+    expect(type.scratchFolder).toBe("{tmp}/design-audit/{mission}");
+    expect(scratchFolderRefusal(type.scratchFolder, "D:/Projects/app")).toBeNull();
+    expect(type.playbook).toContain("Nothing about the scratch folder: the type gives it");
+    expect(type.playbook).not.toContain("the folder the user's instructions name");
+    expect(type.playbook).not.toContain("never inside the repo");
     expect(type.playbook).toContain("is this your app?");
   });
 });
@@ -188,6 +197,10 @@ describe("Security sweep and Docs drift", () => {
     expect(byId("security-sweep").type.reportsFolder).toBe("");
     expect(byId("security-sweep").type.playbook).toContain("never in a file");
     expect(byId("docs-drift").type.reportsFolder).toBe("");
+  });
+
+  it("give no scratch folder, nor do the bug sweep and the code review: only the design audit builds one", () => {
+    for (const id of ["bug-sweep", "code-review", "security-sweep", "docs-drift"]) expect(byId(id).type.scratchFolder, id).toBe("");
   });
 
   it("review a surface with the code review's security lens, and a fixed doc with the docs checker", () => {

@@ -21,6 +21,7 @@ const audit: FleetType = {
   switches: { ...GENERIC_SWITCHES },
   maxActive: null,
   reportsFolder: "",
+  scratchFolder: "",
   templateId: null,
 };
 

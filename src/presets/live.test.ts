@@ -63,7 +63,7 @@ it("links the fleet of the last group it posed, whose frame the canvas has not t
 
 /** A team preset is not tied to a project: it keeps a fleet's type by id, and the project it is deployed in vouches for it. */
 describe("a fleet's type in a team preset", () => {
-  const audit = { id: "t-audit", name: "Design audit", description: "", playbook: "", roles: [], phases: [], switches: { ...GENERIC_SWITCHES }, maxActive: null, reportsFolder: "", templateId: null };
+  const audit = { id: "t-audit", name: "Design audit", description: "", playbook: "", roles: [], phases: [], switches: { ...GENERIC_SWITCHES }, maxActive: null, reportsFolder: "", scratchFolder: "", templateId: null };
   const workspace = { id: "w1", projectId: "p1", name: "w1", position: 0, pantheon: null, kind: "canvas" as const, folder: null };
   const deployed = (): { payload: { fleetTypeId?: string } }[] => Object.values(nodesStore.getState().nodes).filter((n) => n.kind === "fleet") as never;
   const preset = (fleetTypeId?: string): TeamPreset => ({

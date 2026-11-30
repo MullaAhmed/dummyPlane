@@ -42,6 +42,7 @@ const type = (id: string, name: string, patch: Partial<FleetType> = {}): FleetTy
   switches: { ...GENERIC_SWITCHES },
   maxActive: null,
   reportsFolder: "",
+  scratchFolder: "",
   templateId: null,
   ...patch,
 });
@@ -248,7 +249,7 @@ describe("making and removing types", () => {
     expect(rowName(chosen()!)).toBe("New fleet type (2)");
     await vi.waitFor(() => expect(saved().types.map((t) => t.name)).toEqual(["New fleet type", "New fleet type (2)"]));
     // An empty type: Generic's switches, nothing else set.
-    expect(saved().types[0]).toMatchObject({ description: "", playbook: "", roles: [], phases: [], switches: GENERIC_SWITCHES, maxActive: null, reportsFolder: "", templateId: null });
+    expect(saved().types[0]).toMatchObject({ description: "", playbook: "", roles: [], phases: [], switches: GENERIC_SWITCHES, maxActive: null, reportsFolder: "", scratchFolder: "", templateId: null });
   });
 
   it('duplicates the chosen type under "Name (2)", right after it', async () => {
@@ -313,6 +314,7 @@ describe("New from template", () => {
       switches: { budgets: "targets", planApproval: "phase" },
       maxActive: 4,
       reportsFolder: "docs/ui/{mission}",
+      scratchFolder: "",
     },
   };
 
@@ -396,12 +398,69 @@ describe("General", () => {
     seed([type("a", "Alpha")]);
     await show();
     const fields = host.querySelectorAll<HTMLInputElement>("[data-fleet-type-editor] input");
-    // Name, description, max active, reports folder.
-    expect(fields).toHaveLength(4);
+    // Name, description, max active, reports folder, scratch folder.
+    expect(fields).toHaveLength(5);
     await typeAndLeave(fields[1], "A kind of work");
     await vi.waitFor(() => expect(savedType("a").description).toBe("A kind of work"));
     await typeAndLeave(input("[data-fleet-type-reports]"), "docs/audits/{mission}");
     await vi.waitFor(() => expect(savedType("a").reportsFolder).toBe("docs/audits/{mission}"));
+  });
+
+  it("shows the scratch folder as stored, with its placeholder when it is empty", async () => {
+    seed([type("a", "Alpha", { scratchFolder: "{tmp}/design-audit/{mission}" }), type("b", "Beta")]);
+    await show();
+    expect(input("[data-fleet-type-scratch]").value).toBe("{tmp}/design-audit/{mission}");
+    expect(host.querySelector("[data-fleet-type-scratch]")?.textContent).toContain("Scratch folder");
+    expect(host.querySelector("[data-fleet-type-scratch]")?.textContent).toContain("Outside the repo");
+    await press(row("Beta"));
+    expect(input("[data-fleet-type-scratch]").value).toBe("");
+    expect(input("[data-fleet-type-scratch]").placeholder).toBe("{tmp}/{mission}");
+  });
+
+  it("saves the scratch folder when the field is left: {tmp}-based, a full path, or empty for none", async () => {
+    seed([type("a", "Alpha")]);
+    await show();
+    await typeAndLeave(input("[data-fleet-type-scratch]"), "{tmp}/audit/{mission}");
+    await vi.waitFor(() => expect(savedType("a").scratchFolder).toBe("{tmp}/audit/{mission}"));
+    await typeAndLeave(input("[data-fleet-type-scratch]"), "D:/scratch/{mission}");
+    await vi.waitFor(() => expect(savedType("a").scratchFolder).toBe("D:/scratch/{mission}"));
+    // The repo's sibling is outside it, though its name starts like the repo's.
+    await typeAndLeave(input("[data-fleet-type-scratch]"), "D:/repo2/scratch");
+    await vi.waitFor(() => expect(savedType("a").scratchFolder).toBe("D:/repo2/scratch"));
+    expect(host.querySelector("[data-fleet-type-scratch] [role=alert]")).toBeNull();
+    await typeAndLeave(input("[data-fleet-type-scratch]"), "");
+    await vi.waitFor(() => expect(savedType("a").scratchFolder).toBe(""));
+  });
+
+  it("refuses a scratch folder inside the repo, in place and whatever its case and slashes, and does not save it", async () => {
+    seed([type("a", "Alpha", { scratchFolder: "{tmp}/keep" })]);
+    const failed = vi.spyOn(toast, "error").mockImplementation(() => 0);
+    await show();
+    for (const inside of ["D:/repo", "d:\\REPO\\scratch\\{mission}", "D:/repo/"]) {
+      await typeAndLeave(input("[data-fleet-type-scratch]"), inside);
+      await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-scratch] [role=alert]")?.textContent).toBe("The scratch folder lies inside the repo: its agents could commit it"));
+      expect(input("[data-fleet-type-scratch]").getAttribute("aria-invalid")).toBe("true");
+      expect(savedType("a").scratchFolder).toBe("{tmp}/keep");
+    }
+    expect(failed).not.toHaveBeenCalled();
+    failed.mockRestore();
+    // A good value after a refusal saves, and the refusal goes.
+    await typeAndLeave(input("[data-fleet-type-scratch]"), "{tmp}/audit");
+    await vi.waitFor(() => expect(savedType("a").scratchFolder).toBe("{tmp}/audit"));
+    expect(host.querySelector("[data-fleet-type-scratch] [role=alert]")).toBeNull();
+  });
+
+  it("refuses a scratch folder that is relative or climbs out with .., in place, and does not save it", async () => {
+    seed([type("a", "Alpha", { scratchFolder: "{tmp}/keep" })]);
+    const failed = vi.spyOn(toast, "error").mockImplementation(() => 0);
+    await show();
+    await typeAndLeave(input("[data-fleet-type-scratch]"), "scratch/x");
+    await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-scratch] [role=alert]")?.textContent).toBe("The scratch folder must be a full path, or start with {tmp}"));
+    await typeAndLeave(input("[data-fleet-type-scratch]"), "{tmp}/../x");
+    await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-scratch] [role=alert]")?.textContent).toBe("The scratch folder may not use .. to climb out"));
+    expect(savedType("a").scratchFolder).toBe("{tmp}/keep");
+    expect(failed).not.toHaveBeenCalled();
+    failed.mockRestore();
   });
 
   it("switches the budgets to targets and the plan approval to a phase at a time, and back", async () => {

@@ -103,5 +103,6 @@ export const securitySweepTemplate: FleetTypeTemplate = {
     switches: { budgets: "enforced", planApproval: "phase" },
     maxActive: 4,
     reportsFolder: "",
+    scratchFolder: "",
   },
 };

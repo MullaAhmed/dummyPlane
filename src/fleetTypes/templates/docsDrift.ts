@@ -89,5 +89,6 @@ export const docsDriftTemplate: FleetTypeTemplate = {
     switches: { budgets: "enforced", planApproval: "phase" },
     maxActive: 5,
     reportsFolder: "",
+    scratchFolder: "",
   },
 };

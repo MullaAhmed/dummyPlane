@@ -324,7 +324,7 @@ describe("the team presets in the functions list", () => {
 });
 
 describe("the fleet types in the functions list", () => {
-  const type = (id: string, name: string) => ({ id, name, description: "", playbook: "", roles: [], phases: [], switches: { ...GENERIC_SWITCHES }, maxActive: null, reportsFolder: "", templateId: null });
+  const type = (id: string, name: string) => ({ id, name, description: "", playbook: "", roles: [], phases: [], switches: { ...GENERIC_SWITCHES }, maxActive: null, reportsFolder: "", scratchFolder: "", templateId: null });
   const inProject = () => {
     workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "w1", position: 0, pantheon: null, kind: "canvas", folder: null }], activeId: "w1", status: "ready" } as never);
     projectsStore.setState({ view: "project", activeId: "p1" } as never);

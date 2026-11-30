@@ -55,7 +55,7 @@ describe("storage is per project", () => {
     const audit = await store.getState().create("p1", { name: "Design audit" });
     expect(saved()).toEqual([{ key: "fleetTypes.p1", value: { types: [audit] } }]);
     // An empty type: no playbook, roster or phases, Generic's switches, its own isolation nowhere to say.
-    expect(audit).toMatchObject({ name: "Design audit", description: "", playbook: "", roles: [], phases: [], switches: GENERIC_SWITCHES, maxActive: null, reportsFolder: "", templateId: null });
+    expect(audit).toMatchObject({ name: "Design audit", description: "", playbook: "", roles: [], phases: [], switches: GENERIC_SWITCHES, maxActive: null, reportsFolder: "", scratchFolder: "", templateId: null });
     expect(audit.id).toMatch(/^[0-9a-f-]{36}$/);
   });
 
@@ -96,6 +96,7 @@ describe("storage is per project", () => {
         switches: { budgets: "targets", planApproval: "phase" },
         maxActive: 6,
         reportsFolder: "docs/audits/{mission}",
+        scratchFolder: "{tmp}/audit/{mission}",
         templateId: "design-audit",
       });
     const again = createFleetTypesStore();
@@ -110,6 +111,7 @@ describe("storage is per project", () => {
         switches: { budgets: "targets", planApproval: "phase" },
         maxActive: 6,
         reportsFolder: "docs/audits/{mission}",
+        scratchFolder: "{tmp}/audit/{mission}",
         templateId: "design-audit",
       },
     ]);
@@ -117,7 +119,7 @@ describe("storage is per project", () => {
 });
 
 describe("load", () => {
-  const valid = { id: "t1", name: "Design audit", description: "", playbook: "", roles: [], phases: [], switches: GENERIC_SWITCHES, maxActive: null, reportsFolder: "", templateId: null };
+  const valid = { id: "t1", name: "Design audit", description: "", playbook: "", roles: [], phases: [], switches: GENERIC_SWITCHES, maxActive: null, reportsFolder: "", scratchFolder: "", templateId: null };
 
   it("reads a saved value through readProjectFleetTypes", async () => {
     db.set("fleetTypes.p1", { types: [{ ...valid, name: " Design audit ", maxActive: 0 }] });
@@ -226,6 +228,36 @@ describe("what a change refuses", () => {
       expect(await refusal(store.getState().create("p1", { name: "T", maxActive: bad })), `type ${bad}`).toEqual({ code: "badCount", subject: undefined });
     }
     expect(await refusal(store.getState().create("p1", { name: "T", maxActive: 1, roles: [role("Auditor", { maxAtOnce: 1 })] }))).toBeUndefined();
+  });
+
+  it("refuses a scratch folder that is not a full path, climbs out with .., or is not {tmp}-based, on a create and an update", async () => {
+    const store = createFleetTypesStore();
+    const audit = await store.getState().create("p1", { name: "Design audit" });
+    for (const bad of ["scratch/x", "x", "C:x", "{mission}"]) {
+      expect(await refusal(store.getState().create("p1", { name: "T", scratchFolder: bad })), `create ${bad}`).toEqual({ code: "scratchRelative", subject: bad });
+      expect(await refusal(store.getState().update("p1", audit.id, { scratchFolder: bad })), `update ${bad}`).toEqual({ code: "scratchRelative", subject: bad });
+    }
+    for (const bad of ["{tmp}/../x", "C:/a/../b", "/var/../etc"]) {
+      expect(await refusal(store.getState().create("p1", { name: "T", scratchFolder: bad })), `create ${bad}`).toEqual({ code: "scratchClimbs", subject: bad });
+      expect(await refusal(store.getState().update("p1", audit.id, { scratchFolder: bad })), `update ${bad}`).toEqual({ code: "scratchClimbs", subject: bad });
+    }
+    expect(store.getState().get("p1", audit.id)?.scratchFolder).toBe("");
+  });
+
+  it("says the code scratchInRepo for no value of its own: the store does not know the repo's folder, the editor does", async () => {
+    const store = createFleetTypesStore();
+    expect(await refusal(store.getState().create("p1", { name: "T", scratchFolder: "C:/code/app/scratch" }))).toBeUndefined();
+  });
+
+  it("takes a scratch folder that is empty, {tmp}-based or a full path, saved trimmed", async () => {
+    const store = createFleetTypesStore();
+    const audit = await store.getState().create("p1", { name: "Design audit", scratchFolder: "  {tmp}/design-audit/{mission} " });
+    expect(audit.scratchFolder).toBe("{tmp}/design-audit/{mission}");
+    expect((await store.getState().update("p1", audit.id, { scratchFolder: "D:\\scratch\\{mission}" })).scratchFolder).toBe("D:\\scratch\\{mission}");
+    expect((await store.getState().update("p1", audit.id, { scratchFolder: "\\\\server\\share" })).scratchFolder).toBe("\\\\server\\share");
+    expect((await store.getState().update("p1", audit.id, { scratchFolder: "/var/scratch" })).scratchFolder).toBe("/var/scratch");
+    expect((await store.getState().update("p1", audit.id, { scratchFolder: "" })).scratchFolder).toBe("");
+    expect(db.get("fleetTypes.p1")).toEqual(store.getState().byProject.p1);
   });
 
   it("changes nothing when it refuses: the store and what is saved stay as they were", async () => {
