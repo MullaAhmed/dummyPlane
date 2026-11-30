@@ -1,3 +1,4 @@
+import { setCornerWidget, useCornerWidget } from "@/app/cornerWidgetSetting";
 import { setFinishAlerts, useFinishAlerts } from "@/app/finishAlertsSetting";
 import { setFollowWaiting, useFollowWaiting } from "@/app/followWaitingSetting";
 import { setNativeNotifications, useNativeNotifications } from "@/app/nativeNotifications";
@@ -13,6 +14,7 @@ export function AlertsSection() {
   const nativeNotifications = useNativeNotifications();
   const followWaiting = useFollowWaiting();
   const finishAlerts = useFinishAlerts();
+  const cornerWidget = useCornerWidget();
   return (
     <SettingsGroup>
       <ToggleRow
@@ -24,6 +26,7 @@ export function AlertsSection() {
       />
       <ToggleRow data-setting="follow-waiting" label={t.followWaiting} hint={hints.followWaiting} checked={followWaiting} onCheckedChange={(on) => void setFollowWaiting(on === true)} />
       <ToggleRow data-setting="finish-alerts" label={t.finishAlerts} hint={hints.finishAlerts} checked={finishAlerts} onCheckedChange={(on) => void setFinishAlerts(on === true)} />
+      <ToggleRow data-setting="corner-widget" label={t.cornerWidget} hint={hints.cornerWidget} checked={cornerWidget} onCheckedChange={(on) => void setCornerWidget(on === true)} />
     </SettingsGroup>
   );
 }

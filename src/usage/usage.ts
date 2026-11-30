@@ -35,6 +35,11 @@ export interface SessionUsage {
    * shell and start `claude` by hand somewhere else than the terminal's folder. Not `cwd`, which follows Bash `cd`s.
    */
   folder: string | null;
+  /**
+   * The folder Claude works in now (`workspace.current_dir`, else `cwd`), when Claude Code sends it: it follows a Bash
+   * `cd` and a worktree Claude entered, so the agent's foot shows the worktree it is in (`@/nodes/terminal/worktree`).
+   */
+  cwd?: string;
   costUsd: number;
   apiMs: number;
   wallMs: number;
@@ -78,24 +83,37 @@ function later(a: Limit | undefined, b: Limit | undefined): Limit | undefined {
   return a.usedPercent >= b.usedPercent ? a : b;
 }
 
+const sameLimit = (a: Limit | undefined, b: Limit | undefined) => !!a && !!b && a.usedPercent === b.usedPercent && a.resetsAt === b.resetsAt;
+
+/** One window of a terminal's reading over its account's (`layLimits`). */
+function lay(known: Limit | undefined, read: Limit | undefined, last: Limit | undefined): Limit | undefined {
+  if (!read) return known;
+  if (!last) return later(known, read);
+  return sameLimit(read, last) ? known : read;
+}
+
 /**
- * Each session's status line carries the limits of its own last answer
- *: an older session's must not take the meter back,
- * and a window missing from a reading stays as it was.
+ * A terminal's reading laid over its account's limits, window by window, against `last`, what that terminal reported
+ * before (null for its first report). A Claude process keeps its last answer's limits until its next answer: a window it
+ * repeats says nothing new (an idle session's status line, or one drawn after a `/login` that still holds the previous
+ * account's limits), and a window missing from a reading stays as it was. A window that changed comes from an answer
+ * just given: the account's latest, even lower or resetting earlier, so a reading filed under the wrong account (an
+ * answer the old login gave, landing after a `/login`) lasts until the next answer. A first report may be an old one
+ * (the app reloaded while Claude ran): it only takes the meter on (`later`). Readings of one account only: another
+ * account's windows reset at other times (`usageStore` keeps each account's).
  */
-export function mergeLimits(known: Limits | null, read: Limits): Limits {
-  if (!known) return read;
-  const merged: Limits = { models: [], at: Math.max(known.at, read.at) };
-  const fiveHour = later(known.fiveHour, read.fiveHour);
-  const sevenDay = later(known.sevenDay, read.sevenDay);
+export function layLimits(known: Limits | null, read: Limits, last: Limits | null): Limits {
+  const merged: Limits = { models: [], at: Math.max(known?.at ?? 0, read.at) };
+  const fiveHour = lay(known?.fiveHour, read.fiveHour, last?.fiveHour);
+  const sevenDay = lay(known?.sevenDay, read.sevenDay, last?.sevenDay);
   if (fiveHour) merged.fiveHour = fiveHour;
   if (sevenDay) merged.sevenDay = sevenDay;
-  const keys = [...new Set([...known.models, ...read.models].map((m) => m.key))];
+  const keys = [...new Set([...(known?.models ?? []), ...read.models].map((m) => m.key))];
   for (const key of keys) {
-    const a = known.models.find((m) => m.key === key);
+    const a = known?.models.find((m) => m.key === key);
     const b = read.models.find((m) => m.key === key);
-    const limit = later(a?.limit, b?.limit)!;
-    merged.models.push({ key, label: (b ?? a)!.label, limit });
+    const limit = lay(a?.limit, b?.limit, last?.models.find((m) => m.key === key)?.limit);
+    if (limit) merged.models.push({ key, label: (b ?? a)!.label, limit });
   }
   return merged;
 }
@@ -104,6 +122,28 @@ export function mergeLimits(known: Limits | null, read: Limits): Limits {
 export function currentLimit(limit: Limit, now: number): Limit {
   return limit.resetsAt !== null && limit.resetsAt <= now ? { usedPercent: 0, resetsAt: null } : limit;
 }
+
+/** The Claude account a terminal reported from last ("" when unknown), and when. */
+export interface NodeAccount {
+  account: string;
+  at: number;
+}
+
+/**
+ * The account whose limits the meter shows: the one the active profile's terminals reported from last, so with
+ * several profiles at work it stays on the account new agents start with; else the one any terminal reported from
+ * last. A `/login` changes it at the next status line of its terminal. Null before any status line.
+ */
+export function shownAccount(nodes: Readonly<Record<string, NodeAccount>>, onActiveProfile: (nodeId: string) => boolean): string | null {
+  let latest: NodeAccount | undefined;
+  let active: NodeAccount | undefined;
+  for (const [nodeId, n] of Object.entries(nodes)) {
+    if (!latest || n.at >= latest.at) latest = n;
+    if (onActiveProfile(nodeId) && (!active || n.at >= active.at)) active = n;
+  }
+  return (active ?? latest)?.account ?? null;
+}
+
 
 /** One status line's JSON: the session's usage, and the limits once the first answer came (null before). */
 export function readStatus(raw: unknown, nodeId: string, now: number): { session: SessionUsage | null; limits: Limits | null } {
@@ -114,12 +154,14 @@ export function readStatus(raw: unknown, nodeId: string, now: number): { session
   const context = object(r.context_window) ?? {};
   const model = object(r.model);
   const cache = object(r.prompt_cache);
+  const cwd = text(object(r.workspace)?.current_dir) ?? text(r.cwd);
   const session: SessionUsage = {
     sessionId,
     nodeId,
     model: model && text(model.id) ? { id: text(model.id)!, name: text(model.display_name) ?? text(model.id)! } : null,
     effort: text(object(r.effort)?.level),
     folder: text(object(r.workspace)?.project_dir),
+    ...(cwd ? { cwd } : {}),
     costUsd: number(cost.total_cost_usd) ?? 0,
     apiMs: number(cost.total_api_duration_ms) ?? 0,
     wallMs: number(cost.total_duration_ms) ?? 0,

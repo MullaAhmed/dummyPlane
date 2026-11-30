@@ -39,6 +39,8 @@ import { loadArrangeLayout } from "./arrangeLayoutSetting";
 import { loadAutoArrange } from "./autoArrangeSetting";
 import { loadFollowWaiting } from "./followWaitingSetting";
 import { loadFinishAlerts } from "./finishAlertsSetting";
+import { loadCornerWidget } from "./cornerWidgetSetting";
+import { installWidgetSync } from "@/widget/sync";
 import { loadFleetAgent } from "@/fleet/fleetAgent";
 import { loadNativeNotifications } from "./nativeNotifications";
 import { loadModelRouter } from "./modelRouterSetting";
@@ -65,6 +67,7 @@ export function boot(): Promise<void> {
     await loadNativeNotifications();
     await loadFollowWaiting();
     await loadFinishAlerts();
+    await loadCornerWidget();
     await loadAutoArrange();
     await loadArrangeLayout();
     await loadFleetAgent();
@@ -111,6 +114,8 @@ export function boot(): Promise<void> {
     installFinishAlerts();
     // A board whose cards are all done, from here on: those already done say nothing.
     installBoardDoneAlerts();
+    // The corner widget, shown while the window is minimized, is handed what waits and what is unread from here on.
+    installWidgetSync();
     const live = await ptyList();
     setLivePtys(live);
     // Once the sessions alive in Rust are known: a finished agent still running after a webview reload stops too.

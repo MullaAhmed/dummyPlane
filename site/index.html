@@ -1,0 +1,469 @@
+<!doctype html>
+<html lang="en" data-type="software" data-radius="soft" data-buttons="solid">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>dummyPlane: a desktop canvas for your AI coding agents</title>
+<meta name="description" content="A free, open-source desktop app that runs Claude Code, Codex, Gemini CLI and other coding agents in real terminals on one infinite canvas.">
+<meta name="page-type" content="software">
+<meta name="site-kind" content="software">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#EDE3CC" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#101014" media="(prefers-color-scheme: dark)">
+<link rel="canonical" href="https://mullaahmed.github.io/dummyPlane/">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="dummyPlane">
+<meta property="og:url" content="https://mullaahmed.github.io/dummyPlane/">
+<meta property="og:title" content="dummyPlane: a desktop canvas for your AI coding agents">
+<meta property="og:description" content="Free and open source. Real terminals for Claude Code, Codex, Gemini CLI and more, side by side on one canvas.">
+<meta property="og:image" content="https://mullaahmed.github.io/dummyPlane/assets/social-preview.png">
+<meta property="og:image:width" content="1280">
+<meta property="og:image:height" content="640">
+<meta property="og:image:alt" content="dummyPlane: an infinite canvas of real terminals for your AI coding agents">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="dummyPlane: a desktop canvas for your AI coding agents">
+<meta name="twitter:description" content="Free and open source. Real terminals for Claude Code, Codex, Gemini CLI and more, side by side on one canvas.">
+<meta name="twitter:image" content="https://mullaahmed.github.io/dummyPlane/assets/social-preview.png">
+<link rel="preload" href="assets/fonts/inter-latin-wght-normal.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="styles.css">
+<script>document.documentElement.classList.add('m-enter');setTimeout(()=>document.documentElement.classList.add('m-enter-done'),700)</script>
+<script>document.documentElement.classList.add('mo-js');setTimeout(()=>document.documentElement.classList.add('mo-safe'),2500)</script>
+<link rel="modulepreload" href="assets/kit/moments/moments.js"><link rel="modulepreload" href="assets/kit/moments/lib.js"><link rel="modulepreload" href="assets/kit/moments/marquee-row/moment.js">
+<script src="main.js" defer></script>
+</head>
+<body>
+<!--
+  The deal (design-taste-frontend 2.5.1), software page:
+  hero centred (the real screen recording in a window on the canvas ground) · nav-mega (one "Docs" panel)
+  · footer-columns · close-word (the brand's own logo set across the wrap) · rhythm surface-pairs (#fleet, #review)
+  · buttons solid · mark: the brand's own logo · palette: the app's own, calm (light) and expressive (dark)
+  · type: Inter and JetBrains Mono, the app's faces, self-hosted · moment: marquee-row in #agents.
+-->
+
+<header class="nav" id="nav">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <symbol id="logo" viewBox="0 25 236 28"><path d="M16 25h4v4h-4zM16 29h4v4h-4zM4 33h4v4h-4zM8 33h4v4h-4zM12 33h4v4h-4zM16 33h4v4h-4zM0 37h4v4h-4zM16 37h4v4h-4zM0 41h4v4h-4zM16 41h4v4h-4zM0 45h4v4h-4zM16 45h4v4h-4zM4 49h4v4h-4zM8 49h4v4h-4zM12 49h4v4h-4zM16 49h4v4h-4zM24 33h4v4h-4zM40 33h4v4h-4zM24 37h4v4h-4zM40 37h4v4h-4zM24 41h4v4h-4zM40 41h4v4h-4zM24 45h4v4h-4zM40 45h4v4h-4zM28 49h4v4h-4zM32 49h4v4h-4zM36 49h4v4h-4zM40 49h4v4h-4zM48 33h4v4h-4zM52 33h4v4h-4zM60 33h4v4h-4zM48 37h4v4h-4zM56 37h4v4h-4zM64 37h4v4h-4zM48 41h4v4h-4zM56 41h4v4h-4zM64 41h4v4h-4zM48 45h4v4h-4zM56 45h4v4h-4zM64 45h4v4h-4zM48 49h4v4h-4zM64 49h4v4h-4zM72 33h4v4h-4zM76 33h4v4h-4zM84 33h4v4h-4zM72 37h4v4h-4zM80 37h4v4h-4zM88 37h4v4h-4zM72 41h4v4h-4zM80 41h4v4h-4zM88 41h4v4h-4zM72 45h4v4h-4zM80 45h4v4h-4zM88 45h4v4h-4zM72 49h4v4h-4zM88 49h4v4h-4zM96 29h4v4h-4zM112 29h4v4h-4zM96 33h4v4h-4zM112 33h4v4h-4zM96 37h4v4h-4zM112 37h4v4h-4zM100 41h4v4h-4zM104 41h4v4h-4zM108 41h4v4h-4zM112 41h4v4h-4zM112 45h4v4h-4zM96 49h4v4h-4zM100 49h4v4h-4zM104 49h4v4h-4zM108 49h4v4h-4zM120 25h4v4h-4zM124 25h4v4h-4zM128 25h4v4h-4zM132 25h4v4h-4zM120 29h4v4h-4zM136 29h4v4h-4zM120 33h4v4h-4zM136 33h4v4h-4zM120 37h4v4h-4zM124 37h4v4h-4zM128 37h4v4h-4zM132 37h4v4h-4zM120 41h4v4h-4zM120 45h4v4h-4zM120 49h4v4h-4zM148 25h4v4h-4zM152 25h4v4h-4zM152 29h4v4h-4zM152 33h4v4h-4zM152 37h4v4h-4zM152 41h4v4h-4zM152 45h4v4h-4zM152 49h4v4h-4zM156 49h4v4h-4zM172 33h4v4h-4zM176 33h4v4h-4zM180 33h4v4h-4zM184 37h4v4h-4zM172 41h4v4h-4zM176 41h4v4h-4zM180 41h4v4h-4zM184 41h4v4h-4zM168 45h4v4h-4zM184 45h4v4h-4zM172 49h4v4h-4zM176 49h4v4h-4zM180 49h4v4h-4zM184 49h4v4h-4zM192 33h4v4h-4zM196 33h4v4h-4zM200 33h4v4h-4zM204 33h4v4h-4zM192 37h4v4h-4zM208 37h4v4h-4zM192 41h4v4h-4zM208 41h4v4h-4zM192 45h4v4h-4zM208 45h4v4h-4zM192 49h4v4h-4zM208 49h4v4h-4zM220 33h4v4h-4zM224 33h4v4h-4zM228 33h4v4h-4zM216 37h4v4h-4zM232 37h4v4h-4zM216 41h4v4h-4zM220 41h4v4h-4zM224 41h4v4h-4zM228 41h4v4h-4zM232 41h4v4h-4zM216 45h4v4h-4zM220 49h4v4h-4zM224 49h4v4h-4zM228 49h4v4h-4zM232 49h4v4h-4z"/></symbol>
+    <symbol id="mark" viewBox="0 25 20 28"><path d="M16 25h4v4h-4zM16 29h4v4h-4zM4 33h4v4h-4zM8 33h4v4h-4zM12 33h4v4h-4zM16 33h4v4h-4zM0 37h4v4h-4zM16 37h4v4h-4zM0 41h4v4h-4zM16 41h4v4h-4zM0 45h4v4h-4zM16 45h4v4h-4zM4 49h4v4h-4zM8 49h4v4h-4zM12 49h4v4h-4zM16 49h4v4h-4z"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round" d="M5.5 5.5h7v7h-7zM10.5 3.5h-7v7"/></symbol>
+    <symbol id="i-check" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" d="M3.5 8.5l3 3 6-7"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 16 16"><path fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" d="M4.5 6.5l3.5 3.5 3.5-3.5"/></symbol>
+  </svg>
+  <div class="wrap nav__bar">
+    <a class="skip-link" href="#top">Skip to content</a>
+    <a class="nav__logo" href="#top" aria-label="dummyPlane, back to the top"><svg width="236" height="28" aria-hidden="true" focusable="false" shape-rendering="crispEdges"><use href="#logo"/></svg></a>
+    <nav class="nav__menu" id="menu" aria-label="Main">
+      <a class="nav__word" href="#canvas">Canvas</a>
+      <a class="nav__word" href="#fleet">Fleet</a>
+      <a class="nav__word" href="#review">Review</a>
+      <a class="nav__word" href="#agents">Agents</a>
+      <div class="nav__item">
+        <button class="nav__word nav__drop" type="button" aria-expanded="false" aria-controls="docs-panel">Docs <svg class="nav__chev" width="16" height="16" aria-hidden="true"><use href="#i-chev"/></svg></button>
+        <div class="nav__panel" id="docs-panel">
+          <div class="wrap nav__panel-in">
+            <div class="nav__col">
+              <h2 class="nav__head">Guides</h2>
+              <a class="nav__link" href="https://github.com/MullaAhmed/dummyPlane/blob/main/docs/features.md">Features and shortcuts</a>
+              <a class="nav__link" href="https://github.com/MullaAhmed/dummyPlane/blob/main/docs/troubleshooting.md">Troubleshooting</a>
+              <a class="nav__link" href="https://github.com/MullaAhmed/dummyPlane/blob/main/SECURITY.md">Security model</a>
+            </div>
+            <div class="nav__col">
+              <h2 class="nav__head">Project</h2>
+              <a class="nav__link" href="https://github.com/MullaAhmed/dummyPlane">GitHub</a>
+              <a class="nav__link" href="https://github.com/MullaAhmed/dummyPlane/releases">Releases</a>
+              <a class="nav__link" href="https://github.com/MullaAhmed/dummyPlane/blob/main/CHANGELOG.md">Changelog</a>
+            </div>
+            <a class="nav__card" href="https://github.com/MullaAhmed/dummyPlane/blob/main/docs/fleet.md">
+              <span class="nav__card-pic"><img src="assets/demo/fleet-kanban-poster-960.webp" width="960" height="540" alt="The Fleet, its Kanban board and the Manager on the dummyPlane canvas" loading="lazy" decoding="async"></span>
+              <span class="nav__card-title">The Fleet and the overnight run</span>
+            </a>
+          </div>
+        </div>
+      </div>
+      <a class="btn btn--primary nav__sheet-cta" href="#download">Download dummyPlane</a>
+    </nav>
+    <a class="btn btn--primary nav__cta" href="#download">Download dummyPlane</a>
+    <button class="nav__toggle" type="button" aria-expanded="false" aria-controls="menu" aria-label="Menu"><span></span><span></span></button>
+  </div>
+</header>
+
+<main id="top">
+
+  <section class="hero hero--centred" id="hero" data-enter aria-labelledby="hero-h">
+    <div class="wrap">
+      <div class="hero-text">
+        <h1 id="hero-h"><span class="h1__in">Desktop canvas for AI coding agents</span></h1>
+        <p class="hero__lead">dummyPlane runs Claude Code, Codex, Gemini CLI and more in real terminals, side by side. Brief a team in one line, see who waits for you, review what they changed.</p>
+        <div class="hero__actions">
+          <div class="cmd cmd--hero">
+            <span class="cmd__prompt" aria-hidden="true">$</span>
+            <code class="cmd__text" id="cmd-hero">npx dummyplane</code>
+            <button class="copy" type="button" data-copy="cmd-hero" aria-label="Copy the command npx dummyplane"><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button>
+          </div>
+          <a class="btn btn--primary" href="#download">Download dummyPlane</a>
+        </div>
+        <p class="hero__facts">Free and MIT licensed, source on <a class="link" href="https://github.com/MullaAhmed/dummyPlane">GitHub</a> · Built and tested on Windows 10/11 · npx needs Node.js 18+</p>
+        <div class="hero__frame frame">
+          <div class="hero__window">
+            <video class="hero__video" muted playsinline preload="none" width="1920" height="1080" poster="assets/demo/fleet-kanban-poster.webp" aria-label="A 27-second screen recording of dummyPlane: the Fleet plans a task, a Manager hands its cards to three agents, and their work merges into the mission branch">
+              <source src="assets/demo/fleet-kanban.mp4" type="video/mp4">
+            </video>
+          </div>
+            <a class="btn btn--secondary play" href="assets/demo/fleet-kanban.mp4"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M8 5.5v13l11-6.5z" fill="currentColor"/></svg>Watch the demo</a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section g2" id="canvas" aria-labelledby="canvas-h">
+    <div class="wrap">
+      <div class="group">
+        <div class="head">
+          <h2 id="canvas-h">Every agent in a real terminal, on one canvas</h2>
+          <p class="lead">Each agent runs in a real PTY on an Excalidraw canvas. Pan, zoom, and draw around their work while it runs.</p>
+        </div>
+        <div class="app fill" data-ui="app" role="img" aria-label="The dummyPlane window: a group named Checkout holds three terminals. Batman, on Claude Code, is working; Superman, on Codex, waits for a permission answer; Aquaman, on Gemini CLI, is ready. The instruction box at the foot addresses the whole group.">
+          <div class="app__bar">
+            <svg class="app__mark" width="10" height="14" aria-hidden="true" shape-rendering="crispEdges"><use href="#mark"/></svg>
+            <span class="app__tab is-on">acme-shop</span>
+            <span class="app__tab">Notes</span>
+            <span class="app__meter"><span class="meter__label">Session</span><span class="meter"><span style="--v:.42"></span></span><span class="meter__num">42%</span><span class="meter__label">Weekly</span><span class="meter"><span style="--v:.18"></span></span><span class="meter__num">18%</span></span>
+          </div>
+          <div class="app__canvas">
+            <div class="app__group">
+              <div class="group__label"><span class="group__name">Checkout</span><span class="tag">Backend</span><span class="group__count">3 agents</span></div>
+              <div class="app__terms">
+                <div class="term">
+                  <div class="term__head"><span class="term__name">Batman</span><span class="term__agent">Claude Code</span></div>
+                  <div class="term__body">
+                    <p class="t-in">&gt; Validate addItem: reject a quantity below 1 or a negative price</p>
+                    <p><span class="t-ok">●</span> Read(src/cart.ts)</p>
+                    <p class="t-dim">  └ Read 84 lines</p>
+                    <p><span class="t-ok">●</span> Update(src/cart.ts)</p>
+                    <p class="t-dim">  └ Added 6 lines, removed 1</p>
+                    <p><span class="t-ok">●</span> Bash(pnpm test cart)</p>
+                    <p class="t-dim">  └ Running…</p>
+                  </div>
+                  <div class="term__foot"><span class="dot dot--work"></span>Working · 3 min</div>
+                </div>
+                <div class="term">
+                  <div class="term__head"><span class="term__name">Superman</span><span class="term__agent">Codex</span></div>
+                  <div class="term__body">
+                    <p class="t-in">&gt; Unit tests for coupons</p>
+                    <p><span class="t-ok">•</span> Edited src/coupons.test.ts (+42)</p>
+                    <p class="t-ask">Allow command?</p>
+                    <p class="t-ask">pnpm vitest run coupons</p>
+                    <p><span class="t-sel">› Yes</span>   No</p>
+                  </div>
+                  <div class="term__foot"><span class="dot dot--wait"></span>Waiting · 1 min</div>
+                </div>
+                <div class="term">
+                  <div class="term__head"><span class="term__name">Aquaman</span><span class="term__agent">Gemini CLI</span></div>
+                  <div class="term__body">
+                    <p class="t-in">&gt; Clamp the discount at zero</p>
+                    <p><span class="t-ok">✓</span> Edited src/coupons.ts</p>
+                    <p><span class="t-ok">✓</span> 14 tests passed</p>
+                  </div>
+                  <div class="term__foot"><span class="dot dot--ready"></span>Ready</div>
+                </div>
+              </div>
+            </div>
+            <svg class="app__ink" viewBox="0 0 200 120" aria-hidden="true" preserveAspectRatio="none"><path d="M18 64c4-30 52-50 96-46 40 4 74 22 70 48-4 26-56 44-102 40C40 102 14 90 18 64z" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" vector-effect="non-scaling-stroke"/></svg>
+            <div class="app__box"><span class="tag tag--to">@checkout</span><span class="app__typed">Test every branch<span class="wide-only"> of the coupons</span></span><span class="app__send">Send</span></div>
+          </div>
+        </div>
+      </div>
+      <div class="group">
+        <div class="cards4">
+          <article class="card card--wide">
+            <div class="panel" data-ui="fragment" aria-hidden="true">
+              <div class="frag frag--team">
+                <div class="group__label"><span class="group__name">Checkout</span><span class="tag">Backend</span><svg class="frag__chev" width="16" height="16"><use href="#i-chev"/></svg></div>
+                <div class="mini"><span class="dot dot--work"></span><b>Batman</b><span>Claude Code</span></div>
+                <div class="mini"><span class="dot dot--wait"></span><b>Superman</b><span>Codex</span></div>
+                <div class="mini"><span class="dot dot--ready"></span><b>Aquaman</b><span>Gemini CLI</span></div>
+                <div class="frag__preset"><span class="tag">Preset</span>Checkout team · 3 agents</div>
+              </div>
+            </div>
+            <h3>Groups agents into teams</h3>
+            <p>Give each group a role and a speciality; save a team as a preset for any project.</p>
+          </article>
+          <article class="card card--narrow">
+            <div class="panel" data-ui="fragment" aria-hidden="true">
+              <div class="frag frag--box">
+                <div class="mention">
+                  <div class="mention__row is-on"><b>@all</b><span>5 agents</span></div>
+                  <div class="mention__row"><b>@checkout</b><span>group · 3</span></div>
+                  <div class="mention__row"><b>/compact</b><span>to their CLI</span></div>
+                </div>
+                <div class="frag__input">@<span class="caret"></span></div>
+              </div>
+            </div>
+            <h3>Briefs a team in one line</h3>
+            <p>Address @all, a group or one agent. A line starting with / goes to their CLI.</p>
+          </article>
+          <article class="card card--narrow">
+            <div class="panel" data-ui="fragment" aria-hidden="true">
+              <div class="frag frag--usage">
+                <div class="use"><span>Session</span><span class="meter"><span style="--v:.42"></span></span><span class="num">42%</span></div>
+                <div class="use"><span>Weekly</span><span class="meter"><span style="--v:.18"></span></span><span class="num">18%</span></div>
+                <div class="bars"><span style="--v:.34"></span><span style="--v:.58"></span><span style="--v:.46"></span><span style="--v:.9"></span><span style="--v:.62"></span><span style="--v:.28"></span><span style="--v:.74"></span></div>
+                <div class="use use--row use--model"><span>Sonnet 5.5</span><span class="num">61%</span></div>
+                <div class="use use--row use--model"><span>Haiku 5.5</span><span class="num">27%</span></div>
+                <div class="use use--row use--model"><span>Opus 5.5</span><span class="num">12%</span></div>
+              </div>
+            </div>
+            <h3>Shows usage in the title bar</h3>
+            <p>Session and weekly limits sit in the title bar; tokens per day, model and agent.</p>
+          </article>
+          <article class="card card--wide">
+            <div class="panel" data-ui="fragment" aria-hidden="true">
+              <div class="frag frag--states" data-m-loop>
+                <div class="state"><span class="dot dot--work"></span><b>Batman</b><span>Working</span></div>
+                <div class="state state--swap"><span class="dot dot--work s-a"></span><span class="dot dot--wait s-b"></span><b>Superman</b><span class="s-a">Working</span><span class="s-b">Waiting</span></div>
+                <div class="state"><span class="dot dot--ready"></span><b>Aquaman</b><span>Ready</span></div>
+                <div class="state"><span class="dot dot--done"></span><b>Robin</b><span>Done</span></div>
+                <div class="notice"><span class="dot dot--wait"></span><span><b>Superman · Waiting</b><span>Has a question for you</span></span></div>
+              </div>
+              <button class="loop-pause" type="button" aria-label="Pause"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M3 2h3v10H3zM8 2h3v10H8z" fill="currentColor"/></svg></button>
+            </div>
+            <h3>Shows each agent’s state</h3>
+            <p>Starting, running, waiting, ready, stopped or done, with a notice when one waits for you.</p>
+          </article>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section ground-surface" id="fleet" aria-labelledby="fleet-h">
+    <div class="wrap">
+      <div class="head">
+        <h2 id="fleet-h">A Fleet that plans, a Manager that runs it</h2>
+        <p class="lead">Give the Fleet a large task. It reads your code and plans with you; then a Manager runs the team from a Kanban board.</p>
+      </div>
+      <div class="flow fill" data-ui="diagram" role="img" aria-label="The Fleet plans the task and hands it to a Manager, which gives one card each to Batman, Superman and Aquaman, each on its own worktree. Their work merges into the mission branch dummyplane/cart-validation, which reaches your branch when you click Land." data-m-loop>
+        <div class="flow__node flow__node--a"><b>Fleet</b><span>Plans the task with you</span></div>
+        <div class="flow__link flow__link--a"><i></i></div>
+        <div class="flow__node flow__node--b"><b>Manager</b><span>Runs the board, hands out cards</span></div>
+        <div class="flow__fan flow__fan--out"><i></i><i></i><i></i></div>
+        <div class="flow__lane flow__lane--1"><b>Batman</b><span>Validate addItem</span><code>worktree</code></div>
+        <div class="flow__lane flow__lane--2"><b>Superman</b><span>Unit tests for coupons</span><code>worktree</code></div>
+        <div class="flow__lane flow__lane--3"><b>Aquaman</b><span>Clamp the discount at zero</span><code>worktree</code></div>
+        <div class="flow__fan flow__fan--in"><i></i><i></i><i></i></div>
+        <div class="flow__node flow__node--c"><b>Mission branch</b><code>dummyplane/cart-validation</code></div>
+        <div class="flow__link flow__link--c"><i></i></div>
+        <div class="flow__node flow__node--d"><span class="flow__land">Land</span><span>Into your branch, when you click</span></div>
+        <button class="loop-pause" type="button" aria-label="Pause"><svg viewBox="0 0 14 14" width="14" height="14" aria-hidden="true"><path d="M3 2h3v10H3zM8 2h3v10H8z" fill="currentColor"/></svg></button>
+      </div>
+      <ul class="facts">
+        <li>Every agent works on its own git branch and worktree.</li>
+        <li>A mission reaches your branch only when you click Land, and never pushes.</li>
+        <li>Overnight runs work through a queue of tickets; read the warnings in <a class="link" href="https://github.com/MullaAhmed/dummyPlane/blob/main/docs/fleet.md">The Fleet and the overnight run</a>.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="section ground-surface" id="review" aria-labelledby="review-h">
+    <div class="wrap split">
+      <div class="split__text">
+        <h2 id="review-h">Review an agent’s changes before they ship</h2>
+        <p class="lead">Read the diff, leave a remark on any line, and send every remark back to the agent in one message.</p>
+        <ul class="rows">
+          <li>Commit and push from the git window.</li>
+          <li>Fix a file yourself in Code Studio.</li>
+          <li>Keep Markdown notes beside the project.</li>
+        </ul>
+        <p class="also">And more: loops with brakes, several Claude accounts, Remote Control from your phone and one-click agent installs. <a class="link" href="https://github.com/MullaAhmed/dummyPlane/blob/main/docs/features.md">Features and shortcuts</a></p>
+      </div>
+      <div class="review" data-ui="review" role="img" aria-label="The review panel for Batman: a diff of src/cart.ts that rejects a quantity below 1 and a negative price, one remark on a line, and the button Send to Batman.">
+        <div class="review__head"><b>Review</b><span>Batman · 2 files</span><span class="review__stat"><span class="add">+18</span> <span class="del">−3</span></span></div>
+        <div class="review__tabs"><span class="is-on">src/cart.ts</span><span>src/cart.test.ts</span></div>
+        <div class="diff">
+          <p><i>9</i><i></i>export type Item = { id: string; name: string; price: number };</p>
+          <p><i>10</i><i></i></p>
+          <p><i>11</i><i></i>/** Adds an item, or throws when its quantity or price is wrong. */</p>
+          <p><i>12</i><i></i>export function addItem(cart: Cart, item: Item, quantity: number) {</p>
+          <p class="del"><i>13</i><i>−</i>  cart.items.push({ ...item, quantity });</p>
+          <p class="add"><i>13</i><i>+</i>  if (!Number.isInteger(quantity) || quantity &lt; 1) {</p>
+          <p class="add"><i>14</i><i>+</i>    throw new RangeError("quantity must be 1 or more");</p>
+          <p class="add"><i>15</i><i>+</i>  }</p>
+          <p class="add"><i>16</i><i>+</i>  if (item.price &lt; 0) throw new RangeError("price is negative");</p>
+          <div class="remark"><span class="remark__label">Remark on this line</span><span>Name the item in this error, so the log says which one.</span></div>
+          <p class="add"><i>17</i><i>+</i>  cart.items.push({ ...item, quantity });</p>
+          <p><i>18</i><i></i>}</p>
+          <p><i>19</i><i></i></p>
+          <p><i>20</i><i></i>export function total(cart: Cart): number {</p>
+          <p><i>21</i><i></i>  return cart.items.reduce((sum, i) => sum + i.price * i.quantity, 0);</p>
+          <p><i>22</i><i></i>}</p>
+        </div>
+        <div class="review__foot"><span>1 remark</span><span class="review__send">Send to Batman</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="agents" aria-labelledby="agents-h">
+    <div class="wrap">
+      <div class="head">
+        <h2 id="agents-h">Works with the agent CLIs you already have</h2>
+        <p class="lead">dummyPlane launches what is installed: an agent counts as available when its command is on your PATH.</p>
+      </div>
+      <div class="cols">
+        <div>
+          <h3>With every agent</h3>
+          <ul class="rows">
+            <li>The canvas and its drawings</li>
+            <li>Groups and @mentions</li>
+            <li>Review and the git window</li>
+            <li>Its state, read from its output</li>
+          </ul>
+        </div>
+        <div>
+          <h3>With Claude Code</h3>
+          <ul class="rows">
+            <li>Missions and the model router</li>
+            <li>Remote Control and the step timeline</li>
+            <li>The usage meter</li>
+            <li>Exact states from its hooks</li>
+          </ul>
+        </div>
+      </div>
+      <div class="agents__row" data-moment="marquee-row" data-moment-opts='{"speed": 36}'>
+        <ul class="mo-mq__track">
+          <li>Claude Code <code>claude</code></li>
+          <li>Codex <code>codex</code></li>
+          <li>Gemini CLI <code>gemini</code></li>
+          <li>Qwen Code <code>qwen</code></li>
+          <li>Cursor <code>cursor-agent</code></li>
+          <li>OpenCode <code>opencode</code></li>
+          <li>Aider <code>aider</code></li>
+          <li>Ollama <code>ollama run</code></li>
+          <li>PowerShell</li>
+          <li>Git Bash</li>
+          <li>Any command you type</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="install" aria-labelledby="install-h">
+    <div class="wrap split">
+      <div class="split__text">
+        <h2 id="install-h">A one-line install for Windows and macOS</h2>
+        <p class="lead">Free and MIT licensed. Built and tested on Windows 10/11; macOS on Apple Silicon is experimental. Intel Macs and Linux are not covered.</p>
+        <ul class="rows">
+          <li>You also need at least one agent CLI, such as Claude Code, on your PATH.</li>
+          <li>And Git: on Windows, Git Bash provides the bash that the usage meter needs.</li>
+          <li>Every version is on <a class="link" href="https://github.com/MullaAhmed/dummyPlane/releases">Releases</a>; the README explains how to <a class="link" href="https://github.com/MullaAhmed/dummyPlane#build-from-source">build from source</a>.</li>
+        </ul>
+      </div>
+      <div class="shell" data-ui="terminal">
+        <div class="shell__head"><span class="shell__dot"></span><span class="shell__dot"></span><span class="shell__dot"></span><span class="shell__title">Three ways in</span></div>
+        <div class="shell__body">
+          <div class="way">
+            <p class="way__note"><b>With Node.js 18 or later</b> on Windows or macOS. It checks the download’s signature against dummyPlane’s update key.</p>
+            <div class="cmd">
+              <span class="cmd__prompt" aria-hidden="true">$</span>
+              <code class="cmd__text" id="cmd-npx">npx dummyplane</code>
+              <button class="copy" type="button" data-copy="cmd-npx" aria-label="Copy the npx command"><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button>
+            </div>
+          </div>
+          <div class="way">
+            <p class="way__note"><b>Windows, in PowerShell.</b> It checks the download against the SHA-256 that GitHub records. <a class="link" href="install.ps1">Read install.ps1</a></p>
+            <div class="cmd">
+              <span class="cmd__prompt" aria-hidden="true">&gt;</span>
+              <code class="cmd__text" id="cmd-ps">irm https://mullaahmed.github.io/dummyPlane/install.ps1 | iex</code>
+              <button class="copy" type="button" data-copy="cmd-ps" aria-label="Copy the PowerShell command"><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button>
+            </div>
+          </div>
+          <div class="way">
+            <p class="way__note"><b>macOS, in Terminal</b>, Apple Silicon only. It checks the download against the SHA-256 that GitHub records. <a class="link" href="install.sh">Read install.sh</a></p>
+            <div class="cmd">
+              <span class="cmd__prompt" aria-hidden="true">$</span>
+              <code class="cmd__text" id="cmd-sh">curl -fsSL https://mullaahmed.github.io/dummyPlane/install.sh | sh</code>
+              <button class="copy" type="button" data-copy="cmd-sh" aria-label="Copy the Terminal command"><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section" id="download" aria-labelledby="download-h">
+    <div class="wrap">
+        <div class="head">
+          <h2 id="download-h">Installers for Windows and macOS</h2>
+          <p class="lead">Straight from the latest GitHub release. On first launch, the home screen walks you through the rest.</p>
+        </div>
+        <div class="dls">
+          <article class="dlc">
+            <div class="dlc__top"><b>Windows 10/11</b><code data-asset="win">dummyPlane_0.5.0_x64-setup.exe</code></div>
+            <p>Installs for your user only and needs no administrator rights.</p>
+            <p class="dlc__note"><b>Not code-signed yet.</b> If SmartScreen stops the installer, choose More info, then Run anyway.</p>
+            <a class="btn btn--secondary" data-dl="win" href="https://github.com/MullaAhmed/dummyPlane/releases/latest">Download for Windows</a>
+          </article>
+          <article class="dlc">
+            <div class="dlc__top"><b>macOS, Apple Silicon</b><code data-asset="mac">dummyPlane_0.5.0_aarch64.dmg</code></div>
+            <p>Experimental. Open it and drag dummyPlane to Applications.</p>
+            <p class="dlc__note"><b>Not signed or notarized yet.</b> On the first launch, right-click dummyPlane in Applications, choose Open, then Open again.</p>
+            <a class="btn btn--secondary" data-dl="mac" href="https://github.com/MullaAhmed/dummyPlane/releases/latest">Download for macOS</a>
+          </article>
+          <div class="start" data-ui="home" role="img" aria-label="The home screen’s Getting started list on first launch: install a coding agent (done), add a project, launch an agent.">
+            <p class="start__title">Getting started</p>
+            <ol class="start__steps">
+              <li class="is-done"><span class="start__num"><svg width="14" height="14" aria-hidden="true"><use href="#i-check"/></svg></span><span><b>Install a coding agent</b><span>Claude Code, Codex, Gemini CLI…</span></span></li>
+              <li><span class="start__num">2</span><span><b>Add a project</b><span>A git repository folder</span></span></li>
+              <li><span class="start__num">3</span><span><b>Launch an agent</b><span>Right-click the canvas, or Ctrl+Shift+P and type “launch”</span></span></li>
+            </ol>
+            <p class="start__foot">Something wrong? <u>Troubleshooting</u></p>
+          </div>
+        </div>
+    </div>
+  </section>
+
+</main>
+
+<footer class="closing" id="contact" aria-labelledby="close-h">
+  <div class="wrap">
+    <div class="close">
+      <div class="close__row">
+        <div class="close__text">
+          <h2 id="close-h">Everything runs on your machine</h2>
+          <p>dummyPlane adds no cloud service and no telemetry, and it never skips an agent’s permission prompts. Its only request of its own is the update check, which you can turn off.</p>
+        </div>
+        <a class="btn btn--primary" href="#download">Download dummyPlane</a>
+      </div>
+      <svg class="close__name" role="img" aria-label="dummyPlane" shape-rendering="crispEdges"><use href="#logo"/></svg>
+    </div>
+    <div class="foot">
+      <div class="foot__cols">
+        <div>
+          <h3>Docs</h3>
+          <ul>
+            <li><a href="https://github.com/MullaAhmed/dummyPlane/blob/main/docs/features.md">Features and shortcuts</a></li>
+            <li><a href="https://github.com/MullaAhmed/dummyPlane/blob/main/docs/fleet.md">The Fleet and the overnight run</a></li>
+            <li><a href="https://github.com/MullaAhmed/dummyPlane/blob/main/docs/troubleshooting.md">Troubleshooting</a></li>
+            <li><a href="https://github.com/MullaAhmed/dummyPlane/blob/main/SECURITY.md">Security model</a></li>
+          </ul>
+        </div>
+        <div>
+          <h3>Project</h3>
+          <ul>
+            <li><a href="https://github.com/MullaAhmed/dummyPlane">GitHub</a></li>
+            <li><a href="https://github.com/MullaAhmed/dummyPlane/releases">Releases</a></li>
+            <li><a href="https://github.com/MullaAhmed/dummyPlane/blob/main/CHANGELOG.md">Changelog</a></li>
+            <li><a href="https://github.com/MullaAhmed/dummyPlane/blob/main/CONTRIBUTING.md">Contributing</a></li>
+          </ul>
+        </div>
+        <div class="legal">
+        <p>dummyPlane is released under the <a href="https://github.com/MullaAhmed/dummyPlane/blob/main/LICENSE">MIT License</a>. Started as a fork of <a href="https://github.com/Mideky-hub/openvibe">OpenVibe</a>.</p>
+        <p class="sr-only" role="status" aria-live="polite" id="copy-status"></p>
+        <p>Not affiliated with Symvibe, Anthropic, OpenAI, Google or the makers of the other agents it launches; their names belong to their owners.</p>
+      </div>
+      </div>
+    </div>
+  </div>
+</footer>
+
+<script type="module" src="assets/kit/moments/moments.js"></script>
+</body>
+</html>

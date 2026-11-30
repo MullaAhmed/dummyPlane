@@ -505,6 +505,88 @@ pub fn status(path: &Path) -> Option<GitStatus> {
     Some(parse_status(&String::from_utf8_lossy(&output.stdout)))
 }
 
+/// The worktree a folder is in, as an agent's foot shows it: where it starts, what is checked out there, and
+/// whether `git worktree add` made it (not the repository's main one).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Worktree {
+    /// Its top folder, as git writes it (forward slashes).
+    pub root: String,
+    /// The branch checked out, or the short hash of a detached HEAD.
+    pub branch: String,
+    pub linked: bool,
+}
+
+/// `rev-parse --show-toplevel --git-dir --git-common-dir`'s three lines, and what `HEAD` holds (`ref: refs/heads/main`,
+/// or a commit's hash when detached). A linked worktree has a git folder of its own, under the common one.
+pub fn parse_worktree(rev_parse: &str, head: &str) -> Option<Worktree> {
+    let mut lines = rev_parse.lines().map(str::trim);
+    let (root, git_dir, common) = (lines.next()?, lines.next()?, lines.next()?);
+    if root.is_empty() || git_dir.is_empty() {
+        return None;
+    }
+    let head = head.trim();
+    let branch = match head.strip_prefix("ref:") {
+        Some(reference) => {
+            let reference = reference.trim();
+            reference
+                .strip_prefix("refs/heads/")
+                .unwrap_or(reference)
+                .to_string()
+        }
+        None => head.chars().take(7).collect(),
+    };
+    Some(Worktree {
+        root: root.to_string(),
+        branch,
+        linked: git_dir != common,
+    })
+}
+
+/// None when `path` is in no worktree (outside a repository, a bare one) or git is not installed. Read every few
+/// seconds for each agent on screen: one `rev-parse`, and HEAD read as a file. A repository that keeps its refs in a
+/// reftable has a placeholder there: `symbolic-ref` names its branch instead.
+pub fn worktree(path: &Path) -> Option<Worktree> {
+    let output = command(path, Asked::Unasked)
+        .ok()?
+        .args([
+            "rev-parse",
+            "--path-format=absolute",
+            "--show-toplevel",
+            "--git-dir",
+            "--git-common-dir",
+        ])
+        .output()
+        .ok()?;
+    if !output.status.success() {
+        return None;
+    }
+    let rev_parse = String::from_utf8_lossy(&output.stdout).into_owned();
+    let git_dir = rev_parse.lines().nth(1)?.trim().to_string();
+    let mut head = std::fs::read_to_string(Path::new(&git_dir).join("HEAD")).ok()?;
+    if head.trim() == "ref: refs/heads/.invalid" {
+        let named = command(path, Asked::Unasked)
+            .ok()?
+            .args(["symbolic-ref", "-q", "HEAD"])
+            .output()
+            .ok()?;
+        head = if named.status.success() {
+            format!("ref: {}", String::from_utf8_lossy(&named.stdout).trim())
+        } else {
+            String::from_utf8_lossy(
+                &command(path, Asked::Unasked)
+                    .ok()?
+                    .args(["rev-parse", "HEAD"])
+                    .output()
+                    .ok()?
+                    .stdout,
+            )
+            .into_owned()
+        };
+    }
+    parse_worktree(&rev_parse, &head)
+}
+
 #[cfg(test)]
 mod tests {
     use std::process::Command;
@@ -531,6 +613,79 @@ mod tests {
     fn is_none_outside_a_repository() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(status(dir.path()), None);
+        assert_eq!(worktree(dir.path()), None);
+    }
+
+    #[test]
+    fn reads_a_worktree_its_branch_or_detached_hash_and_whether_it_is_linked() {
+        let main = parse_worktree(
+            "C:/code/app\nC:/code/app/.git\nC:/code/app/.git\n",
+            "ref: refs/heads/main\n",
+        );
+        assert_eq!(
+            main,
+            Some(Worktree {
+                root: "C:/code/app".into(),
+                branch: "main".into(),
+                linked: false
+            })
+        );
+        let linked = parse_worktree(
+            "C:/code/app/.claude/worktrees/auth\nC:/code/app/.git/worktrees/auth\nC:/code/app/.git\n",
+            "ref: refs/heads/dummyplane/auth",
+        )
+        .unwrap();
+        assert_eq!(
+            (linked.branch.as_str(), linked.linked),
+            ("dummyplane/auth", true)
+        );
+        let detached = parse_worktree(
+            "C:/code/app\nC:/code/app/.git\nC:/code/app/.git\n",
+            "661702c4b1e2f3a4\n",
+        )
+        .unwrap();
+        assert_eq!(detached.branch, "661702c");
+        assert_eq!(parse_worktree("", ""), None);
+        assert_eq!(
+            parse_worktree("C:/code/app\n", "ref: refs/heads/main"),
+            None
+        );
+    }
+
+    #[test]
+    fn finds_the_worktree_an_agent_works_in_from_any_of_its_folders() {
+        use super::test_repos::git;
+        if Command::new("git").arg("--version").output().is_err() {
+            return; // git is not installed on this machine
+        }
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("app");
+        std::fs::create_dir_all(repo.join("src")).unwrap();
+        git(&repo, &["init", "-q", "-b", "main"]);
+        git(
+            &repo,
+            &[
+                "-c",
+                "user.name=t",
+                "-c",
+                "user.email=t@t",
+                "commit",
+                "-q",
+                "--allow-empty",
+                "-m",
+                "first",
+            ],
+        );
+        let main = worktree(&repo.join("src")).unwrap();
+        assert_eq!((main.branch.as_str(), main.linked), ("main", false));
+        assert!(main.root.ends_with("/app"), "{}", main.root);
+        git(
+            &repo,
+            &["worktree", "add", "-q", "-b", "auth-fix", "../auth"],
+        );
+        let linked = worktree(&dir.path().join("auth")).unwrap();
+        assert_eq!((linked.branch.as_str(), linked.linked), ("auth-fix", true));
+        assert!(linked.root.ends_with("/auth"), "{}", linked.root);
     }
 
     #[test]

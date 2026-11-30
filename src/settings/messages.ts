@@ -41,6 +41,7 @@ export const settingsMessages = defineMessages({
     nativeNotifications: "When an agent asks or finishes while dummyPlane is in the background. The notice in the window shows either way.",
     followWaiting: "The view moves to an agent that starts waiting for you",
     finishAlerts: "A main agent that reports or ends its turn says so",
+    cornerWidget: "While dummyPlane is minimized, a small window in the corner of the screen lists the agents waiting for you and the unread notifications. A click brings dummyPlane back on that agent.",
     autoArrange: "The canvas tidies itself whenever a node opens or closes. It moves what you placed by hand.",
     arrangeLayout: "The shape Arrange, a group's Arrange and Auto-arrange give the canvas",
     autoUpdates: "Looks for a new version shortly after the start, then every 6 hours",

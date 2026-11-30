@@ -17,6 +17,7 @@ mod studio;
 mod sync;
 mod tickets;
 mod tokens;
+mod widget;
 
 use std::time::Duration;
 
@@ -59,6 +60,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .manage(PtyManager::default())
         .manage(power::KeepAwake::default())
+        .manage(widget::WidgetState::default())
+        // The corner widget follows the main window: shown while it is minimized.
+        .on_window_event(widget::on_window_event)
         .setup(|app| {
             // Built here, not from the config, for what the config cannot say: the
             // page reads the clipboard without WebView2's prompt, since the radial
@@ -79,6 +83,10 @@ pub fn run() {
                 .enable_clipboard_access()
                 .zoom_hotkeys_enabled(cfg!(windows))
                 .build()?;
+            // Hidden until the main window is minimized. Without it dummyPlane still runs.
+            if let Err(error) = widget::build(app.handle()) {
+                log::warn!("corner widget not built: {error}");
+            }
             log::info!(
                 "dummyPlane {} on {} {}",
                 app.package_info().version,
@@ -158,6 +166,7 @@ pub fn run() {
             commands::workspace::set_workspace_pantheon,
             commands::workspace::set_workspace_folder,
             commands::git::git_status,
+            commands::git::git_worktree,
             commands::repo::repo_state,
             commands::repo::repo_history,
             commands::repo::repo_commit,
@@ -214,6 +223,12 @@ pub fn run() {
             commands::agents::codex_linear_login,
             commands::presets::agent_preset_missing,
             commands::fleet_types::fleet_scratch_folder,
+            widget::widget_snapshot,
+            widget::widget_state,
+            widget::widget_set_enabled,
+            widget::widget_go,
+            widget::widget_dismiss,
+            widget::widget_fit,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the dummyPlane application");

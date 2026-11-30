@@ -112,6 +112,10 @@ export const nodesMessages = defineMessages(
     /** Under an agent's terminal: where it stands, who commands it, and a line to message it. */
     foot: {
       from: (names: string) => `from ${names}`,
+      /** The worktree the agent works in: its folder's name, and its branch when that is another name. */
+      worktree: (name: string, branch: string) => (branch && branch !== name ? `${name} (${branch})` : name),
+      worktreeLabel: "Worktree",
+      worktreeHint: (root: string, branch: string, linked: boolean) => `${linked ? "Worktree" : "Main worktree"} ${root} · branch ${branch}`,
       link: "Link",
       done: "Done",
       linkTitle: "Link this agent to another agent, a fleet or a Kanban board",

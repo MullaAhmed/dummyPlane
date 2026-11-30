@@ -15,6 +15,7 @@ const TOOLS: Record<string, string> = {
   declare_steps: "declarer_etapes",
   step: "etape",
   report: "rendre_compte",
+  quick_note: "quick_note",
   mission: "mission",
   propose_plan: "proposer_plan",
   team: "equipe",

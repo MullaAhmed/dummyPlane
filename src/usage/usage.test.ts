@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { co2Grams, currentLimit, formatTokens, limitTone, liveCacheSessions, mergeLimits, nodeSession, readStatus, totals, formatUsd, type Limits, type SessionUsage } from "./usage";
+import { co2Grams, currentLimit, formatTokens, limitTone, layLimits, liveCacheSessions, nodeSession, readStatus, totals, formatUsd, type Limits, type SessionUsage } from "./usage";
 
 /** A status line's JSON as Claude Code 2.1.304 sent it in dummyPlane, after one answer. */
 const STATUS = {
@@ -48,6 +48,13 @@ describe("readStatus", () => {
   it("reads the folder Claude was launched in, not the one a Bash cd took it to", () => {
     const status = { ...STATUS, cwd: "D:/work/wt/upload/src", workspace: { current_dir: "D:/work/wt/upload/src", project_dir: "D:/work/wt/upload" } };
     expect(readStatus(status, "batman", 0).session?.folder).toBe("D:/work/wt/upload");
+  });
+
+  it("reads the folder Claude works in now, which a cd or a worktree it entered changes, and none when not sent", () => {
+    const status = { ...STATUS, cwd: "D:/work/api", workspace: { current_dir: "D:/work/wt/upload/src", project_dir: "D:/work/wt/upload" } };
+    expect(readStatus(status, "batman", 0).session?.cwd).toBe("D:/work/wt/upload/src");
+    expect(readStatus({ ...STATUS, cwd: "D:/work/api" }, "batman", 0).session?.cwd).toBe("D:/work/api");
+    expect(readStatus(STATUS, "batman", 0).session).not.toHaveProperty("cwd");
   });
 
   it("has no folder when Claude Code sends no project_dir", () => {
@@ -111,7 +118,7 @@ describe("formatting", () => {
   });
 });
 
-describe("mergeLimits", () => {
+describe("layLimits", () => {
   const limits = (five: [number, number] | null, week: [number, number] | null, at = 0): Limits => ({
     ...(five ? { fiveHour: { usedPercent: five[0], resetsAt: five[1] } } : {}),
     ...(week ? { sevenDay: { usedPercent: week[0], resetsAt: week[1] } } : {}),
@@ -119,13 +126,22 @@ describe("mergeLimits", () => {
     at,
   });
 
-  it("keeps each window's latest reading: an older session's status line does not take the meter back", () => {
+  it("keeps each window's latest reading from a terminal's first report: an older session's does not take the meter back", () => {
     const now = limits([60, 2000], [50, 9000], 2);
     // Session A answered last in the previous window (it resets earlier): its 20 % is stale.
-    expect(mergeLimits(now, limits([20, 1000], [40, 9000], 3))).toEqual(limits([60, 2000], [50, 9000], 3));
+    expect(layLimits(now, limits([20, 1000], [40, 9000], 3), null)).toEqual(limits([60, 2000], [50, 9000], 3));
     // Same window: the higher use is the later one.
-    expect(mergeLimits(now, limits([65, 2000], null, 4))).toEqual(limits([65, 2000], [50, 9000], 4));
-    expect(mergeLimits(null, limits(null, [10, 5], 1))).toEqual(limits(null, [10, 5], 1));
+    expect(layLimits(now, limits([65, 2000], null, 4), null)).toEqual(limits([65, 2000], [50, 9000], 4));
+    expect(layLimits(null, limits(null, [10, 5], 1), null)).toEqual(limits(null, [10, 5], 1));
+  });
+
+  it("leaves out what a terminal repeats of its last report, and takes what changed as the account's latest", () => {
+    const now = limits([60, 2000], [50, 9000], 2);
+    const last = limits([20, 1000], [40, 9000], 1);
+    expect(layLimits(now, limits([20, 1000], [40, 9000], 3), last)).toEqual(limits([60, 2000], [50, 9000], 3));
+    // An answer just given: lower, resetting earlier, it is still the latest.
+    expect(layLimits(now, limits([21, 1000], [40, 9000], 3), last)).toEqual(limits([21, 1000], [50, 9000], 3));
+    expect(layLimits(null, limits([20, 1000], null, 3), last)).toEqual(limits(null, null, 3));
   });
 
   it("reads a window past its reset as reset", () => {
