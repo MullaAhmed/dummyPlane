@@ -605,12 +605,12 @@ html.m-enter .hero[data-enter] .hero__window { animation: settle 900ms var(--eas
 @media (max-width: 639px) { .cols { grid-template-columns: minmax(0, 1fr); row-gap: var(--s-6); } .cols > div, .cols > div + div { grid-column: 1; } }
 
 /* ------------------------------------------------------------ #install */
-.shell { grid-column: 6 / span 7; align-self: stretch; display: flex; flex-direction: column; min-height: 0; border-radius: var(--r-xl); overflow: hidden;
+.shell { grid-column: 6 / span 7; align-self: start; display: flex; flex-direction: column; min-height: 0; border-radius: var(--r-xl); overflow: hidden;
   background: var(--term); border: 1px solid var(--line-strong); box-shadow: var(--shadow); color: var(--t-fg); }
 .shell__head { flex: none; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 var(--s-4); background: var(--term-head); color: var(--term-head-ink); border-bottom: 1px solid var(--line); }
 .shell__dot { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid currentColor; opacity: .45; }
 .shell__title { margin-left: var(--s-2); font: 500 var(--t-label)/1 var(--font-text); }
-.shell__body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-between; gap: var(--s-6); padding: var(--s-6) var(--s-6) var(--s-7); }
+.shell__body { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: flex-start; gap: var(--s-6); padding: var(--s-6) var(--s-6) var(--s-7); }
 .way { display: flex; flex-direction: column; gap: var(--s-3); }
 .way__note { font-size: 15px; line-height: 1.55; color: var(--t-white); max-width: 62ch; text-wrap: pretty; }
 .way__note b { color: var(--t-fg); }
