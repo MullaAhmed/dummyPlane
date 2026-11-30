@@ -24,6 +24,11 @@ describe("chooseTarget", () => {
     expect(chooseTarget("freebsd", "x64")).toBeNull();
   });
 
+  it("saves each download under a fixed name, never one read from latest.json", () => {
+    expect(windows.saveAs).toBe("dummyPlane-setup.exe");
+    expect(mac.saveAs).toBe("dummyPlane.app.tar.gz");
+  });
+
   it("points an uncovered system at Build from source", () => {
     expect(unsupportedMessage("linux", "x64")).toMatch(/Linux on x64/);
     expect(unsupportedMessage("linux", "x64")).toContain("https://github.com/MullaAhmed/dummyPlane#build-from-source");
