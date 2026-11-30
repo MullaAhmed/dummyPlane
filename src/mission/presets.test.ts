@@ -5,7 +5,7 @@ import { agentPresetsStore, type AgentPreset } from "@/agentPresets";
 import { fleetSession } from "@/nodes/terminal/launch";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
-import { planPresets, presetGone, presetLabel, presetModelOf, teamPreset } from "./presets";
+import { copyArgs, planPresets, presetGone, presetLabel, presetModelOf, teamPreset } from "./presets";
 
 /**
  * What a Fleet's plan reads of the repo's agent presets (docs/design/fleets.md, "How it applies"): the lookup its
@@ -102,12 +102,22 @@ describe("the preset a new agent starts from", () => {
 
   it("is its id and the model the preset sets", async () => {
     repoHas([FRONTEND]);
-    expect(await teamPreset("fleet", { preset: { id: FRONTEND.id, name: "Frontend" } })).toEqual({ presetId: FRONTEND.id, model: "opus" });
+    expect(await teamPreset("fleet", { preset: { id: FRONTEND.id, name: "Frontend" } })).toEqual({ presetId: FRONTEND.id, model: "opus", copy: { skills: [], agents: [] } });
   });
 
   it("is its id alone when the preset sets no model: the level's stands", async () => {
     repoHas([REVIEWER]);
-    expect(await teamPreset("fleet", { preset: { id: REVIEWER.id, name: "Reviewer" } })).toEqual({ presetId: REVIEWER.id });
+    expect(await teamPreset("fleet", { preset: { id: REVIEWER.id, name: "Reviewer" } })).toEqual({ presetId: REVIEWER.id, copy: { skills: [], agents: [] } });
+  });
+
+  it("names the skills and subagents the preset turns on: the only ones its agent's worktree takes", async () => {
+    const audit = preset("Audit", { skills: ["unslop", "ux-audit"], subagents: ["reviewer"], plugins: ["caveman@caveman"], mcpServers: ["github"] });
+    repoHas([audit]);
+    const read = await teamPreset("fleet", { preset: { id: audit.id, name: "Audit" } });
+    expect(read.copy).toEqual({ skills: ["unslop", "ux-audit"], agents: ["reviewer"] });
+    // A copy of the lists: the store's own are not the worktree's to change.
+    expect(read.copy?.skills).not.toBe(audit.skills);
+    expect(read.copy?.agents).not.toBe(audit.subagents);
   });
 
   it("is gone when the repo's presets are read and lack it: the agent starts without it", async () => {
@@ -127,6 +137,21 @@ describe("the preset a new agent starts from", () => {
     nodesStore.setState({ nodes: {} });
     await addFleet("codex");
     expect(await teamPreset("fleet", { preset: { id: FRONTEND.id, name: "Frontend" } })).toEqual({});
+  });
+});
+
+describe("what a new agent's worktree takes of the project's .claude", () => {
+  const copy = { skills: ["unslop"], agents: ["reviewer"] };
+
+  it("is the preset's skills and subagents as the last argument of missionAddAgent", () => {
+    expect(copyArgs({ presetId: "p", copy })).toEqual([copy]);
+    expect(copyArgs({ copy: { skills: [], agents: [] } })).toEqual([{ skills: [], agents: [] }]);
+  });
+
+  it("is all of them, no argument at all, for an agent without a preset, one whose preset is gone or unread", () => {
+    expect(copyArgs({})).toEqual([]);
+    expect(copyArgs({ gone: { id: "p", name: "Frontend" } })).toEqual([]);
+    expect(copyArgs({ presetId: "p", model: "opus" })).toEqual([]);
   });
 });
 

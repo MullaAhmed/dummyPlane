@@ -99,8 +99,22 @@ export interface HeldOpen {
 }
 
 export const missionPrepare = (project: string, name: string) => call<Worktree>("mission_prepare", { project, name });
-/** `mission`: the mission's slug; `agent`: the agent's name. */
-export const missionAddAgent = (project: string, mission: string, agent: string) => call<Worktree>("mission_add_agent", { project, mission, agent });
+/**
+ * What of the project's `.claude` a new worktree takes, for an agent on an agent preset: the preset's skills
+ * (`.claude/skills/<name>/`) and subagents (`.claude/agents/<name>.md`), no more. A name that is neither there is left
+ * out (a plugin's or the user's own); never `.claude/commands/`, which a preset has no list of.
+ */
+export interface CopySelection {
+  skills: string[];
+  agents: string[];
+}
+
+/**
+ * `mission`: the mission's slug; `agent`: the agent's name. `selection`: what the agent's worktree takes of the project's
+ * `.claude`; none (an agent without a preset), all of it.
+ */
+export const missionAddAgent = (project: string, mission: string, agent: string, selection?: CopySelection) =>
+  call<Worktree>("mission_add_agent", { project, mission, agent, ...(selection ? { selection } : {}) });
 /**
  * Squashes an agent's branch into the mission's, one commit of `message`. `mission`, `agent`: their worktrees' paths;
  * `since`: the head the agent's last merge took in, so that only what came after it is taken.
