@@ -75,6 +75,10 @@ describe("a saved flow", () => {
     planned: ["Explore", "Build"],
     asked: "Build",
     told: ["Build:gate"],
+    passed: [
+      { phase: "Build", by: "manager", answer: "Yes, go ahead" },
+      { phase: "Explore", by: "user", answer: "" },
+    ],
   };
 
   it("reads back what was saved, through JSON", () => {
@@ -140,6 +144,54 @@ describe("a saved flow", () => {
     expect(readFlow({ phases: [{ title: "A" }], told: ["B:gate", "", 3, " B:open "] })?.told).toEqual(["B:gate", "B:open"]);
     expect(readFlow({ phases: [{ title: "A" }], told: [] })).not.toHaveProperty("told");
     expect(readFlow({ phases: [{ title: "A" }] })).not.toHaveProperty("told");
+  });
+});
+
+describe("the gates a saved flow passed", () => {
+  const phases = [{ title: "A" }, { title: "B" }, { title: "C" }];
+
+  it("reads back who passed each gate and the answer, in order", () => {
+    const passed = [
+      { phase: "B", by: "user", answer: "Go" },
+      { phase: "C", by: "manager", answer: "Yes, ship it" },
+    ];
+    expect(readFlow({ phases, passed })?.passed).toEqual(passed);
+  });
+
+  it("keeps a click with no answer: the answer is the empty text", () => {
+    expect(readFlow({ phases, passed: [{ phase: "B", by: "user", answer: "" }, { phase: "C", by: "user" }] })?.passed).toEqual([
+      { phase: "B", by: "user", answer: "" },
+      { phase: "C", by: "user", answer: "" },
+    ]);
+  });
+
+  it("trims the phase and the answer", () => {
+    expect(readFlow({ phases, passed: [{ phase: " B ", by: "manager", answer: "  ok  " }] })?.passed).toEqual([{ phase: "B", by: "manager", answer: "ok" }]);
+  });
+
+  it("drops an entry whose phase is no phase of the flow, or whose passer is neither the user nor the Manager", () => {
+    const flow = readFlow({
+      phases,
+      passed: [
+        { phase: "Ghost", by: "user", answer: "x" },
+        { phase: "", by: "user", answer: "x" },
+        { phase: "B", by: "fleet", answer: "x" },
+        { phase: "B", answer: "x" },
+        { phase: "B", by: "User", answer: "x" },
+        { phase: 3, by: "user", answer: "x" },
+        "B",
+        null,
+        { phase: "C", by: "user", answer: 4 },
+      ],
+    });
+    expect(flow?.passed).toEqual([{ phase: "C", by: "user", answer: "" }]);
+  });
+
+  it("is no key when nothing passed, or what is saved is no list", () => {
+    expect(readFlow({ phases })).not.toHaveProperty("passed");
+    expect(readFlow({ phases, passed: [] })).not.toHaveProperty("passed");
+    expect(readFlow({ phases, passed: "B" })).not.toHaveProperty("passed");
+    expect(readFlow({ phases, passed: [{ phase: "Ghost", by: "user", answer: "" }] })).not.toHaveProperty("passed");
   });
 });
 

@@ -7,8 +7,9 @@ import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { freeSeat, holdSeat } from "./active";
 import { notify } from "./events";
-import { groupsLeft, mergeGroups, settleGroups } from "./groupCommit";
-import type { Member, Mission, PlanRole, QueuedTask, SubTask } from "./mission";
+import { groupState, groupsLeft, mergeGroups, settleGroups } from "./groupCommit";
+import { missionLiveChanged } from "./liveSignal";
+import { GROUP_FILES, type Member, type Mission, type PlanRole, type QueuedTask, type SubTask } from "./mission";
 import { countsMerged, groupMessage, groupsOf } from "./sharedGroups";
 import { missionOf, setMission } from "./store";
 import { taskIn } from "./waits";
@@ -26,6 +27,8 @@ vi.mock("@/ipc/mission", async (importOriginal) => ({
   missionMerge: vi.fn(),
 }));
 vi.mock("./events", () => ({ notify: vi.fn() }));
+// What the panel re-reads when a group's commit starts or ends, or fails or is taken back: counted here, rendered in `liveSignal.test.ts`.
+vi.mock("./liveSignal", () => ({ missionLiveChanged: vi.fn(), useMissionLive: vi.fn() }));
 
 const AUDITOR: PlanRole = { name: "Auditor", shared: true };
 const MISSION_WORKTREE = "C:/w/audit";
@@ -251,7 +254,8 @@ describe("a group whose merge conflicted", () => {
     expect(line).toContain("Auditor (Audit): conflict, merge undone — docs/a.md, docs/b.md.");
     expect(line).toContain(`into the shared worktree ${worktree}`);
     expect(line).toContain("call merge with agent set to Ares.");
-    expect(missionNow().groups).toEqual([{ branch, commit: "abc1234", conflictAt: expect.any(Number) }]);
+    // The files are kept with the conflict, for the mission panel's group row.
+    expect(missionNow().groups).toEqual([{ branch, commit: "abc1234", conflictAt: expect.any(Number), conflicts: ["docs/a.md", "docs/b.md"] }]);
     expect(missionNow().groups?.[0].merged).toBeUndefined();
     expect(missionNow().members.map((m) => m.merged)).toEqual([undefined, undefined]);
     expect(missionNow().members.some((m) => countsMerged(missionNow(), m))).toBe(false);
@@ -437,6 +441,306 @@ describe("a group whose agent's turn is not over", () => {
     expect(lines()).toEqual([["m1", expect.stringContaining("dummyPlane committed the shared worktree of Ares, Zeus (abc1234, 2 files).")]]);
     expect(lines()[0][1]).toContain("merged into the mission's branch");
     expect(missionNow().groups).toEqual([{ branch, commit: "abc1234", merged: true }]);
+  });
+});
+
+describe("the files a group's record keeps", () => {
+  const files = (count: number, folder: string) => Array.from({ length: count }, (_, i) => `${folder}/file-${i + 1}.md`);
+  const written = (list: string[]) => vi.mocked(missionCommitShared).mockResolvedValue({ commit: "abc1234", files: list, left: [] });
+  const conflictingOn = (list: string[]) => vi.mocked(missionMerge).mockResolvedValue({ merge: { kind: "conflict", files: list }, uncommitted: false, head: "c0ffee" });
+
+  it("keeps the files its merge conflicted on, as git named them, while the conflict stands", async () => {
+    conflictingOn(["docs/a.md", "docs/b.md"]);
+    await setup();
+    await settleGroups("chef");
+    expect(missionNow().groups).toEqual([{ branch, commit: "abc1234", conflictAt: expect.any(Number), conflicts: ["docs/a.md", "docs/b.md"] }]);
+  });
+
+  it("keeps at most GROUP_FILES of them, the first ones, though the line it tells names eight", async () => {
+    const many = files(GROUP_FILES + 5, "docs");
+    conflictingOn(many);
+    await setup();
+    const [line] = await settleGroups("chef");
+    expect(GROUP_FILES).toBe(20);
+    expect(missionNow().groups?.[0].conflicts).toEqual(many.slice(0, GROUP_FILES));
+    expect(line).toContain(many.slice(0, 8).join(", "));
+    expect(line).not.toContain(many[8]);
+  });
+
+  it("clears them with the conflict once a later merge goes through", async () => {
+    conflictingOn(["docs/a.md"]);
+    await setup();
+    await settleGroups("chef");
+    expect(missionNow().groups?.[0].conflicts).toEqual(["docs/a.md"]);
+    vi.mocked(missionMerge).mockResolvedValue(merged);
+    await mergeGroups("chef", "n-ares");
+    expect(missionNow().groups).toEqual([{ branch, commit: "abc1234", merged: true }]);
+    expect(missionNow().groups?.[0]).not.toHaveProperty("conflicts");
+    expect(missionNow().groups?.[0]).not.toHaveProperty("conflictAt");
+  });
+
+  it("clears them too when the later merge finds nothing to merge", async () => {
+    conflictingOn(["docs/a.md"]);
+    await setup();
+    await settleGroups("chef");
+    vi.mocked(missionMerge).mockResolvedValue({ merge: { kind: "empty" }, uncommitted: false, head: "c0ffee" });
+    await mergeGroups("chef", "n-ares");
+    expect(missionNow().groups).toEqual([{ branch, commit: "abc1234", merged: true }]);
+  });
+
+  it("replaces them when the merge taken again conflicts on other files", async () => {
+    conflictingOn(["docs/a.md", "docs/b.md"]);
+    await setup();
+    await settleGroups("chef");
+    conflictingOn(["docs/c.md"]);
+    await mergeGroups("chef", "n-ares");
+    expect(missionNow().groups).toEqual([{ branch, commit: "abc1234", conflictAt: expect.any(Number), conflicts: ["docs/c.md"] }]);
+  });
+
+  it("keeps them when the merge taken again fails outright: the conflict still stands", async () => {
+    conflictingOn(["docs/a.md"]);
+    await setup();
+    await settleGroups("chef");
+    vi.mocked(missionMerge).mockRejectedValue(new Error("the mission's branch is checked out elsewhere"));
+    await mergeGroups("chef", "n-ares");
+    expect(missionNow().groups).toEqual([{ branch, commit: "abc1234", conflictAt: expect.any(Number), conflicts: ["docs/a.md"] }]);
+  });
+
+  it("keeps no conflicts key for a merge that did not conflict", async () => {
+    await setup();
+    await settleGroups("chef");
+    expect(missionNow().groups?.[0]).not.toHaveProperty("conflicts");
+  });
+
+  it("records the files its commit took in outside the mission's reports folder", async () => {
+    written(["docs/audits/auth/a.md", "src/app.ts", "notes.txt", "docs/audits/authx/b.md"]);
+    await setup({ folders: { reports: "docs/audits/auth" } });
+    await settleGroups("chef");
+    expect(missionNow().groups).toEqual([{ branch, commit: "abc1234", outside: ["src/app.ts", "notes.txt", "docs/audits/authx/b.md"], merged: true }]);
+  });
+
+  it("keeps them after the merge, whatever it did, as the Manager was told of them once", async () => {
+    written(["docs/audits/auth/a.md", "src/app.ts"]);
+    conflictingOn(["docs/a.md"]);
+    await setup({ folders: { reports: "docs/audits/auth" } });
+    await settleGroups("chef");
+    expect(missionNow().groups).toEqual([{ branch, commit: "abc1234", outside: ["src/app.ts"], conflictAt: expect.any(Number), conflicts: ["docs/a.md"] }]);
+    vi.mocked(missionMerge).mockResolvedValue(merged);
+    await mergeGroups("chef", "n-ares");
+    expect(missionNow().groups).toEqual([{ branch, commit: "abc1234", outside: ["src/app.ts"], merged: true }]);
+  });
+
+  it("keeps at most GROUP_FILES of them", async () => {
+    const many = files(GROUP_FILES + 7, "src");
+    written(["docs/audits/auth/a.md", ...many]);
+    await setup({ folders: { reports: "docs/audits/auth" } });
+    await settleGroups("chef");
+    expect(missionNow().groups?.[0].outside).toEqual(many.slice(0, GROUP_FILES));
+  });
+
+  it("records none when every file lies inside the reports folder, when the mission has no reports folder, or when nothing was committed", async () => {
+    written(["docs/audits/auth/a.md", "./docs/audits/auth/deep/b.md"]);
+    await setup({ folders: { reports: "docs/audits/auth" } });
+    await settleGroups("chef");
+    expect(missionNow().groups?.[0]).not.toHaveProperty("outside");
+    written(["src/app.ts", "notes.txt"]);
+    await setup();
+    await settleGroups("chef");
+    expect(missionNow().groups?.[0]).not.toHaveProperty("outside");
+    vi.mocked(missionCommitShared).mockResolvedValue({ files: [], left: [] });
+    await setup({ folders: { reports: "docs/audits/auth" } });
+    await settleGroups("chef");
+    expect(missionNow().groups).toEqual([{ branch, commit: "", merged: true }]);
+  });
+
+  it("records them once a failed commit is taken again by a merge", async () => {
+    vi.mocked(missionCommitShared).mockRejectedValue(new Error("index.lock exists"));
+    await setup({ folders: { reports: "docs/audits/auth" } });
+    await settleGroups("chef");
+    expect(missionNow().groups).toBeUndefined();
+    written(["docs/audits/auth/a.md", "src/app.ts"]);
+    await mergeGroups("chef");
+    expect(missionNow().groups).toEqual([{ branch, commit: "abc1234", outside: ["src/app.ts"], merged: true }]);
+  });
+});
+
+describe("where a group stands", () => {
+  const state = () => groupState("chef", missionNow(), groupsOf(missionNow())[0]);
+
+  it("is due when nothing holds it: its agents reported, no task of its key to come", async () => {
+    await setup();
+    expect(state()).toEqual({ kind: "due" });
+  });
+
+  it("is due at night once no new work starts, though a task of its key waits in the queue", async () => {
+    await setup({ overnight: true, budgetMin: 60, startedAt: Date.now() - 55 * 60_000, queue: [queued("Audit docs")] });
+    expect(state()).toEqual({ kind: "due" });
+  });
+
+  it("is held while an agent of it is at work, and says who", async () => {
+    await setup({}, {}, { report: undefined });
+    expect(state()).toEqual({ kind: "held", hold: { atWork: ["Zeus"], undecided: [], coming: [] } });
+  });
+
+  it("is held while an agent that reported blocked or failed is undecided on", async () => {
+    await setup({}, {}, { report: report("Cannot go on", { status: "bloque" }) });
+    expect(state()).toEqual({ kind: "held", hold: { atWork: [], undecided: ["Zeus"], coming: [] } });
+  });
+
+  it("is held while tasks of its key wait in the queue or for a seat, and says which", async () => {
+    await setup({ queue: [queued("Audit docs")] });
+    expect(state()).toEqual({ kind: "held", hold: { atWork: [], undecided: [], coming: ["Audit docs"] } });
+    await setup();
+    hold("reassign:Audit api");
+    expect(state()).toEqual({ kind: "held", hold: { atWork: [], undecided: [], coming: ["Audit api"] } });
+  });
+
+  it("is committing while its commit is under way", async () => {
+    await setup();
+    let finish!: (commit: typeof committed) => void;
+    vi.mocked(missionCommitShared).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const done = settleGroups("chef");
+    await vi.waitFor(() => expect(missionCommitShared).toHaveBeenCalledTimes(1));
+    expect(state()).toEqual({ kind: "committing" });
+    finish(committed);
+    await done;
+    expect(state()).toEqual({ kind: "merged", commit: "abc1234" });
+  });
+
+  it("is committing, not due, from the moment its commit is marked under way: before its agents' turns ended", async () => {
+    await setup();
+    expect(state().kind).toBe("due");
+    let finish!: (commit: typeof committed) => void;
+    vi.mocked(missionCommitShared).mockReturnValue(new Promise((resolve) => (finish = resolve)));
+    const done = settleGroups("chef");
+    // Nothing awaited since the call: the commit is marked under way at once, so no second caller starts it again.
+    expect(state()).toEqual({ kind: "committing" });
+    finish(committed);
+    await done;
+    expect(missionCommitShared).toHaveBeenCalledTimes(1);
+  });
+
+  it("is committed once its commit is recorded, its merge to come: a restart came between the two", async () => {
+    await setup();
+    setMission("chef", { groups: [{ branch, commit: "abc1234" }] });
+    expect(state()).toEqual({ kind: "committed", commit: "abc1234" });
+    setMission("chef", { groups: [{ branch, commit: "" }] });
+    expect(state()).toEqual({ kind: "committed", commit: "" });
+  });
+
+  it("is merged once its merge is recorded, with its commit, or with none when it held nothing to commit", async () => {
+    await setup();
+    setMission("chef", { groups: [{ branch, commit: "abc1234", merged: true }] });
+    expect(state()).toEqual({ kind: "merged", commit: "abc1234" });
+    setMission("chef", { groups: [{ branch, commit: "", merged: true }] });
+    expect(state()).toEqual({ kind: "merged", commit: "" });
+    // Whatever else it holds: merged says it all.
+    setMission("chef", { members: missionNow().members.map((m) => ({ ...m, report: undefined })) });
+    expect(state()).toEqual({ kind: "merged", commit: "" });
+  });
+
+  it("is in conflict after its merge conflicted, with the files git named", async () => {
+    vi.mocked(missionMerge).mockResolvedValue({ merge: { kind: "conflict", files: ["docs/a.md", "docs/b.md"] }, uncommitted: false, head: "c0ffee" });
+    await setup();
+    await settleGroups("chef");
+    expect(state()).toEqual({ kind: "conflict", files: ["docs/a.md", "docs/b.md"] });
+  });
+
+  it("is in conflict with no file when the record was saved before the files were kept", async () => {
+    await setup();
+    setMission("chef", { groups: [{ branch, commit: "abc1234", conflictAt: 5 }] });
+    expect(state()).toEqual({ kind: "conflict", files: [] });
+  });
+
+  it("is stuck at its commit when the commit failed: no record of it yet", async () => {
+    vi.mocked(missionCommitShared).mockRejectedValue(new Error("index.lock exists"));
+    await setup();
+    await settleGroups("chef");
+    expect(state()).toEqual({ kind: "stuck", step: "commit" });
+  });
+
+  it("is stuck at its merge when the merge failed: its commit is recorded", async () => {
+    vi.mocked(missionMerge).mockRejectedValue(new Error("the mission's branch is checked out elsewhere"));
+    await setup();
+    await settleGroups("chef");
+    expect(missionNow().groups).toEqual([{ branch, commit: "abc1234" }]);
+    expect(state()).toEqual({ kind: "stuck", step: "merge" });
+  });
+
+  it("is merged once a merge took the failed commit or merge again", async () => {
+    vi.mocked(missionCommitShared).mockRejectedValue(new Error("index.lock exists"));
+    await setup();
+    await settleGroups("chef");
+    vi.mocked(missionCommitShared).mockResolvedValue(committed);
+    vi.mocked(missionMerge).mockRejectedValue(new Error("the mission's branch is checked out elsewhere"));
+    await mergeGroups("chef");
+    expect(state()).toEqual({ kind: "stuck", step: "merge" });
+    vi.mocked(missionMerge).mockResolvedValue(merged);
+    await mergeGroups("chef");
+    expect(state()).toEqual({ kind: "merged", commit: "abc1234" });
+  });
+
+  it("is in conflict, not stuck, when the merge taken again failed on a conflict that stands", async () => {
+    vi.mocked(missionMerge).mockResolvedValue({ merge: { kind: "conflict", files: ["docs/a.md"] }, uncommitted: false, head: "c0ffee" });
+    await setup();
+    await settleGroups("chef");
+    vi.mocked(missionMerge).mockRejectedValue(new Error("the mission's branch is checked out elsewhere"));
+    await mergeGroups("chef", "n-ares");
+    expect(state()).toEqual({ kind: "conflict", files: ["docs/a.md"] });
+  });
+
+  it("says what groupsLeft says of it: merged and due leave nobody out, every other state does", async () => {
+    await setup();
+    expect(state().kind).toBe("due");
+    expect(groupsLeft("chef", missionNow())).toEqual([]);
+    setMission("chef", { groups: [{ branch, commit: "abc1234" }] });
+    expect(state().kind).toBe("committed");
+    expect(groupsLeft("chef", missionNow()).map((left) => left.name)).toEqual(["Ares", "Zeus"]);
+    setMission("chef", { groups: [{ branch, commit: "abc1234", conflictAt: 5, conflicts: ["docs/a.md"] }] });
+    expect(state().kind).toBe("conflict");
+    expect(groupsLeft("chef", missionNow()).map((left) => left.name)).toEqual(["Ares", "Zeus"]);
+    setMission("chef", { groups: [{ branch, commit: "abc1234", merged: true }] });
+    expect(state().kind).toBe("merged");
+    expect(groupsLeft("chef", missionNow())).toEqual([]);
+  });
+});
+
+describe("what the mission panel is told to read again", () => {
+  it("is told twice for a group committed and merged with nothing wrong: its commit starts, then ends", async () => {
+    await setup();
+    await settleGroups("chef");
+    expect(missionLiveChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it("is told when a commit failed (the commit starts, the group is stuck, the commit ends), and again once a merge took it back", async () => {
+    vi.mocked(missionCommitShared).mockRejectedValue(new Error("index.lock exists"));
+    await setup();
+    await settleGroups("chef");
+    expect(missionLiveChanged).toHaveBeenCalledTimes(3);
+    // A later settle tries nothing, and says nothing of it: the panel has nothing new to read.
+    await settleGroups("chef");
+    expect(missionLiveChanged).toHaveBeenCalledTimes(3);
+    vi.mocked(missionCommitShared).mockResolvedValue(committed);
+    await mergeGroups("chef");
+    // Commit starts, the stuck line is taken back, the commit ends.
+    expect(missionLiveChanged).toHaveBeenCalledTimes(6);
+  });
+
+  it("is told when a merge failed, and not again for the same failure", async () => {
+    vi.mocked(missionMerge).mockRejectedValue(new Error("the mission's branch is checked out elsewhere"));
+    await setup();
+    await settleGroups("chef");
+    expect(missionLiveChanged).toHaveBeenCalledTimes(3);
+    await mergeGroups("chef");
+    // The merge ran again, failed alike, was told once already: it starts and ends, the line it left is the same.
+    expect(missionLiveChanged).toHaveBeenCalledTimes(5);
+  });
+
+  it("is told when a merge conflicted, and nothing is taken back that was not set", async () => {
+    vi.mocked(missionMerge).mockResolvedValue({ merge: { kind: "conflict", files: ["docs/a.md"] }, uncommitted: false, head: "c0ffee" });
+    await setup();
+    await settleGroups("chef");
+    expect(missionLiveChanged).toHaveBeenCalledTimes(2);
   });
 });
 

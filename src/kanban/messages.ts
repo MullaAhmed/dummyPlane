@@ -18,6 +18,8 @@ export const kanbanMessages = defineMessages({
   presetNotes: (preset: string, brief: string) => `Preset: ${preset}. ${brief}`,
   /** The notes of a mission card whose task names a fleet type's role (`taskNotes`): before its preset, which the role brought. */
   roleNotes: (role: string, notes: string) => `Role: ${role}. ${notes}`,
+  /** The notes of a mission card whose task belongs to a fleet type's phase (`taskNotes`): after its role, before its preset. */
+  phaseNotes: (phase: string, notes: string) => `Phase: ${phase}. ${notes}`,
   /** The column a mission's card goes to when its agent reports blocked or failed (its chip tells which). */
   blocked: "Blocked",
   /** The column a mission's card waits in once its agent reported done and its branch is not merged yet: Done is the merge's. */

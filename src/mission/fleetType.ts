@@ -95,10 +95,13 @@ export async function planRoles(fleetId: string, items: unknown): Promise<RoleLo
   return rosterLookup(read.type, await rolePresets(fleetId, read.type));
 }
 
+/** A type's Max active agents, within what a mission takes; undefined for a type without one. */
+export const typeMaxOf = (type: Pick<FleetType, "maxActive">): number | undefined => (type.maxActive !== null ? Math.min(type.maxActive, MAX_AGENTS) : undefined);
+
 /** The type's Max active agents, within what a mission takes; undefined on Generic or a type without one. */
 export async function typeMaxActive(fleetId: string): Promise<number | undefined> {
   const read = await fleetTypeOf(fleetId);
-  return read.kind === "type" && read.type.maxActive !== null ? Math.min(read.type.maxActive, MAX_AGENTS) : undefined;
+  return read.kind === "type" ? typeMaxOf(read.type) : undefined;
 }
 
 /** A type's reports folder for the mission `slug`: `{mission}` replaced by it. */

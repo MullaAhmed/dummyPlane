@@ -1,5 +1,6 @@
 import { isClosedNode } from "@/agents/closedNode";
 import { isRestarting, isRunning } from "@/store/terminalStatus";
+import { missionLiveChanged } from "./liveSignal";
 import type { Member, Mission } from "./mission";
 
 /**
@@ -18,12 +19,14 @@ export function holdSeat(fleetId: string, title: string) {
   const held = seats.get(fleetId) ?? new Set<string>();
   held.add(title);
   seats.set(fleetId, held);
+  missionLiveChanged();
 }
 
 export function freeSeat(fleetId: string, title: string) {
   const held = seats.get(fleetId);
   held?.delete(title);
   if (held?.size === 0) seats.delete(fleetId);
+  missionLiveChanged();
 }
 
 export const seatHeld = (fleetId: string, title: string) => seats.get(fleetId)?.has(title) === true;

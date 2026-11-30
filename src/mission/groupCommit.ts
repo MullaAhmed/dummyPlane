@@ -6,8 +6,9 @@ import { nodesStore } from "@/store/nodes";
 import { seatTitles } from "./active";
 import { notify } from "./events";
 import { oneMergeAtATime } from "./launch";
-import { noNewWork, type Member, type Mission, type SharedGroup } from "./mission";
-import { commitEnds, commitStarts, commitUnderWay, groupHeld, groupMessage, groupName, groupsOf, underFolder, type Group } from "./sharedGroups";
+import { missionLiveChanged } from "./liveSignal";
+import { GROUP_FILES, noNewWork, type Member, type Mission, type SharedGroup } from "./mission";
+import { commitEnds, commitStarts, commitUnderWay, groupHeld, groupMessage, groupName, groupsOf, underFolder, type Group, type GroupHold } from "./sharedGroups";
 import { agentState, missionOf, missionRunner, setMission } from "./store";
 
 /**
@@ -38,16 +39,23 @@ async function turnsEnded(members: readonly Member[]) {
 
 const missionNow = (fleetId: string) => missionOf(nodesStore.getState().nodes[fleetId]);
 
-/** The record of `branch` changed by `patch`, the others kept: made when it has none. `conflictAt` undefined clears it. */
-function recordGroup(fleetId: string, branch: string, patch: { commit?: string; merged?: true; conflictAt?: number }) {
+/**
+ * The record of `branch` changed by `patch`, the others kept: made when it has none. `conflictAt` undefined clears it,
+ * and the files of its conflict (`conflicts`) with it.
+ */
+function recordGroup(fleetId: string, branch: string, patch: { commit?: string; merged?: true; conflictAt?: number; conflicts?: string[]; outside?: string[] }) {
   const groups = missionNow(fleetId)?.groups ?? [];
   const found = groups.find((group) => group.branch === branch);
   const conflictAt = "conflictAt" in patch ? patch.conflictAt : found?.conflictAt;
+  const conflicts = conflictAt === undefined ? [] : (patch.conflicts ?? found?.conflicts ?? []).slice(0, GROUP_FILES);
+  const outside = (patch.outside ?? found?.outside ?? []).slice(0, GROUP_FILES);
   const record: SharedGroup = {
     branch,
     commit: patch.commit ?? found?.commit ?? "",
     ...(patch.merged || found?.merged ? { merged: true as const } : {}),
     ...(conflictAt !== undefined ? { conflictAt } : {}),
+    ...(conflicts.length > 0 ? { conflicts } : {}),
+    ...(outside.length > 0 ? { outside } : {}),
   };
   setMission(fleetId, { groups: found ? groups.map((group) => (group === found ? record : group)) : [...groups, record] });
 }
@@ -58,6 +66,16 @@ function recordGroup(fleetId: string, branch: string, patch: { commit?: string; 
  * In memory: a restart tries each once more.
  */
 const stuck = new Map<string, string>();
+
+/** A group's failure told, or taken back: the panel reads `stuck` (`groupState`). */
+function stuckSet(worktree: string, line: string) {
+  stuck.set(worktree, line);
+  missionLiveChanged();
+}
+
+function stuckDelete(worktree: string) {
+  if (stuck.delete(worktree)) missionLiveChanged();
+}
 
 /** Still the mission it was: running, the same slug (a group's branch is named after it). */
 const sameMission = (fleetId: string, mission: Mission) => {
@@ -78,9 +96,9 @@ async function mergeGroup(fleetId: string, group: Group): Promise<string> {
     const { merge, head } = await oneMergeAtATime(worktree, () => missionMerge(worktree, group.worktree, group.branch, groupMessage(group)));
     const now = sameMission(fleetId, mission);
     if (!now) return "";
-    stuck.delete(group.worktree);
+    stuckDelete(group.worktree);
     if (merge.kind === "conflict") {
-      recordGroup(fleetId, group.branch, { conflictAt: Date.now() });
+      recordGroup(fleetId, group.branch, { conflictAt: Date.now(), conflicts: merge.files });
       return t().conflict(name, merge.files.slice(0, 8).join(", "), group.worktree, group.members[0]?.name ?? "");
     }
     recordGroup(fleetId, group.branch, { merged: true, conflictAt: undefined });
@@ -98,16 +116,22 @@ async function mergeGroup(fleetId: string, group: Group): Promise<string> {
 /** A failure to tell, once per worktree and error: "" when the same was told already. */
 function stuckLine(group: Group, line: string): string {
   if (stuck.get(group.worktree) === line) return "";
-  stuck.set(group.worktree, line);
+  stuckSet(group.worktree, line);
   return line;
 }
+
+/** The files a group's commit took in outside the mission's reports folder; none when it has no reports folder. */
+const outsideReports = (mission: Mission, files: readonly string[]) => {
+  const reports = mission.folders?.reports;
+  return reports ? files.filter((file) => !underFolder(file, reports)) : [];
+};
 
 /** What a group's commit says: its sha or that it held nothing, the files outside the reports folder, what it left out. */
 function commitLine(mission: Mission, group: Group, commit: { commit?: string; files: string[]; left: string[] }): string {
   const names = group.members.map((member) => member.name);
   const said = commit.commit ? t().committed(groupName(group.key), names, commit.commit, commit.files.length) : t().nothingToCommit(groupName(group.key), names);
   const reports = mission.folders?.reports;
-  const outside = reports ? commit.files.filter((file) => !underFolder(file, reports)) : [];
+  const outside = outsideReports(mission, commit.files);
   return [said, ...(outside.length > 0 && reports ? [t().outside(reports, outside)] : []), ...(commit.left.length > 0 ? [t().leftOut(commit.left)] : [])].join(" ");
 }
 
@@ -124,8 +148,8 @@ async function commitGroup(fleetId: string, mission: Mission, group: Group): Pro
     const commit = await oneMergeAtATime(worktree, () => missionCommitShared(group.worktree, group.branch, groupMessage(group)));
     const now = sameMission(fleetId, mission);
     if (!now) return "";
-    recordGroup(fleetId, group.branch, { commit: commit.commit ?? "" });
-    stuck.delete(group.worktree);
+    recordGroup(fleetId, group.branch, { commit: commit.commit ?? "", outside: outsideReports(now, commit.files) });
+    stuckDelete(group.worktree);
     const said = commitLine(now, group, commit);
     const merged = await mergeGroup(fleetId, { ...group, members: groupsOf(missionNow(fleetId) ?? now).find((g) => g.branch === group.branch)?.members ?? group.members });
     return [said, merged].filter(Boolean).join(" ");
@@ -171,20 +195,51 @@ export async function settleGroups(fleetId: string, { tell = true, stuck: again 
 }
 
 /**
+ * Where a shared worktree stands, in the order `merge` reads it (`groupsLeft`): merged; its merge conflicted (the files
+ * git named); its commit or merge failed and waits for a `merge` (`stuck`: no record yet is the commit's failure, a record
+ * the merge's); committed and its merge under way or to come (`commit` "" when it held nothing to commit); its commit
+ * under way; held (its agents at work, undecided, its tasks to come); or due (nothing holds it: the queue commits it at
+ * its next look). The mission panel reads it, so its words and `merge`'s never part.
+ */
+export type GroupState =
+  | { kind: "merged"; commit: string }
+  | { kind: "conflict"; files: string[] }
+  | { kind: "stuck"; step: "commit" | "merge" }
+  | { kind: "committed"; commit: string }
+  | { kind: "committing" }
+  | { kind: "held"; hold: GroupHold }
+  | { kind: "due" };
+
+export function groupState(fleetId: string, mission: Mission, group: Group): GroupState {
+  const record = group.record;
+  if (record?.merged) return { kind: "merged", commit: record.commit };
+  if (record?.conflictAt !== undefined) return { kind: "conflict", files: record.conflicts ?? [] };
+  if (stuck.has(group.worktree)) return { kind: "stuck", step: record ? "merge" : "commit" };
+  if (record) return { kind: "committed", commit: record.commit };
+  if (commitUnderWay(group.worktree)) return { kind: "committing" };
+  const hold = groupHeld(mission, group, seatTitles(fleetId), !noNewWork(mission, Date.now()));
+  return hold ? { kind: "held", hold } : { kind: "due" };
+}
+
+/**
  * The shared members `merge` leaves out, each with why: their group still held (its agents at work, its tasks to come),
  * or its merge conflicted and waits for a `merge` that names one of them. Never a silent skip.
  */
 export function groupsLeft(fleetId: string, mission: Mission): { name: string; how: string }[] {
-  const seats = seatTitles(fleetId);
-  const open = !noNewWork(mission, Date.now());
   return groupsOf(mission).flatMap((group) => {
-    if (group.record?.merged) return [];
+    const state = groupState(fleetId, mission, group);
+    if (state.kind === "merged" || state.kind === "due") return [];
     const done = group.members.filter((member) => member.report?.status === "termine" && !member.handedTo);
-    if (group.record?.conflictAt !== undefined) return done.map(({ name }) => ({ name, how: t().leftConflict(groupName(group.key)) }));
-    if (stuck.has(group.worktree)) return done.map(({ name }) => ({ name, how: t().leftStuck(groupName(group.key)) }));
-    if (group.record || commitUnderWay(group.worktree)) return done.map(({ name }) => ({ name, how: t().leftCommitting(groupName(group.key)) }));
-    const hold = groupHeld(mission, group, seats, open);
-    return hold ? done.map(({ name }) => ({ name, how: t().leftHeld(groupName(group.key), hold.atWork, hold.undecided, hold.coming) })) : [];
+    const name = groupName(group.key);
+    const how =
+      state.kind === "conflict"
+        ? t().leftConflict(name)
+        : state.kind === "stuck"
+          ? t().leftStuck(name)
+          : state.kind === "held"
+            ? t().leftHeld(name, state.hold.atWork, state.hold.undecided, state.hold.coming)
+            : t().leftCommitting(name);
+    return done.map((member) => ({ name: member.name, how }));
   });
 }
 

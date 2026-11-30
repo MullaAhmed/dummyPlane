@@ -36,6 +36,15 @@ export interface MissionFlow {
   asked?: string;
   /** What was told of each phase's coming, as `<phase>:<kind>`, once typed: never twice, even after a restart. */
   told?: string[];
+  /** The gates passed, "whole" approval, in order: by the user's own click in the mission panel, or by the Manager's pass_gate with their answer. */
+  passed?: PassedGate[];
+}
+
+/** A gate passed (`./phases` passGate, passGateByUser): its phase, who passed it, and the user's answer ("" for none given in the panel). */
+export interface PassedGate {
+  phase: string;
+  by: "user" | "manager";
+  answer: string;
 }
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
@@ -68,6 +77,13 @@ export function readFlow(raw: unknown): MissionFlow | undefined {
   const ofFlow = (list: unknown) => names(list).filter((title, i, all) => phases.some((p) => p.title === title) && all.indexOf(title) === i);
   const asked = text(r.asked);
   const told = names(r.told);
+  const passed = Array.isArray(r.passed)
+    ? r.passed.flatMap((entry): PassedGate[] => {
+        const g = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+        const phase = text(g.phase);
+        return phase && phases.some((p) => p.title === phase) && (g.by === "user" || g.by === "manager") ? [{ phase, by: g.by, answer: text(g.answer) }] : [];
+      })
+    : [];
   return {
     phases,
     approval: r.approval === "phase" && phases.length > 0 ? "phase" : "whole",
@@ -76,6 +92,7 @@ export function readFlow(raw: unknown): MissionFlow | undefined {
     planned: ofFlow(r.planned),
     ...(asked && phases.some((p) => p.title === asked) ? { asked } : {}),
     ...(told.length > 0 ? { told } : {}),
+    ...(passed.length > 0 ? { passed } : {}),
   };
 }
 

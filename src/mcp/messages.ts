@@ -1618,7 +1618,7 @@ export const agentMessages = defineMessages({
       lines: {
         /** A whole plan's phase at its gate (to the Manager). */
         gateWhole: (after: string, phase: string, gate: string, count: number) =>
-          `Phase "${after}" settled: every task of it is done and merged. Phase "${phase}" waits at its gate with its ${plural(count, "task", "tasks")}: ask the user with need_user, gate "${phase}": ${gate} Once they answer, call pass_gate with their answer: its tasks start then. Nothing to finish meanwhile.`,
+          `Phase "${after}" settled: every task of it is done and merged. Phase "${phase}" waits at its gate with its ${plural(count, "task", "tasks")}: ask the user with need_user, gate "${phase}": ${gate} Once they answer, call pass_gate with their answer: its tasks start then. The question also stands in the Fleet's mission panel, where the user may open the phase themselves: you are told then, and pass_gate is not needed. Nothing to finish meanwhile.`,
         opens: (after: string, phase: string, count: number) =>
           count > 0
             ? `Phase "${after}" settled. Phase "${phase}" opens, with no gate: its ${plural(count, "task starts", "tasks start")} as seats free up.`
@@ -1632,7 +1632,13 @@ export const agentMessages = defineMessages({
         waitFleet: (after: string, phase: string) => `Phase "${after}" settled. The Fleet plans phase "${phase}" with the user: its tasks reach the board once planned. Nothing to finish meanwhile.`,
         /** need_user with gate (to the Fleet). */
         gateAsked: (manager: string, phase: string, reason: string) =>
-          `${manager} asks the user the gate of phase "${phase}": ${reason} They answer in its terminal, or tell you and you pass it on with message_manager: the Manager then opens the phase with pass_gate.`,
+          `${manager} asks the user the gate of phase "${phase}": ${reason} The question stands in your mission panel, where the user opens the phase with their answer: point them there rather than asking it again. If they answer you instead, pass it on with message_manager: the Manager then opens the phase with pass_gate.`,
+        /** The user opened a whole plan's phase from the mission panel (to the Fleet). */
+        gateOpenedByUser: (phase: string, answer: string, count: number) =>
+          `The user opened phase "${phase}" at its gate from the mission panel${answer ? `, answering: "${answer}"` : ", with no words of their own"}. Its ${plural(count, "task starts", "tasks start")} as seats free up.`,
+        /** The same, to the Manager, which may have asked it with need_user. */
+        gateOpenedByUserManager: (phase: string, answer: string, count: number) =>
+          `The user opened phase "${phase}" at its gate from the Fleet's mission panel${answer ? `, answering: "${answer}"` : ""}. Its ${plural(count, "task starts", "tasks start")} as seats free up: no pass_gate is needed, and no need_user for it.`,
         gatePassed: (manager: string, phase: string, answer: string) =>
           `${manager} passed the gate of phase "${phase}" with the user's answer: "${answer}". Its tasks start now. If the user did not answer so, tell the Manager with message_manager.`,
         /** An idle team whose phase has not settled. */

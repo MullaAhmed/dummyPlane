@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { budgetBar, budgetOf, clockText, conflictPending, memberTime, NEW_MISSION, nightMin, noNewWork, oneLine, overruns, proposedPlan, proposedTasks, readMission, remainingGlobal, sameName, spentMin, squashMessage, subTasksNamedBy, windingDown, worktreeOwners, type Member, type Mission, type PresetLookup } from "./mission";
+import { budgetBar, budgetOf, budgetShownAsTarget, clockText, conflictPending, memberTime, NEW_MISSION, nightMin, noNewWork, oneLine, overruns, proposedPlan, proposedTasks, GROUP_FILES, readMission, remainingGlobal, sameName, spentMin, squashMessage, subTasksNamedBy, windingDown, worktreeOwners, type Member, type Mission, type PresetLookup } from "./mission";
 import type { MissionFlow } from "./flow";
 
 const task = (agent: string, budget = 20) => ({ titre: "Login", consigne: "Fais le login", agent, budget_min: budget });
@@ -406,6 +406,45 @@ describe("the time of a mission", () => {
     expect(budgetBar(80, 50, "termine")).toEqual({ ratio: 1, tone: "ok" });
   });
 
+  it("keeps one quiet tone for a budget that is only a target, full once passed, and never late or over", () => {
+    expect(budgetBar(4, 10, undefined, true)).toEqual({ ratio: 0.4, tone: "target" });
+    expect(budgetBar(9, 10, undefined, true)).toEqual({ ratio: 0.9, tone: "target" });
+    expect(budgetBar(10, 10, undefined, true)).toEqual({ ratio: 1, tone: "target" });
+    expect(budgetBar(25, 10, undefined, true)).toEqual({ ratio: 1, tone: "target" });
+    expect(budgetBar(0, 0, undefined, true)).toEqual({ ratio: 0, tone: "target" });
+  });
+
+  it("keeps the tone of its report for a member that reported, target or not", () => {
+    expect(budgetBar(22, 50, "termine", true)).toEqual({ ratio: 1, tone: "ok" });
+    expect(budgetBar(22, 50, "bloque", true)).toEqual({ ratio: 1, tone: "late" });
+    expect(budgetBar(80, 50, "echec", true)).toEqual({ ratio: 1, tone: "over" });
+  });
+
+  it("is today's bar when the budget is no target: the fourth argument left out or false", () => {
+    for (const spent of [0, 4, 9, 10, 25]) {
+      expect(budgetBar(spent, 10, undefined, false)).toEqual(budgetBar(spent, 10));
+      expect(budgetBar(spent, 10).tone).not.toBe("target");
+    }
+  });
+
+  it("shows budgets as targets for a flow whose type sets them so, and only for it", () => {
+    const flow = (extra: Partial<MissionFlow> = {}): MissionFlow => ({ phases: [], approval: "whole", opened: [], planned: [], ...extra });
+    expect(budgetShownAsTarget({ flow: flow({ targets: true }) })).toBe(true);
+    expect(budgetShownAsTarget({ flow: flow() })).toBe(false);
+    expect(budgetShownAsTarget({})).toBe(false);
+  });
+
+  it("keeps a night's bar as it was: its budgets are targets for what the Manager is told, not for the bar", () => {
+    const night = running([], { overnight: true, budgetMin: 480 });
+    expect(budgetShownAsTarget(night)).toBe(false);
+    expect(budgetShownAsTarget(running([], { overnight: true, budgetMin: 480, flow: { phases: [], approval: "whole", opened: [], planned: [] } }))).toBe(false);
+    // A night whose type sets targets shows them, as a day does.
+    expect(budgetShownAsTarget(running([], { overnight: true, flow: { phases: [], approval: "whole", targets: true, opened: [], planned: [] } }))).toBe(true);
+    // So today's tones stand for a night, whatever the member's time.
+    expect(budgetBar(25, 10, undefined, budgetShownAsTarget(night))).toEqual({ ratio: 1, tone: "over" });
+    expect(budgetBar(9, 10, undefined, budgetShownAsTarget(night))).toEqual({ ratio: 0.9, tone: "late" });
+  });
+
   it("writes the mission's time for the fleet's header", () => {
     expect(clockText(running([], { startedAt: 0, overnight: true, budgetMin: 60 }), 12.4 * min)).toBe("12 / 60 min");
     expect(clockText(running([], { startedAt: 0 }), 3 * min)).toBe("3 min");
@@ -415,6 +454,47 @@ describe("the time of a mission", () => {
   it("reads the time fields back", () => {
     const saved = { state: "en_cours", maxAgents: 4, startedAt: 5, globalOverdue: true, members: [{ ...member(), extraMin: 5, overdue: 2, handedTo: "Aquaman", done: ["API"] }] };
     expect(readMission(saved)).toEqual(saved);
+  });
+});
+
+describe("the shared groups saved with a mission", () => {
+  const saved = (groups: unknown) => readMission(JSON.parse(JSON.stringify({ state: "en_cours", members: [], groups })))?.groups;
+
+  it("keeps the files a group's merge conflicted on, and those its commit took in outside the reports folder, through a save", () => {
+    const groups = [{ branch: "dummyplane/audit-ares", commit: "abc1234", conflictAt: 9, conflicts: ["docs/a.md", "docs/b.md"], outside: ["src/app.ts"] }];
+    expect(saved(groups)).toEqual(groups);
+    expect(readMission(JSON.parse(JSON.stringify({ state: "en_cours", members: [], groups: saved(groups) })))?.groups).toEqual(groups);
+  });
+
+  it("keeps the files outside of a group whose merge went through, and none of its conflict", () => {
+    const groups = [{ branch: "b", commit: "abc1234", merged: true, outside: ["src/app.ts", "notes.txt"] }];
+    expect(saved(groups)).toEqual(groups);
+  });
+
+  it("reads the conflict's files only with a conflictAt: a conflict that is gone leaves none behind", () => {
+    expect(saved([{ branch: "b", commit: "c", conflicts: ["docs/a.md"] }])).toEqual([{ branch: "b", commit: "c" }]);
+    expect(saved([{ branch: "b", commit: "c", merged: true, conflicts: ["docs/a.md"] }])).toEqual([{ branch: "b", commit: "c", merged: true }]);
+    expect(saved([{ branch: "b", commit: "c", conflictAt: "9", conflicts: ["docs/a.md"] }])).toEqual([{ branch: "b", commit: "c" }]);
+  });
+
+  it("reads a record saved before the files were kept as one with none", () => {
+    expect(saved([{ branch: "b", commit: "c", conflictAt: 9 }])).toEqual([{ branch: "b", commit: "c", conflictAt: 9 }]);
+    expect(saved([{ branch: "b", commit: "c", conflictAt: 9, conflicts: [], outside: [] }])).toEqual([{ branch: "b", commit: "c", conflictAt: 9 }]);
+  });
+
+  it("lets go of what is no file name: no text, or no text at all", () => {
+    expect(saved([{ branch: "b", commit: "c", conflictAt: 9, conflicts: ["docs/a.md", 3, "", null, "docs/b.md"], outside: ["x.md", { file: "y" }, ""] }])).toEqual([
+      { branch: "b", commit: "c", conflictAt: 9, conflicts: ["docs/a.md", "docs/b.md"], outside: ["x.md"] },
+    ]);
+    expect(saved([{ branch: "b", commit: "c", conflictAt: 9, conflicts: "docs/a.md", outside: "x.md" }])).toEqual([{ branch: "b", commit: "c", conflictAt: 9 }]);
+  });
+
+  it("keeps at most GROUP_FILES of each, the first ones", () => {
+    const many = Array.from({ length: GROUP_FILES + 5 }, (_, i) => `docs/file-${i + 1}.md`);
+    const [group] = saved([{ branch: "b", commit: "c", conflictAt: 9, conflicts: many, outside: many }])!;
+    expect(group.conflicts).toEqual(many.slice(0, GROUP_FILES));
+    expect(group.outside).toEqual(many.slice(0, GROUP_FILES));
+    expect(group.conflicts).toHaveLength(20);
   });
 });
 

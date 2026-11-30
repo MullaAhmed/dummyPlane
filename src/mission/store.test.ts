@@ -57,6 +57,58 @@ it("freezes the time of an agent that reported at its report and gives its statu
   expect(at(200).robin).toEqual({ spent: 200, budget: 50 });
 });
 
+describe("the budgets of a mission whose type sets them as targets", () => {
+  const min = 60_000;
+  const member = { name: "Batman", task: "Login", budgetMin: 50, linked: false, branch: "b", worktree: "w", sentAt: 0 };
+  const flow = (extra: object = {}) => ({ phases: [], approval: "whole" as const, opened: [], planned: [], ...extra });
+  const mission = (extra: object = {}) => ({
+    ...NEW_MISSION,
+    state: "en_cours" as const,
+    members: [
+      { ...member, nodeId: "batman" },
+      { ...member, nodeId: "aquaman", report: { summary: "s", status: "termine" as const, at: 22 * min } },
+      { ...member, nodeId: "robin", sentAt: undefined },
+      { ...member, nodeId: "shazam", handedTo: "Batman" },
+    ],
+    ...extra,
+  });
+  const budgets = (extra: object = {}) => memberBudgets({ chef: { workspaceId: "w1", kind: "fleet", payload: { name: "Chef", mission: mission(extra) } } }, 30 * min);
+
+  it("marks the budget of each agent at work or reported as a target, and leaves out the same agents as ever", () => {
+    expect(budgets({ flow: flow({ targets: true }) })).toEqual({
+      batman: { spent: 30, budget: 50, target: true },
+      aquaman: { spent: 22, budget: 50, report: "termine", target: true },
+    });
+  });
+
+  it("marks none when the type enforces its budgets: with phases or without", () => {
+    const enforced = { batman: { spent: 30, budget: 50 }, aquaman: { spent: 22, budget: 50, report: "termine" } };
+    expect(budgets({ flow: flow() })).toEqual(enforced);
+    expect(budgets({ flow: flow({ phases: [{ title: "Explore", gate: "", roles: [] }] }) })).toEqual(enforced);
+    expect(budgets()).toEqual(enforced);
+  });
+
+  it("keeps a night's bar as it was: its budgets are targets for what the Manager is told, not for the bar", () => {
+    const night = budgets({ overnight: true, budgetMin: 480 });
+    expect(night).toEqual({ batman: { spent: 30, budget: 50 }, aquaman: { spent: 22, budget: 50, report: "termine" } });
+    expect(night.batman).not.toHaveProperty("target");
+    expect(budgets({ overnight: true, budgetMin: 480, flow: flow() }).batman).not.toHaveProperty("target");
+  });
+
+  it("marks them on a night whose type sets targets, as on a day", () => {
+    expect(budgets({ overnight: true, budgetMin: 480, flow: flow({ targets: true }) }).batman).toEqual({ spent: 30, budget: 50, target: true });
+  });
+
+  it("marks only the missions that set them: another running fleet's agents are not", () => {
+    const nodes: Record<string, NodeRecord> = {
+      chef: { workspaceId: "w1", kind: "fleet", payload: { name: "Chef", mission: mission({ flow: flow({ targets: true }) }) } },
+      other: { workspaceId: "w1", kind: "fleet", payload: { name: "Other", mission: mission({ members: [{ ...member, nodeId: "flash" }] }) } },
+    };
+    expect(memberBudgets(nodes, 30 * min).batman).toMatchObject({ target: true });
+    expect(memberBudgets(nodes, 30 * min).flash).toEqual({ spent: 30, budget: 50 });
+  });
+});
+
 it("forgets the mission of a closed fleet until an undo brings it back", () => {
   const member = { nodeId: "batman", name: "Batman", task: "Login", budgetMin: 10, linked: false, branch: "b", worktree: "w", sentAt: 0 };
   nodesStore.setState({

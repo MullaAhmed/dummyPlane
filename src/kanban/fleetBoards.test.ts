@@ -248,6 +248,26 @@ describe("a mission card's notes, for a task with a fleet type's role", () => {
     expect(taskNotes({ title: "A", brief: "Audit it", role: { name: "Journey" } })).toBe("Role: Journey. Audit it");
   });
 
+  it("name the phase after the role and before the preset: 'Role: X. Phase: Y. Preset: Z. brief'", () => {
+    const role = { name: "Auditor" };
+    const preset = { id: "p1", name: "Auditor kit" };
+    expect(taskNotes({ title: "A", brief: "Audit\n  it", role, phase: "Capture", preset })).toBe("Role: Auditor. Phase: Capture. Preset: Auditor kit. Audit it");
+  });
+
+  it("name each of them only when present, in that order", () => {
+    const role = { name: "Auditor" };
+    const preset = { id: "p1", name: "Auditor kit" };
+    expect(taskNotes({ title: "A", brief: "Audit it", role, phase: "Capture" })).toBe("Role: Auditor. Phase: Capture. Audit it");
+    expect(taskNotes({ title: "A", brief: "Audit it", phase: "Capture", preset })).toBe("Phase: Capture. Preset: Auditor kit. Audit it");
+    expect(taskNotes({ title: "A", brief: "Audit it", phase: "Capture" })).toBe("Phase: Capture. Audit it");
+    expect(taskNotes({ title: "A", brief: "Audit it", role, preset })).toBe("Role: Auditor. Preset: Auditor kit. Audit it");
+  });
+
+  it("leave out a phase that is empty or none", () => {
+    expect(taskNotes({ title: "A", brief: "Audit it", phase: "" })).toBe("Audit it");
+    expect(taskNotes({ title: "A", brief: "Audit it", phase: undefined })).toBe("Audit it");
+  });
+
   it("are a Generic task's as they were: its preset's name or its brief alone", () => {
     expect(taskNotes({ title: "A", brief: "Do it" })).toBe("Do it");
     expect(taskNotes({ title: "A", brief: "Do it", preset: { id: "p1", name: "Frontend" } })).toBe("Preset: Frontend. Do it");

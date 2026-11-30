@@ -329,14 +329,35 @@ export interface SharedGroup {
   merged?: true;
   /** The `at` of the merge that conflicted: no merge retries it by itself, only a `merge` (`./groupCommit`). */
   conflictAt?: number;
+  /** The files that merge conflicted on, as git named them (at most `GROUP_FILES`); gone with `conflictAt`. */
+  conflicts?: string[];
+  /** The files its commit took in outside the mission's reports folder (at most `GROUP_FILES`): the Manager heard of them. */
+  outside?: string[];
 }
+
+/** The most files a group's record keeps of a conflict, or of what was written outside the reports folder. */
+export const GROUP_FILES = 20;
+
+const fileList = (raw: unknown) => (Array.isArray(raw) ? raw.filter((file): file is string => typeof file === "string" && file !== "").slice(0, GROUP_FILES) : []);
 
 function readGroups(raw: unknown): SharedGroup[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((entry): SharedGroup[] => {
     const r = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
     if (typeof r.branch !== "string" || !r.branch || typeof r.commit !== "string") return [];
-    return [{ branch: r.branch, commit: r.commit, ...(r.merged === true ? { merged: true as const } : {}), ...(typeof r.conflictAt === "number" ? { conflictAt: r.conflictAt } : {}) }];
+    const conflictAt = typeof r.conflictAt === "number" ? r.conflictAt : undefined;
+    const conflicts = conflictAt !== undefined ? fileList(r.conflicts) : [];
+    const outside = fileList(r.outside);
+    return [
+      {
+        branch: r.branch,
+        commit: r.commit,
+        ...(r.merged === true ? { merged: true as const } : {}),
+        ...(conflictAt !== undefined ? { conflictAt } : {}),
+        ...(conflicts.length > 0 ? { conflicts } : {}),
+        ...(outside.length > 0 ? { outside } : {}),
+      },
+    ];
   });
 }
 
@@ -988,20 +1009,29 @@ export function noNewWork(mission: Mission, now: number): boolean {
   return windingDown(mission, now) || (mission.startedAt !== undefined && remainingGlobal(mission, now) === 0);
 }
 
-export type BudgetTone = "ok" | "late" | "over";
+/** "target": a budget that is only a target (`budgetShownAsTarget`), drawn in a quiet ink, never as a warning or an error. */
+export type BudgetTone = "ok" | "late" | "over" | "target";
 
 /** The tone of the complete bar of a reported member: done is ok, blocked waits, failed is in danger. */
 const REPORT_TONE: Record<ReportStatus, BudgetTone> = { termine: "ok", bloque: "late", echec: "over" };
 
 /**
  * A budget's bar: green, orange past 80 %, red past 100 %. A member
- * that reported is finished, its time frozen: its bar is complete, in the tone of its report.
+ * that reported is finished, its time frozen: its bar is complete, in the tone of its report. A budget that is only a
+ * target (`targets`) keeps one quiet tone, full once passed: nothing about it is late.
  */
-export function budgetBar(spent: number, budget: number, report?: ReportStatus): { ratio: number; tone: BudgetTone } {
+export function budgetBar(spent: number, budget: number, report?: ReportStatus, targets = false): { ratio: number; tone: BudgetTone } {
   if (report) return { ratio: 1, tone: REPORT_TONE[report] };
   const ratio = budget > 0 ? spent / budget : 0;
+  if (targets) return { ratio: Math.min(1, ratio), tone: "target" };
   return { ratio: Math.min(1, ratio), tone: ratio > 1 ? "over" : ratio > 0.8 ? "late" : "ok" };
 }
+
+/**
+ * Its budgets are drawn as targets: a day mission whose fleet type sets its budgets to targets (`MissionFlow.targets`).
+ * A night's budgets are targets too for what the Manager is told (`budgetTargets`), but keep today's bar.
+ */
+export const budgetShownAsTarget = (mission: Pick<Mission, "flow">) => mission.flow?.targets === true;
 
 /** The fleet's header during a mission: time spent, over the night's length if overnight. */
 export function clockText(mission: Mission, now: number): string | null {

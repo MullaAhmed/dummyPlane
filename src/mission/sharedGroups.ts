@@ -1,4 +1,5 @@
 import { HALF_CHARACTER } from "@/lib/cut";
+import { missionLiveChanged } from "./liveSignal";
 import { oneLine, sameName, type Member, type Mission, type QueuedTask, type SharedGroup, type SubTask } from "./mission";
 
 /**
@@ -65,8 +66,14 @@ export const groupOfMember = (mission: Mission, member: Pick<Member, "shared" | 
  */
 const committing = new Set<string>();
 
-export const commitStarts = (worktree: string) => committing.add(worktree);
-export const commitEnds = (worktree: string) => committing.delete(worktree);
+export const commitStarts = (worktree: string) => {
+  committing.add(worktree);
+  missionLiveChanged();
+};
+export const commitEnds = (worktree: string) => {
+  committing.delete(worktree);
+  missionLiveChanged();
+};
 export const commitUnderWay = (worktree: string) => committing.has(worktree);
 
 /** A group no task joins any more: committed, or its commit under way. */

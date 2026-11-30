@@ -15,15 +15,18 @@ import {
   checkPhases,
   forgetPhaseNews,
   gateAmendment,
+  gateForUser,
   goAheadFlow,
   handedPhases,
   heldAtGoAhead,
   heldByPhase,
   openedByApproval,
   passGate,
+  passGateByUser,
   phaseHold,
   phaseIdleLine,
   phaseSettled,
+  phaseStateList,
   phaseStates,
   phasesLeft,
   plannedWith,
@@ -260,6 +263,13 @@ describe("the go-ahead", () => {
     expect(go).toEqual({ flow: flow({ opened: ["Explore"], planned: ALL }) });
     expect((go as { flow: MissionFlow }).flow.asked).toBeUndefined();
     expect((go as { flow: MissionFlow }).flow.told).toBeUndefined();
+  });
+
+  it("forgets the gates passed before: a mission started again passes them again", () => {
+    const passed = [{ phase: "Build", by: "user" as const, answer: "Go" }];
+    const go = goAheadFlow(mission({ flow: flow({ passed, opened: ["Explore", "Build"], planned: ["Build"] }) }));
+    expect(go).toEqual({ flow: flow({ opened: ["Explore"], planned: ALL }) });
+    expect((go as { flow: MissionFlow }).flow.passed).toBeUndefined();
   });
 
   it("keeps the other switches, and leaves the mission's own flow as it was", () => {
@@ -612,6 +622,50 @@ describe("where each phase stands, for mission", () => {
   });
 });
 
+describe("where each phase stands, as a list of states", () => {
+  const words = () => t().state;
+  const afterOne = () => mission({ flow: flow({ opened: ["Explore"], planned: ALL }), queue: [queued("Make", "Build")] });
+
+  it("is nothing on a mission with no phase, nor before the go-ahead", () => {
+    expect(phaseStateList({ ...NEW_MISSION, state: "en_cours" })).toBeUndefined();
+    expect(phaseStateList(mission({ flow: { phases: [], approval: "whole", targets: true, opened: [], planned: [] } }))).toBeUndefined();
+    expect(phaseStateList(mission({ state: "plan" }))).toBeUndefined();
+    expect(phaseStateList(mission({ state: "redaction" }))).toBeUndefined();
+  });
+
+  it("gives each phase of the flow, in order, with a state key: settled, at its gate, not open yet", () => {
+    expect(phaseStateList(afterOne())).toEqual([
+      { phase: PHASES[0], state: "settled" },
+      { phase: PHASES[1], state: "gate" },
+      { phase: PHASES[2], state: "later" },
+      { phase: PHASES[3], state: "later" },
+    ]);
+  });
+
+  it("says open for a phase whose tasks are not all through, and toPlan for one open and waiting for its tasks", () => {
+    const working = mission({ flow: flow({ opened: ["Explore", "Build"], planned: ALL }), plan: [sub("Make", "Build")], members: [member("Thor", "Make")] });
+    expect(phaseStateList(working)?.map((p) => p.state)).toEqual(["settled", "open", "later", "later"]);
+    expect(phaseStateList(mission({ flow: byPhase({ opened: ["Explore"], planned: [] }) }))?.[0]).toEqual({ phase: PHASES[0], state: "toPlan" });
+  });
+
+  it("says settled for every phase of a finished mission", () => {
+    expect(phaseStateList(mission({ state: "terminee", flow: flow({ opened: ALL, planned: ALL }) }))?.map((p) => p.state)).toEqual(["settled", "settled", "settled", "settled"]);
+  });
+
+  it("is what phaseStates says in words, phase by phase, whatever the state of the mission", () => {
+    const missions = [
+      afterOne(),
+      mission({ flow: flow({ opened: ["Explore", "Build"], planned: ALL }), plan: [sub("Make", "Build")], members: [member("Thor", "Make")] }),
+      mission({ flow: byPhase({ opened: ["Explore"], planned: [] }) }),
+      mission({ state: "terminee", flow: flow({ opened: ALL, planned: ALL }) }),
+      mission({ flow: flow({ opened: ["Explore", "Build"], planned: ALL }), queue: [queued("Look", "Review")] }),
+    ];
+    for (const m of missions) {
+      expect(phaseStates(m)).toEqual({ phases: phaseStateList(m)!.map(({ phase, state }) => ({ phase: phase.title, state: words()[state] })) });
+    }
+  });
+});
+
 describe("what an idle team is told while a phase has not settled", () => {
   const unsettled = () =>
     mission({
@@ -651,6 +705,56 @@ describe("what an idle team is told while a phase has not settled", () => {
     expect(phaseIdleLine(mission({ flow: flow({ opened: ALL, planned: ALL }) }))).toBeUndefined();
     expect(phaseIdleLine(mission({ flow: flow({ opened: ["Explore"], planned: ALL }), state: "terminee" }))).toBeUndefined();
     expect(phaseIdleLine(mission())).toBeUndefined();
+  });
+});
+
+describe("the gate the user is asked", () => {
+  const atGate = (extra: Partial<Mission> = {}, flowExtra: Partial<MissionFlow> = {}) =>
+    mission({
+      flow: flow({ opened: ["Explore"], planned: ALL, ...flowExtra }),
+      plan: [sub("Scout it", "Explore")],
+      members: [merged("Thor", "Scout it")],
+      queue: [queued("Make", "Build")],
+      ...extra,
+    });
+
+  it("is the next phase of a whole plan at its gate, as the flow has it", () => {
+    expect(gateForUser(atGate())).toEqual(PHASES[1]);
+    expect(phasesLeft(atGate())).toMatchObject({ phase: "Build", why: "gate" });
+  });
+
+  it("is none for a mission with no phase, or none at all", () => {
+    expect(gateForUser(undefined)).toBeNull();
+    expect(gateForUser({ ...NEW_MISSION, state: "en_cours" })).toBeNull();
+    expect(gateForUser(mission({ flow: { phases: [], approval: "whole", targets: true, opened: [], planned: [] } }))).toBeNull();
+  });
+
+  it("is none while the phase before has not settled: the next phase is not at its gate yet", () => {
+    expect(gateForUser(atGate({ members: [member("Thor", "Scout it")] }))).toBeNull();
+  });
+
+  it("is none for a phase that opens by itself (no gate) or has no task to hold", () => {
+    expect(gateForUser(atGate({ queue: undefined }))).toBeNull();
+    expect(gateForUser(atGate({ queue: [queued("Look", "Review")] }, { opened: ["Explore", "Build"] }))).toBeNull();
+  });
+
+  it("is none once the phase is open", () => {
+    expect(gateForUser(atGate({}, { opened: ["Explore", "Build"] }))).toBeNull();
+  });
+
+  it("is none under approval by phase: the user's approval of the phase's tasks passes it, not this click", () => {
+    const m = atGate({}, { approval: "phase", planned: ["Explore"] });
+    expect(phasesLeft(m)).toMatchObject({ phase: "Build", why: "gate" });
+    expect(gateForUser(m)).toBeNull();
+  });
+
+  it("is none while the mission is running on an error", () => {
+    expect(phasesLeft(atGate({ error: "The Manager stopped." }))).toMatchObject({ why: "gate" });
+    expect(gateForUser(atGate({ error: "The Manager stopped." }))).toBeNull();
+  });
+
+  it("is none unless the mission runs", () => {
+    for (const state of ["redaction", "plan", "terminee"] as const) expect(gateForUser(atGate({ state }))).toBeNull();
   });
 });
 
@@ -1023,6 +1127,30 @@ describe("passing a gate", () => {
     expect(pumped()).toEqual(["fleet"]);
   });
 
+  it("records that the Manager passed it, with the user's answer: not a click of the user's", () => {
+    asked();
+    passGate("fleet", "boss", "Build", "Yes, go ahead");
+    expect(flowOfFleet().passed).toEqual([{ phase: "Build", by: "manager", answer: "Yes, go ahead" }]);
+  });
+
+  it("records an answer given on several lines as one line, and takes none that is only blank", () => {
+    asked();
+    expect(passGate("fleet", "boss", "Build", "  \n  ")).toEqual({ refused: g().answerMissing });
+    expect(flowOfFleet().passed).toBeUndefined();
+    passGate("fleet", "boss", "Build", "Yes,\n  go ahead\r\n now ");
+    expect(flowOfFleet().passed).toEqual([{ phase: "Build", by: "manager", answer: "Yes, go ahead now" }]);
+    expect(told()).toEqual([["fleet", t().lines.gatePassed("Boss", "Build", "Yes, go ahead now")]]);
+  });
+
+  it("records nothing when it refuses", () => {
+    put("fleet", afterExplore());
+    passGate("fleet", "boss", "Build", "yes");
+    askGate("fleet", "Build");
+    passGate("fleet", "boss", "Build", "");
+    passGate("fleet", "boss", "Explore", "yes");
+    expect(flowOfFleet().passed).toBeUndefined();
+  });
+
   it("names the mission's Manager, as need_user does, when the caller's node is gone", () => {
     asked();
     passGate("fleet", "ghost", "Build", "ok");
@@ -1044,6 +1172,142 @@ describe("passing a gate", () => {
     advancePhases("fleet");
     expect(flowOfFleet().opened).toEqual(["Explore", "Build", "Review"]);
     expect(toldTo("boss")).toEqual([t().lines.opens("Build", "Review", 1)]);
+  });
+});
+
+describe("the user opening a gate from the mission panel", () => {
+  const g = () => t().gate;
+  const L = () => t().lines;
+
+  it("opens the phase at its gate with no question asked first: their click is the answer", () => {
+    put("fleet", afterExplore());
+    expect(flowOfFleet().asked).toBeUndefined();
+    const result = passGateByUser("fleet", "Build", "");
+    expect(result).toEqual({ said: g().passed("Build", 2) });
+    expect(flowOfFleet().opened).toEqual(["Explore", "Build"]);
+    expect(flowOfFleet().passed).toEqual([{ phase: "Build", by: "user", answer: "" }]);
+  });
+
+  it("opens the phase the Manager asked with need_user too, and the question is no longer asked", () => {
+    put("fleet", afterExplore());
+    askGate("fleet", "Build");
+    expect(flowOfFleet().asked).toBe("Build");
+    passGateByUser("fleet", "Build", "Go");
+    expect(flowOfFleet().asked).toBeUndefined();
+    expect(flowOfFleet().opened).toEqual(["Explore", "Build"]);
+  });
+
+  it("takes the phase whatever its case, and records the flow's own title", () => {
+    put("fleet", afterExplore());
+    expect(passGateByUser("fleet", " build ", "")).toHaveProperty("said");
+    expect(flowOfFleet().opened).toEqual(["Explore", "Build"]);
+    expect(flowOfFleet().passed?.[0].phase).toBe("Build");
+  });
+
+  it("records what they typed on one line", () => {
+    put("fleet", afterExplore());
+    passGateByUser("fleet", "Build", "  Yes,\n   go ahead\r\n ");
+    expect(flowOfFleet().passed).toEqual([{ phase: "Build", by: "user", answer: "Yes, go ahead" }]);
+  });
+
+  it("tells the Fleet and the Manager, each in its own words, and moves the queue on", async () => {
+    put("fleet", afterExplore());
+    passGateByUser("fleet", "Build", "Looks right");
+    expect(told()).toEqual([
+      ["fleet", L().gateOpenedByUser("Build", "Looks right", 2)],
+      ["boss", L().gateOpenedByUserManager("Build", "Looks right", 2)],
+    ]);
+    expect(toldTo("fleet")[0]).toContain('The user opened phase "Build" at its gate from the mission panel, answering: "Looks right".');
+    expect(toldTo("boss")[0]).toContain("no pass_gate is needed, and no need_user for it");
+    await vi.dynamicImportSettled();
+    expect(pumped()).toEqual(["fleet"]);
+  });
+
+  it("says the click had no words when none were typed", () => {
+    put("fleet", afterExplore());
+    passGateByUser("fleet", "Build", "  ");
+    expect(toldTo("fleet")).toEqual([L().gateOpenedByUser("Build", "", 2)]);
+    expect(toldTo("fleet")[0]).toContain("with no words of their own");
+    expect(toldTo("boss")).toEqual([L().gateOpenedByUserManager("Build", "", 2)]);
+  });
+
+  it("tells the Fleet alone when it runs the mission itself, with no Manager", () => {
+    put("alone", afterExplore({ manager: undefined }));
+    passGateByUser("alone", "Build", "Go");
+    expect(told()).toEqual([["alone", L().gateOpenedByUser("Build", "Go", 2)]]);
+  });
+
+  it("keeps the gates passed before, and adds this one after them", () => {
+    put(
+      "fleet",
+      afterExplore(
+        {
+          plan: [sub("Scout it", "Explore"), sub("Make", "Build"), sub("Test", "Build"), sub("Look", "Review")],
+          members: [merged("Thor", "Scout it"), merged("Loki", "Make"), merged("Odin", "Test"), merged("Freya", "Look")],
+          queue: [queued("Launch", "Ship")],
+        },
+        { opened: ["Explore", "Build", "Review"], passed: [{ phase: "Build", by: "manager", answer: "ok" }] },
+      ),
+    );
+    expect(passGateByUser("fleet", "Ship", "Ship it")).toEqual({ said: g().passed("Ship", 1) });
+    expect(flowOfFleet().passed).toEqual([
+      { phase: "Build", by: "manager", answer: "ok" },
+      { phase: "Ship", by: "user", answer: "Ship it" },
+    ]);
+  });
+
+  it("opens a phase once only: a second click finds it open, and records nothing more", () => {
+    put("fleet", afterExplore());
+    expect(passGateByUser("fleet", "Build", "")).toHaveProperty("said");
+    vi.mocked(notify).mockClear();
+    expect(passGateByUser("fleet", "Build", "")).toEqual({ refused: g().open("Build") });
+    expect(flowOfFleet().passed).toHaveLength(1);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("is refused for the first phase, open since the go-ahead", () => {
+    put("fleet", afterExplore());
+    expect(passGateByUser("fleet", "Explore", "")).toEqual({ refused: g().open("Explore") });
+  });
+
+  it("is refused for a phase that is no phase of the mission, listing them", () => {
+    put("fleet", afterExplore());
+    expect(passGateByUser("fleet", "Deploy", "")).toEqual({ refused: g().unknown("Deploy", ALL) });
+  });
+
+  it("is refused for a phase that is not at its gate, saying where the mission waits", () => {
+    put("fleet", afterExplore());
+    expect(passGateByUser("fleet", "Review", "")).toEqual({ refused: g().notNow("Review", phasesLeft(missionOf(nodesStore.getState().nodes.fleet))) });
+    put("fleet", afterExplore({ members: [member("Thor", "Scout it")] }));
+    const left = phasesLeft(missionOf(nodesStore.getState().nodes.fleet));
+    expect(left).toEqual({ phase: "Build", why: "before", after: "Explore" });
+    expect(passGateByUser("fleet", "Build", "")).toEqual({ refused: g().notNow("Build", left) });
+  });
+
+  it("is refused under approval by phase: the user's approval of the phase's tasks passes it", () => {
+    put("fleet", afterExplore({ flow: byPhase({ opened: ["Explore"], planned: ["Explore"] }) }));
+    expect(passGateByUser("fleet", "Build", "")).toEqual({ refused: g().byApproval });
+  });
+
+  it("is refused on a mission with no phases, or no mission", () => {
+    expect(passGateByUser("generic", "Build", "")).toEqual({ refused: g().none });
+    expect(passGateByUser("nobody", "Build", "")).toEqual({ refused: g().none });
+  });
+
+  it("is refused unless the mission runs: no phase waits at its gate then", () => {
+    put("fleet", afterExplore({ state: "terminee" }));
+    expect(passGateByUser("fleet", "Build", "")).toEqual({ refused: g().notNow("Build", null) });
+    expect(passGateByUser("pending", "Build", "")).toEqual({ refused: g().notNow("Build", null) });
+  });
+
+  it("changes nothing and tells nobody when it is refused", async () => {
+    put("fleet", afterExplore());
+    const before = flowOfFleet();
+    for (const phase of ["Explore", "Deploy", "Review"]) expect(passGateByUser("fleet", phase, "Go")).toHaveProperty("refused");
+    expect(flowOfFleet()).toEqual(before);
+    expect(notify).not.toHaveBeenCalled();
+    await vi.dynamicImportSettled();
+    expect(pumped()).toEqual([]);
   });
 });
 

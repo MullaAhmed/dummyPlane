@@ -118,7 +118,7 @@ team") save a canvas layout and keep their name; they are a different thing.
 - **Settings › Fleets**, a section beside Settings › Agent presets, built like it: the repo's fleet types on the left,
   one type's tabs on the right (General, Playbook, Roster, Plan). "New from template" adds Design audit, and creates
   any of its presets the repo lacks (Generic is built in, cannot be deleted, and has no editor).
-- **The mission panel and board** show each sub-task's role (its preset) on its row and card.
+- **The mission panel and board** show each sub-task's role, phase and preset on its row and card, and the panel the phases, a gate to open, the roles against their caps, the shared worktrees and the scratch folder (card 8a; docs/fleet.md, "In the mission panel").
 
 **Decided 1, who defines types:** per repo and editable, like agent presets, with built-in templates.
 

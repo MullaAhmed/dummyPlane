@@ -5,7 +5,7 @@ import { notify } from "./events";
 import { flowOf, type FlowPhase, type MissionFlow } from "./flow";
 import { fleetTypeOf, typedFleet } from "./fleetType";
 import { managerNameOf } from "./manager";
-import { NEW_AGENT, sameName, type Amendment, type Mission, type QueuedTask, type SubTask } from "./mission";
+import { NEW_AGENT, oneLine, sameName, type Amendment, type Mission, type QueuedTask, type SubTask } from "./mission";
 import { isFleetClosed, missionOf, missionRunner, setMission } from "./store";
 import { taskIn, waitState } from "./waits";
 
@@ -121,7 +121,7 @@ export function goAheadFlow(mission: Mission): Pick<Mission, "flow"> | Record<st
   const flow = phasedFlow(mission);
   if (!flow) return {};
   const first = flow.phases[0].title;
-  return { flow: { ...flow, opened: [first], planned: flow.approval === "whole" ? flow.phases.map((phase) => phase.title) : [first], asked: undefined, told: undefined } };
+  return { flow: { ...flow, opened: [first], planned: flow.approval === "whole" ? flow.phases.map((phase) => phase.title) : [first], asked: undefined, told: undefined, passed: undefined } };
 }
 
 /** What `queue` says holds a waiting task of a phase not open; nothing otherwise. */
@@ -130,26 +130,37 @@ export function heldByPhase(mission: Mission, task: QueuedTask): { held?: string
   return hold ? { held: t().holdText(hold) } : {};
 }
 
+/** Where a phase stands: settled, open, open and waiting for its tasks, waiting at its gate, or not open yet. */
+export type PhaseState = "settled" | "open" | "toPlan" | "gate" | "later";
+
+/**
+ * Each phase of a running (or finished) mission with where it stands, the one reading `mission` and the mission panel
+ * share; undefined on a mission without phases, and before the go-ahead.
+ */
+export function phaseStateList(mission: Mission): { phase: FlowPhase; state: PhaseState }[] | undefined {
+  const flow = phasedFlow(mission);
+  if (!flow || mission.state === "redaction" || mission.state === "plan") return undefined;
+  const left = phasesLeft(mission);
+  return flow.phases.map((phase) => {
+    const state: PhaseState = !isIn(flow.opened, phase.title)
+      ? left?.phase === phase.title && left.why === "gate"
+        ? "gate"
+        : "later"
+      : !isIn(flow.planned, phase.title)
+        ? "toPlan"
+        : phaseSettled(mission, flow, phase.title)
+          ? "settled"
+          : "open";
+    return { phase, state };
+  });
+}
+
 /** Each phase of a running mission and where it stands, for `mission`; nothing on a mission without phases. */
 export function phaseStates(mission: Mission): { phases?: { phase: string; state: string }[] } {
-  const flow = phasedFlow(mission);
-  if (!flow || mission.state === "redaction" || mission.state === "plan") return {};
+  const list = phaseStateList(mission);
+  if (!list) return {};
   const s = t().state;
-  const left = phasesLeft(mission);
-  return {
-    phases: flow.phases.map((phase) => {
-      const state = !isIn(flow.opened, phase.title)
-        ? left?.phase === phase.title && left.why === "gate"
-          ? s.gate
-          : s.later
-        : !isIn(flow.planned, phase.title)
-          ? s.toPlan
-          : phaseSettled(mission, flow, phase.title)
-            ? s.settled
-            : s.open;
-      return { phase: phase.title, state };
-    }),
-  };
+  return { phases: list.map(({ phase, state }) => ({ phase: phase.title, state: s[state] })) };
 }
 
 // --- The phase of a task, as propose_plan, add_tasks and an amendment take it ---
@@ -443,22 +454,66 @@ export function askGate(fleetId: string, given: string): FlowPhase | string {
 }
 
 /**
+ * The phase a whole plan holds at its gate for the user, as the mission panel asks it (its `GatePrompt`, and the Fleet's
+ * decision that counts it as a wait): the next phase, at its gate, on a running mission without an error. None under
+ * approval by phase, where the user's approval of the phase's tasks (an amendment) passes it.
+ */
+export function gateForUser(mission: Mission | undefined): FlowPhase | null {
+  const flow = phasedFlow(mission);
+  if (!mission || !flow || mission.error || flow.approval !== "whole") return null;
+  const left = phasesLeft(mission);
+  return left?.why === "gate" ? (phaseNamed(flow, left.phase) ?? null) : null;
+}
+
+/** Who passes a gate: the Manager with pass_gate, on the user's answer it asked for, or the user's own click in the panel. */
+type GatePasser = { by: "manager"; managerId: string } | { by: "user" };
+
+/**
+ * A whole plan's phase at its gate opens: recorded with who passed it and the answer, its tasks start as seats free up,
+ * and who did not pass it hears it. The one path for `pass_gate` and the panel's button: the Manager only for a gate it
+ * asked, with an answer; the user's click is their own answer, so it needs neither.
+ */
+function openAtGate(fleetId: string, given: string, answer: string, passer: GatePasser): { said: string } | { refused: string } {
+  const g = t().gate;
+  const mission = missionNow(fleetId);
+  // A mission not running has no phase at its gate (`phasesLeft`): `gateOf` refuses it, as it refused pass_gate.
+  const phase = gateOf(mission, given);
+  if (typeof phase === "string") return { refused: phase };
+  if (!mission?.flow) return { refused: g.none };
+  const said = oneLine(answer);
+  if (passer.by === "manager" && mission.flow.asked !== phase.title) return { refused: g.askFirst(phase.title, phase.gate) };
+  if (passer.by === "manager" && !said) return { refused: g.answerMissing };
+  const passed = [...(mission.flow.passed ?? []), { phase: phase.title, by: passer.by, answer: said }];
+  setMission(fleetId, { flow: { ...mission.flow, opened: [...mission.flow.opened, phase.title], asked: undefined, passed } });
+  const count = countOf(mission, phase.title);
+  const lines = t().lines;
+  if (passer.by === "manager") {
+    notify(fleetId, lines.gatePassed(nodeNameOf(nodesStore.getState().nodes[passer.managerId]) || managerNameOf(fleetId), phase.title, said));
+  } else {
+    notify(fleetId, lines.gateOpenedByUser(phase.title, said, count));
+    const runner = missionRunner(fleetId);
+    if (runner !== fleetId) notify(runner, lines.gateOpenedByUserManager(phase.title, said, count));
+  }
+  pump(fleetId);
+  return { said: g.passed(phase.title, count) };
+}
+
+/**
  * `pass_gate` (the Manager, a whole plan): the user answered a phase's gate, asked with need_user: the phase opens, its
  * tasks start, and the Fleet hears the answer. An agent's word, not the user's click: what dummyPlane records is only
  * that it was asked, then answered.
  */
 export function passGate(fleetId: string, managerId: string, given: string, answer: string): { said: string } | { refused: string } {
-  const g = t().gate;
-  const mission = missionNow(fleetId);
-  const phase = gateOf(mission, given);
-  if (typeof phase === "string") return { refused: phase };
-  if (!mission?.flow) return { refused: g.none };
-  if (mission.flow.asked !== phase.title) return { refused: g.askFirst(phase.title, phase.gate) };
-  if (!answer) return { refused: g.answerMissing };
-  setMission(fleetId, { flow: { ...mission.flow, opened: [...mission.flow.opened, phase.title], asked: undefined } });
-  notify(fleetId, t().lines.gatePassed(nodeNameOf(nodesStore.getState().nodes[managerId]) || managerNameOf(fleetId), phase.title, answer));
-  pump(fleetId);
-  return { said: g.passed(phase.title, countOf(mission, phase.title)) };
+  return openAtGate(fleetId, given, answer, { by: "manager", managerId });
+}
+
+/**
+ * The user opens a whole plan's phase at its gate from the mission panel (its `GatePrompt`): their own click, recorded as
+ * theirs, with what they typed as their answer (none: the click says go). The Fleet and the Manager hear it; a
+ * need_user the Manager asked is answered by it, and its pass_gate then finds the phase open.
+ */
+export function passGateByUser(fleetId: string, phase: string, answer: string): { said: string } | { refused: string } {
+  return openAtGate(fleetId, phase, answer, { by: "user" });
 }
 
 /**

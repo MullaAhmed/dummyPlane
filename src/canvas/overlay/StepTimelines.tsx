@@ -50,7 +50,7 @@ export function StepTimelines() {
               // Under the terminal, TIMELINE_GAP below its bottom edge.
               y={rect.y + rect.height + TIMELINE_GAP}
               width={rect.width}
-              bar={budget && { ...budgetBar(budget.spent, budget.budget, budget.report), title: budgetTitle(budget) }}
+              bar={budget && { ...budgetBar(budget.spent, budget.budget, budget.report, budget.target === true), title: budgetTitle(budget) }}
             />
           );
         })}

@@ -23,7 +23,8 @@ describe("the steps' frieze", () => {
 });
 
 it("colours a budget's bar with the identity's tokens", () => {
-  expect(BUDGET_COLOR).toEqual({ ok: "var(--dp-ok)", late: "var(--dp-wait)", over: "var(--dp-danger)" });
+  // A budget that is only a target takes the second text ink: never a warning nor an error (a fleet type's "targets").
+  expect(BUDGET_COLOR).toEqual({ ok: "var(--dp-ok)", late: "var(--dp-wait)", over: "var(--dp-danger)", target: "var(--dp-text-2)" });
 });
 
 it("titles a budget's bar with the time over the budget, and says how a reported agent ended", () => {
@@ -31,4 +32,23 @@ it("titles a budget's bar with the time over the budget, and says how a reported
   expect(budgetTitle({ spent: 22.4, budget: 50, report: "termine" })).toBe("Done in 22 min of 50");
   expect(budgetTitle({ spent: 22, budget: 50, report: "bloque" })).toBe("Blocked after 22 min of 50");
   expect(budgetTitle({ spent: 22, budget: 50, report: "echec" })).toBe("Failed after 22 min of 50");
+});
+
+describe("the title of a bar whose budget is only a target", () => {
+  it("says the time is a target, over the budget, while the agent works", () => {
+    expect(budgetTitle({ spent: 22.4, budget: 50, target: true })).toBe("22 / 50 min target");
+    // Past the target nothing changes in the words: it is no overrun.
+    expect(budgetTitle({ spent: 70.9, budget: 50, target: true })).toBe("70 / 50 min target");
+    expect(budgetTitle({ spent: 0, budget: 50, target: true })).toBe("0 / 50 min target");
+  });
+
+  it("keeps how a reported agent ended: its report is no target", () => {
+    expect(budgetTitle({ spent: 22.4, budget: 50, report: "termine", target: true })).toBe("Done in 22 min of 50");
+    expect(budgetTitle({ spent: 22, budget: 50, report: "bloque", target: true })).toBe("Blocked after 22 min of 50");
+    expect(budgetTitle({ spent: 22, budget: 50, report: "echec", target: true })).toBe("Failed after 22 min of 50");
+  });
+
+  it("is today's title when the budget is no target", () => {
+    expect(budgetTitle({ spent: 22.4, budget: 50 })).toBe("22 / 50 min");
+  });
 });

@@ -27,8 +27,9 @@ import {
   typedFleet,
   type FleetTypeRead,
   typeMaxActive,
+  typeMaxOf,
 } from "./fleetType";
-import type { Mission } from "./mission";
+import { MAX_AGENTS, type Mission } from "./mission";
 import { designAuditTemplate } from "@/fleetTypes/templates/designAudit";
 
 /**
@@ -215,6 +216,31 @@ describe("a typed fleet's Max active agents", () => {
     nodesStore.setState({ nodes: {} });
     await addFleet({ typeId: "gone" });
     expect(await typeMaxActive("chef")).toBeUndefined();
+  });
+
+  it("is what typeMaxOf says of the type read, for the panel that has the type at hand", async () => {
+    await addFleet({ typeId: "t-audit" });
+    expect(await typeMaxActive("chef")).toBe(typeMaxOf(AUDIT));
+    storeHas({ ...AUDIT, maxActive: 50 });
+    expect(await typeMaxActive("chef")).toBe(typeMaxOf({ ...AUDIT, maxActive: 50 }));
+  });
+});
+
+describe("a type's Max active agents, read from the type", () => {
+  it("is the type's own, when a mission takes that many", () => {
+    expect(typeMaxOf({ maxActive: 1 })).toBe(1);
+    expect(typeMaxOf({ maxActive: 6 })).toBe(6);
+    expect(typeMaxOf({ maxActive: MAX_AGENTS })).toBe(MAX_AGENTS);
+  });
+
+  it("is within what a mission takes: never more than its limit", () => {
+    expect(typeMaxOf({ maxActive: MAX_AGENTS + 1 })).toBe(MAX_AGENTS);
+    expect(typeMaxOf({ maxActive: 50 })).toBe(MAX_AGENTS);
+    expect(MAX_AGENTS).toBe(8);
+  });
+
+  it("is none for a type without one", () => {
+    expect(typeMaxOf({ maxActive: null })).toBeUndefined();
   });
 });
 

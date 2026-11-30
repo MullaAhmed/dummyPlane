@@ -33,6 +33,10 @@ export const fleetTypesMessages = defineMessages({
   },
   /** On a Fleet's header, beside its type (`useFleetType`): when its type was deleted, the fleet runs as Generic. */
   deletedType: "Its fleet type was deleted: it runs as Generic",
+  /** The mark that stands for a deleted type on the header, in the wait tone; `deletedType` is its hint. */
+  deletedMark: "Type deleted",
+  /** The hint of a type's tag on the header: its name whole (the tag cuts a long one), then its description. */
+  typeHint: (name: string, description: string) => `${name}: ${description}`,
   /** One line under the section's name: what a fleet type is. */
   what: "A fleet type sets a Fleet up in advance for one kind of work: a playbook, a roster of roles and the mission's defaults, for this repo",
   noProject: "Open a project to see its fleet types",

@@ -81,16 +81,23 @@ export async function teamPreset(fleetId: string, task: Pick<SubTask, "preset">)
 export const presetGone = (agent: string, task: string, gone: PlanPreset) => t().lines.presetGone(agent, task, gone.name);
 
 /**
- * A task's preset as `mission` and `queue` name it: its name now (renamed since the plan, its new one), or the one it
- * was planned with, marked deleted once its repo's presets, read, lack it.
+ * A task's preset as far as the app knows it now: its name now (renamed since the plan, its new one), or the one it was
+ * planned with, deleted once its repo's presets, read, lack it (or the app saw it deleted). Never deleted before the
+ * repo's presets are read. `presetLabel` and the mission panel read it.
  */
-export function presetLabel(fleetId: string, planned: PlanPreset): string {
+export function presetState(fleetId: string, planned: PlanPreset): { name: string; deleted: boolean } {
   const projectId = projectOfWorkspace(nodesStore.getState().nodes[fleetId]?.workspaceId ?? null);
   const state = agentPresetsStore.getState();
   const read = projectId !== null && state.status[projectId] === "ready";
   const now = read ? state.get(projectId, planned.id) : findLoadedPreset(planned.id);
-  if (now) return now.name;
-  return read || state.deleted[planned.id] ? t().answers.presetDeleted(planned.name) : planned.name;
+  if (now) return { name: now.name, deleted: false };
+  return { name: planned.name, deleted: read || state.deleted[planned.id] === true };
+}
+
+/** A task's preset as `mission` and `queue` name it (`presetState`): marked deleted once its repo's presets lack it. */
+export function presetLabel(fleetId: string, planned: PlanPreset): string {
+  const { name, deleted } = presetState(fleetId, planned);
+  return deleted ? t().answers.presetDeleted(name) : name;
 }
 
 /** The model a task's preset sets, as far as the app knows it now: what its new agent will run on, over its level's. */

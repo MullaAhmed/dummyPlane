@@ -4,6 +4,7 @@ import { fleetDecisionsStore, type FleetDecision, type FleetDecisionKind } from 
 import { leftoversStore, type LeftoversRequest } from "./leftovers";
 import { missionMessages } from "./messages";
 import type { Mission } from "./mission";
+import { gateForUser } from "./phases";
 
 /**
  * The decisions a Fleet's panel asks of the person are waits, as an agent's question is: the counts, the Agents
@@ -23,6 +24,8 @@ export function decisionOf(mission: Mission | undefined, leftovers?: LeftoversRe
   if (!mission || mission.error) return null;
   if (mission.state === "plan" && !(mission.overnight && mission.autoLaunch)) return { kind: "plan" };
   if (mission.state === "en_cours" && mission.amendment) return { kind: "changes" };
+  // A whole plan's phase at its gate, which the panel's GatePrompt opens (`gateForUser`).
+  if (gateForUser(mission)) return { kind: "gate" };
   return null;
 }
 
@@ -38,6 +41,10 @@ function messageOf(kind: FleetDecisionKind, mission: Mission | undefined): strin
       return mission?.landing ? m.land.title(mission.landing.target) : undefined;
     case "leftovers":
       return m.leftovers.title;
+    case "gate": {
+      const phase = gateForUser(mission);
+      return phase ? m.gate.title(phase.title) : undefined;
+    }
   }
 }
 

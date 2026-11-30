@@ -182,11 +182,12 @@ export function missionBoard(fleetId: string): { nodeId: string; board: KanbanPa
 
 /**
  * A mission card's notes: its task's brief, on one line, after the agent preset its new agent starts from when it
- * names one, and the fleet type's role it was planned for before that, so that the board shows each task's role and kit
- * (and a board's short notes never cut them off).
+ * names one, the fleet type's phase it belongs to before that, and the role it was planned for first, so that the board
+ * shows each task's role, phase and kit as the mission panel does (and a board's short notes never cut them off).
  */
-export const taskNotes = (task: CardTask & Pick<SubTask, "preset" | "role">) => {
-  const notes = task.preset ? t().presetNotes(task.preset.name, oneLine(task.brief)) : oneLine(task.brief);
+export const taskNotes = (task: CardTask & Pick<SubTask, "preset" | "role" | "phase">) => {
+  const brief = task.preset ? t().presetNotes(task.preset.name, oneLine(task.brief)) : oneLine(task.brief);
+  const notes = task.phase ? t().phaseNotes(task.phase, brief) : brief;
   return task.role ? t().roleNotes(task.role.name, notes) : notes;
 };
 

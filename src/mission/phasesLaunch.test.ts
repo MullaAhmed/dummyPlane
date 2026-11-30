@@ -215,7 +215,7 @@ describe("the go-ahead of a whole plan with phases", () => {
     const gate = P().lines.gateWhole("Harness", "Capture", "Is this your app?", 1);
     expect(told("m1")).toContain(gate);
     expect(missionNow().flow?.told).toEqual(["Capture:gate"]);
-    expect(gate).toBe('Phase "Harness" settled: every task of it is done and merged. Phase "Capture" waits at its gate with its 1 task: ask the user with need_user, gate "Capture": Is this your app? Once they answer, call pass_gate with their answer: its tasks start then. Nothing to finish meanwhile.');
+    expect(gate).toBe(`Phase "Harness" settled: every task of it is done and merged. Phase "Capture" waits at its gate with its 1 task: ask the user with need_user, gate "Capture": Is this your app? Once they answer, call pass_gate with their answer: its tasks start then. The question also stands in the Fleet's mission panel, where the user may open the phase themselves: you are told then, and pass_gate is not needed. Nothing to finish meanwhile.`);
     // The Manager hears it once, however often the queue looks again; no seat is taken, and the idle team is told nothing of an empty queue.
     await pumpQueue("chef");
     await afterReport("chef", nodeId);

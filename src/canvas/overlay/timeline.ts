@@ -43,14 +43,18 @@ export function dotsOf(steps: readonly Step[], width: number): Dot[] {
   return steps.map((step, i) => ({ x: slot * (i + 0.5), slot, title: step.title, state: step.state, color: STEP_COLOR[step.state] }));
 }
 
-/** A budget's bar: ok, the wait colour past 80 % (a warning, not the ink), the danger colour past 100 %. */
-export const BUDGET_COLOR: Record<BudgetTone, string> = { ok: "var(--dp-ok)", late: "var(--dp-wait)", over: "var(--dp-danger)" };
+/**
+ * A budget's bar: ok, the wait colour past 80 % (a warning, not the ink), the danger colour past 100 %. A budget that is
+ * only a target takes the second text ink, whatever its time: never a warning nor an error.
+ */
+export const BUDGET_COLOR: Record<BudgetTone, string> = { ok: "var(--dp-ok)", late: "var(--dp-wait)", over: "var(--dp-danger)", target: "var(--dp-text-2)" };
 
 /** A bar's title: "22 / 50 min" while the agent works; once it reported, how that ended ("Done in 22 min of 50"). */
-export function budgetTitle({ spent, budget, report }: MemberBudget): string {
+export function budgetTitle({ spent, budget, report, target }: MemberBudget): string {
   const t = messages(nodesMessages).budgetBar;
   const minutes = Math.floor(spent);
   if (report === "termine") return t.done(minutes, budget);
   if (report === "bloque") return t.blocked(minutes, budget);
-  return report === "echec" ? t.failed(minutes, budget) : t.spent(minutes, budget);
+  if (report === "echec") return t.failed(minutes, budget);
+  return target ? t.target(minutes, budget) : t.spent(minutes, budget);
 }

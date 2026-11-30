@@ -33,7 +33,7 @@ import { answerLeftovers, askLeftovers, useLeftoversAsk, type LeftoversRequest }
 import { answerLand } from "./land";
 import { subTaskModel } from "./teamModel";
 import { stopMission } from "./stop";
-import { budgetBar, budgetOf, MAX_AGENTS, memberTime, NEW_AGENT, nightMin, remainingGlobal, sameName, type LandRequest, type Mission, type MissionState, type Report, type SubTask } from "./mission";
+import { budgetBar, budgetOf, budgetShownAsTarget, MAX_AGENTS, memberTime, NEW_AGENT, nightMin, remainingGlobal, sameName, type LandRequest, type Mission, type MissionState, type QueuedTask, type Report, type SubTask } from "./mission";
 import { missionMessages } from "./messages";
 import { useFootLift } from "./footLift";
 import { useKeepToastsOff } from "@/shell/toastLift";
@@ -45,6 +45,15 @@ import { useModelRouter } from "@/app/modelRouterSetting";
 import { modelLabel } from "./router";
 import { followRouter, setRouter, useRouterFollow, useRouterOn } from "./routerState";
 import { agentState, missionOf, setMission } from "./store";
+import { useFleetType } from "@/fleetTypes/useFleetType";
+import { typeMaxOf } from "./fleetType";
+import { GatePrompt, PhaseStrip } from "./PhaseStrip";
+import { GroupsView } from "./GroupsView";
+import { ScratchLine } from "./ScratchLine";
+import { CapsLine, holdOf, sharedFact, TaskFacts } from "./TaskFacts";
+import { gateForUser, phasesLeft } from "./phases";
+import { countsMerged } from "./sharedGroups";
+import { useMissionLive } from "./liveSignal";
 
 /** A number field of the panel: shadcn's Input at the panel's density, its figures aligned. */
 const NUMBER = "h-7 w-16 px-1.5 text-xs tabular-nums md:text-xs";
@@ -87,7 +96,10 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
   // No key typed on the status line reaches the canvas: Backspace on its button would delete the node.
   useNativeKeyDown(header, () => undefined);
   const setup = mission.state === "redaction" || mission.state === "plan";
+  const running = mission.state === "en_cours" || mission.state === "terminee";
   const leftovers = useLeftoversAsk(nodeId);
+  // A whole plan's phase at its gate, which the foot's GatePrompt opens: the panel waits on the user, as for a plan.
+  const gate = mission.state === "en_cours" && !mission.amendment ? gateForUser(mission) : null;
   const body = useRef<HTMLDivElement>(null);
   // Its rows and its actions (Launch the mission, Clean up, Stop): the toasts keep off the panel where it stands in view.
   const panel = useRef<HTMLElement>(null);
@@ -104,9 +116,9 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
       <header ref={header} className="shrink-0">
         <StatusLine
           // A running mission with changes to its waiting tasks proposed asks for the user, as a plan does.
-          dot={mission.error ? "error" : mission.state === "en_cours" && mission.amendment ? "waiting" : MISSION_DOT[mission.state]}
+          dot={mission.error ? "error" : (mission.state === "en_cours" && mission.amendment) || gate ? "waiting" : MISSION_DOT[mission.state]}
           // The words agree with the red dot, which a screen reader does not hear.
-          label={mission.error ? t.stateError : mission.state === "en_cours" && mission.amendment ? t.amendment.state : t.state[mission.state]}
+          label={mission.error ? t.stateError : mission.state === "en_cours" && mission.amendment ? t.amendment.state : gate ? t.gate.state(gate.title) : t.state[mission.state]}
           title={mission.error}
           facts={[mission.name, mission.state === "redaction" && t.writeTask]}
           end={
@@ -121,6 +133,7 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
       <div ref={body} data-mission-body className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3 empty:hidden">
         {mission.overnight && mission.state !== "terminee" && <NightSummary nodeId={nodeId} mission={mission} />}
         {setup && <Setup nodeId={nodeId} mission={mission} />}
+        {(mission.state === "plan" || mission.state === "lancement") && <PhaseStrip mission={mission} />}
         {mission.plan && (mission.state === "plan" || mission.state === "lancement") && <Plan nodeId={nodeId} mission={mission} />}
         {mission.error && (
           <p role="alert" className="text-dp-danger">
@@ -128,15 +141,26 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
           </p>
         )}
         {morningShown(mission, now) && <MorningReportView mission={mission} />}
-        {(mission.state === "en_cours" || mission.state === "terminee") && mission.manager && <RunBy mission={mission} />}
-        {(mission.state === "en_cours" || mission.state === "terminee") && <Team mission={mission} />}
-        {mission.queue && mission.queue.length > 0 && <Queue mission={mission} />}
-        {mission.state === "en_cours" && mission.amendment && <AmendmentView mission={mission} />}
+        {running && (
+          // Its lines stack at 28px, as the setup's do: who runs it, its scratch folder, its roles against their caps.
+          <div className="flex flex-col empty:hidden">
+            {mission.manager && <RunBy mission={mission} />}
+            <ScratchLine nodeId={nodeId} mission={mission} />
+            <CapsLine nodeId={nodeId} mission={mission} />
+          </div>
+        )}
+        {running && <PhaseStrip mission={mission} />}
+        {running && <Team nodeId={nodeId} mission={mission} />}
+        {running && <GroupsView nodeId={nodeId} mission={mission} />}
+        {mission.queue && mission.queue.length > 0 && <Queue nodeId={nodeId} mission={mission} />}
+        {mission.state === "en_cours" && mission.amendment && <AmendmentView nodeId={nodeId} mission={mission} />}
         {mission.state === "terminee" && <GeneratedText text={mission.summaryUi ?? mission.summary ?? ""} compact className="text-dp-text" />}
       </div>
       {/* Actions stay out of the scrolling body, so they are always visible. */}
       <MissionFoot nodeId={nodeId} body={body}>
-        {mission.landing && (mission.state === "en_cours" || mission.state === "terminee") && <LandPrompt nodeId={nodeId} landing={mission.landing} />}
+        {/* Never Land while a phase is left: the mission is not over (`land` refuses it too). */}
+        {mission.landing && running && !phasesLeft(mission) && <LandPrompt nodeId={nodeId} landing={mission.landing} />}
+        {gate && <GatePrompt nodeId={nodeId} mission={mission} />}
         {leftovers && <LeftoversPrompt nodeId={nodeId} ask={leftovers} />}
         {mission.plan && (mission.state === "plan" || mission.state === "lancement") && <PlanActions nodeId={nodeId} mission={mission} />}
         {mission.state === "en_cours" && <RunningActions nodeId={nodeId} mission={mission} />}
@@ -171,6 +195,7 @@ function Setup({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const block = useRef<HTMLDivElement>(null);
   // No key typed in a field or on a button here reaches the canvas: Backspace would delete the node.
   useNativeKeyDown(block, () => undefined);
+  const typeSet = useMaxSetByType(nodeId, mission);
   return (
     <div ref={block} className="flex flex-col">
       <TeamLink nodeId={nodeId} />
@@ -187,13 +212,16 @@ function Setup({ nodeId, mission }: { nodeId: string; mission: Mission }) {
             className="-mx-2 h-7 justify-start gap-2 px-2 text-xs font-normal text-dp-text-2 hover:text-dp-text"
           >
             {t.settings}
-            <span className="min-w-0 truncate text-dp-text-3 tabular-nums">{t.settingsSummary(mission.maxAgents)}</span>
+            <span className="min-w-0 truncate text-dp-text-3 tabular-nums">
+              {t.settingsSummary(mission.maxAgents)}
+              {typeSet ? ` · ${t.setByType}` : ""}
+            </span>
             <ChevronDown
               aria-hidden
               className={cn("ml-auto size-4 text-dp-text-3 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", open && "rotate-180")}
             />
           </Button>
-          {open && <SettingsGrid id={grid} nodeId={nodeId} mission={mission} />}
+          {open && <SettingsGrid id={grid} nodeId={nodeId} mission={mission} typeSet={typeSet} />}
         </>
       )}
     </div>
@@ -264,8 +292,19 @@ function TeamLink({ nodeId }: { nodeId: string }) {
   );
 }
 
+/**
+ * Max active agents as the fleet type set it at the plan (`typeMaxActive`, propose_plan): nothing records that it did, so
+ * it reads so while the mission's value is the type's, from the plan on (not a night's, whose dialog sets it). A change
+ * of the user's takes the mark away.
+ */
+function useMaxSetByType(nodeId: string, mission: Mission): boolean {
+  const { type } = useFleetType(nodeId);
+  const typeMax = type ? typeMaxOf(type) : undefined;
+  return typeMax !== undefined && mission.state !== "redaction" && !mission.overnight && mission.maxAgents === typeMax;
+}
+
 /** The settings the fold keeps, a label per row and every control on one line, all 28px tall (as the lines above). */
-function SettingsGrid({ id, nodeId, mission }: { id: string; nodeId: string; mission: Mission }) {
+function SettingsGrid({ id, nodeId, mission, typeSet }: { id: string; nodeId: string; mission: Mission; typeSet: boolean }) {
   const t = useMessages(missionMessages);
   const agents = useId();
   return (
@@ -287,6 +326,7 @@ function SettingsGrid({ id, nodeId, mission }: { id: string; nodeId: string; mis
           }}
           className={NUMBER}
         />
+        {typeSet && <span className="ml-2 text-dp-text-3">{t.setByType}</span>}
       </div>
     </div>
   );
@@ -347,6 +387,7 @@ function Plan({ nodeId, mission }: { nodeId: string; mission: Mission }) {
                 {task.group ? ` → ${task.group.name}` : ""} · {task.budgetMin} {t.min}
               </span>
             </div>
+            <TaskFacts nodeId={nodeId} task={task} />
             <p className="line-clamp-2">{task.brief}</p>
           </li>
         ))}
@@ -355,26 +396,52 @@ function Plan({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   );
 }
 
-/** The tasks no agent has taken yet. */
-function Queue({ mission }: { mission: Mission }) {
+/** Whether a task has facts of a typed mission (`TaskFacts`) to show on a line of their own. */
+const hasFacts = (task: Pick<SubTask, "role" | "phase" | "preset"> | undefined, extra: readonly string[] = []) =>
+  task?.role !== undefined || task?.phase !== undefined || task?.preset !== undefined || extra.some(Boolean);
+
+/** The tasks no agent has taken yet; on a typed mission, a task's facts and what holds it on a line under it. */
+function Queue({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const t = useMessages(missionMessages);
+  // What holds a task (a role's seats, a group's merge) moves with the team and the seats held.
+  useMissionLive();
+  useActivities();
+  useStore(terminalStatusStore, (s) => s.statuses);
   const queue = mission.queue ?? [];
   return (
     <div data-queue className="flex flex-col gap-1">
       <span className="font-medium text-dp-text">{t.waitingTasks(queue.length)}</span>
       <ol className="flex flex-col gap-1">
         {queue.map((task) => (
-          <li key={task.title} className="flex items-center gap-2 rounded-md bg-dp-card px-2 py-1">
-            <span className="min-w-0 truncate">{task.title}</span>
-            {task.waitsFor && task.waitsFor.length > 0 && <span className="min-w-0 truncate text-dp-text-3">{t.waitsFor(task.waitsFor.join(", "))}</span>}
-            <span className="ml-auto shrink-0 font-mono text-dp-text-3 tabular-nums">
-              {task.group ? `${task.group.name} · ` : ""}
-              {task.budgetMin} {t.min}
-            </span>
-          </li>
+          <QueueRow key={task.title} nodeId={nodeId} mission={mission} task={task} />
         ))}
       </ol>
     </div>
+  );
+}
+
+function QueueRow({ nodeId, mission, task }: { nodeId: string; mission: Mission; task: QueuedTask }) {
+  const t = useMessages(missionMessages);
+  const hold = holdOf(nodeId, mission, task, t);
+  const line = (
+    <>
+      <span className="min-w-0 truncate">{task.title}</span>
+      {task.waitsFor && task.waitsFor.length > 0 && <span className="min-w-0 truncate text-dp-text-3">{t.waitsFor(task.waitsFor.join(", "))}</span>}
+      <span className="ml-auto shrink-0 font-mono text-dp-text-3 tabular-nums">
+        {task.group ? `${task.group.name} · ` : ""}
+        {task.budgetMin} {t.min}
+      </span>
+    </>
+  );
+  // A Generic task without a preset keeps its one line, as before.
+  if (!hasFacts(task, [hold])) {
+    return <li className="flex items-center gap-2 rounded-md bg-dp-card px-2 py-1">{line}</li>;
+  }
+  return (
+    <li className="flex flex-col gap-0.5 rounded-md bg-dp-card px-2 py-1">
+      <div className="flex items-center gap-2">{line}</div>
+      <TaskFacts nodeId={nodeId} task={task} extra={[hold]} />
+    </li>
   );
 }
 
@@ -382,7 +449,7 @@ function Queue({ mission }: { mission: Mission }) {
  * The Fleet's proposed change to the waiting tasks, laid out as the first plan was: what the user asked as the Fleet
  * restated it, then the tasks it adds, edits and drops. Nothing changes until the user applies it, in the footer.
  */
-function AmendmentView({ mission }: { mission: Mission }) {
+function AmendmentView({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const t = useMessages(missionMessages);
   const amendment = mission.amendment;
   if (!amendment) return null;
@@ -395,6 +462,12 @@ function AmendmentView({ mission }: { mission: Mission }) {
   return (
     <div data-amendment className="flex flex-col gap-2">
       <span className="font-medium text-dp-text">{t.amendment.title}</span>
+      {/* Plan approval by phase: approving it is the next phase's gate answered. */}
+      {amendment.opens && (
+        <p data-amendment-opens className="text-dp-text">
+          {t.amendment.opens(amendment.opens)}
+        </p>
+      )}
       <GeneratedText text={amendment.task} compact />
       {groups.map((group) => (
         <div key={group.key} data-amendment-group={group.key} className="flex flex-col gap-1">
@@ -410,6 +483,7 @@ function AmendmentView({ mission }: { mission: Mission }) {
                     {task.budgetMin} {t.min}
                   </span>
                 </div>
+                {group.key !== "dropped" && <TaskFacts nodeId={nodeId} task={task} />}
                 {group.key !== "dropped" && <p className="line-clamp-2">{task.brief}</p>}
                 {group.key !== "dropped" && task.waitsFor && task.waitsFor.length > 0 && <p className="text-dp-text-3">{t.waitsFor(task.waitsFor.join(", "))}</p>}
               </li>
@@ -469,7 +543,7 @@ function RunBy({ mission }: { mission: Mission }) {
   );
 }
 
-function Team({ mission }: { mission: Mission }) {
+function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const t = useMessages(missionMessages);
   const members = mission.members;
   // The agents' states follow their activity and their processes; their times, the clock.
@@ -483,8 +557,11 @@ function Team({ mission }: { mission: Mission }) {
         const steps = terminalOf(nodes[member.nodeId])?.steps ?? [];
         const done = steps.filter((s) => s.state === "fait").length;
         const state = agentState(member.nodeId);
-        return (
-          <li key={member.nodeId || member.name} data-member={member.name} className="flex items-center gap-2 rounded-md bg-dp-card px-2 py-1">
+        // Its task as planned (a typed mission's role, phase and preset), and its shared worktree.
+        const task = mission.plan?.find((planned) => planned.title === member.task);
+        const shared = sharedFact(mission, member, t);
+        const row = (
+          <>
             <AgentDot nodeId={member.nodeId} report={member.report && DOT_REPORT[member.report.status]} />
             <span className="font-medium text-dp-text">{member.name}</span>
             <span className="min-w-0 truncate">{member.task}</span>
@@ -512,7 +589,7 @@ function Team({ mission }: { mission: Mission }) {
             {member.handedTo ? (
               <span className="shrink-0">→ {member.handedTo}</span>
             ) : member.sentAt !== undefined ? (
-              <MemberTime spent={memberTime(mission, member, now)} budget={budgetOf(member)} />
+              <MemberTime spent={memberTime(mission, member, now)} budget={budgetOf(member)} target={budgetShownAsTarget(mission)} />
             ) : null}
             {/* -my-1: its 24px box reaches into the row's padding, so the row keeps its height. An agent its merge
                 closed has no worktree left to compare: its work is in the mission's branch. */}
@@ -528,7 +605,22 @@ function Team({ mission }: { mission: Mission }) {
                 {t.diff}
               </HintedButton>
             )}
-            {member.report && <ReportWord report={member.report} merged={member.merged === true} />}
+            {/* A shared member's work is merged with its group's only (`countsMerged`), never before. */}
+            {member.report && <ReportWord report={member.report} merged={countsMerged(mission, member)} />}
+          </>
+        );
+        // A Generic member keeps its one line, as before.
+        if (!hasFacts(task, [shared])) {
+          return (
+            <li key={member.nodeId || member.name} data-member={member.name} className="flex items-center gap-2 rounded-md bg-dp-card px-2 py-1">
+              {row}
+            </li>
+          );
+        }
+        return (
+          <li key={member.nodeId || member.name} data-member={member.name} className="flex flex-col gap-0.5 rounded-md bg-dp-card px-2 py-1">
+            <div className="flex items-center gap-2">{row}</div>
+            <TaskFacts nodeId={nodeId} task={task ?? {}} extra={[shared]} />
           </li>
         );
       })}
@@ -565,17 +657,17 @@ function ReportWord({ report, merged }: { report: Report; merged: boolean }) {
   );
 }
 
-/** "6 / 20 min", coloured like its bar. */
 /** A member's time, unless it cannot be told (a mission ended before end times were kept). */
-function MemberTime({ spent, budget }: { spent: number | undefined; budget: number }) {
-  return spent === undefined ? null : <BudgetTime spent={spent} budget={budget} />;
+function MemberTime({ spent, budget, target }: { spent: number | undefined; budget: number; target: boolean }) {
+  return spent === undefined ? null : <BudgetTime spent={spent} budget={budget} target={target} />;
 }
 
-function BudgetTime({ spent, budget }: { spent: number; budget: number }) {
+/** "6 / 20 min", coloured like its bar; "34 / 30 min target" in the quiet ink where budgets are only targets. */
+function BudgetTime({ spent, budget, target }: { spent: number; budget: number; target: boolean }) {
   const t = useMessages(missionMessages);
   return (
-    <span className="shrink-0 font-mono tabular-nums" style={{ color: BUDGET_COLOR[budgetBar(spent, budget).tone] }}>
-      {t.spent(Math.floor(spent), budget)}
+    <span className="shrink-0 font-mono tabular-nums" style={{ color: BUDGET_COLOR[budgetBar(spent, budget, undefined, target).tone] }}>
+      {target ? t.spentTarget(Math.floor(spent), budget) : t.spent(Math.floor(spent), budget)}
     </span>
   );
 }
@@ -599,10 +691,10 @@ function RunningActions({ nodeId, mission }: { nodeId: string; mission: Mission 
         <>
           <Hint label={t.amendment.applyTitle}>
             <AccentButton size="sm" onClick={() => approveAmendment(nodeId)}>
-              {t.amendment.apply}
+              {mission.amendment.opens ? t.amendment.applyOpens(mission.amendment.opens) : t.amendment.apply}
             </AccentButton>
           </Hint>
-          <Hint label={t.amendment.declineTitle}>
+          <Hint label={mission.amendment.opens ? t.amendment.declineOpens(mission.amendment.opens) : t.amendment.declineTitle}>
             <Button variant="outline" size="sm" onClick={() => declineAmendment(nodeId)}>
               {t.amendment.decline}
             </Button>

@@ -2,10 +2,12 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { agentPresetsStore, type AgentPreset } from "@/agentPresets";
+import { messages } from "@/i18n";
+import { agentMessages } from "@/mcp/messages";
 import { fleetSession } from "@/nodes/terminal/launch";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
-import { copyArgs, planPresets, presetGone, presetLabel, presetModelOf, teamPreset } from "./presets";
+import { copyArgs, planPresets, presetGone, presetLabel, presetModelOf, presetState, teamPreset } from "./presets";
 
 /**
  * What a Fleet's plan reads of the repo's agent presets (docs/design/fleets.md, "How it applies"): the lookup its
@@ -177,6 +179,80 @@ describe("a task's preset as the plan's readers name it", () => {
   it("is marked deleted when the app saw it deleted, whatever the repo's read", () => {
     agentPresetsStore.setState({ deleted: { [FRONTEND.id]: true } });
     expect(presetLabel("fleet", planned)).toBe("Frontend (deleted: its agent starts without it)");
+  });
+});
+
+describe("a task's preset as the app knows it now", () => {
+  const planned = { id: FRONTEND.id, name: "Frontend" };
+  const deletedWords = (name: string) => messages(agentMessages).answers.presetDeleted(name);
+
+  it("is its name now, never deleted, after a rename", () => {
+    repoHas([{ ...FRONTEND, name: "Frontend v2" }]);
+    expect(presetState("fleet", planned)).toEqual({ name: "Frontend v2", deleted: false });
+  });
+
+  it("is the name it was planned with, not deleted, while the repo's presets are not read", () => {
+    expect(presetState("fleet", planned)).toEqual({ name: "Frontend", deleted: false });
+    agentPresetsStore.setState({ status: { p1: "loading" } });
+    expect(presetState("fleet", planned)).toEqual({ name: "Frontend", deleted: false });
+    agentPresetsStore.setState({ status: { p1: "error" } });
+    expect(presetState("fleet", planned)).toEqual({ name: "Frontend", deleted: false });
+  });
+
+  it("is deleted once the repo's presets are read and lack it, under the name it was planned with", () => {
+    repoHas([REVIEWER]);
+    expect(presetState("fleet", planned)).toEqual({ name: "Frontend", deleted: true });
+    repoHas([]);
+    expect(presetState("fleet", planned)).toEqual({ name: "Frontend", deleted: true });
+  });
+
+  it("is deleted when the app saw it deleted, whatever the repo's read", () => {
+    agentPresetsStore.setState({ deleted: { [FRONTEND.id]: true } });
+    expect(presetState("fleet", planned)).toEqual({ name: "Frontend", deleted: true });
+    agentPresetsStore.setState({ status: { p1: "loading" } });
+    expect(presetState("fleet", planned)).toEqual({ name: "Frontend", deleted: true });
+  });
+
+  it("is never deleted while the preset stands, though the app saw one of that id deleted", () => {
+    repoHas([FRONTEND]);
+    agentPresetsStore.setState({ deleted: { [FRONTEND.id]: true } });
+    expect(presetState("fleet", planned)).toEqual({ name: "Frontend", deleted: false });
+  });
+
+  it("is read from another loaded project's presets while its own repo's are not read", () => {
+    agentPresetsStore.setState({ byProject: { p2: { presets: [{ ...FRONTEND, name: "Frontend v3" }], defaultId: null, subagentDefaultId: null } }, status: { p2: "ready" } });
+    expect(presetState("fleet", planned)).toEqual({ name: "Frontend v3", deleted: false });
+  });
+
+  it("is never deleted by a read for a Fleet of a workspace that belongs to no project: its presets are never read", async () => {
+    await nodesStore.getState().create("lost", { workspaceId: "w9", kind: "fleet", payload: { name: "Lost", session: fleetSession("Lost", { cwd: "C:/code/other", shell: "pwsh" }, "claude") } });
+    repoHas([REVIEWER]);
+    expect(presetState("lost", planned)).toEqual({ name: "Frontend", deleted: false });
+    // Only the app having seen it deleted says so.
+    agentPresetsStore.setState({ deleted: { [FRONTEND.id]: true } });
+    expect(presetState("lost", planned)).toEqual({ name: "Frontend", deleted: true });
+  });
+
+  it("reads the open project's presets for a Fleet that is not on the canvas", () => {
+    repoHas([REVIEWER]);
+    expect(presetState("ghost", planned)).toEqual({ name: "Frontend", deleted: true });
+  });
+
+  it("is what presetLabel says, in its words: the name, or the name marked deleted", () => {
+    const scenarios: [string, () => void][] = [
+      ["renamed", () => repoHas([{ ...FRONTEND, name: "Frontend v2" }])],
+      ["unread", () => agentPresetsStore.setState({ status: { p1: "loading" } })],
+      ["deleted in a repo read", () => repoHas([REVIEWER])],
+      ["seen deleted", () => agentPresetsStore.setState({ deleted: { [FRONTEND.id]: true } })],
+      ["standing", () => repoHas([FRONTEND])],
+    ];
+    for (const [, setUp] of scenarios) {
+      repoHas([]);
+      agentPresetsStore.setState({ byProject: {}, status: {}, deleted: {} });
+      setUp();
+      const { name, deleted } = presetState("fleet", planned);
+      expect(presetLabel("fleet", planned)).toBe(deleted ? deletedWords(name) : name);
+    }
   });
 });
 

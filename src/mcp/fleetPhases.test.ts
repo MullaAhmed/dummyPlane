@@ -9,7 +9,7 @@ import { approveAmendment } from "@/mission/amendment";
 import { flowOf, type MissionFlow } from "@/mission/flow";
 import { fleetNameOf } from "@/mission/manager";
 import { NEW_MISSION, type Member, type Mission, type QueuedTask, type SubTask } from "@/mission/mission";
-import { forgetPhaseNews } from "@/mission/phases";
+import { forgetPhaseNews, passGateByUser } from "@/mission/phases";
 import { missionOf } from "@/mission/store";
 import { fleetSession } from "@/nodes/terminal/launch";
 import { nodeNameOf, nodesStore } from "@/store/nodes";
@@ -567,6 +567,43 @@ describe("the gates of a whole plan", () => {
     await vi.waitFor(() => expect(newMember).toHaveBeenCalledWith("chef", "w1", expect.anything(), expect.objectContaining({ title: "Shoot" })));
     await settle();
     expect(newMember).not.toHaveBeenCalledWith("chef", "w1", expect.anything(), expect.objectContaining({ title: "Review" }));
+  });
+
+  it("records that the Manager passed the gate, with the user's answer", async () => {
+    runs(WHOLE, { opened: ["Harness"], planned: ALL }, SETTLED);
+    await call("need_user", { reason: "Is this your app?", gate: "Capture" }, "boss");
+    await call("pass_gate", { phase: "Capture", answer: "Yes, this is my app" }, "boss");
+    expect(missionNow().flow?.passed).toEqual([{ phase: "Capture", by: "manager", answer: "Yes, this is my app" }]);
+  });
+
+  it("is passed by the user's own click in the mission panel, and the Manager's need_user and pass_gate then find the phase open", async () => {
+    runs(WHOLE, { opened: ["Harness"], planned: ALL }, SETTLED);
+    await call("need_user", { reason: "Is this your app?", gate: "Capture" }, "boss");
+    expect(missionNow().flow?.asked).toBe("Capture");
+    expect(passGateByUser("chef", "Capture", "Yes")).toEqual({ said: P().gate.passed("Capture", 1) });
+    expect(missionNow().flow).toMatchObject({ opened: ["Harness", "Capture"], passed: [{ phase: "Capture", by: "user", answer: "Yes" }] });
+    expect(missionNow().flow?.asked).toBeUndefined();
+    // The Fleet and the Manager heard it from dummyPlane, each in its own words.
+    expect(told("chef")).toContain(P().lines.gateOpenedByUser("Capture", "Yes", 1));
+    expect(told("boss")).toContain(P().lines.gateOpenedByUserManager("Capture", "Yes", 1));
+    // The Manager that did not hear yet asks again, or passes it: both are refused as open already, and nothing more is recorded.
+    const again = await call("need_user", { reason: "Is this your app?", gate: "Capture" }, "boss");
+    expect(again.isError).toBe(true);
+    expect(textOf(again)).toBe(P().gate.open("Capture"));
+    const passed = await call("pass_gate", { phase: "Capture", answer: "Yes" }, "boss");
+    expect(passed.isError).toBe(true);
+    expect(textOf(passed)).toBe(P().gate.open("Capture"));
+    expect(textOf(passed)).toBe('Phase "Capture" is open already.');
+    expect(missionNow().flow?.passed).toHaveLength(1);
+    expect(told("chef").filter((line) => line.includes("passed the gate"))).toEqual([]);
+    await vi.waitFor(() => expect(newMember).toHaveBeenCalledWith("chef", "w1", expect.anything(), expect.objectContaining({ title: "Shoot" })));
+  });
+
+  it("is passed by the user's click with no answer typed: the Manager still finds the phase open", async () => {
+    runs(WHOLE, { opened: ["Harness"], planned: ALL }, SETTLED);
+    expect(passGateByUser("chef", "Capture", "")).toHaveProperty("said");
+    expect(missionNow().flow?.passed).toEqual([{ phase: "Capture", by: "user", answer: "" }]);
+    expect(textOf(await call("pass_gate", { phase: "Capture", answer: "Yes" }, "boss"))).toBe(P().gate.open("Capture"));
   });
 
   it("passes a gate once: a second pass finds the phase open", async () => {
