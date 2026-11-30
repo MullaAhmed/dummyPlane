@@ -162,8 +162,14 @@ fn kept(
 /// repo: `<OS temp>/dummyplane/<preset id>`, created at need. Nothing else is expanded.
 pub const TMP_TOKEN: &str = "{tmp}";
 
+/// dummyPlane's own folder in the OS temp folder: where a preset's `{tmp}` (`TMP_TOKEN`) and a fleet type's
+/// scratch folder (`agents::scratch`) live.
+pub(crate) fn tmp_root() -> PathBuf {
+    std::env::temp_dir().join("dummyplane")
+}
+
 /// The temporary folder of the preset `id` under `root`: its id, made safe for a path.
-fn tmp_folder(root: &Path, id: &str) -> PathBuf {
+pub(crate) fn tmp_folder(root: &Path, id: &str) -> PathBuf {
     let safe: String = id
         .chars()
         .map(|c| {
@@ -294,7 +300,6 @@ pub fn for_claude(
     places: &Places,
     locate: Locate,
 ) -> Result<Applied, String> {
-    let tmp_root = std::env::temp_dir().join("dummyplane");
     for_claude_on(
         preset,
         extras,
@@ -302,7 +307,7 @@ pub fn for_claude(
         places,
         locate,
         cfg!(windows),
-        &tmp_root,
+        &tmp_root(),
     )
 }
 

@@ -212,6 +212,7 @@ pub fn run() {
             commands::agents::check_subagent_extras,
             commands::agents::codex_linear_login,
             commands::presets::agent_preset_missing,
+            commands::fleet_types::fleet_scratch_folder,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the dummyPlane application");

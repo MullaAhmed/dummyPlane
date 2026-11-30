@@ -485,6 +485,36 @@ mod tests {
     }
 
     #[test]
+    fn a_fleet_type_s_block_with_quotes_backslashes_and_newlines_stays_one_string() {
+        let block = "Scratch folder: \"C:\\tmp\\dummyplane\\p1\"\nRoster:\n- designer";
+        let prompt =
+            crate::agents::prompts::with_fleet_type("Tu es la flotte.", Role::Fleet, Some(block));
+        let text = profile_toml(
+            &Profile {
+                mcp_url: "http://127.0.0.1:4242/mcp",
+                prompt: &prompt,
+                role: Role::Fleet,
+                linear: false,
+            },
+            &[],
+        );
+        assert!(
+            text.contains(
+                "developer_instructions = \"Tu es la flotte.\\n\\nScratch folder: \\\"C:\\\\tmp\\\\dummyplane\\\\p1\\\"\\nRoster:\\n- designer\\n\"\n"
+            ),
+            "{text}"
+        );
+        // One line: the escapes keep the block from ending the string early or starting a new key.
+        assert_eq!(
+            text.lines()
+                .filter(|line| line.starts_with("developer_instructions = "))
+                .count(),
+            1
+        );
+        assert!(!text.contains("\nRoster:"), "{text}");
+    }
+
+    #[test]
     fn gives_dummyplane_s_server_its_token_by_variable_never_in_the_file() {
         let text = profile_toml(&profile(Role::Agent, false), &[]);
         assert!(text.contains("[mcp_servers.dummyplane]\nurl = \"http://127.0.0.1:4242/mcp\"\nbearer_token_env_var = \"DUMMYPLANE_MCP_TOKEN\"\ndefault_tools_approval_mode = \"approve\"\n"), "{text}");
