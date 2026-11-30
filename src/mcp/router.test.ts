@@ -85,7 +85,7 @@ describe("the notes tool", () => {
 describe("the agent's tools", () => {
   it("lists them for any Claude session", async () => {
     const list = (await answer({ callId: 1, nodeId: "batman", method: "tools/list", params: {} })) as { tools: { name: string; inputSchema: object }[] };
-    expect(list.tools.map((t) => t.name)).toEqual(["declare_steps", "step", "report", "spawn_agent", "installed_extras", "quick_note", "linked_agents", "message_agent", "read_agent", "linked_boards", "add_board_card", "move_board_card", "open_board", "show_output", "output_guide", "run_command", "answer_dialog", "hand_off", "read_node", "notes"]);
+    expect(list.tools.map((t) => t.name)).toEqual(["declare_steps", "step", "report", "spawn_agent", "installed_extras", "quick_note", "linked_agents", "message_agent", "read_agent", "link_agent", "linked_boards", "add_board_card", "move_board_card", "open_board", "show_output", "output_guide", "draw", "read_drawings", "erase_drawing", "run_command", "answer_dialog", "hand_off", "read_node", "notes"]);
     expect(list.tools.every((t) => typeof t.inputSchema === "object")).toBe(true);
   });
 
@@ -98,7 +98,7 @@ describe("the agent's tools", () => {
     const list = (await answer({ callId: 1, nodeId: "robin", method: "tools/list", params: {} })) as { tools: { name: string; inputSchema: { properties: object } }[] };
     const agent = (await answer({ callId: 1, nodeId: "batman", method: "tools/list", params: {} })) as { tools: { name: string }[] };
     expect(list.tools.map((t) => t.name)).toEqual(agent.tools.map((t) => t.name).filter((name) => name !== "quick_note"));
-    for (const name of ["spawn_agent", "open_board", "move_board_card", "message_agent", "report"]) expect(list.tools.map((t) => t.name)).toContain(name);
+    for (const name of ["spawn_agent", "open_board", "move_board_card", "message_agent", "link_agent", "report"]) expect(list.tools.map((t) => t.name)).toContain(name);
     expect(list.tools.find((t) => t.name === "spawn_agent")!.inputSchema.properties).toHaveProperty("role");
     nodesStore.getState().close("robin");
   });
@@ -162,7 +162,7 @@ describe("the fleet's tools", () => {
   it("lists them for the fleet only, and each side refuses the other's", async () => {
     const list = (await answer({ callId: 1, nodeId: "chef", method: "tools/list", params: {} })) as { tools: { name: string }[] };
     // The babysitter's: it plans, then adds and orders the board's cards, looks, and may stop the mission.
-    expect(list.tools.map((t) => t.name)).toEqual(["mission", "propose_plan", "add_tasks", "queue", "prioritize", "tickets", "board", "team", "relaunch", "message_manager", "stop_mission", "land", "clean_up_mission", "clean_up_leftovers", "remote_control", "spawn_agent", "installed_extras", "linked_boards", "add_board_card", "move_board_card", "open_board", "show_output", "output_guide", "run_command", "answer_dialog", "read_node", "notes"]);
+    expect(list.tools.map((t) => t.name)).toEqual(["mission", "propose_plan", "add_tasks", "queue", "prioritize", "tickets", "board", "team", "relaunch", "message_manager", "stop_mission", "land", "clean_up_mission", "clean_up_leftovers", "remote_control", "spawn_agent", "installed_extras", "linked_boards", "add_board_card", "move_board_card", "open_board", "show_output", "output_guide", "draw", "read_drawings", "erase_drawing", "run_command", "answer_dialog", "read_node", "notes"]);
     expect(textOf(await call("batman", "propose_plan", plan))).toBe("This tool is for the fleet.");
     // The cleanup is the Fleet's too: no agent calls it.
     expect(textOf(await call("batman", "clean_up_mission", {}))).toBe("This tool is for the fleet.");
@@ -415,7 +415,7 @@ describe("the fleet's tools", () => {
       expect(list.tools.map((t) => t.name)).toEqual([
         "mission", "propose_plan", "add_tasks", "queue", "prioritize", "next_task", "tickets", "board", "team",
         "read_output", "write", "extend", "interrupt", "relaunch", "reassign", "merge", "finish", "message_manager", "stop_mission", "land", "clean_up_mission", "clean_up_leftovers", "remote_control",
-        "spawn_agent", "installed_extras", "linked_boards", "add_board_card", "move_board_card", "open_board", "show_output", "output_guide", "run_command", "answer_dialog", "read_node", "notes",
+        "spawn_agent", "installed_extras", "linked_boards", "add_board_card", "move_board_card", "open_board", "show_output", "output_guide", "draw", "read_drawings", "erase_drawing", "run_command", "answer_dialog", "read_node", "notes",
       ]);
       expect(JSON.parse(textOf(await call("chef", "mission", {})))).toMatchObject({ runs: "fleet", manager: null, board: null });
     });
@@ -716,6 +716,13 @@ describe("a mission its Manager runs", () => {
       "mission", "add_tasks", "queue", "next_task", "board", "move_card", "team", "read_output", "write", "extend",
       "interrupt", "relaunch", "reassign", "merge", "finish", "need_user", "pass_gate", "message_fleet", "land", "close_agent", "output_guide", "run_command", "answer_dialog", "read_node", "notes",
     ]);
+    // link_agent is an ordinary agent's, a mission's team agent included: neither the Manager nor the Fleet is offered it,
+    // and the Fleet is refused it as it is message_agent. The Manager's calls reach its own tools only.
+    const listed = async (id: string) => ((await answer({ callId: 1, nodeId: id, method: "tools/list", params: {} })) as { tools: { name: string }[] }).tools.map((t) => t.name);
+    expect(await listed("robin")).toContain("link_agent");
+    for (const id of ["boss", "babysitter"]) expect(await listed(id), id).not.toContain("link_agent");
+    expect(textOf(await call("babysitter", "link_agent", { agent: "Robin" }))).toBe("This tool is for agents.");
+    expect(await call("boss", "link_agent", { agent: "Robin" })).toMatchObject({ isError: true });
     // close_agent is the Manager's alone: an agent of the team is refused it.
     expect(textOf(await call("robin", "close_agent", { agent: "Robin" }))).toBe("This tool is for a mission's Manager.");
     // A parent's hold on its own sub-agents is every role's: the Fleet's and an agent's too.
@@ -976,7 +983,7 @@ describe("a mission its Manager runs", () => {
     });
     await nodesStore.getState().create("codexBoss", { workspaceId: "w1", kind: "terminal", payload: terminal("Manager", { agent: "codex", role: "manager", fleet: "codexSitter" }) });
     const names = async (id: string) => ((await answer({ callId: 1, nodeId: id, method: "tools/list", params: {} })) as { tools: { name: string }[] }).tools.map((t) => t.name);
-    expect(await names("codexSitter")).toEqual(["mission", "propose_plan", "add_tasks", "queue", "prioritize", "tickets", "board", "team", "relaunch", "message_manager", "stop_mission", "land", "clean_up_mission", "clean_up_leftovers", "spawn_agent", "installed_extras", "linked_boards", "add_board_card", "move_board_card", "open_board", "show_output", "output_guide", "run_command", "answer_dialog", "read_node", "notes"]);
+    expect(await names("codexSitter")).toEqual(["mission", "propose_plan", "add_tasks", "queue", "prioritize", "tickets", "board", "team", "relaunch", "message_manager", "stop_mission", "land", "clean_up_mission", "clean_up_leftovers", "spawn_agent", "installed_extras", "linked_boards", "add_board_card", "move_board_card", "open_board", "show_output", "output_guide", "draw", "read_drawings", "erase_drawing", "run_command", "answer_dialog", "read_node", "notes"]);
     expect(await names("codexBoss")).toEqual(await names("boss"));
   });
 

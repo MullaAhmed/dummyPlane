@@ -18,12 +18,14 @@ import { isRunning } from "@/store/terminalStatus";
 import { refused, said, type ToolResult } from "./agentTools";
 import { cutWhole } from "@/lib/cut";
 import { fleetNamed, fleetPeers, messageFleet } from "./handOff";
+import { linkAgentTool } from "./linkAgent";
 import { agentMessages } from "./messages";
 import { outAgentState } from "./protocol";
 
 /**
  * The tools of two agents linked by a wire (`@/agents/agentLinks`): list, message
- * and read each other, either way round, with no fleet. A message goes
+ * and read each other, either way round, with no fleet; and link_agent, an agent
+ * wiring itself to another (`./linkAgent.ts`). A message goes
  * through the same line queue as a sub-agent's report (`notify`): it waits while
  * a dialog is open in the receiving terminal, so it never answers one.
  */
@@ -56,6 +58,11 @@ export function linkTools() {
         properties: { agent: { type: "string", description: d.linkedAgent }, lines: { type: "integer", minimum: 1, maximum: 200, description: d.readLines } },
         required: ["agent"],
       },
+    },
+    {
+      name: "link_agent",
+      description: d.linkAgent,
+      inputSchema: { type: "object", properties: { agent: { type: "string", description: d.linkAgentWhom } }, required: ["agent"] },
     },
   ];
 }
@@ -210,6 +217,8 @@ export function linkTool(nodeId: string, name: string, args: Record<string, unkn
       return messageLinked(nodeId, args);
     case "read_agent":
       return readLinked(nodeId, args);
+    case "link_agent":
+      return linkAgentTool(nodeId, args);
     default:
       return null;
   }

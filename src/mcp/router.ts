@@ -20,6 +20,7 @@ import {
   spawnAgentTool,
 } from "./agentTools";
 import { BOARD_TOOLS, boardTool, boardTools } from "./boardTools";
+import { DRAW_TOOLS, drawTool, drawTools } from "./drawTools";
 import { linkTool, linkTools } from "./linkTools";
 import { outputGuideSpec, outputGuideTool, outputTools, readNodeSpec, readNodeTool, showOutputTool } from "./nodeTools";import { agentMessages } from "./messages";
 import { FLEET_ONLY, fleetTool, fleetTools, MANAGER_ONLY, managerTool, managerTools, runsTheOldWay } from "./fleetTools";
@@ -47,11 +48,11 @@ export async function answer(call: McpCall): Promise<unknown> {
     // spawn_agent's handler at once, and listed in the next session's description.
     const repo = fleet || !manager ? await listedPresetsOf(call.nodeId) : undefined;
     const own = fleet
-      ? [...fleetTools({ legacy: runsTheOldWay(missionOf(record)), claude }), spawnAgentSpec(true, repo), installedExtrasSpec(repo), ...boardTools(), ...outputTools()]
+      ? [...fleetTools({ legacy: runsTheOldWay(missionOf(record)), claude }), spawnAgentSpec(true, repo), installedExtrasSpec(repo), ...boardTools(), ...outputTools(), ...drawTools()]
       : manager
         ? [...managerTools(), outputGuideSpec()]
         : // quick_note: a top agent's only, the user's own (a sub-agent's task is its parent's to show).
-          [...agentTools(repo), ...(keepsQuickNote(call.nodeId) ? [quickNoteSpec()] : []), ...linkTools(), ...boardTools(), ...outputTools()];
+          [...agentTools(repo), ...(keepsQuickNote(call.nodeId) ? [quickNoteSpec()] : []), ...linkTools(), ...boardTools(), ...outputTools(), ...drawTools()];
     // hand_off: every ordinary agent has it, wired to a Fleet yet or not (never a Fleet, a Manager or a mission's team).
     // run_command and answer_dialog: every role acts on its own sub-agents (a Manager on its team, a Fleet also on its Manager).
     return { tools: [...own, ...subAgentTools(), ...handOffTools(call.nodeId), readNodeSpec(), notesToolSpec()] };
@@ -76,6 +77,8 @@ export async function answer(call: McpCall): Promise<unknown> {
   // The boards the user wired to an agent or a Fleet: theirs to read, and to add cards to or move them on (refused on a mission's own);
   // and open_board, a board of their own opened beside them and wired to them. A Manager has neither: its board is the mission's.
   if (fleet && BOARD_TOOLS.has(name)) return boardTool(call.nodeId, name, args) ?? refused(t().unknown(asked));
+  // Its drawings on the canvas, beside its own node, as an agent's beside its terminal. A Manager has none: its board is its surface.
+  if (fleet && DRAW_TOOLS.has(name)) return drawTool(call.nodeId, name, args) ?? refused(t().unknown(asked));
   if (fleet) return AGENT_ONLY.has(name) ? refused(t().agentsOnly) : fleetTool(call.nodeId, name, args);
   // Before any agent's tool: a Manager neither reports nor spawns, its team's agents start from the queue.
   if (manager) return managerTool(call.nodeId, name, args);
@@ -100,7 +103,7 @@ export async function answer(call: McpCall): Promise<unknown> {
     case "show_output":
       return showOutputTool(call.nodeId, args);
     default:
-      return linkTool(call.nodeId, name, args) ?? boardTool(call.nodeId, name, args) ?? refused(t().unknown(asked));
+      return linkTool(call.nodeId, name, args) ?? boardTool(call.nodeId, name, args) ?? drawTool(call.nodeId, name, args) ?? refused(t().unknown(asked));
   }
 }
 

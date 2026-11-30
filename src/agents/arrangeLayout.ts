@@ -14,7 +14,7 @@
  *   under its other end; what nothing joins stands as a root of its own, the
  *   roots side by side, packed to the view's shape (./arrangeTree.ts).
  *
- * Inside a group, its grid of terminals follows it as well: one row, one
+ * Inside a group, its grid of terminals (its minimized ones too, in the group's own Arrange) follows it as well: one row, one
  * column, or N columns, still filled top to bottom then left to right; or, for
  * the tree, its members as a tree.
  */

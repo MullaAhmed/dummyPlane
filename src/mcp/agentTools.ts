@@ -123,7 +123,7 @@ export function installedExtrasSpec(repo?: RepoPresets) {
 }
 
 /** Internal names of the agents' tools (`./protocol.ts`), linked agents' (`./linkTools.ts`) and outputs' (`./nodeTools.ts`) included; spawn_agent is a Fleet's too. */
-export const AGENT_ONLY = new Set(["declarer_etapes", "etape", "rendre_compte", "quick_note", "linked_agents", "message_agent", "read_agent", "hand_off", "show_output"]);
+export const AGENT_ONLY = new Set(["declarer_etapes", "etape", "rendre_compte", "quick_note", "linked_agents", "message_agent", "read_agent", "link_agent", "hand_off", "show_output"]);
 
 /**
  * Whether the agent `nodeId` keeps a quick note of its own (quick_note): a top agent, the user's. A sub-agent (spawn_agent)
