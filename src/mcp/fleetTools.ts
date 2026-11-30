@@ -357,6 +357,8 @@ function describeMission(fleetId: string, mission: Mission, args: Record<string,
     // Its switch when set, else the global setting: on, each sub-task's level picks its agent's model.
     router: missionRouterOn(mission),
     branch: mission.branch ?? null,
+    // A typed mission's folders, resolved at its go-ahead: a Fleet that runs on tells the user where they are.
+    ...(mission.folders ? { reports_folder: mission.folders.reports ?? null, scratch_folder: mission.folders.scratch ?? null } : {}),
     plan: plan && plan.slice(0, shown),
     ...(plan && shown < plan.length ? { plan_left_out: f.left.subtasks(plan.length - shown) } : {}),
     linked_agents: canvasKnown(fleetId)

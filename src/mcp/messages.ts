@@ -1439,8 +1439,11 @@ export const agentMessages = defineMessages({
           'Its roster. Give the sub-task of a "new" agent, and a task of add_tasks, its role (role): the role brings its preset, its level when you give none, its cap on how many of its agents work at once and its worktree. A name not on the roster is refused; give preset beside role only when it names the role\'s own.',
         rosterManager: "Its roster (mission and queue name each task's role; a task whose role is at its cap waits in the queue):",
         rosterEmpty: "Its roster is empty: plan with presets, as on a Generic fleet.",
+        /** A roster with a shared role while shared worktrees wait for card 7: what the playbook says of them is overruled. */
+        sharedForNow:
+          "For now no worktree is shared: every agent, a shared role's too, works in a worktree of its own and commits its work on its branch, whatever the playbook says of shared worktrees. Say so in each brief: an agent that leaves its work uncommitted has it merged empty.",
         role: (name: string, description: string, preset: string, level: string | null, cap: number | null, shared: boolean) =>
-          `- ${name}: ${description}${description && !/[.!?]$/.test(description) ? "." : ""}${description ? " " : ""}Preset: ${preset}. Level: ${level ?? "the plan's"}. Cap: ${cap === null ? "none but Max active agents" : `${cap} at once`}. Worktree: ${shared ? "shared by the role's agents of a phase (for now each still gets its own, and commits)" : "its own"}.`,
+          `- ${name}: ${description}${description && !/[.!?]$/.test(description) ? "." : ""}${description ? " " : ""}Preset: ${preset}. Level: ${level ?? "the plan's"}. Cap: ${cap === null ? "none" : cap}. Worktree: ${shared ? "shared" : "own"}.`,
         presetNone: "none",
         presetGone: "none (its preset was deleted from the repo)",
         presetCodex: "no preset (Codex)",

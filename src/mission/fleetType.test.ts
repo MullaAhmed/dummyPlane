@@ -29,6 +29,7 @@ import {
   typeMaxActive,
 } from "./fleetType";
 import type { Mission } from "./mission";
+import { designAuditTemplate } from "@/fleetTypes/templates/designAudit";
 
 /**
  * A fleet type reaching its mission (docs/design/fleets.md, "How it applies"): the block of the Fleet's and Manager's
@@ -354,6 +355,39 @@ describe("the scratch folder a mission grants its Claude sessions", () => {
 describe("the block a typed fleet's prompts carry", () => {
   const lines = (block: string | undefined) => (block ?? "").split("\n");
 
+  it("overrules a playbook's shared worktrees while there are none (card 7): a roster with a shared role says every agent commits", async () => {
+    vi.mocked(readSavedFleetTypes).mockResolvedValue({ types: [AUDIT, { ...AUDIT, id: "t-own", name: "Own", roles: [JOURNEY] }] });
+    await addFleet({ typeId: "t-audit" });
+    const shared = "For now no worktree is shared: every agent, a shared role's too, works in a worktree of its own and commits its work on its branch";
+    expect(await fleetTypeBlock("chef", "fleet", "claude")).toContain(shared);
+    expect(await fleetTypeBlock("chef", "manager", "claude")).toContain(shared);
+    nodesStore.setState({ nodes: {} });
+    await addFleet({ typeId: "t-own" });
+    expect(await fleetTypeBlock("chef", "fleet", "claude")).not.toContain(shared);
+  });
+
+  it("stays compact for Design audit, its largest template, read every turn: its whole playbook, twelve roles, five phases", async () => {
+    const template = designAuditTemplate.type;
+    const type: FleetType = {
+      ...template,
+      id: "t-design",
+      description: "A rendered, multi-skill design and UX audit.",
+      roles: template.roles.map(({ presetTemplateId, ...role }) => ({ ...role, presetId: presetTemplateId })),
+      templateId: designAuditTemplate.id,
+    };
+    repoHas(template.roles.flatMap((role) => (role.presetTemplateId ? [{ ...AUDITOR_KIT, id: role.presetTemplateId, name: `${role.name} kit` }] : [])));
+    vi.mocked(readSavedFleetTypes).mockResolvedValue({ types: [type] });
+    await addFleet({ typeId: "t-design" });
+    const fleet = (await fleetTypeBlock("chef", "fleet", "claude")) ?? "";
+    const manager = (await fleetTypeBlock("chef", "manager", "claude")) ?? "";
+    expect(fleet).toContain(template.playbook.trim());
+    expect(fleet.split("\n").filter((line) => line.startsWith("- ")).length).toBeGreaterThanOrEqual(template.roles.length);
+    expect(fleet).toContain("For now no worktree is shared");
+    // About 9,000 characters (some 2,300 tokens) for the whole type, the playbook half of it: kept under 11,000 for each reader.
+    expect(fleet.length).toBeLessThan(11_000);
+    expect(manager.length).toBeLessThan(11_000);
+  });
+
   it("is nothing on a Generic fleet: its prompts stay as they were", async () => {
     await addFleet();
     expect(await fleetTypeBlock("chef", "fleet", "claude")).toBeUndefined();
@@ -388,9 +422,9 @@ describe("the block a typed fleet's prompts carry", () => {
     it("lists one line per role: preset (its name, none, or deleted from the repo), level, cap, worktree", async () => {
       const text = await block();
       expect(text).toContain("Its roster. Give the sub-task of a \"new\" agent");
-      expect(text).toContain("- Auditor: Audits one screen. Preset: Auditor kit. Level: high. Cap: 2 at once. Worktree: shared by the role's agents of a phase (for now each still gets its own, and commits).");
-      expect(text).toContain("- Journey: Walks a flow. Preset: none. Level: the plan's. Cap: none but Max active agents. Worktree: its own.");
-      expect(text).toContain("- Reporter: Writes the summary. Preset: none (its preset was deleted from the repo). Level: the plan's. Cap: none but Max active agents. Worktree: its own.");
+      expect(text).toContain("- Auditor: Audits one screen. Preset: Auditor kit. Level: high. Cap: 2. Worktree: shared.");
+      expect(text).toContain("- Journey: Walks a flow. Preset: none. Level: the plan's. Cap: none. Worktree: own.");
+      expect(text).toContain("- Reporter: Writes the summary. Preset: none (its preset was deleted from the repo). Level: the plan's. Cap: none. Worktree: own.");
     });
 
     it("lists the phases in order, a gate quoted and 'No gate.' without one, 'any of the roster' for no roles", async () => {

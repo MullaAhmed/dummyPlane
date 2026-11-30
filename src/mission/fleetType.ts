@@ -144,6 +144,13 @@ export async function missionFolders(fleetId: string, project: string, slug: str
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
+/**
+ * Whether shared roles' agents share a worktree. TODO(card 7, shared isolation): false until card 7 gives a shared
+ * role's agents of a phase one worktree; meanwhile each runs in its own and commits, as an "own" role's, its brief
+ * says so (`sharesWorktree`), and the block overrules a playbook that says otherwise (`block.sharedForNow`).
+ */
+const SHARED_WORKTREES = false;
+
 /** Who reads the block: the Fleet plans by it, the Manager runs the team by it. */
 export type BlockReader = "fleet" | "manager";
 
@@ -209,7 +216,10 @@ export async function fleetTypeBlock(fleetId: string, reader: BlockReader, agent
   const mission = missionOf(nodesStore.getState().nodes[fleetId]);
   const parts: string[] = [b.header(type.name, oneLine(type.description), reader)];
   if (type.playbook.trim()) parts.push(`${b.playbook}\n${type.playbook.trim()}`);
-  if (type.roles.length > 0) parts.push([reader === "fleet" ? b.rosterFleet : b.rosterManager, ...type.roles.map((role) => rosterLine(role, presets, agent))].join("\n"));
+  // Until shared worktrees exist (card 7), what a playbook says of a shared role never committing is overruled: each
+  // agent commits on its own branch, or its work would be merged empty.
+  const sharedNow = !SHARED_WORKTREES && type.roles.some((role) => role.isolation === "shared") ? [b.sharedForNow] : [];
+  if (type.roles.length > 0) parts.push([reader === "fleet" ? b.rosterFleet : b.rosterManager, ...type.roles.map((role) => rosterLine(role, presets, agent)), ...sharedNow].join("\n"));
   else if (reader === "fleet") parts.push(b.rosterEmpty);
   if (type.phases.length > 0) parts.push([b.phases, ...type.phases.map((phase, i) => b.phase(i + 1, phase.title, oneLine(phase.goal), phase.roles, oneLine(phase.gate)))].join("\n"));
   const settings = [b.budgets[type.switches.budgets], b.approval[type.switches.planApproval], ...(type.maxActive !== null ? [b.maxActive(Math.min(type.maxActive, MAX_AGENTS))] : [])];
@@ -217,11 +227,7 @@ export async function fleetTypeBlock(fleetId: string, reader: BlockReader, agent
   return parts.join("\n\n");
 }
 
-/**
- * Whether a role's agents share a worktree, and so write without committing. TODO(card 7, shared isolation): false until
- * card 7 gives a shared role's agents one worktree; each runs in its own and commits, as an "own" role's, meanwhile.
- */
-const SHARED_WORKTREES = false;
+/** Whether a role's agents share a worktree, and so write without committing (`SHARED_WORKTREES`). */
 export const sharesWorktree = (role: PlanRole | undefined) => SHARED_WORKTREES && role?.shared === true;
 
 /**
