@@ -54,7 +54,7 @@ Phases:
 
 Gates:
 1. The plan and its cost: the Fleet's plan, approved by the user before anything starts.
-2. The spike: the Manager asks "is this your app?" with need_user, naming the spike's frames from the harness engineer's report (its output shows them). Nothing is captured before the yes.
+2. The spike: once Harness settled, the Fleet asks "is this your app?", naming the spike's frames from the harness engineer's report (its output shows them), then proposes Capture's tasks: their approval is the yes. Nothing is captured before it.
 3. When a skill was missing: which of the scout's candidates the user copies into the project's .claude/skills folder (the scout prepared the copy), or whether the audit goes without that skill. Only the user installs it; the auditors start after, so that their worktrees get it.
 4. Which fixes of the summary become cards.
 

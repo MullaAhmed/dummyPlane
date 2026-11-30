@@ -1046,3 +1046,33 @@ describe("passing a gate", () => {
     expect(toldTo("boss")).toEqual([t().lines.opens("Build", "Review", 1)]);
   });
 });
+
+describe("the phases moving on, again", () => {
+  it("tells the next phase again once its phase settles again: a task that joined it since keeps it from settling first", async () => {
+    vi.mocked(notify).mockImplementation(typedAtOnce);
+    const base = { manager: "boss", plan: [sub("Scout it", "Explore"), sub("Again", "Explore")], queue: [] };
+    // Told once Explore settled, then a task of Explore started again (hand_off, add_tasks).
+    put("fleet", mission({ ...base, flow: byPhase({ opened: ["Explore"], planned: ["Explore"], told: ["Build:gate", "Build:wait"] }), members: [merged("Thor", "Scout it"), member("Loki", "Again", { sentAt: 1 })] }));
+    advancePhases("fleet");
+    expect(flowOfFleet().told ?? []).toEqual([]);
+    expect(told()).toEqual([]);
+    // Through again: the Fleet is told the gate once more.
+    put("fleet", { ...missionOf(nodesStore.getState().nodes.fleet)!, members: [merged("Thor", "Scout it"), merged("Loki", "Again")] });
+    advancePhases("fleet");
+    expect(toldTo("fleet")).toEqual([t().lines.gateFleet("Explore", "Build", PHASES[1].gate)]);
+  });
+
+  it("leaves a closed fleet's mission where it is: it moves on once the fleet is open again", async () => {
+    const { setFleetClosed } = await import("./store");
+    put("fleet", afterExplore({}, { opened: ["Explore"], planned: ALL }));
+    setFleetClosed("fleet", true);
+    try {
+      checkPhases();
+      expect(told()).toEqual([]);
+    } finally {
+      setFleetClosed("fleet", false);
+    }
+    checkPhases();
+    expect(told().length).toBeGreaterThan(0);
+  });
+});

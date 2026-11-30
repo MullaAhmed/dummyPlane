@@ -312,11 +312,11 @@ describe("the open work of a mission with phases", () => {
     expect(openWork({ ...opening, flow: undefined })).toEqual([l().openFinish]);
   });
 
-  it("says the phase to plan: the Fleet plans a phase opened with no task", () => {
+  it("says nothing of a phase to plan: the Fleet was told to plan it, the Manager is not to be woken for it", () => {
     const m = done({ flow: flow({ opened: ["Explore", "Build"], planned: ["Explore"] }), members: [through("Thor", "Scout it"), through("Loki", "Make")] });
     expect(phasesLeft(m)).toEqual({ phase: "Build", why: "plan" });
-    expect(openWork(m)).toEqual([messages(agentMessages).phases.lines.openPlan("Build")]);
-    expect(openWork(m)[0]).toBe('phase "Build" waits for its tasks: the Fleet plans it');
+    expect(openWork(m)).toEqual([]);
+    expect(openWork({ ...m, flow: undefined })).toEqual([l().openFinish]);
   });
 
   it("lists the work left rather than the phase to plan, when a report waits to be merged or decided", () => {

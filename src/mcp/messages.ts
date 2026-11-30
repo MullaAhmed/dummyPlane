@@ -1456,7 +1456,7 @@ export const agentMessages = defineMessages({
         presetGone: "none (its preset was deleted from the repo)",
         presetCodex: "no preset (Codex)",
         phases:
-          "Its phases, in order. Give each task its phase (phase): a task of a phase that is not open waits in the queue. The first opens at the go-ahead, whose question is its gate (put it to the user with the plan, never again); a later one once the one before settled (every task of it done and merged) and its gate, if any, was passed:",
+          "Its phases, in order. Each task names its phase (phase); one of a phase not open waits in the queue. The first opens at the go-ahead, whose question is its gate (put it with the plan, never again); a later one once the one before settled (all its tasks done and merged) and its gate, if any, passed:",
         phase: (n: number, title: string, goal: string, roles: readonly string[], gate: string) =>
           `${n}. ${title}: ${goal}${goal && !/[.!?]$/.test(goal) ? "." : ""} Roles: ${roles.length > 0 ? roles.join(", ") : "any of the roster"}. ${gate ? `Gate: "${gate}"` : "No gate."}`,
         budgets: {
@@ -1467,7 +1467,7 @@ export const agentMessages = defineMessages({
           whole:
             "Plan approval: the whole plan before anything starts, every phase in it; later changes are amendments. When a phase settles and the next has a gate, dummyPlane tells the Manager: it asks the user with need_user (gate: the phase), then calls pass_gate with their answer, and that phase's tasks start.",
           phase:
-            "Plan approval: by phase. The plan holds the first phase's tasks only. Inside an open phase, add_tasks adds tasks and propose_plan edits or drops waiting ones at once, without the user. When a phase settles, dummyPlane tells the Fleet: it asks the user the next gate, plans that phase from what the one before found and proposes its tasks with propose_plan, an amendment whose approval opens it; a phase without a gate opens at once, and its tasks from add_tasks start. The mission does not end while a phase is left: stop_mission ends it early.",
+            "Plan approval: by phase. The plan holds the first phase only. In an open phase, add_tasks and propose_plan change waiting tasks at once, without the user. When a phase settles, dummyPlane tells the Fleet: it asks the next gate (even where the playbook has the Manager ask it with need_user), plans that phase from what the last found and proposes its tasks (propose_plan), whose approval opens it; a phase with no gate opens at once. The mission does not end while a phase is left (stop_mission ends it early).",
         },
         maxActive: (n: number) => `Max active agents: ${n}, set by the type (the user may change it).`,
         reports: (folder: string) => `Reports folder: ${folder}: each agent commits its report there, on its branch, merged and landed like code.`,
@@ -1581,8 +1581,6 @@ export const agentMessages = defineMessages({
           `Nothing moves: phase "${phase}" has not settled, so phase "${next}" waits. ` +
           (tasks.length > 0 ? `Not through: ${tasks.map((task) => `"${task.title}" (${task.state})`).join(", ")}. ` : "") +
           "Merge what is done (merge); take up what is blocked, failed or left (reassign, next_task, relaunch), or ask the Fleet to drop it with an amendment.",
-        /** The stall watch's open work under approval by phase: a phase opened with no task yet. */
-        openPlan: (phase: string) => `phase "${phase}" waits for its tasks: the Fleet plans it`,
         /** The Manager's line when an amendment changed an open phase's waiting tasks at once. */
         appliedOpen: (fleet: string, change: AmendmentChange, cardsKept: readonly string[]) =>
           `${fleet} changed the waiting tasks of an open phase: ${changeText(change)}. The queue and the board follow; the tasks at work are untouched.` +

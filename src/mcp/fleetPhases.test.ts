@@ -760,3 +760,26 @@ describe("what mission answers of the phases", () => {
     expect(await phases()).toBeUndefined();
   });
 });
+
+describe("the boundaries of a phase", () => {
+  it("reads the type again for the next plan of a finished mission: its flow is the type's, nothing opened, not the old one's", async () => {
+    const { planPhases } = await import("@/mission/phases");
+    const old = { ...flowOf(WHOLE)!, opened: ["Harness", "Capture"], planned: ALL, told: ["Capture:gate"] };
+    const finished: Mission = { ...NEW_MISSION, state: "terminee", members: [], flow: old };
+    storeHas(BY_PHASE);
+    const fresh = await planPhases("chef", finished, true);
+    expect(fresh.flow).toEqual({ ...flowOf(BY_PHASE)!, opened: [], planned: [] });
+    expect(fresh.approval).toBe("phase");
+    // Not fresh (a finished mission's add_tasks, refused anyway): its own flow, nothing read.
+    expect((await planPhases("chef", finished)).flow).toBeUndefined();
+  });
+
+  it("tells the Fleet the next gate once the Manager's merge settles the phase, with no queue at all", async () => {
+    await use(BY_PHASE);
+    runs(BY_PHASE, { opened: ["Harness"], planned: ["Harness"] }, { ...harness(true), queue: undefined });
+    await call("merge", {}, "boss");
+    await settle();
+    expect(told("chef")).toContain(P().lines.gateFleet("Harness", "Capture", "Is this your app?"));
+    expect(told("boss")).toContain(P().lines.waitFleet("Harness", "Capture"));
+  });
+});

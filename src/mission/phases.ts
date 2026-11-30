@@ -6,7 +6,7 @@ import { flowOf, type FlowPhase, type MissionFlow } from "./flow";
 import { fleetTypeOf, typedFleet } from "./fleetType";
 import { managerNameOf } from "./manager";
 import { NEW_AGENT, sameName, type Amendment, type Mission, type QueuedTask, type SubTask } from "./mission";
-import { missionOf, missionRunner, setMission } from "./store";
+import { isFleetClosed, missionOf, missionRunner, setMission } from "./store";
 import { taskIn, waitState } from "./waits";
 
 /**
@@ -175,14 +175,14 @@ export const runningPhases = (fleetId: string, mission: Mission): PhaseLookup =>
 
 /**
  * The phases of the fleet's type, for a call on `mission`: once it runs, or once its plan stored them, its flow's; else
- * the type's, read now (its flow then stored with the plan). Callers skip it on Generic (`typedFleet`), which waits for
- * nothing.
+ * the type's, read now (its flow then stored with the plan). `fresh` (`propose_plan`, a finished mission's next plan
+ * included) reads the type unless the mission runs. Callers skip it on Generic (`typedFleet`), which waits for nothing.
  */
 export async function planPhases(fleetId: string, mission: Mission, fresh = false): Promise<PhaseLookup> {
   if (!typedFleet(fleetId)) return GENERIC_PHASES;
   // A plan proposed stored its flow: until the go-ahead, the queue's tasks are read against it, as they will start. A
   // plan proposed again (`fresh`) reads the type as it stands.
-  if (mission.state === "en_cours" || mission.state === "terminee" || (!fresh && mission.state === "plan" && mission.flow)) return lookupOf(mission.flow);
+  if (mission.state === "en_cours" || (!fresh && (mission.state === "terminee" || (mission.state === "plan" && mission.flow)))) return lookupOf(mission.flow);
   const read = await fleetTypeOf(fleetId);
   if (read.kind !== "type") return { phases: [], approval: "whole", none: read.kind };
   const flow = flowOf(read.type);
@@ -370,9 +370,16 @@ export function advancePhases(fleetId: string): boolean {
   const news: (() => void)[] = [];
   const l = t().lines;
   const runner = missionRunner(fleetId);
+  let told = flow.told;
   for (;;) {
     const current = flow.phases[at];
-    if (!phaseSettled(mission, { ...flow, opened }, current.title)) break;
+    if (!phaseSettled(mission, { ...flow, opened }, current.title)) {
+      // Settled once, then a task joined it again: what was told of the next phase is told again once it settles.
+      const after = flow.phases[at + 1]?.title;
+      const stale = after && !isIn(opened, after) ? (told ?? []).filter((key) => key.startsWith(`${after}:`)) : [];
+      if (stale.length > 0) told = (told ?? []).filter((key) => !stale.includes(key));
+      break;
+    }
     const next = flow.phases[at + 1];
     if (!next) break;
     const count = countOf(mission, next.title);
@@ -396,10 +403,8 @@ export function advancePhases(fleetId: string): boolean {
     break;
   }
   const moved = opened.length !== flow.opened.length;
-  if (moved) {
-    setMission(fleetId, { flow: { ...flow, opened } });
-    pump(fleetId);
-  }
+  if (moved || told !== flow.told) setMission(fleetId, { flow: { ...flow, opened, ...(told !== flow.told ? { told } : {}) } });
+  if (moved) pump(fleetId);
   for (const tell of news) tell();
   return moved;
 }
@@ -408,7 +413,7 @@ export function advancePhases(fleetId: string): boolean {
 export function checkPhases(): void {
   for (const [fleetId, node] of Object.entries(nodesStore.getState().nodes)) {
     const mission = missionOf(node);
-    if (mission?.state === "en_cours" && phasedFlow(mission)) advancePhases(fleetId);
+    if (mission?.state === "en_cours" && phasedFlow(mission) && !isFleetClosed(fleetId)) advancePhases(fleetId);
   }
 }
 
