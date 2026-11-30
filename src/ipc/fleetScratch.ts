@@ -6,5 +6,5 @@ import { call } from "./invoke";
  * when it is not absolute or lies inside the repo `project`; made when `create` (a mission's go-ahead). Null for a
  * type without one.
  */
-export const fleetScratchFolder = (args: { project: string; projectId: string; template: string; mission?: string; create: boolean }) =>
-  call<string | null>("fleet_scratch_folder", { ...args, mission: args.mission ?? null });
+export const fleetScratchFolder = ({ project, projectId, template, mission, create }: { project: string; projectId: string; template: string; mission?: string; create: boolean }) =>
+  call<string | null>("fleet_scratch_folder", { project, projectId, template, mission: mission ?? null, create });
