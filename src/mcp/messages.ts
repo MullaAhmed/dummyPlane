@@ -1091,6 +1091,12 @@ export const agentMessages = defineMessages({
       newWorktreeNote: (note: string) =>
         `This worktree is new: its dependencies are not installed yet. The project's note "${note}" says how to set it up: read it first with notes (name "${note}").`,
       newWorktreeUnknown: "This worktree is new: its dependencies are not installed yet. Install what the project needs before you run anything.",
+      /**
+       * Instead of the lines above, for an agent that joined a shared worktree (`@/mission/sharedGroups`): only the agent
+       * that made it is told what to install, as two installs at once in one worktree can break it.
+       */
+      joinedWorktree: (owner: string) =>
+        `This worktree is not new: it is the shared one ${owner} made for your role and phase, and only ${owner} was told to install its dependencies. Install nothing in it yourself (two installs at once in one worktree can break it): if a dependency you need is missing, ask ${owner} with message_agent while it is at work, else say so in your report.`,
       overnightChanged: (away: number, agents: number, auto: boolean) =>
         `The overnight run changed: the user is away for ${away} min, with ${agents} agents at once, and ${auto ? "the plan starts without waiting for a go-ahead" : "the plan waits for their go-ahead"}. Call mission and tickets again before you plan.`,
       overnightCancelled: "The overnight run is cancelled: this is a regular mission again, with no time limit. Wait for the user's task.",

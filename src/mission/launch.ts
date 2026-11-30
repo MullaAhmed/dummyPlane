@@ -53,6 +53,13 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 const t = () => messages(agentMessages);
 
 /**
+ * What an agent is told of its worktree's dependencies: `fresh`, a new worktree's line (`./setup`), or, for an agent that
+ * joined a shared worktree (`worktreeOf` names its maker), that only its maker installs them: two installs at once in
+ * one worktree can break it. An agent that took a stopped one's worktree over in place is told neither (its caller).
+ */
+export const setupLine = (member: Pick<Member, "shared" | "worktreeOf">, fresh: string) => (member.shared && member.worktreeOf ? t().lines.joinedWorktree(member.worktreeOf) : fresh);
+
+/**
  * What an agent of the mission reads first. `setup`: what the agent of a new worktree is told of its dependencies
  * (`./setup`); none for one that took over a stopped agent's worktree. `typed`: what an agent of a typed mission is
  * told more (`./fleetType` typedBriefNote): its role, its folders and its commit rule; "" on Generic.
@@ -459,7 +466,7 @@ export async function launchMission(fleetId: string): Promise<void> {
   void startMissionCards(fleetId, team.members, carded).catch(() => undefined);
   team.members.forEach((member, i) => {
     const note = typedBriefNote(typed, started, carded[i], teamAgent(fleetId));
-    void assign(fleetId, member, withTicketNote(fleetId, started, withTeamNote(started, subTaskText(mission.name ?? "", carded[i], member.branch, undefined, setup, note)), carded[i]), restarts.get(member.nodeId));
+    void assign(fleetId, member, withTicketNote(fleetId, started, withTeamNote(started, subTaskText(mission.name ?? "", carded[i], member.branch, undefined, setupLine(member, setup), note)), carded[i]), restarts.get(member.nodeId));
   });
   // Fewer sub-tasks than Max agents, and tasks queued: new agents take them now. Imported late: the queue imports this module.
   if (plan.length < mission.maxAgents && queue?.length) void import("./queue").then(({ pumpQueue }) => pumpQueue(fleetId)).catch(() => undefined);
@@ -988,7 +995,8 @@ export async function reassignTask(fleetId: string, fromNodeId: string, target: 
     try {
       made = await oneAtATime(fleetId, () => newMember(fleetId, record.workspaceId, missionOf(nodesStore.getState().nodes[fleetId]) ?? mission, task, inPlace ? from : undefined));
       // Still holding its seat: between the seat freed and the member counted nothing may wait (the queue would start one agent too many).
-      if (typeof made !== "string") setup = (await lookingUp) ?? "";
+      // Joined in a shared worktree, it installs nothing: only that worktree's maker does.
+      if (typeof made !== "string") setup = inPlace ? "" : setupLine(made, (await lookingUp) ?? "");
     } finally {
       freeSeat(fleetId, `reassign:${task.title}`);
       handingOver.delete(from.nodeId);

@@ -9,7 +9,7 @@ import type { ActiveWork } from "./duplicateTask";
 import { notify } from "./events";
 import { fleetTypeOf, GENERIC_READ, typedBriefNote, typedFleet } from "./fleetType";
 import { settleGroups } from "./groupCommit";
-import { assign, leftBehind, mergeMember, newMember, subTaskText, withTeamNote, withTicketNote } from "./launch";
+import { assign, leftBehind, mergeMember, newMember, setupLine, subTaskText, withTeamNote, withTicketNote } from "./launch";
 import { newWorktreeLine } from "./setup";
 import { conflictPending, NEW_AGENT, noNewWork, type Member, type Mission, type QueuedTask, type Report, type SubTask } from "./mission";
 import { agentState, canvasKnown, isFleetClosed, missionOf, missionRunner, setMission, updateMember } from "./store";
@@ -175,7 +175,8 @@ async function create(fleetId: string, task: QueuedTask): Promise<{ said: string
   freeSeat(fleetId, task.title);
   void startMissionCards(fleetId, [made], [subTask]).catch(() => undefined);
   const note = typedBriefNote(typed, now, subTask, teamAgent(fleetId));
-  void assign(fleetId, made, withTicketNote(fleetId, now, withTeamNote(now, subTaskText(now.name ?? "", subTask, made.branch, undefined, setup, note)), task));
+  // Joined in a shared worktree, it installs nothing: only that worktree's maker does.
+  void assign(fleetId, made, withTicketNote(fleetId, now, withTeamNote(now, subTaskText(now.name ?? "", subTask, made.branch, undefined, setupLine(made, setup), note)), task));
   return { said: t().lines.newAgent(made.name, task.title, queue.length), made };
 }
 

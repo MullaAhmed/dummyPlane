@@ -2878,6 +2878,30 @@ describe("shared worktrees (docs/design/fleets.md, \"Shared worktrees (7b)\")", 
       await allTyped();
     });
 
+    it("tells only a group's first agent what to install: the others joined its worktree and install nothing there", async () => {
+      // The project locks pnpm: a new worktree's brief names the install.
+      mockIPC((cmd, args) => (cmd === "studio_version" && (args as { path: string }).path === "pnpm-lock.yaml" ? "v1" : cmd === "notes_agent_list" ? [] : undefined));
+      try {
+        await typedSetup([task("A1", AUDITOR), task("A2", AUDITOR), task("J1", JOURNEY)]);
+        terminals("n1", "n2", "n3");
+        await launchMission("chef");
+        await vi.waitFor(() => expect(sent("n1").length + sent("n2").length + sent("n3").length).toBe(3));
+        const first = missionNow().members[0].name;
+        const [maker] = sent("n1");
+        const [joiner] = sent("n2");
+        const [own] = sent("n3");
+        expect(maker).toContain("This worktree is new: its dependencies are not installed yet. Install them first, as the project's lockfiles say: pnpm install --frozen-lockfile.");
+        // Two installs at once in one worktree could break it: the joiner is told whose it is, and installs nothing.
+        expect(joiner).toContain(`This worktree is not new: it is the shared one ${first} made for your role and phase, and only ${first} was told to install its dependencies. Install nothing in it yourself (two installs at once in one worktree can break it): if a dependency you need is missing, ask ${first} with message_agent while it is at work, else say so in your report.`);
+        expect(joiner).not.toContain("This worktree is new");
+        expect(joiner).not.toContain("pnpm install");
+        // An own role's agent has a worktree of its own to set up.
+        expect(own).toContain("This worktree is new: its dependencies are not installed yet. Install them first, as the project's lockfiles say: pnpm install --frozen-lockfile.");
+      } finally {
+        mockIPC(() => undefined);
+      }
+    });
+
     it("tells each shared agent to write without committing, and an own agent to commit on its branch", async () => {
       await typedSetup([task("A1", AUDITOR), task("A2", AUDITOR), task("J1", JOURNEY)]);
       terminals("n1", "n2", "n3");
@@ -2924,6 +2948,26 @@ describe("shared worktrees (docs/design/fleets.md, \"Shared worktrees (7b)\")", 
       expect(missionAddAgent).not.toHaveBeenCalled();
     });
 
+    it("tells a new agent that joins the group from a holder still at work to install nothing: the worktree is its maker's", async () => {
+      mockIPC((cmd, args) => (cmd === "studio_version" && (args as { path: string }).path === "pnpm-lock.yaml" ? "v1" : cmd === "notes_agent_list" ? [] : undefined));
+      try {
+        await setup(going({ plan: [task("A1", AUDITOR), task("A2", AUDITOR)], members: [inGroup(GROUP, "batman", "Batman", "A1"), inGroup(GROUP, "n2", "Cyborg", "A2")] }));
+        terminalStatusStore.getState().set("batman", { state: "running" });
+        terminalStatusStore.getState().set("n2", { state: "running" });
+        terminals("n7");
+        const result = await reassignTask("chef", "n2", "nouveau");
+        const name = (result as { name: string }).name;
+        // Not in place (Cyborg was at work): it joins the open group, in its worktree, made by Batman.
+        expect(missionAddAgent).not.toHaveBeenCalled();
+        expect(missionNow().members.find((m) => m.name === name)).toMatchObject({ shared: true, branch: GROUP.branch, worktreeOf: GROUP.owner });
+        await vi.waitFor(() => expect(sent("n7")).toHaveLength(1));
+        expect(sent("n7")[0]).toContain("This worktree is not new: it is the shared one Batman made for your role and phase, and only Batman was told to install its dependencies.");
+        expect(sent("n7")[0]).not.toContain("This worktree is new");
+      } finally {
+        mockIPC(() => undefined);
+      }
+    });
+
     describe("to a new agent, from a holder that stopped before it reported", () => {
       const stopped = (extra: Partial<Mission> = {}) =>
         setup(
@@ -2950,6 +2994,19 @@ describe("shared worktrees (docs/design/fleets.md, \"Shared worktrees (7b)\")", 
         expect(missionNow().members[0].handedTo).toBe(name);
         await vi.waitFor(() => expect(sent("n7")).toHaveLength(1));
         expect(sent("n7")[0]).toContain(`you work in its worktree, on its branch ${GROUP.branch}`);
+      });
+
+      it("tells it nothing of dependencies when it takes the stopped agent's place in the group's worktree", async () => {
+        mockIPC((cmd, args) => (cmd === "studio_version" && (args as { path: string }).path === "pnpm-lock.yaml" ? "v1" : cmd === "notes_agent_list" ? [] : undefined));
+        try {
+          await stopped();
+          await reassignTask("chef", "batman", "nouveau");
+          await vi.waitFor(() => expect(sent("n7")).toHaveLength(1));
+          expect(sent("n7")[0]).not.toContain("This worktree is new");
+          expect(sent("n7")[0]).not.toContain("This worktree is not new");
+        } finally {
+          mockIPC(() => undefined);
+        }
       });
 
       it("opens it in a new worktree once the group was committed: its record names the branch", async () => {

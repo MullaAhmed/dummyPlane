@@ -1845,6 +1845,41 @@ describe("shared worktrees (docs/design/fleets.md, \"Shared worktrees (7b)\")", 
       expect(missionCommitShared).not.toHaveBeenCalled();
     });
 
+    it("installs nothing in the group's worktree it joins: only Aquaman, who made it, was told to", async () => {
+      workspacesStore.setState({ workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+      mockIPC((cmd, args) => (cmd === "studio_version" && (args as { path: string }).path === "pnpm-lock.yaml" ? "v1" : cmd === "notes_agent_list" ? [] : undefined));
+      try {
+        await team([aquaman(), cyborg({ report: done })], [waiting("A3", { role: AUDITOR })]);
+        await pumpQueue("chef");
+        await vi.waitFor(() => expect(sentTo("n1")).toHaveLength(1));
+        const [joiner] = sentTo("n1");
+        expect(joiner).toContain(
+          "This worktree is not new: it is the shared one Aquaman made for your role and phase, and only Aquaman was told to install its dependencies. Install nothing in it yourself (two installs at once in one worktree can break it): if a dependency you need is missing, ask Aquaman with message_agent while it is at work, else say so in your report.",
+        );
+        expect(joiner).not.toContain("This worktree is new");
+        expect(joiner).not.toContain("pnpm install");
+      } finally {
+        mockIPC(() => undefined);
+        workspacesStore.setState({ workspaces: [] });
+      }
+    });
+
+    it("tells the first agent of a new group what to install, once the group before was committed", async () => {
+      workspacesStore.setState({ workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+      mockIPC((cmd, args) => (cmd === "studio_version" && (args as { path: string }).path === "pnpm-lock.yaml" ? "v1" : cmd === "notes_agent_list" ? [] : undefined));
+      try {
+        await team([aquaman({ report: done, merged: true }), cyborg({ report: done, merged: true })], [waiting("A4", { role: AUDITOR })], { groups: [{ branch: GROUP.branch, commit: "abc1234", merged: true }] });
+        await pumpQueue("chef");
+        const made = startedOf("A4")!;
+        await vi.waitFor(() => expect(sentTo(made.nodeId)).toHaveLength(1));
+        expect(sentTo(made.nodeId)[0]).toContain("This worktree is new: its dependencies are not installed yet. Install them first, as the project's lockfiles say: pnpm install --frozen-lockfile.");
+        expect(sentTo(made.nodeId)[0]).not.toContain("This worktree is not new");
+      } finally {
+        mockIPC(() => undefined);
+        workspacesStore.setState({ workspaces: [] });
+      }
+    });
+
     it("starts in a new worktree once the group was committed: its record names the branch", async () => {
       await team([aquaman({ report: done, merged: true }), cyborg({ report: done, merged: true })], [waiting("A3", { role: AUDITOR })], { groups: [{ branch: GROUP.branch, commit: "abc1234", merged: true }] });
       await pumpQueue("chef");
