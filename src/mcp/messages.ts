@@ -62,6 +62,14 @@ const changeText = ({ added, edited, dropped }: AmendmentChange) => {
   return [added.length > 0 && `added ${list(added)}`, edited.length > 0 && `edited ${list(edited)}`, dropped.length > 0 && `dropped ${list(dropped)}`].filter(Boolean).join("; ");
 };
 
+/** A typed mission's hold of a task whose phase is not open, in words (`@/mission/phases`): the queue's and the refusals'. */
+const holdWords = (hold: { phase: string; why: "before" | "gate"; after?: string; gate?: string }) =>
+  hold.why === "gate"
+    ? `its phase "${hold.phase}" waits at its gate for the user's answer ("${hold.gate ?? ""}")`
+    : hold.after
+      ? `its phase "${hold.phase}" opens once "${hold.after}" settled (every task of it done and merged)`
+      : `its phase "${hold.phase}" opens at the go-ahead`;
+
 /** spawn_agent's description ends with how a sub-agent's skills, MCP servers and plugins are picked: all three, for its task. */
 const EXTRAS_HINT =
   "skills, mcp_servers and plugins are all required: choose each for this sub-agent's task, only what the task needs, among what installed_extras lists for its CLI in your folder, and give [] for a kind it needs none of; a call that leaves one out is refused, and none is left to the CLI's defaults. " +
@@ -1447,16 +1455,19 @@ export const agentMessages = defineMessages({
         presetNone: "none",
         presetGone: "none (its preset was deleted from the repo)",
         presetCodex: "no preset (Codex)",
-        phases: "Its phases, in order (a gate is a question the user answers, with need_user, before its phase starts):",
+        phases:
+          "Its phases, in order. Give each task its phase (phase): a task of a phase that is not open waits in the queue. The first opens at the go-ahead, whose question is its gate (put it to the user with the plan, never again); a later one once the one before settled (every task of it done and merged) and its gate, if any, was passed:",
         phase: (n: number, title: string, goal: string, roles: readonly string[], gate: string) =>
           `${n}. ${title}: ${goal}${goal && !/[.!?]$/.test(goal) ? "." : ""} Roles: ${roles.length > 0 ? roles.join(", ") : "any of the roster"}. ${gate ? `Gate: "${gate}"` : "No gate."}`,
         budgets: {
           enforced: "Budgets: enforced (told at 80 % and 100 % of each).",
-          targets: "Budgets: targets only, as at night: this work's length is not known in advance.",
+          targets: "Budgets: targets only, as at night: one passed is told as a target, with no warning at 80 %; this work's length is not known in advance.",
         },
         approval: {
-          whole: "Plan approval: the whole plan before anything starts; later changes are amendments.",
-          phase: "Plan approval: by phase. The plan holds the first phase; once it runs, each later phase is planned from what the one before found, as an amendment (propose_plan) the user approves at its gate.",
+          whole:
+            "Plan approval: the whole plan before anything starts, every phase in it; later changes are amendments. When a phase settles and the next has a gate, dummyPlane tells the Manager: it asks the user with need_user (gate: the phase), then calls pass_gate with their answer, and that phase's tasks start.",
+          phase:
+            "Plan approval: by phase. The plan holds the first phase's tasks only. Inside an open phase, add_tasks adds tasks and propose_plan edits or drops waiting ones at once, without the user. When a phase settles, dummyPlane tells the Fleet: it asks the user the next gate, plans that phase from what the one before found and proposes its tasks with propose_plan, an amendment whose approval opens it; a phase without a gate opens at once, and its tasks from add_tasks start. The mission does not end while a phase is left: stop_mission ends it early.",
         },
         maxActive: (n: number) => `Max active agents: ${n}, set by the type (the user may change it).`,
         reports: (folder: string) => `Reports folder: ${folder}: each agent commits its report there, on its branch, merged and landed like code.`,
@@ -1477,6 +1488,128 @@ export const agentMessages = defineMessages({
         scratchCodex: "Codex is not granted it: if your sandbox refuses it, say so in your report.",
         commitOwn: "This worktree is yours alone: commit your work on your branch.",
         commitShared: "This worktree is shared with your role's agents of this phase: write your files but never commit; dummyPlane commits what you all wrote once the last of you reported.",
+      },
+    },
+    /**
+     * A typed mission's phases (`@/mission/phases`, card 7a): a task's phase refused, what holds a task of a phase not
+     * open, what the Fleet and the Manager hear as phases settle and open, and the gate tools of a whole plan. Generic
+     * gets none of them.
+     */
+    phases: {
+      plan: {
+        phaseShape: (n: number) => `Task ${n}: phase is the title of one of this fleet type's phases, as your instructions list them.`,
+        phaseNone: (n: number, why: "generic" | "deleted" | "unread" | "none") =>
+          `Task ${n}: ${
+            why === "generic"
+              ? "a Generic fleet has no phases"
+              : why === "deleted"
+                ? "this fleet's type was deleted since the fleet was made, so it runs as Generic, with no phases"
+                : why === "unread"
+                  ? "this fleet's type could not be read, so it runs as Generic for now, with no phases"
+                  : "this mission's fleet type has no phases"
+          }: leave phase out.`,
+        phaseMissing: (n: number, names: readonly string[]) => `Task ${n}: give its phase (phase), one of this fleet type's: ${names.map((name) => `"${name}"`).join(", ")}.`,
+        phaseUnknown: (n: number, name: string, names: readonly string[]) =>
+          `Task ${n}: "${name}" is no phase of this fleet type. Its phases, in order: ${names.map((title) => `"${title}"`).join(", ")}.`,
+        phaseRole: (n: number, role: string, phase: string, roles: readonly string[]) =>
+          `Task ${n}: the role ${role} does not work in phase "${phase}", whose roles are ${roles.join(", ")}. Give it one of them, or the phase its role works in.`,
+        phaseLaterPlan: (n: number, phase: string, first: string) =>
+          `Sub-task ${n}: plan approval is by phase, so the plan holds the first phase, "${first}", only. "${phase}" is planned once the phase before it settled, from what it found, and approved at its gate.`,
+        phaseLinked: (n: number, first: string) =>
+          `Sub-task ${n}: a linked agent's sub-task starts at the go-ahead, which opens the first phase only: give it phase "${first}", or give a later phase's sub-task to agent "new".`,
+        phaseFirstStarts: (first: string) => `The go-ahead opens the first phase, "${first}": give it at least one sub-task that waits for no other task.`,
+        phaseNotOpen: (n: number, phase: string, before: string, gate: string, atGate: boolean) =>
+          gate
+            ? `Task ${n}: phase "${phase}" is not open, and plan approval is by phase: its tasks are approved at its gate ("${gate}"). ` +
+              (atGate ? "Ask the user, then propose them with propose_plan: their approval opens it." : `Once "${before}" settled, dummyPlane tells you: ask the user, then propose them with propose_plan.`)
+            : `Task ${n}: phase "${phase}" is not open yet: it opens once "${before}" settled, and dummyPlane tells you; add its tasks then.`,
+        onePhaseAtATime: (phases: readonly string[]) =>
+          `An amendment opens one phase at a time, at its gate: this one has tasks of ${phases.map((phase) => `"${phase}"`).join(" and ")}. Propose the next phase's tasks alone.`,
+        phaseNotNext: (phase: string, left: { phase: string; why: string; after?: string } | null) =>
+          `Phase "${phase}" cannot be proposed now: ` +
+          (left?.phase === phase && left.why === "before" && left.after
+            ? `"${left.after}" has not settled yet (every task of it done and merged). dummyPlane tells you once it has.`
+            : left?.why === "gate" || left?.why === "plan"
+              ? `the next phase is "${left.phase}".`
+              : "no phase waits at its gate now."),
+        opensWithTasks: (phase: string) => `This amendment opens phase "${phase}" at its gate: give it at least one task of that phase (phase "${phase}").`,
+      },
+      /** What holds a waiting task of a phase not open (`phaseHold`), as `queue` says it. */
+      holdText: holdWords,
+      heldNext: (title: string, hold: { phase: string; why: "before" | "gate"; after?: string; gate?: string }) =>
+        `The next task, "${title}", cannot start: ${holdWords(hold)}. It starts once its phase opens.`,
+      heldStart: (title: string, hold: { phase: string; why: "before" | "gate"; after?: string; gate?: string }) => `"${title}" does not start: ${holdWords(hold)}.`,
+      /** What keeps the mission from ending (`phasesLeft`), for finish and land. */
+      leftText: (left: { phase: string; why: "plan" | "gate" | "before" | "open"; after?: string }) =>
+        left.why === "plan"
+          ? `phase "${left.phase}" waits for its tasks`
+          : left.why === "gate"
+            ? `phase "${left.phase}" waits at its gate for the user`
+            : left.why === "open"
+              ? `phase "${left.phase}" opens now`
+              : `phase "${left.phase}" is still to come, once "${left.after ?? ""}" settled`,
+      notOver: (left: string) => `The mission is not over: ${left}. Wait for it; if the user wants to stop here, the Fleet ends the mission with stop_mission.`,
+      notLanded: (left: string) => `Not yet: ${left}. The mission is landed once its last phase is through, or once the Fleet stopped it.`,
+      /** The amendment that opens a phase, as the user reads it in the Fleet's panel. */
+      amendmentTask: (phase: string, gate: string, task: string) => `Phase "${phase}"${gate ? `, its gate: ${gate}` : ""} — ${task}`,
+      appliedAtOnce: (change: AmendmentChange) =>
+        `Applied at once, without the user's approval: inside an open phase the waiting tasks are yours to change. ${changeText(change)}. The queue and the board follow; the tasks at work are untouched.`,
+      approvalOpens: (phase: string) => ` The approval opens phase "${phase}": its tasks start as seats free up.`,
+      state: { settled: "settled", open: "open", toPlan: "open, waiting for its tasks", gate: "waiting at its gate", later: "not open yet" },
+      lines: {
+        /** A whole plan's phase at its gate (to the Manager). */
+        gateWhole: (after: string, phase: string, gate: string, count: number) =>
+          `Phase "${after}" settled: every task of it is done and merged. Phase "${phase}" waits at its gate with its ${plural(count, "task", "tasks")}: ask the user with need_user, gate "${phase}": ${gate} Once they answer, call pass_gate with their answer: its tasks start then. Nothing to finish meanwhile.`,
+        opens: (after: string, phase: string, count: number) =>
+          count > 0
+            ? `Phase "${after}" settled. Phase "${phase}" opens, with no gate: its ${plural(count, "task starts", "tasks start")} as seats free up.`
+            : `Phase "${after}" settled. Phase "${phase}" has no task in the plan: it is passed.`,
+        /** Under approval by phase (to the Fleet). */
+        gateFleet: (after: string, phase: string, gate: string) =>
+          `Phase "${after}" settled: every task of it is done and merged. Phase "${phase}" is next, behind its gate: ask the user "${gate}", plan the phase from what "${after}" found, then propose its tasks with propose_plan, each with phase "${phase}": the user's approval of that amendment is their answer, and opens the phase. If they want no more, stop_mission ends the mission.`,
+        planFleet: (after: string, phase: string) =>
+          `Phase "${after}" settled. Phase "${phase}" has no gate and is open now: plan it from what "${after}" found and add its tasks with add_tasks, each with phase "${phase}": they start at once.`,
+        /** Under approval by phase (to the Manager). */
+        waitFleet: (after: string, phase: string) => `Phase "${after}" settled. The Fleet plans phase "${phase}" with the user: its tasks reach the board once planned. Nothing to finish meanwhile.`,
+        /** need_user with gate (to the Fleet). */
+        gateAsked: (manager: string, phase: string, reason: string) =>
+          `${manager} asks the user the gate of phase "${phase}": ${reason} They answer in its terminal, or tell you and you pass it on with message_manager: the Manager then opens the phase with pass_gate.`,
+        gatePassed: (manager: string, phase: string, answer: string) =>
+          `${manager} passed the gate of phase "${phase}" with the user's answer: "${answer}". Its tasks start now. If the user did not answer so, tell the Manager with message_manager.`,
+        /** An idle team whose phase has not settled. */
+        unsettled: (phase: string, next: string, tasks: readonly { title: string; state: string }[]) =>
+          `Nothing moves: phase "${phase}" has not settled, so phase "${next}" waits. ` +
+          (tasks.length > 0 ? `Not through: ${tasks.map((task) => `"${task.title}" (${task.state})`).join(", ")}. ` : "") +
+          "Merge what is done (merge); take up what is blocked, failed or left (reassign, next_task, relaunch), or ask the Fleet to drop it with an amendment.",
+        /** The stall watch's open work under approval by phase: a phase opened with no task yet. */
+        openPlan: (phase: string) => `phase "${phase}" waits for its tasks: the Fleet plans it`,
+        /** The Manager's line when an amendment changed an open phase's waiting tasks at once. */
+        appliedOpen: (fleet: string, change: AmendmentChange, cardsKept: readonly string[]) =>
+          `${fleet} changed the waiting tasks of an open phase: ${changeText(change)}. The queue and the board follow; the tasks at work are untouched.` +
+          (cardsKept.length > 0 ? ` The cards of ${cardsKept.map((title) => `"${title}"`).join(", ")} stay on the board: move them out of the to-do column, they are no task of the team any more.` : ""),
+      },
+      /** The gate tools of a whole plan: need_user with gate, pass_gate. */
+      gate: {
+        none: "This mission has no phases: no gate to ask or pass.",
+        byApproval: "Plan approval is by phase on this mission: the Fleet asks each gate, and the user's approval of that phase's tasks passes it. Neither need_user's gate nor pass_gate is for it.",
+        unknown: (name: string, names: readonly string[]) => `"${name}" is no phase of this mission. Its phases, in order: ${names.map((title) => `"${title}"`).join(", ")}.`,
+        open: (phase: string) => `Phase "${phase}" is open already.`,
+        notNow: (phase: string, left: { phase: string; why: string; after?: string } | null) =>
+          `Phase "${phase}" is not at its gate: ${left ? (left.why === "before" ? `"${left.after ?? ""}" has not settled yet` : `the next phase is "${left.phase}"`) : "no phase waits at a gate"}. dummyPlane tells you when one does.`,
+        askFirst: (phase: string, gate: string) => `Ask the user first, with need_user and gate "${phase}": ${gate} Then pass_gate with their answer.`,
+        answerMissing: "answer: what the user answered, in their words, on one line.",
+        passed: (phase: string, count: number) => `Phase "${phase}" is open: its ${plural(count, "task starts", "tasks start")} as seats free up. The Fleet hears the user's answer.`,
+      },
+      tools: {
+        planPhase:
+          "On a fleet type with phases, required: the title of the phase it belongs to, as your instructions list them. Its role must work in that phase. A task of a phase that is not open waits in the queue; under plan approval by phase the plan holds the first phase only, and a linked agent's sub-task is of the first phase. In an amendment, an edit keeps the waiting task's phase when you leave it out. On a Generic fleet, or a type without phases, leave it out.",
+        taskPhase:
+          "On a fleet type with phases, required: the title of the phase it belongs to. Its role must work in that phase. It waits in the queue until its phase opens; under plan approval by phase, only an open phase takes tasks this way. On a Generic fleet, or a type without phases, leave it out.",
+        needUserGate: "Only to ask the gate of a phase that waits at it (dummyPlane tells you which, plan approved whole): that phase's title. Once the user answers, call pass_gate.",
+        passGate:
+          "Manager, on a mission whose whole plan was approved at the go-ahead. The user answered the gate of the phase that waits at it, which you asked with need_user and gate: that phase opens and its tasks start; the Fleet hears the answer. Only once they answered, never on a guess: if they said no, tell the Fleet with message_fleet instead.",
+        passGatePhase: "The phase's title.",
+        passGateAnswer: "What the user answered, in their words, on one line.",
       },
     },
     review: {

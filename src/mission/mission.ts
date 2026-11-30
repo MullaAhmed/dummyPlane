@@ -3,6 +3,7 @@ import type { AgentBranch } from "@/ipc/mission";
 import type { AgentId, Permission } from "@/ipc/pty";
 import { cutWhole, HALF_CHARACTER } from "@/lib/cut";
 import { agentMessages } from "@/mcp/messages";
+import { budgetTargets, readFlow, type MissionFlow } from "./flow";
 import { readLevel, type Level } from "./router";
 import type { TicketSource } from "./tickets";
 
@@ -115,6 +116,8 @@ export interface Amendment {
   drop: string[];
   /** Titles of the waiting tasks that `tasks` replace: one that waits no more by the time it is applied is no task to add again. */
   replaces?: string[];
+  /** The phase its approval opens (`./phases`, plan approval by phase): the user's answer to that phase's gate. */
+  opens?: string;
 }
 
 /** A task an agent is through with, for the morning report. */
@@ -307,6 +310,8 @@ export interface Mission {
    * Claude session of the mission is started with `--add-dir` on. None on a Generic fleet, or a type without them.
    */
   folders?: MissionFolders;
+  /** Its fleet type's phases and switches, as its plan was proposed, and the phases opened since (`./flow`, `./phases`). None on Generic. */
+  flow?: MissionFlow;
 }
 
 /** A typed mission's folders (`Mission.folders`), `{mission}` replaced by its slug. */
@@ -490,6 +495,7 @@ function readQueued(task: QueuedTask): QueuedTask {
     ...(waitsFor.length > 0 ? { waitsFor } : {}),
     ...(readPlanPreset(task.preset) ?? {}),
     ...(readPlanRole(task.role) ?? {}),
+    ...(typeof task.phase === "string" && task.phase.trim() ? { phase: task.phase.trim() } : {}),
   };
 }
 
@@ -515,7 +521,8 @@ function readAmendment(raw: unknown): Amendment | undefined {
   const drop = Array.isArray(r.drop) ? r.drop.filter((title): title is string => typeof title === "string" && title !== "") : [];
   if (typeof r.task !== "string" || (tasks.length === 0 && drop.length === 0)) return undefined;
   const replaces = Array.isArray(r.replaces) ? r.replaces.filter((title): title is string => typeof title === "string" && title !== "") : [];
-  return { task: r.task, tasks, drop, ...(replaces.length > 0 ? { replaces } : {}) };
+  const opens = typeof r.opens === "string" ? r.opens.trim() : "";
+  return { task: r.task, tasks, drop, ...(replaces.length > 0 ? { replaces } : {}), ...(opens ? { opens } : {}) };
 }
 
 /** A saved mission; undefined when absent or unreadable. A launch cut short by a restart is back to its plan. */
@@ -559,6 +566,8 @@ export function readMission(raw: unknown): Mission | undefined {
   if (landing) mission.landing = landing;
   const folders = readFolders(r.folders);
   if (folders) mission.folders = folders;
+  const flow = readFlow(r.flow);
+  if (flow) mission.flow = flow;
   return mission;
 }
 
@@ -913,11 +922,12 @@ export interface NearBudget {
 }
 
 /**
- * The members at 80 % of their budget with no report, each told once. Not overnight: a night's budgets are targets
- * and nobody is there to extend them. One that went past 100 % between two looks is told that overrun, not this.
+ * The members at 80 % of their budget with no report, each told once. Not where budgets are targets (`budgetTargets`):
+ * a night's, where nobody is there to extend them, and a fleet type's whose work has no known length. One that went past
+ * 100 % between two looks is told that overrun, not this.
  */
 export function nearBudgets(mission: Mission, now: number): NearBudget[] {
-  if (mission.state !== "en_cours" || mission.overnight) return [];
+  if (mission.state !== "en_cours" || budgetTargets(mission)) return [];
   return mission.members.flatMap((m): NearBudget[] => {
     if (m.sentAt === undefined || m.report || m.handedTo || m.abandoned || m.nearTold || m.overdue) return [];
     const budget = budgetOf(m);

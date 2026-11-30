@@ -10,6 +10,7 @@ import { notify } from "./events";
 import { fleetTypeOf, GENERIC_READ, typedBriefNote, typedFleet } from "./fleetType";
 import { assign, leftBehind, mergeMember, newMember, subTaskText, withTeamNote, withTicketNote } from "./launch";
 import { newWorktreeLine } from "./setup";
+import { advancePhases, phaseHold, phaseIdleLine } from "./phases";
 import { conflictPending, NEW_AGENT, noNewWork, type Member, type Mission, type QueuedTask, type Report, type SubTask } from "./mission";
 import { agentState, canvasKnown, isFleetClosed, missionOf, missionRunner, setMission, updateMember } from "./store";
 import { teamAgent } from "./teamModel";
@@ -129,10 +130,14 @@ function skipped(fleetId: string, mission: Mission, task: QueuedTask, tell = tru
   return true;
 }
 
-/** The queue's tasks nobody is starting on yet, that wait for no other task and that nobody else is at work on. */
+/**
+ * The queue's tasks nobody is starting on yet, whose phase is open (`./phases`), that wait for no other task and that
+ * nobody else is at work on.
+ */
 function openTasks(fleetId: string, mission: Mission, tell = true): QueuedTask[] {
-  // A task waiting for others (`waitsFor`) takes no seat, nor a merging member's, before each of them is in.
-  return (mission.queue ?? []).filter((task) => !seatHeld(fleetId, task.title) && waitingOn(mission, task).length === 0 && !skipped(fleetId, mission, task, tell));
+  // A task waiting for others (`waitsFor`) takes no seat, nor a merging member's, before each of them is in; nor does
+  // one whose phase has not opened.
+  return (mission.queue ?? []).filter((task) => !seatHeld(fleetId, task.title) && !phaseHold(mission, task) && waitingOn(mission, task).length === 0 && !skipped(fleetId, mission, task, tell));
 }
 
 /**
@@ -219,11 +224,14 @@ function fill(fleetId: string): Promise<void> {
  */
 export async function pumpQueue(fleetId: string): Promise<void> {
   settleQueue(fleetId);
+  // A merge (`merge`, the queue's), an approval or a settled card may have settled a phase: the next one may open first.
+  advancePhases(fleetId);
   const mission = missionNow(fleetId);
   if (!mission?.queue?.length || !canStart(fleetId, mission)) return;
   // Each merge holds its seat at once: the parallel fill leaves it its task.
   const merges = unmerged(mission).filter((m) => !moving.has(m.nodeId)).map((m) => mergeThenFill(fleetId, m.nodeId));
   await Promise.all([...merges, fill(fleetId)]);
+  if (advancePhases(fleetId)) await fill(fleetId);
 }
 
 /** What a waiting task still waits for, and where each stands. */
@@ -235,10 +243,16 @@ function tellIfIdle(fleetId: string) {
   if (mission?.state !== "en_cours" || !mission.queue) return;
   const team = mission.members.filter((m) => !m.handedTo);
   if (team.some((m) => !m.report || moving.has(m.nodeId)) || seatsHeld(fleetId) > 0) return;
-  const waiting = mission.queue.filter((task) => waitingOn(mission, task).length > 0);
+  const waiting = mission.queue.filter((task) => !phaseHold(mission, task) && waitingOn(mission, task).length > 0);
+  // A phase left (`./phases`): not "empty, land and finish" nor "stuck"; what keeps the phase from settling, or nothing
+  // once it settled, the phases' own news telling what comes next.
+  const phase = waiting.length === 0 ? phaseIdleLine(mission) : undefined;
+  if (phase === null) return;
   // Nobody works, so what a task waits for will not come on its own: say which, not "no new agent could take it".
   const line =
-    mission.queue.length === 0
+    phase !== undefined
+      ? phase
+      : mission.queue.length === 0
       ? t().lines.queueEmpty(mission.overnight === true)
       : waiting.length > 0
         ? t().lines.queueWaits(waiting.map((task) => ({ title: task.title, waits: unmet(mission, task) })))
@@ -275,6 +289,9 @@ export async function afterReport(fleetId: string, nodeId: string): Promise<void
   const merges = mission?.queue?.length && member?.report?.status === "termine" && canStart(fleetId, mission);
   // Merging first: `fill` sees its seat taken and leaves it the first task.
   await Promise.all([merges ? mergeThenFill(fleetId, nodeId) : undefined, fill(fleetId)]);
+  // Its report or its merge may have settled its phase: the next one opens, its tasks taking their seats, or its gate is
+  // asked, before the idle line.
+  if (advancePhases(fleetId)) await fill(fleetId);
   tellIfIdle(fleetId);
 }
 
@@ -298,14 +315,17 @@ export async function giveNext(fleetId: string, member: Member): Promise<{ given
     const waiting = (mission.queue ?? []).filter((task) => !seatHeld(fleetId, task.title));
     const held = waiting.map((task) => ({ task, who: holderOf(fleetId, mission, task) })).find(({ who }) => who);
     if (held?.who) return { refused: t().lines.duplicateNext(held.task.title, held.who) };
-    // Or tasks that wait for others: say for which.
-    const blocked = waiting.find((task) => waitingOn(mission, task).length > 0);
+    // Or tasks that wait for others, in an open phase: say for which.
+    const blocked = waiting.find((task) => !phaseHold(mission, task) && waitingOn(mission, task).length > 0);
     if (blocked) return { refused: t().lines.nextWaits(blocked.title, unmet(mission, blocked)) };
     // Or tasks whose role is at its cap: say which role holds them, and who.
     const capped = openTasks(fleetId, mission, false)
       .map((task) => ({ task, hold: capHold(fleetId, mission, task) }))
       .find(({ hold }) => hold);
-    return { refused: capped?.hold ? t().lines.roleCapped(capped.task.title, capped.hold) : t().lines.nothingFor(member.name) };
+    if (capped?.hold) return { refused: t().lines.roleCapped(capped.task.title, capped.hold) };
+    // Or tasks of a phase not open yet (`./phases`): say which phase holds them, and what it waits for.
+    const phased = waiting.map((task) => ({ task, hold: phaseHold(mission, task) })).find(({ hold }) => hold);
+    return { refused: phased?.hold ? t().phases.heldNext(phased.task.title, phased.hold) : t().lines.nothingFor(member.name) };
   }
   if (!canvasKnown(fleetId)) return { refused: t().reassign.hidden };
   if (!seatLeft(fleetId, mission)) return { refused: t().lines.noSeat(seatsOf(fleetId, mission)) };

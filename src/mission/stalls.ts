@@ -12,6 +12,7 @@ import { isRestarting, isRunning } from "@/store/terminalStatus";
 import { notify } from "./events";
 import { missionMessages } from "./messages";
 import type { Member, Mission } from "./mission";
+import { phasesLeft } from "./phases";
 import { isFleetClosed, missionOf, missionRunner } from "./store";
 
 /**
@@ -132,6 +133,10 @@ export function openWork(mission: Mission): string[] {
     ...(undecided.length ? [t.openUndecided(names(undecided))] : []),
   ];
   const everyoneReported = mission.members.length > 0 && mission.members.every((m) => m.report || m.handedTo || m.abandoned);
+  // A phase left (`./phases`): the mission is not to finish. A phase waiting for its tasks is the Fleet's to plan; one
+  // at its gate, or still to come, waits on the user or on the work above.
+  const left = phasesLeft(mission);
+  if (left) return work.length === 0 && left.why === "plan" ? [messages(agentMessages).phases.lines.openPlan(left.phase)] : work;
   return work.length === 0 && everyoneReported && !(mission.queue?.length ?? 0) ? [t.openFinish] : work;
 }
 

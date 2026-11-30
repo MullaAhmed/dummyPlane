@@ -714,7 +714,7 @@ describe("a mission its Manager runs", () => {
     const list = (await answer({ callId: 1, nodeId: "boss", method: "tools/list", params: {} })) as { tools: { name: string }[] };
     expect(list.tools.map((t) => t.name)).toEqual([
       "mission", "add_tasks", "queue", "next_task", "board", "move_card", "team", "read_output", "write", "extend",
-      "interrupt", "relaunch", "reassign", "merge", "finish", "need_user", "message_fleet", "land", "close_agent", "output_guide", "run_command", "answer_dialog", "read_node", "notes",
+      "interrupt", "relaunch", "reassign", "merge", "finish", "need_user", "pass_gate", "message_fleet", "land", "close_agent", "output_guide", "run_command", "answer_dialog", "read_node", "notes",
     ]);
     // close_agent is the Manager's alone: an agent of the team is refused it.
     expect(textOf(await call("robin", "close_agent", { agent: "Robin" }))).toBe("This tool is for a mission's Manager.");

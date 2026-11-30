@@ -341,13 +341,14 @@ describe("add_tasks", () => {
     expect(textOf(generic)).toContain("this fleet has no roster, being Generic");
   });
 
-  it("is not told of a roster when no task names a role: no fleet type is read", async () => {
+  it("is not told of a roster when no task names a role; its type is read once, for its phases (card 7)", async () => {
     fleetTypesStore.setState({ byProject: {}, status: {} });
     const { readSavedFleetTypes } = await import("@/fleetTypes/ipc");
     vi.mocked(readSavedFleetTypes).mockClear();
     expect((await call("add_tasks", { tasks: [task("Docs")] })).isError).toBeUndefined();
-    expect(readSavedFleetTypes).not.toHaveBeenCalled();
-    expect(fleetTypesStore.getState().status).toEqual({});
+    // A typed fleet's tasks take a phase when its type has phases: the type is read for them, once, before a plan.
+    expect(readSavedFleetTypes).toHaveBeenCalledTimes(1);
+    expect(missionNow().queue?.map((queued) => queued.role)).toEqual([undefined]);
   });
 });
 

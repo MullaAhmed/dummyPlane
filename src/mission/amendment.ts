@@ -11,6 +11,7 @@ import { notify } from "./events";
 import { fleetNameOf } from "./manager";
 import { missionMessages } from "./messages";
 import { MAX_QUEUE, namedCard, namedPreset, namedRole, NEW_AGENT, readTaskFields, sameName, withRoleLevel, type Amendment, type Mission, type PlanGroup, type PlanPreset, type PlanRole, type PresetLookup, type QueuedTask, type RoleLookup } from "./mission";
+import { openedByApproval, plannedWith } from "./phases";
 import { pumpQueue } from "./queue";
 import { missionOf, setMission } from "./store";
 import { resolvedWaits, startedTitles, waitState } from "./waits";
@@ -235,9 +236,23 @@ function followOnBoard(fleetId: string, mission: Mission, edited: readonly Queue
 }
 
 /**
+ * The checked changes applied: the new tasks get their card now, in the to-do column of a board a Manager runs, the board
+ * follows the edited and dropped ones, and the queue is saved with `patch`. What changed, and the dropped tasks whose card
+ * stays.
+ */
+function applyChanges(fleetId: string, mission: Mission, settled: { queue: QueuedTask[] } & Changes, patch: Partial<Mission>) {
+  const carded = addTaskCards(fleetId, settled.added);
+  const queue = settled.queue.map((task) => carded.find((other) => same(other.title, task.title)) ?? task);
+  const kept = followOnBoard(fleetId, mission, settled.edited, settled.dropped);
+  setMission(fleetId, { queue, ...patch });
+  return { change: titlesOf(settled), kept, latest: missionOf(nodesStore.getState().nodes[fleetId]) ?? mission };
+}
+
+/**
  * "Apply the changes": the amendment is checked once more against the mission as it stands (a task may have started,
  * or the Manager queued another), then applied whole, or not at all: the Fleet is told which. The board follows (new
- * tasks get their card), the Manager and the Fleet hear what changed, and the queue goes on with it.
+ * tasks get their card), the Manager and the Fleet hear what changed, and the queue goes on with it. One that opens a
+ * phase at its gate (`opens`, plan approval by phase) opens it, once that phase is still the one at its gate.
  */
 export function approveAmendment(fleetId: string): void {
   const mission = missionOf(nodesStore.getState().nodes[fleetId]);
@@ -252,20 +267,38 @@ export function approveAmendment(fleetId: string): void {
   if (typeof settled === "string") return voided(settled);
   const already = alreadyOnIt(fleetId, mission, settled.added);
   if (already.length > 0) return voided(t().fleet.duplicateTasks(already));
-  // The new tasks get their card now, in the to-do column of a board a Manager runs.
-  const carded = addTaskCards(fleetId, settled.added);
-  const queue = settled.queue.map((task) => carded.find((other) => same(other.title, task.title)) ?? task);
-  const kept = followOnBoard(fleetId, mission, settled.edited, settled.dropped);
-  setMission(fleetId, { queue, amendment: undefined });
-  const change = titlesOf(settled);
-  const latest = missionOf(nodesStore.getState().nodes[fleetId]) ?? mission;
+  const opened = amendment.opens ? openedByApproval(mission, amendment.opens) : {};
+  if (typeof opened === "string") return voided(opened);
+  const { change, kept, latest } = applyChanges(fleetId, mission, settled, { amendment: undefined, ...opened });
+  const opens = amendment.opens ? t().phases.approvalOpens(amendment.opens) : "";
   if (latest.manager && latest.board) {
     talk(fleetId, latest.board);
     talk(latest.board, latest.manager);
-    notify(latest.manager, t().lines.amendmentApplied(fleetNameOf(fleetId), change, kept));
+    notify(latest.manager, t().lines.amendmentApplied(fleetNameOf(fleetId), change, kept) + opens);
   }
-  notify(fleetId, t().fleet.amendmentApproved(change));
+  notify(fleetId, t().fleet.amendmentApproved(change) + opens);
   void pumpQueue(fleetId);
+}
+
+/**
+ * An amendment of an open phase's waiting tasks, under plan approval by phase (`./phases` amendmentKind): applied at once,
+ * without the user, checked as the user's approval checks it. The Manager hears what changed; the answer is the Fleet's.
+ */
+export function applyAtOnce(fleetId: string, amendment: Amendment): { said: string } | { refused: string } {
+  const mission = missionOf(nodesStore.getState().nodes[fleetId]);
+  if (!mission || mission.state !== "en_cours") return { refused: t().fleet.noMission };
+  const settled = settledAmendment(mission, amendment, inFlightTitles(fleetId, mission));
+  if (typeof settled === "string") return { refused: settled };
+  const already = alreadyOnIt(fleetId, mission, settled.added);
+  if (already.length > 0) return { refused: t().fleet.duplicateTasks(already) };
+  const { change, kept, latest } = applyChanges(fleetId, mission, settled, plannedWith(mission, settled.added));
+  if (latest.manager && latest.board) {
+    talk(fleetId, latest.board);
+    talk(latest.board, latest.manager);
+    notify(latest.manager, t().phases.lines.appliedOpen(fleetNameOf(fleetId), change, kept));
+  }
+  void pumpQueue(fleetId);
+  return { said: t().phases.appliedAtOnce(change) };
 }
 
 /** "Decline": nothing changed; the Fleet is told, to ask the user what they want. */

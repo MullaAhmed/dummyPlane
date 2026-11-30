@@ -5,6 +5,8 @@ import { nodesStore } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { notify } from "./events";
 import { checkStalls } from "./stalls";
+import { budgetTargets } from "./flow";
+import { checkPhases, waitsAtGate } from "./phases";
 import { nearBudgets, overruns, remainingGlobal, windingDown, type Mission } from "./mission";
 import { missionMessages } from "./messages";
 import { agentState, isFleetClosed, missionOf, missionRunner, setMission, updateMember } from "./store";
@@ -32,13 +34,14 @@ export function forgetLooks() {
 
 /**
  * Whether the whole mission only waits on the user: an agent of its team is held by a dialog (a permission, an expired
- * login) and none works, its runner included. The agents' budgets do not run then: nobody could have used the time.
+ * login), or the mission waits at a phase's gate (`./phases`), and none works, its runner included. The agents' budgets
+ * do not run then: nobody could have used the time.
  */
 export function onlyUserWaits(fleetId: string, mission: Mission): boolean {
   const open = mission.members.filter((m) => m.sentAt !== undefined && !m.report && !m.handedTo && !m.abandoned && isRunning(m.nodeId));
   const agents = [...open.map((m) => m.nodeId), missionRunner(fleetId)].filter((id) => isRunning(id));
   const states = agents.map((id) => agentState(id));
-  return open.some((m) => agentState(m.nodeId) === "attend") && !states.includes("travaille");
+  return (open.some((m) => agentState(m.nodeId) === "attend") || waitsAtGate(mission)) && !states.includes("travaille");
 }
 
 /** Adds the time since the last look to the budgets of a mission that only waits on the user. */
@@ -79,8 +82,9 @@ export function checkBudgets(now = Date.now()) {
       const key = `${fleetId}:${overrun.nodeId}:${overrun.level}`;
       if (waiting.has(key)) continue;
       const before = mission.members.find((m) => m.nodeId === overrun.nodeId)?.overdue ?? 0;
-      // Overnight a budget is a target and nobody is there: the morning report shows it.
-      if (overrun.level === 2 && !mission.overnight) toast.warning(said.overBudgetTwice(overrun.name, overrun.budget));
+      // Overnight a budget is a target and nobody is there: the morning report shows it. So is a fleet type's whose
+      // budgets are targets (`budgetTargets`): its work's length was not known in advance.
+      if (overrun.level === 2 && !budgetTargets(mission)) toast.warning(said.overBudgetTwice(overrun.name, overrun.budget));
       const told = () => {
         waiting.delete(key);
         const known = missionOf(nodesStore.getState().nodes[fleetId])?.members.find((m) => m.nodeId === overrun.nodeId)?.overdue;
@@ -89,7 +93,7 @@ export function checkBudgets(now = Date.now()) {
       if (before < 1 && !waiting.has(`${fleetId}:${overrun.nodeId}:1`)) {
         // Recorded as told once typed: a line lost with the app is told again at the next start.
         waiting.add(key);
-        const over = mission.overnight ? lines.targetOver : lines.budgetOver;
+        const over = budgetTargets(mission) ? lines.targetOver : lines.budgetOver;
         notify(missionRunner(fleetId), over(overrun.name, overrun.task, overrun.budget), told);
       } else told();
     }
@@ -115,6 +119,8 @@ export function installMissionClock(): () => void {
   const timer = setInterval(() => {
     checkBudgets();
     checkStalls();
+    // What no report nor merge moved on: a phase settled meanwhile (a card the user moved to Done) opens the next.
+    checkPhases();
   }, CLOCK_MS);
   return () => clearInterval(timer);
 }

@@ -45,6 +45,7 @@ import { levelModel, modelLabel } from "./router";
 import { levelsRequired, routesLinked, teamAgent, teamModel } from "./teamModel";
 import { copyArgs, presetGone, teamPreset, type TeamPreset } from "./presets";
 import { startsAtGoAhead } from "./caps";
+import { goAheadFlow, heldAtGoAhead, phaseHold } from "./phases";
 import { fleetTypeOf, GENERIC_READ, missionFolders, missionScratch, scratchRefusal, typedBriefNote, typedFleet } from "./fleetType";
 import { agentState, canvasKnown, linkedTeamAgents, linkedGroups, missionOf, missionRunner, fleetShown, releaseSpawnedPermission, setMission, spawnedUnder, updateMember, workspaceCanvas } from "./store";
 
@@ -412,8 +413,11 @@ export async function launchMission(fleetId: string): Promise<void> {
   }
   // Max agents start at once, each role of a typed fleet up to its cap (`./caps`); the plan's other sub-tasks wait at
   // the head of the queue for a seat, those that wait for other tasks (`waitsFor`) whatever their place: they are handed
-  // out as those are done.
-  const plan = startsAtGoAhead(mission.plan, mission.maxAgents);
+  // out as those are done. So do a typed mission's sub-tasks of a phase after the first, which the go-ahead opens alone (`./phases`).
+  const plan = startsAtGoAhead(
+    mission.plan.filter((task) => !heldAtGoAhead(mission, task)),
+    mission.maxAgents,
+  );
   const waiting = mission.plan.filter((task) => !plan.includes(task)).map(queuedTask);
   const restarts: Restarts = new Map();
   // Every agent of the team starts in a new worktree: what it is told of its dependencies is read while the team forms.
@@ -436,7 +440,8 @@ export async function launchMission(fleetId: string): Promise<void> {
   const queue = [...waiting, ...(missionOf(nodesStore.getState().nodes[fleetId])?.queue ?? mission.queue ?? [])];
   const carded = addTaskCards(fleetId, plan);
   const cardedQueue = addTaskCards(fleetId, queue);
-  setMission(fleetId, { state: "en_cours", startedAt: Date.now(), ...team, plan: carded, frameId: undefined, ...(cardedQueue.length > 0 ? { queue: cardedQueue } : {}) });
+  // A typed mission's first phase opens with the go-ahead, which answered its gate (`./phases`).
+  setMission(fleetId, { state: "en_cours", startedAt: Date.now(), ...team, plan: carded, frameId: undefined, ...(cardedQueue.length > 0 ? { queue: cardedQueue } : {}), ...goAheadFlow(mission) });
   const started = missionOf(nodesStore.getState().nodes[fleetId]) ?? mission;
   // The Manager gets its orders; the Fleet hears nothing of the team from now on (`missionRunner`).
   const names = team.members.map((m) => `${m.name} (${m.task})`).join(", ");
@@ -837,6 +842,9 @@ export function leftBehind(fleetId: string, mission: Mission, made: Member) {
  */
 export async function newMember(fleetId: string, workspaceId: string, mission: Mission, task: SubTask, takeOver?: Member): Promise<Member | string> {
   if (!mission.project || !mission.slug) return t().launch.noFolder;
+  // A task of a phase not open starts in no new terminal, whichever path asks (the queue, reassign, a new group's).
+  const held = phaseHold(mission, task);
+  if (held) return t().phases.heldStart(task.title, held);
   const { frames } = workspaceCanvas(workspaceId);
   // The sub-task's group if it still exists, else the mission's.
   const chosen = frames.find((f) => f.id === task.group?.id);
@@ -936,6 +944,9 @@ export async function reassignTask(fleetId: string, fromNodeId: string, target: 
     // A task `next_task` abandoned stays with its agent's report: nobody takes it over.
     return holder?.abandoned ? r.abandoned(holder.task, titles) : t().fleet.noSubtask(holder?.task ?? "", titles);
   }
+  // Its phase not open (`./phases`): nobody takes it up before it opens.
+  const held = phaseHold(mission, task);
+  if (held) return t().phases.heldStart(task.title, held);
   let to: Member;
   let keptKit: string | undefined;
   // A finished member dummyPlane stopped to free its memory starts again on its conversation for the sub-task (`@/agents/finishedStop`).
