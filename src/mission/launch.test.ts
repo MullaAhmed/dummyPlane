@@ -2696,8 +2696,7 @@ describe("a typed fleet's go-ahead (docs/design/fleets.md, \"How it applies\")",
       terminalStatusStore.getState().set("n7", { state: "running" });
       await reassignTask("chef", "batman", "nouveau");
       expect(launchGroup).toHaveBeenCalledTimes(1);
-      // TODO(lead): fails until groups.ts' `Staffing` takes the grant (`addDirs`, one list for every agent of the group) and
-      // `newMember`'s launchGroup call passes `kit.addDirs`; the key name is this test's guess.
+      // The group's staffing carries the grant (`GroupStaffing.addDirs`), one list for every agent of the group.
       expect(vi.mocked(launchGroup).mock.calls[0][3]).toMatchObject({ addDirs: [SCRATCH] });
     });
   });
