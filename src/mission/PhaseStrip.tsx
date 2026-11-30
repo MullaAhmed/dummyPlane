@@ -21,7 +21,8 @@ export function PhaseStrip({ mission }: { mission: Mission }) {
   const t = useMessages(missionMessages).phases;
   const flow = mission.flow;
   if (!flow || flow.phases.length === 0) return null;
-  const list = phaseStateList(mission);
+  // While the team forms (`lancement`) nothing is open yet: the go-ahead opens the first phase as the mission starts.
+  const list = mission.state === "lancement" ? undefined : phaseStateList(mission);
   const before = list === undefined;
   const rows: { phase: FlowPhase; state: PhaseState | "first" }[] = list ?? flow.phases.map((phase, i) => ({ phase, state: i === 0 ? "first" : "later" }));
   // The current phase: the last one opened (before the go-ahead, the first, which the go-ahead opens).

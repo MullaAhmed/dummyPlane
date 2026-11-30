@@ -14,7 +14,10 @@ import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { notify } from "./events";
 import type { MissionFlow } from "./flow";
+import { holdSeat, freeSeat } from "./active";
+import { settleGroups } from "./groupCommit";
 import { missionMessages } from "./messages";
+import { commitEnds, commitStarts } from "./sharedGroups";
 import { NEW_MISSION, type Member, type Mission, type QueuedTask, type SubTask } from "./mission";
 import { MissionPanel } from "./MissionPanel";
 import { missionOf } from "./store";
@@ -259,6 +262,24 @@ describe("what holds a waiting task", () => {
 });
 
 describe("the roles against their caps", () => {
+  it("count a new agent on its way, as soon as its seat is held", async () => {
+    await show({
+      state: "en_cours",
+      startedAt: 0,
+      plan: [task("S1", { role: journey })],
+      members: [member("Hulk", "S1")],
+      queue: [queued("S2", { role: journey })],
+    });
+    expect(host.querySelector("[data-caps]")!.textContent).toContain(t.caps.role("Journey engineer", 1, 2));
+    await act(async () => holdSeat("chef", "S2"));
+    try {
+      expect(host.querySelector("[data-caps]")!.textContent).toContain(t.caps.role("Journey engineer", 2, 2));
+    } finally {
+      await act(async () => freeSeat("chef", "S2"));
+    }
+    expect(host.querySelector("[data-caps]")!.textContent).toContain(t.caps.role("Journey engineer", 1, 2));
+  });
+
   it("show only while the mission runs, and only with a capped role", async () => {
     await show({ state: "en_cours", startedAt: 0, plan: [task("Page A", { role: auditor })], members: [member("Ares", "Page A")] });
     expect(host.querySelector("[data-caps]")).toBeNull();
@@ -284,6 +305,20 @@ describe("the phases", () => {
     expect(host.querySelector("[data-phase='Audit']")!.textContent).toContain(t.phases.state.gate);
     // A whole plan's gate is asked in the foot, not under the phases.
     expect(host.querySelector("[data-phases]")!.textContent).not.toContain(t.phases.gateByFleet);
+  });
+
+  it("say a phase open and waiting for its tasks, under approval by phase, as the current one", async () => {
+    await show({ ...atGate(), flow: flow({ approval: "phase", opened: ["Capture", "Audit"], planned: ["Capture"] }), queue: [] });
+    const audit = host.querySelector<HTMLElement>("[data-phase='Audit']")!;
+    expect(audit.dataset.state).toBe("toPlan");
+    expect(audit.getAttribute("aria-current")).toBe("step");
+    expect(audit.textContent).toContain(t.phases.state.toPlan);
+  });
+
+  it("while the team forms: as before the go-ahead, which opens the first", async () => {
+    await show({ state: "lancement", flow: flow({ opened: [], planned: [] }), plan: [task("Shoot", { phase: "Capture" })] });
+    expect(host.querySelector("[data-phase='Capture']")!.textContent).toContain(t.phases.opensAtGoAhead);
+    expect(host.querySelector("[data-phase='Capture']")!.getAttribute("aria-current")).toBe("step");
   });
 
   it("under approval by phase, say the Fleet asks the gate and its approval opens the phase", async () => {
@@ -327,6 +362,11 @@ describe("a whole plan's gate", () => {
     await show(atGate());
     await act(async () => host.querySelector<HTMLFormElement>("[data-mission-gate] form")!.requestSubmit());
     expect(missionNow().flow?.passed).toEqual([{ phase: "Audit", by: "user", answer: "" }]);
+  });
+
+  it("takes a press on a Fleet that is not the active node: it stands in the panel's node chrome", async () => {
+    await show(atGate());
+    expect(host.querySelector("[data-node-chrome] [data-mission-gate]")).not.toBeNull();
   });
 
   it("keeps the keys typed in its answer from the canvas", async () => {
@@ -426,6 +466,51 @@ describe("the shared worktrees", () => {
     expect(row().querySelector("[data-group-state]")!.textContent).toBe(t.groups.conflict);
     expect(row().textContent).toContain(t.groups.conflictFiles("docs/a.md"));
     expect(row().textContent).toContain(t.groups.outside("docs/audits/x", "src/x.ts"));
+  });
+
+  it("say a group committing as soon as its commit starts, with no change to the mission", async () => {
+    await show(shared());
+    await act(async () => commitStarts("C:/w/ares"));
+    try {
+      expect(row().querySelector("[data-group-state]")!.textContent).toBe(t.groups.committing);
+    } finally {
+      await act(async () => commitEnds("C:/w/ares"));
+    }
+    expect(row().querySelector("[data-group-state]")!.textContent).toBe(t.groups.waits(t.groups.atWork("Zeus")));
+  });
+
+  it("say a group ready to commit once nothing holds it", async () => {
+    await show(shared({ members: [member("Ares", "Page A", { shared: true, sentAt: 0, report: done }), member("Zeus", "Page B", { shared: true, sentAt: 0, report: done, branch: "dummyplane/x-ares" })] }));
+    expect(row().querySelector("[data-group-state]")!.textContent).toBe(t.groups.due);
+  });
+
+  it("say a commit that failed, in the danger tone, the Manager's merge taking it again", async () => {
+    mockIPC((cmd) => (cmd === "mission_commit_shared" ? Promise.reject(new Error("index.lock exists")) : null));
+    const both = { shared: true as const, sentAt: 0, report: done, worktree: "C:/w/stuck-commit", branch: "dummyplane/x-stuck-commit" };
+    await show(shared({ slug: "x", worktree: "C:/w/mission", members: [member("Ares", "Page A", both), member("Zeus", "Page B", both)] }));
+    await act(async () => {
+      await settleGroups("chef", { tell: false });
+    });
+    const state = row().querySelector<HTMLElement>("[data-group-state]")!;
+    expect(state.textContent).toBe(t.groups.commitFailed);
+    expect(state.className).toContain("text-dp-danger");
+  });
+
+  it("say a merge that failed once its group was committed", async () => {
+    mockIPC((cmd) => (cmd === "mission_merge" ? Promise.reject(new Error("could not lock")) : null));
+    const both = { shared: true as const, sentAt: 0, report: done, worktree: "C:/w/stuck-merge", branch: "dummyplane/x-stuck-merge" };
+    await show(
+      shared({
+        slug: "x",
+        worktree: "C:/w/mission",
+        groups: [{ branch: "dummyplane/x-stuck-merge", commit: "abc1234" }],
+        members: [member("Ares", "Page A", both), member("Zeus", "Page B", both)],
+      }),
+    );
+    await act(async () => {
+      await settleGroups("chef", { tell: false });
+    });
+    expect(row().querySelector("[data-group-state]")!.textContent).toBe(t.groups.mergeFailed);
   });
 
   it("say a finished mission's group never committed, as the clean-up keeps it", async () => {

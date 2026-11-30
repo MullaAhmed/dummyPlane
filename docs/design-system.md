@@ -237,7 +237,7 @@ One word per state of an agent, on every surface: the status pill and the foot, 
 - Done: only for an agent that reported done. An agent that merely rests is Ready, never Done.
 - Inside a line the word is lowercase (`inLine`): "2 working", "1 waiting", "ready".
 - Some words name an event or a category, not a state, and stay: Stopped (no process runs), Agent exited (Claude left and the terminal is back at its shell), and Finished, the notifications' category and a mission's state.
-- A decision a panel asks of the person (a Fleet's plan go-ahead, Land, Clean up) is a wait, as an agent's question is. It counts as Waiting, shows in the waiting notice and the rail's badge, and notifies.
+- A decision a panel asks of the person (a Fleet's plan go-ahead, Land, Clean up, a typed mission's gate) is a wait, as an agent's question is. It counts as Waiting, shows in the waiting notice and the rail's badge, and notifies.
 
 Sentences:
 
@@ -265,7 +265,7 @@ Toasts (Sonner: `src/components/ui/sonner.tsx`, placed by `AppToaster`):
 - Surface: the opaque `--dp-surface`, `rounded-lg`, `--dp-shadow`, the edge of a menu (see Surfaces and layers). One toaster, bottom right, on the lane's edge and foot (`AppToaster`, `TOAST_RIGHT`, `TOAST_BOTTOM`; see Layer zones): it keeps off the review and git windows and a Fleet's mission panel, and clear of a rail popover. Inter, like the rest of the app.
 - Type: the title at the UI step (13px), medium, `--dp-text`. The description `text-xs`, `--dp-text-2`.
 - Tone (`TOAST_TONES`): each type has its own icon shape drawn in its status colour. Success is a check in `--dp-ok`, info an "i" in `--dp-accent-ink`, warning a triangle in `--dp-wait`, error an octagon in `--dp-danger`, loading a spinner in `--dp-text-2`. Never the colour alone, never a tinted fill or a coloured border, no `richColors`: the text stays `--dp-text`.
-- Buttons (`TOAST_CLASSES`): the action (Undo, Show) is the `outline` button at `sm`; the cancel is the quiet ghost at `sm`, in `--dp-text-2`. Both keep the focus ring and the press. A question in a toast is drawn by `showDecisionToast` (`src/shell/DecisionToast.tsx`), like the resume offer (`ResumeAllToast`, which draws its own): `AccentButton` first, then a quiet dismiss, both at `sm`. The outline button is a side action, not the answer to a question. A question a panel asks too shows in a toast only while that panel is out of sight (`askInToast`, `src/mission/missionToasts.ts`): its home asks it always, and the toast goes when the panel comes into view or the question no longer stands.
+- Buttons (`TOAST_CLASSES`): the action (Undo, Show) is the `outline` button at `sm`; the cancel is the quiet ghost at `sm`, in `--dp-text-2`. Both keep the focus ring and the press. A question in a toast is drawn by `showDecisionToast` (`src/shell/DecisionToast.tsx`), like the resume offer (`ResumeAllToast`, which draws its own): `AccentButton` first, then a quiet dismiss, both at `sm`. The outline button is a side action, not the answer to a question. A question a panel asks too shows in a toast only while that panel is out of sight (`askInToast`, `src/mission/missionToasts.ts`): its home asks it always, and the toast goes when the panel comes into view or the question no longer stands. A typed mission's gate (open the next phase, `GatePrompt`) has no toast at all: the Manager's `need_user` already reaches the Fleet, which points the user to the panel, so a toast would ask it a third time; its wait shows in the waiting notice and a notification only.
 - Motion: `--dp-dur` on `--dp-ease-out`, with no `box-shadow` in the transition list. Under reduced motion, toasts only fade.
 - Sonner injects its own style unlayered, later than `index.css`, so it beats every utility. `index.css` rolls each property it sets on the title, the description and the buttons back to the utilities' layer (`revert-layer`), with a selector that out-ranks its strongest rule. Opacity stays Sonner's, since it hides the toasts stacked behind. It also puts the app's font back. `src/theme/alerts.test.ts` checks all this against Sonner's stylesheet.
 - A custom toast (`toast.custom`) draws the same: `dp-glass-strong`, `rounded-lg`, the same type steps. Sonner does not style it, so it carries its own mark (`data-decision-toast`, `data-resume-toast`) for the dark palettes' stronger edge (`index.css`); `legibility.test.ts` checks both.
@@ -346,6 +346,7 @@ The Manager's team is a vertical tree, not the left-to-right flowchart of other 
 - Use `dp-*` tokens only. No raw hex in components.
 - Do not hard-code `black` or `white`. Use `dp-on-accent` or `dp-text`.
 - Status colours carry meaning. Pair them with text or an icon.
+- A budget that is only a target (a fleet type's "targets") is drawn in `--dp-text-2`, never in a status colour, and its words say *target*: passing it is no overrun (`BUDGET_COLOR.target`, `src/canvas/overlay/timeline.ts`).
 
 ## Deprecated aliases
 
