@@ -116,6 +116,7 @@ function laidOutInGroup(elements: readonly ExcalidrawElement[], frameId: string,
     aspect: view.width > 0 && view.height > 0 ? view.width / view.height : undefined,
     clearTreeMarks: true,
     isDownRoot: isManagerNode,
+    keepOrder: true,
   });
   return result ? rerouteWires(result.elements, result.movedNodeIds) : null;
 }

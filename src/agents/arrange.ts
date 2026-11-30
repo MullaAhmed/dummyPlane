@@ -1,5 +1,5 @@
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { arrangedLayoutOf, groupInfoOf, withArrangedLayout, type Rect } from "@/canvas/groups";
+import { arrangedLayoutOf, arrangedOrderOf, groupInfoOf, withArrangedLayout, type Rect } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { settleNotes } from "@/nodes/note/link";
 import { boxOf, containerOf, endsOf, followedArrow } from "./arrangeDrawings";
@@ -30,7 +30,8 @@ import { isWire } from "./wires";
  * Inside a group, every member is laid out again (`tidyGroup`) and the frame
  * fits them. Pieces that hold a node take the group's grid (columns of
  * MAX_ROWS, each as wide as its widest piece); the drawings go in rows under
- * it, the tabs under them. A folded group is left as it is (its terminals are
+ * it, the tabs under them (in the group's own Arrange, a piece of its grid like
+ * the others, in the order it keeps). A folded group is left as it is (its terminals are
  * hidden), and so is one whose spawn tree reaches out of its frame (the
  * flowchart wins). A group's Arrange (the group alone) tidies it where it
  * stands, each of its agents a piece of its own (the family an "X's
@@ -82,6 +83,12 @@ export interface ArrangeInput {
   clearTreeMarks?: boolean;
   /** A node whose tree lays out downward whatever the layout: a mission's Manager (`reflowSpawnTree`'s). */
   isDownRoot?: (nodeId: string) => boolean;
+  /**
+   * The spawn reflow's arrange of a group its own Arrange laid out: its agents in the order kept on its frame
+   * (`arrangedOrderOf`), a new one last, rather than read from where they stand, so one that expands and minimizes
+   * again goes back to its place.
+   */
+  keepOrder?: boolean;
 }
 
 /**
@@ -297,6 +304,8 @@ interface GroupScene {
    * kept); else it is a piece of its own, and the group keeps the layout (`arrangedLayoutOf`) for the spawn reflow.
    */
   withSpawner: (nodeId: string) => boolean;
+  /** The group's own Arrange: its minimized agents follow the layout too, where they else gather in rows under it. */
+  followsLayout: boolean;
 }
 
 /** Members of a group laid out together, and the room they take. */
@@ -320,7 +329,9 @@ interface Piece {
  * that hold a node not minimized take the group's grid: top to bottom, a new
  * column to the right after MAX_ROWS (the grid layout's; the others make one
  * row, one column or N columns), each column as wide as its widest piece.
- * The drawings go in rows under it, as wide as it; the tabs in rows under them.
+ * The drawings go in rows under it, as wide as it; the tabs in rows under them,
+ * but in the group's own Arrange (`followsLayout`): there a minimized agent is a
+ * piece of the grid like any other, and the spawn reflow keeps their `order`.
  * What is attached to a member but lies outside the frame never becomes a
  * member: it stays outside and moves with the side of the frame it stands by,
  * or, kept `beside` its anchor (a quick note), it is laid out with it.
@@ -329,7 +340,8 @@ function tidyGroup(
   frame: ExcalidrawElement,
   members: readonly ExcalidrawElement[],
   scene: GroupScene,
-): { targets: Map<string, Rect>; followers: Set<string>; apart: Set<string> } | null {
+  order: readonly string[] | null = null,
+): { targets: Map<string, Rect>; followers: Set<string>; apart: Set<string>; order: string[] } | null {
   const { byId, nodeIds, isMinimized, liveParent, attachmentOf } = scene;
   const anchorOf = (e: ExcalidrawElement) => attachmentOf(e)?.anchor ?? null;
   // Wires are routed again between their ends once these stand where they go.
@@ -409,17 +421,20 @@ function tidyGroup(
   const nodesOf = (p: Piece) => hostsIn(p.elements, nodeIds, anchorOf);
   const boxOfPiece = (p: Piece) => p.box;
   // The grid fills column by column: read back that way, a tidy group stays as it is. The tree's rows read row by row.
+  // In the group's own Arrange, a minimized agent is a piece of the grid like any other (one row, one column, N
+  // columns, under its spawner in the tree); else the tabs gather in rows under the rest.
   const tree = scene.layout === "tree";
-  const grid = (tree ? readingOrder : columnOrder)(
-    all.filter((p) => nodesOf(p).some((n) => !isMinimized(n.id))),
-    boxOfPiece,
-  );
+  const inGrid = (p: Piece) => nodesOf(p).length > 0 && (scene.followsLayout || nodesOf(p).some((n) => !isMinimized(n.id)));
+  const keyOf = (p: Piece) => nodesOf(p)[0]?.id ?? "";
+  const read = (tree ? readingOrder : columnOrder)(all.filter(inGrid), boxOfPiece);
+  // The order the group kept, for the spawn reflow: a new agent last.
+  const grid = order ? inOrder(read, keyOf, order) : read;
   const drawings = readingOrder(
     all.filter((p) => nodesOf(p).length === 0),
     boxOfPiece,
   );
   const tabs = readingOrder(
-    all.filter((p) => nodesOf(p).length > 0 && nodesOf(p).every((n) => isMinimized(n.id))),
+    all.filter((p) => nodesOf(p).length > 0 && !inGrid(p)),
     boxOfPiece,
   );
 
@@ -510,7 +525,14 @@ function tidyGroup(
     const dy = box.y >= frame.y + frame.height ? fitted.height - frame.height : 0;
     if (dx !== 0 || dy !== 0) targets.set(e.id, { ...rectOf(e), x: e.x + dx, y: e.y + dy });
   }
-  return { targets, followers, apart };
+  return { targets, followers, apart, order: grid.map(keyOf) };
+}
+
+/** `items` in `order` (by `key`), those it does not name after them, as they came. */
+function inOrder<T>(items: readonly T[], key: (item: T) => string, order: readonly string[]): T[] {
+  const rank = new Map(order.map((id, i) => [id, i]));
+  const at = (item: T) => rank.get(key(item)) ?? Infinity;
+  return [...items].sort((a, b) => (at(a) === at(b) ? 0 : at(a) < at(b) ? -1 : 1));
 }
 
 /**
@@ -834,15 +856,30 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
   };
 
   // Inside each group in scope: every member laid out again. Not a folded group (its terminals are hidden).
-  const groupScene: GroupScene = { live, byId, nodeIds, isMinimized, liveParent, attachmentOf, loose: (e) => inFrame(e) === null, aspect, layout, withSpawner };
+  const groupScene: GroupScene = {
+    live,
+    byId,
+    nodeIds,
+    isMinimized,
+    liveParent,
+    attachmentOf,
+    loose: (e) => inFrame(e) === null,
+    aspect,
+    layout,
+    withSpawner,
+    followsLayout: ownArrange,
+  };
   const tidyFrames = insideOne ? [byId.get(insideOne)!] : frames.filter((f) => scope.has(unitOf(f.id)));
   for (const frame of tidyFrames) {
     const info = groupInfoOf(frame);
     if (!info || info.folded) continue;
+    // The spawn reflow lays the group out again in the layout and the order it kept.
+    const kept = ownArrange && input.keepOrder === true && arrangedLayoutOf(frame) === layout ? arrangedOrderOf(frame) : null;
     const tidy = tidyGroup(
       frame,
       live.filter((e) => e.id !== frame.id && groupFrameOf(e) === frame.id),
       groupScene,
+      kept,
     );
     if (!tidy) continue;
     // The frame stays where it is and fits its members.
@@ -850,8 +887,11 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
     for (const id of tidy.followers) followers.add(id);
     if (ownArrange) {
       // One owner of the family's shape: the group's layout when it laid agents out apart; else the flowchart or the tree's mark.
-      const kept = tidy.apart.size > 0 ? layout : null;
-      if (arrangedLayoutOf(frame) !== kept) data.set(frame.id, withArrangedLayout(frame.customData, kept));
+      const owned = tidy.apart.size > 0 ? layout : null;
+      const order = owned ? tidy.order : [];
+      const stored = arrangedOrderOf(frame);
+      const sameOrder = stored.length === order.length && stored.every((id, i) => id === order[i]);
+      if (arrangedLayoutOf(frame) !== owned || !sameOrder) data.set(frame.id, withArrangedLayout(frame.customData, owned, order));
       for (const id of tidy.apart) {
         const member = byId.get(id)!;
         // A pin the user gave: the group's layout places it now.

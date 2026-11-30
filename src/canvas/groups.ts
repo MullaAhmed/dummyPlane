@@ -72,10 +72,20 @@ export function arrangedLayoutOf(element: ExcalidrawElement | undefined): Arrang
   return ARRANGE_LAYOUTS.find((layout) => layout === raw) ?? null;
 }
 
-/** A group frame's `customData` with the layout its own Arrange laid it out in, or without one. */
-export function withArrangedLayout(customData: ExcalidrawElement["customData"], layout: ArrangeLayout | null): Record<string, unknown> {
-  const { arranged: _previous, ...dummyplane } = (customData?.dummyplane ?? {}) as Record<string, unknown>;
-  return { ...customData, dummyplane: layout ? { ...dummyplane, arranged: layout } : dummyplane };
+/**
+ * The order the group's own Arrange laid its agents out in (a node of each piece, `customData.dummyplane.arrangedOrder`),
+ * kept with its layout: the spawn reflow lays them out in it again, a new agent last, so one that expands and
+ * minimizes again goes back to its place.
+ */
+export function arrangedOrderOf(element: ExcalidrawElement | undefined): string[] {
+  const raw = (element?.customData?.dummyplane as Record<string, unknown> | undefined)?.arrangedOrder;
+  return Array.isArray(raw) ? raw.filter((id): id is string => typeof id === "string") : [];
+}
+
+/** A group frame's `customData` with the layout its own Arrange laid it out in and the order of its agents, or without them. */
+export function withArrangedLayout(customData: ExcalidrawElement["customData"], layout: ArrangeLayout | null, order: readonly string[] = []): Record<string, unknown> {
+  const { arranged: _previous, arrangedOrder: _order, ...dummyplane } = (customData?.dummyplane ?? {}) as Record<string, unknown>;
+  return { ...customData, dummyplane: layout ? { ...dummyplane, arranged: layout, ...(order.length > 0 ? { arrangedOrder: [...order] } : {}) } : dummyplane };
 }
 
 /** The terminals that folded groups keep off the screen. */

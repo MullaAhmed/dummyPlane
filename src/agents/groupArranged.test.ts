@@ -91,7 +91,7 @@ describe("a group laid out by its own Arrange", () => {
     for (const id of ids) expect(spawnLayoutOf(after, id), id).toBeNull();
   });
 
-  it("lays a tab that expands out in the grid, and back in the tabs when it minimizes again: no member over another, all in the frame", () => {
+  it("lays a tab that expands out in its place, and puts it back where it stood when it minimizes again: no member over another, all in the frame", () => {
     const after = arranged(family(), "columns-2", { only: ["g"] });
     // New work for k3: it expands where it stands, then the reflow its expansion asks for.
     setMinimized("k3", false);
@@ -101,12 +101,14 @@ describe("a group laid out by its own Arrange", () => {
     apart(expanded, ids);
     inFrame(expanded, ids, "g");
     expect(spawnLayoutOf(expanded, "k3")).toBeNull();
-    // Its report: it minimizes again, back with the tabs.
+    // Its place in the layout kept: the agents after it make room, none before it moves.
+    for (const id of ["root", "k1", "k2"]) expect(at(expanded, id), id).toEqual(at(after, id));
+    // Its report: it minimizes again, and every agent is back where it stood.
     setMinimized("k3", true);
     const back = spawnLayoutOf(resized(expanded, "k3", TAB), "k3")!;
     apart(back, ids);
     inFrame(back, ids, "g");
-    for (const id of ["root", "k1"]) expect(at(back, id), id).toEqual(at(after, id));
+    for (const id of ids) expect(at(back, id), id).toEqual(at(after, id));
     expect(spawnLayoutOf(back, "k3")).toBeNull();
   });
 
@@ -115,11 +117,40 @@ describe("a group laid out by its own Arrange", () => {
     const placed = withWire(placeTerminal(after, node("terminal", "k5", 0, 0), "g"), "root", "k5", undefined, true);
     const laid = spawnLayoutOf(placed, "k5")!;
     expect(laid).not.toBeNull();
-    const full = ["root", "k1", "k5"];
-    for (const id of full) expect(at(laid, id).y, id).toBe(at(laid, "root").y);
+    // One row, the minimized ones in it too, the new one last; the others where they stood.
+    for (const id of [...ids, "k5"]) expect(at(laid, id).y, id).toBe(at(laid, "root").y);
+    for (const id of ids) expect(at(laid, id).x, id).toBeLessThan(at(laid, "k5").x);
+    for (const id of ids) expect(at(laid, id), id).toEqual(at(after, id));
     apart(laid, [...ids, "k5"]);
     inFrame(laid, [...ids, "k5"], "g");
     expect(spawnLayoutOf(laid, "k5")).toBeNull();
+  });
+
+  it("puts its minimized agents in the layout picked too: one row, one column, N columns, the grid's columns, under their spawner", () => {
+    const scene = family();
+    const xs = (elements: readonly ExcalidrawElement[]) => new Set(ids.map((id) => at(elements, id).x)).size;
+    const row = arranged(scene, "row", { only: ["g"] });
+    for (const id of ids) expect(at(row, id).y, id).toBe(PADDING_TOP);
+    expect(xs(row)).toBe(ids.length);
+    const column = arranged(scene, "column", { only: ["g"] });
+    for (const id of ids) expect(at(column, id).x, id).toBe(PADDING);
+    ids.slice(1).forEach((id, i) => expect(at(column, id).y, id).toBeGreaterThan(at(column, ids[i]).y));
+    // Five agents: two columns of the 2 columns, the grid's column of four and the one after it, three columns of the 3.
+    expect(xs(arranged(scene, "columns-2", { only: ["g"] }))).toBe(2);
+    expect(xs(arranged(scene, "columns-3", { only: ["g"] }))).toBe(3);
+    const grid = arranged(scene, "grid", { only: ["g"] });
+    expect(xs(grid)).toBe(2);
+    expect(ids.filter((id) => at(grid, id).x === PADDING)).toHaveLength(4);
+    // The tree: every sub-agent, minimized or not, in the rows under Batman.
+    const tree = arranged(scene, "tree", { only: ["g"] });
+    for (const id of ["k1", "k2", "k3", "k4"]) expect(at(tree, id).y, id).toBeGreaterThanOrEqual(at(tree, "root").y + H + GROUP_GAP);
+    for (const laid of [row, column, grid, tree]) {
+      apart(laid, ids);
+      inFrame(laid, ids, "g");
+    }
+    // What the canvas's Arrange does to a group is as before: its tabs in rows under the rest.
+    const canvas = arranged([...scene, node("terminal", "far", 20000, 0)], "row");
+    expect(at(canvas, "k2").y).toBeGreaterThan(at(canvas, "root").y + H);
   });
 
   it("gives way to a drag: the group's sub-agents pinned where they stand, the mark off, nothing else moving", () => {
