@@ -8,7 +8,8 @@ import { capHold, withinCaps } from "./caps";
 import type { ActiveWork } from "./duplicateTask";
 import { notify } from "./events";
 import { fleetTypeOf, GENERIC_READ, typedBriefNote, typedFleet } from "./fleetType";
-import { assign, leftBehind, mergeMember, newMember, subTaskText, withTeamNote, withTicketNote } from "./launch";
+import { settleGroups } from "./groupCommit";
+import { assign, leftBehind, mergeMember, newMember, setupLine, subTaskText, withTeamNote, withTicketNote } from "./launch";
 import { newWorktreeLine } from "./setup";
 import { advancePhases, phaseHold, phaseIdleLine } from "./phases";
 import { conflictPending, NEW_AGENT, noNewWork, type Member, type Mission, type QueuedTask, type Report, type SubTask } from "./mission";
@@ -55,9 +56,10 @@ export function settleQueue(fleetId: string): void {
 /**
  * Done, its branch not in the mission's yet: a new agent's worktree, cut from the mission's branch, would miss its work.
  * Not one fixing its own merge conflict (`conflictPending`): a retry now would undo its resolution mid-way; its next
- * report merges it (`afterReport`), or a `merge` that names it.
+ * report merges it (`afterReport`), or a `merge` that names it. Nor a shared worktree's agent: it merges with its group
+ * (`settleShared`).
  */
-const unmerged = (mission: Mission) => mission.members.filter((m) => !m.handedTo && !m.abandoned && m.report?.status === "termine" && !m.merged && !conflictPending(m));
+const unmerged = (mission: Mission) => mission.members.filter((m) => !m.handedTo && !m.abandoned && !m.shared && m.report?.status === "termine" && !m.merged && !conflictPending(m));
 
 async function turnEnded(nodeId: string) {
   for (let waited = 0; waited < TURN_END_MS && agentState(nodeId) === "travaille"; waited += TURN_POLL_MS) {
@@ -178,7 +180,8 @@ async function create(fleetId: string, task: QueuedTask): Promise<{ said: string
   freeSeat(fleetId, task.title);
   void startMissionCards(fleetId, [made], [subTask]).catch(() => undefined);
   const note = typedBriefNote(typed, now, subTask, teamAgent(fleetId));
-  void assign(fleetId, made, withTicketNote(fleetId, now, withTeamNote(now, subTaskText(now.name ?? "", subTask, made.branch, undefined, setup, note)), task));
+  // Joined in a shared worktree, it installs nothing: only that worktree's maker does.
+  void assign(fleetId, made, withTicketNote(fleetId, now, withTeamNote(now, subTaskText(now.name ?? "", subTask, made.branch, undefined, setupLine(made, setup), note)), task));
   return { said: t().lines.newAgent(made.name, task.title, queue.length), made };
 }
 
@@ -218,6 +221,12 @@ function fill(fleetId: string): Promise<void> {
 }
 
 /**
+ * The shared worktrees nothing holds any more are committed and merged (`./groupCommit`), then the queue fills: a task
+ * that waited for their work may start now. Nothing to do on Generic, at once.
+ */
+const settleShared = (fleetId: string) => settleGroups(fleetId).then((lines) => (lines.length > 0 ? fill(fleetId) : undefined));
+
+/**
  * The queue moves, up to Max agents at work: the branches of the members done
  * and not merged go into the mission's first, then new agents take the tasks.
  * After a task arrives, a conflict is resolved, or the mission starts.
@@ -227,10 +236,12 @@ export async function pumpQueue(fleetId: string): Promise<void> {
   // A merge (`merge`, the queue's), an approval or a settled card may have settled a phase: the next one may open first.
   advancePhases(fleetId);
   const mission = missionNow(fleetId);
-  if (!mission?.queue?.length || !canStart(fleetId, mission)) return;
+  // With or without a queue: a shared worktree's last agent may have been handed over or relaunched.
+  const shared = settleShared(fleetId);
+  if (!mission?.queue?.length || !canStart(fleetId, mission)) return shared;
   // Each merge holds its seat at once: the parallel fill leaves it its task.
   const merges = unmerged(mission).filter((m) => !moving.has(m.nodeId)).map((m) => mergeThenFill(fleetId, m.nodeId));
-  await Promise.all([...merges, fill(fleetId)]);
+  await Promise.all([...merges, fill(fleetId), shared]);
   if (advancePhases(fleetId)) await fill(fleetId);
 }
 
@@ -286,9 +297,10 @@ export async function afterReport(fleetId: string, nodeId: string): Promise<void
   if (isFleetClosed(fleetId)) return;
   const mission = missionNow(fleetId);
   const member = memberNow(fleetId, nodeId);
-  const merges = mission?.queue?.length && member?.report?.status === "termine" && canStart(fleetId, mission);
+  // A shared worktree's agent is merged with its group, once its last agent reported (`settleShared`).
+  const merges = mission?.queue?.length && member?.report?.status === "termine" && !member.shared && canStart(fleetId, mission);
   // Merging first: `fill` sees its seat taken and leaves it the first task.
-  await Promise.all([merges ? mergeThenFill(fleetId, nodeId) : undefined, fill(fleetId)]);
+  await Promise.all([merges ? mergeThenFill(fleetId, nodeId) : undefined, fill(fleetId), settleShared(fleetId)]);
   // Its report or its merge may have settled its phase: the next one opens, its tasks taking their seats, or its gate is
   // asked, before the idle line.
   if (advancePhases(fleetId)) await fill(fleetId);
@@ -329,7 +341,8 @@ export async function giveNext(fleetId: string, member: Member): Promise<{ given
   }
   if (!canvasKnown(fleetId)) return { refused: t().reassign.hidden };
   if (!seatLeft(fleetId, mission)) return { refused: t().lines.noSeat(seatsOf(fleetId, mission)) };
-  if (report.status === "termine" && !member.merged && !(await mergeOnce(fleetId, member.nodeId))) return { refused: t().lines.notMoved(member.name) };
+  // A shared worktree's agent is merged with its group, never alone.
+  if (report.status === "termine" && !member.merged && !member.shared && !(await mergeOnce(fleetId, member.nodeId))) return { refused: t().lines.notMoved(member.name) };
   // All is read again after the merge; the seat is held before the next wait.
   const now = missionNow(fleetId);
   const task = now && unclaimed(fleetId, now, false)[0];
@@ -338,6 +351,10 @@ export async function giveNext(fleetId: string, member: Member): Promise<{ given
   holdSeat(fleetId, task.title);
   const result = await startHeld(fleetId, task);
   if (!result?.made) return { refused: result?.said ?? t().lines.nothingFor(member.name) };
-  if (report.status !== "termine") updateMember(fleetId, member.nodeId, { abandoned: true });
+  if (report.status !== "termine") {
+    updateMember(fleetId, member.nodeId, { abandoned: true });
+    // Left to a new agent, a shared worktree's blocked agent holds its group no more.
+    if (member.shared) void settleShared(fleetId);
+  }
   return { given: result.said };
 }

@@ -121,6 +121,21 @@ export const missionAddAgent = (project: string, mission: string, agent: string,
  */
 export const missionMerge = (mission: string, agent: string, branch: string, message: string, since?: string) =>
   call<MergeReport>("mission_merge", { mission, agent, branch, message, since: since ?? null });
+/**
+ * What the commit of a shared worktree did: its short sha (none when it held nothing to commit), what it took in, and
+ * what it left out though it is there (`.env*` files, repositories of their own nested inside).
+ */
+export interface SharedCommit {
+  commit?: string;
+  files: string[];
+  left: string[];
+}
+/**
+ * Commits what a shared worktree (`worktree`: its path) holds on its own branch `branch`, as `message`: untracked files
+ * included, ignored ones and any `.env*` left out. Never an empty commit.
+ */
+export const missionCommitShared = (worktree: string, branch: string, message: string) =>
+  call<SharedCommit>("mission_commit_shared", { worktree, branch, message });
 /** What landing a mission brings onto the user's branch, read without touching anything: what the user is asked. */
 export interface Landing {
   /** The user's branch. */

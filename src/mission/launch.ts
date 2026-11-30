@@ -46,11 +46,19 @@ import { levelsRequired, routesLinked, teamAgent, teamModel } from "./teamModel"
 import { copyArgs, presetGone, teamPreset, type TeamPreset } from "./presets";
 import { startsAtGoAhead } from "./caps";
 import { goAheadFlow, heldAtGoAhead, phaseHold } from "./phases";
-import { fleetTypeOf, GENERIC_READ, missionFolders, missionScratch, scratchRefusal, typedBriefNote, typedFleet } from "./fleetType";
+import { fleetTypeOf, GENERIC_READ, missionFolders, missionScratch, scratchRefusal, sharesWorktree, typedBriefNote, typedFleet } from "./fleetType";
+import { countsMerged, groupClosed, groupKeyOf, groupOfMember, openGroupFor, sameKey, uncommittedGroups, type GroupKey } from "./sharedGroups";
 import { agentState, canvasKnown, linkedTeamAgents, linkedGroups, missionOf, missionRunner, fleetShown, releaseSpawnedPermission, setMission, spawnedUnder, updateMember, workspaceCanvas } from "./store";
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const t = () => messages(agentMessages);
+
+/**
+ * What an agent is told of its worktree's dependencies: `fresh`, a new worktree's line (`./setup`), or, for an agent that
+ * joined a shared worktree (`worktreeOf` names its maker), that only its maker installs them: two installs at once in
+ * one worktree can break it. An agent that took a stopped one's worktree over in place is told neither (its caller).
+ */
+export const setupLine = (member: Pick<Member, "shared" | "worktreeOf">, fresh: string) => (member.shared && member.worktreeOf ? t().lines.joinedWorktree(member.worktreeOf) : fresh);
 
 /**
  * What an agent of the mission reads first. `setup`: what the agent of a new worktree is told of its dependencies
@@ -59,7 +67,7 @@ const t = () => messages(agentMessages);
  */
 export function subTaskText(mission: string, task: SubTask, branch: string, handover?: string, setup?: string, typed = ""): string {
   const brief = oneLine(task.brief);
-  const text = t().lines.subTask(mission, task.title, `${brief}${/[.!?]$/.test(brief) ? "" : "."}`, task.budgetMin, branch, setup);
+  const text = t().lines.subTask(mission, task.title, `${brief}${/[.!?]$/.test(brief) ? "" : "."}`, task.budgetMin, branch, setup, sharesWorktree(task.role));
   const told = typed ? `${text} ${typed}` : text;
   return handover ? `${told} ${handover}` : told;
 }
@@ -87,12 +95,13 @@ export function withTeamNote(mission: Mission, text: string): string {
 
 /**
  * What the next agent learns of the previous one: its report and the steps it declared, and its branch, to merge in,
- * or the one it works on itself when it took over the previous one's worktree (`inPlace`).
+ * or the one it works on itself when it took over the previous one's worktree (`inPlace`, a shared one's too). A shared
+ * role's agent in another shared worktree merges no branch (`shared`): the previous one's work goes in with its group.
  */
-export function handoverText(from: Member, inPlace = false): string {
+export function handoverText(from: Member, inPlace = false, shared = false): string {
   const l = t().lines;
   const report = from.report ? l.handoverReport(outReport(from.report.status), oneLine(from.report.summary)) : l.handoverNoReport;
-  const text = inPlace ? l.handoverInPlace(from.name, report, from.branch) : l.handover(from.name, report, from.branch);
+  const text = inPlace ? l.handoverInPlace(from.name, report, from.branch) : shared ? l.handoverShared(from.name, report) : l.handover(from.name, report, from.branch);
   const steps = (terminalOf(nodesStore.getState().nodes[from.nodeId])?.steps ?? []).map((s) => `${oneLine(s.title)}: ${outStep(s.state)}`);
   return steps.length > 0 ? `${text} ${l.handoverSteps(steps)}` : text;
 }
@@ -216,13 +225,19 @@ async function formTeam(fleetId: string, workspaceId: string, project: string, m
     const members: Member[] = [];
     // Each new agent's preset, read before its worktree is made, which takes only the skills the preset turns on: a linked agent keeps its own setup (`proposedPlan`).
     const presets: TeamPreset[] = [];
+    // A shared role's tasks of one phase start in one worktree (`./sharedGroups`): the first makes it, with its skills
+    // copied once, the others join it.
+    const shared: { key: GroupKey; tree: Worktree; owner: string }[] = [];
     for (const [i, task] of plan.entries()) {
       const agent = agents[i];
       const name = agent?.name ?? nextName(pantheonOf(task), taken);
       taken.push(name);
       const preset = agent === null && task.preset ? await teamPreset(fleetId, task) : {};
-      const tree = await missionAddAgent(project, root.slug, name, ...copyArgs(preset));
-      made.push(tree);
+      const key = agent === null ? groupKeyOf(task) : undefined;
+      const group = key ? shared.find((other) => sameKey(other.key, key)) : undefined;
+      const tree = group?.tree ?? (await missionAddAgent(project, root.slug, name, ...copyArgs(preset)));
+      if (!group) made.push(tree);
+      if (key && !group) shared.push({ key, tree, owner: name });
       const linkedPayload = terminalOf(nodesStore.getState().nodes[agent?.nodeId ?? ""]);
       presets.push(preset);
       if (preset.gone) gone.push(presetGone(name, task.title, preset.gone));
@@ -238,6 +253,9 @@ async function formTeam(fleetId: string, workspaceId: string, project: string, m
         ...(model ? { model } : {}),
         ...(linkedPayload && !routesLinked(mission, linkedPayload) ? { keptModel: true as const } : {}),
         ...(task.group ? { group: task.group.id } : {}),
+        ...(key ? { shared: true as const } : {}),
+        // git named the group's worktree after its first agent.
+        ...(group ? { worktreeOf: group.owner } : {}),
       });
     }
     // Shown or not, its scene must be known to take the team.
@@ -453,7 +471,7 @@ export async function launchMission(fleetId: string): Promise<void> {
   void startMissionCards(fleetId, team.members, carded).catch(() => undefined);
   team.members.forEach((member, i) => {
     const note = typedBriefNote(typed, started, carded[i], teamAgent(fleetId));
-    void assign(fleetId, member, withTicketNote(fleetId, started, withTeamNote(started, subTaskText(mission.name ?? "", carded[i], member.branch, undefined, setup, note)), carded[i]), restarts.get(member.nodeId));
+    void assign(fleetId, member, withTicketNote(fleetId, started, withTeamNote(started, subTaskText(mission.name ?? "", carded[i], member.branch, undefined, setupLine(member, setup), note)), carded[i]), restarts.get(member.nodeId));
   });
   // Fewer sub-tasks than Max agents, and tasks queued: new agents take them now. Imported late: the queue imports this module.
   if (plan.length < mission.maxAgents && queue?.length) void import("./queue").then(({ pumpQueue }) => pumpQueue(fleetId)).catch(() => undefined);
@@ -683,18 +701,25 @@ export async function mergeMission(fleetId: string, named?: string): Promise<str
   // Merged ones too: a merge with nothing new is harmless, and new commits after a merge get in (final review H2).
   // A handed-over agent's branch goes in through its successor's (final review H3). One its merge closed is in, its
   // branch gone with it (`cleanUpAfterMerge`).
-  const done = mission.members.filter((m) => m.report?.status === "termine" && !m.handedTo && !m.cleanedUp);
+  // A shared worktree's agents are merged with their group, never one alone (`./groupCommit`).
+  const done = mission.members.filter((m) => m.report?.status === "termine" && !m.handedTo && !m.cleanedUp && !m.shared);
   const fixing = done.filter((member) => member.nodeId !== named && conflictPending(member));
   const ready = done.filter((member) => !fixing.includes(member));
-  const left = [...unreported(mission), ...fixing.map(({ name }) => ({ name, how: m.fixing }))];
-  if (ready.length === 0) return fixing.length === 0 ? m.nothing(left) : m.notMerged(left);
+  // The groups nothing holds are committed and merged; the shared agents still left out are named, with why. Imported
+  // late: it imports this module.
+  const groups = mission.members.some((member) => member.shared) ? await import("./groupCommit").then(({ mergeGroups }) => mergeGroups(fleetId, named)) : { lines: [], left: [] };
+  const left = [...unreported(mission), ...fixing.map(({ name }) => ({ name, how: m.fixing })), ...groups.left];
+  // The shared agents whose group was merged before this call: counted with the agents already in.
+  const sharedIn = mission.members.filter((member) => member.shared && member.report?.status === "termine" && !member.handedTo && countsMerged(mission, member)).length;
+  if (ready.length === 0 && groups.lines.length === 0 && sharedIn === 0) return fixing.length === 0 && groups.left.length === 0 ? m.nothing(left) : m.notMerged(left);
   const probes = await probeMerged(mission.worktree, ready);
   const results = [];
   for (const member of ready) results.push(await mergeMember(fleetId, mission.worktree, member, probes.get(member.nodeId)));
   // What changed, line by line; the agents already in and unchanged, once, as a count: the answer does not grow with the roster.
   const lines = results.filter((result) => !result.quiet).map((result) => result.line);
-  const quiet = results.length - lines.length;
+  const quiet = results.length - lines.length + sharedIn;
   if (quiet > 0) lines.push(m.quiet(quiet));
+  lines.push(...groups.lines);
   // Never a silent skip: every agent left out, with why.
   if (left.length > 0) lines.push(m.notMerged(left));
   return `${m.header(mission.branch ?? "")}\n${lines.join("\n")}`;
@@ -791,7 +816,11 @@ async function cleanMissionNow(fleetId: string): Promise<MissionCleanup | string
     // Its Manager goes with it; its board stays, still the Fleet's: the next mission runs on it.
     removeManager(fleetId);
     const why = messages(missionMessages).openWhy;
-    const held = open.flatMap(({ name, why: reason, cwd }) => (cwd ? [{ path: cwd, why: `${name} left open: ${why[reason]}` }] : []));
+    const held = [
+      ...open.flatMap(({ name, why: reason, cwd }) => (cwd ? [{ path: cwd, why: `${name} left open: ${why[reason]}` }] : [])),
+      // A shared worktree dummyPlane never committed keeps its agents' work as it is, uncommitted: it stays, named.
+      ...uncommittedGroups(mission, messages(missionMessages).sharedUncommitted),
+    ];
     const left = open.map(({ name, why: reason }) => ({ name, why: reason }));
     const done = mission.project && mission.slug ? await missionCleanup(mission.project, mission.slug, worktreeOwners(mission), mission.base, held) : { removed: [], kept: [] };
     return { ...done, open: left };
@@ -854,13 +883,16 @@ export async function newMember(fleetId: string, workspaceId: string, mission: M
   const pantheon = (team ?? frame)?.group?.pantheon ?? pantheonForNewGroup(workspaceId);
   // A closed member's name is free on the canvas, not in git: its branch is still there.
   const name = nextName(pantheon, [...namesInWorkspace(workspaceId), ...mission.members.map((m) => m.name)]);
-  // git named the worktree and branch after the agent that made them: its name goes along to whoever takes them over.
-  const worktreeOf = takeOver ? (takeOver.worktreeOf ?? takeOver.name) : undefined;
+  // A shared role's task starts in its role and phase's open group (`./sharedGroups`): nothing is made, nor copied.
+  const group = takeOver ? undefined : openGroupFor(mission, task);
+  // git named the worktree and branch after the agent that made them: its name goes along to whoever takes them over, or joins them.
+  const worktreeOf = takeOver ? (takeOver.worktreeOf ?? takeOver.name) : group?.owner;
   // Its sub-task's preset, read now, before its worktree: that takes only the skills the preset turns on. One deleted since the plan is said once the agent is made.
   const preset: TeamPreset = task.preset ? await teamPreset(fleetId, task) : {};
   let tree: Worktree;
   // A worktree it takes over exists: nothing is copied into it.
   if (takeOver && worktreeOf) tree = { slug: worktreeOf, branch: takeOver.branch, path: takeOver.worktree };
+  else if (group) tree = { slug: group.owner, branch: group.branch, path: group.worktree };
   else {
     try {
       tree = await missionAddAgent(mission.project, mission.slug, name, ...copyArgs(preset));
@@ -922,6 +954,7 @@ export async function newMember(fleetId: string, workspaceId: string, mission: M
     ...(takeOver?.squashed ? { squashed: takeOver.squashed } : {}),
     ...(model ? { model } : {}),
     ...(chosen ? { group: chosen.id } : {}),
+    ...(groupKeyOf(task) ? { shared: true as const } : {}),
   };
 }
 
@@ -957,7 +990,9 @@ export async function reassignTask(fleetId: string, fromNodeId: string, target: 
   let setup = "";
   if (sameName(target, NEW_AGENT)) {
     if (!canvasKnown(fleetId)) return r.hidden;
-    inPlace = takesOver(from);
+    // A shared worktree its group committed takes no more work: the new agent starts in an open group, or a new one.
+    const closed = from.shared === true && groupClosedOf(mission, from);
+    inPlace = takesOver(from) && !closed;
     const lookingUp = inPlace ? undefined : newWorktreeLine(fleetId, record.workspaceId);
     // Max agents caps the agents at work, not the team: those who reported or handed over count no more. From an
     // agent at work, the new one takes its seat: only from one holding none would it be one more.
@@ -971,7 +1006,8 @@ export async function reassignTask(fleetId: string, fromNodeId: string, target: 
     try {
       made = await oneAtATime(fleetId, () => newMember(fleetId, record.workspaceId, missionOf(nodesStore.getState().nodes[fleetId]) ?? mission, task, inPlace ? from : undefined));
       // Still holding its seat: between the seat freed and the member counted nothing may wait (the queue would start one agent too many).
-      if (typeof made !== "string") setup = (await lookingUp) ?? "";
+      // Joined in a shared worktree, it installs nothing: only that worktree's maker does.
+      if (typeof made !== "string") setup = inPlace ? "" : setupLine(made, (await lookingUp) ?? "");
     } finally {
       freeSeat(fleetId, `reassign:${task.title}`);
       handingOver.delete(from.nodeId);
@@ -988,6 +1024,8 @@ export async function reassignTask(fleetId: string, fromNodeId: string, target: 
     const found = mission.members.find((m) => sameName(m.name, target) && m.nodeId !== from.nodeId && !m.handedTo);
     // The agents it could name, so that the call can be made again right (an agent that has reported is the only one to take it).
     if (!found) return r.notOther(target, mission.members.filter((m) => m.nodeId !== from.nodeId && !m.handedTo && m.report).map((m) => m.name));
+    // A shared role's task, or an agent of a shared worktree: the work is a group's, in a worktree another agent's is not.
+    if (task.role?.shared || found.shared) return r.sharedToNew(found.name, task.title);
     if (!found.report) return r.notDone(found.name);
     // Its merge closed it, its worktree gone (`cleanUpAfterMerge`).
     if (found.cleanedUp) return r.cleanedUp(found.name);
@@ -1046,8 +1084,16 @@ export async function reassignTask(fleetId: string, fromNodeId: string, target: 
   // Started again once it holds the sub-task: its relaunch's start finds it waiting to be typed, not a stopped member to tell of.
   const restarted = asleep ? (wakingUp(to.nodeId) ?? wakeFinished(to.nodeId)).then(() => undefined) : undefined;
   const note = typedBriefNote(typed, latest, task, teamAgent(fleetId));
-  void assign(fleetId, to, withTicketNote(fleetId, mission, withTeamNote(mission, subTaskText(mission.name ?? "", task, to.branch, handoverText(from, inPlace), setup, note)), task), restarted);
+  // Joined in its group's worktree, it goes on from the work there, as in place.
+  const handover = handoverText(from, inPlace || (to.shared === true && to.branch === from.branch), sharesWorktree(task.role));
+  void assign(fleetId, to, withTicketNote(fleetId, mission, withTeamNote(mission, subTaskText(mission.name ?? "", task, to.branch, handover, setup, note)), task), restarted);
   return { name: to.name, ...(keptKit ? { keptKit } : {}) };
+}
+
+/** Whether the shared member `member`'s group takes no more work: committed, or its commit under way (`./sharedGroups`). */
+function groupClosedOf(mission: Mission, member: Member): boolean {
+  const group = groupOfMember(mission, member);
+  return group !== undefined && groupClosed(group);
 }
 
 /**

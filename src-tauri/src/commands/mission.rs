@@ -3,7 +3,7 @@ use std::path::Path;
 use crate::error::{AppError, AppResult};
 use crate::mission::{
     self, AgentBranch, Cleanup, HeldOpen, LandOutcome, Landing, Leftovers, LeftoversChosen,
-    MergeReport, Probe, ProbeAgent, Selection, Worktree,
+    MergeReport, Probe, ProbeAgent, Selection, SharedCommit, Worktree,
 };
 use crate::power::KeepAwake;
 use crate::tickets::{self, ProjectChecks};
@@ -92,6 +92,17 @@ pub async fn mission_probe(
     agents: Vec<ProbeAgent>,
 ) -> AppResult<Vec<Option<Probe>>> {
     blocking(move || mission::probe_agents(Path::new(&mission), &agents)).await
+}
+
+/// Commits what a shared worktree holds on its own branch `branch`, as `message`, for the merge that follows: `worktree`
+/// is its path. Never an empty commit, never an `.env*` (`mission::commit_shared`).
+#[tauri::command]
+pub async fn mission_commit_shared(
+    worktree: String,
+    branch: String,
+    message: String,
+) -> AppResult<SharedCommit> {
+    blocking(move || mission::commit_shared(Path::new(&worktree), &branch, &message)).await
 }
 
 /// The project's `BACKLOG.md`.

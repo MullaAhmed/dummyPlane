@@ -1088,16 +1088,23 @@ export const agentMessages = defineMessages({
        * `setup`: what an agent of a new worktree is told of its dependencies (`@/mission/setup`), "" for none: an agent
        * that took over a stopped one's worktree (reassign) is given none, its dependencies may be there.
        */
-      subTask: (mission: string, title: string, brief: string, budget: number, branch: string, setup = "") =>
+      /** `shared`: a shared role's agent, which writes and never commits (`@/mission/sharedGroups`): its brief's last line says why. */
+      subTask: (mission: string, title: string, brief: string, budget: number, branch: string, setup = "", shared = false) =>
         `[dummyPlane · mission ${mission}] ${title} — ${brief} Budget: ${budget} min. Branch: ${branch}. ` +
         "Work in this worktree only, never in the user's own checkout of the project: the mission reaches their branch when they click Land in dummyPlane. " +
         (setup ? `${setup} ` : "") +
-        "Declare your steps, delegate to your sub-agents, commit on your branch, then report with report.",
+        (shared ? "Declare your steps, delegate to your sub-agents, write your files without committing them, then report with report." : "Declare your steps, delegate to your sub-agents, commit on your branch, then report with report."),
       newWorktree: (commands: readonly string[]) =>
         `This worktree is new: its dependencies are not installed yet. Install them first, as the project's lockfiles say: ${commands.join("; ")}.`,
       newWorktreeNote: (note: string) =>
         `This worktree is new: its dependencies are not installed yet. The project's note "${note}" says how to set it up: read it first with notes (name "${note}").`,
       newWorktreeUnknown: "This worktree is new: its dependencies are not installed yet. Install what the project needs before you run anything.",
+      /**
+       * Instead of the lines above, for an agent that joined a shared worktree (`@/mission/sharedGroups`): only the agent
+       * that made it is told what to install, as two installs at once in one worktree can break it.
+       */
+      joinedWorktree: (owner: string) =>
+        `This worktree is not new: it is the shared one ${owner} made for your role and phase, and only ${owner} was told to install its dependencies. Install nothing in it yourself (two installs at once in one worktree can break it): if a dependency you need is missing, ask ${owner} with message_agent while it is at work, else say so in your report.`,
       overnightChanged: (away: number, agents: number, auto: boolean) =>
         `The overnight run changed: the user is away for ${away} min, with ${agents} agents at once, and ${auto ? "the plan starts without waiting for a go-ahead" : "the plan waits for their go-ahead"}. Call mission and tickets again before you plan.`,
       overnightCancelled: "The overnight run is cancelled: this is a regular mission again, with no time limit. Wait for the user's task.",
@@ -1133,6 +1140,9 @@ export const agentMessages = defineMessages({
       /** reassign to "new" from an agent that stopped before finishing: its successor opens in its worktree. */
       handoverInPlace: (name: string, report: string, branch: string) =>
         `Taking over ${name}'s work: ${report}. ${name} stopped before finishing; you work in its worktree, on its branch ${branch}, where its commits and its uncommitted changes are: read git status and git log first, then go on from where it stopped.`,
+      /** reassign of a shared role's task to "new", in a new shared worktree: the previous one's work went into its own group's commit. */
+      handoverShared: (name: string, report: string) =>
+        `Taking over ${name}'s work: ${report}. What it wrote went into its shared worktree's commit, which dummyPlane merges into the mission's branch: merge no branch yourself.`,
       handoverSteps: (steps: readonly string[]) => `Its steps: ${steps.join("; ")}.`,
       handoverReport: (status: string, summary: string) => `its report (${status}): "${summary}"`,
       handoverNoReport: "it did not report",
@@ -1250,6 +1260,35 @@ export const agentMessages = defineMessages({
           .join(" "),
       pastMaxAgents: (name: string, active: number, max: number) =>
         `The user started ${name} again while the team was full: ${active} agents are at work, past Max active agents (${max}). The queue starts no new agent until fewer than ${max} are at work; nothing to do meanwhile.`,
+    },
+    /**
+     * A shared worktree's commit and merge (`@/mission/groupCommit`), as the mission's runner hears them, and how `merge`
+     * names a shared agent it leaves out. `group`: its role, and its phase in brackets.
+     */
+    groups: {
+      committed: (group: string, names: readonly string[], sha: string, files: number) =>
+        `${group}: dummyPlane committed the shared worktree of ${names.join(", ")} (${sha}, ${files} ${files === 1 ? "file" : "files"}).`,
+      nothingToCommit: (group: string, names: readonly string[]) => `${group}: the shared worktree of ${names.join(", ")} held nothing to commit.`,
+      outside: (folder: string, files: readonly string[]) =>
+        `Written outside the reports folder ${folder}: ${files.slice(0, 8).join(", ")}${files.length > 8 ? `, +${files.length - 8} more` : ""}: check they belong in the mission.`,
+      leftOut: (files: readonly string[]) => `Left out of the commit, still in the worktree: ${files.slice(0, 8).join(", ")}${files.length > 8 ? `, +${files.length - 8} more` : ""} (.env* files and nested repositories are never committed).`,
+      merged: (group: string) => `${group}: merged into the mission's branch; its tasks count as merged.`,
+      mergedEmpty: (group: string) => `${group}: nothing new to merge; its tasks count as merged.`,
+      /** Nothing merges it again by itself: a `merge` naming one of its agents does, once someone resolved it in its worktree. */
+      conflict: (group: string, files: string, worktree: string, agent: string) =>
+        `${group}: conflict, merge undone — ${files}. Not retried by itself: have an agent merge the mission's branch into the shared worktree ${worktree}, resolve and commit there, then call merge with agent set to ${agent}.`,
+      failed: (group: string, error: string) => `${group}: merge failed — ${error}. Not retried by itself: call merge once it is fixed.`,
+      commitFailed: (group: string, error: string) => `${group}: the commit of its shared worktree failed — ${error}. Not retried by itself: call merge once it is fixed.`,
+      /** How `merge` names a shared agent it leaves out, in `merge.notMerged`. */
+      leftHeld: (group: string, atWork: readonly string[], undecided: readonly string[], coming: readonly string[]) =>
+        `in the shared worktree of ${group}, committed and merged once ${[
+          ...(atWork.length > 0 ? [`${atWork.join(", ")} reported`] : []),
+          ...(undecided.length > 0 ? [`${undecided.join(", ")}, blocked or failed, is decided (merge with agent set to it once its work is good, reassign or next_task)`] : []),
+          ...(coming.length > 0 ? [`its tasks waiting (${coming.map((title) => `"${title}"`).join(", ")}) are done`] : []),
+        ].join(" and ")}`,
+      leftCommitting: (group: string) => `in the shared worktree of ${group}, its commit and merge under way`,
+      leftConflict: (group: string) => `in the shared worktree of ${group}, whose merge conflicted: merged again with merge and agent set to one of its agents`,
+      leftStuck: (group: string) => `in the shared worktree of ${group}, whose commit or merge failed: this merge took it again`,
     },
     merge: {
       noBranch: "The mission has no branch.",
@@ -1387,6 +1426,9 @@ export const agentMessages = defineMessages({
       /** The same, for an agent its merge will close (Stop finished agents on): it takes no other sub-task. */
       notMergedCloses: (name: string, task: string) => `${name} finished "${task}" but its branch is not merged: merge it, then give the sub-task to new.`,
       cleanedUp: (name: string) => `${name} is merged and cleaned up: give the sub-task to new.`,
+      /** A shared role's task, or an agent of a shared worktree: their work is the group's, which another agent's worktree is not (`@/mission/sharedGroups`). */
+      sharedToNew: (name: string, task: string) =>
+        `"${task}" or ${name} works in a shared worktree: give the sub-task to new, which starts in its role's shared worktree while that one is not committed, in a new one after.`,
       createFailed: "The new agent could not be created.",
     },
     launch: {
@@ -1447,31 +1489,33 @@ export const agentMessages = defineMessages({
           'Its roster. Give the sub-task of a "new" agent, and a task of add_tasks, its role (role): the role brings its preset, its level when you give none, its cap on how many of its agents work at once and its worktree. A name not on the roster is refused; give preset beside role only when it names the role\'s own.',
         rosterManager: "Its roster (mission and queue name each task's role; a task whose role is at its cap waits in the queue):",
         rosterEmpty: "Its roster is empty: plan with presets, as on a Generic fleet.",
-        /** A roster with a shared role while shared worktrees wait for card 7: what the playbook says of them is overruled. */
-        sharedForNow:
-          "For now no worktree is shared: every agent, a shared role's too, works in a worktree of its own and commits its work on its branch, whatever the playbook says of shared worktrees. Say so in each brief: an agent that leaves its work uncommitted has it merged empty.",
+        /** A roster with a shared role: how its worktree works, for the Fleet that plans it and the Manager that runs it. */
+        sharedHow:
+          'A role with "Worktree: shared" puts its agents of one phase in one worktree and branch, made by the first of them: they write and never commit. Once none of them is at work or blocked and none of its tasks of that phase waits in the queue, dummyPlane commits what they wrote and merges it (the Manager is told); a task that waits for one of theirs starts once that merge is in, and one of that role and phase started later opens a new worktree.',
         role: (name: string, description: string, preset: string, level: string | null, cap: number | null, shared: boolean) =>
           `- ${name}: ${description}${description && !/[.!?]$/.test(description) ? "." : ""}${description ? " " : ""}Preset: ${preset}. Level: ${level ?? "the plan's"}. Cap: ${cap === null ? "none" : cap}. Worktree: ${shared ? "shared" : "own"}.`,
         presetNone: "none",
         presetGone: "none (its preset was deleted from the repo)",
         presetCodex: "no preset (Codex)",
         phases:
-          "Its phases, in order. Each task names its phase (phase); one of a phase not open waits in the queue. The first opens at the go-ahead, whose question is its gate (put it with the plan, never again); a later one once the one before settled (all its tasks done and merged) and its gate, if any, passed:",
+          "Its phases, in order (each task names its phase, and waits in the queue while its phase is not open; the first opens at the go-ahead, which answers its gate, never asked again; a later one once the one before settled and its gate passed):",
         phase: (n: number, title: string, goal: string, roles: readonly string[], gate: string) =>
           `${n}. ${title}: ${goal}${goal && !/[.!?]$/.test(goal) ? "." : ""} Roles: ${roles.length > 0 ? roles.join(", ") : "any of the roster"}. ${gate ? `Gate: "${gate}"` : "No gate."}`,
         budgets: {
           enforced: "Budgets: enforced (told at 80 % and 100 % of each).",
-          targets: "Budgets: targets only, as at night: one passed is told as a target, with no warning at 80 %; this work's length is not known in advance.",
+          targets: "Budgets: targets only, as at night: this work's length is not known in advance.",
         },
         approval: {
           whole:
             "Plan approval: the whole plan before anything starts, every phase in it; later changes are amendments. When a phase settles and the next has a gate, dummyPlane tells the Manager: it asks the user with need_user (gate: the phase), then calls pass_gate with their answer, and that phase's tasks start.",
           phase:
-            "Plan approval: by phase. The plan holds the first phase only. In an open phase, add_tasks and propose_plan change waiting tasks at once, without the user. When a phase settles, dummyPlane tells the Fleet: it asks the next gate (even where the playbook has the Manager ask it with need_user), plans that phase from what the last found and proposes its tasks (propose_plan), whose approval opens it; a phase with no gate opens at once. The mission does not end while a phase is left (stop_mission ends it early).",
+            "Plan approval: by phase. The plan holds the first phase; in an open phase, add_tasks and propose_plan change waiting tasks at once. Once a phase settles, the Fleet asks the next gate (even where the playbook says the Manager does) and proposes its tasks (propose_plan), whose approval opens it; one with no gate opens at once. The mission ends only after its last phase, or by stop_mission.",
         },
         maxActive: (n: number) => `Max active agents: ${n}, set by the type (the user may change it).`,
-        reports: (folder: string) => `Reports folder: ${folder}: each agent commits its report there, on its branch, merged and landed like code.`,
-        reportsLater: (template: string) => `Reports folder: ${template}, {mission} being the mission's slug, known at the go-ahead: each agent commits its report there, on its branch.`,
+        reports: (folder: string, shared: boolean) =>
+          `Reports folder: ${folder}: each agent commits its report there, on its branch${shared ? " (a shared role's agents only write theirs: dummyPlane commits them)" : ""}, merged and landed like code.`,
+        reportsLater: (template: string, shared: boolean) =>
+          `Reports folder: ${template}, {mission} being the mission's slug, known at the go-ahead: each agent commits its report there, on its branch${shared ? " (a shared role's agents only write theirs: dummyPlane commits them)" : ""}.`,
         scratch: (folder: string) =>
           `Scratch folder, outside the repo: ${folder}. Every Claude session of the mission may read and write it (--add-dir): what the roles build and share and nobody keeps (a harness, captures) goes there, never into the repo.`,
         scratchLater: (shown: string) =>
@@ -1484,10 +1528,12 @@ export const agentMessages = defineMessages({
       brief: {
         role: (name: string, description: string) => `Your role: ${name}${description ? ` (${description.replace(/[.!?]$/, "")})` : ""}.`,
         reports: (folder: string) => `Commit your report under ${folder}.`,
+        reportsShared: (folder: string) => `Write your report under ${folder}.`,
         scratch: (folder: string) => `Scratch folder, outside the repo and shared with the mission's agents: ${folder} (what nobody keeps goes there; never copy it into the repo).`,
         scratchCodex: "Codex is not granted it: if your sandbox refuses it, say so in your report.",
         commitOwn: "This worktree is yours alone: commit your work on your branch.",
-        commitShared: "This worktree is shared with your role's agents of this phase: write your files but never commit; dummyPlane commits what you all wrote once the last of you reported.",
+        commitShared:
+          "This worktree is shared with your role's agents of this phase: write your files but never commit, and tell any sub-agent you open here never to commit either; dummyPlane commits what you all wrote once the last of you reported.",
       },
     },
     /**
