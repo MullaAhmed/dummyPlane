@@ -154,6 +154,46 @@ describe("the Agent presets section in the Settings page", () => {
     await vi.waitFor(() => expect(document.querySelector("[data-template-dialog]")).not.toBeNull());
     expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Frontend"]);
   });
+
+  // Chrome 158 (and its WebView2) answers `scrollIntoView` with a Promise: an effect that returns it hands React a
+  // cleanup that is no function, and the form's unmount takes the whole section down.
+  it.each(["Cancel", "Escape", "Save"])("stands after a carried server's form closes on %s, scrollIntoView answering a Promise", async (way) => {
+    const scroll = vi.fn(() => Promise.resolve());
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = scroll;
+    const pageButton = (text: string) => [...document.querySelectorAll<HTMLButtonElement>("[data-settings-page] button")].find((b) => b.textContent?.trim() === text)!;
+    const form = () => document.querySelector<HTMLFormElement>("[data-server-form]");
+    try {
+      await act(async () => document.querySelector<HTMLElement>('[data-settings-page] [data-preset-tab="mcp"]')!.click());
+      await act(async () => pageButton("Add a server").click());
+      // The form brought itself into view, through the mock (by its attribute: happy-dom hands a form out as a proxy).
+      expect(scroll.mock.contexts.map((element) => (element as unknown as Element).matches("[data-server-form]"))).toContain(true);
+
+      if (way === "Escape") {
+        await escape(form()!.querySelector("input")!);
+      } else {
+        if (way === "Save") {
+          const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+          const [name, command] = form()!.querySelectorAll("input");
+          await act(async () => {
+            for (const [field, text] of [[name, "playwright"], [command, "npx"]] as const) {
+              setter.call(field, text);
+              field.dispatchEvent(new Event("input", { bubbles: true }));
+            }
+          });
+        }
+        await act(async () => pageButton(way).click());
+      }
+      await vi.waitFor(() => expect(form()).toBeNull());
+      // The unmounted form's effects are cleaned up before the section is looked at.
+      await act(async () => {});
+
+      expect(document.querySelector("[data-settings-page] [data-carried-servers]")).not.toBeNull();
+      expect(document.querySelector('[data-carried-server="playwright"]') !== null).toBe(way === "Save");
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
 });
 
 describe("the Agent presets section in the project's Settings tab", () => {

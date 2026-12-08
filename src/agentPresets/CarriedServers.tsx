@@ -125,7 +125,7 @@ function ServerForm(props: { server?: CarriedMcpServer; onSave: (server: Carried
   const errorId = useId();
   const form = useRef<HTMLFormElement>(null);
   // Opened low in the tab, its Save may stand under the fold: the tab brings the whole form into view, at once.
-  useEffect(() => form.current?.scrollIntoView?.({ block: "nearest" }), []);
+  useEffect(() => { form.current?.scrollIntoView?.({ block: "nearest" }); }, []);
   const submit = async () => {
     const refused = await props.onSave({ name: name.trim(), command: command.trim(), args: splitArgs(args), env: splitEnv(env) });
     setError(refused);
