@@ -1,3 +1,4 @@
+import { canResume } from "@/nodes/terminal/launch";
 import { isManagerRecord, terminalOf, type NodeRecord } from "@/store/nodes";
 import type { TerminalStatus } from "@/store/terminalStatus";
 
@@ -17,15 +18,16 @@ export function isFinishedSubAgent(nodes: Record<string, NodeRecord>, id: string
   return !Object.values(nodes).some((record) => record.kind === "fleet" && record.payload.mission?.members.some((member) => member.nodeId === id));
 }
 
-/** What "Resume all" offers: the terminals it resumes, and the finished sub-agents it leaves stopped. */
+/** What the resume offer makes: the conversations it resumes, and the finished sub-agents it leaves stopped. */
 export interface ResumeOffer {
   resume: string[];
   stayStopped: string[];
 }
 
 /**
- * Terminals restored stopped that can pick their conversation back up. A terminal never shown yet has no status: it counts as stopped,
- * unless its process still runs in Rust (webview reload). Only terminals on the
+ * Terminals restored stopped that can pick their conversation back up (`canResume`): a shell or an agent with no
+ * conversation to take up is not counted, and keeps its own "Restart?" card. A terminal never shown yet has no status:
+ * it counts as stopped, unless its process still runs in Rust (webview reload). Only terminals on the
  * canvas count: a closed one keeps its record in memory for undo. Finished sub-agents (`isFinishedSubAgent`) are
  * set apart: the offer names them, and leaves them stopped.
  */
@@ -42,6 +44,7 @@ export function workspaceResumeOffer(
         node.workspaceId === workspaceId &&
         node.kind === "terminal" &&
         !node.payload.oneShot &&
+        canResume(node.payload) &&
         onScene.has(id) &&
         !alive.has(id) &&
         (statuses[id]?.state ?? "stopped") === "stopped",
@@ -53,7 +56,7 @@ export function workspaceResumeOffer(
   };
 }
 
-/** The terminals "Resume all" resumes (`workspaceResumeOffer`). */
+/** The conversations the resume offer resumes (`workspaceResumeOffer`). */
 export function resumableTerminals(
   nodes: Record<string, NodeRecord>,
   statuses: Record<string, TerminalStatus>,

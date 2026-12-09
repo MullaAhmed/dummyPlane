@@ -359,12 +359,10 @@ export const agentsMessages = defineMessages({
       familyGroup: (parent: string) => (parent ? `${parent}'s sub-agents` : "Sub-agents"),
     },
     resumeAll: {
-      title: "Resume all conversations?",
-      body: (count: number) => `${plural(count, "console can resume its", "consoles can resume their")} last conversation`,
+      title: (count: number) => `Resume ${plural(count, "conversation", "conversations")}?`,
       /** Sub-agents that reported: "Resume all" leaves them on their saved screen; their own node still restarts them. */
       stayStopped: (count: number) => `${plural(count, "finished sub-agent stays", "finished sub-agents stay")} stopped`,
-      yes: "Yes",
-      no: "No",
-      close: "Close",
+      yes: "Resume",
+      no: "Not now",
     },
   });

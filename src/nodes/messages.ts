@@ -33,11 +33,12 @@ export const nodesMessages = defineMessages(
       asleep: (label: string) => `${label} · stopped to free memory, expand to resume`,
     },
     resumeCard: {
-      resumeTitle: "Resume the last conversation?",
+      // An agent with a conversation resumes it; a shell, or an agent with none, restarts. The question says which.
+      resumeTitle: "Resume?",
       relaunchTitle: "Restart?",
       // Typing in the stopped terminal does what the click does: a new conversation is the menu's "New session".
-      resumeHint: "Click or type to resume",
-      relaunchHint: "Click or type to restart",
+      resumeHint: "Click or type",
+      relaunchHint: "Click or type",
       oneShotHint: "Click to run the command again",
       // Over a shell whose agent exited: typing goes to the shell, where its program starts it again with its tools.
       leftHint: (cli: string, program: string) => `${cli} exited · click, or type ${program} in the shell`,

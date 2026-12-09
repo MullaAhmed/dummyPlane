@@ -19,7 +19,7 @@ vi.mock("@/canvas/sceneSync", () => ({ liveNodeIds: (elements: readonly { id: st
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const terminal = (workspaceId: string, payload: Partial<TerminalPayload>): NodeRecord =>
-  ({ workspaceId, kind: "terminal", payload: { title: "T", agent: "claude", cwd: "C:/code", shell: "default", command: "", name: "", ...payload } }) as NodeRecord;
+  ({ workspaceId, kind: "terminal", payload: { title: "T", agent: "claude", sessionId: "session", cwd: "C:/code", shell: "default", command: "", name: "", ...payload } }) as NodeRecord;
 const report = { status: "done", summary: "Fixed." } as const;
 
 let host: HTMLDivElement;
@@ -67,8 +67,9 @@ it("resumes the top agent and the working sub-agent, and leaves the finished sub
   offerResumeAll(id);
   expect(toast.custom).toHaveBeenCalledTimes(1);
   await showOffer();
-  expect(host.textContent).toContain("2 consoles can resume their last conversation");
-  const yes = [...host.querySelectorAll("button")].find((button) => button.textContent === "Yes")!;
+  expect(host.textContent).toContain("Resume 2 conversations?");
+  expect(host.textContent).not.toContain("console");
+  const yes = [...host.querySelectorAll("button")].find((button) => button.textContent === "Resume")!;
   await act(async () => yes.click());
   await act(async () => vi.runAllTimers());
   expect(vi.mocked(resumeTerminal).mock.calls.map(([nodeId]) => nodeId).sort()).toEqual([`${id}-top`, `${id}-working`]);
@@ -78,7 +79,7 @@ it("does not start a second time a terminal restarted before its turn came (revi
   const id = restored();
   offerResumeAll(id);
   await showOffer();
-  await act(async () => [...host.querySelectorAll("button")].find((button) => button.textContent === "Yes")!.click());
+  await act(async () => [...host.querySelectorAll("button")].find((button) => button.textContent === "Resume")!.click());
   // Its menu restarted Flash while it waited for its turn in the stagger.
   terminalStatusStore.getState().restart(`${id}-working`, 1);
   try {
@@ -93,7 +94,7 @@ it("does not start again a terminal running before its turn came: its mission's 
   const id = restored();
   offerResumeAll(id);
   await showOffer();
-  await act(async () => [...host.querySelectorAll("button")].find((button) => button.textContent === "Yes")!.click());
+  await act(async () => [...host.querySelectorAll("button")].find((button) => button.textContent === "Resume")!.click());
   // The Fleet's resume restored its mission: Flash runs again while it waited for its turn in the stagger.
   terminalStatusStore.getState().set(`${id}-working`, { state: "running" });
   await act(async () => vi.runAllTimers());
@@ -125,7 +126,7 @@ it("keeps its usual room and words when no finished sub-agent is stopped", async
   nodesStore.setState({ nodes: { ...nodes, [`${id}-done`]: terminal(id, { name: "Cyborg", spawnedBy: `${id}-top` }) } });
   offerResumeAll(id);
   await showOffer();
-  expect(host.textContent).toContain("3 consoles can resume their last conversation");
+  expect(host.textContent).toContain("Resume 3 conversations?");
   expect(host.textContent).not.toContain("stopped");
   expect(resumeOfferRoom(resumeOfferStore.getState())).toBe(RESUME_OFFER_ROOM);
 });

@@ -1,9 +1,9 @@
 import { useEffect } from "react";
-import { History, X } from "lucide-react";
+import { History } from "lucide-react";
 import { toast } from "sonner";
 import { canvasStore } from "@/canvas/canvasStore";
 import { Button } from "@/components/ui/button";
-import { AccentButton, IconButton } from "@/shell/buttons";
+import { AccentButton } from "@/shell/buttons";
 import { liveNodeIds } from "@/canvas/sceneSync";
 import { createStore, useStore } from "zustand";
 import { isLiveInRust, resumeTerminal } from "@/nodes/terminal/registry";
@@ -20,12 +20,12 @@ import { workspaceResumeOffer, type ResumeOffer } from "./resumable";
  * line naming the finished sub-agents it leaves stopped.
  */
 export const resumeOfferStore = createStore<{ open: boolean; leftOut?: boolean }>()(() => ({ open: false }));
-/** The offer's height, in px: its two lines and its two buttons. */
-export const RESUME_OFFER_HEIGHT = 112;
+/** The offer's height, in px: its question and its two buttons. */
+export const RESUME_OFFER_HEIGHT = 96;
 /** The room the offer takes from the window's bottom edge, in px: the toasts' foot at the lane's (shell/layout.ts), and the toast. */
 export const RESUME_OFFER_ROOM = LANE_BOTTOM + RESUME_OFFER_HEIGHT;
-/** The height of the line naming the finished sub-agents left stopped (12 px text, its 16 px line). */
-export const RESUME_OFFER_LINE = 16;
+/** The height of the line naming the finished sub-agents left stopped (13 px text, its 20 px line). */
+export const RESUME_OFFER_LINE = 20;
 
 /** The room the agents panel leaves the offer, null without one. */
 export const resumeOfferRoom = (state: { open: boolean; leftOut?: boolean }): number | null =>
@@ -83,9 +83,8 @@ function ResumeAllToast({ workspaceId }: { workspaceId: string }) {
     <div data-resume-toast className="dp-glass-strong flex w-90 items-start gap-3 rounded-lg p-4 text-dp-text">
       <History className="mt-0.5 size-4 shrink-0 text-dp-text-2" />
       <div className="min-w-0 flex-1">
-        {/* The toasts' type (components/ui/sonner.tsx, TOAST_CLASSES): the UI step for the title, 12 px a step quieter under it. */}
-        <p className="text-(length:--text-ui) font-medium">{t.title}</p>
-        <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.body(ids.length)}</p>
+        {/* The toasts' type (components/ui/sonner.tsx, TOAST_CLASSES): the UI step for the question, a step quieter under it. */}
+        <p className="text-(length:--text-ui) font-medium">{t.title(ids.length)}</p>
         {/* Finished sub-agents stay on their saved screen: said, so the user knows why they were not counted. */}
         {leftOut > 0 && <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.stayStopped(leftOut)}</p>}
         <div className="mt-3 flex gap-2">
@@ -97,9 +96,6 @@ function ResumeAllToast({ workspaceId }: { workspaceId: string }) {
           </Button>
         </div>
       </div>
-      <IconButton label={t.close} className="-mt-1.5 -mr-1.5" onClick={answer}>
-        <X />
-      </IconButton>
     </div>
   );
 }

@@ -33,7 +33,8 @@ const render = (terminal: TerminalPayload) =>
 
 it("says that typing restarts an ordinary terminal as the click does", async () => {
   await render(payload);
-  expect(host.textContent).toContain("Click or type to restart");
+  expect(host.textContent).toContain("Restart?");
+  expect(host.textContent).toContain("Click or type");
 });
 
 it("does not promise it on a one-shot command, which only the click runs again", async () => {

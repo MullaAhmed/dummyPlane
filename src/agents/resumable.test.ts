@@ -5,8 +5,10 @@ import type { NodeRecord } from "@/store/nodes";
 import type { TerminalStatus } from "@/store/terminalStatus";
 import { isFinishedSubAgent, resumableTerminals, workspaceResumeOffer } from "./resumable";
 
-const node = (workspaceId: string) => ({ workspaceId, kind: "terminal", payload: {} }) as unknown as NodeRecord;
-const terminal = (payload: Partial<TerminalPayload>, workspaceId = "w1") => ({ workspaceId, kind: "terminal", payload }) as unknown as NodeRecord;
+// A Claude terminal with a conversation to take up, unless a test says otherwise.
+const CONVERSATION = { agent: "claude", sessionId: "session" } as const;
+const node = (workspaceId: string) => ({ workspaceId, kind: "terminal", payload: { ...CONVERSATION } }) as unknown as NodeRecord;
+const terminal = (payload: Partial<TerminalPayload>, workspaceId = "w1") => ({ workspaceId, kind: "terminal", payload: { ...CONVERSATION, ...payload } }) as unknown as NodeRecord;
 const report = { status: "done", summary: "Fixed." } as const;
 
 describe("resumableTerminals", () => {
@@ -24,8 +26,19 @@ describe("resumableTerminals", () => {
   });
 
   it("never counts a one-shot command: resuming would run the installer again", () => {
-    const nodes = { install: { ...node("w1"), payload: { oneShot: true } } as unknown as NodeRecord, agent: node("w1") };
+    const nodes = { install: { ...node("w1"), payload: { ...CONVERSATION, oneShot: true } } as unknown as NodeRecord, agent: node("w1") };
     expect(resumableTerminals(nodes, {}, "w1", new Set(), new Set(["install", "agent"]))).toEqual(["agent"]);
+  });
+
+  it("counts only a conversation it can take up: a shell, or an agent with none, keeps its own Restart card", () => {
+    const nodes = {
+      claude: node("w1"),
+      codex: terminal({ agent: "codex", sessionId: "thread" }),
+      shell: terminal({ agent: "shell", sessionId: undefined }),
+      fresh: terminal({ sessionId: undefined }),
+      codexFresh: terminal({ agent: "codex", sessionId: undefined }),
+    };
+    expect(resumableTerminals(nodes, {}, "w1", new Set(), new Set(Object.keys(nodes)))).toEqual(["claude", "codex"]);
   });
 
   it("skips terminals still running in Rust after a webview reload", () => {
