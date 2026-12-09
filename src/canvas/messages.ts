@@ -90,7 +90,17 @@ export const canvasMessages = defineMessages(
         settings: (model: string) => `${model} · your settings`,
         plan: (model: string) => `${model} · plan default`,
         planOnly: "Your plan's default model",
+        // Another CLI: no model chosen, so its own pick; what that is, only its CLI knows.
+        cli: (cli: string) => `${cli}'s own model`,
       },
+      // Codex's models are read from its CLI when the panel opens: on their way, or why they could not be read.
+      modelsLoading: "Reading its models…",
+      modelsFailed: (reason: string) => `Could not read its models: ${reason}`,
+      // A CLI whose models dummyPlane does not list: the model's name, typed; empty is its own pick.
+      modelNameInvalid: "Not a name its CLI takes: letters and digits, with - . _ [ ] inside (64 at most)",
+      // Under the effort of a CLI whose levels belong to its model: none to set until one is chosen, or none for this one.
+      effortNeedsModel: "Choose a model: each one takes its own levels",
+      effortNoLevels: "This model takes no choice of effort",
       // Under the model chosen, while the session runs: what its status line says it uses now, maybe after /model.
       runningModel: (model: string) => `Running ${model}`,
       // `--effort`, Claude Code's levels on a slider; Auto gives no flag.
@@ -102,8 +112,8 @@ export const canvasMessages = defineMessages(
       // Under the effort, while the session runs: the level its status line reports, maybe after /effort.
       runningEffort: (effort: string) => `Running at ${effort}`,
       permission: "Permissions",
-      // No `--permission-mode`: Claude asks as the user's own settings say.
-      claudeSettings: "Claude's settings",
+      // No `--permission-mode`, `-s` or `--approval-mode`: the CLI asks as the user's own settings say.
+      ownSettings: (cli: string) => `${cli}'s settings`,
       // As a mission words them: files are edits, commands are Bash (and the web, subagents); the rest is refused unasked.
       permissions: { ask: "Ask first", edits: "Edit files", work: "Edit and run" },
       // Under the choice; any permission given also blocks git push in the session (not a security boundary).
@@ -112,6 +122,14 @@ export const canvasMessages = defineMessages(
         edits: "Asks before a command · git push blocked",
         work: "Commands, the network and this PC's logged-in accounts are open to it · git push blocked",
       },
+      // The same three where a CLI's words differ, by its id: its sandbox, and Ask leaving its own settings in charge.
+      permissionHelpBy: {
+        codex: {
+          ask: "Its own settings decide what it asks · git push blocked",
+          edits: "Edits and sandboxed commands in its folder go ahead; a commit asks, or fails · git push blocked",
+          work: "No sandbox: every command runs unasked, the network and this PC's logged-in accounts are open to it · git push blocked",
+        },
+      } as Record<string, { ask: string; edits: string; work: string }>,
       account: "Account",
       // The model router, a switch of the first group: it applies at once and is no launch setting, so it never offers a restart.
       modelRouter: "Model router",
@@ -124,7 +142,22 @@ export const canvasMessages = defineMessages(
       // Beside "Restart now": the running session still has the settings it started with (its folder aside: the Folder row says that one).
       launchChanged: "Running with the old launch settings",
       tabs: { general: "General", skills: "Skills", plugins: "Plugins", mcp: "MCP", agents: "Subagents" },
-      claudeOnly: "Skills, plugins and MCP servers can be chosen for Claude terminals",
+      // The panel's last line: a fold of what the terminal's CLI does not do, each with its reason or "not yet".
+      notOn: {
+        title: (cli: string) => `Not on ${cli}`,
+        notYet: (cli: string) => `Not yet on ${cli}`,
+        features: {
+          model: "Model",
+          effort: "Effort",
+          permission: "Permissions",
+          resume: "Resume",
+          remote: "Remote Control",
+          usage: "Usage",
+          extras: "Skills, plugins, MCP servers",
+          presets: "Presets",
+          deleteGuard: "Delete protection",
+        },
+      },
       /** What a list holds, inside a sentence. */
       kinds: { skills: "skills", plugins: "plugins", mcp: "MCP servers", agents: "subagents" },
       search: (kind: string) => `Search ${kind}`,

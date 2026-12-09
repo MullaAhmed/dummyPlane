@@ -891,7 +891,9 @@ it("offers a terminal other than Claude its General page only", async () => {
   expect(tabs()).toHaveLength(0);
   expect(field("Name")!.value).toBe("Batman");
   expect(host.querySelector("[data-folder]")).not.toBeNull();
-  expect(host.textContent).toContain("Skills, plugins and MCP servers can be chosen for Claude terminals");
+  // No tabs, no note about Claude: what Codex does not do is in one fold at the panel's end.
+  expect(host.textContent).not.toContain("can be chosen for Claude terminals");
+  expect(host.querySelector("[data-not-on] button")!.textContent).toBe("Not on Codex");
   await settle();
   expect(listCalls).toEqual([]);
 });
@@ -1755,10 +1757,12 @@ it("picks what Claude may do unasked at the next launch, and says what it opens"
   expect("permission" in payloadOf() ? payloadOf().permission : undefined).toBeUndefined();
   expect(host.textContent).not.toContain("git push blocked");
   expect(restartNow()).toBeUndefined();
-  // Another agent has no such setting.
+  // Codex has it too, in the same three words, and its own settings when none is given; the account is Claude's alone.
   await mountTerminal(terminal({ agent: "codex" }));
-  expect(select("Permissions")).toBeNull();
-  expect(select("Model")).toBeNull();
+  expect(select("Permissions")!.textContent).toBe("Codex's settings");
+  // No model list answered here: a name to type, as for a CLI that lists none.
+  expect(field("Model")).not.toBeNull();
+  expect(select("Account")).toBeNull();
 });
 
 it("picks the account of the next launch, with a new conversation, once there are profiles to pick from", async () => {
@@ -1894,13 +1898,16 @@ describe("the Edit panel of a Shell terminal an agent was started in", () => {
     expect(restartNow()).toBeDefined();
   });
 
-  it("shows Claude's rows nowhere on a Codex terminal", async () => {
+  it("shows Claude's own rows nowhere on a Codex terminal, and its model and permissions", async () => {
     terminalStatusStore.getState().set("t1", { state: "running" });
     await mountTerminal(started(terminal({ agent: "shell", title: "Shell · api" })));
     await startedByHand("codex");
     expect(routerSwitch()).toBeNull();
-    expect(select("Model")).toBeNull();
-    expect(host.textContent).toContain(`Skills, plugins and MCP servers can be chosen for Claude terminals`);
+    expect(select("Account")).toBeNull();
+    expect(host.querySelector("button[aria-label='Remote Control']")).toBeNull();
+    expect(field("Model")).not.toBeNull();
+    expect(select("Permissions")).not.toBeNull();
+    expect(host.querySelector("[data-not-on]")).not.toBeNull();
   });
 
   it("goes back to a shell's options when the user turns it back to a shell", async () => {

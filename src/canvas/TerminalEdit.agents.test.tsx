@@ -1,0 +1,340 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import type { ModelChoice } from "@/ipc/agentModels";
+import type { AgentId } from "@/ipc/pty";
+import { launchSettingsOf } from "@/nodes/terminal/launch";
+import type { TerminalPayload } from "@/nodes/types";
+import { nodesStore } from "@/store/nodes";
+import { TerminalEdit } from "./TerminalEdit";
+
+vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately" }, mutateElement: vi.fn() }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+/** What `agent_models` answers: the models, or a refusal. */
+let modelsAnswer: () => ModelChoice[] | Promise<ModelChoice[]>;
+let modelCalls: unknown[];
+
+const luna: ModelChoice = { id: "gpt-6-luna", label: "GPT-6-Luna", efforts: ["low", "medium", "high"], defaultEffort: "medium" };
+const sol: ModelChoice = { id: "gpt-6.2-sol", label: "GPT-6.2-Sol", efforts: ["low", "medium", "high", "xhigh", "ultra"], defaultEffort: "low" };
+const plain: ModelChoice = { id: "gpt-6-mini", label: "GPT-6-Mini", efforts: [], defaultEffort: null };
+
+const terminal = (agent: AgentId, patch: Partial<TerminalPayload> = {}): TerminalPayload => ({
+  title: "Batman · api",
+  name: "Batman",
+  agent,
+  cwd: "D:/repo",
+  shell: "default",
+  command: "",
+  ...patch,
+});
+
+beforeEach(() => {
+  modelCalls = [];
+  modelsAnswer = () => [luna, sol, plain];
+  mockIPC((cmd, args) => {
+    if (cmd === "agent_models") {
+      modelCalls.push(args);
+      return modelsAnswer();
+    }
+    return undefined;
+  });
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  nodesStore.setState({ nodes: {} });
+  clearMocks();
+});
+
+async function show(payload: TerminalPayload) {
+  nodesStore.setState({ nodes: { t1: { workspaceId: "w1", kind: "terminal", payload } } });
+  await act(async () => root.render(<TerminalEdit nodeId="t1" onFold={() => undefined} />));
+  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+}
+
+const payloadOf = () => (nodesStore.getState().nodes.t1 as { payload: TerminalPayload }).payload;
+const select = (label: string) => host.querySelector<HTMLButtonElement>(`button[role='combobox'][aria-label="${label}"]`);
+const field = (label: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`);
+const rows = () => [...host.querySelectorAll("label")].map((label) => label.textContent);
+const slider = () => host.querySelector<HTMLElement>("[role='slider']");
+const fold = () => host.querySelector<HTMLButtonElement>("[data-not-on] button");
+const foldRows = () => [...host.querySelectorAll("[data-not-on-feature]")].map((row) => row.textContent);
+const restartNow = () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Restart now");
+
+async function optionsOf(label: string): Promise<string[]> {
+  await act(async () => {
+    select(label)!.focus();
+    select(label)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+  });
+  const options = [...document.body.querySelectorAll<HTMLElement>("[role='option']")].map((o) => o.textContent ?? "");
+  await act(async () => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  return options;
+}
+
+async function pick(label: string, option: string) {
+  const scrollIntoView = Element.prototype.scrollIntoView;
+  Element.prototype.scrollIntoView = () => undefined;
+  try {
+    await act(async () => {
+      select(label)!.focus();
+      select(label)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    const found = [...document.body.querySelectorAll<HTMLElement>("[role='option']")].find((o) => o.textContent === option)!;
+    await act(async () => {
+      found.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, pointerType: "mouse", button: 0 }));
+      found.click();
+    });
+  } finally {
+    Element.prototype.scrollIntoView = scrollIntoView;
+  }
+}
+
+async function typeInto(input: HTMLInputElement, value: string) {
+  await act(async () => {
+    input.focus();
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
+    set.call(input, value);
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => input.blur());
+}
+
+describe("the General rows follow the capability table", () => {
+  it("shows a Codex terminal its Model, Effort and Permissions, and no Account", async () => {
+    await show(terminal("codex"));
+    expect(rows()).toEqual(expect.arrayContaining(["Model", "Effort", "Permissions", "Folder", "Shell"]));
+    expect(rows()).not.toContain("Account");
+    expect(host.querySelector("button[aria-label='Remote Control']")).toBeNull();
+    // Without a model chosen, its own pick; none of Claude's names.
+    expect(select("Model")!.textContent).toBe("Codex's own model");
+    expect(select("Permissions")!.textContent).toBe("Codex's settings");
+    expect(await optionsOf("Permissions")).toEqual(["Codex's settings", "Ask first", "Edit files", "Edit and run"]);
+  });
+
+  it("shows a Gemini terminal a Model name and Permissions, and no Effort: its effort is its settings' only", async () => {
+    await show(terminal("gemini"));
+    expect(rows()).toEqual(expect.arrayContaining(["Model", "Permissions"]));
+    expect(rows()).not.toContain("Effort");
+    expect(field("Model")).not.toBeNull();
+    expect(select("Permissions")!.textContent).toBe("Gemini's settings");
+    // Its models are not listed: nothing asks for them.
+    expect(modelCalls).toEqual([]);
+  });
+
+  it("shows a Grok Build terminal its Model name alone: it has no Edits flag documented", async () => {
+    await show(terminal("grok"));
+    expect(rows()).toContain("Model");
+    expect(rows()).not.toContain("Permissions");
+    expect(rows()).not.toContain("Effort");
+  });
+
+  it("shows no launch setting on a Shell, a Custom command or an Ollama chat", async () => {
+    for (const agent of ["shell", "custom", "ollama", "aider"] as const) {
+      await show(terminal(agent, agent === "ollama" ? { ollama: { model: "llama3", mode: "chat" } } : {}));
+      expect(rows(), agent).not.toEqual(expect.arrayContaining(["Model"]));
+      expect(rows(), agent).not.toContain("Permissions");
+      expect(rows(), agent).not.toContain("Effort");
+    }
+  });
+
+  it("leaves a preset's words to a Claude terminal: another CLI's launch ignores it, so its rows never say it", async () => {
+    await show(terminal("codex", { presetId: "p1", permission: undefined }));
+    expect(select("Permissions")!.textContent).toBe("Codex's settings");
+    expect(host.textContent).not.toContain("preset");
+    expect(host.querySelector("[data-preset]")).toBeNull();
+  });
+
+  it("keeps Claude's own rows and tabs, and its list of models built in", async () => {
+    await show(terminal("claude"));
+    expect(rows()).toEqual(expect.arrayContaining(["Model", "Effort", "Permissions"]));
+    expect(select("Model")!.textContent).toMatch(/model/i);
+    expect(host.querySelectorAll("[role='tab']")).toHaveLength(5);
+    expect(modelCalls).toEqual([]);
+  });
+});
+
+describe("a Codex terminal's models", () => {
+  it("lists the CLI's own models, read in the terminal's folder, and stores the one chosen", async () => {
+    await show(terminal("codex"));
+    expect(modelCalls).toEqual([{ agent: "codex", cwd: "D:/repo" }]);
+    expect(await optionsOf("Model")).toEqual(["Codex's own model", "GPT-6-Luna", "GPT-6.2-Sol", "GPT-6-Mini"]);
+    await pick("Model", "GPT-6.2-Sol");
+    expect(payloadOf().model).toBe("gpt-6.2-sol");
+    await pick("Model", "Codex's own model");
+    expect(payloadOf().model).toBeUndefined();
+  });
+
+  it("slides over the levels of the model chosen, those Codex's catalog gives and this app knows", async () => {
+    await show(terminal("codex", { model: "gpt-6-luna" }));
+    // Low, medium, high: three stops after Auto.
+    expect(slider()!.getAttribute("aria-valuemax")).toBe("3");
+    await act(async () => nodesStore.getState().update("t1", { model: "gpt-6.2-sol" }));
+    // "ultra" is no level of the app's: left out, as the Rust side could not take it.
+    expect(slider()!.getAttribute("aria-valuemax")).toBe("4");
+  });
+
+  it("says a model takes no choice of effort, and asks for a model while none suits every model", async () => {
+    await show(terminal("codex", { model: "gpt-6-mini" }));
+    expect(slider()).toBeNull();
+    expect(host.querySelector("[data-effort-none]")!.textContent).toBe("This model takes no choice of effort");
+    await act(async () => nodesStore.getState().update("t1", { model: undefined }));
+    expect(host.querySelector("[data-effort-none]")!.textContent).toBe("Choose a model: each one takes its own levels");
+  });
+
+  it("offers the levels every model takes while none is chosen", async () => {
+    modelsAnswer = () => [luna, sol];
+    await show(terminal("codex"));
+    expect(slider()!.getAttribute("aria-valuemax")).toBe("3");
+  });
+
+  it("drops the effort a new model does not take, and keeps one it does", async () => {
+    await show(terminal("codex", { model: "gpt-6.2-sol", effort: "xhigh" }));
+    await pick("Model", "GPT-6-Luna");
+    expect(payloadOf()).toMatchObject({ model: "gpt-6-luna" });
+    expect(payloadOf().effort).toBeUndefined();
+    await act(async () => nodesStore.getState().update("t1", { effort: "high" }));
+    await pick("Model", "GPT-6.2-Sol");
+    expect(payloadOf()).toMatchObject({ model: "gpt-6.2-sol", effort: "high" });
+  });
+
+  it("says its models are on their way, then offers them", async () => {
+    let release: (models: ModelChoice[]) => void = () => undefined;
+    modelsAnswer = () => new Promise<ModelChoice[]>((resolve) => (release = resolve));
+    nodesStore.setState({ nodes: { t1: { workspaceId: "w1", kind: "terminal", payload: terminal("codex") } } });
+    await act(async () => root.render(<TerminalEdit nodeId="t1" onFold={() => undefined} />));
+    expect(host.textContent).toContain("Reading its models…");
+    expect(select("Model")).toBeNull();
+    await act(async () => release([luna]));
+    expect(host.textContent).not.toContain("Reading its models…");
+    expect(select("Model")).not.toBeNull();
+  });
+
+  it("takes a typed name, and shows no effort row, when the CLI lists no model at all", async () => {
+    modelsAnswer = () => [];
+    await show(terminal("codex", { effort: "high" }));
+    expect(select("Model")).toBeNull();
+    expect(field("Model")).not.toBeNull();
+    expect(host.querySelector("[data-models-error]")).toBeNull();
+    expect(rows()).not.toContain("Effort");
+  });
+
+  it("falls back to the typed name, with the refusal as one line, when the list cannot be read; and shows no effort row", async () => {
+    modelsAnswer = () => Promise.reject({ kind: "io", message: "codex is not installed\nsecond line" });
+    await show(terminal("codex"));
+    expect(select("Model")).toBeNull();
+    expect(field("Model")).not.toBeNull();
+    expect(host.querySelector("[data-models-error]")!.textContent).toBe("Could not read its models: codex is not installed");
+    expect(rows()).not.toContain("Effort");
+    await typeInto(field("Model")!, "gpt-6-luna");
+    expect(payloadOf().model).toBe("gpt-6-luna");
+  });
+});
+
+describe("a model typed by name (Gemini, Grok Build)", () => {
+  it("saves a name its CLI would take, trimmed, and clears it when emptied", async () => {
+    await show(terminal("gemini"));
+    expect(field("Model")!.placeholder).toBe("Gemini's own model");
+    await typeInto(field("Model")!, "  gemini-3-pro  ");
+    expect(payloadOf().model).toBe("gemini-3-pro");
+    await typeInto(field("Model")!, "");
+    expect(payloadOf().model).toBeUndefined();
+  });
+
+  it("refuses a name the launch would refuse, and says so, saving nothing", async () => {
+    await show(terminal("grok", { model: "grok-4" }));
+    for (const bad of ["-m evil", "a b", "x".repeat(65), "opus", "claude-sonnet-5-5"]) {
+      await typeInto(field("Model")!, bad);
+      expect(payloadOf().model, bad).toBe("grok-4");
+      expect(host.querySelector("[role='alert']")!.textContent, bad).toContain("Not a name its CLI takes");
+      expect(field("Model")!.getAttribute("aria-invalid"), bad).toBe("true");
+    }
+    await typeInto(field("Model")!, "grok-4[1m]");
+    expect(payloadOf().model).toBe("grok-4[1m]");
+    expect(host.querySelector("[role='alert']")).toBeNull();
+  });
+});
+
+describe("a change to what its CLI takes offers the restart", () => {
+  it("offers it on a running Codex terminal once its model changes", async () => {
+    const { terminalStatusStore } = await import("@/store/terminalStatus");
+    terminalStatusStore.getState().set("t1", { state: "running" });
+    const payload = terminal("codex");
+    await show({ ...payload, launched: launchSettingsOf(payload) });
+    expect(restartNow()).toBeUndefined();
+    await pick("Model", "GPT-6-Luna");
+    expect(restartNow()).toBeDefined();
+    terminalStatusStore.getState().set("t1", { state: "stopped" });
+  });
+
+  it("offers it on a running Gemini terminal once its permission changes", async () => {
+    const { terminalStatusStore } = await import("@/store/terminalStatus");
+    terminalStatusStore.getState().set("t1", { state: "running" });
+    const payload = terminal("gemini");
+    await show({ ...payload, launched: launchSettingsOf(payload) });
+    await pick("Permissions", "Edit files");
+    expect(payloadOf().permission).toBe("edits");
+    expect(restartNow()).toBeDefined();
+    terminalStatusStore.getState().set("t1", { state: "stopped" });
+  });
+});
+
+describe("the fold of what the CLI does not do", () => {
+  it("ends the panel, collapsed, named for the CLI, and replaces the note about Claude", async () => {
+    await show(terminal("codex"));
+    expect(fold()!.textContent).toBe("Not on Codex");
+    expect(fold()!.getAttribute("aria-expanded")).toBe("false");
+    expect(foldRows()).toEqual([]);
+    expect(host.textContent).not.toContain("can be chosen for Claude terminals");
+    // The last thing in the panel.
+    expect(host.querySelector("[data-not-on]")!.nextElementSibling).toBeNull();
+  });
+
+  it("lists what Codex lacks: not yet where it can be built, a reason where it cannot", async () => {
+    await show(terminal("codex"));
+    await act(async () => fold()!.click());
+    expect(fold()!.getAttribute("aria-expanded")).toBe("true");
+    expect(foldRows()).toEqual([
+      "Remote Control: Not yet on Codex",
+      "Presets: Not yet on Codex",
+      "Delete protection: Not yet on Codex",
+    ]);
+    await act(async () => fold()!.click());
+    expect(foldRows()).toEqual([]);
+  });
+
+  it("gives a limit its reason, in the table's words", async () => {
+    await show(terminal("gemini"));
+    await act(async () => fold()!.click());
+    expect(foldRows()).toEqual(
+      expect.arrayContaining(["Effort: set in Gemini's settings only", "Remote Control: Gemini has no follow-from-another-device feature", "Usage: Not yet on Gemini"]),
+    );
+    // Another terminal, another panel: its fold starts shut.
+    await act(async () => root.render(null));
+    await show(terminal("aider"));
+    await act(async () => fold()!.click());
+    expect(foldRows()).toContain("Skills, plugins, MCP servers: Aider takes no skills, plugins or MCP servers");
+    expect(foldRows()).toContain("Remote Control: Aider has none");
+  });
+
+  it("lists a Grok Build's Permissions and Effort as not yet, since neither is built", async () => {
+    await show(terminal("grok"));
+    await act(async () => fold()!.click());
+    expect(foldRows()).toEqual(expect.arrayContaining(["Effort: Not yet on Grok Build", "Permissions: Not yet on Grok Build"]));
+  });
+
+  it("is not there for Claude, which does it all, nor for a bare terminal", async () => {
+    for (const agent of ["claude", "shell", "custom"] as const) {
+      await show(terminal(agent));
+      expect(host.querySelector("[data-not-on]"), agent).toBeNull();
+    }
+  });
+});

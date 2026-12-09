@@ -16,19 +16,21 @@ import { GeneratedText } from "@/openui/GeneratedText";
 import { accountsMessages } from "@/accounts/messages";
 import { loadAccounts, useAccounts } from "@/accounts/store";
 import { useAgents } from "@/agents/agentsStore";
+import { can } from "@/agents/capabilities";
 import { AGENTS, INDIGO } from "@/agents/catalog";
 import { remoteErrorText, useRemoteLink, type RemoteLink } from "@/agents/remoteControl";
 import { switchRemote } from "@/agents/RemoteButton";
 import { requestCloseFleet, renameFleet } from "@/fleet/fleets";
 import { duplicateTerminal, requestClose } from "@/agents/terminals";
 import { claudeLaunchDefaults, type ClaudeLaunchDefaults } from "@/ipc/claudeExtensions";
+import type { ModelChoice } from "@/ipc/agentModels";
 import type { Permission, ShellKind } from "@/ipc/pty";
 import { EXTRA_KINDS, type SubagentExtras } from "@/ipc/subagentExtras";
-import { EFFORT_LEVELS, MODEL_CHOICES, modelLabel, readEffort, settingsModelLabel, type EffortLevel } from "@/mission/router";
+import { EFFORT_LEVELS, MODEL_CHOICES, modelLabel, readCliModel, readEffort, settingsModelLabel, type EffortLevel } from "@/mission/router";
 import { missionMessages } from "@/mission/messages";
 import { followRouter, setRouter, useRouterFollow, useRouterOn } from "@/mission/routerState";
 import { folderChange, folderLockOf, sameFolder, type FolderLock } from "@/nodes/terminal/folder";
-import { newConversation, SHELL_LABELS, shellsFor } from "@/nodes/terminal/launch";
+import { newConversation, SHELL_LABELS, shellsFor, takesSetting } from "@/nodes/terminal/launch";
 import { FleetStatusPill } from "@/nodes/fleet/FleetStatusPill";
 import { StatusPill } from "@/nodes/terminal/StatusPill";
 import type { TerminalPayload } from "@/nodes/types";
@@ -47,8 +49,10 @@ import { Hint, IconButton } from "@/shell/buttons";
 import { ExtensionList, folderName, HOVERED_BOX, QUIET_BOX, useClaudeExtensions, useClaudeFolder, type ExtensionKind } from "./ExtensionList";
 import { adoptLiveFolder, announceFolderMove, restartTerminal } from "./folderMove";
 import { canvasMessages } from "./messages";
+import { NotOnFold } from "./NotOnFold";
 import { keepCanvasFocus } from "./PanelAction";
 import { useFolderMove, useLaunchRestartPending, useStartedLaunch, type FolderMove } from "./startedLaunch";
+import { useAgentModels, type ModelsRead } from "./useAgentModels";
 
 /** The node alone on the selection, if the selection is exactly one terminal or one Fleet: the nodes that have an edit panel. */
 export function selectedEditId(selectedIds: readonly string[], nodes: Record<string, NodeRecord>): string | null {
@@ -93,11 +97,13 @@ const latestSession = (nodeId: string) => sessionOf(nodesStore.getState().nodes[
  * stands (its status, step, last report and spending), its name, with a copy
  * (a duplicate beside it; not a Fleet) and a delete (its header's X, with the
  * same confirmation), Remote Control (applied at once), then under "Next
- * launch" its model and effort, permissions, account, folder, shell, or for a
- * custom command the command, with an offer to restart a running one. A Claude
+ * launch" its model, effort and permissions where its CLI takes them (the
+ * capability table), its account (Claude's), folder, shell, or for a custom
+ * command the command, with an offer to restart a running one. A Claude
  * terminal, and a Fleet, also gets its skills, plugins, MCP servers and
- * subagents, each on or off for it alone. A Fleet is edited through its Claude
- * session (`session`, nested in its node): its model, effort and shell only.
+ * subagents, each on or off for it alone. The panel ends with a fold of what its
+ * CLI does not do. A Fleet is edited through its agent session (`session`, nested
+ * in its node): its model, effort and shell only.
  * The panel folds from its chevron, or from the Edit in its node's header (SelectionPanel).
  */
 export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () => void }) {
@@ -169,7 +175,6 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () =>
         ) : (
           <div className={cn(SCROLLS, "grid grid-cols-1 gap-4")}>
             {general}
-            {session && <p className="text-xs text-dp-text-3">{t.claudeOnly}</p>}
           </div>
         )}
       </div>
@@ -209,8 +214,16 @@ function General({
   const fleet = record.kind === "fleet";
   const name = nodeNameOf(record);
   const claude = session?.agent === "claude";
+  const agent = session?.agent;
+  const cli = agent ? AGENTS[agent].label : "";
+  /** A row shows where its CLI's cell is built (the capability table): never one it would ignore. */
+  const takes = (setting: "model" | "effort" | "permission") => agent !== undefined && takesSetting(agent, setting);
   const ids = { name: useId(), model: useId(), permission: useId(), account: useId(), shell: useId(), command: useId() };
   const ownModel = useOwnModelLabel(nodeId, session, running);
+  // A CLI that lists its models (Codex's catalog) names them here, and its effort levels follow the model chosen.
+  const listsModels = agent !== undefined && !claude && takes("model") && can(agent, "modelList");
+  const models = useAgentModels(agent ?? "claude", session?.cwd ?? "", listsModels);
+  const permissionHelp = (agent && t.permissionHelpBy[agent]) || t.permissionHelp;
   // Under the folder: why it is fixed, and while Claude runs in another one (started by hand after a `cd`), which:
   // the lists follow it, the next launch doesn't, unless that folder is made the terminal's (a folder that is fixed
   // stays). Not the folder it was moved from: the notice above says that one.
@@ -313,25 +326,28 @@ function General({
           <Rows>
             {/* The agent preset it starts from: its settings first, this panel's on top of them. */}
             {claude && !fleet && session.presetId && <PresetRow nodeId={nodeId} session={session} />}
-            {claude && (
-              <Row label={t.model} htmlFor={ids.model} note={<RunningModel nodeId={nodeId} running={running} />}>
-                <ModelSelect id={ids.model} value={session.model} own={preset?.model ? t.fromPreset(modelLabel(preset.model)) : ownModel} onChange={(model) => setLaunch({ model })} />
+            {agent && takes("model") && (
+              <Row label={t.model} htmlFor={ids.model} note={claude ? <RunningModel nodeId={nodeId} running={running} /> : models.state === "error" ? <span data-models-error>{t.modelsFailed(models.message.split(/\r?\n/)[0])}</span> : undefined}>
+                {claude ? (
+                  <ModelSelect id={ids.model} value={session.model} own={preset?.model ? t.fromPreset(modelLabel(preset.model)) : ownModel} onChange={(model) => setLaunch({ model })} />
+                ) : models.state === "ready" ? (
+                  <ListedModelSelect id={ids.model} value={session.model} own={ownModel} models={models.models} onChange={(model) => setLaunch(modelChange(latestSession(nodeId), model, models.models))} />
+                ) : listsModels && models.state === "loading" ? (
+                  <p className="text-xs leading-7 text-dp-text-3">{t.modelsLoading}</p>
+                ) : (
+                  <ModelNameField id={ids.model} key={`model:${session.model ?? ""}`} value={session.model} placeholder={ownModel} onChange={(model) => setLaunch({ model })} />
+                )}
               </Row>
             )}
-            {claude && (
-              <Row label={t.effort} note={<EffortNote nodeId={nodeId} running={running} chosen={session.effort} fromPreset={preset?.effort ?? undefined} />}>
-                {/* One per node: a drag under way never carries over to the next terminal selected. */}
-                <EffortSlider key={nodeId} value={session.effort} fromPreset={Boolean(preset?.effort)} onChange={(effort) => setLaunch({ effort })} />
-              </Row>
-            )}
-            {claude && !fleet && (
-              <Row label={t.permission} htmlFor={ids.permission} note={(session.permission ?? preset?.permission) && t.permissionHelp[(session.permission ?? preset?.permission)!]}>
-                {/* None given: Claude as the user set it up. A mission's agent keeps its mission's choice, and its push block. */}
+            {agent && takes("effort") && <EffortRow nodeId={nodeId} session={session} running={running} preset={preset} models={listsModels ? models : null} onChange={(effort) => setLaunch({ effort })} />}
+            {agent && takes("permission") && !fleet && (
+              <Row label={t.permission} htmlFor={ids.permission} note={(session.permission ?? preset?.permission) && permissionHelp[(session.permission ?? preset?.permission)!]}>
+                {/* None given: the CLI as the user set it up. A mission's agent keeps its mission's choice, and its push block. */}
                 <Choice
                   id={ids.permission}
                   label={t.permission}
                   value={session.permission ?? NONE}
-                  options={[{ value: NONE, label: preset?.permission ? t.fromPreset(t.permissions[preset.permission]) : t.claudeSettings }, ...PERMISSIONS.map((p) => ({ value: p, label: t.permissions[p] }))]}
+                  options={[{ value: NONE, label: preset?.permission ? t.fromPreset(t.permissions[preset.permission]) : t.ownSettings(cli) }, ...PERMISSIONS.map((p) => ({ value: p, label: t.permissions[p] }))]}
                   disabled={lock === "mission"}
                   onChange={(permission) => setLaunch({ permission: permission === NONE ? undefined : (permission as Permission) })}
                 />
@@ -378,6 +394,8 @@ function General({
           </Button>
         </div>
       )}
+      {/* What its CLI does not do, one fold at the panel's end: a Fleet's panel is its mission's, not the CLI's. */}
+      {session && !fleet && <NotOnFold agent={session.agent} />}
     </div>
   );
 }
@@ -576,6 +594,8 @@ function useOwnModelLabel(nodeId: string, session: TerminalPayload | undefined, 
   const usage = useNodeSession(nodeId);
   const started = useStartedLaunch(nodeId, session);
   const fromSettings = defaults?.model;
+  // Another CLI: its own pick, which only that CLI knows.
+  if (session && !claude) return t.ownModel.cli(AGENTS[session.agent].label);
   // Only a session started without `--model` runs Claude's own pick.
   const reported = running && started?.model === "" ? usage?.model?.name : undefined;
   if (reported) return fromSettings ? t.ownModel.settings(reported) : t.ownModel.plan(reported);
@@ -610,13 +630,13 @@ function EffortNote({ nodeId, running, chosen, fromPreset }: { nodeId: string; r
 }
 
 /**
- * The `--effort` of the next launch, on a slider of Claude Code's levels: Auto (no flag: Claude's settings or
- * the model's default), then low to max. The thumb follows a drag at once; the level is stored when the drag
+ * The effort of the next launch, on a slider of `levels`: Auto (no flag: the CLI's settings or the model's
+ * default), then the levels, lightest first. The thumb follows a drag at once; the level is stored when the drag
  * or the key ends, once.
  */
-function EffortSlider({ value, fromPreset = false, onChange }: { value: EffortLevel | undefined; fromPreset?: boolean; onChange: (effort: EffortLevel | undefined) => void }) {
+function EffortSlider({ levels, value, fromPreset = false, onChange }: { levels: readonly EffortLevel[]; value: EffortLevel | undefined; fromPreset?: boolean; onChange: (effort: EffortLevel | undefined) => void }) {
   const t = useMessages(canvasMessages).selection;
-  const stored = value ? EFFORT_LEVELS.indexOf(value) + 1 : 0;
+  const stored = value ? levels.indexOf(value) + 1 : 0;
   // Where a drag has the thumb. Radix reports a key's step after committing it, so a step leaves one behind:
   // any change of the stored stop (that step stored, an undo) drops it, and the thumb shows the store again.
   const [moving, setMoving] = useState<number | null>(null);
@@ -626,7 +646,7 @@ function EffortSlider({ value, fromPreset = false, onChange }: { value: EffortLe
     setMoving(null);
   }
   const shown = moving ?? stored;
-  const levelAt = (stop: number): EffortLevel | undefined => (stop > 0 ? EFFORT_LEVELS[stop - 1] : undefined);
+  const levelAt = (stop: number): EffortLevel | undefined => (stop > 0 ? levels[stop - 1] : undefined);
   const nameAt = (stop: number) => {
     const level = levelAt(stop);
     // The first stop gives no level of its own: the preset's, when it names one.
@@ -636,7 +656,7 @@ function EffortSlider({ value, fromPreset = false, onChange }: { value: EffortLe
     <div className="flex h-7 min-w-0 items-center gap-3">
       <Slider
         min={0}
-        max={EFFORT_LEVELS.length}
+        max={levels.length}
         step={1}
         value={[shown]}
         thumbLabel={t.effort}
@@ -672,6 +692,108 @@ function Choice(props: { id: string; label: string; value: string; options: read
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+/** The effort levels of a CLI's model list, in Claude's order: the chosen model's, else the ones every model takes (its own pick is one of them). */
+function levelsOf(models: readonly ModelChoice[], model: string | undefined): EffortLevel[] {
+  const known = (choice: ModelChoice) => choice.efforts.map(readEffort).filter((level): level is EffortLevel => level !== undefined);
+  const chosen = model ? models.find((choice) => choice.id === model) : undefined;
+  const sets = chosen ? [known(chosen)] : models.map(known);
+  return sets.length === 0 ? [] : EFFORT_LEVELS.filter((level) => sets.every((set) => set.includes(level)));
+}
+
+/** A model chosen: and the effort kept only while the new model takes it. */
+function modelChange(current: TerminalPayload | undefined, model: string | undefined, models: readonly ModelChoice[]): Partial<TerminalPayload> {
+  const effort = current?.effort;
+  return effort && !levelsOf(models, model).includes(effort) ? { model, effort: undefined } : { model };
+}
+
+/**
+ * The effort row: Claude's slider over its five levels; for a CLI that lists its models, a slider over the levels its
+ * model takes (none to choose while the list is on its way, a model takes none, or none is chosen and no level suits every
+ * model), and no row where the list could not be read or came back empty.
+ */
+function EffortRow({
+  nodeId,
+  session,
+  running,
+  preset,
+  models,
+  onChange,
+}: {
+  nodeId: string;
+  session: TerminalPayload;
+  running: boolean;
+  preset: AgentPreset | undefined;
+  /** The model list of a CLI that has one; null for a CLI whose levels are fixed (Claude's). */
+  models: ModelsRead | null;
+  onChange: (effort: EffortLevel | undefined) => void;
+}) {
+  const t = useMessages(canvasMessages).selection;
+  // Levels that belong to a model nobody could list: nothing to set.
+  if (models?.state === "error" || models?.state === "none") return null;
+  const levels = models ? (models.state === "ready" ? levelsOf(models.models, session.model) : []) : EFFORT_LEVELS;
+  if (levels.length === 0) {
+    const why = models?.state === "loading" ? t.modelsLoading : session.model ? t.effortNoLevels : t.effortNeedsModel;
+    return (
+      <Row label={t.effort}>
+        <p data-effort-none className="text-xs leading-7 text-dp-text-3">
+          {why}
+        </p>
+      </Row>
+    );
+  }
+  return (
+    <Row label={t.effort} note={<EffortNote nodeId={nodeId} running={running} chosen={session.effort} fromPreset={preset?.effort ?? undefined} />}>
+      {/* One per node: a drag under way never carries over to the next terminal selected. */}
+      <EffortSlider key={nodeId} levels={levels} value={session.effort} fromPreset={Boolean(preset?.effort)} onChange={onChange} />
+    </Row>
+  );
+}
+
+/** The model of a CLI that lists its own: none (its own pick), or one of the list; a stored one off the list stays offered. */
+function ListedModelSelect({ id, value, own, models, onChange }: { id: string; value: string | undefined; own: string; models: readonly ModelChoice[]; onChange: (model: string | undefined) => void }) {
+  const t = useMessages(canvasMessages).selection;
+  const listed = models.map((m) => ({ value: m.id, label: m.label }));
+  const options = [{ value: NONE, label: own }, ...(value && !models.some((m) => m.id === value) ? [{ value, label: value }] : []), ...listed];
+  return <Choice id={id} label={t.model} value={value ?? NONE} options={options} onChange={(next) => onChange(next === NONE ? undefined : next)} />;
+}
+
+/**
+ * The model of a CLI whose models dummyPlane does not list, by its name as the CLI takes it (`-m`): empty is the CLI's own
+ * pick. Saved when the field is left, once it is a name the launch would accept (`readCliModel`); else the field says so
+ * and nothing is saved.
+ */
+function ModelNameField({ id, value, placeholder, onChange }: { id: string; value: string | undefined; placeholder: string; onChange: (model: string | undefined) => void }) {
+  const t = useMessages(canvasMessages).selection;
+  const [invalid, setInvalid] = useState(false);
+  const commit = (input: HTMLInputElement) => {
+    const typed = input.value.trim();
+    const model = typed ? readCliModel(typed) : undefined;
+    setInvalid(Boolean(typed) && !model);
+    if (typed && !model) return;
+    if (model !== value) onChange(model);
+  };
+  return (
+    <>
+      <Input
+        id={id}
+        aria-label={t.model}
+        defaultValue={value ?? ""}
+        placeholder={placeholder}
+        aria-invalid={invalid || undefined}
+        aria-describedby={invalid ? `${id}-invalid` : undefined}
+        onBlur={(e) => commit(e.currentTarget)}
+        onKeyDown={endEdit(value ?? "")}
+        className={cn(FIELD, "font-mono")}
+      />
+      {invalid && (
+        <p id={`${id}-invalid`} role="alert" className="text-xs leading-4 text-dp-danger">
+          {t.modelNameInvalid}
+        </p>
+      )}
+    </>
   );
 }
 

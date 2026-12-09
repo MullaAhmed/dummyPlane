@@ -71,20 +71,30 @@ export function newTerminalPayload(input: LaunchInput, name = ""): TerminalPaylo
   return payload;
 }
 
+/** The launch settings the edit panel can give a terminal's CLI. */
+export type LaunchSetting = "model" | "effort" | "permission";
+
 /**
- * The launch settings a launch of `payload` reads. Its agent preset, read from the presets loaded, is one of them
- * (`presetLaunchKey`): editing the preset offers its running terminals a restart, as any of these does.
+ * Whether a launch of `agent` reads this setting: its cell is built, so its adapter turns it into a flag. Ollama's model is
+ * its own picker's (the `ollama` block), and a Shell or a Custom command has none.
+ */
+export const takesSetting = (agent: AgentId, setting: LaunchSetting): boolean => isAgentCli(agent) && agent !== "ollama" && can(agent, setting);
+
+/**
+ * The launch settings a launch of `payload` reads: each CLI's own (the ones its cells say it takes), and the account of
+ * Claude's profile. Its agent preset, read from the presets loaded, is one of them (`presetLaunchKey`): editing the preset
+ * offers its running terminals a restart, as any of these does.
  */
 export const launchSettingsOf = (payload: TerminalPayload): LaunchSettings => {
-  const claude = payload.agent === "claude";
+  const { agent } = payload;
   const settings: LaunchSettings = {
     cwd: payload.cwd,
     shell: payload.shell,
-    command: payload.agent === "custom" ? payload.command : "",
-    model: claude ? (payload.model ?? "") : "",
-    effort: claude ? (payload.effort ?? "") : "",
-    permission: claude ? (payload.permission ?? "") : "",
-    accountId: claude ? (payload.accountId ?? "") : "",
+    command: agent === "custom" ? payload.command : "",
+    model: takesSetting(agent, "model") ? (payload.model ?? "") : "",
+    effort: takesSetting(agent, "effort") ? (payload.effort ?? "") : "",
+    permission: takesSetting(agent, "permission") ? (payload.permission ?? "") : "",
+    accountId: agent === "claude" ? (payload.accountId ?? "") : "",
   };
   const preset = presetLaunchKey(payload);
   if (preset) settings.preset = preset;
@@ -205,6 +215,8 @@ function launchBlock(payload: TerminalPayload, mode: LaunchMode, preset: AgentPr
     else if (agent === "codex" && mode !== "new" && payload.sessionId) launch.sessionId = payload.sessionId;
     if (payload.permission) launch.permission = payload.permission;
     if (payload.model && !CLAUDE_MODEL_NAME.test(payload.model)) launch.model = payload.model;
+    // The level its CLI takes (Codex's `-c model_reasoning_effort=`); one whose cell is not built reads none.
+    if (payload.effort && can(agent, "effort")) launch.effort = payload.effort;
   }
   if (agent === "claude" || agent === "codex") {
     const extras = readSubagentExtras(payload.extras);

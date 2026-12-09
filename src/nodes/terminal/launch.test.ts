@@ -3,7 +3,7 @@ import { presetLaunchOf } from "@/agentPresets/ipc";
 import type { AgentPreset } from "@/agentPresets/types";
 import { readTerminalPayload, type TerminalPayload } from "@/nodes/types";
 import { MANAGER_ROLE, STORED_FLEET_ROLE } from "@/ipc/pty";
-import { amendLaunch, buildSpawnSpec, canResume, defaultTitle, launchSettingsOf, newConversation, newTerminalPayload, fleetSession, relaunchMode, shellsFor, switchedAgent } from "./launch";
+import { amendLaunch, buildSpawnSpec, canResume, defaultTitle, launchSettingsOf, newConversation, newTerminalPayload, fleetSession, relaunchMode, shellsFor, switchedAgent, takesSetting } from "./launch";
 
 const base = { title: "", cwd: "C:\\code\\dummyplane", agent: "shell" as const, command: "", shell: "default" as const };
 
@@ -254,10 +254,16 @@ describe("the launch block of every CLI", () => {
     for (const agent of ["codex", "gemini", "qwen", "cursor", "opencode", "aider"] as const) {
       const launch = buildSpawnSpec(of(agent, { permission: "work", model: "gpt-5.6-luna" }), "new").launch;
       expect(launch, agent).toMatchObject({ permission: "work", model: "gpt-5.6-luna" });
-      // Claude's model names and levels mean nothing to them.
-      expect(buildSpawnSpec(of(agent, { model: "claude-opus-5-5", effort: "max" }), "new").launch, agent).not.toHaveProperty("model");
-      expect(buildSpawnSpec(of(agent, { effort: "max" }), "new").launch, agent).not.toHaveProperty("effort");
+      // Claude's model names mean nothing to them.
+      expect(buildSpawnSpec(of(agent, { model: "claude-opus-5-5" }), "new").launch, agent).not.toHaveProperty("model");
     }
+  });
+
+  it("sends the effort chosen to every CLI whose effort cell is built, and to no other", () => {
+    // Codex reads it as `-c model_reasoning_effort=`; Gemini's is its settings' only, and the rest have none built yet.
+    for (const agent of ["claude", "codex"] as const) expect(buildSpawnSpec(of(agent, { effort: "high" }), "new").launch, agent).toMatchObject({ effort: "high" });
+    for (const agent of ["gemini", "grok", "qwen", "cursor", "opencode", "aider"] as const) expect(buildSpawnSpec(of(agent, { effort: "max" }), "new").launch, agent).not.toHaveProperty("effort");
+    expect(buildSpawnSpec(of("codex"), "new").launch).not.toHaveProperty("effort");
   });
 
   it("carries a Fleet's role for any CLI, so the one that cannot carry it can say so", () => {
@@ -465,5 +471,38 @@ describe("WSL", () => {
   it("is kept when a Shell terminal is read back", () => {
     const shell = { title: "Shell · api", name: "", cwd: "D:/api", agent: "shell", command: "", shell: "wsl" } as const;
     expect(readTerminalPayload(shell)?.shell).toBe("wsl");
+  });
+});
+
+describe("the launch settings a launch reads (the edit panel's restart offer)", () => {
+  const of = (agent: TerminalPayload["agent"], extra: Partial<TerminalPayload> = {}): TerminalPayload => ({ ...newTerminalPayload({ ...base, agent, title: "Agent" }), ...extra });
+  const chosen = { model: "gpt-5.5", effort: "high" as const, permission: "edits" as const, accountId: "work" };
+
+  it("counts each CLI's own settings, the ones its cells say it takes", () => {
+    expect(launchSettingsOf(of("claude", chosen))).toMatchObject({ model: "gpt-5.5", effort: "high", permission: "edits", accountId: "work" });
+    // The account is Claude's profile; the others have no such folder.
+    expect(launchSettingsOf(of("codex", chosen))).toMatchObject({ model: "gpt-5.5", effort: "high", permission: "edits", accountId: "" });
+    // Gemini's effort is its settings' only; Grok Build has a model and no permission or effort built yet.
+    expect(launchSettingsOf(of("gemini", chosen))).toMatchObject({ model: "gpt-5.5", effort: "", permission: "edits", accountId: "" });
+    expect(launchSettingsOf(of("grok", chosen))).toMatchObject({ model: "gpt-5.5", effort: "", permission: "", accountId: "" });
+    for (const agent of ["shell", "custom", "ollama", "aider", "opencode"] as const) expect(launchSettingsOf(of(agent, chosen)), agent).toMatchObject({ model: "", effort: "", permission: "", accountId: "" });
+  });
+
+  it("differs when a setting its CLI takes changes, so a running terminal offers the restart, and not otherwise", () => {
+    const a = of("codex", { model: "gpt-5.5" });
+    expect(launchSettingsOf(a)).not.toEqual(launchSettingsOf({ ...a, model: "gpt-6" }));
+    expect(launchSettingsOf(a)).not.toEqual(launchSettingsOf({ ...a, effort: "low" }));
+    expect(launchSettingsOf(a)).not.toEqual(launchSettingsOf({ ...a, permission: "work" }));
+    const g = of("gemini", { model: "flash" });
+    expect(launchSettingsOf(g)).not.toEqual(launchSettingsOf({ ...g, permission: "edits" }));
+    // Gemini reads no effort: a stored one is not a launch change.
+    expect(launchSettingsOf(g)).toEqual(launchSettingsOf({ ...g, effort: "low" }));
+  });
+
+  it("names the settings a CLI takes from the table, none for Ollama (its model is its own picker's) or a bare terminal", () => {
+    expect(["model", "effort", "permission"].filter((setting) => takesSetting("codex", setting as "model"))).toEqual(["model", "effort", "permission"]);
+    expect(["model", "effort", "permission"].filter((setting) => takesSetting("gemini", setting as "model"))).toEqual(["model", "permission"]);
+    expect(["model", "effort", "permission"].filter((setting) => takesSetting("grok", setting as "model"))).toEqual(["model"]);
+    for (const agent of ["ollama", "shell", "custom"] as const) expect(takesSetting(agent, "model"), agent).toBe(false);
   });
 });
