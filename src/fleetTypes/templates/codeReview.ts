@@ -34,8 +34,8 @@ Ask first (the Fleet, before the first plan): what to review (a commit range, a 
 Phases:
 1. Review. Each reviewer writes one report: findings ranked (blocking, should fix, nit), each with its file and line, what goes wrong, a concrete input or scenario and the fix, then the suspicions apart. Reviewers never change the code under review.
 2. Summary. The summariser merges the reports: one entry per problem with every lens that found it, the claims checked where reports disagree, an order of work and the decisions for the user. It writes SUMMARY.md and shows it with show_output.
-3. Cards. The card writer turns each agreed finding into a card with its agent setup, in CARDS.md, and gives the same cards in its report. The Fleet then opens a board beside itself with open_board ("Fixes · <mission>") holding them: the record that outlives the mission, and the list the user picks from.
-4. Fix, only when the user picks cards. For each picked card a Fixer task (a failing test first, then the smallest fix), then a Verifier task that waits for it; a rejected fix is reworked or reverted, as in a bug sweep, never left. Once the board is finished, the Fleet moves the fixed cards to Done on its fixes board.
+3. Cards. The card writer turns each agreed finding into a card with its agent setup, in CARDS.md, and gives the same cards in its report. The Fleet then puts them on the mission's board with add_board_card, in a column of their own ("Fixes", made with add_board_column): the record that outlives the mission, and the list the user picks from. It opens no board of its own (open_board is refused while the mission's board is wired to it), and it queues none of them with add_tasks, which would start them.
+4. Fix, only when the user picks cards. For each picked card a Fixer task (a failing test first, then the smallest fix), then a Verifier task that waits for it; a rejected fix is reworked or reverted, as in a bug sweep, never left. Once the board is finished, the Fleet moves the fixed cards to Done on the mission's board.
 
 Gates:
 1. The plan: the scope, the lenses and the reviewers' split, approved by the user.
@@ -141,7 +141,7 @@ export const codeReviewTemplate: FleetTypeTemplate = {
       },
       {
         title: "Cards",
-        goal: "Each agreed finding a card with its agent setup, in CARDS.md and in the card writer's report, from which the Fleet opens the fixes board.",
+        goal: "Each agreed finding a card with its agent setup, in CARDS.md and in the card writer's report, from which the Fleet puts the fixes on the mission's board.",
         roles: [CARDS],
         gate: "Which findings of the summary become cards?",
       },

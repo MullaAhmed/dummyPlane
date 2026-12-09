@@ -28,7 +28,7 @@ Phases:
 
 Gates:
 1. The plan: the docs, their split and which side wins, approved by the user.
-2. Before Fix: the items where the code may be wrong, one by one: is the doc or the code right? A doc item goes to its fixer. A code item becomes a card on a board the Fleet opens beside itself with open_board, for later work, never a docs fix.
+2. Before Fix: the items where the code may be wrong, one by one: is the doc or the code right? A doc item goes to its fixer. A code item becomes a card on the mission's board (the Fleet adds it with add_board_card, in a column of its own), for later work, never a docs fix; the Fleet opens no board for it (open_board is refused while the mission's board is wired to it) and queues none with add_tasks, which would start it.
 
 Worktrees: the checkers, the fixers and the reviewers share a worktree with their role's agents of the phase and never commit: dummyPlane commits the fixed docs once the last fixer reported. Each brief says so.
 

@@ -60,7 +60,7 @@ Gates:
 
 Worktrees: the journey engineers, the interactions and bundle engineer, the auditors, the summariser and the card writer share a worktree with their role's agents of the phase and never commit: dummyPlane commits what they wrote once the last of them reported. Each brief says so, with the reports folder and the scratch folder.
 
-Done: every report merged under the reports folder, the summary shown, CARDS.md written; then the Manager calls land. Once the board is finished, the Fleet opens a board beside itself with open_board ("Fixes · <mission>"), the card writer's cards in the order of work: it holds later work, not this mission's, and the user plans a fix mission from its column. The Fleet tells the user where the scratch folder is and what it holds: theirs to delete. Nothing is left running: no server, no Chrome, no node. Not for an overnight run: the spike needs the user's yes.`;
+Done: every report merged under the reports folder, the summary shown, CARDS.md written; then the Manager calls land. Once the board is finished, the Fleet adds the card writer's cards to the mission's board (add_board_card, never open_board), in order of work, in a "Fixes" column: later work, not this mission's, from which the user plans a fix mission. The Fleet tells the user where the scratch folder is and what it holds: theirs to delete. Nothing is left running: no server, no Chrome, no node. Not for an overnight run: the spike needs the user's yes.`;
 
 const auditorRoles: FleetRoleTemplate[] = DESIGN_AUDIT_SKILLS.map((skill) => ({
   name: designAuditorName(skill),

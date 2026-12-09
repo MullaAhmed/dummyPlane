@@ -451,6 +451,9 @@ describe("a manager sub-agent (spawn_agent's role)", () => {
     // Its own spawn_agent calls need the three lists too, and nothing limits them to what it was given.
     expect(text).toContain("skills, mcp_servers and plugins: only what that card's work needs, [] for a kind it needs none of; installed_extras lists the names)");
     expect(text).not.toContain("at most");
+    // A board wired to it is used: open_board is refused while one is, so it is the last resort, not the first step.
+    expect(text).toContain("Read linked_boards: put one card per item on the board wired to you (add_board_card), and open a board of your own with open_board only when none is wired (it is refused while one is).");
+    expect(text).not.toContain("and open a board of your own with open_board, one card per item");
     const at = text.indexOf(task);
     for (const tool of ["open_board", "spawn_agent", "move_board_card", "message_agent", "report"]) {
       expect(text.indexOf(tool)).toBeGreaterThan(-1);
