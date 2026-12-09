@@ -19,6 +19,10 @@ import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore, type TerminalStatus } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { WorkingCount } from "@/shell/WorkingCount";
+import { WorkspaceTabs } from "@/shell/WorkspaceTabs";
+import { GoToRow } from "@/commands/GoToRow";
+import { useGoToData } from "@/commands/useGoToData";
+import { projectsStore, type Project } from "@/store/projects";
 
 // Excalidraw does not load under Vitest (roughjs); the panel only reaches it through menu actions.
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -155,4 +159,54 @@ it("counts a Fleet that waits on the user's decision as waiting everywhere: the 
   } finally {
     fleetDecisionsStore.setState({ decisions: {} });
   }
+});
+
+/** The workspace lines of Go to, as the palette draws them. */
+function GoToWorkspaces() {
+  const { items } = useGoToData();
+  return (
+    <ul>
+      {items
+        .filter((item) => item.kind === "workspace")
+        .map((item) => (
+          <li key={item.key} data-go-to>
+            <GoToRow item={item} />
+          </li>
+        ))}
+    </ul>
+  );
+}
+
+it("counts the agents at work only, in the title bar, the tab and Go to: an idle Fleet or Manager adds nothing, 0 shows, and no count says active", async () => {
+  projectsStore.setState({ view: "project", activeId: "p1", projects: [{ id: "p1", name: "api", path: "C:/code", lastOpenedAt: 0, missing: false } as Project] });
+  workspacesStore.setState({ activeId: "w1", workspaces: [{ id: "w1", projectId: "p1", name: "Main", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+  // Running and not at work: a resting Manager, one just started (its activity not known yet) and a resting Fleet.
+  await terminal("manager", { state: "running" }, "idle");
+  await terminal("fresh", { state: "running" });
+  await nodesStore.getState().create("fleet", { workspaceId: "w1", kind: "fleet", payload: { name: "Atlas" } });
+  terminalStatusStore.getState().set("fleet", { state: "running" });
+  agentActivityStore.getState().apply({ nodeId: "fleet", activity: "idle", since: 1 });
+  canvasStore.getState().setNodeIds(["manager", "fresh", "fleet"]);
+  canvasStore.setState({ frames: [] });
+
+  const view = await render(
+    <>
+      <WorkingCount />
+      <WorkspaceTabs />
+      <GoToWorkspaces />
+    </>,
+  );
+  const text = (selector: string) => view.host.querySelector(selector)!.textContent;
+  const counts = () => [text("[data-working-count]"), text("[data-badge]"), text("[data-go-to]")];
+  const said = () => [view.host.textContent, ...[...view.host.querySelectorAll("[aria-label]")].map((el) => el.getAttribute("aria-label"))].join(" | ");
+  expect(counts()).toEqual(["0", "0", "Main0 workingshown"]);
+  expect(said()).not.toMatch(/\bactive\b/i);
+
+  await act(async () => agentActivityStore.getState().apply({ nodeId: "manager", activity: "working", since: 2 }));
+  expect(counts()).toEqual(["1", "1", "Main1 workingshown"]);
+  await act(async () => agentActivityStore.getState().apply({ nodeId: "fleet", activity: "working", since: 2 }));
+  expect(counts()).toEqual(["2", "2", "Main2 workingshown"]);
+  expect(view.host.querySelector('[aria-label="Main, 2 agents working"]')).not.toBeNull();
+  expect(said()).not.toMatch(/\bactive\b/i);
+  await view.unmount();
 });

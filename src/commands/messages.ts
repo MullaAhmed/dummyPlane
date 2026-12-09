@@ -26,7 +26,7 @@ export const commandsMessages = defineMessages({
       keywords: { group: "group", fleet: "fleet orchestrator", workspace: "workspace", tab: "tab" },
       members: (count: number) => plural(count, "agent", "agents"),
       linked: (count: number) => `linked to ${count}`,
-      live: (count: number) => plural(count, "active", "active"),
+      working: (count: number) => `${count} working`,
       shown: "shown",
       openFailed: "Could not open the project",
       openFileFailed: "Could not open the file",

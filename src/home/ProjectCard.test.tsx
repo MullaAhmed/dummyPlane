@@ -40,7 +40,7 @@ it("shows its running agents with an agent's own status dot, never a dot of its 
   const dot = host.querySelector<HTMLElement>("[data-status]")!;
   // A running process whose activity Home does not know: the ring a terminal's header shows it.
   expect(dot.getAttribute("data-status")).toBe("idle");
-  expect(dot.parentElement!.textContent).toBe("2 active agents");
+  expect(dot.parentElement!.textContent).toBe("2 agents running");
   expect(host.querySelectorAll(".rounded-full:not([data-status])")).toHaveLength(0);
   await act(async () => root.unmount());
   document.body.replaceChildren();

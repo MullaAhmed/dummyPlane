@@ -55,9 +55,9 @@ export function useGoToData(): { items: GoToItem[]; loading: boolean } {
     };
   }, [home, workspaces, activeWorkspaceId]);
 
-  // A workspace's "N active": its live agents, as its tab's badge counts them.
-  const live = Object.fromEntries(workspaces.map((w) => [w.id, tallyAgents(workspaceNodeIds(nodes, w.id), nodes, statuses, activities).active]));
+  // A workspace's "N working": its agents at work, as its tab's badge counts them.
+  const working = Object.fromEntries(workspaces.map((w) => [w.id, tallyAgents(workspaceNodeIds(nodes, w.id), nodes, statuses, activities).working]));
   // At home no project is open, even if "All projects…" kept the last one's id.
-  const items = goToItems({ home, projects, activeProjectId: home ? null : activeProjectId, workspaces, activeWorkspaceId, scenes, nodes, live });
+  const items = goToItems({ home, projects, activeProjectId: home ? null : activeProjectId, workspaces, activeWorkspaceId, scenes, nodes, working });
   return { items, loading: !home && workspaces.some((w) => !(w.id in scenes)) };
 }

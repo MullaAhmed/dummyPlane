@@ -32,7 +32,7 @@ export interface GoToItem {
   group?: { name: string; color: string };
   members?: number;
   links?: number;
-  live?: number;
+  working?: number;
   current?: boolean;
   path?: string;
 }
@@ -49,8 +49,8 @@ export interface GoToInput {
   /** Each workspace's scene; missing while it is read. */
   scenes: Readonly<Record<string, readonly ExcalidrawElement[] | undefined>>;
   nodes: Readonly<Record<string, NodeRecord>>;
-  /** Running agents per workspace. */
-  live: Readonly<Record<string, number>>;
+  /** Agents at work per workspace. */
+  working: Readonly<Record<string, number>>;
 }
 
 /** The other projects, most recently opened first; a project whose folder is gone cannot open. */
@@ -130,7 +130,7 @@ export function goToItems(input: GoToInput): GoToItem[] {
       label: w.name,
       keywords: [words.workspace, words.tab],
       workspaceId: w.id,
-      live: input.live[w.id] ?? 0,
+      working: input.working[w.id] ?? 0,
       current: w.id === input.activeWorkspaceId,
     }),
   );

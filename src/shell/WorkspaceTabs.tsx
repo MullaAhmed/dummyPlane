@@ -11,7 +11,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { useUiRequest } from "@/commands/uiRequests";
-import { useWorkspaceActiveAgents } from "@/agents/agentCounts";
+import { useWorkspaceWorkingAgents } from "@/agents/agentCounts";
 import { folderName, launchFolderStore, pickFolder } from "@/agents/launchFolder";
 import { messages, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -41,8 +41,8 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
   const scene = useMessages(shellMessages).settings;
   const [editing, setEditing] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  // The badge counts its workspace's live agents, on screen or not; closing it warns of every process.
-  const liveAgents = useWorkspaceActiveAgents(workspace.id);
+  // The badge counts its workspace's working agents, on screen or not; closing it warns of every process.
+  const working = useWorkspaceWorkingAgents(workspace.id);
   const running = useRunningCount([workspace.id]);
   // The folder it picked is shown after its name; the project's own is only in the hint.
   const own = ownFolder(workspace);
@@ -115,13 +115,13 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
       <HintedButton
         // The workspace on screen is the current page of the row (a navigation, not a tablist: see above).
         aria-current={active ? "page" : undefined}
-        aria-label={t.tabName(workspace.name, own ? folderName(own) : null, liveAgents)}
+        aria-label={t.tabName(workspace.name, own ? folderName(own) : null, working)}
         hint={
           <span className="flex flex-col">
             <span>{workspace.name}</span>
             {folder && <span className="break-all font-mono text-background/85">{folder}</span>}
             {/* The count's own hint, in the tab's: a native title on the badge would stack on it. */}
-            {liveAgents > 0 && <span className="text-background/85">{t.activeAgents(liveAgents)}</span>}
+            {working > 0 && <span className="text-background/85">{t.workingAgents(working)}</span>}
           </span>
         }
         variant="ghost"
@@ -147,13 +147,13 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
           </span>
         )}
         {/* A canvas's count only: the code, notes and settings tabs hold no agent, and their "0" said nothing. */}
-        {isCanvas(workspace) && (active || liveAgents > 0) && (
+        {isCanvas(workspace) && (active || working > 0) && (
           // A count is quiet text, not a pill: mono, tabular, a step under the name.
           <span
             data-badge
             className={cn("ml-2 font-mono text-xs tabular-nums", active ? "text-dp-text-2" : "text-dp-text-3")}
           >
-            {liveAgents}
+            {working}
           </span>
         )}
       </HintedButton>

@@ -42,7 +42,7 @@ const input = (fields: Partial<GoToInput> = {}): GoToInput => ({
     cyclops: node("w2", "Cyclops"),
     chef: { workspaceId: "w1", kind: "fleet", payload: { name: "chef de backend" } } as NodeRecord,
   },
-  live: { w1: 1, w2: 2 },
+  working: { w1: 1, w2: 2 },
   ...fields,
 });
 
@@ -60,12 +60,12 @@ describe("goToItems", () => {
     expect(items.find((i) => i.kind === "fleet")!).toMatchObject({ label: "chef de backend", elsewhere: "Workspace 1", targetId: "chef", workspaceId: "w1" });
   });
 
-  it("tells a terminal's agent and group, a group's members, a workspace's live agents and whether it is on screen", () => {
+  it("tells a terminal's agent and group, a group's members, a workspace's working agents and whether it is on screen", () => {
     const items = goToItems(input());
     expect(items.find((i) => i.label === "Cyborg")).toMatchObject({ agent: "codex", group: { name: "Serveurs" }, targetId: "cyborg", workspaceId: "w2" });
     expect(items.find((i) => i.label === "Cyborg")!.keywords).toEqual(expect.arrayContaining(["Codex", "Serveurs", "Backend"]));
     expect(items.find((i) => i.kind === "group")).toMatchObject({ label: "Serveurs", members: 2, targetId: "g" });
-    expect(items.filter((i) => i.kind === "workspace").map((i) => [i.label, i.live, i.current])).toEqual([
+    expect(items.filter((i) => i.kind === "workspace").map((i) => [i.label, i.working, i.current])).toEqual([
       ["Workspace 1", 1, false],
       ["Backend", 2, true],
     ]);

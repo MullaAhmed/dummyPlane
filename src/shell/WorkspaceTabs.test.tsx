@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore, type Project } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
@@ -100,13 +101,26 @@ it("names a tab's agent count and folder in words, never a bare digit", async ()
       payload: { title: "Ada", name: "Ada", agent: "claude", cwd: "C:/code", shell: "default", command: "" },
     });
     terminalStatusStore.getState().set("t1", { state: "running" });
+    agentActivityStore.getState().apply({ nodeId: "t1", activity: "working", since: 1 });
+    // A resting agent beside it: running, but not at work, so it adds nothing.
+    await nodesStore.getState().create("t2", {
+      workspaceId: "w1",
+      kind: "terminal",
+      payload: { title: "Bo", name: "Bo", agent: "claude", cwd: "C:/code", shell: "default", command: "" },
+    });
+    terminalStatusStore.getState().set("t2", { state: "running" });
+    agentActivityStore.getState().apply({ nodeId: "t2", activity: "idle", since: 1 });
     workspacesStore.setState({
       workspaces: workspacesStore.getState().workspaces.map((w) => (w.id === "w1" ? { ...w, folder: "D:/work/lib" } : w)),
     });
   });
-  const tab = getByRole(host, "button", "Workspace 1, in lib, 1 active agent");
+  const tab = getByRole(host, "button", "Workspace 1, in lib, 1 agent working");
   expect(tab.querySelector("[data-badge]")!.textContent).toBe("1");
-  // The active tab shows 0 with nothing running: no count to name.
+  // The hint says the same words under the tab's name.
+  await act(async () => tabTo(tab));
+  expect(document.querySelector('[role="tooltip"]')!.textContent).toContain("1 agent working");
+  await act(async () => tab.blur());
+  // The active tab shows 0 with nothing at work: no count to name.
   expect(getByRole(host, "button", "Backend").querySelector("[data-badge]")!.textContent).toBe("0");
 });
 
@@ -169,7 +183,7 @@ it("fades an edge the tabs are cut at, and only then", async () => {
 });
 
 it("selects a tab from anywhere on it, its badge included", async () => {
-  // An agent running in Workspace 1 gives its tab a badge.
+  // An agent at work in Workspace 1 gives its tab a badge.
   await act(async () => {
     await nodesStore.getState().create("t1", {
       workspaceId: "w1",
@@ -177,6 +191,7 @@ it("selects a tab from anywhere on it, its badge included", async () => {
       payload: { title: "Ada", name: "Ada", agent: "claude", cwd: "C:/code", shell: "default", command: "" },
     });
     terminalStatusStore.getState().set("t1", { state: "running" });
+    agentActivityStore.getState().apply({ nodeId: "t1", activity: "working", since: 2 });
   });
   const badge = tabs()[0].querySelector<HTMLElement>("[data-badge]")!;
   expect(badge.textContent).toBe("1");

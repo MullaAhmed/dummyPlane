@@ -85,7 +85,7 @@ describe("the palette's catalogs in English", () => {
       activeWorkspaceId: null,
       scenes: {},
       nodes: {},
-      live: {},
+      working: {},
     } as never);
     expect(goToSections(items, "").map((s) => s.label)).toEqual(["Projects"]);
   });
@@ -139,7 +139,7 @@ describe("the go-to rows in English", () => {
     };
     expect(await row({ key: "g", kind: "group", label: "Servers", keywords: [], members: 3, group: { name: "Servers", color: "#fff" } })).toContain("3 agents");
     expect(await row({ key: "o", kind: "fleet", label: "Chief", keywords: [], links: 2 })).toContain("linked to 2");
-    expect(await row({ key: "w", kind: "workspace", label: "Main", keywords: [], live: 1, current: true })).toBe("Main1 activeshown");
+    expect(await row({ key: "w", kind: "workspace", label: "Main", keywords: [], working: 1, current: true })).toBe("Main1 workingshown");
     await act(async () => root.unmount());
     host.remove();
   });

@@ -55,3 +55,11 @@ it("says Working as soon as the agent works again, whatever it reported", async 
   agentActivityStore.setState({ activities: { a: { activity: "working", since: 1 } } });
   expect(await status(terminal({ status: "done", summary: "All green" }))).toContain("Working");
 });
+
+it("says how many agents work in a workspace, 0 included, never how many are active", async () => {
+  const workspace = (working: number): GoToItem => ({ key: "w", kind: "workspace", label: "Main", keywords: [], working });
+  for (const count of [0, 2]) {
+    await act(async () => root.render(<GoToRow item={workspace(count)} />));
+    expect(host.textContent).toBe(`Main${count} working`);
+  }
+});

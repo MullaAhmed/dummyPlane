@@ -73,7 +73,7 @@ export function GoToRow({ item }: { item: GoToItem }) {
         <>
           <LayoutGrid className="size-3.5 shrink-0 text-dp-text-2" />
           <span className="truncate font-medium text-dp-text">{item.label}</span>
-          <span className="shrink-0 font-mono text-xs text-dp-text-2">{t.live(item.live ?? 0)}</span>
+          <span className="shrink-0 font-mono text-xs text-dp-text-2">{t.working(item.working ?? 0)}</span>
           {item.current && <span className="ml-auto shrink-0 text-dp-text-3">{t.shown}</span>}
         </>
       );

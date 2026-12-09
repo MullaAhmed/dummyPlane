@@ -56,7 +56,8 @@ export const homeMessages = defineMessages({
       removeFromList: "Remove from the list",
       missing: "Folder not found",
       workspaces: (count: number) => plural(count, "workspace", "workspaces"),
-      liveAgents: (count: number) => plural(count, "active agent", "active agents"),
+      // Home knows which processes run, not what their agents do: "running", never "working".
+      liveAgents: (count: number) => `${plural(count, "agent", "agents")} running`,
       openFailed: "Could not open the project",
       renameFailed: "Could not rename the project",
       changeFailed: "Could not change the project's folder",

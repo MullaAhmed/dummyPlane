@@ -2,6 +2,9 @@ import type { ArrangeLayout } from "@/agents/arrangeLayout";
 import { stateWords } from "@/agents/messages";
 import { defineMessages, plural } from "@/i18n";
 
+/** A count of agents at work, as the title bar's count and a tab say it. */
+const agentsWorking = (count: number) => `${plural(count, "agent", "agents")} working`;
+
 /** The app shell's texts: title bar, rails, menus, dialogs. */
 export const shellMessages = defineMessages(
   {
@@ -13,7 +16,7 @@ export const shellMessages = defineMessages(
     workingCount: {
       hint: "Agents working",
       // A count's name says its number first, as the count shows it (WCAG 2.5.3 label in name).
-      name: (count: number) => `${plural(count, "agent", "agents")} working`,
+      name: agentsWorking,
     },
     waitingNotice: {
       label: "Agents waiting for your answer",
@@ -255,12 +258,12 @@ export const shellMessages = defineMessages(
       folderOf: (path: string) => `Works in ${path}`,
       delete: "Delete",
       newWorkspace: "New workspace",
-      activeAgents: (count: number) => plural(count, "active agent", "active agents"),
+      workingAgents: agentsWorking,
       /** The row's name, a navigation landmark. */
       row: "Workspaces",
-      /** A tab's name: what it shows, in words ("Backend, in api, 2 active agents"); a bare badge digit says nothing. */
-      tabName: (name: string, folder: string | null, running: number) =>
-        [name, folder === null ? null : `in ${folder}`, running > 0 ? plural(running, "active agent", "active agents") : null].filter((part) => part !== null).join(", "),
+      /** A tab's name: what it shows, in words ("Backend, in api, 2 agents working"); a bare badge digit says nothing. */
+      tabName: (name: string, folder: string | null, working: number) =>
+        [name, folder === null ? null : `in ${folder}`, working > 0 ? agentsWorking(working) : null].filter((part) => part !== null).join(", "),
       renameFailed: "Could not rename the workspace",
       deleteFailed: "Could not delete the workspace",
       createFailed: "Could not create the workspace",

@@ -50,13 +50,19 @@ async function mount() {
   };
 }
 
-it("shows nothing while no agent works: waiting, resting and plain consoles do not count", async () => {
+it("stays at 0 while no agent works, with the resting ring: waiting, resting and plain consoles do not count", async () => {
   await agent("ada", "waiting");
   await agent("bob", "idle");
   await agent("console", "working", "shell");
   canvasStore.getState().setNodeIds(["ada", "bob", "console"]);
   const bar = await mount();
-  expect(bar.count()).toBeNull();
+  const dot = () => bar.count()!.querySelector("[data-status]")!.getAttribute("data-status");
+  expect(bar.count()!.textContent).toBe("0");
+  expect(bar.count()!.getAttribute("aria-label")).toBe("0 agents working");
+  expect(dot()).toBe("idle");
+  await act(async () => agentActivityStore.getState().apply({ nodeId: "bob", activity: "working", since: 2 }));
+  expect(bar.count()!.textContent).toBe("1");
+  expect(dot()).toBe("working");
   await bar.unmount();
 });
 
