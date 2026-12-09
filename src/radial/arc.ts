@@ -5,7 +5,8 @@ import type { Point } from "@/agents/terminals";
 import { FULL_RING, placeAt, SLIDE_THRESHOLD } from "./gesture";
 import { radialMessages } from "./messages";
 import { closeRadial, radialStore, updateRadial, type OpenArc, type RadialOpen } from "./radialState";
-import { arcOf, lineOf, moreLine, RINGS, soleEntry, type RingLine, type RingSlot } from "./rings";
+import { ringSlotsOf } from "./ringSlots";
+import { arcOf, lineOf, moreLine, soleEntry, type RingLine, type RingSlot } from "./rings";
 
 /*
  * A choice among items (More, Arrange's layouts, Other agent's agents) opens as a level of the dial: its entries take the
@@ -60,7 +61,7 @@ export const isTurn = (view: View, place: number): boolean => view.places[place]
 /** What the dial shows now: the ring's own chips, or those of the open level. */
 export function viewOf(ring: RadialOpen): View {
   if (ring.arc) return levelView(ring.arc);
-  const places = RINGS[ring.kind];
+  const places = ringSlotsOf(ring.kind, ring.context);
   return { count: places.length, places, context: ring.context };
 }
 
@@ -100,7 +101,7 @@ function settled(owner: Owner): Owner {
 export function entryOf(ring: RadialOpen, from: ArcFrom): Owner | null {
   let owner: Owner | null = null;
   if ("slot" in from) {
-    const slot = RINGS[ring.kind][from.slot];
+    const slot = ringSlotsOf(ring.kind, ring.context)[from.slot];
     owner = slot ? { slot, context: ring.context, root: from.slot, parent: null } : null;
   } else if (ring.arc) {
     const slot = levelView(ring.arc).places[from.item];

@@ -81,8 +81,12 @@ describe("the ten menus", () => {
 
   it("offer the canvas ring the commands it may also hold, each a command of the registry", () => {
     const known = new Set(COMMANDS.map((c) => c.id));
+    agentsStore.setState({ agents: [{ id: "claude", available: true }, { id: "codex", available: true }, { id: "shell", available: true }] } as never);
     const pool = menuDef("ring.canvas").pool.map((p) => p.key);
-    expect(pool).toEqual(["agent.console", "group.compose", "canvas.overview"]);
+    // The launch of each agent found on this machine, but the Shell's: a Codex person puts Codex and Claude both on the ring.
+    expect(pool).toEqual(["agent.console", "group.compose", "canvas.overview", "agent.launch.claude", "agent.launch.codex"]);
     for (const key of pool) expect(known.has(key), key).toBe(true);
+    // A launch pinned in a saved layout is read back whether or not its agent is found now.
+    expect(keysOf(menuDef("ring.canvas"))).toContain("agent.launch.gemini");
   });
 });

@@ -71,17 +71,30 @@ function ringDef(id: MenuId): MenuDef {
     ring: keys(slots.filter((_, i) => i !== moreAt)),
     more: moreAt < 0 ? [] : keys(slots[moreAt]!.arc!({ ...SAMPLE })),
     sections: [],
-    pool: RING_POOLS[id] ?? [],
+    pool: ringPool(id),
     locks: {},
-    known: [],
+    // A launch pinned on the canvas ring stays good in a saved layout whether or not its agent is installed now (nor loaded yet, at boot).
+    known: id === "ring.canvas" ? AGENT_IDS.filter((agent) => agent !== "shell" && agent !== "custom" && agent !== "ollama").map((agent) => `agent.launch.${agent}`) : [],
   };
 }
 
-/** What a ring may also hold: the commands the person can put on it (Console, Compose, Overview, Copy link, Minimize). */
-const RING_POOLS: Partial<Record<MenuId, readonly { key: string }[]>> = {
-  "ring.canvas": [{ key: "agent.console" }, { key: "group.compose" }, { key: "canvas.overview" }],
-  "ring.terminal": [{ key: "terminal.copyLink" }, { key: "terminal.minimize" }],
-};
+/**
+ * What a ring may also hold: the commands the person can put on it (Console, Compose, Overview, Copy link, Minimize), and
+ * on the canvas ring the launch of each agent found on this machine (a Codex person puts Codex and Claude both on it).
+ */
+function ringPool(id: MenuId): readonly { key: string }[] {
+  if (id === "ring.canvas") return [{ key: "agent.console" }, { key: "group.compose" }, { key: "canvas.overview" }, ...installedLaunches().map((key) => ({ key }))];
+  if (id === "ring.terminal") return [{ key: "terminal.copyLink" }, { key: "terminal.minimize" }];
+  return [];
+}
+
+/** The launches of the agents found on this machine, but the Shell, the Custom command and Ollama (which need more than a click). */
+function installedLaunches(): string[] {
+  const agents = agentsStore.getState().agents ?? [];
+  return launchOrder(agents)
+    .filter((id) => id !== "shell" && id !== "custom" && id !== "ollama" && agents.some((a) => a.id === id && a.available))
+    .map((id) => `agent.launch.${id}`);
+}
 
 /** A locked entry and its reason, read now, in the interface's language. */
 const lock = (key: keyof (typeof menusMessages)["locks"]): Record<string, string> => ({ [key]: messages(menusMessages).locks[key] });

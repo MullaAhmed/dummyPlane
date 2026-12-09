@@ -19,6 +19,7 @@ const TURNS: Record<string, 1 | -1> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: 
 /** The place `direction` steps round from `from` (the first or the last when nothing is pointed at), skipping empty places. */
 function turned(view: View, from: number | null, direction: 1 | -1): number | null {
   const count = view.count;
+  if (count === 0) return null;
   let at = from ?? (direction > 0 ? -1 : count);
   for (let step = 0; step < count; step++) {
     at = (at + direction + count) % count;

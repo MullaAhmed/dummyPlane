@@ -35,6 +35,7 @@ import {
   Play,
   Plus,
   Repeat,
+  Scan,
   RotateCw,
   SearchX,
   SendToBack,
@@ -52,6 +53,7 @@ import {
   CircleStop,
   Trash2,
   UnfoldVertical,
+  Users,
   Ungroup,
   Undo2,
   UserCog,
@@ -113,6 +115,9 @@ export const ICONS = {
   // What is placed on the canvas
   console: Terminal,
   inFolder: FolderOpen,
+  /** Compose a group of roles; the canvas seen whole. */
+  compose: Users,
+  overview: Scan,
   addAgent: UserPlus,
   otherAgent: Plus,
   fleet: Network,

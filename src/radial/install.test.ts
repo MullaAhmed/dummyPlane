@@ -13,10 +13,11 @@ import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { openNativeMenuAt } from "./bridges";
 import { ICONS } from "@/commands/icons";
+import { menuLayoutStore } from "@/menus/menuLayout";
 import { installRadial } from "./install";
 import { RINGS } from "./rings";
 import { radialStore } from "./radialState";
-import { ARC_INTENT_MS } from "./arc";
+import { ARC_INTENT_MS, lineAt, viewOf } from "./arc";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/agents/arrangeAs", () => ({ arrangeAs: vi.fn() }));
@@ -767,5 +768,31 @@ describe("a level of more than eight, from the keyboard and by a slide", () => {
     pointer(canvas(), "pointermove", more.x, more.y);
     vi.advanceTimersByTime(ARC_INTENT_MS);
     expect(ring().arc!.page).toBe(0);
+  });
+});
+
+describe("a ring the person arranged, from the keyboard", () => {
+  afterEach(() => menuLayoutStore.setState({ layouts: {} }));
+
+  it("turns over the chips that are there: a hidden one is skipped, and Enter runs the one the arrows reach", async () => {
+    menuLayoutStore.setState({
+      layouts: { "ring.terminal": { ring: ["terminal.review", "terminal.rename", "terminal.relaunch", "terminal.close", "terminal.note", "terminal.pauseResume"], more: [], hidden: ["terminal.paste", "terminal.copy", "terminal.stop", "terminal.duplicate", "terminal.leaveGroup", "terminal.arrange"] } },
+    } as never);
+    pointer(text(), "pointerdown", 300, 300);
+    pointer(text(), "pointerup", 300, 300);
+    // Six chips, no More: the arrows go round the six.
+    key("ArrowRight");
+    key("ArrowRight");
+    expect(ring().hovered).toBe(1);
+    expect(lineAt(viewOf(ring()), 1)?.label).toBe("Rename");
+    key("ArrowLeft");
+    key("ArrowLeft");
+    expect(ring().hovered).toBe(5);
+    expect(lineAt(viewOf(ring()), 5)?.label).toBe("Pause");
+    key("Home");
+    expect(ring().hovered).toBe(0);
+    key("ArrowLeft");
+    expect(ring().hovered).toBe(5);
+    expect(viewOf(ring()).count).toBe(6);
   });
 });

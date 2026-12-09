@@ -46,6 +46,11 @@ export interface RingSlot {
   arc?: (ctx: CommandContext) => readonly RingSlot[];
   /** A look its arc waits for the first time and follows when it changes what the arc lists: the agents found on this machine. */
   look?: () => { ready: boolean; done: Promise<unknown> };
+  /**
+   * Not drawn at all for a node whose agent lacks what it needs (a capability: "no dead control"): the ring leaves it out
+   * before it lays out its places, and spreads the others again. No slot declares it until a capability table says which.
+   */
+  absent?: (ctx: CommandContext) => boolean;
   /** Its first look is not over (no agent has been listed yet): what its arc lists is not final, so the one-entry rule waits. Reads, never looks. */
   waiting?: () => boolean;
   /** Marked among the wedges of its arc, as its list ticks it: the saved layout, the default agent. */
@@ -55,7 +60,7 @@ export interface RingSlot {
 }
 
 /** More: the last wedge of a ring that has no room for everything. It opens its arc, `arc`, and runs nothing itself. */
-const more = (arc: readonly RingSlot[]): RingSlot => ({ command: null, short: "more", icon: ICONS.more, arc: () => arc });
+export const moreOf = (arc: readonly RingSlot[]): RingSlot => ({ command: null, short: "more", icon: ICONS.more, arc: () => arc });
 
 const defaultLaunch = () => `agent.launch.${defaultAgent(agentsStore.getState().agents)}`;
 /** The second place of the canvas ring: the Shell, unless it is already the default agent (then another agent, else the custom one). */
@@ -188,7 +193,7 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
       icon: ICONS.pause,
       iconOf: (ctx) => (resumes(ctx) ? ICONS.resume : ICONS.pause),
     },
-    more([
+    moreOf([
       { command: "terminal.copy", short: "copy", icon: ICONS.copy },
       { command: "terminal.stop", short: "stop", icon: ICONS.stop },
       { command: "terminal.duplicate", short: "duplicate", icon: ICONS.duplicate },
@@ -204,7 +209,7 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
     { command: "group.close", short: "close", icon: ICONS.close, danger: true },
     { command: "group.arrange", short: "arrange", icon: ICONS.arrange, arc: arrangePetals((ctx) => (ctx.groupId ? { kind: "group", id: ctx.groupId } : null)) },
     { command: "group.resume", short: "resume", icon: ICONS.resume },
-    more([
+    moreOf([
       { command: "group.ungroup", short: "ungroup", icon: ICONS.ungroup },
       {
         command: "group.fold",
@@ -222,7 +227,7 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
     { command: "fleet.link", short: "link", icon: ICONS.link },
     { command: "fleet.paste", short: "paste", icon: ICONS.paste },
     { command: "fleet.note", short: "note", icon: ICONS.note },
-    more([arrangeAround((ctx) => ctx.fleetId, "fleet.arrange"), { command: "fleet.leaveGroup", short: "leaveGroup", icon: ICONS.leaveGroup }]),
+    moreOf([arrangeAround((ctx) => ctx.fleetId, "fleet.arrange"), { command: "fleet.leaveGroup", short: "leaveGroup", icon: ICONS.leaveGroup }]),
   ],
   selection: [
     { command: "drawing.copy", short: "copy", icon: ICONS.copy },
@@ -245,7 +250,7 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
       reason: drawingsAlone,
       arc: arrangePetals((ctx) => ({ kind: "selection", only: selectionOf(ctx) })),
     },
-    more([
+    moreOf([
       { command: "drawing.lock", short: () => (selectionLocked() ? short().unlock : short().lock), icon: ICONS.lock, iconOf: () => (selectionLocked() ? ICONS.unlock : ICONS.lock) },
       { command: "drawing.more", short: "options", icon: ICONS.options },
     ]),

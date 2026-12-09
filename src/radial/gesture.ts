@@ -64,7 +64,8 @@ export function slotAt(center: Point, pointer: Point, count: number = FULL_RING)
   const dx = pointer.x - center.x;
   const dy = pointer.y - center.y;
   const distance = Math.hypot(dx, dy);
-  if (distance < DEAD_ZONE || distance > HIT_RADIUS) return null;
+  // A ring with nothing on it (everything hidden) has no place to point at.
+  if (count === 0 || distance < DEAD_ZONE || distance > HIT_RADIUS) return null;
   const fromTop = (Math.atan2(dy, dx) * 180) / Math.PI + 90;
   return ((Math.round(fromTop / (360 / count)) % count) + count) % count;
 }

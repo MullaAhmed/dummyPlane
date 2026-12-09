@@ -279,7 +279,7 @@ One meaning, one glyph. A ring's chip, a ⋯ menu's row and the palette's line t
 | New terminal (console) · In folder | `Terminal` · `FolderOpen` | Add an agent · Other agent | `UserPlus` · `Plus` |
 | Fleet, and Link a Fleet (an alias) | `Network` | Link (a Fleet to an agent) · Kanban | `Link` · `Kanban` |
 | More · Options · No agent found · Opens a level (on a ring chip) | `Ellipsis` · `SlidersHorizontal` · `SearchX` · `ChevronRight` | Layouts: Grid · One row · One column | `Grid2x2` · `StretchVertical` · `StretchHorizontal` |
-| Layouts: 2, 3, 4 columns · Tree | `Columns2` · `Columns3` · `Columns4` · `ListTree` | | |
+| Layouts: 2, 3, 4 columns · Tree | `Columns2` · `Columns3` · `Columns4` · `ListTree` | Compose a group · Overview | `Users` · `Scan` |
 
 - Close is a cross and Delete is a bin: a node is closed, never deleted, so a Fleet's ring says Close with the cross; the bin stays for a drawing.
 - The Fleet's glyph is the Fleet's alone: the Tree layout is a tree (`ListTree`), the Grid layout a grid (`Grid2x2`), and Arrange keeps `LayoutGrid`.
