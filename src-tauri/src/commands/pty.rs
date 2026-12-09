@@ -210,6 +210,18 @@ pub async fn pty_spawn(
             claude.mode = mode;
         }
     }
+    // A conversation Gemini or Grok Build never saved (an agent that never got a message) starts anew under the same id.
+    if let Some(launch) = spec.launch.as_mut()
+        && let Some(id) = launch.session_id.as_deref().filter(|id| !id.is_empty())
+    {
+        let mode = transcripts::saved_session_mode(spec.agent, launch.mode, id);
+        if mode != launch.mode {
+            log::info!(
+                "terminal {node_id}: its saved conversations differ from the mode asked, {mode:?} instead"
+            );
+            launch.mode = mode;
+        }
+    }
     // A conversation Codex never saved (only its title was written) starts anew.
     if let Some(codex) = spec.codex.as_mut()
         && let Some(id) = codex.session_id.clone()

@@ -1,8 +1,8 @@
-//! Claude's saved conversations, checked before resuming one.
+//! The saved conversations of Claude, Gemini and Grok Build, checked before resuming one.
 
 use std::path::{Path, PathBuf};
 
-use crate::pty::shell::ClaudeMode;
+use crate::pty::shell::{Agent, ClaudeMode};
 
 /// Past this length Claude Code shortens a folder name with a hash.
 const MAX_FOLDER_NAME: usize = 200;
@@ -67,6 +67,106 @@ pub fn launch_mode(
         }
     };
     if found { mode } else { ClaudeMode::New }
+}
+
+/// Gemini's and Grok Build's conversations, saved where each CLI keeps them, read from their docs and sources (neither
+/// CLI is installed on the build machine): a launch that resumes one that was never saved (an agent that never got a
+/// message) would fail back to the bare shell, as Claude's does, so it starts a new conversation under the same id.
+/// When the store cannot be read, the mode is kept.
+pub fn saved_session_mode(agent: Agent, mode: ClaudeMode, session: &str) -> ClaudeMode {
+    match agent {
+        Agent::Gemini => gemini_launch_mode(mode, session, gemini_dir().as_deref()),
+        Agent::Grok => grok_launch_mode(mode, session, grok_dir().as_deref()),
+        _ => mode,
+    }
+}
+
+fn user_home() -> Option<PathBuf> {
+    std::env::var_os("USERPROFILE")
+        .or_else(|| std::env::var_os("HOME"))
+        .map(PathBuf::from)
+}
+
+/// Gemini's folder: `$GEMINI_CLI_HOME/.gemini`, else `~/.gemini`.
+fn gemini_dir() -> Option<PathBuf> {
+    let home = std::env::var_os("GEMINI_CLI_HOME")
+        .filter(|dir| !dir.is_empty())
+        .map(PathBuf::from)
+        .or_else(user_home)?;
+    Some(home.join(".gemini"))
+}
+
+/// Grok Build's folder: `$GROK_HOME`, else `~/.grok`.
+fn grok_dir() -> Option<PathBuf> {
+    if let Some(dir) = std::env::var_os("GROK_HOME").filter(|dir| !dir.is_empty()) {
+        return Some(PathBuf::from(dir));
+    }
+    Some(user_home()?.join(".grok"))
+}
+
+/// The folders of a CLI's store (`dir/<store>/*`): none when its home is there but the store is not (nothing was ever
+/// saved), and `None` when even the home is not (it cannot be told).
+fn store_folders(dir: &Path, store: &str) -> Option<Vec<PathBuf>> {
+    match std::fs::read_dir(dir.join(store)) {
+        Ok(entries) => Some(
+            entries
+                .filter_map(Result::ok)
+                .map(|entry| entry.path())
+                .filter(|path| path.is_dir())
+                .collect(),
+        ),
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound && dir.is_dir() => Some(Vec::new()),
+        Err(_) => None,
+    }
+}
+
+/// Gemini keeps a conversation in `tmp/<project>/chats/session-<time>-<first 8 of its id>.json`. Its id is looked for
+/// in the name, and in the first bytes of each file where the name does not carry it.
+pub fn gemini_launch_mode(mode: ClaudeMode, session: &str, gemini: Option<&Path>) -> ClaudeMode {
+    if mode != ClaudeMode::Resume {
+        return mode;
+    }
+    let Some(projects) = gemini.and_then(|dir| store_folders(dir, "tmp")) else {
+        return mode;
+    };
+    let short = session.get(..8).unwrap_or(session);
+    let found = projects.iter().any(|project| {
+        std::fs::read_dir(project.join("chats")).is_ok_and(|chats| {
+            chats.filter_map(Result::ok).any(|chat| {
+                chat.file_name().to_string_lossy().contains(short)
+                    || file_head_has(&chat.path(), session)
+            })
+        })
+    });
+    if found { mode } else { ClaudeMode::New }
+}
+
+/// Grok keeps a conversation in `sessions/<encoded folder>/<id>/`. `-r` of an id it has not saved is an error, and `-s`
+/// of one it has is too: the mode follows what is there.
+pub fn grok_launch_mode(mode: ClaudeMode, session: &str, grok: Option<&Path>) -> ClaudeMode {
+    if !matches!(mode, ClaudeMode::Resume | ClaudeMode::New) {
+        return mode;
+    }
+    let Some(folders) = grok.and_then(|dir| store_folders(dir, "sessions")) else {
+        return mode;
+    };
+    let found = folders.iter().any(|folder| folder.join(session).is_dir());
+    match (mode, found) {
+        (ClaudeMode::Resume, false) => ClaudeMode::New,
+        (ClaudeMode::New, true) => ClaudeMode::Resume,
+        _ => mode,
+    }
+}
+
+/// Whether the first few KB of a file hold `needle`.
+fn file_head_has(path: &Path, needle: &str) -> bool {
+    use std::io::Read;
+    let Ok(file) = std::fs::File::open(path) else {
+        return false;
+    };
+    let mut head = Vec::new();
+    let _ = file.take(4096).read_to_end(&mut head);
+    String::from_utf8_lossy(&head).contains(needle)
 }
 
 fn holds_conversation(folder: &Path) -> bool {
@@ -190,5 +290,139 @@ mod tests {
             launch_mode(ClaudeMode::New, ID, app, Some(config.path())),
             ClaudeMode::New
         );
+    }
+
+    fn gemini_with(files: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        fs::create_dir_all(dir.path().join("tmp")).unwrap();
+        for file in files {
+            let path = dir.path().join("tmp").join(file);
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, br#"{"sessionId":"x"}"#).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn gemini_resumes_a_conversation_it_saved_and_starts_anew_under_the_same_id_otherwise() {
+        let saved = gemini_with(&["abc123/chats/session-2026-12-09T10-00-0b9c4b5e.json"]);
+        assert_eq!(
+            gemini_launch_mode(ClaudeMode::Resume, ID, Some(saved.path())),
+            ClaudeMode::Resume
+        );
+        let other = gemini_with(&["abc123/chats/session-2026-12-09T10-00-77777777.json"]);
+        assert_eq!(
+            gemini_launch_mode(ClaudeMode::Resume, ID, Some(other.path())),
+            ClaudeMode::New
+        );
+        // Its folder holds chats but none yet: nothing saved.
+        let empty = gemini_with(&[]);
+        assert_eq!(
+            gemini_launch_mode(ClaudeMode::Resume, ID, Some(empty.path())),
+            ClaudeMode::New
+        );
+    }
+
+    #[test]
+    fn gemini_finds_its_conversation_in_the_file_where_the_name_does_not_carry_the_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let chats = dir.path().join("tmp/abc123/chats");
+        fs::create_dir_all(&chats).unwrap();
+        fs::write(
+            chats.join("session-renamed.json"),
+            format!(r#"{{"sessionId":"{ID}","messages":[]}}"#),
+        )
+        .unwrap();
+        assert_eq!(
+            gemini_launch_mode(ClaudeMode::Resume, ID, Some(dir.path())),
+            ClaudeMode::Resume
+        );
+    }
+
+    #[test]
+    fn gemini_keeps_the_mode_it_cannot_judge() {
+        let none = tempfile::tempdir().unwrap();
+        // Its folder has no `tmp`: it cannot be told whether it was ever used.
+        assert_eq!(
+            gemini_launch_mode(ClaudeMode::Resume, ID, Some(&none.path().join("missing"))),
+            ClaudeMode::Resume
+        );
+        assert_eq!(
+            gemini_launch_mode(ClaudeMode::Resume, ID, None),
+            ClaudeMode::Resume
+        );
+        for mode in [ClaudeMode::New, ClaudeMode::Continue] {
+            assert_eq!(gemini_launch_mode(mode, ID, Some(none.path())), mode);
+        }
+    }
+
+    fn grok_with(sessions: &[&str]) -> tempfile::TempDir {
+        let dir = tempfile::tempdir().unwrap();
+        for session in sessions {
+            fs::create_dir_all(dir.path().join("sessions").join(session)).unwrap();
+        }
+        dir
+    }
+
+    #[test]
+    fn grok_resumes_a_session_it_saved_and_names_a_new_one_otherwise() {
+        let saved = grok_with(&[&format!("D%3A%5Ccode%5Capp/{ID}")]);
+        assert_eq!(
+            grok_launch_mode(ClaudeMode::Resume, ID, Some(saved.path())),
+            ClaudeMode::Resume
+        );
+        let other = grok_with(&["D%3A%5Ccode%5Capp/00000000-0000-4000-8000-000000000000"]);
+        assert_eq!(
+            grok_launch_mode(ClaudeMode::Resume, ID, Some(other.path())),
+            ClaudeMode::New
+        );
+        // Its home is there and holds no sessions at all.
+        let home = tempfile::tempdir().unwrap();
+        assert_eq!(
+            grok_launch_mode(ClaudeMode::Resume, ID, Some(home.path())),
+            ClaudeMode::New
+        );
+    }
+
+    #[test]
+    fn grok_never_names_a_session_it_already_holds() {
+        // `-s` of an id that has a session is an error: that conversation is resumed instead.
+        let saved = grok_with(&[&format!("D%3A%5Ccode%5Capp/{ID}")]);
+        assert_eq!(
+            grok_launch_mode(ClaudeMode::New, ID, Some(saved.path())),
+            ClaudeMode::Resume
+        );
+        let other = grok_with(&["x/00000000-0000-4000-8000-000000000000"]);
+        assert_eq!(
+            grok_launch_mode(ClaudeMode::New, ID, Some(other.path())),
+            ClaudeMode::New
+        );
+    }
+
+    #[test]
+    fn grok_keeps_the_mode_it_cannot_judge() {
+        let home = tempfile::tempdir().unwrap();
+        assert_eq!(
+            grok_launch_mode(ClaudeMode::Resume, ID, Some(&home.path().join("missing"))),
+            ClaudeMode::Resume
+        );
+        assert_eq!(
+            grok_launch_mode(ClaudeMode::Resume, ID, None),
+            ClaudeMode::Resume
+        );
+        assert_eq!(
+            grok_launch_mode(ClaudeMode::Continue, ID, Some(home.path())),
+            ClaudeMode::Continue
+        );
+    }
+
+    #[test]
+    fn no_other_cli_has_its_mode_changed() {
+        for agent in [Agent::Claude, Agent::Codex, Agent::Opencode, Agent::Shell] {
+            assert_eq!(
+                saved_session_mode(agent, ClaudeMode::Resume, ID),
+                ClaudeMode::Resume
+            );
+        }
     }
 }
