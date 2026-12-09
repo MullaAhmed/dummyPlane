@@ -36,6 +36,7 @@ import { saveBeforeClose } from "./close";
 import { forgetWorkspaces } from "./forget";
 import { loadThemeSettings } from "./theme";
 import { loadArrangeLayout } from "./arrangeLayoutSetting";
+import { loadMenuLayout } from "@/menus/menuLayout";
 import { loadAutoArrange } from "./autoArrangeSetting";
 import { loadFollowWaiting } from "./followWaitingSetting";
 import { loadFinishAlerts } from "./finishAlertsSetting";
@@ -71,6 +72,7 @@ export function boot(): Promise<void> {
     await loadCornerWidget();
     await loadAutoArrange();
     await loadArrangeLayout();
+    await loadMenuLayout();
     await loadFleetAgent();
     await loadDefaultAgent();
     await loadSubagentSettings();

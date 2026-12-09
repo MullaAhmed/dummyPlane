@@ -1,0 +1,178 @@
+import { agentsStore, isAvailable } from "@/agents/agentsStore";
+import { AGENT_IDS, type AgentId } from "@/ipc/pty";
+import { launchOrder } from "@/agents/catalog";
+import { messages } from "@/i18n";
+import { moreSlotOf, RINGS, type RingKind, type RingSlot } from "@/radial/rings";
+import { menusMessages } from "./messages";
+
+/**
+ * The menus a person can arrange (Settings > Menus): the five rings and the five lists. Each has a default, which is
+ * code (the rings' from `RINGS`, the lists' below), and a layout the person saved, which is only changes by key: layouts
+ * never name a position, so a default that moves under them (a new command, a reordered row) is merged, not overwritten
+ * (./menuLayout.ts).
+ */
+export type MenuId = "ring.canvas" | "ring.terminal" | "ring.group" | "ring.fleet" | "ring.selection" | "menu.terminal" | "menu.fleet" | "menu.group" | "menu.add" | "menu.gear";
+
+export const RING_MENUS: readonly MenuId[] = ["ring.canvas", "ring.terminal", "ring.group", "ring.fleet", "ring.selection"];
+export const LIST_MENUS: readonly MenuId[] = ["menu.terminal", "menu.fleet", "menu.group", "menu.add", "menu.gear"];
+export const MENU_IDS: readonly MenuId[] = [...RING_MENUS, ...LIST_MENUS];
+
+/** A ring holds 8 places: 7 and More while More holds anything. */
+export const RING_PLACES = 8;
+
+/** A section of a list menu, in the order it shows, and the keys it holds by default. */
+export interface MenuSection {
+  readonly id: string;
+  readonly keys: readonly string[];
+}
+
+export interface MenuDef {
+  readonly id: MenuId;
+  readonly kind: "ring" | "list";
+  /** A ring: the keys of its first level, clockwise from the top (More not among them). */
+  readonly ring: readonly string[];
+  /** A ring: the keys of its More, clockwise. */
+  readonly more: readonly string[];
+  /** A list: its sections, top to bottom. */
+  readonly sections: readonly MenuSection[];
+  /** What the menu may hold beyond its default: the person shows it. A list's entries say the section they join. */
+  readonly pool: readonly { readonly key: string; readonly section?: string }[];
+  /** Entries that can be moved but never hidden, each with why. */
+  readonly locks: Readonly<Record<string, string>>;
+  /** Keys a saved layout may name though the menu does not offer them now (an agent not installed): never dropped on read. */
+  readonly known: readonly string[];
+}
+
+/** The key a ring slot goes by: its own, else its command's id; null for More. */
+export function slotKey(slot: RingSlot): string | null {
+  if (slot.key) return slot.key;
+  return typeof slot.command === "string" ? slot.command : null;
+}
+
+const RING_KINDS: Record<string, RingKind> = {
+  "ring.canvas": "canvas",
+  "ring.terminal": "terminal",
+  "ring.group": "group",
+  "ring.fleet": "fleet",
+  "ring.selection": "selection",
+};
+
+/** Opened for a node of its own: the context a ring's More lists its slots in, read once for the default. */
+const SAMPLE = { project: true, workspaceId: null, terminalCount: 1, terminalId: "sample", groupId: "sample", fleetId: "sample" } as const;
+
+function ringDef(id: MenuId): MenuDef {
+  const kind = RING_KINDS[id];
+  const slots = RINGS[kind];
+  const moreAt = moreSlotOf(kind);
+  const keys = (list: readonly RingSlot[]) => list.flatMap((slot) => slotKey(slot) ?? []);
+  return {
+    id,
+    kind: "ring",
+    ring: keys(slots.filter((_, i) => i !== moreAt)),
+    more: moreAt < 0 ? [] : keys(slots[moreAt]!.arc!({ ...SAMPLE })),
+    sections: [],
+    pool: RING_POOLS[id] ?? [],
+    locks: {},
+    known: [],
+  };
+}
+
+/** What a ring may also hold: the commands the person can put on it (Console, Compose, Overview, Copy link, Minimize). */
+const RING_POOLS: Partial<Record<MenuId, readonly { key: string }[]>> = {
+  "ring.canvas": [{ key: "agent.console" }, { key: "group.compose" }, { key: "canvas.overview" }],
+  "ring.terminal": [{ key: "terminal.copyLink" }, { key: "terminal.minimize" }],
+};
+
+/** A locked entry and its reason, read now, in the interface's language. */
+const lock = (key: keyof (typeof menusMessages)["locks"]): Record<string, string> => ({ [key]: messages(menusMessages).locks[key] });
+
+/** An agent's row of the ＋ menu: its launch, the Custom agent's being its own command. */
+const launchKey = (id: AgentId) => (id === "custom" ? "agent.custom" : `agent.launch.${id}`);
+
+/** The agents' rows of the ＋ menu: those found on this machine, in the launch order (Shell has its own row). */
+function addAgentKeys(): string[] {
+  const agents = agentsStore.getState().agents ?? [];
+  return launchOrder(agents)
+    .filter((id) => id !== "shell" && (id === "custom" || isAvailable(agents, id)))
+    .map(launchKey);
+}
+
+export function menuDef(id: MenuId): MenuDef {
+  if (id in RING_KINDS) return ringDef(id);
+  const none = { ring: [], more: [], pool: [], locks: {}, known: [] } as const;
+  switch (id) {
+    case "menu.terminal":
+      return {
+        id,
+        kind: "list",
+        ...none,
+        sections: [
+          { id: "node", keys: ["terminal.review", "terminal.minimize", "terminal.duplicate", "terminal.note", "terminal.copyLink", "terminal.leaveGroup"] },
+          { id: "restart", keys: ["terminal.restart", "router.follow", "terminal.model"] },
+          { id: "danger", keys: ["terminal.stop"] },
+        ],
+        locks: lock("terminal.stop"),
+      };
+    case "menu.fleet":
+      return {
+        id,
+        kind: "list",
+        ...none,
+        sections: [
+          { id: "mission", keys: ["fleet.overnight", "fleet.board", "fleet.manager", "fleet.stop", "fleet.loops"] },
+          { id: "chores", keys: ["fleet.rename", "fleet.note", "fleet.copyLink"] },
+          { id: "team", keys: ["fleet.pauseAll", "fleet.resumeAll", "fleet.remoteControl"] },
+          { id: "foot", keys: ["fleet.cleanUp", "fleet.leaveGroup"] },
+        ],
+      };
+    case "menu.group":
+      return {
+        id,
+        kind: "list",
+        ...none,
+        sections: [
+          {
+            id: "group",
+            keys: ["group.addAgent", "group.arrange", "group.rename", "group.linkFleet", "group.pause", "group.resume", "group.remoteControl", "group.notes", "group.speciality", "group.pantheon"],
+          },
+          { id: "shape", keys: ["group.fold", "group.ungroup"] },
+          { id: "danger", keys: ["group.close"] },
+        ],
+        locks: lock("group.close"),
+      };
+    case "menu.add":
+      return {
+        id,
+        kind: "list",
+        ...none,
+        sections: [
+          { id: "agents", keys: [...addAgentKeys(), "agent.install"] },
+          { id: "terminals", keys: ["agent.launch.shell"] },
+          { id: "boards", keys: ["agent.fleet", "studio.kanban"] },
+          { id: "files", keys: ["studio.markdown"] },
+        ],
+        locks: lock("agent.install"),
+        // An agent installed since, or uninstalled: its row's key stays good in a saved layout either way.
+        known: AGENT_IDS.filter((id) => id !== "shell").map(launchKey),
+      };
+    case "menu.gear":
+      return {
+        id,
+        kind: "list",
+        ...none,
+        sections: [
+          { id: "theme", keys: ["gear.theme"] },
+          { id: "switches", keys: ["gear.autoArrange", "gear.followWaiting", "gear.nativeNotifications", "gear.modelRouter"] },
+          { id: "settings", keys: ["gear.allSettings"] },
+        ],
+        locks: lock("gear.allSettings"),
+      };
+    default:
+      throw new Error(`unknown menu ${id}`);
+  }
+}
+
+/** Every key the menu may hold: its default entries and its pool. */
+export function keysOf(def: MenuDef): string[] {
+  return [...new Set([...def.ring, ...def.more, ...def.sections.flatMap((s) => s.keys), ...def.pool.map((p) => p.key), ...def.known])];
+}

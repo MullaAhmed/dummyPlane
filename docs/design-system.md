@@ -286,6 +286,15 @@ An action has one full name on every list surface (the ⋯ menus, the palette, t
 
 A ⋯ menu's rows are the commands themselves (`CommandItem`, `src/menus/CommandItem.tsx`): the registry's glyph, its full name, its registered key at the right in the mono figure and `--dp-text-3` (a command with no key shows none), danger ink for a command that ends something, and a row that cannot run now greyed by its ink with its reason in the app's hint. The terminal's ⋯ is the first; the group menu and the Fleet's follow.
 
+## Menus
+
+Ten menus can be arranged by the person (Settings > Menus): the five rings (canvas, terminal, group, Fleet, selection) and five lists (the terminal's ⋯, the Fleet's ⋯, the group menu, the ＋ menu, the gear). Each has a default in code (`src/menus/menus.ts`: a ring's from `RINGS`, a list's by sections) and a layout the person saved, kept by key, never by position (`src/menus/menuLayout.ts`, the setting `menus.layout`, global). A default that changes later is merged, not overwritten: a new default entry goes after its nearest default predecessor still present, in the same tier, and a ring that is full sends it to More.
+
+- **Pin** means one thing per surface. A ring: on its first level (up to 7 and More, or 8 with More empty); unpinned is in More. A list: in the "Pinned" block at the top, above a separator. The gear: a switch shown in the gear menu.
+- **Hide** takes an entry out of the menu, and More, and nothing else: every hidden or unpinned entry stays in the function palette.
+- **Locked** entries can be moved but never hidden, each with a reason of twelve words or fewer, written where the person sees it: *Stop the process* (terminal ⋯), *Close the group* (group menu), *Install another agent…* (＋ menu), *All settings…* (gear).
+- A row that depends on the moment (Leave the group outside a group) keeps its place and is greyed with its reason; one a CLI cannot do is not drawn.
+
 ## Alerts
 
 Toasts, the waiting notice, the error screens and the Windows notifications are one family: one surface, a tone per type, the app's buttons, one voice. Their copy lives in each area's `messages.ts`: plain, short English, no exclamation marks.
