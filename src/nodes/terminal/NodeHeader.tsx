@@ -144,7 +144,8 @@ export function HeaderMenu(props: { label: string; children: ReactNode }) {
       </Tooltip>
       <DropdownMenuContent
         align="end"
-        className="w-56"
+        // As wide as its longest row (a Fleet's "Remote Control for the team"), from 224 px to the house's widest menu, 288.
+        className="w-max max-w-72 min-w-56"
         onCloseAutoFocus={(event) => {
           if (!keepFocus) return;
           keepFocus = false;

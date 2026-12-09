@@ -274,6 +274,11 @@ describe("its header, the same chrome as a terminal's", () => {
       "—",
       "Clean up leftovers…",
     ]);
+    // As wide as its longest row, never cut (audit 3 R-2): a width from content, between the old 224 px and the house's widest menu.
+    const menu = document.querySelector<HTMLElement>("[data-slot=dropdown-menu-content]")!;
+    expect(menu.className).toContain("w-max");
+    expect(menu.className).toContain("max-w-72");
+    expect(menu.className).not.toMatch(/(^|\s)w-56(\s|$)/);
   });
 
   describe("Rename", () => {
