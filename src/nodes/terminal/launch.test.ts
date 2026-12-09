@@ -3,7 +3,7 @@ import { presetLaunchOf } from "@/agentPresets/ipc";
 import type { AgentPreset } from "@/agentPresets/types";
 import { readTerminalPayload, type TerminalPayload } from "@/nodes/types";
 import { MANAGER_ROLE, STORED_FLEET_ROLE } from "@/ipc/pty";
-import { buildSpawnSpec, canResume, defaultTitle, launchSettingsOf, newConversation, newTerminalPayload, fleetSession, relaunchMode, shellsFor, switchedAgent } from "./launch";
+import { amendLaunch, buildSpawnSpec, canResume, defaultTitle, launchSettingsOf, newConversation, newTerminalPayload, fleetSession, relaunchMode, shellsFor, switchedAgent } from "./launch";
 
 const base = { title: "", cwd: "C:\\code\\dummyplane", agent: "shell" as const, command: "", shell: "default" as const };
 
@@ -134,6 +134,7 @@ describe("buildSpawnSpec", () => {
       shell: "default",
       agent: "claude",
       command: "",
+      launch: { mode: "resume", sessionId: payload.claudeSessionId, title: "Agent", role: "agent" },
       claude: { mode: "resume", sessionId: payload.claudeSessionId, title: "Agent", role: "agent" },
     });
   });
@@ -167,6 +168,100 @@ describe("buildSpawnSpec", () => {
     const spec = buildSpawnSpec(newTerminalPayload(base), "new");
     expect(spec.claude).toBeUndefined();
     expect(spec.ollama).toBeUndefined();
+  });
+});
+
+describe("the launch block of every CLI", () => {
+  const SESSION = "9f3c1c1e-0c43-4a53-8f04-0d5d5d1ac001";
+  const THREAD = "01a1c9a1-5e88-7920-b099-408693fc32af";
+  const of = (agent: TerminalPayload["agent"], extra: Partial<TerminalPayload> = {}): TerminalPayload => ({ ...newTerminalPayload({ ...base, agent, title: "Agent" }), ...extra });
+
+  it("is there for every CLI with an agent in it, and for no Shell, Custom command or Ollama", () => {
+    for (const agent of ["claude", "codex", "gemini", "qwen", "cursor", "opencode", "aider"] as const) {
+      expect(buildSpawnSpec(of(agent), "new").launch, agent).toMatchObject({ mode: "new", role: "agent", title: "Agent" });
+    }
+    for (const agent of ["shell", "custom"] as const) expect(buildSpawnSpec(of(agent), "new"), agent).not.toHaveProperty("launch");
+    const ollama = newTerminalPayload({ ...base, agent: "ollama", ollama: { model: "llama3", mode: "chat" } });
+    expect(buildSpawnSpec(ollama, "new")).not.toHaveProperty("launch");
+  });
+
+  it("holds what the older Claude block holds, the profile's folder as configHome", () => {
+    const payload = { ...of("claude", { claudeSessionId: SESSION }), model: "claude-opus-5-5", effort: "high" as const, permission: "edits" as const, linear: true as const, remoteControl: true };
+    const { launch, claude } = buildSpawnSpec(payload, "resume");
+    const older = { ...claude };
+    delete older.configDir;
+    expect(launch).toEqual(older);
+    expect(launch).toMatchObject({ mode: "resume", sessionId: SESSION, model: "claude-opus-5-5", effort: "high", permission: "edits", linear: true, remoteControl: "Agent" });
+  });
+
+  it("gives a Claude terminal without a conversation one id, the same in both shapes", () => {
+    const spec = buildSpawnSpec(of("claude", { claudeSessionId: undefined }), "new");
+    expect(spec.launch?.sessionId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(spec.claude?.sessionId).toBe(spec.launch?.sessionId);
+  });
+
+  it("gives Codex the thread it saved to resume, and none for a new conversation", () => {
+    const saved = of("codex", { codexSessionId: THREAD });
+    expect(buildSpawnSpec(saved, "resume").launch?.sessionId).toBe(THREAD);
+    expect(buildSpawnSpec(saved, "new").launch).not.toHaveProperty("sessionId");
+    expect(buildSpawnSpec(of("codex"), "resume").launch).not.toHaveProperty("sessionId");
+  });
+
+  it("carries a mission's permission and a model that is its own for the CLIs that are not Claude", () => {
+    for (const agent of ["codex", "gemini", "qwen", "cursor", "opencode", "aider"] as const) {
+      const launch = buildSpawnSpec(of(agent, { permission: "work", model: "gpt-5.6-luna" }), "new").launch;
+      expect(launch, agent).toMatchObject({ permission: "work", model: "gpt-5.6-luna" });
+      // Claude's model names and levels mean nothing to them.
+      expect(buildSpawnSpec(of(agent, { model: "claude-opus-5-5", effort: "max" }), "new").launch, agent).not.toHaveProperty("model");
+      expect(buildSpawnSpec(of(agent, { effort: "max" }), "new").launch, agent).not.toHaveProperty("effort");
+    }
+  });
+
+  it("carries a Fleet's role for any CLI, so the one that cannot carry it can say so", () => {
+    for (const agent of ["codex", "gemini", "aider"] as const) {
+      const fleet = { ...fleetSession("Fleet", { cwd: "C:/p", shell: "default" }, agent), linear: true as const };
+      expect(buildSpawnSpec(fleet, "new").launch, agent).toMatchObject({ role: STORED_FLEET_ROLE, linear: true });
+    }
+  });
+
+  it("passes a sub-agent's pick to the two CLIs that apply one, and to no other", () => {
+    const extras = { skills: ["deploy"] };
+    for (const agent of ["claude", "codex"] as const) expect(buildSpawnSpec(of(agent, { extras }), "new").launch?.extras, agent).toEqual(extras);
+    for (const agent of ["gemini", "qwen", "cursor", "opencode", "aider"] as const) expect(buildSpawnSpec(of(agent, { extras }), "new").launch, agent).not.toHaveProperty("extras");
+  });
+
+  it("keeps what is Claude's own to Claude: its preset, extensions and account", () => {
+    const payload = of("claude", { extensions: { mcpOff: ["github"] }, accountId: "nobody" });
+    expect(buildSpawnSpec(payload, "new").launch?.extensions).toEqual({ mcpOff: ["github"] });
+    for (const agent of ["codex", "gemini"] as const) {
+      const launch = buildSpawnSpec(of(agent, { extensions: { mcpOff: ["github"] }, remoteControl: true }), "new").launch;
+      expect(launch, agent).not.toHaveProperty("extensions");
+      expect(launch, agent).not.toHaveProperty("remoteControl");
+      expect(launch, agent).not.toHaveProperty("configHome");
+    }
+  });
+
+  it("is amended with what a launch gains after it is built, in both shapes", () => {
+    const claude = buildSpawnSpec(of("claude", { claudeSessionId: SESSION }), "new");
+    amendLaunch(claude, { presetsHint: true });
+    amendLaunch(claude, { fleetType: "## Type" });
+    amendLaunch(claude, { addDirs: ["C:/scratch"] });
+    for (const block of [claude.launch, claude.claude]) expect(block).toMatchObject({ presetsHint: true, fleetType: "## Type", addDirs: ["C:/scratch"] });
+    // No folder granted: nothing is set.
+    const bare = buildSpawnSpec(of("claude", { claudeSessionId: SESSION }), "new");
+    amendLaunch(bare, { addDirs: [] });
+    expect(bare.launch).not.toHaveProperty("addDirs");
+    expect(bare.claude).not.toHaveProperty("addDirs");
+    // Codex takes a fleet type and nothing else of it; a CLI without a Fleet takes none.
+    const codex = buildSpawnSpec(of("codex"), "new");
+    amendLaunch(codex, { presetsHint: true, fleetType: "## Type", addDirs: ["C:/scratch"] });
+    expect(codex.launch).toMatchObject({ fleetType: "## Type" });
+    expect(codex.launch).not.toHaveProperty("presetsHint");
+    expect(codex.launch).not.toHaveProperty("addDirs");
+    expect(codex.codex).toMatchObject({ fleetType: "## Type" });
+    const gemini = buildSpawnSpec(of("gemini"), "new");
+    amendLaunch(gemini, { presetsHint: true, fleetType: "## Type", addDirs: ["C:/scratch"] });
+    expect(gemini.launch).toEqual({ mode: "new", title: "Agent", role: "agent" });
   });
 });
 

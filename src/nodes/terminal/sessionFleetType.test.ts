@@ -41,7 +41,8 @@ function fakeTerm() {
   return term;
 }
 
-type Spec = { claude?: { fleetType?: string; addDirs?: string[] }; codex?: { fleetType?: string; addDirs?: string[] } };
+type Block = { fleetType?: string; addDirs?: string[] };
+type Spec = { launch?: Block; claude?: Block; codex?: Block };
 let specs: Spec[];
 
 const mission = (extra: Partial<Mission> = {}): Mission => ({ state: "en_cours", maxAgents: 4, members: [], name: "Auth", ...extra });
@@ -84,6 +85,8 @@ describe("the launch of a typed fleet's Fleet", () => {
     expect(spec.claude?.fleetType).toContain("This fleet's type is Design audit");
     expect(spec.claude?.fleetType).toContain(`Scratch folder, outside the repo: ${SCRATCH}.`);
     expect(spec.claude?.addDirs).toEqual([SCRATCH]);
+    // The launch block of every CLI says the same, for Rust to read.
+    expect(spec.launch).toMatchObject({ fleetType: spec.claude?.fleetType, addDirs: [SCRATCH] });
   });
 
   it("carries the block before the go-ahead, but no folder yet: its mission has none", async () => {
@@ -102,6 +105,8 @@ describe("the launch of a typed fleet's Fleet", () => {
     expect(spec.codex?.fleetType).toContain("This fleet's type is Design audit");
     expect(spec.claude).toBeUndefined();
     expect(spec.codex).not.toHaveProperty("addDirs");
+    expect(spec.launch?.fleetType).toBe(spec.codex?.fleetType);
+    expect(spec.launch).not.toHaveProperty("addDirs");
   });
 
   it("carries the one line of a type deleted since: it runs as Generic", async () => {
@@ -117,6 +122,8 @@ describe("the launch of a Generic fleet's Fleet", () => {
     expect(spec.claude).toBeDefined();
     expect(spec.claude).not.toHaveProperty("fleetType");
     expect(spec.claude).not.toHaveProperty("addDirs");
+    expect(spec.launch).not.toHaveProperty("fleetType");
+    expect(spec.launch).not.toHaveProperty("addDirs");
     expect(fleetTypesStore.getState().status.p1).toBe("ready");
   });
 

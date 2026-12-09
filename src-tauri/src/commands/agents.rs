@@ -976,6 +976,7 @@ mod tests {
             claude: None,
             codex: None,
             ollama: None,
+            launch: None,
         };
         for syntax in [
             ShellSyntax::Cmd,

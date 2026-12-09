@@ -13,9 +13,12 @@ mod claude;
 mod codex;
 mod cursor;
 mod gemini;
+mod launch;
 mod ollama;
 mod opencode;
 mod qwen;
+
+pub use launch::AgentLaunch;
 
 #[cfg(test)]
 mod parity;

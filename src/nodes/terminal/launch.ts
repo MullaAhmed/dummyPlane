@@ -3,7 +3,8 @@ import { presetLaunchOf } from "@/agentPresets/ipc";
 import type { AgentPreset } from "@/agentPresets/types";
 import { readExtensionChoice } from "@/ipc/claudeExtensions";
 import { readSubagentExtras } from "@/ipc/subagentExtras";
-import { STORED_FLEET_ROLE, type AgentId, type OllamaLaunch, type ShellKind, type SpawnSpec } from "@/ipc/pty";
+import { STORED_FLEET_ROLE, type AgentId, type AgentLaunch, type OllamaLaunch, type ShellKind, type SpawnSpec } from "@/ipc/pty";
+import { isAgentCli } from "@/agents/capabilities";
 import { AGENTS } from "@/agents/catalog";
 import { LAUNCH_SETTING_KEYS, type LaunchSettings, type TerminalPayload } from "@/nodes/types";
 import { profileNamed } from "@/accounts/store";
@@ -123,10 +124,14 @@ export function switchedAgent(payload: TerminalPayload, agent: AgentId): Partial
  */
 export function buildSpawnSpec(payload: TerminalPayload, mode: LaunchMode, preset?: AgentPreset): SpawnSpec {
   const spec: SpawnSpec = { cwd: payload.cwd, shell: payload.shell, agent: payload.agent, command: payload.command };
+  // One id for both shapes of the launch: a Claude terminal without one is given a conversation here.
+  const claudeSession = payload.claudeSessionId ?? crypto.randomUUID();
+  const launch = launchBlock(payload, mode, preset, claudeSession);
+  if (launch) spec.launch = launch;
   if (payload.agent === "claude") {
-    spec.claude = { mode, sessionId: payload.claudeSessionId ?? crypto.randomUUID(), title: payload.title, role: payload.role ?? "agent" };
+    spec.claude = { mode, sessionId: claudeSession, title: payload.title, role: payload.role ?? "agent" };
     if (payload.remoteControl) spec.claude.remoteControl = payload.name || payload.title;
-    const applied = preset && presetApplies(payload) && preset.id === payload.presetId ? preset : undefined;
+    const applied = appliedPreset(payload, preset);
     const { model, effort, permission } = effectiveLaunch(payload, applied);
     if (model) spec.claude.model = model;
     if (effort) spec.claude.effort = effort;
@@ -155,6 +160,70 @@ export function buildSpawnSpec(payload: TerminalPayload, mode: LaunchMode, prese
   }
   if (payload.agent === "ollama" && payload.ollama) spec.ollama = payload.ollama;
   return spec;
+}
+
+/** The agent preset a launch applies: the one read for it, when it is this terminal's and applies to it (`presetApplies`). */
+const appliedPreset = (payload: TerminalPayload, preset?: AgentPreset): AgentPreset | undefined =>
+  preset && presetApplies(payload) && preset.id === payload.presetId ? preset : undefined;
+
+/**
+ * The launch block of a terminal's CLI, the same shape for each: what it is for, what a mission lets it do, its model,
+ * the conversation it takes up. A CLI whose adapter reads none of it yet (Gemini, Qwen, Cursor, opencode, Aider) is
+ * started as before. What is Claude's own stays Claude's: its effort, preset, extensions, account and its Remote
+ * Control; a sub-agent's pick goes only to the two CLIs that apply one. A Shell, a Custom command and Ollama (its own
+ * `ollama` block) have none.
+ */
+function launchBlock(payload: TerminalPayload, mode: LaunchMode, preset: AgentPreset | undefined, claudeSession: string): AgentLaunch | undefined {
+  const { agent } = payload;
+  if (!isAgentCli(agent) || agent === "ollama") return undefined;
+  const launch: AgentLaunch = { mode, title: payload.title, role: payload.role ?? "agent" };
+  if (payload.linear) launch.linear = true;
+  if (agent === "claude") {
+    launch.sessionId = claudeSession;
+    if (payload.remoteControl) launch.remoteControl = payload.name || payload.title;
+    const applied = appliedPreset(payload, preset);
+    const { model, effort, permission } = effectiveLaunch(payload, applied);
+    if (model) launch.model = model;
+    if (effort) launch.effort = effort;
+    if (permission) launch.permission = permission;
+    if (applied) launch.preset = presetLaunchOf(applied);
+    const extensions = readExtensionChoice(payload.extensions);
+    if (extensions) launch.extensions = extensions;
+    const profile = profileNamed(payload.accountId);
+    if (profile) launch.configHome = profile.configDir;
+  } else {
+    // The thread a CLI saved is its conversation; none starts a new one. A Claude model is never another CLI's.
+    if (agent === "codex" && mode !== "new" && payload.codexSessionId) launch.sessionId = payload.codexSessionId;
+    if (payload.permission) launch.permission = payload.permission;
+    if (payload.model && !CLAUDE_MODEL_NAME.test(payload.model)) launch.model = payload.model;
+  }
+  if (agent === "claude" || agent === "codex") {
+    const extras = readSubagentExtras(payload.extras);
+    if (extras) launch.extras = extras;
+  }
+  return launch;
+}
+
+/**
+ * What a launch gains once its spec is built: it goes in the launch block and in the older block of Claude or Codex,
+ * which that block replaces within a release. A preset's hint and a scratch folder are Claude's (`--add-dir`); a
+ * fleet type's block goes to the two CLIs that carry a Fleet.
+ */
+export function amendLaunch(spec: SpawnSpec, change: { presetsHint?: true; fleetType?: string; addDirs?: string[] }) {
+  const { launch } = spec;
+  if (spec.claude) {
+    if (change.presetsHint) spec.claude.presetsHint = true;
+    if (change.addDirs?.length) spec.claude.addDirs = change.addDirs;
+  }
+  if (launch && spec.claude) {
+    if (change.presetsHint) launch.presetsHint = true;
+    if (change.addDirs?.length) launch.addDirs = change.addDirs;
+  }
+  if (change.fleetType) {
+    if (spec.claude) spec.claude.fleetType = change.fleetType;
+    if (spec.codex) spec.codex.fleetType = change.fleetType;
+    if (launch && (spec.claude || spec.codex)) launch.fleetType = change.fleetType;
+  }
 }
 
 

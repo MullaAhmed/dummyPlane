@@ -2,7 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
-use crate::agents::cli::adapter;
+use crate::agents::cli::{AgentLaunch, adapter};
 use crate::error::{AppError, AppResult};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,9 +50,10 @@ pub struct OllamaLaunch {
     pub mode: OllamaMode,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum ClaudeMode {
+    #[default]
     New,
     Resume,
     Continue,
@@ -231,7 +232,13 @@ pub struct SpawnSpec {
     pub agent: Agent,
     #[serde(default)]
     pub command: String,
+    /// The one launch block of every CLI (`agents::cli::launch`). Where `claude` or `codex` comes too, this is the
+    /// one read.
+    #[serde(default)]
+    pub launch: Option<AgentLaunch>,
+    /// The older shape of Claude's launch, kept for one release.
     pub claude: Option<ClaudeLaunch>,
+    /// The older shape of Codex's launch, kept for one release.
     #[serde(default)]
     pub codex: Option<CodexLaunch>,
     #[serde(default)]
@@ -239,8 +246,32 @@ pub struct SpawnSpec {
 }
 
 impl SpawnSpec {
-    /// The role its launch names, Claude's or Codex's; an agent without one.
+    /// The spec with Claude's or Codex's older block made from `launch`, when it came: what the rest of the launch
+    /// reads of them. A spec with only the older blocks is as it was.
+    pub fn resolved(mut self) -> AppResult<Self> {
+        let Some(launch) = &self.launch else {
+            return Ok(self);
+        };
+        match self.agent {
+            Agent::Claude => self.claude = Some(launch.for_claude()?),
+            Agent::Codex => self.codex = Some(launch.for_codex()),
+            Agent::Gemini
+            | Agent::Qwen
+            | Agent::Cursor
+            | Agent::Opencode
+            | Agent::Aider
+            | Agent::Ollama
+            | Agent::Shell
+            | Agent::Custom => {}
+        }
+        Ok(self)
+    }
+
+    /// The role its launch names; an agent without one.
     pub fn role(&self) -> Role {
+        if let Some(launch) = &self.launch {
+            return launch.role;
+        }
         match self.agent {
             Agent::Claude => self.claude.as_ref().map(|c| c.role).unwrap_or_default(),
             Agent::Codex => self.codex.as_ref().map(|c| c.role).unwrap_or_default(),
@@ -250,6 +281,9 @@ impl SpawnSpec {
 
     /// A sub-agent's pick of skills, MCP servers and plugins, when it picks any kind.
     pub fn extras(&self) -> Option<&crate::agents::extras::Pick> {
+        if let Some(launch) = &self.launch {
+            return launch.extras.as_ref().filter(|pick| !pick.is_empty());
+        }
         let pick = match self.agent {
             Agent::Claude => self.claude.as_ref().and_then(|c| c.extras.as_ref()),
             Agent::Codex => self.codex.as_ref().and_then(|c| c.extras.as_ref()),
@@ -261,16 +295,21 @@ impl SpawnSpec {
     /// Whether it starts with a set of its own, a sub-agent's pick or an agent preset: then with it, or not at all
     /// (`pick_applied`), never with everything.
     pub fn restricted(&self) -> bool {
-        self.extras().is_some()
-            || (self.agent == Agent::Claude
-                && self
-                    .claude
-                    .as_ref()
-                    .is_some_and(|c| c.applied_preset().is_some()))
+        let preset = match &self.launch {
+            Some(launch) => launch.preset.is_some() && launch.role == Role::Agent,
+            None => self
+                .claude
+                .as_ref()
+                .is_some_and(|c| c.applied_preset().is_some()),
+        };
+        self.extras().is_some() || (self.agent == Agent::Claude && preset)
     }
 
     /// What its mission lets it do unasked.
     pub fn permission(&self) -> Option<Permission> {
+        if let Some(launch) = &self.launch {
+            return launch.permission;
+        }
         match self.agent {
             Agent::Claude => self.claude.as_ref().and_then(|c| c.permission),
             Agent::Codex => self.codex.as_ref().and_then(|c| c.permission),
@@ -1118,6 +1157,7 @@ mod tests {
             claude,
             codex: None,
             ollama: None,
+            launch: None,
         }
     }
 
@@ -2282,6 +2322,7 @@ mod tests {
             claude: None,
             codex: None,
             ollama: None,
+            launch: None,
         };
         assert_eq!(launch_shell(&spec(Agent::Shell)), ShellKind::Wsl);
         assert_eq!(launch_shell(&spec(Agent::Custom)), ShellKind::Wsl);
@@ -2938,6 +2979,7 @@ mod tests {
                 claude: with_permission(permission),
                 codex: None,
                 ollama: None,
+                launch: None,
             };
             build_plan(
                 "n1",

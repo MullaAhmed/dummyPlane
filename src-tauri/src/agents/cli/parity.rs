@@ -78,6 +78,7 @@ fn spec(agent: Agent) -> SpawnSpec {
         claude: None,
         codex: None,
         ollama: None,
+        launch: None,
     }
 }
 

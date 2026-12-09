@@ -192,7 +192,8 @@ pub async fn pty_spawn(
     // Claimed, not just checked: two starts racing would else both pass, and the
     // second one's token would replace the live session's (backlog B2).
     let _claim = pty.claim_start(&node_id)?;
-    let mut spec = spec;
+    // Claude's and Codex's older blocks are made from the launch block when it came (`SpawnSpec::resolved`).
+    let mut spec = spec.resolved()?;
     // The profile's folder, else dummyPlane's environment: where
     // this terminal's Claude keeps its conversations and settings.
     let profile_dir = match spec.claude.as_ref().and_then(|c| c.config_dir.as_deref()) {
@@ -237,8 +238,8 @@ pub async fn pty_spawn(
         })
         .await?
     };
-    if matches!(spec.agent, Agent::Claude | Agent::Codex)
-        && role.reads_only()
+    // Every CLI is asked: one that cannot carry a Fleet or a Manager says so, by its name (`agents::cli`).
+    if role.reads_only()
         && let Err(cause) = fleet_tools(spec.agent, &hooks, agents::server_running(&app))
     {
         agents::ended(&app, &node_id);
@@ -557,6 +558,7 @@ mod tests {
             claude: None,
             codex: None,
             ollama: None,
+            launch: None,
         }
     }
 

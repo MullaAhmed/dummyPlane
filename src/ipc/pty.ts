@@ -86,13 +86,43 @@ export interface OllamaLaunch {
   mode: OllamaMode;
 }
 
+/**
+ * The one launch block of every CLI: what its terminal is for and what it starts with, whichever CLI it is.
+ * Mirrors Rust's `AgentLaunch` (`agents/cli/launch.rs`). Each CLI's adapter reads the fields its capability cells take
+ * (`agents/capabilities.json`); the others are carried and left alone.
+ */
+export interface AgentLaunch {
+  mode: ClaudeMode;
+  /** The conversation: the id a CLI that sets it at start is given, or the one it saved, to resume. */
+  sessionId?: string;
+  title?: string;
+  role: SessionRole;
+  remoteControl?: string;
+  model?: string;
+  effort?: EffortLevel;
+  permission?: Permission;
+  linear?: boolean;
+  /** The account's folder: the CLI's own config home for this terminal (`CLAUDE_CONFIG_DIR` for Claude). */
+  configHome?: string;
+  extensions?: ExtensionChoice;
+  extras?: SubagentExtras;
+  preset?: PresetLaunch;
+  presetsHint?: boolean;
+  addDirs?: string[];
+  fleetType?: string;
+}
+
 /** Mirrors Rust's `SpawnSpec`. */
 export interface SpawnSpec {
   cwd: string;
   shell: ShellKind;
   agent: AgentId;
   command: string;
+  /** Every CLI that has an agent in it, but Ollama (`ollama`): what Rust reads. */
+  launch?: AgentLaunch;
+  /** The older shape of Claude's launch, still sent beside `launch` for one release; Rust reads `launch` first. */
   claude?: ClaudeLaunch;
+  /** The older shape of Codex's launch, as `claude` is. */
   codex?: CodexLaunch;
   ollama?: OllamaLaunch;
 }
