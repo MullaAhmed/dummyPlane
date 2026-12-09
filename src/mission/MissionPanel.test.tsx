@@ -1286,13 +1286,15 @@ it("shows the leftovers' question with what becomes of each before any click: wh
   // In the future, as counts: what goes, what stays and why, what is put aside. The names and paths wait behind "Show details".
   expect(text).toContain("2 worktrees, 2 branches. Nothing is pushed; the running mission is untouched.");
   expect(prompt.querySelector("[data-leftovers-plan]")!.textContent).toBe(
-    "Removes 1 worktree (its changes saved as a WIP commit), 1 branch already on main and 1 half-deleted folder. Keeps 1 worktree (Storm is open there) and 1 branch (unlanded: 1 commit not on main). Files nothing makes again, and .env files, are put aside before their worktree goes.",
+    "Removes 1 worktree (its changes saved as a WIP commit), 1 branch already on main and 1 half-deleted folder. Keeps 1 worktree (Storm is open there) and 1 branch (unlanded: 1 commit not on main).",
   );
   expect(prompt.querySelector("[data-leftovers-details]")).toBeNull();
   expect(text).not.toContain("alpha-thor");
   expect(text).not.toContain("C:\\code");
   await act(async () => [...prompt.querySelectorAll("button")].find((b) => b.textContent === "Show details")!.click());
   const detail = prompt.querySelector("[data-leftovers-details]")!.textContent ?? "";
+  // The guarantee about the files put aside waits here, not in the paragraph that was 47 words (audit 3 F-41).
+  expect(detail).toContain("Files nothing makes again, and .env files, are put aside before their worktree goes.");
   expect(detail).toContain('alpha-thor: its uncommitted work is committed on dummyplane/alpha-thor first ("WIP saved at clean-up"); .env, .env.local, +5 more go to C:\\code\\proj.worktrees\\.kept\\alpha-thor first; will be removed');
   expect(detail).toContain("alpha-storm: kept: Storm is open there");
   expect(detail).toContain("dummyplane/alpha: will be deleted: its work is on main");

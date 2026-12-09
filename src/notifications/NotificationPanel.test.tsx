@@ -186,7 +186,7 @@ describe("the panel", () => {
   it("says when there is nothing to list", async () => {
     seed();
     await open();
-    expect(content()?.textContent).toContain("Nothing yet. An agent that finishes or asks you something, a board whose cards are all done and the changes agents make are kept here.");
+    expect(content()?.textContent).toContain("Nothing yet. Questions, finished work, boards and changes appear here");
     expect(button("Mark all read").disabled).toBe(true);
     expect(button("Clear").disabled).toBe(true);
   });
@@ -276,7 +276,7 @@ describe("the actions", () => {
     await open();
     await act(async () => button("Clear").click());
     expect(notificationsStore.getState().entries).toEqual([]);
-    expect(content()?.textContent).toContain("Nothing yet. An agent that finishes or asks you something, a board whose cards are all done and the changes agents make are kept here.");
+    expect(content()?.textContent).toContain("Nothing yet. Questions, finished work, boards and changes appear here");
     expect(document.activeElement).toBe(button("Close notifications"));
   });
 

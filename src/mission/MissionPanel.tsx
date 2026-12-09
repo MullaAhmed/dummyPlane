@@ -1115,7 +1115,7 @@ function LeftoversPrompt({ nodeId, ask }: { nodeId: string; ask: LeftoversReques
       <p>{t.body(worktrees.length, branches.length)}</p>
       {/* What the click does and what it leaves, in the future, as counts: the names and paths are behind "Show details". */}
       <p data-leftovers-plan className="text-dp-text">
-        {[t.removes({ worktrees: plan.worktrees, wip: plan.wip, branches: plan.branches, folders: plan.folders, target: target ?? "your branch" }), t.keeps({ worktrees: plan.keptWorktrees, worktreeReasons: plan.worktreeReasons, branches: plan.keptBranches, branchReasons: plan.branchReasons }), plan.aside ? t.aside : ""]
+        {[t.removes({ worktrees: plan.worktrees, wip: plan.wip, branches: plan.branches, folders: plan.folders, target: target ?? "your branch" }), t.keeps({ worktrees: plan.keptWorktrees, worktreeReasons: plan.worktreeReasons, branches: plan.keptBranches, branchReasons: plan.branchReasons })]
           .filter(Boolean)
           .join(" ")}
       </p>
@@ -1127,6 +1127,8 @@ function LeftoversPrompt({ nodeId, ask }: { nodeId: string; ask: LeftoversReques
       </Button>
       {details && (
         <ul id={list} data-leftovers-details className="max-h-40 overflow-y-auto font-mono text-dp-text-3">
+          {/* The guarantee that ignored files are moved, not lost, said once where the lines naming them stand (audit 3 F-41). */}
+          {plan.aside && <li className="font-sans text-dp-text-2">{t.aside}</li>}
           {worktrees.map((w) => (
             <li key={`w-${w.name}`} className={cn(w.kept && "text-dp-text-2")}>
               {w.name}: {worktreeLine(w)}

@@ -12,7 +12,7 @@ export const notificationsMessages = defineMessages({
   list: "Notifications, newest first",
   markAllRead: "Mark all read",
   clear: "Clear",
-  empty: "Nothing yet. An agent that finishes or asks you something, a board whose cards are all done and the changes agents make are kept here.",
+  empty: "Nothing yet. Questions, finished work, boards and changes appear here",
   noneInFilter: "Nothing here",
   /** What a notification tells, shown on its row. */
   types: { finished: "Finished", board: "Board", question: "Question", change: "Change" },

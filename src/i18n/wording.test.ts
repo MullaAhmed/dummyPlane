@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { accountsMessages } from "@/accounts/messages";
 import { agentsMessages, inLine, stateWords } from "@/agents/messages";
+import { geminiExtensionMessages } from "@/agents/geminiExtensionMessages";
 import { summaryParts } from "@/agents/groupSummary";
 import { appMessages } from "@/app/messages";
 import { catalogMessages } from "@/commands/catalog/messages";
@@ -233,5 +234,33 @@ describe("a hint says what the person gets or risks in a few words (audit 3, D-1
   it("reads Settings' hints too, from their object", () => {
     const sample = ["export const settingsMessages = {", "  hints: {", '    long: "One two three four five six seven eight nine ten eleven twelve thirteen",', '    short: "Short enough",', "  },", '  other: "Not a hint but long enough to be counted if it were: one two three four five six seven",', "};"].join("\n");
     expect(longHints(sample)).toHaveLength(1);
+  });
+});
+
+describe("a dialog's body says what the person decides on, and keeps what protects their files (audit 3 F-41, verify run 1)", () => {
+  const words = (text: string) => text.trim().split(/\s+/).length;
+
+  it("asks about Gemini's extension in two short sentences that still say what changes and what does not", () => {
+    const text = messages(geminiExtensionMessages).description("Gemini");
+    expect(words(text)).toBeLessThanOrEqual(25);
+    expect(text).toContain("changes nothing else in its folder");
+    expect(text).toContain("no dummyPlane tools");
+  });
+
+  it("says in one line what the empty notifications are for", () => {
+    expect(words(messages(notificationsMessages).empty)).toBeLessThanOrEqual(12);
+  });
+
+  it("asks the leftovers' question in counts and reasons, the files put aside said where their lines stand", () => {
+    const t = messages(missionMessages).leftovers;
+    const plan = [
+      t.removes({ worktrees: 1, wip: 1, branches: 1, folders: 0, target: "main" }),
+      t.keeps({ worktrees: 1, worktreeReasons: "a terminal is open", branches: 1, branchReasons: "2 commits not on main" }),
+    ].join(" ");
+    expect(words(plan)).toBeLessThanOrEqual(35);
+    // The guarantee about ignored files and .env files is a line of the details, beside the lines that name them.
+    const panel = readSource("mission/MissionPanel.tsx");
+    expect(panel).not.toContain("plan.aside ? t.aside");
+    expect(panel).toContain("{plan.aside && <li");
   });
 });
