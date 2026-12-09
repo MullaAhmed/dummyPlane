@@ -238,7 +238,7 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
   fleet: [
     { command: "fleet.write", short: "write", icon: MessageSquare },
     { command: "fleet.rename", short: "rename", icon: Pencil },
-    { command: "fleet.remove", short: "delete", icon: Trash2, danger: true },
+    { command: "fleet.remove", short: "close", icon: X, danger: true },
     { command: "fleet.link", short: "link", icon: Link },
     { command: "fleet.paste", short: "paste", icon: ClipboardPaste },
     { command: "fleet.note", short: "note", icon: StickyNote },

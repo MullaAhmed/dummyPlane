@@ -39,7 +39,7 @@ export const canvasMessages = defineMessages(
       // Icon buttons beside the Name field: their names say what they act on.
       copyTerminal: "Copy the terminal",
       deleteTerminal: "Delete the terminal",
-      deleteFleet: "Delete the fleet",
+      deleteFleet: "Close the fleet",
       copyFailed: "Could not copy the terminal",
       name: "Name",
       /** What the agent is doing now, at the top of the General page. */

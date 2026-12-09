@@ -1415,7 +1415,7 @@ it("gives a Fleet its header's Edit, named after it, and opens its panel from th
   expect(select("Model")!.textContent).toBe("Your plan's default model");
   expect(select("Shell")).not.toBeNull();
   expect(select("Permissions")).toBeNull();
-  expect(button("Delete the fleet")).not.toBeNull();
+  expect(button("Close the fleet")).not.toBeNull();
   expect(button("Copy the terminal")).toBeNull();
   expect(host.textContent).toContain("Next launch");
   // Said in the fleet's words, never the code's.
@@ -1431,7 +1431,7 @@ it("renames a fleet on its node and deletes it with its own request", async () =
   expect(fleetOf().session?.name).toBe("Fleet");
   await typeInto(field("Name")!, "   ");
   expect(fleetOf().name).toBe("Atlas");
-  await act(async () => button("Delete the fleet")!.click());
+  await act(async () => button("Close the fleet")!.click());
   expect(requestCloseFleet).toHaveBeenCalledWith("f1");
   expect(requestClose).not.toHaveBeenCalled();
 });
@@ -1543,7 +1543,7 @@ it("renames and deletes a fleet that has no session yet, with nothing else to ed
   await typeInto(field("Name")!, "Atlas");
   expect(fleetOf().name).toBe("Atlas");
   expect(host.textContent).not.toContain("Next launch");
-  await act(async () => button("Delete the fleet")!.click());
+  await act(async () => button("Close the fleet")!.click());
   expect(requestCloseFleet).toHaveBeenCalledWith("f1");
   await settle();
   expect(listCalls).toEqual([]);

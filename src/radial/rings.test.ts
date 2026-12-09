@@ -91,7 +91,7 @@ describe("the rings", () => {
     expect(labels("canvas")).toEqual(["Launch Claude", "Launch Shell", "New terminal in folder…", "Fleet", "Paste", "Arrange", "Other agent…", "Kanban"]);
     expect(labels("terminal")).toEqual(["Copy", "Paste", "Rename", "Restart", "Close", "Quick note on this terminal", "Pause", "More"]);
     expect(labels("group")).toEqual(["Add an agent…", "Rename the group", "Link a fleet", "Pause group", "Close the group", "Arrange the group", "Resume group", "More"]);
-    expect(labels("fleet")).toEqual(["Write an instruction", "Rename", "Delete", "Link", "Paste", "Quick note on this Fleet", "More"]);
+    expect(labels("fleet")).toEqual(["Write an instruction", "Rename", "Close the fleet", "Link", "Paste", "Quick note on this Fleet", "More"]);
     expect(labels("selection")).toEqual(["Copy", "Paste", "Duplicate", "Bring to front", "Delete", "Send to back", "Arrange the selection", "More"]);
   });
 
@@ -249,7 +249,7 @@ describe("the wedges' short names", () => {
     expect(shorts("canvas")).toEqual(["Claude", "Shell", "In folder", "Fleet", "Paste", "Arrange", "Other agent", "Kanban"]);
     expect(shorts("terminal")).toEqual(["Copy", "Paste", "Rename", "Restart", "Close", "Note", "Pause", "More"]);
     expect(shorts("group")).toEqual(["Add agent", "Rename", "Link fleet", "Pause", "Close", "Arrange", "Resume", "More"]);
-    expect(shorts("fleet")).toEqual(["Write", "Rename", "Delete", "Link", "Paste", "Note", "More"]);
+    expect(shorts("fleet")).toEqual(["Write", "Rename", "Close", "Link", "Paste", "Note", "More"]);
     expect(shorts("selection")).toEqual(["Copy", "Paste", "Duplicate", "To front", "Delete", "To back", "Arrange", "More"]);
   });
 

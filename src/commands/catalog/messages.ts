@@ -130,7 +130,7 @@ export const catalogMessages = defineMessages({
       "fleet.rename": e("Rename", "name", "fleet", "orchestrator"),
       "fleet.link": e("Link", "link", "connect", "fleet", "orchestrator"),
       "fleet.paste": e("Paste", "paste", "clipboard"),
-      "fleet.remove": e("Delete", "delete", "remove", "fleet", "orchestrator"),
+      "fleet.remove": e("Close the fleet", "close", "delete", "remove", "fleet", "orchestrator"),
       "fleet.note": e("Quick note on this Fleet", "note", "quick note", "sticky", "memo", "annotate", "comment", "orchestrator"),
       "fleet.leaveGroup": e("Remove from group", "group", "leave", "remove", "ungroup", "frame", "out", "orchestrator"),
 

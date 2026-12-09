@@ -28,7 +28,7 @@ beforeAll(async () => {
 describe("Fleet · <nom>", () => {
   it("is the radial menu's only: the palette never points at a fleet", () => {
     expect(FLEET.filter((c) => c.available(palette))).toEqual([]);
-    expect(FLEET.map((c) => labelOf(c, ring))).toEqual(["Write an instruction", "Rename", "Link", "Paste", "Delete", "Quick note on this Fleet", "Remove from group"]);
+    expect(FLEET.map((c) => labelOf(c, ring))).toEqual(["Write an instruction", "Rename", "Link", "Paste", "Close the fleet", "Quick note on this Fleet", "Remove from group"]);
     expect(sectionOf(find("fleet.rename"), ring)).toBe("Fleet · chef de backend");
   });
 
