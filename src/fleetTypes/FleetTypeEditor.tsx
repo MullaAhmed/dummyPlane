@@ -84,7 +84,7 @@ export function FleetTypeEditor(props: {
           <PhasesTab projectId={props.projectId} type={type} />
         </PanelTabsContent>
       </PanelTabs>
-      <p className="shrink-0 border-t border-dp-line px-6 py-2 text-xs text-pretty text-dp-text-2">{t.appliesNext}</p>
+      <p className="shrink-0 border-t border-dp-line px-6 py-2 text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.appliesNext}</p>
     </section>
   );
 }
@@ -203,7 +203,7 @@ function Playbook({ projectId, type }: { projectId: string; type: FleetType }) {
       <label htmlFor={id} className="dp-label">
         {t.label}
       </label>
-      <p id={hint} className="text-xs text-pretty text-dp-text-2">
+      <p id={hint} className="text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">
         {t.hint}
       </p>
       <Textarea

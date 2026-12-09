@@ -44,7 +44,7 @@ export function GitDiff({ path, file, refresh }: { path: string; file: ChangedFi
       {diff.lines.slice(0, MAX_LINES).map((line, i) => (
         <DiffRow key={i} line={line} />
       ))}
-      {diff.lines.length > MAX_LINES && <p className="px-3 py-2 font-sans text-xs text-dp-text-2">{t.moreLines(diff.lines.length - MAX_LINES)}</p>}
+      {diff.lines.length > MAX_LINES && <p className="px-3 py-2 font-sans text-(length:--text-ui) leading-5 text-dp-text-2">{t.moreLines(diff.lines.length - MAX_LINES)}</p>}
     </div>
   );
 }

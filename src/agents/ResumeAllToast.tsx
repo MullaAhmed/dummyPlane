@@ -85,9 +85,9 @@ function ResumeAllToast({ workspaceId }: { workspaceId: string }) {
       <div className="min-w-0 flex-1">
         {/* The toasts' type (components/ui/sonner.tsx, TOAST_CLASSES): the UI step for the title, 12 px a step quieter under it. */}
         <p className="text-(length:--text-ui) font-medium">{t.title}</p>
-        <p className="text-xs text-dp-text-2">{t.body(ids.length)}</p>
+        <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.body(ids.length)}</p>
         {/* Finished sub-agents stay on their saved screen: said, so the user knows why they were not counted. */}
-        {leftOut > 0 && <p className="text-xs text-dp-text-2">{t.stayStopped(leftOut)}</p>}
+        {leftOut > 0 && <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.stayStopped(leftOut)}</p>}
         <div className="mt-3 flex gap-2">
           <AccentButton size="sm" onClick={resumeAll}>
             {t.yes}

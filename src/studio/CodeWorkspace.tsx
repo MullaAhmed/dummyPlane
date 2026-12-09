@@ -253,7 +253,7 @@ const TreeItem = memo(function TreeItem({ row, active, tabbable, onActivate }: {
       data-path={node.path}
       onClick={() => onActivate(node)}
       className={cn(
-        "flex h-7 w-full items-center gap-1 pr-2 text-left text-sm text-dp-text-2 hover:bg-dp-hover hover:text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0",
+        "flex h-7 w-full items-center gap-1 pr-2 text-left text-(length:--text-ui) text-dp-text-2 hover:bg-dp-hover hover:text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none focus-visible:ring-inset [&_svg]:size-4 [&_svg]:shrink-0",
         node.path === active && "bg-dp-accent-soft text-dp-text hover:bg-dp-accent-soft dp-on-soft",
       )}
       style={{ paddingLeft: 8 + depth * 12 }}

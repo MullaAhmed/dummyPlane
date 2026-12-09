@@ -42,7 +42,7 @@ export function CarriedServers({ projectId, preset, missing }: { projectId: stri
           <h5 id={`${preset.id}-carried`} className="dp-label">
             {c.title}
           </h5>
-          <p className="text-xs text-dp-text-2">{c.hint}</p>
+          <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{c.hint}</p>
         </div>
         {editing?.at !== "new" && (
           <Button type="button" variant="outline" size="sm" onClick={() => setEditing({ at: "new" })}>
@@ -51,7 +51,7 @@ export function CarriedServers({ projectId, preset, missing }: { projectId: stri
           </Button>
         )}
       </div>
-      {servers.length === 0 && editing?.at !== "new" && <p className="py-1 text-xs text-dp-text-3">{c.none}</p>}
+      {servers.length === 0 && editing?.at !== "new" && <p className="py-1 text-(length:--text-ui) leading-5 text-dp-text-3">{c.none}</p>}
       <ul className="flex flex-col">
         {servers.map((server, at) =>
           editing?.at === at ? (
@@ -162,7 +162,7 @@ function ServerForm(props: { server?: CarriedMcpServer; onSave: (server: Carried
         {(id, hint) => <Textarea id={id} value={env} onChange={(e) => setEnv(e.target.value)} aria-describedby={hint} spellCheck={false} className="min-h-12 font-mono text-xs md:text-xs" />}
       </Field>
       {error && (
-        <p id={errorId} role="alert" className="text-xs text-dp-danger">
+        <p id={errorId} role="alert" className="text-(length:--text-ui) leading-5 text-dp-danger">
           {error}
         </p>
       )}

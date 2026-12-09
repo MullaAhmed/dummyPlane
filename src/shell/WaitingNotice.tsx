@@ -74,7 +74,7 @@ export function WaitingNotice() {
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{agent.decision ? t.waitingNotice.decision[agent.decision](agent.name) : t.waitingNotice.question(agent.name)}</span>
                 {/* Two lines of the question, never a native title: the row's name reads it whole, and a click shows the agent. */}
-                {agent.message && <span className="line-clamp-2 block break-words text-xs text-dp-text-2">{agent.message}</span>}
+                {agent.message && <span className="line-clamp-2 block break-words text-(length:--text-ui) leading-5 text-dp-text-2">{agent.message}</span>}
               </span>
               {agent.workspaceId !== activeId && (
                 <span className="max-w-24 shrink-0 truncate font-mono text-xs text-dp-text-3">

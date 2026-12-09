@@ -99,7 +99,7 @@ export function CommitField(props: {
         />
       )}
       {error && (
-        <p id={errorId} role="alert" className="mt-1 text-xs text-pretty text-dp-danger">
+        <p id={errorId} role="alert" className="mt-1 text-(length:--text-ui) leading-5 text-pretty text-dp-danger">
           {error}
         </p>
       )}
@@ -118,7 +118,7 @@ export function Field({ label, hint, children, className, ...data }: { label: st
       </label>
       {children({ id, describedBy: hint ? hintId : undefined })}
       {hint && (
-        <p id={hintId} className="text-xs leading-4 text-pretty text-dp-text-2">
+        <p id={hintId} className="text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">
           {hint}
         </p>
       )}

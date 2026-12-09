@@ -24,7 +24,7 @@ function DecisionToast({ title, description, icon: Icon, action, cancel }: Decis
       <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-dp-text-2" />
       <div className="min-w-0 flex-1">
         <p className="text-(length:--text-ui) font-medium">{title}</p>
-        <p className="text-xs text-dp-text-2">{description}</p>
+        <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{description}</p>
         <div className="mt-3 flex gap-2">
           <AccentButton size="sm" onClick={action.onClick}>
             {action.label}

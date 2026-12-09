@@ -31,7 +31,7 @@ function inline(text: string): ReactNode[] {
 
 export function ReleaseNotes({ notes }: { notes: string }) {
   return (
-    <div className="flex max-h-48 flex-col gap-1 overflow-auto rounded-lg border border-dp-line bg-dp-surface p-3 text-xs text-dp-text-2 [&_code]:rounded-sm [&_code]:bg-dp-hover [&_code]:px-1 [&_code]:font-mono [&_strong]:font-medium [&_strong]:text-dp-text">
+    <div className="flex max-h-48 flex-col gap-1 overflow-auto rounded-lg border border-dp-line bg-dp-surface p-3 text-(length:--text-ui) leading-5 text-dp-text-2 [&_code]:rounded-sm [&_code]:bg-dp-hover [&_code]:px-1 [&_code]:font-mono [&_strong]:font-medium [&_strong]:text-dp-text">
       {parseNotes(notes).map((block, i) =>
         block.kind === "heading" ? (
           <h4 key={i} className="mt-2 font-medium text-dp-text first:mt-0">

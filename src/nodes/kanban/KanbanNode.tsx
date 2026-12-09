@@ -510,7 +510,7 @@ function LinkDialog({
           <DialogHeader>
             <DialogTitle>{t.github.linkTitle}</DialogTitle>
           </DialogHeader>
-          <p className="text-xs text-dp-text-2">{t.github.linkHint}</p>
+          <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.github.linkHint}</p>
           <div className="grid gap-1.5">
             <Label htmlFor="kanban-github-repo">{t.github.repo}</Label>
             <Input
@@ -530,12 +530,12 @@ function LinkDialog({
               aria-describedby={repoError ? "kanban-github-repo-error" : hintNotDetected ? "kanban-github-repo-hint" : undefined}
             />
             {repoError && (
-              <p id="kanban-github-repo-error" className="text-xs text-dp-danger">
+              <p id="kanban-github-repo-error" className="text-(length:--text-ui) leading-5 text-dp-danger">
                 {t.github.repoInvalid}
               </p>
             )}
             {hintNotDetected && (
-              <p id="kanban-github-repo-hint" className="text-xs text-dp-text-2">
+              <p id="kanban-github-repo-hint" className="text-(length:--text-ui) leading-5 text-dp-text-2">
                 {t.github.notDetected}
               </p>
             )}
@@ -556,7 +556,7 @@ function LinkDialog({
               aria-describedby={projectError ? "kanban-github-project-error" : undefined}
             />
             {projectError && (
-              <p id="kanban-github-project-error" className="text-xs text-dp-danger">
+              <p id="kanban-github-project-error" className="text-(length:--text-ui) leading-5 text-dp-danger">
                 {t.github.projectInvalid}
               </p>
             )}
@@ -779,7 +779,7 @@ function CardView({
         onStep={onStep}
       />
       {/* The card's words first, title then notes; its facts close it. */}
-      {card.notes.trim() && <p className="mt-1 line-clamp-2 text-xs leading-snug break-words text-dp-text-2">{card.notes}</p>}
+      {card.notes.trim() && <p className="mt-1 line-clamp-2 text-(length:--text-ui) leading-5 break-words text-dp-text-2">{card.notes}</p>}
       {(card.priority !== "none" || card.due || card.github || card.agent) && (
         <div data-card-meta className="mt-2 flex flex-wrap gap-1">
           {/* The priority, as the dialog shows it: its bars and its word, no coloured stripe down the card. High is a step up in ink. */}
@@ -1064,7 +1064,7 @@ function CardDialog({
         <form onSubmit={submit} onKeyDown={onKeyDown} className="grid gap-4">
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
-            {context.length > 0 && <DialogDescription className="text-xs">{context.join(" · ")}</DialogDescription>}
+            {context.length > 0 && <DialogDescription>{context.join(" · ")}</DialogDescription>}
           </DialogHeader>
           <div className="grid gap-1.5">
             <Label htmlFor="kanban-card-title">{t.cardTitle}</Label>
@@ -1083,7 +1083,7 @@ function CardDialog({
               aria-describedby={missing ? "kanban-card-title-error" : undefined}
             />
             {missing && (
-              <p id="kanban-card-title-error" className="text-xs text-dp-danger">
+              <p id="kanban-card-title-error" className="text-(length:--text-ui) leading-5 text-dp-danger">
                 {b.titleRequired}
               </p>
             )}

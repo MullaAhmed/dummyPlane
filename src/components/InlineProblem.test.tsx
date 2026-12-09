@@ -15,7 +15,7 @@ describe("a problem shown inside a panel: the error toast's parts (docs/design-s
     );
     const [title, next, detail] = lines(html);
     expect(title).toEqual({ text: "Could not read the history", classes: "text-(length:--text-ui) font-medium text-dp-text" });
-    expect(next).toEqual({ text: "Refresh to read it again", classes: "text-xs text-dp-text-2" });
+    expect(next).toEqual({ text: "Refresh to read it again", classes: "text-(length:--text-ui) leading-5 text-dp-text-2" });
     expect(detail.text).toBe("fatal: bad object HEAD");
     expect(detail.classes).toMatch(/\bfont-mono\b/);
     expect(detail.classes).toMatch(/\btext-dp-text-3\b/);

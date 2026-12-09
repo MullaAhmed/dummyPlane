@@ -39,7 +39,7 @@ export function FileNode({ nodeId }: { nodeId: string }) {
 
   useEffect(load, [load]);
 
-  if (!path) return <div className="grid h-full place-items-center rounded-xl border border-dp-line bg-dp-surface p-6 text-center text-xs text-dp-text-2">{t.file.notFound}</div>;
+  if (!path) return <div className="grid h-full place-items-center rounded-xl border border-dp-line bg-dp-surface p-6 text-center text-(length:--text-ui) leading-5 text-dp-text-2">{t.file.notFound}</div>;
   const name = path.split(/[\\/]/).pop() ?? path;
 
   return (

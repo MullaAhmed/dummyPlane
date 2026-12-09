@@ -33,10 +33,10 @@ export function SettingsGroup({ label, children }: { label?: string; children: R
 }
 
 /**
- * What a setting does, under its name or over its group: `text-xs` in the second ink, whole and wrapping, its lines
+ * What a setting does, under its name or over its group: the reading role (13 px) in the second ink, whole and wrapping, its lines
  * balanced so none ends on a lone word (`text-pretty`).
  */
-export const SETTING_HINT = "text-xs leading-4 text-pretty text-dp-text-2";
+export const SETTING_HINT = "text-(length:--text-ui) leading-5 text-pretty text-dp-text-2";
 
 /** A row's name and, under it, what it does: whole, wrapping, never cut. */
 function RowText({ label, hint, hintId, htmlFor, greyed }: { label: string; hint?: ReactNode; hintId: string; htmlFor?: string; greyed?: boolean }) {

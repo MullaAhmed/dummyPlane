@@ -441,7 +441,7 @@ function ChangesTab(props: {
                 key={file.path}
                 data-git-file={file.path}
                 className={cn(
-                  "group flex h-7 items-center gap-2 px-3 text-xs text-dp-text-2 hover:bg-dp-hover",
+                  "group flex h-7 items-center gap-2 px-3 text-(length:--text-ui) text-dp-text-2 hover:bg-dp-hover",
                   current && "bg-dp-accent-soft text-dp-text hover:bg-dp-accent-soft dp-on-soft",
                 )}
               >

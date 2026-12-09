@@ -227,7 +227,7 @@ export function LoopsDialog() {
             <div ref={list} className="flex flex-col gap-2">
               {loops.length === 0 && !deleted && <p className="py-4 text-center text-xs text-dp-text-2">{t.empty}</p>}
               {elsewhere > 0 && (
-                <p data-loops-elsewhere className="text-xs text-dp-text-2">
+                <p data-loops-elsewhere className="text-(length:--text-ui) leading-5 text-dp-text-2">
                   {t.elsewhere(elsewhere)}
                 </p>
               )}
@@ -334,7 +334,7 @@ export function LoopsDialog() {
               </div>
               <fieldset aria-describedby={describedIf("targets")} className="flex flex-col gap-1">
                 <legend className="dp-label mb-1">{t.targets}</legend>
-                {terminals.length === 0 && <p className="text-xs text-dp-text-2">{t.noTargets}</p>}
+                {terminals.length === 0 && <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.noTargets}</p>}
                 {terminals.map(([id, node]) => (
                   <label key={id} className="-mx-2 flex h-8 cursor-pointer items-center gap-2 rounded-md px-2 text-sm text-dp-text transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover motion-reduce:transition-none">
                     <Checkbox
@@ -427,7 +427,7 @@ export function LoopsDialog() {
                 </div>
               </fieldset>
               {error && (
-                <p id={errorId} role="alert" className="text-xs text-dp-danger">
+                <p id={errorId} role="alert" className="text-(length:--text-ui) leading-5 text-dp-danger">
                   {t.errors[error]}
                 </p>
               )}

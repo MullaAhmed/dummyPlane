@@ -24,7 +24,7 @@ type Look = "soft" | "line";
 const LookOf = createContext<Look>("soft");
 
 const SOFT =
-  "h-7 flex-none rounded-md border-transparent px-2.5 py-0 text-xs font-normal text-dp-text-2 transition-[background-color,border-color,color,scale] duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-[background-color,border-color,color] hover:bg-dp-hover hover:text-dp-text active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none";
+  "h-7 flex-none rounded-md border-transparent px-2.5 py-0 text-(length:--text-ui) font-normal text-dp-text-2 transition-[background-color,border-color,color,scale] duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-[background-color,border-color,color] hover:bg-dp-hover hover:text-dp-text active:scale-[0.97] motion-reduce:active:scale-100 focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none";
 
 /**
  * As wide as its label, no side padding: the first label starts on the panel's edge, under its

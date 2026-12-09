@@ -106,7 +106,7 @@ export function OllamaPicker(props: { aiderAvailable: boolean; onBack: () => voi
             <div className="grid justify-items-start gap-1 px-2 py-1">
               {/* What went wrong, then the server's own words: on screen for everyone, not in a hover-only title. */}
               <div role="alert" className="grid gap-0.5">
-                <p className="text-xs text-dp-danger">{t.serverDown}</p>
+                <p className="text-(length:--text-ui) leading-5 text-dp-danger">{t.serverDown}</p>
                 <p data-ollama-error className="font-mono text-xs break-all text-dp-text-2">
                   {models.error}
                 </p>
@@ -145,11 +145,11 @@ export function OllamaPicker(props: { aiderAvailable: boolean; onBack: () => voi
           </AccentButton>
         </div>
         {invalid && (
-          <p id={invalidId} role="alert" className="text-xs text-dp-danger">
+          <p id={invalidId} role="alert" className="text-(length:--text-ui) leading-5 text-dp-danger">
             {t.pullInvalid}
           </p>
         )}
-        <p id={hintId} className="text-xs text-dp-text-2">
+        <p id={hintId} className="text-(length:--text-ui) leading-5 text-dp-text-2">
           {t.pullHint}
         </p>
       </form>

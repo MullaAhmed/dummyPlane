@@ -43,12 +43,12 @@ export function InstallPrompt({ agent, onBack, onRun }: { agent: AgentId; onBack
       <Button type="button" variant="ghost" size="xs" onClick={onBack} className={BACK}>
         <ArrowLeft className="size-3.5" /> {t.installAgent(AGENTS[agent].label)}
       </Button>
-      <p className="text-xs text-dp-text-2">{t.runsIn(SHELL_LABELS[install.shell])}</p>
+      <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.runsIn(SHELL_LABELS[install.shell])}</p>
       <code className="block rounded-md bg-dp-field px-2 py-1.5 font-mono text-xs break-all text-dp-text">{install.command}</code>
-      {needsNode && !npmMissing && <p className="text-xs text-dp-text-2">{t.needsNode}</p>}
+      {needsNode && !npmMissing && <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.needsNode}</p>}
       {npmMissing && (
         <div className="grid justify-items-start gap-1">
-          <p className="text-xs text-dp-danger">{t.npmMissing}</p>
+          <p className="text-(length:--text-ui) leading-5 text-dp-danger">{t.npmMissing}</p>
           <Button type="button" variant="link" data-link onClick={() => void openUrl(NODE_DOWNLOAD)} className={LINK}>
             {t.getNode} <ExternalLink className="size-3.5" />
           </Button>

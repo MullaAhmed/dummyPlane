@@ -83,13 +83,13 @@ export function ModelLevels() {
       </table>
       {LEVEL_KEYS.flatMap((level) =>
         MAPPED_CLIS.filter((cli) => refused.has(`${cli}:${level}`)).map((cli) => (
-          <p key={`${cli}:${level}`} role="alert" data-not-kept className="flex items-start gap-1.5 text-xs leading-4 text-pretty text-dp-danger">
+          <p key={`${cli}:${level}`} role="alert" data-not-kept className="flex items-start gap-1.5 text-(length:--text-ui) leading-5 text-pretty text-dp-danger">
             <OctagonAlert aria-hidden className="size-4 shrink-0" />
             {t.notKept(AGENTS[cli].label, t.levels[level].toLowerCase())}
           </p>
         )),
       )}
-      <p id={format} className="text-xs leading-4 text-pretty text-dp-text-3">
+      <p id={format} className="text-(length:--text-ui) leading-5 text-pretty text-dp-text-3">
         {t.format}
       </p>
     </section>

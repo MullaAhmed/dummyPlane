@@ -214,7 +214,7 @@ export default function NotesWorkspace({ projectId }: { projectId: string }) {
                     </IconButton>
                   </div>
                   {badName && (
-                    <p id={badNameId} role="alert" className="pt-1 text-xs text-dp-danger">
+                    <p id={badNameId} role="alert" className="pt-1 text-(length:--text-ui) leading-5 text-dp-danger">
                       {t.badName}
                     </p>
                   )}
@@ -244,7 +244,7 @@ export default function NotesWorkspace({ projectId }: { projectId: string }) {
                         hit.name === file && "bg-dp-accent-soft hover:bg-dp-accent-soft dp-on-soft",
                       )}
                     >
-                      <span className="block truncate text-sm text-dp-text">{hit.name}</span>
+                      <span className="block truncate text-(length:--text-ui) text-dp-text">{hit.name}</span>
                       {hit.excerpt && <span className="block truncate text-xs text-dp-text-3">{hit.excerpt}</span>}
                     </button>
                   ))

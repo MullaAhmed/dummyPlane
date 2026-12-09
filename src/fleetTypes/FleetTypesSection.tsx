@@ -42,7 +42,7 @@ export default function FleetTypesSection({ templates = FLEET_TYPE_TEMPLATES }: 
     <div data-fleet-types className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 px-6 pt-5 pb-4">
         <SectionTitle>{label}</SectionTitle>
-        <p className="mt-1 max-w-2xl text-xs text-pretty text-dp-text-2">{t.what}</p>
+        <p className="mt-1 max-w-2xl text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.what}</p>
       </div>
       {projectId ? <ProjectFleetTypes key={projectId} projectId={projectId} templates={templates} /> : <EmptyState>{t.noProject}</EmptyState>}
     </div>
@@ -194,7 +194,7 @@ function GenericPane({ hasTypes }: { hasTypes: boolean }) {
     <section aria-label={t.generic.name} data-fleet-type-generic className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4">
       <h4 className="text-sm font-medium text-dp-text">{t.generic.name}</h4>
       <p className="max-w-2xl text-(length:--text-ui) text-pretty text-dp-text">{t.generic.description}</p>
-      <p className="max-w-2xl text-xs text-pretty text-dp-text-2">{t.generic.readOnly}</p>
+      <p className="max-w-2xl text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.generic.readOnly}</p>
       {!hasTypes && <p className="max-w-2xl text-xs text-pretty text-dp-text-2">{t.empty}</p>}
     </section>
   );

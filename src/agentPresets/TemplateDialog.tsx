@@ -76,10 +76,10 @@ export function TemplateDialog(props: {
             {missing === null ? (
               <p className="text-xs text-dp-text-3">{m.checking}</p>
             ) : missing.length === 0 ? (
-              <p className="text-xs text-dp-text-2">{m.allHere}</p>
+              <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{m.allHere}</p>
             ) : (
               <>
-                <p className="flex items-center gap-1 text-xs text-dp-text">
+                <p className="flex items-center gap-1 text-(length:--text-ui) leading-5 text-dp-text">
                   <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-dp-wait" />
                   {m.missingHere(missing.length)}
                 </p>

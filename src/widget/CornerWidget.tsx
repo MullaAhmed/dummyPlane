@@ -51,7 +51,7 @@ function AgentRow({ row, now, onGo }: { row: WidgetAgentRow; now: number; onGo: 
             </time>
           </span>
           {/* The agent's own words: untrusted plain text, two lines at most. */}
-          {row.detail && <span className="mt-0.5 line-clamp-2 block text-xs break-words text-dp-text-2">{row.detail}</span>}
+          {row.detail && <span className="mt-0.5 line-clamp-2 block text-(length:--text-ui) leading-5 break-words text-dp-text-2">{row.detail}</span>}
           <span className="mt-0.5 block truncate text-xs text-dp-text-3">{row.where}</span>
         </span>
       </Button>
@@ -72,7 +72,7 @@ function NoticeRow({ row, now, onGo }: { row: WidgetNoticeRow; now: number; onGo
               {formatAgo(row.at, now)}
             </time>
           </span>
-          {row.detail && <span className="mt-0.5 line-clamp-2 block text-xs break-words text-dp-text-2">{row.detail}</span>}
+          {row.detail && <span className="mt-0.5 line-clamp-2 block text-(length:--text-ui) leading-5 break-words text-dp-text-2">{row.detail}</span>}
           <span className="mt-0.5 block truncate text-xs text-dp-text-3">
             <span className="text-dp-text-2">{row.label}</span>
             {` · ${row.where}`}

@@ -52,7 +52,7 @@ export function InlineProblem({ title, next, error, action, place = "pane", tone
         <Icon aria-hidden className={cn("mt-px size-4 shrink-0", toneClass)} />
         <div className="grid min-w-0 gap-0.5">
           <p className="text-(length:--text-ui) font-medium text-dp-text">{title}</p>
-          {next && <p className="text-xs text-dp-text-2">{next}</p>}
+          {next && <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{next}</p>}
           {detail && <p className="line-clamp-2 font-mono text-xs break-words text-dp-text-3">{detail}</p>}
           {action && (
             <Button type="button" variant="outline" size="sm" onMouseDown={action.onMouseDown} onClick={action.onClick} className="mt-1.5 justify-self-start">

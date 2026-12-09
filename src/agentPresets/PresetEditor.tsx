@@ -105,7 +105,7 @@ export function PresetEditor(props: {
           <Instructions projectId={props.projectId} preset={preset} />
         </PanelTabsContent>
       </PanelTabs>
-      <p className="shrink-0 border-t border-dp-line px-6 py-2 text-xs text-pretty text-dp-text-2">{t.appliesNext}</p>
+      <p className="shrink-0 border-t border-dp-line px-6 py-2 text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.appliesNext}</p>
     </section>
   );
 }
@@ -326,7 +326,7 @@ function Instructions({ projectId, preset }: { projectId: string; preset: AgentP
   return (
     <div className="flex max-w-2xl flex-col gap-2">
       <Label htmlFor={id}>{t.label}</Label>
-      <p id={hint} className="text-xs text-dp-text-2">
+      <p id={hint} className="text-(length:--text-ui) leading-5 text-dp-text-2">
         {t.hint}
       </p>
       <Textarea

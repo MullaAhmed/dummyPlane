@@ -78,3 +78,30 @@ it("shows a select's whole value or an ellipsis, sets a dialog's Cancel at the p
   expect(mission).toContain('<span className="shrink-0 text-dp-text-3">{modelLabel(member.model)}</span>');
   expect(mission).not.toMatch(/font-mono[^"]*"[^>]*>\s*\{t\.diff\}/);
 });
+
+it("reads at 13 px where a person reads a sentence, and keeps 12 for meta: the primitives and the lists (audit 3 F-39, D-1a and D-1b)", () => {
+  const UI13 = "text-(length:--text-ui)";
+  // The primitives a description, a hint, a next step and a field are drawn from.
+  expect(readSource("settings/parts.tsx")).toContain(`export const SETTING_HINT = "${UI13} leading-5 text-pretty text-dp-text-2";`);
+  expect(readSource("components/ui/sonner.tsx")).toContain(`description: "${UI13} leading-5 text-dp-text-2",`);
+  expect(readSource("components/InlineProblem.tsx")).toContain(`<p className="${UI13} leading-5 text-dp-text-2">{next}</p>`);
+  for (const file of ["components/ui/input.tsx", "components/ui/textarea.tsx", "components/ui/select.tsx"]) {
+    const classes = readSource(file);
+    expect(classes, `${file}: a field's value at the UI step`).toContain(UI13);
+    expect(classes, `${file}: no 14 px value`).not.toMatch(/(?<![\w:-])text-sm(?![\w-])[^"]*text-dp-text /);
+  }
+  // Lists and tabs at 13 in every window; the 28 px rows hold it.
+  expect(readSource("review/ReviewPanel.tsx")).toMatch(new RegExp(`const ROW =\\s*"flex h-7 w-full items-center gap-2 px-3 text-left ${UI13.replace(/[()]/g, "\\$&")} `));
+  expect(readSource("git/GitWindow.tsx")).toContain(`"group flex h-7 items-center gap-2 px-3 ${UI13} text-dp-text-2 hover:bg-dp-hover"`);
+  expect(readSource("git/HistoryTab.tsx")).toContain(`className="flex h-7 items-center gap-2 pr-3 pl-2 ${UI13}"`);
+  expect(readSource("studio/CodeWorkspace.tsx")).toContain(`"flex h-7 w-full items-center gap-1 pr-2 text-left ${UI13} text-dp-text-2`);
+  expect(readSource("notes/NotesWorkspace.tsx")).toContain(`<span className="block truncate ${UI13} text-dp-text">{hit.name}</span>`);
+  expect(/const SOFT =\s*"([^"]*)"/.exec(readSource("components/PanelTabs.tsx"))![1]).toContain(UI13);
+  // Code: 13 in the editor, 12 in a diff and a preview.
+  expect(readSource("studio/CodeEditor.tsx")).toContain('fontSize: "13px"');
+  expect(readSource("git/GitDiff.tsx")).toContain('overflow-auto font-mono text-xs leading-normal');
+  expect(readSource("review/ReviewPanel.tsx")).toContain('overflow-auto font-mono text-xs leading-normal');
+  // The design system writes the roles down.
+  const doc = readSource("../docs/design-system.md");
+  for (const word of ["Reading text", "13px (`text-(length:--text-ui) leading-5`", "Rows and meta are 12px", "Lists, tabs, inputs and selects are 13px", "Code is 12px in a diff"]) expect(doc, word).toContain(word);
+});

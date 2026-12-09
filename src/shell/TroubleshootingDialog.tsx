@@ -30,7 +30,7 @@ function Check({ id, ok, label, value, hint, plain = false }: { id: string; ok: 
         <p className="text-dp-text">
           {label} · <span className={plain ? "text-dp-text-2" : "font-mono text-xs text-dp-text-2"}>{value}</span>
         </p>
-        {hint && <p className="text-xs text-dp-text-2">{hint}</p>}
+        {hint && <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{hint}</p>}
       </div>
     </div>
   );
@@ -77,7 +77,7 @@ export function TroubleshootingDialog() {
               dummyPlane{version ? ` ${version}` : ""}
               {d && <span className="font-normal text-dp-text-2"> · {d.os}</span>}
             </p>
-            <p className="text-xs text-dp-text-2">{about}</p>
+            <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{about}</p>
           </div>
           {error && <InlineProblem place="row" title={t.failed} next={t.failedNext} error={error} />}
           {!d && !error && <p className="text-sm text-dp-text-2">{t.loading}</p>}

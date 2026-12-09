@@ -137,7 +137,7 @@ function shortDate(date: Date, now: Date): string {
 const CommitRow = memo(function CommitRow({ entry, row, columns, now }: { entry: LogEntry; row: GraphRow; columns: number; now: Date }) {
   const date = new Date(entry.date * 1000);
   return (
-    <li data-git-commit={entry.hash} data-git-merge={row.merge || undefined} className="flex h-7 items-center gap-2 pr-3 pl-2 text-xs">
+    <li data-git-commit={entry.hash} data-git-merge={row.merge || undefined} className="flex h-7 items-center gap-2 pr-3 pl-2 text-(length:--text-ui)">
       <GraphCell row={row} columns={columns} />
       <RefNames refs={entry.refs} />
       {/* A merge says less than the work it brings in: its subject steps back to the secondary role. */}

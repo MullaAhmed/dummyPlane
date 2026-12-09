@@ -105,7 +105,7 @@ function Row(props: {
               {formatAgo(entry.at, now)}
             </time>
           </span>
-          {entry.description && <span className="mt-0.5 line-clamp-2 block text-xs break-words text-dp-text-2">{entry.description}</span>}
+          {entry.description && <span className="mt-0.5 line-clamp-2 block text-(length:--text-ui) leading-5 break-words text-dp-text-2">{entry.description}</span>}
           <span className="mt-0.5 block truncate text-xs text-dp-text-3">
             <span data-type={entry.type} className="text-dp-text-2">
               {t.types[entry.type]}

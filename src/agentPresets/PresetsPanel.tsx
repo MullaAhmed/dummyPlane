@@ -203,7 +203,7 @@ function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeav
   ) : presets.length === 0 ? (
     // What presets are, in one line, and the ways to make one.
     <div data-presets-empty className="flex flex-col items-center gap-2 px-3 py-4 text-center">
-      <p className="text-xs text-dp-text-2">{t.what}</p>
+      <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.what}</p>
       {actions(true)}
     </div>
   ) : (

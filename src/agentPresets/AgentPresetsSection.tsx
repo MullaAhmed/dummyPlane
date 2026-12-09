@@ -43,7 +43,7 @@ export default function AgentPresetsSection({ templates = AGENT_PRESET_TEMPLATES
     <div data-agent-presets className="flex min-h-0 flex-1 flex-col">
       <div className="shrink-0 px-6 pt-5 pb-4">
         <SectionTitle>{label}</SectionTitle>
-        <p className="mt-1 max-w-2xl text-xs text-pretty text-dp-text-2">{t.what}</p>
+        <p className="mt-1 max-w-2xl text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.what}</p>
       </div>
       {projectId ? <ProjectPresets key={projectId} projectId={projectId} templates={templates} /> : <EmptyState>{t.noProject}</EmptyState>}
     </div>

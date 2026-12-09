@@ -117,7 +117,8 @@ Nested radius: inner = outer minus the padding, never below 4px.
 - Font: Inter Variable for UI, JetBrains Mono for code and terminals, and for figures (counts, sizes, durations, ids), which it sets tabular.
 - Section labels: `.dp-label`. 12px, medium, sentence case, `text-dp-text-2`. Do not resize it where you use it.
 - Scale: `text-xs` (12px), the UI step (13px), `text-sm` (14px). Write the step `text-(length:--text-ui)`, never `text-ui` (`cn` reads that as a colour and drops it beside `text-dp-text`) and never `text-[13px]`. Menu rows, tabs, node titles and small buttons use it. No arbitrary pixel size, and nothing under 12px.
-- Body: 13px to 14px. Keep line length short in menus.
+- Roles (audit 3, D-1a and D-1b). Reading text is what a person reads as a sentence: a question, a decision, a description, a dialog's body, a setting's hint, an error's next step, a toast's description. It is 13px (`text-(length:--text-ui) leading-5`, 400): `SETTING_HINT`, `TOAST_CLASSES.description`, `InlineProblem`'s next step, a dialog's description (13px or 14px, `text-sm` stays allowed), a Fleet's or an agent's note. Rows and meta are 12px (`text-xs`): counts, paths, times, a label's second line, an empty or loading line, a footnote, and the Edit panel's dense rows. Lists, tabs, inputs and selects are 13px in every window: the file lists of Git, Review, Studio and Notes, the soft tabs, `Input`, `Textarea` and the select's trigger. Code is 12px in a diff and a file preview, 13px in the editor. Figures and code are mono, tabular; the words around a figure are not (`Figures`).
+- Body: reading text 13px to 14px, never 12px. Keep line length short in menus.
 - Headings: weight 600 at most. Avoid 700 for chrome.
 
 ## Spacing

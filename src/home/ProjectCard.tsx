@@ -140,7 +140,7 @@ export function ProjectCard({ project }: { project: Project }) {
         </DropdownMenu>
       </div>
       {project.missing ? (
-        <p id={`${ids}-missing`} className="text-xs text-dp-danger">
+        <p id={`${ids}-missing`} className="text-(length:--text-ui) leading-5 text-dp-danger">
           {t.missing}
         </p>
       ) : (

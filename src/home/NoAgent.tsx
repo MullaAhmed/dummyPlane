@@ -67,7 +67,7 @@ export function NoAgent() {
                 <agent.Icon className="size-4" />
                 <span className="text-(length:--text-ui) font-medium text-dp-text">{agent.label}</span>
               </div>
-              <p data-features className="text-xs text-dp-text-2">
+              <p data-features className="text-(length:--text-ui) leading-5 text-dp-text-2">
                 {lineOf(id)}
               </p>
               <div className="mt-auto flex flex-wrap items-center gap-1 pt-1">
@@ -104,12 +104,12 @@ export function NoAgent() {
           <InstallPrompt key={asked} agent={asked} onBack={() => setAsked(null)} onRun={() => install(asked)} />
         </div>
       )}
-      <p className="mt-3 text-xs text-dp-text-2">{project ? t.opensIn(project.name) : t.asksFolder}</p>
+      <p className="mt-3 text-(length:--text-ui) leading-5 text-dp-text-2">{project ? t.opensIn(project.name) : t.asksFolder}</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <Button variant="outline" onClick={() => void recheck()} disabled={checking} className="px-4 text-(length:--text-ui) font-normal">
           <RefreshCw className={checking ? "motion-safe:animate-spin" : undefined} /> {t.recheck}
         </Button>
-        <p className="text-xs text-dp-text-2">{t.recheckHint}</p>
+        <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.recheckHint}</p>
       </div>
     </div>
   );

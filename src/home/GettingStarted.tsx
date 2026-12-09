@@ -80,7 +80,7 @@ export function GettingStarted({ hasProject }: { hasProject: boolean }) {
             </span>
             <div className="min-w-0">
               <p className={cn("text-(length:--text-ui) font-medium", step.done ? "text-dp-text-3 line-through" : "text-dp-text")}>{step.title}</p>
-              <p className="text-xs text-dp-text-2">{step.hint}</p>
+              <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{step.hint}</p>
               {step.id === "project" && !step.done && gitMissing && (
                 <Button
                   variant="ghost"

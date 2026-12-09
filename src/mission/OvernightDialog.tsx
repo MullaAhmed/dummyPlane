@@ -190,8 +190,8 @@ function OvernightForm({ nodeId, onOpenChange }: { nodeId: string; onOpenChange:
                 <OptionItem key={id} value={id} label={t.permissions[id]} help={id === "work" ? <Risk>{permissionHelp[id]}</Risk> : permissionHelp[id]} />
               ))}
             </OptionList>
-            <p className="text-xs text-dp-text-2">{codex ? t.fleetNightCodex : t.fleetNight}</p>
-            <p data-no-push className="text-xs text-dp-text-3">
+            <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{codex ? t.fleetNightCodex : t.fleetNight}</p>
+            <p data-no-push className="text-(length:--text-ui) leading-5 text-dp-text-3">
               {codex ? t.noPushCodex : t.noPush}{" "}
               <Hint label={t.noPushHint}>
                 <span tabIndex={0} className="rounded-sm underline decoration-dotted underline-offset-2 hover:text-dp-text-2 focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none">
@@ -291,7 +291,7 @@ function NumberRow(props: { label: string; aria: string; unit?: string; value: s
         {props.unit}
       </span>
       {props.error && (
-        <p id={errorId} className="col-start-2 text-xs text-dp-danger">
+        <p id={errorId} className="col-start-2 text-(length:--text-ui) leading-5 text-dp-danger">
           {props.error}
         </p>
       )}

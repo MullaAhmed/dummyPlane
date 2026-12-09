@@ -22,7 +22,7 @@ export const TOAST_TONES = {
  */
 export const TOAST_CLASSES = {
   title: "text-(length:--text-ui) font-medium text-dp-text",
-  description: "text-xs text-dp-text-2",
+  description: "text-(length:--text-ui) leading-5 text-dp-text-2",
   actionButton: buttonVariants({ variant: "outline", size: "sm" }),
   cancelButton: cn(buttonVariants({ variant: "ghost", size: "sm" }), "text-dp-text-2 hover:text-dp-text"),
 } as const

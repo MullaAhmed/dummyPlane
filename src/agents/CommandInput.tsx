@@ -390,7 +390,7 @@ function CommandField(props: CommandInputProps & { deliver: RefObject<(text: str
           The hints are a live region that stays mounted, empty, so its first words are announced: a refused Enter
           is no longer silent. Spaced from the field only while it says something.
         */}
-        <div id={`${listId}-hints`} role="status" data-field-hints className="flex flex-col gap-1 text-xs text-dp-text-2 [&:not(:empty)]:pb-1">
+        <div id={`${listId}-hints`} role="status" data-field-hints className="flex flex-col gap-1 text-(length:--text-ui) leading-5 text-dp-text-2 [&:not(:empty)]:pb-1">
           {hints.map((hint) => (
             <p key={hint}>{hint}</p>
           ))}

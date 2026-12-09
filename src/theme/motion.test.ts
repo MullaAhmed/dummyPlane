@@ -157,7 +157,7 @@ describe("nothing the keyboard sets off, nor what the pointer sweeps, is animate
     expect(palette).toContain("data-[selected=true]:bg-dp-accent-soft");
     expect(palette).not.toMatch(/transition|duration-/);
     const rows: [string, RegExp][] = [
-      ["git/GitWindow.tsx", /"group flex h-7 items-center gap-2 px-3 text-xs[^"]*"/],
+      ["git/GitWindow.tsx", /"group flex h-7 items-center gap-2 px-3 text-\(length:--text-ui\)[^"]*"/],
       ["review/ReviewPanel.tsx", /const ROW =\s*"[^"]*"/],
       ["review/DiffRow.tsx", /onClick && "cursor-pointer[^"]*"/],
       ["studio/CodeWorkspace.tsx", /"flex h-7 w-full items-center gap-1 pr-2[^"]*"/],

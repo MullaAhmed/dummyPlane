@@ -36,7 +36,7 @@ const MAX_FILES = 400;
  * The fill snaps: a fade on rows the pointer sweeps leaves a trail of half-lit ones.
  */
 const ROW =
-  "flex h-7 w-full items-center gap-2 px-3 text-left text-xs text-dp-text-2 hover:bg-dp-hover hover:text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none focus-visible:ring-inset";
+  "flex h-7 w-full items-center gap-2 px-3 text-left text-(length:--text-ui) text-dp-text-2 hover:bg-dp-hover hover:text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none focus-visible:ring-inset";
 const ROW_ON = "bg-dp-accent-soft text-dp-text hover:bg-dp-accent-soft";
 
 /** A field of the panel: shadcn's Input at the panel's density. */
@@ -337,7 +337,7 @@ function FileDiffView({ cwd, file, base, refresh }: { cwd: string; file: Changed
             {/* The user's own words on the diff: the one thing here in the accent's tint. */}
             {(placed.get(i) ?? []).map((remark, j) => (
               <div key={`remark-${j}`} role="row">
-                <p role="gridcell" className="my-1 mr-3 ml-22 rounded-md bg-dp-accent-soft px-2 py-1 font-sans text-xs text-dp-text">
+                <p role="gridcell" className="my-1 mr-3 ml-22 rounded-md bg-dp-accent-soft px-2 py-1 font-sans text-(length:--text-ui) leading-5 text-dp-text">
                   {remark.text}
                 </p>
               </div>
@@ -368,7 +368,7 @@ function FileDiffView({ cwd, file, base, refresh }: { cwd: string; file: Changed
         ))}
         {diff.lines.length > MAX_LINES && (
           <div role="row">
-            <p role="gridcell" className="px-3 py-2 font-sans text-xs text-dp-text-2">
+            <p role="gridcell" className="px-3 py-2 font-sans text-(length:--text-ui) leading-5 text-dp-text-2">
               {t.moreLines(diff.lines.length - MAX_LINES)}
             </p>
           </div>
@@ -528,7 +528,7 @@ function FileView({ cwd, file, refresh }: { cwd: string; file: string; refresh: 
           <span className="pr-3 whitespace-pre text-dp-text">{line}</span>
         </div>
       ))}
-      {(content.truncated || lines.length > MAX_LINES) && <p className="px-3 py-2 font-sans text-xs text-dp-text-2">{t.longFile}</p>}
+      {(content.truncated || lines.length > MAX_LINES) && <p className="px-3 py-2 font-sans text-(length:--text-ui) leading-5 text-dp-text-2">{t.longFile}</p>}
     </div>
   );
 }
@@ -550,7 +550,7 @@ function Remarks({ nodeId, name }: { nodeId: string; name: string }) {
   };
   return (
     <footer className="flex max-h-[30%] shrink-0 flex-col gap-2 border-t border-dp-line px-3 py-2">
-      <ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto text-xs">
+      <ul className="flex min-h-0 flex-col gap-0.5 overflow-y-auto text-(length:--text-ui)">
         {remarks.map((remark, i) => (
           <li key={i} className="flex items-center gap-2 text-dp-text-2">
             <span className="shrink-0 font-mono text-dp-text-3 tabular-nums">

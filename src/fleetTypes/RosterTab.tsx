@@ -28,7 +28,7 @@ export function RosterTab(props: { projectId: string; type: FleetType; presets: 
   const save = (change: Parameters<typeof saveFleetType>[2], inline?: Parameters<typeof saveFleetType>[3]) => saveFleetType(projectId, type.id, change, inline);
   return (
     <div className="flex max-w-2xl flex-col gap-4">
-      <p className="text-xs text-pretty text-dp-text-2">{t.hint}</p>
+      <p className="text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.hint}</p>
       {type.roles.length === 0 ? (
         <div data-roster-empty>
           <EmptyState place="list">{t.none}</EmptyState>

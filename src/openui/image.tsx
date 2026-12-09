@@ -105,7 +105,7 @@ export function Placeholder(props: { reason: Reason; alt: string; path: string }
       className="flex min-h-16 w-full min-w-0 flex-col items-center justify-center gap-0.5 rounded-md border border-dashed border-dp-line bg-dp-surface px-2 py-2.5 text-center"
     >
       <ImageOff aria-hidden className="size-4 shrink-0 text-dp-text-3" />
-      <span className="text-xs text-dp-text-2">{why}</span>
+      <span className="text-(length:--text-ui) leading-5 text-dp-text-2">{why}</span>
       <span className="max-w-full truncate text-xs text-dp-text-3" title={props.path}>
         {fileName(props.path)}
       </span>
