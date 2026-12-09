@@ -35,6 +35,10 @@ it("shows a file too long to match line by line as removed then added, and still
   expect(lines.filter((l) => l.kind === "add")).toHaveLength(2500);
 });
 
+it("draws no row for the empty piece after a final newline both files have", () => {
+  expect(shape(lineDiff("a\nagent\n", "a\nmine\nmore\n", fold))).toEqual(["ctx:a", "del:agent", "add:mine", "add:more"]);
+});
+
 it("tells an emptied or filled file from a changed one", () => {
   expect(shape(lineDiff("", "a", fold))).toEqual(["del:", "add:a"]);
 });

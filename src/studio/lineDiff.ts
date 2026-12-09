@@ -49,6 +49,11 @@ function matchMiddle(a: string[], b: string[]): ("ctx" | "del" | "add")[] {
 export function lineDiff(disk: string, mine: string, fold: (count: number) => string): DiffLine[] {
   const a = disk.split("\n");
   const b = mine.split("\n");
+  // A file ends with its newline: the empty piece after it is no line of either, and no row.
+  if (a.length > 1 && b.length > 1 && a[a.length - 1] === "" && b[b.length - 1] === "") {
+    a.pop();
+    b.pop();
+  }
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
   let end = 0;
