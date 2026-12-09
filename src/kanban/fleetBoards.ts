@@ -56,7 +56,9 @@ function usableBoard(fleetId: string, boardId: string): KanbanPayload | null {
 
 /**
  * The boards a Fleet's mission can run on, the default first: those handed to it ("Plan with the fleet": the mission's plan
- * may name their cards), then those wired to it with "+ Link" or link_agent, in the order they are drawn. Only boards still on its canvas.
+ * may name their cards), then those the user wired to it with "+ Link" or link_agent, in the order they are drawn, then the
+ * boards a mission made for itself (`KanbanPayload.missionMade`), wired the same way: a board the user attached outranks
+ * one an old mission left behind, whichever wire is older. Only boards still on its canvas.
  */
 function candidateBoards(fleetId: string): string[] {
   const record = nodesStore.getState().nodes[fleetId];
@@ -64,7 +66,19 @@ function candidateBoards(fleetId: string): string[] {
   const onCanvas = (id: string) => scene?.elements().some((e) => e.id === id && !e.isDeleted) === true;
   const handed = linkedBoards(fleetId).map(({ nodeId }) => nodeId).filter(onCanvas);
   const wired = (wiredBoardsOf(fleetId) ?? []).map(({ nodeId }) => nodeId);
-  return [...new Set([...handed, ...wired])].filter((id) => usableBoard(fleetId, id) !== null);
+  const usable = [...new Set([...handed, ...wired])].filter((id) => usableBoard(fleetId, id) !== null);
+  const left = (id: string) => !handed.includes(id) && boardOf(id)?.missionMade === true;
+  return [...usable.filter((id) => !left(id)), ...usable.filter(left)];
+}
+
+/**
+ * The mission ended, finished or stopped: its Fleet's link on every board handed to it is cleared, the boards are no more
+ * the Fleet's. A board the user wires later is then the default (`chosenBoard`) before the board the mission made, and
+ * a new "Plan with the fleet" is the only thing that outranks a wire. Called after `parkMissionCards` has read them, and
+ * only at the end: not at Clean up, which a new plan runs first and would wipe a hand-over made just before.
+ */
+export function releaseBoards(fleetId: string): void {
+  for (const { nodeId } of linkedBoards(fleetId)) nodesStore.getState().update(nodeId, { orchestrator: undefined });
 }
 
 /**
@@ -86,6 +100,18 @@ export function chosenBoard(fleetId: string): string {
   if (choice === NEW_BOARD) return NEW_BOARD;
   const boards = candidateBoards(fleetId);
   return choice && boards.includes(choice) ? choice : (boards[0] ?? NEW_BOARD);
+}
+
+/**
+ * The ids of the cards a Fleet's first plan may name: those of the boards handed to it and of the board its go-ahead would run
+ * the mission on (`chosenBoard`), so a Fleet can work off the cards of a board the user only wired. A card the plan does not name stays alone.
+ * If the user then picks another board, a task that named a card of this one gets a new card on the picked board.
+ */
+export function plannableCards(fleetId: string): string[] {
+  const chosen = chosenBoard(fleetId);
+  const boards = linkedBoards(fleetId);
+  const picked = chosen === NEW_BOARD || boards.some(({ nodeId }) => nodeId === chosen) ? null : boardOf(chosen);
+  return [...boards.flatMap(({ board }) => Object.keys(board.cards)), ...(picked ? Object.keys(picked.cards) : [])];
 }
 
 /**
@@ -137,8 +163,13 @@ export async function planWithFleet(boardId: string, columnId: string, fleetId: 
 /** The project of the fleet's mission, which may not be the one on screen. */
 const missionFolder = (fleetId: string) => missionOf(nodesStore.getState().nodes[fleetId])?.project;
 
-/** The board holding a card among those handed to the fleet. */
+/**
+ * The board holding a card: the mission's own board first (it stays the mission's after the end clears the link), then
+ * those handed to the fleet.
+ */
 function boardWithCard(fleetId: string, cardId: string): string | null {
+  const own = missionBoard(fleetId);
+  if (own?.board.cards[cardId]) return own.nodeId;
   return linkedBoards(fleetId).find(({ board }) => board.cards[cardId])?.nodeId ?? null;
 }
 

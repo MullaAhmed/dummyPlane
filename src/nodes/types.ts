@@ -338,6 +338,11 @@ export interface KanbanPayload {
    * keep this key under the name it had when the fleet was called the orchestrator, so it never changes.
    */
   orchestrator?: KanbanFleetLink;
+  /**
+   * Set when a mission made this board for itself (`@/mission/manager` makeBoard), not the user: a Fleet that has it wired
+   * offers it after the boards the user attached (`@/kanban/fleetBoards` candidateBoards).
+   */
+  missionMade?: boolean;
 }
 
 /** A board's column handed to a fleet node. */
@@ -502,6 +507,7 @@ export function readKanbanPayload(raw: unknown): KanbanPayload {
   if (fleet && typeof fleet.nodeId === "string" && fleet.nodeId && typeof fleet.columnId === "string") {
     payload.orchestrator = { nodeId: fleet.nodeId, columnId: fleet.columnId };
   }
+  if (r.missionMade === true) payload.missionMade = true;
   return payload;
 }
 

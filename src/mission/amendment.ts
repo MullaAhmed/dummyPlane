@@ -53,6 +53,8 @@ export function changesOf(queue: readonly QueuedTask[], amendment: Amendment): C
     // The title, card and giver of a waiting task are its own: an edit changes what the agent will be asked to do.
     const merged: QueuedTask = { ...task, title: waiting.title };
     if (waiting.card && !merged.card) merged.card = waiting.card;
+    // The card the mission added stays its own; an edit that names another card (the user's) takes none of that.
+    if (waiting.cardMade && waiting.card && merged.card === waiting.card) merged.cardMade = true;
     if (waiting.handedBy) merged.handedBy = waiting.handedBy;
     edited.push(merged);
   }
@@ -214,21 +216,23 @@ function alreadyOnIt(fleetId: string, mission: Mission, tasks: readonly QueuedTa
 }
 
 /**
- * Cards of the tasks an amendment changes, on a board made for the mission: an edited task's card takes its new
- * brief, a dropped task's card goes (unless it is the user's own, on a board they handed over, or tied to a GitHub
- * issue). The titles of the dropped tasks whose card stays.
+ * Cards of the tasks an amendment changes, on the mission's board: an edited task's card takes its new brief, a dropped
+ * task's card goes, when the mission made the board or added the card itself (`cardMade`, on a board the user wired or
+ * handed over too). Not the user's own cards that a plan named, nor one tied to a GitHub issue. The titles of the dropped
+ * tasks whose card stays.
  */
 function followOnBoard(fleetId: string, mission: Mission, edited: readonly QueuedTask[], dropped: readonly QueuedTask[]): string[] {
   const found = missionBoard(fleetId);
   const kept: string[] = [];
   let board = found?.board;
+  const ours = (task: QueuedTask) => mission.boardMade === true || task.cardMade === true;
   for (const task of edited) {
-    if (found && mission.boardMade && task.card && board?.cards[task.card]) board = updateCard(board, task.card, { notes: taskNotes(task) });
+    if (found && ours(task) && task.card && board?.cards[task.card]) board = updateCard(board, task.card, { notes: taskNotes(task) });
   }
   for (const task of dropped) {
     const card = task.card ? board?.cards[task.card] : undefined;
     if (!task.card || !card) continue;
-    if (found && board && mission.boardMade && !card.github) board = removeCard(board, task.card);
+    if (found && board && ours(task) && !card.github) board = removeCard(board, task.card);
     else kept.push(task.title);
   }
   if (found && board && board !== found.board) nodesStore.getState().update(found.nodeId, { columns: board.columns, cards: board.cards });

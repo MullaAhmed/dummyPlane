@@ -8,7 +8,7 @@ import { addFleet } from "@/fleet/fleets";
 import { canvasStore } from "@/canvas/canvasStore";
 import { nodesStore } from "@/store/nodes";
 import { moveCardWithGithub } from "./github";
-import { addTaskCards, taskNotes, cardDone, finishMissionCard, flagMissionCard, linkedBoards, moveMissionCard, parkMissionCards, planWithFleet, reassignMissionCard, reportedMissionCard, startMissionCards } from "./fleetBoards";
+import { addTaskCards, taskNotes, cardDone, finishMissionCard, flagMissionCard, linkedBoards, moveMissionCard, parkMissionCards, planWithFleet, reassignMissionCard, releaseBoards, reportedMissionCard, startMissionCards } from "./fleetBoards";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
@@ -323,5 +323,41 @@ describe("a mission card's notes, for a task with a fleet type's role", () => {
   it("are a Generic task's as they were: its preset's name or its brief alone", () => {
     expect(taskNotes({ title: "A", brief: "Do it" })).toBe("Do it");
     expect(taskNotes({ title: "A", brief: "Do it", preset: { id: "p1", name: "Frontend" } })).toBe("Preset: Frontend. Do it");
+  });
+});
+
+describe("the cards of a mission that ended, its link on the board cleared (A8b)", () => {
+  const ended = () => (nodesStore.getState().nodes.k3 as { payload: KanbanPayload }).payload;
+  const plan: SubTask[] = [{ title: "Login", brief: "b", agent: "nouveau", budgetMin: 5, card: "e1" }];
+  beforeAll(async () => {
+    await nodesStore.getState().create("ender", { workspaceId: "w1", kind: "fleet", payload: { name: "Ender", mission: { state: "terminee", maxAgents: 4, members: [], board: "k3", plan } } });
+    await nodesStore.getState().create("k3", {
+      workspaceId: "w1",
+      kind: "kanban",
+      payload: {
+        columns: [
+          { id: "doing", title: "In progress", cardIds: ["e1"] },
+          { id: "done", title: "Done", cardIds: [] },
+        ],
+        cards: { e1: { id: "e1", title: "Login", notes: "", priority: "none" } },
+        orchestrator: { nodeId: "ender", columnId: "doing" },
+      },
+    });
+  });
+
+  it("clears the Fleet's link on the boards handed to it, no other's", () => {
+    releaseBoards("ender");
+    expect(ended().orchestrator).toBeUndefined();
+    expect(linkedBoards("ender")).toEqual([]);
+    expect(boardOf().orchestrator).toEqual({ nodeId: "chef", columnId: "todo" });
+    // Nothing handed: nothing to do.
+    expect(() => releaseBoards("ender")).not.toThrow();
+  });
+
+  it("finds a card on the mission's own board once the link is gone: a card moved after the end still moves", async () => {
+    await finishMissionCard("ender", plan, "Login");
+    expect(moveCardWithGithub).toHaveBeenLastCalledWith("k3", "e1", "done", undefined, undefined);
+    expect(ended().columns[1].cardIds).toEqual(["e1"]);
+    expect(cardDone("ender", "e1")).toBe(true);
   });
 });

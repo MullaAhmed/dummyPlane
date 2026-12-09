@@ -213,7 +213,7 @@ describe("approving the amendment", () => {
     // The waiting task is edited in place, keeping its card; the new one is last, with a card of its own; the dropped one is gone.
     expect(missionNow().queue).toEqual([
       { title: "API", brief: "Do the API v2", budgetMin: 45, card: "c-api" },
-      { title: "Tests", brief: "Do Tests again", budgetMin: 15, card: expect.any(String), waitsFor: ["API"] },
+      { title: "Tests", brief: "Do Tests again", budgetMin: 15, card: expect.any(String), cardMade: true, waitsFor: ["API"] },
     ]);
     const cards = board();
     expect(cards.cards["c-api"].notes).toBe("Do the API v2");
@@ -234,6 +234,59 @@ describe("approving the amendment", () => {
     expect(titles()).toEqual(["API"]);
     expect(board().cards["c-docs"]).toBeDefined();
     expect(lines("m1")[0]).toContain('The cards of "Docs" stay on the board');
+  });
+
+  describe("on a board the user wired, not made for the mission", () => {
+    /** API's card was added by the mission (`cardMade`); Docs names a card of the user's own, which was on the board before. */
+    async function setupWired() {
+      await setup();
+      await setupBoard();
+      nodesStore.getState().update("chef", {
+        mission: { ...missionNow(), boardMade: false, queue: [task("API", { card: "c-api", cardMade: true }), task("Docs", { card: "c-docs" })] },
+      });
+    }
+
+    it("drops the card the mission added for a dropped task and keeps the user's own, said as kept", async () => {
+      await setupWired();
+      await amend({ drop: ["API", "Docs"] });
+      approveAmendment("chef");
+      expect(titles()).toEqual([]);
+      expect(board().cards["c-api"]).toBeUndefined();
+      expect(board().columns[0].cardIds).toEqual(["c-docs"]);
+      expect(lines("m1")[0]).toContain('The cards of "Docs" stay on the board');
+      expect(lines("m1")[0]).not.toContain('"API" stay');
+    });
+
+    it("keeps a GitHub-linked card of the mission's even when its task is dropped", async () => {
+      await setupWired();
+      nodesStore.getState().update("b1", { cards: { ...board().cards, "c-api": { ...board().cards["c-api"], github: { repo: "o/r", number: 4, url: "https://github.com/o/r/issues/4", state: "open" } } } });
+      await amend({ drop: ["API"] });
+      approveAmendment("chef");
+      expect(board().cards["c-api"]).toBeDefined();
+      expect(lines("m1")[0]).toContain('The cards of "API" stay on the board');
+    });
+
+    it("gives an edited task's card its new notes when the mission added it, and leaves the user's own card as it was", async () => {
+      await setupWired();
+      await amend({ sous_taches: [sub("API", { consigne: "Do the API v2" }), sub("Docs", { consigne: "Do the Docs v2" })] });
+      approveAmendment("chef");
+      expect(board().cards["c-api"].notes).toBe("Do the API v2");
+      expect(board().cards["c-docs"].notes).toBe("Do Docs");
+      // The edited task is still the mission's card, and Docs is still the user's.
+      expect(missionNow().queue).toEqual([
+        expect.objectContaining({ title: "API", card: "c-api", cardMade: true }),
+        expect.not.objectContaining({ cardMade: true }),
+      ]);
+    });
+
+    it("an edit that names another card takes none of the first card's mark", async () => {
+      await setupWired();
+      nodesStore.getState().update("b1", { cards: { ...board().cards, "c-own": { id: "c-own", title: "Own", notes: "mine", priority: "none" } }, columns: [{ ...board().columns[0], cardIds: [...board().columns[0].cardIds, "c-own"] }, board().columns[1]] });
+      await amend({ sous_taches: [sub("API", { card: "c-own" })] });
+      approveAmendment("chef");
+      expect(missionNow().queue![0]).toMatchObject({ title: "API", card: "c-own" });
+      expect(missionNow().queue![0].cardMade).toBeUndefined();
+    });
   });
 
   it("goes on with the queue: a new agent takes an added task as soon as a seat is free", async () => {

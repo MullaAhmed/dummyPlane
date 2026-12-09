@@ -833,6 +833,38 @@ describe("the cards of a mission that ends", () => {
     expect(idsIn("In progress")).toEqual(["c3"]);
   });
 
+  it("clears the Fleet's link on the board handed to it when the mission ends, after the cards were parked, and keeps what the mission points at", async () => {
+    await withBoard();
+    nodesStore.getState().update("chef", { mission: { ...missionNow(), board: "k1" } });
+    expect(boardNow().orchestrator).toEqual({ nodeId: "chef", columnId: "todo" });
+    endMission("chef", "Fini.");
+    expect(boardNow().orchestrator).toBeUndefined();
+    expect(idsIn("Blocked")).toEqual(["c1"]);
+    expect(missionNow()).toMatchObject({ state: "terminee", board: "k1" });
+  });
+
+  it("clears it when the mission is stopped too, on every board handed to the Fleet and no other Fleet's", async () => {
+    await withBoard();
+    await nodesStore.getState().create("k9", { workspaceId: "w1", kind: "kanban", payload: { columns: [{ id: "x", title: "To do", cardIds: [] }], cards: {}, orchestrator: { nodeId: "other", columnId: "x" } } });
+    await nodesStore.getState().create("k8", { workspaceId: "w1", kind: "kanban", payload: { columns: [{ id: "x", title: "To do", cardIds: [] }], cards: {}, orchestrator: { nodeId: "chef", columnId: "x" } } });
+    expect(stopMission("chef", { by: "user" })).toBe(true);
+    expect(boardNow().orchestrator).toBeUndefined();
+    const link = (id: string) => (nodesStore.getState().nodes[id] as unknown as { payload: import("@/nodes/types").KanbanPayload }).payload.orchestrator;
+    expect(link("k8")).toBeUndefined();
+    expect(link("k9")).toEqual({ nodeId: "other", columnId: "x" });
+    nodesStore.setState((state) => ({ nodes: Object.fromEntries(Object.entries(state.nodes).filter(([id]) => id !== "k8" && id !== "k9")) }));
+  });
+
+  it("is not undone by Clean up, which keeps a hand-over made since: a new plan cleans up first, and would wipe it", async () => {
+    await withBoard();
+    endMission("chef", "Fini.");
+    // "Plan with the fleet" again, before the next plan's clean-up.
+    nodesStore.getState().update("k1", { orchestrator: { nodeId: "chef", columnId: "todo" } });
+    vi.mocked(missionCleanup).mockResolvedValue({ removed: [], kept: [] });
+    await cleanMission("chef");
+    expect(boardNow().orchestrator).toEqual({ nodeId: "chef", columnId: "todo" });
+  });
+
   it("puts it in the Blocked column the board already has, once, and leaves a card that reported or is done where it is", async () => {
     await withBoard([
       { id: "todo", title: "To do", cardIds: ["c2"] },

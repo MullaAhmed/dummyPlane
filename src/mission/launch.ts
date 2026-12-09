@@ -20,7 +20,7 @@ import { readExtensionChoice, type ExtensionChoice } from "@/ipc/claudeExtension
 import { ptySendText, ptyWrite, type AgentId, type Permission } from "@/ipc/pty";
 import { newConversation, newTerminalPayload } from "@/nodes/terminal/launch";
 import { freshText, quietFor, relaunchTerminal, stopTerminal } from "@/nodes/terminal/registry";
-import { addTaskCards, finishMissionCard, linkedBoards, parkMissionCards, reassignMissionCard, startMissionCards } from "@/kanban/fleetBoards";
+import { addTaskCards, finishMissionCard, linkedBoards, parkMissionCards, reassignMissionCard, releaseBoards, startMissionCards } from "@/kanban/fleetBoards";
 import { agentMessages } from "@/mcp/messages";
 import { missionMessages } from "./messages";
 import { isClosedNode } from "@/agents/closedNode";
@@ -488,6 +488,9 @@ export function endMission(fleetId: string, summary: string, ui?: string) {
   setMission(fleetId, { state: "terminee", summary, ...(ui ? { summaryUi: ui } : {}), endedAt: Date.now(), amendment: undefined });
   // Its agents close below: a card of a task that started has nobody on it, so it goes to Blocked, saying why; the ones never started stay in To do.
   void parkMissionCards(fleetId, mission).catch(() => undefined);
+  // The boards handed to the Fleet are no more its own, read by `parkMissionCards` above before its first await: a board the user
+  // wires next is the default, and the mission's cards are found on `Mission.board` (`boardWithCard`). Not at Clean up: a new plan cleans up first.
+  releaseBoards(fleetId);
   // What it kept in memory goes with it: no merge starts in a mission no longer running (`fusionner`, the queue), and
   // what its runner was told is of no next mission. Imported late: the queue imports this module.
   if (mission.worktree) merging.delete(mission.worktree);

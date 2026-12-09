@@ -10,10 +10,10 @@ import { addTerminal, removeNodes } from "@/agents/terminals";
 import { quietly } from "@/agents/arrivals";
 import { isSpawnWire, isWire, withBoardLink } from "@/agents/wires";
 import { emptyBoard, addCard } from "@/kanban/board";
-import { addTaskCards, boardChoices, chosenBoard, linkedBoards, NEW_BOARD, setMissionBoard } from "@/kanban/fleetBoards";
+import { addTaskCards, boardChoices, chosenBoard, linkedBoards, NEW_BOARD, plannableCards, releaseBoards, setMissionBoard } from "@/kanban/fleetBoards";
 import { readMission } from "./mission";
 import type { KanbanPayload, TerminalPayload } from "@/nodes/types";
-import { readTerminalPayload } from "@/nodes/types";
+import { readKanbanPayload, readTerminalPayload } from "@/nodes/types";
 import { isManagerNode, nodesStore, terminalOf } from "@/store/nodes";
 import { isAgentNode } from "@/agents/agentState";
 import { workspacesStore } from "@/store/workspaces";
@@ -233,6 +233,10 @@ describe("the Manager's terminal", () => {
     expect(readTerminalPayload({ ...saved, fleet: undefined })?.role).toBeUndefined();
     const mission = readMission(JSON.parse(JSON.stringify({ state: "en_cours", maxAgents: 4, members: [], manager: "m1", board: "b1", boardMade: true })));
     expect(mission).toMatchObject({ manager: "m1", board: "b1", boardMade: true });
+    // A task whose card the mission added keeps that mark (`cardMade`), a task without a card none.
+    const marked = readMission(JSON.parse(JSON.stringify({ state: "en_cours", maxAgents: 4, members: [], queue: [{ title: "A", brief: "b", budgetMin: 5, card: "c1", cardMade: true }, { title: "B", brief: "b", budgetMin: 5, card: "c2" }, { title: "C", brief: "b", budgetMin: 5, cardMade: true }], plan: [{ title: "D", brief: "b", budgetMin: 5, agent: "nouveau", card: "c3", cardMade: true }] })));
+    expect(marked?.queue?.map((t) => [t.title, t.cardMade])).toEqual([["A", true], ["B", undefined], ["C", undefined]]);
+    expect(marked?.plan?.[0].cardMade).toBe(true);
     // A mission saved before Managers existed reads as before: its Fleet runs it.
     expect(readMission({ state: "en_cours", maxAgents: 4, members: [], frameId: "f1" })).not.toHaveProperty("manager");
   });
@@ -503,6 +507,88 @@ describe("the board wired to the Fleet runs its mission (A8)", () => {
     it("survives a restart before the go-ahead", () => {
       expect(readMission({ state: "plan", members: [], boardChoice: "k1" })?.boardChoice).toBe("k1");
       expect(readMission({ state: "plan", members: [] })?.boardChoice).toBeUndefined();
+    });
+  });
+
+  describe("a board the mission made, and the link its end clears (A8b)", () => {
+    /** A board an earlier mission made: wired to the Fleet, its link already cleared by that mission's end. */
+    async function left(id: string) {
+      await wired(id, { cards: true });
+      nodesStore.getState().update(id, { missionMade: true });
+    }
+
+    it("marks the board it makes, which a restart reads back, and no board of the user's", async () => {
+      await fleet();
+      const made = await run();
+      expect(payloadOf(made.boardId).missionMade).toBe(true);
+      expect(readKanbanPayload(JSON.parse(JSON.stringify(payloadOf(made.boardId)))).missionMade).toBe(true);
+      expect(readKanbanPayload({ columns: [], cards: {} }).missionMade).toBeUndefined();
+      nodesStore.setState({ nodes: {} });
+      scene = [at("fleet", 0, 0, "chef")];
+      await fleet();
+      await wired("k1");
+      await run();
+      expect(payloadOf("k1").missionMade).toBeUndefined();
+    });
+
+    it("ranks a mission-made board after the user's, whichever wire is older, and takes it when it is the only one", async () => {
+      await fleet({ state: "plan" });
+      await left("old");
+      expect(boardChoices("chef").map((c) => c.id)).toEqual(["old", NEW_BOARD]);
+      expect(chosenBoard("chef")).toBe("old");
+      // The user wires theirs later: it is the default, the old mission's board second.
+      await wired("mine");
+      expect(boardChoices("chef").map((c) => c.id)).toEqual(["mine", "old", NEW_BOARD]);
+      expect(chosenBoard("chef")).toBe("mine");
+      expect((await run()).boardId).toBe("mine");
+    });
+
+    it("keeps the boards handed to the Fleet first, a mission-made one handed again too, then the user's, the mission-made ones last", async () => {
+      await fleet({ state: "plan" });
+      await left("old");
+      await wired("k2");
+      await wired("k3", { wire: false, orchestrator: { nodeId: "chef", columnId: "x" } });
+      expect(boardChoices("chef").map((c) => c.id)).toEqual(["k3", "k2", "old", NEW_BOARD]);
+      // "Plan with the fleet" on the old board hands it again: that is the user's word.
+      nodesStore.getState().update("old", { orchestrator: { nodeId: "chef", columnId: "x" } });
+      expect(boardChoices("chef").map((c) => c.id)).toEqual(["old", "k3", "k2", NEW_BOARD]);
+    });
+
+    it("clears the link of every board handed to the Fleet, no other Fleet's, and a board the user wires later is then the default", async () => {
+      await fleet();
+      const made = await run();
+      await wired("k2", { wire: false, orchestrator: { nodeId: "chef", columnId: "x" } });
+      await wired("k3", { wire: false, orchestrator: { nodeId: "other", columnId: "x" } });
+      expect(linkedBoards("chef").map((b) => b.nodeId).sort()).toEqual([made.boardId, "k2"].sort());
+      // Before it, the board the mission made stays handed, and so first.
+      await wired("mine");
+      expect(chosenBoard("chef")).toBe(made.boardId);
+      releaseBoards("chef");
+      expect(linkedBoards("chef")).toEqual([]);
+      expect(payloadOf(made.boardId).orchestrator).toBeUndefined();
+      expect(payloadOf("k2").orchestrator).toBeUndefined();
+      expect(payloadOf("k3").orchestrator).toEqual({ nodeId: "other", columnId: "x" });
+      // The mission's board is still wired, and still its own: after the user's.
+      expect(missionOf(nodesStore.getState().nodes.chef)?.board).toBe(made.boardId);
+      // k2 was only handed, never wired: it is no choice once the link is gone.
+      expect(boardChoices("chef").map((c) => c.id)).toEqual(["mine", made.boardId, NEW_BOARD]);
+      expect(chosenBoard("chef")).toBe("mine");
+    });
+
+    it("the cards a first plan may name are those of the handed boards and of the board the go-ahead would use", async () => {
+      await fleet({ state: "plan" });
+      const first = await wired("k1", { cards: true });
+      const second = await wired("k2", { cards: true });
+      expect(plannableCards("chef")).toEqual(Object.keys(first.cards));
+      setMissionBoard("chef", "k2");
+      expect(plannableCards("chef")).toEqual(Object.keys(second.cards));
+      // A handed board's cards too, whichever board the pick is.
+      nodesStore.getState().update("k1", { orchestrator: { nodeId: "chef", columnId: col(first, 0) } });
+      expect(chosenBoard("chef")).toBe("k2");
+      expect(plannableCards("chef")).toEqual([...Object.keys(first.cards), ...Object.keys(second.cards)]);
+      // A new board is made: the wired board's cards are the user's.
+      setMissionBoard("chef", NEW_BOARD);
+      expect(plannableCards("chef")).toEqual(Object.keys(first.cards));
     });
   });
 });

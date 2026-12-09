@@ -23,6 +23,11 @@ export interface SubTask {
   group?: PlanGroup;
   /** The Kanban card it handles (`board`): it follows the sub-task on its board. */
   card?: string;
+  /**
+   * The mission added its `card` to the board (`@/kanban/missionLink` withTaskCards), not the user: when the task is dropped or
+   * edited while it waits, the card follows even on a board the user wired. A card the user wrote, or a GitHub issue's, stays.
+   */
+  cardMade?: boolean;
   /** The agent that handed it to the Fleet (`hand_off`); absent for the Fleet's own. */
   handedBy?: string;
   /** Titles of the mission's tasks it waits for: it is handed to no agent before each is done and merged (`./waits`). */
@@ -546,7 +551,7 @@ function readQueued(task: QueuedTask): QueuedTask {
     budgetMin,
     ...(level ? { level } : {}),
     ...(typeof group?.id === "string" && typeof group.name === "string" ? { group: { id: group.id, name: group.name } } : {}),
-    ...(typeof task.card === "string" && task.card ? { card: task.card } : {}),
+    ...(typeof task.card === "string" && task.card ? { card: task.card, ...(task.cardMade === true ? { cardMade: true } : {}) } : {}),
     ...(typeof task.handedBy === "string" && task.handedBy ? { handedBy: task.handedBy } : {}),
     ...(waitsFor.length > 0 ? { waitsFor } : {}),
     ...(readPlanPreset(task.preset) ?? {}),

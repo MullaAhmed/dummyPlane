@@ -212,7 +212,10 @@ function frameManager(fleetId: string, workspaceId: string, managerId: string, m
   rememberTeamFrame(fleetId, frame.id);
 }
 
-/** A new board for the mission, beside the Fleet, linked to it: its first column is the mission's to-do. */
+/**
+ * A new board for the mission, beside the Fleet, linked to it: its first column is the mission's to-do. Marked `missionMade`:
+ * once the mission ends and its link is cleared, the Fleet offers it after the boards the user attached.
+ */
 async function makeBoard(fleetId: string, workspaceId: string): Promise<string> {
   const scene = sceneAccess(workspaceId);
   const fleet = liveElement(workspaceId, fleetId);
@@ -225,7 +228,7 @@ async function makeBoard(fleetId: string, workspaceId: string): Promise<string> 
   // As wide as its node makes it once shown (`kanbanWidth`), growing to the right: placed at that width, it covers nothing then.
   const spot = boardSpot(fleet, obstacles, kanbanWidth(board.columns.length));
   const element = { ...createNodeElement("kanban", { x: spot.x + spot.width / 2, y: spot.y + spot.height / 2 }), x: spot.x, y: spot.y, width: spot.width };
-  const payload = board.columns[0] ? { ...board, orchestrator: { nodeId: fleetId, columnId: board.columns[0].id } } : board;
+  const payload = { ...board, missionMade: true, ...(board.columns[0] ? { orchestrator: { nodeId: fleetId, columnId: board.columns[0].id } } : {}) };
   await nodesStore.getState().create(element.id, { workspaceId, kind: "kanban", payload });
   // Read again after the wait: the scene may have changed meanwhile.
   const now = sceneAccess(workspaceId);

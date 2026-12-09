@@ -245,6 +245,19 @@ describe("a mission's cards on the board its Manager runs", () => {
     expect(Object.keys(next.cards)).toEqual(["a", "b"]);
   });
 
+  it("marks a task whose card it makes (cardMade), never one that names a card of the board or another board's", () => {
+    const tasks: { title: string; brief: string; card?: string; cardMade?: boolean }[] = [
+      { title: "Login", brief: "the user's own card", card: "a" },
+      { title: "Pay", brief: "on another board", card: "other1" },
+      { title: "API", brief: "Build the API" },
+      { title: "Gone", brief: "its card left the board", card: "zz" },
+    ];
+    const { tasks: carded } = withTaskCards(board(), "todo", tasks, ids(), (id) => id === "other1");
+    expect(carded.map((t) => [t.card, t.cardMade])).toEqual([["a", undefined], ["other1", undefined], ["new1", true], ["new2", true]]);
+    // A task marked already stays so when its card is there.
+    expect(withTaskCards(board(), "todo", [{ title: "Login", brief: "b", card: "a", cardMade: true }], ids()).tasks[0].cardMade).toBe(true);
+  });
+
   it("makes a card again for a task whose card left the board, and nothing for an unknown column", () => {
     expect(withTaskCards(board(), "todo", [{ title: "Gone", brief: "b", card: "zz" }], ids()).tasks[0].card).toBe("new1");
     const same = board();

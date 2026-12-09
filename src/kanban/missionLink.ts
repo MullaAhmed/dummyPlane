@@ -82,12 +82,15 @@ export interface CardTask {
   title: string;
   brief: string;
   card?: string;
+  /** Its card was added for it by the mission (`withTaskCards`), not named from the user's own. */
+  cardMade?: boolean;
 }
 
 /**
  * The tasks of a mission as cards of `columnId`: each task without a card gets one (its title, its brief as
  * notes, or what `notesOf` makes of the task), at the end of the column, in order; a card this board lacks but another
- * board of the fleet has (`elsewhere`) stays the task's. The board and the tasks, each with its card.
+ * board of the fleet has (`elsewhere`) stays the task's. The board and the tasks, each with its card; a task whose card
+ * is added here is marked `cardMade`, so that the board follows it if it is dropped or edited, whoever's board it is.
  */
 export function withTaskCards<T extends CardTask>(
   board: KanbanPayload,
@@ -104,7 +107,7 @@ export function withTaskCards<T extends CardTask>(
     const before = new Set(Object.keys(next.cards));
     next = addCard(next, columnId, { title: task.title, notes: notesOf(task), priority: "none" }, newId);
     const card = Object.keys(next.cards).find((id) => !before.has(id));
-    return card ? { ...task, card } : task;
+    return card ? { ...task, card, cardMade: true } : task;
   });
   return { board: next, tasks: carded };
 }

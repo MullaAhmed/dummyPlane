@@ -873,7 +873,8 @@ function boardDraft(args: Record<string, unknown>): { title: string; columns: st
  * open_board: a new board beside the caller (an agent's terminal or a Fleet), in its workspace on screen or not, wired
  * to it in the same undo step, as "+ Link" wires one (`withBoardLink`): editable at once by the board tools. It takes
  * neither the view nor the keyboard, as a node nobody asked for (`@/agents/arrivals`). No `orchestrator`: a Fleet's
- * board of its own is not handed to its mission (`setUpBoard` takes only those).
+ * board of its own is not handed to its mission by this call; wired to it, the go-ahead can still run the mission on it
+ * (`chosenBoard`, `setUpBoard`), after the boards the user attached.
  *
  * Placed as an output is (`placeBeside`): right of the caller, clear of every node and, as it arrives without moving
  * the view, of the occupied lane; in the caller's group when it stands in one, the frame grown to hold it. Attached

@@ -34,7 +34,7 @@ import { modelRouterStore } from "@/app/modelRouterSetting";
 import { levelModel, modelLabel, type Level } from "@/mission/router";
 import { missionRouterOn } from "@/mission/routerState";
 import { readTickets } from "@/mission/tickets";
-import { addTaskCards, linkedBoards, missionBoard, moveMissionCard } from "@/kanban/fleetBoards";
+import { addTaskCards, linkedBoards, missionBoard, moveMissionCard, plannableCards } from "@/kanban/fleetBoards";
 import { isClosedNode } from "@/agents/closedNode";
 import { busyNow, keptOpen } from "@/mission/keptOpen";
 import { agentGroup, agentState, linkedTeamAgents, linkedGroups, managedFleet, missionOf, canvasKnown, isFleetClosed, setMission, spawnedUnder, updateMember } from "@/mission/store";
@@ -487,7 +487,8 @@ async function proposePlan(fleetId: string, given: Mission, args: Record<string,
   const onCanvas = (s: Record<string, unknown> | null) => !sameName(String(s?.agent ?? ""), NEW_AGENT) || Boolean(s?.groupe);
   const named = Array.isArray(args.sous_taches) && args.sous_taches.some((s) => onCanvas(s as Record<string, unknown> | null));
   if (named && !canvasKnown(fleetId)) return failed(t().fleet.hiddenWorkspace);
-  const cards = linkedBoards(fleetId).flatMap(({ board }) => Object.keys(board.cards));
+  // A first plan: the cards it may name are those of the boards handed to the Fleet and of the board the go-ahead would run the mission on.
+  const cards = plannableCards(fleetId);
   const linked = linkedTeamAgents(fleetId);
   const drafted = proposedPlan(args, asPlanned(fleetId, mission), linked.map((a) => a.name), linkedGroups(fleetId), cards, presets, roles);
   if (typeof drafted === "string") return failed(drafted);
