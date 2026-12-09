@@ -252,6 +252,8 @@ export const CURRENT: readonly Command[] = [
   }),
   command("terminal.close", {
     section: terminalSection,
+    icon: "close",
+    tone: "danger",
     available: hasTerminal,
     run: (ctx) => requestClose(terminalId(ctx)),
   }),

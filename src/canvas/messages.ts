@@ -35,11 +35,7 @@ export const canvasMessages = defineMessages(
       thisTerminal: "this terminal",
       thisFleet: "this fleet",
       foldPanel: "Fold the panel",
-      // Icon buttons beside the Name field: their names say what they act on.
-      copyTerminal: "Copy the terminal",
-      deleteTerminal: "Delete the terminal",
-      deleteFleet: "Close the fleet",
-      copyFailed: "Could not copy the terminal",
+      // The icon buttons beside the Name field are the registry's Duplicate and Close (menus/CommandIconButton).
       name: "Name",
       /** What the agent is doing now, at the top of the General page. */
       status: "Status",

@@ -57,7 +57,6 @@ const TITLES: [string, string][] = [
   [app.startFailed, "dummyPlane could not start"],
   [messages(canvasMessages).saveFailed, "Could not save the canvas"],
   [messages(canvasMessages).imagesNotSaved, "Could not save the images of the canvas"],
-  [messages(canvasMessages).selection.copyFailed, "Could not copy the terminal"],
   [messages(canvasMessages).selection.pickFolderFailed, "Could not open the folder picker"],
   [commands.failed("Overview"), "Overview failed"],
   [commands.failedLike["terminal.duplicate"]!, "Could not duplicate the terminal"],

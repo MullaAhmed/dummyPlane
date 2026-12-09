@@ -287,7 +287,7 @@ One meaning, one glyph. A ring's chip, a ⋯ menu's row and the palette's line t
 
 ## One name per action
 
-An action has one full name on every list surface (the ⋯ menus, the palette, the Edit panel, a ring's hub), and its ring word shares that name's verb or noun (`rings.test.ts`, "one name per action"): *Leave the group* · *Leave group*, *Link a Fleet* · *Link Fleet*, *Close the fleet* · *Close*, *Quick note* · *Note*, *Review changes* · *Review*. The palette's section ("Terminal · Batman") says what the old long names ("Quick note on this terminal") used to repeat.
+An action has one full name on every list surface (the ⋯ menus, the palette, the Edit panel, a ring's hub), and its ring word shares that name's verb or noun (`rings.test.ts`, "one name per action"): *Leave the group* · *Leave group*, *Link a Fleet* · *Link Fleet*, *Close the fleet* · *Close*, *Quick note* · *Note*, *Review changes* · *Review*. Where a panel or a menu shows the action it draws it from the registry, so its name and glyph cannot drift: a ⋯ row is a `CommandItem`, the Edit panel's Duplicate and Close beside its Name are `CommandIconButton`s (`src/menus`). The palette's section ("Terminal · Batman") says what the old long names ("Quick note on this terminal") used to repeat.
 
 A ⋯ menu's rows are the commands themselves (`CommandItem`, `src/menus/CommandItem.tsx`): the registry's glyph, its full name, its registered key at the right in the mono figure and `--dp-text-3` (a command with no key shows none), danger ink for a command that ends something, and a row that cannot run now greyed by its ink with its reason in the app's hint. The terminal's ⋯ is the first; the group menu and the Fleet's follow.
 

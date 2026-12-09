@@ -424,20 +424,22 @@ it("shows a terminal selected alone its General page: its name, Copy and Delete 
   expect(host.querySelector("[data-folder]")?.textContent).toContain("D:/work/api");
   expect(field("Command")).toBeNull();
   expect(host.querySelector("button[aria-label^='Stroke: ']")).toBeNull();
-  expect(button("Duplicate")).toBeNull();
-  // No row of actions on top: the Name field renames, two small buttons beside it copy and delete.
+  // No row of actions on top: the Name field renames, two small buttons beside it duplicate and close, named and drawn as the registry has them.
   expect(button("Rename")).toBeNull();
-  expect(button("Copy the terminal")).not.toBeNull();
-  expect(button("Delete the terminal")).not.toBeNull();
+  expect(button("Duplicate")).not.toBeNull();
+  expect(button("Close")).not.toBeNull();
+  expect(button("Delete the terminal")).toBeNull();
+  expect(button("Close")!.querySelector("svg.lucide-x")).not.toBeNull();
+  expect(button("Duplicate")!.querySelector("svg.lucide-copy-plus")).not.toBeNull();
   // Every label is the name of its control.
   for (const label of host.querySelectorAll("label[for]")) expect(document.getElementById(label.getAttribute("for")!)).not.toBeNull();
 });
 
-it("copies and deletes the terminal from the buttons beside its name", async () => {
+it("duplicates and closes the terminal from the buttons beside its name", async () => {
   await mountTerminal(terminal());
-  await act(async () => button("Copy the terminal")!.click());
+  await act(async () => button("Duplicate")!.click());
   expect(duplicateTerminal).toHaveBeenCalledWith("w", "t1");
-  await act(async () => button("Delete the terminal")!.click());
+  await act(async () => button("Close")!.click());
   expect(requestClose).toHaveBeenCalledWith("t1");
 });
 
@@ -1428,7 +1430,7 @@ it("gives a Fleet its header's Edit, named after it, and opens its panel from th
   expect(select("Shell")).not.toBeNull();
   expect(select("Permissions")).toBeNull();
   expect(button("Close the fleet")).not.toBeNull();
-  expect(button("Copy the terminal")).toBeNull();
+  expect(button("Duplicate")).toBeNull();
   expect(host.textContent).toContain("Next launch");
   // Said in the fleet's words, never the code's.
   expect(host.textContent?.toLowerCase()).not.toContain("orchestrator");

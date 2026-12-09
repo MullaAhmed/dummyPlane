@@ -1,6 +1,6 @@
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Check, ChevronUp, ClipboardCopy, Copy, RotateCw, Trash2, TriangleAlert } from "lucide-react";
+import { Check, ChevronUp, ClipboardCopy, RotateCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
 import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
@@ -20,8 +20,7 @@ import { can, hasPresets } from "@/agents/capabilities";
 import { AGENTS, INDIGO } from "@/agents/catalog";
 import { remoteErrorText, useRemoteLink, type RemoteLink } from "@/agents/remoteControl";
 import { switchRemote } from "@/agents/RemoteButton";
-import { requestCloseFleet, renameFleet } from "@/fleet/fleets";
-import { duplicateTerminal, requestClose } from "@/agents/terminals";
+import { renameFleet } from "@/fleet/fleets";
 import { claudeLaunchDefaults, type ClaudeLaunchDefaults } from "@/ipc/claudeExtensions";
 import type { ModelChoice } from "@/ipc/agentModels";
 import type { Permission, ShellKind } from "@/ipc/pty";
@@ -49,7 +48,9 @@ import { nodeNameOf, nodesStore, sessionOf, updateSession, useNodes, type NodeRe
 import { isRunning, useTerminalStatus } from "@/store/terminalStatus";
 import { formatTokens } from "@/usage/usage";
 import { useNodeSession } from "@/usage/usageStore";
-import { Hint, IconButton } from "@/shell/buttons";
+import { Hint } from "@/shell/buttons";
+import { CommandIconButton } from "@/menus/CommandIconButton";
+import type { CommandContext } from "@/commands/command";
 import { CODEX_KINDS, CodexExtensionList, useInstalledExtras } from "./CodexExtras";
 import { ExtensionList, folderName, HOVERED_BOX, QUIET_BOX, useClaudeExtensions, useClaudeFolder, type ExtensionKind } from "./ExtensionList";
 import { adoptLiveFolder, announceFolderMove, restartTerminal } from "./folderMove";
@@ -306,11 +307,14 @@ function General({
     setLaunch(patch);
     if (fresh) toast.info(t.accountNewConversation);
   };
-  const copy = () => {
-    if (!record.workspaceId) return;
-    duplicateTerminal(record.workspaceId, nodeId).catch((error: unknown) => toastError(t.copyFailed, { error }));
+  // The buttons beside the name are the registry's own Duplicate and Close (their name, glyph and way of running).
+  const commandContext: CommandContext = {
+    project: true,
+    workspaceId: record.workspaceId ?? null,
+    terminalCount: 1,
+    terminalId: fleet ? null : nodeId,
+    fleetId: fleet ? nodeId : null,
   };
-  const remove = () => (fleet ? requestCloseFleet(nodeId) : requestClose(nodeId));
   const restart = () => restartTerminal(nodeId);
   const restartLine = useRestartLine(nodeId, t.launchChanged);
   const account = session?.accountId && profiles.some((p) => p.id === session.accountId) ? session.accountId : NONE;
@@ -331,19 +335,8 @@ function General({
               onKeyDown={endEdit(name)}
               className={cn(FIELD, "min-w-0 flex-1")}
             />
-            {!fleet && (
-              <IconButton label={t.copyTerminal} onMouseDown={keepCanvasFocus} onClick={copy}>
-                <Copy className="size-3.5" />
-              </IconButton>
-            )}
-            <IconButton
-              label={fleet ? t.deleteFleet : t.deleteTerminal}
-              onMouseDown={keepCanvasFocus}
-              onClick={remove}
-              className="hover:bg-dp-danger/10 hover:text-dp-danger focus-visible:ring-dp-danger"
-            >
-              <Trash2 className="size-3.5" />
-            </IconButton>
+            {!fleet && <CommandIconButton id="terminal.duplicate" ctx={commandContext} onMouseDown={keepCanvasFocus} />}
+            <CommandIconButton id={fleet ? "fleet.remove" : "terminal.close"} ctx={commandContext} onMouseDown={keepCanvasFocus} />
           </div>
         </Row>
         {claude && <RemoteRow nodeId={nodeId} wanted={session.remoteControl === true} running={running} />}

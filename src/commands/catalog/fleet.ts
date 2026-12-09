@@ -110,7 +110,7 @@ export const FLEET: readonly Command[] = [
       pasteIntoTerminal(id(ctx), text);
     },
   }),
-  command("fleet.remove", { section, available: hasFleet, run: (ctx) => requestCloseFleet(id(ctx)) }),
+  command("fleet.remove", { section, icon: "close", tone: "danger", available: hasFleet, run: (ctx) => requestCloseFleet(id(ctx)) }),
   command("fleet.note", { section, icon: "note", available: hasFleet, run: async (ctx) => void (await quickNote(id(ctx))) }),
   // Its dummyplane:// address, which an agent reads with read_node.
   command("fleet.copyLink", { section, icon: "copyLink", available: hasFleet, run: (ctx) => copyNodeLink("fleet", id(ctx)) }),
