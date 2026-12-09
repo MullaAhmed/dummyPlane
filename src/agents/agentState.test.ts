@@ -80,6 +80,8 @@ describe("isAgentNode", () => {
     expect(isAgentNode(terminal("codex"))).toBe(true);
     expect(isAgentNode(fleet())).toBe(true);
     expect(isAgentNode(terminal("shell"))).toBe(false);
+    // An install is a task: a one-shot command is counted nowhere.
+    expect(isAgentNode({ workspaceId: "w1", kind: "terminal", payload: { agent: "custom", oneShot: true } } as never)).toBe(false);
     expect(isAgentNode({ workspaceId: "w1", kind: "note", payload: {} } as never)).toBe(false);
     expect(isAgentNode(undefined)).toBe(false);
   });

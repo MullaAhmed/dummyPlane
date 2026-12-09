@@ -53,7 +53,7 @@ describe("installAgent", () => {
     expect(options).toMatchObject({
       command: 'powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"',
       shell: "powershell",
-      title: "Install · Codex",
+      title: "Installing Codex",
       oneShot: true,
     });
     expect(center).toEqual({ x: 10, y: 20 });
@@ -111,7 +111,7 @@ describe("installAgent", () => {
 
   it("speaks English", async () => {
     await installAgent("codex");
-    expect(launch.mock.calls[0][1].title).toBe("Install · Codex");
+    expect(launch.mock.calls[0][1].title).toBe("Installing Codex");
     agentsStore.setState({ agents: available("codex", true) });
     await tick();
     expect(toast.success).toHaveBeenCalledWith("Codex is installed", expect.objectContaining({ action: expect.objectContaining({ label: "Launch Codex" }) }));

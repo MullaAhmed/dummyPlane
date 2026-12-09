@@ -59,12 +59,13 @@ export const isLive = (state: AgentState): boolean => LIVE.has(state);
 
 /**
  * Whether a node counts as an agent: a Fleet, or any node with an agent's session, whatever its role (a
- * terminal today; `sessionOf` names the others). A plain shell console runs no agent: it is never counted.
+ * terminal today; `sessionOf` names the others). A plain shell console runs no agent: it is never counted, nor is a
+ * one-shot command (an install, a plugin's, an Ollama pull): it is a task, finished when it prints no more.
  */
 export function isAgentNode(record: NodeRecord | undefined): boolean {
   if (record?.kind === "fleet") return true;
   const session = sessionOf(record);
-  return session !== undefined && session.agent !== "shell";
+  return session !== undefined && session.agent !== "shell" && session.oneShot !== true;
 }
 
 /** The state of node `id` if it is an agent, else null: what every count reads. */

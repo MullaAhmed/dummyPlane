@@ -64,7 +64,8 @@ export function CommandBar() {
           const record = nodes[id];
           if (record?.kind === "fleet") return record.payload.name;
           const payload = terminalOf(record);
-          return payload ? payload.name || AGENTS[payload.agent].label : undefined;
+          // An install is a task, not an agent: nothing to write to.
+          return payload && !payload.oneShot ? payload.name || AGENTS[payload.agent].label : undefined;
         },
         frames,
         (id) => nodes[id]?.kind === "fleet",

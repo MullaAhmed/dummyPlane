@@ -27,7 +27,7 @@ import { createNoteActivation, createNoteWatch, onNodesGone } from "@/nodes/note
 import { releaseTeamPermission, setFleetClosed } from "@/mission/store";
 import { disposeTerminal, focusTerminal } from "@/nodes/terminal/registry";
 import { nodesStore } from "@/store/nodes";
-import { isAlive } from "@/store/terminalStatus";
+import { closingNeedsAsk } from "@/agents/closeAsk";
 import { uiStore } from "@/store/ui";
 import { setActiveTerminal } from "./activeTerminal";
 import { createActivationTracker } from "./activation";
@@ -124,7 +124,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
   const palette = usePalette();
   const initialData = useMemo(() => withSceneDefaults(scene.initialData), [scene]);
   // A running agent never leaves unasked, nor one being started again; sceneSync tells which nodes left.
-  const guardRemovals = useMemo(() => createRemovalGuard(isAlive, scene.initialData.elements ?? []), [scene]);
+  const guardRemovals = useMemo(() => createRemovalGuard(closingNeedsAsk, scene.initialData.elements ?? []), [scene]);
   const removedNow = useRef<string[]>([]);
   // Whether the scene holds nothing: the invitation's. Read from the loaded scene first, so a workspace with terminals never flashes it before Excalidraw's first change.
   const [empty, setEmpty] = useState(() => isEmptyScene(scene.initialData.elements ?? []));

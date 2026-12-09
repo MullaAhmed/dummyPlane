@@ -73,7 +73,8 @@ export function AgentsPanel() {
 
   const agents: PanelAgent[] = nodeIds.flatMap((id) => {
     const payload = terminalOf(nodes[id]);
-    if (!payload) return [];
+    // An install is a task, not an agent: no row, no count (a one-shot command, `isAgentNode`).
+    if (!payload || payload.oneShot) return [];
     const status = statuses[id] ?? { state: "stopped" as const };
     // The reading the rail's pip, the filters, the title bar's Working count and the tab badges share (agentState): a plain shell is never at work nor waiting.
     const isAgent = isAgentNode(nodes[id]);

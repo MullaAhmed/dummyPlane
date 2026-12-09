@@ -337,7 +337,7 @@ export const agentsMessages = defineMessages({
       recheck: "Check again",
       officialPage: "Official page",
       run: "Run in a terminal",
-      terminalTitle: (label: string) => `Install · ${label}`,
+      terminalTitle: (label: string) => `Installing ${label}`,
       installed: (label: string) => `${label} is installed`,
       // The installed toast's action: the agent, launched where the view is.
       launch: (label: string) => `Launch ${label}`,

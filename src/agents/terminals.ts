@@ -12,11 +12,11 @@ import { emptyNotesOf, remapCopiedNotes } from "@/nodes/note/link";
 import { isEmptyNote } from "@/nodes/note/notes";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
-import { isAlive } from "@/store/terminalStatus";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
 import { announceArrival, IN_VIEW, type Arrival } from "./arrivals";
 import { cloneTerminalPayload } from "./clone";
+import { closingNeedsAsk } from "./closeAsk";
 import { laneCovers } from "./laneCover";
 import { watchLaunched } from "./firstQuestion";
 import { arrangeInFrame, freeCellClear, freeSpotClear, NODE_GAP } from "./groupLayout";
@@ -284,10 +284,11 @@ export function removeNode(nodeId: string) {
 
 /**
  * "Close" of the header: a running agent asks for confirmation first, as does one being started again (its old process gone, its
- * new one on its way), and one whose sub-agents (spawn_agent) are still on the canvas: they may close with it.
+ * new one on its way), and one whose sub-agents (spawn_agent) are still on the canvas: they may close with it. A finished
+ * install closes without a question (`closingNeedsAsk`).
  */
 export function requestClose(nodeId: string) {
   const closing = withSpawnedChildren({ agents: [nodeId], remove: [nodeId] });
-  if (isAlive(nodeId) || closing.children) uiStore.getState().setClosing(closing);
+  if (closingNeedsAsk(nodeId) || closing.children) uiStore.getState().setClosing(closing);
   else removeNode(nodeId);
 }

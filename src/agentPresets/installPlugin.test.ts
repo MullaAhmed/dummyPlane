@@ -46,7 +46,7 @@ describe("a missing plugin's install", () => {
     expect(launchAgent).toHaveBeenCalledTimes(1);
     const [agent, options] = vi.mocked(launchAgent).mock.calls[0];
     expect(agent).toBe("custom");
-    expect(options).toMatchObject({ command: "claude plugin install codex@openai-codex", oneShot: true, title: "Install codex@openai-codex" });
+    expect(options).toMatchObject({ command: "claude plugin install codex@openai-codex", oneShot: true, title: "Installing codex@openai-codex" });
     expect(arrive).toHaveBeenCalledWith("install1");
   });
 

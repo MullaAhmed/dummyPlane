@@ -41,7 +41,9 @@ export async function launchAgent(agent: AgentId, options: LaunchOptions, center
   const workspaceId = workspacesStore.getState().activeId;
   if (!workspaceId) return null;
   const group = groupAt(canvasStore.getState().frames, center);
-  const name = await nameForNewAgent(workspaceId, group?.group.pantheon);
+  // An install (a one-shot command) is a task, not an agent: it is named for what it does and takes no pantheon name,
+  // which the next agent keeps.
+  const name = options.oneShot && options.title.trim() ? options.title.trim() : await nameForNewAgent(workspaceId, group?.group.pantheon);
   const payload = await withDefaultPreset(newTerminalPayload({ ...options, agent }, name), projectOfWorkspace(workspaceId), presetId);
   const nodeId = await addTerminal(workspaceId, payload, center, group?.id ?? null);
   // A launch of the person's: it becomes the Default agent while no CLI is fixed (an install's one-shot terminal is Custom).
