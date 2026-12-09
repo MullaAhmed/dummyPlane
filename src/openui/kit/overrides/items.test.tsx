@@ -157,4 +157,14 @@ describe("Progress", () => {
     expect(bars[0].firstElementChild?.className).toContain("bg-dp-accent");
     expect(bars[0].getAttribute("aria-label")).toBe("Tasks done");
   });
+
+  it("sets its figures in mono and its label in the UI sans: the label sits outside the mono span", async () => {
+    const host = await show(program('a = Progress(9, 14, "Tasks done")'));
+    const figures = [...host.querySelectorAll<HTMLElement>("[data-dp-progress] .font-mono")];
+    expect(figures).toHaveLength(1);
+    expect(figures[0].className).toContain("tabular-nums");
+    expect(figures[0].textContent).toBe("9 / 1464%");
+    const label = [...host.querySelectorAll<HTMLElement>("[data-dp-progress] span")].find((span) => span.textContent === "Tasks done")!;
+    expect(label.closest(".font-mono")).toBeNull();
+  });
 });

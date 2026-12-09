@@ -30,7 +30,8 @@ export function ProgressView(props: { value: unknown; max?: unknown; label?: unk
     <div className="flex min-w-0 flex-col gap-1.5" data-dp-progress>
       <div className="flex items-baseline justify-between gap-2 text-xs">
         <span className="truncate text-dp-text-2">{label}</span>
-        <span className="flex shrink-0 items-baseline gap-1.5 tabular-nums">
+        {/* Figures are mono and tabular, the label is the UI sans (F-37). */}
+        <span className="flex shrink-0 items-baseline gap-1.5 font-mono tabular-nums">
           {max !== 100 && <span className="text-dp-text-2">{`${figure(value)} / ${figure(max)}`}</span>}
           <span className="font-medium text-dp-text">{percent}%</span>
         </span>
