@@ -13,7 +13,7 @@ import { useCanvas } from "@/canvas/canvasStore";
 import { focusNode } from "@/canvas/focusNode";
 import { BUDGET_COLOR } from "@/canvas/overlay/timeline";
 import { linkedAgents, NO_LINKS } from "@/agents/wires";
-import { messages, useMessages } from "@/i18n";
+import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { useNow } from "@/lib/useNow";
 import { StatusLine } from "@/nodes/foot/StatusLine";
@@ -28,7 +28,6 @@ import { terminalStatusStore, useTerminalStatus } from "@/store/terminalStatus";
 import { pillOf } from "@/nodes/terminal/pill";
 import { openReview } from "@/review/reviewStore";
 import { uiStore, useUi } from "@/store/ui";
-import { confirmAction } from "@/components/confirm";
 import { approveAmendment, changesOf, declineAmendment } from "./amendment";
 import { cleanFromPanel } from "./cleanup";
 import { launchMission } from "./launch";
@@ -38,7 +37,7 @@ import type { FleetDecisionKind } from "@/store/fleetDecisions";
 import { FocusHome, keepFocusIn, useKeepFocus } from "./focusHome";
 import { answerLand, landAgain, useLandRefusal, type LandRefusal } from "./land";
 import { subTaskModel } from "./teamModel";
-import { stopMission } from "./stop";
+import { stopMissionAsked } from "@/nodes/fleet/stopAsked";
 import { budgetBar, budgetOf, budgetShownAsTarget, MAX_AGENTS, memberTime, NEW_AGENT, nightMin, remainingGlobal, sameName, type LandRequest, type Mission, type MissionState, type QueuedTask, type Report, type SubTask } from "./mission";
 import { missionMessages } from "./messages";
 import { LIFT_PROPERTY, useFootLift } from "./footLift";
@@ -206,7 +205,7 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
             <InlineProblem place="row" title={t.launchFailed.title} next={t.launchFailed.next} error={mission.error} className="border-t border-dp-line px-3 py-2" />
           )}
           {mission.plan && planning && <PlanActions nodeId={nodeId} mission={mission} />}
-          {mission.state === "en_cours" && <RunningActions nodeId={nodeId} mission={mission} />}
+          {mission.state === "en_cours" && <RunningActions nodeId={nodeId} />}
           {mission.state === "terminee" && <SummaryActions nodeId={nodeId} />}
         </MissionFoot>
       </FocusHome.Provider>
@@ -849,16 +848,11 @@ function BudgetTime({ spent, budget, target }: { spent: number; budget: number; 
  * stop_mission (`stopMission`). It asks first, saying what stopping does. Ended meanwhile (the Fleet finished or
  * stopped it), a yes does nothing.
  */
-function RunningActions({ nodeId, mission }: { nodeId: string; mission: Mission }) {
+function RunningActions({ nodeId }: { nodeId: string }) {
   const t = useMessages(missionMessages);
-  const stop = async () => {
-    const m = messages(missionMessages);
-    const yes = await confirmAction({ title: m.stopTitle(mission.name ?? ""), description: m.stopDescription(mission.manager !== undefined), confirm: m.stop, cancel: m.stopCancel, destructive: true });
-    if (yes) stopMission(nodeId, { by: "user" });
-  };
   return (
     <footer data-mission-actions className="flex shrink-0 items-center justify-end gap-2 border-t border-dp-line px-3 py-2">
-      <Button variant="outline" size="sm" onClick={() => void stop()}>
+      <Button variant="outline" size="sm" onClick={() => void stopMissionAsked(nodeId)}>
         {t.stop}
       </Button>
     </footer>

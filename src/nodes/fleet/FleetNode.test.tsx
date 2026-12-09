@@ -7,6 +7,7 @@ import { canvasStore, EMPTY_VIEW } from "@/canvas/canvasStore";
 import { requestUi } from "@/commands/uiRequests";
 import { agentActivityStore } from "@/store/agentActivity";
 import { toastError } from "@/lib/errorToast";
+import { setRemoteControlAll } from "@/agents/remoteControl";
 import { refusedStore } from "@/mission/land";
 import { askLeftovers } from "@/mission/leftovers";
 import { NEW_MISSION, type MissionState } from "@/mission/mission";
@@ -24,6 +25,7 @@ vi.mock("@/mission/leftovers", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/mission/leftovers")>()),
   askLeftovers: vi.fn(() => Promise.resolve({ text: "" })),
 }));
+vi.mock("@/agents/remoteControl", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/agents/remoteControl")>()), setRemoteControlAll: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/lib/errorToast", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/errorToast")>()), toastError: vi.fn() }));
 // The real pill, with its tint noted: both working tones draw the same dot, so only the prop tells the Fleet's CLI.
 const pillSeen = vi.hoisted(() => ({ indigo: undefined as boolean | undefined }));
@@ -250,6 +252,10 @@ describe("its header, the same chrome as a terminal's", () => {
   it("opens its menu on « Fleet menu »: its name and notes, its team, Remote Control, then the rarer ones", async () => {
     await openMenu();
     expect(rows()).toEqual([
+      // The mission's own actions come first: it is being set up, so the overnight run is there, and no board, Manager or Stop yet.
+      "Overnight run…",
+      "Loops…",
+      "—",
       "Rename",
       "Quick note",
       "Copy link",
@@ -301,7 +307,7 @@ describe("its header, the same chrome as a terminal's", () => {
         expect(item.getAttribute("aria-disabled")).toBe("true");
         expect(item.className).toContain("text-dp-text-3");
         expect(item.className).toContain("data-disabled:opacity-100");
-        expect(item.querySelector("span")!.textContent).toBe("no agent linked");
+        expect(item.querySelector("[data-reason]")!.textContent).toBe("no agent linked");
       }
     });
 
@@ -331,35 +337,43 @@ describe("its header, the same chrome as a terminal's", () => {
       await openMenu();
       const shown = rows();
       expect(shown.some((text) => text?.includes("Remote Control"))).toBe(false);
-      expect(shown).toEqual(["Rename", "Quick note", "Copy link", "—", "Pause all", "Resume all", "—", "Clean up leftovers…"]);
+      expect(shown).toEqual(["Overnight run…", "Loops…", "—", "Rename", "Quick note", "Copy link", "—", "Pause all", "Resume all", "—", "Clean up leftovers…"]);
     });
 
-    it("shows « Turn off » only when the Fleet or a linked Claude agent has it", async () => {
+    /** The one checked row, and whether it is ticked. */
+    const remote = () => document.querySelector<HTMLElement>('[data-command="fleet.remoteControl"]');
+    const ticked = () => remote()!.getAttribute("aria-checked");
+
+    it("is one checked row: ticked while the Fleet has it and no team is linked", async () => {
       await runOn("claude", true);
       await openMenu();
-      // Only the Fleet, and it has it: nothing left to turn on for the team.
-      expect(rows().filter((text) => text?.includes("Remote Control"))).toEqual(["Turn off Remote Control"]);
+      expect(rows().filter((text) => text?.includes("Remote Control"))).toEqual(["Remote Control for the team"]);
+      expect(ticked()).toBe("true");
     });
 
-    it("offers both while some of the team has it and some does not", async () => {
+    it("is unticked while some of the team has it and some does not, and turns it on for all", async () => {
       await linkTerminal("t1", "claude");
       await runOn("claude", true);
       await openMenu();
-      expect(rows().filter((text) => text?.includes("Remote Control"))).toEqual(["Remote Control for the team", "Turn off Remote Control"]);
+      expect(ticked()).toBe("false");
+      await act(async () => remote()!.click());
+      expect(setRemoteControlAll).toHaveBeenLastCalledWith(["chef", "t1"], true);
     });
 
-    it("offers only « Turn off » once the Fleet and every linked Claude agent have it, and counts no agent of another CLI", async () => {
+    it("is ticked once the Fleet and every linked Claude agent have it, counts no agent of another CLI, and turns it off for all", async () => {
       await linkTerminal("t1", "claude", true);
       await linkTerminal("t2", "codex");
       await runOn("claude", true);
       await openMenu();
-      expect(rows().filter((text) => text?.includes("Remote Control"))).toEqual(["Turn off Remote Control"]);
+      expect(ticked()).toBe("true");
+      await act(async () => remote()!.click());
+      expect(setRemoteControlAll).toHaveBeenLastCalledWith(["chef", "t1", "t2"], false);
     });
 
-    it("offers « Turn off » when only a linked Claude agent has it", async () => {
+    it("is unticked when only a linked Claude agent has it", async () => {
       await linkTerminal("t1", "claude", true);
       await openMenu();
-      expect(rows().filter((text) => text?.includes("Remote Control"))).toEqual(["Remote Control for the team", "Turn off Remote Control"]);
+      expect(ticked()).toBe("false");
     });
   });
 
@@ -474,7 +488,8 @@ describe("its header, the same chrome as a terminal's", () => {
       expect(host.querySelector('[data-fleet] > header [aria-label="Model router"]')).toBeNull();
       expect(host.querySelector("[data-router]")).toBeNull();
       await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Fleet menu"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-      expect(document.querySelector('[role="menuitemcheckbox"]')).toBeNull();
+      // The Remote Control row is the one checked row: no switch for the router beside it.
+      expect([...document.querySelectorAll('[role="menuitemcheckbox"]')].map((item) => item.textContent)).toEqual(["Remote Control for the team"]);
       expect([...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).not.toContain("Follow Settings");
     });
 

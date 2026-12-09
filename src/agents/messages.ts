@@ -246,7 +246,6 @@ export const agentsMessages = defineMessages({
     /** The list of layouts an "Arrange as…" opens (./ArrangeLayoutMenu.tsx); the layouts' names are the Settings'. */
     arrangeMenu: { label: "Arrange as" },
     groupMenu: {
-      rename: "Rename",
       speciality: "Speciality",
       specialityLabel: "Group speciality",
       specialityCustom: "Your own, then Enter",
@@ -255,16 +254,8 @@ export const agentsMessages = defineMessages({
       namesHint: "Applies to agents added from now on",
       addAgent: "Add an agent",
       linkFleet: "Link a Fleet",
-      pauseAll: "Pause all",
-      resumeAll: "Resume all",
-      fold: "Fold the group",
-      unfold: "Unfold the group",
       /** Its members inside its frame in a layout of the list under it, this once (the Settings' layouts). */
       arrange: "Arrange",
-      ungroup: "Ungroup",
-      close: "Close the group",
-      /** In a terminal's or a Fleet's "⋯", when it stands in a group. */
-      leave: "Leave the group",
     },
     options: {
       title: "Launch options",

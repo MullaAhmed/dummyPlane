@@ -78,7 +78,7 @@ it("gives focus back to the panel's ⋯ when it closes, but not to the canvas la
 
   // Rename hands the keyboard to the label's field: focus stays away from the ⋯.
   await openWith(dots);
-  const rename = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "Rename")!;
+  const rename = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "Rename the group")!;
   await act(async () => rename.click());
   await settle();
   expect(document.activeElement).not.toBe(dots);
@@ -132,7 +132,7 @@ it("offers a group of groups its Arrange, name, Pause, Resume, Ungroup and Close
   await act(async () => root.render(<GroupMenu groupId="n" />));
   await act(async () => host.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((i) => i.textContent?.trim());
-  expect(items).toEqual(["Arrange", "Rename", "Pause all", "Resume all", "Ungroup", "Close the group"]);
+  expect(items).toEqual(["Arrange", "Rename the group", "Pause group", "Resume group", "Ungroup", "Close the group"]);
   await act(async () => root.unmount());
   document.body.replaceChildren();
   canvasStore.setState({ api: null } as never);
@@ -179,10 +179,10 @@ it("puts the frequent rows first, Remote Control in one row, then Fold and Ungro
   expect(menuRows()).toEqual([
     "Add an agent",
     "Arrange",
-    "Rename",
+    "Rename the group",
     "Link a Fleet",
-    "Pause all",
-    "Resume all",
+    "Pause group",
+    "Resume group",
     "Remote Control",
     "Notes of the group…",
     "Speciality",

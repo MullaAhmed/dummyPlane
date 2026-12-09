@@ -1,4 +1,4 @@
-import { useRef, useState, type ReactElement } from "react";
+import { useMemo, useRef, useState, type ReactElement } from "react";
 import { ChevronDown } from "lucide-react";
 import { toastError } from "@/lib/errorToast";
 import { useCanvas } from "@/canvas/canvasStore";
@@ -16,19 +16,18 @@ import {
 import { messages, useMessages } from "@/i18n";
 import { useFleetTypeChoices } from "@/fleetTypes/choice";
 import { fleetTypesMessages } from "@/fleetTypes/messages";
-import { GroupNotesItem } from "@/notes/GroupNotesItem";
+import type { CommandContext } from "@/commands/command";
+import { CommandItem } from "@/menus/CommandItem";
 import { uiStore } from "@/store/ui";
 import { shellMessages } from "@/shell/messages";
 import { workspacesStore } from "@/store/workspaces";
 import { agentsStore, isAvailable, useAgents } from "./agentsStore";
-import { pauseAll, resumeAll } from "./broadcast";
 import { AGENTS, AGENTS_WITHOUT_OPTIONS, launchOrder } from "./catalog";
 import { noteLaunched } from "./defaultAgent";
 import { arrangeAs } from "./arrangeAs";
 import { ARRANGE_LAYOUTS, type ArrangeLayout } from "./arrangeLayout";
 import { agentsMessages } from "./messages";
-import { addAgentToGroup, groupMembers, isNest, requestCloseGroup, setGroupFolded, setGroupPantheon, ungroup } from "./groups";
-import { GroupRemoteItem } from "./GroupRemoteItem";
+import { addAgentToGroup, isNest, setGroupPantheon } from "./groups";
 import { NamesMenu } from "./NamesMenu";
 import { fleetNeeds, noFleetCli } from "@/fleet/cliNames";
 import { addFleetToGroup } from "@/fleet/fleets";
@@ -63,12 +62,18 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
   const noFleet = useAgents((s) => noFleetCli(s.agents, s.loaded));
   const speciality = useCanvas((s) => s.frames.find((f) => f.id === groupId)?.group?.speciality);
   const pantheon = useCanvas((s) => s.frames.find((f) => f.id === groupId)?.group?.pantheon);
-  const folded = useCanvas((s) => s.frames.find((f) => f.id === groupId)?.group?.folded === true);
   // Only the agents found on this machine, as in the list of the ring's and the palette's Add agent (./GroupAgentMenu.tsx).
   const addable = launchOrder(agents, AGENTS_WITHOUT_OPTIONS).filter((id) => isAvailable(agents, id));
   // A group of groups (./nests.ts): its name, its Arrange, its Ungroup, and what acts on its groups' agents; nothing that
   // adds to it, links it or folds it. Read when the menu renders, as it opens.
   const nest = open && isNest(groupId);
+  // Its rows are commands of the registry for this group (src/commands/catalog/current.ts); a nest takes only its own.
+  const ctx = useMemo<CommandContext>(
+    () => ({ project: true, workspaceId: workspacesStore.getState().activeId, terminalCount: 0, terminalId: null, groupId }),
+    // Read again each time it opens: the shown workspace may have changed.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [groupId, open],
+  );
   return (
     <DropdownMenu
       open={open}
@@ -139,14 +144,14 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
           </DropdownMenuSubContent>
         </DropdownMenuSub>
         {/* After the menu has closed, so its focus handling leaves the name field alone. */}
-        <DropdownMenuItem
-          onSelect={() => {
+        <CommandItem
+          id="group.rename"
+          ctx={ctx}
+          before={() => {
             renaming.current = true;
-            requestAnimationFrame(() => uiStore.getState().setRenamingGroup(groupId));
           }}
-        >
-          {t.groupMenu.rename}
-        </DropdownMenuItem>
+          run={() => requestAnimationFrame(() => uiStore.getState().setRenamingGroup(groupId))}
+        />
         {/* A group of groups links no Fleet (./nests.ts): its groups do, each. */}
         {!nest &&
           (noFleet ? (
@@ -175,19 +180,17 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
               </DropdownMenuSubContent>
             </DropdownMenuSub>
           ))}
-        <DropdownMenuItem onSelect={() => void pauseAll(groupMembers(groupId))}>{t.groupMenu.pauseAll}</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => void resumeAll(groupMembers(groupId))}>{t.groupMenu.resumeAll}</DropdownMenuItem>
-        {!nest && <GroupRemoteItem groupId={groupId} />}
-        {!nest && <GroupNotesItem groupId={groupId} />}
+        <CommandItem id="group.pause" ctx={ctx} />
+        <CommandItem id="group.resume" ctx={ctx} />
+        {!nest && <CommandItem id="group.remoteControl" ctx={ctx} />}
+        {!nest && <CommandItem id="group.notes" ctx={ctx} />}
         {!nest && <SpecialityMenu groupId={groupId} speciality={speciality} onDone={() => setOpen(false)} />}
         {!nest && <NamesMenu current={pantheon} onPick={(id) => setGroupPantheon(groupId, id)} />}
         <DropdownMenuSeparator />
-        {!nest && <DropdownMenuItem onSelect={() => setGroupFolded(groupId, !folded)}>{folded ? t.groupMenu.unfold : t.groupMenu.fold}</DropdownMenuItem>}
-        <DropdownMenuItem onSelect={() => ungroup(groupId)}>{t.groupMenu.ungroup}</DropdownMenuItem>
+        {!nest && <CommandItem id="group.fold" ctx={ctx} />}
+        <CommandItem id="group.ungroup" ctx={ctx} />
         <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onSelect={() => requestCloseGroup(groupId)}>
-          {t.groupMenu.close}
-        </DropdownMenuItem>
+        <CommandItem id="group.close" ctx={ctx} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

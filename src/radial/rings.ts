@@ -18,6 +18,11 @@ type ShortName = keyof (typeof radialMessages)["short"];
 
 export interface RingSlot {
   /**
+   * The slot's stable name in a saved layout (src/menus/menus.ts), for a slot whose command is the one of the moment: its
+   * command's id otherwise. Layouts are kept by key, never by position.
+   */
+  key?: string;
+  /**
    * The registry's command, or the one of the moment ("Pause" / "Resume"); a command of its own for a wedge of an arc
    * other than More's (a layout, an agent: ./petals.ts); null for More, which only opens its arc.
    */
@@ -101,12 +106,13 @@ const GROUPING: Record<Grouping, { command: string; icon: Icon }> = {
 const short = () => messages(radialMessages).short;
 
 /** "Arrange" of a node's More: its group, inside its frame, when it stands in one; else the whole canvas. Its arc of layouts arranges the same. */
-function arrangeAround(nodeOf: (ctx: CommandContext) => string | null | undefined): RingSlot {
+function arrangeAround(nodeOf: (ctx: CommandContext) => string | null | undefined, key: string): RingSlot {
   const groupOfNode = (ctx: CommandContext) => {
     const id = nodeOf(ctx);
     return id ? groupHolding(id) : null;
   };
   return {
+    key,
     command: (ctx) => (groupOfNode(ctx) ? "group.arrange" : "scene.arrange"),
     short: "arrange",
     icon: ICONS.arrange,
@@ -145,13 +151,14 @@ function drawingsAlone(ctx: CommandContext): string | null {
 export const RINGS: Record<RingKind, readonly RingSlot[]> = {
   canvas: [
     {
+      key: "launch.default",
       command: defaultLaunch,
       short: () => agentNameOf(defaultLaunch()),
       // Never shown: the agent's own mark always stands in its place (`iconOf`). Resume's Play is for resuming.
       icon: ICONS.console,
       iconOf: () => AGENTS[defaultAgent(agentsStore.getState().agents)].Icon,
     },
-    { command: secondLaunch, short: () => agentNameOf(secondLaunch()), icon: ICONS.console, iconOf: () => agentIconOf(secondLaunch()) },
+    { key: "launch.second", command: secondLaunch, short: () => agentNameOf(secondLaunch()), icon: ICONS.console, iconOf: () => agentIconOf(secondLaunch()) },
     { command: "agent.inFolder", short: "inFolder", icon: ICONS.inFolder },
     { command: "agent.fleet", short: "fleet", icon: ICONS.fleet },
     { command: "drawing.paste", short: "paste", icon: ICONS.paste },
@@ -171,6 +178,7 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
     // Duplicate is in More, "⋯", the palette and Ctrl+D: its place is the quick note's (src/nodes/note).
     { command: "terminal.note", short: "note", icon: ICONS.note },
     {
+      key: "terminal.pauseResume",
       command: (ctx) => (resumes(ctx) ? "terminal.resume" : "terminal.pause"),
       short: (ctx) => (resumes(ctx) ? short().resume : short().pause),
       icon: ICONS.pause,
@@ -181,7 +189,7 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
       { command: "terminal.stop", short: "stop", icon: ICONS.stop },
       { command: "terminal.duplicate", short: "duplicate", icon: ICONS.duplicate },
       { command: "terminal.leaveGroup", short: "leaveGroup", icon: ICONS.leaveGroup },
-      arrangeAround((ctx) => ctx.terminalId),
+      arrangeAround((ctx) => ctx.terminalId, "terminal.arrange"),
     ]),
   ],
   group: [
@@ -210,11 +218,12 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
     { command: "fleet.link", short: "link", icon: ICONS.link },
     { command: "fleet.paste", short: "paste", icon: ICONS.paste },
     { command: "fleet.note", short: "note", icon: ICONS.note },
-    more([arrangeAround((ctx) => ctx.fleetId), { command: "fleet.leaveGroup", short: "leaveGroup", icon: ICONS.leaveGroup }]),
+    more([arrangeAround((ctx) => ctx.fleetId, "fleet.arrange"), { command: "fleet.leaveGroup", short: "leaveGroup", icon: ICONS.leaveGroup }]),
   ],
   selection: [
     { command: "drawing.copy", short: "copy", icon: ICONS.copy },
     {
+      key: "selection.grouping",
       command: (ctx) => GROUPING[groupingSlot(ctx)].command,
       short: (ctx) => short()[groupingSlot(ctx)],
       icon: ICONS.paste,

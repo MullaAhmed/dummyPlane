@@ -69,15 +69,14 @@ describe("a row drawn from a command", () => {
     expect(row("terminal.review").querySelector('[data-slot="dropdown-menu-shortcut"]')).toBeNull();
   });
 
-  it("greys a command that cannot run now by its ink, never by opacity, and does not run it", async () => {
+  it("greys a command that cannot run now by its ink, never by opacity, its reason written beside it", async () => {
     // Copy: nothing is selected in the terminal.
     await show(<CommandItem id="terminal.copy" ctx={ctx} />);
     const copy = row("terminal.copy");
     expect(copy.getAttribute("aria-disabled")).toBe("true");
     expect(copy.className).toContain("text-dp-text-3");
     expect(copy.className).toContain("data-disabled:opacity-100");
-    // Its reason is the hint of a wrapper, since a disabled row takes no pointer.
-    expect(copy.parentElement?.tagName).toBe("SPAN");
+    expect(copy.querySelector("[data-reason]")?.textContent).toBe("nothing selected");
   });
 
   it("draws a command that ends something in danger ink, and runs it once", async () => {

@@ -7,6 +7,8 @@ import { AGENTS } from "@/agents/catalog";
 import { arrangeWorkspace } from "@/agents/arrangeCanvas";
 import { groupHolding } from "@/agents/groupHolding";
 import { groupMembers, leaveGroup, requestCloseGroup, setGroupFolded, ungroup } from "@/agents/groups";
+import { allWantRemote, setRemoteControlAll } from "@/agents/remoteControl";
+import { openGroupNotes } from "@/notes/notesStore";
 import { fleetBlockedReason } from "@/fleet/cliNames";
 import { addFleetToGroup } from "@/fleet/fleets";
 import { fleetTypesMessages } from "@/fleetTypes/messages";
@@ -283,11 +285,31 @@ export const CURRENT: readonly Command[] = [
   }),
   command("group.rename", {
     section: groupSection,
+    icon: "rename",
     available: hasGroup,
     // Its label edits the name: the group comes into view first.
     run: forGroup((id, ctx) => {
       focusGroup(id, inputOf(ctx));
       requestAnimationFrame(() => uiStore.getState().setRenamingGroup(id));
+    }),
+  }),
+  command("group.notes", {
+    section: groupSection,
+    icon: "groupNotes",
+    available: hasAgentGroup,
+    run: forGroup((id) => openGroupNotes(id)),
+  }),
+  // Claude Code's, for every Claude session of the group at once: checked while all have it, turned on for all otherwise.
+  command("group.remoteControl", {
+    section: groupSection,
+    available: hasAgentGroup,
+    checked: (ctx) => {
+      const group = groupOfCurrent(ctx);
+      return group !== null && allWantRemote(groupMembers(group.id));
+    },
+    run: forGroup(async (id) => {
+      const members = groupMembers(id);
+      await setRemoteControlAll(members, !allWantRemote(members));
     }),
   }),
   command("group.addAgent", {
@@ -335,16 +357,19 @@ export const CURRENT: readonly Command[] = [
     },
   }),
   command("group.fold", {
+    icon: "fold",
+    iconOf: (ctx) => (groupOfCurrent(ctx)?.group.folded ? "unfold" : "fold"),
     label: (ctx) => (groupOfCurrent(ctx)?.group.folded ? catalog().unfoldGroup : catalog().foldGroup),
     section: groupSection,
     available: hasAgentGroup,
     // Folds an unfolded group onto its label, unfolds a folded one.
     run: forGroup((id) => setGroupFolded(id, !canvasStore.getState().frames.find((f) => f.id === id)?.group?.folded)),
   }),
-  command("group.ungroup", { section: groupSection, available: hasGroup, run: forGroup((id) => ungroup(id)) }),
-  command("group.close", { section: groupSection, available: hasGroup, run: forGroup((id) => requestCloseGroup(id)) }),
+  command("group.ungroup", { section: groupSection, icon: "ungroup", available: hasGroup, run: forGroup((id) => ungroup(id)) }),
+  command("group.close", { section: groupSection, icon: "close", tone: "danger", available: hasGroup, run: forGroup((id) => requestCloseGroup(id)) }),
   command("group.pause", {
     section: groupSection,
+    icon: "pause",
     available: hasGroup,
     run: forGroup(async (id) => {
       await pauseAll(groupMembers(id));
@@ -352,6 +377,7 @@ export const CURRENT: readonly Command[] = [
   }),
   command("group.resume", {
     section: groupSection,
+    icon: "resume",
     available: hasGroup,
     run: forGroup(async (id) => {
       await resumeAll(groupMembers(id));

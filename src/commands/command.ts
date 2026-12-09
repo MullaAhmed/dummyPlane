@@ -56,6 +56,8 @@ export interface Command {
   iconOf?: (ctx: CommandContext) => IconName;
   /** Ends something: its row in danger ink, last in its section. */
   tone?: "danger";
+  /** A switch: its menu row is a checked one, read in this context; running it turns it the other way. */
+  checked?: (ctx: CommandContext) => boolean;
   /** Listd but greyed, with why: an agent not found on this computer, as in the Agent menu. */
   disabled?: (ctx: CommandContext) => string | null;
   run: (ctx: CommandContext) => void | Promise<void>;

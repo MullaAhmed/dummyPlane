@@ -148,7 +148,7 @@ it("offers a group's menu on its header, on hover; No group has none", async () 
   expect(menu.closest("[data-group-header]")!.querySelector("[data-section]")!.textContent).toContain("Backend");
   expect(menu.className).toContain("group-hover/section:opacity-100");
   await act(async () => menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-  expect([...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).toContain("Rename");
+  expect([...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).toContain("Rename the group");
 });
 
 it("marks a group by its role's bar and each agent, Fleets too, by its status dot: the round dot is an agent's alone", async () => {

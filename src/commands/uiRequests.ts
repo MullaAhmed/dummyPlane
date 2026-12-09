@@ -9,6 +9,8 @@ export type UiRequest =
   | { kind: "renameWorkspace"; id: string }
   | { kind: "renameTerminal"; id: string }
   | { kind: "renameFleet"; id: string }
+  /** The overnight run's dialog of a Fleet whose mission is being set up. */
+  | { kind: "overnightRun"; id: string }
   /** The ＋ menu opened by a command, on one of its views; `at`, a scene point, is where its agent starts. */
   | { kind: "agentMenu"; view: "agents" | "options" | "ollama" | { install: AgentId }; at?: Point }
   /**

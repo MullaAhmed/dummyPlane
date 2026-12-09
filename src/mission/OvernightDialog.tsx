@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogBody, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { showNode } from "@/canvas/arrive";
+import { useUiRequest } from "@/commands/uiRequests";
 import { messages, useMessages } from "@/i18n";
 import { missionChecks, type ProjectChecks } from "@/ipc/mission";
 import { codexLinearLogin, type Permission } from "@/ipc/pty";
@@ -57,12 +58,27 @@ const clockIn = (minutes: number, now: number) => new Date(now + minutes * 60_00
  * agents may do unasked, how the night starts, then what is checked before they go. Opened again on a
  * night already set, it shows that night and changes it.
  */
-export function OvernightDialog({ nodeId, open, onOpenChange }: { nodeId: string; open: boolean; onOpenChange: (open: boolean) => void }) {
+export function OvernightDialog({ nodeId, open, onOpenChange, instant }: { nodeId: string; open: boolean; onOpenChange: (open: boolean) => void; instant?: boolean }) {
   // Read at each opening: the fields are the user's from then on.
-  return open ? <OvernightForm key={nodeId} nodeId={nodeId} onOpenChange={onOpenChange} /> : null;
+  return open ? <OvernightForm key={nodeId} nodeId={nodeId} onOpenChange={onOpenChange} instant={instant} /> : null;
 }
 
-function OvernightForm({ nodeId, onOpenChange }: { nodeId: string; onOpenChange: (open: boolean) => void }) {
+/**
+ * The same dialog, opened by the Fleet's ⋯ menu ("Overnight run…", a command of the registry): the menu's closing would
+ * take a dialog it holds with it, so the Fleet's header keeps this, which answers the command's request and shows the
+ * dialog at once.
+ */
+export function OvernightRun({ nodeId }: { nodeId: string }) {
+  const [open, setOpen] = useState(false);
+  useUiRequest("overnightRun", (request) => {
+    if (request.id !== nodeId) return false;
+    setOpen(true);
+    return true;
+  });
+  return <OvernightDialog nodeId={nodeId} open={open} instant onOpenChange={setOpen} />;
+}
+
+function OvernightForm({ nodeId, onOpenChange, instant }: { nodeId: string; onOpenChange: (open: boolean) => void; instant?: boolean }) {
   const t = useMessages(missionMessages).overnight;
   const [start] = useState(() => initial(nodeId));
   const [hours, setHours] = useState(start.hours);
@@ -143,7 +159,7 @@ function OvernightForm({ nodeId, onOpenChange }: { nodeId: string; onOpenChange:
   return (
     <Dialog open onOpenChange={onOpenChange}>
       {/* The header and the footer stay put, the sections scroll between them (DialogBody): "Prepare the night" is always in view. */}
-      <DialogContent showCloseButton={false} className="sm:max-w-lg">
+      <DialogContent instant={instant} showCloseButton={false} className="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{start.changing ? t.titleChange : t.title}</DialogTitle>
           <DialogDescription>{t.description}</DialogDescription>

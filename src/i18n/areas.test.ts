@@ -1,5 +1,6 @@
 import { expect, it } from "vitest";
 import { canvasMessages } from "@/canvas/messages";
+import { catalogMessages } from "@/commands/catalog/messages";
 import { agentsMessages } from "@/agents/messages";
 import { notesMessages } from "@/notes/messages";
 import { presetsMessages } from "@/presets/messages";
@@ -33,8 +34,8 @@ it("The notice of an agent that waits", () => {
 });
 
 it("Group folding and tab moves", () => {
-  expect(messages(agentsMessages).groupMenu.fold).toBe("Fold the group");
-  expect(messages(agentsMessages).groupMenu.unfold).toBe("Unfold the group");
+  expect(messages(catalogMessages).foldGroup).toBe("Fold the group");
+  expect(messages(catalogMessages).unfoldGroup).toBe("Unfold the group");
   expect(messages(canvasMessages).foldGroup).toBe("Fold the group");
   expect(messages(agentsMessages).foldWaiting).toContain("Wait for the group's agents");
   expect(messages(shellMessages).tabs.moveLeft).toBe("Move left");
