@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState, type ReactElement } from "react";
+import { useMemo, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { ChevronDown } from "lucide-react";
 import { toastError } from "@/lib/errorToast";
 import { useCanvas } from "@/canvas/canvasStore";
@@ -7,7 +7,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -18,6 +17,8 @@ import { useFleetTypeChoices } from "@/fleetTypes/choice";
 import { fleetTypesMessages } from "@/fleetTypes/messages";
 import type { CommandContext } from "@/commands/command";
 import { CommandItem } from "@/menus/CommandItem";
+import { commandVisible, MenuRows } from "@/menus/MenuRows";
+import { useMenuEntries } from "@/menus/useMenuEntries";
 import { uiStore } from "@/store/ui";
 import { shellMessages } from "@/shell/messages";
 import { workspacesStore } from "@/store/workspaces";
@@ -74,6 +75,103 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [groupId, open],
   );
+  const entries = useMenuEntries("menu.group");
+  /** One key of the menu: a command of the registry, or one of its submenus. */
+  const render = (key: string): ReactNode => {
+    switch (key) {
+      case "group.addAgent":
+        return (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>{t.groupMenu.addAgent}</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent>
+                {addable.map((id) => {
+                  const meta = AGENTS[id];
+                  return (
+                    <DropdownMenuItem
+                      key={id}
+                      onSelect={() => {
+                        noteLaunched(id);
+                        void addAgentToGroup(groupId, id).catch((error: unknown) =>
+                          toastError(messages(agentsMessages).launchFailed, { error, next: messages(agentsMessages).launchNext }),
+                        );
+                      }}
+                    >
+                      <meta.Icon /> {meta.label}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+        );
+      // Its members inside its frame in a layout of the list, this once (the tree: who opened whom, downward, src/agents/arrangeTree.ts); one undo.
+      case "group.arrange":
+        return (
+          <DropdownMenuSub>
+            <DropdownMenuSubTrigger>{t.groupMenu.arrange}</DropdownMenuSubTrigger>
+            <DropdownMenuSubContent data-arrange-layouts>
+              {ARRANGE_LAYOUTS.map((layout) => (
+                <DropdownMenuItem key={layout} onSelect={() => arrangeGroupAs(groupId, layout)}>
+                  {layouts[layout]}
+                </DropdownMenuItem>
+              ))}
+            </DropdownMenuSubContent>
+          </DropdownMenuSub>
+        );
+      // After the menu has closed, so its focus handling leaves the name field alone.
+      case "group.rename":
+        return (
+          <CommandItem
+            id={key}
+            ctx={ctx}
+            before={() => {
+              renaming.current = true;
+            }}
+            run={() => requestAnimationFrame(() => uiStore.getState().setRenamingGroup(groupId))}
+          />
+        );
+      // A group of groups links no Fleet (./nests.ts): its groups do, each.
+      case "group.linkFleet":
+        return noFleet ? (
+            // No installed CLI runs a Fleet: said on the row, in words, where a click would only be refused.
+            <DropdownMenuItem disabled data-fleet-needs className="flex-col items-start gap-0">
+              <span>{t.groupMenu.linkFleet}</span>
+              <span className="text-(length:--text-ui) leading-5 text-dp-text-2">{fleetNeeds()}</span>
+            </DropdownMenuItem>
+          ) : fleetTypes.length === 0 ? (
+            <DropdownMenuItem onSelect={() => linkFleetOfType(groupId)}>{t.groupMenu.linkFleet}</DropdownMenuItem>
+          ) : (
+            <DropdownMenuSub>
+              <DropdownMenuSubTrigger>{t.groupMenu.linkFleet}</DropdownMenuSubTrigger>
+              <DropdownMenuSubContent aria-label={fleetTypesText.picker.list} data-fleet-types className="w-72">
+                {/* Generic first: today's Fleet. Each type's line, when it has one, follows its name. */}
+                <DropdownMenuItem data-fleet-type-pick="generic" onSelect={() => linkFleetOfType(groupId)}>
+                  <span className="shrink-0">{fleetTypesText.generic.name}</span>
+                  <span className="min-w-0 truncate text-(length:--text-ui) text-dp-text-2">{fleetTypesText.generic.description}</span>
+                </DropdownMenuItem>
+                {fleetTypes.map((type) => (
+                  <DropdownMenuItem key={type.id} data-fleet-type-pick={type.id} onSelect={() => linkFleetOfType(groupId, type.id)}>
+                    <span className="shrink-0">{type.name}</span>
+                    <span className="min-w-0 truncate text-(length:--text-ui) text-dp-text-2">{type.description}</span>
+                  </DropdownMenuItem>
+                ))}
+              </DropdownMenuSubContent>
+            </DropdownMenuSub>
+          );
+      case "group.speciality":
+        return <SpecialityMenu groupId={groupId} speciality={speciality} onDone={() => setOpen(false)} />;
+      case "group.pantheon":
+        return <NamesMenu current={pantheon} onPick={(id) => setGroupPantheon(groupId, id)} />;
+      default:
+        return <CommandItem id={key} ctx={ctx} />;
+    }
+  };
+  /** A group of groups takes its own rows only; the submenus are drawn whatever the registry says. */
+  const NEST_ROWS = new Set(["group.arrange", "group.rename", "group.pause", "group.resume", "group.ungroup", "group.close"]);
+  const visible = (key: string) => {
+    if (nest) return NEST_ROWS.has(key);
+    if (key === "group.addAgent" || key === "group.arrange" || key === "group.speciality" || key === "group.pantheon") return true;
+    return commandVisible(key, ctx);
+  };
   return (
     <DropdownMenu
       open={open}
@@ -109,88 +207,7 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
           renaming.current = false;
         }}
       >
-        {!nest && (
-          <DropdownMenuSub>
-            <DropdownMenuSubTrigger>{t.groupMenu.addAgent}</DropdownMenuSubTrigger>
-            <DropdownMenuSubContent>
-              {addable.map((id) => {
-                const meta = AGENTS[id];
-                return (
-                  <DropdownMenuItem
-                    key={id}
-                    onSelect={() => {
-                      noteLaunched(id);
-                      void addAgentToGroup(groupId, id).catch((error: unknown) =>
-                        toastError(messages(agentsMessages).launchFailed, { error, next: messages(agentsMessages).launchNext }),
-                      );
-                    }}
-                  >
-                    <meta.Icon /> {meta.label}
-                  </DropdownMenuItem>
-                );
-              })}
-            </DropdownMenuSubContent>
-          </DropdownMenuSub>
-        )}
-        {/* Its members inside its frame in a layout of the list, this once (the tree: who opened whom, downward, src/agents/arrangeTree.ts); one undo. */}
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>{t.groupMenu.arrange}</DropdownMenuSubTrigger>
-          <DropdownMenuSubContent data-arrange-layouts>
-            {ARRANGE_LAYOUTS.map((layout) => (
-              <DropdownMenuItem key={layout} onSelect={() => arrangeGroupAs(groupId, layout)}>
-                {layouts[layout]}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
-        {/* After the menu has closed, so its focus handling leaves the name field alone. */}
-        <CommandItem
-          id="group.rename"
-          ctx={ctx}
-          before={() => {
-            renaming.current = true;
-          }}
-          run={() => requestAnimationFrame(() => uiStore.getState().setRenamingGroup(groupId))}
-        />
-        {/* A group of groups links no Fleet (./nests.ts): its groups do, each. */}
-        {!nest &&
-          (noFleet ? (
-            // No installed CLI runs a Fleet: said on the row, in words, where a click would only be refused.
-            <DropdownMenuItem disabled data-fleet-needs className="flex-col items-start gap-0">
-              <span>{t.groupMenu.linkFleet}</span>
-              <span className="text-(length:--text-ui) leading-5 text-dp-text-2">{fleetNeeds()}</span>
-            </DropdownMenuItem>
-          ) : fleetTypes.length === 0 ? (
-            <DropdownMenuItem onSelect={() => linkFleetOfType(groupId)}>{t.groupMenu.linkFleet}</DropdownMenuItem>
-          ) : (
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>{t.groupMenu.linkFleet}</DropdownMenuSubTrigger>
-              <DropdownMenuSubContent aria-label={fleetTypesText.picker.list} data-fleet-types className="w-72">
-                {/* Generic first: today's Fleet. Each type's line, when it has one, follows its name. */}
-                <DropdownMenuItem data-fleet-type-pick="generic" onSelect={() => linkFleetOfType(groupId)}>
-                  <span className="shrink-0">{fleetTypesText.generic.name}</span>
-                  <span className="min-w-0 truncate text-(length:--text-ui) text-dp-text-2">{fleetTypesText.generic.description}</span>
-                </DropdownMenuItem>
-                {fleetTypes.map((type) => (
-                  <DropdownMenuItem key={type.id} data-fleet-type-pick={type.id} onSelect={() => linkFleetOfType(groupId, type.id)}>
-                    <span className="shrink-0">{type.name}</span>
-                    <span className="min-w-0 truncate text-(length:--text-ui) text-dp-text-2">{type.description}</span>
-                  </DropdownMenuItem>
-                ))}
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
-          ))}
-        <CommandItem id="group.pause" ctx={ctx} />
-        <CommandItem id="group.resume" ctx={ctx} />
-        {!nest && <CommandItem id="group.remoteControl" ctx={ctx} />}
-        {!nest && <CommandItem id="group.notes" ctx={ctx} />}
-        {!nest && <SpecialityMenu groupId={groupId} speciality={speciality} onDone={() => setOpen(false)} />}
-        {!nest && <NamesMenu current={pantheon} onPick={(id) => setGroupPantheon(groupId, id)} />}
-        <DropdownMenuSeparator />
-        {!nest && <CommandItem id="group.fold" ctx={ctx} />}
-        <CommandItem id="group.ungroup" ctx={ctx} />
-        <DropdownMenuSeparator />
-        <CommandItem id="group.close" ctx={ctx} />
+        <MenuRows entries={entries} render={render} visible={visible} />
       </DropdownMenuContent>
     </DropdownMenu>
   );

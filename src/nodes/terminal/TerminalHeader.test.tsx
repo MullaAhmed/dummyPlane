@@ -15,6 +15,7 @@ import { relaunchTerminal, stopTerminal } from "./registry";
 import { TerminalHeader } from "./TerminalHeader";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 import { tabTo } from "@/components/ui/tabTo";
+import { menuLayoutStore } from "@/menus/menuLayout";
 
 // The model router switch reads the mission store, which reaches the canvas.
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -268,7 +269,8 @@ it("holds its restart entries back while the terminal is being started again, an
   try {
     const view = await mount(<TerminalHeader nodeId="batman" payload={{ ...claude, claudeSessionId: "s-old" }} status={{ state: "exited", code: 0 }} />);
     const items = await openMore(view.host);
-    const restarts = items().filter((item) => ["Resume the session", "New session", "Latest in the folder"].includes(item.textContent ?? ""));
+    // Greyed, each says why beside its name.
+    const restarts = items().filter((item) => ["Resume the session", "New session", "Latest in the folder"].some((label) => item.textContent === `${label}a restart is under way`));
     expect(restarts.map((item) => item.getAttribute("aria-disabled"))).toEqual(["true", "true", "true"]);
     for (const item of restarts) await act(async () => item.click());
     expect(relaunchTerminal).not.toHaveBeenCalled();
@@ -549,4 +551,19 @@ describe("a manager sub-agent's badge", () => {
     expect(view.host.querySelector("[data-coordinator]")).toBeNull();
     await view.unmount();
   });
+});
+
+it("follows the person's layout: a hidden row is gone, a pinned one comes first, a locked one stays", async () => {
+  await seed(claude, "running");
+  menuLayoutStore.setState({ layouts: { "menu.terminal": { pinned: ["terminal.copyLink"], order: [], hidden: ["terminal.review", "terminal.stop", "terminal.note"] } } });
+  try {
+    const view = await mount(<TerminalHeader nodeId="batman" payload={claude} status={{ state: "running" }} />);
+    const items = await openMore(view.host);
+    // Copy link first (pinned, then a separator), Review and the note gone, Stop the process still there: it is locked.
+    expect(textOf(items())).toEqual(["Copy link", "Minimize", "Resume the session", "New session", "Latest in the folder", "Stop the process"]);
+    expect(document.querySelector('[role="menu"]')!.children[1]!.getAttribute("role")).toBe("separator");
+    await view.unmount();
+  } finally {
+    menuLayoutStore.setState({ layouts: {} });
+  }
 });

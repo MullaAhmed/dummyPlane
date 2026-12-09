@@ -1,6 +1,7 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import { Check, ChevronRight, Download, FileText, Kanban, Network } from "lucide-react";
 import { toastError } from "@/lib/errorToast";
+import { useMenuEntries } from "@/menus/useMenuEntries";
 import { useUiRequest } from "@/commands/uiRequests";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -274,6 +275,121 @@ export function AgentMenu({
   /** The agents known not to be on this PC: behind "Install another agent…", never in the list of what launches. */
   const toInstall = launchOrder(agents).filter((id) => id !== "shell" && missing(id));
 
+  const entries = useMenuEntries("menu.add");
+  const sectionTitle = (id: string) => (t.agentMenu.sections as Record<string, string>)[id] ?? id;
+  const agentOf = (key: string): AgentId | null => (key === "agent.custom" ? "custom" : key.startsWith("agent.launch.") ? (key.slice("agent.launch.".length) as AgentId) : null);
+  /** Whether a key of the menu shows now: an agent known not to be installed is behind "Install another agent…", not here. */
+  const shows = (key: string) => {
+    if (key === "agent.install") return toInstall.length > 0;
+    const id = agentOf(key);
+    return id === null ? true : !missing(id);
+  };
+  const installRow = () => (
+          <Button type="button" variant="ghost" data-install-list onClick={() => showView("installs", "[data-install-list]")} className={ROW}>
+            <span className="grid size-7 place-items-center rounded-md bg-dp-field text-dp-text-2">
+              <Download className="size-4" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.agentMenu.installAnother}</span>
+              <span className="block truncate text-xs text-dp-text-2">{t.agentMenu.installAnotherHint(toInstall.map((id) => AGENTS[id].label))}</span>
+            </span>
+            <ChevronRight className="size-3.5 text-dp-text-2" />
+          </Button>
+  );
+  const shellRow = () => (
+    <>
+        {/* One row: the shell is chosen in the view it opens, among the ones this machine has. */}
+        <Button type="button" variant="ghost" data-agent-pick="shell" onClick={() => pick("shell")} className={ROW}>
+          <ShellIcon shell="default" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-(length:--text-ui) font-medium text-dp-text">{AGENTS.shell.label}</span>
+            <span className="block truncate text-xs text-dp-text-2">
+              {shellChoices.length ? t.agentMenu.shellChoices(shellChoices.map((shell) => SHELL_LABELS[shell])) : t.agentMenu.plainShell}
+            </span>
+          </span>
+          {shellChoices.length > 1 && <ChevronRight className="size-3.5 text-dp-text-2" />}
+        </Button>
+    </>
+  );
+  const fleetRow = () => (
+    <>
+        {/* Placed the same way as an agent. */}
+        <Button
+          type="button"
+          variant="ghost"
+          data-fleet-pick
+          disabled={noFleet}
+          // Fleet types to choose from: their view, as the Shell's shells. None: the fleet is placed at once.
+          onClick={() => (fleetTypes.length > 0 ? showView("fleet", "[data-fleet-pick]") : placeFleetOf())}
+          className={cn(ROW, "disabled:opacity-100")}
+        >
+          <span className="grid size-7 place-items-center rounded-md bg-dp-accent-soft text-dp-accent-ink group-disabled/button:opacity-50">
+            <Network className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-(length:--text-ui) font-medium text-dp-text group-disabled/button:text-dp-text-3">{t.agentMenu.fleet}</span>
+            <span data-fleet-needs={noFleet || undefined} className="block text-(length:--text-ui) leading-5 text-dp-text-2 group-disabled/button:text-dp-text-3">
+              {noFleet ? fleetNeeds() : t.agentMenu.fleetHint}
+            </span>
+          </span>
+          {fleetTypes.length > 0 && !noFleet && <ChevronRight className="size-3.5 text-dp-text-2" />}
+        </Button>
+    </>
+  );
+  const kanbanRow = () => (
+    <>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={() => {
+            setOpen(false);
+            placeKanban(placeAt ?? undefined);
+          }}
+          className={ROW}
+        >
+          <span className="grid size-7 place-items-center rounded-md bg-dp-field text-dp-text-2">
+            <Kanban className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.agentMenu.kanban}</span>
+            <span className="block text-(length:--text-ui) leading-5 text-dp-text-2">{t.agentMenu.kanbanHint}</span>
+          </span>
+        </Button>
+    </>
+  );
+  const markdownRow = () => (
+    <>
+        {/* The system's file dialog asks which, from the project's folder; the file node shows it rendered. */}
+        <Button
+          type="button"
+          variant="ghost"
+          data-markdown-pick
+          onClick={() => {
+            setOpen(false);
+            void placeMarkdown(placeAt ?? undefined);
+          }}
+          className={ROW}
+        >
+          <span className="grid size-7 place-items-center rounded-md bg-dp-field text-dp-text-2">
+            <FileText className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.agentMenu.markdown}</span>
+            <span className="block text-(length:--text-ui) leading-5 text-dp-text-2">{t.agentMenu.markdownHint}</span>
+          </span>
+        </Button>
+    </>
+  );
+  /** One key of the menu: an agent's row, or the Install row, the Shell, the Fleet, the board or the Markdown file. */
+  const row = (key: string): ReactNode => {
+    if (key === "agent.install") return installRow();
+    if (key === "agent.launch.shell") return shellRow();
+    if (key === "agent.fleet") return fleetRow();
+    if (key === "studio.kanban") return kanbanRow();
+    if (key === "studio.markdown") return markdownRow();
+    const id = agentOf(key);
+    return id === null ? null : agentRow(id);
+  };
   return (
     <Popover
       open={open}
@@ -310,101 +426,24 @@ export function AgentMenu({
             <Separator className="my-1.5" />
             {/* 2 px of room for the rows' focus ring, which the scroll would clip. */}
             <div ref={agentRows} data-agent-rows className="-m-0.5 flex min-h-0 flex-col overflow-y-auto p-0.5">
-              <Section name="agents" title={t.agentMenu.sections.agents}>
-                {/* The Default agent, the other installed CLIs by name, Ollama and Custom last: one row after them leads to the rest. */}
-                {launchOrder(agents)
-                  .filter((id) => id !== "shell" && !missing(id))
-                  .map((id) => agentRow(id))}
-                {toInstall.length > 0 && (
-                  <Button type="button" variant="ghost" data-install-list onClick={() => showView("installs", "[data-install-list]")} className={ROW}>
-                    <span className="grid size-7 place-items-center rounded-md bg-dp-field text-dp-text-2">
-                      <Download className="size-4" />
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.agentMenu.installAnother}</span>
-                      <span className="block truncate text-xs text-dp-text-2">{t.agentMenu.installAnotherHint(toInstall.map((id) => AGENTS[id].label))}</span>
-                    </span>
-                    <ChevronRight className="size-3.5 text-dp-text-2" />
-                  </Button>
-                )}
-              </Section>
-              <Separator className="my-1" />
-              <Section name="terminals" title={t.agentMenu.sections.terminals}>
-                {/* One row: the shell is chosen in the view it opens, among the ones this machine has. */}
-                <Button type="button" variant="ghost" data-agent-pick="shell" onClick={() => pick("shell")} className={ROW}>
-                  <ShellIcon shell="default" />
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-(length:--text-ui) font-medium text-dp-text">{AGENTS.shell.label}</span>
-                    <span className="block truncate text-xs text-dp-text-2">
-                      {shellChoices.length ? t.agentMenu.shellChoices(shellChoices.map((shell) => SHELL_LABELS[shell])) : t.agentMenu.plainShell}
-                    </span>
-                  </span>
-                  {shellChoices.length > 1 && <ChevronRight className="size-3.5 text-dp-text-2" />}
-                </Button>
-              </Section>
-              <Separator className="my-1" />
-              <Section name="boards" title={t.agentMenu.sections.boards}>
-                {/* Placed the same way as an agent. */}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  data-fleet-pick
-                  disabled={noFleet}
-                  // Fleet types to choose from: their view, as the Shell's shells. None: the fleet is placed at once.
-                  onClick={() => (fleetTypes.length > 0 ? showView("fleet", "[data-fleet-pick]") : placeFleetOf())}
-                  className={cn(ROW, "disabled:opacity-100")}
-                >
-                  <span className="grid size-7 place-items-center rounded-md bg-dp-accent-soft text-dp-accent-ink group-disabled/button:opacity-50">
-                    <Network className="size-4" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-(length:--text-ui) font-medium text-dp-text group-disabled/button:text-dp-text-3">{t.agentMenu.fleet}</span>
-                    <span data-fleet-needs={noFleet || undefined} className="block text-(length:--text-ui) leading-5 text-dp-text-2 group-disabled/button:text-dp-text-3">
-                      {noFleet ? fleetNeeds() : t.agentMenu.fleetHint}
-                    </span>
-                  </span>
-                  {fleetTypes.length > 0 && !noFleet && <ChevronRight className="size-3.5 text-dp-text-2" />}
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={() => {
-                    setOpen(false);
-                    placeKanban(placeAt ?? undefined);
-                  }}
-                  className={ROW}
-                >
-                  <span className="grid size-7 place-items-center rounded-md bg-dp-field text-dp-text-2">
-                    <Kanban className="size-4" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.agentMenu.kanban}</span>
-                    <span className="block text-(length:--text-ui) leading-5 text-dp-text-2">{t.agentMenu.kanbanHint}</span>
-                  </span>
-                </Button>
-              </Section>
-              <Separator className="my-1" />
-              <Section name="files" title={t.agentMenu.sections.files}>
-                {/* The system's file dialog asks which, from the project's folder; the file node shows it rendered. */}
-                <Button
-                  type="button"
-                  variant="ghost"
-                  data-markdown-pick
-                  onClick={() => {
-                    setOpen(false);
-                    void placeMarkdown(placeAt ?? undefined);
-                  }}
-                  className={ROW}
-                >
-                  <span className="grid size-7 place-items-center rounded-md bg-dp-field text-dp-text-2">
-                    <FileText className="size-4" />
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.agentMenu.markdown}</span>
-                    <span className="block text-(length:--text-ui) leading-5 text-dp-text-2">{t.agentMenu.markdownHint}</span>
-                  </span>
-                </Button>
-              </Section>
+              {entries.pinned.some(shows) && (
+                <>
+                  <Section name="pinned" title={t.agentMenu.sections.pinned}>
+                    {entries.pinned.filter(shows).map((key) => <Fragment key={key}>{row(key)}</Fragment>)}
+                  </Section>
+                  <Separator className="my-1" />
+                </>
+              )}
+              {entries.sections
+                .filter((section) => section.keys.some(shows))
+                .map((section, i) => (
+                  <Fragment key={section.id}>
+                    {i > 0 && <Separator className="my-1" />}
+                    <Section name={section.id} title={sectionTitle(section.id)}>
+                      {section.keys.filter(shows).map((key) => <Fragment key={key}>{row(key)}</Fragment>)}
+                    </Section>
+                  </Fragment>
+                ))}
             </div>
             <div className="mt-1 flex items-center justify-between border-t border-dp-line px-2 pt-2 text-xs text-dp-text-2">
               <span>{placeAt ? t.agentMenu.placedWhereClicked : t.agentMenu.thenClickCanvas}</span>

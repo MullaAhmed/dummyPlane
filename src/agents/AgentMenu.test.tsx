@@ -19,6 +19,7 @@ import { launchAgent } from "./launchAgent";
 import { arrive } from "@/canvas/arrive";
 import { placeMarkdown } from "@/studio/placeMarkdown";
 import { tabTo } from "@/components/ui/tabTo";
+import { menuLayoutStore } from "@/menus/menuLayout";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
@@ -781,4 +782,22 @@ it("puts the CLI launched last first, wherever it stands in the catalog", async 
   const picks = [...document.body.querySelectorAll<HTMLElement>("[data-agent-pick]")].map((el) => el.dataset.agentPick);
   expect(picks.slice(0, 2)).toEqual(["qwen", "claude"]);
   defaultAgentStore.setState({ choice: "last", last: null });
+});
+
+it("follows the person's layout: a hidden row is gone, a pinned one comes first under its own heading, the install row stays", async () => {
+  agents = only("claude", "gemini", "codex");
+  menuLayoutStore.setState({ layouts: { "menu.add": { pinned: ["studio.kanban"], order: [], hidden: ["agent.launch.gemini", "studio.markdown", "agent.install"] } } });
+  try {
+    await openMenu();
+    const picks = [...document.body.querySelectorAll<HTMLElement>("[data-agent-pick]")].map((el) => el.dataset.agentPick);
+    expect(picks).toEqual(["claude", "codex", "custom", "shell"]);
+    expect(document.body.querySelector("[data-markdown-pick]")).toBeNull();
+    // Pinned: the board's row leads, under "Pinned", and leaves its own section.
+    const headings = [...document.body.querySelectorAll("[data-section]")].map((el) => el.textContent);
+    expect(headings).toEqual(["Pinned", "Agents", "Terminals", "Fleet and boards"]);
+    // Install another agent… is locked: it stays though the layout hides it.
+    expect(installRow()).not.toBeNull();
+  } finally {
+    menuLayoutStore.setState({ layouts: {} });
+  }
 });

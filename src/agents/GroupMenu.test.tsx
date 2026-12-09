@@ -13,6 +13,7 @@ import { AGENT_IDS, type AgentInfo } from "@/ipc/pty";
 import { agentsStore } from "./agentsStore";
 import { addAgentToGroup, setGroupFolded } from "./groups";
 import { setRemoteControlAll } from "./remoteControl";
+import { menuLayoutStore } from "@/menus/menuLayout";
 import { nodesStore, updateSession } from "@/store/nodes";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -224,4 +225,25 @@ it("checks Remote Control when every Claude session of the group has it, and tur
   expect(setRemoteControlAll).toHaveBeenLastCalledWith(["c1", "c2", "s1"], false);
   await act(async () => root.unmount());
   document.body.replaceChildren();
+});
+
+it("follows the person's layout: a hidden row is gone, a pinned one comes first, the group's Close stays", async () => {
+  mockIPC(() => []);
+  canvasStore.setState({ frames: [frame(false)] as never });
+  agentsStore.setState({ agents: AGENT_IDS.map((id) => ({ id, available: id === "claude" })), loaded: true });
+  menuLayoutStore.setState({ layouts: { "menu.group": { pinned: ["group.close", "group.ungroup"], order: [], hidden: ["group.close", "group.rename", "group.notes", "group.speciality", "group.pantheon"] } } });
+  try {
+    const { root } = await openGroupMenu();
+    const rows = menuRows();
+    // Close the group is locked: pinned, it comes first; Rename, Notes, Speciality and Pantheon are gone.
+    expect(rows.slice(0, 2)).toEqual(["Close the group", "Ungroup"]);
+    expect(rows).not.toContain("Rename the group");
+    expect(rows).not.toContain("Notes of the group…");
+    expect(rows).not.toContain("Speciality");
+    expect(rows).toEqual(expect.arrayContaining(["Add an agent", "Arrange", "Pause group"]));
+    await act(async () => root.unmount());
+    document.body.replaceChildren();
+  } finally {
+    menuLayoutStore.setState({ layouts: {} });
+  }
 });

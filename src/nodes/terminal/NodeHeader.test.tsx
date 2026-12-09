@@ -25,7 +25,8 @@ async function mount(node: React.ReactNode) {
 describe("the header of a terminal and of a Fleet", () => {
   it("are built from the same pieces, so they cannot drift: one row, one name, one status, one menu, one Close", () => {
     for (const file of ["nodes/terminal/TerminalHeader.tsx", "nodes/fleet/FleetNode.tsx"]) {
-      const source = readSource(file);
+      // The Fleet's menu is its own component (FleetMenu), built on the same HeaderMenu.
+      const source = readSource(file) + (file === "nodes/fleet/FleetNode.tsx" ? readSource("nodes/fleet/FleetMenu.tsx") : "");
       // A Fleet's pill is the same one, with its mission's word where its mission is open (`FleetStatusPill`).
       const pill = file === "nodes/fleet/FleetNode.tsx" ? "<FleetStatusPill" : "<StatusPill";
       for (const piece of ["<NodeHeader", "<NodeHeaderEnd", "<NameField", pill, "<HeaderMenu", "<HeaderButton", "<RemoteButton"]) {

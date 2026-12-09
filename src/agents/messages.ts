@@ -156,7 +156,7 @@ export const agentsMessages = defineMessages({
       /** In the hint of an agent whose commands dummyPlane does not read (`DELETES_NOT_BLOCKED`), and under it in the Install list. */
       deletesNotBlocked: "Not guarded: recursive deletes outside the worktree are not blocked",
       /** What the ＋ menu adds, in its sections: the agents, the terminals, the fleet and the boards, then the files. */
-      sections: { agents: "Agents", terminals: "Terminals", boards: "Fleet and boards", files: "Files" },
+      sections: { pinned: "Pinned", agents: "Agents", terminals: "Terminals", boards: "Fleet and boards", files: "Files" },
       markdown: "Markdown",
       markdownHint: "a .md file of the project, rendered",
       /** Under "Shell" before the shells are known: what it opens. */

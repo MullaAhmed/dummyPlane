@@ -8,6 +8,7 @@ import { requestUi } from "@/commands/uiRequests";
 import { agentActivityStore } from "@/store/agentActivity";
 import { toastError } from "@/lib/errorToast";
 import { setRemoteControlAll } from "@/agents/remoteControl";
+import { menuLayoutStore } from "@/menus/menuLayout";
 import { refusedStore } from "@/mission/land";
 import { askLeftovers } from "@/mission/leftovers";
 import { NEW_MISSION, type MissionState } from "@/mission/mission";
@@ -375,6 +376,16 @@ describe("its header, the same chrome as a terminal's", () => {
       await openMenu();
       expect(ticked()).toBe("false");
     });
+  });
+
+  it("follows the person's layout: a hidden row is gone and a pinned one comes first", async () => {
+    menuLayoutStore.setState({ layouts: { "menu.fleet": { pinned: ["fleet.loops"], order: [], hidden: ["fleet.copyLink", "fleet.note", "fleet.overnight"] } } });
+    try {
+      await openMenu();
+      expect(rows()).toEqual(["Loops…", "—", "Rename", "—", "Pause allno agent linked", "Resume allno agent linked", "Remote Control for the team", "—", "Clean up leftovers…"]);
+    } finally {
+      menuLayoutStore.setState({ layouts: {} });
+    }
   });
 
   describe("Clean up leftovers…", () => {

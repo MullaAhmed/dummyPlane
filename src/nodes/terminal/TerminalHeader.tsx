@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 import { ChevronDown, X } from "lucide-react";
 import {
   DropdownMenu,
@@ -22,6 +22,8 @@ import { Hint, HintedButton } from "@/shell/buttons";
 import { modelLabel } from "@/mission/router";
 import type { CommandContext } from "@/commands/command";
 import { CommandItem } from "@/menus/CommandItem";
+import { MenuRows, commandVisible } from "@/menus/MenuRows";
+import { useMenuEntries } from "@/menus/useMenuEntries";
 import { ROLES } from "@/agents/roles";
 import type { AgentId } from "@/ipc/pty";
 import { RouterFollowItem, routerInertText } from "@/mission/RouterToggle";
@@ -67,42 +69,51 @@ function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running
     () => ({ project: true, workspaceId: nodesStore.getState().nodes[nodeId]?.workspaceId ?? null, terminalCount: 1, terminalId: nodeId }),
     [nodeId],
   );
+  const entries = useMenuEntries("menu.terminal");
+  /** One key of the menu: a command of the registry, or a block of this menu's own. */
+  const render = (key: string): ReactNode => {
+    switch (key) {
+      case "terminal.duplicate":
+        return <CommandItem id={key} ctx={ctx} run={onDuplicate} />;
+      case "terminal.note":
+        return <CommandItem id={key} ctx={ctx} before={keepFocusAfterMenu} />;
+      case "terminal.restart":
+        return resumes(payload) ? (
+          <>
+            <DropdownMenuLabel>{t.relaunch}</DropdownMenuLabel>
+            <CommandItem id="terminal.resumeSession" ctx={ctx} />
+            <CommandItem id="terminal.newSession" ctx={ctx} />
+            <CommandItem id="terminal.continueLatest" ctx={ctx} />
+          </>
+        ) : (
+          <CommandItem id="terminal.relaunch" ctx={ctx} />
+        );
+      // The router's switch is in an agent's foot, beside Link, once; here only the way back to following Settings, while it is set (and where it has something to route).
+      case "router.follow":
+        return <RouterFollowItem nodeId={nodeId} />;
+      // The model chip says it from 28rem of header on; here it is said, and cleared, at any width.
+      case "terminal.model":
+        return (
+          <>
+            <DropdownMenuLabel>{t.modelChosen(modelLabel(payload.model ?? ""))}</DropdownMenuLabel>
+            <CommandItem id="terminal.modelDefault" ctx={ctx} />
+          </>
+        );
+      default:
+        return <CommandItem id={key} ctx={ctx} />;
+    }
+  };
+  const visible = (key: string) => {
+    if (key === "terminal.duplicate") return onDuplicate !== undefined;
+    if (key === "terminal.restart") return true;
+    if (key === "router.follow") return !routerInertText(payload);
+    if (key === "terminal.model") return payload.model !== undefined;
+    if (key === "terminal.stop") return running && commandVisible(key, ctx);
+    return commandVisible(key, ctx);
+  };
   return (
     <HeaderMenu label={t.more}>
-      <CommandItem id="terminal.review" ctx={ctx} />
-      <CommandItem id="terminal.minimize" ctx={ctx} />
-      {onDuplicate && <CommandItem id="terminal.duplicate" ctx={ctx} run={onDuplicate} />}
-      <CommandItem id="terminal.note" ctx={ctx} before={keepFocusAfterMenu} />
-      {/* Its dummyplane:// address, which an agent reads with read_node. */}
-      <CommandItem id="terminal.copyLink" ctx={ctx} />
-      <CommandItem id="terminal.leaveGroup" ctx={ctx} />
-      <DropdownMenuSeparator />
-      {resumes(payload) ? (
-        <>
-          <DropdownMenuLabel>{t.relaunch}</DropdownMenuLabel>
-          <CommandItem id="terminal.resumeSession" ctx={ctx} />
-          <CommandItem id="terminal.newSession" ctx={ctx} />
-          <CommandItem id="terminal.continueLatest" ctx={ctx} />
-        </>
-      ) : (
-        <CommandItem id="terminal.relaunch" ctx={ctx} />
-      )}
-      {/* The router's switch is in an agent's foot, beside Link, once; here only the way back to following Settings, while it is set (and where it has something to route). */}
-      {!routerInertText(payload) && <RouterFollowItem nodeId={nodeId} />}
-      {/* The model chip says it from 28rem of header on; here it is said, and cleared, at any width. */}
-      {payload.model && (
-        <>
-          <DropdownMenuSeparator />
-          <DropdownMenuLabel>{t.modelChosen(modelLabel(payload.model))}</DropdownMenuLabel>
-          <CommandItem id="terminal.modelDefault" ctx={ctx} />
-        </>
-      )}
-      {running && (
-        <>
-          <DropdownMenuSeparator />
-          <CommandItem id="terminal.stop" ctx={ctx} />
-        </>
-      )}
+      <MenuRows entries={entries} render={render} visible={visible} />
     </HeaderMenu>
   );
 }

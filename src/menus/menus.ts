@@ -1,4 +1,4 @@
-import { agentsStore, isAvailable } from "@/agents/agentsStore";
+import { agentsStore } from "@/agents/agentsStore";
 import { AGENT_IDS, type AgentId } from "@/ipc/pty";
 import { launchOrder } from "@/agents/catalog";
 import { messages } from "@/i18n";
@@ -93,7 +93,8 @@ const launchKey = (id: AgentId) => (id === "custom" ? "agent.custom" : `agent.la
 function addAgentKeys(): string[] {
   const agents = agentsStore.getState().agents ?? [];
   return launchOrder(agents)
-    .filter((id) => id !== "shell" && (id === "custom" || isAvailable(agents, id)))
+    // As the menu draws them: the agents known not to be installed are behind "Install another agent…".
+    .filter((id) => id !== "shell" && !agents.some((a) => a.id === id && !a.available))
     .map(launchKey);
 }
 
@@ -108,7 +109,8 @@ export function menuDef(id: MenuId): MenuDef {
         ...none,
         sections: [
           { id: "node", keys: ["terminal.review", "terminal.minimize", "terminal.duplicate", "terminal.note", "terminal.copyLink", "terminal.leaveGroup"] },
-          { id: "restart", keys: ["terminal.restart", "router.follow", "terminal.model"] },
+          { id: "restart", keys: ["terminal.restart", "router.follow"] },
+          { id: "model", keys: ["terminal.model"] },
           { id: "danger", keys: ["terminal.stop"] },
         ],
         locks: lock("terminal.stop"),
