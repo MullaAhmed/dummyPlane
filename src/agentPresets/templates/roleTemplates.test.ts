@@ -37,6 +37,18 @@ describe("the role preset templates", () => {
     expect(AGENT_PRESET_TEMPLATES[0]?.id).toBe(FRONTEND_REVIEWER_ID);
   });
 
+  it("make Claude presets, and a stored one still reads as one: presets of the other CLIs leave them as they are", () => {
+    for (const template of AGENT_PRESET_TEMPLATES) {
+      expect(template.preset.agent, template.id).toBe("claude");
+      expect(readAgentPreset({ id: "x", ...template.preset })?.agent, template.id).toBe("claude");
+    }
+    // A preset stored before presets had a CLI of their own reads as Claude's.
+    expect(readAgentPreset({ id: "x", name: "Old" })?.agent).toBe("claude");
+    expect(readAgentPreset({ id: "x", name: "Codex's", agent: "codex" })?.agent).toBe("codex");
+    // A CLI that takes no part of a preset is none: the preset is left out of the read, kept aside.
+    expect(readAgentPreset({ id: "x", name: "Aider's", agent: "aider" })).toBeUndefined();
+  });
+
   it("are each listed once, under an id and a name no other takes whatever the case", () => {
     const ids = AGENT_PRESET_TEMPLATES.map((template) => template.id);
     const names = AGENT_PRESET_TEMPLATES.map((template) => template.preset.name.trim().toLowerCase());

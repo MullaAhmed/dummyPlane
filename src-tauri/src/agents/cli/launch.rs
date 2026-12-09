@@ -112,7 +112,13 @@ impl AgentLaunch {
             extras: self.extras.clone(),
             fleet_type: self.fleet_type.clone(),
             add_dirs: self.add_dirs.clone(),
+            preset: self.preset.clone(),
         }
+    }
+
+    /// Its preset, when it applies: an agent's, not a Fleet's nor a Manager's, whose role setups stay their own.
+    pub fn applied_preset(&self) -> Option<&crate::agents::presets::PresetLaunch> {
+        self.preset.as_ref().filter(|_| self.role == Role::Agent)
     }
 }
 

@@ -15,7 +15,6 @@ describe("what a CLI does not do, read from the table", () => {
   it("lists a cell that is not built, in the fold's order, with no reason where it is only not built yet", () => {
     expect(notOn("codex")).toEqual([
       { feature: "remote", why: null },
-      { feature: "presets", why: null },
       { feature: "deleteGuard", why: null },
     ]);
   });

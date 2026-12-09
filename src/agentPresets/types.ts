@@ -1,5 +1,5 @@
 import { presetAgents } from "@/agents/capabilities";
-import type { Permission } from "@/ipc/pty";
+import type { AgentId, Permission } from "@/ipc/pty";
 import { readEffort, type EffortLevel } from "@/mission/router";
 
 /**
@@ -8,9 +8,9 @@ import { readEffort, type EffortLevel } from "@/mission/router";
  * `~/.claude`. Not the team presets of `@/presets`, which save a team's shape.
  */
 
-/** The CLIs a preset can run, from the capability table: Claude only today. `PresetAgent` widens with it (AN-41). */
-export type PresetAgent = "claude";
-export const PRESET_AGENTS: readonly PresetAgent[] = presetAgents() as PresetAgent[];
+/** The CLIs a preset can run, from the capability table: the ones that take a part of one (`parts.ts`). */
+export type PresetAgent = AgentId;
+export const PRESET_AGENTS: readonly PresetAgent[] = presetAgents();
 
 /**
  * An MCP server the preset brings itself (stdio), not one installed on the machine: at launch it goes into the
@@ -45,9 +45,9 @@ export interface AgentPreset {
   agent: PresetAgent;
   /** A model id or alias; null: the terminal launches on what it would without a preset (the router, its settings). */
   model: string | null;
-  /** `--effort`; null: Claude's own. */
+  /** The CLI's effort flag; null: its own. */
   effort: EffortLevel | null;
-  /** The permission modes terminals already have (`--permission-mode`); null: Claude as the user set it up. */
+  /** The permission modes terminals already have (`--permission-mode` on Claude); null: the CLI as the user set it up. */
   permission: Permission | null;
   skills: string[];
   plugins: string[];

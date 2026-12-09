@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { Plus } from "lucide-react";
-import { useClaudeExtensions } from "@/canvas/ExtensionList";
+import { useClaudeExtensions, type ExtensionLists } from "@/canvas/ExtensionList";
+import { rowOf, useInstalledExtras } from "@/canvas/CodexExtras";
 import { confirmAction } from "@/components/confirm";
 import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
@@ -28,6 +29,13 @@ import { AGENT_PRESET_TEMPLATES, type AgentPresetTemplate } from "./templates";
 import type { AgentPreset } from "./types";
 
 const NO_PRESETS: readonly AgentPreset[] = [];
+
+/** What Codex finds in the folder, as the editor's lists take it (its kinds are Claude's: `mcp`, and no subagents). */
+function codexListsOf({ listing, retry }: ReturnType<typeof useInstalledExtras>): { lists: ExtensionLists; retry: () => void } {
+  if (listing.state !== "ready") return { lists: listing, retry };
+  const { skills, plugins, mcpServers } = listing.installed;
+  return { lists: { state: "ready", data: { skills: skills.map(rowOf), plugins: plugins.map(rowOf), mcp: mcpServers.map(rowOf), agents: [] } }, retry };
+}
 
 /**
  * The Settings page's "Agent presets" section (docs/design/agent-presets.md): the presets of the repo on screen,
@@ -63,8 +71,12 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
   // Where a terminal started from a preset would launch: its lists, and what it would go without, are read there.
   const cwd = useActiveFolder().folder;
   const chosen = presets.find((p) => p.id === chosenId) ?? presets[0];
-  const { lists, retry } = useClaudeExtensions(cwd, undefined, chosen !== undefined && cwd !== "");
-  const missing = usePresetMissing(cwd, chosen);
+  // The lists of the preset's own CLI: Claude's from its folder and profile, Codex's from what it finds in the folder.
+  const claudeLists = useClaudeExtensions(cwd, undefined, chosen?.agent === "claude" && cwd !== "");
+  const codexLists = useInstalledExtras("codex", cwd, chosen?.agent === "codex" && cwd !== "");
+  const { lists, retry } = chosen?.agent === "codex" ? codexListsOf(codexLists) : claudeLists;
+  // What a launch would go without is Claude's own reckoning: the other CLIs' lists show what they miss.
+  const missing = usePresetMissing(cwd, chosen?.agent === "claude" ? chosen : undefined);
 
   useEffect(() => {
     void agentPresetsStore.getState().load(projectId);

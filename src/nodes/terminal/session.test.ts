@@ -226,7 +226,7 @@ it("gives a Claude terminal without a conversation id one, and keeps it in its n
 });
 
 /** What a Claude terminal of workspace w1 (project p1) launches with, its repo holding `presets`. */
-async function claudeSpecWith(presets: { id: string; name: string }[]) {
+async function claudeSpecWith(presets: { id: string; name: string; agent?: string }[]) {
   workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
   agentPresetsStore.setState({ byProject: { p1: { presets: presets as never, defaultId: null, subagentDefaultId: null } }, status: { p1: "ready" } });
   const claude: TerminalPayload = { ...payload, agent: "claude", sessionId: "s1" };
@@ -240,7 +240,11 @@ async function claudeSpecWith(presets: { id: string; name: string }[]) {
 }
 
 it("tells the launch of a Claude terminal that its repo has presets, so its prompt names the shortcut", async () => {
-  expect((await claudeSpecWith([{ id: "p", name: "Frontend" }])).claude.presetsHint).toBe(true);
+  expect((await claudeSpecWith([{ id: "p", name: "Frontend", agent: "claude" }])).claude.presetsHint).toBe(true);
+});
+
+it("tells it nothing of a repo whose presets are another CLI's: spawn_agent hands Claude's alone to a sub-agent", async () => {
+  expect((await claudeSpecWith([{ id: "p", name: "Reviewer", agent: "codex" }])).claude.presetsHint).toBeUndefined();
 });
 
 it("tells it nothing in a repo with no presets: its prompt is as it was", async () => {

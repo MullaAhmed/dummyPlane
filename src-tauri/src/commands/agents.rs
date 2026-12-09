@@ -643,11 +643,7 @@ pub fn hooks_for(
                 return hooks;
             };
             let role = launch.role;
-            let prompt = prompts::with_fleet_type(
-                &prompts::for_codex(role),
-                role,
-                launch.fleet_type.as_deref(),
-            );
+            let prompt = codex_prompt(launch);
             let profile = codex_profile::Profile {
                 mcp_url: &server.mcp_url(),
                 prompt: &prompt,
@@ -708,6 +704,37 @@ pub fn hooks_for(
     }
 }
 
+/// What a Codex session is told: its role's prompt, a fleet type's block, then an agent's preset instructions (the
+/// profile's `developer_instructions`).
+fn codex_prompt(launch: &CodexLaunch) -> String {
+    presets::prompt(
+        &prompts::with_fleet_type(
+            &prompts::for_codex(launch.role),
+            launch.role,
+            launch.fleet_type.as_deref(),
+        ),
+        launch.applied_preset(),
+    )
+}
+
+/// What a Gemini session is told, in the role file its extension's hook hands over: its role's prompt, a fleet type's
+/// block, then an agent's preset instructions.
+fn gemini_prompt(launch: Option<&AgentLaunch>) -> String {
+    let role = launch.map(|l| l.role).unwrap_or_default();
+    presets::prompt(
+        &prompts::with_fleet_type(
+            &prompts::with_presets_hint(
+                prompts::for_role(role),
+                role,
+                launch.is_some_and(|l| l.presets_hint),
+            ),
+            role,
+            launch.and_then(|l| l.fleet_type.as_deref()),
+        ),
+        launch.and_then(AgentLaunch::applied_preset),
+    )
+}
+
 /// What a Gemini launch gets once the person has linked the `dummyplane` extension (AN-23): the role in a file the
 /// extension's hook reads, and the values it needs in the terminal's environment (`gemini_extension::session_env`).
 /// Nothing without the extension: Gemini then runs on its flags alone, and nothing is written for it.
@@ -720,16 +747,7 @@ fn gemini_hooks(
     if !gemini_extension::linked() || !hooks_server::valid_node_id(node_id) {
         return AgentHooks::default();
     }
-    let role = launch.map(|l| l.role).unwrap_or_default();
-    let prompt = prompts::with_fleet_type(
-        &prompts::with_presets_hint(
-            prompts::for_role(role),
-            role,
-            launch.is_some_and(|l| l.presets_hint),
-        ),
-        role,
-        launch.and_then(|l| l.fleet_type.as_deref()),
-    );
+    let prompt = gemini_prompt(launch);
     let role_file = state.mcp_dir.join(format!("{node_id}.md"));
     let written = std::fs::create_dir_all(&state.mcp_dir)
         .and_then(|()| std::fs::write(&role_file, prompt))
@@ -1065,6 +1083,67 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
+    use crate::agents::presets::PresetLaunch;
+    use crate::pty::shell::Role;
+
+    fn preset(instructions: &str) -> PresetLaunch {
+        PresetLaunch {
+            id: "p1".into(),
+            instructions: instructions.into(),
+            ..PresetLaunch::default()
+        }
+    }
+
+    #[test]
+    fn a_codex_agent_is_told_its_presets_instructions_after_its_role_and_a_fleet_is_not() {
+        let agent = CodexLaunch {
+            preset: Some(preset("  Answer in French.  ")),
+            ..CodexLaunch::default()
+        };
+        let told = codex_prompt(&agent);
+        let plain = codex_prompt(&CodexLaunch::default());
+        assert_eq!(told, format!("{plain}\n\nAnswer in French.\n"));
+        // No instructions: the prompt is the role's, to the byte.
+        let blank = CodexLaunch {
+            preset: Some(preset("   ")),
+            ..CodexLaunch::default()
+        };
+        assert_eq!(codex_prompt(&blank), plain);
+        // A Fleet's and a Manager's role setups stay their own.
+        for role in [Role::Fleet, Role::Manager] {
+            let launch = CodexLaunch {
+                role,
+                preset: Some(preset("Answer in French.")),
+                ..CodexLaunch::default()
+            };
+            assert!(
+                !codex_prompt(&launch).contains("Answer in French."),
+                "{role:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_gemini_agent_is_told_its_presets_instructions_in_its_role_file() {
+        let launch = |role: &str| -> AgentLaunch {
+            serde_json::from_value(serde_json::json!({
+                "mode": "new", "role": role,
+                "preset": { "id": "p1", "instructions": "Answer in French." },
+            }))
+            .unwrap()
+        };
+        let plain = gemini_prompt(None);
+        assert_eq!(
+            gemini_prompt(Some(&launch("agent"))),
+            format!("{plain}\n\nAnswer in French.\n")
+        );
+        for role in ["orchestrator", "manager"] {
+            assert!(
+                !gemini_prompt(Some(&launch(role))).contains("Answer in French."),
+                "{role}"
+            );
+        }
+    }
 
     #[test]
     fn a_folder_it_may_work_in_is_made_again_before_the_launch() {

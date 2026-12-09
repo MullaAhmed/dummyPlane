@@ -71,7 +71,8 @@ function RoleCard(props: {
   const known = props.presets.some((preset) => preset.id === role.presetId);
   const presetOptions = [
     { value: NONE, label: r.presetNone },
-    ...props.presets.map((preset) => ({ value: preset.id, label: preset.name })),
+    // A team's agents take Claude's presets (the other CLIs' reach a terminal through the Presets panel and the launch menu).
+    ...props.presets.filter((preset) => preset.agent === "claude" || preset.id === role.presetId).map((preset) => ({ value: preset.id, label: preset.name })),
     ...(role.presetId && !known ? [{ value: role.presetId, label: props.presetsReady ? r.presetDeleted : r.presetReading }] : []),
   ];
 

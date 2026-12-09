@@ -44,7 +44,7 @@
   },
   "traits": {
     "paletteLaunch": "listed as 'Launch <agent>' in the command palette. Custom is launched with a command, so it is not.",
-    "presets": "takes an agent preset (src/agentPresets). Today Claude alone. AN-41 replaces this with: instructions is built.",
+    "presets": "takes an agent preset (src/agentPresets): a CLI that takes at least one of its parts, which is a built model, effort, permission, extras or instructions cell. Claude, Codex, Gemini and Grok Build; Ollama has a model and no preset (a chat). A test pins the two to each other.",
     "deleteWarning": "the + menu says outright that nothing stops its deletes. Today Gemini alone. AN-52 replaces this with: deleteGuard is not built."
   },
   "agents": {
@@ -198,7 +198,7 @@
       "kind": "agent",
       "traits": {
         "paletteLaunch": true,
-        "presets": false,
+        "presets": true,
         "deleteWarning": false,
         "ownSessionId": false
       },
@@ -292,10 +292,9 @@
           "source": "src-tauri/src/agents/extras.rs"
         },
         "instructions": {
-          "state": "buildable",
-          "how": "profile",
-          "source": "S4",
-          "check": "cli-not-installed"
+          "state": "built",
+          "how": "a preset's instructions after the role, in the dummyplane profile's developer_instructions",
+          "source": "src-tauri/src/commands/agents.rs"
         },
         "accounts": {
           "state": "buildable",
@@ -356,7 +355,7 @@
       "kind": "agent",
       "traits": {
         "paletteLaunch": true,
-        "presets": false,
+        "presets": true,
         "deleteWarning": true,
         "ownSessionId": true
       },
@@ -464,9 +463,9 @@
           "check": "cli-not-installed"
         },
         "instructions": {
-          "state": "probe",
-          "how": "extension",
-          "source": "S10",
+          "state": "built",
+          "how": "a preset's instructions after the role, in the role file its extension hands over (unverified: AN-24)",
+          "source": "src-tauri/src/commands/agents.rs",
           "check": "cli-not-installed"
         },
         "accounts": {
@@ -875,7 +874,7 @@
       "kind": "agent",
       "traits": {
         "paletteLaunch": true,
-        "presets": false,
+        "presets": true,
         "deleteWarning": false,
         "ownSessionId": true
       },

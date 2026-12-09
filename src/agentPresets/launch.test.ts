@@ -116,11 +116,27 @@ describe("withDefaultPreset: a new terminal of a project", () => {
     expect(called("get_setting")).toContainEqual({ key: "agentPresets.p2" });
   });
 
-  it("gives none to a Codex agent, a shell, nor a terminal of no project, and reads nothing for them", async () => {
+  it("gives a Codex agent the Default of its own CLI, and none of Claude's", async () => {
+    const frontend = await presets().create("p1", { name: "Frontend" });
+    const reviewer = await presets().create("p1", { name: "Reviewer", agent: "codex" });
+    await presets().setDefault("p1", frontend.id);
+    const codex = newTerminalPayload({ title: "", cwd: "C:/code/api", agent: "codex", command: "", shell: "default" });
+    // The project's one Default is Claude's: a Codex agent of the project has none, a chosen preset of its own aside.
+    expect(await withDefaultPreset(codex, "p1")).toBe(codex);
+    expect(await withDefaultPreset(codex, "p1", frontend.id)).toBe(codex);
+    expect((await withDefaultPreset(codex, "p1", reviewer.id)).presetId).toBe(reviewer.id);
+    await presets().setDefault("p1", reviewer.id);
+    expect((await withDefaultPreset(codex, "p1")).presetId).toBe(reviewer.id);
+    // And a Claude agent gets none of Codex's.
+    const plain = claude();
+    expect(await withDefaultPreset(plain, "p1")).toBe(plain);
+  });
+
+  it("gives none to a shell, an Ollama chat, a Custom command, nor a terminal of no project, and reads nothing for them", async () => {
     const frontend = await presets().create("p1", { name: "Frontend" });
     await presets().setDefault("p1", frontend.id);
     calls.length = 0;
-    for (const agent of ["codex", "shell", "ollama", "custom"] as const) {
+    for (const agent of ["shell", "ollama", "custom", "aider"] as const) {
       const payload = newTerminalPayload({ title: "", cwd: "C:/code/api", agent, command: "", shell: "default" });
       expect(await withDefaultPreset(payload, "p1", frontend.id)).toBe(payload);
     }
@@ -160,14 +176,14 @@ describe("a fleet's session and a Manager keep their own setup", () => {
     expect("presetId" in (await withDefaultPreset(manager, "p1", frontend.id))).toBe(false);
   });
 
-  it("presetApplies is true only for a Claude agent with a preset and no role", () => {
+  it("presetApplies is true only for an agent of a CLI that takes presets, with a preset and no role", () => {
     const withPreset = { ...claude(), presetId: "a1" };
     expect(presetApplies(withPreset)).toBe(true);
     expect(presetApplies(claude())).toBe(false);
     expect(presetApplies({ ...withPreset, role: STORED_FLEET_ROLE })).toBe(false);
     expect(presetApplies({ ...withPreset, role: MANAGER_ROLE, fleet: "chef" })).toBe(false);
-    expect(presetApplies({ ...withPreset, agent: "codex" })).toBe(false);
-    expect(presetApplies({ ...withPreset, agent: "shell" })).toBe(false);
+    for (const agent of ["codex", "gemini", "grok"] as const) expect(presetApplies({ ...withPreset, agent }), agent).toBe(true);
+    for (const agent of ["shell", "custom", "aider", "ollama", "opencode", "qwen", "cursor"] as const) expect(presetApplies({ ...withPreset, agent }), agent).toBe(false);
     expect(presetApplies({ ...withPreset, presetId: "" })).toBe(false);
   });
 });
@@ -227,7 +243,8 @@ describe("launchPresetOf", () => {
     const payloads: TerminalPayload[] = [
       { ...fleetSession("Chef", { cwd: "C:/code/api", shell: "default" }), presetId: "a1" },
       { ...claude(), role: MANAGER_ROLE, fleet: "chef", presetId: "a1" },
-      { ...claude(), agent: "codex", presetId: "a1" },
+      { ...claude(), agent: "aider", presetId: "a1" },
+      { ...claude(), agent: "shell", presetId: "a1" },
       claude(),
     ];
     for (const payload of payloads) {

@@ -4,6 +4,20 @@ import { agentPresetsStore } from "./store";
 import type { ProjectPresets } from "./types";
 
 /**
+ * The presets an agent hands to a sub-agent or a Fleet's plan: Claude's. A sub-agent takes its preset's lists through
+ * Claude's own session files, and a Fleet's worktree takes the preset's skills from `.claude`; the other CLIs' presets
+ * reach a terminal through the Presets panel, the launch menu's Default and the Edit panel. The pointers to one left
+ * out are none, and a repo with no Claude preset has none.
+ */
+function claudePresets(all: ProjectPresets | undefined): ProjectPresets | undefined {
+  if (!all) return undefined;
+  const presets = all.presets.filter((p) => p.agent === "claude");
+  if (presets.length === 0) return undefined;
+  const kept = (id: string | null) => (id !== null && presets.some((p) => p.id === id) ? id : null);
+  return { presets, defaultId: kept(all.defaultId), subagentDefaultId: kept(all.subagentDefaultId) };
+}
+
+/**
  * The presets of the project `nodeId` belongs to, as the app holds them now: nothing is read for it. A launch asks
  * nothing of the presets of a terminal that has none (card 2's rule), and this is what it may still know of its repo:
  * undefined for a repo with none, one not loaded yet this run, or a node of no project.
@@ -11,8 +25,7 @@ import type { ProjectPresets } from "./types";
 export function loadedPresetsOfRepo(nodeId: string): ProjectPresets | undefined {
   const projectId = projectOfWorkspace(nodesStore.getState().nodes[nodeId]?.workspaceId ?? null);
   if (!projectId || agentPresetsStore.getState().status[projectId] !== "ready") return undefined;
-  const presets = agentPresetsStore.getState().byProject[projectId];
-  return presets && presets.presets.length > 0 ? presets : undefined;
+  return claudePresets(agentPresetsStore.getState().byProject[projectId]);
 }
 
 /**
@@ -26,8 +39,7 @@ export async function presetsOfRepo(nodeId: string): Promise<ProjectPresets | un
     if (!projectId) return undefined;
     await agentPresetsStore.getState().load(projectId);
     if (agentPresetsStore.getState().status[projectId] !== "ready") return undefined;
-    const presets = agentPresetsStore.getState().byProject[projectId];
-    return presets && presets.presets.length > 0 ? presets : undefined;
+    return claudePresets(agentPresetsStore.getState().byProject[projectId]);
   } catch {
     return undefined;
   }

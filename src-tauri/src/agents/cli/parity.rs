@@ -440,3 +440,31 @@ fn a_cli_that_delivers_nothing_is_started_by_its_name_alone() {
         }
     }
 }
+
+/// The parts of an agent preset a CLI can take: its model, effort, permission, skills, plugins and MCP servers
+/// (`extras`) and instructions.
+const PRESET_PARTS: [&str; 5] = ["model", "effort", "permission", "extras", "instructions"];
+
+#[test]
+fn only_a_cli_that_takes_a_part_of_a_preset_has_presets() {
+    let table = table();
+    let mut with_presets = Vec::new();
+    for &agent in &CATALOG {
+        let name = name_of(agent);
+        let flagged = table["agents"][&name]["traits"]["presets"] == true;
+        let takes: Vec<&str> = PRESET_PARTS
+            .iter()
+            .copied()
+            .filter(|cell| built(&table, agent, cell).0)
+            .collect();
+        if flagged {
+            assert!(
+                !takes.is_empty(),
+                "{agent:?} has presets and takes no part of one"
+            );
+            with_presets.push(name);
+        }
+    }
+    // The focus CLIs. Ollama has a model and no preset (a chat); the others have nothing built yet.
+    assert_eq!(with_presets, ["claude", "codex", "gemini", "grok"]);
+}

@@ -1,3 +1,4 @@
+import { hasPresets } from "@/agents/capabilities";
 import type { TerminalPayload } from "@/nodes/types";
 import type { SubagentExtras } from "@/ipc/subagentExtras";
 import type { Permission } from "@/ipc/pty";
@@ -6,10 +7,15 @@ import { agentPresetsStore, findLoadedPreset } from "./store";
 import type { AgentPreset } from "./types";
 
 /**
- * Whether a terminal launches from its preset: a Claude agent's. A fleet's session and a mission's Manager keep their
- * own role setups (`role`), and so does any agent of another CLI, whatever `presetId` says.
+ * Whether a terminal launches from its preset: an agent's, of a CLI that takes presets (the capability table). A
+ * fleet's session and a mission's Manager keep their own role setups (`role`), and so does a Shell or a CLI with no
+ * presets, whatever `presetId` says. Whether the preset is of the terminal's own CLI is told once it is read
+ * (`presetOfAgent`).
  */
-export const presetApplies = (payload: TerminalPayload): boolean => payload.agent === "claude" && !payload.role && Boolean(payload.presetId);
+export const presetApplies = (payload: TerminalPayload): boolean => hasPresets(payload.agent) && !payload.role && Boolean(payload.presetId);
+
+/** A preset runs on one CLI: it applies to a terminal of that CLI alone (a terminal that changed CLI keeps no preset). */
+export const presetOfAgent = (preset: AgentPreset, payload: Pick<TerminalPayload, "agent">): boolean => preset.agent === payload.agent;
 
 /** 32-bit FNV-1a, in hex: short enough to keep in every terminal's `launched`. */
 function fnv1a(text: string): string {
@@ -54,7 +60,7 @@ export function presetLaunchKey(payload: TerminalPayload): string | undefined {
   if (!presetApplies(payload) || !payload.presetId) return undefined;
   const id = payload.presetId;
   const preset = findLoadedPreset(id);
-  if (preset) return `${id}:${presetFingerprint(preset)}`;
+  if (preset) return presetOfAgent(preset, payload) ? `${id}:${presetFingerprint(preset)}` : undefined;
   return agentPresetsStore.getState().deleted[id] ? `${id}:deleted` : `${id}:${UNKNOWN}`;
 }
 

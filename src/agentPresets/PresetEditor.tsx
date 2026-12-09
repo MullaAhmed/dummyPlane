@@ -1,7 +1,11 @@
 import { useId, useState, type ReactNode } from "react";
 import { Copy, Trash2, TriangleAlert } from "lucide-react";
+import { can, routedAgents } from "@/agents/capabilities";
 import { AGENTS } from "@/agents/catalog";
+import { effortLevelsShown, ownAgentsOff } from "@/agents/modelEfforts";
+import { useSubagentSettings } from "@/app/subagentSettings";
 import { canvasMessages } from "@/canvas/messages";
+import { useAgentModels, type ModelsRead } from "@/canvas/useAgentModels";
 import { ExtensionListView, folderName, Note, type ExtensionKind, type ExtensionLists } from "@/canvas/ExtensionList";
 import { InlineProblem } from "@/components/InlineProblem";
 import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
@@ -11,7 +15,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { useMessages } from "@/i18n";
 import type { Permission } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
-import { EFFORT_LEVELS, MODEL_CHOICES, modelLabel, type EffortLevel } from "@/mission/router";
+import { MODEL_CHOICES, MODEL_ID, modelLabel, type EffortLevel } from "@/mission/router";
 import { permissionHelpFor } from "@/canvas/permissionHelp";
 import { SettingRow, SettingsGroup, ToggleRow } from "@/settings/parts";
 import { IconButton } from "@/shell/buttons";
@@ -19,14 +23,20 @@ import { CarriedServers } from "./CarriedServers";
 import { canInstallPlugin, installPresetPlugin } from "./installPlugin";
 import { Marks } from "./Marks";
 import { agentPresetsMessages } from "./messages";
+import { presetTakes } from "./parts";
+import { PresetNotOn } from "./PresetNotOn";
 import { MISSING_KIND, missingFor, missingText, presetRows, presetRowState, presetSwitch } from "./presetLists";
 import { presetErrorText, savePreset } from "./save";
 import type { PresetError } from "./store";
-import type { AgentPreset, PresetMissing } from "./types";
+import { PRESET_AGENTS, type AgentPreset, type PresetMissing } from "./types";
 
 export type PresetTab = "general" | ExtensionKind | "instructions";
-const KINDS: readonly ExtensionKind[] = ["skills", "plugins", "mcp", "agents"];
-const TABS: readonly PresetTab[] = ["general", ...KINDS, "instructions"];
+const ALL_KINDS: readonly ExtensionKind[] = ["skills", "plugins", "mcp", "agents"];
+
+/** The lists a preset of this CLI has: the kinds it takes (Claude's four, Codex's three, none for the others). */
+const kindsOf = (agent: AgentPreset["agent"]): ExtensionKind[] => ALL_KINDS.filter((kind) => presetTakes(agent, kind));
+/** The tabs of a preset of this CLI: General, the lists it takes, and the instructions where it has them. */
+const tabsOf = (agent: AgentPreset["agent"]): PresetTab[] => ["general", ...kindsOf(agent), ...(presetTakes(agent, "instructions") ? (["instructions"] as const) : [])];
 
 /** Radix's Select holds no empty value: the choice of none (the router, Claude's own level, Claude's settings). */
 const NONE = "none";
@@ -58,8 +68,12 @@ export function PresetEditor(props: {
 }) {
   const { preset } = props;
   const t = useMessages(agentPresetsMessages);
-  const [tab, setTab] = useState<PresetTab>("general");
-  const missingCount = countMissing(preset, props.lists, props.missing);
+  const [chosenTab, setTab] = useState<PresetTab>("general");
+  const tabs = tabsOf(preset.agent);
+  // A tab the CLI does not have (after the agent was changed): General.
+  const tab = tabs.includes(chosenTab) ? chosenTab : "general";
+  const kinds = kindsOf(preset.agent);
+  const missingCount = countMissing(preset, kinds, props.lists, props.missing);
   return (
     <section aria-label={preset.name} data-preset-editor={preset.id} className="@container/editor flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex h-12 shrink-0 items-center gap-2 pr-4 pl-6">
@@ -85,7 +99,7 @@ export function PresetEditor(props: {
       <PanelTabs value={tab} onValueChange={(next) => setTab(next as PresetTab)} className="min-h-0 flex-1">
         {/* Line tabs never scroll, so they must fit: on a narrow editor (a 960 px window) a step closer, 414 px for six. */}
         <PanelTabsList look="line" className="mx-6 w-auto shrink-0 gap-3 @xl/editor:gap-4">
-          {TABS.map((value) => (
+          {tabs.map((value) => (
             <PanelTabsTrigger key={value} value={value} data-preset-tab={value}>
               {t.tabs[value]}
             </PanelTabsTrigger>
@@ -94,17 +108,19 @@ export function PresetEditor(props: {
         <PanelTabsContent value="general" className={PAGE}>
           <General {...props} />
         </PanelTabsContent>
-        {KINDS.map((kind) => (
+        {kinds.map((kind) => (
           <PanelTabsContent key={kind} value={kind} className={PAGE}>
             <div className="flex max-w-2xl flex-col gap-4">
               <PresetKindList kind={kind} {...props} />
-              {kind === "mcp" && <CarriedServers projectId={props.projectId} preset={preset} missing={props.missing} />}
+              {kind === "mcp" && presetTakes(preset.agent, "carried") && <CarriedServers projectId={props.projectId} preset={preset} missing={props.missing} />}
             </div>
           </PanelTabsContent>
         ))}
-        <PanelTabsContent value="instructions" className={PAGE}>
-          <Instructions projectId={props.projectId} preset={preset} />
-        </PanelTabsContent>
+        {presetTakes(preset.agent, "instructions") && (
+          <PanelTabsContent value="instructions" className={PAGE}>
+            <Instructions projectId={props.projectId} preset={preset} />
+          </PanelTabsContent>
+        )}
       </PanelTabs>
       <p className="shrink-0 border-t border-dp-line px-6 py-2 text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.appliesNext}</p>
     </section>
@@ -115,15 +131,15 @@ export function PresetEditor(props: {
 const PAGE = "min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-6";
 
 /** How many of what a preset names its launch would go without: the launch's own count, else what the lists show missing. */
-function countMissing(preset: AgentPreset, lists: ExtensionLists, missing: PresetMissing[] | null): number {
+function countMissing(preset: AgentPreset, kinds: readonly ExtensionKind[], lists: ExtensionLists, missing: PresetMissing[] | null): number {
   if (missing) return missing.length;
   if (lists.state !== "ready") return 0;
-  return KINDS.reduce((sum, kind) => sum + presetRows(kind, lists.data[kind] ?? [], preset).missingNames.size, 0);
+  return kinds.reduce((sum, kind) => sum + presetRows(kind, lists.data[kind] ?? [], preset).missingNames.size, 0);
 }
 
 function General(props: Parameters<typeof PresetEditor>[0]) {
   const { projectId, preset } = props;
-  const AgentGlyph = AGENTS[preset.agent].Icon;
+  const agent = preset.agent;
   const t = useMessages(agentPresetsMessages);
   const g = t.general;
   const sel = useMessages(canvasMessages).selection;
@@ -138,7 +154,12 @@ function General(props: Parameters<typeof PresetEditor>[0]) {
     const refused: PresetError | null = await savePreset(projectId, preset.id, { name }, ["blankName", "nameTaken"]);
     setNameError(refused ? presetErrorText(refused) : null);
   };
-  const models = !preset.model || MODEL_CHOICES.some((m) => m.model === preset.model) ? MODEL_CHOICES : [{ model: preset.model, modelLabel: modelLabel(preset.model) }, ...MODEL_CHOICES];
+  // A CLI that lists its models (Codex's catalog) names them here, and its effort levels follow the model chosen.
+  const listsModels = agent !== "claude" && presetTakes(agent, "model") && can(agent, "modelList");
+  const listed = useAgentModels(agent, props.cwd, listsModels && props.cwd !== "");
+  const terminals = useSubagentSettings((state) => state.terminals);
+  const levels = effortLevelsShown(listsModels ? listed : null, preset.model ?? undefined, !ownAgentsOff({ agent, role: undefined }, terminals));
+  const withUltra = effortLevelsShown(listsModels ? listed : null, preset.model ?? undefined);
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <SettingsGroup label={g.identity}>
@@ -174,54 +195,66 @@ function General(props: Parameters<typeof PresetEditor>[0]) {
         />
         <SettingRow
           label={g.agent}
-          // Its CLI, said plainly: a preset runs on one CLI, and Claude is the only one for now (the choice comes with presets for every CLI).
+          hint={g.agentHint}
+          // The CLI it runs on: one of those that take a part of a preset. Another one clears the model and the effort,
+          // which are the old CLI's; its lists stay named, and what the new CLI lacks is said at the foot.
           control={({ id, describedBy }) => (
-            <span id={id} data-preset-agent={preset.agent} aria-describedby={describedBy} className="flex items-center gap-2 text-(length:--text-ui) text-dp-text">
-              <AgentGlyph className="size-4" />
-              {AGENTS[preset.agent].label}
+            <span data-preset-agent={agent}>
+              <Choice
+                id={id}
+                describedBy={describedBy}
+                value={agent}
+                options={PRESET_AGENTS.map((id) => ({ value: id, label: AGENTS[id].label }))}
+                onChange={(value) => save({ agent: value as AgentPreset["agent"], model: null, effort: null })}
+              />
             </span>
           )}
         />
       </SettingsGroup>
       <SettingsGroup label={g.launch}>
-        <SettingRow
-          label={g.model}
-          hint={preset.model ? undefined : g.modelHint}
-          control={({ id, describedBy }) => (
-            <Choice
-              id={id}
-              describedBy={describedBy}
-              value={preset.model ?? NONE}
-              options={[{ value: NONE, label: g.routerDecides }, ...models.map((m) => ({ value: m.model, label: m.modelLabel }))]}
-              onChange={(value) => save({ model: value === NONE ? null : value })}
-            />
-          )}
-        />
-        <SettingRow
-          label={g.effort}
-          control={({ id, describedBy }) => (
-            <Choice
-              id={id}
-              describedBy={describedBy}
-              value={preset.effort ?? NONE}
-              options={[{ value: NONE, label: g.effortOwn }, ...EFFORT_LEVELS.map((level) => ({ value: level, label: sel.efforts[level] }))]}
-              onChange={(value) => save({ effort: value === NONE ? null : (value as EffortLevel) })}
-            />
-          )}
-        />
-        <SettingRow
-          label={g.permission}
-          hint={preset.permission ? permissionHelpFor(sel, "claude")[preset.permission] : undefined}
-          control={({ id, describedBy }) => (
-            <Choice
-              id={id}
-              describedBy={describedBy}
-              value={preset.permission ?? NONE}
-              options={[{ value: NONE, label: g.permissionOwn }, ...PERMISSIONS.map((p) => ({ value: p, label: sel.permissions[p] }))]}
-              onChange={(value) => save({ permission: value === NONE ? null : (value as Permission) })}
-            />
-          )}
-        />
+        {presetTakes(agent, "model") && (
+          <SettingRow
+            label={g.model}
+            hint={preset.model ? undefined : routedAgents().includes(agent) ? g.modelHint : undefined}
+            control={({ id, describedBy }) => <ModelControl id={id} describedBy={describedBy} preset={preset} listed={listsModels ? listed : null} onChange={(model) => save({ model })} />}
+          />
+        )}
+        {presetTakes(agent, "effort") && (levels.length > 0 || (listsModels && listed.state === "ready")) && (
+          <SettingRow
+            label={g.effort}
+            hint={levels.length === 0 ? (preset.model ? g.effortNoLevels : g.effortNeedsModel) : withUltra.includes("ultra") && !levels.includes("ultra") ? g.ultraOff : undefined}
+            control={({ id, describedBy }) =>
+              levels.length === 0 ? (
+                <span id={id} data-effort-none className="text-xs text-dp-text-3">
+                  {preset.model ? g.effortNoLevels : g.effortNeedsModel}
+                </span>
+              ) : (
+                <Choice
+                  id={id}
+                  describedBy={describedBy}
+                  value={preset.effort && levels.includes(preset.effort) ? preset.effort : NONE}
+                  options={[{ value: NONE, label: g.effortOwn }, ...levels.map((level) => ({ value: level, label: sel.efforts[level] }))]}
+                  onChange={(value) => save({ effort: value === NONE ? null : (value as EffortLevel) })}
+                />
+              )
+            }
+          />
+        )}
+        {presetTakes(agent, "permission") && (
+          <SettingRow
+            label={g.permission}
+            hint={preset.permission ? permissionHelpFor(sel, agent)[preset.permission] : undefined}
+            control={({ id, describedBy }) => (
+              <Choice
+                id={id}
+                describedBy={describedBy}
+                value={preset.permission ?? NONE}
+                options={[{ value: NONE, label: g.permissionOwn }, ...PERMISSIONS.map((p) => ({ value: p, label: sel.permissions[p] }))]}
+                onChange={(value) => save({ permission: value === NONE ? null : (value as Permission) })}
+              />
+            )}
+          />
+        )}
       </SettingsGroup>
       <SettingsGroup label={g.marks}>
         <ToggleRow label={g.isDefault} hint={t.defaultMarkHint} checked={props.isDefault} onCheckedChange={(on) => props.onMark("default", on)} data-preset-mark="default" />
@@ -233,7 +266,80 @@ function General(props: Parameters<typeof PresetEditor>[0]) {
           data-preset-mark="subagent"
         />
       </SettingsGroup>
+      <PresetNotOn agent={agent} />
     </div>
+  );
+}
+
+/**
+ * The model of a preset: Claude's own choices; a CLI that lists its models (Codex), its list; any other, a name typed,
+ * checked as a launch checks it. "None" is the router's choice where the CLI is routed, else the CLI's own.
+ */
+function ModelControl({ id, describedBy, preset, listed, onChange }: { id: string; describedBy?: string; preset: AgentPreset; listed: ModelsRead | null; onChange: (model: string | null) => void }) {
+  const g = useMessages(agentPresetsMessages).general;
+  const { agent, model } = preset;
+  const none = routedAgents().includes(agent) ? g.routerDecides : g.cliOwnModel(AGENTS[agent].label);
+  if (agent === "claude") {
+    const choices = !model || MODEL_CHOICES.some((m) => m.model === model) ? MODEL_CHOICES : [{ model, modelLabel: modelLabel(model) }, ...MODEL_CHOICES];
+    return (
+      <Choice
+        id={id}
+        describedBy={describedBy}
+        value={model ?? NONE}
+        options={[{ value: NONE, label: none }, ...choices.map((m) => ({ value: m.model, label: m.modelLabel }))]}
+        onChange={(value) => onChange(value === NONE ? null : value)}
+      />
+    );
+  }
+  if (listed?.state === "loading") return <span id={id} className="text-xs text-dp-text-3">{g.modelsLoading}</span>;
+  if (listed?.state === "ready") {
+    const known = !model || listed.models.some((m) => m.id === model);
+    const options = known ? listed.models : [{ id: model!, label: model! }, ...listed.models];
+    return (
+      <Choice
+        id={id}
+        describedBy={describedBy}
+        value={model ?? NONE}
+        options={[{ value: NONE, label: none }, ...options.map((m) => ({ value: m.id, label: m.label }))]}
+        onChange={(value) => onChange(value === NONE ? null : value)}
+      />
+    );
+  }
+  return <ModelName id={id} describedBy={describedBy} value={model} placeholder={none} onChange={onChange} />;
+}
+
+/** A model typed, saved when the field is left: a name its CLI takes, or the field says so and keeps the old one. */
+function ModelName({ id, describedBy, value, placeholder, onChange }: { id: string; describedBy?: string; value: string | null; placeholder: string; onChange: (model: string | null) => void }) {
+  const g = useMessages(agentPresetsMessages).general;
+  const [invalid, setInvalid] = useState(false);
+  return (
+    <Input
+      id={id}
+      // The stored name again after a save elsewhere (an undo, another agent chosen).
+      key={`model:${value ?? ""}`}
+      defaultValue={value ?? ""}
+      placeholder={placeholder}
+      aria-label={g.modelName}
+      aria-invalid={invalid}
+      aria-describedby={describedBy}
+      title={invalid ? g.modelInvalid : undefined}
+      spellCheck={false}
+      onChange={() => setInvalid(false)}
+      onBlur={(e) => {
+        const next = e.currentTarget.value.trim();
+        if (next === (value ?? "")) return;
+        if (next && !MODEL_ID.test(next)) {
+          setInvalid(true);
+          return;
+        }
+        onChange(next || null);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") e.currentTarget.value = value ?? "";
+        if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
+      }}
+      className={cn(CONTROL, "h-8")}
+    />
   );
 }
 

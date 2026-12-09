@@ -16,7 +16,7 @@ import { GeneratedText } from "@/openui/GeneratedText";
 import { accountsMessages } from "@/accounts/messages";
 import { loadAccounts, useAccounts } from "@/accounts/store";
 import { useAgents } from "@/agents/agentsStore";
-import { can } from "@/agents/capabilities";
+import { can, hasPresets } from "@/agents/capabilities";
 import { AGENTS, INDIGO } from "@/agents/catalog";
 import { remoteErrorText, useRemoteLink, type RemoteLink } from "@/agents/remoteControl";
 import { switchRemote } from "@/agents/RemoteButton";
@@ -231,7 +231,10 @@ function General({
   /** A row shows where its CLI's cell is built (the capability table): never one it would ignore. */
   const takes = (setting: "model" | "effort" | "permission") => agent !== undefined && takesSetting(agent, setting);
   // The repo's presets, the choices of the Preset row: read for a Claude terminal a preset may apply to.
-  const repo = useRepoPresets(nodeId, claude && !fleet && !session?.role && !session?.extras);
+  const takesPresets = agent !== undefined && hasPresets(agent);
+  const repo = useRepoPresets(nodeId, takesPresets && !fleet && !session?.role && !session?.extras);
+  // A preset runs on one CLI: this terminal's choices are the ones of its own.
+  const presetChoices = repo.presets.filter((p) => p.agent === agent);
   const ids = { name: useId(), model: useId(), permission: useId(), account: useId(), shell: useId(), command: useId() };
   const ownModel = useOwnModelLabel(nodeId, session, running);
   // A CLI that lists its models (Codex's catalog) names them here, and its effort levels follow the model chosen.
@@ -339,19 +342,19 @@ function General({
           </p>
           <Rows>
             {/* The agent preset it starts from: its settings first, this panel's on top of them. */}
-            {claude && !fleet && (session.presetId || (!session.role && !session.extras && repo.presets.length > 0)) && (
-              <PresetRow nodeId={nodeId} session={session} presets={repo.presets} projectId={repo.projectId} onChoose={(presetId) => setLaunch({ presetId, presetMissing: undefined })} />
+            {takesPresets && !fleet && (session.presetId || (!session.role && !session.extras && presetChoices.length > 0)) && (
+              <PresetRow nodeId={nodeId} session={session} presets={presetChoices} projectId={repo.projectId} onChoose={(presetId) => setLaunch({ presetId, presetMissing: undefined })} />
             )}
             {agent && takes("model") && (
               <Row label={t.model} htmlFor={ids.model} note={claude ? <RunningModel nodeId={nodeId} running={running} /> : models.state === "error" ? <span data-models-error>{t.modelsFailed(models.message.split(/\r?\n/)[0])}</span> : undefined}>
                 {claude ? (
                   <ModelSelect id={ids.model} value={session.model} own={preset?.model ? t.fromPreset(modelLabel(preset.model)) : ownModel} onChange={(model) => setLaunch({ model })} />
                 ) : models.state === "ready" ? (
-                  <ListedModelSelect id={ids.model} value={session.model} own={ownModel} models={models.models} onChange={(model) => setLaunch(modelChange(latestSession(nodeId), model, models.models))} />
+                  <ListedModelSelect id={ids.model} value={session.model} own={preset?.model ? t.fromPreset(preset.model) : ownModel} models={models.models} onChange={(model) => setLaunch(modelChange(latestSession(nodeId), model, models.models))} />
                 ) : listsModels && models.state === "loading" ? (
                   <p className="text-xs leading-7 text-dp-text-3">{t.modelsLoading}</p>
                 ) : (
-                  <ModelNameField id={ids.model} key={`model:${session.model ?? ""}`} value={session.model} placeholder={ownModel} onChange={(model) => setLaunch({ model })} />
+                  <ModelNameField id={ids.model} key={`model:${session.model ?? ""}`} value={session.model} placeholder={preset?.model ? t.fromPreset(preset.model) : ownModel} onChange={(model) => setLaunch({ model })} />
                 )}
               </Row>
             )}

@@ -49,6 +49,7 @@ impl CliAdapter for Codex {
             "effort",
             "addDirs",
             "extras",
+            "instructions",
         ]
     }
 }

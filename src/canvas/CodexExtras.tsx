@@ -22,7 +22,7 @@ export const CODEX_KINDS: readonly CodexKind[] = ["skills", "plugins", "mcp"];
 
 const EXTRA_OF: Record<CodexKind, ExtraKind> = { skills: "skills", plugins: "plugins", mcp: "mcpServers" };
 
-type Listing = { state: "loading" } | { state: "ready"; installed: InstalledExtras } | { state: "error"; message: string };
+export type Listing = { state: "loading" } | { state: "ready"; installed: InstalledExtras } | { state: "error"; message: string };
 
 /** What `agent` finds in `cwd`, read once `wanted` and again when the folder changes. */
 export function useInstalledExtras(agent: AgentId, cwd: string, wanted: boolean): { listing: Listing; retry: () => void } {
@@ -44,7 +44,7 @@ export function useInstalledExtras(agent: AgentId, cwd: string, wanted: boolean)
 }
 
 /** A listed item as the list's rows take it. */
-const rowOf = (item: ExtraItem): ExtensionItem => ({
+export const rowOf = (item: ExtraItem): ExtensionItem => ({
   id: item.name,
   name: item.name,
   description: item.description,

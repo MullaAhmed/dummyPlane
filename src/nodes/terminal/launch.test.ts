@@ -458,6 +458,88 @@ describe("buildSpawnSpec of a terminal with an agent preset", () => {
     const spec = buildSpawnSpec({ ...claude, remoteControl: true, linear: true }, "resume", preset);
     expect(spec.claude).toMatchObject({ mode: "resume", remoteControl: "Batman", linear: true, preset: { id: "p-1" } });
   });
+
+  it("changes nothing of a Claude terminal's launch for the presets of the other CLIs", () => {
+    const own = buildSpawnSpec(claude, "new", preset);
+    expect(buildSpawnSpec(claude, "new", { ...preset, agent: "codex" }).claude).not.toHaveProperty("preset");
+    expect(own.claude).toMatchObject({ preset: { id: "p-1" }, model: "claude-opus-5-5" });
+  });
+});
+
+describe("buildSpawnSpec of a terminal with a preset of its own CLI that is not Claude", () => {
+  const preset = (agent: AgentPreset["agent"], patch: Partial<AgentPreset> = {}): AgentPreset => ({
+    id: "p-9",
+    name: "Reviewer",
+    agent,
+    model: "gpt-6-sol",
+    effort: "high",
+    permission: "edits",
+    skills: ["pdf"],
+    plugins: ["docs@market"],
+    mcpServers: ["github"],
+    subagents: ["reviewer"],
+    carriedMcpServers: [],
+    instructions: "Be brief.",
+    ...patch,
+  });
+  const terminalOf = (agent: AgentPreset["agent"], extra: Partial<TerminalPayload> = {}): TerminalPayload => ({
+    ...newTerminalPayload({ ...base, agent, title: "Agent" }, "Batman"),
+    presetId: "p-9",
+    ...extra,
+  });
+
+  it("gives Codex the preset's model, effort and permission, its lists as a pick, and its instructions to the profile", () => {
+    const { launch } = buildSpawnSpec(terminalOf("codex"), "new", preset("codex"));
+    expect(launch).toMatchObject({ model: "gpt-6-sol", effort: "high", permission: "edits", extras: { skills: ["pdf"], plugins: ["docs@market"], mcpServers: ["github"] } });
+    expect(launch?.preset).toEqual(presetLaunchOf(preset("codex")));
+    // Nothing of Claude's own: no subagents are Codex's, and its legacy block holds none of it.
+    expect(buildSpawnSpec(terminalOf("codex"), "new", preset("codex")).codex).not.toHaveProperty("preset");
+  });
+
+  it("lets the terminal's own model, effort, permission and picked kinds win, one by one", () => {
+    const own = terminalOf("codex", { model: "gpt-6-luna", effort: "low", permission: "work", extras: { skills: ["deploy"] } });
+    const { launch } = buildSpawnSpec(own, "new", preset("codex"));
+    expect(launch).toMatchObject({ model: "gpt-6-luna", effort: "low", permission: "work", extras: { skills: ["deploy"], plugins: ["docs@market"], mcpServers: ["github"] } });
+    expect(buildSpawnSpec(terminalOf("codex", { effort: "xhigh" }), "new", preset("codex")).launch).toMatchObject({ model: "gpt-6-sol", effort: "xhigh" });
+  });
+
+  it("keeps Ultra off a preset's Codex while its own sub-agents are off, as the terminal's own", () => {
+    subagentSettingsStore.setState({ terminals: true });
+    expect(buildSpawnSpec(terminalOf("codex"), "new", preset("codex", { effort: "ultra" })).launch).not.toHaveProperty("effort");
+    subagentSettingsStore.setState({ terminals: false });
+    expect(buildSpawnSpec(terminalOf("codex"), "new", preset("codex", { effort: "ultra" })).launch).toMatchObject({ effort: "ultra" });
+  });
+
+  it("gives Gemini its model, permission and instructions, and no effort nor lists: it takes none", () => {
+    const { launch } = buildSpawnSpec(terminalOf("gemini"), "new", preset("gemini", { model: "gemini-3-flash" }));
+    expect(launch).toMatchObject({ model: "gemini-3-flash", permission: "edits" });
+    expect(launch).not.toHaveProperty("effort");
+    expect(launch).not.toHaveProperty("extras");
+    expect(launch?.preset?.instructions).toBe("Be brief.");
+  });
+
+  it("gives Grok Build its model, effort and permission, and no instructions yet", () => {
+    const { launch } = buildSpawnSpec(terminalOf("grok"), "new", preset("grok", { model: "grok-4" }));
+    expect(launch).toMatchObject({ model: "grok-4", effort: "high", permission: "edits" });
+    expect(launch).not.toHaveProperty("preset");
+    expect(launch).not.toHaveProperty("extras");
+  });
+
+  it("ignores a preset of another CLI, a Fleet's and a Manager's, whatever the terminal names", () => {
+    expect(buildSpawnSpec(terminalOf("codex"), "new", preset("gemini")).launch).not.toHaveProperty("model");
+    for (const role of [STORED_FLEET_ROLE, MANAGER_ROLE] as const) {
+      const spec = buildSpawnSpec(terminalOf("codex", { role }), "new", preset("codex"));
+      expect(spec.launch, role).not.toHaveProperty("model");
+      expect(spec.launch, role).not.toHaveProperty("preset");
+      expect(spec.launch, role).not.toHaveProperty("extras");
+    }
+  });
+
+  it("leaves a terminal's preset behind when the person switches its CLI: it is the old CLI's", () => {
+    expect(switchedAgent(terminalOf("claude"), "codex")).toHaveProperty("presetId", undefined);
+    // The same CLI again keeps it.
+    expect(switchedAgent(terminalOf("codex"), "codex")).not.toHaveProperty("presetId");
+  });
 });
 
 describe("a new conversation (final review H1)", () => {

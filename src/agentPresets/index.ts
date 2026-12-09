@@ -24,5 +24,6 @@ export {
 } from "./types";
 export { presetLaunchOf, presetMissing, readSavedPresets, savePresets, type PresetLaunch } from "./ipc";
 export { agentPresetsStore, createAgentPresetsStore, findLoadedPreset, PresetError, useAgentPresets, type AgentPresetsState, type PresetErrorCode } from "./store";
-export { effectiveLaunch, presetApplies, presetAsExtras, presetFingerprint, presetLaunchKey, samePresetKey, type EffectiveLaunch } from "./fingerprint";
+export { effectiveLaunch, presetApplies, presetAsExtras, presetFingerprint, presetLaunchKey, presetOfAgent, samePresetKey, type EffectiveLaunch } from "./fingerprint";
+export { PRESET_PARTS, presetLacks, presetTakes, type PresetLack, type PresetPart } from "./parts";
 export { launchPresetOf, projectOfNode, projectOfWorkspace, withDefaultPreset } from "./launch";

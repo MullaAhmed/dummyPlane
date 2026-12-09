@@ -116,6 +116,7 @@ impl CliAdapter for Gemini {
             "continue",
             "tools",
             "role",
+            "instructions",
         ]
     }
 }

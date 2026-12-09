@@ -102,9 +102,9 @@ describe("the capability table: today's abilities, unchanged by it", () => {
     expect(AGENT_IDS.filter(showsSteps)).toEqual(["claude", "codex", "gemini"]);
   });
 
-  it("takes presets on Claude alone", () => {
-    expect(presetAgents()).toEqual(["claude"]);
-    expect(ids(PRESET_AGENTS)).toEqual(["claude"]);
+  it("takes presets on the CLIs that take a part of one: Claude, Codex, Gemini and Grok Build", () => {
+    expect(presetAgents()).toEqual(["claude", "codex", "gemini", "grok"]);
+    expect(ids(PRESET_AGENTS)).toEqual(["claude", "codex", "gemini", "grok"]);
   });
 
   it("routes models on every team agent that takes one, and maps levels for the CLIs but Claude", () => {

@@ -234,6 +234,17 @@ pub struct CodexLaunch {
     /// Folders it may write beside its own (`--add-dir`), as `ClaudeLaunch::add_dirs` says them: a fleet type's scratch folder.
     #[serde(default)]
     pub add_dirs: Vec<String>,
+    /// The agent preset it starts from; an agent's only. What Codex takes of it is its instructions, after its role in
+    /// its profile: the model, effort and permission arrive in this block's own fields, the lists in `extras`.
+    #[serde(default)]
+    pub preset: Option<crate::agents::presets::PresetLaunch>,
+}
+
+impl CodexLaunch {
+    /// Its preset, when it applies: an agent's, not a Fleet's nor a Manager's, whose role setups stay their own.
+    pub fn applied_preset(&self) -> Option<&crate::agents::presets::PresetLaunch> {
+        self.preset.as_ref().filter(|_| self.role == Role::Agent)
+    }
 }
 
 /// What the frontend asks for when it starts a terminal.

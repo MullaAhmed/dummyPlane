@@ -1,4 +1,4 @@
-import { effectiveLaunch, presetApplies, presetLaunchKey, samePresetKey } from "@/agentPresets/fingerprint";
+import { effectiveLaunch, presetApplies, presetAsExtras, presetLaunchKey, presetOfAgent, samePresetKey } from "@/agentPresets/fingerprint";
 import { presetLaunchOf } from "@/agentPresets/ipc";
 import type { AgentPreset } from "@/agentPresets/types";
 import { readExtensionChoice } from "@/ipc/claudeExtensions";
@@ -125,12 +125,13 @@ export const relaunchMode = (payload: TerminalPayload): LaunchMode => (canResume
  * Another agent in the same terminal: the steps, the report and a one-shot mark go with the old one, and so does the
  * conversation, which is the old CLI's: a CLI that is started on an id gets one of its own. The agent is the user's choice: what `fromShell` followed is over, and so is a
  * spawner's pick of skills, MCP servers and plugins, named in the old CLI's words, and the model and effort chosen for
- * the old one (another CLI's flag would carry a model name it does not know).
+ * the old one (another CLI's flag would carry a model name it does not know), and its preset, which is the old CLI's.
  */
 export function switchedAgent(payload: TerminalPayload, agent: AgentId): Partial<TerminalPayload> {
   const left = { agent, steps: undefined, lastReport: undefined, oneShot: undefined, fromShell: undefined, extras: undefined, presetMissing: undefined, model: undefined, effort: undefined };
   if (agent === payload.agent) return left;
-  return { ...left, sessionId: startsWithOwnId(agent) ? crypto.randomUUID() : undefined };
+  // A preset runs on one CLI: the old one's is not the new one's.
+  return { ...left, presetId: undefined, sessionId: startsWithOwnId(agent) ? crypto.randomUUID() : undefined };
 }
 
 /**
@@ -180,7 +181,7 @@ export function buildSpawnSpec(payload: TerminalPayload, mode: LaunchMode, prese
 
 /** The agent preset a launch applies: the one read for it, when it is this terminal's and applies to it (`presetApplies`). */
 const appliedPreset = (payload: TerminalPayload, preset?: AgentPreset): AgentPreset | undefined =>
-  preset && presetApplies(payload) && preset.id === payload.presetId ? preset : undefined;
+  preset && presetApplies(payload) && preset.id === payload.presetId && presetOfAgent(preset, payload) ? preset : undefined;
 
 /**
  * The launch block of a terminal's CLI, the same shape for each: what it is for, what a mission lets it do, its model,
@@ -214,14 +215,23 @@ function launchBlock(payload: TerminalPayload, mode: LaunchMode, preset: AgentPr
     // take up, and none starts a new one. A Claude model is never another CLI's.
     if (startsWithOwnId(agent) && session) launch.sessionId = session;
     else if (agent === "codex" && mode !== "new" && payload.sessionId) launch.sessionId = payload.sessionId;
-    if (payload.permission) launch.permission = payload.permission;
-    if (payload.model && !CLAUDE_MODEL_NAME.test(payload.model)) launch.model = payload.model;
+    // Its preset, when it has one of its own CLI: the terminal's own settings over the preset's.
+    const applied = appliedPreset(payload, preset);
+    const { model, effort, permission } = effectiveLaunch(payload, applied);
+    if (permission) launch.permission = permission;
+    if (model && !CLAUDE_MODEL_NAME.test(model)) launch.model = model;
     // The level its CLI takes (Codex's `-c model_reasoning_effort=`), while the panel's Effort row would show it: one
     // whose cell is not built, or whose row is hidden (its models unread, a model that takes no such level), reads none.
-    const effort = effortTaken(payload);
-    if (effort) launch.effort = effort;
+    const taken = effortTaken({ ...payload, model, effort });
+    if (taken) launch.effort = taken;
+    if (applied && can(agent, "instructions")) launch.preset = presetLaunchOf(applied);
+    // Codex takes a preset's lists as a sub-agent's pick (`extras`), the terminal's own pick of a kind over the preset's.
+    if (applied && agent === "codex") {
+      const own = readSubagentExtras(payload.extras);
+      launch.extras = { ...presetAsExtras(applied), ...own };
+    }
   }
-  if (agent === "claude" || agent === "codex") {
+  if (agent === "claude" || (agent === "codex" && !launch.extras)) {
     const extras = readSubagentExtras(payload.extras);
     if (extras) launch.extras = extras;
   }

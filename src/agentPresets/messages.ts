@@ -57,6 +57,8 @@ export const agentPresetsMessages = defineMessages({
     name: "Name",
     nameHint: "Sub-agents can ask for it by this name",
     agent: "Agent",
+    // Under the Agent: a preset runs on one CLI, and the model and effort are that CLI's.
+    agentHint: "One CLI per preset: changing it clears the model and effort",
     launch: "Launch",
     model: "Model",
     // No model: the router picks it from a sub-agent's level, else the terminal's own model or the agent's settings.
@@ -64,11 +66,28 @@ export const agentPresetsMessages = defineMessages({
     modelHint: "Empty: the router picks, else the agent's own",
     effort: "Effort",
     effortOwn: "The agent's own",
+    // A CLI the router does not route, or whose model is not named: its own, said with its name.
+    cliOwnModel: (cli: string) => `${cli}'s own model`,
+    modelName: "A model name",
+    modelInvalid: "Not a name its CLI takes: letters and digits, with - . _ [ ] inside (64 at most)",
+    modelsLoading: "Reading its models…",
+    effortNoLevels: "This model takes no choice of effort",
+    effortNeedsModel: "Choose a model: each one takes its own levels",
+    // Under the effort of a CLI that lists Ultra for a model, where its own sub-agents are off.
+    ultraOff: "No Ultra here: its own sub-agents are off",
     permission: "Permissions",
     permissionOwn: "The agent's settings",
     marks: "Defaults",
     isDefault: "Default for new terminals",
     isSubagentDefault: "Default for sub-agents",
+  },
+  /** The editor's last line: what a preset of this CLI cannot hold, folded (the Edit panel's "Not on <CLI>"). */
+  notOn: {
+    title: (cli: string) => `Not on ${cli}`,
+    notYet: (cli: string) => `Not yet on ${cli}`,
+    // Subagents and carried servers are files of one CLI's own: its `.claude` folder and its `--mcp-config`.
+    ownTo: (cli: string) => `${cli} has none of its own`,
+    parts: { model: "Model", effort: "Effort", permission: "Permissions", skills: "Skills", plugins: "Plugins", mcp: "MCP servers", agents: "Subagents", carried: "Servers it carries", instructions: "Instructions" },
   },
   instructions: {
     label: "Instructions",

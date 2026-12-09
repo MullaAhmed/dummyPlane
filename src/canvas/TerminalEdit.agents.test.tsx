@@ -209,9 +209,8 @@ describe("the General rows follow the capability table", () => {
     }
   });
 
-  it("leaves a preset's words to a Claude terminal: another CLI's launch ignores it, so its rows never say it", async () => {
-    await show(terminal("codex", { presetId: "p1", permission: undefined }));
-    expect(select("Permissions")!.textContent).toBe("Codex's settings");
+  it("leaves a preset's words to a terminal a preset applies to: a CLI with none never says it", async () => {
+    await show(terminal("aider", { presetId: "p1", permission: undefined }));
     expect(host.textContent).not.toContain("preset");
     expect(host.querySelector("[data-preset]")).toBeNull();
   });
@@ -388,7 +387,6 @@ describe("the fold of what the CLI does not do", () => {
     expect(fold()!.getAttribute("aria-expanded")).toBe("true");
     expect(foldRows()).toEqual([
       "Remote Control: Not yet on Codex",
-      "Presets: Not yet on Codex",
       "Delete protection: Not yet on Codex",
     ]);
     await act(async () => fold()!.click());

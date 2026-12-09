@@ -27,6 +27,9 @@ let root: Root;
 let settings: Map<string, unknown>;
 /** What `agent_preset_missing` answers, and what it was asked. */
 let missingAnswer: PresetMissing[];
+/** What `subagent_extras` (Codex's listing) and `agent_models` answer. */
+let codexListing: { skills: unknown[]; mcpServers: unknown[]; plugins: unknown[] };
+let codexModels: { id: string; label: string; efforts: string[]; defaultEffort: string | null }[];
 let missingAsked: { cwd: unknown; preset: { mcpServers?: string[] } }[];
 
 const preset = (id: string, name: string, patch: Partial<AgentPreset> = {}): AgentPreset => ({
@@ -53,6 +56,8 @@ const saved = () => settings.get(KEY) as ProjectPresets;
 beforeEach(() => {
   settings = new Map();
   missingAnswer = [];
+  codexListing = { skills: [{ name: "imagegen", on: true }, { name: "pdf", on: true }], mcpServers: [{ name: "dummyplane", on: true, locked: "own" }], plugins: [] };
+  codexModels = [{ id: "gpt-6-sol", label: "GPT-6-Sol", efforts: ["low", "high", "ultra"], defaultEffort: "low" }];
   missingAsked = [];
   mockIPC((cmd, args) => {
     const a = (args ?? {}) as Record<string, unknown>;
@@ -66,6 +71,10 @@ beforeEach(() => {
         return null;
       case "claude_extensions":
         return { skills: [], plugins: [], mcp: [], agents: [] };
+      case "subagent_extras":
+        return codexListing;
+      case "agent_models":
+        return codexModels;
       case "agent_preset_missing":
         missingAsked.push({ cwd: a.cwd, preset: a.preset as { mcpServers?: string[] } });
         return missingAnswer;
@@ -508,5 +517,122 @@ describe("what the Presets pop-up asks for", () => {
     await act(async () => ask({ kind: "template", projectId: PROJECT, templateId: "gone" }));
     expect(dialog()).toBeNull();
     expect(presetsIntentStore.getState().intent).toBeNull();
+  });
+});
+
+describe("a preset of another CLI", () => {
+  const tabs = () => [...host.querySelectorAll<HTMLElement>("[data-preset-tab]")].map((tab) => tab.textContent);
+  const label = (text: string) => [...host.querySelectorAll<HTMLLabelElement>("label")].find((l) => l.textContent === text);
+  const control = (text: string) => {
+    const l = label(text);
+    return l ? host.querySelector<HTMLElement>(`[id="${l.htmlFor}"]`) : null;
+  };
+  const optionsOf = async (text: string) => {
+    await act(async () => {
+      control(text)!.focus();
+      control(text)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+    });
+    const options = [...document.body.querySelectorAll<HTMLElement>("[role='option']")].map((o) => o.textContent ?? "");
+    await act(async () => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    return options;
+  };
+  const pick = async (text: string, option: string) => {
+    const scrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = () => undefined;
+    try {
+      await act(async () => {
+        control(text)!.focus();
+        control(text)!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      });
+      const found = [...document.body.querySelectorAll<HTMLElement>("[role='option']")].find((o) => o.textContent === option)!;
+      await act(async () => {
+        found.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, pointerType: "mouse", button: 0 }));
+        found.click();
+      });
+    } finally {
+      Element.prototype.scrollIntoView = scrollIntoView;
+    }
+  };
+  const foldRows = () => [...host.querySelectorAll("[data-preset-not-on-part]")].map((row) => row.textContent);
+  const openFold = () => press(host.querySelector("[data-preset-not-on] button")!);
+  const stored = (id: string) => saved().presets.find((p) => p.id === id)!;
+
+  it("offers every CLI that takes a part of one, and Claude's editor stays as it was", async () => {
+    seed([preset("a", "Alpha", { model: "claude-opus-5-5", effort: "high" })]);
+    await show();
+    expect(await optionsOf("Agent")).toEqual(["Claude", "Codex", "Gemini", "Grok Build"]);
+    expect(tabs()).toEqual(["General", "Skills", "Plugins", "MCP servers", "Subagents", "Instructions"]);
+    expect(host.querySelector("[data-preset-not-on]")).toBeNull();
+    await press(host.querySelector('[data-preset-tab="mcp"]')!);
+    expect(host.querySelector("[data-carried-servers]")).not.toBeNull();
+  });
+
+  it("changes the CLI of a preset, clearing the model and the effort that were the old one's", async () => {
+    seed([preset("a", "Alpha", { model: "claude-opus-5-5", effort: "high", permission: "edits", skills: ["pdf"], instructions: "Be brief." })]);
+    await show();
+    await pick("Agent", "Codex");
+    await vi.waitFor(() => expect(stored("a")).toMatchObject({ agent: "codex", model: null, effort: null, permission: "edits", skills: ["pdf"], instructions: "Be brief." }));
+    expect(tabs()).toEqual(["General", "Skills", "Plugins", "MCP servers", "Instructions"]);
+  });
+
+  it("gives a Codex preset its own models and the levels of the model chosen, Ultra among them only where its sub-agents are on", async () => {
+    seed([preset("a", "Alpha", { agent: "codex" })]);
+    await show();
+    await vi.waitFor(() => expect(optionsOf("Model")).resolves.toEqual(["The router decides", "GPT-6-Sol"]));
+    // No model chosen: the levels every model takes; none here, the one model has its own.
+    await pick("Model", "GPT-6-Sol");
+    await vi.waitFor(() => expect(stored("a").model).toBe("gpt-6-sol"));
+    // Sub-agents open as terminals by default, which keeps Codex's own off: no Ultra.
+    await vi.waitFor(() => expect(optionsOf("Effort")).resolves.toEqual(["The agent's own", "Low", "High"]));
+    expect(host.textContent).toContain("No Ultra here");
+  });
+
+  it("lists what Codex finds in the folder under Skills and saves the ones switched on", async () => {
+    seed([preset("a", "Alpha", { agent: "codex" })]);
+    await show();
+    await press(host.querySelector('[data-preset-tab="skills"]')!);
+    await vi.waitFor(() => expect(host.textContent).toContain("imagegen"));
+    expect(host.textContent).toContain("pdf");
+    const toggle = host.querySelector<HTMLElement>('[role="switch"][aria-label*="imagegen"], [role="checkbox"][aria-label*="imagegen"]');
+    expect(toggle).not.toBeNull();
+    await press(toggle!);
+    await vi.waitFor(() => expect(stored("a").skills).toEqual(["imagegen"]));
+    // Claude's own files are not here: no subagents tab, no servers a preset carries.
+    expect(tabs()).not.toContain("Subagents");
+    await press(host.querySelector('[data-preset-tab="mcp"]')!);
+    expect(host.querySelector("[data-carried-servers]")).toBeNull();
+  });
+
+  it("says what Gemini cannot take under Not on Gemini, and shows only the tabs it has", async () => {
+    seed([preset("a", "Alpha", { agent: "gemini" })]);
+    await show();
+    expect(tabs()).toEqual(["General", "Instructions"]);
+    expect(label("Effort")).toBeUndefined();
+    expect(label("Permissions")).toBeDefined();
+    expect(foldRows()).toEqual([]);
+    await openFold();
+    expect(foldRows()).toEqual([
+      "Effort: set in Gemini's settings only",
+      "Skills: Not yet on Gemini",
+      "Plugins: Not yet on Gemini",
+      "MCP servers: Not yet on Gemini",
+      "Subagents: Gemini has none of its own",
+      "Servers it carries: Gemini has none of its own",
+    ]);
+  });
+
+  it("takes a typed model on a CLI that lists none, and refuses a name its CLI cannot take", async () => {
+    seed([preset("a", "Alpha", { agent: "grok" })]);
+    await show();
+    const input = control("Model") as HTMLInputElement;
+    expect(input.tagName).toBe("INPUT");
+    await typeAndLeave(input, "grok-4");
+    await vi.waitFor(() => expect(stored("a").model).toBe("grok-4"));
+    await typeAndLeave(control("Model") as HTMLInputElement, "-bad name");
+    expect(control("Model")!.getAttribute("aria-invalid")).toBe("true");
+    expect(stored("a").model).toBe("grok-4");
+    // Grok takes an effort; Skills, Plugins and MCP servers it does not.
+    expect(label("Effort")).toBeDefined();
+    expect(tabs()).toEqual(["General"]);
   });
 });
