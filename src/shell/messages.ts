@@ -107,6 +107,8 @@ export const shellMessages = defineMessages(
     },
     crash: {
       part: "This part of the interface hit an error",
+      /** The next step, under what failed: the error's own words come last, below the actions. */
+      partNext: "The rest still works: try this part again",
       retry: "Try again",
       openLogs: "Open the logs folder",
       app: "The interface hit an error",
@@ -114,7 +116,7 @@ export const shellMessages = defineMessages(
       reload: "Reload the interface",
     },
     /** The start-up error screen: what failed, then the ways out. */
-    statusScreen: { tryAgain: "Try again", openLogs: "Open the logs folder", troubleshooting: "Troubleshooting…" },
+    statusScreen: { next: "Try again; if it keeps failing, the logs say why", tryAgain: "Try again", openLogs: "Open the logs folder", troubleshooting: "Troubleshooting…" },
     modeExit: { zen: "Leave zen mode", reading: "Leave reading mode" },
     projectPicker: { project: "Project", allProjects: "All projects…", closeProject: "Close the project", openFailed: "Could not open the project", closeFailed: "Could not close the project", folderMissing: "Folder not found" },
     searchField: { project: "Search for a project", inProject: (name: string) => `Search in ${name}`, shortcut: "Ctrl+P" },

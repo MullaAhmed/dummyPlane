@@ -11,8 +11,8 @@ const reload = () => location.reload();
 
 /**
  * Loading and error screens keep the title bar: the window stays movable and closable. A failed start is no dead
- * end: it says what failed in the app's words, the error's own text under it as a detail (`errorDetail`), and
- * offers to try again, the logs and the troubleshooting dialog. The interface crash (`AppCrash`) reads the same.
+ * end: it says what failed in the app's words, then what to do, the actions, and the error's own text last, below them
+ * (`errorDetail`): a person reads the way out before the program's words. The interface crash (`AppCrash`) reads the same.
  */
 export function StatusScreen({
   message,
@@ -33,7 +33,7 @@ export function StatusScreen({
         <div role="alert" className="grid flex-1 place-items-center px-6">
           <div className="flex max-w-md flex-col items-center gap-3 text-center">
             <p className="text-base font-medium text-dp-text">{message}</p>
-            {detail && <p className="font-mono text-xs break-words text-dp-text-2">{detail}</p>}
+            <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.next}</p>
             <div className="flex flex-wrap justify-center gap-2">
               <AccentButton onClick={retry}>{t.tryAgain}</AccentButton>
               <Button variant="outline" onClick={() => void openLogDir()} className="px-3 text-(length:--text-ui) font-normal">
@@ -43,6 +43,7 @@ export function StatusScreen({
                 {t.troubleshooting}
               </Button>
             </div>
+            {detail && <p className="font-mono text-xs break-words text-dp-text-3">{detail}</p>}
           </div>
         </div>
       ) : (

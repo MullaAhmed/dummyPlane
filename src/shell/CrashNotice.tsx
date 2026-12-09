@@ -28,11 +28,13 @@ export function CrashNotice({ error, retry, compact = false }: { error: Error; r
       )}
     >
       <p className="text-(length:--text-ui) font-medium">{t.part}</p>
-      <p className="line-clamp-3 font-mono text-xs text-dp-text-2">{error.message}</p>
+      <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.partNext}</p>
       <div className="flex flex-wrap gap-2">
         <PlainButton onClick={retry}>{t.retry}</PlainButton>
         <PlainButton onClick={() => void openLogDir()}>{t.openLogs}</PlainButton>
       </div>
+      {/* What failed, in the program's words, last: for the logs and a report, not the first thing a person reads. */}
+      <p className="line-clamp-3 font-mono text-xs text-dp-text-3">{error.message}</p>
     </div>
   );
 }
@@ -46,12 +48,12 @@ export function AppCrash({ error }: { error: Error }) {
       <div role="alert" className="grid flex-1 place-items-center">
         <div className="flex max-w-md flex-col items-center gap-3 text-center">
           <p className="text-base font-medium text-dp-text">{t.app}</p>
-          <p className="font-mono text-xs text-dp-text-2">{error.message}</p>
-          <p className="text-(length:--text-ui) text-dp-text-2">{t.agentsKeepRunning}</p>
+          <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.agentsKeepRunning}</p>
           <div className="flex gap-2">
             <AccentButton onClick={() => location.reload()}>{t.reload}</AccentButton>
             <PlainButton onClick={() => void openLogDir()}>{t.openLogs}</PlainButton>
           </div>
+          <p className="font-mono text-xs break-words text-dp-text-3">{error.message}</p>
         </div>
       </div>
     </div>
