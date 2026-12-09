@@ -4,6 +4,7 @@ import type { ExcalidrawArrowElement, ExcalidrawElement, ExcalidrawTextElement }
 import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
 import { parseMermaidToExcalidraw } from "@excalidraw/mermaid-to-excalidraw";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { agentChanged, type AgentChange } from "@/agents/agentChanges";
 import { frameAround, NODE_GAP, overlap } from "@/agents/groupLayout";
 import { canvasStore } from "@/canvas/canvasStore";
 import { drawingIdOf, drawingMarkOf, drawingMembers, boxOfElements } from "@/canvas/drawings";
@@ -100,6 +101,7 @@ vi.mock("@excalidraw/excalidraw", () => ({
 vi.mock("@excalidraw/mermaid-to-excalidraw", () => ({ parseMermaidToExcalidraw: vi.fn() }));
 vi.mock("@/nodes/terminal/registry", () => ({ terminalText: vi.fn(() => "") }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
+vi.mock("@/agents/agentChanges", () => ({ agentChanged: vi.fn() }));
 
 type Result = { content: { text: string }[]; isError?: boolean };
 const call = (nodeId: string, name: string, args: Record<string, unknown> = {}) =>
@@ -116,6 +118,10 @@ const sceneApi = {
   updateScene: ({ elements }: { elements: readonly ExcalidrawElement[] }) => void (scene = elements),
 };
 const live = () => scene.filter((e) => !e.isDeleted);
+/** What the user was told by the last change, with its Undo. */
+const told = () => vi.mocked(agentChanged).mock.calls[vi.mocked(agentChanged).mock.calls.length - 1][0] as AgentChange;
+/** `elements` in one Excalidraw group, as a user's selection grouped with Ctrl+G. */
+const inGroup = (elements: ExcalidrawElement[], group: string) => elements.map((e) => ({ ...e, groupIds: [group] }) as ExcalidrawElement);
 const byId = (id: string) => scene.find((e) => e.id === id)!;
 /** The drawing id an answer names. */
 const drawingIn = (result: Result) => /drawing "([0-9a-f]+)"/.exec(textOf(result))?.[1] ?? "";
@@ -152,6 +158,7 @@ beforeEach(() => {
   canvasStore.setState({ api: sceneApi as never, drawnSelection: [], lastDrawnSelection: null });
   vi.mocked(convertToExcalidrawElements).mockClear();
   vi.mocked(parseMermaidToExcalidraw).mockReset();
+  vi.mocked(agentChanged).mockClear();
 });
 
 describe("who draws", () => {
@@ -349,16 +356,65 @@ describe("draw", () => {
     expect(overlap(board, drawing)).toBe(0);
   });
 
-  it("never redraws a drawing of another agent's, nor a sketch of the user's", async () => {
-    const robins = drawingIn(await call("robin", "draw", { elements: PLAN }));
+  it("redraws another agent's drawing where it stands, and it stays that agent's; never a sketch of the user's", async () => {
+    const robins = drawingIn(await call("robin", "draw", { title: "Robin's plan", elements: PLAN }));
+    const was = boxOfElements(drawingMembers(scene, robins));
+    const theirs = await call("batman", "draw", { drawing: robins, title: "Better", elements: [{ type: "rectangle", label: "Again" }] });
+    expect(theirs.isError).toBeFalsy();
+    expect(textOf(theirs)).toContain(`Redrew "Better" (drawing "${robins}") where it stands`);
+    expect(textOf(theirs)).toContain("It stays Robin's drawing");
+    const members = drawingMembers(scene, robins);
+    // Its mark still says Robin drew it, and it stands where it stood.
+    expect(members.every((m) => drawingMarkOf(m)?.drawnBy === "robin")).toBe(true);
+    expect(members.map((m) => drawingMarkOf(m)?.title)).toEqual(["Better", "Better", "Better"]);
+    expect(boxOfElements(members)).toMatchObject({ x: was.x, y: was.y });
+    // Robin reads it as its own still.
+    expect(textOf(await call("robin", "read_drawings", { drawing: robins }))).toContain('"by":"you"');
+    // The user is told once, with an Undo that brings Robin's drawing back as it was.
+    expect(agentChanged).toHaveBeenCalledTimes(2);
+    expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "batman", text: `Batman redrew "Better" (Robin's drawing)` });
+    expect(told().undo!()).toEqual({ done: true });
+    const back = drawingMembers(scene, robins);
+    expect(back).toHaveLength(10);
+    expect(back.every((m) => drawingMarkOf(m)?.title === "Robin's plan")).toBe(true);
+    expect(boxOfElements(back)).toMatchObject({ x: was.x, y: was.y });
+
+    // A sketch of the user's is erased and drawn anew, never redrawn.
+    scene = [...scene, ...userBox("sketch", 0, 9000)];
     const before = scene;
-    const theirs = await call("batman", "draw", { drawing: robins, elements: PLAN });
-    expect(theirs.isError).toBe(true);
-    expect(textOf(theirs)).toContain(`Drawing "${robins}" is Robin's`);
-    scene = [...before, ...userBox("sketch", 0, 9000)];
     const users = await call("batman", "draw", { drawing: "sketch", elements: PLAN });
+    expect(users.isError).toBe(true);
     expect(textOf(users)).toContain("a sketch of the user's");
+    expect(textOf(users)).toContain("Erase it with erase_drawing");
+    expect(scene).toBe(before);
     expect(textOf(await call("batman", "draw", { drawing: "nope", elements: PLAN }))).toContain('No drawing "nope"');
+    expect(agentChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it("redraws under the drawing's own id when the call names one of its elements", async () => {
+    const id = drawingIn(await call("batman", "draw", { elements: PLAN }));
+    const element = drawingMembers(scene, id)[2];
+    const again = await call("batman", "draw", { drawing: element.id, elements: [{ type: "rectangle", label: "Again" }] });
+    expect(again.isError).toBeFalsy();
+    expect(drawingIn(again)).toBe(id);
+    expect(drawingMembers(scene, id)).toHaveLength(2);
+    expect(scene.some((e) => !e.isDeleted && drawingIdOf(e) === element.id)).toBe(false);
+  });
+
+  it("tells the user of a new drawing once, with an Undo that takes it away unless the user edited it since", async () => {
+    const id = drawingIn(await call("batman", "draw", { title: "Plan", elements: PLAN }));
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+    expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "batman", text: 'Batman drew "Plan"' });
+    expect(told().undo!()).toEqual({ done: true });
+    expect(drawingMembers(scene, id)).toEqual([]);
+
+    const second = drawingIn(await call("batman", "draw", { elements: PLAN }));
+    expect(told().text).toBe("Batman drew a drawing");
+    // The user dragged one shape meanwhile: it stays, and the Undo says so.
+    const dragged = drawingMembers(scene, second)[0];
+    scene = scene.map((e) => (e.id === dragged.id ? ({ ...e, x: e.x + 40, version: e.version + 1, versionNonce: 7 } as ExcalidrawElement) : e));
+    expect(told().undo!()).toEqual({ done: false, why: "1 element was changed again since, so it stays as it is" });
+    expect(drawingMembers(scene, second).map((m) => m.id)).toEqual([dragged.id]);
   });
 });
 
@@ -419,16 +475,109 @@ describe("erase_drawing", () => {
     expect(byId("users-arrow")).toMatchObject({ isDeleted: false, endBinding: null });
   });
 
-  it("never erases another agent's drawing or the user's sketch, and lists its own when the id is unknown", async () => {
+  it("tells the user once with an Undo that brings the drawing back", async () => {
+    const id = drawingIn(await call("batman", "draw", { title: "Mine", elements: PLAN }));
+    await call("batman", "erase_drawing", { drawing: id });
+    expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "batman", text: 'Batman erased "Mine"' });
+    expect(drawingMembers(scene, id)).toEqual([]);
+    expect(told().undo!()).toEqual({ done: true });
+    expect(drawingMembers(scene, id)).toHaveLength(10);
+  });
+
+  it("erases another agent's drawing too, which is told as Robin's, and Undo brings it back", async () => {
+    const robins = drawingIn(await call("robin", "draw", { elements: PLAN }));
+    const result = await call("batman", "erase_drawing", { drawing: robins });
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toContain(`Erased (drawing "${robins}"): 9 elements`);
+    expect(textOf(result)).toContain("It was Robin's drawing");
+    expect(drawingMembers(scene, robins)).toEqual([]);
+    expect(told().text).toBe("Batman erased a drawing of Robin's");
+    expect(told().undo!()).toEqual({ done: true });
+    expect(drawingMembers(scene, robins)).toHaveLength(9);
+    // A Fleet erases as an agent does.
+    const fleets = drawingIn(await call("chef", "draw", { title: "Chef's", elements: PLAN }));
+    expect((await call("robin", "erase_drawing", { drawing: fleets })).isError).toBeFalsy();
+    expect(told().text).toBe('Robin erased "Chef\'s" (Chef\'s drawing)');
+  });
+
+  it("erases a sketch of the user's: the Excalidraw group that holds the element, else the element, its label with it", async () => {
+    const lone = userBox("lone", 0, 9000, "Cache?");
+    const group = inGroup([...userBox("g1", 0, 9400), ...userBox("g2", 300, 9400)], "keep-together");
+    const beside = userBox("beside", 0, 9800);
+    scene = [...scene, ...lone, ...group, ...beside];
+    const count = live().length;
+
+    // One shape, by its label's id too: the shape is what is erased.
+    const one = await call("batman", "erase_drawing", { drawing: "lone-label" });
+    expect(one.isError).toBeFalsy();
+    expect(textOf(one)).toBe('Erased a sketch of the user\'s (the element "lone-label"): 2 elements. The user can undo it. To put something in its place, draw a new drawing.');
+    expect(live().map((e) => e.id)).not.toContain("lone");
+    expect(live().map((e) => e.id)).not.toContain("lone-label");
+    expect(told()).toMatchObject({ agentId: "batman", nodeId: "batman", text: "Batman erased a sketch of yours" });
+    expect(told().undo!()).toEqual({ done: true });
+    expect(live()).toHaveLength(count);
+
+    // The grouped pair goes whole by either's id; the unrelated box beside stays.
+    const pair = await call("batman", "erase_drawing", { drawing: "g2" });
+    expect(textOf(pair)).toContain('(the group that holds "g2"): 2 elements');
+    expect(live().map((e) => e.id).filter((id) => id.startsWith("g"))).toEqual([]);
+    expect(live().map((e) => e.id)).toContain("beside");
+    expect(told().undo!()).toEqual({ done: true });
+    expect(live()).toHaveLength(count);
+  });
+
+  it("keeps what the user changed since when it takes an erased sketch back", async () => {
+    scene = [...scene, ...userBox("sketch", 0, 9000)];
+    await call("batman", "erase_drawing", { drawing: "sketch" });
+    // The user brought it back and moved it before pressing Undo: it stays as it stands.
+    scene = scene.map((e) => (e.id === "sketch" ? ({ ...e, isDeleted: false, x: 50, version: e.version + 1, versionNonce: 3 } as ExcalidrawElement) : e));
+    expect(told().undo!()).toEqual({ done: false, why: "1 element was changed again since, so it stays as it is" });
+    expect(byId("sketch")).toMatchObject({ isDeleted: false, x: 50 });
+  });
+
+  it("never reaches another tab's drawings or sketches: refused, and that scene is as it was", async () => {
+    const mine = drawingIn(await call("batman", "draw", { elements: PLAN }));
+    // Alfred's tab is not on screen: its stored scene holds a drawing of Alfred's and a sketch of the user's.
+    await nodesStore.getState().create("alfred", { workspaceId: "w2", kind: "terminal", payload: { title: "", name: "Alfred", agent: "claude", cwd: "C:/code", shell: "default", command: "" } });
+    rememberScene("w2", [node("terminal", "alfred", 0)], {} as never, {}, []);
+    try {
+      const theirs = drawingIn(await call("alfred", "draw", { elements: PLAN }));
+      rememberScene("w2", [...cachedElements("w2")!, ...userBox("other-sketch", 0, 9000)], {} as never, {}, []);
+      const stored = cachedElements("w2")!;
+      const writes = vi.mocked(agentChanged).mock.calls.length;
+      for (const [tool, args] of [
+        ["erase_drawing", { drawing: theirs }],
+        ["erase_drawing", { drawing: "other-sketch" }],
+        ["draw", { drawing: theirs, elements: PLAN }],
+      ] as const) {
+        const result = await call("batman", tool, args);
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toContain("your own workspace only");
+      }
+      expect(cachedElements("w2")).toBe(stored);
+      expect(scene.filter((e) => !e.isDeleted && drawingIdOf(e) === mine)).toHaveLength(9);
+      expect(vi.mocked(agentChanged).mock.calls.length).toBe(writes);
+      // The other way round too: Alfred cannot reach the drawing on screen.
+      expect((await call("alfred", "erase_drawing", { drawing: mine })).isError).toBe(true);
+    } finally {
+      forgetScene("w2");
+    }
+  });
+
+  it("reaches the drawings and sketches of its own canvas only, and lists them when the id is unknown", async () => {
     const mine = drawingIn(await call("batman", "draw", { title: "Mine", elements: PLAN }));
     const robins = drawingIn(await call("robin", "draw", { elements: PLAN }));
     scene = [...scene, ...userBox("sketch", 0, 9000)];
     const count = live().length;
-    expect(textOf(await call("batman", "erase_drawing", { drawing: robins }))).toContain("Robin's");
-    expect(textOf(await call("batman", "erase_drawing", { drawing: "sketch" }))).toContain("a sketch of the user's");
-    expect(textOf(await call("batman", "erase_drawing", { drawing: "nope" }))).toContain(`Yours: "${mine}" ("Mine")`);
+    const unknown = textOf(await call("batman", "erase_drawing", { drawing: "nope" }));
+    expect(unknown).toContain('No drawing "nope"');
+    expect(unknown).toContain(`Yours: "${mine}" ("Mine")`);
+    expect(unknown).toContain(`Other agents': "${robins}"`);
+    // A node is no drawing: a terminal's id is refused, and nothing is written.
+    expect(textOf(await call("batman", "erase_drawing", { drawing: "robin" }))).toContain('No drawing "robin"');
     expect(textOf(await call("batman", "erase_drawing", {}))).toContain("Which drawing?");
     expect(live().length).toBe(count);
+    expect(agentChanged).toHaveBeenCalledTimes(2);
   });
 });
 

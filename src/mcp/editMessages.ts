@@ -36,6 +36,27 @@ export const editMessages = defineMessages({
     columnDeleted: (actor: string, column: string, cards: string) => `${actor} deleted column "${column}"${cards ? ` (${cards})` : ""}`,
     columnCards: (count: number) => (count === 1 ? "1 card" : `${count} cards`),
     columnCardsMoved: (count: number, to: string) => `${count === 1 ? "1 card" : `${count} cards`} moved to ${to}`,
+    /** A drawing (`./drawTools.ts`). `title`: "" for an untitled one; `owner`: the agent whose drawing it was when it is not the actor's, else "". */
+    drawingDrawn: (actor: string, title: string) => `${actor} drew ${title ? `"${title}"` : "a drawing"}`,
+    drawingRedrawn: (actor: string, title: string, owner: string) => `${actor} redrew ${title ? `"${title}"` : "a drawing"}${owner ? (title ? ` (${owner}'s drawing)` : ` of ${owner}'s`) : ""}`,
+    drawingErased: (actor: string, title: string, owner: string) => `${actor} erased ${title ? `"${title}"` : "a drawing"}${owner ? (title ? ` (${owner}'s drawing)` : ` of ${owner}'s`) : ""}`,
+    sketchErased: (actor: string) => `${actor} erased a sketch of yours`,
+  },
+  /** What draw and erase_drawing answer beyond what they did (`./drawTools.ts`). */
+  draw: {
+    /** The name an agent whose drawing it is goes by when its node is gone. */
+    anotherAgent: "another agent",
+    /** A redraw of another agent's drawing keeps it theirs. */
+    redrawnOther: (owner: string) => ` It stays ${owner}'s drawing, where it stands.`,
+    erasedOther: (owner: string) => ` It was ${owner}'s drawing.`,
+    /** `group`: the sketch was one Excalidraw group (every element of it went), else the one element named. */
+    erasedSketch: (id: string, count: number, group: boolean) =>
+      `Erased a sketch of the user's (${group ? "the group that holds" : "the element"} "${id}"): ${count === 1 ? "1 element" : `${count} elements`}. The user can undo it. To put something in its place, draw a new drawing.`,
+    /** A sketch of the user's is erased, never redrawn. */
+    sketchNotRedrawn: (id: string) => `"${id}" is a sketch of the user's: you cannot redraw it. Erase it with erase_drawing, then draw a new drawing in its place; you can redraw an agent's drawing, yours or another's.`,
+    /** `yours` and `others`: the drawings of agents on the canvas, as `"<id>" ("<title>")` joined; "" for none. */
+    noSuchDrawing: (id: string, yours: string, others: string) =>
+      `No drawing "${id}" is on your canvas (your tools reach the drawings and sketches of your own workspace only). ${yours ? `Yours: ${yours}.` : "You have none there."}${others ? ` Other agents': ${others}.` : ""} A sketch of the user's is named by the id of one of its elements: read_drawings gives it.`,
   },
   /** A card a sub-agent carries (spawn_agent's `card`, `@/kanban/carriedCards`). */
   carry: {

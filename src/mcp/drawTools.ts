@@ -1,12 +1,15 @@
 import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
 import type { ExcalidrawElementSkeleton } from "@excalidraw/excalidraw/data/transform";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { agentChanged } from "@/agents/agentChanges";
+import { containerOf } from "@/agents/arrangeDrawings";
 import { laneCovers } from "@/agents/laneCover";
 import { drawingSpot } from "@/agents/placeDrawing";
 import { sceneAccess } from "@/agents/sceneAccess";
+import { sceneUndo } from "@/agents/sceneUndo";
 import { clip } from "@/agents/taskSummary";
 import { canvasStore } from "@/canvas/canvasStore";
-import { agentDrawings, boxOfElements, drawingAbout, drawingMembers, isSketch } from "@/canvas/drawings";
+import { agentDrawings, boxOfElements, drawingAbout, drawingIdOf, drawingMembers, isSketch } from "@/canvas/drawings";
 import { deleteSelection } from "@/canvas/drawnSelection";
 import { messages } from "@/i18n";
 import { oneLine } from "@/mission/mission";
@@ -16,6 +19,7 @@ import { listArg } from "./boardTools";
 import { fitted, lined } from "./compact";
 import { DRAW_TYPES, EXCALIFONT, elementSpecs, finishDrawing, movedBy, PEN_NAMES, roomInEllipses, skeletonsOf, titleSkeleton, type LinkSpec } from "./drawElements";
 import { readDrawings, type DrawingRead } from "./drawRead";
+import { editMessages } from "./editMessages";
 import { agentMessages } from "./messages";
 
 /**
@@ -24,7 +28,9 @@ import { agentMessages } from "./messages";
  * sketches included) and erase_drawing. A drawing is its elements marked and grouped as one (`@/canvas/drawings`),
  * beside the caller (`@/agents/placeDrawing`), in its workspace on screen or not (`@/agents/sceneAccess`), written
  * as open_board writes its board: one undo step, the view and the keyboard left where they are. The caller redraws
- * or erases only its own drawings: never the user's, nor another agent's.
+ * any agent's drawing of its own workspace (it stays that agent's) and erases any drawing, or a sketch of the
+ * user's; a sketch cannot be redrawn (erase it, then draw). Each change is told to the user once, with an Undo
+ * (`@/agents/agentChanges`, `@/agents/sceneUndo`).
  */
 
 const t = () => messages(agentMessages);
@@ -114,22 +120,56 @@ function callerOf(nodeId: string): { workspaceId: string } | ToolResult {
 const isRefusal = (value: object): value is ToolResult => "content" in value;
 const onScene = (elements: readonly ExcalidrawElement[], id: string) => elements.some((e) => e.id === id && !e.isDeleted);
 
-/** The caller's drawings, as a refusal lists them: `"<id>" ("<title>")`. */
-function ownList(elements: readonly ExcalidrawElement[], nodeId: string): string {
-  const own = [...agentDrawings(elements).entries()].filter(([, members]) => drawingAbout(members)?.drawnBy === nodeId);
-  return own.map(([id, members]) => (drawingAbout(members)?.title ? `"${id}" ("${drawingAbout(members)!.title}")` : `"${id}"`)).join(", ");
+/** The agents' drawings, as a refusal lists them: `"<id>" ("<title>")`; the caller's own (`mine`), or the others'. */
+function drawingList(elements: readonly ExcalidrawElement[], nodeId: string, mine: boolean): string {
+  const listed = [...agentDrawings(elements).entries()].filter(([, members]) => (drawingAbout(members)?.drawnBy === nodeId) === mine);
+  return listed.map(([id, members]) => (drawingAbout(members)?.title ? `"${id}" ("${drawingAbout(members)!.title}")` : `"${id}"`)).join(", ");
 }
 
-/** The members of drawing `id` when it is the caller's; else the refusal that says whose it is, or that there is none. */
-function ownDrawing(elements: readonly ExcalidrawElement[], nodeId: string, id: string): ExcalidrawElement[] | ToolResult {
-  const d = t().drawings;
+/** What the caller reaches under an id: an agent's drawing (whoever drew it), or a sketch of the user's. */
+type Reached =
+  | { kind: "agent"; id: string; members: ExcalidrawElement[]; drawnBy: string; title: string }
+  | { kind: "sketch"; id: string; members: ExcalidrawElement[]; group: boolean };
+
+/**
+ * The drawing `id` names on the caller's canvas: any agent drawing of the workspace, its own or another's, by its id
+ * (or by the id of one of its elements); or a sketch of the user's, by the id of one of its elements: that element's
+ * Excalidraw group (the outermost, which a click takes whole), else the element. Else the refusal that says there is
+ * none, with the drawings the caller reaches. The elements are the caller's own workspace's: nothing of another tab
+ * or project is ever found.
+ */
+function drawingInReach(elements: readonly ExcalidrawElement[], nodeId: string, id: string): Reached | ToolResult {
+  const d = messages(editMessages).draw;
   const members = drawingMembers(elements, id);
   const about = drawingAbout(members);
-  // A sketch of the user's is read by the id of one of its elements: never theirs to change.
-  if (!about && elements.some((e) => e.id === id && isSketch(e))) return refused(d.usersSketch(id));
-  if (!about) return refused(d.noSuchDrawing(id, ownList(elements, nodeId)));
-  if (about.drawnBy !== nodeId) return refused(d.notYours(id, nodeNameOf(nodesStore.getState().nodes[about.drawnBy]) || ""));
-  return members;
+  if (about) return { kind: "agent", id, members, drawnBy: about.drawnBy, title: about.title };
+  const element = elements.find((e) => e.id === id && isSketch(e));
+  if (!element) return refused(d.noSuchDrawing(id, drawingList(elements, nodeId, true), drawingList(elements, nodeId, false)));
+  // A label the user typed in a shape is the shape's: the shape is what is meant.
+  const container = containerOf(element);
+  const base = (container ? elements.find((e) => e.id === container && isSketch(e)) : undefined) ?? element;
+  // One element of an agent's drawing stands for the whole drawing.
+  const holder = drawingIdOf(base);
+  if (holder) return drawingInReach(elements, nodeId, holder);
+  const outer = base.groupIds[base.groupIds.length - 1];
+  return { kind: "sketch", id, members: outer ? elements.filter((e) => isSketch(e) && e.groupIds.includes(outer)) : [base], group: outer !== undefined };
+}
+
+/** The name of the agent whose drawing it is when it is not the caller's; "" for the caller's own. */
+function otherOwner(drawnBy: string, nodeId: string): string {
+  if (drawnBy === nodeId) return "";
+  return nodeNameOf(nodesStore.getState().nodes[drawnBy]) || messages(editMessages).draw.anotherAgent;
+}
+
+/** The caller's name in what the user is told. */
+const actorOf = (nodeId: string) => nodeNameOf(nodesStore.getState().nodes[nodeId]) || messages(editMessages).someone;
+
+/**
+ * The user is told of a change to the scene, once, with an Undo that puts back only what still stands as the caller
+ * left it. `before` is the scene as the caller read it, `after` what it wrote; call it right after the write.
+ */
+function told(nodeId: string, workspaceId: string, text: string, before: readonly ExcalidrawElement[], after: readonly ExcalidrawElement[]) {
+  agentChanged({ agentId: nodeId, workspaceId, nodeId, text, undo: sceneUndo(workspaceId, before, after) });
 }
 
 /** A drawing's id, which is its Excalidraw group's too: short enough for an agent to repeat. */
@@ -208,9 +248,16 @@ async function draw(nodeId: string, args: Record<string, unknown>): Promise<Tool
   if (!scene) return refused(t().links.noCanvas);
   if (!onScene(scene.elements(), nodeId)) return refused(d.gone);
   const replacing = text(args.drawing);
+  let drawnBy = nodeId;
+  // The drawing it names is redrawn under its own id, whether the call gave that or the id of one of its elements.
+  let replaced = "";
   if (replacing) {
-    const own = ownDrawing(scene.elements(), nodeId, replacing);
-    if (isRefusal(own)) return own;
+    const target = drawingInReach(scene.elements(), nodeId, replacing);
+    if (isRefusal(target)) return target;
+    if (target.kind === "sketch") return refused(messages(editMessages).draw.sketchNotRedrawn(replacing));
+    // A redrawn drawing stays its first agent's.
+    drawnBy = target.drawnBy;
+    replaced = target.id;
   }
 
   let skeletons: ExcalidrawElementSkeleton[];
@@ -232,11 +279,11 @@ async function draw(nodeId: string, args: Record<string, unknown>): Promise<Tool
     ({ skeletons, dropped } = parsed);
   }
 
-  const drawingId = replacing || newDrawingId();
+  const drawingId = replaced || newDrawingId();
   let finished: ReturnType<typeof finishDrawing>;
   try {
     const converted = convertToExcalidrawElements([...(title ? [titleSkeleton(title)] : []), ...skeletons]);
-    finished = finishDrawing(converted, { drawing: drawingId, drawnBy: nodeId, title, links });
+    finished = finishDrawing(converted, { drawing: drawingId, drawnBy, title, links });
   } catch (error) {
     return refused(d.failed(String(error)));
   }
@@ -252,8 +299,10 @@ async function draw(nodeId: string, args: Record<string, unknown>): Promise<Tool
   let at: { x: number; y: number } | null;
   let frameId: string | null = null;
   if (replacing) {
-    const own = ownDrawing(elements, nodeId, replacing);
-    if (isRefusal(own)) return own;
+    const target = drawingInReach(elements, nodeId, replaced);
+    if (isRefusal(target)) return target;
+    if (target.kind === "sketch") return refused(messages(editMessages).draw.sketchNotRedrawn(replacing));
+    const own = target.members;
     // Where it stands now: the user may have moved it, into a group too, where it stays.
     const old = boxOfElements(own);
     at = { x: old.x, y: old.y };
@@ -267,15 +316,25 @@ async function draw(nodeId: string, args: Record<string, unknown>): Promise<Tool
   }
   if (!at) return refused(d.gone);
   const placed = movedBy(finished.elements, at.x - box.x, at.y - box.y);
-  now.write([...rest, ...(frameId ? placed.map((e) => ({ ...e, frameId }) as ExcalidrawElement) : placed)]);
+  const written = [...rest, ...(frameId ? placed.map((e) => ({ ...e, frameId }) as ExcalidrawElement) : placed)];
+  const before = [...elements];
+  now.write(written);
+  const m = messages(editMessages);
+  const owner = otherOwner(drawnBy, nodeId);
+  told(nodeId, workspaceId, replacing ? m.change.drawingRedrawn(actorOf(nodeId), title, owner) : m.change.drawingDrawn(actorOf(nodeId), title), before, written);
   const done = replacing ? d.redrawn(title, drawingId, finished.elements.length) : d.drawn(title, drawingId, finished.elements.length);
   const left = [...dropped, ...finished.dropped];
-  return said([done, ...(left.length ? [d.dropped(left)] : [])].join("\n"));
+  return said([done + (owner ? m.draw.redrawnOther(owner) : ""), ...(left.length ? [d.dropped(left)] : [])].join("\n"));
 }
 
-/** erase_drawing: one of the caller's drawings gone, its labels with it, the user's arrows to it unbound. One undo step. */
+/**
+ * erase_drawing: any agent's drawing gone, or a sketch of the user's (the Excalidraw group that holds the element
+ * named, else the element), its labels with it and the user's arrows to it unbound. One undo step; the user is told
+ * once, with an Undo.
+ */
 function erase(nodeId: string, args: Record<string, unknown>): ToolResult {
   const d = t().drawings;
+  const m = messages(editMessages);
   const caller = callerOf(nodeId);
   if (isRefusal(caller)) return caller;
   const id = text(args.drawing);
@@ -283,11 +342,20 @@ function erase(nodeId: string, args: Record<string, unknown>): ToolResult {
   const scene = sceneAccess(caller.workspaceId);
   if (!scene) return refused(t().links.noCanvas);
   const elements = scene.elements();
-  const own = ownDrawing(elements, nodeId, id);
-  if (isRefusal(own)) return own;
-  const title = drawingAbout(own)?.title ?? "";
-  scene.write(deleteSelection(elements, Object.fromEntries(own.map((e) => [e.id, true as const]))));
-  return said(d.erased(title, id, own.length));
+  const target = drawingInReach(elements, nodeId, id);
+  if (isRefusal(target)) return target;
+  const written = deleteSelection(elements, Object.fromEntries(target.members.map((e) => [e.id, true as const])));
+  const before = [...elements];
+  scene.write(written);
+  if (target.kind === "sketch") {
+    told(nodeId, caller.workspaceId, m.change.sketchErased(actorOf(nodeId)), before, written);
+    // What went: the sketch's elements and the labels bound inside them.
+    const gone = before.filter((e) => !e.isDeleted).length - written.filter((e) => !e.isDeleted).length;
+    return said(m.draw.erasedSketch(id, gone, target.group));
+  }
+  const owner = otherOwner(target.drawnBy, nodeId);
+  told(nodeId, caller.workspaceId, m.change.drawingErased(actorOf(nodeId), target.title, owner), before, written);
+  return said(d.erased(target.title, target.id, target.members.length) + (owner ? m.draw.erasedOther(owner) : ""));
 }
 
 /** What the user points at on the canvas on screen: the drawn selection, or the one a click into a terminal just cleared. */
