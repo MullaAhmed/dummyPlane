@@ -1,9 +1,5 @@
-import { useId, useRef, type ReactElement, type ReactNode } from "react";
-import { Bell, LayoutGrid, LocateFixed, Route, Settings } from "lucide-react";
-import { setAutoArrange, useAutoArrange } from "@/app/autoArrangeSetting";
-import { setFollowWaiting, useFollowWaiting } from "@/app/followWaitingSetting";
-import { setNativeNotifications, useNativeNotifications } from "@/app/nativeNotifications";
-import { setModelRouterOn, useModelRouter } from "@/app/modelRouterSetting";
+import { Fragment, useId, useRef, type ReactElement, type ReactNode } from "react";
+import { Settings } from "lucide-react";
 import { PALETTES, readThemeChoice, setThemeChoice, usePalette, type ThemeChoice } from "@/app/theme";
 import {
   DropdownMenu,
@@ -17,10 +13,11 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { useMenuEntries } from "@/menus/useMenuEntries";
 import { useMessages } from "@/i18n";
 import { settingsMessages } from "@/settings/messages";
 import { enterSettings, openSettings } from "@/settings/settingsStore";
-import { arrangeShown } from "./arrangeShown";
+import { GEAR_TOGGLES } from "./gearToggles";
 import { shellMessages } from "./messages";
 
 /*
@@ -82,12 +79,52 @@ export function SettingsMenu({
   const t = useMessages(shellMessages).settings;
   const pageT = useMessages(settingsMessages);
   const choice = usePalette();
-  const nativeNotifications = useNativeNotifications();
-  const followWaiting = useFollowWaiting();
-  const autoArrange = useAutoArrange();
-  const modelRouter = useModelRouter((s) => s.on);
+  // Every switch's value is read at every render, in the catalog's order (a hook each).
+  const values = GEAR_TOGGLES.map((toggle) => toggle.useValue());
+  const entries = useMenuEntries("menu.gear");
   // "All settings…" was chosen: the menu's close gives the keyboard to Settings, not back to the gear.
   const toPage = useRef(false);
+  /** One key of the menu: the theme block, a switch, or the way to the page. */
+  const render = (key: string): ReactNode => {
+    if (key === "gear.theme") {
+      return (
+        <Section label={t.theme}>
+          <DropdownMenuRadioGroup value={choice} onValueChange={(value) => void setThemeChoice(readThemeChoice(value))}>
+            {(Object.keys(PALETTES) as ThemeChoice[]).map((palette) => (
+              <DropdownMenuRadioItem key={palette} className={CHOICE} value={palette} onSelect={stayOpen}>
+                <Swatch palette={palette} />
+                {t.palettes[palette]}
+              </DropdownMenuRadioItem>
+            ))}
+          </DropdownMenuRadioGroup>
+        </Section>
+      );
+    }
+    if (key === "gear.allSettings") {
+      // Settings opens at once, the project's tab created the first time; the keyboard goes to it once the menu has
+      // gone (onCloseAutoFocus), or once the new tab is drawn, if that is later (settingsStore).
+      return (
+        <DropdownMenuItem
+          data-all-settings
+          className={ITEM}
+          onSelect={() => {
+            toPage.current = true;
+            openSettings();
+          }}
+        >
+          <Settings className={ICON} /> {pageT.allSettings}
+        </DropdownMenuItem>
+      );
+    }
+    const at = GEAR_TOGGLES.findIndex((toggle) => toggle.key === key);
+    if (at < 0) return null;
+    const toggle = GEAR_TOGGLES[at]!;
+    return (
+      <DropdownMenuCheckboxItem className={CHOICE} checked={values[at]} onCheckedChange={(on) => toggle.set(on === true)} onSelect={stayOpen}>
+        <toggle.icon className={ICON} /> {toggle.label(t)}
+      </DropdownMenuCheckboxItem>
+    );
+  };
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
@@ -105,50 +142,22 @@ export function SettingsMenu({
           enterSettings();
         }}
       >
-        <Section label={t.theme}>
-          <DropdownMenuRadioGroup value={choice} onValueChange={(value) => void setThemeChoice(readThemeChoice(value))}>
-            {(Object.keys(PALETTES) as ThemeChoice[]).map((palette) => (
-              <DropdownMenuRadioItem key={palette} className={CHOICE} value={palette} onSelect={stayOpen}>
-                <Swatch palette={palette} />
-                {t.palettes[palette]}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </Section>
-        <DropdownMenuSeparator className={SEPARATOR} />
-        <DropdownMenuGroup>
-          <DropdownMenuCheckboxItem className={CHOICE} checked={autoArrange} onCheckedChange={(on) => void setAutoArrange(on === true, arrangeShown)} onSelect={stayOpen}>
-            <LayoutGrid className={ICON} /> {t.autoArrange}
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem className={CHOICE} checked={followWaiting} onCheckedChange={(on) => void setFollowWaiting(on === true)} onSelect={stayOpen}>
-            <LocateFixed className={ICON} /> {t.followWaiting}
-          </DropdownMenuCheckboxItem>
-          <DropdownMenuCheckboxItem
-            className={CHOICE}
-            checked={nativeNotifications}
-            onCheckedChange={(on) => void setNativeNotifications(on === true)}
-            onSelect={stayOpen}
-          >
-            <Bell className={ICON} /> {t.nativeNotifications}
-          </DropdownMenuCheckboxItem>
-          {/* On, every agent routes by level unless a terminal's or a Fleet's switch is set off; its levels' models are on the Settings page. */}
-          <DropdownMenuCheckboxItem className={CHOICE} checked={modelRouter} onCheckedChange={(on) => void setModelRouterOn(on === true)} onSelect={stayOpen}>
-            <Route className={ICON} /> {t.modelRouter}
-          </DropdownMenuCheckboxItem>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator className={SEPARATOR} />
-        {/* Settings opens at once, the project's tab created the first time; the keyboard goes to it once the menu has
-            gone (onCloseAutoFocus), or once the new tab is drawn, if that is later (settingsStore). */}
-        <DropdownMenuItem
-          data-all-settings
-          className={ITEM}
-          onSelect={() => {
-            toPage.current = true;
-            openSettings();
-          }}
-        >
-          <Settings className={ICON} /> {pageT.allSettings}
-        </DropdownMenuItem>
+        {entries.pinned.map((key) => (
+          <Fragment key={`pinned-${key}`}>{render(key)}</Fragment>
+        ))}
+        {entries.pinned.length > 0 && <DropdownMenuSeparator className={SEPARATOR} />}
+        {entries.sections
+          .filter((section) => section.keys.length > 0)
+          .map((section, i) => (
+            <Fragment key={section.id}>
+              {i > 0 && <DropdownMenuSeparator className={SEPARATOR} />}
+              <DropdownMenuGroup>
+                {section.keys.map((key) => (
+                  <Fragment key={key}>{render(key)}</Fragment>
+                ))}
+              </DropdownMenuGroup>
+            </Fragment>
+          ))}
       </DropdownMenuContent>
     </DropdownMenu>
   );

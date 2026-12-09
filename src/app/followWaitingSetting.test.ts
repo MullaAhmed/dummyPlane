@@ -51,7 +51,7 @@ describe("the \"Go to agents that ask\" setting", () => {
   });
 
   it("is in the gear menu and on the Settings page, read at boot, and the agent that asks is followed once the activity snapshot is known", () => {
-    expect(readSource("shell/SettingsMenu.tsx")).toContain("setFollowWaiting(on === true)");
+    expect(readSource("shell/gearToggles.ts")).toContain("setFollowWaiting(on)");
     expect(readSource("settings/sections/AlertsSection.tsx")).toContain("setFollowWaiting(on === true)");
     const boot = readSource("app/boot.ts");
     expect(boot).toContain("await loadFollowWaiting()");

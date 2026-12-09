@@ -9,6 +9,7 @@ import { settingsPageStore, stopWaitingForSettings } from "@/settings/settingsSt
 import { projectsStore } from "@/store/projects";
 import { useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
 import { SettingsMenu } from "./SettingsMenu";
+import { menuLayoutStore } from "@/menus/menuLayout";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 
@@ -135,4 +136,18 @@ it("marks its open content for the toasts to lift clear of, in a portal right un
   while (portal.parentElement && portal.parentElement !== document.body) portal = portal.parentElement;
   expect(portal.parentElement).toBe(document.body);
   expect([...content.classList]).toContain("max-h-(--radix-dropdown-menu-content-available-height)");
+});
+
+it("follows the person's layout: the theme block hidden, a pinned switch first, a hidden one gone, All settings… always last", async () => {
+  menuLayoutStore.setState({
+    layouts: { "menu.gear": { pinned: ["gear.modelRouter"], order: ["gear.followWaiting", "gear.autoArrange", "gear.nativeNotifications"], hidden: ["gear.theme", "gear.nativeNotifications", "gear.allSettings"] } },
+  });
+  try {
+    await openMenu();
+    const names = rows().map((row) => row.textContent?.trim());
+    expect(names).toEqual(["Model router", "Go to agents that ask", "Auto-arrange", "All settings…"]);
+    expect(document.querySelector("[data-all-settings]")).not.toBeNull();
+  } finally {
+    menuLayoutStore.setState({ layouts: {} });
+  }
 });
