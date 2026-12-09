@@ -9,6 +9,7 @@ import { doneColumn } from "@/kanban/githubSync";
 import { agentMessages } from "@/mcp/messages";
 import { nodesStore } from "@/store/nodes";
 import { notify } from "./events";
+import { reasonsOf, removedCounts } from "./cleanedCounts";
 import { cleanMission, cleaningNow, type MissionCleanup } from "./launch";
 import { managerNameOf } from "./manager";
 import { missionMessages } from "./messages";
@@ -147,16 +148,18 @@ export function showCleanup(name: string, result: MissionCleanup) {
   const saved = result.saved ?? [];
   const moved = result.moved ?? [];
   const open = openNames(result);
+  const { worktrees, branches } = removedCounts(result.removed);
+  // Counts, not names: "5 worktrees and 5 branches removed · 1 kept (2 commits not on main)".
   const lines = [
-    m.cleanedRemoved(result.removed),
-    saved.length > 0 ? m.cleanedSaved(saved) : "",
-    moved.length > 0 ? m.cleanedMoved(moved) : "",
-    result.kept.length > 0 ? m.cleanedKept(result.kept) : "",
-    open.length > 0 ? m.cleanedOpen(open) : "",
+    m.cleanedRemoved(worktrees, branches),
+    saved.length > 0 ? m.cleanedSaved(saved.length) : "",
+    moved.length > 0 ? m.cleanedMoved(moved.length) : "",
+    result.kept.length > 0 ? m.cleanedKept(result.kept.length, reasonsOf(result.kept)) : "",
+    open.length > 0 ? m.cleanedOpen(open.length, reasonsOf(open)) : "",
   ];
   const kept = saved.length + moved.length + result.kept.length + open.length > 0;
   // One toast per mission: a result shown again replaces the earlier one, kept or not, and never stacks beside it.
-  showOutcomeToast(`cleaned-${name}`, m.cleanedTitle(name), lines.filter(Boolean).join(" "), kept);
+  showOutcomeToast(`cleaned-${name}`, m.cleanedTitle(name), lines.filter(Boolean).join(" · "), kept);
 }
 
 /**

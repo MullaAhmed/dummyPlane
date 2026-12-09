@@ -2,6 +2,9 @@ import { inLine, stateWords } from "@/agents/messages";
 import { defineMessages, plural } from "@/i18n";
 import { ROUTER_LEVELS } from "./router";
 
+/** "a", "a and b", "a, b and c". */
+const listed = (parts: readonly string[]) => (parts.length < 3 ? parts.join(" and ") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`);
+
 export const missionMessages = defineMessages({
     // The first words of the mission's status line, beside its dot.
     state: {
@@ -330,15 +333,15 @@ export const missionMessages = defineMessages({
     },
     cleanFailed: "Could not clean up the mission",
     // What a cleanup did, for the user, from the panel's button or the Fleet's clean_up_mission alike (`./cleanup.ts`):
-    // the title, then what went, the work saved, and what stays, each with why.
+    // the title, then counts (what went, what was saved first, what stays and why), never the names: they are the Fleet's to read.
     cleanedTitle: (name: string) => (name ? `Mission ${name} cleaned up` : "Mission cleaned up"),
-    cleanedRemoved: (removed: readonly string[]) => `Removed: ${removed.join(", ") || "nothing"}.`,
-    cleanedSaved: (saved: readonly string[]) => `Uncommitted work saved as a "WIP saved at clean-up" commit on its own branch: ${saved.join(", ")}.`,
-    cleanedKept: (kept: readonly string[]) => `Kept: ${kept.join("; ")}.`,
-    cleanedOpen: (open: readonly string[]) => `Left open: ${open.join("; ")}.`,
-    // `moved`: each worktree's files nothing makes again (ignored ones, `.env*`), and the folder they wait in.
-    cleanedMoved: (moved: readonly { worktree: string; folder: string }[]) =>
-      `Ignored files nothing makes again, and .env files, moved before their worktree went: ${moved.map(({ worktree, folder }) => `${worktree} → ${folder}`).join("; ")}.`,
+    cleanedRemoved: (worktrees: number, branches: number) =>
+      worktrees + branches === 0 ? "Nothing removed" : `${[worktrees > 0 ? plural(worktrees, "worktree", "worktrees") : "", branches > 0 ? plural(branches, "branch", "branches") : ""].filter(Boolean).join(" and ")} removed`,
+    cleanedSaved: (count: number) => `${plural(count, "branch", "branches")} with uncommitted work saved as a WIP commit first`,
+    cleanedMoved: (count: number) => `files nothing makes again moved aside from ${plural(count, "worktree", "worktrees")}`,
+    // `reasons`: why they stay, as the backend said each, the same ones said once.
+    cleanedKept: (count: number, reasons: string) => `${count} kept${reasons ? ` (${reasons})` : ""}`,
+    cleanedOpen: (count: number, reasons: string) => `${plural(count, "terminal", "terminals")} left open${reasons ? ` (${reasons})` : ""}`,
     cleanUnderWay: "The clean-up of this mission is already under way: its result shows here when it ends",
     // "Clean up leftovers", the worktrees and branches past missions left in the project, and the question it asks
     // first, with what becomes of each: only the user's Clean up acts (`./leftovers.ts`).
@@ -350,18 +353,45 @@ export const missionMessages = defineMessages({
       state: "Leftovers to clean up · waiting for your answer",
       hint: "Worktrees and branches that past missions left in this project",
       title: "Clean up the leftovers of past missions?",
-      body: (worktrees: number, branches: number) =>
-        `${plural(worktrees, "worktree", "worktrees")} and ${plural(branches, "branch", "branches")} of past missions. Nothing is pushed; the running mission's are not touched.`,
-      worktreeGoes: "removed",
+      // What they are, then what the click does and what it leaves, in the future, as counts: the names and paths are behind "Show details".
+      body: (worktrees: number, branches: number) => `${plural(worktrees, "worktree", "worktrees")}, ${plural(branches, "branch", "branches")}. Nothing is pushed; the running mission is untouched.`,
+      // `wip`: how many of the worktrees that go hold uncommitted work, committed on their branch first; `target`: the branch their work is on.
+      removes: (plan: { worktrees: number; wip: number; branches: number; folders: number; target: string }) => {
+        const parts = [
+          plan.worktrees > 0
+            ? `${plural(plan.worktrees, "worktree", "worktrees")}${plan.wip > 0 ? (plan.worktrees === 1 ? " (its changes saved as a WIP commit)" : ` (${plan.wip} with changes saved as WIP commits)`) : ""}`
+            : "",
+          plan.branches > 0 ? `${plural(plan.branches, "branch", "branches")} already on ${plan.target}` : "",
+          plan.folders > 0 ? `${plural(plan.folders, "half-deleted folder", "half-deleted folders")}` : "",
+        ].filter(Boolean);
+        return parts.length > 0 ? `Removes ${listed(parts)}.` : "";
+      },
+      // `reasons`: why each kind stays, as the backend said each, the same ones said once.
+      keeps: (plan: { worktrees: number; worktreeReasons: string; branches: number; branchReasons: string }) => {
+        const parts = [
+          plan.worktrees > 0 ? `${plural(plan.worktrees, "worktree", "worktrees")}${plan.worktreeReasons ? ` (${plan.worktreeReasons})` : ""}` : "",
+          plan.branches > 0 ? `${plural(plan.branches, "branch", "branches")}${plan.branchReasons ? ` (${plan.branchReasons})` : ""}` : "",
+        ].filter(Boolean);
+        return parts.length > 0 ? `Keeps ${listed(parts)}.` : "";
+      },
+      aside: "Files nothing makes again, and .env files, are put aside before their worktree goes.",
+      showDetails: "Show details",
+      hideDetails: "Hide details",
+      // The answer's own count: Clean up, then what it takes away.
+      cleanCount: (worktrees: number, branches: number, folders: number) =>
+        ["Clean up", [worktrees > 0 ? plural(worktrees, "worktree", "worktrees") : "", branches > 0 ? plural(branches, "branch", "branches") : "", folders > 0 ? plural(folders, "folder", "folders") : ""].filter(Boolean).join(", ")]
+          .filter(Boolean)
+          .join(" "),
+      worktreeGoes: "will be removed",
       // The finished terminals (an agent that reported or stopped) still in the worktrees that go: the click closes them first.
       closing: (names: readonly string[]) => `Finished terminals still in them close first: ${names.join(", ")}`,
-      wip: (branch: string) => `uncommitted work committed on ${branch} first ("WIP saved at clean-up")`,
+      wip: (branch: string) => `its uncommitted work is committed on ${branch} first ("WIP saved at clean-up")`,
       moves: (files: readonly string[], count: number, folder: string) =>
-        `${files.join(", ")}${count > files.length ? `, +${count - files.length} more` : ""} moved to ${folder}`,
+        `${files.join(", ")}${count > files.length ? `, +${count - files.length} more` : ""} go to ${folder} first`,
       gone: "its folder is gone: only git's record of it goes",
       kept: (why: string) => `kept: ${why}`,
-      deleted: (target: string) => `deleted: its work is on ${target}`,
-      trash: (count: number) => `${plural(count, "folder", "folders")} a clean-up left half-deleted: deleted, their work saved already`,
+      deleted: (target: string) => `will be deleted: its work is on ${target}`,
+      trash: (count: number) => `${plural(count, "folder", "folders")} a clean-up left half-deleted: will be deleted, their work saved already`,
       strays: (names: string) => `Not git worktrees, left as they are: ${names}`,
       clean: "Clean up",
       notNow: "Not now",

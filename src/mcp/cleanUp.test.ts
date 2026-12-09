@@ -79,7 +79,7 @@ describe("clean_up_mission", () => {
   it("shows the user a notice, 'Mission <name> cleaned up', with what went", async () => {
     await setup(finished());
     await fleetTool("chef", "clean_up_mission", {});
-    expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", { id: "cleaned-Auth", description: "Removed: auth-batman, auth." });
+    expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", { id: "cleaned-Auth", description: "2 worktrees removed" });
     expect(toast.error).not.toHaveBeenCalled();
   });
 
@@ -92,7 +92,7 @@ describe("clean_up_mission", () => {
     expect(textOf(await fleetTool("chef", "clean_up_mission", {}))).toContain("Kept, and shown to the user with why: auth (Permission denied); dummyplane/auth (its worktree auth stays).");
     expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", {
       id: "cleaned-Auth",
-      description: "Removed: auth-batman. Kept: auth (Permission denied); dummyplane/auth (its worktree auth stays).",
+      description: "1 worktree removed · 2 kept (Permission denied, its worktree auth stays)",
       duration: Infinity,
       closeButton: true,
     });
@@ -230,7 +230,7 @@ describe("propose_plan on a finished mission", () => {
     expect(text).toContain("Plan proposed: 1 sub-task.");
     // The settings the cleanup keeps (Max agents, the router) are the new plan's.
     expect(missionOf(nodesStore.getState().nodes.chef)).toMatchObject({ state: "plan", name: "Next", maxAgents: 3, router: true, members: [] });
-    expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", { id: "cleaned-Auth", description: "Removed: auth-batman, auth." });
+    expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", { id: "cleaned-Auth", description: "2 worktrees removed" });
   });
 
   it("keeps the old refusal while the mission's work is not over, and names it, so the user decides", async () => {

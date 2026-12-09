@@ -111,11 +111,11 @@ describe("cleanUpFinished", () => {
     expect(text).toContain("WIP saved: dummyplane/auth-superman (abc1234).");
     expect(text).toContain("Kept, and shown to the user with why: dummyplane/auth-superman (WIP saved at clean-up); dummyplane/auth (2 commits not on main).");
     expect(text).toContain("Left open: Loki (at work).");
-    // The user sees it too, until they dismiss it: the branches left in their folder, and why.
+    // The user sees it too, until they dismiss it: how many are left in their folder, and why (counts, never the names).
     expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", {
       id: "cleaned-Auth",
       description:
-        'Removed: auth-superman, auth. Uncommitted work saved as a "WIP saved at clean-up" commit on its own branch: dummyplane/auth-superman (abc1234). Kept: dummyplane/auth-superman (WIP saved at clean-up); dummyplane/auth (2 commits not on main). Left open: Loki (at work).',
+        "2 worktrees removed · 1 branch with uncommitted work saved as a WIP commit first · 2 kept (WIP saved at clean-up, 2 commits not on main) · 1 terminal left open (at work)",
       duration: Infinity,
       closeButton: true,
     });
@@ -123,7 +123,7 @@ describe("cleanUpFinished", () => {
 
   it("shows a cleanup that kept nothing as a passing notice", () => {
     showCleanup("Auth", { removed: ["auth", "dummyplane/auth"], kept: [], open: [] });
-    expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", { id: "cleaned-Auth", description: "Removed: auth, dummyplane/auth." });
+    expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", { id: "cleaned-Auth", description: "1 worktree and 1 branch removed" });
   });
 
   it("refuses while an agent made for the mission is held by a dialog: the Manager's close would cut it", async () => {

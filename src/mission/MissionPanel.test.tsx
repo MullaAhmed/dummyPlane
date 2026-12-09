@@ -405,7 +405,7 @@ it("shows the team's reports and the summary, and cleans the mission", async () 
   expect(host.textContent).toContain("Tout est fait.");
   await act(async () => button("Clean up the mission").click());
   expect(cleanMission).toHaveBeenCalledWith("chef");
-  expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", { id: "cleaned-Auth", description: "Removed: auth-batman, auth." });
+  expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", { id: "cleaned-Auth", description: "2 worktrees removed" });
 });
 
 it("shows the user the branches and worktrees the cleanup kept, and why, until dismissed (#30)", async () => {
@@ -418,7 +418,7 @@ it("shows the user the branches and worktrees the cleanup kept, and why, until d
   await act(async () => button("Clean up the mission").click());
   expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", {
     id: "cleaned-Auth",
-    description: "Removed: auth-batman, auth, dummyplane/auth-batman. Kept: dummyplane/auth (2 commits not on main). Left open: Loki (at work).",
+    description: "2 worktrees and 1 branch removed · 1 kept (2 commits not on main) · 1 terminal left open (at work)",
     duration: Infinity,
     closeButton: true,
   });
@@ -643,7 +643,7 @@ it("shows the team and the cleanup in English", async () => {
   expect(host.querySelector('[data-member="Batman"]')?.textContent).toContain("done · merged");
   expect(host.querySelector('[data-member="Batman"]')?.textContent).toContain("6 / 20 min");
   await act(async () => button("Clean up the mission").click());
-  expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", { id: "cleaned-Auth", description: "Removed: auth-batman, auth." });
+  expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", { id: "cleaned-Auth", description: "2 worktrees removed" });
 });
 
 it("asks the user to land where they watch the mission: only their click answers", async () => {
@@ -1280,17 +1280,27 @@ it("shows the leftovers' question with what becomes of each before any click: wh
   const prompt = host.querySelector("[data-mission-leftovers]")!;
   const text = prompt.textContent ?? "";
   expect(text).toContain("Clean up the leftovers of past missions?");
-  expect(text).toContain("2 worktrees and 2 branches of past missions.");
-  expect(text).toContain('alpha-thor: uncommitted work committed on dummyplane/alpha-thor first ("WIP saved at clean-up"); .env, .env.local, +5 more moved to C:\\code\\proj.worktrees\\.kept\\alpha-thor; removed');
-  expect(text).toContain("alpha-storm: kept: Storm is open there");
-  expect(text).toContain("dummyplane/alpha: deleted: its work is on main");
-  expect(text).toContain("dummyplane/alpha-hulk: kept: unlanded: 1 commit not on main");
-  expect(text).toContain("1 folder a clean-up left half-deleted");
-  expect(text).toContain("Not git worktrees, left as they are: old-copy");
+  // In the future, as counts: what goes, what stays and why, what is put aside. The names and paths wait behind "Show details".
+  expect(text).toContain("2 worktrees, 2 branches. Nothing is pushed; the running mission is untouched.");
+  expect(prompt.querySelector("[data-leftovers-plan]")!.textContent).toBe(
+    "Removes 1 worktree (its changes saved as a WIP commit), 1 branch already on main and 1 half-deleted folder. Keeps 1 worktree (Storm is open there) and 1 branch (unlanded: 1 commit not on main). Files nothing makes again, and .env files, are put aside before their worktree goes.",
+  );
+  expect(prompt.querySelector("[data-leftovers-details]")).toBeNull();
+  expect(text).not.toContain("alpha-thor");
+  expect(text).not.toContain("C:\\code");
+  await act(async () => [...prompt.querySelectorAll("button")].find((b) => b.textContent === "Show details")!.click());
+  const detail = prompt.querySelector("[data-leftovers-details]")!.textContent ?? "";
+  expect(detail).toContain('alpha-thor: its uncommitted work is committed on dummyplane/alpha-thor first ("WIP saved at clean-up"); .env, .env.local, +5 more go to C:\\code\\proj.worktrees\\.kept\\alpha-thor first; will be removed');
+  expect(detail).toContain("alpha-storm: kept: Storm is open there");
+  expect(detail).toContain("dummyplane/alpha: will be deleted: its work is on main");
+  expect(detail).toContain("dummyplane/alpha-hulk: kept: unlanded: 1 commit not on main");
+  expect(detail).toContain("1 folder a clean-up left half-deleted: will be deleted");
+  expect(detail).toContain("Not git worktrees, left as they are: old-copy");
   expect(answerLeftovers).not.toHaveBeenCalled();
   await act(async () => [...prompt.querySelectorAll("button")].find((b) => b.textContent === "Not now")!.click());
   expect(answerLeftovers).toHaveBeenCalledWith("chef", 9, false);
-  await act(async () => [...prompt.querySelectorAll("button")].find((b) => b.textContent === "Clean up")!.click());
+  // The answer says what it takes away.
+  await act(async () => [...prompt.querySelectorAll("button")].find((b) => b.textContent === "Clean up 1 worktree, 1 branch, 1 folder")!.click());
   expect(answerLeftovers).toHaveBeenCalledWith("chef", 9, true);
   await act(async () => leftoversStore.setState({ asks: {} }));
 });
@@ -1317,7 +1327,7 @@ it("has no Clean up leftovers button in any phase (the Fleet's ⋯ menu has it);
     const prompt = foot().querySelector("[data-mission-leftovers]")!;
     expect(prompt).not.toBeNull();
     expect(prompt.textContent).toContain("Clean up the leftovers of past missions?");
-    expect(labelsIn(prompt)).toEqual(["Not now", "Clean up"]);
+    expect(labelsIn(prompt)).toEqual(["Show details", "Not now", "Clean up 1 worktree, 1 branch"]);
     // Still no button of the old kind, and the mission's own action is not displaced.
     expect(button("Clean up leftovers")).toBeUndefined();
     await act(async () => leftoversStore.setState({ asks: {} }));
@@ -1367,14 +1377,15 @@ it("asks every question in one shape in the foot, the mission's own row last: th
   const answers: [string, string[]][] = [
     ["mission-land", ["Not now", "Land"]],
     ["mission-amendment", ["Decline", "Apply the changes"]],
-    ["mission-leftovers", ["Not now", "Clean up"]],
+    ["mission-leftovers", ["Not now", "Clean up 1 worktree, 1 branch"]],
   ];
   for (const [kind, labels] of answers) {
     const prompt = foot().querySelector<HTMLElement>(`[data-${kind}]`)!;
     expect(prompt.getAttribute("role")).toBe("group");
     // A title first, in the medium weight.
     expect(prompt.firstElementChild!.className).toContain("font-medium");
-    const buttons = [...prompt.querySelectorAll<HTMLButtonElement>("button")];
+    // The answers are the last row's: a prompt may hold other controls above them (the leftovers' "Show details").
+    const buttons = [...prompt.lastElementChild!.querySelectorAll<HTMLButtonElement>("button")];
     expect(buttons.map((b) => b.textContent)).toEqual(labels);
     // The accent is the last, the one before it quiet; both at the right end of one row, the prompt's last.
     expect(buttons.map((b) => b.dataset.variant === "default")).toEqual([false, true]);
@@ -1589,7 +1600,7 @@ it("keeps the keyboard in the panel once an answer takes its control away: the f
 it("sends the keyboard to the status line when the answer leaves nothing to press in the foot: the leftovers' answers, and Clean up the mission", async () => {
   vi.mocked(answerLeftovers).mockImplementation(async () => void leftoversStore.setState({ asks: {} }));
   try {
-    for (const answer of ["Not now", "Clean up"]) {
+    for (const answer of ["Not now", "Clean up 1 worktree, 1 branch"]) {
       await show({ state: "redaction", members: [] });
       await asksLeftovers();
       await press(button(answer));

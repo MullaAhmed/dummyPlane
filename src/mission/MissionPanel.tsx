@@ -32,6 +32,7 @@ import { openSettings } from "@/settings/settingsStore";
 import { AGENTS } from "@/agents/catalog";
 import { uiStore, useUi } from "@/store/ui";
 import { approveAmendment, changesOf, declineAmendment } from "./amendment";
+import { planOf } from "./cleanedCounts";
 import { cleanFromPanel } from "./cleanup";
 import { launchMission } from "./launch";
 import { answerLeftovers, askLeftovers, useLeftoversAsk, type LeftoversRequest } from "./leftovers";
@@ -1066,7 +1067,10 @@ function SummaryActions({ nodeId }: { nodeId: string }) {
 function LeftoversPrompt({ nodeId, ask }: { nodeId: string; ask: LeftoversRequest }) {
   const t = useMessages(missionMessages).leftovers;
   const keepFocus = useKeepFocus();
+  const [details, setDetails] = useState(false);
+  const list = useId();
   const { worktrees, branches, trash, strays, keptFolder, target } = ask.leftovers;
+  const plan = planOf(ask.leftovers);
   const worktreeLine = (w: LeftoversRequest["leftovers"]["worktrees"][number]) => {
     if (w.kept) return t.kept(w.kept);
     if (w.gone) return t.gone;
@@ -1077,28 +1081,40 @@ function LeftoversPrompt({ nodeId, ask }: { nodeId: string; ask: LeftoversReques
     <div data-mission-leftovers role="group" aria-label={t.title} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
       <p className={READING}>{t.title}</p>
       <p>{t.body(worktrees.length, branches.length)}</p>
+      {/* What the click does and what it leaves, in the future, as counts: the names and paths are behind "Show details". */}
+      <p data-leftovers-plan className="text-dp-text">
+        {[t.removes({ worktrees: plan.worktrees, wip: plan.wip, branches: plan.branches, folders: plan.folders, target: target ?? "your branch" }), t.keeps({ worktrees: plan.keptWorktrees, worktreeReasons: plan.worktreeReasons, branches: plan.keptBranches, branchReasons: plan.branchReasons }), plan.aside ? t.aside : ""]
+          .filter(Boolean)
+          .join(" ")}
+      </p>
       {/* What the click does besides: the finished terminals still in the worktrees that go are closed first. */}
       {ask.closing && ask.closing.length > 0 && <p>{t.closing(ask.closing.map((c) => c.name))}.</p>}
-      <ul className="max-h-40 overflow-y-auto font-mono text-dp-text-3">
-        {worktrees.map((w) => (
-          <li key={`w-${w.name}`} className={cn(w.kept && "text-dp-text-2")}>
-            {w.name}: {worktreeLine(w)}
-          </li>
-        ))}
-        {branches.map((b) => (
-          <li key={`b-${b.name}`} className={cn(b.kept && "text-dp-text-2")}>
-            {b.name}: {b.kept ? t.kept(b.kept) : t.deleted(target ?? "")}
-          </li>
-        ))}
-        {trash.length > 0 && <li>{t.trash(trash.length)}</li>}
-        {strays.length > 0 && <li>{t.strays(strays.join(", "))}</li>}
-      </ul>
+      <Button type="button" variant="ghost" size="xs" aria-expanded={details} aria-controls={list} onClick={() => setDetails(!details)} className="-ml-2 w-fit self-start font-normal text-dp-text-2 hover:text-dp-text">
+        {details ? t.hideDetails : t.showDetails}
+        <ChevronDown aria-hidden className={cn("size-4 text-dp-text-3 transition-transform duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none", details && "rotate-180")} />
+      </Button>
+      {details && (
+        <ul id={list} data-leftovers-details className="max-h-40 overflow-y-auto font-mono text-dp-text-3">
+          {worktrees.map((w) => (
+            <li key={`w-${w.name}`} className={cn(w.kept && "text-dp-text-2")}>
+              {w.name}: {worktreeLine(w)}
+            </li>
+          ))}
+          {branches.map((b) => (
+            <li key={`b-${b.name}`} className={cn(b.kept && "text-dp-text-2")}>
+              {b.name}: {b.kept ? t.kept(b.kept) : t.deleted(target ?? "")}
+            </li>
+          ))}
+          {trash.length > 0 && <li>{t.trash(trash.length)}</li>}
+          {strays.length > 0 && <li>{t.strays(strays.join(", "))}</li>}
+        </ul>
+      )}
       <div className="flex justify-end gap-2">
         <Button variant="ghost" size="sm" className="text-dp-text-2 hover:text-dp-text" onClick={() => keepFocus(() => answerLeftovers(nodeId, ask.at, false))}>
           {t.notNow}
         </Button>
         <AccentButton size="sm" onClick={() => keepFocus(() => answerLeftovers(nodeId, ask.at, true))}>
-          {t.clean}
+          {t.cleanCount(plan.worktrees, plan.branches, plan.folders)}
         </AccentButton>
       </div>
     </div>

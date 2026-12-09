@@ -55,6 +55,10 @@ describe("one-sentence UI strings end without a period", () => {
     "Name of a note from the list",
     "name must be a text",
     "No notes in this project.",
+    // The leftovers' question: its plan is a paragraph the app joins from sentences (what goes, what stays, what is put aside).
+    "Removes ${",
+    "Keeps ${",
+    "Files nothing makes again",
     "Removed: ${",
     "Uncommitted work saved as",
     "Kept: ${",

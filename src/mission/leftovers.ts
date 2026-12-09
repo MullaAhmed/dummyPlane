@@ -13,6 +13,7 @@ import { stopTerminal } from "@/nodes/terminal/registry";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
 import { isRunning, waitForExit } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
+import { reasonsOf, removedCounts } from "./cleanedCounts";
 import { CLEANUP_WAIT_MS } from "./cleanup";
 import { notify } from "./events";
 import { missionFolder } from "./folder";
@@ -304,7 +305,13 @@ function showLeftovers(fleetId: string, done: Cleanup) {
   const m = messages(missionMessages);
   const saved = done.saved ?? [];
   const moved = done.moved ?? [];
-  const lines = [m.cleanedRemoved(done.removed), saved.length > 0 ? m.cleanedSaved(saved) : "", moved.length > 0 ? m.cleanedMoved(moved) : "", done.kept.length > 0 ? m.cleanedKept(done.kept) : ""];
+  const { worktrees, branches } = removedCounts(done.removed);
+  const lines = [
+    m.cleanedRemoved(worktrees, branches),
+    saved.length > 0 ? m.cleanedSaved(saved.length) : "",
+    moved.length > 0 ? m.cleanedMoved(moved.length) : "",
+    done.kept.length > 0 ? m.cleanedKept(done.kept.length, reasonsOf(done.kept)) : "",
+  ];
   const kept = saved.length + moved.length + done.kept.length > 0;
-  showOutcomeToast(`leftovers-done-${fleetId}`, m.leftovers.done, lines.filter(Boolean).join(" "), kept);
+  showOutcomeToast(`leftovers-done-${fleetId}`, m.leftovers.done, lines.filter(Boolean).join(" · "), kept);
 }
