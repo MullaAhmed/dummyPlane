@@ -22,7 +22,7 @@ import { missionOf, missionRunner } from "./store";
 const t = () => messages(editMessages).manager;
 
 /** What an agent did to a card. */
-export type CardVerb = "added" | "moved";
+export type CardVerb = "added" | "moved" | "edited";
 
 export interface CardChange {
   /** The agent or Fleet that did it, and its name. */
@@ -32,8 +32,10 @@ export interface CardChange {
   /** Its title, as it stands now. */
   card: string;
   verb: CardVerb;
-  /** The title of the column it concerns: where the card was added or moved to. */
+  /** The title of the column it concerns: where the card was added or moved to, or stands for an edit. */
   column: string;
+  /** For an edit: what it changed, as `editMessages.field` names them, joined. */
+  fields?: string;
   /** The board as it stood before the write: the card is snapshotted from it (absent for a card just added). */
   before: KanbanPayload;
 }
@@ -99,6 +101,18 @@ function snapshot(fleetId: string, boardId: string, cardId: string, before: Kanb
   for (const old of [...snapshots.keys()].slice(0, Math.max(0, snapshots.size - MAX_SNAPSHOTS))) snapshots.delete(old);
 }
 
+/** What the agent did, in a sentence: one for each verb. */
+function lineOf(change: CardChange): string {
+  switch (change.verb) {
+    case "added":
+      return t().cardAdded(change.actor, change.card, change.column);
+    case "moved":
+      return t().cardMoved(change.actor, change.card, change.column);
+    case "edited":
+      return t().cardEdited(change.actor, change.card, change.fields ?? "");
+  }
+}
+
 /**
  * An agent, or a Fleet, changed a card of `boardId`, already written. A board no running mission uses is left alone:
  * false. Else the Manager (the Fleet itself on a mission run the old way, unless it did it) hears one line; true when
@@ -111,9 +125,14 @@ export function missionCardChanged(boardId: string, change: CardChange): boolean
   const runner = missionRunner(fleetId);
   if (runner === change.actorId) return false;
   const task = taskOfCard(fleetId, change.cardId);
-  const did = change.verb === "added" ? t().cardAdded(change.actor, change.card, change.column) : t().cardMoved(change.actor, change.card, change.column);
-  // A waiting task whose card now stands in Done leaves the queue at its next move (`settleQueue`).
-  const next = !task ? t().next.none : !task.waiting ? t().next.held : cardDone(fleetId, change.cardId) ? t().next.waitingSettles : t().next.waiting;
+  const did = lineOf(change);
+  // A waiting task whose card now stands in Done leaves the queue at its next move (`settleQueue`); an edit moves nothing.
+  const edited = change.verb === "edited";
+  const next = !task
+    ? t().next.none
+    : !task.waiting
+      ? edited ? t().nextEdited.held : t().next.held
+      : edited ? t().nextEdited.waiting : cardDone(fleetId, change.cardId) ? t().next.waitingSettles : t().next.waiting;
   const which = !task ? t().task.none : task.waiting ? t().task.waiting(task.title) : t().task.held(task.title, task.holder);
   notify(runner, `${did}${which}${next}`);
   return true;
@@ -123,7 +142,7 @@ export function missionCardChanged(boardId: string, change: CardChange): boolean
  * The user took an agent's change to a card of `boardId` back (the Undo of its toast or of the panel's entry): the
  * Manager of a running mission hears it in one line, so that it does not go on from a change that is gone.
  */
-export function missionCardUndone(boardId: string, undo: { actorId: string; actor: string; card: string; cardId: string }): boolean {
+export function missionCardUndone(boardId: string, undo: { actorId: string; actor: string; card: string; cardId: string; kept?: string }): boolean {
   const fleetId = missionFleetOn(boardId);
   if (!fleetId) return false;
   const runner = missionRunner(fleetId);
@@ -131,6 +150,8 @@ export function missionCardUndone(boardId: string, undo: { actorId: string; acto
   const task = taskOfCard(fleetId, undo.cardId);
   // The queue may have let the task go while the card stood in Done (`settleQueue`): the card is back, the task is not.
   const left = task ? undefined : cardSnapshot(undo.cardId)?.waiting[0]?.title;
-  notify(runner, left ? t().undoneTaskGone(undo.actor, undo.card, left) : t().undone(undo.actor, undo.card, task?.title));
+  // `kept`: fields of an edit that were changed again since, and so did not go back.
+  const line = left ? t().undoneTaskGone(undo.actor, undo.card, left) : undo.kept ? t().undonePartly(undo.actor, undo.card, task?.title, undo.kept) : t().undone(undo.actor, undo.card, task?.title);
+  notify(runner, line);
   return true;
 }

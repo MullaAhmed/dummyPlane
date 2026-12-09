@@ -91,7 +91,7 @@ beforeEach(() => {
 });
 
 const names = async (nodeId: string) => ((await answer({ callId: 1, nodeId, method: "tools/list", params: {} })) as { tools: { name: string }[] }).tools.map((t) => t.name);
-const BOARD_TOOLS = ["linked_boards", "add_board_card", "move_board_card"];
+const BOARD_TOOLS = ["linked_boards", "add_board_card", "update_board_card", "move_board_card"];
 
 describe("the tools of an agent wired to a board", () => {
   it("are listed for an agent and for a Fleet, never for a Manager", async () => {
@@ -103,6 +103,7 @@ describe("the tools of an agent wired to a board", () => {
     nodesStore.getState().update("chef", { mission: mission("en_cours", "b2") });
     expect((await call("boss", "linked_boards")).isError).toBe(true);
     expect(textOf(await call("boss", "move_board_card", { card: "c1", column: "doing" }))).toContain("not the Manager's");
+    expect(textOf(await call("boss", "update_board_card", { card: "c1", title: "x" }))).toContain("not the Manager's");
     // And they leave the mission's own tools as they were: a plain agent still cannot call a Manager's or a Fleet's.
     expect(textOf(await call("batman", "move_card", { card: "c1", column: "doing" }))).toBe("This tool is for a mission's Manager.");
     expect(textOf(await call("batman", "board"))).toBe("This tool is for the fleet.");
@@ -118,7 +119,7 @@ describe("the tools of an agent wired to a board", () => {
 
   it("say how to link a board when none is wired, to a read and to a write alike", async () => {
     expect(textOf(await call("batman", "linked_boards"))).toContain("No Kanban board is wired to you");
-    for (const [name, args] of [["add_board_card", { title: "x" }], ["move_board_card", { card: "c1", column: "done" }]] as const) {
+    for (const [name, args] of [["add_board_card", { title: "x" }], ["update_board_card", { card: "c1", title: "x" }], ["move_board_card", { card: "c1", column: "done" }]] as const) {
       const result = await call("batman", name, args);
       expect(result.isError, name).toBe(true);
       expect(textOf(result), name).toContain("No Kanban board is wired to you");
@@ -314,6 +315,243 @@ describe("the tools of an agent wired to a board", () => {
     }
   });
 
+  describe("update_board_card, a due date on add, a position on move", () => {
+    const told = () => vi.mocked(agentChanged).mock.calls[vi.mocked(agentChanged).mock.calls.length - 1][0] as AgentChange;
+    const cardOf = (id: string, board = "b1") => boardOf(board).cards[id];
+    /** The board as `freshBoard` made it: a refusal changed nothing, and told nobody. */
+    const untouched = () => {
+      expect(boardOf("b1")).toEqual(freshBoard());
+      expect(agentChanged).not.toHaveBeenCalled();
+      expect(moveCardWithGithub).not.toHaveBeenCalled();
+    };
+    const linkedDocs = (): KanbanPayload => {
+      const board = freshBoard();
+      return { ...board, cards: { ...board.cards, c1: { ...board.cards.c1, github: { repo: "acme/app", number: 7, url: "https://github.com/acme/app/issues/7", state: "open" } } } };
+    };
+
+    beforeEach(() => void wire("batman", "b1"));
+
+    it("lists update_board_card, and the arguments the others gained", async () => {
+      type Spec = { name: string; inputSchema: { required?: string[]; properties: Record<string, unknown> } };
+      const list = (await answer({ callId: 1, nodeId: "batman", method: "tools/list", params: {} })) as { tools: Spec[] };
+      const tool = (name: string) => list.tools.find((x) => x.name === name)!;
+      expect(tool("update_board_card").inputSchema.required).toEqual(["card"]);
+      expect(Object.keys(tool("update_board_card").inputSchema.properties)).toEqual(["card", "title", "notes", "append_notes", "priority", "due", "agent", "board"]);
+      expect(Object.keys(tool("add_board_card").inputSchema.properties)).toContain("due");
+      expect(Object.keys(tool("move_board_card").inputSchema.properties)).toEqual(["card", "column", "position", "board"]);
+      expect(tool("move_board_card").inputSchema.required).toEqual(["card", "column"]);
+    });
+
+    it("changes what is passed and nothing else, and tells the user once, with an Undo", async () => {
+      const result = await call("batman", "update_board_card", { card: "c1", title: " Docs v2 ", notes: " fresh ", priority: "low", due: "2026-12-24", agent: "Robin" });
+      expect(result.isError).toBeUndefined();
+      expect(textOf(result)).toBe('"Docs v2" updated (title, notes, priority, due date, agent).');
+      expect(cardOf("c1")).toEqual({ id: "c1", title: "Docs v2", notes: "fresh", priority: "low", due: "2026-12-24", agent: "Robin" });
+      expect(cardOf("c2")).toEqual(freshBoard().cards.c2);
+      expect(boardOf("b1").columns).toEqual(freshBoard().columns);
+      expect(moveCardWithGithub).not.toHaveBeenCalled();
+      expect(agentChanged).toHaveBeenCalledTimes(1);
+      expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "b1", text: 'batman edited "Docs v2" (title, notes, priority, due date, agent)' });
+      expect(told().undo).toBeTypeOf("function");
+      // One field, by the card's title.
+      expect(textOf(await call("batman", "update_board_card", { card: "login", priority: "high" }))).toBe('"Login" updated (priority).');
+      expect(cardOf("c2")).toEqual({ ...freshBoard().cards.c2, priority: "high" });
+    });
+
+    it("takes a due date and an agent chip away with an empty text, and adds to notes with append_notes", async () => {
+      await call("batman", "update_board_card", { card: "c1", due: "2026-12-24", agent: "Robin" });
+      expect(textOf(await call("batman", "update_board_card", { card: "c1", due: "", agent: "" }))).toBe('"Docs" updated (due date, agent).');
+      expect(Object.keys(cardOf("c1"))).not.toContain("due");
+      expect(Object.keys(cardOf("c1"))).not.toContain("agent");
+      expect(textOf(await call("batman", "update_board_card", { card: "c1", append_notes: " and the changelog " }))).toBe('"Docs" updated (notes).');
+      expect(cardOf("c1").notes).toBe("Write the README\nand the changelog");
+      // A card with no notes takes the text as they are; an empty notes empties them.
+      await call("batman", "update_board_card", { card: "c2", append_notes: "first" });
+      expect(cardOf("c2").notes).toBe("first");
+      await call("batman", "update_board_card", { card: "c2", notes: "" });
+      expect(cardOf("c2").notes).toBe("");
+    });
+
+    it("clears a card's alert with its agent, and keeps it when the same agent is named", async () => {
+      nodesStore.getState().update("b1", { cards: { ...freshBoard().cards, c1: { ...freshBoard().cards.c1, agent: "Robin", agentStatus: "blocked" } } });
+      expect(textOf(await call("batman", "update_board_card", { card: "c1", agent: "Robin" }))).toContain("already holds all of that");
+      expect(cardOf("c1").agentStatus).toBe("blocked");
+      await call("batman", "update_board_card", { card: "c1", agent: "Cyborg" });
+      expect(cardOf("c1")).toMatchObject({ agent: "Cyborg" });
+      expect(Object.keys(cardOf("c1"))).not.toContain("agentStatus");
+      // The Undo puts the chip and its alert back together.
+      expect(await told().undo!()).toEqual({ done: true });
+      expect(cardOf("c1")).toMatchObject({ agent: "Robin", agentStatus: "blocked" });
+    });
+
+    it("refuses what it cannot do before it writes: nothing to change, both notes, a bad priority, due or title", async () => {
+      const refusals: [Record<string, unknown>, string][] = [
+        [{ card: "c1" }, "Nothing to change"],
+        [{ card: "c1", notes: "a", append_notes: "b" }, "either notes"],
+        [{ card: "c1", priority: "urgent" }, 'Priority "urgent" is unknown'],
+        [{ card: "c1", due: "2026-02-31" }, 'Due date "2026-02-31" is not a date'],
+        [{ card: "c1", due: "tomorrow" }, 'Due date "tomorrow" is not a date'],
+        [{ card: "c1", due: "24/12/2026" }, "is not a date"],
+        [{ card: "c1", due: 20261224 }, "is not a date"],
+        [{ card: "c1", title: "  " }, "Give the card its title"],
+        [{ card: "c1", title: 5 }, "title is text"],
+        [{ card: "c1", notes: ["x"] }, "notes is text"],
+        [{ card: "c1", title: "Docs", priority: "high", notes: "Write the README" }, 'already holds all of that'],
+        // A good field beside a bad one writes nothing.
+        [{ card: "c1", title: "Docs v2", due: "soon" }, "is not a date"],
+        [{ card: "zz", title: "x" }, 'No card "zz"'],
+        [{ title: "x" }, "No card"],
+      ];
+      for (const [args, text] of refusals) {
+        const result = await call("batman", "update_board_card", args);
+        expect(result.isError, JSON.stringify(args)).toBe(true);
+        expect(textOf(result), JSON.stringify(args)).toContain(text);
+        untouched();
+      }
+      // Out of reach: another agent's board.
+      expect(textOf(await call("cyborg", "update_board_card", { card: "c1", title: "x" }))).toContain("No Kanban board is wired to you");
+      untouched();
+    });
+
+    it("looks on the board named when several are wired, and takes only a wired one", async () => {
+      wire("batman", "b2");
+      // c1 is on both boards: the first takes it, unless the other is named.
+      await call("batman", "update_board_card", { card: "c1", title: "On b2", board: "b2" });
+      expect(cardOf("c1", "b2").title).toBe("On b2");
+      expect(cardOf("c1").title).toBe("Docs");
+      expect(textOf(await call("batman", "update_board_card", { card: "c1", title: "x", board: "b9" }))).toBe('"b9" is not wired to you. Wired: b1, b2.');
+      expect(cardOf("c1").title).toBe("Docs");
+    });
+
+    it("answers that a linked issue's title comes back at the next Sync, for a title edit only", async () => {
+      nodesStore.getState().update("b1", linkedDocs());
+      const titled = textOf(await call("batman", "update_board_card", { card: "c1", title: "Docs v2", notes: "mine" }));
+      expect(titled).toContain('"Docs v2" updated (title, notes).');
+      expect(titled).toContain("next Sync takes the issue's title again");
+      expect(cardOf("c1").github).toMatchObject({ number: 7 });
+      const notes = textOf(await call("batman", "update_board_card", { card: "c1", notes: "only notes" }));
+      expect(notes).not.toContain("Sync");
+      // A card with no issue has nothing to say about it.
+      expect(textOf(await call("batman", "update_board_card", { card: "c2", title: "Login v2" }))).not.toContain("Sync");
+      // No issue is touched: an edit is local until a Sync.
+      expect(moveCardWithGithub).not.toHaveBeenCalled();
+    });
+
+    it("takes an edit back with the Undo, field by field, while each still holds what the agent wrote", async () => {
+      await call("batman", "update_board_card", { card: "c1", title: "Docs v2", due: "2026-12-24", priority: "low" });
+      expect(await told().undo!()).toEqual({ done: true });
+      expect(cardOf("c1")).toEqual(freshBoard().cards.c1);
+      expect(Object.keys(cardOf("c1"))).not.toContain("due");
+
+      // The user changed the notes and the title since: those stay, the rest goes back.
+      await call("batman", "update_board_card", { card: "c1", title: "Docs v2", notes: "agent notes", priority: "low" });
+      nodesStore.getState().update("b1", { cards: { ...boardOf("b1").cards, c1: { ...cardOf("c1"), notes: "the user's notes", title: "User title" } } });
+      const outcome = await told().undo!();
+      expect(outcome).toEqual({ done: false, why: '"User title" changed since in its title, notes, which stay as they are' });
+      expect(cardOf("c1")).toEqual({ ...freshBoard().cards.c1, title: "User title", notes: "the user's notes" });
+
+      // One field kept: singular.
+      await call("batman", "update_board_card", { card: "c2", title: "Login v2", priority: "high" });
+      nodesStore.getState().update("b1", { cards: { ...boardOf("b1").cards, c2: { ...cardOf("c2"), priority: "low" } } });
+      expect(await told().undo!()).toEqual({ done: false, why: '"Login" changed since in its priority, which stays as it is' });
+      expect(cardOf("c2")).toMatchObject({ title: "Login", priority: "low" });
+    });
+
+    it("keeps a title a Sync took from the issue since, and says so", async () => {
+      nodesStore.getState().update("b1", linkedDocs());
+      await call("batman", "update_board_card", { card: "c1", title: "Docs v2", due: "2026-12-24" });
+      // The user's Sync: the issue's title is back, the local fields stay.
+      nodesStore.getState().update("b1", { cards: { ...boardOf("b1").cards, c1: { ...cardOf("c1"), title: "The issue's title" } } });
+      expect(await told().undo!()).toEqual({ done: false, why: '"The issue\'s title" changed since in its title, which stays as it is' });
+      expect(cardOf("c1")).toMatchObject({ title: "The issue's title" });
+      expect(Object.keys(cardOf("c1"))).not.toContain("due");
+    });
+
+    it("has nothing to put back when the card or the board is gone", async () => {
+      await call("batman", "update_board_card", { card: "c1", title: "Docs v2" });
+      const undo = told().undo!;
+      const { c1: _gone, ...cards } = boardOf("b1").cards;
+      nodesStore.getState().update("b1", { cards, columns: boardOf("b1").columns.map((c) => ({ ...c, cardIds: c.cardIds.filter((id) => id !== "c1") })) });
+      expect(await undo()).toEqual({ done: false, why: '"Docs v2" is gone' });
+      expect(Object.keys(boardOf("b1").cards)).toEqual(["c2"]);
+    });
+
+    it("adds a card with a due date, and none without one", async () => {
+      const dated = await call("batman", "add_board_card", { title: "Ship it", due: " 2026-12-24 " });
+      const id = /\(id ([^)]+)\)/.exec(textOf(dated))![1];
+      expect(boardOf("b1").cards[id]).toEqual({ id, title: "Ship it", notes: "", priority: "none", due: "2026-12-24" });
+      const plain = await call("batman", "add_board_card", { title: "No date", due: "" });
+      const plainId = /\(id ([^)]+)\)/.exec(textOf(plain))![1];
+      expect(Object.keys(boardOf("b1").cards[plainId])).toEqual(["id", "title", "notes", "priority"]);
+      for (const due of ["2026-13-01", "next week", 7]) {
+        const refused = await call("batman", "add_board_card", { title: "Bad", due });
+        expect(refused.isError, String(due)).toBe(true);
+        expect(textOf(refused)).toContain("is not a date");
+      }
+      expect(titles("b1", "todo")).toEqual(["Docs", "Login", "Ship it", "No date"]);
+      expect(agentChanged).toHaveBeenCalledTimes(2);
+    });
+
+    describe("a position on move_board_card", () => {
+      beforeEach(() => {
+        nodesStore.getState().update("b1", {
+          columns: [
+            { id: "todo", title: "To do", cardIds: ["c1", "c2"] },
+            { id: "doing", title: "In progress", cardIds: ["c3", "c4"] },
+            { id: "done", title: "Done", cardIds: [] },
+          ],
+          cards: { ...freshBoard().cards, c3: { id: "c3", title: "Third", notes: "", priority: "none" }, c4: { id: "c4", title: "Fourth", notes: "", priority: "none" } },
+        });
+      });
+
+      it("puts the card at that place, 1 being the top, and answers where it landed", async () => {
+        expect(textOf(await call("batman", "move_board_card", { card: "c2", column: "doing", position: 1 }))).toBe('"Login" moved to In progress, at position 1.');
+        expect(titles("b1", "doing")).toEqual(["Login", "Third", "Fourth"]);
+        expect(moveCardWithGithub).toHaveBeenLastCalledWith("b1", "c2", "doing", 0, "C:/code/batman");
+        expect(textOf(await call("batman", "move_board_card", { card: "c1", column: "doing", position: "3" }))).toBe('"Docs" moved to In progress, at position 3.');
+        expect(titles("b1", "doing")).toEqual(["Login", "Third", "Docs", "Fourth"]);
+        // Past the end: the end, and the answer says which place that is.
+        expect(textOf(await call("batman", "move_board_card", { card: "c3", column: "done", position: 9 }))).toBe('"Third" moved to Done, at position 1.');
+        expect(textOf(await call("batman", "move_board_card", { card: "c4", column: "done", position: 9 }))).toBe('"Fourth" moved to Done, at position 2.');
+        expect(titles("b1", "done")).toEqual(["Third", "Fourth"]);
+      });
+
+      it("keeps the end of the column, and the old answer, without a position", async () => {
+        expect(textOf(await call("batman", "move_board_card", { card: "c2", column: "doing" }))).toBe('"Login" moved to In progress.');
+        expect(titles("b1", "doing")).toEqual(["Third", "Fourth", "Login"]);
+        expect(moveCardWithGithub).toHaveBeenLastCalledWith("b1", "c2", "doing", undefined, "C:/code/batman");
+      });
+
+      it("moves a card to the top of its own column, and the Undo puts it back where it stood", async () => {
+        expect(textOf(await call("batman", "move_board_card", { card: "c2", column: "todo", position: 1 }))).toBe('"Login" moved to To do, at position 1.');
+        expect(titles("b1", "todo")).toEqual(["Login", "Docs"]);
+        expect(await told().undo!()).toEqual({ done: true });
+        expect(titles("b1", "todo")).toEqual(["Docs", "Login"]);
+        expect(moveCardWithGithub).toHaveBeenLastCalledWith("b1", "c2", "todo", 1, "C:/code/batman");
+      });
+
+      it("refuses a position that is no place in a column, and moves nothing", async () => {
+        for (const position of [0, -1, 1.5, "top", "0", "1.5", {}]) {
+          const result = await call("batman", "move_board_card", { card: "c2", column: "doing", position });
+          expect(result.isError, JSON.stringify(position)).toBe(true);
+          expect(textOf(result)).toContain("is not a position");
+        }
+        expect(moveCardWithGithub).not.toHaveBeenCalled();
+        expect(agentChanged).not.toHaveBeenCalled();
+        expect(titles("b1", "todo")).toEqual(["Docs", "Login"]);
+      });
+
+      it("looks on the board named when several are wired", async () => {
+        wire("batman", "b2");
+        // c1 is on both boards: the first takes it, unless the other is named.
+        expect(textOf(await call("batman", "move_board_card", { card: "c1", column: "done", board: "b2" }))).toBe('"Docs" moved to Done.');
+        expect(titles("b2", "done")).toEqual(["Docs"]);
+        expect(titles("b1", "todo")).toEqual(["Docs", "Login"]);
+        expect(textOf(await call("batman", "move_board_card", { card: "c1", column: "done", board: "b9" }))).toBe('"b9" is not wired to you. Wired: b1, b2.');
+      });
+    });
+  });
+
   describe("on a mission's board, which its Manager runs", () => {
     const task = (title: string, card: string) => ({ title, brief: "", budgetMin: 10, card });
     /** The mission's plan holds c1 for Cyborg; its queue holds c2; c3 is no task's. */
@@ -444,6 +682,54 @@ describe("the tools of an agent wired to a board", () => {
       vi.mocked(notify).mockClear();
       expect(await lastChange().undo!()).toEqual({ done: true });
       expect(heard()).toEqual([]);
+    });
+
+    it("tells the Manager of an edit in one line that lists the fields, in words, and takes the user's Undo back to it", async () => {
+      const result = await call("batman", "update_board_card", { card: "c1", title: "Docs v2", priority: "low" });
+      expect(result.isError).toBeUndefined();
+      expect(textOf(result)).toContain('"Docs v2" updated (title, priority).');
+      expect(textOf(result)).toContain("it was told of your edit");
+      expect(heard()).toHaveLength(1);
+      const { who, line } = heard()[0];
+      expect(who).toBe("boss");
+      expect(line).toContain('batman edited the card "Docs v2" on your board (title, priority).');
+      expect(line).toContain('the task "Docs task", which Cyborg works on');
+      expect(line).toContain("change the card back if you disagree");
+      // The Manager lacks the tool that edits a card, and any that moves one: it is told in words.
+      expect(line).not.toContain("update_board_card");
+      expect(line).not.toContain("move the card back");
+      expect(lastChange().text).toBe('batman edited "Docs v2" (title, priority)');
+      expect(boardOf("b2").cards.c1).toMatchObject({ title: "Docs v2", priority: "low" });
+
+      vi.mocked(notify).mockClear();
+      expect(await lastChange().undo!()).toEqual({ done: true });
+      expect(heard()).toEqual([{ who: "boss", line: expect.stringContaining('The user undid batman\'s change to the card "Docs v2" (task "Docs task"): it is as it was before.') }]);
+    });
+
+    it("tells a waiting task's edit as an edit, and a part-undone one as part-undone", async () => {
+      await call("batman", "update_board_card", { card: "c2", notes: "more detail", due: "2026-12-24" });
+      expect(heard()[0].line).toContain('the task "Login task", which still waits in the queue');
+      expect(heard()[0].line).toContain("change the card back if you disagree");
+      expect(heard()[0].line).toContain("(notes, due date)");
+      nodesStore.getState().update("b2", { cards: { ...boardOf("b2").cards, c2: { ...boardOf("b2").cards.c2, notes: "the user's" } } });
+      vi.mocked(notify).mockClear();
+      expect(await lastChange().undo!()).toEqual({ done: false, why: '"Login" changed since in its notes, which stays as it is' });
+      expect(heard()).toHaveLength(1);
+      expect(heard()[0].line).toContain("but its notes had been changed again since and stays as they are");
+      expect(heard()[0].line).not.toContain("it is as it was before");
+      // Nothing went back at all: the Manager hears nothing.
+      await call("batman", "update_board_card", { card: "c2", notes: "again" });
+      nodesStore.getState().update("b2", { cards: { ...boardOf("b2").cards, c2: { ...boardOf("b2").cards.c2, notes: "the user's again" } } });
+      vi.mocked(notify).mockClear();
+      expect((await lastChange().undo!()).done).toBe(false);
+      expect(heard()).toEqual([]);
+    });
+
+    it("refuses a bad edit on a mission's board without telling the Manager", async () => {
+      expect((await call("batman", "update_board_card", { card: "c1", due: "soon" })).isError).toBe(true);
+      expect((await call("batman", "update_board_card", { card: "c1" })).isError).toBe(true);
+      expect(heard()).toEqual([]);
+      expect(agentChanged).not.toHaveBeenCalled();
     });
 
     it("keeps the Manager's own move_card and the Fleet's board as they were: nobody is told", async () => {

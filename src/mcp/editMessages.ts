@@ -12,6 +12,8 @@ export const editMessages = defineMessages({
   someone: "An agent",
   /** Added to the answer of a tool that changed a mission's board: its Manager was told. */
   managerTold: "A mission's Manager runs this board: it was told of your change in one line, and decides what follows (it moves the card back if it disagrees).",
+  /** Added to the answer of a tool that edited a card of a mission's board: its Manager was told. */
+  managerToldEdit: "A mission's Manager runs this board: it was told of your edit in one line, and decides what follows (it changes the card back if it disagrees).",
   change: {
     cardAdded: (actor: string, card: string, column: string) => `${actor} added "${card}" to ${column}`,
     cardMoved: (actor: string, card: string, column: string) => `${actor} moved "${card}" to ${column}`,
@@ -19,6 +21,8 @@ export const editMessages = defineMessages({
     cardTaken: (actor: string, card: string, agent: string, column: string) => `${actor} gave "${card}" to ${agent}: it stands in ${column}`,
     /** A sub-agent's report moved the card it carries. */
     cardReported: (actor: string, card: string, column: string) => `${actor} reported: "${card}" stands in ${column}`,
+    /** `fields`: what it changed, as `field` names them, joined. */
+    cardEdited: (actor: string, card: string, fields: string) => `${actor} edited "${card}" (${fields})`,
   },
   /** A card a sub-agent carries (spawn_agent's `card`, `@/kanban/carriedCards`). */
   carry: {
@@ -36,6 +40,37 @@ export const editMessages = defineMessages({
     /** What a report adds to its card's notes. */
     notes: (agent: string, status: string, summary: string) => `${agent} reported ${status}: ${summary}`,
   },
+  /** What a card's field is called in a line that lists the fields an agent changed. */
+  field: { title: "title", notes: "notes", priority: "priority", due: "due date", agent: "agent" },
+  /** The tools' descriptions, and their arguments' (update_board_card, and what add_board_card and move_board_card gained). */
+  tools: {
+    updateBoardCard:
+      "Change a card of a Kanban board wired to you, in place: its title, notes (replace them, or add to them with append_notes), priority, due date or agent chip. Only what you pass changes. " +
+      "Any board wired to you is editable; when a mission's Manager runs the board, it is told of your edit and decides what follows. The user is told of each change once, with an Undo. " +
+      "A card linked to a GitHub issue keeps its edits until the user's next Sync, which takes the issue's title again. Answers the fields changed.",
+    updateCardTitle: "The card's new title.",
+    updateCardNotes: "The card's new notes, replacing its notes (\"\" empties them). Not together with append_notes.",
+    updateCardAppendNotes: "Text to add after the card's notes, on a new line. Not together with notes.",
+    updateCardPriority: "The card's new priority.",
+    updateCardDue: "The card's due date as YYYY-MM-DD; \"\" removes it.",
+    updateCardAgent: "The agent chip shown on the card, a name; \"\" removes it.",
+    boardCardDue: "The card's due date as YYYY-MM-DD; none by default.",
+    moveBoardCardPosition: "Where in the column the card lands, counted from 1 (1 = the top); the end of the column by default, or when it is past the end.",
+    moveBoardCardBoard: "The board's id, as linked_boards gives it: only needed when several boards are wired to you and the card is on one of them.",
+  },
+  /** What a tool refuses, or answers beyond what it did. */
+  answer: {
+    nothingToChange: "Nothing to change: give at least one of title, notes, append_notes, priority, due and agent.",
+    unchanged: (card: string) => `"${card}" already holds all of that: nothing was changed.`,
+    notesBoth: "Give either notes (to replace the card's notes) or append_notes (to add to them), not both.",
+    textArg: (name: string) => `${name} is text: give it as a string.`,
+    dueBad: (due: string) => `Due date "${due}" is not a date: give it as YYYY-MM-DD (a real day), or "" to remove it.`,
+    positionBad: (position: string) => `Position "${position}" is not a position: give a whole number from 1 (1 = the top of the column).`,
+    cardEdited: (card: string, fields: string) => `"${card}" updated (${fields}).`,
+    /** A title edit on a card linked to a GitHub issue. */
+    titleSyncs: "This card is linked to a GitHub issue: its next Sync takes the issue's title again, so change the title on GitHub to keep it.",
+    cardMovedAt: (card: string, column: string, position: number) => `"${card}" moved to ${column}, at position ${position}.`,
+  },
   /** An Undo that could not put back all of what it should: why, as a clause after "Partly undone:". */
   undo: {
     cardChanged: (card: string) => `"${card}" was changed since, so it stays as it is`,
@@ -43,6 +78,9 @@ export const editMessages = defineMessages({
     cardGone: (card: string) => `"${card}" is gone`,
     columnGone: (card: string, column: string) => `column "${column}" is gone, so "${card}" stays where it is`,
     boardGone: "the board is gone",
+    /** `kept`: the fields (as `field` names them) that were changed again since. */
+    fieldsKept: (card: string, kept: readonly string[]) =>
+      `"${card}" changed since in its ${kept.join(", ")}, which ${kept.length === 1 ? "stays as it is" : "stay as they are"}`,
   },
   /** What a mission's Manager hears. */
   manager: {
@@ -61,8 +99,18 @@ export const editMessages = defineMessages({
     },
     cardAdded: (actor: string, card: string, column: string) => `${actor} added the card "${card}" to ${column} on your board.`,
     cardMoved: (actor: string, card: string, column: string) => `${actor} moved the card "${card}" to ${column} on your board.`,
+    /** `fields`: what it changed, as `field` names them, joined. In words: the Manager lacks the tool that edits a card. */
+    cardEdited: (actor: string, card: string, fields: string) => `${actor} edited the card "${card}" on your board (${fields}).`,
+    /** The next steps after an edit (not a move): the card stays where it was. */
+    nextEdited: {
+      held: " Nothing else changed: let it go on, change the card back if you disagree, or stop its agent, finish the task or put it back in the queue.",
+      waiting: " Nothing else changed: let it go on, or change the card back if you disagree.",
+    },
     /** The user took an agent's change back (the Undo of its toast or of the panel's entry). */
     undone: (actor: string, card: string, task: string | undefined) => `The user undid ${actor}'s change to the card "${card}"${task ? ` (task "${task}")` : ""}: it is as it was before.`,
+    /** The same, for an edit of which some fields were changed again since and stay as they are. */
+    undonePartly: (actor: string, card: string, task: string | undefined, kept: string) =>
+      `The user undid ${actor}'s change to the card "${card}"${task ? ` (task "${task}")` : ""}, but its ${kept} had been changed again since and stay${kept.includes(",") ? "" : "s"} as they are.`,
     /** The card is back, its task is not: the queue let it go while the card stood in Done (`settleQueue`). */
     undoneTaskGone: (actor: string, card: string, task: string) =>
       `The user undid ${actor}'s change to the card "${card}": it is as it was before, but its task "${task}" left the queue meanwhile (its card was in Done): put it back in the queue if the work is not over.`,

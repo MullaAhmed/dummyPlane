@@ -9,7 +9,7 @@ import { talk } from "@/agents/talkWires";
 import { boardLinksOf, withBoardLink } from "@/agents/wires";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
-import { addCard, columnOf, emptyBoard, removeCard, type CardDraft } from "@/kanban/board";
+import { addCard, columnOf, emptyBoard, moveCard, removeCard, type CardDraft } from "@/kanban/board";
 import { moveCardWithGithub } from "@/kanban/github";
 import { kanbanMessages } from "@/kanban/messages";
 import { missionCardChanged, missionCardUndone, type CardVerb } from "@/mission/boardEdits";
@@ -24,7 +24,8 @@ import { agentMessages } from "./messages";
 /**
  * The tools of an agent, or a Fleet, wired to a Kanban board (`@/agents/boardLinks`): read the board's cards, add
  * one, move one. They work the same store as the board's own menu and the Manager's `move_card`: the Kanban node's
- * payload, through `@/kanban/board`, and a move goes through `moveCardWithGithub` so a linked issue follows. A mission's
+ * payload, through `@/kanban/board`, and a move goes through `moveCardWithGithub` so a linked issue follows. They
+ * add a card, change one in place (update_board_card) and move one, to a place in its column too. A mission's
  * own board is theirs too: its Manager is told of each change (`@/mission/boardEdits`) and decides what follows. Each
  * change is told to the user once, with an Undo (`@/agents/agentChanges`). And open_board opens a board of the
  * caller's own, beside it and wired to it as "+ Link" wires one, for the work it tracks.
@@ -33,7 +34,7 @@ import { agentMessages } from "./messages";
 const t = () => messages(agentMessages);
 
 /** The tools' names: the agent's and the Fleet's lists carry them, the Manager's does not. */
-export const BOARD_TOOLS: ReadonlySet<string> = new Set(["linked_boards", "add_board_card", "move_board_card", "open_board"]);
+export const BOARD_TOOLS: ReadonlySet<string> = new Set(["linked_boards", "add_board_card", "update_board_card", "move_board_card", "open_board"]);
 
 /** A board's name is a header's: longer ones are clipped. */
 const MAX_BOARD_TITLE = 80;
@@ -41,6 +42,7 @@ const MAX_BOARD_TITLE = 80;
 /** Their specs, after the linked agents' (`./linkTools.ts`). */
 export function boardTools() {
   const d = t().tools;
+  const e = messages(editMessages).tools;
   return [
     { name: "linked_boards", description: d.linkedBoards, inputSchema: { type: "object", properties: { card: { type: "string", description: d.linkedBoardsCard } } } },
     {
@@ -53,9 +55,28 @@ export function boardTools() {
           notes: { type: "string", description: d.boardCardNotes },
           column: { type: "string", description: d.boardCardColumn },
           priority: { type: "string", enum: [...KANBAN_PRIORITIES], description: d.boardCardPriority },
+          due: { type: "string", description: e.boardCardDue },
           board: { type: "string", description: d.boardId },
         },
         required: ["title"],
+      },
+    },
+    {
+      name: "update_board_card",
+      description: e.updateBoardCard,
+      inputSchema: {
+        type: "object",
+        properties: {
+          card: { type: "string", description: d.moveBoardCardCard },
+          title: { type: "string", description: e.updateCardTitle },
+          notes: { type: "string", description: e.updateCardNotes },
+          append_notes: { type: "string", description: e.updateCardAppendNotes },
+          priority: { type: "string", enum: [...KANBAN_PRIORITIES], description: e.updateCardPriority },
+          due: { type: "string", description: e.updateCardDue },
+          agent: { type: "string", description: e.updateCardAgent },
+          board: { type: "string", description: d.boardId },
+        },
+        required: ["card"],
       },
     },
     {
@@ -63,7 +84,12 @@ export function boardTools() {
       description: d.moveBoardCard,
       inputSchema: {
         type: "object",
-        properties: { card: { type: "string", description: d.moveBoardCardCard }, column: { type: "string", description: d.moveBoardCardColumn } },
+        properties: {
+          card: { type: "string", description: d.moveBoardCardCard },
+          column: { type: "string", description: d.moveBoardCardColumn },
+          position: { type: "integer", minimum: 1, description: e.moveBoardCardPosition },
+          board: { type: "string", description: e.moveBoardCardBoard },
+        },
         required: ["card", "column"],
       },
     },
@@ -135,6 +161,8 @@ const boardNow = (boardId: string): KanbanPayload | null => {
 interface Undid {
   outcome: UndoOutcome;
   touched: boolean;
+  /** An edit's fields that were changed again since and so stayed, as `editMessages.field` names them, joined. */
+  kept?: string;
 }
 
 /** Two cards alike in every field they hold. */
@@ -150,12 +178,22 @@ const folderOf = (nodeId: string) => terminalOf(nodesStore.getState().nodes[node
  * An agent changed a card of a board, already written: the user is told once, with an Undo (`agentChanged`), and a
  * mission's Manager hears of it (`missionCardChanged`). Returns whether the Manager was told.
  */
-function changedCard(nodeId: string, boardId: string, change: { verb: CardVerb; card: KanbanCard; column: KanbanColumn; before: KanbanPayload; undo: () => Undid }): boolean {
+function changedCard(
+  nodeId: string,
+  boardId: string,
+  change: { verb: CardVerb; card: KanbanCard; column: KanbanColumn; before: KanbanPayload; fields?: string; undo: () => Undid },
+): boolean {
   const caller = nodesStore.getState().nodes[nodeId];
   const m = messages(editMessages);
   const actor = nodeNameOf(caller) || m.someone;
-  const text = change.verb === "added" ? m.change.cardAdded(actor, change.card.title, change.column.title) : m.change.cardMoved(actor, change.card.title, change.column.title);
-  const told = missionCardChanged(boardId, { actorId: nodeId, actor, cardId: change.card.id, card: change.card.title, verb: change.verb, column: change.column.title, before: change.before });
+  const fields = change.fields ?? "";
+  const text =
+    change.verb === "added"
+      ? m.change.cardAdded(actor, change.card.title, change.column.title)
+      : change.verb === "moved"
+        ? m.change.cardMoved(actor, change.card.title, change.column.title)
+        : m.change.cardEdited(actor, change.card.title, fields);
+  const told = missionCardChanged(boardId, { actorId: nodeId, actor, cardId: change.card.id, card: change.card.title, verb: change.verb, column: change.column.title, fields, before: change.before });
   if (caller) {
     agentChanged({
       agentId: nodeId,
@@ -164,12 +202,29 @@ function changedCard(nodeId: string, boardId: string, change: { verb: CardVerb; 
       text,
       undo: () => {
         const undid = change.undo();
-        if (undid.touched) missionCardUndone(boardId, { actorId: nodeId, actor, card: change.card.title, cardId: change.card.id });
+        if (undid.touched) missionCardUndone(boardId, { actorId: nodeId, actor, card: change.card.title, cardId: change.card.id, ...(undid.kept ? { kept: undid.kept } : {}) });
         return undid.outcome;
       },
     });
   }
   return told;
+}
+
+/** `YYYY-MM-DD` naming a real day (not 2026-02-31). */
+function isIsoDate(text: string): boolean {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(text);
+  if (!match) return false;
+  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
+/** A due date argument: undefined when not given, "" to take it away, else a real day as YYYY-MM-DD; or the refusal. */
+function dueArg(raw: unknown): string | undefined | ToolResult {
+  if (raw === undefined || raw === null) return undefined;
+  if (typeof raw !== "string") return refused(messages(editMessages).answer.dueBad(String(raw)));
+  const due = raw.trim();
+  return due === "" || isIsoDate(due) ? due : refused(messages(editMessages).answer.dueBad(due));
 }
 
 function addBoardCard(nodeId: string, args: Record<string, unknown>): ToolResult {
@@ -189,8 +244,10 @@ function addBoardCard(nodeId: string, args: Record<string, unknown>): ToolResult
   const column = wantedColumn ? columnNamed(board.columns, wantedColumn) : board.columns[0];
   if (!column) return refused(t().fleet.columnUnknown(wantedColumn, board.columns.map((c) => c.title).join(", ")));
   const notes = typeof args.notes === "string" ? args.notes.trim() : "";
+  const due = dueArg(args.due);
+  if (isResult(due)) return due;
   let id = "";
-  const next = addCard(board, column.id, { title, notes, priority: priority as KanbanPriority }, () => (id = crypto.randomUUID()));
+  const next = addCard(board, column.id, { title, notes, ...(due ? { due } : {}), priority: priority as KanbanPriority }, () => (id = crypto.randomUUID()));
   nodesStore.getState().update(found.nodeId, { columns: next.columns, cards: next.cards });
   talk(nodeId, found.nodeId);
   const added = next.cards[id];
@@ -223,16 +280,139 @@ function cardNamed(boards: WiredBoard[], raw: unknown): { board: WiredBoard; car
   return byTitle[0] ?? refused(b.cardUnknown(wanted));
 }
 
+/** The wired boards a card is looked for on: all of them, or the one `raw` names (else why not). */
+function boardsSearched(boards: WiredBoard[], raw: unknown): WiredBoard[] | ToolResult {
+  const wanted = typeof raw === "string" ? raw.trim() : "";
+  if (!wanted) return boards;
+  const named = boards.filter((board) => board.nodeId === wanted);
+  return named.length > 0 ? named : refused(t().boards.notWired(wanted, boards.map((board) => board.nodeId).join(", ")));
+}
+
+/** The fields of a card an agent may edit; `editMessages.field` names each. */
+type CardField = "title" | "notes" | "priority" | "due" | "agent";
+type CardPatch = Partial<Omit<KanbanCard, "id">>;
+const isResult = (value: unknown): value is ToolResult => typeof value === "object" && value !== null && "content" in value;
+
+/** A text argument: undefined when not given (a null too), else its text; or the refusal when it is not text. */
+function textArg(raw: unknown, name: string): string | undefined | ToolResult {
+  if (raw === undefined || raw === null) return undefined;
+  return typeof raw === "string" ? raw : refused(messages(editMessages).answer.textArg(name));
+}
+
+/** `card` with `patch` in it: a field set to undefined is taken away (an `updateCard` leaves its key behind). */
+function withFields(card: KanbanCard, patch: CardPatch): KanbanCard {
+  const next = { ...card, ...patch };
+  for (const key of Object.keys(patch) as (keyof CardPatch)[]) if (next[key] === undefined) delete next[key];
+  return next;
+}
+
+/** The values of the fields as the card holds them: the agent chip goes with its status. */
+const FIELD_KEYS: Record<CardField, readonly (keyof CardPatch)[]> = { title: ["title"], notes: ["notes"], priority: ["priority"], due: ["due"], agent: ["agent", "agentStatus"] };
+const sameField = (field: CardField, a: KanbanCard, b: KanbanCard) => FIELD_KEYS[field].every((key) => a[key] === b[key]);
+
+/**
+ * update_board_card: only what is passed changes, and each is checked before anything is written. A field the card
+ * already holds is no change: nothing to write, nothing to tell.
+ */
+function updateBoardCard(nodeId: string, args: Record<string, unknown>): ToolResult {
+  const m = messages(editMessages);
+  const boards = wired(nodeId);
+  if (isRefusal(boards)) return boards;
+  if (boards.length === 0) return refused(t().boards.none);
+  const searched = boardsSearched(boards, args.board);
+  if (isRefusal(searched)) return searched;
+  const found = cardNamed(searched, args.card);
+  if ("content" in found) return found;
+  const boardId = found.board.nodeId;
+  const board = boardNow(boardId) ?? found.board.board;
+  const card = board.cards[found.cardId];
+
+  const title = textArg(args.title, "title");
+  if (isResult(title)) return title;
+  const notes = textArg(args.notes, "notes");
+  if (isResult(notes)) return notes;
+  const append = textArg(args.append_notes, "append_notes");
+  if (isResult(append)) return append;
+  const due = dueArg(args.due);
+  if (isResult(due)) return due;
+  const agent = textArg(args.agent, "agent");
+  if (isResult(agent)) return agent;
+  const priority = args.priority === undefined || args.priority === null ? undefined : args.priority;
+  if (priority !== undefined && !(KANBAN_PRIORITIES as readonly unknown[]).includes(priority)) return refused(t().boards.priorityUnknown(String(priority)));
+  if (title === undefined && notes === undefined && append === undefined && priority === undefined && due === undefined && agent === undefined) return refused(m.answer.nothingToChange);
+  if (notes !== undefined && append !== undefined) return refused(m.answer.notesBoth);
+  const newTitle = title === undefined ? undefined : oneLine(title);
+  if (newTitle === "") return refused(t().boards.titleMissing);
+
+  // What each field would hold; a field the card holds already stays out.
+  const patch: CardPatch = {};
+  const fields: CardField[] = [];
+  const set = (field: CardField, next: CardPatch, compared: readonly (keyof CardPatch)[] = Object.keys(next) as (keyof CardPatch)[]) => {
+    if (compared.every((key) => card[key] === next[key])) return;
+    Object.assign(patch, next);
+    fields.push(field);
+  };
+  if (newTitle !== undefined) set("title", { title: newTitle });
+  if (notes !== undefined) set("notes", { notes: notes.trim() });
+  if (append !== undefined && append.trim()) set("notes", { notes: card.notes.trim() ? `${card.notes.trimEnd()}\n${append.trim()}` : append.trim() });
+  if (priority !== undefined) set("priority", { priority: priority as KanbanPriority });
+  if (due !== undefined) set("due", { due: due || undefined });
+  // A new chip is no one's alert yet: the status of the one before it goes.
+  if (agent !== undefined) set("agent", { agent: oneLine(agent) || undefined, agentStatus: undefined }, ["agent"]);
+  if (fields.length === 0) return refused(m.answer.unchanged(card.title));
+
+  const edited = withFields(card, patch);
+  const next: KanbanPayload = { ...board, cards: { ...board.cards, [card.id]: edited } };
+  nodesStore.getState().update(boardId, { cards: next.cards });
+  talk(nodeId, boardId);
+  const labels = fields.map((field) => m.field[field]).join(", ");
+  const column = columnOf(next, card.id) ?? board.columns[0];
+  const told = changedCard(nodeId, boardId, { verb: "edited", card: edited, column, before: board, fields: labels, undo: () => undoEdit(boardId, card, edited, fields) });
+  return said(`${m.answer.cardEdited(edited.title, labels)}${fields.includes("title") && card.github ? ` ${m.answer.titleSyncs}` : ""}${told ? ` ${m.managerToldEdit}` : ""}`);
+}
+
+/**
+ * The Undo of an edit: each field goes back to what it held, if it still holds what the agent wrote; one changed
+ * again since stays, and the answer names it. The board or the card gone: nothing to put back.
+ */
+function undoEdit(boardId: string, before: KanbanCard, after: KanbanCard, fields: readonly CardField[]): Undid {
+  const m = messages(editMessages);
+  const now = boardNow(boardId);
+  if (!now) return { outcome: { done: false, why: m.undo.boardGone }, touched: false };
+  const current = now.cards[after.id];
+  if (!current) return { outcome: { done: false, why: m.undo.cardGone(after.title) }, touched: false };
+  const back = fields.filter((field) => sameField(field, current, after));
+  const kept = fields.filter((field) => !back.includes(field));
+  const patch: CardPatch = Object.fromEntries(back.flatMap((field) => FIELD_KEYS[field].map((key) => [key, before[key]])));
+  const restored = withFields(current, patch);
+  if (back.length > 0) nodesStore.getState().update(boardId, { cards: { ...now.cards, [after.id]: restored } });
+  if (kept.length === 0) return { outcome: { done: true }, touched: true };
+  const labels = kept.map((field) => m.field[field]);
+  // The card as the user sees it now: its title is the old one again when the title went back.
+  return { outcome: { done: false, why: m.undo.fieldsKept(restored.title, labels) }, touched: back.length > 0, kept: labels.join(", ") };
+}
+
+/** A position argument, counted from 1: undefined when not given, else its index in the column; or the refusal. */
+function positionArg(raw: unknown): number | undefined | ToolResult {
+  if (raw === undefined || raw === null || raw === "") return undefined;
+  const n = typeof raw === "number" ? raw : typeof raw === "string" && /^\s*\d+\s*$/.test(raw) ? Number(raw) : NaN;
+  return Number.isInteger(n) && n >= 1 ? n - 1 : refused(messages(editMessages).answer.positionBad(String(raw)));
+}
+
 async function moveBoardCard(nodeId: string, args: Record<string, unknown>): Promise<ToolResult> {
   const boards = wired(nodeId);
   if (isRefusal(boards)) return boards;
   if (boards.length === 0) return refused(t().boards.none);
-  const found = cardNamed(boards, args.card);
+  const searched = boardsSearched(boards, args.board);
+  if (isRefusal(searched)) return searched;
+  const found = cardNamed(searched, args.card);
   if ("content" in found) return found;
   const card = found.board.board.cards[found.cardId];
   const wantedColumn = typeof args.column === "string" ? args.column.trim() : "";
   const column = columnNamed(found.board.board.columns, wantedColumn);
   if (!column) return refused(t().fleet.columnUnknown(wantedColumn, found.board.board.columns.map((c) => c.title).join(", ")));
+  const at = positionArg(args.position);
+  if (isResult(at)) return at;
   // Where `gh` runs for a linked issue: the agent's own folder (a Fleet has none: the project on screen). Never an empty
   // one, which would stand for a folder and keep the issue where it was.
   const folder = folderOf(nodeId);
@@ -241,10 +421,13 @@ async function moveBoardCard(nodeId: string, args: Record<string, unknown>): Pro
   const index = from ? from.cardIds.indexOf(card.id) : 0;
   // The card lands at once; its issue follows in the board's GitHub queue, which a slow `gh` holds up to 60 s a call
   // behind the board's earlier moves, far past the 30 s Rust gives a tool. Its failure is the user's toast, as for a drag.
-  void moveCardWithGithub(found.board.nodeId, card.id, column.id, undefined, folder).catch(() => undefined);
+  void moveCardWithGithub(found.board.nodeId, card.id, column.id, at, folder).catch(() => undefined);
   talk(nodeId, found.board.nodeId);
   const told = changedCard(nodeId, found.board.nodeId, { verb: "moved", card, column, before, undo: () => undoMove(nodeId, found.board.nodeId, card, column, from, index) });
-  return said(`${t().fleet.cardMoved(card.title, column.title)}${told ? ` ${messages(editMessages).managerTold}` : ""}`);
+  // Where it landed: the card goes at once (`moveCardWithGithub`), so the board says, past the end of the column too.
+  const landed = at === undefined ? undefined : columnOf(boardNow(found.board.nodeId) ?? moveCard(before, card.id, column.id, at), card.id)?.cardIds.indexOf(card.id);
+  const text = landed === undefined || landed < 0 ? t().fleet.cardMoved(card.title, column.title) : messages(editMessages).answer.cardMovedAt(card.title, column.title, landed + 1);
+  return said(`${text}${told ? ` ${messages(editMessages).managerTold}` : ""}`);
 }
 
 /**
@@ -363,6 +546,8 @@ export function boardTool(nodeId: string, name: string, args: Record<string, unk
       return listBoards(nodeId, args);
     case "add_board_card":
       return addBoardCard(nodeId, args);
+    case "update_board_card":
+      return updateBoardCard(nodeId, args);
     case "move_board_card":
       return moveBoardCard(nodeId, args);
     case "open_board":
