@@ -52,8 +52,8 @@ export const canvasMessages = defineMessages(
       // Over the settings read when the terminal next starts: said once, here.
       nextLaunch: "Next launch",
       folder: "Folder",
-      // Under the folder, while Claude runs in another one (started by hand after a `cd`): the lists show that folder's.
-      runningFolder: (folder: string) => `Claude is running in ${folder}`,
+      // Under the folder, while the agent runs in another one (started by hand after a `cd`): the lists show that folder's.
+      runningFolder: (cli: string, folder: string) => `${cli} is running in ${folder}`,
       // Under that note, unless the folder is fixed: that folder becomes the terminal's, on the conversation Claude runs
       // there; nothing restarts. Then said once (a move says "new conversation"; this one keeps it).
       adoptFolder: (folder: string) => `Make ${folder} this terminal's folder`,
@@ -69,13 +69,13 @@ export const canvasMessages = defineMessages(
       folderFleet: "A fleet stays in the project: its missions branch from it",
       folderMission: "Fixed while its mission runs: this agent works in its own worktree",
       // Claude keeps a conversation with the folder it started in (it cannot resume one from another folder): said when it moves.
-      folderNewConversation: "New folder, new conversation: Claude keeps each conversation with its folder",
+      folderNewConversation: (cli: string) => `New folder, new conversation: ${cli} keeps each conversation with its folder`,
       // A running Claude moved back to the folder its process runs in: the conversation that runs is its own again.
       folderBack: (folder: string) => `Back in ${folder}, where it runs: its conversation goes on`,
       // A running terminal moved: its process stays in the folder it started in until it restarts. Said in a toast
       // that offers the restart (`restartIn`), and at the top of its Folder row (`stillRunningIn`) until then.
       folderMoveRunning: (from: string) => `Still running in ${from} until it restarts`,
-      folderMoveConversation: (to: string) => `It starts in ${to} on a new conversation: Claude keeps each conversation with its folder`,
+      folderMoveConversation: (cli: string, to: string) => `It starts in ${to} on a new conversation: ${cli} keeps each conversation with its folder`,
       folderMoveNext: (to: string) => `It starts in ${to} when it restarts`,
       stillRunningIn: (from: string) => `Still running in ${from}`,
       restartIn: (to: string) => `Restart in ${to}`,

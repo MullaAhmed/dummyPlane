@@ -223,7 +223,7 @@ export const shellMessages = defineMessages(
     update: {
       chip: (version: string) => `Version ${version} available`,
       willStop: (names: string[]) =>
-        `These agents will be stopped; their Claude conversations can be resumed after the restart: ${names.join(", ")}`,
+        `These agents will be stopped; their conversations can be resumed after the restart: ${names.join(", ")}`,
       willClose: "dummyPlane will close during the installation, then restart",
       later: "Later",
       install: "Install and restart",

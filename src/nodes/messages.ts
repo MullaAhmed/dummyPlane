@@ -41,8 +41,8 @@ export const nodesMessages = defineMessages(
       resumeHint: "Click or type to resume",
       relaunchHint: "Click or type to restart",
       oneShotHint: "Click to run the command again",
-      // Over a shell whose Claude exited: typing goes to the shell, where `claude` starts it again with its tools.
-      leftHint: "Claude exited · click, or type claude in the shell",
+      // Over a shell whose agent exited: typing goes to the shell, where its program starts it again with its tools.
+      leftHint: (cli: string, program: string) => `${cli} exited · click, or type ${program} in the shell`,
       hide: "Hide",
     },
     options: {

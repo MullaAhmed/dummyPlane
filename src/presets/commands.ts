@@ -4,6 +4,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { isGroup } from "@/canvas/groups";
 import type { Command } from "@/commands/command";
 import { requestUi } from "@/commands/uiRequests";
+import { fleetCliNames } from "@/fleet/cliNames";
 import { messages } from "@/i18n";
 import { deployPreset } from "./deploy";
 import { liveDeployDeps } from "./live";
@@ -28,7 +29,7 @@ async function deploy(preset: TeamPreset) {
   const t = text().toast;
   toast(t.deployed(preset.name, result));
   if (result.substituted > 0) toast.warning(t.substituted(result.substituted));
-  if (result.fleetsSkipped > 0) toast.warning(t.fleetsSkipped(result.fleetsSkipped));
+  if (result.fleetsSkipped > 0) toast.warning(t.fleetsSkipped(result.fleetsSkipped, fleetCliNames()));
 }
 
 /**

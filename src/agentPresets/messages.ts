@@ -63,13 +63,13 @@ export const agentPresetsMessages = defineMessages({
     codexLater: "later",
     launch: "Launch",
     model: "Model",
-    // No model: the router picks it from a sub-agent's level, else the terminal's own model or Claude's settings.
+    // No model: the router picks it from a sub-agent's level, else the terminal's own model or the agent's settings.
     routerDecides: "The router decides",
-    modelHint: "With no model named, the model router picks it, else Claude's settings do",
+    modelHint: "With no model named, the model router picks it, else the agent's own settings do",
     effort: "Effort",
-    effortOwn: "Claude's own",
+    effortOwn: "The agent's own",
     permission: "Permissions",
-    permissionOwn: "Claude's settings",
+    permissionOwn: "The agent's settings",
     marks: "Defaults",
     isDefault: "Default for new terminals",
     isSubagentDefault: "Default for sub-agents",

@@ -85,7 +85,8 @@ export const AGENT_COMMANDS: readonly Command[] = [
     // the agent starts there). The canvas ring's "Other agent" opens them as an arc of its own instead (src/radial/petals.ts).
     run: (ctx) => requestUi({ kind: "otherAgentMenu", at: windowPointOf(ctx), place: ctx.at }),
   }),
-  command("agent.accounts", { section, available: inProject, run: () => openAccounts() }),
+  // Claude's profile folders: offered where Claude is installed (the other CLIs' config homes come with their adapters).
+  command("agent.accounts", { section, available: (ctx) => inProject(ctx) && !missing("claude"), run: () => openAccounts() }),
   command("agent.console", { section, available: inProject, run: (ctx) => newConsole(ctx.at) }),
   // The folder picker first, then the default agent there; one launch, the launch folder of the menu stays as it was.
   command("agent.inFolder", { section, available: inProject, run: (ctx) => newTerminalInFolder(ctx.at) }),

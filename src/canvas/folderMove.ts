@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { AGENTS } from "@/agents/catalog";
 import { messages } from "@/i18n";
 import { folderAdoption, folderLockOf, sameFolder } from "@/nodes/terminal/folder";
 import { resumeTerminal } from "@/nodes/terminal/registry";
@@ -45,13 +46,13 @@ export function announceFolderMove(nodeId: string, before: TerminalPayload, cwd:
   if (from === null || sameFolder(from, cwd)) {
     // Not running, or back in the folder it runs in: nothing waits for a restart.
     toast.dismiss(toastId(nodeId));
-    if (claude) toast.info(from === null ? t.folderNewConversation : t.folderBack(folderName(cwd)));
+    if (claude) toast.info(from === null ? t.folderNewConversation(AGENTS[before.agent].label) : t.folderBack(folderName(cwd)));
     return;
   }
   const to = folderName(cwd);
   toast.info(t.folderMoveRunning(folderName(from)), {
     id: toastId(nodeId),
-    description: claude ? t.folderMoveConversation(to) : t.folderMoveNext(to),
+    description: claude ? t.folderMoveConversation(AGENTS[before.agent].label, to) : t.folderMoveNext(to),
     action: { label: t.restartIn(to), onClick: () => restartTerminal(nodeId) },
     duration: OFFER_MS,
   });

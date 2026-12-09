@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { History, X } from "lucide-react";
+import { AGENTS } from "@/agents/catalog";
 import { Button } from "@/components/ui/button";
 import type { TerminalPayload } from "@/nodes/types";
 import { useRestarting, type TerminalStatus } from "@/store/terminalStatus";
@@ -45,7 +46,7 @@ export function ResumeCard(props: { nodeId: string; payload: TerminalPayload; st
             {resume ? t.resumeTitle : t.relaunchTitle}
           </span>
           <span className="block truncate text-dp-text-2">
-            {left ? t.leftHint : resume ? t.resumeHint : payload.oneShot ? t.oneShotHint : t.relaunchHint}
+            {left ? t.leftHint(AGENTS[payload.agent].label, AGENTS[payload.agent].binary) : resume ? t.resumeHint : payload.oneShot ? t.oneShotHint : t.relaunchHint}
           </span>
         </span>
       </Button>

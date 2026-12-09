@@ -153,6 +153,14 @@ describe("Agents", () => {
     expect(pendingUiRequest()).toEqual({ kind: "composeGroup" });
   });
 
+  it("offers Claude's accounts only where Claude is installed", () => {
+    expect(find("agent.accounts").available(busy)).toBe(true);
+    agentsStore.setState({ loaded: true, agents: [{ id: "claude", available: false }, { id: "codex", available: true }] } as never);
+    expect(find("agent.accounts").available(busy)).toBe(false);
+    agentsStore.setState({ loaded: false, agents: [] } as never);
+    expect(find("agent.accounts").available(busy), "before the agents are known, nothing is hidden").toBe(true);
+  });
+
   it("is offered in a project only", () => {
     const home: CommandContext = { project: false, workspaceId: null, terminalCount: 0, terminalId: null };
     expect(AGENT_COMMANDS.filter((c: Command) => c.available(home))).toEqual([]);

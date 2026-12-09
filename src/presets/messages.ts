@@ -31,7 +31,7 @@ export const presetsMessages = defineMessages({
     deployed: (name: string, r: DeployResult) =>
       `Team “${name}” deployed: ${plural(r.groups, "group", "groups")}, ${plural(r.agents, "agent", "agents")}, ${plural(r.fleets, "fleet", "fleets")}`,
     substituted: (count: number) => `${plural(count, "agent", "agents")} not found on this computer replaced by the default agent`,
-    fleetsSkipped: (count: number) => `${plural(count, "fleet", "fleets")} not placed (Claude Code is required)`,
+    fleetsSkipped: (count: number, clis: string) => `${plural(count, "fleet", "fleets")} not placed (${clis} required)`,
     failed: "Could not change the presets",
   },
 });

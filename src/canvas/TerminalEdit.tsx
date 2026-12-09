@@ -220,7 +220,7 @@ function General({
       {fixedFolder && <span className="block">{fixedFolder}</span>}
       {otherFolder && (
         <span data-running-folder title={otherFolder} className="block">
-          {t.runningFolder(folderName(otherFolder))}
+          {t.runningFolder(AGENTS[session?.agent ?? "claude"].label, folderName(otherFolder))}
         </span>
       )}
       {otherFolder && !lock && (
