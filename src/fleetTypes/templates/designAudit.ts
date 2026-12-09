@@ -129,7 +129,7 @@ export const designAuditTemplate: FleetTypeTemplate = {
       },
       {
         name: CARDS,
-        description: "Turns each fix the user agreed to into a card with its agent setup, in CARDS.md and in its report, for the Fleet's fixes board.",
+        description: "Turns each fix the user agreed to into a card with its agent setup, in CARDS.md and in its report, for the mission's board.",
         presetTemplateId: CARD_WRITER_ID,
         level: "moyen",
         maxAtOnce: 1,
@@ -163,7 +163,7 @@ export const designAuditTemplate: FleetTypeTemplate = {
       },
       {
         title: "Cards",
-        goal: "Each agreed fix a card with its agent setup, in CARDS.md and in the card writer's report, from which the Fleet opens the fixes board.",
+        goal: "Each agreed fix a card with its agent setup, in CARDS.md and in the card writer's report, for the mission's board.",
         roles: [CARDS],
         gate: "Which fixes of the summary become cards?",
       },

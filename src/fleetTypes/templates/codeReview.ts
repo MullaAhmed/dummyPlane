@@ -103,7 +103,7 @@ export const codeReviewTemplate: FleetTypeTemplate = {
       },
       {
         name: CARDS,
-        description: "Turns each agreed finding into a card with its agent setup, in CARDS.md and in its report, for the Fleet's fixes board.",
+        description: "Turns each agreed finding into a card with its agent setup, in CARDS.md and in its report, for the mission's board.",
         presetTemplateId: CARD_WRITER_ID,
         level: "moyen",
         maxAtOnce: 1,
