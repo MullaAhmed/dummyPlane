@@ -537,28 +537,37 @@ describe("states the opacity hid: each pair measured in every palette, composite
     expect(contrast(blend(calm["--dp-surface"], calm["--dp-text-3"], 0.6), calm["--dp-surface"])).toBeCloseTo(2.47, 1);
   });
 
-  it("keeps a destructive button's label at 4.5:1 on its fill, at rest and under the pointer, on the surfaces and cards it sits on", () => {
+  it("writes a destructive button's label a step toward the ink, at 4.5:1 on its fill: at rest, under the pointer and on a fill as strong as /20", () => {
     const classes = classesOf("components/ui/button.tsx", /destructive:\s*"([^"]*)"/);
     const rest = alphaOf(classes, "bg-dp-danger/");
     const hover = alphaOf(classes, "hover:bg-dp-danger/");
     expect(hover, "the pointer steps the fill up").toBeGreaterThan(rest);
-    expect(classes).toContain("text-dp-danger");
-    expect(classes).toContain("hover:text-dp-danger-on-soft");
+    // The label is the lifted danger at rest as well as under the pointer: the pointer's step (150 ms on colour) leaves
+    // the word where it is, and a frame caught mid-way never shows danger itself on the stronger fill, 4.26:1 in expressive.
+    expect(classes).toContain("text-dp-danger-on-soft");
+    expect(classes.filter((c) => /(^|:)text-dp-danger$/.test(c)), "no plain danger label").toEqual([]);
     expect(cssBlock(index, "@theme inline")["--color-dp-danger-on-soft"]).toBe("var(--dp-danger-on-soft)");
     each((palette, t) => {
-      // Dialogs, panels and the loops bar are surfaces; a board's card is a card. None is drawn straight on the canvas
-      // (where electric's danger/10 reads 4.2:1 at rest, as it did before).
-      for (const ground of ["--dp-surface", "--dp-card"]) {
-        expect(contrast(t["--dp-danger"], blend(t[ground], t["--dp-danger"], rest)), `${palette} at rest on ${ground}`).toBeGreaterThanOrEqual(4.5);
-        expect(contrast(dangerOnSoft(t), blend(t[ground], t["--dp-danger"], hover)), `${palette} under the pointer on ${ground}`).toBeGreaterThanOrEqual(4.5);
+      // Dialogs, panels and the loops bar are surfaces; a board's card is a card; a dialog's footer is a surface under the
+      // hover tint (DialogFooter: bg-dp-hover), the ground the audit measured. None is drawn straight on the canvas.
+      const grounds = { "--dp-surface": t["--dp-surface"], "--dp-card": t["--dp-card"], "the dialog footer": over(t["--dp-surface"], t["--dp-hover"]) };
+      for (const [ground, bg] of Object.entries(grounds)) {
+        for (const [state, alpha] of [["at rest", rest], ["under the pointer", hover]] as const) {
+          expect(contrast(dangerOnSoft(t), blend(bg, t["--dp-danger"], alpha)), `${palette} ${state} on ${ground}`).toBeGreaterThanOrEqual(4.5);
+        }
+        // A fill stronger than either state draws (/20) is no state of the button: held on the two grounds a button sits on alone, with room.
+        if (ground !== "the dialog footer") expect(contrast(dangerOnSoft(t), blend(bg, t["--dp-danger"], 0.2)), `${palette} on a /20 fill on ${ground}`).toBeGreaterThanOrEqual(4.45);
       }
     });
-    // The audit's number: danger itself on danger/20 in expressive, the default palette.
+    // The audit's number: danger itself on the footer's ground at /10 in expressive, the default palette, read 4.26:1 (#e26d6a on #372c2e).
+    const expressiveTokens = cssBlock(tokens, PALETTES.expressive);
+    const footer = over(expressiveTokens["--dp-surface"], expressiveTokens["--dp-hover"]);
+    expect(contrast(expressiveTokens["--dp-danger"], blend(footer, expressiveTokens["--dp-danger"], rest))).toBeCloseTo(4.26, 1);
+    expect(contrast(dangerOnSoft(expressiveTokens), blend(footer, expressiveTokens["--dp-danger"], rest))).toBeGreaterThanOrEqual(5.5);
+    // The audit's number: danger itself on danger/20 in expressive, the default palette, the pair that read 4.26:1.
     const expressive = cssBlock(tokens, PALETTES.expressive);
     expect(contrast(expressive["--dp-danger"], blend(expressive["--dp-surface"], expressive["--dp-danger"], 0.2))).toBeCloseTo(4.26, 1);
-    // And the step /20 cannot take with the lifted label either, in electric on a card: why the fill is /15.
-    const electric = cssBlock(tokens, PALETTES.electric);
-    expect(contrast(dangerOnSoft(electric), blend(electric["--dp-card"], electric["--dp-danger"], 0.2))).toBeLessThan(4.5);
+    expect(contrast(dangerOnSoft(expressive), blend(expressive["--dp-surface"], expressive["--dp-danger"], 0.2))).toBeGreaterThanOrEqual(5.5);
   });
 
   it("gives a menu's destructive row the same pair on its focus fill, in every palette (the dark: step is gone)", () => {
