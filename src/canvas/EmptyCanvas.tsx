@@ -19,7 +19,7 @@ export function EmptyCanvas({ show }: { show: boolean }) {
     <div data-empty-canvas className="pointer-events-none absolute inset-0 grid place-items-center pt-18 pb-15 text-center">
       <div className="grid gap-1">
         <p className="text-(length:--text-ui) text-dp-text-2">{t.rightClick}</p>
-        <p className="text-xs text-dp-text-3">{t.palette(keyLabel(FUNCTIONS_SHORTCUT))}</p>
+        <p className="text-(length:--text-ui) text-dp-text-3">{t.palette(keyLabel(FUNCTIONS_SHORTCUT))}</p>
       </div>
     </div>
   );

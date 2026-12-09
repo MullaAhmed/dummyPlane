@@ -96,7 +96,7 @@ function ServerRow(props: { server: CarriedMcpServer; missing: PresetMissing | n
           </span>
         </span>
         {missing ? (
-          <span data-server-missing className="flex items-start gap-1 text-xs text-dp-text-2">
+          <span data-server-missing className="flex items-start gap-1 text-(length:--text-ui) text-dp-text-2">
             <TriangleAlert aria-hidden className="mt-0.5 size-3 shrink-0 text-dp-wait" />
             <span>{missingText(missing, t.missing)}</span>
           </span>

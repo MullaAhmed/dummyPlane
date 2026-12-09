@@ -445,7 +445,7 @@ export function AgentMenu({
                   </Fragment>
                 ))}
             </div>
-            <div className="mt-1 flex items-center justify-between border-t border-dp-line px-2 pt-2 text-xs text-dp-text-2">
+            <div className="mt-1 flex items-center justify-between border-t border-dp-line px-2 pt-2 text-(length:--text-ui) text-dp-text-2">
               <span>{placeAt ? t.agentMenu.placedWhereClicked : t.agentMenu.thenClickCanvas}</span>
               <Button
                 type="button"

@@ -446,7 +446,7 @@ function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; on
             cut to one line, its whole text on hover; the keyboard on the row's checkbox unfolds it, up to four lines (REVEAL).
             A missing one says why, whole: what to install. */}
         {missing ? (
-          <span id={reason} className="block text-xs text-dp-text-2">
+          <span id={reason} className="block text-(length:--text-ui) text-dp-text-2">
             {missing}
           </span>
         ) : locked ? (
