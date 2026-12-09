@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { addColumn, moveColumn, removeColumn, renameColumn } from "./board";
 import { readKanbanPayload, type KanbanPayload } from "@/nodes/types";
 import {
   blockedColumn,
@@ -9,6 +10,8 @@ import {
   setCardAgent,
   linkedTo,
   linkFleet,
+  missionColumns,
+  missionColumnsMoved,
   planRequest,
   startCard,
   todoColumnOf,
@@ -253,5 +256,50 @@ describe("a mission's cards on the board its Manager runs", () => {
     expect(placed.board.columns.map((c) => c.title)).toEqual(["To do", "Blocked", "Done"]);
     expect(blockedColumn(placed.board)?.id).toBe(placed.columnId);
     expect(withBlockedColumn(placed.board, "Blocked", ids()).board).toBe(placed.board);
+  });
+});
+
+describe("the columns a running mission works with", () => {
+  /** A board with every column a mission finds by title, the Done one last. */
+  const full = (): KanbanPayload => ({
+    columns: [
+      { id: "todo", title: "To do", cardIds: [] },
+      { id: "doing", title: "In progress", cardIds: [] },
+      { id: "blocked", title: "Blocked", cardIds: [] },
+      { id: "reported", title: "Reported, not merged", cardIds: [] },
+      { id: "done", title: "Done", cardIds: [] },
+    ],
+    cards: {},
+  });
+
+  it("finds each by its own rule", () => {
+    expect(missionColumns(full(), "chef")).toEqual({ todo: "todo", inProgress: "doing", blocked: "blocked", reported: "reported", done: "done" });
+    const plain = { columns: [{ id: "a", title: "Ideas", cardIds: [] }, { id: "b", title: "Later", cardIds: [] }], cards: {} };
+    expect(missionColumns(plain, "chef")).toEqual({ todo: "a", inProgress: undefined, blocked: undefined, reported: undefined, done: "b" });
+  });
+
+  it("says which column a change would make it find elsewhere, and null when none", () => {
+    expect(missionColumnsMoved(full(), renameColumn(full(), "reported", "Review"), "chef")).toBe("reported");
+    // The Done column renamed while it is last stays the one a done card goes to; not so once another column is last.
+    expect(missionColumnsMoved(full(), renameColumn(full(), "done", "Shipped"), "chef")).toBeNull();
+    const added = addColumn(full(), "Review", () => "r");
+    expect(missionColumnsMoved(added, renameColumn(added, "done", "Shipped"), "chef")).toBe("done");
+    expect(missionColumnsMoved(full(), removeColumn(full(), "blocked"), "chef")).toBe("blocked");
+    // Its to do is the first column: another one first changes it, the handed one is kept by its id.
+    expect(missionColumnsMoved(full(), moveColumn(full(), "doing", 0), "chef")).toBe("todo");
+    expect(missionColumnsMoved(linkFleet(full(), "chef", "doing"), moveColumn(linkFleet(full(), "chef", "doing"), "doing", 3), "chef")).toBeNull();
+    expect(missionColumnsMoved(full(), renameColumn(full(), "todo", "Backlog"), "chef")).toBeNull();
+    expect(missionColumnsMoved(full(), renameColumn(full(), "todo", "Done"), "chef")).toBe("done");
+    // Others are free: a column anywhere between, a new one with a plain title.
+    expect(missionColumnsMoved(full(), renameColumn(full(), "doing", "In progress "), "chef")).toBeNull();
+    expect(missionColumnsMoved(full(), addColumn(full(), "Review", () => "r"), "chef")).toBeNull();
+    expect(missionColumnsMoved(full(), moveColumn(addColumn(full(), "Review", () => "r"), "r", 2), "chef")).toBeNull();
+  });
+
+  it("finds the last column as the Done one when none is titled so: a move or an insert at the end changes it", () => {
+    const plain = (): KanbanPayload => ({ columns: [{ id: "a", title: "Ideas", cardIds: [] }, { id: "b", title: "Later", cardIds: [] }], cards: {} });
+    expect(missionColumnsMoved(plain(), addColumn(plain(), "Extra", () => "c"), "chef")).toBe("done");
+    expect(missionColumnsMoved(plain(), moveColumn(plain(), "a", 5), "chef")).toBe("todo");
+    expect(missionColumnsMoved(plain(), renameColumn(plain(), "a", "Done"), "chef")).toBe("done");
   });
 });

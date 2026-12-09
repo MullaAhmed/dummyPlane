@@ -48,6 +48,35 @@ export function todoColumnOf(board: KanbanPayload, fleetId: string): KanbanColum
   return linked ?? board.columns[0];
 }
 
+/** The columns a running mission finds on its board, each by its own rule. */
+export const MISSION_COLUMNS = ["todo", "inProgress", "blocked", "reported", "done"] as const;
+export type MissionColumn = (typeof MISSION_COLUMNS)[number];
+
+/**
+ * The ids of the columns a mission works with, as its code finds them: its to do by the handed column or else the first
+ * column, its in progress, blocked and reported by their titles, its Done by title or else the last column.
+ */
+export function missionColumns(board: KanbanPayload, fleetId: string): Record<MissionColumn, string | undefined> {
+  return {
+    todo: todoColumnOf(board, fleetId)?.id,
+    inProgress: inProgressColumn(board)?.id,
+    blocked: blockedColumn(board)?.id,
+    reported: reportedColumn(board)?.id,
+    done: doneColumn(board)?.id,
+  };
+}
+
+/**
+ * The first of the mission's columns that `after` makes it find elsewhere than `before` does (or no longer find, or find
+ * where it found none); null when it finds each one where it did. A rename, a delete, a move or an insert can all do it:
+ * a column first on the board is the to do, one last on it is the Done when none is titled so.
+ */
+export function missionColumnsMoved(before: KanbanPayload, after: KanbanPayload, fleetId: string): MissionColumn | null {
+  const was = missionColumns(before, fleetId);
+  const now = missionColumns(after, fleetId);
+  return MISSION_COLUMNS.find((column) => was[column] !== now[column]) ?? null;
+}
+
 /** A task as the board holds it: its title, its brief, and the card it handles once it has one. */
 export interface CardTask {
   title: string;

@@ -9,6 +9,8 @@ import {
   dueState,
   emptyBoard,
   moveCard,
+  moveCardsTo,
+  moveColumn,
   removeCard,
   removeColumn,
   renameColumn,
@@ -55,6 +57,37 @@ describe("board", () => {
     b = removeColumn(b, "id1");
     expect(b.columns.map((c) => c.id)).toEqual(["id2", "id3", "x"]);
     expect(Object.keys(b.cards)).toEqual(["id6"]);
+  });
+
+  it("moves a column to an index among the other columns, clamped to the board", () => {
+    const b = board();
+    const order = (next: typeof b) => next.columns.map((c) => c.id);
+    expect(order(moveColumn(b, "id1", 1))).toEqual(["id2", "id1", "id3"]);
+    expect(order(moveColumn(b, "id1", 2))).toEqual(["id2", "id3", "id1"]);
+    expect(order(moveColumn(b, "id3", 0))).toEqual(["id3", "id1", "id2"]);
+    // Past the end is the end; below 0 is the start; the cards go with their column.
+    expect(order(moveColumn(b, "id1", 99))).toEqual(["id2", "id3", "id1"]);
+    expect(order(moveColumn(b, "id3", -4))).toEqual(["id3", "id1", "id2"]);
+    expect(moveColumn(b, "id1", 1).columns[1].cardIds).toEqual(["id4", "id5"]);
+    expect(moveColumn(b, "id1", 1).cards).toBe(b.cards);
+    // An unknown column leaves the board as it is; the input is untouched.
+    expect(moveColumn(b, "nope", 0)).toBe(b);
+    expect(order(b)).toEqual(["id1", "id2", "id3"]);
+  });
+
+  it("moves all the cards of a column to the end of another, in their order", () => {
+    const b = board();
+    const moved = moveCardsTo(b, "id1", "id2");
+    expect(moved.columns.map((c) => c.cardIds)).toEqual([[], ["id6", "id4", "id5"], []]);
+    expect(moved.cards).toBe(b.cards);
+    // Removing the emptied column then deletes no card.
+    expect(Object.keys(removeColumn(moved, "id1").cards).sort()).toEqual(["id4", "id5", "id6"]);
+    // An empty column moves nothing; an unknown or the same column leaves the board as it is.
+    expect(moveCardsTo(b, "id3", "id1").columns.map((c) => c.cardIds)).toEqual(b.columns.map((c) => c.cardIds));
+    expect(moveCardsTo(b, "id1", "id1")).toBe(b);
+    expect(moveCardsTo(b, "nope", "id1")).toBe(b);
+    expect(moveCardsTo(b, "id1", "nope")).toBe(b);
+    expect(b.columns[0].cardIds).toEqual(["id4", "id5"]);
   });
 
   it("puts a deleted column back where it was, with its cards, once (the delete's undo)", () => {

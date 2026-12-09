@@ -1,6 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { agentChanged, type UndoOutcome } from "@/agents/agentChanges";
-import { wiredBoardsOf, type WiredBoard } from "@/agents/boardLinks";
+import { missionFleetOn, wiredBoardsOf, type WiredBoard } from "@/agents/boardLinks";
 import { laneCovers } from "@/agents/laneCover";
 import { placeBeside } from "@/agents/placeBeside";
 import { sceneAccess } from "@/agents/sceneAccess";
@@ -9,12 +9,13 @@ import { talk } from "@/agents/talkWires";
 import { boardLinksOf, withBoardLink } from "@/agents/wires";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
-import { addCard, columnOf, emptyBoard, moveCard, removeCard, type CardDraft } from "@/kanban/board";
+import { addCard, addColumn, columnOf, emptyBoard, moveCard, moveCardsTo, moveColumn, removeCard, removeColumn, renameColumn, type CardDraft } from "@/kanban/board";
 import { cardCarrier } from "@/kanban/carriedCards";
 import { CLOSED_WITHIN_DAYS, moveCardWithGithub } from "@/kanban/github";
 import { kanbanMessages } from "@/kanban/messages";
-import { removeCardUndoable, type RemovedCard } from "@/kanban/undoable";
-import { missionCardChanged, missionCardUndone, type CardVerb } from "@/mission/boardEdits";
+import { missionColumnsMoved, type MissionColumn } from "@/kanban/missionLink";
+import { removeCardUndoable, removeColumnUndoable, type RemovedCard, type RemovedColumn } from "@/kanban/undoable";
+import { missionCardChanged, missionCardUndone, missionColumnChanged, missionColumnUndone, type CardVerb, type ColumnChange } from "@/mission/boardEdits";
 import { oneLine, sameName } from "@/mission/mission";
 import { kanbanNodeMessages } from "@/nodes/kanban/messages";
 import { KANBAN_PRIORITIES, type KanbanCard, type KanbanColumn, type KanbanPayload, type KanbanPriority } from "@/nodes/types";
@@ -29,8 +30,10 @@ import { agentMessages } from "./messages";
  * one, move one. They work the same store as the board's own menu and the Manager's `move_card`: the Kanban node's
  * payload, through `@/kanban/board`, and a move goes through `moveCardWithGithub` so a linked issue follows. They
  * add a card, change one in place (update_board_card), move one, to a place in its column too, and delete one
- * (delete_board_card, through `@/kanban/undoable`, as the board's own menu does). A mission's
- * own board is theirs too: its Manager is told of each change (`@/mission/boardEdits`) and decides what follows. Each
+ * (delete_board_card, through `@/kanban/undoable`, as the board's own menu does), and the board's columns the same way
+ * (add_board_column, update_board_column, delete_board_column). A mission's own board is theirs too: its Manager is
+ * told of each change (`@/mission/boardEdits`) and decides what follows; but a column change that would make the
+ * mission find one of its columns elsewhere (`missionColumnsMoved`) is refused. Each
  * change is told to the user once, with an Undo (`@/agents/agentChanges`). And open_board opens a board of the
  * caller's own, beside it and wired to it as "+ Link" wires one, for the work it tracks.
  */
@@ -38,10 +41,12 @@ import { agentMessages } from "./messages";
 const t = () => messages(agentMessages);
 
 /** The tools' names: the agent's and the Fleet's lists carry them, the Manager's does not. */
-export const BOARD_TOOLS: ReadonlySet<string> = new Set(["linked_boards", "add_board_card", "update_board_card", "move_board_card", "delete_board_card", "open_board"]);
+export const BOARD_TOOLS: ReadonlySet<string> = new Set(["linked_boards", "add_board_card", "update_board_card", "move_board_card", "delete_board_card", "add_board_column", "update_board_column", "delete_board_column", "open_board"]);
 
 /** A board's name is a header's: longer ones are clipped. */
 const MAX_BOARD_TITLE = 80;
+/** A column's title, the same. */
+const MAX_COLUMN_TITLE = 80;
 
 /** Their specs, after the linked agents' (`./linkTools.ts`). */
 export function boardTools() {
@@ -107,6 +112,46 @@ export function boardTools() {
           board: { type: "string", description: d.boardId },
         },
         required: ["card"],
+      },
+    },
+    {
+      name: "add_board_column",
+      description: e.addBoardColumn,
+      inputSchema: {
+        type: "object",
+        properties: {
+          title: { type: "string", maxLength: MAX_COLUMN_TITLE, description: e.addColumnTitle },
+          position: { type: "integer", minimum: 1, description: e.columnPosition },
+          board: { type: "string", description: d.boardId },
+        },
+        required: ["title"],
+      },
+    },
+    {
+      name: "update_board_column",
+      description: e.updateBoardColumn,
+      inputSchema: {
+        type: "object",
+        properties: {
+          column: { type: "string", description: e.columnToChange },
+          title: { type: "string", maxLength: MAX_COLUMN_TITLE, description: e.updateColumnTitle },
+          position: { type: "integer", minimum: 1, description: e.columnPosition },
+          board: { type: "string", description: d.boardId },
+        },
+        required: ["column"],
+      },
+    },
+    {
+      name: "delete_board_column",
+      description: e.deleteBoardColumn,
+      inputSchema: {
+        type: "object",
+        properties: {
+          column: { type: "string", description: e.columnToChange },
+          move_cards_to: { type: "string", description: e.deleteColumnMoveCardsTo },
+          board: { type: "string", description: d.boardId },
+        },
+        required: ["column"],
       },
     },
     {
@@ -180,7 +225,7 @@ const boardName = (boardId: string) => boardNow(boardId)?.title || messages(kanb
 interface Undid {
   outcome: UndoOutcome;
   touched: boolean;
-  /** An edit's fields that were changed again since and so stayed, as `editMessages.field` names them, joined. */
+  /** An edit's fields that were changed again since and so stayed, as `editMessages.field` names them, joined; a column's, what stayed as it is, in words. */
   kept?: string;
 }
 
@@ -516,6 +561,267 @@ function undoDelete(removed: RemovedCard): Undid {
   }
 }
 
+/** A column title argument: one line, clipped; "" when there is none. */
+const columnTitleOf = (raw: string) => clip(oneLine(raw), MAX_COLUMN_TITLE);
+
+/** `Title (id)` for each column, and a board's id before them when several boards are searched. */
+function columnList(boards: WiredBoard[]): string {
+  return boards
+    .map((found) => {
+      const columns = (boardNow(found.nodeId) ?? found.board).columns.map((c) => `${c.title} (${c.id})`).join(", ");
+      return boards.length > 1 ? `board ${found.nodeId}: ${columns}` : columns;
+    })
+    .join("; ");
+}
+
+/** The columns' titles of a board, in order. */
+const columnTitles = (board: KanbanPayload) => board.columns.map((c) => c.title).join(", ");
+
+/** The column `raw` names among the searched boards: by id, else by title when only one has it. */
+function columnNamedOn(boards: WiredBoard[], raw: unknown): { board: WiredBoard; column: KanbanColumn } | ToolResult {
+  const m = messages(editMessages).answer;
+  const wanted = typeof raw === "string" ? raw.trim() : "";
+  const all = boards.flatMap((board) => (boardNow(board.nodeId) ?? board.board).columns.map((column) => ({ board, column })));
+  const byId = all.find(({ column }) => column.id === wanted);
+  if (byId) return byId;
+  const byTitle = wanted ? all.filter(({ column }) => sameName(column.title, wanted)) : [];
+  if (byTitle.length > 1) return refused(m.columnAmbiguous(wanted, byTitle.map(({ column }) => column.id).join(", ")));
+  return byTitle[0] ?? refused(m.columnUnknown(wanted, columnList(boards)));
+}
+
+/** The column a column tool works on, with its board as it stands now; else why not. */
+function columnTarget(nodeId: string, args: Record<string, unknown>): { boardId: string; board: KanbanPayload; column: KanbanColumn } | ToolResult {
+  const boards = wired(nodeId);
+  if (isRefusal(boards)) return boards;
+  if (boards.length === 0) return refused(t().boards.none);
+  const searched = boardsSearched(boards, args.board);
+  if (isRefusal(searched)) return searched;
+  const found = columnNamedOn(searched, args.column);
+  if ("content" in found) return found;
+  const boardId = found.board.nodeId;
+  const board = boardNow(boardId) ?? found.board.board;
+  return { boardId, board, column: board.columns.find((c) => c.id === found.column.id) ?? found.column };
+}
+
+/** Writes a board's columns and cards. */
+const writeBoard = (boardId: string, next: KanbanPayload) => nodesStore.getState().update(boardId, { columns: next.columns, cards: next.cards });
+
+/**
+ * On a board a running mission works, the refusal of a column change that would make the mission find one of its columns
+ * (to do, in progress, blocked, reported, Done) elsewhere: the change is made on a copy first, `next`, and the mission's
+ * lookups are asked of both (`missionColumnsMoved`). Null when the board is no mission's, or no lookup answers otherwise.
+ */
+function missionRefusal(boardId: string, board: KanbanPayload, next: KanbanPayload): ToolResult | null {
+  const fleetId = missionFleetOn(boardId);
+  const moved: MissionColumn | null = fleetId ? missionColumnsMoved(board, next, fleetId) : null;
+  if (!moved) return null;
+  const m = messages(editMessages);
+  return refused(m.answer.missionColumn(m.missionRole[moved], m.missionRule[moved]));
+}
+
+/**
+ * An agent changed a column of a board, already written: the user is told once, with an Undo (`agentChanged`), and a
+ * mission's Manager hears of it (`missionColumnChanged`). Returns whether the Manager was told.
+ */
+function changedColumn(nodeId: string, boardId: string, change: { text: (actor: string) => string; line: Omit<ColumnChange, "actorId" | "actor">; undo: () => Undid }): boolean {
+  const caller = nodesStore.getState().nodes[nodeId];
+  const actor = nodeNameOf(caller) || messages(editMessages).someone;
+  const told = missionColumnChanged(boardId, { actorId: nodeId, actor, ...change.line });
+  if (caller) {
+    agentChanged({
+      agentId: nodeId,
+      workspaceId: caller.workspaceId,
+      nodeId: boardId,
+      text: change.text(actor),
+      undo: () => {
+        const undid = change.undo();
+        if (undid.touched) missionColumnUndone(boardId, { actorId: nodeId, actor, column: change.line.column, ...(undid.kept ? { kept: undid.kept } : {}) });
+        return undid.outcome;
+      },
+    });
+  }
+  return told;
+}
+
+/** add_board_column: a new, empty column, at the end of the board or at a place among its columns; its title is not another's. */
+function addBoardColumn(nodeId: string, args: Record<string, unknown>): ToolResult {
+  const m = messages(editMessages);
+  const boards = wired(nodeId);
+  if (isRefusal(boards)) return boards;
+  const found = boardToAdd(boards, args.board);
+  if ("content" in found) return found;
+  const title = columnTitleOf(typeof args.title === "string" ? args.title : "");
+  if (!title) return refused(m.answer.columnTitleMissing);
+  const at = positionArg(args.position);
+  if (isResult(at)) return at;
+  const boardId = found.nodeId;
+  const board = boardNow(boardId) ?? found.board;
+  const taken = board.columns.find((c) => sameName(c.title, title));
+  if (taken) return refused(m.answer.columnTaken(taken.title, taken.id));
+  let id = "";
+  const added = addColumn(board, title, () => (id = crypto.randomUUID()));
+  const next = at === undefined ? added : moveColumn(added, id, at);
+  const refusal = missionRefusal(boardId, board, next);
+  if (refusal) return refusal;
+  writeBoard(boardId, next);
+  talk(nodeId, boardId);
+  const column = next.columns.find((c) => c.id === id) as KanbanColumn;
+  const position = next.columns.indexOf(column) + 1;
+  const told = changedColumn(nodeId, boardId, {
+    text: (actor) => m.change.columnAdded(actor, title),
+    line: { verb: "added", column: title, position, before: board },
+    undo: () => undoAddColumn(boardId, column),
+  });
+  return said(`${m.answer.columnAdded(title, boardName(boardId), position, id, columnTitles(next))}${told ? ` ${m.managerToldColumn}` : ""}`);
+}
+
+/** The Undo of an added column: it goes while it is empty. Gone already: nothing to take back. */
+function undoAddColumn(boardId: string, added: KanbanColumn): Undid {
+  const m = messages(editMessages).undo;
+  const now = boardNow(boardId);
+  if (!now) return { outcome: { done: false, why: m.boardGone }, touched: false };
+  const column = now.columns.find((c) => c.id === added.id);
+  if (!column) return { outcome: { done: true }, touched: false };
+  if (column.cardIds.length > 0) {
+    const why = m.columnHasCards(column.title);
+    return { outcome: { done: false, why }, touched: false };
+  }
+  writeBoard(boardId, removeColumn(now, added.id));
+  return { outcome: { done: true }, touched: true };
+}
+
+/**
+ * update_board_column: a new title, a new place among the columns, or both; each is checked before anything is written.
+ * A title is another column's, or a change that makes a running mission find its columns elsewhere, is refused.
+ */
+function updateBoardColumn(nodeId: string, args: Record<string, unknown>): ToolResult {
+  const m = messages(editMessages);
+  const target = columnTarget(nodeId, args);
+  if (isResult(target)) return target;
+  const { boardId, board, column } = target;
+  const title = textArg(args.title, "title");
+  if (isResult(title)) return title;
+  const at = positionArg(args.position);
+  if (isResult(at)) return at;
+  if (title === undefined && at === undefined) return refused(m.answer.columnNothingToChange);
+  const newTitle = title === undefined ? undefined : columnTitleOf(title);
+  if (newTitle === "") return refused(m.answer.columnTitleMissing);
+  const renamed = newTitle !== undefined && newTitle !== column.title;
+  const taken = renamed ? board.columns.find((c) => c.id !== column.id && sameName(c.title, newTitle)) : undefined;
+  if (taken) return refused(m.answer.columnTaken(taken.title, taken.id));
+  const index = board.columns.findIndex((c) => c.id === column.id);
+  // A place past the end is the last one.
+  const moved = at !== undefined && Math.min(at, board.columns.length - 1) !== index;
+  if (!renamed && !moved) return refused(m.answer.columnUnchanged(column.title));
+
+  const renamedBoard = renamed ? renameColumn(board, column.id, newTitle) : board;
+  const next = moved ? moveColumn(renamedBoard, column.id, at) : renamedBoard;
+  const refusal = missionRefusal(boardId, board, next);
+  if (refusal) return refusal;
+  writeBoard(boardId, next);
+  talk(nodeId, boardId);
+  const now = renamed ? newTitle : column.title;
+  const position = next.columns.findIndex((c) => c.id === column.id) + 1;
+  const told = changedColumn(nodeId, boardId, {
+    text: (actor) => (renamed && moved ? m.change.columnRenamedMoved(actor, column.title, now) : renamed ? m.change.columnRenamed(actor, column.title, now) : m.change.columnMoved(actor, now)),
+    line: { verb: "edited", column: now, ...(renamed ? { renamedFrom: column.title } : {}), ...(moved ? { position } : {}), before: board },
+    undo: () => undoEditColumn(boardId, column.id, { title: column.title, index }, { ...(renamed ? { title: now } : {}), ...(moved ? { index: position - 1 } : {}) }),
+  });
+  return said(`${m.answer.columnEdited(now, boardName(boardId), renamed ? column.title : undefined, moved ? position : undefined, columnTitles(next))}${told ? ` ${m.managerToldColumn}` : ""}`);
+}
+
+/**
+ * The Undo of a column's rename and move: the title goes back if the column still holds the agent's and the old one is
+ * free, the place if the column still stands where the agent put it; what changed again since stays, and the answer says so.
+ */
+function undoEditColumn(boardId: string, columnId: string, was: { title: string; index: number }, did: { title?: string; index?: number }): Undid {
+  const m = messages(editMessages).undo;
+  const now = boardNow(boardId);
+  if (!now) return { outcome: { done: false, why: m.boardGone }, touched: false };
+  const column = now.columns.find((c) => c.id === columnId);
+  if (!column) return { outcome: { done: false, why: m.columnItselfGone(did.title ?? was.title) }, touched: false };
+  let next = now;
+  const kept: string[] = [];
+  if (did.title !== undefined) {
+    if (column.title === did.title && !now.columns.some((c) => c.id !== columnId && sameName(c.title, was.title))) next = renameColumn(next, columnId, was.title);
+    else kept.push(m.columnRenamedSince(column.title));
+  }
+  if (did.index !== undefined) {
+    if (now.columns.findIndex((c) => c.id === columnId) === did.index) next = moveColumn(next, columnId, was.index);
+    else kept.push(m.columnMovedSince(column.title));
+  }
+  const touched = next !== now;
+  if (touched) writeBoard(boardId, next);
+  if (kept.length === 0) return { outcome: { done: true }, touched };
+  const why = kept.join("; ");
+  return { outcome: { done: false, why }, touched, kept: why };
+}
+
+/**
+ * delete_board_column: the column goes through `@/kanban/undoable`, as the board's own delete does, with its cards, or
+ * after they went to the end of another column (`move_cards_to`: a linked issue follows its card as in move_board_card).
+ * The last column stays, and so does any column a running mission would find elsewhere without it.
+ */
+function deleteBoardColumn(nodeId: string, args: Record<string, unknown>): ToolResult {
+  const m = messages(editMessages);
+  const target = columnTarget(nodeId, args);
+  if (isResult(target)) return target;
+  const { boardId, board, column } = target;
+  if (board.columns.length <= 1) return refused(m.answer.columnLast(column.title));
+  const to = textArg(args.move_cards_to, "move_cards_to");
+  if (isResult(to)) return to;
+  const wantedTo = to?.trim() ?? "";
+  const takes = wantedTo ? columnNamed(board.columns, wantedTo) : undefined;
+  if (wantedTo && !takes) return refused(m.answer.columnUnknown(wantedTo, columnList([{ nodeId: boardId, board }])));
+  if (takes?.id === column.id) return refused(m.answer.columnMoveToSame(column.title));
+
+  // `removeColumn` keeps no more than the columns and the cards: the copy keeps the board's other keys (the column handed to the Fleet).
+  const next: KanbanPayload = { ...board, ...removeColumn(takes ? moveCardsTo(board, column.id, takes.id) : board, column.id) };
+  const refusal = missionRefusal(boardId, board, next);
+  if (refusal) return refusal;
+  const ids = [...column.cardIds];
+  // Read before the delete: a deleted card bears no agent's name. The cards that move stay as they are.
+  const carriers = takes ? [] : ids.flatMap((id) => cardCarrier(boardId, id)?.name ?? []);
+  const folder = folderOf(nodeId);
+  // The cards go first, one by one, so that a linked issue follows its card; the column is empty when it goes.
+  if (takes) for (const id of ids) void moveCardWithGithub(boardId, id, takes.id, undefined, folder).catch(() => undefined);
+  const removed = removeColumnUndoable(boardId, column.id);
+  if (!removed) return refused(m.answer.columnUnknown(column.title, columnList([{ nodeId: boardId, board }])));
+  talk(nodeId, boardId);
+  const count = ids.length;
+  const linked = takes ? 0 : ids.filter((id) => board.cards[id]?.github).length;
+  const told = changedColumn(nodeId, boardId, {
+    text: (actor) => m.change.columnDeleted(actor, column.title, count === 0 ? "" : takes ? m.change.columnCardsMoved(count, takes.title) : m.change.columnCards(count)),
+    line: { verb: "deleted", column: column.title, cards: ids, ...(takes ? { movedTo: takes.title } : {}), before: board },
+    undo: () => undoDeleteColumn(nodeId, boardId, removed, takes ? { to: takes, ids } : undefined),
+  });
+  const how = count === 0 ? "" : takes ? m.answer.columnDeletedMoved(count, takes.title) : m.answer.columnDeletedWithCards(count);
+  const issues = linked > 0 ? m.answer.columnIssues(linked, CLOSED_WITHIN_DAYS) : "";
+  const carried = carriers.length > 0 ? m.answer.columnCarried([...new Set(carriers)].join(", ")) : "";
+  return said([m.answer.columnDeleted(column.title, boardName(boardId), how), issues, carried, told ? m.managerToldColumn : ""].filter(Boolean).join(" "));
+}
+
+/**
+ * The Undo of a column's delete: the column is back, at its place, with its cards (`restore`); one that moved its cards
+ * to another column takes back those still standing there (through `moveCardWithGithub`, so that a linked issue follows
+ * back), and says how many stayed. Back already: nothing to put back.
+ */
+function undoDeleteColumn(callerId: string, boardId: string, removed: RemovedColumn, moved?: { to: KanbanColumn; ids: string[] }): Undid {
+  const m = messages(editMessages).undo;
+  const restored = removed.restore();
+  if (restored === "no-board") return { outcome: { done: false, why: m.boardGone }, touched: false };
+  if (restored !== "back") return { outcome: { done: true }, touched: false };
+  if (!moved) return { outcome: { done: true }, touched: true };
+  const standing = new Set(boardNow(boardId)?.columns.find((c) => c.id === moved.to.id)?.cardIds ?? []);
+  const back = moved.ids.filter((id) => standing.has(id));
+  const folder = folderOf(callerId);
+  for (const id of back) void moveCardWithGithub(boardId, id, removed.column.id, undefined, folder).catch(() => undefined);
+  const stayed = moved.ids.length - back.length;
+  if (stayed === 0) return { outcome: { done: true }, touched: true };
+  const why = m.columnCardsStay(stayed);
+  return { outcome: { done: false, why }, touched: true, kept: why };
+}
+
 /** A list argument: an array, or the JSON text of one (some clients send a list as a string); null otherwise. */
 export function listArg(raw: unknown): unknown[] | null {
   if (Array.isArray(raw)) return raw;
@@ -622,6 +928,12 @@ export function boardTool(nodeId: string, name: string, args: Record<string, unk
       return moveBoardCard(nodeId, args);
     case "delete_board_card":
       return deleteBoardCard(nodeId, args);
+    case "add_board_column":
+      return addBoardColumn(nodeId, args);
+    case "update_board_column":
+      return updateBoardColumn(nodeId, args);
+    case "delete_board_column":
+      return deleteBoardColumn(nodeId, args);
     case "open_board":
       return openBoard(nodeId, args);
     default:

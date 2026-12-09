@@ -14,6 +14,8 @@ export const editMessages = defineMessages({
   managerTold: "A mission's Manager runs this board: it was told of your change in one line, and decides what follows (it moves the card back if it disagrees).",
   /** Added to the answer of a tool that edited a card of a mission's board: its Manager was told. */
   managerToldEdit: "A mission's Manager runs this board: it was told of your edit in one line, and decides what follows (it changes the card back if it disagrees).",
+  /** Added to the answer of a tool that changed a column of a mission's board: its Manager was told. */
+  managerToldColumn: "A mission's Manager runs this board: it was told of your change in one line, and decides what follows.",
   /** Added to the answer of a tool that deleted a card of a mission's board: its Manager was told. */
   managerToldDelete: "A mission's Manager runs this board: it was told of your delete in one line, and decides what follows (it puts the card back if it disagrees).",
   change: {
@@ -26,6 +28,14 @@ export const editMessages = defineMessages({
     /** `fields`: what it changed, as `field` names them, joined. */
     cardEdited: (actor: string, card: string, fields: string) => `${actor} edited "${card}" (${fields})`,
     cardDeleted: (actor: string, card: string, board: string) => `${actor} deleted "${card}" from ${board}`,
+    columnAdded: (actor: string, column: string) => `${actor} added column "${column}"`,
+    columnRenamed: (actor: string, from: string, to: string) => `${actor} renamed column "${from}" to "${to}"`,
+    columnMoved: (actor: string, column: string) => `${actor} moved column "${column}"`,
+    columnRenamedMoved: (actor: string, from: string, to: string) => `${actor} renamed column "${from}" to "${to}" and moved it`,
+    /** `cards`: what became of its cards, as `columnCards` or `columnCardsMoved` say it; "" for an empty column. */
+    columnDeleted: (actor: string, column: string, cards: string) => `${actor} deleted column "${column}"${cards ? ` (${cards})` : ""}`,
+    columnCards: (count: number) => (count === 1 ? "1 card" : `${count} cards`),
+    columnCardsMoved: (count: number, to: string) => `${count === 1 ? "1 card" : `${count} cards`} moved to ${to}`,
   },
   /** A card a sub-agent carries (spawn_agent's `card`, `@/kanban/carriedCards`). */
   carry: {
@@ -64,6 +74,24 @@ export const editMessages = defineMessages({
       `A card linked to a GitHub issue leaves the issue as it is (never closed): the card comes back at the user's next Sync while the issue is open or was closed in the last ${days} days. ` +
       "When a mission's Manager runs the board, it is told of your delete and decides what follows. Answers what was deleted.",
     moveBoardCardBoard: "The board's id, as linked_boards gives it: only needed when several boards are wired to you and the card is on one of them.",
+    addBoardColumn:
+      "Add a column to a Kanban board wired to you: at the end of the board, or at a position. A board's column titles are unique (add_board_card and move_board_card find a column by its title). " +
+      "Any board wired to you is editable. When a running mission's Manager runs the board, it is told of your change, and a change that would make the mission find one of its columns (to do, in progress, blocked, reported, Done) elsewhere is refused. " +
+      "The user is told of each change once, with an Undo. Answers the board's columns.",
+    updateBoardColumn:
+      "Rename a column of a Kanban board wired to you, move it among the board's columns, or both. Only what you pass changes. A board's column titles stay unique. " +
+      "When a running mission's Manager runs the board, it is told of your change, and a rename or a move that would make the mission find one of its columns (to do, in progress, blocked, reported, Done) elsewhere is refused: " +
+      "the to do column is the one handed to the Fleet, else the first; in progress, blocked and reported are found by their titles; Done by its title, else the last column. " +
+      "The user is told of each change once, with an Undo. Answers the board's columns.",
+    deleteBoardColumn:
+      "Delete a column of a Kanban board wired to you. Its cards are deleted with it, or go to the end of another column first when you pass move_cards_to. The board's last column cannot be deleted. " +
+      "The user is told once, with an Undo that puts the column back with its cards. A card linked to a GitHub issue leaves the issue as it is (never closed). " +
+      "When a running mission's Manager runs the board, it is told of your delete, and one that would make the mission find one of its columns (to do, in progress, blocked, reported, Done) elsewhere is refused. Answers what was deleted.",
+    columnToChange: "The column, by its id as linked_boards gives it, or by its title when only one column has it.",
+    addColumnTitle: "The new column's title: one line, clipped to 80 characters, and not one of the board's columns' (case aside).",
+    columnPosition: "Where the column stands among the board's columns, counted from 1 (1 = the first, on the left); the end by default for a new column, and when it is past the end.",
+    updateColumnTitle: "The column's new title: one line, clipped to 80 characters, and not another column's of the board (case aside).",
+    deleteColumnMoveCardsTo: "Another column of the same board (its id or its title) that takes this column's cards at its end, in their order; a linked GitHub issue follows its card as in move_board_card. Left out, the cards are deleted with the column.",
   },
   /** What a tool refuses, or answers beyond what it did. */
   answer: {
@@ -83,6 +111,38 @@ export const editMessages = defineMessages({
       `It is linked to GitHub issue ${issue}: the issue stays as it is, never closed, so the card comes back at the user's next Sync while the issue is open or was closed in the last ${days} days.`,
     /** An agent at work carries the card (spawn_agent's `card`): its report moves a card that is gone. */
     carried: (agent: string, card: string) => `${agent} works on "${card}" as the card it carries: its report will find no card to move.`,
+    /** `list`: the columns of the board, or of each wired board, as "Title (id)". */
+    columnUnknown: (wanted: string, list: string) => `No column "${wanted}" on a board wired to you. The columns: ${list}.`,
+    columnAmbiguous: (wanted: string, ids: string) => `More than one column is titled "${wanted}": name it by its id (${ids}).`,
+    columnTitleMissing: "Give the column a title: one line of text.",
+    columnTaken: (title: string, id: string) => `The board already has a column titled "${title}" (id ${id}): a board's column titles are unique, so pick another.`,
+    columnNothingToChange: "Nothing to change: give a title, a position, or both.",
+    columnUnchanged: (column: string) => `Column "${column}" already has that title and place: nothing was changed.`,
+    /** `columns`: the board's columns now, in order, joined. */
+    columnAdded: (title: string, board: string, position: number, id: string, columns: string) => `Column "${title}" added to ${board}, at position ${position} (id ${id}). Its columns now: ${columns}.`,
+    columnEdited: (column: string, board: string, renamedFrom: string | undefined, position: number | undefined, columns: string) =>
+      `Column "${renamedFrom ?? column}" of ${board}${renamedFrom ? ` renamed to "${column}"` : ""}${renamedFrom && position !== undefined ? " and" : ""}${position !== undefined ? ` moved to position ${position}` : ""}. Its columns now: ${columns}.`,
+    columnLast: (column: string) => `"${column}" is the board's last column, and a board keeps at least one: add another column first, or leave it.`,
+    columnMoveToSame: (column: string) => `move_cards_to names "${column}" itself, the column being deleted: name another column, or leave it out to delete the cards with it.`,
+    columnDeleted: (column: string, board: string, how: string) => `Column "${column}" deleted from ${board}${how}. The user can put it back with Undo.`,
+    columnDeletedWithCards: (count: number) => ` with its ${count === 1 ? "card" : `${count} cards`}`,
+    columnDeletedMoved: (count: number, to: string) => `; its ${count === 1 ? "card" : `${count} cards`} moved to ${to}`,
+    /** A card linked to a GitHub issue went with its column: no `gh` call is made. */
+    columnIssues: (count: number, days: number) =>
+      `${count === 1 ? "A card" : `${count} cards`} of it ${count === 1 ? "is" : "are"} linked to a GitHub issue: the issue stays as it is, never closed, so the card comes back at the user's next Sync while the issue is open or was closed in the last ${days} days.`,
+    /** Agents at work carry cards of the column (spawn_agent's `card`): `agents` names them. */
+    columnCarried: (agents: string) => `Agents at work carry cards of it (${agents}): their reports will find no card to move.`,
+    /** A running mission works this board and would find one of its columns elsewhere: `role` and `rule` as `missionRole` and `missionRule` say. */
+    missionColumn: (role: string, rule: string) => `A running mission works this board, and that change would make it find its ${role} column elsewhere (it finds it ${rule}): nothing was changed. Change another column, or leave this one.`,
+  },
+  /** The columns a running mission works with, and how its code finds each. */
+  missionRole: { todo: "to do", inProgress: "in progress", blocked: "blocked", reported: "reported, not merged", done: "Done" },
+  missionRule: {
+    todo: "as the column handed to the Fleet, else the first one",
+    inProgress: "by a title like In progress",
+    blocked: "by a title like Blocked",
+    reported: "by a title like Reported, not merged",
+    done: "by a title like Done, else the last column",
   },
   /** An Undo that could not put back all of what it should: why, as a clause after "Partly undone:". */
   undo: {
@@ -93,6 +153,12 @@ export const editMessages = defineMessages({
     columnGoneDeleted: (card: string, column: string) => `column "${column}" is gone, so "${card}" stays deleted`,
     columnGone: (card: string, column: string) => `column "${column}" is gone, so "${card}" stays where it is`,
     boardGone: "the board is gone",
+    columnItselfGone: (column: string) => `column "${column}" is gone`,
+    columnHasCards: (column: string) => `column "${column}" holds cards since, so it stays`,
+    columnRenamedSince: (column: string) => `column "${column}" was renamed since, or its first title is taken again, so it keeps its title`,
+    columnMovedSince: (column: string) => `column "${column}" was moved again since, so it stays where it is`,
+    /** The Undo of a delete that moved the cards: the column is back, `count` of its cards are not (moved again since, or their column gone). */
+    columnCardsStay: (count: number) => `${count === 1 ? "1 card was" : `${count} cards were`} moved again since, so ${count === 1 ? "it stays" : "they stay"} where ${count === 1 ? "it is" : "they are"}`,
     /** `kept`: the fields (as `field` names them) that were changed again since. */
     fieldsKept: (card: string, kept: readonly string[]) =>
       `"${card}" changed since in its ${kept.join(", ")}, which ${kept.length === 1 ? "stays as it is" : "stay as they are"}`,
@@ -128,6 +194,27 @@ export const editMessages = defineMessages({
       held: " Nothing else changed: let it go on, change the card back if you disagree, or stop its agent, finish the task or put it back in the queue.",
       waiting: " Nothing else changed: let it go on, or change the card back if you disagree.",
     },
+    /** A column of the board: what the agent did, and what it leaves as it was. `cards`: for a delete with its cards, those that went, as `column.card` says each, joined. */
+    column: {
+      added: (actor: string, column: string) => `${actor} added the column "${column}" to your board.`,
+      renamed: (actor: string, from: string, to: string) => `${actor} renamed the column "${from}" to "${to}" on your board.`,
+      moved: (actor: string, column: string, position: number) => `${actor} moved the column "${column}" to position ${position} on your board.`,
+      renamedMoved: (actor: string, from: string, to: string, position: number) => `${actor} renamed the column "${from}" to "${to}" and moved it to position ${position} on your board.`,
+      deleted: (actor: string, column: string) => `${actor} deleted the column "${column}" from your board`,
+      deletedEmpty: ", which was empty.",
+      /** `cards`: those that moved, as `card` says each, joined. */
+      deletedMoved: (count: number, to: string, cards: string) => `; its ${count === 1 ? "card" : `${count} cards`} now ${count === 1 ? "stands" : "stand"} in ${to}: ${cards}.`,
+      deletedWith: (cards: string) => `, and its cards with it: ${cards}.`,
+      card: (card: string, task: string | undefined) => (task ? `"${card}" (task "${task}")` : `"${card}"`),
+      more: (count: number) => `and ${count} more`,
+      next: " The columns your mission works with (to do, in progress, blocked, reported, Done) are where they were: let it go on.",
+      /** The cards moved to the Done column: the queue drops the tasks still waiting that hold one, at its next move (`settleQueue`). */
+      nextSettles: " Those cards now stand in Done, so the queue drops the tasks of theirs that still wait at its next move: put such a task back in the queue if its work is not over.",
+      nextCards: " The tasks stay as they are, without those cards: let it go on, or stop their agents, finish the tasks or put them back in the queue.",
+    },
+    /** The same, for a column. */
+    undoneColumn: (actor: string, column: string) => `The user undid ${actor}'s change to the column "${column}": it is as it was before.`,
+    undoneColumnPartly: (actor: string, column: string, why: string) => `The user undid ${actor}'s change to the column "${column}", but ${why}.`,
     /** The user took an agent's change back (the Undo of its toast or of the panel's entry). */
     undone: (actor: string, card: string, task: string | undefined) => `The user undid ${actor}'s change to the card "${card}"${task ? ` (task "${task}")` : ""}: it is as it was before.`,
     /** The same, for an edit of which some fields were changed again since and stay as they are. */

@@ -20,6 +20,31 @@ export function renameColumn(board: KanbanPayload, columnId: string, title: stri
   return { ...board, columns: board.columns.map((c) => (c.id === columnId ? { ...c, title } : c)) };
 }
 
+/**
+ * Moves a column to `index` of the board's columns (the end when past it, the start when below 0). The index counts the
+ * other columns, without the moved one. An unknown column leaves the board as it is.
+ */
+export function moveColumn(board: KanbanPayload, columnId: string, index: number): KanbanPayload {
+  const column = board.columns.find((c) => c.id === columnId);
+  if (!column) return board;
+  const others = board.columns.filter((c) => c.id !== columnId);
+  const at = Math.max(0, Math.min(index, others.length));
+  return { ...board, columns: [...others.slice(0, at), column, ...others.slice(at)] };
+}
+
+/**
+ * Moves every card of a column to the end of another, in their order (a column deleted after it holds none). An unknown
+ * column, or the same one twice, leaves the board as it is.
+ */
+export function moveCardsTo(board: KanbanPayload, fromColumnId: string, toColumnId: string): KanbanPayload {
+  const from = board.columns.find((c) => c.id === fromColumnId);
+  if (!from || fromColumnId === toColumnId || !board.columns.some((c) => c.id === toColumnId)) return board;
+  return {
+    ...board,
+    columns: board.columns.map((c) => (c.id === fromColumnId ? { ...c, cardIds: [] } : c.id === toColumnId ? { ...c, cardIds: [...c.cardIds, ...from.cardIds] } : c)),
+  };
+}
+
 /** Removes a column and the cards in it. */
 export function removeColumn(board: KanbanPayload, columnId: string): KanbanPayload {
   const column = board.columns.find((c) => c.id === columnId);

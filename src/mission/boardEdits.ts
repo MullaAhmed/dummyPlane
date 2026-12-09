@@ -147,6 +147,82 @@ export function missionCardChanged(boardId: string, change: CardChange): boolean
   return true;
 }
 
+/** What an agent did to a column. A rename and a move together are one `edited`. */
+export type ColumnVerb = "added" | "edited" | "deleted";
+
+export interface ColumnChange {
+  /** The agent or Fleet that did it, and its name. */
+  actorId: string;
+  actor: string;
+  verb: ColumnVerb;
+  /** Its title as it stands now (a deleted column's: the one it had). */
+  column: string;
+  /** For an edit that renamed it: the title it had. */
+  renamedFrom?: string;
+  /** For an edit that moved it: its place among the columns, counted from 1. */
+  position?: number;
+  /** For a delete: the cards that stood in it, and the title of the column that took them (they were deleted with it when none). */
+  cards?: string[];
+  movedTo?: string;
+  /** The board as it stood before the write. */
+  before: KanbanPayload;
+}
+
+/** Most cards a line names. */
+const MAX_NAMED_CARDS = 5;
+
+/** The cards a deleted column held, each with its task: those the line names, then how many more. */
+function cardsOf(fleetId: string, change: ColumnChange): string {
+  const c = t().column;
+  const ids = change.cards ?? [];
+  const named = ids.slice(0, MAX_NAMED_CARDS).map((id) => c.card(change.before.cards[id]?.title ?? id, taskOfCard(fleetId, id)?.title));
+  return [...named, ...(ids.length > MAX_NAMED_CARDS ? [c.more(ids.length - MAX_NAMED_CARDS)] : [])].join(", ");
+}
+
+/**
+ * An agent, or a Fleet, changed a column of `boardId`, already written (the columns the mission works with are not
+ * touched: `missionColumnsMoved` refused such a change before). A board no running mission uses is left alone: false.
+ * Else the Manager (the Fleet itself on a mission run the old way, unless it did it) hears one line; true when someone
+ * was told. The cards a delete took with its column are snapshotted, as a deleted card is.
+ */
+export function missionColumnChanged(boardId: string, change: ColumnChange): boolean {
+  const fleetId = missionFleetOn(boardId);
+  if (!fleetId) return false;
+  const gone = change.verb === "deleted" && (change.cards?.length ?? 0) > 0;
+  const withCards = gone && !change.movedTo;
+  const moved = gone && change.movedTo !== undefined;
+  // Kept either way: the cards that moved into Done may take their waiting tasks out of the queue (`settleQueue`).
+  if (gone) for (const id of change.cards ?? []) snapshot(fleetId, boardId, id, change.before);
+  const runner = missionRunner(fleetId);
+  if (runner === change.actorId) return false;
+  const c = t().column;
+  const did = ((): string => {
+    switch (change.verb) {
+      case "added":
+        return c.added(change.actor, change.column);
+      case "edited":
+        if (change.renamedFrom !== undefined && change.position !== undefined) return c.renamedMoved(change.actor, change.renamedFrom, change.column, change.position);
+        return change.renamedFrom !== undefined ? c.renamed(change.actor, change.renamedFrom, change.column) : c.moved(change.actor, change.column, change.position ?? 1);
+      case "deleted":
+        return `${c.deleted(change.actor, change.column)}${withCards ? c.deletedWith(cardsOf(fleetId, change)) : moved ? c.deletedMoved(change.cards?.length ?? 0, change.movedTo ?? "", cardsOf(fleetId, change)) : c.deletedEmpty}`;
+    }
+  })();
+  // A waiting task whose card now stands in Done leaves the queue at its next move.
+  const settles = moved && (change.cards ?? []).some((id) => taskOfCard(fleetId, id)?.waiting && cardDone(fleetId, id));
+  notify(runner, `${did}${withCards ? c.nextCards : settles ? `${c.next}${c.nextSettles}` : c.next}`);
+  return true;
+}
+
+/** The user took an agent's change to a column of `boardId` back: the Manager of a running mission hears it in one line. */
+export function missionColumnUndone(boardId: string, undo: { actorId: string; actor: string; column: string; kept?: string }): boolean {
+  const fleetId = missionFleetOn(boardId);
+  if (!fleetId) return false;
+  const runner = missionRunner(fleetId);
+  if (runner === undo.actorId) return false;
+  notify(runner, undo.kept ? t().undoneColumnPartly(undo.actor, undo.column, undo.kept) : t().undoneColumn(undo.actor, undo.column));
+  return true;
+}
+
 /**
  * The user took an agent's change to a card of `boardId` back (the Undo of its toast or of the panel's entry): the
  * Manager of a running mission hears it in one line, so that it does not go on from a change that is gone.

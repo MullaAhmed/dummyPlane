@@ -95,7 +95,7 @@ beforeEach(() => {
 });
 
 const names = async (nodeId: string) => ((await answer({ callId: 1, nodeId, method: "tools/list", params: {} })) as { tools: { name: string }[] }).tools.map((t) => t.name);
-const BOARD_TOOLS = ["linked_boards", "add_board_card", "update_board_card", "move_board_card", "delete_board_card"];
+const BOARD_TOOLS = ["linked_boards", "add_board_card", "update_board_card", "move_board_card", "delete_board_card", "add_board_column", "update_board_column", "delete_board_column"];
 
 describe("the tools of an agent wired to a board", () => {
   it("are listed for an agent and for a Fleet, never for a Manager", async () => {
@@ -109,6 +109,9 @@ describe("the tools of an agent wired to a board", () => {
     expect(textOf(await call("boss", "move_board_card", { card: "c1", column: "doing" }))).toContain("not the Manager's");
     expect(textOf(await call("boss", "update_board_card", { card: "c1", title: "x" }))).toContain("not the Manager's");
     expect(textOf(await call("boss", "delete_board_card", { card: "c1" }))).toContain("not the Manager's");
+    for (const [name, args] of [["add_board_column", { title: "x" }], ["update_board_column", { column: "todo", title: "x" }], ["delete_board_column", { column: "todo" }]] as const) {
+      expect(textOf(await call("boss", name, args)), name).toContain("not the Manager's");
+    }
     // And they leave the mission's own tools as they were: a plain agent still cannot call a Manager's or a Fleet's.
     expect(textOf(await call("batman", "move_card", { card: "c1", column: "doing" }))).toBe("This tool is for a mission's Manager.");
     expect(textOf(await call("batman", "board"))).toBe("This tool is for the fleet.");
@@ -124,7 +127,7 @@ describe("the tools of an agent wired to a board", () => {
 
   it("say how to link a board when none is wired, to a read and to a write alike", async () => {
     expect(textOf(await call("batman", "linked_boards"))).toContain("No Kanban board is wired to you");
-    for (const [name, args] of [["add_board_card", { title: "x" }], ["update_board_card", { card: "c1", title: "x" }], ["move_board_card", { card: "c1", column: "done" }], ["delete_board_card", { card: "c1" }]] as const) {
+    for (const [name, args] of [["add_board_card", { title: "x" }], ["update_board_card", { card: "c1", title: "x" }], ["move_board_card", { card: "c1", column: "done" }], ["delete_board_card", { card: "c1" }], ["add_board_column", { title: "x" }], ["update_board_column", { column: "todo", title: "x" }], ["delete_board_column", { column: "todo" }]] as const) {
       const result = await call("batman", name, args);
       expect(result.isError, name).toBe(true);
       expect(textOf(result), name).toContain("No Kanban board is wired to you");
@@ -739,6 +742,292 @@ describe("the tools of an agent wired to a board", () => {
     });
   });
 
+  describe("add_board_column, update_board_column and delete_board_column", () => {
+    const told = () => vi.mocked(agentChanged).mock.calls[vi.mocked(agentChanged).mock.calls.length - 1][0] as AgentChange;
+    const order = (board = "b1") => boardOf(board).columns.map((c) => c.title);
+    const columnId = (title: string, board = "b1") => boardOf(board).columns.find((c) => c.title === title)!.id;
+    const issue = { repo: "acme/app", number: 7, url: "https://github.com/acme/app/issues/7", state: "open" } as const;
+    type Spec = { name: string; description: string; inputSchema: { required?: string[]; properties: Record<string, unknown> } };
+
+    beforeEach(() => void wire("batman", "b1"));
+
+    it("are listed with their arguments, to an agent and to a Fleet", async () => {
+      const list = (await answer({ callId: 1, nodeId: "batman", method: "tools/list", params: {} })) as { tools: Spec[] };
+      const tool = (name: string) => list.tools.find((x) => x.name === name)!;
+      expect(tool("add_board_column").inputSchema.required).toEqual(["title"]);
+      expect(Object.keys(tool("add_board_column").inputSchema.properties)).toEqual(["title", "position", "board"]);
+      expect(tool("update_board_column").inputSchema.required).toEqual(["column"]);
+      expect(Object.keys(tool("update_board_column").inputSchema.properties)).toEqual(["column", "title", "position", "board"]);
+      expect(tool("delete_board_column").inputSchema.required).toEqual(["column"]);
+      expect(Object.keys(tool("delete_board_column").inputSchema.properties)).toEqual(["column", "move_cards_to", "board"]);
+      expect(tool("delete_board_column").description).toContain("last column cannot be deleted");
+      for (const name of ["add_board_column", "update_board_column", "delete_board_column"]) expect((await names("chef")).filter((x) => x === name), name).toHaveLength(1);
+    });
+
+    it("adds a column at the end or at a place, tells the user once, and takes it away with the Undo while it is empty", async () => {
+      const result = await call("batman", "add_board_column", { title: "  Review\n" });
+      expect(result.isError).toBeUndefined();
+      expect(textOf(result)).toMatch(/^Column "Review" added to Kanban, at position 4 \(id [0-9a-f-]{36}\)\. Its columns now: To do, In progress, Done, Review\.$/);
+      expect(order()).toEqual(["To do", "In progress", "Done", "Review"]);
+      expect(boardOf("b1").columns[3].cardIds).toEqual([]);
+      expect(agentChanged).toHaveBeenCalledTimes(1);
+      expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "b1", text: 'batman added column "Review"' });
+      expect(await told().undo!()).toEqual({ done: true });
+      expect(boardOf("b1")).toEqual(freshBoard());
+      // Taken away already: nothing to take back.
+      expect(await told().undo!()).toEqual({ done: true });
+
+      expect(textOf(await call("batman", "add_board_column", { title: "Ideas", position: 1 }))).toContain('added to Kanban, at position 1');
+      expect(order()).toEqual(["Ideas", "To do", "In progress", "Done"]);
+      expect(textOf(await call("batman", "add_board_column", { title: "Later", position: 3 }))).toContain("at position 3");
+      expect(order()).toEqual(["Ideas", "To do", "Later", "In progress", "Done"]);
+      // Past the end is the end.
+      expect(textOf(await call("batman", "add_board_column", { title: "Last", position: 99 }))).toContain("at position 6");
+      expect(order()[5]).toBe("Last");
+      expect(boardOf("b1").cards).toEqual(freshBoard().cards);
+    });
+
+    it("keeps an added column that holds cards since, and says so", async () => {
+      await call("batman", "add_board_column", { title: "Review" });
+      const review = columnId("Review");
+      nodesStore.getState().update("b1", { columns: boardOf("b1").columns.map((c) => ({ ...c, cardIds: c.id === review ? ["c1"] : c.cardIds.filter((id) => id !== "c1") })) });
+      expect(await told().undo!()).toEqual({ done: false, why: 'column "Review" holds cards since, so it stays' });
+      expect(order()).toContain("Review");
+      // The board itself is gone.
+      const record = nodesStore.getState().nodes.b1;
+      nodesStore.setState((state) => ({ nodes: Object.fromEntries(Object.entries(state.nodes).filter(([id]) => id !== "b1")) }));
+      try {
+        expect(await told().undo!()).toEqual({ done: false, why: "the board is gone" });
+      } finally {
+        nodesStore.setState((state) => ({ nodes: { ...state.nodes, b1: record } }));
+      }
+    });
+
+    it("refuses a missing title, a title another column holds (case aside), a bad position and an unwired board", async () => {
+      const taken = await call("batman", "add_board_column", { title: " in PROGRESS " });
+      expect(taken.isError).toBe(true);
+      expect(textOf(taken)).toBe('The board already has a column titled "In progress" (id doing): a board\'s column titles are unique, so pick another.');
+      for (const title of ["", "   ", undefined]) {
+        const empty = await call("batman", "add_board_column", { title });
+        expect(empty.isError).toBe(true);
+        expect(textOf(empty)).toBe("Give the column a title: one line of text.");
+      }
+      const position = await call("batman", "add_board_column", { title: "Review", position: 0 });
+      expect(position.isError).toBe(true);
+      expect(textOf(position)).toContain("not a position");
+      const elsewhere = await call("batman", "add_board_column", { title: "Review", board: "b9" });
+      expect(textOf(elsewhere)).toBe('"b9" is not wired to you. Wired: b1.');
+      expect(boardOf("b1")).toEqual(freshBoard());
+      expect(agentChanged).not.toHaveBeenCalled();
+      // Another agent's board is out of reach; a title is one line, clipped.
+      expect(textOf(await call("cyborg", "add_board_column", { title: "x" }))).toContain("No Kanban board is wired to you");
+      await call("batman", "add_board_column", { title: `${"long ".repeat(40)}` });
+      expect(boardOf("b1").columns[3].title.length).toBeLessThanOrEqual(80);
+    });
+
+    it("asks which board when several are wired, and adds to the one named", async () => {
+      wire("batman", "b2");
+      const which = await call("batman", "add_board_column", { title: "Review" });
+      expect(which.isError).toBe(true);
+      expect(textOf(which)).toContain("b1, b2");
+      expect(textOf(await call("batman", "add_board_column", { title: "Review", board: "b2" }))).toContain("added to Kanban");
+      expect(order("b2")).toContain("Review");
+      expect(order("b1")).not.toContain("Review");
+      expect(told()).toMatchObject({ nodeId: "b2" });
+    });
+
+    it("renames and moves a column, by its id or its title, tells the user once, and the Undo puts both back", async () => {
+      const renamed = await call("batman", "update_board_column", { column: "doing", title: "Review" });
+      expect(renamed.isError).toBeUndefined();
+      expect(textOf(renamed)).toBe('Column "In progress" of Kanban renamed to "Review". Its columns now: To do, Review, Done.');
+      expect(told().text).toBe('batman renamed column "In progress" to "Review"');
+      expect(await told().undo!()).toEqual({ done: true });
+      expect(boardOf("b1")).toEqual(freshBoard());
+
+      // By title, case aside; a move alone.
+      const moved = await call("batman", "update_board_column", { column: " DONE ", position: 1 });
+      expect(textOf(moved)).toBe('Column "Done" of Kanban moved to position 1. Its columns now: Done, To do, In progress.');
+      expect(told().text).toBe('batman moved column "Done"');
+      expect(await told().undo!()).toEqual({ done: true });
+      expect(boardOf("b1")).toEqual(freshBoard());
+
+      // Both at once, one toast and one Undo.
+      const both = await call("batman", "update_board_column", { column: "To do", title: "Backlog", position: 2 });
+      expect(textOf(both)).toBe('Column "To do" of Kanban renamed to "Backlog" and moved to position 2. Its columns now: In progress, Backlog, Done.');
+      expect(agentChanged).toHaveBeenCalledTimes(3);
+      expect(told().text).toBe('batman renamed column "To do" to "Backlog" and moved it');
+      expect(boardOf("b1").columns[1].cardIds).toEqual(["c1", "c2"]);
+      expect(await told().undo!()).toEqual({ done: true });
+      expect(boardOf("b1")).toEqual(freshBoard());
+      // A place past the end is the end.
+      await call("batman", "update_board_column", { column: "todo", position: 99 });
+      expect(order()).toEqual(["In progress", "Done", "To do"]);
+    });
+
+    it("takes back only what still stands as the agent left it", async () => {
+      await call("batman", "update_board_column", { column: "todo", title: "Backlog", position: 3 });
+      // The user renamed it again and put another column in its place meanwhile.
+      nodesStore.getState().update("b1", { columns: boardOf("b1").columns.map((c) => (c.id === "todo" ? { ...c, title: "Mine" } : c)) });
+      expect(await told().undo!()).toEqual({ done: false, why: 'column "Mine" was renamed since, or its first title is taken again, so it keeps its title' });
+      // The move still stood as the agent left it, so it went back.
+      expect(order()).toEqual(["Mine", "In progress", "Done"]);
+      // Same, moved again since.
+      nodesStore.getState().update("b1", freshBoard());
+      await call("batman", "update_board_column", { column: "todo", title: "Backlog", position: 3 });
+      nodesStore.getState().update("b1", { columns: [boardOf("b1").columns[2], boardOf("b1").columns[0], boardOf("b1").columns[1]] });
+      expect(await told().undo!()).toEqual({ done: false, why: 'column "Backlog" was moved again since, so it stays where it is' });
+      expect(order()).toEqual(["To do", "In progress", "Done"]);
+      // Its old title is another column's now: it keeps the new one.
+      nodesStore.getState().update("b1", freshBoard());
+      await call("batman", "update_board_column", { column: "doing", title: "Review" });
+      nodesStore.getState().update("b1", { columns: boardOf("b1").columns.map((c) => (c.id === "done" ? { ...c, title: "in progress" } : c)) });
+      expect((await told().undo!()).done).toBe(false);
+      expect(order()).toEqual(["To do", "Review", "in progress"]);
+      // The column is gone.
+      nodesStore.getState().update("b1", freshBoard());
+      await call("batman", "update_board_column", { column: "doing", title: "Review" });
+      nodesStore.getState().update("b1", { columns: boardOf("b1").columns.filter((c) => c.id !== "doing") });
+      expect(await told().undo!()).toEqual({ done: false, why: 'column "Review" is gone' });
+    });
+
+    it("refuses a change that changes nothing, a title another column holds, and a column unknown or named twice", async () => {
+      const nothing = await call("batman", "update_board_column", { column: "todo" });
+      expect(textOf(nothing)).toBe("Nothing to change: give a title, a position, or both.");
+      expect(nothing.isError).toBe(true);
+      expect(textOf(await call("batman", "update_board_column", { column: "todo", title: "To do", position: 1 }))).toBe('Column "To do" already has that title and place: nothing was changed.');
+      expect(textOf(await call("batman", "update_board_column", { column: "todo", position: 99 }))).toContain("moved to position 3");
+      expect(textOf(await call("batman", "update_board_column", { column: "todo", position: 99 }))).toContain("already has that title and place");
+      const taken = await call("batman", "update_board_column", { column: "todo", title: "done" });
+      expect(textOf(taken)).toBe('The board already has a column titled "Done" (id done): a board\'s column titles are unique, so pick another.');
+      expect(taken.isError).toBe(true);
+      // A different case of its own title is a rename, not a clash.
+      expect(textOf(await call("batman", "update_board_column", { column: "doing", title: "in progress" }))).toContain('renamed to "in progress"');
+      const unknown = await call("batman", "update_board_column", { column: "nope", title: "x" });
+      expect(unknown.isError).toBe(true);
+      expect(textOf(unknown)).toBe('No column "nope" on a board wired to you. The columns: in progress (doing), Done (done), To do (todo).');
+      expect((await call("batman", "update_board_column", { title: "x" })).isError).toBe(true);
+      expect((await call("batman", "update_board_column", { column: "todo", title: 5 })).isError).toBe(true);
+      expect(textOf(await call("batman", "update_board_column", { column: "todo", title: "  " }))).toBe("Give the column a title: one line of text.");
+      expect(textOf(await call("batman", "update_board_column", { column: "todo", title: "x", board: "b9" }))).toBe('"b9" is not wired to you. Wired: b1.');
+      // Two columns of one name, which the user made: named by its id.
+      nodesStore.getState().update("b1", { columns: boardOf("b1").columns.map((c) => (c.id === "done" ? { ...c, title: "To do" } : c)) });
+      const twice = await call("batman", "update_board_column", { column: "to do", title: "x" });
+      expect(textOf(twice)).toBe('More than one column is titled "to do": name it by its id (done, todo).');
+      expect(twice.isError).toBe(true);
+      // Two boards wired, one name on both: the board named settles it.
+      nodesStore.getState().update("b1", freshBoard());
+      wire("batman", "b2");
+      expect(textOf(await call("batman", "update_board_column", { column: "Done", title: "Shipped" }))).toContain('More than one column is titled "Done"');
+      expect(textOf(await call("batman", "update_board_column", { column: "Done", title: "Shipped", board: "b2" }))).toContain('renamed to "Shipped"');
+      expect(order("b2")).toEqual(["To do", "In progress", "Shipped"]);
+      expect(order("b1")).toEqual(["To do", "In progress", "Done"]);
+    });
+
+    it("deletes a column with its cards, tells the user once, and the Undo puts it back as the user's own delete does", async () => {
+      const result = await call("batman", "delete_board_column", { column: "To do" });
+      expect(result.isError).toBeUndefined();
+      expect(textOf(result)).toBe('Column "To do" deleted from Kanban with its 2 cards. The user can put it back with Undo.');
+      expect(order()).toEqual(["In progress", "Done"]);
+      expect(boardOf("b1").cards).toEqual({});
+      expect(moveCardWithGithub).not.toHaveBeenCalled();
+      expect(agentChanged).toHaveBeenCalledTimes(1);
+      expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "b1", text: 'batman deleted column "To do" (2 cards)' });
+      expect(await told().undo!()).toEqual({ done: true });
+      expect(boardOf("b1")).toEqual(freshBoard());
+      // Back already: nothing to put back, and nothing doubled.
+      expect(await told().undo!()).toEqual({ done: true });
+      expect(boardOf("b1")).toEqual(freshBoard());
+
+      // An empty one says no cards; by id too.
+      expect(textOf(await call("batman", "delete_board_column", { column: "doing" }))).toBe('Column "In progress" deleted from Kanban. The user can put it back with Undo.');
+      expect(told().text).toBe('batman deleted column "In progress"');
+      expect(await told().undo!()).toEqual({ done: true });
+      expect(order()).toEqual(["To do", "In progress", "Done"]);
+      // The board itself is gone.
+      await call("batman", "delete_board_column", { column: "doing" });
+      const record = nodesStore.getState().nodes.b1;
+      nodesStore.setState((state) => ({ nodes: Object.fromEntries(Object.entries(state.nodes).filter(([id]) => id !== "b1")) }));
+      try {
+        expect(await told().undo!()).toEqual({ done: false, why: "the board is gone" });
+      } finally {
+        nodesStore.setState((state) => ({ nodes: { ...state.nodes, b1: record } }));
+      }
+    });
+
+    it("keeps the board's last column, and refuses a move_cards_to that is the column itself or unknown", async () => {
+      const solo: KanbanPayload = { columns: [{ id: "only", title: "Only", cardIds: ["c1"] }], cards: { c1: freshBoard().cards.c1 } };
+      nodesStore.getState().update("b1", solo);
+      const last = await call("batman", "delete_board_column", { column: "only" });
+      expect(last.isError).toBe(true);
+      expect(textOf(last)).toBe('"Only" is the board\'s last column, and a board keeps at least one: add another column first, or leave it.');
+      expect(boardOf("b1")).toEqual(solo);
+      nodesStore.getState().update("b1", freshBoard());
+      const same = await call("batman", "delete_board_column", { column: "todo", move_cards_to: "to do" });
+      expect(same.isError).toBe(true);
+      expect(textOf(same)).toContain('move_cards_to names "To do" itself');
+      const unknown = await call("batman", "delete_board_column", { column: "todo", move_cards_to: "nope" });
+      expect(unknown.isError).toBe(true);
+      expect(textOf(unknown)).toBe('No column "nope" on a board wired to you. The columns: To do (todo), In progress (doing), Done (done).');
+      expect((await call("batman", "delete_board_column", { column: "todo", move_cards_to: 4 })).isError).toBe(true);
+      expect(boardOf("b1")).toEqual(freshBoard());
+      expect(agentChanged).not.toHaveBeenCalled();
+    });
+
+    it("moves a column's cards to the end of another first, a linked issue following, and the Undo moves back those still there", async () => {
+      nodesStore.getState().update("b1", { cards: { ...boardOf("b1").cards, c1: { ...boardOf("b1").cards.c1, github: issue } }, columns: boardOf("b1").columns.map((c) => (c.id === "doing" ? { ...c, cardIds: ["c3"] } : c)) });
+      nodesStore.getState().update("b1", { cards: { ...boardOf("b1").cards, c3: { id: "c3", title: "Deploy", notes: "", priority: "none" } } });
+      const before = JSON.parse(JSON.stringify(boardOf("b1"))) as KanbanPayload;
+      const result = await call("batman", "delete_board_column", { column: "todo", move_cards_to: "In progress" });
+      expect(result.isError).toBeUndefined();
+      expect(textOf(result)).toBe('Column "To do" deleted from Kanban; its 2 cards moved to In progress. The user can put it back with Undo.');
+      expect(order()).toEqual(["In progress", "Done"]);
+      expect(titles("b1", "doing")).toEqual(["Deploy", "Docs", "Login"]);
+      // The card with an issue goes through the board's own move, so that its issue follows; the other too, in order.
+      expect(vi.mocked(moveCardWithGithub).mock.calls.map(([, card, column]) => [card, column])).toEqual([["c1", "doing"], ["c2", "doing"]]);
+      expect(told().text).toBe('batman deleted column "To do" (2 cards moved to In progress)');
+
+      // The user moved one card on since: it stays where it is, the other goes back.
+      nodesStore.getState().update("b1", { columns: boardOf("b1").columns.map((c) => (c.id === "doing" ? { ...c, cardIds: c.cardIds.filter((id) => id !== "c2") } : c.id === "done" ? { ...c, cardIds: ["c2"] } : c)) });
+      vi.mocked(moveCardWithGithub).mockClear();
+      expect(await told().undo!()).toEqual({ done: false, why: "1 card was moved again since, so it stays where it is" });
+      expect(vi.mocked(moveCardWithGithub).mock.calls.map(([, card, column]) => [card, column])).toEqual([["c1", "todo"]]);
+      expect(boardOf("b1").columns.map((c) => c.cardIds)).toEqual([["c1"], ["c3"], ["c2"]]);
+      expect(boardOf("b1").cards).toEqual(before.cards);
+    });
+
+    it("undoes a move of the cards whole when none was touched since", async () => {
+      await call("batman", "delete_board_column", { column: "todo", move_cards_to: "done" });
+      expect(titles("b1", "done")).toEqual(["Docs", "Login"]);
+      expect(await told().undo!()).toEqual({ done: true });
+      expect(boardOf("b1")).toEqual(freshBoard());
+    });
+
+    it("leaves the issues of the cards it deletes as they are, and says so, and names the agents carrying one", async () => {
+      const commands: string[] = [];
+      mockIPC((command) => void commands.push(command));
+      nodesStore.getState().update("cyborg", { forCard: { board: "b1", card: "c2" } });
+      nodesStore.getState().update("b1", { cards: { ...boardOf("b1").cards, c1: { ...boardOf("b1").cards.c1, github: issue }, c2: { ...boardOf("b1").cards.c2, agent: "cyborg" } } });
+      terminalStatusStore.getState().set("cyborg", { state: "running" });
+      try {
+        const result = await call("batman", "delete_board_column", { column: "todo" });
+        expect(result.isError).toBeUndefined();
+        expect(textOf(result)).toContain("A card of it is linked to a GitHub issue: the issue stays as it is, never closed, so the card comes back at the user's next Sync while the issue is open or was closed in the last 30 days.");
+        expect(textOf(result)).toContain("Agents at work carry cards of it (cyborg): their reports will find no card to move.");
+        expect(commands.filter((command) => command.startsWith("github_"))).toEqual([]);
+        expect(moveCardWithGithub).not.toHaveBeenCalled();
+        // Moved instead, nothing is deleted: nothing to say of either.
+        expect(await told().undo!()).toEqual({ done: true });
+        const moved = await call("batman", "delete_board_column", { column: "todo", move_cards_to: "done" });
+        expect(textOf(moved)).not.toContain("linked to a GitHub issue");
+        expect(textOf(moved)).not.toContain("Agents at work");
+      } finally {
+        mockIPC(() => undefined);
+        nodesStore.getState().update("cyborg", { forCard: undefined });
+        terminalStatusStore.getState().remove("cyborg");
+      }
+    });
+  });
+
   describe("on a mission's board, which its Manager runs", () => {
     const task = (title: string, card: string) => ({ title, brief: "", budgetMin: 10, card });
     /** The mission's plan holds c1 for Cyborg; its queue holds c2; c3 is no task's. */
@@ -998,6 +1287,183 @@ describe("the tools of an agent wired to a board", () => {
       expect(notify).not.toHaveBeenCalled();
       // Told to the user all the same: an Undo for each.
       expect(agentChanged).toHaveBeenCalledTimes(2);
+    });
+
+    describe("its columns", () => {
+      const lay = (columns: KanbanPayload["columns"]) => nodesStore.getState().update("b2", { columns, cards: freshBoard().cards, orchestrator: undefined });
+      /** A plain column among the ones a mission finds by title: its to do first, its Done last. */
+      const full = (): KanbanPayload["columns"] => [
+        { id: "todo", title: "To do", cardIds: ["c1"] },
+        { id: "later", title: "Later", cardIds: ["c2"] },
+        { id: "doing", title: "In progress", cardIds: [] },
+        { id: "reported", title: "Reported, not merged", cardIds: [] },
+        { id: "done", title: "Done", cardIds: [] },
+      ];
+      const order = () => boardOf("b2").columns.map((c) => c.title);
+      /** A refused change wrote nothing and told nobody. */
+      const untouched = (columns = full()) => {
+        expect(boardOf("b2").columns).toEqual(columns);
+        expect(notify).not.toHaveBeenCalled();
+        expect(agentChanged).not.toHaveBeenCalled();
+      };
+
+      beforeEach(() => lay(full()));
+      afterEach(() => void nodesStore.getState().update("b2", { orchestrator: undefined }));
+
+      it("refuses renaming Reported, not merged: the mission would make a second one", async () => {
+        const result = await call("batman", "update_board_column", { column: "reported", title: "Review" });
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toBe(
+          "A running mission works this board, and that change would make it find its reported, not merged column elsewhere (it finds it by a title like Reported, not merged): nothing was changed. Change another column, or leave this one.",
+        );
+        untouched();
+      });
+
+      it("refuses moving another column first on a board with no handed column: it would become the to do", async () => {
+        const result = await call("batman", "update_board_column", { column: "later", position: 1 });
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toContain("find its to do column elsewhere (it finds it as the column handed to the Fleet, else the first one)");
+        untouched();
+        // The same on a board whose to do column was handed to the Fleet: it is found by its id.
+        nodesStore.getState().update("b2", { orchestrator: { nodeId: "chef", columnId: "todo" } });
+        expect((await call("batman", "update_board_column", { column: "later", position: 1 })).isError).toBeUndefined();
+        expect(order()).toEqual(["Later", "To do", "In progress", "Reported, not merged", "Done"]);
+      });
+
+      it("refuses adding a column at the end of a board with no column named Done: it would be the Done one", async () => {
+        lay([{ id: "todo", title: "To do", cardIds: ["c1", "c2"] }, { id: "later", title: "Later", cardIds: [] }]);
+        const result = await call("batman", "add_board_column", { title: "Extra" });
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toContain("find its Done column elsewhere (it finds it by a title like Done, else the last column)");
+        untouched([{ id: "todo", title: "To do", cardIds: ["c1", "c2"] }, { id: "later", title: "Later", cardIds: [] }]);
+        // Before the last one it is no Done column's: the same insert is free.
+        expect((await call("batman", "add_board_column", { title: "Extra", position: 2 })).isError).toBeUndefined();
+        expect(order()).toEqual(["To do", "Extra", "Later"]);
+      });
+
+      it("lets the to do column be renamed to a plain title, tells the Manager, and tells it of the user's Undo", async () => {
+        const result = await call("batman", "update_board_column", { column: "todo", title: "Backlog" });
+        expect(result.isError).toBeUndefined();
+        expect(textOf(result)).toContain('Column "To do" of Kanban renamed to "Backlog".');
+        expect(textOf(result)).toContain("it was told of your change in one line");
+        expect(order()[0]).toBe("Backlog");
+        expect(heard()).toEqual([
+          {
+            who: "boss",
+            line: 'batman renamed the column "To do" to "Backlog" on your board. The columns your mission works with (to do, in progress, blocked, reported, Done) are where they were: let it go on.',
+          },
+        ]);
+        expect(lastChange().text).toBe('batman renamed column "To do" to "Backlog"');
+        vi.mocked(notify).mockClear();
+        expect(await lastChange().undo!()).toEqual({ done: true });
+        expect(order()[0]).toBe("To do");
+        expect(heard()).toEqual([{ who: "boss", line: 'The user undid batman\'s change to the column "Backlog": it is as it was before.' }]);
+        // Renamed to Done, it would be the Done column's rival: refused.
+        expect((await call("batman", "update_board_column", { column: "todo", title: "done" })).isError).toBe(true);
+      });
+
+      it("refuses deleting a column the mission finds, however its cards are handled", async () => {
+        for (const [column, role] of [["todo", "to do"], ["doing", "in progress"], ["reported", "reported, not merged"], ["done", "Done"]] as const) {
+          const result = await call("batman", "delete_board_column", { column });
+          expect(result.isError, column).toBe(true);
+          expect(textOf(result), column).toContain(`find its ${role} column elsewhere`);
+        }
+        expect((await call("batman", "delete_board_column", { column: "todo", move_cards_to: "later" })).isError).toBe(true);
+        untouched();
+      });
+
+      it("deletes a plain column with its cards, tells the Manager the cards and their tasks, and keeps them for later", async () => {
+        const result = await call("batman", "delete_board_column", { column: "later" });
+        expect(result.isError).toBeUndefined();
+        expect(textOf(result)).toContain('Column "Later" deleted from Kanban with its card.');
+        expect(textOf(result)).toContain("it was told of your change in one line");
+        expect(order()).toEqual(["To do", "In progress", "Reported, not merged", "Done"]);
+        expect(heard()).toEqual([
+          {
+            who: "boss",
+            line:
+              'batman deleted the column "Later" from your board, and its cards with it: "Login" (task "Login task"). ' +
+              "The tasks stay as they are, without those cards: let it go on, or stop their agents, finish the tasks or put them back in the queue.",
+          },
+        ]);
+        expect(lastChange().text).toBe('batman deleted column "Later" (1 card)');
+        expect(cardSnapshot("c2")).toMatchObject({ fleetId: "chef", boardId: "b2", card: freshBoard().cards.c2, columnId: "later", index: 0, waiting: [{ title: "Login task", card: "c2" }] });
+        vi.mocked(notify).mockClear();
+        expect(await lastChange().undo!()).toEqual({ done: true });
+        expect(boardOf("b2").columns).toEqual(full());
+        expect(heard()).toEqual([{ who: "boss", line: 'The user undid batman\'s change to the column "Later": it is as it was before.' }]);
+      });
+
+      it("tells the Manager that the cards of a deleted column stand in another, and that an empty one was empty", async () => {
+        await call("batman", "delete_board_column", { column: "later", move_cards_to: "In progress" });
+        expect(heard()[0].line).toBe(
+          'batman deleted the column "Later" from your board; its card now stands in In progress: "Login" (task "Login task"). The columns your mission works with (to do, in progress, blocked, reported, Done) are where they were: let it go on.',
+        );
+        expect(boardOf("b2").columns[1].cardIds).toEqual(["c2"]);
+        // Kept all the same: a card that moved into Done may take its waiting task out of the queue.
+        expect(cardSnapshot("c2")).toMatchObject({ fleetId: "chef", boardId: "b2", columnId: "later", waiting: [{ title: "Login task", card: "c2" }] });
+        vi.mocked(notify).mockClear();
+        lay([...full().slice(0, 1), { id: "empty", title: "Parked", cardIds: [] }, ...full().slice(1)]);
+        await call("batman", "delete_board_column", { column: "empty" });
+        expect(heard()[0].line).toContain('deleted the column "Parked" from your board, which was empty.');
+      });
+
+      it("tells the Manager when the cards of a deleted column went to Done: the queue will drop their waiting tasks", async () => {
+        const result = await call("batman", "delete_board_column", { column: "later", move_cards_to: "Done" });
+        expect(result.isError).toBeUndefined();
+        expect(titles("b2", "done")).toEqual(["Login"]);
+        const { line } = heard()[0];
+        expect(line).toContain('; its card now stands in Done: "Login" (task "Login task").');
+        expect(line).toContain("Those cards now stand in Done, so the queue drops the tasks of theirs that still wait at its next move");
+        expect(cardSnapshot("c2")).toMatchObject({ card: freshBoard().cards.c2, columnId: "later", waiting: [{ title: "Login task", card: "c2" }] });
+        // The card of a task an agent holds is no queue's to drop: no such sentence.
+        vi.mocked(notify).mockClear();
+        lay([{ id: "todo", title: "To do", cardIds: ["c2"] }, { id: "later", title: "Later", cardIds: ["c1"] }, ...full().slice(2)]);
+        await call("batman", "delete_board_column", { column: "later", move_cards_to: "Done" });
+        expect(heard()[0].line).toContain('its card now stands in Done: "Docs" (task "Docs task").');
+        expect(heard()[0].line).not.toContain("the queue drops");
+      });
+
+      it("keeps the column handed to the Fleet through a delete: another column goes, the handed one is refused", async () => {
+        lay([...full().slice(0, 2), { id: "parked", title: "Parked", cardIds: [] }, ...full().slice(2)]);
+        nodesStore.getState().update("b2", { orchestrator: { nodeId: "chef", columnId: "later" } });
+        // The handed column is not first: a copy that forgot it would find the first column as the to do.
+        expect((await call("batman", "delete_board_column", { column: "parked" })).isError).toBeUndefined();
+        expect(order()).toEqual(["To do", "Later", "In progress", "Reported, not merged", "Done"]);
+        expect(boardOf("b2").orchestrator).toEqual({ nodeId: "chef", columnId: "later" });
+        const handed = await call("batman", "delete_board_column", { column: "later" });
+        expect(handed.isError).toBe(true);
+        expect(textOf(handed)).toContain("find its to do column elsewhere");
+        expect(order()).toEqual(["To do", "Later", "In progress", "Reported, not merged", "Done"]);
+      });
+
+      it("adds and moves a plain column, each told to the Manager in one line", async () => {
+        expect(textOf(await call("batman", "add_board_column", { title: "Review", position: 3 }))).toContain("added to Kanban, at position 3");
+        expect(heard()).toEqual([
+          {
+            who: "boss",
+            line: 'batman added the column "Review" to your board. The columns your mission works with (to do, in progress, blocked, reported, Done) are where they were: let it go on.',
+          },
+        ]);
+        vi.mocked(notify).mockClear();
+        expect(textOf(await call("batman", "update_board_column", { column: "later", position: 4 }))).toContain("moved to position 4");
+        expect(heard()[0].line).toContain('batman moved the column "Later" to position 4 on your board.');
+        expect(order()).toEqual(["To do", "Review", "In progress", "Later", "Reported, not merged", "Done"]);
+        // Both at once is one line, and a Fleet's change is told too.
+        vi.mocked(notify).mockClear();
+        await call("chef", "update_board_column", { column: "later", title: "Parked", position: 2 });
+        expect(heard()).toEqual([{ who: "boss", line: expect.stringContaining('Chef renamed the column "Later" to "Parked" and moved it to position 2 on your board.') }]);
+        // An add at the very end is free while a column is named Done.
+        expect((await call("batman", "add_board_column", { title: "Epilogue" })).isError).toBeUndefined();
+      });
+
+      it("works a board once its mission is over with no guard and nobody to tell", async () => {
+        nodesStore.getState().update("chef", { mission: mission("terminee", "b2") });
+        expect((await call("batman", "update_board_column", { column: "reported", title: "Review" })).isError).toBeUndefined();
+        expect((await call("batman", "delete_board_column", { column: "todo" })).isError).toBeUndefined();
+        expect(notify).not.toHaveBeenCalled();
+        expect(agentChanged).toHaveBeenCalledTimes(2);
+      });
     });
   });
 });
