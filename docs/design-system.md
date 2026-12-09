@@ -234,9 +234,11 @@ One word per state of an agent, on every surface: the status pill and the foot, 
 - Ready: its turn is over and it waits for the next message. The Agents panel's resting filter is Ready.
 - Blocked, Failed: what its last report says.
 - Exited: its process ended (`Exited · 2` carries the code).
+- Running is no word of the table. A plain console busy with a command reads Working (the filled dot), a quiet one Ready; a sub-agent's card says Working until it is Done.
 - Done: only for an agent that reported done. An agent that merely rests is Ready, never Done.
 - Inside a line the word is lowercase (`inLine`): "2 working", "1 waiting", "ready".
-- Some words name an event or a category, not a state, and stay: Stopped (no process runs), Agent exited (Claude left and the terminal is back at its shell), and Finished, the notifications' category and a mission's state.
+- Some words name an event or a category, not a state, and stay: Stopped (no process runs), Agent exited (Claude left and the terminal is back at its shell), and Finished, the notifications' category and a mission's state, and Queued, the mission's tasks no agent has taken yet (Waiting stays what an agent asks of the person, so a Fleet's foot reads "Ready for a task").
+- The marks: a filled dot is Working, the ringed dot Waiting, the hollow ring Ready, a hollow square Exited or Stopped (the stop mark, in text-3), a solid square a failure. Shape tells them apart before colour does.
 - A decision a panel asks of the person (a Fleet's plan go-ahead, Land, Clean up, a typed mission's gate) is a wait, as an agent's question is. It counts as Waiting, shows in the rail's badge and notifies; the waiting notice lists it only while its panel is out of view.
 
 Sentences:

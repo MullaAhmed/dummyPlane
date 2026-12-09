@@ -1,8 +1,10 @@
+import { stateWords } from "@/agents/messages";
 import { defineMessages } from "@/i18n";
 
 /** The texts of a subagent's node. */
 export const subagentMessages = defineMessages({
-  running: "Running",
+  /** The state table's word (`stateWords`): a sub-agent at work is Working, as on every other surface. */
+  working: stateWords.working,
   done: "Done",
   close: "Close",
   ended: "This subagent has ended",

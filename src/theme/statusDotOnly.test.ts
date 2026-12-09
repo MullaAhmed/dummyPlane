@@ -37,3 +37,24 @@ it("tells a dot from what is not one", () => {
     expect(DOT.test(line), line).toBe(false);
   }
 });
+
+it("tells Exited, Ready and Waiting apart by shape: a hollow square, a hollow ring, a dot in a ring (audit 3 F-64)", async () => {
+  const { readSource } = await import("./cssBlocks");
+  const source = readSource(STATUS_DOT);
+  const look = (state: string) => new RegExp(`\\n  ${state}:\\s*\\n?\\s*"([^"]*)"`).exec(source)![1].split(/\s+/);
+  // Ready is the ring; Exited and Stopped the square outline, in the quieter ink; failure the solid square.
+  expect(look("idle")).toEqual(expect.arrayContaining(["rounded-full", "border-[1.5px]", "border-dp-text-2"]));
+  expect(look("stopped")).toEqual(expect.arrayContaining(["rounded-xs", "border-[1.5px]", "border-dp-text-3"]));
+  expect(look("stopped")).not.toContain("rounded-full");
+  expect(look("error")).toEqual(expect.arrayContaining(["rounded-xs", "bg-dp-danger"]));
+  expect(look("working")).toEqual(expect.arrayContaining(["rounded-full", "bg-dp-accent"]));
+  // The pill's exited, stopped and ready tones reach those looks.
+  expect(source).toMatch(/stopped: "stopped"/);
+  // A process that is only starting has not ended: it keeps the quiet ring, never the square.
+  expect(look("starting")).toEqual(expect.arrayContaining(["rounded-full", "border-dp-text-3"]));
+  expect(source).toMatch(/starting: "starting"/);
+  expect(source).toMatch(/ready: "idle"/);
+  // No two states share a look.
+  const looks = ["working", "waiting", "idle", "done", "starting", "stopped", "error"].map((s) => look(s).join(" "));
+  expect(new Set(looks).size).toBe(looks.length);
+});

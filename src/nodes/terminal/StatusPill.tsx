@@ -16,8 +16,8 @@ export const STATUS_TEXT = "flex shrink-0 items-center gap-2 text-xs text-dp-tex
  * no pill around them. The tooltip tells how long it has been so.
  * `labelClassName` lets a narrow header take the word back to the screen
  * readers and the tooltip, the dot alone staying. `report` is the agent's last
- * report: once it rests it reads Done, Blocked or Failed (pillOf). `shell`: a plain console, never
- * Working nor Waiting (pillActivity). `asleep`: a finished agent whose process dummyPlane stopped to free its
+ * report: once it rests it reads Done, Blocked or Failed (pillOf). `shell`: a plain console, Working while it
+ * runs a command and Ready once quiet, never Waiting (pillActivity). `asleep`: a finished agent whose process dummyPlane stopped to free its
  * memory: it still reads its report, its tooltip says why it is stopped. `word`: a word that stands in the place of what
  * the process and its activity say (a Fleet's open mission, `FleetStatusPill`).
  */

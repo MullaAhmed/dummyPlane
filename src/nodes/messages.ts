@@ -24,8 +24,6 @@ export const nodesMessages = defineMessages(
       exitedWith: (code: number) => `${stateWords.exited} · ${code}`,
       // Claude exited and its terminal is back at the shell, which still runs.
       left: "Agent exited",
-      // A plain console that runs and is not quiet: no agent, so neither Working nor Waiting (the counts' words).
-      running: "Running",
       error: "Error",
       toolsUnavailable: "Tools unavailable",
       // A sub-agent whose spawner's pick of skills, MCP servers and plugins could not be set: it did not start.

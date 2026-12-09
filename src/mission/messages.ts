@@ -5,7 +5,7 @@ import { ROUTER_LEVELS } from "./router";
 export const missionMessages = defineMessages({
     // The first words of the mission's status line, beside its dot.
     state: {
-      redaction: "Waiting for a task",
+      redaction: "Ready for a task",
       plan: "Plan proposed · waiting for the go-ahead",
       lancement: "Forming the team…",
       en_cours: "In progress",
@@ -55,7 +55,8 @@ export const missionMessages = defineMessages({
     done: "Done",
     link: "Link",
     total: (total: number, away: number | undefined) => `${total} agent minutes${away ? ` · ${away} min away` : ""}`,
-    waitingTasks: (count: number) => `Waiting (${count})`,
+    // The tasks no agent has taken yet: queued, not waiting (Waiting is what an agent asks of the person).
+    queued: (count: number) => `Queued (${count})`,
     // The same tasks once the mission ended: no agent will take them.
     notStarted: (count: number) => `Not started (${count})`,
     // A waiting task that waits for others (`waitsFor`): no agent takes it before each is done and merged.

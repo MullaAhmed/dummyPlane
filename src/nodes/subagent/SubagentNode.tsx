@@ -165,7 +165,7 @@ export function SubagentNode({ nodeId }: { nodeId: string }) {
           {/* The agents' signature: its dot and a quiet word, as in a terminal's header. */}
           <span className={STATUS_TEXT}>
             <StatusDot state={done ? "done" : "working"} />
-            {done ? t.done : t.running}
+            {done ? t.done : t.working}
           </span>
           {/* Its dummyplane:// address, which an agent reads with read_node while its session lasts. */}
           {entry && (

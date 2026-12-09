@@ -3,22 +3,26 @@ import { cn } from "@/lib/utils";
 import type { PillTone } from "./pill";
 
 /** Where an agent stands, as its dot shows it. */
-export type DotState = "working" | "waiting" | "idle" | "done" | "stopped" | "error";
+export type DotState = "working" | "waiting" | "idle" | "done" | "starting" | "stopped" | "error";
 
 /**
  * The signature of dummyPlane (unslop direction): one 8px dot per agent, the
  * same in a terminal's header, its minimized card and the agents panel. Shape
  * carries the state as much as colour does, so states stay apart in every
  * palette (in calm the ink, the ok green and the text are all greens):
- * solid while the process lives, a ring once it rests or ended, a square on
- * error, and a solid dot inside a ring while it waits for the user: the state
+ * solid while the process lives, a ring once it rests (Ready), a hollow square
+ * once its process ended (Exited, Stopped: the stop mark, a step quieter than
+ * the ring), a solid square on error, and a solid dot inside a ring while it
+ * waits for the user: the state
  * the product most needs to surface reads without its colour, or its motion.
  * Only a waiting agent's dot moves, a slow breath of its opacity; under
  * reduced motion a slower, shallower one (dp-breath, index.css), nothing else.
  * Its ring is an outline: off the layout, so the dot keeps its 8px place, and
  * with a clear gap that shows whatever ground it sits on.
- * A stopped agent's ring is a step quieter than an idle one by its ink (text-3
- * for text-2), never by opacity: a faded ring fell to 2.5:1 (legibility.test.ts).
+ * A stopped agent's square is a step quieter than an idle one's ring by its ink
+ * (text-3 for text-2), never by opacity: a faded ring fell to 2.5:1
+ * (legibility.test.ts). Exited needs an action (Resume) and Ready does not: the
+ * two marks differ in shape, not in tint alone.
  */
 const LOOK: Record<DotState, string> = {
   working: "rounded-full bg-dp-accent",
@@ -26,7 +30,9 @@ const LOOK: Record<DotState, string> = {
     "rounded-full bg-dp-wait outline-[1.5px] outline-offset-1 outline-dp-wait motion-safe:animate-pulse motion-reduce:animate-[dp-breath_3s_ease-in-out_infinite]",
   idle: "rounded-full border-[1.5px] border-dp-text-2",
   done: "rounded-full border-[1.5px] border-dp-ok",
-  stopped: "rounded-full border-[1.5px] border-dp-text-3",
+  // Not running yet: the quiet ring (text-3), as a stopped agent's was before it took the square; a process that ended is the square.
+  starting: "rounded-full border-[1.5px] border-dp-text-3",
+  stopped: "rounded-xs border-[1.5px] border-dp-text-3",
   error: "rounded-xs bg-dp-danger",
 };
 
@@ -37,6 +43,7 @@ export const DOT_OF_TONE: Record<PillTone, DotState> = {
   working: "working",
   workingIndigo: "working",
   waiting: "waiting",
+  starting: "starting",
   stopped: "stopped",
   done: "done",
   failed: "error",

@@ -65,7 +65,7 @@ describe("a terminal waiting for its staggered start", () => {
   const starting = { state: "starting" } as const;
 
   it("reads Starting, not Stopped", () => {
-    expect(pillOf(starting)).toEqual({ label: "Starting", tone: "stopped" });
+    expect(pillOf(starting)).toEqual({ label: "Starting", tone: "starting" });
   });
 
   it("offers neither to resume nor to relaunch", () => {
@@ -112,10 +112,10 @@ describe("a shell whose Claude exited", () => {
     expect(pillActivity(running, undefined)).toBeUndefined();
   });
 
-  it("never says a plain console works, waits or is active (the counts' words): its output reads Running, its quiet Ready", () => {
+  it("never says a plain console waits or is active: its output reads Working (the filled dot), its quiet Ready, and Running is no word", () => {
     const busy = { activity: "working" as const, since: 1 };
-    expect(pillOf(running, pillActivity(running, busy, true))).toEqual({ label: "Running", tone: "live" });
-    expect(pillOf(running, pillActivity(running, undefined, true))).toEqual({ label: "Running", tone: "live" });
+    expect(pillOf(running, pillActivity(running, busy, true))).toEqual({ label: "Working", tone: "working" });
+    expect(pillOf(running, pillActivity(running, undefined, true))).toEqual({ label: "Working", tone: "working" });
     expect(pillOf(running, pillActivity(running, { activity: "idle", since: 1 }, true))).toEqual({ label: "Ready", tone: "ready" });
     expect(pillActivity({ state: "stopped" }, busy, true)).toBeUndefined();
     // An agent's terminal still reads its work.
@@ -154,7 +154,7 @@ describe("a running agent that reported", () => {
 
   it("says the process state of one that does not run, whatever its report", () => {
     expect(pillOf({ state: "stopped" }, "idle", false, "done")).toEqual({ label: "Stopped", tone: "stopped" });
-    expect(pillOf({ state: "starting" }, undefined, false, "done")).toEqual({ label: "Starting", tone: "stopped" });
+    expect(pillOf({ state: "starting" }, undefined, false, "done")).toEqual({ label: "Starting", tone: "starting" });
   });
 
   it("still reads its report once dummyPlane stopped its process to free memory: its card shows what it last showed", () => {
@@ -163,7 +163,7 @@ describe("a running agent that reported", () => {
     // After an app restart.
     expect(pillOf({ state: "stopped" }, undefined, false, "done", true)).toEqual(done);
     // Started again, it reads its activity as any running agent; a failed start says so.
-    expect(pillOf({ state: "starting" }, undefined, false, "done", true)).toEqual({ label: "Starting", tone: "stopped" });
+    expect(pillOf({ state: "starting" }, undefined, false, "done", true)).toEqual({ label: "Starting", tone: "starting" });
     expect(pillOf(running, "working", false, "done", true)).toEqual({ label: "Working", tone: "working" });
     expect(pillOf({ state: "error", message: "x" }, undefined, false, "done", true)).toEqual({ label: "Error", tone: "failed" });
     // Not stopped by dummyPlane: its exit is what it says.

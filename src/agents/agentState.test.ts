@@ -50,7 +50,7 @@ describe("agentStateOf", () => {
   it("reads every agent as its status pill does", () => {
     // The pill's tone for each state: a count and a pill never disagree.
     const TONE: Record<AgentState, string[]> = {
-      starting: ["stopped"],
+      starting: ["starting"],
       active: ["live"],
       working: ["working"],
       waiting: ["waiting"],

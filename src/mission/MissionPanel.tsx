@@ -527,7 +527,7 @@ function Queue({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   return (
     <div data-queue className="flex flex-col gap-1">
       {/* An ended mission's queue waits for nobody: no agent will take its tasks. */}
-      <span className="font-medium text-dp-text">{mission.state === "terminee" ? t.notStarted(queue.length) : t.waitingTasks(queue.length)}</span>
+      <span className="font-medium text-dp-text">{mission.state === "terminee" ? t.notStarted(queue.length) : t.queued(queue.length)}</span>
       <ol className="flex flex-col gap-1">
         {queue.map((task) => (
           <QueueRow key={task.title} nodeId={nodeId} mission={mission} task={task} />

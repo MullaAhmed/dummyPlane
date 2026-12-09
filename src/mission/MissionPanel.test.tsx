@@ -337,7 +337,7 @@ it("shows no morning report outside a night", async () => {
 
 it("shows the tasks waiting in the queue", async () => {
   await show({ state: "plan", name: "Auth", plan: [{ title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 }], queue: [{ title: "API", brief: "b", budgetMin: 30 }, { title: "Docs", brief: "b", budgetMin: 10 }] });
-  expect(host.querySelector("[data-queue]")?.textContent).toContain("Waiting (2)");
+  expect(host.querySelector("[data-queue]")?.textContent).toContain("Queued (2)");
   expect(host.querySelector("[data-queue]")?.textContent).toContain("API");
   expect(host.querySelector("[data-queue]")?.textContent).toContain("Docs");
 });
@@ -345,7 +345,7 @@ it("shows the tasks waiting in the queue", async () => {
 it("calls the queue of a finished mission 'Not started', no agent being left to take its tasks, and Waiting while it can still be taken", async () => {
   const queue = [{ title: "API", brief: "b", budgetMin: 30 }, { title: "Docs", brief: "b", budgetMin: 10 }];
   await show({ state: "en_cours", name: "Auth", members: [], queue });
-  expect(host.querySelector("[data-queue] span")?.textContent).toBe("Waiting (2)");
+  expect(host.querySelector("[data-queue] span")?.textContent).toBe("Queued (2)");
   await act(async () => root.unmount());
   host.remove();
   nodesStore.setState({ nodes: {} });
@@ -450,7 +450,7 @@ it("shows the mission panel in English", async () => {
 it("leads with the mission's status line: its dot, its state, and how to start it", async () => {
   await show();
   const header = host.querySelector("header")!;
-  expect(header.textContent).toContain("Waiting for a task · write it in the terminal above");
+  expect(header.textContent).toContain("Ready for a task · write it in the terminal above");
   expect(header.querySelector("[data-status]")!.getAttribute("data-status")).toBe("idle");
   // The other way to start, at the end of the line, until a night is set.
   expect(header.contains(button("Overnight run…"))).toBe(true);
@@ -509,7 +509,7 @@ it("says on its status line what it waits on, from the source the waiting notice
 
 it("tells to write the task in the terminal above only in redaction, when no decision stands", async () => {
   await show({ state: "redaction", members: [] });
-  expect(statusText()).toContain("Waiting for a task · write it in the terminal above");
+  expect(statusText()).toContain("Ready for a task · write it in the terminal above");
   await asksLeftovers();
   // A question stands: the user answers it first, and the line says so.
   expect(statusText()).toContain("Leftovers to clean up · waiting for your answer");
@@ -726,14 +726,14 @@ describe("the panel's reading levels", () => {
 
 it("says the header's word on a Fleet that cannot start, and no longer tells it to write in a terminal it has not", async () => {
   await show({ state: "redaction" });
-  expect(statusText()).toContain("Waiting for a task · write it in the terminal above");
+  expect(statusText()).toContain("Ready for a task · write it in the terminal above");
   await act(async () => terminalStatusStore.getState().set("chef", { state: "error", message: "no tools", kind: "toolsUnavailable" }));
   expect(statusText()).toContain("Tools unavailable");
   expect(statusText()).not.toContain("write it in the terminal above");
   expect(dotOf()).toBe("error");
   // Started again: the foot says what it did before.
   await act(async () => terminalStatusStore.getState().set("chef", { state: "running" }));
-  expect(statusText()).toContain("Waiting for a task · write it in the terminal above");
+  expect(statusText()).toContain("Ready for a task · write it in the terminal above");
   // A mission under way is the panel's own word, whatever the terminal says.
   await act(async () => terminalStatusStore.getState().set("chef", { state: "error", message: "no tools", kind: "toolsUnavailable" }));
   await act(async () => setMission("chef", { state: "en_cours", name: "Auth", members: [] }));

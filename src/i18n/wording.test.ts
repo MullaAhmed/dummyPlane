@@ -7,6 +7,7 @@ import { catalogMessages } from "@/commands/catalog/messages";
 import { loopsMessages } from "@/loops/messages";
 import { missionMessages } from "@/mission/messages";
 import { nodesMessages } from "@/nodes/messages";
+import { subagentMessages } from "@/nodes/subagent/messages";
 import { kanbanBoardMessages } from "@/nodes/kanban/boardMessages";
 import { notificationsMessages } from "@/notifications/messages";
 import { reviewMessages } from "@/review/messages";
@@ -128,6 +129,17 @@ describe("one state vocabulary (Working, Waiting, Ready, Blocked, Failed, Exited
     expect(finishAlert.states).toEqual({ done: stateWords.done, blocked: stateWords.blocked, failed: stateWords.failed, finished: stateWords.ready });
     expect(notification.waiting).toBe(stateWords.waiting);
     expect(notification.title("Batman", finishAlert.states.finished)).toBe("Batman · Ready");
+  });
+
+  it("retires Running and keeps Waiting to one meaning: a console works, a Fleet at rest is Ready for a task, the queue is Queued (audit 3 F-64)", () => {
+    expect(Object.keys(messages(nodesMessages).pill)).not.toContain("running");
+    expect(Object.values(messages(nodesMessages).pill)).not.toContain("Running");
+    expect(messages(subagentMessages).working).toBe(stateWords.working);
+    expect(messages(missionMessages).state.redaction).toBe("Ready for a task");
+    expect(messages(missionMessages).queued(2)).toBe("Queued (2)");
+    const doc = readSource("../docs/design-system.md");
+    const part = doc.slice(doc.indexOf("\n## Words"), doc.indexOf("\n## ", doc.indexOf("\n## Words") + 1));
+    for (const word of ["Queued", "Running is no word", "hollow square"]) expect(part, word).toContain(word);
   });
 
   it("calls a loop's trigger by the table's word, not the internal idle", () => {

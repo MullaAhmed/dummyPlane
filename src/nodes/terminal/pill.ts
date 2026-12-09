@@ -5,7 +5,7 @@ import { messages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
 import type { TerminalReportStatus } from "@/nodes/types";
 
-export type PillTone = "live" | "ready" | "working" | "workingIndigo" | "waiting" | "stopped" | "done" | "failed";
+export type PillTone = "live" | "ready" | "working" | "workingIndigo" | "waiting" | "starting" | "stopped" | "done" | "failed";
 
 /** A report reads like a status: done rests (ok), blocked waits for the user, failed is an error. */
 const REPORT_TONES: Record<TerminalReportStatus, PillTone> = { done: "done", blocked: "waiting", failed: "failed" };
@@ -25,8 +25,9 @@ export type PillActivity = Activity | "left" | "console";
 
 /**
  * What the pill reads of a terminal's activity: nothing unless its process runs. A plain shell (`shell`)
- * runs no agent: its output is no work and it never waits, so it reads Running while it runs and Ready once
- * quiet, never Working nor Waiting, the words of the counts that never count it (src/agents/agentState.ts).
+ * runs no agent and never waits: busy with a command it reads Working (the filled dot, as every busy
+ * process), quiet it reads Ready, and never Waiting. The counts still never count it (src/agents/agentState.ts):
+ * "Running" is no word of the state table.
  */
 export function pillActivity(status: TerminalStatus, activity?: AgentActivity, shell = false): PillActivity | undefined {
   if (status.state !== "running") return undefined;
@@ -49,10 +50,10 @@ export function pillOf(status: TerminalStatus, activity?: PillActivity, indigo =
   if (asleep && report && (status.state === "stopped" || status.state === "exited")) return { label: t[report], tone: REPORT_TONES[report], report };
   switch (status.state) {
     case "starting":
-      return { label: t.starting, tone: "stopped" };
+      return { label: t.starting, tone: "starting" };
     case "running":
       if (activity === "left") return { label: t.left, tone: "stopped" };
-      if (activity === "console") return { label: t.running, tone: "live" };
+      if (activity === "console") return { label: t.working, tone: "working" };
       if (activity === "working") return { label: t.working, tone: indigo ? "workingIndigo" : "working" };
       if (activity === "waiting") return { label: t.waiting, tone: "waiting" };
       if (report) return { label: t[report], tone: REPORT_TONES[report], report };

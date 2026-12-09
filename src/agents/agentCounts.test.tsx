@@ -110,10 +110,10 @@ it("counts working, waiting and active over the same agents of the workspace on 
   await act(async () => agentActivityStore.getState().apply({ nodeId: "cy", activity: "idle", since: 3 }));
   expect(bar.host.querySelector("[data-working-count]")!.textContent).toBe(filter("working"));
   await bar.unmount();
-  // Under All, the busy console's row reads Running, neither Working nor Waiting: it runs no agent.
+  // Under All, the busy console's row reads Working with the filled dot: it runs no agent, so no count takes it in.
   expect(agentsPanelStore.getState().filter).toBe("all");
   const pill = [...panel.host.querySelectorAll("[data-status]")].find((dot) => dot.closest(".group")?.textContent?.startsWith("console"));
-  expect(pill?.parentElement?.textContent).toBe("Running");
+  expect(pill?.parentElement?.textContent).toBe("Working");
   await panel.unmount();
 
   // The other tab's question still reaches the user: the waiting notice and its alert cover the whole project.
