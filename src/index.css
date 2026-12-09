@@ -1,3 +1,6 @@
+@layer theme, base, openui, components, utilities;
+/* The order of the layers, first: OpenUI's own kit (src/openui/kit) writes its rules in `openui`, so it beats Tailwind's
+   preflight, and the app's components and utilities beat it. */
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";

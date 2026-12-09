@@ -1,0 +1,81 @@
+/*
+ * OpenUI's own kit, in dummyPlane's look (card A3 of the output-nodes plan).
+ * Imported only by `KitTheme.tsx`, so it loads with the kit's lazy chunk and
+ * the canvas never pays for it.
+ *
+ * The kit's per-component sheets come first: each wraps its rules in
+ * `@layer openui`, which `src/index.css` puts between Tailwind's `base` and
+ * `components`: the kit beats the preflight, the app's own components and
+ * utilities beat the kit. Never `openui-defaults.css` or `styles/index.css`:
+ * the first holds the kit's own palette and the second a `:root` and the chat
+ * interface. The colours come from `theme.ts` through the kit's ThemeProvider.
+ * Only the sheets of the components dummyPlane keeps are here (`theme.test.ts`
+ * checks them: no `:root`, `html`, `body` or `*` selector, no colour literal
+ * that has not been looked at).
+ */
+@import "@openuidev/react-ui/layered/styles/accordion.css";
+@import "@openuidev/react-ui/layered/styles/button.css";
+@import "@openuidev/react-ui/layered/styles/buttons.css";
+@import "@openuidev/react-ui/layered/styles/callout.css";
+@import "@openuidev/react-ui/layered/styles/card.css";
+@import "@openuidev/react-ui/layered/styles/cardHeader.css";
+@import "@openuidev/react-ui/layered/styles/charts.css";
+@import "@openuidev/react-ui/layered/styles/codeBlock.css";
+@import "@openuidev/react-ui/layered/styles/compositeCardBlock.css";
+@import "@openuidev/react-ui/layered/styles/contextCardBlock.css";
+@import "@openuidev/react-ui/layered/styles/entityList.css";
+@import "@openuidev/react-ui/layered/styles/iconButton.css";
+@import "@openuidev/react-ui/layered/styles/iconText.css";
+@import "@openuidev/react-ui/layered/styles/image.css";
+@import "@openuidev/react-ui/layered/styles/inlineHeader.css";
+@import "@openuidev/react-ui/layered/styles/inlineMarkdownRenderer.css";
+@import "@openuidev/react-ui/layered/styles/listBlock.css";
+@import "@openuidev/react-ui/layered/styles/listItem.css";
+@import "@openuidev/react-ui/layered/styles/markDownRenderer.css";
+@import "@openuidev/react-ui/layered/styles/metricIndicator.css";
+@import "@openuidev/react-ui/layered/styles/overviewCardBlock.css";
+@import "@openuidev/react-ui/layered/styles/separator.css";
+@import "@openuidev/react-ui/layered/styles/shared.css";
+@import "@openuidev/react-ui/layered/styles/snippetCardBlock.css";
+@import "@openuidev/react-ui/layered/styles/steps.css";
+@import "@openuidev/react-ui/layered/styles/table.css";
+@import "@openuidev/react-ui/layered/styles/tabs.css";
+@import "@openuidev/react-ui/layered/styles/tag.css";
+@import "@openuidev/react-ui/layered/styles/tagBlock.css";
+@import "@openuidev/react-ui/layered/styles/textCallout.css";
+@import "@openuidev/react-ui/layered/styles/textContent.css";
+@import "@openuidev/react-ui/layered/styles/textContentWrapper.css";
+@import "@openuidev/react-ui/layered/styles/tooltipWrapper.css";
+
+/* What the kit's tokens cannot reach: dummyPlane's rules, in the same layer, after the kit's, so they win by order. */
+@layer openui {
+  /*
+   * The default Card has no ground, border or padding of its own: the kit drew
+   * its edge with a shadow, and the palette is flat. A line, the card's own
+   * ground and a radius make it a section. `sunk` and `clear` stay as the kit
+   * draws them.
+   */
+  .openui-card.openui-card-card {
+    padding: var(--openui-space-m);
+    border: 1px solid var(--dp-line);
+    border-radius: var(--openui-radius-l);
+    background-color: var(--dp-card);
+  }
+
+  /* The accent's ink is the text colour in every palette, so a link needs more than a colour to read as one. */
+  .openui-markdown-renderer-link,
+  .openui-text-content a {
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  /* Inline code in Markdown inherits the body face in the kit; code is mono. */
+  .openui-markdown-renderer-code {
+    font-family: var(--font-mono);
+  }
+
+  /* Until the Markdown override (card B2) draws only local pictures, a remote picture in Markdown is hidden: web images are not shown. */
+  .openui-markdown-renderer img:not([src^="blob:"]):not([src^="data:"]) {
+    display: none;
+  }
+}

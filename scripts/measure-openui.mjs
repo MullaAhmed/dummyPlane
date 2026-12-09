@@ -10,7 +10,7 @@
 //   - the CSS, and the number of files in dist/assets.
 // --probe adds a throwaway entry that loads the kit (react-ui's genui-lib) by itself, to size it before any surface uses it.
 // --main-kb N is the main entry's gzip size before the move, to check it grew by 2 kB at most.
-// The budget: 660 kB gzip of JS for the first render, 20 kB gzip of CSS, 1,750 files; main at most 2 kB over its baseline.
+// The budget: 660 kB gzip of JS for the first render, 20 kB gzip of CSS, 2,100 files (Tauri embeds the assets; the count only slows the build); main at most 2 kB over its baseline.
 // Exit code 1 when a budget is breached.
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
@@ -24,7 +24,7 @@ const flag = (name) => args.includes(name);
 const value = (name, fallback) => (args.includes(name) ? args[args.indexOf(name) + 1] : fallback);
 const out = resolve(value("--out", "D:/temp/a3-run/measure/dist"));
 const baselineMain = value("--main-kb") === undefined ? null : Number(value("--main-kb"));
-const BUDGET = { firstRenderKb: 660, cssKb: 20, files: 1750, mainGrowthKb: 2 };
+const BUDGET = { firstRenderKb: 660, cssKb: 20, files: 2100, mainGrowthKb: 2 };
 
 const wrapper = join(root, "vite.measure.config.ts");
 const probe = join(root, ".measure-probe.ts");

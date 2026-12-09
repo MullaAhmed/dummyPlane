@@ -39,5 +39,6 @@ export default defineConfig(() => ({
     watch: { ignored: ["**/src-tauri/**"] },
   },
   // Agents' worktrees live under .claude/: their copies of the tests are not ours.
-  test: { exclude: [...configDefaults.exclude, ".claude/**"] },
+  // OpenUI's kit ships its components as ES modules with extensionless imports, which Node cannot load: Vite reads them.
+  test: { exclude: [...configDefaults.exclude, ".claude/**"], server: { deps: { inline: [/@openuidev\//] } } },
 }));
