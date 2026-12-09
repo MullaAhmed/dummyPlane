@@ -128,8 +128,12 @@ describe("Fleet in the ＋ menu, with fleet types in the repo", () => {
     expect(picks().map((b) => b.querySelector("[data-fleet-chip]")?.textContent)).toEqual(["", "D", "B"]);
     expect(pick("generic").querySelector("svg.lucide-network")).not.toBeNull();
     expect(pick("t-audit").querySelector("svg")).toBeNull();
-    // One line a row: a long description is cut, never wrapped.
-    expect(pick("t-audit").querySelectorAll("span.truncate")).toHaveLength(2);
+    // The name is one line; a long description wraps to two lines and then ends in an ellipsis, never a hard clip at the popover's edge (audit 3 R-3).
+    expect(pick("t-audit").querySelectorAll("span.truncate")).toHaveLength(1);
+    expect(pick("t-audit").querySelectorAll("span.line-clamp-2")).toHaveLength(1);
+    expect(pick("generic").querySelectorAll("span.line-clamp-2")).toHaveLength(1);
+    // The list is one track that may shrink: a line wider than the popover wraps inside it, it does not widen the list.
+    expect(pick("generic").closest("[role=group]")?.className).toContain("grid-cols-1");
     expect(document.body.textContent).toContain("Click the canvas to place it");
   });
 
