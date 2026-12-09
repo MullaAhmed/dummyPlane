@@ -240,7 +240,7 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
 }
 
 /**
- * A preset in the list: its name and its marks, then what it sets up in a quiet line. A row of the list, not a
+ * A preset in the list: its name, then what it sets up in a quiet line with its marks after it. A row of the list, not a
  * control: the chosen one wears the selection's tint, and the fill snaps under the pointer (docs/design-system.md, Motion).
  */
 function PresetRow(props: { preset: AgentPreset; chosen: boolean; isDefault: boolean; isSubagentDefault: boolean; onPick: () => void }) {
@@ -258,14 +258,16 @@ function PresetRow(props: { preset: AgentPreset; chosen: boolean; isDefault: boo
         chosen && "bg-dp-accent-soft hover:bg-dp-accent-soft dp-on-soft",
       )}
     >
-      <span className="flex items-center gap-2">
-        {/* Cut to its width, its whole name in a native title (docs/design-system.md, Interaction: Hints). */}
-        <span title={preset.name} className="min-w-0 flex-1 truncate text-(length:--text-ui) leading-5 text-dp-text">
-          {preset.name}
-        </span>
+      {/* The name has the first line whole and is cut last, at the edge (its whole name in a native title: docs/design-system.md,
+          Interaction: Hints). The marks are on the line under it, after the facts, as in the Presets pop-up: beside it, in a list
+          this narrow, they took its room ("Frontend r…"). */}
+      <span title={preset.name} className="block min-w-0 truncate text-(length:--text-ui) leading-5 text-dp-text">
+        {preset.name}
+      </span>
+      <span className="flex items-center gap-1.5 text-xs text-dp-text-3">
+        <span className="min-w-0 truncate">{summary}</span>
         <Marks isDefault={props.isDefault} isSubagentDefault={props.isSubagentDefault} />
       </span>
-      <span className="block truncate text-xs text-dp-text-3">{summary}</span>
     </button>
   );
 }

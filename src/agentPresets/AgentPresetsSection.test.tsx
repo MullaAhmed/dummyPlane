@@ -114,8 +114,8 @@ async function show(templates?: readonly AgentPresetTemplate[]) {
 }
 
 const rows = () => [...host.querySelectorAll<HTMLButtonElement>("button[data-preset]")];
-/** A row's name: the first span inside a span of the button, before its marks and its summary. */
-const rowName = (row: Element) => row.querySelector("span > span")?.textContent;
+/** A row's name: its own line of the button, whole, with its title; the marks come after the facts on the line under it. */
+const rowName = (row: Element) => row.querySelector("span[title]")?.textContent;
 const names = () => rows().map(rowName);
 const chosen = () => host.querySelector<HTMLButtonElement>('button[data-preset][aria-current="true"]');
 const editor = () => host.querySelector<HTMLElement>("[data-preset-editor]");
@@ -274,6 +274,11 @@ describe("the marks", () => {
     expect(host.querySelectorAll('ul [data-mark="default"]')).toHaveLength(1);
     expect(marksOf("Beta")).toEqual([["default", "Default"]]);
     expect(marksOf("Alpha")).toEqual([]);
+    // The name has its line to itself (audit 3 F-49: beside two marks in a list this narrow it read "Frontend r…").
+    const nameSpan = row("Beta").querySelector("span[title]")!;
+    expect(nameSpan.parentElement).toBe(row("Beta"));
+    expect(nameSpan.className).toContain("block");
+    expect(row("Beta").querySelector("[data-mark]")!.closest("span.flex")!.contains(nameSpan)).toBe(false);
 
     await press(row("Gamma"));
     await press(markBox("default"));
