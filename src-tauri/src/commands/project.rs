@@ -21,6 +21,9 @@ pub struct ProjectView {
     /// Its live agents, counted as the interface's tab badges count them: Fleets and agent terminals whose
     /// process runs, never a plain shell nor a terminal whose agent exited (`left`).
     pub live_agents: usize,
+    /// Their node ids: the home screen reads what each is doing from the activity the app already has (Working,
+    /// Waiting, Ready), not a word that says only that a process runs (audit 3 F-64).
+    pub live_agent_ids: Vec<String>,
 }
 
 /// `left`: the terminals whose agent exited back to their shell (`AgentState::left_nodes`).
@@ -45,20 +48,21 @@ fn project_views_with(
         projects::list(conn)?
             .into_iter()
             .map(|project| {
-                let live_agents = projects::agent_node_ids(conn, &project.id)?
-                    .iter()
-                    .filter(|id| live.contains(*id) && !left.contains(*id))
-                    .count();
-                Ok((project, live_agents))
+                let live_agent_ids: Vec<String> = projects::agent_node_ids(conn, &project.id)?
+                    .into_iter()
+                    .filter(|id| live.contains(id) && !left.contains(id))
+                    .collect();
+                Ok((project, live_agent_ids))
             })
             .collect::<AppResult<Vec<_>>>()
     })?;
     Ok(counted
         .into_iter()
-        .map(|(project, live_agents)| ProjectView {
+        .map(|(project, live_agent_ids)| ProjectView {
             missing: !is_dir(Path::new(&project.path)),
             project,
-            live_agents,
+            live_agents: live_agent_ids.len(),
+            live_agent_ids,
         })
         .collect())
 }
@@ -122,6 +126,7 @@ pub async fn create_project(db: State<'_, Db>, path: String) -> AppResult<Projec
         project,
         missing: false,
         live_agents: 0,
+        live_agent_ids: Vec::new(),
     })
 }
 
@@ -218,6 +223,8 @@ mod tests {
         // The console runs, but holds no agent: only Claude's terminal counts, as the tab badges count.
         let views = project_views(&db, &pty, &nobody_left).unwrap();
         assert_eq!((views[0].live_agents, views[0].missing), (1, false));
+        // The home screen reads each agent's activity by its id.
+        assert_eq!(views[0].live_agent_ids, vec!["t".to_string()]);
         // Its Claude exited back to the shell ("Agent exited"): no agent is there.
         let left = HashSet::from(["t".to_string()]);
         assert_eq!(project_views(&db, &pty, &left).unwrap()[0].live_agents, 0);

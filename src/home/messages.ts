@@ -1,3 +1,4 @@
+import { inLine, stateWords } from "@/agents/messages";
 import { defineMessages, plural } from "@/i18n";
 
 /** The home screen's texts. */
@@ -59,8 +60,17 @@ export const homeMessages = defineMessages({
       removeFromList: "Remove from the list",
       missing: "Folder not found",
       workspaces: (count: number) => plural(count, "workspace", "workspaces"),
-      // Home knows which processes run, not what their agents do: "running", never "working".
-      liveAgents: (count: number) => `${plural(count, "agent", "agents")} running`,
+      // What the agents do, in the state table's words and its order (worst first), as a group's label says them: "2 working · 1 waiting".
+      liveAgents: (tally: { waiting: number; working: number; ready: number }) =>
+        [
+          tally.waiting > 0 ? `${tally.waiting} ${inLine(stateWords.waiting)}` : "",
+          tally.working > 0 ? `${tally.working} ${inLine(stateWords.working)}` : "",
+          tally.ready > 0 ? `${tally.ready} ${inLine(stateWords.ready)}` : "",
+        ]
+          .filter(Boolean)
+          .join(" · "),
+      /** What the dot beside them is named, for a screen reader: the agents of a project that is not open. */
+      liveAgentsLabel: (count: number) => `${plural(count, "live agent", "live agents")}`,
       openFailed: "Could not open the project",
       renameFailed: "Could not rename the project",
       changeFailed: "Could not change the project's folder",

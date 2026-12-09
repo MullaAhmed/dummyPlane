@@ -14,9 +14,11 @@ import { Input } from "@/components/ui/input";
 import { messages, useMessages } from "@/i18n";
 import { formatAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { DOT_OF_TONE, StatusDot } from "@/nodes/terminal/StatusDot";
+import { StatusDot } from "@/nodes/terminal/StatusDot";
 import { PathTail } from "@/review/PathTail";
+import { useActivities } from "@/store/agentActivity";
 import { projectsStore, type Project } from "@/store/projects";
+import { liveTally } from "./liveAgents";
 import { homeMessages } from "./messages";
 
 type Failure = "openFailed" | "renameFailed" | "changeFailed" | "removeFailed";
@@ -37,6 +39,7 @@ async function remove(project: Project) {
 /** A project of the home screen. */
 export function ProjectCard({ project }: { project: Project }) {
   const t = useMessages(homeMessages).card;
+  const tally = liveTally(project.liveAgents, project.liveAgentIds, useActivities());
   const [editing, setEditing] = useState(false);
   const ids = useId();
   const renaming = useRef(false);
@@ -152,10 +155,10 @@ export function ProjectCard({ project }: { project: Project }) {
         <div className="flex items-center gap-3 text-xs tabular-nums whitespace-nowrap text-dp-text-2">
           <span className="min-w-0 truncate">{t.workspaces(project.workspaceCount)}</span>
           {project.liveAgents > 0 && (
-            // Agents whose process runs, their activity unknown here: the dot a terminal's header shows such an agent (StatusPill).
+            // What its live agents do, by the state words, with the dot of the one to look at first (a wait, then work, then rest).
             <span className="flex shrink-0 items-center gap-2">
-              <StatusDot state={DOT_OF_TONE.live} />
-              {t.liveAgents(project.liveAgents)}
+              <StatusDot state={tally.waiting > 0 ? "waiting" : tally.working > 0 ? "working" : "idle"} />
+              {t.liveAgents(tally)}
             </span>
           )}
           <span className="ml-auto shrink-0">{formatAgo(project.lastOpenedAt)}</span>

@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { describe, expect, it, vi } from "vitest";
 import { confirmAction } from "@/components/confirm";
 import { getByRole, queryAllByRole } from "@/lib/a11y";
+import { agentActivityStore } from "@/store/agentActivity";
 import { projectsStore, type Project } from "@/store/projects";
 import { ProjectCard } from "./ProjectCard";
 
@@ -38,10 +39,36 @@ it("shows its running agents with an agent's own status dot, never a dot of its 
   const root = createRoot(host);
   await act(async () => root.render(<ProjectCard project={{ ...project(false), liveAgents: 2 }} />));
   const dot = host.querySelector<HTMLElement>("[data-status]")!;
-  // A running process whose activity Home does not know: the ring a terminal's header shows it.
+  // Live processes whose activity the app has none of (no ids from an older backend): at rest, the ring a terminal's header shows Ready.
   expect(dot.getAttribute("data-status")).toBe("idle");
-  expect(dot.parentElement!.textContent).toBe("2 agents running");
+  expect(dot.parentElement!.textContent).toBe("2 ready");
   expect(host.querySelectorAll(".rounded-full:not([data-status])")).toHaveLength(0);
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+});
+
+it("says what its live agents do in the state words, the one that asks first leading and giving the dot (audit 3 F-64)", async () => {
+  agentActivityStore.setState({
+    activities: {
+      a: { activity: "working", since: 1 },
+      b: { activity: "working", since: 1 },
+      c: { activity: "waiting", since: 1 },
+      d: { activity: "idle", since: 1 },
+    },
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<ProjectCard project={{ ...project(false), liveAgents: 4, liveAgentIds: ["a", "b", "c", "d"] }} />));
+  const dot = host.querySelector<HTMLElement>("[data-status]")!;
+  expect(dot.getAttribute("data-status")).toBe("waiting");
+  expect(dot.parentElement!.textContent).toBe("1 waiting · 2 working · 1 ready");
+  // Only the work, only the rest, and never the word that said a process runs.
+  await act(async () => root.render(<ProjectCard project={{ ...project(false), liveAgents: 1, liveAgentIds: ["a"] }} />));
+  expect(host.querySelector<HTMLElement>("[data-status]")!.getAttribute("data-status")).toBe("working");
+  expect(host.textContent).toContain("1 working");
+  expect(host.textContent).not.toContain("running");
+  agentActivityStore.setState({ activities: {} });
   await act(async () => root.unmount());
   document.body.replaceChildren();
 });
@@ -63,7 +90,7 @@ it("shows its facts in one line, in the text face, and the end of its path, with
   expect(facts.className).not.toContain("font-mono");
   expect(facts.className).toContain("whitespace-nowrap");
   expect(facts.textContent).toContain("2 workspaces");
-  expect(facts.textContent).toContain("1 agent running");
+  expect(facts.textContent).toContain("1 ready");
   await act(async () => root.unmount());
   document.body.replaceChildren();
 });

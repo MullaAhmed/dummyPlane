@@ -14,6 +14,8 @@ export interface Project {
   missing: boolean;
   /** Terminals of its workspaces whose process runs. */
   liveAgents: number;
+  /** Their node ids: the home card reads what each is doing from the app's activity (absent in an older backend). */
+  liveAgentIds?: string[];
 }
 
 /** A workspace is a canvas, the project's code workspace (an IDE), its notes, or its settings. */

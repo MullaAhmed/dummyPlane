@@ -70,7 +70,7 @@ it("a project card counts in English", async () => {
   const project = { id: "p1", name: "mk", path: "C:/mk", position: 0, lastOpenedAt: Date.now(), workspaceCount: 1, missing: false, liveAgents: 2 };
   await act(async () => root.render(<ProjectCard project={project} />));
   expect(host.textContent).toContain("1 workspace");
-  expect(host.textContent).toContain("2 agents running");
+  expect(host.textContent).toContain("2 ready");
   expect(host.textContent).toContain("just now");
 });
 
