@@ -497,15 +497,17 @@ describe("the canvas ring's Other agent", () => {
     expect(launchAt).toHaveBeenCalledTimes(1);
   });
 
-  it("says so when no agent of a program was found: a greyed wedge first, with where to install one; alone when the look found nothing", () => {
+  it("says so when no agent of a program was found: a greyed wedge first, with where to install one; alone when the look found nothing, the chip says it", () => {
     agents("shell", "custom");
     const lines = petalLines(other());
     expect(lines.map((line) => [line.label, line.short, line.enabled, line.reason])).toEqual([
       ["No agent found", "No agent", false, "Install one from Add to canvas"],
       ["Custom", "Custom", true, null],
     ]);
+    // Alone, it is a level of one entry: no choice, so the chip is greyed with that entry's reason, and opens none.
     agents();
-    expect(petalLines(other()).map((line) => line.label)).toEqual(["No agent found"]);
+    expect(lineOf(other(), ctx)).toMatchObject({ opens: false, enabled: false, reason: "Install one from Add to canvas" });
+    expect(arcOf(other(), ctx)).toBeNull();
   });
 });
 

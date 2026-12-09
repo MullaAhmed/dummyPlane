@@ -3,6 +3,11 @@ import { defineMessages } from "@/i18n";
 export const radialMessages = defineMessages(
   {
     closeMenu: "Close the menu",
+    /** The hub's name inside a level (More, Arrange, Other agent): it goes back one step, to the level it replaced or to the ring. */
+    backToMenu: "Back to the menu",
+    backTo: (level: string) => `Back to ${level}`,
+    /** The hub at rest inside a level: its name, with a mark that it goes back. */
+    levelName: (level: string) => `‹ ${level}`,
     clipboardUnreadable: "Could not read the clipboard",
     clipboardEmpty: "The clipboard is empty",
     clipboardNoText: "No text on the clipboard",

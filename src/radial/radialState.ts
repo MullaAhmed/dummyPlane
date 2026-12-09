@@ -1,28 +1,34 @@
 import { createStore, useStore } from "zustand";
 import type { CommandContext } from "@/commands/command";
 import type { Point } from "@/agents/terminals";
-import type { ArcLayout } from "./gesture";
 import type { RingKind, RingSlot } from "./rings";
 
 /**
- * An open arc: where it lies (gesture.ts `arcToward`), the wedge it belongs to, and its wedges (the
- * petals) as they stood when it opened: More's commands, Arrange's layouts, Other agent's agents.
+ * An open arc, a level of the dial: its entries (More's commands, Arrange's layouts, Other agent's agents) as they
+ * stood when it opened, in the place of the ring's chips. The hub is Back.
  */
-export interface OpenArc extends ArcLayout {
+export interface OpenArc {
   /** The ring's wedge it hangs from, pointed while it is open: More for the layouts of More's Arrange too. */
   slot: number;
-  /** Its wedges, read as it opened (the agents found, the saved layout), and the context they run in: their wedge's. */
+  /** Its entries, read as it opened (the agents found, the saved layout), and the context they run in: their wedge's. */
   slots: readonly RingSlot[];
   context: CommandContext;
-  /** Its wedge's full name: the arc's, for assistive technology. */
+  /** Its wedge's full name: the level's, for the hub and for assistive technology. */
   label: string;
-  /** The arc it took the place of and that arc's wedge it opened from (More's arc, at Arrange); none for a ring's wedge's. */
+  /** The level it took the place of and that level's place it opened from (More's level, at Arrange); none for a ring's wedge's. */
   parent?: { arc: OpenArc; item: number } | null;
   /**
-   * Opened by the pointer from a wedge of the arc it replaced, its wedges came under the pointer: where it stood. It
-   * points at nothing and a click or a release there chooses nothing until the pointer moves away from it.
+   * Opened by the pointer (a click, a slide released on its chip, a slide's rest), its places came under the pointer: where
+   * it stood. It points at nothing and a click or a release there chooses nothing until the pointer moves away from it.
    */
   under?: Point | null;
+  /**
+   * Opened (or turned to a page) by a held slide's rest: the place under the pointer then. It does not open or turn by rest
+   * again until the pointer has pointed at another place: a rest opens once.
+   */
+  rested?: number | null;
+  /** The page shown, from 0, when it holds more than the dial's places. */
+  page?: number;
 }
 
 export interface RadialOpen {
@@ -40,9 +46,9 @@ export interface RadialOpen {
   hovered: number | null;
   /** The keyboard turns the wheel (the arrows): the wedges move at once, never eased. The pointer's next move clears it. */
   keyboard?: boolean;
-  /** The arc open: More's, or another wedge's (Arrange, Other agent). */
+  /** The level open, in the place of the ring's chips: More's, or another wedge's (Arrange, Other agent). */
   arc?: OpenArc | null;
-  /** The arc's wedge pointed at, by the pointer, the slide or the arrows. */
+  /** The place of the level pointed at, by the pointer, the slide or the arrows (a place of the dial, an empty one never). */
   item?: number | null;
   /** The keyboard opened the arc: it was there at once, and stays unanimated when the pointer moves on. */
   arcInstant?: boolean;

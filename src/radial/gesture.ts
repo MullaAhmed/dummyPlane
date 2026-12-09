@@ -3,7 +3,8 @@ import { TITLE_BAR_HEIGHT } from "@/shell/layout";
 
 /**
  * The wheel: a round hub in the middle, then a donut of
- * wedges, one per command, an even gap between them. Every size is from the
+ * wedges, one per command, an even gap between them. A choice among items (More, Arrange, Other agent)
+ * takes the same wheel: its items take the wedges' places (a level), the hub going back. Every size is from the
  * center, in CSS pixels.
  */
 export const HUB_RADIUS = 56;
@@ -170,185 +171,37 @@ function sectorPath(middle: number, half: number, inner: number, outer: number):
   ].join(" ");
 }
 
-/* An arc (nested More, Arrange's layouts, Other agent's agents): a second band of wedges outside the
-   ring, the same width as its own, past the pointed wedge's pop and a gap, fanned out along the ring's
-   curve and centred on the wedge that opened it. It never reaches in toward the hub. An arc opened from
-   a wedge of an arc (More's Arrange) takes its place in the same band, centred on that wedge. */
-
-/** The arc's inner edge: the More wedge, pointed and moved out, still a gap away from it. */
-export const ARC_INNER = OUTER_RADIUS + POP + WEDGE_GAP;
-export const ARC_OUTER = ARC_INNER + BAND;
-/**
- * One place of the arc, in radians: at its middle radius a name of two words under its icon
- * (72 px wide at most) fits across it at the top and bottom, where it runs along the curve.
- */
-export const ARC_STEP = (28 * Math.PI) / 180;
-/**
- * The narrowest place an arc of many wedges takes where the window has no room for it at ARC_STEP
- * (seven layouts, nine agents, in a corner): one word of 8 letters under its icon still fits across it.
- */
-export const MIN_ARC_STEP = (18 * Math.PI) / 180;
-/** Past the arc's outer edge, the pointer still points at the wedge in its direction, up to this far. */
-export const ARC_HIT = ARC_OUTER + HOVER_SLACK;
-/** The arc's reach from the center, its pointed wedge included. */
-const ARC_REACH = ARC_OUTER + POP;
-
-/** Where an arc lies: the direction of its middle (radians, as `slotAngle`), its wedges, and their place when narrower than ARC_STEP. */
-export interface ArcLayout {
-  middle: number;
-  count: number;
-  /** One wedge's place, in radians: ARC_STEP when absent. */
-  step?: number;
-}
-
-const stepOf = (arc: ArcLayout) => arc.step ?? ARC_STEP;
-
-/** The direction of arc wedge `item`'s middle: clockwise from its first, as the ring reads. */
-export function arcAngle(arc: ArcLayout, item: number): number {
-  return arc.middle + (item - (arc.count - 1) / 2) * stepOf(arc);
-}
-
-/** How far out an arc wedge's icon and name sit: as on the ring (`labelRadius`), in the arc's band. */
-function arcLabelRadius(angle: number): number {
-  return ARC_INNER + BAND / 2 + 3 * Math.sin(angle) ** 2;
-}
-
-/** Where arc wedge `item`'s icon and name sit, from the ring's center. */
-export function arcPosition(arc: ArcLayout, item: number): Point {
-  const angle = arcAngle(arc, item);
-  const radius = arcLabelRadius(angle);
-  return { x: Math.round(radius * Math.cos(angle)) + 0, y: Math.round(radius * Math.sin(angle)) + 0 };
-}
-
-/** The pointed arc wedge's move outward, along its middle. */
-export function arcPopOffset(arc: ArcLayout, item: number): Point {
-  const angle = arcAngle(arc, item);
-  return { x: +(POP * Math.cos(angle)).toFixed(2) + 0, y: +(POP * Math.sin(angle)).toFixed(2) + 0 };
-}
-
-/** The outline of arc wedge `item`, centered on the ring's center. */
-export function arcWedgePath(arc: ArcLayout, item: number): string {
-  return sectorPath(arcAngle(arc, item), stepOf(arc) / 2, ARC_INNER, ARC_OUTER);
-}
-
-/** The arc's side for the pointer: its band and the slack around it, from the ring's rim out (a plain sector). */
-export function arcHitPath(arc: ArcLayout): string {
-  const half = (arc.count * stepOf(arc)) / 2;
-  const first = arc.middle - half;
-  const second = arc.middle + half;
-  const large = 2 * half > Math.PI ? 1 : 0;
-  return [
-    `M ${xy(at(OUTER_RADIUS, first))}`,
-    `L ${xy(at(ARC_HIT, first))}`,
-    `A ${ARC_HIT} ${ARC_HIT} 0 ${large} 1 ${xy(at(ARC_HIT, second))}`,
-    `L ${xy(at(OUTER_RADIUS, second))}`,
-    `A ${OUTER_RADIUS} ${OUTER_RADIUS} 0 ${large} 0 ${xy(at(OUTER_RADIUS, first))}`,
-    "Z",
-  ].join(" ");
-}
-
-/** `angle` brought into (-π, π]. */
-function wrapped(angle: number): number {
-  const turn = 2 * Math.PI;
-  const a = ((angle % turn) + turn) % turn;
-  return a > Math.PI ? a - turn : a;
-}
-
-/** The arc wedge the pointer points at: past the ring's rim, within the arc's sweep; null elsewhere. */
-export function arcItemAt(center: Point, pointer: Point, arc: ArcLayout): number | null {
-  const dx = pointer.x - center.x;
-  const dy = pointer.y - center.y;
-  const distance = Math.hypot(dx, dy);
-  if (distance <= OUTER_RADIUS || distance > ARC_HIT) return null;
-  const item = Math.round(wrapped(Math.atan2(dy, dx) - arc.middle) / stepOf(arc) + (arc.count - 1) / 2);
-  return item >= 0 && item < arc.count ? item : null;
-}
-
-/** What the pointer points at: a wedge of the ring (`slot`), or of the open arc (`item`). */
-export interface Pointing {
-  slot: number | null;
-  item: number | null;
-}
-
-/**
- * The pointer's aim. With the arc open, past the ring's rim is the arc's: the slack beyond
- * the ring's other wedges no longer points at them, so a pointer cutting across from the More
- * wedge to the arc's end never lands on a neighbour (and the arc stays open).
- */
-export function pointingAt(center: Point, pointer: Point, count: number, arc: ArcLayout | null): Pointing {
-  if (!arc) return { slot: slotAt(center, pointer, count), item: null };
-  if (Math.hypot(pointer.x - center.x, pointer.y - center.y) <= OUTER_RADIUS) return { slot: slotAt(center, pointer, count), item: null };
-  return { slot: null, item: arcItemAt(center, pointer, arc) };
-}
-
-/** A slide's aim (`slideSlot`): nothing within the dead zone of the press. */
-export function slidePointing(center: Point, press: Point, pointer: Point, count: number, arc: ArcLayout | null): Pointing {
-  if (Math.hypot(pointer.x - press.x, pointer.y - press.y) < PRESS_DEAD_ZONE) return { slot: null, item: null };
-  return pointingAt(center, pointer, count, arc);
-}
-
-/** The arc, whole inside the area (MARGIN from its edges): the corners and the middle of each wedge's two arcs. */
-function arcFits(center: Point, arc: ArcLayout, area: RingArea): boolean {
-  const top = (area.top ?? 0) + MARGIN;
-  for (let item = 0; item < arc.count; item++) {
-    const middle = arcAngle(arc, item);
-    for (const t of [-0.5, -0.25, 0, 0.25, 0.5]) {
-      for (const radius of [ARC_INNER, ARC_REACH]) {
-        const p = at(radius, middle + t * stepOf(arc));
-        const x = center.x + p.x;
-        const y = center.y + p.y;
-        if (x < MARGIN || x > area.width - MARGIN || y < top || y > area.height - MARGIN) return false;
-      }
-    }
-  }
-  return true;
-}
-
-/** The turns tried, in degrees, the smallest first: none, then a degree more each way by turn, round to the far side. */
-function* turns(): Generator<number> {
-  yield 0;
-  for (let k = 1; k <= 180; k++) {
-    yield k;
-    yield -k;
-  }
-}
-
-/**
- * The More arc of a ring of `ringCount` wedges, More at `moreSlot`, for `count` commands: `arcToward`
- * the More wedge's middle.
- */
-export function arcLayout(center: Point, moreSlot: number, ringCount: number, count: number, area: RingArea): ArcLayout {
-  return arcToward(center, slotAngle(moreSlot, ringCount), count, area);
-}
-
-/** The direction of wedge `slot`'s middle on a ring of `count` (radians, 0 at the right, clockwise): where its arc fans out from. */
+/** The direction of wedge `slot`'s middle on a ring of `count` (radians, 0 at the right, clockwise). */
 export const slotDirection = (slot: number, count: number): number => slotAngle(slot, count);
-
-/** The places tried for an arc's wedges, the widest first: ARC_STEP, then a degree less each time, down to MIN_ARC_STEP. */
-function* steps(): Generator<number> {
-  for (let degrees = 28; degrees >= 18; degrees--) yield (degrees * Math.PI) / 180;
-}
-
-/**
- * An arc of `count` wedges fanned out from direction `base` (the middle of the wedge that opens it):
- * centred on it, unless that runs past the window's edge. It then turns along the ring's curve, the
- * least it can: by the ring's top edge, about 77° for five wedges, its end still meeting its wedge
- * (shift); in a corner where no such place fits, round to the side the window has room for (flip).
- * An arc of many wedges (seven layouts) that fits nowhere at ARC_STEP narrows its wedges, a degree at
- * a time, to MIN_ARC_STEP at most: an arc that fits at ARC_STEP keeps it. Nowhere whole even then (a
- * window smaller than the arc): centred on its wedge, at ARC_STEP.
- */
-export function arcToward(center: Point, base: number, count: number, area: RingArea): ArcLayout {
-  for (const step of steps()) {
-    for (const turn of turns()) {
-      const arc: ArcLayout = { middle: wrapped(base + (turn * Math.PI) / 180), count, ...(step === ARC_STEP ? {} : { step }) };
-      if (arcFits(center, arc, area)) return arc;
-    }
-  }
-  return { middle: wrapped(base), count };
-}
 
 /** A point of the circle at `radius`, in the direction of wedge `slot`'s middle (for tests and drawing). */
 export function pointToward(slot: number, count: number, radius: number): Point {
   return at(radius, slotAngle(slot, count));
+}
+
+/**
+ * What a point is over, in the ring or in a level of it (the dial is the same): the hub, a place of the dial (its index,
+ * clockwise from the top), nothing past the dial's slack, or, for a slide, too near the press to point at anything.
+ */
+export type Aim = { zone: "hub" } | { zone: "out" } | { zone: "press" } | { zone: "place"; place: number };
+
+/** What the pointer is over: the hub, a place of a dial of `count`, or past it. A gap belongs to the place whose share of the circle it is in. */
+export function aimAt(center: Point, pointer: Point, count: number = FULL_RING): Aim {
+  const distance = Math.hypot(pointer.x - center.x, pointer.y - center.y);
+  if (distance < DEAD_ZONE) return { zone: "hub" };
+  const place = slotAt(center, pointer, count);
+  return place === null ? { zone: "out" } : { zone: "place", place };
+}
+
+/** A slide's aim (`slideSlot`): nothing within the dead zone of the press, the hub's own aside. */
+export function slideAim(center: Point, press: Point, pointer: Point, count: number = FULL_RING): Aim {
+  const aim = aimAt(center, pointer, count);
+  if (aim.zone === "place" && Math.hypot(pointer.x - press.x, pointer.y - press.y) < PRESS_DEAD_ZONE) return { zone: "press" };
+  return aim;
+}
+
+/** The place of a dial of `count` the pointer points at, null over the hub, past it, or in no place. */
+export function placeAt(center: Point, pointer: Point, count: number = FULL_RING): number | null {
+  const aim = aimAt(center, pointer, count);
+  return aim.zone === "place" ? aim.place : null;
 }

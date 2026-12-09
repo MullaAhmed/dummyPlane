@@ -2,22 +2,10 @@ import { describe, expect, it } from "vitest";
 import { TITLE_BAR_HEIGHT } from "@/shell/layout";
 import { OVERLAY_TOP } from "@/shell/overlayBounds";
 import {
-  ARC_HIT,
-  ARC_INNER,
-  ARC_OUTER,
-  ARC_STEP,
-  arcAngle,
-  arcItemAt,
-  arcLayout,
-  arcPosition,
-  arcToward,
-  MIN_ARC_STEP,
-  slotDirection,
-  arcWedgePath,
-  pointingAt,
+  aimAt,
+  placeAt,
   POP,
-  slidePointing,
-  type ArcLayout,
+  slideAim,
   DEAD_ZONE,
   HIT_RADIUS,
   HUB_RADIUS,
@@ -165,152 +153,31 @@ describe("the wheel's geometry", () => {
   });
 });
 
-describe("the More arc's geometry (nested More)", () => {
-  const window = { width: 1440, height: 900 };
-  const degrees = (radians: number) => Math.round((radians * 180) / Math.PI);
-  /** How far the arc turned from More's direction (↖, -135°), in degrees, within a half turn either way. */
-  const turnOf = (arc: ArcLayout) => ((((degrees(arc.middle) + 135) % 360) + 540) % 360) - 180;
-  const at = (center: { x: number; y: number }, angle: number, radius: number) => ({ x: center.x + radius * Math.cos(angle), y: center.y + radius * Math.sin(angle) });
-  /** Every corner of every wedge of the arc, inside the window by 8 px. */
-  const whole = (center: { x: number; y: number }, arc: ArcLayout) =>
-    Array.from({ length: arc.count }, (_, i) => i).every((i) =>
-      points(arcWedgePath(arc, i)).every((p) => center.x + p.x >= 8 && center.x + p.x <= window.width - 8 && center.y + p.y >= 8 && center.y + p.y <= window.height - 8),
-    );
+describe("what the pointer is over, on the ring or in a level of it", () => {
+  const center = { x: 300, y: 300 };
+  const over = (dx: number, dy: number, count?: number) => aimAt(center, { x: 300 + dx, y: 300 + dy }, count);
 
-  it("lies outside the ring, past the pointed wedge's pop and a gap, as wide as its band: it never reaches in toward the hub", () => {
-    expect(ARC_INNER).toBe(OUTER_RADIUS + POP + WEDGE_GAP);
-    expect(ARC_OUTER - ARC_INNER).toBe(OUTER_RADIUS - INNER_RADIUS);
-    const arc = { middle: -Math.PI / 2, count: 3 };
-    for (let i = 0; i < 3; i++) {
-      for (const p of points(arcWedgePath(arc, i))) expect(Math.hypot(p.x, p.y)).toBeGreaterThanOrEqual(ARC_INNER - 0.01);
-    }
+  it("tells the hub from a place of the dial from past it", () => {
+    expect(over(0, -30)).toEqual({ zone: "hub" });
+    expect(over(0, -55)).toEqual({ zone: "hub" });
+    expect(over(0, -100)).toEqual({ zone: "place", place: 0 });
+    expect(over(100, 0)).toEqual({ zone: "place", place: 2 });
+    expect(over(0, -160)).toEqual({ zone: "place", place: 0 });
+    expect(over(0, -161)).toEqual({ zone: "out" });
   });
 
-  it("fans out from the More wedge along the ring's curve, centred on it, clockwise, one step apart", () => {
-    const arc = arcLayout({ x: 720, y: 450 }, 7, 8, 5, window);
-    expect(degrees(arc.middle)).toBe(-135);
-    expect([0, 1, 2, 3, 4].map((i) => degrees(arcAngle(arc, i)))).toEqual([-191, -163, -135, -107, -79]);
-    expect(degrees(ARC_STEP)).toBe(28);
-    // Its labels sit half way across its band, as the ring's do.
-    const label = arcPosition({ middle: 0, count: 1 }, 0);
-    expect(label).toEqual({ x: Math.round(ARC_INNER + (ARC_OUTER - ARC_INNER) / 2), y: 0 });
+  it("takes the places of a level of fewer entries from the same dial, evenly", () => {
+    expect([over(0, -100, 5), over(95, -31, 5), over(59, 81, 5), over(-59, 81, 5), over(-95, -31, 5)].map((aim) => (aim.zone === "place" ? aim.place : null))).toEqual([0, 1, 2, 3, 4]);
+    expect(placeAt(center, { x: 300, y: 300 + 100 }, 2)).toBe(1);
+    expect(placeAt(center, { x: 300, y: 300 - 30 }, 2)).toBeNull();
   });
 
-  it("turns along the curve, the least it can, when the window's edge cuts it, still touching the More wedge (shift)", () => {
-    // The ring as near the top as it goes: centred on ↖, the arc would run past the top.
-    const center = { x: 720, y: 152 };
-    expect(whole(center, { middle: (-135 * Math.PI) / 180, count: 5 })).toBe(false);
-    const arc = arcLayout(center, 7, 8, 5, window);
-    expect(whole(center, arc)).toBe(true);
-    const turned = turnOf(arc);
-    expect(Math.abs(turned)).toBeGreaterThan(0);
-    // Its end still meets the More wedge (45° wide on a ring of 8).
-    expect(Math.abs(turned)).toBeLessThanOrEqual((5 * 28) / 2 + 45 / 2);
-  });
-
-  it("goes round to the side with room in a corner where no turn still spanning More fits (flip)", () => {
-    const center = { x: 152, y: 152 };
-    const arc = arcLayout(center, 7, 8, 5, window);
-    expect(whole(center, arc)).toBe(true);
-    expect(Math.abs(turnOf(arc))).toBeGreaterThan((5 * 28) / 2 + 45 / 2);
-  });
-
-  it("never fans out over the title bar: at 960x600 it turns until every wedge is one gap below the bar", () => {
-    const area = ringArea({ innerWidth: 960, innerHeight: 600 });
-    const center = ringCenter({ x: 480, y: 10 }, area);
-    // Centred on More (↖), the arc would rise over the bar.
-    const below = (arc: ArcLayout) =>
-      Array.from({ length: arc.count }, (_, i) => i).every((i) => points(arcWedgePath(arc, i)).every((p) => center.y + p.y >= OVERLAY_TOP - 0.5));
-    expect(below({ middle: (-135 * Math.PI) / 180, count: 5 })).toBe(false);
-    expect(below(arcLayout(center, 7, 8, 5, area))).toBe(true);
-  });
-
-  it("stays centred on More when nowhere fits (a window smaller than the arc)", () => {
-    expect(degrees(arcLayout({ x: 100, y: 100 }, 7, 8, 5, { width: 200, height: 200 }).middle)).toBe(-135);
-  });
-
-  it("points at the arc's wedge in its direction, from the ring's rim out to the slack past the arc", () => {
-    const center = { x: 500, y: 500 };
-    const arc = { middle: -Math.PI / 2, count: 3 };
-    expect(arcItemAt(center, at(center, -Math.PI / 2, 190), arc)).toBe(1);
-    expect(arcItemAt(center, at(center, -Math.PI / 2 - ARC_STEP, 150), arc)).toBe(0);
-    expect(arcItemAt(center, at(center, -Math.PI / 2 + ARC_STEP, ARC_HIT - 1), arc)).toBe(2);
-    // Past its ends, inside the ring, past the slack: none.
-    expect(arcItemAt(center, at(center, -Math.PI / 2 + 2 * ARC_STEP, 190), arc)).toBeNull();
-    expect(arcItemAt(center, at(center, -Math.PI / 2, OUTER_RADIUS - 1), arc)).toBeNull();
-    expect(arcItemAt(center, at(center, -Math.PI / 2, ARC_HIT + 1), arc)).toBeNull();
-  });
-
-  it("leaves the ring's slack to the arc while it is open: past the rim, a neighbour of More is no longer pointed at", () => {
-    const center = { x: 500, y: 500 };
-    const arc = { middle: (-135 * Math.PI) / 180, count: 2 };
-    const pastPause = at(center, Math.PI, 150);
-    expect(pointingAt(center, pastPause, 8, null)).toEqual({ slot: 6, item: null });
-    expect(pointingAt(center, pastPause, 8, arc)).toEqual({ slot: null, item: null });
-    // On the ring itself, the ring's wedges still answer.
-    expect(pointingAt(center, at(center, Math.PI, 100), 8, arc)).toEqual({ slot: 6, item: null });
-    // A slide's jitter near the press points at nothing.
-    expect(slidePointing(center, center, at(center, -Math.PI / 2, 10), 8, arc)).toEqual({ slot: null, item: null });
-  });
-});
-
-describe("an arc of many wedges (Arrange's seven layouts, Other agent's agents)", () => {
-  const degrees = (radians: number) => Math.round((radians * 180) / Math.PI);
-  /** Every corner of every wedge of the arc inside the area, 8 px from its edges, under the title bar. */
-  const inside = (center: { x: number; y: number }, arc: ArcLayout, area: { width: number; height: number; top?: number }) =>
-    Array.from({ length: arc.count }, (_, i) => i).every((i) =>
-      points(arcWedgePath(arc, i)).every(
-        (p) => center.x + p.x >= 8 - 0.5 && center.x + p.x <= area.width - 8 + 0.5 && center.y + p.y >= (area.top ?? 0) + 8 - 0.5 && center.y + p.y <= area.height - 8 + 0.5,
-      ),
-    );
-  /** Where a ring can stand in the area: its centre moved off the edges, from the corners to the middle. */
-  const centres = (area: { width: number; height: number; top?: number }) =>
-    [0, 0.25, 0.5, 0.75, 1].flatMap((fx) => [0, 0.25, 0.5, 0.75, 1].map((fy) => ringCenter({ x: fx * area.width, y: fy * area.height }, area)));
-
-  it("fans out from its wedge, centred on it, one step apart, where the window has room", () => {
-    // The canvas ring's Arrange, ↙ on a ring of eight, in the middle of a wide window.
-    const arc = arcToward({ x: 720, y: 450 }, slotDirection(5, 8), 7, { width: 1440, height: 900 });
-    expect([arc.count, arc.step]).toEqual([7, undefined]);
-    expect(arc.middle).toBeCloseTo(slotDirection(5, 8), 9);
-    expect([0, 3, 6].map((i) => degrees(arcAngle(arc, i)))).toEqual([51, 135, 219]);
-  });
-
-  it("stays whole inside the window wherever the ring stands, at 960x600 and 1280x800, its wedges narrowed only where it must", () => {
-    for (const [width, height] of [
-      [960, 600],
-      [1280, 800],
-    ]) {
-      const area = ringArea({ innerWidth: width, innerHeight: height });
-      for (const center of centres(area)) {
-        for (const count of [7, 9]) {
-          for (let slot = 0; slot < 8; slot++) {
-            const arc = arcToward(center, slotDirection(slot, 8), count, area);
-            expect(inside(center, arc, area), `${width}x${height} ${count} at ${center.x},${center.y} from ${slot}`).toBe(true);
-            expect(arc.step ?? ARC_STEP).toBeGreaterThanOrEqual(MIN_ARC_STEP - 1e-9);
-          }
-        }
-      }
-    }
-  });
-
-  it("keeps More's arc as it was: never narrowed, wherever the ring stands at 960x600", () => {
-    const area = ringArea({ innerWidth: 960, innerHeight: 600 });
-    for (const center of centres(area)) {
-      for (const count of [2, 3, 5]) expect(arcLayout(center, 7, 8, count, area).step).toBeUndefined();
-    }
-  });
-
-  it("narrows in a corner, where seven wedges at ARC_STEP fit nowhere, and points at its wedges by their narrower step", () => {
-    const area = ringArea({ innerWidth: 960, innerHeight: 600 });
-    const corner = ringCenter({ x: 0, y: 0 }, area);
-    const arc = arcToward(corner, slotDirection(7, 8), 7, area);
-    expect(arc.step).toBeDefined();
-    expect(arc.step!).toBeLessThan(ARC_STEP);
-    expect(inside(corner, arc, area)).toBe(true);
-    const center = { x: 500, y: 500 };
-    const narrow = { middle: 0, count: 7, step: (20 * Math.PI) / 180 };
-    const toward = (angle: number) => ({ x: center.x + 190 * Math.cos(angle), y: center.y + 190 * Math.sin(angle) });
-    expect([0, 3, 6].map((i) => arcItemAt(center, toward(arcAngle(narrow, i)), narrow))).toEqual([0, 3, 6]);
-    expect(arcItemAt(center, toward(arcAngle(narrow, 6) + (20 * Math.PI) / 180), narrow)).toBeNull();
+  it("points a slide at nothing near the press, the hub aside: back over it, it is the hub", () => {
+    const edge = { x: 200, y: 200 };
+    const press = { x: 290, y: 200 };
+    expect(slideAim(edge, press, { x: 290, y: 215 })).toEqual({ zone: "press" });
+    expect(slideAim(edge, press, { x: 290, y: 230 })).toEqual({ zone: "place", place: 2 });
+    expect(slideAim(press, press, { x: 290, y: 240 })).toEqual({ zone: "hub" });
+    expect(slideAim(press, press, { x: 290, y: 400 })).toEqual({ zone: "out" });
   });
 });

@@ -10,7 +10,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
 import { radialMessages } from "./messages";
-import { agentPetals, arrangePetals, lookForAgents } from "./petals";
+import { agentPetals, arrangePetals, lookForAgents, waitingForAgents } from "./petals";
 
 export type RingKind = "canvas" | "terminal" | "group" | "fleet" | "selection";
 type Icon = ComponentType<{ className?: string }>;
@@ -45,6 +45,8 @@ export interface RingSlot {
   arc?: (ctx: CommandContext) => readonly RingSlot[];
   /** A look its arc waits for the first time and follows when it changes what the arc lists: the agents found on this machine. */
   look?: () => { ready: boolean; done: Promise<unknown> };
+  /** Its first look is not over (no agent has been listed yet): what its arc lists is not final, so the one-entry rule waits. Reads, never looks. */
+  waiting?: () => boolean;
   /** Marked among the wedges of its arc, as its list ticks it: the saved layout, the default agent. */
   marked?: (ctx: CommandContext) => boolean;
   /** A word under its full name in the hub that is no reason, for it still runs: the saved layout, an agent whose deletes nothing guards. */
@@ -164,7 +166,7 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
     { command: "drawing.paste", short: "paste", icon: ICONS.paste },
     // Its layouts arrange what the palette's Arrange as… would: the selection when it holds several elements, else the canvas.
     { command: "scene.arrange", short: "arrange", icon: ICONS.arrange, arc: arrangePetals((ctx) => ({ kind: "scene", only: selectionOf(ctx) })) },
-    { command: "agent.other", short: "otherAgent", icon: ICONS.otherAgent, arc: agentPetals, look: lookForAgents },
+    { command: "agent.other", short: "otherAgent", icon: ICONS.otherAgent, arc: agentPetals, look: lookForAgents, waiting: waitingForAgents },
     // A board in More's place (12 Nov): the canvas ring has no More. Overview, export, import and PNG are the palette's.
     { command: "studio.kanban", short: "kanban", icon: ICONS.kanban },
   ],
@@ -262,7 +264,10 @@ export interface RingLine {
   context: CommandContext;
   /** The More wedge. */
   more: boolean;
-  /** It opens an arc rather than running its command: More, Arrange, Other agent. */
+  /**
+   * It opens a level rather than running its command: More, Arrange, Other agent. Not when its level would hold exactly
+   * one entry (the one-entry rule): its chip runs that entry, or is greyed with that entry's reason.
+   */
   opens: boolean;
   /** Marked among the wedges of its arc: the saved layout, the default agent. */
   marked: boolean;
@@ -289,12 +294,16 @@ function commandOf(slot: RingSlot, ring: CommandContext, commands: readonly Comm
 
 /** A button as it shows now: its command, name, icon, and whether it can run. */
 export function lineOf(slot: RingSlot, ring: CommandContext, commands: readonly Command[] = COMMANDS): RingLine | null {
-  if (slot.command === null) return moreLine(ring);
+  if (slot.command === null) return moreLine(ring, slot);
   const command = commandOf(slot, ring, commands);
   if (!command) return null;
   const ctx = slot.context?.(ring) ?? ring;
   const available = command.available(ctx);
-  const reason = available ? (command.disabled?.(ctx) ?? slot.reason?.(ctx) ?? null) : null;
+  const own = available ? (command.disabled?.(ctx) ?? slot.reason?.(ctx) ?? null) : null;
+  // One entry is no choice: a chip that would open a level of one is that entry, greyed as it is.
+  const only = available && own === null ? soleEntry(slot, ctx) : null;
+  const onlyLine = only ? lineOf(only.slot, only.context, commands) : null;
+  const reason = own ?? (onlyLine && !onlyLine.enabled ? onlyLine.reason : null);
   return {
     command,
     context: ctx,
@@ -302,30 +311,33 @@ export function lineOf(slot: RingSlot, ring: CommandContext, commands: readonly 
     label: labelOf(command, ctx),
     short: typeof slot.short === "function" ? slot.short(ring) : short()[slot.short],
     Icon: slot.iconOf?.(ring) ?? slot.icon,
-    enabled: available && reason === null,
+    enabled: available && reason === null && !(onlyLine && !onlyLine.enabled),
     reason,
     danger: slot.danger ?? false,
-    opens: slot.arc !== undefined,
+    opens: onlyLine ? onlyLine.opens : slot.arc !== undefined,
     marked: slot.marked?.(ctx) ?? false,
     note: slot.note?.(ctx) ?? null,
   };
 }
 
-/** The More wedge: always there, it opens its arc. */
-export function moreLine(ring: CommandContext): RingLine {
+/** The More wedge: there while it holds something; it opens its level (its one entry, when it holds just one). */
+export function moreLine(ring: CommandContext, slot?: RingSlot): RingLine {
   const text = messages(radialMessages);
+  const only = slot ? soleEntry(slot, ring) : null;
+  const onlyLine = only ? lineOf(only.slot, only.context) : null;
   return {
     command: null,
     context: ring,
     more: true,
-    opens: true,
+    opens: onlyLine ? onlyLine.opens : true,
     marked: false,
     note: null,
     label: text.more,
     short: text.short.more,
     Icon: ICONS.more,
-    enabled: true,
-    reason: null,
+    // A More that holds one entry is that entry: greyed as it is, with its reason.
+    enabled: !onlyLine || onlyLine.enabled,
+    reason: onlyLine && !onlyLine.enabled ? onlyLine.reason : null,
     danger: false,
   };
 }
@@ -333,6 +345,16 @@ export function moreLine(ring: CommandContext): RingLine {
 /** A ring's wedges as they show now, clockwise from the top: its commands, then More when it has one. */
 export function ringLines(kind: RingKind, ctx: CommandContext): (RingLine | null)[] {
   return RINGS[kind].map((slot) => lineOf(slot, ctx));
+}
+
+/**
+ * The one entry the level of `slot` would hold (every entry counted, greyed ones too), when it holds exactly one; null
+ * when it holds more or none, has none, or waits on its first look (what it lists is not final yet). The one-entry rule.
+ */
+export function soleEntry(slot: RingSlot, ctx: CommandContext): { slot: RingSlot; context: CommandContext } | null {
+  if (!slot.arc || slot.waiting?.()) return null;
+  const entries = slot.arc(ctx);
+  return entries.length === 1 ? { slot: entries[0]!, context: ctx } : null;
 }
 
 /** The arc `slot` would open now: its wedges, the context they run in (the slot's own) and its name; null when it has none or is greyed. */

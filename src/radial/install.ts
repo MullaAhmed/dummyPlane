@@ -5,16 +5,27 @@ import { closeOpenMenus } from "@/commands/openMenus";
 import { commandContext } from "@/commands/registry";
 import { sceneOf } from "@/agents/placement";
 import type { Point } from "@/agents/terminals";
-import { cancelArcIntent, closeArc, openArc, opensArc, pointItemByKeyboard, pointTo } from "./arc";
+import { backOrClose, cancelArcIntent, closeArc, lineAt, pointItemByKeyboard, pointTo, viewOf, type View } from "./arc";
 import { isNativeMenu } from "./bridges";
-import { chooseItem, chooseSlot } from "./choose";
-import { isSlide, ringArea, ringCenter, slidePointing } from "./gesture";
+import { chooseSlot } from "./choose";
+import { aimAt, isSlide, ringArea, ringCenter, slideAim } from "./gesture";
 import { closeRadial, openRadial, radialStore, updateRadial } from "./radialState";
-import { lineOf, RINGS, wedgeCountOf, type RingKind } from "./rings";
+import type { RingKind } from "./rings";
 import { domTarget, frameNameTarget, isTextField, sceneTarget, type RadialTarget } from "./target";
 
-/** The arrows turn the wedge pointed at: clockwise right and down, the other way left and up. */
+/** The arrows turn the place pointed at: clockwise right and down, the other way left and up. */
 const TURNS: Record<string, 1 | -1> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+
+/** The place `direction` steps round from `from` (the first or the last when nothing is pointed at), skipping empty places. */
+function turned(view: View, from: number | null, direction: 1 | -1): number | null {
+  const count = view.count;
+  let at = from ?? (direction > 0 ? -1 : count);
+  for (let step = 0; step < count; step++) {
+    at = (at + direction + count) % count;
+    if (lineAt(view, at)) return at;
+  }
+  return from;
+}
 
 /** The canvas, a node or the name of a frame: where a right click is the ring's. */
 function onCanvas(element: Element): boolean {
@@ -92,11 +103,16 @@ export function installRadial(win: Window): () => void {
     }
     if (ring && !element?.closest("[data-radial]")) closeRadial();
   };
-  /** Where a slide points: a wedge of the ring, or of the open arc. */
-  const slidingTo = (event: PointerEvent) => {
+  /**
+   * What a slide is over, on the dial on screen: the ring's chips, or the open level's. The press's dead zone (a jitter at
+   * the start of a slide points at nothing) is the ring's alone: a level opened after the slide left the press, and on a
+   * ring pushed off a window edge the press lies over one of its places.
+   */
+  const slidingOver = (event: PointerEvent) => {
     const { ring } = radialStore.getState();
+    if (!ring) return null;
     const pointer = { x: event.clientX, y: event.clientY };
-    return ring ? slidePointing(ring.center, ring.client, pointer, wedgeCountOf(ring.kind), ring.arc ?? null) : { slot: null, item: null };
+    return ring.arc ? aimAt(ring.center, pointer, viewOf(ring).count) : slideAim(ring.center, ring.client, pointer, viewOf(ring).count);
   };
   const onPointerMove = (event: PointerEvent) => {
     const { ring } = radialStore.getState();
@@ -104,9 +120,9 @@ export function installRadial(win: Window): () => void {
     const pointer = { x: event.clientX, y: event.clientY };
     if (!ring.sliding && !isSlide(ring.client, pointer)) return;
     if (!ring.sliding) updateRadial({ sliding: true });
-    // Resting on a wedge with an arc (More, Arrange, Other agent) opens it, as with the mouse after a click; the slide goes on into it.
-    const { slot, item } = slidingTo(event);
-    pointTo(slot, item, pointer);
+    // Resting on a chip with a level (More, Arrange, Other agent) opens it, the slide going on into it.
+    const aim = slidingOver(event);
+    pointTo(aim?.zone === "place" ? aim.place : null, pointer);
   };
   const onPointerUp = (event: PointerEvent) => {
     const { ring } = radialStore.getState();
@@ -118,11 +134,17 @@ export function installRadial(win: Window): () => void {
       updateRadial({ pressed: false });
       return;
     }
-    // Released on a wedge with an arc, its arc opens and the ring stays, for a click; on nothing, it closes.
-    const { slot, item } = slidingTo(event);
-    if (item !== null) chooseItem(item, { at: { x: event.clientX, y: event.clientY } });
-    else if (slot !== null) chooseSlot(slot);
-    else closeRadial();
+    // Released on a chip, it runs, or opens its level and the ring stays for a click. On the hub of a level, back (the
+    // ring stays); on an empty place, nothing; on the hub of the ring, or past the dial, it closes.
+    const aim = slidingOver(event);
+    const done = () => updateRadial({ pressed: false, sliding: false });
+    if (aim?.zone === "place") {
+      if (lineAt(viewOf(ring), aim.place)) chooseSlot(aim.place, { at: { x: event.clientX, y: event.clientY } });
+      else done();
+    } else if (aim?.zone === "hub" && ring.arc) {
+      closeArc();
+      done();
+    } else closeRadial();
   };
   const onContextMenu = (event: MouseEvent) => {
     if (isNativeMenu(event)) return;
@@ -134,51 +156,33 @@ export function installRadial(win: Window): () => void {
       event.stopPropagation();
     }
   };
-  // While the ring is open its keys are its own, ahead of the terminal or the canvas that keeps the
-  // keyboard: Escape closes it, the arrows turn the wedge pointed at, Enter runs it (on More, Arrange or
-  // Other agent, opens its arc). In an arc: Left or Escape goes back a step (to the arc it took the place
-  // of, else to the ring), the other arrows move along it, Enter runs (or opens the wedge's own arc).
+  // While the ring is open its keys are its own, ahead of the terminal or the canvas that keeps the keyboard, and it
+  // consumes every key of its model, acting or not: the arrows turn the place pointed at (Right and Down clockwise, Left
+  // and Up the other way, empty places skipped), Home goes to the top, Enter and Space run it or open its level, Escape
+  // goes back one step (from the ring itself, it closes), Backspace goes back one step (it never closes), Tab closes.
+  // A key held down acts once: Escape and Backspace go back one step only, Enter and Space act once; their repeats are consumed.
   const onKeyDown = (event: KeyboardEvent) => {
     const { ring } = radialStore.getState();
     if (!ring) return;
-    // Tab never leaves the open ring for the rail behind it: it closes the ring and does nothing else.
-    if (event.key === "Tab") {
-      closeRadial();
-      event.preventDefault();
-      event.stopPropagation();
-      return;
-    }
-    if (ring.arc) {
-      const arc = ring.arc;
-      const count = arc.count;
-      const step = event.key === "ArrowRight" || event.key === "ArrowDown" ? 1 : event.key === "ArrowUp" ? -1 : 0;
-      const item = ring.item ?? null;
-      if (event.key === "Escape" || event.key === "ArrowLeft") closeArc({ keyboard: true });
-      else if (step) {
-        cancelArcIntent();
-        pointItemByKeyboard(item === null ? (step > 0 ? 0 : count - 1) : (item + step + count) % count);
-      } else if (event.key === "Enter" && item !== null) {
-        const slot = arc.slots[item];
-        if (slot && lineOf(slot, arc.context)?.enabled) chooseItem(item, { keyboard: true });
-      } else return;
-      event.preventDefault();
-      event.stopPropagation();
-      return;
-    }
-    const count = wedgeCountOf(ring.kind);
+    const view = viewOf(ring);
+    const place = ring.arc ? (ring.item ?? null) : ring.hovered;
+    const point = (to: number | null) => (ring.arc ? pointItemByKeyboard(to) : updateRadial({ hovered: to, keyboard: true }));
     const turn = TURNS[event.key];
-    if (event.key === "Escape") closeRadial();
-    else if (turn) {
+    if (event.key === "Tab") closeRadial();
+    else if (event.key === "Escape") {
+      if (!event.repeat) backOrClose({ keyboard: true });
+    } else if (event.key === "Backspace") {
+      if (!event.repeat && ring.arc) closeArc({ keyboard: true });
+    } else if (turn) {
       cancelArcIntent();
-      updateRadial({ hovered: ring.hovered === null ? (turn > 0 ? 0 : count - 1) : (ring.hovered + turn + count) % count, keyboard: true });
-    } else if (event.key === "Enter" && ring.hovered !== null) {
-      if (opensArc({ slot: ring.hovered })) {
-        openArc({ from: { slot: ring.hovered }, keyboard: true });
-      } else {
-        // A greyed one does nothing, and the Enter goes nowhere else either.
-        const slot = RINGS[ring.kind][ring.hovered];
-        if (slot && lineOf(slot, ring.context)?.enabled) chooseSlot(ring.hovered);
-      }
+      point(turned(view, place, turn));
+    } else if (event.key === "Home") {
+      cancelArcIntent();
+      point(turned(view, null, 1));
+    } else if (event.key === "Enter" || event.key === " ") {
+      // Nothing pointed at, or a greyed one: nothing runs, and the key goes nowhere else either. Held down, it acts once: the
+      // repeats of the key that opened a level would run its first entry.
+      if (!event.repeat && place !== null && lineAt(view, place)?.enabled) chooseSlot(place, { keyboard: true });
     } else return;
     event.preventDefault();
     event.stopPropagation();
@@ -192,6 +196,7 @@ export function installRadial(win: Window): () => void {
     // An element's blur reaches this capture listener too: only the window's own (no node) counts.
     if (event.type === "blur" && event.target instanceof Node) return;
     const { ring } = radialStore.getState();
+    cancelArcIntent();
     if (ring?.pressed || ring?.sliding) updateRadial({ pressed: false, sliding: false });
   };
   const listeners: [string, EventListener][] = [

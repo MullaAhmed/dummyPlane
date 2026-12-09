@@ -15,8 +15,6 @@ import { openNativeMenuAt } from "./bridges";
 import { installRadial } from "./install";
 import { radialStore } from "./radialState";
 import { ARC_INTENT_MS } from "./arc";
-import { arcAngle } from "./gesture";
-import { reviewStore } from "@/review/reviewStore";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/agents/arrangeAs", () => ({ arrangeAs: vi.fn() }));
@@ -247,21 +245,35 @@ describe("choosing in the ring", () => {
     expect(xterm).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps Enter on a greyed wedge from running or going to the terminal; lets it go when nothing is pointed at", () => {
+  it("keeps every key of its model from the terminal while it is open, acting or not: Enter and Space with nothing pointed at, or on a greyed chip", () => {
     pointer(text(), "pointerdown", 300, 300);
     pointer(text(), "pointerup", 300, 300);
-    const enter = () => {
-      const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+    const press = (name: string) => {
+      const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
       text().dispatchEvent(event);
       return event.defaultPrevented;
     };
-    expect(enter()).toBe(false);
-    // More opens its arc, and « Copy », first in it, is pointed: nothing is selected in the terminal.
+    for (const name of ["Enter", " ", "Home", "Backspace", "ArrowUp", "Escape"]) {
+      pointer(text(), "pointerdown", 300, 300);
+      pointer(text(), "pointerup", 300, 300);
+      expect(press(name), name).toBe(true);
+      radialStore.setState({ ring: null });
+    }
+    pointer(text(), "pointerdown", 300, 300);
+    pointer(text(), "pointerup", 300, 300);
+    // Nothing pointed at: Enter and Space do nothing, and the ring stays.
+    expect(press("Enter")).toBe(true);
+    expect(press(" ")).toBe(true);
+    expect(radialStore.getState().ring).not.toBeNull();
+    // More opens its level, and « Copy », first in it, is pointed: nothing is selected in the terminal.
     window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
-    expect(enter()).toBe(true);
+    expect(press("Enter")).toBe(true);
     expect(radialStore.getState().ring).toMatchObject({ hovered: 7, item: 0 });
-    expect(enter()).toBe(true);
+    expect(press("Enter")).toBe(true);
+    expect(press(" ")).toBe(true);
     expect(radialStore.getState().ring).toMatchObject({ hovered: 7, item: 0 });
+    // A key outside its model goes on to the terminal.
+    expect(press("a")).toBe(false);
   });
 
   it("closes on Tab, and does nothing else: the rail behind never takes the focus", () => {
@@ -323,27 +335,32 @@ describe("choosing in the ring", () => {
   });
 });
 
-describe("the More arc, from the keyboard and by a slide", () => {
-  /** A point `radius` from the terminal ring's center (300, 300), toward `degrees` (0 at the right, clockwise). */
-  const toward = (degrees: number, radius: number) => ({ x: 300 + radius * Math.cos((degrees * Math.PI) / 180), y: 300 + radius * Math.sin((degrees * Math.PI) / 180) });
-  const key = (name: string) => {
-    const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
-    text().dispatchEvent(event);
-    return event;
-  };
-  const ring = () => radialStore.getState().ring!;
-  const openByClick = () => {
-    pointer(text(), "pointerdown", 300, 300);
-    pointer(text(), "pointerup", 300, 300);
-  };
+/** A point `radius` from the terminal ring's center (300, 300), toward `degrees` (0 at the right, clockwise). */
+const toward = (degrees: number, radius: number) => ({ x: 300 + radius * Math.cos((degrees * Math.PI) / 180), y: 300 + radius * Math.sin((degrees * Math.PI) / 180) });
+/** The middle of place `place` of a dial of `count`, clockwise from the top. */
+const placeOf = (place: number, count: number, radius = 100) => toward(-90 + (place * 360) / count, radius);
+const key = (name: string, init: KeyboardEventInit = {}) => {
+  const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true, ...init });
+  text().dispatchEvent(event);
+  return event;
+};
+const ring = () => radialStore.getState().ring!;
+const openByClick = (target: Element = text()) => {
+  pointer(target, "pointerdown", 300, 300);
+  pointer(target, "pointerup", 300, 300);
+};
+/** More, the terminal ring's last wedge: ↖. Its five entries put Arrange in the same place. */
+const MORE = placeOf(7, 8);
+
+describe("the More level, from the keyboard and by a slide", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("opens on Enter on More, its first wedge pointed; the arrows move along it, Left or Escape go back to the ring", () => {
+  it("opens on Enter on More, its first place pointed; the arrows turn it, Escape and Backspace go back", () => {
     openByClick();
     key("ArrowLeft");
     expect(ring().hovered).toBe(7);
     expect(key("Enter").defaultPrevented).toBe(true);
-    expect([ring().arc?.count, ring().item, ring().keyboard]).toEqual([5, 0, true]);
+    expect([ring().arc?.slots.length, ring().item, ring().keyboard]).toEqual([5, 0, true]);
     key("ArrowRight");
     key("ArrowDown");
     expect(ring().item).toBe(2);
@@ -353,82 +370,185 @@ describe("the More arc, from the keyboard and by a slide", () => {
     key("ArrowUp");
     // Round from the first to the last.
     expect(ring().item).toBe(4);
+    // Left turns, as it does on the ring: it no longer goes back.
     key("ArrowLeft");
+    expect([ring().arc?.label, ring().item]).toEqual(["More", 3]);
+    key("Home");
+    expect(ring().item).toBe(0);
+    expect(key("Escape").defaultPrevented).toBe(true);
     expect([ring().arc, ring().item, ring().hovered]).toEqual([null, null, 7]);
     key("Enter");
-    expect(key("Escape").defaultPrevented).toBe(true);
+    expect(key("Backspace").defaultPrevented).toBe(true);
     expect([ring().arc, ring().hovered]).toEqual([null, 7]);
+    // Backspace never closes the ring.
+    expect(key("Backspace").defaultPrevented).toBe(true);
+    expect(radialStore.getState().ring).not.toBeNull();
+    key("Home");
+    expect(ring().hovered).toBe(0);
     key("Escape");
     expect(radialStore.getState().ring).toBeNull();
   });
 
-  it("runs the arc's wedge on Enter, once the menu has gone; a greyed one keeps the Enter and does nothing", async () => {
+  it("goes back one step for a key held down, never out of the ring", () => {
+    openByClick();
+    key("ArrowLeft");
+    key("Enter");
+    expect(ring().arc).not.toBeNull();
+    expect(key("Escape").defaultPrevented).toBe(true);
+    expect(ring().arc).toBeNull();
+    // Its repeats are consumed and do nothing: the ring is still open.
+    expect(key("Escape", { repeat: true }).defaultPrevented).toBe(true);
+    expect(key("Backspace", { repeat: true }).defaultPrevented).toBe(true);
+    expect(radialStore.getState().ring).not.toBeNull();
+    key("Escape");
+    expect(radialStore.getState().ring).toBeNull();
+  });
+
+  it("runs the chip on Enter or Space, once the menu has gone; a greyed one keeps the key and does nothing", async () => {
     openByClick();
     key("ArrowLeft");
     key("Enter");
     // « Copy »: nothing is selected, nothing runs.
     expect(key("Enter").defaultPrevented).toBe(true);
     expect(radialStore.getState().ring).not.toBeNull();
+    // « Duplicate » runs: the ring goes at once, the command on the next frame.
     key("ArrowRight");
     key("ArrowRight");
-    // « Duplicate » runs.
-    key("Enter");
+    key(" ");
     expect(radialStore.getState().ring).toBeNull();
     await nextFrame();
-    // « Review », the ring's top wedge.
-    openByClick();
-    key("ArrowRight");
-    key("Enter");
-    expect(radialStore.getState().ring).toBeNull();
-    await nextFrame();
-    expect(reviewStore.getState().nodeId).toBe("batman");
   });
 
-  it("opens under a slide that rests on More, then runs the wedge the slide is released on", async () => {
+  it("opens under a held slide that rests on More, then runs the chip the slide is released on", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     pointer(text(), "pointerdown", 300, 300);
-    const more = toward(-135, 100);
-    pointer(text(), "pointermove", more.x, more.y);
+    pointer(text(), "pointermove", MORE.x, MORE.y);
     expect([ring().hovered, ring().arc ?? null]).toEqual([7, null]);
     vi.advanceTimersByTime(ARC_INTENT_MS);
-    const arc = ring().arc!;
-    expect(arc.count).toBe(5);
-    // On to « Review changes », across the ring's slack.
-    const review = toward((arcAngle(arc, 2) * 180) / Math.PI, 190);
-    pointer(text(), "pointermove", review.x, review.y);
+    expect(ring().arc!.slots).toHaveLength(5);
+    // Its places lie under the pointer: nothing is pointed at, and a release there chooses nothing.
+    expect([ring().item, ring().arc!.under]).toEqual([null, expect.objectContaining({ x: MORE.x })]);
+    // On to « Duplicate »: the slide goes on into the level.
+    const duplicate = placeOf(2, 5);
+    pointer(text(), "pointermove", duplicate.x, duplicate.y);
     expect([ring().item, ring().hovered]).toEqual([2, 7]);
-    pointer(text(), "pointerup", review.x, review.y);
+    pointer(text(), "pointerup", duplicate.x, duplicate.y);
     expect(radialStore.getState().ring).toBeNull();
     vi.useRealTimers();
     await nextFrame();
-    expect(reviewStore.getState().nodeId).toBe("batman");
   });
 
-  it("opens at once when a slide is released on More, and stays for a click; released on nothing, it closes", () => {
+  it("never opens by hover: a pointer resting on More after a click opens nothing, however long", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    openByClick();
+    pointer(text(), "pointermove", MORE.x, MORE.y);
+    vi.advanceTimersByTime(2000);
+    expect(ring().arc ?? null).toBeNull();
+    // Nor does a slide the system took away (a pointercancel) open it afterwards.
     pointer(text(), "pointerdown", 300, 300);
-    const more = toward(-135, 100);
-    pointer(text(), "pointermove", more.x, more.y);
-    pointer(text(), "pointerup", more.x, more.y);
+    pointer(text(), "pointermove", MORE.x, MORE.y);
+    pointer(text(), "pointercancel", MORE.x, MORE.y);
+    vi.advanceTimersByTime(2000);
+    expect(ring().arc ?? null).toBeNull();
+  });
+
+  it("opens by rest once: a 7 px drift on the place that came under the pointer opens no second level", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    pointer(text(), "pointerdown", 300, 300);
+    pointer(text(), "pointermove", MORE.x, MORE.y);
+    vi.advanceTimersByTime(ARC_INTENT_MS);
+    expect(ring().arc!.label).toBe("More");
+    // More's five entries put Arrange in More's own place: lit now, but it does not open by rest.
+    const drift = toward(-135, 107);
+    pointer(text(), "pointermove", drift.x, drift.y);
+    expect(ring().item).toBe(4);
+    vi.advanceTimersByTime(400);
+    expect([ring().arc!.label, ring().arc!.parent ?? null]).toEqual(["More", null]);
+    // Pointed at another place and back, it may.
+    const other = placeOf(1, 5);
+    pointer(text(), "pointermove", other.x, other.y);
+    pointer(text(), "pointermove", MORE.x, MORE.y);
+    vi.advanceTimersByTime(ARC_INTENT_MS);
+    expect([ring().arc!.label, ring().arc!.parent?.item]).toEqual(["Arrange", 4]);
+  });
+
+  it("opens at once when a slide is released on More, unarmed under the pointer, and stays for a click", () => {
+    pointer(text(), "pointerdown", 300, 300);
+    pointer(text(), "pointermove", MORE.x, MORE.y);
+    pointer(text(), "pointerup", MORE.x, MORE.y);
     expect(ring()).toMatchObject({ pressed: false, sliding: false, hovered: 7 });
     expect(ring().arc).not.toBeNull();
-    // A new slide, released past the arc and the ring: nothing chosen, the ring closes.
+    // Its places came under the pointer: released there, nothing is chosen, and the level stays as it opened.
+    expect(ring().arc!.under).toEqual(MORE);
+    expect(ring().item ?? null).toBeNull();
+  });
+
+  it("closes when a slide is released past the dial, from a level", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     pointer(text(), "pointerdown", 300, 300);
+    pointer(text(), "pointermove", MORE.x, MORE.y);
+    vi.advanceTimersByTime(ARC_INTENT_MS);
+    expect(ring().arc).not.toBeNull();
     pointer(text(), "pointermove", 300, 300 + 260);
     pointer(text(), "pointerup", 300, 300 + 260);
     expect(radialStore.getState().ring).toBeNull();
   });
+
+  it("leaves the ring open for a slide released on a greyed chip, at the top and in a level: the hub says why", () => {
+    // Top: « Pause », the ring's place 6: nothing runs in this terminal.
+    pointer(text(), "pointerdown", 300, 300);
+    const pause = placeOf(6, 8);
+    pointer(text(), "pointermove", pause.x, pause.y);
+    pointer(text(), "pointerup", pause.x, pause.y);
+    expect(ring()).toMatchObject({ pressed: false, sliding: false });
+    radialStore.setState({ ring: null });
+    // In a level: « Copy », first in More, nothing selected.
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    pointer(text(), "pointerdown", 300, 300);
+    pointer(text(), "pointermove", MORE.x, MORE.y);
+    vi.advanceTimersByTime(ARC_INTENT_MS);
+    const copy = placeOf(0, 5);
+    pointer(text(), "pointermove", copy.x, copy.y);
+    expect(ring().item).toBe(0);
+    pointer(text(), "pointerup", copy.x, copy.y);
+    expect(ring()).toMatchObject({ pressed: false, sliding: false, item: 0 });
+    expect(ring().arc).not.toBeNull();
+  });
+
+  it("closes from any level on a press outside the dial", () => {
+    openByClick();
+    key("ArrowLeft");
+    key("Enter");
+    key("ArrowUp");
+    key("Enter");
+    expect([ring().arc?.label, ring().arc?.parent?.item]).toEqual(["Arrange", 4]);
+    pointer(canvas(), "pointerdown", 700, 100, 0);
+    expect(radialStore.getState().ring).toBeNull();
+  });
+
+  it("leaves no timer behind when the ring closes under a held slide's rest", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    pointer(text(), "pointerdown", 300, 300);
+    pointer(text(), "pointermove", MORE.x, MORE.y);
+    expect(vi.getTimerCount()).toBe(1);
+    key("Tab");
+    expect(radialStore.getState().ring).toBeNull();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it("goes back when a slide is released on the hub of a level, the ring staying open", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    pointer(text(), "pointerdown", 300, 300);
+    pointer(text(), "pointermove", MORE.x, MORE.y);
+    vi.advanceTimersByTime(ARC_INTENT_MS);
+    expect(ring().arc).not.toBeNull();
+    pointer(text(), "pointermove", 300, 330);
+    pointer(text(), "pointerup", 300, 330);
+    expect(radialStore.getState().ring).toMatchObject({ arc: null, pressed: false, sliding: false });
+  });
 });
 
-describe("the arcs of Arrange and Other agent, from the keyboard and by a slide", () => {
-  /** A point `radius` from the ring's center (300, 300), toward `degrees` (0 at the right, clockwise). */
-  const toward = (degrees: number, radius: number) => ({ x: 300 + radius * Math.cos((degrees * Math.PI) / 180), y: 300 + radius * Math.sin((degrees * Math.PI) / 180) });
-  const degreesOf = (radians: number) => (radians * 180) / Math.PI;
-  const key = (name: string) => {
-    const event = new KeyboardEvent("keydown", { key: name, bubbles: true, cancelable: true });
-    text().dispatchEvent(event);
-    return event;
-  };
-  const ring = () => radialStore.getState().ring!;
+describe("the levels of Arrange and Other agent, from the keyboard and by a slide", () => {
   const click = (target: Element, x: number, y: number) => {
     pointer(target, "pointerdown", x, y);
     pointer(target, "pointerup", x, y);
@@ -440,7 +560,7 @@ describe("the arcs of Arrange and Other agent, from the keyboard and by a slide"
   });
   afterEach(() => vi.useRealTimers());
 
-  it("opens the canvas ring's Arrange on Enter, its first layout pointed; the arrows move along it; Enter arranges once the menu has gone", async () => {
+  it("opens the canvas ring's Arrange on Enter, its first layout pointed; the arrows turn along it; Enter arranges once the menu has gone", async () => {
     click(canvas(), 300, 300);
     expect(ring().kind).toBe("canvas");
     key("ArrowLeft");
@@ -448,7 +568,7 @@ describe("the arcs of Arrange and Other agent, from the keyboard and by a slide"
     key("ArrowLeft");
     expect(ring().hovered).toBe(5);
     expect(key("Enter").defaultPrevented).toBe(true);
-    expect([ring().arc?.label, ring().arc?.count, ring().item, ring().arcInstant]).toEqual(["Arrange", 7, 0, true]);
+    expect([ring().arc?.label, ring().arc?.slots.length, ring().item, ring().arcInstant]).toEqual(["Arrange", 7, 0, true]);
     key("ArrowDown");
     key("ArrowDown");
     key("ArrowUp");
@@ -460,15 +580,15 @@ describe("the arcs of Arrange and Other agent, from the keyboard and by a slide"
     expect(arrangeAs).toHaveBeenLastCalledWith("w1", { kind: "scene", only: [] }, "row");
   });
 
-  it("goes back one step on each Escape: from a terminal's layouts to More's arc at Arrange, to the ring at More, then closes", () => {
+  it("goes back one step on each Escape: from a terminal's layouts to More's level at Arrange, to the ring at More, then closes", () => {
     click(text(), 300, 300);
     key("ArrowLeft");
     key("Enter");
-    // From « Stop the process », round to « Arrange », More's last.
+    // From « Copy », round to « Arrange », More's last.
     key("ArrowUp");
     expect([ring().arc?.label, ring().item]).toEqual(["More", 4]);
     key("Enter");
-    expect([ring().arc?.label, ring().arc?.count, ring().item, ring().arc?.parent?.item, ring().hovered]).toEqual(["Arrange", 7, 0, 4, 7]);
+    expect([ring().arc?.label, ring().arc?.slots.length, ring().item, ring().arc?.parent?.item, ring().hovered]).toEqual(["Arrange", 7, 0, 4, 7]);
     expect(key("Escape").defaultPrevented).toBe(true);
     expect([ring().arc?.label, ring().item, ring().hovered]).toEqual(["More", 4, 7]);
     key("Escape");
@@ -478,7 +598,7 @@ describe("the arcs of Arrange and Other agent, from the keyboard and by a slide"
     expect(arrangeAs).not.toHaveBeenCalled();
   });
 
-  it("keeps Enter on the selection's greyed Arrange: no arc of layouts opens for drawings alone", () => {
+  it("keeps Enter on the selection's greyed Arrange: no level of layouts opens for drawings alone", () => {
     click(canvas(), 150, 140);
     expect(ring().kind).toBe("selection");
     key("ArrowLeft");
@@ -488,14 +608,14 @@ describe("the arcs of Arrange and Other agent, from the keyboard and by a slide"
     expect([radialStore.getState().ring !== null, ring().arc ?? null]).toEqual([true, null]);
   });
 
-  it("opens Other agent's arc on Enter and starts the agent picked at the ring's press point", async () => {
+  it("opens Other agent's level on Enter and starts the agent picked at the ring's press point", async () => {
     click(canvas(), 300, 300);
     const at = ring().context.at;
     key("ArrowLeft");
     key("ArrowLeft");
     expect(ring().hovered).toBe(6);
     key("Enter");
-    expect([ring().arc?.label, ring().arc?.count, ring().item]).toEqual(["Other agent…", 2, 0]);
+    expect([ring().arc?.label, ring().arc?.slots.length, ring().item]).toEqual(["Other agent…", 2, 0]);
     key("ArrowRight");
     key("Enter");
     await nextFrame();
@@ -503,29 +623,73 @@ describe("the arcs of Arrange and Other agent, from the keyboard and by a slide"
     expect(launchAt).toHaveBeenLastCalledWith("codex", at);
   });
 
+  it("acts once on Enter or Space held down: the repeats of the key that opened Arrange's level never run its first layout", async () => {
+    click(canvas(), 300, 300);
+    key("ArrowLeft");
+    key("ArrowLeft");
+    key("ArrowLeft");
+    key("Enter");
+    expect([ring().arc?.label, ring().item]).toEqual(["Arrange", 0]);
+    expect(key("Enter", { repeat: true }).defaultPrevented).toBe(true);
+    expect(key(" ", { repeat: true }).defaultPrevented).toBe(true);
+    expect(ring().arc?.label).toBe("Arrange");
+    await nextFrame();
+    expect(arrangeAs).not.toHaveBeenCalled();
+  });
+
+  it("runs the layout a slide is released on, within 24 px of the press, when the ring was pushed off the window's edge", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    // Pressed at x 20: the ring's center is moved to x 152, and the press lies over its left side.
+    pointer(canvas(), "pointerdown", 20, 400);
+    const center = ring().center;
+    expect(center.x).toBeGreaterThan(140);
+    const at = (degrees: number, radius: number) => ({ x: center.x + radius * Math.cos((degrees * Math.PI) / 180), y: center.y + radius * Math.sin((degrees * Math.PI) / 180) });
+    const arrange = at(-90 + 5 * 45, 100);
+    pointer(canvas(), "pointermove", arrange.x, arrange.y);
+    vi.advanceTimersByTime(ARC_INTENT_MS);
+    expect(ring().arc?.label).toBe("Arrange");
+    // On to « 3 columns » and lit, then to the layout at the press itself (7 places: « 4 columns », the left one).
+    const columns = at(-90 + 4 * (360 / 7), 100);
+    pointer(canvas(), "pointermove", columns.x + 25, columns.y);
+    pointer(canvas(), "pointermove", columns.x, columns.y);
+    expect(ring().item).toBe(4);
+    pointer(canvas(), "pointermove", 30, 400);
+    expect(ring().item).toBe(5);
+    pointer(canvas(), "pointerup", 30, 400);
+    expect(radialStore.getState().ring).toBeNull();
+    vi.useRealTimers();
+    await nextFrame();
+    expect(arrangeAs).toHaveBeenLastCalledWith("w1", { kind: "scene", only: [] }, "columns-4");
+  });
+
   it("goes on into a terminal's layouts under a slide, chooses nothing released where they came under it, and arranges in the one the slide moves on to", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
     const slideToLayouts = () => {
       pointer(text(), "pointerdown", 300, 300);
-      const more = toward(-135, 100);
-      pointer(text(), "pointermove", more.x, more.y);
+      pointer(text(), "pointermove", MORE.x, MORE.y);
       vi.advanceTimersByTime(ARC_INTENT_MS);
-      const arrange = toward(degreesOf(arcAngle(ring().arc!, 4)), 190);
-      pointer(text(), "pointermove", arrange.x, arrange.y);
-      expect(ring().item).toBe(4);
+      // Round another place of More's level and back to Arrange: the rest opens its layouts once.
+      const other = placeOf(1, 5);
+      pointer(text(), "pointermove", other.x, other.y);
+      pointer(text(), "pointermove", MORE.x, MORE.y);
       vi.advanceTimersByTime(ARC_INTENT_MS);
       expect([ring().arc?.label, ring().arc?.parent?.item, ring().item ?? null]).toEqual(["Arrange", 4, null]);
-      return arrange;
     };
-    const arrange = slideToLayouts();
+    slideToLayouts();
     // Released where the layouts came under it: nothing chosen, the ring stays for a click.
-    pointer(text(), "pointerup", arrange.x + 1, arrange.y);
+    pointer(text(), "pointerup", MORE.x + 1, MORE.y);
     expect(ring()).toMatchObject({ pressed: false, sliding: false });
     expect(ring().arc?.label).toBe("Arrange");
     expect(arrangeAs).not.toHaveBeenCalled();
     // A new slide, on to « Tree », the last layout: it arranges.
-    slideToLayouts();
-    const tree = toward(degreesOf(arcAngle(ring().arc!, 6)), 190);
+    radialStore.setState({ ring: null });
+    pointer(text(), "pointerdown", 300, 300);
+    pointer(text(), "pointermove", MORE.x, MORE.y);
+    vi.advanceTimersByTime(ARC_INTENT_MS);
+    pointer(text(), "pointermove", placeOf(1, 5).x, placeOf(1, 5).y);
+    pointer(text(), "pointermove", MORE.x, MORE.y);
+    vi.advanceTimersByTime(ARC_INTENT_MS);
+    const tree = placeOf(6, 7);
     pointer(text(), "pointermove", tree.x, tree.y);
     expect(ring().item).toBe(6);
     pointer(text(), "pointerup", tree.x, tree.y);

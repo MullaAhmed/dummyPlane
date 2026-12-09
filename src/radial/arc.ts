@@ -1,103 +1,150 @@
 import type { CommandContext } from "@/commands/command";
 import type { Point } from "@/agents/terminals";
-import { arcAngle, arcToward, ringArea, SLIDE_THRESHOLD, slotDirection } from "./gesture";
-import { radialStore, updateRadial, type OpenArc, type RadialOpen } from "./radialState";
-import { arcOf, lineOf, RINGS, type RingSlot } from "./rings";
+import { FULL_RING, placeAt, SLIDE_THRESHOLD } from "./gesture";
+import { closeRadial, radialStore, updateRadial, type OpenArc, type RadialOpen } from "./radialState";
+import { arcOf, lineOf, RINGS, soleEntry, type RingLine, type RingSlot } from "./rings";
+
+/*
+ * A choice among items (More, Arrange's layouts, Other agent's agents) opens as a level of the dial: its entries take the
+ * ring's places, the hub goes back. Hover never opens one: a click, a slide released on its chip, Enter or Space do, and a
+ * held slide that rests on it for ARC_INTENT_MS.
+ */
 
 /**
- * How long the pointer rests on a wedge with an arc (More, Arrange, Other agent) before its arc opens:
- * long enough that sweeping across the wedge on the way to another does not open it, short enough to
- * feel like a hover. A click, a slide released there or Enter opens it at once.
+ * How long a held slide rests on a chip with a level (More, Arrange, Other agent) before its level opens under the pointer:
+ * long enough that sweeping across the chip on the way to another does not open it, short enough to feel like a slide's
+ * hover. A click, a slide released there, Enter or Space opens it at once. The one constant to tune.
  */
 export const ARC_INTENT_MS = 180;
 
-/** What an arc opens from: a wedge of the ring, or a wedge of the open arc (More's Arrange, whose layouts take its arc's place). */
+/** What a level opens from: a place of the ring, or a place of the open level (More's Arrange, whose layouts take its level's place). */
 export type ArcFrom = { slot: number } | { item: number };
+
+/** What is on screen in the dial: the places, clockwise from the top (an empty one is null), and the context they run in. */
+export interface View {
+  count: number;
+  places: readonly (RingSlot | null)[];
+  context: CommandContext;
+}
+
+/** The dial a level shows: its entries, in the places of the ring. */
+export function levelView(arc: OpenArc): View {
+  const places = arc.slots.slice(0, FULL_RING);
+  return { count: places.length, places, context: arc.context };
+}
+
+/** What the dial shows now: the ring's own chips, or those of the open level. */
+export function viewOf(ring: RadialOpen): View {
+  if (ring.arc) return levelView(ring.arc);
+  const places = RINGS[ring.kind];
+  return { count: places.length, places, context: ring.context };
+}
+
+/** The chip of place `place` as it shows now; null for an empty place, or a command not found. */
+export function lineAt(view: View, place: number): RingLine | null {
+  const slot = view.places[place];
+  return slot ? lineOf(slot, view.context) : null;
+}
+
+/** Which level is open, as a key: its wedge on the ring, then the places it opened from (More's Arrange: `7.4`). A new level enters anew. */
+export function arcKey(arc: OpenArc): string {
+  return arc.parent ? `${arcKey(arc.parent.arc)}.${arc.parent.item}` : `${arc.slot}`;
+}
+
+const viewKeyOf = (ring: RadialOpen): string => (ring.arc ? arcKey(ring.arc) : "ring");
 
 interface Owner {
   slot: RingSlot;
-  /** The context it reads: the ring's, or the open arc's. */
+  /** The context it reads: the ring's, or the open level's. */
   context: CommandContext;
-  /** Where its arc fans out from: its middle. */
-  direction: number;
-  /** The ring's wedge the arc hangs from. */
+  /** The ring's wedge the level hangs from. */
   root: number;
-  /** The arc it replaces, at the wedge it opens from. */
+  /** The level it replaces, at the place it opens from. */
   parent: OpenArc["parent"];
 }
 
-function ownerOf(ring: RadialOpen, from: ArcFrom): Owner | null {
-  if ("slot" in from) {
-    const slots = RINGS[ring.kind];
-    const slot = slots[from.slot];
-    return slot ? { slot, context: ring.context, direction: slotDirection(from.slot, slots.length), root: from.slot, parent: null } : null;
-  }
-  const arc = ring.arc;
-  const slot = arc?.slots[from.item];
-  return arc && slot ? { slot, context: arc.context, direction: arcAngle(arc, from.item), root: arc.slot, parent: { arc, item: from.item } } : null;
+/** The one-entry rule: a chip whose level would hold one entry is that entry, and so on down (More's lone Arrange opens Arrange's layouts). */
+function settled(owner: Owner): Owner {
+  const only = soleEntry(owner.slot, owner.slot.context?.(owner.context) ?? owner.context);
+  return only ? settled({ ...owner, slot: only.slot, context: only.context }) : owner;
 }
 
-/** Whether `from`, on the ring on screen, opens an arc: it has one, and is not greyed (the selection's Arrange for drawings alone). */
+/** What a chip stands for: its slot and the context it reads, the one entry of its level when it holds just one. */
+export function entryOf(ring: RadialOpen, from: ArcFrom): Owner | null {
+  let owner: Owner | null = null;
+  if ("slot" in from) {
+    const slot = RINGS[ring.kind][from.slot];
+    owner = slot ? { slot, context: ring.context, root: from.slot, parent: null } : null;
+  } else if (ring.arc) {
+    const slot = levelView(ring.arc).places[from.item];
+    owner = slot ? { slot, context: ring.arc.context, root: ring.arc.slot, parent: { arc: ring.arc, item: from.item } } : null;
+  }
+  return owner && settled(owner);
+}
+
+/** Whether `from`, on the dial on screen, opens a level: it has one of two entries or more, and is not greyed (the selection's Arrange for drawings alone). */
 export function opensArc(from: ArcFrom): boolean {
   const { ring } = radialStore.getState();
-  const owner = ring ? ownerOf(ring, from) : null;
-  return owner?.slot.arc !== undefined && lineOf(owner.slot, owner.context)?.enabled === true;
+  const owner = ring ? entryOf(ring, from) : null;
+  if (!owner?.slot.arc) return false;
+  const line = lineOf(owner.slot, owner.context);
+  return line?.opens === true && line.enabled;
 }
 
-/** Where the pointer last was over the ring: where the wedges of an arc opened from an arc's wedge come under it. */
-let lastPointer: Point | null = null;
+/** Where the pointer last was over this ring: where the level a click, a release or a rest opens finds it. */
+let lastPointer: { point: Point; context: CommandContext } | null = null;
 
-/** The wedges an arc lists, by their commands: to tell whether a look changed them. */
+/** The entries a level lists, by their commands: to tell whether a look changed them. */
 const idsOf = (slots: readonly RingSlot[], context: CommandContext) => slots.map((slot) => lineOf(slot, context)?.command?.id ?? "").join(" ");
 
 /**
- * Opens the arc of `from` (by default, the wedge of the ring pointed at), its wedges laid out to fit the window, its
- * wedge on the ring pointed at. From the keyboard, its first wedge is pointed at too, and nothing eases. A slide
- * under way goes on into it. Opened from a wedge of the open arc (More's Arrange), it takes that arc's place, its
- * wedges centred on that wedge; opened so by the pointer, it is unarmed until the pointer moves (`OpenArc.under`). An
- * arc that waits for a first look (the agents found on this machine) opens once it is over, if its wedge is still
- * pointed at, on what it found: a look that failed opens it all the same (Other agent's says no agent was found), and
- * is not made again.
+ * Opens the level of `from` (by default, the ring's wedge pointed at), its entries in the ring's places, its wedge on the
+ * ring pointed at. From the keyboard, its first place is pointed at too, and nothing eases. Opened by the pointer (`at`: a
+ * click, a slide released on the chip, a slide's rest), its places came under the pointer and are unarmed
+ * (`OpenArc.under`) until it moves; a rest also keeps the place under the pointer from opening by rest in its turn
+ * (`OpenArc.rested`). A level that waits for a first look (the agents found on this machine) opens once it is over, if its
+ * chip is still pointed at, on what it found: a look that failed ends the wait, and the chip says why it opens none.
  */
-export function openArc(options: { keyboard?: boolean; from?: ArcFrom; at?: Point; looked?: boolean } = {}) {
+export function openArc(options: { keyboard?: boolean; from?: ArcFrom; at?: Point; looked?: boolean; rest?: boolean } = {}) {
   cancelArcIntent();
   const { ring } = radialStore.getState();
   if (!ring) return;
-  const from = options.from ?? (ring.hovered !== null ? { slot: ring.hovered } : null);
-  const owner = from ? ownerOf(ring, from) : null;
+  const from = options.from ?? (ring.hovered !== null && !ring.arc ? { slot: ring.hovered } : null);
+  const owner = from ? entryOf(ring, from) : null;
   if (!from || !owner) return;
+  const key = viewKeyOf(ring);
   const look = options.looked ? null : owner.slot.look?.();
   if (look && !look.ready) {
     void look.done.then(() => {
       const now = radialStore.getState().ring;
-      if (now?.context === ring.context && (now.arc ?? null) === (ring.arc ?? null) && stillPointed(now, from)) openArc({ ...options, from, looked: true });
+      if (now?.context === ring.context && viewKeyOf(now) === key && stillPointed(now, from)) openArc({ ...options, at: undefined, from, looked: true });
     });
     return;
   }
   const open = arcOf(owner.slot, owner.context);
   if (!open || open.slots.length === 0) return;
   const keyboard = options.keyboard === true;
-  const layout = arcToward(ring.center, owner.direction, open.slots.length, ringArea(window));
-  const under = owner.parent && !keyboard ? (options.at ?? lastPointer) : null;
-  const arc: OpenArc = { ...layout, slot: owner.root, slots: open.slots, context: open.context, label: open.label, parent: owner.parent, under };
+  const at = keyboard ? null : (options.at ?? (lastPointer?.context === ring.context ? lastPointer.point : null));
+  const arc: OpenArc = { slot: owner.root, slots: open.slots, context: open.context, label: open.label, parent: owner.parent, under: at, rested: null };
+  if (options.rest && at) arc.rested = placeAt(ring.center, at, levelView(arc).count);
   updateRadial({ arc, item: keyboard ? 0 : null, hovered: owner.root, arcInstant: keyboard, ...(keyboard ? { keyboard: true } : {}) });
-  // A look made since (an agent installed meanwhile) that changes what the arc lists: it is laid out again, in place.
+  // A look made since (an agent installed meanwhile) that changes what the level lists: it is laid out again, in place.
   if (look) {
     void look.done.then(() => {
       const now = radialStore.getState().ring;
       if (!now?.arc || now.arc.slots !== arc.slots) return;
       const again = arcOf(owner.slot, owner.context);
       if (!again || again.slots.length === 0 || idsOf(again.slots, again.context) === idsOf(arc.slots, arc.context)) return;
-      const { middle, count, step } = arcToward(now.center, owner.direction, again.slots.length, ringArea(window));
+      const count = Math.min(again.slots.length, FULL_RING);
       const item = now.item != null && now.item < count ? now.item : null;
-      updateRadial({ arc: { ...now.arc, middle, count, step, slots: again.slots, context: again.context }, item });
+      updateRadial({ arc: { ...now.arc, slots: again.slots, context: again.context }, item });
     });
   }
 }
 
 /**
- * Back one step: from an arc that took another's place (Arrange's layouts, from More's), to that one, the wedge it
- * opened from pointed at; else to the ring, its wedge still pointed at.
+ * Back one step: from a level that took another's place (Arrange's layouts, from More's), to that one, the place it opened
+ * from pointed at (by the keyboard: the pointer is on the hub); else to the ring, its wedge still pointed at.
  */
 export function closeArc(options: { keyboard?: boolean } = {}) {
   cancelArcIntent();
@@ -105,34 +152,47 @@ export function closeArc(options: { keyboard?: boolean } = {}) {
   const arc = ring?.arc;
   if (!ring || !arc) return;
   const keyboard = options.keyboard ? { keyboard: true } : {};
-  if (arc.parent) updateRadial({ arc: arc.parent.arc, item: arc.parent.item, hovered: arc.slot, arcInstant: true, ...keyboard });
-  else updateRadial({ arc: null, item: null, hovered: arc.slot, ...keyboard });
+  if (arc.parent) updateRadial({ arc: arc.parent.arc, item: options.keyboard ? arc.parent.item : null, hovered: arc.slot, arcInstant: true, ...keyboard });
+  else updateRadial({ arc: null, item: null, hovered: options.keyboard ? arc.slot : null, ...keyboard });
 }
 
-/** The keyboard points at `item` of the open arc: an arc unarmed under the pointer is armed, the keyboard chose to be there. */
+/** The hub, Escape and Backspace: back one step from a level, and from the ring closes it (Backspace excepted: install.ts). */
+export function backOrClose(options: { keyboard?: boolean } = {}) {
+  if (radialStore.getState().ring?.arc) closeArc(options);
+  else closeRadial();
+}
+
+/** The keyboard points at place `item` of the open level: a level unarmed under the pointer is armed, the keyboard chose to be there. */
 export function pointItemByKeyboard(item: number | null) {
   const arc = radialStore.getState().ring?.arc;
   updateRadial({ item, keyboard: true, ...(arc?.under ? { arc: { ...arc, under: null } } : {}) });
 }
 
-/** Whether `from` is still where the pointer (or the keyboard) rests, its arc not open yet. */
+/** Whether `from` is still where the pointer (or the keyboard) rests, its level not open yet. */
 function stillPointed(ring: RadialOpen, from: ArcFrom): boolean {
-  if ("slot" in from) return ring.hovered === from.slot && ring.item == null && !(ring.arc && ring.arc.slot === from.slot && !ring.arc.parent);
+  if ("slot" in from) return ring.hovered === from.slot && !ring.arc;
   return ring.arc != null && ring.item === from.item && !ring.arc.under;
 }
 
 let intent: { timer: ReturnType<typeof setTimeout>; key: string } | null = null;
 
-/** The pointer has come to rest on a wedge with an arc: its arc opens after ARC_INTENT_MS, unless it moves on. */
-export function scheduleArcIntent(from: ArcFrom) {
-  const key = "slot" in from ? `r${from.slot}` : `a${from.item}`;
+// No timer outlives the ring: a close (Tab, the wheel, a press outside, a chip that runs) ends a held slide's pending rest.
+radialStore.subscribe((state) => {
+  if (!state.ring && intent !== null) clearIntent();
+});
+
+/** A held slide has come to rest on a chip with a level: its level opens after ARC_INTENT_MS, unless it moves on or lets go. */
+function scheduleArcIntent(from: ArcFrom) {
+  const open = radialStore.getState().ring;
+  if (!open) return;
+  const key = `${viewKeyOf(open)}:${"slot" in from ? `r${from.slot}` : `a${from.item}`}`;
   if (intent?.key === key) return;
   clearIntent();
-  const slots = radialStore.getState().ring?.arc?.slots;
   const timer = setTimeout(() => {
     intent = null;
     const { ring } = radialStore.getState();
-    if (ring && stillPointed(ring, from) && ("slot" in from || ring.arc?.slots === slots)) openArc({ from });
+    // Only a slide rests: a button let go or a press the system took away since, and nothing opens.
+    if (ring?.pressed && ring.sliding && viewKeyOf(ring) === viewKeyOf(open) && stillPointed(ring, from)) openArc({ from, rest: true });
   }, ARC_INTENT_MS);
   intent = { timer, key };
 }
@@ -144,64 +204,34 @@ function clearIntent() {
 
 export function cancelArcIntent() {
   clearIntent();
-  cancelArcLeave();
-}
-
-let leave: ReturnType<typeof setTimeout> | null = null;
-
-/**
- * The pointer is on another wedge of the ring: the arc closes once it rests there (ARC_INTENT_MS),
- * not while it crosses the ring on its way to an arc turned away from its wedge by the window's edge.
- * Rested on a wedge with an arc of its own (Other agent, from Arrange's), that arc opens in its place.
- */
-function scheduleArcLeave() {
-  if (leave !== null) return;
-  leave = setTimeout(() => {
-    leave = null;
-    const { ring } = radialStore.getState();
-    if (!ring?.arc || ring.hovered === ring.arc.slot || ring.item != null) return;
-    updateRadial({ arc: null, item: null });
-    if (ring.hovered !== null && opensArc({ slot: ring.hovered })) openArc({ from: { slot: ring.hovered } });
-  }, ARC_INTENT_MS);
-}
-
-function cancelArcLeave() {
-  if (leave !== null) clearTimeout(leave);
-  leave = null;
 }
 
 /**
- * The pointer, at `pointer`, now points at `slot` of the ring and `item` of the arc: the ring's pointed wedge and
- * the arc's follow. Resting on a wedge with an arc opens it; resting on another wedge of the ring closes the arc
- * open; resting on its own wedge, from an arc that took its own's place, brings its own back (More's).
+ * The pointer, at `pointer`, now points at place `place` of the dial on screen (the ring's chips, or the open level's):
+ * null over the hub, past the dial or over an empty place. A level's places lie under the pointer, unarmed, until it has
+ * moved past SLIDE_THRESHOLD from where they came under it. A held slide that rests on a chip with a level opens it (hover
+ * never does), once: not on the place that was under it when the last level opened.
  */
-export function pointTo(slot: number | null, item: number | null, pointer?: Point) {
-  if (pointer) lastPointer = pointer;
+export function pointTo(place: number | null, pointer?: Point) {
   const { ring } = radialStore.getState();
   if (!ring) return;
+  if (pointer) lastPointer = { point: pointer, context: ring.context };
   let arc = ring.arc ?? null;
-  // Its wedges came under the pointer: it arms once the pointer has moved off where it stood.
   if (arc?.under && pointer && Math.hypot(pointer.x - arc.under.x, pointer.y - arc.under.y) > SLIDE_THRESHOLD) {
     arc = { ...arc, under: null };
     updateRadial({ arc });
   }
-  if (arc) {
-    if (slot !== null && slot !== arc.slot) {
-      clearIntent();
-      scheduleArcLeave();
-      if (slot !== ring.hovered || ring.item != null) updateRadial({ hovered: slot, item: null });
-      return;
-    }
-    // In the arc, on its wedge, or past the rim on the way to the arc: the arc stays, its wedge pointed as its parent.
-    cancelArcLeave();
-    const at = arc.under ? null : item;
-    if (at !== null && opensArc({ item: at })) scheduleArcIntent({ item: at });
-    else if (slot === arc.slot && arc.parent) scheduleArcIntent({ slot });
-    else clearIntent();
-    if (at !== (ring.item ?? null) || ring.hovered !== arc.slot) updateRadial({ item: at, hovered: arc.slot });
-    return;
+  const view = arc ? levelView(arc) : viewOf(ring);
+  const at = place !== null && view.places[place] && !arc?.under ? place : null;
+  if (arc?.rested != null && at !== null && at !== arc.rested) {
+    arc = { ...arc, rested: null };
+    updateRadial({ arc });
   }
-  if (slot !== null && opensArc({ slot })) scheduleArcIntent({ slot });
+  const rests = ring.pressed && ring.sliding && at !== null && !(arc && at === arc.rested);
+  const from: ArcFrom | null = at === null ? null : arc ? { item: at } : { slot: at };
+  if (rests && from && opensArc(from)) scheduleArcIntent(from);
   else clearIntent();
-  if (slot !== ring.hovered) updateRadial({ hovered: slot });
+  if (arc) {
+    if (at !== (ring.item ?? null) || ring.hovered !== arc.slot) updateRadial({ item: at, hovered: arc.slot });
+  } else if (at !== ring.hovered) updateRadial({ hovered: at });
 }

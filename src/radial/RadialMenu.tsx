@@ -7,28 +7,12 @@ import { projectsStore } from "@/store/projects";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
 import type { Point } from "@/agents/terminals";
-import { cancelArcIntent, pointItemByKeyboard, pointTo } from "./arc";
-import { chooseItem, chooseSlot } from "./choose";
+import { arcKey, backOrClose, cancelArcIntent, lineAt, pointItemByKeyboard, pointTo, viewOf } from "./arc";
+import { chooseSlot } from "./choose";
 import { radialMessages } from "./messages";
-import {
-  ARC_HIT,
-  ARC_OUTER,
-  arcHitPath,
-  arcPopOffset,
-  arcPosition,
-  arcWedgePath,
-  HIT_RADIUS,
-  HUB_RADIUS,
-  OUTER_RADIUS,
-  POP,
-  pointingAt,
-  popOffset,
-  slotPosition,
-  wedgePath,
-  type Pointing,
-} from "./gesture";
-import { closeRadial, radialStore, updateRadial, useRadial, type OpenArc } from "./radialState";
-import { lineOf, ringLines, wedgeCountOf, type RingLine } from "./rings";
+import { aimAt, HIT_RADIUS, HUB_RADIUS, OUTER_RADIUS, placeAt, POP, popOffset, slotPosition, wedgePath } from "./gesture";
+import { closeRadial, radialStore, updateRadial, useRadial } from "./radialState";
+import type { RingLine } from "./rings";
 
 /** The ring closes when its context goes: another workspace or project, a dialog, the palette. */
 function closeOnLeave() {
@@ -47,35 +31,21 @@ function closeOnLeave() {
 /** A press on the ring leaves the keyboard where it was: after "Paste", Enter still goes to the terminal. */
 const keepKeyboard = (event: PointerEvent) => event.preventDefault();
 
-/** Half the side of a ring wedge's box: the wheel, the pointed wedge's move and its hairline. */
+/** Half the side of a wedge's box: the wheel, the pointed wedge's move and its hairline. */
 const BOX = OUTER_RADIUS + POP + 2;
-/** The same for a wedge of an arc. */
-const ARC_BOX = ARC_OUTER + POP + 2;
 
-/** What the pointer points at, by its place on the wheel and the open arc. */
-function pointingUnder(event: { clientX: number; clientY: number }): Pointing {
-  const { ring } = radialStore.getState();
-  if (!ring) return { slot: null, item: null };
-  return pointingAt(ring.center, { x: event.clientX, y: event.clientY }, wedgeCountOf(ring.kind), ring.arc ?? null);
-}
-
-/** With the mouse, after a click: the wedge pointed at follows the pointer, and resting on a wedge with an arc opens it. A slide's is install.ts's. */
+/** With the mouse, after a click: the place pointed at follows the pointer. A slide's is install.ts's. */
 function follow(event: PointerEvent) {
   const { ring } = radialStore.getState();
   if (!ring) return;
   // The pointer takes the wheel back from the keyboard: the wedges ease again.
   if (ring.keyboard) updateRadial({ keyboard: false });
   if (ring.pressed) return;
-  const { slot, item } = pointingUnder(event);
-  pointTo(slot, item, { x: event.clientX, y: event.clientY });
+  const pointer: Point = { x: event.clientX, y: event.clientY };
+  pointTo(placeAt(ring.center, pointer, viewOf(ring).count), pointer);
 }
 
-/** Which arc is open, as a key: its wedge on the ring, then the wedges it opened from (More's Arrange: `7.4`). A new arc enters anew. */
-function arcKey(arc: OpenArc): string {
-  return arc.parent ? `${arcKey(arc.parent.arc)}.${arc.parent.item}` : `${arc.slot}`;
-}
-
-/** The pointer left the wheel: nothing is pointed at, an open arc stays open. */
+/** The pointer left the wheel: nothing is pointed at, an open level stays open. */
 function unpoint() {
   const { ring } = radialStore.getState();
   if (!ring || ring.pressed) return;
@@ -98,7 +68,7 @@ interface WedgeProps {
   pressed: boolean;
   /** Data attributes that say which wedge it is. */
   data: Record<string, string | number>;
-  /** A wedge with an arc: whether its arc is open. */
+  /** A wedge with a level: whether it is open. */
   expanded?: boolean;
   onFocus: () => void;
   onBlur: () => void;
@@ -106,9 +76,9 @@ interface WedgeProps {
 }
 
 /**
- * One command of the wheel or of an arc. A real button, for the keyboard and assistive
+ * One command of the wheel or of a level. A real button, for the keyboard and assistive
  * technology, but not for the mouse: the hit areas above it take the pointer, so the wedge
- * pointed at may move out without its edge flickering. The one marked among its arc's (the saved
+ * pointed at may move out without its edge flickering. The one marked among its level's (the saved
  * layout, the default agent) carries a tick by its icon, as its list ticks it, and says so in the hub.
  */
 function Wedge({ line, path, label, pop, box, pointed, pressed, data, expanded, onFocus, onBlur, onClick }: WedgeProps) {
@@ -170,12 +140,12 @@ function Wedge({ line, path, label, pop, box, pointed, pressed, data, expanded, 
   );
 }
 
-/** The ring of the right click, a wheel of wedges around a hub, and the arc a wedge opens (More, Arrange, Other agent). */
+/** The ring of the right click: a wheel of wedges around a hub. A wedge with a level (More, Arrange, Other agent) swaps the wheel's wedges for its entries, and the hub goes back. */
 export function RadialMenu() {
   const ring = useRadial((s) => s.ring);
   const t = useMessages(radialMessages);
-  // The wedge the mouse holds down: `r3` on the ring, `a1` in the arc.
-  const [pressed, setPressed] = useState<string | null>(null);
+  // The place the mouse holds down.
+  const [pressed, setPressed] = useState<number | null>(null);
   useEffect(closeOnLeave, []);
   useEffect(() => cancelArcIntent, []);
   // A press the window lost (alt-tab mid-click) never sees its pointerup: the wedge does not stay sunk.
@@ -185,27 +155,49 @@ export function RadialMenu() {
     return () => window.removeEventListener("blur", release);
   }, []);
   if (!ring) return null;
-  const lines = ringLines(ring.kind, ring.context);
   const arc = ring.arc ?? null;
-  const items = arc ? arc.slots.map((slot) => lineOf(slot, arc.context)) : [];
-  const item = arc ? (ring.item ?? null) : null;
-  const pointed = item !== null ? items[item] : ring.hovered !== null ? lines[ring.hovered] : null;
-  const keyOf = ({ slot, item: at }: Pointing) => (at !== null ? `a${at}` : slot !== null ? `r${slot}` : null);
-  /** A click runs the wedge it points at, a gap and the slack around included; a wedge with an arc opens it; elsewhere, it closes. */
+  const view = viewOf(ring);
+  const lines = view.places.map((_, place) => lineAt(view, place));
+  const place = arc ? (ring.item ?? null) : ring.hovered;
+  const pointed = place !== null ? lines[place] : null;
+  const under = (event: { clientX: number; clientY: number }) => aimAt(ring.center, { x: event.clientX, y: event.clientY }, view.count);
+  /** A click runs the place it points at, a gap and the slack around included; a chip with a level opens it; an empty place does nothing; past the dial, it closes. */
   const choose = (event: MouseEvent) => {
     setPressed(null);
-    const at = pointingUnder(event);
-    if (at.item !== null) {
-      if (items[at.item]?.enabled) chooseItem(at.item, { at: { x: event.clientX, y: event.clientY } });
-    } else if (at.slot !== null) {
-      if (lines[at.slot]?.enabled) chooseSlot(at.slot);
-    } else closeRadial();
+    const aim = under(event);
+    if (aim.zone === "place") {
+      if (lines[aim.place]?.enabled) chooseSlot(aim.place, { at: { x: event.clientX, y: event.clientY } });
+    } else if (aim.zone === "out") closeRadial();
   };
   const press = (event: PointerEvent) => {
     keepKeyboard(event);
-    if (event.button === 0) setPressed(keyOf(pointingUnder(event)));
+    const aim = under(event);
+    if (event.button === 0) setPressed(aim.zone === "place" ? aim.place : null);
   };
   const release = () => setPressed(null);
+  const chips = lines.map((line, at) =>
+    line ? (
+      <Wedge
+        key={at}
+        line={line}
+        path={wedgePath(at, lines.length)}
+        label={slotPosition(at, lines.length)}
+        pop={popOffset(at, lines.length)}
+        box={BOX}
+        pointed={place === at}
+        pressed={pressed === at}
+        data={arc ? { "data-radial-item": at } : { "data-radial-slot": at, ...(line.more ? { "data-radial-more": "" } : {}) }}
+        expanded={line.opens ? false : undefined}
+        onFocus={() => (arc ? pointItemByKeyboard(at) : updateRadial({ hovered: at, keyboard: true }))}
+        onBlur={() => {
+          const now = radialStore.getState().ring;
+          if (now?.arc ? now.item === at : now?.hovered === at) updateRadial(now?.arc ? { item: null } : { hovered: null });
+        }}
+        // A click here is the keyboard's or assistive technology's (the pointer's is the hit circle's): a level it opens is the keyboard's.
+        onClick={() => chooseSlot(at, { keyboard: true })}
+      />
+    ) : null,
+  );
   return (
     // It opens at once, where the right click was: opened tens of times a day, and the wedge under a
     // sliding pointer must not move while the wheel grows.
@@ -220,31 +212,8 @@ export function RadialMenu() {
         unpoint();
       }}
     >
-      {lines.map((line, slot) =>
-        line ? (
-          <Wedge
-            key={slot}
-            line={line}
-            path={wedgePath(slot, lines.length)}
-            label={slotPosition(slot, lines.length)}
-            pop={popOffset(slot, lines.length)}
-            box={BOX}
-            pointed={ring.hovered === slot}
-            pressed={pressed === `r${slot}`}
-            data={{ "data-radial-slot": slot, ...(line.more ? { "data-radial-more": "" } : {}) }}
-            expanded={line.opens ? arc?.slot === slot : undefined}
-            onFocus={() => {
-              // Back on the ring from the arc: the arc closes, unless it is this wedge's own.
-              const open = radialStore.getState().ring?.arc;
-              updateRadial(open?.slot === slot ? { hovered: slot, keyboard: true, item: null } : { hovered: slot, keyboard: true, arc: null, item: null });
-            }}
-            onBlur={() => radialStore.getState().ring?.hovered === slot && !radialStore.getState().ring?.arc && updateRadial({ hovered: null })}
-            onClick={() => chooseSlot(slot)}
-          />
-        ) : null,
-      )}
-      {arc && (
-        // The arc fans out from its wedge: it grows from the ring's center, a fade alone when motion is reduced, at once from the keyboard.
+      {arc ? (
+        // A level takes the ring's place: its entries grow from the ring's center, a fade alone when motion is reduced, at once from the keyboard.
         <div
           key={arcKey(arc)}
           role="group"
@@ -254,40 +223,10 @@ export function RadialMenu() {
           data-instant={ring.arcInstant ? "" : undefined}
           className="absolute top-0 left-0 animate-in fade-in-0 zoom-in-95 duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:[--tw-enter-scale:1]"
         >
-          {items.map((line, index) =>
-            line ? (
-              <Wedge
-                key={index}
-                line={line}
-                path={arcWedgePath(arc, index)}
-                label={arcPosition(arc, index)}
-                pop={arcPopOffset(arc, index)}
-                box={ARC_BOX}
-                pointed={item === index}
-                pressed={pressed === `a${index}`}
-                data={{ "data-radial-item": index }}
-                expanded={line.opens ? false : undefined}
-                onFocus={() => pointItemByKeyboard(index)}
-                onBlur={() => radialStore.getState().ring?.item === index && updateRadial({ item: null })}
-                // Only the keyboard or assistive technology clicks a wedge itself: an arc it opens is the keyboard's.
-                onClick={() => chooseItem(index, { keyboard: true })}
-              />
-            ) : null,
-          )}
-          {/* The pointer's side of the arc: its band and the slack around it, from the ring's rim out. */}
-          <svg aria-hidden className="pointer-events-none absolute overflow-visible" style={{ left: -ARC_HIT, top: -ARC_HIT, width: 2 * ARC_HIT, height: 2 * ARC_HIT }} viewBox={`${-ARC_HIT} ${-ARC_HIT} ${2 * ARC_HIT} ${2 * ARC_HIT}`}>
-            <path
-              data-radial-arc-hit
-              d={arcHitPath(arc)}
-              fill="transparent"
-              className={cn("pointer-events-auto", item !== null && items[item]?.enabled && "cursor-pointer")}
-              onPointerDown={press}
-              onPointerUp={release}
-              onPointerCancel={release}
-              onClick={choose}
-            />
-          </svg>
+          {chips}
         </div>
+      ) : (
+        chips
       )}
       {/* The pointer's side of the wheel: one circle, so that the corners of its box fall through to the canvas and close it. */}
       <div
@@ -303,23 +242,50 @@ export function RadialMenu() {
       <button
         type="button"
         data-radial-hub
-        aria-label={t.closeMenu}
+        aria-label={arc ? (arc.parent ? t.backTo(arc.parent.arc.label) : t.backToMenu) : t.closeMenu}
         onPointerDown={keepKeyboard}
-        onClick={closeRadial}
+        // A double click on the hub goes back and goes no farther: a second click never closes the ring from a level's step back.
+        onClick={(event) => {
+          if (event.detail > 1 && !radialStore.getState().ring?.arc) return;
+          backOrClose();
+        }}
         className="pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-dp-line bg-dp-surface text-dp-text-2 transition-[color,background-color,scale] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-card hover:text-dp-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset active:scale-[0.97] motion-reduce:transition-[color,background-color] motion-reduce:active:scale-100"
         style={{ left: 0, top: 0, width: 2 * HUB_RADIUS, height: 2 * HUB_RADIUS }}
       >
-        {pointed ? (
-          // The full name of the wedge pointed at, and why it cannot run (or its note: the saved layout). The button keeps its own name: it closes the menu.
-          <span aria-hidden className="flex flex-col items-center gap-1 px-1 text-center">
-            <span className="line-clamp-2 text-(length:--text-ui) leading-4 font-medium text-balance text-dp-text">{pointed.label}</span>
-            {(pointed.reason ?? pointed.note) && <span className="line-clamp-2 text-xs text-balance text-dp-text-3">{sentence(pointed.reason ?? pointed.note!)}</span>}
-          </span>
-        ) : (
-          <X className="size-4" />
-        )}
+        <HubText pointed={pointed} level={arc?.label ?? null} />
       </button>
     </div>
+  );
+}
+
+/**
+ * What the hub says. At rest on the ring, a ×. At rest in a level, "‹ " and the level's name. With a chip pointed at: its
+ * full name, then why it cannot run, else its note (the saved layout), else, in a level, the level's name. The button
+ * keeps its own name: it closes the menu, or goes back.
+ */
+function HubText({ pointed, level }: { pointed: RingLine | null; level: string | null }) {
+  const t = useMessages(radialMessages);
+  const ink = "line-clamp-2 text-(length:--text-ui) leading-4 font-medium text-balance text-dp-text";
+  if (!pointed) {
+    return level === null ? (
+      <X className="size-4" />
+    ) : (
+      <span aria-hidden className={cn(ink, "px-1 text-center")}>
+        {t.levelName(level)}
+      </span>
+    );
+  }
+  const second = pointed.reason ?? pointed.note;
+  return (
+    // The full name of the chip pointed at, and why it cannot run (or its note: the saved layout).
+    <span aria-hidden className="flex flex-col items-center gap-1 px-1 text-center">
+      <span className={ink}>{pointed.label}</span>
+      {second ? (
+        <span className="line-clamp-2 text-xs text-balance text-dp-text-3">{sentence(second)}</span>
+      ) : level !== null ? (
+        <span className="line-clamp-2 text-xs text-balance text-dp-text-3">{level}</span>
+      ) : null}
+    </span>
   );
 }
 

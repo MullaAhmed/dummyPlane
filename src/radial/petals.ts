@@ -64,6 +64,9 @@ export function lookForAgents(): { ready: boolean; done: Promise<unknown> } {
   return { ready, done: agentsStore.getState().load().catch(() => undefined) };
 }
 
+/** Whether the first look at this machine's agents is still to come: the arc of Other agent lists nothing final until then. */
+export const waitingForAgents = (): boolean => !agentsStore.getState().loaded;
+
 /**
  * The arc of the canvas ring's Other agent: the agents its list offers (src/agents/otherAgents.ts), in the same order,
  * the default agent marked, each started at the ring's press point by the list's own routine. Where no agent of a

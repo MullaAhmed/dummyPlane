@@ -11,8 +11,9 @@ import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
 import { nodesStore } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
-import { ARC_INNER, arcAngle, arcPosition, arcWedgePath, HIT_RADIUS, OUTER_RADIUS, POP, slotDirection, slotPosition, wedgePath } from "./gesture";
-import { ARC_INTENT_MS, openArc } from "./arc";
+import { HIT_RADIUS, slotPosition, wedgePath } from "./gesture";
+import { openArc } from "./arc";
+import { RINGS } from "./rings";
 import { reviewStore } from "@/review/reviewStore";
 import { openRadial, radialStore, updateRadial } from "./radialState";
 import { RadialMenu } from "./RadialMenu";
@@ -78,7 +79,7 @@ const open = () =>
     }),
   );
 const buttons = () => [...document.querySelectorAll<HTMLButtonElement>("[data-radial-slot]")];
-const hub = () => document.querySelector<HTMLButtonElement>('[aria-label="Close the menu"]')!;
+const hub = () => document.querySelector<HTMLButtonElement>("[data-radial-hub]")!;
 const hit = () => document.querySelector<HTMLElement>("[data-radial-hit]")!;
 /** Where a wedge's icon and name sit, from the ring's center: its box is the wheel's, centered on it. */
 const labelAt = (button: HTMLButtonElement) => {
@@ -241,107 +242,94 @@ it("lets go of a press the window lost: no wedge stays sunk", async () => {
   expect(sunk()).toHaveLength(0);
 });
 
-describe("the More arc", () => {
-  /** A point at `radius` from the ring's center (300, 300), in direction `angle` (radians, 0 at the right, clockwise). */
-  const toward = (angle: number, radius: number) => ({ x: 300 + radius * Math.cos(angle), y: 300 + radius * Math.sin(angle) });
-  /** More, the terminal ring's last wedge: ↖. */
-  const MORE = toward((-135 * Math.PI) / 180, 100);
-  const items = () => [...document.querySelectorAll<HTMLButtonElement>("[data-radial-item]")];
-  const arcOf = () => radialStore.getState().ring!.arc!;
-  const arcHit = () => document.querySelector<SVGPathElement>("[data-radial-arc-hit]")!;
-  const more = () => document.querySelector<HTMLButtonElement>("[data-radial-more]")!;
+
+/** A point at `radius` from the ring's center (300, 300), in direction `angle` (radians, 0 at the right, clockwise). */
+const toward = (angle: number, radius: number) => ({ x: 300 + radius * Math.cos(angle), y: 300 + radius * Math.sin(angle) });
+/** Place `place` of a dial of `count`, clockwise from the top. */
+const placeOf = (place: number, count: number, radius = 100) => toward(((-90 + (place * 360) / count) * Math.PI) / 180, radius);
+const items = () => [...document.querySelectorAll<HTMLButtonElement>("[data-radial-item]")];
+const arcOf = () => radialStore.getState().ring!.arc!;
+const level = () => document.querySelector<HTMLElement>("[data-radial-arc]");
+const more = () => document.querySelector<HTMLButtonElement>("[data-radial-more]")!;
+const nextFrame = () => act(async () => void (await new Promise((resolve) => requestAnimationFrame(resolve))));
+/** More, the terminal ring's last wedge: ↖. */
+const MORE = placeOf(7, 8);
+
+describe("the More level", () => {
   afterEach(() => vi.useRealTimers());
 
-  it("opens once the pointer rests on More, never while it sweeps across it", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    await open();
-    await pointer(hit(), "pointermove", MORE.x, MORE.y);
-    expect(radialStore.getState().ring!.hovered).toBe(7);
-    await act(async () => vi.advanceTimersByTime(ARC_INTENT_MS - 40));
-    // On to « Pause » before the delay is over: nothing opens.
-    await pointer(hit(), "pointermove", 300 - 100, 300);
-    await act(async () => vi.advanceTimersByTime(1000));
-    expect(radialStore.getState().ring!.arc ?? null).toBeNull();
-    expect(items()).toHaveLength(0);
-    await pointer(hit(), "pointermove", MORE.x, MORE.y);
-    await act(async () => vi.advanceTimersByTime(ARC_INTENT_MS));
-    expect(radialStore.getState().ring!.arc).not.toBeNull();
-    expect(more().getAttribute("aria-expanded")).toBe("true");
-  });
-
-  it("opens at once on a click on More, and the ring stays", async () => {
+  it("opens at once on a click on More, its entries in the ring's places and the ring's wedges gone", async () => {
     await open();
     expect(more().getAttribute("aria-expanded")).toBe("false");
     await pointer(hit(), "click", MORE.x, MORE.y);
     expect(radialStore.getState().ring).not.toBeNull();
     expect(items().map((b) => b.getAttribute("aria-label"))).toEqual(["Copy", "Stop the process", "Duplicate", "Leave the group", "Arrange"]);
     expect(items().map((b) => b.textContent)).toEqual(["Copy", "Stop", "Duplicate", "Leave group", "Arrange"]);
-    expect(document.querySelector("[data-radial-arc]")!.getAttribute("role")).toBe("group");
-    expect(document.querySelector("[data-radial-arc]")!.getAttribute("aria-label")).toBe("More");
+    expect(buttons()).toHaveLength(0);
+    expect(level()!.getAttribute("role")).toBe("group");
+    expect(level()!.getAttribute("aria-label")).toBe("More");
   });
 
-  it("draws its wedges as the ring's, outside it, fanned out from More along its curve", async () => {
+  it("draws its entries as the ring's wedges, evenly round the same dial", async () => {
     await open();
+    const ring = buttons()[0].querySelector("path")!.getAttribute("class");
     await pointer(hit(), "click", MORE.x, MORE.y);
-    const arc = arcOf();
-    // Centred on More: the window has room for it whole.
-    expect(arc.count).toBe(5);
-    expect(arc.middle).toBeCloseTo((-135 * Math.PI) / 180, 9);
-    expect(items().map((b, i) => b.querySelector("path")!.getAttribute("d") === arcWedgePath(arc, i))).toEqual(Array(5).fill(true));
-    expect(labelAt(items()[2])).toEqual(arcPosition(arc, 2));
-    // The same look: the same classes on the outline as a wedge of the ring.
-    expect(items()[0].querySelector("path")!.getAttribute("class")).toBe(buttons()[0].querySelector("path")!.getAttribute("class"));
-    expect(ARC_INNER).toBeGreaterThan(OUTER_RADIUS + POP);
+    expect(items().map((b, i) => b.querySelector("path")!.getAttribute("d") === wedgePath(i, 5))).toEqual(Array(5).fill(true));
+    expect(labelAt(items()[2])).toEqual(slotPosition(2, 5));
+    expect(items()[0].querySelector("path")!.getAttribute("class")).toBe(ring);
   });
 
-  it("points within the arc, keeps it open over the ring's slack, and closes it once the pointer rests on another wedge of the ring", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  it("makes the hub Back: '‹ More' at rest, the chip's name and the level's under a pointed one", async () => {
     await open();
     await pointer(hit(), "click", MORE.x, MORE.y);
-    const arc = arcOf();
-    const second = toward(arcAngle(arc, 2), 188);
-    await pointer(arcHit(), "pointermove", second.x, second.y);
-    expect([radialStore.getState().ring!.item, radialStore.getState().ring!.hovered]).toEqual([2, 7]);
-    expect(hub().textContent).toBe("Duplicate");
+    expect(hub().getAttribute("aria-label")).toBe("Back to the menu");
+    expect(hub().textContent).toBe("‹ More");
+    // Its places lie under the pointer, unarmed: nothing is pointed at until it has moved.
+    expect(radialStore.getState().ring!.arc!.under).toEqual(MORE);
+    await pointer(hit(), "pointermove", MORE.x + 2, MORE.y);
+    expect(radialStore.getState().ring!.item ?? null).toBeNull();
+    const third = placeOf(2, 5);
+    await pointer(hit(), "pointermove", third.x, third.y);
+    expect(radialStore.getState().ring!.item).toBe(2);
+    expect([...hub().querySelectorAll("span span")].map((s) => s.textContent)).toEqual(["Duplicate", "More"]);
     expect(items()[2].style.translate).not.toBe("");
-    // Past the rim beside another wedge: the ring's slack, the arc's no longer, and nothing closes.
-    const slack = toward(Math.PI * 0.6, 150);
-    await pointer(hit(), "pointermove", slack.x, slack.y);
-    expect([radialStore.getState().ring!.item, radialStore.getState().ring!.arc, radialStore.getState().ring!.hovered]).toEqual([null, arc, 7]);
-    // On « Pause », the ring's: pointed at once, the arc gone once the pointer rests there.
-    await pointer(hit(), "pointermove", 300 - 100, 300);
-    expect([radialStore.getState().ring!.arc, radialStore.getState().ring!.hovered]).toEqual([arc, 6]);
-    await act(async () => vi.advanceTimersByTime(ARC_INTENT_MS));
-    expect([radialStore.getState().ring!.arc, radialStore.getState().ring!.hovered]).toEqual([null, 6]);
+    // A greyed one says why, never the level's name in its place.
+    const copy = placeOf(0, 5);
+    await pointer(hit(), "pointermove", copy.x, copy.y);
+    expect([...hub().querySelectorAll("span span")].map((s) => s.textContent)).toEqual(["Copy", "Nothing selected"]);
   });
 
-  it("can be reached across the ring when the window's corner turned it away from More (flip)", async () => {
+  it("goes back to the ring on the hub, the ring staying open with More still there", async () => {
+    await open();
+    await pointer(hit(), "click", MORE.x, MORE.y);
+    await act(async () => hub().click());
+    expect(radialStore.getState().ring).toMatchObject({ arc: null, item: null });
+    expect(buttons()).toHaveLength(8);
+    expect(hub().getAttribute("aria-label")).toBe("Close the menu");
+    await act(async () => hub().click());
+    expect(radialStore.getState().ring).toBeNull();
+  });
+
+  it("never opens by hover, however long the pointer rests on More", async () => {
     vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-    await act(async () =>
-      openRadial({
-        kind: "terminal",
-        client: { x: 152, y: 152 },
-        center: { x: 152, y: 152 },
-        context: { project: true, workspaceId: "w1", terminalCount: 1, terminalId: "batman", at: { x: 152, y: 152 } },
-        pressed: false,
-        sliding: false,
-        hovered: null,
-      }),
-    );
-    const from = (angle: number, radius: number) => ({ x: 152 + radius * Math.cos(angle), y: 152 + radius * Math.sin(angle) });
-    const more = from((-135 * Math.PI) / 180, 100);
-    await pointer(hit(), "click", more.x, more.y);
-    const arc = arcOf();
-    // Turned round to the side with room, away from More.
-    expect(Math.abs(arcAngle(arc, 2) - (-135 * Math.PI) / 180)).toBeGreaterThan(Math.PI / 2);
-    // Straight across the ring: over the wedge opposite More, then into the arc's middle wedge.
-    const across = from(arcAngle(arc, 2), 100);
-    await pointer(hit(), "pointermove", across.x, across.y);
-    await act(async () => vi.advanceTimersByTime(ARC_INTENT_MS - 40));
-    const target = from(arcAngle(arc, 2), 190);
-    await pointer(arcHit(), "pointermove", target.x, target.y);
-    await act(async () => vi.advanceTimersByTime(1000));
-    expect([radialStore.getState().ring!.arc, radialStore.getState().ring!.item]).toEqual([arc, 2]);
+    await open();
+    await pointer(hit(), "pointermove", MORE.x, MORE.y);
+    expect(radialStore.getState().ring!.hovered).toBe(7);
+    await act(async () => vi.advanceTimersByTime(2000));
+    expect(radialStore.getState().ring!.arc ?? null).toBeNull();
+    expect(items()).toHaveLength(0);
+  });
+
+  it("goes back on a click on the hub and no farther on a double click: a second click never closes the ring from the step back", async () => {
+    await open();
+    await pointer(hit(), "click", MORE.x, MORE.y);
+    await act(async () => hub().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
+    expect(radialStore.getState().ring!.arc).toBeNull();
+    await act(async () => hub().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 2 })));
+    expect(radialStore.getState().ring).not.toBeNull();
+    // A deliberate close from the ring's own hub still works.
+    await act(async () => hub().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 })));
+    expect(radialStore.getState().ring).toBeNull();
   });
 
   it("stays open when the pointer leaves the wheel", async () => {
@@ -353,41 +341,39 @@ describe("the More arc", () => {
     expect(radialStore.getState().ring!.arc).not.toBeNull();
   });
 
-  it("runs the wedge a click in the arc points at, once the menu has gone; a greyed one does nothing", async () => {
+  it("runs the entry a click in the level points at, once the menu has gone; a greyed one does nothing", async () => {
     await open();
     await pointer(hit(), "click", MORE.x, MORE.y);
-    const arc = arcOf();
-    // « Copy », first in More: nothing is selected, nothing runs.
-    const first = toward(arcAngle(arc, 0), 188);
-    await pointer(arcHit(), "click", first.x, first.y);
+    // The click that opened it, and one at once: nothing is chosen under the pointer. « Copy », first in More: nothing is selected.
+    const first = placeOf(0, 5);
+    await pointer(hit(), "pointermove", first.x, first.y);
+    await pointer(hit(), "click", first.x, first.y);
     expect(radialStore.getState().ring).not.toBeNull();
-    const duplicate = toward(arcAngle(arc, 2), 200);
-    await pointer(arcHit(), "click", duplicate.x, duplicate.y);
+    const duplicate = placeOf(2, 5, 120);
+    await pointer(hit(), "pointermove", duplicate.x, duplicate.y);
+    await pointer(hit(), "click", duplicate.x, duplicate.y);
     expect(radialStore.getState().ring).toBeNull();
-    await act(async () => {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    });
+    await nextFrame();
     // Review, the ring's own top wedge, runs on a click as well.
     await open();
     await pointer(hit(), "click", 300, 300 - 100);
     expect(radialStore.getState().ring).toBeNull();
-    await act(async () => {
-      await new Promise((resolve) => requestAnimationFrame(resolve));
-    });
+    await nextFrame();
     expect(reviewStore.getState().nodeId).toBe("batman");
   });
 
-  it("points at an arc wedge the keyboard focuses, and is there at once from the keyboard, a fade alone when motion is reduced", async () => {
+  it("points at a chip the keyboard focuses, and is there at once from the keyboard, a fade alone when motion is reduced", async () => {
     await open();
     await pointer(hit(), "click", MORE.x, MORE.y);
-    const group = document.querySelector<HTMLElement>("[data-radial-arc]")!;
-    expect(group.className).toContain("motion-reduce:[--tw-enter-scale:1]");
-    expect(group.className).toContain("fade-in-0");
-    expect(group.hasAttribute("data-instant")).toBe(false);
+    expect(level()!.className).toContain("motion-reduce:[--tw-enter-scale:1]");
+    expect(level()!.className).toContain("fade-in-0");
+    expect(level()!.hasAttribute("data-instant")).toBe(false);
     await act(async () => items()[3].focus());
     expect([radialStore.getState().ring!.item, radialStore.getState().ring!.keyboard]).toEqual([3, true]);
     // Opened by the pointer, it stays as it opened: no second entrance.
-    expect(document.querySelector("[data-radial-arc]")!.hasAttribute("data-instant")).toBe(false);
+    expect(level()!.hasAttribute("data-instant")).toBe(false);
+    // Armed by the keyboard: the chip under the pointer is no longer held back.
+    expect(arcOf().under ?? null).toBeNull();
   });
 
   it("is there at once when the keyboard opens it, and stays unanimated once the pointer moves", async () => {
@@ -396,25 +382,19 @@ describe("the More arc", () => {
       updateRadial({ hovered: 7, keyboard: true });
       openArc({ keyboard: true });
     });
-    expect(document.querySelector("[data-radial-arc]")!.hasAttribute("data-instant")).toBe(true);
-    const second = toward(arcAngle(arcOf(), 1), 188);
-    await pointer(arcHit(), "pointermove", second.x, second.y);
+    expect(level()!.hasAttribute("data-instant")).toBe(true);
+    expect(radialStore.getState().ring!.item).toBe(0);
+    const second = placeOf(1, 5);
+    await pointer(hit(), "pointermove", second.x, second.y);
     expect(radialStore.getState().ring!.keyboard).toBe(false);
-    expect(document.querySelector("[data-radial-arc]")!.hasAttribute("data-instant")).toBe(true);
+    expect(level()!.hasAttribute("data-instant")).toBe(true);
   });
 });
 
-describe("the arcs of Arrange and Other agent", () => {
-  /** A point at `radius` from the ring's center (300, 300), in direction `angle` (radians, 0 at the right, clockwise). */
-  const toward = (angle: number, radius: number) => ({ x: 300 + radius * Math.cos(angle), y: 300 + radius * Math.sin(angle) });
-  const items = () => [...document.querySelectorAll<HTMLButtonElement>("[data-radial-item]")];
-  const arcOf = () => radialStore.getState().ring!.arc!;
-  const arcHit = () => document.querySelector<SVGPathElement>("[data-radial-arc-hit]")!;
-  const group = () => document.querySelector<HTMLElement>("[data-radial-arc]");
-  const nextFrame = () => act(async () => void (await new Promise((resolve) => requestAnimationFrame(resolve))));
+describe("the levels of Arrange and Other agent", () => {
   /** The canvas ring: Arrange ↙ (5), Other agent ← (6). */
-  const ARRANGE = toward(slotDirection(5, 8), 100);
-  const OTHER = toward(slotDirection(6, 8), 100);
+  const ARRANGE = placeOf(5, 8);
+  const OTHER = placeOf(6, 8);
   const openCanvas = () =>
     act(async () =>
       openRadial({
@@ -439,28 +419,22 @@ describe("the arcs of Arrange and Other agent", () => {
     arrangeLayoutStore.setState({ layout: "grid" });
   });
 
-  it("opens the canvas ring's Arrange as an arc of the seven layouts, the saved one marked, as More's arc is drawn", async () => {
+  it("opens the canvas ring's Arrange as a level of the seven layouts, the saved one marked, drawn as the ring is", async () => {
     arrangeLayoutStore.setState({ layout: "tree" });
     await openCanvas();
     const arrange = buttons()[5];
     expect([arrange.getAttribute("aria-label"), arrange.getAttribute("aria-expanded")]).toEqual(["Arrange", "false"]);
     await pointer(hit(), "click", ARRANGE.x, ARRANGE.y);
     expect(radialStore.getState().ring).toMatchObject({ hovered: 5 });
-    expect(arrange.getAttribute("aria-expanded")).toBe("true");
-    expect(group()!.getAttribute("aria-label")).toBe("Arrange");
+    expect(level()!.getAttribute("aria-label")).toBe("Arrange");
     expect(items().map((b) => b.getAttribute("aria-label"))).toEqual(LAYOUTS);
     expect(items().map((b) => b.textContent)).toEqual(LAYOUTS);
-    // Fanned out from Arrange, the window having room; drawn as More's wedges are.
-    const arc = arcOf();
-    expect([arc.count, arc.step]).toEqual([7, undefined]);
-    expect(arc.middle).toBeCloseTo(slotDirection(5, 8), 9);
-    expect(items().map((b, i) => b.querySelector("path")!.getAttribute("d") === arcWedgePath(arc, i))).toEqual(Array(7).fill(true));
-    expect(items()[0].querySelector("path")!.getAttribute("class")).toBe(buttons()[0].querySelector("path")!.getAttribute("class"));
+    expect(items().map((b, i) => b.querySelector("path")!.getAttribute("d") === wedgePath(i, 7))).toEqual(Array(7).fill(true));
     // The saved layout: a tick by its icon, as its list has, and the hub and assistive technology say so.
     expect(items().map((b) => b.querySelector("[data-radial-marked]") !== null)).toEqual([false, false, false, false, false, false, true]);
     expect(items()[6].getAttribute("aria-description")).toBe("the saved layout");
-    const tree = toward(arcAngle(arc, 6), 188);
-    await pointer(arcHit(), "pointermove", tree.x, tree.y);
+    const tree = placeOf(6, 7);
+    await pointer(hit(), "pointermove", tree.x, tree.y);
     expect(hub().textContent).toBe("TreeThe saved layout");
     // Nothing was arranged while it opened.
     expect(arrangeAs).not.toHaveBeenCalled();
@@ -469,29 +443,33 @@ describe("the arcs of Arrange and Other agent", () => {
   it("arranges in the layout a click picks, once the menu has gone", async () => {
     await openCanvas();
     await pointer(hit(), "click", ARRANGE.x, ARRANGE.y);
-    const columns = toward(arcAngle(arcOf(), 4), 188);
-    await pointer(arcHit(), "click", columns.x, columns.y);
+    const columns = placeOf(4, 7);
+    await pointer(hit(), "pointermove", columns.x, columns.y);
+    await pointer(hit(), "click", columns.x, columns.y);
     expect(radialStore.getState().ring).toBeNull();
     await nextFrame();
     expect(arrangeAs).toHaveBeenCalledTimes(1);
     expect(arrangeAs).toHaveBeenLastCalledWith("w1", { kind: "scene", only: [] }, "columns-3");
   });
 
-  it("opens Arrange's arc once the pointer rests on it, and Other agent's in its place once it rests there", async () => {
-    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  it("chooses nothing for a double click on Arrange: the layout that came under the pointer waits for it to move", async () => {
     await openCanvas();
-    await pointer(hit(), "pointermove", ARRANGE.x, ARRANGE.y);
-    await act(async () => vi.advanceTimersByTime(ARC_INTENT_MS - 40));
-    expect(group()).toBeNull();
-    await act(async () => vi.advanceTimersByTime(40));
-    expect(group()!.getAttribute("aria-label")).toBe("Arrange");
-    await pointer(hit(), "pointermove", OTHER.x, OTHER.y);
-    await act(async () => vi.advanceTimersByTime(ARC_INTENT_MS));
-    expect(group()!.getAttribute("aria-label")).toBe("Other agent…");
-    expect(radialStore.getState().ring!.hovered).toBe(6);
+    await pointer(hit(), "click", ARRANGE.x, ARRANGE.y);
+    // The second click, at once, lands on « 3 columns », unlit.
+    await pointer(hit(), "click", ARRANGE.x + 2, ARRANGE.y);
+    await nextFrame();
+    expect([radialStore.getState().ring === null, vi.mocked(arrangeAs).mock.calls.length]).toEqual([false, 0]);
+    expect(radialStore.getState().ring!.item ?? null).toBeNull();
+    // Moved on, it lights, and a click picks it.
+    const row = placeOf(1, 7);
+    await pointer(hit(), "pointermove", row.x, row.y);
+    expect(radialStore.getState().ring!.item).toBe(1);
+    await pointer(hit(), "click", row.x, row.y);
+    await nextFrame();
+    expect(arrangeAs).toHaveBeenLastCalledWith("w1", { kind: "scene", only: [] }, "row");
   });
 
-  it("opens Other agent as an arc of the agents found, the default one marked, and starts the one picked at the ring's press", async () => {
+  it("opens Other agent as a level of the agents found, the default one marked, and starts the one picked at the ring's press", async () => {
     found = [
       { id: "claude", available: true },
       { id: "codex", available: true },
@@ -507,20 +485,35 @@ describe("the arcs of Arrange and Other agent", () => {
     expect(items().map((b) => b.querySelector("[data-radial-marked]") !== null)).toEqual([true, false, false, false]);
     // The list's word under Gemini, whose deletes nothing guards.
     expect(items()[2].getAttribute("aria-description")).toMatch(/^Not guarded/);
-    const codex = toward(arcAngle(arcOf(), 1), 188);
-    await pointer(arcHit(), "click", codex.x, codex.y);
+    const codex = placeOf(1, 4);
+    await pointer(hit(), "pointermove", codex.x, codex.y);
+    await pointer(hit(), "click", codex.x, codex.y);
     await nextFrame();
     expect(launchAt).toHaveBeenCalledTimes(1);
     expect(launchAt).toHaveBeenLastCalledWith("codex", { x: 40, y: 60 });
   });
 
-  it("waits for the first look at the machine's agents before opening Other agent's arc, never saying none were found meanwhile", async () => {
+  it("draws a chip whose level holds one entry as a plain chip: no aria-expanded, and a click runs the entry", async () => {
+    const run = vi.fn();
+    vi.spyOn(RINGS.canvas[5]!, "arc").mockReturnValue([{ command: { id: "solo", label: "Solo", section: "", keywords: [], available: () => true, run }, short: () => "Solo", icon: RINGS.canvas[0]!.icon }]);
+    await openCanvas();
+    expect(buttons()[5].getAttribute("aria-expanded")).toBeNull();
+    await pointer(hit(), "click", ARRANGE.x, ARRANGE.y);
+    expect(radialStore.getState().ring).toBeNull();
+    await nextFrame();
+    expect(run).toHaveBeenCalledTimes(1);
+    vi.restoreAllMocks();
+  });
+
+  it("waits for the first look at the machine's agents before opening Other agent's level, never saying none were found meanwhile", async () => {
     agentsStore.setState({ agents: [], loaded: false } as never);
     found = [
       { id: "claude", available: true },
       { id: "codex", available: true },
     ];
     await openCanvas();
+    // Its level is not final until the look is over: the chip is not greyed, nor does it run a lone entry.
+    expect(buttons()[6].getAttribute("aria-disabled")).toBe("false");
     await pointer(hit(), "click", OTHER.x, OTHER.y);
     await act(async () => {
       for (let i = 0; i < 5; i++) await Promise.resolve();
@@ -529,61 +522,38 @@ describe("the arcs of Arrange and Other agent", () => {
     expect(items().map((b) => b.getAttribute("aria-label"))).toEqual(["Claude", "Codex"]);
   });
 
-  it("opens Other agent's arc all the same when the first look fails, saying no agent was found, and looks no more", async () => {
+  it("opens Other agent's level all the same when the first look fails, saying no agent was found, and looks no more", async () => {
     agentsStore.setState({ agents: [], loaded: false } as never);
     found = null;
     looks = 0;
     await openCanvas();
     await pointer(hit(), "click", OTHER.x, OTHER.y);
     for (let i = 0; i < 3; i++) await act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+    // What it lists is not final while a look is awaited: the one entry it holds is shown, not run.
     expect(items().map((b) => [b.getAttribute("aria-label"), b.getAttribute("aria-disabled")])).toEqual([["No agent found", "true"]]);
     expect(looks).toBe(1);
   });
 
   describe("a terminal's More, then its Arrange", () => {
-    const MORE = toward((-135 * Math.PI) / 180, 100);
-
-    it("opens the layouts in the place of More's arc, fanned out from Arrange; resting on More brings More's arc back", async () => {
-      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    it("opens the layouts in the place of More's level; the hub goes back one step at a time", async () => {
       await open();
       await pointer(hit(), "click", MORE.x, MORE.y);
-      const more = arcOf();
-      const arrangeAt = toward(arcAngle(more, 4), 188);
-      await pointer(arcHit(), "pointermove", arrangeAt.x, arrangeAt.y);
-      expect(radialStore.getState().ring!.item).toBe(4);
-      await act(async () => vi.advanceTimersByTime(ARC_INTENT_MS));
-      const layouts = arcOf();
-      expect(layouts.parent).toEqual({ arc: more, item: 4 });
-      expect(layouts.middle).toBeCloseTo(arcAngle(more, 4), 9);
-      expect(group()!.getAttribute("aria-label")).toBe("Arrange");
+      const arrangeAt = placeOf(4, 5);
+      await pointer(hit(), "pointermove", arrangeAt.x, arrangeAt.y);
+      await pointer(hit(), "click", arrangeAt.x, arrangeAt.y);
+      expect(level()!.getAttribute("aria-label")).toBe("Arrange");
       expect(items().map((b) => b.getAttribute("aria-label"))).toEqual(LAYOUTS);
-      // More stays the ring's wedge pointed at, its arc taken over.
-      expect([radialStore.getState().ring!.hovered, document.querySelector("[data-radial-more]")!.getAttribute("aria-expanded")]).toEqual([7, "true"]);
-      await pointer(hit(), "pointermove", MORE.x, MORE.y);
-      await act(async () => vi.advanceTimersByTime(ARC_INTENT_MS));
-      expect(group()!.getAttribute("aria-label")).toBe("More");
+      expect(arcOf().parent).toMatchObject({ item: 4 });
+      // More stays the ring's wedge pointed at, its level taken over; the hub names the level it goes back to.
+      expect(radialStore.getState().ring!.hovered).toBe(7);
+      expect(hub().getAttribute("aria-label")).toBe("Back to More");
+      await act(async () => hub().click());
+      expect(level()!.getAttribute("aria-label")).toBe("More");
       expect(arcOf().parent ?? null).toBeNull();
       expect(items()).toHaveLength(5);
-    });
-
-    it("chooses nothing for a click where the layouts came under the pointer, nor for a second one at once; it moves, then picks", async () => {
-      await open();
-      await pointer(hit(), "click", MORE.x, MORE.y);
-      const arrangeAt = toward(arcAngle(arcOf(), 4), 188);
-      await pointer(arcHit(), "click", arrangeAt.x, arrangeAt.y);
-      expect(items()).toHaveLength(7);
-      // Its middle layout lies under the pointer, unlit: the second click of a double click picks nothing.
-      expect(radialStore.getState().ring!.item ?? null).toBeNull();
-      await pointer(arcHit(), "click", arrangeAt.x + 2, arrangeAt.y);
-      await nextFrame();
-      expect([radialStore.getState().ring === null, vi.mocked(arrangeAs).mock.calls.length]).toEqual([false, 0]);
-      const row = toward(arcAngle(arcOf(), 1), 188);
-      await pointer(arcHit(), "pointermove", row.x, row.y);
-      expect(radialStore.getState().ring!.item).toBe(1);
-      await pointer(arcHit(), "click", row.x, row.y);
-      await nextFrame();
-      // Batman stands in no group: the whole canvas.
-      expect(arrangeAs).toHaveBeenLastCalledWith("w1", { kind: "scene", only: [] }, "row");
+      await act(async () => hub().click());
+      expect(radialStore.getState().ring!.arc).toBeNull();
+      expect(buttons()).toHaveLength(8);
     });
   });
 });
