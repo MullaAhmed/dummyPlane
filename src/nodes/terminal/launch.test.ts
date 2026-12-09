@@ -252,12 +252,13 @@ describe("the launch block of every CLI", () => {
     amendLaunch(bare, { addDirs: [] });
     expect(bare.launch).not.toHaveProperty("addDirs");
     expect(bare.claude).not.toHaveProperty("addDirs");
-    // Codex takes a fleet type and nothing else of it; a CLI without a Fleet takes none.
+    // Codex takes a fleet type and the folders (`--add-dir`), not the presets' hint; a CLI without a Fleet takes none.
     const codex = buildSpawnSpec(of("codex"), "new");
     amendLaunch(codex, { presetsHint: true, fleetType: "## Type", addDirs: ["C:/scratch"] });
-    expect(codex.launch).toMatchObject({ fleetType: "## Type" });
+    expect(codex.launch).toMatchObject({ fleetType: "## Type", addDirs: ["C:/scratch"] });
     expect(codex.launch).not.toHaveProperty("presetsHint");
-    expect(codex.launch).not.toHaveProperty("addDirs");
+    // Rust reads both from the launch block: the older block of Codex's holds neither folder nor hint.
+    expect(codex.codex).not.toHaveProperty("addDirs");
     expect(codex.codex).toMatchObject({ fleetType: "## Type" });
     const gemini = buildSpawnSpec(of("gemini"), "new");
     amendLaunch(gemini, { presetsHint: true, fleetType: "## Type", addDirs: ["C:/scratch"] });

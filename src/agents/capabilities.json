@@ -247,10 +247,10 @@
           "source": "src/nodes/terminal/launch.ts"
         },
         "continue": {
-          "state": "probe",
-          "how": "its own latest-session flag, not yet looked up",
+          "state": "buildable",
+          "how": "codex resume --last, as `codex resume` takes it (0.175, `--help`)",
           "source": "S3",
-          "check": "cli-not-installed"
+          "check": "cli-probe"
         },
         "model": {
           "state": "built",
@@ -258,16 +258,16 @@
           "source": "src/nodes/terminal/launch.ts"
         },
         "modelList": {
-          "state": "probe",
-          "how": "a list command, not yet looked up",
+          "state": "buildable",
+          "how": "codex debug models: the catalog as JSON, each model with its reasoning levels (0.175, run here offline)",
           "source": "S2",
-          "check": "cli-not-installed"
+          "check": "cli-probe"
         },
         "effort": {
-          "state": "buildable",
-          "how": "-c model_reasoning_effort",
-          "source": "S2",
-          "check": "cli-not-installed"
+          "state": "built",
+          "how": "-c model_reasoning_effort=<level>: Codex's levels are Claude's (low to max, from `codex debug models`); on 0.175 the key is accepted by -c (a misspelt one is refused), its effect needs a live session",
+          "source": "src-tauri/src/pty/shell.rs",
+          "check": "real-app"
         },
         "permission": {
           "state": "built",
@@ -280,10 +280,9 @@
           "source": "src-tauri/src/pty/shell.rs"
         },
         "addDirs": {
-          "state": "buildable",
-          "how": "--add-dir",
-          "source": "S3",
-          "check": "cli-not-installed"
+          "state": "built",
+          "how": "--add-dir <folder>, one per folder (0.175 `--help`; `codex resume` takes it too)",
+          "source": "src-tauri/src/pty/shell.rs"
         },
         "extras": {
           "state": "built",

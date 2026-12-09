@@ -10,9 +10,9 @@ use serde_json::{Value, json};
 use super::adapter;
 use crate::agents::CATALOG;
 use crate::pty::shell::{
-    Agent, AgentHooks, ClaudeLaunch, CodexLaunch, OllamaLaunch, OllamaMode, Permission, Role,
-    ShellKind, ShellSyntax, SpawnSpec, agent_command, binary, fleet_tools, interrupt_sequence,
-    pick_applied,
+    Agent, AgentHooks, ClaudeLaunch, CodexLaunch, Effort, OllamaLaunch, OllamaMode, Permission,
+    Role, ShellKind, ShellSyntax, SpawnSpec, agent_command, binary, fleet_tools,
+    interrupt_sequence, pick_applied,
 };
 
 const TABLE: &str = include_str!("../../../../src/agents/capabilities.json");
@@ -153,6 +153,21 @@ fn probe(agent: Agent, cell: &str) -> Option<String> {
                     model: Some("gpt-5".to_string()),
                     ..CodexLaunch::default()
                 },
+                "effort" => CodexLaunch {
+                    effort: Some(Effort::High),
+                    ..CodexLaunch::default()
+                },
+                "addDirs" => CodexLaunch {
+                    add_dirs: vec![
+                        if cfg!(windows) {
+                            "C:/scratch"
+                        } else {
+                            "/scratch"
+                        }
+                        .to_string(),
+                    ],
+                    ..CodexLaunch::default()
+                },
                 _ => return None,
             };
             let mut spec = spec(Agent::Codex);
@@ -194,6 +209,8 @@ fn shows(agent: Agent, cell: &str) -> &'static str {
         (Agent::Codex, "sessionId") => "notify=",
         (Agent::Codex, "resume") => "codex resume",
         (Agent::Codex, "model") => "-m 'gpt-5'",
+        (Agent::Codex, "effort") => " -c model_reasoning_effort=high",
+        (Agent::Codex, "addDirs") => " --add-dir '",
         (Agent::Ollama, "model") => "qwen2.5-coder:7b",
         _ => panic!("no probe line for {agent:?} {cell}: add one to `shows`"),
     }

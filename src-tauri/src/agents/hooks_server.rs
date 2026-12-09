@@ -167,6 +167,11 @@ pub fn set_subagent_terminals(on: bool) {
     SUBAGENT_TERMINALS.store(on, Ordering::Relaxed);
 }
 
+/// Whether sub-agents open as terminals now: a session started now leaves its CLI's own sub-agents out.
+pub fn subagent_terminals() -> bool {
+    SUBAGENT_TERMINALS.load(Ordering::Relaxed)
+}
+
 /// The tools refused while sub-agents open as terminals: Claude's built-in sub-agent
 /// tool, under its old name and its current one, and its Workflow tool, whose script
 /// fans out sub-agents the user could only watch as read-only mirrors.

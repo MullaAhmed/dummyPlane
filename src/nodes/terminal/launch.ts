@@ -4,7 +4,7 @@ import type { AgentPreset } from "@/agentPresets/types";
 import { readExtensionChoice } from "@/ipc/claudeExtensions";
 import { readSubagentExtras } from "@/ipc/subagentExtras";
 import { STORED_FLEET_ROLE, type AgentId, type AgentLaunch, type OllamaLaunch, type ShellKind, type SpawnSpec } from "@/ipc/pty";
-import { isAgentCli } from "@/agents/capabilities";
+import { can, isAgentCli } from "@/agents/capabilities";
 import { AGENTS } from "@/agents/catalog";
 import { LAUNCH_SETTING_KEYS, type LaunchSettings, type TerminalPayload } from "@/nodes/types";
 import { profileNamed } from "@/accounts/store";
@@ -206,8 +206,9 @@ function launchBlock(payload: TerminalPayload, mode: LaunchMode, preset: AgentPr
 
 /**
  * What a launch gains once its spec is built: it goes in the launch block and in the older block of Claude or Codex,
- * which that block replaces within a release. A preset's hint and a scratch folder are Claude's (`--add-dir`); a
- * fleet type's block goes to the two CLIs that carry a Fleet.
+ * which that block replaces within a release. A preset's hint is Claude's; a scratch folder goes to the CLIs that take
+ * `--add-dir` (Claude and Codex, which read it from the launch block alone); a fleet type's block goes to the two CLIs
+ * that carry a Fleet.
  */
 export function amendLaunch(spec: SpawnSpec, change: { presetsHint?: true; fleetType?: string; addDirs?: string[] }) {
   const { launch } = spec;
@@ -215,10 +216,8 @@ export function amendLaunch(spec: SpawnSpec, change: { presetsHint?: true; fleet
     if (change.presetsHint) spec.claude.presetsHint = true;
     if (change.addDirs?.length) spec.claude.addDirs = change.addDirs;
   }
-  if (launch && spec.claude) {
-    if (change.presetsHint) launch.presetsHint = true;
-    if (change.addDirs?.length) launch.addDirs = change.addDirs;
-  }
+  if (launch && spec.claude && change.presetsHint) launch.presetsHint = true;
+  if (launch && can(spec.agent, "addDirs") && change.addDirs?.length) launch.addDirs = change.addDirs;
   if (change.fleetType) {
     if (spec.claude) spec.claude.fleetType = change.fleetType;
     if (spec.codex) spec.codex.fleetType = change.fleetType;

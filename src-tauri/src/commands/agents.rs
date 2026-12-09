@@ -585,7 +585,13 @@ pub fn hooks_for(
                 role,
                 linear: role.reads_linear() && launch.linear,
             };
-            let args = codex_profile::cli_args(role, &server.mcp_url());
+            let mut args = codex_profile::cli_args(role, &server.mcp_url());
+            // Codex's own sub-agents give way to spawn_agent's terminals, as Claude's do (a Fleet's already are off).
+            if !role.reads_only() && hooks_server::subagent_terminals() {
+                args.extend(codex_profile::OWN_AGENTS_OFF.map(String::from));
+            }
+            // A folder it may work in outside its own (`--add-dir`), made again as Claude's is.
+            make_add_dirs(&launch.add_dirs, node_id);
             let codex_bin = which_locate("codex");
             // A sub-agent's pick, after the profile's arguments: Codex lists what it loads in the folder, the rest is turned off.
             let picked = match launch.extras.as_ref().filter(|pick| !pick.is_empty()) {

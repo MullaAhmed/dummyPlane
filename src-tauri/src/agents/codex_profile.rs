@@ -39,6 +39,13 @@ pub const FLEET_FEATURES_OFF: [&str; 8] = [
     "multi_agent",
 ];
 
+/// Turns off Codex's own sub-agents: the `spawn_agent`, `wait_agent`, `send_message` and `list_agents` tools of its
+/// `collaboration` set, which share a name with dummyPlane's `spawn_agent` and open agents the user cannot watch as
+/// terminals. A Fleet's and a Manager's always; any other session's while sub-agents open as terminals
+/// (`hooks_server::subagent_terminals`). Checked on Codex 0.175.0 with `codex debug prompt-input`: the tools are gone
+/// with `-c agents.enabled=false`, and still there with `--disable multi_agent`, which that version lists as deprecated.
+pub const OWN_AGENTS_OFF: [&str; 2] = ["-c", "agents.enabled=false"];
+
 /// Codex's folder: `$CODEX_HOME`, else `~/.codex`.
 pub fn codex_home() -> Option<PathBuf> {
     if let Some(dir) = std::env::var_os("CODEX_HOME").filter(|dir| !dir.is_empty()) {
@@ -105,6 +112,7 @@ pub fn cli_args(role: Role, mcp_url: &str) -> Vec<String> {
             args.push("--disable".to_string());
             args.push(feature.to_string());
         }
+        args.extend(OWN_AGENTS_OFF.map(String::from));
     }
     args
 }
@@ -553,6 +561,13 @@ mod tests {
             );
         }
         assert!(fleet.starts_with(&agent));
+        // Its own sub-agents too: `--disable multi_agent` alone leaves their tools on Codex 0.175.
+        assert!(fleet.ends_with(&OWN_AGENTS_OFF.map(String::from)));
+        assert!(!agent.iter().any(|arg| arg == "agents.enabled=false"));
+        assert_eq!(
+            cli_args(Role::Manager, "http://127.0.0.1:4242/mcp"),
+            fleet
+        );
     }
 
     #[test]

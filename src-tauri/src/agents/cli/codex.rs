@@ -46,6 +46,8 @@ impl CliAdapter for Codex {
             "sessionId",
             "resume",
             "model",
+            "effort",
+            "addDirs",
             "extras",
         ]
     }

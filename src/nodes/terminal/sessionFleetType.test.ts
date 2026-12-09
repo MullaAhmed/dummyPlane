@@ -106,7 +106,8 @@ describe("the launch of a typed fleet's Fleet", () => {
     expect(spec.claude).toBeUndefined();
     expect(spec.codex).not.toHaveProperty("addDirs");
     expect(spec.launch?.fleetType).toBe(spec.codex?.fleetType);
-    expect(spec.launch).not.toHaveProperty("addDirs");
+    // Codex takes `--add-dir` too, from its launch block.
+    expect(spec.launch?.addDirs).toEqual([SCRATCH]);
   });
 
   it("carries the one line of a type deleted since: it runs as Generic", async () => {

@@ -213,12 +213,18 @@ pub struct CodexLaunch {
     /// `-m`: a model a parent agent asked for its sub-agent.
     #[serde(default)]
     pub model: Option<String>,
+    /// `-c model_reasoning_effort=`: Codex's levels are the ones of `Effort` (its model catalog's, `codex debug models`).
+    #[serde(default)]
+    pub effort: Option<Effort>,
     /// A sub-agent's: the skills, MCP servers and plugins its spawner picked for it (`agents::extras`).
     #[serde(default)]
     pub extras: Option<crate::agents::extras::Pick>,
     /// A Fleet's or a Manager's: the fleet type's block, as `ClaudeLaunch::fleet_type` says it.
     #[serde(default)]
     pub fleet_type: Option<String>,
+    /// Folders it may write beside its own (`--add-dir`), as `ClaudeLaunch::add_dirs` says them: a fleet type's scratch folder.
+    #[serde(default)]
+    pub add_dirs: Vec<String>,
 }
 
 /// What the frontend asks for when it starts a terminal.
@@ -864,6 +870,26 @@ pub(crate) fn codex_command(
     });
     if let Some(model) = launch.and_then(|l| l.model.as_deref()) {
         codex.push_str(&format!(" -m {}", quote(syntax, checked_model(model)?)));
+    }
+    // A closed list, typed as it is; on the command line, where a project's own config does not outrank the person's choice.
+    if let Some(effort) = launch.and_then(|l| l.effort) {
+        codex.push_str(&format!(
+            " -c model_reasoning_effort={}",
+            effort.flag_value()
+        ));
+    }
+    // One flag per folder, each quoted on its own, a relative or blank one left out, as Claude's are. A Fleet's and a
+    // Manager's sandbox is read-only (`-s read-only`) and `--add-dir` makes a folder writable: they get none.
+    let writable: &[String] = match launch {
+        Some(launch) if !role.reads_only() => &launch.add_dirs,
+        _ => &[],
+    };
+    for dir in writable {
+        if !usable_add_dir(dir) {
+            log::warn!("--add-dir left out, not an absolute folder: {dir:?}");
+            continue;
+        }
+        codex.push_str(&format!(" --add-dir {}", quote(syntax, dir)));
     }
     codex.push_str(&notify_flag(
         syntax,
@@ -1865,6 +1891,75 @@ mod tests {
         agent_command(&codex_spec(launch), ShellSyntax::PowerShell, hooks)
             .unwrap()
             .unwrap()
+    }
+
+    #[test]
+    fn a_codex_terminal_starts_at_the_effort_chosen_and_with_the_folders_it_is_granted() {
+        let granted = abs("tmp/dummyplane/p1/run");
+        let other = abs("tmp/o'brien");
+        for effort in [
+            Effort::Low,
+            Effort::Medium,
+            Effort::High,
+            Effort::Xhigh,
+            Effort::Max,
+        ] {
+            let line = codex_line(
+                CodexLaunch {
+                    effort: Some(effort),
+                    ..CodexLaunch::default()
+                },
+                &AgentHooks::default(),
+            );
+            let level = effort.flag_value();
+            assert_eq!(line, format!("codex -c model_reasoning_effort={level}"));
+        }
+        // Its folders one flag each, quoted on their own, after the model and before the thread it resumes.
+        let line = codex_line(
+            CodexLaunch {
+                session_id: Some(SESSION.into()),
+                model: Some("gpt-5".into()),
+                effort: Some(Effort::High),
+                add_dirs: vec![
+                    granted.clone(),
+                    other.clone(),
+                    "relative/dir".into(),
+                    String::new(),
+                ],
+                ..CodexLaunch::default()
+            },
+            &AgentHooks::default(),
+        );
+        assert_eq!(
+            line,
+            format!(
+                "codex resume -m 'gpt-5' -c model_reasoning_effort=high --add-dir '{granted}' --add-dir '{}' {SESSION}",
+                other.replace('\'', "''")
+            )
+        );
+        // None asked: the line is what it was.
+        assert_eq!(
+            codex_line(CodexLaunch::default(), &AgentHooks::default()),
+            "codex"
+        );
+        // A Fleet and a Manager keep their read-only sandbox whole: a folder to write in is none of theirs.
+        for role in [Role::Fleet, Role::Manager] {
+            let hooks = AgentHooks {
+                codex_profile: Some("dummyplane-n1".into()),
+                mcp_token: Some("tok".into()),
+                ..AgentHooks::default()
+            };
+            let line = codex_line(
+                CodexLaunch {
+                    role,
+                    add_dirs: vec![granted.clone()],
+                    ..CodexLaunch::default()
+                },
+                &hooks,
+            );
+            assert!(line.contains("-s read-only -a never"), "{line}");
+            assert!(!line.contains("--add-dir"), "{line}");
+        }
     }
 
     #[test]

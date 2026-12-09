@@ -1,3 +1,4 @@
+import { can } from "@/agents/capabilities";
 import { MANAGER_ROLE } from "@/ipc/pty";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
@@ -15,7 +16,7 @@ export function typedFleet(fleetId: string): boolean {
   return record?.kind === "fleet" && Boolean(record.payload.fleetTypeId);
 }
 
-/** The scratch folder a typed mission grants its Claude sessions, from its go-ahead until it is cleaned up. */
+/** The scratch folder a typed mission grants its sessions, from its go-ahead until it is cleaned up. */
 export function missionScratch(fleetId: string): string | undefined {
   const record = nodesStore.getState().nodes[fleetId];
   const mission = record?.kind === "fleet" ? record.payload.mission : undefined;
@@ -23,12 +24,12 @@ export function missionScratch(fleetId: string): string | undefined {
 }
 
 /**
- * The folders a Claude session may read and write beyond its own (`--add-dir`): its terminal's grants (`addDirs`: a
- * Manager's, a team agent's and their sub-agents', given when they were made), and a Fleet its own mission's scratch
- * folder. A Fleet before its go-ahead has none. Each once, whatever its case.
+ * The folders a session may read and write beyond its own (`--add-dir`), for a CLI that takes them (`addDirs`: Claude
+ * and Codex): its terminal's grants (`addDirs`: a Manager's, a team agent's and their sub-agents', given when they were
+ * made), and a Fleet its own mission's scratch folder. A Fleet before its go-ahead has none. Each once, whatever its case.
  */
 export function grantedFolders(nodeId: string, payload: Pick<TerminalPayload, "agent" | "addDirs">): string[] {
-  if (payload.agent !== "claude") return [];
+  if (!can(payload.agent, "addDirs")) return [];
   const own = nodesStore.getState().nodes[nodeId]?.kind === "fleet" ? missionScratch(nodeId) : undefined;
   const all = [...(payload.addDirs ?? []), ...(own ? [own] : [])];
   const key = (dir: string) => dir.trim().toLowerCase();

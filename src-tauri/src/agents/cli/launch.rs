@@ -103,8 +103,10 @@ impl AgentLaunch {
             permission: self.permission,
             linear: self.linear,
             model: self.model.clone(),
+            effort: self.effort,
             extras: self.extras.clone(),
             fleet_type: self.fleet_type.clone(),
+            add_dirs: self.add_dirs.clone(),
         }
     }
 }

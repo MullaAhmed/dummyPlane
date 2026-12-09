@@ -349,12 +349,18 @@ describe("the scratch folder a mission grants its Claude sessions", () => {
       expect(grantedFolders("t1", { agent: "claude", addDirs: [] })).toEqual([]);
     });
 
-    it("is none for a Codex terminal, whatever it was given", async () => {
+    it("is a Codex terminal's too (`--add-dir`), its Fleet's mission's scratch folder included", async () => {
       await nodesStore.getState().create("t1", { workspaceId: "w1", kind: "terminal", payload: agentTerminal({ agent: "codex" }) });
-      expect(grantedFolders("t1", { agent: "codex", addDirs: [RESOLVED.scratch] })).toEqual([]);
+      expect(grantedFolders("t1", { agent: "codex", addDirs: [RESOLVED.scratch] })).toEqual([RESOLVED.scratch]);
       nodesStore.setState({ nodes: {} });
       await addFleet({ typeId: "t-audit", agent: "codex", mission: { state: "en_cours", folders: RESOLVED } });
-      expect(grantedFolders("chef", { agent: "codex" })).toEqual([]);
+      expect(grantedFolders("chef", { agent: "codex" })).toEqual([RESOLVED.scratch]);
+    });
+
+    it("is none for a CLI that takes no `--add-dir`, whatever it was given", async () => {
+      for (const agent of ["gemini", "qwen", "aider", "shell"] as const) {
+        expect(grantedFolders("t1", { agent, addDirs: [RESOLVED.scratch] }), agent).toEqual([]);
+      }
     });
 
     it("is, for a Fleet, its mission's scratch folder from the go-ahead on, not in drafting or planning", async () => {
