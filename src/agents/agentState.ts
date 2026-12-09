@@ -10,7 +10,9 @@ import type { TerminalStatus } from "@/store/terminalStatus";
  * - `starting`: its process is on its way;
  * - `active`: its process runs, its activity is not known yet;
  * - `working`, `waiting`: at work, or waiting for the user's answer;
- * - `ready`: resting, its turn over; `done`: resting on its last report (done, blocked or failed);
+ * - `ready`: resting, its turn over; `done`: resting on its last report (done, blocked or failed). What the person
+ *   reads of a team member's blocked report is `waiting` (`withDecision`): the raw reading here stays `done`, which
+ *   the mission's clock and stalls read;
  * - `left`: its agent exited and the terminal is back at its shell: no agent is there ("Agent exited");
  * - `stopped`: no process (stopped, exited, or failed to start).
  */
@@ -48,7 +50,8 @@ export function withMission(record: NodeRecord | undefined, state: AgentState): 
 
 /**
  * The states of an agent whose process runs with the agent in it and that is not resting on a report: what
- * "active" counts. An agent that reported (done, blocked or failed) is `done` and counted there, never also active.
+ * "active" counts. An agent that reported (done, blocked or failed) is `done` and counted there, never also active;
+ * a team member's blocked report is a wait the person reads (`withDecision`), counted once, as `waiting`.
  */
 const LIVE: ReadonlySet<AgentState> = new Set<AgentState>(["active", "working", "waiting", "ready"]);
 

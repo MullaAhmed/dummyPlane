@@ -318,6 +318,19 @@ describe("a Fleet that waits on the user's decision", () => {
     expect(vi.mocked(sendNotification).mock.calls.map(([n]) => (n as { body: string }).body)).toEqual(["Asks to land its mission", "Asks to clean up leftovers"]);
   });
 
+  it("tells a team member's blocked report as Blocked, in a fixed line: its question is for the panel, never the lock screen", async () => {
+    nodesStore.setState((s) => ({ nodes: { ...s.nodes, aqua: { workspaceId: "w1", kind: "terminal", payload: { title: "Aquaman", name: "Aquaman", agent: "claude", cwd: "C:/code", shell: "default", command: "" } } } }));
+    terminalStatusStore.setState((s) => ({ statuses: { ...s.statuses, aqua: { state: "running" } } }));
+    agentActivityStore.getState().apply({ nodeId: "aqua", activity: "idle", since: 1 });
+    fleetDecisionsStore.setState({ decisions: { aqua: { kind: "blocked", since: 9, message: "Which codes should the tests use?" } } });
+    await settled();
+    expect(questions()).toEqual([{ type: "question", kind: "info", title: "Aquaman · Blocked", description: "Reported blocked and needs your answer", read: false, nodeId: "aqua" }]);
+    expect(sendNotification).toHaveBeenCalledExactlyOnceWith({ title: "Aquaman · Blocked", body: "Reported blocked and needs your answer", extra: { nodeId: "aqua" } });
+    // The person answers it (its report is cleared): the question is read.
+    fleetDecisionsStore.setState({ decisions: {} });
+    expect(questions().map((q) => q.read)).toEqual([true]);
+  });
+
   it("is not told again when it was found standing, as its Fleet was first read: the notice and the counts still show it", async () => {
     decide({ ...plan, standing: true });
     await settled();

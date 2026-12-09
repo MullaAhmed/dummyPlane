@@ -878,6 +878,41 @@ it("says one word for a member at rest: its report's when it reported, Ready whe
   agentActivityStore.setState({ activities: {} });
 });
 
+it("asks a blocked member's question as a decision in the foot, and its first line on its row (audit 3 F-66)", async () => {
+  const ids = ["batman", "robin"];
+  for (const id of ids) {
+    await nodesStore.getState().create(id, {
+      workspaceId: "w1",
+      kind: "terminal",
+      payload: { title: id, name: id, agent: "claude", cwd: "C:/p", shell: "default", command: "", ...(id === "robin" ? { lastReport: { status: "blocked" as const, summary: "No coupon codes in the test data.\n\nWhich codes should the tests use?" } } : {}) },
+    });
+  }
+  terminalStatusStore.setState({ statuses: Object.fromEntries(ids.map((id) => [id, { state: "running" }])) } as never);
+  agentActivityStore.setState({ activities: Object.fromEntries(ids.map((id) => [id, { activity: "idle", since: 0 }])) });
+  const member = (nodeId: string, name: string, report?: { summary: string; status: "termine" | "bloque" }) => ({
+    nodeId, name, task: "Login", budgetMin: 20, linked: true, branch: "b", worktree: "C:/w", sentAt: 0, ...(report ? { report: { ...report, at: 0 } } : {}),
+  });
+  const asked = { summary: "No coupon codes in the test data.\n\nWhich codes should the tests use?", status: "bloque" as const };
+  await show({ state: "en_cours", name: "Auth", members: [member("batman", "Batman", { summary: "ok", status: "termine" }), member("robin", "Robin", asked)] });
+  // The foot asks it in the shape of the others: its title, the agent's own words, Show at the right end.
+  const ask = foot().querySelector<HTMLElement>('[data-mission-blocked="Robin"]')!;
+  expect(ask.querySelector("p")?.textContent).toBe("Robin is blocked");
+  expect(ask.querySelector("[data-blocked-question]")?.textContent).toContain("Which codes should the tests use?");
+  expect(foot().querySelector('[data-mission-blocked="Batman"]')).toBeNull();
+  // Its row says the first line, not behind a hover; the report word keeps the whole summary in its hint.
+  expect(host.querySelector('[data-member="Robin"] [data-member-asks]')?.textContent).toBe("No coupon codes in the test data.");
+  expect(host.querySelector('[data-member="Batman"] [data-member-asks]')).toBeNull();
+  await act(async () => button("Show Robin").click());
+  expect(focusNode).toHaveBeenCalledWith("robin");
+  // The person answered it (new work clears its report): nothing is asked any more.
+  await act(async () => nodesStore.getState().update("robin", { lastReport: undefined }));
+  expect(foot().querySelector("[data-mission-blocked]")).toBeNull();
+  expect(host.querySelector("[data-member-asks]")).toBeNull();
+  nodesStore.setState({ nodes: {} });
+  terminalStatusStore.setState({ statuses: {} });
+  agentActivityStore.setState({ activities: {} });
+});
+
 it("draws the fleet's summary: Markdown as Markdown, OpenUI Lang through the library", async () => {
   await show({ state: "terminee", summary: "All **done**.", members: [] });
   expect(host.querySelector("strong")?.textContent).toBe("done");

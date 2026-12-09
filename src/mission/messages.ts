@@ -80,6 +80,13 @@ export const missionMessages = defineMessages({
     },
     // Toast title when the user applies changes a task started meanwhile has made out of date: nothing was changed.
     amendmentVoid: "The changes no longer apply",
+    // A team member that reported blocked asks the person: its question stands in the foot (`BlockedPrompt`), and on its row.
+    blocked: {
+      title: (name: string) => `${name} is blocked`,
+      show: (name: string) => `Show ${name}`,
+      showTitle: (name: string) => `Show ${name}'s terminal, where you answer`,
+      more: (count: number) => `+ ${plural(count, "more agent blocked", "more agents blocked")}`,
+    },
     // What a Fleet waits on, under the waiting notice's first line (`./decisions`): a plan, by its mission's name and size.
     decision: {
       plan: (name: string, count: number) => [name, plural(count, "sub-task", "sub-tasks")].filter(Boolean).join(" · "),

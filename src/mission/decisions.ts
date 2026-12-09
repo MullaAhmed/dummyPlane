@@ -1,9 +1,10 @@
+import { summaryLine } from "@/agents/summaryLine";
 import { messages } from "@/i18n";
-import { nodesStore } from "@/store/nodes";
+import { nodesStore, sessionOf, type NodeRecord } from "@/store/nodes";
 import { fleetDecisionsStore, type FleetDecision, type FleetDecisionKind } from "@/store/fleetDecisions";
 import { leftoversStore, type LeftoversRequest } from "./leftovers";
 import { missionMessages } from "./messages";
-import type { Mission } from "./mission";
+import type { Member, Mission } from "./mission";
 import { gateForUser, phasesLeft } from "./phases";
 
 /**
@@ -30,6 +31,23 @@ export function decisionOf(mission: Mission | undefined, leftovers?: LeftoversRe
   return null;
 }
 
+/**
+ * The members of a mission that wait on the person with a blocked report: the report asks for a decision or help from
+ * outside (`report`), and the Fleet's panel asks it in its foot (`BlockedPrompt`). It stands while the mission is at work,
+ * the report is the member's latest (the first line typed into it clears the terminal's `lastReport`: new work), and
+ * nobody took the task on (handed to another agent, or abandoned by the Manager). One blocked report is one wait, the
+ * member's: a Fleet that waits on a decision of its own is another.
+ */
+export function blockedMembers(mission: Mission | undefined, nodes: Readonly<Record<string, NodeRecord>>): Member[] {
+  if (mission?.state !== "en_cours") return [];
+  return mission.members.filter(
+    (m) => m.report?.status === "bloque" && !m.handedTo && !m.abandoned && !m.cleanedUp && sessionOf(nodes[m.nodeId])?.lastReport?.status === "blocked",
+  );
+}
+
+/** What a blocked member asks, in a line: the first line of its report, plain text. */
+export const questionOf = (member: Member): string => summaryLine(member.report?.summary ?? "");
+
 /** The line under the notice's first: the panel's own question, the mission's name and size for a plan. */
 function messageOf(kind: FleetDecisionKind, mission: Mission | undefined): string | undefined {
   const m = messages(missionMessages);
@@ -46,6 +64,8 @@ function messageOf(kind: FleetDecisionKind, mission: Mission | undefined): strin
       const phase = gateForUser(mission);
       return phase ? m.gate.title(phase.title) : undefined;
     }
+    case "blocked":
+      return undefined;
   }
 }
 
@@ -65,10 +85,22 @@ export function installFleetDecisions(now: () => number = Date.now): () => void 
     const before = fleetDecisionsStore.getState().decisions;
     const next: Record<string, FleetDecision> = {};
     const fleets = new Set<string>();
+    // A blocked member's wait is its own, found again as it stands: the report's date is its identity, so a second report is a new question.
+    const blocked = (fleetId: string, mission: Mission | undefined) => {
+      for (const member of blockedMembers(mission, nodes)) {
+        const held = before[member.nodeId];
+        const since = member.report?.at ?? now();
+        const kept = held?.kind === "blocked" && held.since === since;
+        const message = questionOf(member);
+        // Standing as its Fleet is first read (the app started): counted, told already.
+        next[member.nodeId] = { kind: "blocked", since, ...(message ? { message } : {}), ...((kept ? held.standing : !known.has(fleetId)) ? { standing: true } : {}) };
+      }
+    };
     for (const [id, record] of Object.entries(nodes)) {
       if (record.kind !== "fleet") continue;
       fleets.add(id);
       const mission = record.payload.mission;
+      blocked(id, mission);
       const found = decisionOf(mission, asks[id]);
       if (!found) continue;
       const held = before[id];

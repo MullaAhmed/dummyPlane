@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useWaitingAgents, type WaitingAgent } from "@/agents/waitingAgents";
 import { useMessages } from "@/i18n";
 import { useFleetsInSight } from "@/mission/missionToasts";
+import { memberOf } from "@/mission/store";
 import { StatusDot } from "@/nodes/terminal/StatusDot";
 import { useWorkspaces } from "@/store/workspaces";
 import { BOTTOM_GUTTER, BOTTOM_STACK_GAP, COMMAND_BAR_MIN_HEIGHT, LOOPS_ROOM_PROPERTY, WAITING_NOTICE_BOTTOM, WAITING_NOTICE_LEFT } from "./layout";
@@ -45,14 +46,16 @@ function Row({ agent, children }: { agent: WaitingAgent; children: ReactNode }) 
  * over it, the window keeps its field and its buttons, the notice is inert (the keyboard never reaches a row nobody
  * sees; the rail's Agents badge still counts who waits), and it shows again as the window closes.
  * A Fleet's decision whose panel asks it in view is not listed (`useFleetsInSight`): the notice would stand on the very
- * question it announces. It comes back as the panel leaves the view; the badge and the notification count it always.
+ * question it announces; a blocked member's question is asked by its Fleet's panel too. It comes back as the panel leaves
+ * the view; the badge and the notification count it always.
  * The live region stays mounted: one that appears with its text is not announced.
  */
 export function WaitingNotice() {
   const t = useMessages(shellMessages);
   const waiting = useWaitingAgents();
-  const seen = useFleetsInSight(waiting.filter((a) => a.decision).map((a) => a.id));
-  const agents = waiting.filter((a) => !a.decision || !seen.includes(a.id));
+  const askedBy = (agent: WaitingAgent) => (agent.decision === "blocked" ? (memberOf(agent.id, { evenClosed: true })?.fleetId ?? agent.id) : agent.id);
+  const seen = useFleetsInSight(waiting.filter((a) => a.decision).map(askedBy));
+  const agents = waiting.filter((a) => !a.decision || !seen.includes(askedBy(a)));
   const workspaces = useWorkspaces((s) => s.workspaces);
   const activeId = useWorkspaces((s) => s.activeId);
   const covered = useCornerCovered();

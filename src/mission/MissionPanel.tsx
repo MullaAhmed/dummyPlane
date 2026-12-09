@@ -32,13 +32,13 @@ import { approveAmendment, changesOf, declineAmendment } from "./amendment";
 import { cleanFromPanel } from "./cleanup";
 import { launchMission } from "./launch";
 import { answerLeftovers, useLeftoversAsk, type LeftoversRequest } from "./leftovers";
-import { decisionOf } from "./decisions";
+import { blockedMembers, decisionOf, questionOf } from "./decisions";
 import type { FleetDecisionKind } from "@/store/fleetDecisions";
 import { FocusHome, keepFocusIn, useKeepFocus } from "./focusHome";
 import { answerLand, landAgain, useLandRefusal, type LandRefusal } from "./land";
 import { subTaskModel } from "./teamModel";
 import { stopMissionAsked } from "@/nodes/fleet/stopAsked";
-import { budgetBar, budgetOf, budgetShownAsTarget, MAX_AGENTS, memberTime, NEW_AGENT, nightMin, remainingGlobal, sameName, type LandRequest, type Mission, type MissionState, type QueuedTask, type Report, type SubTask } from "./mission";
+import { budgetBar, budgetOf, budgetShownAsTarget, MAX_AGENTS, memberTime, NEW_AGENT, nightMin, remainingGlobal, sameName, type LandRequest, type Member, type Mission, type MissionState, type QueuedTask, type Report, type SubTask } from "./mission";
 import { missionMessages } from "./messages";
 import { LIFT_PROPERTY, useFootLift } from "./footLift";
 import { useKeepToastsOff } from "@/shell/toastLift";
@@ -86,6 +86,9 @@ const MISSION_DOT: Record<MissionState, DotState> = {
   terminee: "done",
 };
 
+/** The blocked questions the foot spells out at once; the others are counted. */
+const MAX_BLOCKED_ASKED = 2;
+
 /** A member's report as its dot reads it: the word at the row's end and the dot say one thing. */
 const DOT_REPORT: Record<Report["status"], TerminalReportStatus> = { termine: "done", bloque: "blocked", echec: "failed" };
 
@@ -113,6 +116,9 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
   const leftovers = useLeftoversAsk(nodeId);
   // The decision the panel waits on, as the waiting notice, the badge and Notifications read it (`decisionOf`): one source.
   const decision = decisionOf(mission, leftovers);
+  // The team members that reported blocked and wait on the person's answer, by their node: the foot asks each question.
+  const blockedIds = useNodes((s) => blockedMembers(mission, s.nodes).map((m) => m.nodeId).join("\n"));
+  const blocked = useMemo(() => mission.members.filter((m) => blockedIds.split("\n").includes(m.nodeId)), [mission.members, blockedIds]);
   const refused = useLandRefusal(nodeId, mission);
   // As the question itself: nothing of Land while a phase is left (`land` refuses it too).
   const refusal = running && !phasesLeft(mission) ? refused : undefined;
@@ -192,6 +198,8 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
       */}
       <FocusHome.Provider value={keepFocus}>
         <MissionFoot nodeId={nodeId} body={body} panel={panel} opensAtEnd={mission.state === "en_cours" && !mission.amendment}>
+          {/* A stuck team is the first thing to read: an agent reported blocked and asks the person. */}
+          {blocked.length > 0 && <BlockedPrompt members={blocked} />}
           {/* Never Land while a phase is left: the mission is not over (`land` refuses it too). */}
           {mission.landing && running && !phasesLeft(mission) && <LandPrompt nodeId={nodeId} landing={mission.landing} />}
           {refusal && <LandRefused nodeId={nodeId} refusal={refusal} />}
@@ -722,6 +730,8 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const now = useNow(15_000);
   useStore(terminalStatusStore, (s) => s.statuses);
   const nodes = useNodes((s) => s.nodes);
+  // A member that asks the person (its report is blocked): the first line of its question stands under its row, not behind a hover.
+  const asking = new Set(blockedMembers(mission, nodes).map((m) => m.nodeId));
   return (
     <ul className="flex flex-col gap-1">
       {members.map((member) => {
@@ -780,8 +790,9 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
             {member.report && <ReportWord report={member.report} merged={countsMerged(mission, member)} />}
           </>
         );
-        // A Generic member keeps its one line, as before.
-        if (!hasFacts(task, [shared])) {
+        const asked = asking.has(member.nodeId) ? questionOf(member) : "";
+        // A Generic member keeps its one line, as before, until it asks the person something.
+        if (!hasFacts(task, [shared]) && !asked) {
           return (
             <li key={member.nodeId || member.name} data-member={member.name} className="flex items-center gap-2 rounded-md bg-dp-card px-2 py-1">
               {row}
@@ -791,7 +802,12 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
         return (
           <li key={member.nodeId || member.name} data-member={member.name} className="flex flex-col gap-0.5 rounded-md bg-dp-card px-2 py-1">
             <div className="flex items-center gap-2">{row}</div>
-            <TaskFacts nodeId={nodeId} task={task ?? {}} extra={[shared]} />
+            {hasFacts(task, [shared]) && <TaskFacts nodeId={nodeId} task={task ?? {}} extra={[shared]} />}
+            {asked && (
+              <p data-member-asks className="truncate text-dp-text">
+                {asked}
+              </p>
+            )}
           </li>
         );
       })}
@@ -856,6 +872,38 @@ function RunningActions({ nodeId }: { nodeId: string }) {
         {t.stop}
       </Button>
     </footer>
+  );
+}
+
+/**
+ * A team member that reported blocked asks the person (the report's own rule: it needs a decision or help from outside):
+ * its question as the agent wrote it, and Show, which brings its terminal up, where the answer is typed. Each blocked
+ * member's question stands in the foot in the shape of the others (title, the text, the answer at the right end); a few
+ * at once are counted, not all spelled out.
+ */
+function BlockedPrompt({ members }: { members: readonly Member[] }) {
+  const t = useMessages(missionMessages).blocked;
+  const shown = members.slice(0, MAX_BLOCKED_ASKED);
+  return (
+    <>
+      {shown.map((member) => (
+        <div key={member.nodeId} data-mission-blocked={member.name} role="group" aria-label={t.title(member.name)} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
+          <p className={READING}>{t.title(member.name)}</p>
+          {/* The agent's own words, drawn (Markdown, or its OpenUI Lang), in a bounded scroller. */}
+          <div data-blocked-question className="max-h-24 overflow-y-auto text-dp-text">
+            <GeneratedText text={member.report?.summary ?? ""} compact />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Hint label={t.showTitle(member.name)}>
+              <AccentButton size="sm" onClick={() => focusNode(member.nodeId)}>
+                {t.show(member.name)}
+              </AccentButton>
+            </Hint>
+          </div>
+        </div>
+      ))}
+      {members.length > shown.length && <p className="shrink-0 border-t border-dp-line px-3 py-2">{t.more(members.length - shown.length)}</p>}
+    </>
   );
 }
 

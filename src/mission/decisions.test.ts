@@ -7,7 +7,9 @@ import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { messages } from "@/i18n";
-import { decisionOf, installFleetDecisions } from "./decisions";
+import { tallyAgents } from "@/agents/agentState";
+import { filterCounts, panelStateOf } from "@/agents/agentsView";
+import { blockedMembers, decisionOf, installFleetDecisions, questionOf } from "./decisions";
 import type { FlowPhase, MissionFlow } from "./flow";
 import { leftoversStore, type LeftoversRequest } from "./leftovers";
 import { missionMessages } from "./messages";
@@ -209,12 +211,128 @@ describe("installFleetDecisions", () => {
   });
 });
 
+/** A running team agent of workspace w1 whose last report is `status` (its terminal's, the one new work clears). */
+const agentNode = (report?: "blocked" | "done"): NodeRecord =>
+  ({
+    workspaceId: "w1",
+    kind: "terminal",
+    payload: { name: "Aquaman", title: "Aquaman", agent: "claude", cwd: "C:/code", shell: "default", command: "", ...(report ? { lastReport: { status: report, summary: "Which codes?" } } : {}) },
+  }) as NodeRecord;
+const asking: Member = {
+  nodeId: "n-aqua",
+  name: "Aquaman",
+  task: "Write the tests",
+  budgetMin: 20,
+  linked: false,
+  branch: "b",
+  worktree: "w",
+  sentAt: 0,
+  report: { summary: "No coupon codes in the test data.\n\nWhich codes should the tests use?", status: "bloque", at: 4000 },
+};
+const running: Mission = { ...NEW_MISSION, state: "en_cours", name: "Checkout coupons", members: [asking, { ...scout, nodeId: "n-thor" }] };
+
+describe("a team member that reported blocked", () => {
+  let uninstall: () => void = () => undefined;
+  let now = 1000;
+  const wait = () => fleetDecisionsStore.getState().decisions["n-aqua"];
+
+  beforeEach(() => {
+    now = 1000;
+    leftoversStore.setState({ asks: {} });
+    fleetDecisionsStore.setState({ decisions: {} });
+    agentActivityStore.setState({ activities: { atlas: { activity: "idle", since: 1 }, "n-aqua": { activity: "idle", since: 2 }, "n-thor": { activity: "idle", since: 3 } }, under: {} });
+    terminalStatusStore.setState({ statuses: { atlas: { state: "running" }, "n-aqua": { state: "running" }, "n-thor": { state: "running" } } });
+    workspacesStore.setState({ workspaces: [{ id: "w1", projectId: "p1", name: "Workspace 1", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+    nodesStore.setState({ nodes: { atlas: fleet(NEW_MISSION), "n-aqua": agentNode("blocked"), "n-thor": agentNode("done") } });
+    uninstall = installFleetDecisions(() => now);
+  });
+
+  afterEach(() => uninstall());
+
+  const setMission = (mission: Mission, aqua = agentNode("blocked")) => nodesStore.setState((s) => ({ nodes: { ...s.nodes, atlas: fleet(mission), "n-aqua": aqua } }));
+
+  it("asks the person, as its own wait: its question's first line, dated by its report", () => {
+    setMission(running);
+    expect(wait()).toEqual({ kind: "blocked", since: 4000, message: "No coupon codes in the test data." });
+    expect(questionOf(asking)).toBe("No coupon codes in the test data.");
+    expect(blockedMembers(running, nodesStore.getState().nodes).map((m) => m.name)).toEqual(["Aquaman"]);
+    // Its Fleet waits on nothing of its own: the question is the member's.
+    expect(fleetDecisionsStore.getState().decisions.atlas).toBeUndefined();
+  });
+
+  it("counts as Waiting once: in the counts, the lane's filters and the waiting list, not as done and not twice", () => {
+    setMission(running);
+    const { nodes } = nodesStore.getState();
+    const { statuses } = terminalStatusStore.getState();
+    const tally = tallyAgents(["atlas", "n-aqua", "n-thor"], nodes, statuses, personActivities());
+    expect(tally.waiting).toBe(1);
+    expect(panelStateOf(statuses["n-aqua"] ?? { state: "stopped" }, personActivities()["n-aqua"], "blocked")).toBe("waiting");
+    expect(filterCounts([{ state: "waiting" }, { state: "idle" }, { state: "idle" }]).waiting).toBe(1);
+    expect(currentWaitingAgents()).toEqual([{ id: "n-aqua", kind: "terminal", name: "Aquaman", workspaceId: "w1", since: 4000, message: "No coupon codes in the test data.", decision: "blocked" }]);
+    // The mission's clock and stalls read the agent itself: it still rests on its report.
+    expect(agentActivityStore.getState().activities["n-aqua"].activity).toBe("idle");
+  });
+
+  it("is a new wait with each report, so a second blocked report alerts again", () => {
+    setMission(running);
+    const first = wait();
+    now = 2000;
+    setMission({ ...running, name: "Coupons" });
+    expect(wait()).toEqual(first);
+    setMission({ ...running, members: [{ ...asking, report: { ...asking.report!, summary: "Which currency?", at: 9000 } }, running.members[1]] });
+    expect(wait()).toEqual({ kind: "blocked", since: 9000, message: "Which currency?" });
+  });
+
+  it("lets go when the person answers (new work clears its report), it works again, or nobody is waiting on it any more", () => {
+    setMission(running);
+    expect(wait()).toBeDefined();
+    // The first line typed into it clears the terminal's report: the wait is over.
+    setMission(running, agentNode());
+    expect(wait()).toBeUndefined();
+    setMission(running);
+    // A task taken over by another agent, one the Manager dropped, a merged and closed member, a mission no longer at work.
+    setMission({ ...running, members: [{ ...asking, handedTo: "Batman" }, running.members[1]] });
+    expect(wait()).toBeUndefined();
+    setMission({ ...running, members: [{ ...asking, abandoned: true }, running.members[1]] });
+    expect(wait()).toBeUndefined();
+    setMission({ ...running, members: [{ ...asking, cleanedUp: true }, running.members[1]] });
+    expect(wait()).toBeUndefined();
+    setMission({ ...running, state: "terminee" });
+    expect(wait()).toBeUndefined();
+  });
+
+  it("is at work, not waiting, once it works again while its report still stands", () => {
+    setMission(running);
+    agentActivityStore.getState().apply({ nodeId: "n-aqua", activity: "working", since: 5000 });
+    expect(personActivities()["n-aqua"].activity).toBe("working");
+    expect(currentWaitingAgents()).toEqual([]);
+  });
+
+  it("is found standing as its Fleet is first read: counted, told already; one reported later is news", () => {
+    uninstall();
+    fleetDecisionsStore.setState({ decisions: {} });
+    nodesStore.setState({ nodes: { atlas: fleet(running), "n-aqua": agentNode("blocked"), "n-thor": agentNode("done") } });
+    uninstall = installFleetDecisions(() => now);
+    expect(wait()).toMatchObject({ kind: "blocked", standing: true });
+    setMission({ ...running, members: [{ ...asking, report: { ...asking.report!, at: 9000 } }, running.members[1]] });
+    // A report that comes after the app started is news, whatever stood before it.
+    expect(wait()).toEqual({ kind: "blocked", since: 9000, message: "No coupon codes in the test data." });
+  });
+});
+
 describe("withDecision", () => {
   const asked = { kind: "plan" as const, since: 5, message: "Coupons · 4 sub-tasks" };
 
   it("reads a Fleet that waits on a decision as waiting, whatever its terminal does", () => {
     expect(withDecision(undefined, asked)).toEqual({ activity: "waiting", since: 5, message: "Coupons · 4 sub-tasks", decision: "plan" });
     expect(withDecision({ activity: "working", since: 1 }, asked)).toMatchObject({ activity: "waiting", decision: "plan" });
+  });
+
+  it("reads a blocked member as waiting unless it works again", () => {
+    const blocked = { kind: "blocked" as const, since: 4, message: "Which codes?" };
+    expect(withDecision({ activity: "idle", since: 1 }, blocked)).toEqual({ activity: "waiting", since: 4, message: "Which codes?", decision: "blocked" });
+    const working = { activity: "working" as const, since: 6 };
+    expect(withDecision(working, blocked)).toBe(working);
   });
 
   it("keeps a question on its screen as what it waits on, and a Fleet whose Claude exited waits on nothing", () => {

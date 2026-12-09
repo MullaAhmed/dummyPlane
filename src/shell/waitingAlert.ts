@@ -21,7 +21,13 @@ function recordQuestion(nodeId: string) {
   const agent = currentWaitingAgents().find((a) => a.id === nodeId);
   if (!agent) return;
   const t = messages(shellMessages).notification;
-  recordNotification({ type: "question", kind: "info", title: t.title(agent.name, t.waiting), description: bodyOf(agent), context: { nodeId, workspaceId: agent.workspaceId } });
+  recordNotification({ type: "question", kind: "info", title: t.title(agent.name, stateOf(agent)), description: bodyOf(agent), context: { nodeId, workspaceId: agent.workspaceId } });
+}
+
+/** The state the notification's title says: Waiting, or Blocked for a member whose report asks the person. */
+function stateOf(agent: WaitingAgent): string {
+  const t = messages(shellMessages).notification;
+  return agent.decision === "blocked" ? t.blocked : t.waiting;
 }
 
 /** The notification's line: a fixed one, the question's, or the decision's a Fleet waits on. */
@@ -51,7 +57,7 @@ async function alertFor(nodeId: string) {
   const agent = currentWaitingAgents().find((a) => a.id === nodeId);
   if (!agent || (await getCurrentWindow().isFocused())) return;
   const t = messages(shellMessages).notification;
-  sendNotification({ title: t.title(agent.name, t.waiting), body: bodyOf(agent), extra: { nodeId } });
+  sendNotification({ title: t.title(agent.name, stateOf(agent)), body: bodyOf(agent), extra: { nodeId } });
 }
 
 /**

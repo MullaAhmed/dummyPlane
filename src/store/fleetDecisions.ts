@@ -3,11 +3,12 @@ import { createStore } from "zustand";
 /**
  * What a Fleet's panel asks the person to decide: the go-ahead of its plan, or of its changes to the waiting tasks
  * (`changes`), whether to land its mission, whether to clean up the leftovers of past missions, whether to open the
- * next phase of a typed mission at its gate (`gate`).
+ * next phase of a typed mission at its gate (`gate`). `blocked` is a team member's: it reported blocked, which asks for
+ * a decision or help from outside, and the Fleet's panel asks it in its foot; the wait is the member's, keyed by its node.
  */
-export type FleetDecisionKind = "plan" | "changes" | "land" | "leftovers" | "gate";
+export type FleetDecisionKind = "plan" | "changes" | "land" | "leftovers" | "gate" | "blocked";
 
-/** A decision a Fleet waits on: a wait for the person, never for its agent (`@/mission/decisions` keeps it). */
+/** A decision a Fleet (or a blocked member of its team) waits on: a wait for the person, never for its agent (`@/mission/decisions` keeps it). */
 export interface FleetDecision {
   kind: FleetDecisionKind;
   /** Since when it waits, in ms. */

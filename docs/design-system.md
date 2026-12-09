@@ -242,6 +242,7 @@ One word per state of an agent, on every surface: the status pill and the foot, 
 - Some words name an event or a category, not a state, and stay: Stopped (no process runs), Agent exited (Claude left and the terminal is back at its shell), and Finished, the notifications' category and a mission's state, and Queued, the mission's tasks no agent has taken yet (Waiting stays what an agent asks of the person, so a Fleet's foot reads "Ready for a task").
 - The marks: a filled dot is Working, the ringed dot Waiting, the hollow ring Ready, a hollow square Exited or Stopped (the stop mark, in text-3), a solid square a failure. Shape tells them apart before colour does.
 - A decision a panel asks of the person (a Fleet's plan go-ahead, Land, Clean up, a typed mission's gate) is a wait, as an agent's question is. It counts as Waiting, shows in the rail's badge and notifies; the waiting notice lists it only while its panel is out of view.
+- A team member that reported blocked asks the person too: its question stands in the Fleet's foot (title, its words, Show), its first line under its row, and the member counts as Waiting, once, in the lane, the rail's badge, the waiting notice and Notifications ("Aquaman · Blocked", a fixed body). Its own pill keeps saying what its report says, Blocked. The wait ends when the person answers it (new work clears the report), the task is handed on or dropped, or the mission ends. The agent itself still rests on its report: the mission's clock and stalls read that.
 
 Sentences:
 

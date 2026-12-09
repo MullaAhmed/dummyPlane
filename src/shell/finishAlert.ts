@@ -5,7 +5,7 @@ import { finishAlertsStore } from "@/app/finishAlertsSetting";
 import { nativeNotificationsStore } from "@/app/nativeNotifications";
 import { onFinish, type FinishSignal } from "@/agents/finishes";
 import { hasSpawnedAtWork } from "@/agents/spawnFamily";
-import { clip, plainText } from "@/agents/taskSummary";
+import { MAX_SUMMARY, summaryLine } from "@/agents/summaryLine";
 import { openAgent, type OpenAgent } from "@/agents/waitingAgents";
 import { activeTerminalStore } from "@/canvas/activeTerminal";
 import { nodeInSight } from "@/canvas/arrive";
@@ -33,8 +33,8 @@ export const MIN_WORK_MS = 20_000;
  * though the agent is still at it: a turn that resumes within this goes on.
  */
 export const SETTLE_MS = 5_000;
-/** The longest summary line, in characters: the question preview's. */
-export const MAX_SUMMARY = 140;
+/** The summary line an alert says, and its longest (`@/agents/summaryLine`). */
+export { MAX_SUMMARY, summaryLine };
 
 type State = FinishSignal["state"] | "finished";
 
@@ -57,32 +57,6 @@ interface Turn {
 const turns = new Map<string, Turn>();
 
 const warn = (error: unknown) => console.warn("finish alert failed", error);
-
-const ESCAPES = /\u001b(?:\[[0-?]*[ -/]*[@-~]|\][^\u0007\u001b]*(?:\u0007|\u001b\\)?|[@-_])/g;
-/** Controls, and the format and separator characters that can disguise a text or break its line. */
-const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
-/** What starts a Markdown line without being words: a heading's #, a quote's >, a list's bullet or number, a table's |. */
-const LINE_MARKERS = /^(?:\s*(?:#{1,6}\s|>|[-*+]\s|\d+[.)]\s|\|))+/;
-
-/**
- * The first line of a summary that says something, as plain text: Markdown
- * marks, code, rules and table separators away, controls and escapes stripped,
- * at most MAX_SUMMARY characters. A summary written in OpenUI Lang arrives
- * here as its Markdown text (`reportTool`).
- */
-export function summaryLine(summary: string): string {
-  let inCode = false;
-  for (const raw of summary.replace(ESCAPES, "").split(/\r?\n/)) {
-    if (/^\s*(```|~~~)/.test(raw)) {
-      inCode = !inCode;
-      continue;
-    }
-    if (inCode) continue;
-    const line = plainText(raw.replace(INVISIBLE, " ").replace(LINE_MARKERS, "").replace(/\s*\|\s*$/, ""));
-    if (/[\p{L}\p{N}]/u.test(line)) return clip(line, MAX_SUMMARY);
-  }
-  return "";
-}
 
 /**
  * Who alerts: what the user launched, and the Fleet. A sub-agent opened with

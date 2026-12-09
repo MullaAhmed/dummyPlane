@@ -28,6 +28,8 @@ export const shellMessages = defineMessages(
         land: (name: string) => `${name} has a question`,
         leftovers: (name: string) => `${name} has a question`,
         gate: (name: string) => `${name} waits at a gate`,
+        // A team member that reported blocked: its report asks the person (its question is the line under).
+        blocked: (name: string) => `${name} is blocked`,
       },
       others: (count: number) => `+ ${plural(count, "more", "more")}`,
     },
@@ -38,6 +40,8 @@ export const shellMessages = defineMessages(
     notification: {
       title: (name: string, state: string) => `${name} · ${state}`,
       waiting: stateWords.waiting,
+      /** A blocked member's wait says what its report says, not Waiting: "Aquaman · Blocked". */
+      blocked: stateWords.blocked,
       /** A fixed line, never the question: a notification can show on the lock screen. */
       question: "Has a question for you",
       /** A Fleet's decision, in fixed lines too: no mission's name, branch or folder on the lock screen. */
@@ -47,6 +51,7 @@ export const shellMessages = defineMessages(
         land: "Asks to land its mission",
         leftovers: "Asks to clean up leftovers",
         gate: "Waits for you to open its next phase",
+        blocked: "Reported blocked and needs your answer",
       },
     },
     /** A main agent finished (`@/shell/finishAlert`): a report, a mission's end, or a turn after real work. */

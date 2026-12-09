@@ -11,6 +11,7 @@ import { projectsStore } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { reviewStore } from "@/review/reviewStore";
+import { NEW_MISSION } from "@/mission/mission";
 import { readSource } from "@/theme/cssBlocks";
 import { BOTTOM_GUTTER, BOTTOM_STACK_GAP, COMMAND_BAR_MIN_HEIGHT, LOOPS_ROOM_PROPERTY, WAITING_NOTICE_BOTTOM, WAITING_NOTICE_LEFT } from "./layout";
 import { WaitingNotice } from "./WaitingNotice";
@@ -199,6 +200,21 @@ describe("a Fleet's decision, which its panel asks", () => {
     expect(host.querySelector("section")).toBeNull();
     await place("away");
     expect(rows()).toEqual(["Fleet has a plan for you"]);
+    await place("inSight");
+    expect(host.querySelector("section")).toBeNull();
+  });
+
+  it("lists a blocked member by its question, and not while its Fleet's panel, which asks it, is in view (audit 3 F-66)", async () => {
+    const member = { nodeId: "robin", name: "Robin", task: "Tests", budgetMin: 20, linked: false, branch: "b", worktree: "w", sentAt: 0, report: { summary: "Which codes?", status: "bloque" as const, at: 3 } };
+    await act(async () => {
+      nodesStore.setState((s) => ({
+        nodes: { ...s.nodes, chef: { ...fleet, payload: { ...fleet.payload, mission: { ...NEW_MISSION, state: "en_cours" as const, members: [member] } } } as NodeRecord },
+      }));
+      agentActivityStore.getState().apply({ nodeId: "robin", activity: "idle", since: 1 });
+      fleetDecisionsStore.setState({ decisions: { robin: { kind: "blocked", since: 3, message: "Which codes?" } } });
+    });
+    await place("away");
+    expect(rows()).toEqual(["Robin is blockedWhich codes?"]);
     await place("inSight");
     expect(host.querySelector("section")).toBeNull();
   });

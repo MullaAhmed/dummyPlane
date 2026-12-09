@@ -226,7 +226,11 @@ describe("error toasts in the app's voice (docs/design-system.md, Alerts)", () =
       land: "Asks to land its mission",
       leftovers: "Asks to clean up leftovers",
       gate: "Waits for you to open its next phase",
+      blocked: "Reported blocked and needs your answer",
     });
+    // A team member that reported blocked says Blocked in the title, what its report says, and has a fixed line too.
+    expect(shell.notification.title("Aquaman", shell.notification.blocked)).toBe("Aquaman · Blocked");
+    expect(shell.waitingNotice.decision.blocked("Aquaman")).toBe("Aquaman is blocked");
     expect(shell.waitingNotice.decision.plan("Atlas")).toBe("Atlas has a plan for you");
     expect(shell.waitingNotice.decision.changes("Atlas")).toBe("Atlas proposes changes");
     expect(shell.waitingNotice.decision.land("Atlas")).toBe(shell.waitingNotice.question("Atlas"));

@@ -109,10 +109,12 @@ export const agentActivityStore = createStore<AgentActivityState>()((set) => ({
 /**
  * An agent's activity as the person reads it: a Fleet whose panel asks them a decision (`@/store/fleetDecisions`)
  * waits, whatever its terminal does (it may well rest at its prompt). A question on its screen stays what it waits on,
- * and a Fleet whose Claude exited (`left`) waits on nothing.
+ * and a Fleet whose Claude exited (`left`) waits on nothing. A team member that reported blocked waits on the person
+ * the same way, unless it works again (the person answered it): then it is at work.
  */
 export function withDecision(activity: AgentActivity | undefined, decision: FleetDecision | undefined): AgentActivity | undefined {
   if (!decision || activity?.left || activity?.activity === "waiting") return activity;
+  if (decision.kind === "blocked" && activity?.activity === "working") return activity;
   return { activity: "waiting", since: decision.since, ...(decision.message ? { message: decision.message } : {}), decision: decision.kind };
 }
 
@@ -142,11 +144,15 @@ export function personActivities(): Record<string, AgentActivity> {
   return read.shown;
 }
 
-/** An agent's activity as the person reads it (`withDecision`): its pill, its row, its frame. */
+/**
+ * An agent's activity as the person reads it (`withDecision`): its pill, its row, its frame. A blocked member's pill
+ * says what its report says, Blocked, in the wait's tone: its wait counts everywhere else (`useActivities`) but is not
+ * the pill's own word.
+ */
 export function useActivity(nodeId: string): AgentActivity | undefined {
   const activity = useStore(agentActivityStore, (s) => s.activities[nodeId]);
   const decision = useStore(fleetDecisionsStore, (s) => s.decisions[nodeId]);
-  return useMemo(() => withDecision(activity, decision), [activity, decision]);
+  return useMemo(() => withDecision(activity, decision?.kind === "blocked" ? undefined : decision), [activity, decision]);
 }
 
 /** Every agent's activity as the person reads it (`withDecisions`): the counts, the panel, the group labels. */
