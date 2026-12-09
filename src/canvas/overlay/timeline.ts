@@ -44,10 +44,12 @@ export function dotsOf(steps: readonly Step[], width: number): Dot[] {
 }
 
 /**
- * A budget's bar: ok, the wait colour past 80 % (a warning, not the ink), the danger colour past 100 %. A budget that is
- * only a target takes the second text ink, whatever its time: never a warning nor an error.
+ * A budget's colour: none while it is within limits (the second text ink: colour marks what is not normal, never the
+ * normal case), the wait colour past 80 % (a warning, not the ink), the danger colour past 100 %, where a mark and the
+ * word "over" say it too (`BudgetTime`). A budget that is only a target takes the second text ink, whatever its time:
+ * never a warning nor an error.
  */
-export const BUDGET_COLOR: Record<BudgetTone, string> = { ok: "var(--dp-ok)", late: "var(--dp-wait)", over: "var(--dp-danger)", target: "var(--dp-text-2)" };
+export const BUDGET_COLOR: Record<BudgetTone, string> = { ok: "var(--dp-text-2)", late: "var(--dp-wait)", over: "var(--dp-danger)", target: "var(--dp-text-2)" };
 
 /** A bar's title: "22 / 50 min" while the agent works; once it reported, how that ended ("Done in 22 min of 50"). */
 export function budgetTitle({ spent, budget, report, target }: MemberBudget): string {

@@ -1,5 +1,5 @@
 import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Check, ChevronDown, Plus } from "lucide-react";
+import { Check, ChevronDown, Plus, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { InlineProblem } from "@/components/InlineProblem";
 import { toastError } from "@/lib/errorToast";
@@ -905,12 +905,19 @@ function ReportWord({ report, merged }: { report: Report; merged: boolean }) {
   );
 }
 
-/** "6 / 20 min", coloured like its bar; "34 / 30 min target" in the quiet ink where budgets are only targets. A member's time, unless it cannot be told (a mission ended before end times were kept). */
+/**
+ * "6 / 20 min" in the quiet ink while it is within its budget, the wait colour past 80 %; past the budget a mark and the
+ * word say so, in the danger colour ("66 / 25 min over": never the colour alone). "34 / 30 min target" in the quiet ink
+ * where budgets are only targets. A member's time, unless it cannot be told (a mission ended before end times were kept).
+ */
 function BudgetTime({ spent, budget, target }: { spent: number; budget: number; target: boolean }) {
   const t = useMessages(missionMessages);
+  const { tone } = budgetBar(spent, budget, undefined, target);
+  const minutes = Math.floor(spent);
   return (
-    <span className="shrink-0 justify-self-end font-mono tabular-nums" style={{ color: BUDGET_COLOR[budgetBar(spent, budget, undefined, target).tone] }}>
-      {target ? t.spentTarget(Math.floor(spent), budget) : t.spent(Math.floor(spent), budget)}
+    <span data-budget={tone} className="shrink-0 justify-self-end font-mono tabular-nums" style={{ color: BUDGET_COLOR[tone] }}>
+      {tone === "over" && <TriangleAlert aria-hidden className="mr-1 inline size-3 align-[-1px]" />}
+      {target ? t.spentTarget(minutes, budget) : tone === "over" ? t.spentOver(minutes, budget) : t.spent(minutes, budget)}
     </span>
   );
 }

@@ -105,14 +105,38 @@ describe("time spent waiting on the user", () => {
     expect(memberBudgets(nodesStore.getState().nodes, 66 * min).batman.spent).toBeCloseTo(6, 1);
   });
 
-  it("counts the time of an idle agent and of a mission where someone still works", () => {
+  it("counts the time of an idle agent, and of one still at work while another waits", () => {
     act("batman", "idle");
     look(0, 5 * min);
     expect(member().pausedMs).toBeUndefined();
-    act("batman", "waiting");
-    act("chef", "working", 1);
+    act("batman", "working", 5 * min);
+    act("chef", "working", 5 * min);
     look(5 * min + CLOCK_MS, 8 * min);
     expect(member().pausedMs).toBeUndefined();
+  });
+
+  it("pauses an agent's own clock while it waits on the user, whoever else works (audit 3 F-18)", () => {
+    // Batman waits at a permission dialog for 20 minutes while the Manager works: the mission is not stuck, Batman is.
+    act("batman", "waiting");
+    act("chef", "working", 1);
+    look(0, 20 * min);
+    expect(member().pausedMs).toBe(20 * min);
+    expect(memberBudgets(nodesStore.getState().nodes, 20 * min).batman.spent).toBe(0);
+    // Answered: its time runs again.
+    act("batman", "working", 20 * min + 1);
+    look(20 * min + CLOCK_MS, 26 * min);
+    expect(memberBudgets(nodesStore.getState().nodes, 26 * min).batman.spent).toBeCloseTo(6, 1);
+  });
+
+  it("leaves the others' clocks alone: only the agent held by the dialog is paused", () => {
+    setMission("chef", { members: [{ ...batman }, { ...batman, nodeId: "robin", name: "Robin", task: "API" }] });
+    terminalStatusStore.getState().set("robin", { state: "running" });
+    act("robin", "working");
+    act("batman", "waiting");
+    look(0, 10 * min);
+    const [paused, running] = missionOf(nodesStore.getState().nodes.chef)!.members;
+    expect(paused.pausedMs).toBe(10 * min);
+    expect(running.pausedMs).toBeUndefined();
   });
 
   it("counts the pause of a window whose timers run once a minute, not of a machine that slept", () => {

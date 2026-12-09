@@ -125,13 +125,13 @@ describe("the frieze and the bar of an agent that reported", () => {
     };
   }
 
-  it("reads as finished: every step done, a full bar in the ok tone, titled Done in 22 min of 50", async () => {
+  it("reads as finished: every step done, a full bar in the quiet ink (no status colour within limits), titled Done in 22 min of 50", async () => {
     const view = await show("termine", "done");
     expect(view.states).toEqual(["fait", "fait", "fait"]);
     expect(view.bar.getAttribute("aria-label")).toBe("Done in 22 min of 50");
     const fill = view.bar.firstElementChild as HTMLElement;
     expect(fill.style.width).toBe("100%");
-    expect(fill.style.backgroundColor).toBe("var(--dp-ok)");
+    expect(fill.style.backgroundColor).toBe("var(--dp-text-2)");
     await view.unmount();
   });
 
@@ -217,9 +217,9 @@ describe("the bar of an agent whose budget is only a target", () => {
     await over.unmount();
   });
 
-  it("is today's bar when the type enforces its budgets: green, orange past 80 %, red past 100 %", async () => {
+  it("is today's bar when the type enforces its budgets: the quiet ink within limits, orange past 80 %, red past 100 % (audit 3 F-18)", async () => {
     for (const [minutes, title, color] of [
-      [22, "22 / 50 min", "var(--dp-ok)"],
+      [22, "22 / 50 min", "var(--dp-text-2)"],
       [45, "45 / 50 min", "var(--dp-wait)"],
       [70, "70 / 50 min", "var(--dp-danger)"],
     ] as const) {
@@ -231,7 +231,7 @@ describe("the bar of an agent whose budget is only a target", () => {
 
   it("keeps the tone of its report once it reported, target or not", async () => {
     const view = await show(22, { targets: true, report: "termine" });
-    expect([view.title, view.color, view.width]).toEqual(["Done in 22 min of 50", "var(--dp-ok)", 100]);
+    expect([view.title, view.color, view.width]).toEqual(["Done in 22 min of 50", "var(--dp-text-2)", 100]);
     await view.unmount();
   });
 });

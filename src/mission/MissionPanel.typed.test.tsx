@@ -485,6 +485,27 @@ describe("Land", () => {
 });
 
 describe("budgets", () => {
+  it("take no status colour while they are within limits, the wait colour past 80 %, and a mark and the word past the budget (audit 3 F-18)", async () => {
+    for (const [now, tone, color, text] of [
+      [5, "ok", "var(--dp-text-2)", t.spent(5, 30)],
+      [27, "late", "var(--dp-wait)", t.spent(27, 30)],
+      [45, "over", "var(--dp-danger)", t.spentOver(45, 30)],
+    ] as const) {
+      vi.useFakeTimers({ now: now * 60_000, toFake: ["Date"] });
+      try {
+        await show({ state: "en_cours", startedAt: 0, overnight: true, budgetMin: 600, members: [member("Hulk", "Shoot", { sentAt: 0 })] });
+        const time = host.querySelector<HTMLElement>("[data-member] [data-budget]")!;
+        expect([time.dataset.budget, time.style.color, time.textContent]).toEqual([tone, color, text]);
+        expect(time.querySelector("svg") !== null).toBe(tone === "over");
+      } finally {
+        vi.useRealTimers();
+      }
+      await act(async () => root.unmount());
+      host.remove();
+      nodesStore.setState({ nodes: {} });
+    }
+    await show({ state: "redaction" });
+  });
   it("that are only targets read 'target' in the quiet ink, even past them", async () => {
     vi.useFakeTimers({ now: 45 * 60_000, toFake: ["Date"] });
     try {
@@ -500,8 +521,11 @@ describe("budgets", () => {
     vi.useFakeTimers({ now: 45 * 60_000, toFake: ["Date"] });
     try {
       await show({ state: "en_cours", startedAt: 0, overnight: true, budgetMin: 600, members: [member("Hulk", "Shoot", { sentAt: 0 })] });
-      const time = [...host.querySelectorAll<HTMLElement>("[data-member] span")].find((span) => span.textContent === t.spent(45, 30))!;
+      const time = [...host.querySelectorAll<HTMLElement>("[data-member] span")].find((span) => span.textContent === t.spentOver(45, 30))!;
       expect(time.style.color).toBe("var(--dp-danger)");
+      // Over budget says so beyond the colour: a mark and the word.
+      expect(time.querySelector("svg")).not.toBeNull();
+      expect(time.textContent).toBe("45 / 30 min over");
     } finally {
       vi.useRealTimers();
     }

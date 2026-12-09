@@ -391,6 +391,7 @@ The Manager's team is a vertical tree, not the left-to-right flowchart of other 
 - Do not hard-code `black` or `white`. Use `dp-on-accent` or `dp-text`.
 - Status colours carry meaning. Pair them with text or an icon.
 - A budget that is only a target (a fleet type's "targets") is drawn in `--dp-text-2`, never in a status colour, and its words say *target*: passing it is no overrun (`BUDGET_COLOR.target`, `src/canvas/overlay/timeline.ts`).
+- A budget within its limits takes no status colour: its figure and its bar are `--dp-text-2` (`BUDGET_COLOR.ok`), as colour marks what is not normal. Past 80% it takes `--dp-wait`; past the budget `--dp-danger`, with a triangle mark and the word *over* ("66 / 25 min over"), never the colour alone. The clock does not charge an agent for the person's delay: while it is held by a dialog only the user answers (a permission, an expired login) its budget is paused, whoever else works (`pausedMs`, `src/mission/clock.ts`).
 
 ## Deprecated aliases
 

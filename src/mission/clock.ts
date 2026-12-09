@@ -44,14 +44,20 @@ export function onlyUserWaits(fleetId: string, mission: Mission): boolean {
   return (open.some((m) => agentState(m.nodeId) === "attend") || waitsAtGate(mission)) && !states.includes("travaille");
 }
 
-/** Adds the time since the last look to the budgets of a mission that only waits on the user. */
+/**
+ * Adds the time since the last look to the budgets that only wait on the user: every agent's while the whole mission
+ * does, and an agent's own while it is held by a dialog only the user answers (a permission, an expired login) whoever
+ * else works: it could do nothing with the time, and the budget does not blame it for the person's delay.
+ */
 function countUserWait(fleetId: string, mission: Mission, now: number) {
   const last = lastLook.get(fleetId);
   lastLook.set(fleetId, now);
   const gap = last === undefined ? 0 : Math.min(now - last, MAX_LOOK_GAP_MS);
-  if (gap <= 0 || mission.state !== "en_cours" || !onlyUserWaits(fleetId, mission)) return;
+  if (gap <= 0 || mission.state !== "en_cours") return;
+  const wholeWaits = onlyUserWaits(fleetId, mission);
   for (const m of mission.members) {
     if (m.sentAt === undefined || m.report || m.handedTo || m.abandoned) continue;
+    if (!wholeWaits && !(isRunning(m.nodeId) && agentState(m.nodeId) === "attend")) continue;
     updateMember(fleetId, m.nodeId, { pausedMs: (m.pausedMs ?? 0) + gap });
   }
 }

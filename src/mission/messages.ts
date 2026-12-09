@@ -236,6 +236,8 @@ export const missionMessages = defineMessages({
     merged: " · merged",
     finishedBefore: (tasks: string) => `Already finished: ${tasks}`,
     spent: (spent: number, budget: number) => `${spent} / ${budget} min`,
+    // Past its budget: the word says it as the danger colour and the mark do (never the colour alone).
+    spentOver: (spent: number, budget: number) => `${spent} / ${budget} min over`,
     // The steps an agent went through, counted and named, spaced as the time is: never two bare fractions side by side.
     steps: (done: number, total: number) => `${done} / ${total} steps`,
     // A budget that is only a target (a fleet type's "targets"): passing it is no overrun, so it never turns red.

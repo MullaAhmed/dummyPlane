@@ -23,8 +23,9 @@ describe("the steps' frieze", () => {
 });
 
 it("colours a budget's bar with the identity's tokens", () => {
-  // A budget that is only a target takes the second text ink: never a warning nor an error (a fleet type's "targets").
-  expect(BUDGET_COLOR).toEqual({ ok: "var(--dp-ok)", late: "var(--dp-wait)", over: "var(--dp-danger)", target: "var(--dp-text-2)" });
+  // A budget within limits takes no status colour (the second text ink): colour marks what is not normal. One that is only a
+  // target takes it too: never a warning nor an error (a fleet type's "targets").
+  expect(BUDGET_COLOR).toEqual({ ok: "var(--dp-text-2)", late: "var(--dp-wait)", over: "var(--dp-danger)", target: "var(--dp-text-2)" });
 });
 
 it("titles a budget's bar with the time over the budget, and says how a reported agent ended", () => {
