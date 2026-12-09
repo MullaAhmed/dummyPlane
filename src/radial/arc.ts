@@ -1,8 +1,11 @@
 import type { CommandContext } from "@/commands/command";
+import { ICONS } from "@/commands/icons";
+import { messages } from "@/i18n";
 import type { Point } from "@/agents/terminals";
 import { FULL_RING, placeAt, SLIDE_THRESHOLD } from "./gesture";
+import { radialMessages } from "./messages";
 import { closeRadial, radialStore, updateRadial, type OpenArc, type RadialOpen } from "./radialState";
-import { arcOf, lineOf, RINGS, soleEntry, type RingLine, type RingSlot } from "./rings";
+import { arcOf, lineOf, moreLine, RINGS, soleEntry, type RingLine, type RingSlot } from "./rings";
 
 /*
  * A choice among items (More, Arrange's layouts, Other agent's agents) opens as a level of the dial: its entries take the
@@ -25,13 +28,34 @@ export interface View {
   count: number;
   places: readonly (RingSlot | null)[];
   context: CommandContext;
+  /** A level of more than the dial's places: how many entries "More (n)", in the last place, leads to. */
+  turn?: { size: number };
 }
 
-/** The dial a level shows: its entries, in the places of the ring. */
+/** The entries a page of a level of more than 8 holds: the ring's places but the last, which is "More (n)". */
+const PAGE = FULL_RING - 1;
+/** The chip in the last place of a paged level, whose line is drawn for its page (`lineAt`). */
+const TURN: RingSlot = { command: null, short: "more", icon: ICONS.more };
+
+/** How many pages a level has: one up to 8 entries, else 7 to a page. */
+export const pagesOf = (arc: OpenArc): number => (arc.slots.length <= FULL_RING ? 1 : Math.ceil(arc.slots.length / PAGE));
+
+/**
+ * The dial a level shows. Up to 8 entries, they spread evenly round it, as a ring of fewer chips does. More than 8: the
+ * ring's 8 places on every page, the entries in the first seven and "More (n)" in the last (where the ring's own More
+ * stands); a short last page leaves its other places empty, so no place changes under a hand that has learnt it.
+ */
 export function levelView(arc: OpenArc): View {
-  const places = arc.slots.slice(0, FULL_RING);
-  return { count: places.length, places, context: arc.context };
+  if (arc.slots.length <= FULL_RING) return { count: arc.slots.length, places: arc.slots, context: arc.context };
+  const pages = pagesOf(arc);
+  const page = arc.page ?? 0;
+  const next = (page + 1) % pages;
+  const places: (RingSlot | null)[] = Array.from({ length: PAGE }, (_, i) => arc.slots[page * PAGE + i] ?? null);
+  return { count: FULL_RING, places: [...places, TURN], context: arc.context, turn: { size: Math.min(PAGE, arc.slots.length - next * PAGE) } };
 }
+
+/** Whether `place` of `view` turns the page. */
+export const isTurn = (view: View, place: number): boolean => view.places[place] === TURN;
 
 /** What the dial shows now: the ring's own chips, or those of the open level. */
 export function viewOf(ring: RadialOpen): View {
@@ -43,7 +67,10 @@ export function viewOf(ring: RadialOpen): View {
 /** The chip of place `place` as it shows now; null for an empty place, or a command not found. */
 export function lineAt(view: View, place: number): RingLine | null {
   const slot = view.places[place];
-  return slot ? lineOf(slot, view.context) : null;
+  if (!slot) return null;
+  if (slot !== TURN) return lineOf(slot, view.context);
+  const name = messages(radialMessages).morePage(view.turn?.size ?? 0);
+  return { ...moreLine(view.context), opens: false, label: name, short: name };
 }
 
 /** Which level is open, as a key: its wedge on the ring, then the places it opened from (More's Arrange: `7.4`). A new level enters anew. */
@@ -77,7 +104,7 @@ export function entryOf(ring: RadialOpen, from: ArcFrom): Owner | null {
     owner = slot ? { slot, context: ring.context, root: from.slot, parent: null } : null;
   } else if (ring.arc) {
     const slot = levelView(ring.arc).places[from.item];
-    owner = slot ? { slot, context: ring.arc.context, root: ring.arc.slot, parent: { arc: ring.arc, item: from.item } } : null;
+    owner = slot && slot !== TURN ? { slot, context: ring.arc.context, root: ring.arc.slot, parent: { arc: ring.arc, item: from.item } } : null;
   }
   return owner && settled(owner);
 }
@@ -135,9 +162,8 @@ export function openArc(options: { keyboard?: boolean; from?: ArcFrom; at?: Poin
       if (!now?.arc || now.arc.slots !== arc.slots) return;
       const again = arcOf(owner.slot, owner.context);
       if (!again || again.slots.length === 0 || idsOf(again.slots, again.context) === idsOf(arc.slots, arc.context)) return;
-      const count = Math.min(again.slots.length, FULL_RING);
-      const item = now.item != null && now.item < count ? now.item : null;
-      updateRadial({ arc: { ...now.arc, slots: again.slots, context: again.context }, item });
+      const laid = { ...now.arc, slots: again.slots, context: again.context, page: 0 };
+      updateRadial({ arc: laid, item: now.item != null && levelView(laid).places[now.item] ? now.item : null });
     });
   }
 }
@@ -154,6 +180,21 @@ export function closeArc(options: { keyboard?: boolean } = {}) {
   const keyboard = options.keyboard ? { keyboard: true } : {};
   if (arc.parent) updateRadial({ arc: arc.parent.arc, item: options.keyboard ? arc.parent.item : null, hovered: arc.slot, arcInstant: true, ...keyboard });
   else updateRadial({ arc: null, item: null, hovered: options.keyboard ? arc.slot : null, ...keyboard });
+}
+
+/**
+ * "More (n)" of a paged level: the next page, the last one back to the first. Its place stays pointed (by the pointer or the
+ * keyboard) and armed, so that a second click or Enter turns on. `rest`: a held slide's rest turned it, and it does not turn
+ * by rest again until the pointer has pointed at another place.
+ */
+export function turnPage(options: { keyboard?: boolean; rest?: boolean } = {}) {
+  cancelArcIntent();
+  const { ring } = radialStore.getState();
+  const arc = ring?.arc;
+  if (!ring || !arc || pagesOf(arc) < 2) return;
+  const place = levelView(arc).count - 1;
+  const page = ((arc.page ?? 0) + 1) % pagesOf(arc);
+  updateRadial({ arc: { ...arc, page, under: null, rested: options.rest ? place : (arc.rested ?? null) }, item: place, ...(options.keyboard ? { keyboard: true } : {}) });
 }
 
 /** The hub, Escape and Backspace: back one step from a level, and from the ring closes it (Backspace excepted: install.ts). */
@@ -192,7 +233,9 @@ function scheduleArcIntent(from: ArcFrom) {
     intent = null;
     const { ring } = radialStore.getState();
     // Only a slide rests: a button let go or a press the system took away since, and nothing opens.
-    if (ring?.pressed && ring.sliding && viewKeyOf(ring) === viewKeyOf(open) && stillPointed(ring, from)) openArc({ from, rest: true });
+    if (!ring?.pressed || !ring.sliding || viewKeyOf(ring) !== viewKeyOf(open) || !stillPointed(ring, from)) return;
+    if ("item" in from && isTurn(viewOf(ring), from.item)) turnPage({ rest: true });
+    else openArc({ from, rest: true });
   }, ARC_INTENT_MS);
   intent = { timer, key };
 }
@@ -229,7 +272,7 @@ export function pointTo(place: number | null, pointer?: Point) {
   }
   const rests = ring.pressed && ring.sliding && at !== null && !(arc && at === arc.rested);
   const from: ArcFrom | null = at === null ? null : arc ? { item: at } : { slot: at };
-  if (rests && from && opensArc(from)) scheduleArcIntent(from);
+  if (rests && from && (opensArc(from) || (arc && isTurn(view, at!)))) scheduleArcIntent(from);
   else clearIntent();
   if (arc) {
     if (at !== (ring.item ?? null) || ring.hovered !== arc.slot) updateRadial({ item: at, hovered: arc.slot });

@@ -12,8 +12,8 @@ import { nodesStore } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
 import { HIT_RADIUS, slotPosition, wedgePath } from "./gesture";
-import { openArc } from "./arc";
 import { RINGS } from "./rings";
+import { openArc } from "./arc";
 import { reviewStore } from "@/review/reviewStore";
 import { openRadial, radialStore, updateRadial } from "./radialState";
 import { RadialMenu } from "./RadialMenu";
@@ -555,5 +555,41 @@ describe("the levels of Arrange and Other agent", () => {
       expect(radialStore.getState().ring!.arc).toBeNull();
       expect(buttons()).toHaveLength(8);
     });
+  });
+});
+
+describe("a paged level", () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  it("draws seven entries and 'More (n)' in the ring's last place; a short page leaves its places empty; the hub says More (n) and the level", async () => {
+    const nine = Array.from({ length: 9 }, (_, i) => ({ command: { id: `p${i}`, label: `Agent ${i}`, section: "", keywords: [], available: () => true, run: () => undefined }, short: () => `A${i}`, icon: RINGS.canvas[0]!.icon }));
+    vi.spyOn(RINGS.canvas[5]!, "arc").mockReturnValue(nine);
+    await act(async () =>
+      openRadial({
+        kind: "canvas",
+        client: { x: 300, y: 300 },
+        center: { x: 300, y: 300 },
+        context: { project: true, workspaceId: "w1", terminalCount: 1, terminalId: null, at: { x: 40, y: 60 } },
+        pressed: false,
+        sliding: false,
+        hovered: null,
+      }),
+    );
+    const arrange = placeOf(5, 8);
+    await pointer(hit(), "click", arrange.x, arrange.y);
+    expect(items().map((b) => b.textContent)).toEqual(["A0", "A1", "A2", "A3", "A4", "A5", "A6", "More (2)"]);
+    expect(items().map((b, i) => b.querySelector("path")!.getAttribute("d") === wedgePath(i, 8))).toEqual(Array(8).fill(true));
+    const turn = placeOf(7, 8);
+    await pointer(hit(), "pointermove", turn.x, turn.y);
+    expect([...hub().querySelectorAll("span span")].map((s) => s.textContent)).toEqual(["More (2)", "Arrange"]);
+    await pointer(hit(), "click", turn.x, turn.y);
+    expect(items().map((b) => b.textContent)).toEqual(["A7", "A8", "More (7)"]);
+    expect(items().map((b) => b.getAttribute("data-radial-item"))).toEqual(["0", "1", "7"]);
+    // An empty place points at nothing, and a click there leaves the ring and the page as they are.
+    const empty = placeOf(4, 8);
+    await pointer(hit(), "pointermove", empty.x, empty.y);
+    expect(radialStore.getState().ring!.item ?? null).toBeNull();
+    await pointer(hit(), "click", empty.x, empty.y);
+    expect([radialStore.getState().ring!.arc!.page, radialStore.getState().ring !== null]).toEqual([1, true]);
   });
 });

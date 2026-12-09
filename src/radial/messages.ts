@@ -6,6 +6,8 @@ export const radialMessages = defineMessages(
     /** The hub's name inside a level (More, Arrange, Other agent): it goes back one step, to the level it replaced or to the ring. */
     backToMenu: "Back to the menu",
     backTo: (level: string) => `Back to ${level}`,
+    /** The last chip of a level of more than 8 entries: how many the next page holds. */
+    morePage: (count: number) => `More (${count})`,
     /** The hub at rest inside a level: its name, with a mark that it goes back. */
     levelName: (level: string) => `‹ ${level}`,
     clipboardUnreadable: "Could not read the clipboard",

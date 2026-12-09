@@ -12,7 +12,9 @@ import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { openNativeMenuAt } from "./bridges";
+import { ICONS } from "@/commands/icons";
 import { installRadial } from "./install";
+import { RINGS } from "./rings";
 import { radialStore } from "./radialState";
 import { ARC_INTENT_MS } from "./arc";
 
@@ -697,5 +699,73 @@ describe("the levels of Arrange and Other agent, from the keyboard and by a slid
     vi.useRealTimers();
     await nextFrame();
     expect(arrangeAs).toHaveBeenLastCalledWith("w1", { kind: "scene", only: [] }, "tree");
+  });
+});
+
+describe("a level of more than eight, from the keyboard and by a slide", () => {
+  const click = (target: Element, x: number, y: number) => {
+    pointer(target, "pointerdown", x, y);
+    pointer(target, "pointerup", x, y);
+  };
+  /** The canvas ring's Other agent (place 6), made to hold nine agents. */
+  const nineAgents = () => {
+    agentsStore.setState({ agents: FOUND, loaded: true } as never);
+    const entries = Array.from({ length: 9 }, (_, i) => ({ command: { id: `n${i}`, label: `Agent ${i}`, section: "", keywords: [], available: () => true, run: () => undefined }, short: () => `A${i}`, icon: ICONS.more }));
+    vi.spyOn(RINGS.canvas[6]!, "arc").mockReturnValue(entries);
+  };
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  it("turns the pages with Enter on More and skips the empty places of a short last page", () => {
+    nineAgents();
+    click(canvas(), 300, 300);
+    key("ArrowLeft");
+    key("ArrowLeft");
+    key("Enter");
+    expect([ring().arc!.slots.length, ring().item]).toEqual([9, 0]);
+    // Round from the first to the last place: More (2).
+    key("ArrowLeft");
+    expect(ring().item).toBe(7);
+    key("Enter");
+    expect([ring().arc!.page, ring().item]).toEqual([1, 7]);
+    // Page 2 holds two agents: the arrows go 7, 0, 1, 7 and never stop on an empty place.
+    key("ArrowRight");
+    key("ArrowRight");
+    expect(ring().item).toBe(1);
+    key("ArrowRight");
+    expect(ring().item).toBe(7);
+    key("ArrowLeft");
+    expect(ring().item).toBe(1);
+    key("Home");
+    expect(ring().item).toBe(0);
+    // More again from the keyboard: back to the first page, More still pointed.
+    key("ArrowLeft");
+    key("Enter");
+    expect([ring().arc!.page, ring().item]).toEqual([0, 7]);
+  });
+
+  it("turns one page when a held slide rests on More, not a page every rest", () => {
+    nineAgents();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    pointer(canvas(), "pointerdown", 300, 300);
+    const other = placeOf(6, 8);
+    pointer(canvas(), "pointermove", other.x, other.y);
+    vi.advanceTimersByTime(ARC_INTENT_MS);
+    expect(ring().arc!.slots).toHaveLength(9);
+    const more = placeOf(7, 8);
+    pointer(canvas(), "pointermove", more.x, more.y);
+    expect(ring().item).toBe(7);
+    vi.advanceTimersByTime(ARC_INTENT_MS);
+    expect(ring().arc!.page).toBe(1);
+    vi.advanceTimersByTime(600);
+    expect(ring().arc!.page).toBe(1);
+    // Pointed at another place and back, it turns again.
+    const first = placeOf(0, 8);
+    pointer(canvas(), "pointermove", first.x, first.y);
+    pointer(canvas(), "pointermove", more.x, more.y);
+    vi.advanceTimersByTime(ARC_INTENT_MS);
+    expect(ring().arc!.page).toBe(0);
   });
 });
