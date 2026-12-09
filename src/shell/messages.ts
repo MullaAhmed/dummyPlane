@@ -302,6 +302,12 @@ export const shellMessages = defineMessages(
       weekModel: (label: string) => `Week (${label})`,
       notSent: "not provided",
       notSentHint: "Claude Code does not pass it to status lines; /usage shows it in a Claude terminal",
+      /** A Codex plan window by its length: "5 hours", "Week", "30 days", else its own length. */
+      windowOf: (minutes: number) =>
+        minutes === 10080 ? "Week" : minutes % 1440 === 0 ? `${minutes / 1440} days` : minutes % 60 === 0 ? `${minutes / 60} hours` : `${minutes} min`,
+      /** `source` is the CLI, `plan` its plan's name when it says one. */
+      planTitle: (source: string, plan: string | null) => (plan ? `${source} plan limits · ${plan}` : `${source} plan limits`),
+      threadsTokens: "Tokens this run",
       sessionsTitle: (count: number) => `dummyPlane sessions since it opened · ${count}`,
       closedSession: "Closed session",
       totalCost: "Total cost",

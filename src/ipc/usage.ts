@@ -14,3 +14,27 @@ export interface StatusEvent {
 export function onClaudeStatus(handler: (event: StatusEvent) => void): Promise<UnlistenFn> {
   return listen<StatusEvent>("claude-status", (event) => handler(event.payload));
 }
+
+/** One of a Codex plan's windows, as its rollout names it (`agents::codex_usage`). */
+export interface CodexWindow {
+  usedPercent: number;
+  /** How long it is: 300 (5 hours), 10080 (a week), 43200 (30 days). */
+  windowMinutes: number;
+  /** Epoch milliseconds. */
+  resetsAt: number | null;
+}
+
+/** What a Codex thread's rollout said at the end of a turn: the plan's windows and the thread's tokens so far. */
+export interface CodexUsageEvent {
+  nodeId: string;
+  sessionId: string;
+  planType: string | null;
+  primary: CodexWindow | null;
+  secondary: CodexWindow | null;
+  tokens: { input: number; cachedInput: number; output: number; reasoning: number; total: number } | null;
+  contextWindow: number | null;
+}
+
+export function onCodexUsage(handler: (event: CodexUsageEvent) => void): Promise<UnlistenFn> {
+  return listen<CodexUsageEvent>("codex-usage", (event) => handler(event.payload));
+}

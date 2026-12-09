@@ -13,6 +13,7 @@ import { useNow } from "@/lib/useNow";
 import { sessionOf, useNodes } from "@/store/nodes";
 import { currentLimit, formatTokens, formatUsd, limitTone, liveCacheSessions, totals, type Limit, type Limits } from "@/usage/usage";
 import { usePlanLimits } from "@/usage/planLimits";
+import { asLimit, threadsTotal, useCodexUsage } from "@/usage/codexUsage";
 import { useUsage } from "@/usage/usageStore";
 import { HintedButton } from "./buttons";
 import { shellMessages } from "./messages";
@@ -67,24 +68,27 @@ export function UsageMeter() {
   const limits = useCurrentLimits();
   const hasLimits = !!(limits?.fiveHour || limits?.sevenDay || limits?.models.length);
   const hasSessions = useUsage((s) => Object.keys(s.sessions).length > 0);
-  if (sources.length === 0 || (!hasLimits && !hasSessions)) return null;
+  const codexPlan = useCodexUsage((s) => s.plan);
+  const hasCodex = useCodexUsage((s) => s.plan !== null || Object.keys(s.threads).length > 0);
+  if (sources.length === 0 || (!hasLimits && !hasSessions && !hasCodex)) return null;
   const source = sources.join(" · ");
+  const shownLimits = hasLimits || !!codexPlan;
   return (
     <Popover>
       <PopoverTrigger asChild>
         {/* The hint says what the figures are; it stays shut while the popover is open. */}
         <HintedButton
-          hint={hasLimits ? u.titleWithLimits(source) : u.titleWithoutLimits(source)}
+          hint={shownLimits ? u.titleWithLimits(source) : u.titleWithoutLimits(source)}
           variant="ghost"
           size="xs"
           data-usage
           className="gap-2 rounded-md px-1.5 font-mono font-normal tabular-nums text-dp-text-2 hover:text-dp-text"
         >
-          {!hasLimits ? (
+          {!shownLimits ? (
             u.title(source)
           ) : (
             <>
-              <span className="text-dp-text-3">{source}</span>
+              {hasLimits && <span className="text-dp-text-3">{AGENTS.claude.label}</span>}
               {limits?.fiveHour && (
                 <span className="flex items-center gap-1">
                   {u.session} {t.percent(Math.round(limits.fiveHour.usedPercent))}<Bar limit={limits.fiveHour} />
@@ -100,6 +104,17 @@ export function UsageMeter() {
                   {m.label} {t.percent(Math.round(m.limit.usedPercent))}<Bar limit={m.limit} />
                 </span>
               ))}
+              {codexPlan && (
+                <>
+                  <span className="text-dp-text-3">{AGENTS.codex.label}</span>
+                  {codexPlan.windows.map((window) => (
+                    <span key={window.windowMinutes} className="flex items-center gap-1">
+                      {u.windowOf(window.windowMinutes)} {t.percent(Math.round(window.usedPercent))}
+                      <Bar limit={asLimit(window)} />
+                    </span>
+                  ))}
+                </>
+              )}
             </>
           )}
         </HintedButton>
@@ -179,6 +194,8 @@ function UsageDetail({ source, onTokens, tokensLink }: { source: string; onToken
   const warm = liveCacheSessions(list, new Set(Object.keys(nodes)));
   const sum = totals(list);
   const hasLimits = !!(limits?.fiveHour || limits?.sevenDay || limits?.models.length);
+  const codexPlan = useCodexUsage((s) => s.plan);
+  const codexTokens = useCodexUsage((s) => threadsTotal(s.threads));
   const fable = limits?.models.find((m) => m.label === "Fable");
   const nameOf = (nodeId: string) => {
     const session = sessionOf(nodes[nodeId]);
@@ -217,6 +234,14 @@ function UsageDetail({ source, onTokens, tokensLink }: { source: string; onToken
           </>
         )}
       </Section>
+      {(codexPlan || codexTokens > 0) && (
+        <Section title={u.planTitle(AGENTS.codex.label, codexPlan?.planType ?? null)}>
+          {codexPlan?.windows.map((window) => (
+            <LimitRow key={window.windowMinutes} label={u.windowOf(window.windowMinutes)} limit={asLimit(window)} now={now} />
+          ))}
+          {codexTokens > 0 && <Row label={u.threadsTokens}>{formatTokens(codexTokens)}</Row>}
+        </Section>
+      )}
       <Section title={u.sessionsTitle(sum.sessions)}>
         <Row label={u.totalCost}>{formatUsd(sum.costUsd)}</Row>
         <Row label={u.apiTime}>{formatDuration(sum.apiMs)}</Row>

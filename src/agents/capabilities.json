@@ -304,10 +304,10 @@
           "check": "cli-not-installed"
         },
         "usage": {
-          "state": "buildable",
-          "how": "rate_limits in the rollout file",
-          "source": "S6",
-          "check": "cli-not-installed"
+          "state": "built",
+          "how": "the plan's windows and the thread's tokens from its rollout file at the end of each turn (Codex does not promise that format: a read that fails shows nothing)",
+          "source": "src-tauri/src/agents/codex_usage.rs",
+          "check": "unit"
         },
         "commands": {
           "state": "buildable",

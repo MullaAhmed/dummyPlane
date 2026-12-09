@@ -27,6 +27,7 @@ import { installBoardDoneAlerts } from "@/shell/boardDoneAlert";
 import { agentActivityStore } from "@/store/agentActivity";
 import { subagentsStore } from "@/store/subagents";
 import { terminalStatusStore } from "@/store/terminalStatus";
+import { installCodexUsage } from "@/usage/codexUsage";
 import { installUsage } from "@/usage/usageStore";
 import { installCodexSessions } from "@/nodes/terminal/codexSessions";
 import { installShellAgents } from "@/nodes/terminal/shellAgent";
@@ -95,6 +96,7 @@ export function boot(): Promise<void> {
     if (!activity.hooksAvailable) toast.warning(messages(appMessages).hooksDown);
     await installMcp();
     await installUsage();
+    await installCodexUsage();
     // A `/clear` or a `/resume` in a terminal's Claude: its next Resume takes up the conversation it shows.
     installClaudeConversations();
     await installCodexSessions();

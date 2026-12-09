@@ -382,14 +382,27 @@ pub fn thread_saved_ever(home: &Path, id: &str) -> bool {
 }
 
 fn saved_within(home: &Path, id: &str, days: usize) -> bool {
+    rollout_within(home, id, days).is_some()
+}
+
+/// The file Codex keeps the thread in, among the newest days (`sessions/<year>/<month>/<day>/rollout-<time>-<id>.jsonl`).
+pub fn rollout(home: &Path, id: &str) -> Option<PathBuf> {
+    rollout_within(home, id, RECENT_DAYS)
+}
+
+fn rollout_within(home: &Path, id: &str, days: usize) -> Option<PathBuf> {
     let suffix = format!("-{id}.jsonl");
-    newest_days(&home.join("sessions"), days).iter().any(|day| {
-        std::fs::read_dir(day).is_ok_and(|entries| {
-            entries
-                .flatten()
-                .any(|entry| entry.file_name().to_string_lossy().ends_with(&suffix))
+    newest_days(&home.join("sessions"), days)
+        .iter()
+        .find_map(|day| {
+            std::fs::read_dir(day).ok()?.flatten().find_map(|entry| {
+                entry
+                    .file_name()
+                    .to_string_lossy()
+                    .ends_with(&suffix)
+                    .then(|| entry.path())
+            })
         })
-    })
 }
 
 fn newest_dirs(dir: &Path) -> Vec<PathBuf> {
@@ -564,10 +577,7 @@ mod tests {
         // Its own sub-agents too: `--disable multi_agent` alone leaves their tools on Codex 0.175.
         assert!(fleet.ends_with(&OWN_AGENTS_OFF.map(String::from)));
         assert!(!agent.iter().any(|arg| arg == "agents.enabled=false"));
-        assert_eq!(
-            cli_args(Role::Manager, "http://127.0.0.1:4242/mcp"),
-            fleet
-        );
+        assert_eq!(cli_args(Role::Manager, "http://127.0.0.1:4242/mcp"), fleet);
     }
 
     #[test]

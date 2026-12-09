@@ -22,7 +22,7 @@ use crate::agents::subagents::{Emit, Job, SubagentHook, SubagentSnapshot, Subage
 use crate::agents::{
     claude_settings, claude_theme, codex_profile, forked_skills, mcp_files, presets, prompts,
 };
-use crate::agents::{extras, gemini_extension, models};
+use crate::agents::{codex_usage, extras, gemini_extension, models};
 use crate::error::{AppError, AppResult};
 use crate::pty::shell::{
     Agent, AgentHooks, ClaudeLaunch, CodexLaunch, find_git_bash, usable_add_dir, which_locate,
@@ -98,6 +98,16 @@ struct SubagentSessionEvent {
 struct CodexSessionEvent {
     node_id: String,
     session_id: String,
+}
+
+/// What a Codex thread's rollout said at the end of a turn: the plan's windows and the thread's tokens (`codex_usage`).
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CodexUsageEvent {
+    node_id: String,
+    session_id: String,
+    #[serde(flatten)]
+    usage: codex_usage::CodexUsage,
 }
 
 /// What a Claude session's status line was given.
@@ -292,6 +302,22 @@ impl HookSink for AppSink {
                     session_id: thread.into(),
                 },
             );
+            // The figures of the turn that ended: read off the file Codex wrote, in a thread of its own.
+            let (app, node_id, thread) = (self.0.clone(), node_id.to_string(), thread.to_string());
+            std::thread::spawn(move || {
+                let usage =
+                    codex_profile::codex_home().and_then(|home| codex_usage::read(&home, &thread));
+                if let Some(usage) = usage {
+                    let _ = app.emit(
+                        "codex-usage",
+                        CodexUsageEvent {
+                            node_id,
+                            session_id: thread,
+                            usage,
+                        },
+                    );
+                }
+            });
         }
     }
 

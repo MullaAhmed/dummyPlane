@@ -6,6 +6,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { agentsStore } from "@/agents/agentsStore";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
+import { codexUsageStore } from "@/usage/codexUsage";
 import { usageStore } from "@/usage/usageStore";
 import { UsageMeter } from "./UsageMeter";
 import { tabTo } from "@/components/ui/tabTo";
@@ -29,6 +30,7 @@ let root: Root;
 beforeEach(async () => {
   mockIPC(() => undefined);
   usageStore.setState({ sessions: {}, accountLimits: {}, nodeAccounts: {} });
+  codexUsageStore.setState({ plan: null, threads: {} });
   terminalStatusStore.setState({ statuses: {} });
   agentsStore.setState({ agents: [{ id: "claude", available: true }], loaded: true });
   await nodesStore.getState().create("batman", {
@@ -61,10 +63,35 @@ it("is not drawn until a Claude session has sent figures, whatever is running or
 it("is not drawn on a PC without a CLI whose usage it reads, figures or not", async () => {
   await act(async () => usageStore.getState().apply({ nodeId: "batman", status: STATUS }, 1_000));
   expect(meter()).not.toBeNull();
-  await act(async () => agentsStore.setState({ agents: [{ id: "claude", available: false }, { id: "codex", available: true }] }));
+  await act(async () => agentsStore.setState({ agents: [{ id: "claude", available: false }, { id: "gemini", available: true }] }));
   expect(meter()).toBeNull();
   await act(async () => agentsStore.setState({ agents: [], loaded: false }));
   expect(meter()).toBeNull();
+});
+
+it("draws Codex's plan windows under its own name, where Codex is installed and has reported them", async () => {
+  await act(async () => agentsStore.setState({ agents: [{ id: "claude", available: false }, { id: "codex", available: true }], loaded: true }));
+  expect(meter()).toBeNull();
+  await act(async () =>
+    codexUsageStore.getState().apply(
+      {
+        nodeId: "n1",
+        sessionId: "t1",
+        planType: "plus",
+        primary: { usedPercent: 12.5, windowMinutes: 300, resetsAt: null },
+        secondary: { usedPercent: 40, windowMinutes: 10080, resetsAt: null },
+        tokens: { input: 900, cachedInput: 0, output: 100, reasoning: 0, total: 1000 },
+        contextWindow: null,
+      },
+      1_000,
+    ),
+  );
+  expect(meter()).not.toBeNull();
+  expect(meter().textContent).toMatch(/Codex/);
+  expect(meter().textContent).toMatch(/5 hours\s*13\s*%/);
+  expect(meter().textContent).toMatch(/Week\s*40\s*%/);
+  // Claude's are not there: it is not installed, and sent nothing.
+  expect(meter().textContent).not.toMatch(/Claude/);
 });
 
 it("names its source, in the title bar and in its hint", async () => {

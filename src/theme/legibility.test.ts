@@ -477,7 +477,9 @@ describe("states the opacity hid: each pair measured in every palette, composite
   };
 
   it("writes the usage meter's source word in text-3, at 4.5:1 on the title bar's surface and under the pointer, where opacity-70 read 3.4:1 to 4.3:1", () => {
-    const hint = classesOf("shell/UsageMeter.tsx", /<span className="([^"]*)">\{source\}<\/span>/);
+    // Each CLI's name in front of its own chips (Claude's, Codex's): the same word, the same class.
+    const hint = classesOf("shell/UsageMeter.tsx", /<span className="([^"]*)">\{AGENTS\.claude\.label\}<\/span>/);
+    expect(classesOf("shell/UsageMeter.tsx", /<span className="([^"]*)">\{AGENTS\.codex\.label\}<\/span>/)).toEqual(hint);
     expect(hint).toEqual(["text-dp-text-3"]);
     expect(readSource("shell/TitleBar.tsx")).toContain("dp-glass-strong");
     each((palette, t) => {

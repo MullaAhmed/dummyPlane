@@ -98,7 +98,8 @@ describe("the capability table: today's abilities, unchanged by it", () => {
   });
 
   it("shows the step strip, outputs and boards where the tools reach", () => {
-    expect(AGENT_IDS.filter(showsSteps)).toEqual(["claude", "codex"]);
+    // Gemini once the person has linked its extension (AN-23, unverified): the strip stays empty until its tools reach.
+    expect(AGENT_IDS.filter(showsSteps)).toEqual(["claude", "codex", "gemini"]);
   });
 
   it("takes presets on Claude alone", () => {
@@ -154,7 +155,7 @@ describe("the capability table: reading a cell", () => {
 
   it("counts a buildable or a probe cell as not there yet", () => {
     expect(can("opencode", "tools")).toBe(false);
-    expect(can("gemini", "tools")).toBe(false);
+    expect(can("grok", "tools")).toBe(false);
     expect(can("claude", "tools")).toBe(true);
   });
 });
