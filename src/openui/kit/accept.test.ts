@@ -8,8 +8,19 @@ describe("a program an agent wrote, checked as the kit's first", () => {
   it("accepts a program of the kit and stores it with the kit's mark, once", () => {
     const ui = 'root = Stack([Callout("success", "Passes", "All 412 tests pass"), Tag("Done", "success")])';
     const accepted = acceptProgram(ui, { title: "Test run" });
-    expect(accepted).toEqual({ errors: [], warnings: [], ui: `${ui}\n${KIT_MARK}` });
+    expect(accepted).toEqual({ errors: [], warnings: [], notes: [], ui: `${ui}\n${KIT_MARK}` });
     expect(acceptProgram(accepted.ui).ui).toBe(accepted.ui);
+  });
+
+  it("keeps what is about how it reads apart, for the person: the kit's warnings, and none of an old program's one", () => {
+    const wall = "word ".repeat(80);
+    const wordy = acceptProgram(`root = Stack([TextContent("${wall}")])`);
+    expect(wordy.notes).toEqual(wordy.warnings);
+    expect(wordy.notes).toHaveLength(1);
+    expect(acceptProgram('root = Stack([TextContent("short")])').notes).toEqual([]);
+    const old = acceptProgram('root = Stack([Heading("Done"), Stat("Passed", 412)])');
+    expect(old.warnings).toEqual([V1_WARNING]);
+    expect(old.notes).toEqual([]);
   });
 
   it("carries the kit's warnings, the title included", () => {

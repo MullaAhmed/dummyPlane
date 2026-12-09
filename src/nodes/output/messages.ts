@@ -10,6 +10,8 @@ export const outputMessages = defineMessages({
   /** What the verdict's mark is called, for a screen reader: the mark is a shape, not only a colour. */
   verdict: { success: "Verdict: success", warning: "Verdict: warning", danger: "Verdict: error", info: "Verdict: note", neutral: "Verdict" },
   fromGone: "From an agent no longer on the canvas",
+  /** Said to the person with the notice of an output shown or updated that reads badly: the first note's gist, how many more, and that the agent was told (its answer carries them in full). */
+  readsBadly: (actor: string, first: string, more: number) => `It may be hard to read: ${first}${more > 0 ? ` (and ${more} more)` : ""}. ${actor} was told.`,
   updated: (when: string) => `Updated ${when}`,
   enlarge: "Enlarge",
   copy: "Copy as text",

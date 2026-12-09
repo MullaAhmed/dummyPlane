@@ -153,6 +153,27 @@ describe("show_output", () => {
       expect(await told().undo!()).toEqual({ done: true });
     });
 
+    it("tells the user too when an output reads badly: the first note's gist, how many more, and that the agent was told; the agent's answer keeps them in full", async () => {
+      const wall = "word ".repeat(80);
+      const walled = `root = Stack([TextContent("${wall}"), TextContent("${wall}")])`;
+      const shown = await call("batman", "show_output", { title: "Wall", ui: walled });
+      expect(textOf(shown)).toContain("runs 400 characters: an output is looked at, not read");
+      const notice = told().text;
+      expect(notice).toMatch(/^Batman showed "Wall"\. It may be hard to read: The TextContent "word word[^:]*" runs 400 characters \(and 1 more\)\. Batman was told\.$/);
+      expect(notice).not.toContain("Cut it");
+      // An update tells it the same way, and an output that reads well says nothing more.
+      await call("batman", "show_output", { title: "Wall 2", ui: `root = Stack([TextContent("${wall}")])` });
+      expect(told().text).toMatch(/^Batman updated output "Wall 2"\. It may be hard to read: .* runs 400 characters\. Batman was told\.$/);
+      await call("batman", "show_output", { title: "Fine", ui: UI });
+      expect(told().text).toBe('Batman updated output "Fine"');
+    });
+
+    it("tells the user nothing of the note an old program gets (it is shown translated: that is for its agent)", async () => {
+      const result = await call("batman", "show_output", { title: "Old", ui: 'root = Stack([Heading("Done"), Text("All green")])', new: true });
+      expect(textOf(result)).toContain("old components");
+      expect(told().text).toBe('Batman showed "Old"');
+    });
+
     it("leaves an output changed since as it is, and says so", async () => {
       const id = idOf(await call("batman", "show_output", { title: "Results", ui: UI }));
       const shown = told();
