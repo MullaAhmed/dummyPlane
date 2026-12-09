@@ -57,7 +57,7 @@ export const nodesMessages = defineMessages(
       // The preset a terminal started from, as a quiet fact at the header's end; its hint, with what the launch went without.
       presetFrom: (name: string) => `Started from the preset ${name}`,
       presetMissing: (name: string, missing: readonly string[]) => `Started from the preset ${name}, without ${missing.join(", ")}`,
-      coordinatorHint: "Opened as a manager: it runs its task with sub-agents of its own, on a board of its own",
+      coordinatorHint: "Runs its task with sub-agents of its own, on its own board",
       more: "More actions",
       relaunch: "Restart",
       modelChosen: (model: string) => `Model chosen by the router: ${model}`,

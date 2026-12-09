@@ -249,6 +249,7 @@ One word per state of an agent, on every surface: the status pill and the foot, 
 Sentences:
 
 - A one-sentence text of the interface ends without a period: a label, a hint, a line in a dialog or a toast. "Could not save the canvas", not "Could not save the canvas." `src/i18n/wording.test.ts` scans the `messages*.ts` files, `src/mcp/` apart, for one that keeps it. A trailing ellipsis stays.
+- A hint says what the person gets or risks in twelve words or fewer (D-1d): a key named `hint` or `…Hint`, or a string of a `hints:` object. The how, the mechanism and the tool's name go behind a "Why?" or in the hint's tooltip, never in the line. `src/i18n/wording.test.ts` holds it as a ratchet: a file not listed has none longer, and the list only shrinks.
 - Text of several sentences keeps the periods between its sentences, and the test leaves it alone: it does not ask for a last one. Text an agent reads keeps its periods whole (the MCP server's, in `src/mcp/`, the Notes tool's lines, a loop's prompts), and so do the clauses of a paragraph the app joins (the clean-up's report, a link's reason). The test lists each such exception by a fragment of its text.
 
 ## Marks

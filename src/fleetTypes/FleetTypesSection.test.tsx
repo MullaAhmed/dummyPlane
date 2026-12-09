@@ -590,7 +590,7 @@ describe("Roster", () => {
     expect(savedType("a").roles[0].maxAtOnce).toBe(3);
     await pick("[data-role-isolation]", "Shared in a phase");
     await vi.waitFor(() => expect(savedType("a").roles[0].isolation).toBe("shared"));
-    expect(host.querySelector("[data-role-isolation]")?.textContent).toContain("share one worktree");
+    expect(host.querySelector("[data-role-isolation]")?.textContent).toContain("share a worktree");
   });
 
   it("renames a role in the phases that name it, refuses a name the roster has or a blank one", async () => {

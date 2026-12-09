@@ -137,7 +137,7 @@ export const kanbanNodeMessages = defineMessages<{
       sync: "Sync",
       syncing: "Syncing…",
       linkTitle: "Link to GitHub",
-      linkHint: "The repository's issues become cards; moving a card closes, reopens or changes the Status on GitHub (through gh)",
+      linkHint: "Issues become cards; moving a card updates the issue on GitHub",
       repo: "Repository",
       repoPlaceholder: "owner/name",
       detecting: "Detecting the repository…",

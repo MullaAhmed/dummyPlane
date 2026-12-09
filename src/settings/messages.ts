@@ -38,9 +38,9 @@ export const settingsMessages = defineMessages({
   /** On the row of a CLI that is not on this PC: greyed, and why. */
   defaultNotInstalled: "Not installed",
   hints: {
-    defaultAgent: "What New console, the ring's first wedge, the ＋ menu's tick and Compose's slots start",
+    defaultAgent: "Used by New console, the ring, the ＋ menu and Compose",
     theme: "The canvas, the panels and the terminals follow it",
-    fleetAgent: "The Fleet runs on this CLI, and so does every agent it starts",
+    fleetAgent: "Every agent the Fleet starts runs on it too",
     change: "Change…",
     subagentTerminals: "Sub-agents open as terminals you can type into. Off: read-only mirrors",
     maxSpawned: "Sub-agents opened with spawn_agent that may run at once, all trees together",
@@ -50,9 +50,9 @@ export const settingsMessages = defineMessages({
     followWaiting: "The view moves to an agent that starts waiting for you",
     finishAlerts: "A main agent that reports or ends its turn says so",
     cornerWidget: "While minimized, a corner window lists who waits and what is unread",
-    autoArrange: "The canvas tidies itself whenever a node opens or closes. It moves what you placed by hand.",
+    autoArrange: "Tidies after each node opens or closes, moving what you placed",
     arrangeLayout: "The shape Arrange, a group's Arrange and Auto-arrange give the canvas",
-    autoUpdates: "Looks for a new version shortly after the start, then every 6 hours",
+    autoUpdates: "Looks at the start, then every 6 hours",
     help: "What dummyPlane sees here, and logs for a report",
   },
 });

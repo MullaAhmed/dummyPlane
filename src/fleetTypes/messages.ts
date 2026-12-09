@@ -93,12 +93,12 @@ export const fleetTypesMessages = defineMessages({
     reportsFolderHint: "From the repo's root; {mission}: the mission's name",
     reportsFolderPlaceholder: "docs/audits/{mission}",
     scratchFolder: "Scratch folder",
-    scratchFolderHint: "Outside the repo, not kept. {tmp}: dummyPlane's temp folder; {mission}: the mission's name",
+    scratchFolderHint: "Outside the repo, not kept. {tmp}: temp folder; {mission}: mission name",
     scratchFolderPlaceholder: "{tmp}/{mission}",
   },
   playbook: {
     label: "Playbook",
-    hint: "Instructions the Fleet and its Manager read. Saved when you leave the field",
+    hint: "Instructions for the Fleet and its Manager; saved on leaving the field",
     placeholder: "Start with a harness, then capture each story, then audit…",
   },
   roster: {
@@ -124,7 +124,7 @@ export const fleetTypesMessages = defineMessages({
     isolationOwn: "Its own",
     isolationShared: "Shared in a phase",
     isolationOwnHint: "Each agent works in its own worktree and branch",
-    isolationSharedHint: "The role's agents of a phase share one worktree: they write, dummyPlane commits",
+    isolationSharedHint: "A phase's agents of this role share a worktree; dummyPlane commits",
     moveUp: (name: string) => `Move ${name} up`,
     moveDown: (name: string) => `Move ${name} down`,
     remove: (name: string) => `Remove ${name}`,
@@ -132,7 +132,7 @@ export const fleetTypesMessages = defineMessages({
   /** The router's internal levels, as the interface shows them. */
   levels: { faible: "Low", moyen: "Medium", eleve: "High", extreme: "Extreme" } satisfies Record<Level, string>,
   phases: {
-    hint: "The flow of a mission, in order. A gate holds a phase for your answer",
+    hint: "Missions run these in order; a gate waits for your answer",
     list: "Phases of this type",
     none: "No phases yet. The Fleet plans freely, with the roster",
     add: "Add a phase",

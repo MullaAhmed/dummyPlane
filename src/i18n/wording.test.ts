@@ -180,3 +180,58 @@ it("says who an update stops in a line, singular or plural", () => {
   expect(willStop(["Batman"])).toBe("Batman stops now and resumes after the restart");
   expect(willStop(["Batman", "Robin"])).toBe("Batman, Robin stop now and resume after the restart");
 });
+
+describe("a hint says what the person gets or risks in a few words (audit 3, D-1d)", () => {
+  /** Longer than this is a paragraph: the how goes behind a "Why?", not in the hint. */
+  const MAX_WORDS = 12;
+  /**
+   * The hints still over it, by file: a ratchet. A file not listed may have none, a listed one no more than its count, and the
+   * list fails while it holds more than the hints need, so it only shrinks. The Fleet's mission rows wait for their lane.
+   */
+  const OVER: Record<string, number> = { "mission/messages.ts": 4 };
+
+  /** A hint is a string under a key named for one (`hint`, `modelHint`, `defaultAgentHint`), or under a `hints:` object (Settings'). */
+  function longHints(text: string): string[] {
+    const found: string[] = [];
+    let inHints: number | null = null;
+    for (const line of text.split("\n")) {
+      if (/^\s*(\/\/|\*|\/\*)/.test(line)) continue;
+      const indent = line.length - line.trimStart().length;
+      if (inHints !== null && line.trim().startsWith("}") && indent <= inHints) inHints = null;
+      if (/^\s*hints:\s*\{\s*$/.test(line)) inHints = indent;
+      const named = /\b\w*[Hh]int\w*\s*:\s*(["`])((?:(?!\1)[^\\]|\\.)*)\1/.exec(line);
+      const inside = inHints !== null && indent > inHints ? /^\s*\w+\s*:\s*(["`])((?:(?!\1)[^\\]|\\.)*)\1/.exec(line) : null;
+      const literal = (named ?? inside)?.[2];
+      if (literal === undefined) continue;
+      // The separators (· and the like) are no words.
+      const words = literal.replace(/\$\{[^}]*\}/g, "X").trim().split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).length;
+      if (words > MAX_WORDS) found.push(literal);
+    }
+    return found;
+  }
+
+  const counts = new Map<string, number>();
+  for (const [path, text] of Object.entries(sourceFiles())) {
+    if (!/(^|\/)messages\w*\.ts$/.test(path) || path.startsWith("mcp/")) continue;
+    const found = longHints(text);
+    if (found.length > 0) counts.set(path.replace(/\\/g, "/"), found.length);
+  }
+
+  it("holds every hint to twelve words, but those the list names", () => {
+    const unlisted = [...counts].filter(([path]) => !(path in OVER)).map(([path, count]) => `${path}: ${count}`);
+    expect(unlisted, "a hint is over twelve words: say what the person gets or risks, and put the how behind a Why?").toEqual([]);
+  });
+
+  it("lets the list only shrink", () => {
+    for (const [path, max] of Object.entries(OVER)) {
+      const count = counts.get(path) ?? 0;
+      expect(count, `${path} has more long hints than its allowance`).toBeLessThanOrEqual(max);
+      expect(count, `${path} has fewer: lower its allowance to ${count}`).toBe(max);
+    }
+  });
+
+  it("reads Settings' hints too, from their object", () => {
+    const sample = ["export const settingsMessages = {", "  hints: {", '    long: "One two three four five six seven eight nine ten eleven twelve thirteen",', '    short: "Short enough",', "  },", '  other: "Not a hint but long enough to be counted if it were: one two three four five six seven",', "};"].join("\n");
+    expect(longHints(sample)).toHaveLength(1);
+  });
+});

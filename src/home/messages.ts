@@ -5,7 +5,7 @@ export const homeMessages = defineMessages({
     title: "Projects",
     add: "Add a project",
     none: "No projects",
-    noneHint: "A project is a repository folder: your agents start there and the git chip follows it",
+    noneHint: "A project is a repository folder; agents start there",
     pickFolder: "Project folder",
     addFailed: "Could not add the project",
     start: {

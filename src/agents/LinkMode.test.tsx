@@ -68,7 +68,7 @@ it("runs the other way from an agent's foot: a click on a fleet wires the agent 
     canvasStore.setState({ api: { getSceneElements: () => [atlas, batman] } as never, view: EMPTY_VIEW, frames: [], links: { atlas: { nodeIds: [], groupIds: [] } } });
     uiStore.setState({ linking: "batman" });
   });
-  expect(document.body.textContent).toContain("Click another agent, a fleet or a board to link this agent");
+  expect(document.body.textContent).toContain("Click an agent, fleet or board, or pick below");
   const layer = host.ownerDocument.querySelector<HTMLElement>(".cursor-crosshair")!;
   // A click on the agent itself designates nothing from its end: it ends the mode without a wire.
   await act(async () => layer.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: batman.x + 10, clientY: batman.y + 10 })));
@@ -247,7 +247,7 @@ const at = (kind: "terminal" | "fleet", id: string, x: number, y: number) => ({ 
 
 it("takes no focus and shows no list when nothing on the canvas can be linked", () => {
   expect(listbox()).toBeNull();
-  expect(document.body.textContent).toContain("Click a group, an agent or a board to link");
+  expect(document.body.textContent).toContain("Click a group, agent or board, or pick below");
 });
 
 it("links two agents from the keyboard: the list takes the focus, the arrows and Tab walk the targets outlined on the canvas, Enter links (P1-9)", async () => {
@@ -271,7 +271,7 @@ it("links two agents from the keyboard: the list takes the focus, the arrows and
 
   // The list has the keyboard; the hint names it.
   expect(document.activeElement).toBe(listbox());
-  expect(document.getElementById(listbox()!.getAttribute("aria-labelledby")!)?.textContent).toContain("or pick one below");
+  expect(document.getElementById(listbox()!.getAttribute("aria-labelledby")!)?.textContent).toContain("or pick below");
   // In the canvas's reading order; not the agent itself, not a plain shell.
   expect(options().map((o) => o.textContent)).toEqual(["AtlasFleet", "CyborgAgent"]);
   expect(listbox()!.hasAttribute("aria-activedescendant")).toBe(false);
@@ -404,7 +404,7 @@ describe("Kanban boards in the link mode", () => {
     const batman = at("terminal", "batman", 400, 400);
     const tasks = board("tasks", 2400, 400);
     await show([batman, tasks], "batman");
-    expect(hint()).toContain("a board to link this agent");
+    expect(hint()).toContain("fleet or board, or pick below");
     expect(options().map((o) => o.textContent)).toEqual(["Kanban board · 2 cardsBoard"]);
     await click(tasks);
     expect(linkAgentToBoard).toHaveBeenCalledWith("batman", "tasks");
@@ -438,7 +438,7 @@ describe("Kanban boards in the link mode", () => {
     const atlas = at("fleet", "atlas", 400, 400);
     const tasks = board("tasks", 2400, 400);
     await show([atlas, tasks], "atlas");
-    expect(hint()).toContain("an agent or a board to link");
+    expect(hint()).toContain("agent or board, or pick below");
     expect(options().map((o) => o.textContent)).toEqual(["Kanban board · 2 cardsBoard"]);
     await click(tasks);
     expect(linkAgentToBoard).toHaveBeenCalledWith("atlas", "tasks");
@@ -450,7 +450,7 @@ describe("Kanban boards in the link mode", () => {
     const tasks = board("tasks", 400, 400);
     const batman = at("terminal", "batman", 2400, 400);
     await show([tasks, batman, at("terminal", "sh", 2400, 1600), at("terminal", "boss", 2400, 2800), at("fleet", "atlas", 400, 2800), board("synced", 4400, 400)], "tasks");
-    expect(hint()).toContain("link it to this board");
+    expect(hint()).toContain("Click an agent or fleet, or pick below");
     // Not the other board, a plain shell or the Manager.
     expect(options().map((o) => o.textContent)).toEqual(["BatmanAgent", "AtlasFleet"]);
     await click(batman);
