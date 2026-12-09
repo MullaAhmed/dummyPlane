@@ -16,6 +16,7 @@ import { messages, useMessages } from "@/i18n";
 import { useFleetTypeChoices } from "@/fleetTypes/choice";
 import { fleetTypesMessages } from "@/fleetTypes/messages";
 import type { CommandContext } from "@/commands/command";
+import { ICONS } from "@/commands/icons";
 import { CommandItem } from "@/menus/CommandItem";
 import { commandVisible, MenuRows } from "@/menus/MenuRows";
 import { useMenuEntries } from "@/menus/useMenuEntries";
@@ -82,7 +83,10 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
       case "group.addAgent":
         return (
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger>{t.groupMenu.addAgent}</DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger>
+              <ICONS.addAgent />
+              {t.groupMenu.addAgent}
+            </DropdownMenuSubTrigger>
               <DropdownMenuSubContent>
                 {addable.map((id) => {
                   const meta = AGENTS[id];
@@ -107,7 +111,10 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
       case "group.arrange":
         return (
           <DropdownMenuSub>
-            <DropdownMenuSubTrigger>{t.groupMenu.arrange}</DropdownMenuSubTrigger>
+            <DropdownMenuSubTrigger>
+              <ICONS.arrange />
+              {t.groupMenu.arrange}
+            </DropdownMenuSubTrigger>
             <DropdownMenuSubContent data-arrange-layouts>
               {ARRANGE_LAYOUTS.map((layout) => (
                 <DropdownMenuItem key={layout} onSelect={() => arrangeGroupAs(groupId, layout)}>
@@ -134,14 +141,23 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
         return noFleet ? (
             // No installed CLI runs a Fleet: said on the row, in words, where a click would only be refused.
             <DropdownMenuItem disabled data-fleet-needs className="flex-col items-start gap-0">
-              <span>{t.groupMenu.linkFleet}</span>
+              <span className="flex items-center gap-2">
+                <ICONS.linkFleet />
+                {t.groupMenu.linkFleet}
+              </span>
               <span className="text-(length:--text-ui) leading-5 text-dp-text-2">{fleetNeeds()}</span>
             </DropdownMenuItem>
           ) : fleetTypes.length === 0 ? (
-            <DropdownMenuItem onSelect={() => linkFleetOfType(groupId)}>{t.groupMenu.linkFleet}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => linkFleetOfType(groupId)}>
+              <ICONS.linkFleet />
+              {t.groupMenu.linkFleet}
+            </DropdownMenuItem>
           ) : (
             <DropdownMenuSub>
-              <DropdownMenuSubTrigger>{t.groupMenu.linkFleet}</DropdownMenuSubTrigger>
+              <DropdownMenuSubTrigger>
+                <ICONS.linkFleet />
+                {t.groupMenu.linkFleet}
+              </DropdownMenuSubTrigger>
               <DropdownMenuSubContent aria-label={fleetTypesText.picker.list} data-fleet-types className="w-72">
                 {/* Generic first: today's Fleet. Each type's line, when it has one, follows its name. */}
                 <DropdownMenuItem data-fleet-type-pick="generic" onSelect={() => linkFleetOfType(groupId)}>

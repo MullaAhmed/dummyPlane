@@ -302,6 +302,7 @@ export const CURRENT: readonly Command[] = [
   // Claude Code's, for every Claude session of the group at once: checked while all have it, turned on for all otherwise.
   command("group.remoteControl", {
     section: groupSection,
+    icon: "remote",
     available: hasAgentGroup,
     checked: (ctx) => {
       const group = groupOfCurrent(ctx);

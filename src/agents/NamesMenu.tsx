@@ -1,4 +1,5 @@
 import { Ellipsis } from "lucide-react";
+import { ICONS } from "@/commands/icons";
 import { toastError } from "@/lib/errorToast";
 import { groupPantheons } from "@/canvas/groups";
 import { useCanvas } from "@/canvas/canvasStore";
@@ -41,6 +42,7 @@ export function NamesMenu({ current, onPick }: { current: string | null | undefi
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
+        <ICONS.pantheon />
         {t.names}
         <span className="ml-1 max-w-24 truncate text-dp-text-3">{pantheonById(current).label}</span>
       </DropdownMenuSubTrigger>

@@ -1,4 +1,5 @@
 import { useCallback, useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { ICONS } from "@/commands/icons";
 import { MAX_SPECIALITY } from "@/canvas/groups";
 import {
   DropdownMenuItem,
@@ -53,6 +54,7 @@ export function SpecialityMenu({ groupId, speciality, onDone }: { groupId: strin
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
+        <ICONS.speciality />
         {t.groupMenu.speciality}
         {speciality && <span className="ml-1 max-w-20 truncate text-dp-text-3">{speciality}</span>}
       </DropdownMenuSubTrigger>

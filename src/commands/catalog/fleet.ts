@@ -136,6 +136,7 @@ export const FLEET: readonly Command[] = [
   // Claude Code's: a Codex Fleet has none. Checked while the Fleet and its team all have it.
   command("fleet.remoteControl", {
     section,
+    icon: "remote",
     available: (ctx) => hasFleet(ctx) && sessionOf(nodesStore.getState().nodes[id(ctx)])?.agent === "claude",
     checked: (ctx) => allWantRemote([id(ctx), ...teamOf(ctx)]),
     run: async (ctx) => {
