@@ -1,5 +1,5 @@
-import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
-import { Check, ChevronRight, FileText, Kanban, Network } from "lucide-react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
+import { Check, ChevronRight, Download, FileText, Kanban, Network } from "lucide-react";
 import { toastError } from "@/lib/errorToast";
 import { useUiRequest } from "@/commands/uiRequests";
 import { Button } from "@/components/ui/button";
@@ -21,6 +21,7 @@ import { AGENTS, defaultAgent, DELETES_NOT_BLOCKED, launchOrder } from "./catalo
 import { installAgent, pullOllamaModel } from "./installAgent";
 import { AGENT_INSTALLS } from "./installCommands";
 import { FleetTypePicker } from "./FleetTypePicker";
+import { InstallAgentList } from "./InstallAgentList";
 import { InstallPrompt } from "./InstallPrompt";
 import { defaultLaunchOptions, launchAgent, type LaunchOptions } from "./launchAgent";
 import { folderSaveFailed, launchFolderStore, sameFolder, useLaunchFolder } from "./launchFolder";
@@ -37,8 +38,9 @@ import type { Point } from "./terminals";
  * palette's "Launch a custom agent…" asks for it by that name. "launch" is the
  * folder, shell and title of the next agents, the footer's "Options". "shell" is the shells a Shell terminal opens.
  * "fleet" is the fleet types a Fleet can be made from, offered only when the repo has one.
+ * "installs" is the agents not on this PC, behind the one row "Install another agent…"; an Install there opens its prompt.
  */
-type View = "agents" | "options" | "launch" | "ollama" | "shell" | "fleet" | { install: AgentId };
+type View = "agents" | "options" | "launch" | "ollama" | "shell" | "fleet" | "installs" | { install: AgentId };
 
 /** What takes the keyboard in a view that has none yet: its first control, Back in every sub-view. */
 const FIRST_CONTROL = "button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex='-1'])";
@@ -97,6 +99,8 @@ export function AgentMenu({
   const missing = (id: AgentId) => agents.some((a) => a.id === id && !a.available) && id in AGENT_INSTALLS;
 
   const requestedView = useRef<View | null>(null);
+  // Where an install prompt goes back to: the list of agents to install when it came from there, else the agents.
+  const installBack = useRef<View>("agents");
   const agentRows = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   // The control that opened a sub-view (a row, an Install, Options): its Back gives the keyboard back to it.
@@ -121,6 +125,7 @@ export function AgentMenu({
     }
     setView(requestedView.current ?? "agents");
     requestedView.current = null;
+    installBack.current = "agents";
     void agentsStore.getState().load();
   }, [open]);
 
@@ -130,12 +135,14 @@ export function AgentMenu({
   useLayoutEffect(() => {
     const root = content.current;
     if (!root) return;
-    if (view === "agents") {
+    if (view === "agents" || view === "installs") {
       const from = opener.current;
       opener.current = null;
       const back = from ? root.querySelector<HTMLElement>(from) : null;
       if (back) back.focus();
-      else if (!root.contains(document.activeElement)) agentRows.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+      else if (!root.contains(document.activeElement)) {
+        (view === "agents" ? agentRows.current : root)?.querySelector<HTMLElement>(view === "agents" ? "button:not(:disabled)" : FIRST_CONTROL)?.focus();
+      }
       return;
     }
     if (!root.contains(document.activeElement)) root.querySelector<HTMLElement>(FIRST_CONTROL)?.focus();
@@ -227,19 +234,23 @@ export function AgentMenu({
     run(placeAt ?? undefined);
   };
 
-  /** An agent's row: its pick, greyed with the reason when its binary is missing, and its Install beside it. */
+  /** An agent's row: its pick, greyed with the reason when its binary is missing (before the agents are known, no one is known missing). */
   const agentRow = (id: AgentId) => {
     const meta = AGENTS[id];
     const usable = available(id);
+    // An agent whose commands dummyPlane does not read says so in the app's hint on its row, not in a line of its own.
+    const risk = usable && DELETES_NOT_BLOCKED.has(id) ? t.agentMenu.deletesNotBlocked : null;
     return (
       <div key={id} className="relative">
         {/* The app's hint says why it is greyed, on a wrapper: the disabled row takes no pointer, the wrapper does (and its cursor). Greyed by its ink (text-3, 4.5:1), only the brand tile fades: opacity-50 on the words read 2.4:1. */}
-        <GreyedHint label={usable ? null : t.agentMenu.notFound(meta.binary)} side="right" className="cursor-not-allowed">
+        <GreyedHint label={usable ? risk : t.agentMenu.notFound(meta.binary)} side="right" className={usable ? undefined : "cursor-not-allowed"}>
           <Button
             type="button"
             variant="ghost"
             disabled={!usable}
             data-agent-pick={id}
+            data-deletes-not-blocked={risk ? id : undefined}
+            aria-description={risk ?? undefined}
             onClick={() => pick(id)}
             className={cn(ROW, "disabled:opacity-100")}
           >
@@ -252,31 +263,16 @@ export function AgentMenu({
             <span className="min-w-0 flex-1">
               <span className="block text-(length:--text-ui) font-medium text-dp-text group-disabled/button:text-dp-text-3">{meta.label}</span>
               <span className="block text-xs text-dp-text-2 group-disabled/button:text-dp-text-3">{meta.vendor}</span>
-              {DELETES_NOT_BLOCKED.has(id) && (
-                <span data-deletes-not-blocked={id} className="block text-xs text-dp-text-2 group-disabled/button:text-dp-text-3">
-                  {t.agentMenu.deletesNotBlocked}
-                </span>
-              )}
             </span>
             {id === fallback && <Check className="size-3.5 text-dp-accent-ink" />}
           </Button>
         </GreyedHint>
-        {/* Beside the row and not inside it: the row is disabled, this button is not. */}
-        {missing(id) && (
-          <Button
-            type="button"
-            size="xs"
-            data-install={id}
-            aria-label={t.install.installAgent(meta.label)}
-            onClick={() => showView({ install: id }, `[data-install="${id}"]`)}
-            className="absolute right-2 top-1/2 h-auto -translate-y-1/2 border-0 bg-dp-accent-soft px-2 py-0.5 text-xs font-medium text-dp-accent-ink hover:bg-dp-accent/25"
-          >
-            {t.install.button}
-          </Button>
-        )}
       </div>
     );
   };
+
+  /** The agents known not to be on this PC: behind "Install another agent…", never in the list of what launches. */
+  const toInstall = launchOrder(agents).filter((id) => id !== "shell" && missing(id));
 
   return (
     <Popover
@@ -315,21 +311,22 @@ export function AgentMenu({
             {/* 2 px of room for the rows' focus ring, which the scroll would clip. */}
             <div ref={agentRows} data-agent-rows className="-m-0.5 flex min-h-0 flex-col overflow-y-auto p-0.5">
               <Section name="agents" title={t.agentMenu.sections.agents}>
-                {(() => {
-                  // The Default agent, the other installed CLIs by name, then those missing under their own heading.
-                  const listed = launchOrder(agents).filter((id) => id !== "shell");
-                  const firstMissing = listed.findIndex((id) => missing(id));
-                  return listed.map((id, i) => (
-                    <Fragment key={id}>
-                      {i === firstMissing && (
-                        <p data-not-installed-heading className="px-2 pt-1.5 pb-0.5 text-xs text-dp-text-3">
-                          {t.agentMenu.notInstalledHeading}
-                        </p>
-                      )}
-                      {agentRow(id)}
-                    </Fragment>
-                  ));
-                })()}
+                {/* The Default agent, the other installed CLIs by name, Ollama and Custom last: one row after them leads to the rest. */}
+                {launchOrder(agents)
+                  .filter((id) => id !== "shell" && !missing(id))
+                  .map((id) => agentRow(id))}
+                {toInstall.length > 0 && (
+                  <Button type="button" variant="ghost" data-install-list onClick={() => showView("installs", "[data-install-list]")} className={ROW}>
+                    <span className="grid size-7 place-items-center rounded-md bg-dp-field text-dp-text-2">
+                      <Download className="size-4" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.agentMenu.installAnother}</span>
+                      <span className="block truncate text-xs text-dp-text-2">{t.agentMenu.installAnotherHint(toInstall.map((id) => AGENTS[id].label))}</span>
+                    </span>
+                    <ChevronRight className="size-3.5 text-dp-text-2" />
+                  </Button>
+                )}
               </Section>
               <Separator className="my-1" />
               <Section name="terminals" title={t.agentMenu.sections.terminals}>
@@ -479,8 +476,22 @@ export function AgentMenu({
             onPull={(model) => inTerminal((at) => void pullOllamaModel(model, at))}
           />
         )}
+        {view === "installs" && (
+          <InstallAgentList
+            ids={toInstall}
+            onBack={() => {
+              // Back gives the keyboard to the row that opened this list.
+              opener.current = "[data-install-list]";
+              setView("agents");
+            }}
+            onInstall={(id) => {
+              installBack.current = "installs";
+              showView({ install: id }, `[data-install="${id}"]`);
+            }}
+          />
+        )}
         {typeof view === "object" && (
-          <InstallPrompt key={view.install} agent={view.install} onBack={() => setView("agents")} onRun={() => inTerminal((at) => void installAgent(view.install, at))} />
+          <InstallPrompt key={view.install} agent={view.install} onBack={() => setView(installBack.current)} onRun={() => inTerminal((at) => void installAgent(view.install, at))} />
         )}
       </PopoverContent>
     </Popover>

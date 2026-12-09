@@ -611,8 +611,8 @@ describe("states the opacity hid: each pair measured in every palette, composite
     expect(readSource("mission/RouterToggle.tsx"), "the inert router switch").not.toMatch(/opacity-50/);
     const agents = readSource("agents/AgentMenu.tsx");
     expect(agents).toContain("disabled:opacity-100");
-    // An agent's row has three lines to grey, and the Fleet row, greyed with what it needs, two.
-    expect(agents.match(/group-disabled\/button:text-dp-text-3/g)).toHaveLength(5);
+    // An agent's row has two lines to grey (its name and its maker), and the Fleet row, greyed with what it needs, two.
+    expect(agents.match(/group-disabled\/button:text-dp-text-3/g)).toHaveLength(4);
     each((name, t) => {
       for (const ground of ["--dp-surface", "--dp-terminal-head"]) {
         expect(contrast(t["--dp-text-3"], t[ground]), `${name} reason on ${ground}`).toBeGreaterThanOrEqual(4.5);

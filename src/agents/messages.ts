@@ -149,9 +149,11 @@ export const agentsMessages = defineMessages({
     groupAgentMenu: { label: "Add an agent to the group" },
     agentMenu: {
       notFound: (binary: string) => `${binary} not found in PATH`,
-      /** Over the agents that are not on this PC, after those that are. */
-      notInstalledHeading: "Not installed",
-      /** Under an agent whose commands dummyPlane does not read (`DELETES_NOT_BLOCKED`). */
+      /** The one row after the agents that launch: it opens the ones that are not on this PC, each with its Install. */
+      installAnother: "Install another agent…",
+      /** Under it: which ones, cut at the row's edge. */
+      installAnotherHint: (names: readonly string[]) => names.join(", "),
+      /** In the hint of an agent whose commands dummyPlane does not read (`DELETES_NOT_BLOCKED`), and under it in the Install list. */
       deletesNotBlocked: "Not guarded: recursive deletes outside the worktree are not blocked",
       /** What the ＋ menu adds, in its sections: the agents, the terminals, the fleet and the boards, then the files. */
       sections: { agents: "Agents", terminals: "Terminals", boards: "Fleet and boards", files: "Files" },
@@ -329,6 +331,10 @@ export const agentsMessages = defineMessages({
       sizeGb: (size: number) => `${size} GB`,
       uses: { code: "code", light: "modest machine", chat: "chat", reasoning: "reasoning", agent: "coding agent" },
       pulled: (model: string) => `Model ready: ${model}`,
+    },
+    installList: {
+      title: "Install another agent",
+      none: "Every agent is installed",
     },
     install: {
       button: "Install",
