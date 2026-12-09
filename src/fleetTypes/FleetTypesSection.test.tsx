@@ -473,7 +473,7 @@ describe("General", () => {
     await vi.waitFor(() => expect(savedType("a").switches).toEqual({ budgets: "targets", planApproval: "whole" }));
     await pick("[data-fleet-type-plan]", "One phase at a time");
     await vi.waitFor(() => expect(savedType("a").switches).toEqual({ budgets: "targets", planApproval: "phase" }));
-    expect(host.querySelector("[data-fleet-type-budgets]")?.textContent).toContain("Only targets");
+    expect(host.querySelector("[data-fleet-type-budgets]")?.textContent).toContain("Targets, not limits");
     await pick("[data-fleet-type-budgets]", "Enforced");
     await vi.waitFor(() => expect(savedType("a").switches).toEqual({ budgets: "enforced", planApproval: "phase" }));
   });
@@ -539,6 +539,17 @@ describe("Roster", () => {
     expect(combo("[data-role-level]").textContent).toBe("High");
     expect(input("[data-role-max]").value).toBe("2");
     expect(combo("[data-role-isolation]").textContent).toBe("Shared in a phase");
+  });
+
+  it("titles each card by its role's name, and says what the name is for once, not on every card", async () => {
+    seed([type("a", "Alpha", { roles: [role("Auditor"), role("Fixer"), role("Verifier")] })]);
+    await show();
+    await goTo("roster");
+    expect([...host.querySelectorAll("[data-card-title]")].map((h) => h.textContent)).toEqual(["Auditor", "Fixer", "Verifier"]);
+    // The Name field keeps the name editable, with the one line a placeholder: no hint under each of the cards.
+    expect(input(`${card("Fixer")} [data-role-name]`).placeholder).toBe("Name a plan uses");
+    expect(host.textContent).not.toContain("A plan names the role by it");
+    expect(host.querySelector("[data-roster-hint]") ?? host.textContent).toContain("Roles a plan may use, each on one of this repo's presets");
   });
 
   it("offers the repo's presets and none, and says Preset deleted for one the repo no longer has", async () => {

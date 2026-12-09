@@ -129,6 +129,7 @@ export function Field({ label, hint, children, className, ...data }: { label: st
 /** One item of a list the editor orders (a role, a phase): its fields, and at its head the moves and the removal. */
 export function ListCard({
   label,
+  title,
   index,
   count,
   head,
@@ -142,6 +143,8 @@ export function ListCard({
 }: {
   /** The card's accessible name. */
   label: string;
+  /** What the card is called, where it opens (a role by its name): its field is then below, the buttons beside the title. */
+  title?: string;
   index: number;
   count: number;
   /** The item's name field, beside the buttons. */
@@ -153,20 +156,38 @@ export function ListCard({
   onRemove: () => void;
   children: ReactNode;
 } & { [key: `data-${string}`]: string | undefined }) {
+  const buttons = (
+    <>
+      <IconButton label={moveUp} onClick={() => onMove(-1)} disabled={index === 0}>
+        <ArrowUp />
+      </IconButton>
+      <IconButton label={moveDown} onClick={() => onMove(1)} disabled={index === count - 1}>
+        <ArrowDown />
+      </IconButton>
+      <IconButton label={remove} onClick={onRemove} className="hover:bg-dp-danger/10 hover:text-dp-danger focus-visible:ring-dp-danger">
+        <Trash2 />
+      </IconButton>
+    </>
+  );
   return (
     <section {...data} aria-label={label} className="flex flex-col gap-3 rounded-md border border-dp-line p-3">
-      <div className="flex items-start gap-1">
-        <div className="min-w-0 flex-1">{head}</div>
-        <IconButton label={moveUp} onClick={() => onMove(-1)} disabled={index === 0}>
-          <ArrowUp />
-        </IconButton>
-        <IconButton label={moveDown} onClick={() => onMove(1)} disabled={index === count - 1}>
-          <ArrowDown />
-        </IconButton>
-        <IconButton label={remove} onClick={onRemove} className="hover:bg-dp-danger/10 hover:text-dp-danger focus-visible:ring-dp-danger">
-          <Trash2 />
-        </IconButton>
-      </div>
+      {title === undefined ? (
+        <div className="flex items-start gap-1">
+          <div className="min-w-0 flex-1">{head}</div>
+          {buttons}
+        </div>
+      ) : (
+        <>
+          {/* Titled by its name, which is also a field below: a card of twelve says which one it is before its fields. */}
+          <div className="flex items-center gap-1">
+            <h4 data-card-title className="min-w-0 flex-1 truncate text-(length:--text-ui) font-medium text-dp-text">
+              {title}
+            </h4>
+            {buttons}
+          </div>
+          {head}
+        </>
+      )}
       {children}
     </section>
   );

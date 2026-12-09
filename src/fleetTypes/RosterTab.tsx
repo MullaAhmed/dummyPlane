@@ -79,6 +79,7 @@ function RoleCard(props: {
     <ListCard
       data-role={role.name}
       label={r.role(role.name)}
+      title={role.name}
       index={index}
       count={props.count}
       moveUp={r.moveUp(role.name)}
@@ -87,11 +88,12 @@ function RoleCard(props: {
       onMove={(by) => void save((latest) => ({ roles: moved(latest.roles, index, by) }))}
       onRemove={() => void save((latest) => removeRole(latest, index))}
       head={
-        <Field label={r.name} hint={r.nameHint} data-role-name="">
+        <Field label={r.name} data-role-name="">
           {({ id, describedBy }) => (
             <CommitField
               id={id}
               describedBy={describedBy}
+              placeholder={r.namePlaceholder}
               value={role.name}
               onCommit={async (name) => {
                 const refused = await change({ name }, NAME_REFUSALS);
