@@ -126,6 +126,20 @@ it("greys what cannot run; the hub tells the name and why; a click on it does no
   expect(radialStore.getState().ring).not.toBeNull();
 });
 
+// F-50: reached by the keyboard (a chip's focus, as the arrows give it), a greyed chip says why in the hub as a pointed one does.
+it("tells the hub's reason for a greyed chip reached by the keyboard, and keeps it in the chip's description", async () => {
+  await open();
+  const pause = buttons()[6];
+  expect(pause.getAttribute("aria-label")).toBe("Pause");
+  expect([pause.getAttribute("aria-disabled"), pause.getAttribute("aria-description")]).toEqual(["true", "not running"]);
+  await act(async () => pause.focus());
+  expect(radialStore.getState().ring!.hovered).toBe(6);
+  expect([...hub().querySelectorAll("span span")].map((s) => s.textContent)).toEqual(["Pause", "Not running"]);
+  // Its way back: off it, the hub is the close button again.
+  await act(async () => pause.blur());
+  expect(hub().textContent).toBe("");
+});
+
 it("points with the mouse by the pointer's place on the wheel, not by the element under it", async () => {
   await open();
   await pointer(hit(), "pointermove", 300 + 100, 300);

@@ -161,5 +161,11 @@ export const FLEET: readonly Command[] = [
     },
   }),
   // A Fleet dragged into a group's frame leaves it as a terminal does (terminal.leaveGroup).
-  command("fleet.leaveGroup", { section, icon: "leaveGroup", available: (ctx) => hasFleet(ctx) && groupHolding(id(ctx)) !== null, run: (ctx) => leaveGroup(id(ctx)) }),
+  command("fleet.leaveGroup", {
+    section,
+    icon: "leaveGroup",
+    available: (ctx) => hasFleet(ctx) && groupHolding(id(ctx)) !== null,
+    unavailable: () => catalog().reasons.notInGroup,
+    run: (ctx) => leaveGroup(id(ctx)),
+  }),
 ];

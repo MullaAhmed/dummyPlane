@@ -60,6 +60,12 @@ export interface Command {
   checked?: (ctx: CommandContext) => boolean;
   /** Listd but greyed, with why: an agent not found on this computer, as in the Agent menu. */
   disabled?: (ctx: CommandContext) => string | null;
+  /**
+   * Why it is not available in this context, in a few words, for a surface that keeps its place and greys it (a ring's chip: its
+   * hub says why, the keyboard's arrows reach it too); one that leaves it out (a ⋯ menu, the palette) never asks. Without it a
+   * greyed chip says the generic "not available here".
+   */
+  unavailable?: (ctx: CommandContext) => string;
   run: (ctx: CommandContext) => void | Promise<void>;
 }
 

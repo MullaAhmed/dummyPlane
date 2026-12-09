@@ -230,8 +230,27 @@ describe("the rings", () => {
     const copy = lineOf(ARCS.terminal[0]!, ctx)!;
     expect([copy.label, copy.enabled, copy.reason]).toEqual(["Copy", false, "nothing selected"]);
     const stop = lineOf(ARCS.terminal[1]!, ctx)!;
-    expect([stop.label, stop.enabled, stop.reason]).toEqual(["Stop the process", false, null]);
+    // Not running: it says so, where it used to be greyed in silence.
+    expect([stop.label, stop.enabled, stop.reason]).toEqual(["Stop the process", false, "not running"]);
     expect(lineOf(RINGS.terminal[4]!, ctx)!.danger).toBe(true);
+  });
+
+  // F-50: a greyed chip says why in the hub, pointed at or reached by the arrows: so none is greyed in silence.
+  it("says why on every greyed chip of every ring and of its More arc, with each command's own words where it has them", () => {
+    for (const kind of KINDS) {
+      const lines = [...ringLines(kind, ctx), ...arcLines(kind, ctx)];
+      for (const line of lines) if (line && !line.enabled) expect(line.reason, `${kind}: ${line.label}`).not.toBeNull();
+    }
+    // Pause on a terminal that is not running, Leave the group outside a group (the fixture's terminal stands in one): their own words.
+    const pause = lineOf(RINGS.terminal[6]!, ctx)!;
+    expect([pause.label, pause.enabled, pause.reason]).toEqual(["Pause", false, "not running"]);
+    for (const id of ["terminal.leaveGroup", "fleet.leaveGroup"]) expect(COMMANDS.find((c) => c.id === id)!.unavailable!(ctx), id).toBe("not in a group");
+  });
+
+  it("says the generic words for a command with none of its own, rather than nothing", () => {
+    const bare: RingSlot = { command: { id: "x.bare", label: "Bare", section: "x", keywords: [], available: () => false, run: () => undefined }, short: "copy", icon: RINGS.terminal[0]!.icon };
+    const line = lineOf(bare, ctx)!;
+    expect([line.enabled, line.reason]).toEqual([false, "not available here"]);
   });
 });
 

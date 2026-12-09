@@ -2,6 +2,7 @@ import type { ComponentType } from "react";
 import { ICONS } from "@/commands/icons";
 import { labelOf, type Command, type CommandContext } from "@/commands/command";
 import { selectionLocked, selectionOf } from "@/commands/catalog/drawing";
+import { catalog } from "@/commands/catalog/messages";
 import { COMMANDS } from "@/commands/registry";
 import { agentsStore } from "@/agents/agentsStore";
 import { AGENTS, defaultAgent } from "@/agents/catalog";
@@ -306,7 +307,9 @@ export function lineOf(slot: RingSlot, ring: CommandContext, commands: readonly 
   if (!command) return null;
   const ctx = slot.context?.(ring) ?? ring;
   const available = command.available(ctx);
-  const own = available ? (command.disabled?.(ctx) ?? slot.reason?.(ctx) ?? null) : null;
+  // Greyed, it always says why: its command's own reason, else the ring's, else (not available in this context) the command's
+  // "why not here", else the generic words. A chip is never greyed in silence: the hub tells, pointed at or reached by the arrows.
+  const own = available ? (command.disabled?.(ctx) ?? slot.reason?.(ctx) ?? null) : (command.unavailable?.(ctx) ?? catalog().reasons.notHere);
   // One entry is no choice: a chip that would open a level of one is that entry, greyed as it is.
   const only = available && own === null ? soleEntry(slot, ctx) : null;
   const onlyLine = only ? lineOf(only.slot, only.context, commands) : null;

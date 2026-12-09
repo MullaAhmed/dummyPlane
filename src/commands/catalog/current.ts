@@ -203,6 +203,7 @@ export const CURRENT: readonly Command[] = [
     icon: "stop",
     tone: "danger",
     available: (ctx) => hasTerminal(ctx) && isRunning(terminalId(ctx)),
+    unavailable: () => catalog().reasons.notRunning,
     run: (ctx) => stopTerminal(terminalId(ctx)),
   }),
   command("terminal.pause", {
@@ -211,6 +212,8 @@ export const CURRENT: readonly Command[] = [
       const facts = factsOf(ctx);
       return facts !== null && canPause(facts);
     },
+    // A stopped terminal has nothing to pause (a paused one shows Resume in its place).
+    unavailable: () => catalog().reasons.notRunning,
     run: async (ctx) => {
       await pauseAgents([terminalId(ctx)]);
     },
@@ -262,6 +265,7 @@ export const CURRENT: readonly Command[] = [
     section: terminalSection,
     icon: "leaveGroup",
     available: (ctx) => hasTerminal(ctx) && groupHolding(terminalId(ctx)) !== null,
+    unavailable: () => catalog().reasons.notInGroup,
     run: (ctx) => leaveGroup(terminalId(ctx)),
   }),
   command("terminal.copy", {

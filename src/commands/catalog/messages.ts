@@ -28,6 +28,10 @@ export const catalogMessages = defineMessages({
     reasons: {
       notFound: (binary: string) => `${binary} not found in PATH`,
       noSelection: "nothing selected",
+      /** A chip of a ring whose command is not available in this context, and says nothing more specific. */
+      notHere: "not available here",
+      notRunning: "not running",
+      notInGroup: "not in a group",
       restarting: "a restart is under way",
       noAgentLinked: "no agent linked",
       noneWorking: "no agent working",
