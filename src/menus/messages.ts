@@ -56,6 +56,8 @@ export const menusMessages = defineMessages({
     toRing: "Pin to the ring",
     toMore: "Move to More",
     full: "The ring holds 7 and More. Move one to More first.",
+    /** A step that made room by itself: the chip that went to More, said where the person is looking, with an Undo. */
+    movedToMore: (names: string) => `${names} moved to More`,
     /** A chip whose command is the one of the moment: the rule it follows, under its name. */
     rules: {
       "launch.default": (agent: string) => `Default agent · ${agent}`,

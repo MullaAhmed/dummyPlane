@@ -183,6 +183,52 @@ describe("Settings > Menus, the rings", () => {
     expect(preview()).toEqual(["Claude", "Shell", "In folder", "Fleet", "Paste", "Arrange", "Other agent", "More"]);
   });
 
+  it("says, under the preview, which chip a step sent to More to make room, and Undo puts it back", async () => {
+    await pick("ring.canvas");
+    expect(host.querySelector("[data-ring-moved]")).toBeNull();
+    // The chip that goes to More, by the name the editor gives it.
+    const name = row("studio.kanban").querySelector("span span")!.textContent;
+    await opensMenu("agent.console");
+    await choose("Show");
+    const line = host.querySelector("[data-ring-moved]")!;
+    expect(line.getAttribute("role")).toBe("status");
+    expect(line.textContent).toContain(`${name} moved to More`);
+    expect(groupOf("studio.kanban")).toBe("In More");
+    // Undo: the layout the step started from (none, here: the default).
+    await act(async () => [...line.querySelectorAll("button")].find((b) => b.textContent === "Undo")!.click());
+    expect(host.querySelector("[data-ring-moved]")).toBeNull();
+    expect(menuLayoutStore.getState().layouts).toEqual({});
+    expect(preview().length).toBe(8);
+    expect(groupOf("studio.kanban")).toBe("On the ring (8 of 8)");
+  });
+
+  it("says nothing when a step made no room, and restores a saved layout on Undo", async () => {
+    await pick("ring.terminal");
+    // Hide a chip, then show it: the ring has room, nothing moved.
+    await opensMenu("terminal.paste");
+    await choose("Hide");
+    await opensMenu("terminal.paste");
+    await choose("Show");
+    expect(host.querySelector("[data-ring-moved]")).toBeNull();
+    // A full canvas ring, with a layout already saved: Undo goes back to that layout, not the default.
+    await pick("ring.canvas");
+    await opensMenu("launch.second");
+    await choose("Hide");
+    await opensMenu("agent.console");
+    await choose("Show");
+    // Room on the ring now (7 chips): Console joins it, nothing moved.
+    expect(host.querySelector("[data-ring-moved]")).toBeNull();
+    const before = menuLayoutStore.getState().layouts["ring.canvas"];
+    expect(before).toBeDefined();
+    await opensMenu("group.compose");
+    await choose("Show");
+    expect(host.querySelector("[data-ring-moved]")).not.toBeNull();
+    expect(menuLayoutStore.getState().layouts["ring.canvas"]).not.toEqual(before);
+    await act(async () => [...host.querySelectorAll<HTMLButtonElement>("[data-ring-moved] button")].find((b) => b.textContent === "Undo")!.click());
+    expect(menuLayoutStore.getState().layouts["ring.canvas"]).toEqual(before);
+    expect(groupOf("group.compose")).toBe("Hidden");
+  });
+
   it("says the rule of a chip whose command is the one of the moment, with where to change the default agent", async () => {
     await pick("ring.canvas");
     expect(row("launch.default").textContent).toContain("Default agent · Claude");

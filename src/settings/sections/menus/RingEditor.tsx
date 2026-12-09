@@ -8,8 +8,8 @@ import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { hideRingKey, moveRingKey, moveToMore, pinToRing, showRingKey, type RingStep } from "@/menus/menuEdit";
-import { ringOf, setMenuLayout, useMenuLayouts, type ResolvedRing } from "@/menus/menuLayout";
-import type { MenuId } from "@/menus/menus";
+import { resetMenu, resolveRing, ringOf, setMenuLayout, useMenuLayouts, type ResolvedRing, type SavedRing } from "@/menus/menuLayout";
+import { menuDef, type MenuId } from "@/menus/menus";
 import { menusMessages } from "@/menus/messages";
 import { lineOf, type RingKind } from "@/radial/rings";
 import { RingPreview } from "@/radial/RingPreview";
@@ -100,18 +100,31 @@ export function RingEditor({ menu }: { menu: MenuId }) {
   const kind = kindOfMenu(menu)!;
   const ring = ringOf(menu, layouts);
   const [refused, setRefused] = useState<string | null>(null);
+  /** What a step moved to More to make room, and the layout that undoes it. */
+  const [moved, setMoved] = useState<{ names: string; was: SavedRing | undefined } | null>(null);
   const places = ring.ring.length + (ring.more.length > 0 ? 1 : 0);
+  const def = menuDef(menu);
 
-  const apply = (step: RingStep) => {
+  const apply = (step: RingStep, key?: string) => {
     if (!step) return;
     if ("refused" in step) {
+      setMoved(null);
       setRefused(t.ring.full);
       return;
     }
     setRefused(null);
+    // A ring holds 7 and More once More holds anything: a chip that no longer fits goes to More by itself. Say which, here.
+    const after = resolveRing(def, step.saved);
+    const made = ring.ring.filter((k) => k !== key && after.more.includes(k) && !after.ring.includes(k));
+    setMoved(made.length > 0 ? { names: made.map(nameOfKey).join(", "), was: layouts[menu] as SavedRing | undefined } : null);
     void setMenuLayout(menu, step.saved);
   };
-  const row = (k: string, where: Where) => <RingRow key={k} menu={menu} kind={kind} ring={ring} k={k} where={where} apply={apply} />;
+  const undo = () => {
+    if (!moved) return;
+    setMoved(null);
+    void (moved.was ? setMenuLayout(menu, moved.was) : resetMenu(menu));
+  };
+  const row = (k: string, where: Where) => <RingRow key={k} menu={menu} kind={kind} ring={ring} k={k} where={where} apply={(step) => apply(step, k)} />;
 
   return (
     <div data-menu-editor={menu} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
@@ -119,6 +132,14 @@ export function RingEditor({ menu }: { menu: MenuId }) {
         {t.introRing} <kbd className="font-mono text-xs text-dp-text-3">{t.paletteKey}</kbd>
       </p>
       <RingPreview kind={kind} />
+      {moved && (
+        <p role="status" data-ring-moved className="flex items-center justify-center gap-2 text-(length:--text-ui) leading-5 text-dp-text">
+          {t.ring.movedToMore(moved.names)}
+          <Button type="button" variant="ghost" size="sm" onClick={undo}>
+            {t.undo}
+          </Button>
+        </p>
+      )}
       <Group label={t.ring.onRing(places)}>
         {ring.ring.length === 0 ? <li className="px-2 text-xs text-dp-text-3">{t.none}</li> : ring.ring.map((k) => row(k, "ring"))}
       </Group>
