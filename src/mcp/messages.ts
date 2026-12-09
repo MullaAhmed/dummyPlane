@@ -234,7 +234,7 @@ export const agentMessages = defineMessages({
       moveBoardCardCard: "The card's id, as linked_boards gives it (its title works when it is unique).",
       moveBoardCardColumn: "The column's id or title.",
       openBoard:
-        "Open a new Kanban board beside you on the canvas, wired to you, to track work: when the user asks you to track something, or your task has several items to follow, and no editable board is wired to you yet (linked_boards). " +
+        "Open a new Kanban board beside you on the canvas, wired to you, to track work: when the user asks you to track something, or your task has several items to follow, and no board is wired to you: open_board is refused while one is (linked_boards). " +
         "One card per item; move each as the work goes (move_board_card: In progress when you start it, Done when it is finished). The board is yours at once: linked_boards, add_board_card and move_board_card work on it. " +
         "It is not a mission's board. Answers the board's id, and its columns' and cards' ids.",
       openBoardTitle: "The board's name, shown in its header.",

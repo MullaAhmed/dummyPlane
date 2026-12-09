@@ -1,0 +1,100 @@
+import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { canvasMessages } from "@/canvas/messages";
+import { allowRemoval } from "@/canvas/removalGuard";
+import { messages } from "@/i18n";
+import { toastError } from "@/lib/errorToast";
+import { nodesStore } from "@/store/nodes";
+import { sceneAccess } from "./sceneAccess";
+import { isWire } from "./wires";
+
+/**
+ * Taking nodes off a workspace's canvas, and back, for a tool of an agent (delete_board; `docs`: plan "board and node
+ * tools"): the nodes' elements and the wires (`isWire`) bound to them are marked deleted in one scene write, on screen or
+ * stored, and `restore` brings back those still deleted. Generalised from `deleteNote` and `restoreNotes`
+ * (`@/nodes/note/notes`), which stay as they are. Never for a terminal: closing one stops its process, which a
+ * restore cannot bring back (close_agent does that).
+ */
+
+/**
+ * The quick notes `removeNodes` took off: `onNodesGone` (`@/nodes/note/notes`) offers a note with text back in a
+ * toast of its own, which an agent's change, already told once with an Undo, must not double. Whoever skips an id
+ * deletes it from the set. Only notes are listed: no other node has such a toast.
+ */
+export const quietlyRemoved = new Set<string>();
+
+/** How a restore ended: some node is back; none was left to bring back; the canvas is not loaded. */
+export type Restored = "back" | "already" | "no-canvas";
+
+export interface NodeRemoval {
+  /** The nodes that went, those that stood live. */
+  ids: readonly string[];
+  /**
+   * Brings back the nodes still deleted, and each wire of theirs whose other end stands live; then saves their rows
+   * (`persist`), which off screen no canvas does. A node the user brought back since is left as it is.
+   */
+  restore: () => Restored;
+}
+
+const random = () => Math.floor(Math.random() * 2 ** 31);
+
+const withDeleted = (element: ExcalidrawElement, isDeleted: boolean): ExcalidrawElement => ({ ...element, isDeleted, version: element.version + 1, versionNonce: random(), updated: Date.now() });
+
+/** The ids an arrow is bound to at its ends. */
+const endsOf = (arrow: ExcalidrawElement): string[] => {
+  const { startBinding, endBinding } = arrow as ExcalidrawArrowElement;
+  return [startBinding?.elementId, endBinding?.elementId].filter((id): id is string => typeof id === "string");
+};
+
+/**
+ * Takes the nodes `ids` off the canvas of `workspaceId` in one scene write (one undo step on screen), their elements and the
+ * wires bound to them marked deleted, `allowRemoval` first. Their rows are closed, so that no late change saves one again
+ * (on screen the canvas closes them too). Null when the canvas is not loaded or none of them stands live: nothing was done.
+ */
+export function removeNodes(workspaceId: string, ids: readonly string[]): NodeRemoval | null {
+  const scene = sceneAccess(workspaceId);
+  if (!scene) return null;
+  const elements = scene.elements();
+  const gone = [...new Set(ids)].filter((id) => elements.some((e) => e.id === id && !e.isDeleted));
+  if (gone.length === 0) return null;
+  const nodes = new Set(gone);
+  // The wires only (`isWire`): an arrow the user drew by hand stays, as it does when the user deletes a node.
+  const wires = elements.filter((e) => !e.isDeleted && e.type === "arrow" && isWire(e) && endsOf(e).some((id) => nodes.has(id))).map((e) => e.id);
+  const out = new Set([...gone, ...wires]);
+
+  allowRemoval(gone);
+  for (const id of gone) if (nodesStore.getState().nodes[id]?.kind === "note") quietlyRemoved.add(id);
+  scene.write(elements.map((e) => (out.has(e.id) ? withDeleted(e, true) : e)));
+  for (const id of gone) nodesStore.getState().close(id);
+
+  const restore = (): Restored => {
+    const now = sceneAccess(workspaceId);
+    if (!now) return "no-canvas";
+    const current = now.elements();
+    const byId = new Map(current.map((e) => [e.id, e]));
+    const isGone = (id: string) => byId.get(id)?.isDeleted === true;
+    const back = new Set(gone.filter(isGone));
+    if (back.size === 0) return "already";
+    const stands = (id: string) => (byId.has(id) && !isGone(id)) || back.has(id);
+    // A wire comes back when every end it names stands: one whose other end is gone for good stays deleted.
+    const wiresBack = wires.filter((id) => {
+      const wire = byId.get(id);
+      return wire !== undefined && wire.isDeleted && endsOf(wire).length === 2 && endsOf(wire).every(stands);
+    });
+    // The upkeep strips a deleted wire off the live ends' lists of what is bound to them: a wire brought back is listed again.
+    const listed = new Map<string, string[]>();
+    for (const id of wiresBack) for (const end of endsOf(byId.get(id)!)) listed.set(end, [...(listed.get(end) ?? []), id]);
+    const restored = new Set([...back, ...wiresBack]);
+    now.write(
+      current.map((e) => {
+        const base = restored.has(e.id) ? withDeleted(e, false) : e;
+        const wanted = (listed.get(e.id) ?? []).filter((wireId) => !base.boundElements?.some((b) => b.id === wireId));
+        return wanted.length === 0 ? base : { ...base, boundElements: [...(base.boundElements ?? []), ...wanted.map((id) => ({ id, type: "arrow" as const }))], version: base.version + 1, versionNonce: random(), updated: Date.now() };
+      }),
+    );
+    // Off screen, no canvas brings their rows back; on screen it does, and the second save is the same row.
+    for (const id of back) void nodesStore.getState().persist(id).catch((error: unknown) => toastError(messages(canvasMessages).saveFailed, { error }));
+    return "back";
+  };
+
+  return { ids: gone, restore };
+}

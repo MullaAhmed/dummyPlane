@@ -1475,6 +1475,202 @@ describe("the tools of an agent wired to a board", () => {
   });
 });
 
+describe("rename_board and delete_board", () => {
+  /** The change the last tool call told the user of. */
+  const lastChange = () => vi.mocked(agentChanged).mock.calls[vi.mocked(agentChanged).mock.calls.length - 1][0] as AgentChange;
+  const live = (id: string) => scene.some((e) => e.id === id && !e.isDeleted);
+  const wires = () => scene.filter((e) => e.type === "arrow");
+
+  // The boards' names and hand-overs are the node's own: the shared reset leaves them as a test made them.
+  beforeEach(() => {
+    for (const id of ["b1", "b2"]) nodesStore.getState().update(id, { title: undefined, orchestrator: undefined });
+  });
+
+  it("are listed to an agent and to a Fleet, with their arguments, and are not a Manager's", async () => {
+    for (const caller of ["batman", "chef"]) {
+      const list = (await answer({ callId: 1, nodeId: caller, method: "tools/list", params: {} })) as { tools: { name: string; description: string; inputSchema: { required?: string[] } }[] };
+      const names = list.tools.map((t) => t.name);
+      expect(names.indexOf("rename_board"), caller).toBe(names.indexOf("delete_board_column") + 1);
+      expect(names.indexOf("delete_board"), caller).toBe(names.indexOf("rename_board") + 1);
+      expect(list.tools.find((t) => t.name === "rename_board")!.inputSchema.required).toEqual(["board", "title"]);
+      expect(list.tools.find((t) => t.name === "delete_board")!.inputSchema.required).toEqual(["board"]);
+    }
+    nodesStore.getState().update("chef", { mission: mission("en_cours", "b2") });
+    for (const tool of ["rename_board", "delete_board"]) {
+      expect(await names("boss")).not.toContain(tool);
+      expect(textOf(await call("boss", tool, { board: "b1", title: "x" }))).toContain("not the Manager's");
+    }
+    expect(boardOf("b1").title).toBeUndefined();
+    expect(live("b1")).toBe(true);
+  });
+
+  describe("rename_board", () => {
+    it("renames any board of the caller's canvas, wired or not, by its id or its name, one line clipped, and tells the user once", async () => {
+      const result = await call("batman", "rename_board", { board: "b1", title: `  Sprint\n${"x".repeat(100)} ` });
+      expect(result.isError).toBeUndefined();
+      const named = boardOf("b1").title!;
+      expect(named).toHaveLength(80);
+      expect(named.startsWith("Sprint xxx")).toBe(true);
+      expect(textOf(result)).toBe(`Board "Kanban" renamed to "${named}". The user can undo it.`);
+      expect(boardOf("b2").title).toBeUndefined();
+      expect(agentChanged).toHaveBeenCalledTimes(1);
+      expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "b1", text: `batman renamed board "Kanban" to "${named}"` });
+      // By its name: the board with that name alone on the canvas.
+      expect((await call("batman", "rename_board", { board: named, title: "Release" })).isError).toBeUndefined();
+      expect(boardOf("b1").title).toBe("Release");
+      expect(lastChange().text).toBe(`batman renamed board "${named}" to "Release"`);
+      // A Fleet reaches the same boards.
+      expect((await call("chef", "rename_board", { board: "Release", title: "Done list" })).isError).toBeUndefined();
+      expect(boardOf("b1").title).toBe("Done list");
+    });
+
+    it("renames a board a running mission works too: no lookup of the mission goes by its name", async () => {
+      wire("chef", "b2");
+      nodesStore.getState().update("chef", { mission: mission("en_cours", "b2") });
+      expect((await call("batman", "rename_board", { board: "b2", title: "Mission board" })).isError).toBeUndefined();
+      expect(boardOf("b2").title).toBe("Mission board");
+      expect(notify).not.toHaveBeenCalled();
+    });
+
+    it("takes the name back with the Undo while the board holds the agent's, and says so when it was renamed again", async () => {
+      await call("batman", "rename_board", { board: "b1", title: "Sprint" });
+      expect(await lastChange().undo!()).toEqual({ done: true });
+      expect(boardOf("b1").title).toBeUndefined();
+      await call("batman", "rename_board", { board: "b1", title: "Sprint" });
+      const undo = lastChange().undo!;
+      nodesStore.getState().update("b1", { title: "The user's own" });
+      expect(await undo()).toEqual({ done: false, why: 'board "The user\'s own" was renamed since, so it keeps its name' });
+      expect(boardOf("b1").title).toBe("The user's own");
+      nodesStore.getState().update("b1", { title: undefined });
+    });
+
+    it("refuses what it cannot do before it writes: no board, a name that is none, an empty or an unchanged title, a node that is no board", async () => {
+      const refusal = async (args: Record<string, unknown>) => {
+        const result = await call("batman", "rename_board", args);
+        expect(result.isError, JSON.stringify(args)).toBe(true);
+        return textOf(result);
+      };
+      expect(await refusal({ title: "x" })).toContain("Give the board (board)");
+      expect(await refusal({ board: "b1", title: " \n " })).toBe("Give the board its name (title).");
+      expect(await refusal({ board: "b1" })).toBe("Give the board its name (title).");
+      expect(await refusal({ board: "b1", title: "Kanban" })).toBe('The board is already named "Kanban": nothing was changed.');
+      expect(await refusal({ board: "nowhere", title: "x" })).toContain('"nowhere" is not on your canvas');
+      expect(await refusal({ board: "chef", title: "x" })).toBe('"chef" is not a Kanban board: this tool works on boards (list_nodes lists them).');
+      expect(await refusal({ board: "Kanban", title: "x" })).toBe("More than one board is named \"Kanban\": give its id instead (b1, b2).");
+      expect(await refusal({ board: "b1", title: 4 })).toBe("title is text: give it as a string.");
+      expect(boardOf("b1").title).toBeUndefined();
+      expect(agentChanged).not.toHaveBeenCalled();
+    });
+
+    it("keeps out of another tab's or project's boards", async () => {
+      await nodesStore.getState().create("far", { workspaceId: "w2", kind: "kanban", payload: { ...freshBoard(), title: "Far" } });
+      const result = await call("batman", "rename_board", { board: "far", title: "Mine now" });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain('"far" is not on your canvas');
+      expect((await call("batman", "rename_board", { board: "Far", title: "Mine now" })).isError).toBe(true);
+      expect(boardOf("far").title).toBe("Far");
+    });
+
+    it("says when the caller's canvas is not loaded or the caller is gone", async () => {
+      canvasStore.setState({ api: null });
+      try {
+        expect(textOf(await call("batman", "rename_board", { board: "b1", title: "x" }))).toBe("Your workspace's canvas is not loaded: open it in dummyPlane, then try again.");
+      } finally {
+        canvasStore.setState({ api: sceneApi as never });
+      }
+      scene = scene.map((e) => (e.id === "batman" ? { ...e, isDeleted: true } : e));
+      expect(textOf(await call("batman", "rename_board", { board: "b1", title: "x" }))).toBe("You are no longer on the canvas: nothing to reach.");
+    });
+  });
+
+  describe("delete_board", () => {
+    it("takes a board off the canvas with its wires, wired to the caller or not, tells the user once, and the Undo puts it all back", async () => {
+      wire("batman", "b1");
+      expect(boardLinksOf(scene, "batman")).toEqual(["b1"]);
+      const result = await call("batman", "delete_board", { board: "b1" });
+      expect(result.isError).toBeUndefined();
+      expect(textOf(result)).toBe('Board "Kanban" deleted with its 2 cards. The user can put it back with Undo.');
+      expect(live("b1")).toBe(false);
+      expect(wires().every((w) => w.isDeleted)).toBe(true);
+      expect(boardLinksOf(scene, "batman")).toEqual([]);
+      expect(nodesStore.getState().isClosed("b1")).toBe(true);
+      expect(agentChanged).toHaveBeenCalledTimes(1);
+      expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "b1", text: 'batman deleted board "Kanban" (2 cards)' });
+      // Undo: the node, its wire and its row are back, the cards as they were.
+      expect(await lastChange().undo!()).toEqual({ done: true });
+      expect(live("b1")).toBe(true);
+      expect(wires().filter((w) => !w.isDeleted)).toHaveLength(1);
+      expect(boardLinksOf(scene, "batman")).toEqual(["b1"]);
+      expect(nodesStore.getState().isClosed("b1")).toBe(false);
+      expect(titles("b1", "todo")).toEqual(["Docs", "Login"]);
+      // Nothing to put back twice.
+      expect(await lastChange().undo!()).toEqual({ done: true });
+    });
+
+    it("deletes a board by its name, no wire needed, a named one with its name, an empty one with no count", async () => {
+      nodesStore.getState().update("b2", { title: "Sprint", columns: [{ id: "todo", title: "To do", cardIds: [] }], cards: {} });
+      const result = await call("chef", "delete_board", { board: "Sprint" });
+      expect(textOf(result)).toBe('Board "Sprint" deleted. The user can put it back with Undo.');
+      expect(live("b2")).toBe(false);
+      expect(lastChange().text).toBe('Chef deleted board "Sprint"');
+      expect(live("b1")).toBe(true);
+      nodesStore.getState().update("b2", { title: undefined });
+    });
+
+    it("refuses a board a running mission works, and leaves everything as it was; once the mission is over, it goes", async () => {
+      wire("chef", "b2");
+      nodesStore.getState().update("chef", { mission: running("en_cours") });
+      const result = await call("batman", "delete_board", { board: "b2" });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain('Chef runs a mission on the board "Kanban"');
+      expect(textOf(await call("chef", "delete_board", { board: "b2" }))).toContain("cannot be deleted while the mission runs");
+      expect(live("b2")).toBe(true);
+      expect(wires().every((w) => !w.isDeleted)).toBe(true);
+      expect(agentChanged).not.toHaveBeenCalled();
+      nodesStore.getState().update("chef", { mission: running("terminee") });
+      expect((await call("batman", "delete_board", { board: "b2" })).isError).toBeUndefined();
+      expect(live("b2")).toBe(false);
+    });
+
+    it("refuses a board out of reach, a node that is no board, and none named; deleting nothing", async () => {
+      await nodesStore.getState().create("far", { workspaceId: "w2", kind: "kanban", payload: freshBoard() });
+      for (const [board, text] of [["far", "is not on your canvas"], ["nowhere", "is not on your canvas"], ["batman", "is not a Kanban board"], ["Kanban", "More than one board"], [undefined, "Give the board (board)"]] as const) {
+        const result = await call("batman", "delete_board", { board });
+        expect(result.isError, String(board)).toBe(true);
+        expect(textOf(result), String(board)).toContain(text);
+      }
+      expect(scene.every((e) => !e.isDeleted)).toBe(true);
+      expect(nodesStore.getState().isClosed("far")).toBe(false);
+      expect(agentChanged).not.toHaveBeenCalled();
+    });
+
+    it("says why the Undo cannot put it back when the canvas is gone, and the board is no longer there to call about", async () => {
+      await call("batman", "delete_board", { board: "b1" });
+      const undo = lastChange().undo!;
+      canvasStore.setState({ api: null });
+      try {
+        expect(await undo()).toEqual({ done: false, why: "the canvas is not loaded" });
+      } finally {
+        canvasStore.setState({ api: sceneApi as never });
+      }
+      expect(live("b1")).toBe(false);
+      expect(textOf(await call("batman", "delete_board", { board: "b1" }))).toContain('"b1" is not on your canvas');
+    });
+
+    it("makes a board it deleted free to open again: its caller has none wired any more", async () => {
+      wire("batman", "b1");
+      expect(textOf(await call("batman", "open_board", { title: "Next" }))).toContain("No new board");
+      await call("batman", "delete_board", { board: "b1" });
+      expect((await call("batman", "open_board", { title: "Next" })).isError).toBeUndefined();
+    });
+  });
+
+  /** The mission as the earlier describes build it, in the state asked. */
+  function running(state: Mission["state"]): Mission {
+    return mission(state, "b2");
+  }
+});
+
 describe("open_board", () => {
   type Opened = { board: string; title: string; editable: boolean; columns: { id: string; title: string; cards: { id: string; title: string }[] }[] };
   /** The answer's JSON, after its first line. */
@@ -1561,13 +1757,13 @@ describe("open_board", () => {
     const view = opened(await call("batman", "open_board", { title: "Release", columns: ["Backlog", " Doing ", "", "Shipped"], cards: ["Tag", "Notes"] }));
     expect(view.columns.map((c) => c.title)).toEqual(["Backlog", "Doing", "Shipped"]);
     expect(view.columns[0].cards.map((c) => c.title)).toEqual(["Tag", "Notes"]);
+    // A second board waits until the first is gone: open_board is refused while one is wired.
+    expect((await call("batman", "open_board", { title: "Later" })).isError).toBe(true);
+    expect((await call("batman", "delete_board", { board: view.board })).isError).toBeUndefined();
     const again = opened(await call("batman", "open_board", { title: "Later", columns: '["A", "B"]', cards: '[{"title": "x"}]' }));
     expect(again.columns.map((c) => c.title)).toEqual(["A", "B"]);
     expect(again.columns[0].cards.map((c) => c.title)).toEqual(["x"]);
-    // Two boards of its own now: both wired, apart on the canvas, both its to change.
-    expect(boardLinksOf(scene, "batman")).toEqual([view.board, again.board]);
-    expect(overlap(live(view.board)!, live(again.board)!)).toBe(false);
-    expect(textOf(await call("batman", "add_board_card", { title: "y" }))).toContain("Several boards are wired to you");
+    expect(boardLinksOf(scene, "batman")).toEqual([again.board]);
   });
 
   it("refuses a board it cannot make whole, and makes nothing", async () => {
@@ -1637,5 +1833,86 @@ describe("open_board", () => {
     } finally {
       forgetScene("w2");
     }
+  });
+});
+
+describe("open_board while a board is wired", () => {
+  beforeEach(() => {
+    for (const id of ["b1", "b2"]) nodesStore.getState().update(id, { title: undefined, orchestrator: undefined });
+  });
+  const kanbans = () => Object.values(nodesStore.getState().nodes).filter((record) => record.kind === "kanban").length;
+
+  it("is refused with one board wired to the agent: the answer names its id and title and points to add_board_card, and nothing is made", async () => {
+    wire("batman", "b1");
+    nodesStore.getState().update("b1", { title: "Sprint" });
+    const before = kanbans();
+    const sceneBefore = scene;
+    const result = await call("batman", "open_board", { title: "Another", cards: ["x"] });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('"Sprint" (b1) is already wired to you');
+    expect(textOf(result)).toContain("add_board_card");
+    expect(textOf(result)).not.toContain("add_tasks");
+    expect(kanbans()).toBe(before);
+    expect(scene).toBe(sceneBefore);
+    expect(agentChanged).not.toHaveBeenCalled();
+    // The same for a draft that would be refused anyway: the wired board is told first.
+    expect(textOf(await call("batman", "open_board", { title: " " }))).toContain("No new board");
+    nodesStore.getState().update("b1", { title: undefined });
+  });
+
+  it("names every board wired when several are", async () => {
+    wire("batman", "b1");
+    wire("batman", "b2");
+    expect(textOf(await call("batman", "open_board", { title: "Another" }))).toContain('"Kanban" (b1), "Kanban" (b2) are already wired to you');
+  });
+
+  it("is refused to a Fleet with its mission's board wired, and points to add_tasks too", async () => {
+    wire("chef", "b2");
+    nodesStore.getState().update("chef", { mission: mission("en_cours", "b2") });
+    const before = kanbans();
+    const result = await call("chef", "open_board", { title: "Follow-ups" });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain('"Kanban" (b2) is already handed or wired to this Fleet');
+    expect(textOf(result)).toContain("add_board_card");
+    expect(textOf(result)).toContain("add_tasks");
+    expect(kanbans()).toBe(before);
+  });
+
+  it("is refused to a Fleet a board is handed to, wired or not; a board handed and since deleted from the canvas is none", async () => {
+    nodesStore.getState().update("b1", { orchestrator: { nodeId: "chef", columnId: "todo" } });
+    try {
+      const refused = await call("chef", "open_board", { title: "Follow-ups" });
+      expect(refused.isError).toBe(true);
+      expect(textOf(refused)).toContain('"Kanban" (b1) is already handed or wired to this Fleet');
+      // Handed only: no mission works it, so no add_tasks.
+      expect(textOf(refused)).not.toContain("add_tasks");
+      // A plain agent is not told of a board handed to a Fleet: it is not its own.
+      expect((await call("batman", "open_board", { title: "Mine" })).isError).toBeUndefined();
+      scene = scene.map((e) => (e.id === "b1" ? { ...e, isDeleted: true } : e));
+      const view = JSON.parse(textOf(await call("chef", "open_board", { title: "Follow-ups" })).split("\n").slice(1).join("\n")) as { board: string };
+      expect(boardLinksOf(scene, "chef")).toEqual([view.board]);
+    } finally {
+      nodesStore.getState().update("b1", { orchestrator: undefined });
+    }
+  });
+
+  it("is allowed again after delete_board, the Undo of an open_board takes the board it opened away while it is as made, and tells the user", async () => {
+    const first = JSON.parse(textOf(await call("batman", "open_board", { title: "Issues", cards: ["a"] })).split("\n").slice(1).join("\n")) as { board: string };
+    const change = vi.mocked(agentChanged).mock.calls[vi.mocked(agentChanged).mock.calls.length - 1][0] as AgentChange;
+    expect(change).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: first.board, text: 'batman opened board "Issues"' });
+    expect((await call("batman", "open_board", { title: "Second" })).isError).toBe(true);
+    // As made: the Undo takes it, with its wire.
+    expect(await change.undo!()).toEqual({ done: true });
+    expect(scene.some((e) => e.id === first.board && !e.isDeleted)).toBe(false);
+    expect(boardLinksOf(scene, "batman")).toEqual([]);
+    expect((await call("batman", "open_board", { title: "Second" })).isError).toBeUndefined();
+  });
+
+  it("keeps an opened board the user or the agent worked on since, and says so", async () => {
+    const view = JSON.parse(textOf(await call("batman", "open_board", { title: "Issues" })).split("\n").slice(1).join("\n")) as { board: string };
+    const change = vi.mocked(agentChanged).mock.calls[vi.mocked(agentChanged).mock.calls.length - 1][0] as AgentChange;
+    await call("batman", "add_board_card", { title: "Work" });
+    expect(await change.undo!()).toEqual({ done: false, why: 'board "Issues" was changed since, so it stays' });
+    expect(scene.some((e) => e.id === view.board && !e.isDeleted)).toBe(true);
   });
 });

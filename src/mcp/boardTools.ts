@@ -2,6 +2,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { agentChanged, type UndoOutcome } from "@/agents/agentChanges";
 import { missionFleetOn, wiredBoardsOf, type WiredBoard } from "@/agents/boardLinks";
 import { laneCovers } from "@/agents/laneCover";
+import { removeNodes, type NodeRemoval } from "@/agents/nodeRemoval";
 import { placeBeside } from "@/agents/placeBeside";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { clip } from "@/agents/taskSummary";
@@ -11,6 +12,7 @@ import { createNodeElement } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
 import { addCard, addColumn, columnOf, emptyBoard, moveCard, moveCardsTo, moveColumn, removeCard, removeColumn, renameColumn, type CardDraft } from "@/kanban/board";
 import { cardCarrier } from "@/kanban/carriedCards";
+import { linkedBoards } from "@/kanban/fleetBoards";
 import { CLOSED_WITHIN_DAYS, moveCardWithGithub } from "@/kanban/github";
 import { kanbanMessages } from "@/kanban/messages";
 import { missionColumnsMoved, type MissionColumn } from "@/kanban/missionLink";
@@ -24,6 +26,7 @@ import { refused, said, type ToolResult } from "./agentTools";
 import { boardsAnswer } from "./boardAnswer";
 import { editMessages } from "./editMessages";
 import { agentMessages } from "./messages";
+import { isRefusal as isReachRefusal, outOfReach, reachable, reachOf } from "./reach";
 
 /**
  * The tools of an agent, or a Fleet, wired to a Kanban board (`@/agents/boardLinks`): read the board's cards, add
@@ -35,13 +38,16 @@ import { agentMessages } from "./messages";
  * told of each change (`@/mission/boardEdits`) and decides what follows; but a column change that would make the
  * mission find one of its columns elsewhere (`missionColumnsMoved`) is refused. Each
  * change is told to the user once, with an Undo (`@/agents/agentChanges`). And open_board opens a board of the
- * caller's own, beside it and wired to it as "+ Link" wires one, for the work it tracks.
+ * caller's own, beside it and wired to it as "+ Link" wires one, for the work it tracks: refused while any board is
+ * wired to the caller (or, for a Fleet, handed to it), the board it has is the one to work. rename_board and delete_board
+ * work on any board of the caller's own workspace (`./reach.ts`), wired or not, delete_board never on a running mission's;
+ * the board leaves the canvas as a node does (`@/agents/nodeRemoval`) and the Undo brings it back.
  */
 
 const t = () => messages(agentMessages);
 
 /** The tools' names: the agent's and the Fleet's lists carry them, the Manager's does not. */
-export const BOARD_TOOLS: ReadonlySet<string> = new Set(["linked_boards", "add_board_card", "update_board_card", "move_board_card", "delete_board_card", "add_board_column", "update_board_column", "delete_board_column", "open_board"]);
+export const BOARD_TOOLS: ReadonlySet<string> = new Set(["linked_boards", "add_board_card", "update_board_card", "move_board_card", "delete_board_card", "add_board_column", "update_board_column", "delete_board_column", "rename_board", "delete_board", "open_board"]);
 
 /** A board's name is a header's: longer ones are clipped. */
 const MAX_BOARD_TITLE = 80;
@@ -153,6 +159,23 @@ export function boardTools() {
         },
         required: ["column"],
       },
+    },
+    {
+      name: "rename_board",
+      description: e.renameBoard,
+      inputSchema: {
+        type: "object",
+        properties: {
+          board: { type: "string", description: e.boardToChange },
+          title: { type: "string", maxLength: MAX_BOARD_TITLE, description: e.renameBoardTitle },
+        },
+        required: ["board", "title"],
+      },
+    },
+    {
+      name: "delete_board",
+      description: e.deleteBoard,
+      inputSchema: { type: "object", properties: { board: { type: "string", description: e.boardToChange } }, required: ["board"] },
     },
     {
       name: "open_board",
@@ -822,6 +845,91 @@ function undoDeleteColumn(callerId: string, boardId: string, removed: RemovedCol
   return { outcome: { done: false, why }, touched: true, kept: why };
 }
 
+/** The name an agent goes by in a change's text. */
+const actorOf = (nodeId: string) => nodeNameOf(nodesStore.getState().nodes[nodeId]) || messages(editMessages).someone;
+
+/**
+ * The Kanban board of the caller's own canvas that `raw` names, wired to it or not: by its id, else by its name when only one
+ * board of the canvas has it (rename_board, delete_board). Boards of another tab or project are out of reach (`./reach.ts`).
+ */
+function boardOfCanvas(nodeId: string, raw: unknown): { workspaceId: string; boardId: string; board: KanbanPayload } | ToolResult {
+  const m = messages(editMessages).answer;
+  const reach = reachOf(nodeId);
+  if (isReachRefusal(reach)) return reach;
+  const wanted = typeof raw === "string" ? raw.trim() : "";
+  if (!wanted) return refused(m.boardMissing);
+  const boards = Object.entries(nodesStore.getState().nodes).flatMap(([id, record]) => (record.kind === "kanban" && reachable(nodeId, id) ? [{ boardId: id, board: record.payload }] : []));
+  const byId = boards.find(({ boardId }) => boardId === wanted);
+  if (byId) return { workspaceId: reach.workspaceId, ...byId };
+  // A node of the canvas that is no board (a terminal, a Fleet, an output) is told so: only a board is taken for a node here.
+  if (reachable(nodeId, wanted)) return refused(m.boardNotBoard(wanted));
+  const byName = boards.filter(({ board }) => sameName(board.title || messages(kanbanNodeMessages).title, wanted));
+  if (byName.length > 1) return refused(m.boardAmbiguous(wanted, byName.map(({ boardId }) => boardId).sort().join(", ")));
+  return byName[0] ? { workspaceId: reach.workspaceId, ...byName[0] } : outOfReach(wanted);
+}
+
+/**
+ * rename_board: the board's name, clipped to a header's length, on any board of the caller's canvas; the user is told once,
+ * with an Undo that gives the old name back while the board still holds the agent's. A mission's board may be renamed: no
+ * lookup of the mission goes by the board's name.
+ */
+function renameBoard(nodeId: string, args: Record<string, unknown>): ToolResult {
+  const m = messages(editMessages);
+  const found = boardOfCanvas(nodeId, args.board);
+  if (isResult(found)) return found;
+  const raw = textArg(args.title, "title");
+  if (isResult(raw)) return raw;
+  const title = clip(oneLine(raw ?? ""), MAX_BOARD_TITLE);
+  if (!title) return refused(t().boards.nameMissing);
+  const { workspaceId, boardId, board } = found;
+  const from = board.title || messages(kanbanNodeMessages).title;
+  if (title === from) return refused(m.answer.boardNameSame(from));
+  nodesStore.getState().update(boardId, { title });
+  agentChanged({ agentId: nodeId, workspaceId, nodeId: boardId, text: m.change.boardRenamed(actorOf(nodeId), from, title), undo: () => undoRenameBoard(boardId, title, board.title) });
+  return said(m.answer.boardRenamed(from, title));
+}
+
+/** The Undo of a rename: the old name is back while the board still holds the agent's; renamed again since, it keeps that. */
+function undoRenameBoard(boardId: string, renamedTo: string, was: string | undefined): UndoOutcome {
+  const m = messages(editMessages).undo;
+  const now = boardNow(boardId);
+  if (!now) return { done: false, why: m.boardGone };
+  if (now.title !== renamedTo) return { done: false, why: m.boardRenamedSince(now.title || messages(kanbanNodeMessages).title) };
+  nodesStore.getState().update(boardId, { title: was });
+  return { done: true };
+}
+
+/**
+ * delete_board: the board leaves the canvas with the wires that join it, as a node the user deletes does (`removeNodes`), on any
+ * board of the caller's canvas, wired or not; no confirm, the user's Undo toast puts it back. Refused on a board a running
+ * mission works: its Manager moves the cards. A linked GitHub issue is not touched.
+ */
+function deleteBoard(nodeId: string, args: Record<string, unknown>): ToolResult {
+  const m = messages(editMessages);
+  const found = boardOfCanvas(nodeId, args.board);
+  if (isResult(found)) return found;
+  const { workspaceId, boardId, board } = found;
+  const name = board.title || messages(kanbanNodeMessages).title;
+  const runner = missionFleetOn(boardId);
+  if (runner) return refused(m.answer.boardRunByMission(name, nodeNameOf(nodesStore.getState().nodes[runner]) || undefined));
+  const cards = Object.keys(board.cards).length;
+  const removal = removeNodes(workspaceId, [boardId]);
+  if (!removal) return outOfReach(boardId);
+  agentChanged({
+    agentId: nodeId,
+    workspaceId,
+    nodeId: boardId,
+    text: m.change.boardDeleted(actorOf(nodeId), name, cards > 0 ? m.change.columnCards(cards) : ""),
+    undo: () => undoRemoval(removal),
+  });
+  return said(m.answer.boardDeleted(name, cards > 0 ? m.answer.boardDeletedWith(cards) : ""));
+}
+
+/** The Undo of a board's removal: the node, its wires and its row are back (`removeNodes`); back already, or the canvas not loaded. */
+function undoRemoval(removal: NodeRemoval): UndoOutcome {
+  return removal.restore() === "no-canvas" ? { done: false, why: messages(editMessages).undo.canvasGone } : { done: true };
+}
+
 /** A list argument: an array, or the JSON text of one (some clients send a list as a string); null otherwise. */
 export function listArg(raw: unknown): unknown[] | null {
   if (Array.isArray(raw)) return raw;
@@ -870,6 +978,29 @@ function boardDraft(args: Record<string, unknown>): { title: string; columns: st
 }
 
 /**
+ * The boards that make open_board refuse: those wired to the caller, and for a Fleet those handed to it ("Plan with the fleet"),
+ * when they stand on its canvas (a board deleted keeps its record, and its hand-over, for an undo, but is no board in use).
+ */
+function boardsInUse(nodeId: string, fleet: boolean): string[] {
+  const wired = (wiredBoardsOf(nodeId) ?? []).map(({ nodeId: id }) => id);
+  const record = nodesStore.getState().nodes[nodeId];
+  const elements = (record ? sceneAccess(record.workspaceId)?.elements() : undefined) ?? [];
+  const handed = fleet ? linkedBoards(nodeId).map(({ nodeId: id }) => id).filter((id) => elements.some((e) => e.id === id && !e.isDeleted)) : [];
+  return [...new Set([...wired, ...handed])];
+}
+
+/** The Undo of an opened board: it goes, with its wire, while it holds what the agent made; used since, it stays. Gone already: nothing to take back. */
+function undoOpenBoard(workspaceId: string, boardId: string, made: KanbanPayload): UndoOutcome {
+  const m = messages(editMessages).undo;
+  const now = boardNow(boardId);
+  if (!now) return { done: true };
+  const same = (a: KanbanPayload) => JSON.stringify([a.title, a.columns, a.cards]);
+  if (same(now) !== same(made)) return { done: false, why: m.boardUsedSince(now.title || messages(kanbanNodeMessages).title) };
+  removeNodes(workspaceId, [boardId]);
+  return { done: true };
+}
+
+/**
  * open_board: a new board beside the caller (an agent's terminal or a Fleet), in its workspace on screen or not, wired
  * to it in the same undo step, as "+ Link" wires one (`withBoardLink`): editable at once by the board tools. It takes
  * neither the view nor the keyboard, as a node nobody asked for (`@/agents/arrivals`). No `orchestrator`: a Fleet's
@@ -883,8 +1014,6 @@ function boardDraft(args: Record<string, unknown>): { title: string; columns: st
  */
 async function openBoard(nodeId: string, args: Record<string, unknown>): Promise<ToolResult> {
   const b = t().boards;
-  const draft = boardDraft(args);
-  if ("content" in draft) return draft;
   const record = nodesStore.getState().nodes[nodeId];
   if (!record) return refused(b.gone);
   const workspaceId = record.workspaceId;
@@ -892,6 +1021,15 @@ async function openBoard(nodeId: string, args: Record<string, unknown>): Promise
   const scene = sceneAccess(workspaceId);
   if (!scene) return refused(t().links.noCanvas);
   if (!scene.elements().some((e) => e.id === nodeId && !e.isDeleted)) return refused(b.gone);
+  // Never a new board while one is wired (the user's rule, 9 Dec): the one it has is the one to work.
+  const standing = boardsInUse(nodeId, record.kind === "fleet");
+  if (standing.length > 0) {
+    const mission = record.kind === "fleet" && standing.some((id) => missionFleetOn(id) === nodeId);
+    const named = standing.map((id) => `"${boardName(id)}" (${id})`).join(", ");
+    return refused(messages(editMessages).answer.openRefused(named, standing.length, record.kind === "fleet", mission));
+  }
+  const draft = boardDraft(args);
+  if ("content" in draft) return draft;
 
   let board: KanbanPayload = emptyBoard(draft.columns);
   for (const card of draft.cards) board = addCard(board, board.columns[0].id, card);
@@ -907,6 +1045,13 @@ async function openBoard(nodeId: string, args: Record<string, unknown>): Promise
   now.write(withBoardLink(placeBeside(now.elements(), attached, nodeId, laneCovers(workspaceId)), nodeId, element.id));
   if (!boardLinksOf(now.elements(), nodeId).includes(element.id)) return refused(b.notWiredAfterAll(draft.title, element.id));
   talk(nodeId, element.id);
+  agentChanged({
+    agentId: nodeId,
+    workspaceId,
+    nodeId: element.id,
+    text: messages(editMessages).change.boardOpened(actorOf(nodeId), draft.title),
+    undo: () => undoOpenBoard(workspaceId, element.id, payload),
+  });
   const view = {
     board: element.id,
     title: draft.title,
@@ -935,6 +1080,10 @@ export function boardTool(nodeId: string, name: string, args: Record<string, unk
       return updateBoardColumn(nodeId, args);
     case "delete_board_column":
       return deleteBoardColumn(nodeId, args);
+    case "rename_board":
+      return renameBoard(nodeId, args);
+    case "delete_board":
+      return deleteBoard(nodeId, args);
     case "open_board":
       return openBoard(nodeId, args);
     default:

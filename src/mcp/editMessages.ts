@@ -41,6 +41,10 @@ export const editMessages = defineMessages({
     drawingRedrawn: (actor: string, title: string, owner: string) => `${actor} redrew ${title ? `"${title}"` : "a drawing"}${owner ? (title ? ` (${owner}'s drawing)` : ` of ${owner}'s`) : ""}`,
     drawingErased: (actor: string, title: string, owner: string) => `${actor} erased ${title ? `"${title}"` : "a drawing"}${owner ? (title ? ` (${owner}'s drawing)` : ` of ${owner}'s`) : ""}`,
     sketchErased: (actor: string) => `${actor} erased a sketch of yours`,
+    boardRenamed: (actor: string, from: string, to: string) => `${actor} renamed board "${from}" to "${to}"`,
+    /** `cards`: how many cards went with it, as `columnCards` says it; "" for an empty board. */
+    boardDeleted: (actor: string, board: string, cards: string) => `${actor} deleted board "${board}"${cards ? ` (${cards})` : ""}`,
+    boardOpened: (actor: string, board: string) => `${actor} opened board "${board}"`,
   },
   /** What draw and erase_drawing answer beyond what they did (`./drawTools.ts`). */
   draw: {
@@ -113,6 +117,13 @@ export const editMessages = defineMessages({
     columnPosition: "Where the column stands among the board's columns, counted from 1 (1 = the first, on the left); the end by default for a new column, and when it is past the end.",
     updateColumnTitle: "The column's new title: one line, clipped to 80 characters, and not another column's of the board (case aside).",
     deleteColumnMoveCardsTo: "Another column of the same board (its id or its title) that takes this column's cards at its end, in their order; a linked GitHub issue follows its card as in move_board_card. Left out, the cards are deleted with the column.",
+    renameBoard:
+      "Rename a Kanban board of your canvas, wired to you or not (list_nodes lists the boards): its name is the header the user sees. The user is told once, with an Undo that gives it its name back. Answers the new name.",
+    renameBoardTitle: "The board's new name: one line, clipped to 80 characters.",
+    deleteBoard:
+      "Delete a Kanban board of your canvas, wired to you or not, with its cards and the wires that join it: it leaves the canvas. The user is told once, with an Undo that puts back the board, its cards and its wires. " +
+      "A board a running mission works is refused (its Manager runs it). A card linked to a GitHub issue leaves the issue as it is. Answers what was deleted.",
+    boardToChange: "The board's id, as list_nodes (or linked_boards) gives it; its name works when only one board of your canvas has it. A board of another tab or project is out of reach.",
   },
   /** What a tool refuses, or answers beyond what it did. */
   answer: {
@@ -155,6 +166,21 @@ export const editMessages = defineMessages({
     columnCarried: (agents: string) => `Agents at work carry cards of it (${agents}): their reports will find no card to move.`,
     /** A running mission works this board and would find one of its columns elsewhere: `role` and `rule` as `missionRole` and `missionRule` say. */
     missionColumn: (role: string, rule: string) => `A running mission works this board, and that change would make it find its ${role} column elsewhere (it finds it ${rule}): nothing was changed. Change another column, or leave this one.`,
+    /** rename_board and delete_board: the board named is none of the caller's canvas, is no board, or is named by several. */
+    boardMissing: "Give the board (board): its id as list_nodes gives it, or its name when only one board of your canvas has it.",
+    boardNotBoard: (id: string) => `"${id}" is not a Kanban board: this tool works on boards (list_nodes lists them).`,
+    boardAmbiguous: (wanted: string, ids: string) => `More than one board is named "${wanted}": give its id instead (${ids}).`,
+    boardNameSame: (board: string) => `The board is already named "${board}": nothing was changed.`,
+    boardRenamed: (from: string, to: string) => `Board "${from}" renamed to "${to}". The user can undo it.`,
+    /** `how`: what went with it, as `boardDeletedWith` says it; "" for an empty board. */
+    boardDeleted: (board: string, how: string) => `Board "${board}" deleted${how}. The user can put it back with Undo.`,
+    boardDeletedWith: (count: number) => ` with its ${count === 1 ? "card" : `${count} cards`}`,
+    /** The Fleet whose mission works the board (or "A running mission"). */
+    boardRunByMission: (board: string, runner: string | undefined) => `${runner ?? "A Fleet"} runs a mission on the board "${board}": its Manager moves its cards, so it cannot be deleted while the mission runs. Delete it once the mission is over, or ask the user.`,
+    /** open_board, refused while a board is wired (or, for a Fleet, handed). `boards`: each as `"Title" (id)`, joined. */
+    openRefused: (boards: string, count: number, fleet: boolean, mission: boolean) =>
+      `No new board: ${boards} ${count === 1 ? "is" : "are"} already ${fleet ? "handed or wired to this Fleet" : "wired to you"}. Work on ${count === 1 ? "it" : "them"}: add_board_card adds a card${mission ? ", and add_tasks adds a task to the mission" : ""}. ` +
+      "open_board is refused while a board is wired.",
   },
   /** The columns a running mission works with, and how its code finds each. */
   missionRole: { todo: "to do", inProgress: "in progress", blocked: "blocked", reported: "reported, not merged", done: "Done", namedDone: "Done" },
@@ -180,6 +206,11 @@ export const editMessages = defineMessages({
     columnRenamedSince: (column: string) => `column "${column}" was renamed since, or its first title is taken again, so it keeps its title`,
     columnMovedSince: (column: string) => `column "${column}" was moved again since, so it stays where it is`,
     /** The Undo of a delete that moved the cards: the column is back, `count` of its cards are not (moved again since, or their column gone). */
+    boardRenamedSince: (board: string) => `board "${board}" was renamed since, so it keeps its name`,
+    /** The Undo of an open_board whose board holds more than the agent made. */
+    boardUsedSince: (board: string) => `board "${board}" was changed since, so it stays`,
+    /** The Undo of a delete_board, the canvas not being loaded. */
+    canvasGone: "the canvas is not loaded",
     columnCardsStay: (count: number) => `${count === 1 ? "1 card was" : `${count} cards were`} moved again since, so ${count === 1 ? "it stays" : "they stay"} where ${count === 1 ? "it is" : "they are"}`,
     /** `kept`: the fields (as `field` names them) that were changed again since. */
     fieldsKept: (card: string, kept: readonly string[]) =>

@@ -49,6 +49,8 @@ const TOOLS: Record<string, string> = {
   add_board_column: "add_board_column",
   update_board_column: "update_board_column",
   delete_board_column: "delete_board_column",
+  rename_board: "rename_board",
+  delete_board: "delete_board",
   open_board: "open_board",
   show_output: "show_output",
   output_guide: "output_guide",
