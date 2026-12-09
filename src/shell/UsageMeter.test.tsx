@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { agentsStore } from "@/agents/agentsStore";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { usageStore } from "@/usage/usageStore";
@@ -29,6 +30,7 @@ beforeEach(async () => {
   mockIPC(() => undefined);
   usageStore.setState({ sessions: {}, accountLimits: {}, nodeAccounts: {} });
   terminalStatusStore.setState({ statuses: {} });
+  agentsStore.setState({ agents: [{ id: "claude", available: true }], loaded: true });
   await nodesStore.getState().create("batman", {
     workspaceId: "w1",
     kind: "terminal",
@@ -48,32 +50,39 @@ afterEach(async () => {
 const meter = () => host.querySelector<HTMLButtonElement>("[data-usage]")!;
 const hint = () => document.querySelector('[role="tooltip"]')?.textContent ?? null;
 
-it("says no Claude session yet when none is running, whatever the Git Bash state", async () => {
+it("is not drawn until a Claude session has sent figures, whatever is running or missing", async () => {
   mockIPC((cmd) => (cmd === "diagnostics" ? { gitBash: null } : undefined));
-  await act(async () => root.render(<UsageMeter />));
-  expect(meter().textContent).toBe("Usage· no Claude session yet");
+  expect(meter()).toBeNull();
+  await act(async () => terminalStatusStore.getState().set("batman", { state: "running" }));
+  expect(meter()).toBeNull();
+  expect(host.textContent).toBe("");
+});
+
+it("is not drawn on a PC without a CLI whose usage it reads, figures or not", async () => {
+  await act(async () => usageStore.getState().apply({ nodeId: "batman", status: STATUS }, 1_000));
+  expect(meter()).not.toBeNull();
+  await act(async () => agentsStore.setState({ agents: [{ id: "claude", available: false }, { id: "codex", available: true }] }));
+  expect(meter()).toBeNull();
+  await act(async () => agentsStore.setState({ agents: [], loaded: false }));
+  expect(meter()).toBeNull();
+});
+
+it("names its source, in the title bar and in its hint", async () => {
+  await act(async () => usageStore.getState().apply({ nodeId: "batman", status: STATUS }, 1_000));
+  expect(meter().textContent).toMatch(/^Claude/);
   expect(meter().hasAttribute("title"), "a hint, not a native title").toBe(false);
   await act(async () => tabTo(meter()));
-  expect(hint()).toContain("first reply");
+  expect(hint()).toContain("Claude plan");
 });
 
-it("waits for a Claude session's first answer before showing the limits", async () => {
-  await act(async () => terminalStatusStore.getState().set("batman", { state: "running" }));
-  expect(meter().textContent).toBe("Usage· waiting for the first answer");
-  await act(async () => tabTo(meter()));
-  expect(hint()).toContain("first reply");
-});
-
-it("says usage needs Git Bash when a running Claude session has none", async () => {
-  mockIPC((cmd) => (cmd === "diagnostics" ? { gitBash: null } : undefined));
-  await act(async () => terminalStatusStore.getState().set("batman", { state: "running" }));
-  expect(meter().textContent).toBe("Usage· usage needs Git Bash");
-});
-
-it("keeps waiting for the first answer when Git Bash is found", async () => {
-  mockIPC((cmd) => (cmd === "diagnostics" ? { gitBash: "C:/Git/bin/bash.exe" } : undefined));
-  await act(async () => terminalStatusStore.getState().set("batman", { state: "running" }));
-  expect(meter().textContent).toBe("Usage· waiting for the first answer");
+it("keeps a session's use reachable without plan limits, in one line where the limits would be", async () => {
+  await act(async () => usageStore.getState().apply({ nodeId: "batman", status: { ...STATUS, rate_limits: undefined } }, 1_000));
+  expect(meter().textContent).toBe("Claude usage");
+  await act(async () => meter().click());
+  const detail = document.querySelector("[data-usage-detail]")!;
+  expect(detail.querySelector("[data-no-limits]")!.textContent).toBe("Claude has not sent its plan limits");
+  expect(detail.textContent).toContain("Total cost");
+  for (const row of ["Session (5 h)", "Week (all models)", "Week (Fable)"]) expect(detail.textContent).not.toContain(row);
 });
 
 it("shows the session's and the week's use of the plan in the title bar, then the detail on a click", async () => {
@@ -102,6 +111,7 @@ it("shows the new account's use after a /login in an agent, though it is lower a
 
 it("opens the 30-day tokens from the detail, and comes back to it", async () => {
   mockIPC((cmd) => (cmd === "token_usage" ? { days: [], sessions: [], models: [], filesScanned: 0, truncated: false } : undefined));
+  await act(async () => usageStore.getState().apply({ nodeId: "batman", status: STATUS }, 1_000));
   await act(async () => meter().click());
   const link = [...document.querySelectorAll<HTMLButtonElement>("[data-usage-detail] button")].find((b) => b.textContent?.includes("Tokens over 30 days"))!;
   await act(async () => link.click());

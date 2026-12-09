@@ -476,8 +476,8 @@ describe("states the opacity hid: each pair measured in every palette, composite
     return blend(t[mix[3]], t[mix[1]], Number(mix[2]) / 100);
   };
 
-  it("writes the usage meter's hint in text-3, at 4.5:1 on the title bar's surface and under the pointer, where opacity-70 read 3.4:1 to 4.3:1", () => {
-    const hint = classesOf("shell/UsageMeter.tsx", /<span className="([^"]*)">· \{emptyHint\}<\/span>/);
+  it("writes the usage meter's source word in text-3, at 4.5:1 on the title bar's surface and under the pointer, where opacity-70 read 3.4:1 to 4.3:1", () => {
+    const hint = classesOf("shell/UsageMeter.tsx", /<span className="([^"]*)">\{source\}<\/span>/);
     expect(hint).toEqual(["text-dp-text-3"]);
     expect(readSource("shell/TitleBar.tsx")).toContain("dp-glass-strong");
     each((palette, t) => {
