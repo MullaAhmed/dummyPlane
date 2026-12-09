@@ -79,9 +79,14 @@ const OPTIONS = {
   },
 };
 
+/** Markdown as the output draws it: the kit's renderer with the options above. */
+export function Markdown({ text, variant }: { text: string; variant?: "clear" | "card" | "sunk" }) {
+  return <KitMarkdown textMarkdown={text} variant={variant} options={OPTIONS as never} />;
+}
+
 export const MarkDownRenderer = defineComponent({
   name: "MarkDownRenderer",
   description: "A block of Markdown: headings, lists, tables, quotes, fenced code. Longer text goes folded in an Accordion. No HTML, no web images.",
   props: z.object({ textMarkdown: z.string(), variant: z.enum(["clear", "card", "sunk"]).optional() }),
-  component: ({ props }) => <KitMarkdown textMarkdown={props.textMarkdown} variant={props.variant} options={OPTIONS as never} />,
+  component: ({ props }) => <Markdown text={props.textMarkdown} variant={props.variant} />,
 });

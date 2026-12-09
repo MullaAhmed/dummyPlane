@@ -15,7 +15,9 @@ describe("the kit's library, as dummyPlane offers it", () => {
   it("is the kit less 28 components, rooted at Stack, with its own words for each group", () => {
     expect(REMOVED_NAMES).toHaveLength(28);
     expect(kitLibrary.root).toBe("Stack");
-    expect(KIT_NAMES).toHaveLength(82 - 28);
+    // The kit's 82, less 28, and Progress, which it has not.
+    expect(KIT_NAMES).toHaveLength(82 - 28 + 1);
+    expect(KIT_NAMES).toContain("Progress");
     expect(KIT_NAMES.filter((name) => REMOVED_NAMES.includes(name))).toEqual([]);
     expect(KIT_NAMES).toEqual(expect.arrayContaining(["Stack", "Card", "Tag", "Table", "Col", "Callout", "MetricIndicatorInline", "BarChart", "Tabs", "TabItem", "Accordion", "Steps", "CodeBlock", "Button"]));
   });

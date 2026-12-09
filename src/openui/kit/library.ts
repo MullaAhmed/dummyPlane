@@ -1,10 +1,13 @@
 import { createLibrary, defineComponent, type ComponentGroup, type DefinedComponent } from "@openuidev/react-lang";
 import { Callout as KitCallout } from "@openuidev/react-ui/Callout";
-import { MarkDownRenderer as KitMarkDown } from "@openuidev/react-ui/MarkDownRenderer";
 import { openuiComponentGroups, openuiLibrary } from "@openuidev/react-ui/genui-lib";
 import { createElement } from "react";
 import { z } from "zod/v4";
-import { MarkDownRenderer } from "./overrides/MarkDownRenderer";
+import { AccordionItem, TabItem } from "./overrides/Items";
+import { CodeBlock } from "./overrides/CodeBlock";
+import { Markdown, MarkDownRenderer } from "./overrides/MarkDownRenderer";
+import { Progress } from "./overrides/Progress";
+import { Steps, StepsItem } from "./overrides/Steps";
 import { Table } from "./overrides/Table";
 
 /**
@@ -81,12 +84,12 @@ const Callout = defineComponent({
     createElement(KitCallout, {
       variant: props.variant === "error" ? "danger" : props.variant,
       title: props.title,
-      description: createElement(KitMarkDown, { textMarkdown: props.description }),
+      description: createElement(Markdown, { text: props.description }),
     }),
 });
 
-/** What dummyPlane draws itself, by name: each card adds its own (B2 Table and Markdown, B3 code, steps and tabs, B4 image and button). */
-export const OVERRIDES: DefinedComponent<any>[] = [Tag, MetricIndicatorInline, MetricIndicatorWithStrikethrough, Callout, Table, MarkDownRenderer];
+/** What dummyPlane draws itself, by name, in place of the kit's (B4 adds the image and the button). */
+export const OVERRIDES: DefinedComponent<any>[] = [Tag, MetricIndicatorInline, MetricIndicatorWithStrikethrough, Callout, Table, MarkDownRenderer, CodeBlock, Steps, StepsItem, TabItem, AccordionItem];
 
 /** What a component group tells an agent, in dummyPlane's words: the kit's own notes teach forms and `$state`. */
 const NOTES: Record<string, string[]> = {
@@ -125,7 +128,7 @@ const NOTES: Record<string, string[]> = {
   ],
 };
 
-const extended = openuiLibrary.extend({ components: { remove: [...REMOVED_NAMES], override: OVERRIDES } });
+const extended = openuiLibrary.extend({ components: { remove: [...REMOVED_NAMES], override: OVERRIDES, add: [{ component: Progress, slots: ["Card.children"] }] } });
 
 /** The groups the prompt lists: the kit's, less the removed names and the groups left empty, with our notes. */
 const groups: ComponentGroup[] = openuiComponentGroups
