@@ -1,5 +1,6 @@
 import { GitMerge } from "lucide-react";
 import { toast } from "sonner";
+import { createStore, useStore } from "zustand";
 import { isClosedNode } from "@/agents/closedNode";
 import { messages } from "@/i18n";
 import { missionLand, missionLanding, type Landed, type Landing } from "@/ipc/mission";
@@ -9,7 +10,7 @@ import { nodeNameOf, nodesStore } from "@/store/nodes";
 import { notify } from "./events";
 import { oneMergeAtATime } from "./launch";
 import { missionMessages } from "./messages";
-import { askInToast } from "./missionToasts";
+import { askInToast, fleetInSight } from "./missionToasts";
 import { oneLine, type LandRequest, type Mission } from "./mission";
 import { missionOf, missionRunner, setMission } from "./store";
 
@@ -20,6 +21,39 @@ const short = (sha: string) => sha.slice(0, 7);
 const toastId = (fleetId: string) => `land-${fleetId}`;
 const landable = (mission: Mission | undefined): mission is Mission & { project: string; worktree: string } =>
   (mission?.state === "en_cours" || mission?.state === "terminee") && Boolean(mission.project) && Boolean(mission.worktree);
+
+/** A Land that did not land, kept in the Fleet's panel until the next question: what stopped it, and what "Land again" retries. */
+export interface LandRefusal {
+  /** Uncommitted changes in the user's checkout, a merge that conflicted, or git failing. */
+  kind: "dirty" | "conflict" | "failed";
+  /** The question answered: "Land again" brings the same commit the user was shown. */
+  request: LandRequest;
+  /** The mission's worktree: one mission's refusal says nothing of the Fleet's next. */
+  worktree: string;
+  /** The files in the way, three named then how many more. */
+  files?: string;
+  /** What `missionLand` threw. */
+  error?: string;
+}
+
+/** The refusals, by Fleet. Not kept across a restart, as the leftovers' question is not (`./leftovers`). */
+export const refusedStore = createStore<{ refused: Record<string, LandRefusal> }>(() => ({ refused: {} }));
+
+function setRefusal(fleetId: string, refusal: LandRefusal | undefined) {
+  refusedStore.setState((s) => {
+    const refused = { ...s.refused };
+    if (refusal) refused[fleetId] = refusal;
+    else delete refused[fleetId];
+    return { refused };
+  });
+}
+
+/** The refusal `mission`'s panel shows: its own, while it can still be landed and no newer question stands. */
+function standing(refusal: LandRefusal | undefined, mission: Mission | undefined): LandRefusal | undefined {
+  return refusal && landable(mission) && mission.worktree === refusal.worktree && !mission.landing ? refusal : undefined;
+}
+
+export const useLandRefusal = (fleetId: string, mission: Mission) => standing(useStore(refusedStore, (s) => s.refused[fleetId]), mission);
 
 /**
  * The question `at` still stands: its Fleet is on the canvas, its mission can be landed and still asks exactly it. The
@@ -53,6 +87,7 @@ export async function askToLand(fleetId: string, askedBy: string): Promise<{ tex
     return { text: t().unreadable(errorText(error)), refused: true };
   }
   if (landing.count === 0) {
+    setRefusal(fleetId, undefined);
     // What a question still open showed is on the branch already: it is moot, and its toast goes with it. Its asker, when
     // another agent than this caller and still on the canvas, hears it: it would wait for an answer that never comes.
     const before = missionOf(nodesStore.getState().nodes[fleetId])?.landing;
@@ -76,6 +111,8 @@ export async function askToLand(fleetId: string, askedBy: string): Promise<{ tex
     action: { label: m.land, onClick: () => void answerLand(fleetId, request.at, true) },
     cancel: { label: m.notNow, onClick: () => void answerLand(fleetId, request.at, false) },
   });
+  // The new question takes the place of what stopped the last click.
+  setRefusal(fleetId, undefined);
   setMission(fleetId, { landing: request });
   return { text: t().asked(request.target, request.count, request.branch, request.fastForward) };
 }
@@ -104,9 +141,8 @@ function sayTo({ to, asker }: { to: string; asker?: string }, line: string) {
 }
 
 /**
- * The user's answer to the question `at`, from the Fleet's panel or the toast: the only way a mission lands. An older
- * question, or one the mission's cleanup took, does nothing. Land runs in turn with the mission's merges while it runs
- * (`oneMergeAtATime`): a moved branch is merged in its worktree.
+ * The user's answer to the question `at`, from the Fleet's panel or the toast: with "Land again" (`landAgain`), the only
+ * way a mission lands. An older question, or one the mission's cleanup took, does nothing.
  */
 export async function answerLand(fleetId: string, at: number, land: boolean): Promise<void> {
   toast.dismiss(toastId(fleetId));
@@ -118,14 +154,28 @@ export async function answerLand(fleetId: string, at: number, land: boolean): Pr
     sayTo(listener(fleetId, request), t().notNow(request.target));
     return;
   }
+  await bring(fleetId, mission, request);
+}
+
+/** "Land again", the user's click on what stopped the last one, once they cleared it: the same commit, git asked anew. */
+export async function landAgain(fleetId: string): Promise<void> {
+  const mission = missionOf(nodesStore.getState().nodes[fleetId]);
+  const refusal = standing(refusedStore.getState().refused[fleetId], mission);
+  if (!landable(mission) || !refusal || answering.has(fleetId)) return;
+  await bring(fleetId, mission, refusal.request);
+}
+
+/** Land itself. It runs in turn with the mission's merges while it runs (`oneMergeAtATime`): a moved branch is merged in its worktree. */
+async function bring(fleetId: string, mission: Mission & { project: string; worktree: string }, request: LandRequest): Promise<void> {
   const { project, worktree } = mission;
   const run = () => missionLand(project, worktree, request.target, request.tip);
   answering.add(fleetId);
+  setRefusal(fleetId, undefined);
   let landed: Landed;
   try {
     landed = await (mission.state === "en_cours" ? oneMergeAtATime(worktree, run) : run());
   } catch (error) {
-    toastError(u().failed, { error });
+    refuse(fleetId, { kind: "failed", request, worktree, error: errorText(error) });
     sayTo(listener(fleetId, request), t().failed(oneLine(errorText(error))));
     return;
   } finally {
@@ -134,7 +184,21 @@ export async function answerLand(fleetId: string, at: number, land: boolean): Pr
   tell(fleetId, request, landed, worktree);
 }
 
-/** The outcome, to the user as a toast and to the mission's runner as a line. */
+/**
+ * A Land refused: said where it was asked, in the Fleet's panel, where it stays. A toast says it too only while the
+ * Fleet is out of sight (a click on the question's own toast): the click gets its answer where the person is.
+ */
+function refuse(fleetId: string, refusal: LandRefusal) {
+  setRefusal(fleetId, refusal);
+  if (fleetInSight(fleetId)) return;
+  const m = u();
+  const { target } = refusal.request;
+  if (refusal.kind === "dirty") toastError(m.dirty(target), { next: m.dirtyNext(refusal.files ?? "") });
+  else if (refusal.kind === "conflict") toastError(m.conflict(target), { next: m.conflictNext(refusal.files ?? "") });
+  else toastError(m.failed, { error: refusal.error });
+}
+
+/** The outcome, to the user (a toast; a refusal stays in the panel, `refuse`) and to the mission's runner as a line. */
 function tell(fleetId: string, request: LandRequest, landed: Landed, worktree: string) {
   const a = t();
   const m = u();
@@ -157,7 +221,7 @@ function tell(fleetId: string, request: LandRequest, landed: Landed, worktree: s
       sayTo(hearers, a.upToDate(target));
       return;
     case "dirty":
-      toastError(m.dirty(target), { next: m.dirtyNext(few(landed.files)) });
+      refuse(fleetId, { kind: "dirty", request, worktree, files: few(landed.files) });
       sayTo(hearers, a.dirty(target, landed.checkout, few(landed.files)));
       return;
     case "merged":
@@ -165,7 +229,7 @@ function tell(fleetId: string, request: LandRequest, landed: Landed, worktree: s
       sayTo(hearers, a.moved(target, branch, landed.commit, worktree, running));
       return;
     case "conflict":
-      toastError(m.conflict(target), { next: m.conflictNext(few(landed.files)) });
+      refuse(fleetId, { kind: "conflict", request, worktree, files: few(landed.files) });
       sayTo(hearers, a.conflict(target, branch, few(landed.files), worktree, running));
       return;
   }

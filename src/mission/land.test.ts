@@ -9,7 +9,7 @@ import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { notify } from "./events";
-import { answerLand } from "./land";
+import { answerLand, askToLand, landAgain, refusedStore } from "./land";
 import { oneMergeAtATime } from "./launch";
 import { NEW_MISSION, readMission, type Mission } from "./mission";
 import { missionOf } from "./store";
@@ -160,11 +160,41 @@ describe("the user's answer", () => {
     const at = await ask({ manager: "boss" });
     vi.mocked(missionLand).mockResolvedValueOnce({ kind: "dirty", checkout: "C:\\code\\proj", files: ["a.ts", "b.ts", "c.ts", "d.ts"] });
     await answerLand("chef", at, true);
-    expect(toast.error).toHaveBeenCalledWith("Mission not landed: your checkout of main has uncommitted changes", expect.anything());
+    expect(toast.error).toHaveBeenCalledWith("Not landed: main has uncommitted changes", expect.anything());
     expect(notify).toHaveBeenCalledWith(
       "boss",
       "Not landed: the user's checkout of main (C:\\code\\proj) has uncommitted changes (a.ts, b.ts, c.ts, +1 more). Nothing was touched. They commit or set them aside themselves: never ask an agent to stash, reset or commit them. Call land again when they say so.",
     );
+  });
+
+  it("keeps a refusal, and Land again brings the same commit once the checkout is cleared", async () => {
+    const at = await ask({ manager: "boss" });
+    vi.mocked(missionLand).mockResolvedValueOnce({ kind: "dirty", checkout: "C:\\code\\proj", files: ["a.ts"] });
+    await answerLand("chef", at, true);
+    expect(refusedStore.getState().refused.chef).toMatchObject({ kind: "dirty", files: "a.ts", worktree: "C:/w/auth" });
+    vi.mocked(missionLand).mockResolvedValueOnce({ kind: "landed", target: "main", from: "0".repeat(40), to: tip });
+    await Promise.all([landAgain("chef"), landAgain("chef")]);
+    expect(missionLand).toHaveBeenCalledTimes(2);
+    expect(missionLand).toHaveBeenLastCalledWith("C:/code/proj", "C:/w/auth", "main", tip);
+    expect(refusedStore.getState().refused.chef).toBeUndefined();
+    // Nothing refused: nothing to retry.
+    await landAgain("chef");
+    expect(missionLand).toHaveBeenCalledTimes(2);
+  });
+
+  it("drops a refusal at the next question, and never retries it for another mission", async () => {
+    const at = await ask();
+    vi.mocked(missionLand).mockRejectedValueOnce(new Error("locked"));
+    await answerLand("chef", at, true);
+    expect(refusedStore.getState().refused.chef).toMatchObject({ kind: "failed", error: "locked" });
+    await askToLand("chef", "chef");
+    expect(refusedStore.getState().refused.chef).toBeUndefined();
+    vi.mocked(missionLand).mockRejectedValueOnce(new Error("locked"));
+    await answerLand("chef", landing()?.at ?? -1, true);
+    nodesStore.getState().update("chef", { mission: { ...mission()!, worktree: "C:/w/next" } });
+    vi.mocked(missionLand).mockClear();
+    await landAgain("chef");
+    expect(missionLand).not.toHaveBeenCalled();
   });
 
   it("a moved branch merged into the mission's worktree sends the checks to a team agent, then asks again", async () => {

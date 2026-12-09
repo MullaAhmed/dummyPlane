@@ -15,7 +15,7 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { showCleanup } from "./cleanup";
 import { notify } from "./events";
-import { answerLand, askToLand } from "./land";
+import { answerLand, askToLand, refusedStore } from "./land";
 import { answerLeftovers, askLeftovers, leftoversStore } from "./leftovers";
 import { NEW_MISSION, type Mission } from "./mission";
 import { joinInSight } from "./missionToasts";
@@ -448,6 +448,28 @@ describe("one home per question: the Fleet's panel, a toast only while the Fleet
     await askToLand("chef", "chef");
     expect(shown()).not.toContain("land-chef");
     expect(mission()?.landing).toBeDefined();
+  });
+});
+
+describe("a Land refused", () => {
+  const refused = async () => {
+    await askToLand("chef", "chef");
+    vi.mocked(missionLand).mockResolvedValueOnce({ kind: "dirty", checkout: "C:/code/proj", files: ["a.ts"] });
+    await answerLand("chef", mission()!.landing!.at, true);
+    await later(30);
+  };
+
+  it("makes no toast while the panel that keeps it is in sight", async () => {
+    place("inSight");
+    await refused();
+    expect(refusedStore.getState().refused.chef?.kind).toBe("dirty");
+    expect(active().map((t) => t.title)).not.toContain("Not landed: main has uncommitted changes");
+  });
+
+  it("is told in a toast too while the Fleet is out of sight, where the click was made", async () => {
+    place("away");
+    await refused();
+    expect(active().map((t) => t.title)).toContain("Not landed: main has uncommitted changes");
   });
 });
 

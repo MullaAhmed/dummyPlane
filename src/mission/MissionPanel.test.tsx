@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeAll, expect, it, vi, beforeEach } from "vitest";
+import { afterEach, describe, beforeAll, expect, it, vi, beforeEach } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import type { AgentId } from "@/ipc/pty";
@@ -18,7 +18,7 @@ import { answerConfirm } from "@/components/confirm";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { notify } from "./events";
 import { modelRouterStore } from "@/app/modelRouterSetting";
-import { answerLand } from "./land";
+import { answerLand, landAgain, refusedStore, type LandRefusal } from "./land";
 import { answerLeftovers, askLeftovers, leftoversStore } from "./leftovers";
 import { tabTo } from "@/components/ui/tabTo";
 
@@ -32,7 +32,11 @@ vi.mock("./launch", async (importOriginal) => ({
 vi.mock("./events", async (importOriginal) => ({ ...(await importOriginal<typeof import("./events")>()), notify: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/canvas/focusNode", () => ({ focusNode: vi.fn() }));
-vi.mock("./land", () => ({ answerLand: vi.fn(() => Promise.resolve()) }));
+vi.mock("./land", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./land")>()),
+  answerLand: vi.fn(() => Promise.resolve()),
+  landAgain: vi.fn(() => Promise.resolve()),
+}));
 vi.mock("./leftovers", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./leftovers")>()),
   askLeftovers: vi.fn(() => Promise.resolve({ text: "" })),
@@ -629,6 +633,51 @@ it("asks the user to land where they watch the mission: only their click answers
   expect(answerLand).toHaveBeenCalledWith("chef", 7, false);
   await act(async () => button("Land").click());
   expect(answerLand).toHaveBeenCalledWith("chef", 7, true);
+});
+
+describe("a Land refused", () => {
+  const refusal: LandRefusal = { kind: "dirty", request: landQuestion, worktree: "C:/w/auth", files: "src/a.ts, package.json" };
+  const refuse = (over: Partial<LandRefusal> = {}) => act(async () => refusedStore.setState({ refused: { chef: { ...refusal, ...over } } }));
+  const mission: Partial<Mission> = { state: "en_cours", name: "Auth", project: "C:/p", worktree: "C:/w/auth", members: [] };
+  const problem = () => foot().querySelector<HTMLElement>("[data-problem]");
+  afterEach(async () => {
+    await act(async () => refusedStore.setState({ refused: {} }));
+  });
+
+  it("stays in the foot with why, the files and Land again, and the status line says Not landed", async () => {
+    await show(mission);
+    await refuse();
+    expect(problem()?.getAttribute("data-problem")).toBe("warning");
+    expect(problem()?.textContent).toContain("Not landed: main has uncommitted changes");
+    expect(problem()?.textContent).toContain("Commit or set aside src/a.ts, package.json, then land again.");
+    expect(statusText()).toContain("Not landed");
+    expect(statusText()).not.toContain("In progress");
+    expect(dotOf()).toBe("waiting");
+    await act(async () => button("Land again").click());
+    expect(landAgain).toHaveBeenCalledWith("chef");
+  });
+
+  it("offers no Land again on a conflict, which an agent resolves, and shows git's own line on a failure", async () => {
+    await show(mission);
+    await refuse({ kind: "conflict", files: "src/a.ts" });
+    expect(problem()?.textContent).toContain("Not landed: main moved and conflicts");
+    expect(labelsIn(problem()!)).toEqual([]);
+    expect(dotOf()).toBe("error");
+    await refuse({ kind: "failed", files: undefined, error: "The branch main no longer exists." });
+    expect(problem()?.textContent).toContain("Could not land the mission");
+    expect(problem()?.textContent).toContain("The branch main no longer exists.");
+    expect(labelsIn(problem()!)).toEqual(["Land again"]);
+  });
+
+  it("gives way to a new question, and says nothing of another mission", async () => {
+    await show({ ...mission, landing: landQuestion });
+    await refuse();
+    expect(problem()).toBeNull();
+    expect(statusText()).toContain("Ready to land on main");
+    await act(async () => nodesStore.getState().update("chef", { mission: { ...NEW_MISSION, ...mission, worktree: "C:/w/next" } }));
+    expect(problem()).toBeNull();
+    expect(statusText()).toContain("In progress");
+  });
 });
 
 it("keeps the go-ahead and cleanup buttons outside the scrolling body", async () => {

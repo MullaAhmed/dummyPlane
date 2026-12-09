@@ -33,7 +33,7 @@ import { answerLeftovers, useLeftoversAsk, type LeftoversRequest } from "./lefto
 import { decisionOf } from "./decisions";
 import type { FleetDecisionKind } from "@/store/fleetDecisions";
 import { FocusHome, keepFocusIn, useKeepFocus } from "./focusHome";
-import { answerLand } from "./land";
+import { answerLand, landAgain, useLandRefusal, type LandRefusal } from "./land";
 import { subTaskModel } from "./teamModel";
 import { stopMission } from "./stop";
 import { budgetBar, budgetOf, budgetShownAsTarget, MAX_AGENTS, memberTime, NEW_AGENT, nightMin, remainingGlobal, sameName, type LandRequest, type Mission, type MissionState, type QueuedTask, type Report, type SubTask } from "./mission";
@@ -104,7 +104,10 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
   const leftovers = useLeftoversAsk(nodeId);
   // The decision the panel waits on, as the waiting notice, the badge and Notifications read it (`decisionOf`): one source.
   const decision = decisionOf(mission, leftovers);
-  const status = statusOf(mission, decision?.kind, t);
+  const refused = useLandRefusal(nodeId, mission);
+  // As the question itself: nothing of Land while a phase is left (`land` refuses it too).
+  const refusal = running && !phasesLeft(mission) ? refused : undefined;
+  const status = statusOf(mission, decision?.kind, refusal, t);
   // A whole plan's phase at its gate, which the foot's GatePrompt opens: it stands whatever else is asked meanwhile.
   const gate = mission.state === "en_cours" && !mission.amendment ? gateForUser(mission) : null;
   const morning = morningShown(mission, now);
@@ -176,6 +179,7 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
         <MissionFoot nodeId={nodeId} body={body}>
           {/* Never Land while a phase is left: the mission is not over (`land` refuses it too). */}
           {mission.landing && running && !phasesLeft(mission) && <LandPrompt nodeId={nodeId} landing={mission.landing} />}
+          {refusal && <LandRefused nodeId={nodeId} refusal={refusal} />}
           {gate && <GatePrompt nodeId={nodeId} mission={mission} />}
           {mission.state === "en_cours" && mission.amendment && <AmendmentPrompt nodeId={nodeId} mission={mission} />}
           {leftovers && <LeftoversPrompt nodeId={nodeId} ask={leftovers} />}
@@ -194,9 +198,10 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
 
 /**
  * The status line's dot and words: an error first (the go-ahead did not start it), then the decision the panel waits on
- * (`decisionOf`, what the waiting notice says too), then the mission's state; a stopped mission is not Finished.
+ * (`decisionOf`, what the waiting notice says too), then a Land refused, then the mission's state; a stopped mission is
+ * not Finished. A checkout the user must clear waits on them; a conflict or a git failure did not go through.
  */
-function statusOf(mission: Mission, decision: FleetDecisionKind | undefined, t: typeof missionMessages): { dot: DotState; label: string } {
+function statusOf(mission: Mission, decision: FleetDecisionKind | undefined, refusal: LandRefusal | undefined, t: typeof missionMessages): { dot: DotState; label: string } {
   if (mission.error) return { dot: "error", label: t.stateError };
   const waiting = (label: string) => ({ dot: "waiting" as const, label });
   switch (decision) {
@@ -215,6 +220,7 @@ function statusOf(mission: Mission, decision: FleetDecisionKind | undefined, t: 
     case "leftovers":
       return waiting(t.leftovers.state);
   }
+  if (refusal) return { dot: refusal.kind === "dirty" ? "waiting" : "error", label: t.land.notLanded };
   if (mission.state === "terminee" && mission.stopped) return { dot: "stopped", label: t.stopped };
   return { dot: MISSION_DOT[mission.state], label: t.state[mission.state] };
 }
@@ -820,6 +826,29 @@ function LandPrompt({ nodeId, landing }: { nodeId: string; landing: LandRequest 
         </AccentButton>
       </div>
     </div>
+  );
+}
+
+/**
+ * A Land refused, where its question stood and until the next one: why, the files in the way, and "Land again" for what
+ * the user can clear. A conflict has none: an agent resolves it, and `land` asks again.
+ */
+function LandRefused({ nodeId, refusal }: { nodeId: string; refusal: LandRefusal }) {
+  const t = useMessages(missionMessages).land;
+  const keepFocus = useKeepFocus();
+  const { target } = refusal.request;
+  const dirty = refusal.kind === "dirty";
+  const conflict = refusal.kind === "conflict";
+  return (
+    <InlineProblem
+      place="row"
+      tone={refusal.kind === "failed" ? "error" : "warning"}
+      title={dirty ? t.dirty(target) : conflict ? t.conflict(target) : t.failed}
+      next={dirty ? t.dirtyNext(refusal.files ?? "") : conflict ? t.conflictNext(refusal.files ?? "") : undefined}
+      error={refusal.error}
+      action={conflict ? undefined : { label: t.again, onClick: () => keepFocus(() => landAgain(nodeId)) }}
+      className="border-t border-dp-line px-3 py-2"
+    />
   );
 }
 
