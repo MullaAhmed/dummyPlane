@@ -322,6 +322,31 @@ describe("choosing in the ring", () => {
     expect(radialStore.getState().ring).toMatchObject({ hovered: 0, keyboard: true });
   });
 
+  it("ends a press whose pointer capture was lost, and one whose release never came: the next mouse move with the button up lets go", () => {
+    pointer(canvas(), "pointerdown", 500, 400);
+    pointer(canvas(), "pointermove", 560, 400);
+    expect(radialStore.getState().ring).toMatchObject({ pressed: true, sliding: true });
+    canvas().dispatchEvent(new PointerEvent("lostpointercapture", { bubbles: true }));
+    expect(radialStore.getState().ring).toMatchObject({ pressed: false, sliding: false });
+    // The release was lost with no cancel and no blur: the button is up on the next mouse move.
+    pointer(canvas(), "pointerdown", 500, 400);
+    const move = (buttons: number) => canvas().dispatchEvent(new PointerEvent("pointermove", { clientX: 560, clientY: 400, buttons, pointerType: "mouse", bubbles: true, cancelable: true }));
+    move(2);
+    expect(radialStore.getState().ring).toMatchObject({ pressed: true, sliding: true });
+    move(0);
+    expect(radialStore.getState().ring).toMatchObject({ pressed: false, sliding: false });
+  });
+
+  it("opens no level by hover after a release was lost: the rest that follows is no slide's", () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    pointer(text(), "pointerdown", 300, 300);
+    pointer(text(), "pointermove", MORE.x, MORE.y);
+    text().dispatchEvent(new PointerEvent("pointermove", { clientX: MORE.x + 1, clientY: MORE.y, buttons: 0, pointerType: "mouse", bubbles: true }));
+    vi.advanceTimersByTime(2000);
+    expect(radialStore.getState().ring!.arc ?? null).toBeNull();
+    vi.useRealTimers();
+  });
+
   it("ends a press the system took away (pointercancel, the window losing focus): the ring stays, as after a click", () => {
     pointer(canvas(), "pointerdown", 500, 400);
     pointer(canvas(), "pointermove", 560, 400);

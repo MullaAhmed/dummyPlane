@@ -118,6 +118,11 @@ export function installRadial(win: Window): () => void {
   const onPointerMove = (event: PointerEvent) => {
     const { ring } = radialStore.getState();
     if (!ring?.pressed) return;
+    // The right button is no longer down though its release never came (lost outside the window, taken by another handler): the press is over.
+    if (event.pointerType === "mouse" && (event.buttons & 2) === 0) {
+      onCancel(event);
+      return;
+    }
     const pointer = { x: event.clientX, y: event.clientY };
     if (!ring.sliding && !isSlide(ring.client, pointer)) return;
     if (!ring.sliding) updateRadial({ sliding: true });
@@ -191,7 +196,7 @@ export function installRadial(win: Window): () => void {
   const onWheel = () => {
     if (radialStore.getState().ring) closeRadial();
   };
-  // A gesture the system took away (a pointercancel, the window losing focus mid-press) never sees its
+  // A gesture the system took away (a pointercancel, a pointer capture lost, the window losing focus mid-press) never sees its
   // pointerup: the ring stays open, as after a click, instead of waiting on a press that has ended.
   const onCancel = (event: Event) => {
     // An element's blur reaches this capture listener too: only the window's own (no node) counts.
@@ -205,6 +210,7 @@ export function installRadial(win: Window): () => void {
     ["pointermove", onPointerMove as EventListener],
     ["pointerup", onPointerUp as EventListener],
     ["pointercancel", onCancel],
+    ["lostpointercapture", onCancel],
     ["blur", onCancel],
     ["contextmenu", onContextMenu as EventListener],
     ["keydown", onKeyDown as EventListener],
