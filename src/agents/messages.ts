@@ -254,7 +254,7 @@ export const agentsMessages = defineMessages({
       names: "Pantheon",
       namesHint: "Applies to agents added from now on",
       addAgent: "Add an agent",
-      linkFleet: "Link a fleet",
+      linkFleet: "Link a Fleet",
       pauseAll: "Pause all",
       resumeAll: "Resume all",
       fold: "Fold the group",
@@ -264,7 +264,7 @@ export const agentsMessages = defineMessages({
       ungroup: "Ungroup",
       close: "Close the group",
       /** In a terminal's or a Fleet's "⋯", when it stands in a group. */
-      leave: "Remove from group",
+      leave: "Leave the group",
     },
     options: {
       title: "Launch options",

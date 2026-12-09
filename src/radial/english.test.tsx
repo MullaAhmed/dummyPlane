@@ -60,12 +60,12 @@ const buttons = () => [...document.querySelectorAll<HTMLButtonElement>("[data-ra
 
 it("names the ring's buttons, their wedges, the reason and the close button", async () => {
   await open();
-  expect(buttons().map((b) => b.getAttribute("aria-label"))).toEqual(["Review changes", "Paste", "Rename", "Restart", "Close", "Quick note on this terminal", "Pause", "More"]);
+  expect(buttons().map((b) => b.getAttribute("aria-label"))).toEqual(["Review changes", "Paste", "Rename", "Restart", "Close", "Quick note", "Pause", "More"]);
   expect(buttons().map((b) => b.textContent)).toEqual(["Review", "Paste", "Rename", "Restart", "Close", "Note", "Pause", "More"]);
   // Its arc: the group's name, its wedges' full names and short ones.
   await act(async () => openArc({ from: { slot: 7 } }));
   expect(document.querySelector("[data-radial-arc]")!.getAttribute("aria-label")).toBe("More");
-  expect([...document.querySelectorAll("[data-radial-item]")].map((b) => b.getAttribute("aria-label"))).toEqual(["Copy", "Stop the process", "Duplicate", "Remove from group", "Arrange"]);
+  expect([...document.querySelectorAll("[data-radial-item]")].map((b) => b.getAttribute("aria-label"))).toEqual(["Copy", "Stop the process", "Duplicate", "Leave the group", "Arrange"]);
   expect([...document.querySelectorAll("[data-radial-item]")].map((b) => b.textContent)).toEqual(["Copy", "Stop", "Duplicate", "Leave group", "Arrange"]);
   await act(async () => updateRadial({ arc: null }));
   await act(async () => updateRadial({ hovered: 0 }));

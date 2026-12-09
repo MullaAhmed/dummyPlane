@@ -93,7 +93,7 @@ const pointer = (target: Element, type: string, x: number, y: number) =>
 
 it("draws the wheel around the click, a wedge per command clockwise from the top", async () => {
   await open();
-  expect(buttons().map((b) => b.getAttribute("aria-label"))).toEqual(["Review changes", "Paste", "Rename", "Restart", "Close", "Quick note on this terminal", "Pause", "More"]);
+  expect(buttons().map((b) => b.getAttribute("aria-label"))).toEqual(["Review changes", "Paste", "Rename", "Restart", "Close", "Quick note", "Pause", "More"]);
   expect(buttons().map((b, slot) => b.querySelector("path")!.getAttribute("d") === wedgePath(slot, 8))).toEqual(Array(8).fill(true));
   expect([labelAt(buttons()[0]), labelAt(buttons()[2])]).toEqual([slotPosition(0), slotPosition(2)]);
   expect(document.querySelector<HTMLElement>("[data-radial]")!.style.left).toBe("300px");
@@ -102,7 +102,7 @@ it("draws the wheel around the click, a wedge per command clockwise from the top
 it("names each wedge under its icon in a word or two; the full name stays the button's", async () => {
   await open();
   expect(buttons().map((b) => b.textContent)).toEqual(["Review", "Paste", "Rename", "Restart", "Close", "Note", "Pause", "More"]);
-  expect(buttons()[5].getAttribute("aria-label")).toBe("Quick note on this terminal");
+  expect(buttons()[5].getAttribute("aria-label")).toBe("Quick note");
 });
 
 it("shows the close button in the hub, then the full name of the wedge pointed at", async () => {
@@ -274,7 +274,7 @@ describe("the More arc", () => {
     expect(more().getAttribute("aria-expanded")).toBe("false");
     await pointer(hit(), "click", MORE.x, MORE.y);
     expect(radialStore.getState().ring).not.toBeNull();
-    expect(items().map((b) => b.getAttribute("aria-label"))).toEqual(["Copy", "Stop the process", "Duplicate", "Remove from group", "Arrange"]);
+    expect(items().map((b) => b.getAttribute("aria-label"))).toEqual(["Copy", "Stop the process", "Duplicate", "Leave the group", "Arrange"]);
     expect(items().map((b) => b.textContent)).toEqual(["Copy", "Stop", "Duplicate", "Leave group", "Arrange"]);
     expect(document.querySelector("[data-radial-arc]")!.getAttribute("role")).toBe("group");
     expect(document.querySelector("[data-radial-arc]")!.getAttribute("aria-label")).toBe("More");

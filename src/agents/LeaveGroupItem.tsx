@@ -5,7 +5,7 @@ import { groupHolding } from "./groupHolding";
 import { agentsMessages } from "./messages";
 
 /**
- * "Remove from group" in the "⋯" of a terminal or a Fleet that stands in a group (see
+ * "Leave the group" in the "⋯" of a terminal or a Fleet that stands in a group (see
  * `leaveGroup`); nothing for one in no group. Read as its menu opens: a Fleet's place in a
  * frame is its element's, which the frames do not list.
  */

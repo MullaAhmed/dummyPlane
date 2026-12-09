@@ -180,7 +180,7 @@ it("puts the frequent rows first, Remote Control in one row, then Fold and Ungro
     "Add an agent",
     "Arrange",
     "Rename",
-    "Link a fleet",
+    "Link a Fleet",
     "Pause all",
     "Resume all",
     "Remote Control",

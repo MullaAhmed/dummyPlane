@@ -253,7 +253,7 @@ function MenuFoot({ nodeId }: { nodeId: string }) {
     const state = missionOf(s.nodes[nodeId])?.state;
     return state !== undefined && state !== "lancement";
   });
-  // The frames change when the Fleet joins or leaves a group: "Remove from group" (LeaveGroupItem) follows while the menu is open.
+  // The frames change when the Fleet joins or leaves a group: "Leave the group" (LeaveGroupItem) follows while the menu is open.
   useCanvas((s) => s.frames);
   if (!askable && groupHolding(nodeId) === null) return null;
   return (

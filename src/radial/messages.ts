@@ -35,7 +35,7 @@ export const radialMessages = defineMessages(
       inFolder: "In folder",
       overview: "Overview",
       addAgent: "Add agent",
-      linkFleet: "Link fleet",
+      linkFleet: "Link Fleet",
       group: "Group",
       ungroup: "Ungroup",
       zoom: "Zoom",

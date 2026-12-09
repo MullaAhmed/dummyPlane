@@ -264,7 +264,7 @@ export function freeCellClear(frame: Rect, members: readonly Rect[], avoid: read
   return normal;
 }
 
-/** Where "Link a fleet" puts it: left of the group, tops aligned. */
+/** Where "Link a Fleet" puts it: left of the group, tops aligned. */
 export function fleetSpot(frame: Rect): Point {
   const { width, height } = NODE_SIZE.fleet;
   return { x: frame.x - GROUP_GAP - width / 2, y: frame.y + height / 2 };

@@ -60,7 +60,7 @@ function PaletteBody() {
   // The saved team presets add their lines to the registry's.
   const presets = usePresets((s) => s.presets);
   const loops = useMemo(() => loopCommands(), []);
-  // The repo's fleet types add a line to each way of making a fleet: "Fleet: <type>", "Link a fleet: <type>".
+  // The repo's fleet types add a line to each way of making a fleet: "Fleet: <type>", "Link a Fleet: <type>".
   const fleetTypes = useFleetTypeChoices();
   // "Launch …" lines in the launch lists' order: the Default agent first, no CLI by its place in the catalog (D-6).
   const found = useAgents((s) => s.agents);

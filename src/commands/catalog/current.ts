@@ -82,7 +82,7 @@ function terminalSection(ctx: CommandContext): string {
 const groupSection = (ctx: CommandContext) => catalog().sections.group(groupOfCurrent(ctx)?.name ?? "");
 
 /**
- * "Link a fleet: <type>", one line per fleet type of the repo, listed right after the plain "Link a fleet", which stays
+ * "Link a Fleet: <type>", one line per fleet type of the repo, listed right after the plain "Link a Fleet", which stays
  * Generic's (`withFleetTypes`, src/commands/catalog/fleetTypes.ts). Added to the registry's commands when the palette lists them.
  */
 export function linkFleetCommands(types: readonly FleetType[]): Command[] {

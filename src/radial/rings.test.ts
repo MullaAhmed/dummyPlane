@@ -89,18 +89,18 @@ describe("the rings", () => {
 
   it("names each ring's positions clockwise from the top, More last", () => {
     expect(labels("canvas")).toEqual(["Launch Claude", "Launch Shell", "New terminal in folder…", "Fleet", "Paste", "Arrange", "Other agent…", "Kanban"]);
-    expect(labels("terminal")).toEqual(["Review changes", "Paste", "Rename", "Restart", "Close", "Quick note on this terminal", "Pause", "More"]);
-    expect(labels("group")).toEqual(["Add an agent…", "Rename the group", "Link a fleet", "Pause group", "Close the group", "Arrange the group", "Resume group", "More"]);
-    expect(labels("fleet")).toEqual(["Write an instruction", "Rename", "Close the fleet", "Link", "Paste", "Quick note on this Fleet", "More"]);
+    expect(labels("terminal")).toEqual(["Review changes", "Paste", "Rename", "Restart", "Close", "Quick note", "Pause", "More"]);
+    expect(labels("group")).toEqual(["Add an agent…", "Rename the group", "Link a Fleet", "Pause group", "Close the group", "Arrange the group", "Resume group", "More"]);
+    expect(labels("fleet")).toEqual(["Write an instruction", "Rename", "Close the fleet", "Link", "Paste", "Quick note", "More"]);
     expect(labels("selection")).toEqual(["Copy", "Paste", "Duplicate", "Bring to front", "Delete", "Send to back", "Arrange the selection", "More"]);
   });
 
   it("puts what the ring has no room for in its More arc, clockwise", () => {
     // The canvas ring has Kanban in More's place, and no arc (12 Nov).
     expect(arcLabels("canvas")).toEqual([]);
-    expect(arcLabels("terminal")).toEqual(["Copy", "Stop the process", "Duplicate", "Remove from group", "Arrange the group"]);
+    expect(arcLabels("terminal")).toEqual(["Copy", "Stop the process", "Duplicate", "Leave the group", "Arrange the group"]);
     expect(arcLabels("group")).toEqual(["Ungroup", "Fold the group", "Zoom to group"]);
-    expect(arcLabels("fleet")).toEqual(["Arrange", "Remove from group"]);
+    expect(arcLabels("fleet")).toEqual(["Arrange", "Leave the group"]);
     // Excalidraw's own full menu last: nothing of it is lost.
     expect(arcLabels("selection")).toEqual(["Lock", "More drawing options…"]);
   });
@@ -248,7 +248,7 @@ describe("the wedges' short names", () => {
   it("names each wedge in a word or two, clockwise from the top", () => {
     expect(shorts("canvas")).toEqual(["Claude", "Shell", "In folder", "Fleet", "Paste", "Arrange", "Other agent", "Kanban"]);
     expect(shorts("terminal")).toEqual(["Review", "Paste", "Rename", "Restart", "Close", "Note", "Pause", "More"]);
-    expect(shorts("group")).toEqual(["Add agent", "Rename", "Link fleet", "Pause", "Close", "Arrange", "Resume", "More"]);
+    expect(shorts("group")).toEqual(["Add agent", "Rename", "Link Fleet", "Pause", "Close", "Arrange", "Resume", "More"]);
     expect(shorts("fleet")).toEqual(["Write", "Rename", "Close", "Link", "Paste", "Note", "More"]);
     expect(shorts("selection")).toEqual(["Copy", "Paste", "Duplicate", "To front", "Delete", "To back", "Arrange", "More"]);
   });
@@ -506,5 +506,29 @@ describe("the canvas ring's Other agent", () => {
     ]);
     agents();
     expect(petalLines(other()).map((line) => line.label)).toEqual(["No agent found"]);
+  });
+});
+
+describe("one name per action", () => {
+  /** The words of a name, lower case, without the filler. */
+  const wordsOf = (text: string) => text.toLowerCase().replace(/[…'’]/g, " ").split(/[^a-z0-9]+/).filter((word) => word && !["a", "an", "the", "to", "of", "on", "this"].includes(word));
+  const lines = () =>
+    (Object.keys(RINGS) as RingKind[]).flatMap((kind) =>
+      [...ringLines(kind, ctx), ...arcLines(kind, ctx)].flatMap((line) => (line && !line.more ? [{ kind, line }] : [])),
+    );
+
+  it("gives each ring word the verb or the noun of its action's full name", () => {
+    const apart = lines()
+      .filter(({ line }) => !wordsOf(line.short).some((word) => wordsOf(line.label).includes(word)))
+      .map(({ kind, line }) => `${kind}: ${line.short} / ${line.label}`);
+    expect(apart).toEqual([]);
+  });
+
+  it("says leaving a group, linking a Fleet and the quick note the same way in the ring, the menus and the palette", () => {
+    const named = (id: string) => labelOf(COMMANDS.find((c) => c.id === id)!, ctx);
+    expect([named("terminal.leaveGroup"), named("fleet.leaveGroup")]).toEqual(["Leave the group", "Leave the group"]);
+    expect(named("group.linkFleet")).toBe("Link a Fleet");
+    expect([named("terminal.note"), named("fleet.note")]).toEqual(["Quick note", "Quick note"]);
+    expect(named("fleet.remove")).toBe("Close the fleet");
   });
 });

@@ -35,9 +35,9 @@ afterEach(() => vi.clearAllMocks());
 afterAll(() => nodesStore.setState({ nodes: {} }));
 
 describe("the palette", () => {
-  it("offers « Quick note on this terminal » for the terminal of the moment, and writes it there", async () => {
+  it("offers « Quick note » for the terminal of the moment, and writes it there", async () => {
     const note = command("terminal.note");
-    expect([labelOf(note, palette), sectionOf(note, palette), note.available(palette)]).toEqual(["Quick note on this terminal", "Terminal · Batman", true]);
+    expect([labelOf(note, palette), sectionOf(note, palette), note.available(palette)]).toEqual(["Quick note", "Terminal · Batman", true]);
     expect(note.keywords).toEqual(expect.arrayContaining(["note", "sticky"]));
     await note.run(palette);
     expect(quickNote).toHaveBeenCalledWith("batman");
@@ -54,7 +54,7 @@ describe("the right click", () => {
     const context: CommandContext = { ...palette, terminalId: "batman", at: { x: 0, y: 0 } };
     const slot = RINGS.terminal.findIndex((s) => s.command === "terminal.note");
     const line = lineOf(RINGS.terminal[slot]!, context)!;
-    expect([line.short, line.label, line.enabled]).toEqual(["Note", "Quick note on this terminal", true]);
+    expect([line.short, line.label, line.enabled]).toEqual(["Note", "Quick note", true]);
     openRadial({ kind: "terminal", context, client: { x: 0, y: 0 }, center: { x: 0, y: 0 }, pressed: false, sliding: false, hovered: null });
     chooseSlot(slot);
     await frame();
@@ -64,7 +64,7 @@ describe("the right click", () => {
   it("has « Note » in a Fleet's ring too, writing beside the Fleet, not the terminal of the moment", async () => {
     const context: CommandContext = { ...palette, fleetId: "chef", at: { x: 0, y: 0 } };
     const slot = RINGS.fleet.findIndex((s) => s.command === "fleet.note");
-    expect(lineOf(RINGS.fleet[slot]!, context)).toMatchObject({ short: "Note", label: "Quick note on this Fleet", enabled: true });
+    expect(lineOf(RINGS.fleet[slot]!, context)).toMatchObject({ short: "Note", label: "Quick note", enabled: true });
     openRadial({ kind: "fleet", context, client: { x: 0, y: 0 }, center: { x: 0, y: 0 }, pressed: false, sliding: false, hovered: null });
     chooseSlot(slot);
     await frame();

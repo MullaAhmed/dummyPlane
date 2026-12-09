@@ -55,7 +55,7 @@ export async function refusedWithoutItsCli(): Promise<boolean> {
   return true;
 }
 
-/** "Link a fleet" of the group menu: a new fleet left of the group, wired to it, in one undo step. `fleetTypeId`: the type the user picked, none for Generic. */
+/** "Link a Fleet" of the group menu: a new fleet left of the group, wired to it, in one undo step. `fleetTypeId`: the type the user picked, none for Generic. */
 export async function addFleetToGroup(groupId: string, fleetTypeId?: string): Promise<string | null> {
   const api = canvasStore.getState().api;
   const workspaceId = workspacesStore.getState().activeId;

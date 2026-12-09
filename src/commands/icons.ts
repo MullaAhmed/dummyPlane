@@ -1,0 +1,110 @@
+import type { ComponentType } from "react";
+import {
+  BringToFront,
+  ClipboardPaste,
+  Columns2,
+  Columns3,
+  Columns4,
+  Copy,
+  CopyPlus,
+  Ellipsis,
+  FileDiff,
+  Focus,
+  FoldVertical,
+  FolderOpen,
+  Grid2x2,
+  Group,
+  Kanban,
+  LayoutGrid,
+  Link,
+  ListTree,
+  Lock,
+  LockOpen,
+  LogOut,
+  MessageSquare,
+  Network,
+  Pause,
+  Pencil,
+  Play,
+  Plus,
+  RotateCw,
+  SearchX,
+  SendToBack,
+  SlidersHorizontal,
+  Square,
+  StickyNote,
+  StretchHorizontal,
+  StretchVertical,
+  Terminal,
+  Trash2,
+  UnfoldVertical,
+  Ungroup,
+  UserPlus,
+  X,
+} from "lucide-react";
+
+export type Glyph = ComponentType<{ className?: string }>;
+
+/**
+ * The icon map: one meaning, one glyph. A ring's chip, a ⋯ menu's row and the palette's line name a glyph by its
+ * meaning, so the one learnt on the ring is the one seen in the menu. A glyph that means two things is a declared alias
+ * (`ALIASES`), checked by icons.test.ts together with the rule that every ring glyph is in this map. An agent's mark is
+ * not here: it is the agent's own (src/agents/marks/AgentMark.tsx). The table in docs/design-system.md, § Icons, mirrors it.
+ */
+export const ICONS = {
+  // The things done to a node or a selection
+  copy: Copy,
+  paste: ClipboardPaste,
+  duplicate: CopyPlus,
+  rename: Pencil,
+  note: StickyNote,
+  review: FileDiff,
+  zoom: Focus,
+  write: MessageSquare,
+  /** Closes it, in danger ink: a terminal, a group, a Fleet. */
+  close: X,
+  /** Deletes a drawing or a thing without a window of its own; a node is closed, never deleted. */
+  delete: Trash2,
+  stop: Square,
+  pause: Pause,
+  resume: Play,
+  restart: RotateCw,
+  // Order and groups
+  arrange: LayoutGrid,
+  front: BringToFront,
+  back: SendToBack,
+  lock: Lock,
+  unlock: LockOpen,
+  group: Group,
+  ungroup: Ungroup,
+  fold: FoldVertical,
+  unfold: UnfoldVertical,
+  leaveGroup: LogOut,
+  // What is placed on the canvas
+  console: Terminal,
+  inFolder: FolderOpen,
+  addAgent: UserPlus,
+  otherAgent: Plus,
+  fleet: Network,
+  /** Links a Fleet to a group: the Fleet's own glyph, a declared alias. */
+  linkFleet: Network,
+  link: Link,
+  kanban: Kanban,
+  // The ring's own
+  more: Ellipsis,
+  options: SlidersHorizontal,
+  noAgent: SearchX,
+  // The layouts of Arrange: the shape each lays the canvas out in
+  layoutGrid: Grid2x2,
+  layoutRow: StretchVertical,
+  layoutColumn: StretchHorizontal,
+  layoutColumns2: Columns2,
+  layoutColumns3: Columns3,
+  layoutColumns4: Columns4,
+  layoutTree: ListTree,
+} as const satisfies Record<string, Glyph>;
+
+export type IconName = keyof typeof ICONS;
+
+/** Two meanings that share one glyph on purpose: the second is a use of the first. */
+export const ALIASES: readonly (readonly [IconName, IconName])[] = [["fleet", "linkFleet"]];

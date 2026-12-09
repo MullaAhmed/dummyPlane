@@ -1,39 +1,5 @@
 import type { ComponentType } from "react";
-import {
-  BringToFront,
-  ClipboardPaste,
-  Copy,
-  CopyPlus,
-  Ellipsis,
-  FileDiff,
-  Focus,
-  FoldVertical,
-  FolderOpen,
-  LayoutGrid,
-  Group,
-  Kanban,
-  Link,
-  Lock,
-  LockOpen,
-  LogOut,
-  MessageSquare,
-  Network,
-  Pause,
-  Pencil,
-  Play,
-  Plus,
-  RotateCw,
-  SendToBack,
-  SlidersHorizontal,
-  Square,
-  StickyNote,
-  Terminal,
-  Trash2,
-  UnfoldVertical,
-  Ungroup,
-  UserPlus,
-  X,
-} from "lucide-react";
+import { ICONS } from "@/commands/icons";
 import { labelOf, type Command, type CommandContext } from "@/commands/command";
 import { selectionLocked, selectionOf } from "@/commands/catalog/drawing";
 import { COMMANDS } from "@/commands/registry";
@@ -81,7 +47,7 @@ export interface RingSlot {
 }
 
 /** More: the last wedge of a ring that has no room for everything. It opens its arc, `arc`, and runs nothing itself. */
-const more = (arc: readonly RingSlot[]): RingSlot => ({ command: null, short: "more", icon: Ellipsis, arc: () => arc });
+const more = (arc: readonly RingSlot[]): RingSlot => ({ command: null, short: "more", icon: ICONS.more, arc: () => arc });
 
 const defaultLaunch = () => `agent.launch.${defaultAgent(agentsStore.getState().agents)}`;
 /** The second place of the canvas ring: the Shell, unless it is already the default agent (then another agent, else the custom one). */
@@ -93,7 +59,7 @@ function secondLaunch(): string {
 }
 const LAUNCH_PREFIX = "agent.launch.";
 const agentIconOf = (id: string): Icon =>
-  id.startsWith(LAUNCH_PREFIX) && id !== `${LAUNCH_PREFIX}shell` ? AGENTS[id.slice(LAUNCH_PREFIX.length) as keyof typeof AGENTS].Icon : Terminal;
+  id.startsWith(LAUNCH_PREFIX) && id !== `${LAUNCH_PREFIX}shell` ? AGENTS[id.slice(LAUNCH_PREFIX.length) as keyof typeof AGENTS].Icon : ICONS.console;
 /**
  * A launch's short name is the agent's own ("Claude", "Shell"; the custom agent's, "Custom"), its
  * first word only ("Qwen Code" → "Qwen"): two words cross the edge of a wedge at the side.
@@ -128,9 +94,9 @@ function groupingSlot(ctx: CommandContext): Grouping {
   return ungroup ? "ungroup" : group ? "group" : "paste";
 }
 const GROUPING: Record<Grouping, { command: string; icon: Icon }> = {
-  ungroup: { command: "selection.ungroup", icon: Ungroup },
-  group: { command: "selection.group", icon: Group },
-  paste: { command: "drawing.paste", icon: ClipboardPaste },
+  ungroup: { command: "selection.ungroup", icon: ICONS.ungroup },
+  group: { command: "selection.group", icon: ICONS.group },
+  paste: { command: "drawing.paste", icon: ICONS.paste },
 };
 const short = () => messages(radialMessages).short;
 
@@ -143,7 +109,7 @@ function arrangeAround(nodeOf: (ctx: CommandContext) => string | null | undefine
   return {
     command: (ctx) => (groupOfNode(ctx) ? "group.arrange" : "scene.arrange"),
     short: "arrange",
-    icon: LayoutGrid,
+    icon: ICONS.arrange,
     // The canvas, whole: not whatever Excalidraw has selected elsewhere.
     context: (ctx) => {
       const groupId = groupOfNode(ctx);
@@ -181,93 +147,94 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
     {
       command: defaultLaunch,
       short: () => agentNameOf(defaultLaunch()),
-      icon: Play,
+      // Never shown: the agent's own mark always stands in its place (`iconOf`). Resume's Play is for resuming.
+      icon: ICONS.console,
       iconOf: () => AGENTS[defaultAgent(agentsStore.getState().agents)].Icon,
     },
-    { command: secondLaunch, short: () => agentNameOf(secondLaunch()), icon: Terminal, iconOf: () => agentIconOf(secondLaunch()) },
-    { command: "agent.inFolder", short: "inFolder", icon: FolderOpen },
-    { command: "agent.fleet", short: "fleet", icon: Network },
-    { command: "drawing.paste", short: "paste", icon: ClipboardPaste },
+    { command: secondLaunch, short: () => agentNameOf(secondLaunch()), icon: ICONS.console, iconOf: () => agentIconOf(secondLaunch()) },
+    { command: "agent.inFolder", short: "inFolder", icon: ICONS.inFolder },
+    { command: "agent.fleet", short: "fleet", icon: ICONS.fleet },
+    { command: "drawing.paste", short: "paste", icon: ICONS.paste },
     // Its layouts arrange what the palette's Arrange as… would: the selection when it holds several elements, else the canvas.
-    { command: "scene.arrange", short: "arrange", icon: LayoutGrid, arc: arrangePetals((ctx) => ({ kind: "scene", only: selectionOf(ctx) })) },
-    { command: "agent.other", short: "otherAgent", icon: Plus, arc: agentPetals, look: lookForAgents },
+    { command: "scene.arrange", short: "arrange", icon: ICONS.arrange, arc: arrangePetals((ctx) => ({ kind: "scene", only: selectionOf(ctx) })) },
+    { command: "agent.other", short: "otherAgent", icon: ICONS.otherAgent, arc: agentPetals, look: lookForAgents },
     // A board in More's place (12 Nov): the canvas ring has no More. Overview, export, import and PNG are the palette's.
-    { command: "studio.kanban", short: "kanban", icon: Kanban },
+    { command: "studio.kanban", short: "kanban", icon: ICONS.kanban },
   ],
   terminal: [
     // Review leads: the one place to read what the agent changed. Copy is in More, first there (greyed with nothing selected).
-    { command: "terminal.review", short: "review", icon: FileDiff },
-    { command: "terminal.paste", short: "paste", icon: ClipboardPaste },
-    { command: "terminal.rename", short: "rename", icon: Pencil },
-    { command: "terminal.relaunch", short: "restart", icon: RotateCw },
-    { command: "terminal.close", short: "close", icon: X, danger: true },
+    { command: "terminal.review", short: "review", icon: ICONS.review },
+    { command: "terminal.paste", short: "paste", icon: ICONS.paste },
+    { command: "terminal.rename", short: "rename", icon: ICONS.rename },
+    { command: "terminal.relaunch", short: "restart", icon: ICONS.restart },
+    { command: "terminal.close", short: "close", icon: ICONS.close, danger: true },
     // Duplicate is in More, "⋯", the palette and Ctrl+D: its place is the quick note's (src/nodes/note).
-    { command: "terminal.note", short: "note", icon: StickyNote },
+    { command: "terminal.note", short: "note", icon: ICONS.note },
     {
       command: (ctx) => (resumes(ctx) ? "terminal.resume" : "terminal.pause"),
       short: (ctx) => (resumes(ctx) ? short().resume : short().pause),
-      icon: Pause,
-      iconOf: (ctx) => (resumes(ctx) ? Play : Pause),
+      icon: ICONS.pause,
+      iconOf: (ctx) => (resumes(ctx) ? ICONS.resume : ICONS.pause),
     },
     more([
-      { command: "terminal.copy", short: "copy", icon: Copy },
-      { command: "terminal.stop", short: "stop", icon: Square },
-      { command: "terminal.duplicate", short: "duplicate", icon: CopyPlus },
-      { command: "terminal.leaveGroup", short: "leaveGroup", icon: LogOut },
+      { command: "terminal.copy", short: "copy", icon: ICONS.copy },
+      { command: "terminal.stop", short: "stop", icon: ICONS.stop },
+      { command: "terminal.duplicate", short: "duplicate", icon: ICONS.duplicate },
+      { command: "terminal.leaveGroup", short: "leaveGroup", icon: ICONS.leaveGroup },
       arrangeAround((ctx) => ctx.terminalId),
     ]),
   ],
   group: [
-    { command: "group.addAgent", short: "addAgent", icon: UserPlus },
-    { command: "group.rename", short: "rename", icon: Pencil },
-    { command: "group.linkFleet", short: "linkFleet", icon: Network },
-    { command: "group.pause", short: "pause", icon: Pause },
-    { command: "group.close", short: "close", icon: X, danger: true },
-    { command: "group.arrange", short: "arrange", icon: LayoutGrid, arc: arrangePetals((ctx) => (ctx.groupId ? { kind: "group", id: ctx.groupId } : null)) },
-    { command: "group.resume", short: "resume", icon: Play },
+    { command: "group.addAgent", short: "addAgent", icon: ICONS.addAgent },
+    { command: "group.rename", short: "rename", icon: ICONS.rename },
+    { command: "group.linkFleet", short: "linkFleet", icon: ICONS.linkFleet },
+    { command: "group.pause", short: "pause", icon: ICONS.pause },
+    { command: "group.close", short: "close", icon: ICONS.close, danger: true },
+    { command: "group.arrange", short: "arrange", icon: ICONS.arrange, arc: arrangePetals((ctx) => (ctx.groupId ? { kind: "group", id: ctx.groupId } : null)) },
+    { command: "group.resume", short: "resume", icon: ICONS.resume },
     more([
-      { command: "group.ungroup", short: "ungroup", icon: Ungroup },
+      { command: "group.ungroup", short: "ungroup", icon: ICONS.ungroup },
       {
         command: "group.fold",
         short: (ctx) => (folded(ctx) ? short().unfold : short().fold),
-        icon: FoldVertical,
-        iconOf: (ctx) => (folded(ctx) ? UnfoldVertical : FoldVertical),
+        icon: ICONS.fold,
+        iconOf: (ctx) => (folded(ctx) ? ICONS.unfold : ICONS.fold),
       },
-      { command: "group.frame", short: "zoom", icon: Focus },
+      { command: "group.frame", short: "zoom", icon: ICONS.zoom },
     ]),
   ],
   fleet: [
-    { command: "fleet.write", short: "write", icon: MessageSquare },
-    { command: "fleet.rename", short: "rename", icon: Pencil },
-    { command: "fleet.remove", short: "close", icon: X, danger: true },
-    { command: "fleet.link", short: "link", icon: Link },
-    { command: "fleet.paste", short: "paste", icon: ClipboardPaste },
-    { command: "fleet.note", short: "note", icon: StickyNote },
-    more([arrangeAround((ctx) => ctx.fleetId), { command: "fleet.leaveGroup", short: "leaveGroup", icon: LogOut }]),
+    { command: "fleet.write", short: "write", icon: ICONS.write },
+    { command: "fleet.rename", short: "rename", icon: ICONS.rename },
+    { command: "fleet.remove", short: "close", icon: ICONS.close, danger: true },
+    { command: "fleet.link", short: "link", icon: ICONS.link },
+    { command: "fleet.paste", short: "paste", icon: ICONS.paste },
+    { command: "fleet.note", short: "note", icon: ICONS.note },
+    more([arrangeAround((ctx) => ctx.fleetId), { command: "fleet.leaveGroup", short: "leaveGroup", icon: ICONS.leaveGroup }]),
   ],
   selection: [
-    { command: "drawing.copy", short: "copy", icon: Copy },
+    { command: "drawing.copy", short: "copy", icon: ICONS.copy },
     {
       command: (ctx) => GROUPING[groupingSlot(ctx)].command,
       short: (ctx) => short()[groupingSlot(ctx)],
-      icon: ClipboardPaste,
+      icon: ICONS.paste,
       iconOf: (ctx) => GROUPING[groupingSlot(ctx)].icon,
     },
-    { command: "drawing.duplicate", short: "duplicate", icon: CopyPlus },
-    { command: "drawing.front", short: "toFront", icon: BringToFront },
-    { command: "drawing.delete", short: "delete", icon: Trash2, danger: true },
-    { command: "drawing.back", short: "toBack", icon: SendToBack },
+    { command: "drawing.duplicate", short: "duplicate", icon: ICONS.duplicate },
+    { command: "drawing.front", short: "toFront", icon: ICONS.front },
+    { command: "drawing.delete", short: "delete", icon: ICONS.delete, danger: true },
+    { command: "drawing.back", short: "toBack", icon: ICONS.back },
     // Its layouts arrange the selection's blocks, or inside the one group selected: the ring's selection, never the whole canvas.
     {
       command: "scene.arrangeSelection",
       short: "arrange",
-      icon: LayoutGrid,
+      icon: ICONS.arrange,
       reason: drawingsAlone,
       arc: arrangePetals((ctx) => ({ kind: "selection", only: selectionOf(ctx) })),
     },
     more([
-      { command: "drawing.lock", short: () => (selectionLocked() ? short().unlock : short().lock), icon: Lock, iconOf: () => (selectionLocked() ? LockOpen : Lock) },
-      { command: "drawing.more", short: "options", icon: SlidersHorizontal },
+      { command: "drawing.lock", short: () => (selectionLocked() ? short().unlock : short().lock), icon: ICONS.lock, iconOf: () => (selectionLocked() ? ICONS.unlock : ICONS.lock) },
+      { command: "drawing.more", short: "options", icon: ICONS.options },
     ]),
   ],
 };
@@ -347,7 +314,7 @@ export function moreLine(ring: CommandContext): RingLine {
     note: null,
     label: text.more,
     short: text.short.more,
-    Icon: Ellipsis,
+    Icon: ICONS.more,
     enabled: true,
     reason: null,
     danger: false,

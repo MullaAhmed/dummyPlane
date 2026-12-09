@@ -1,6 +1,6 @@
 /**
  * Fleet types (docs/design/fleets.md): the model, its readers, its storage per project, and the templates. The
- * Fleet's prompt and the plan (later cards) build on these names. The picker ("Fleet", "Link a fleet", the palette) reads
+ * Fleet's prompt and the plan (later cards) build on these names. The picker ("Fleet", "Link a Fleet", the palette) reads
  * `useFleetTypeChoices` and stores a pick through `fleetTypeIdFor`; a Fleet's header reads `useFleetType`. Settings ›
  * Fleets is `FleetTypesSection`, loaded on its own by the settings registry.
  */

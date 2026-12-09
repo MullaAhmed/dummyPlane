@@ -354,7 +354,7 @@ describe("the fleet types in the functions list", () => {
     await act(async () => undefined);
     const lines = items().map((i) => i.textContent ?? "");
     expect(lines).toContain("Fleet");
-    expect(lines.filter((l) => /^(Fleet|Link a fleet): /.test(l))).toEqual([]);
+    expect(lines.filter((l) => /^(Fleet|Link a Fleet): /.test(l))).toEqual([]);
   });
 });
 

@@ -256,6 +256,30 @@ What each small mark means is fixed, so the round dot stays the one signature of
 - Missing is its word: a name an agent preset holds that the folder lacks reads "missing" where its source would be, in `--dp-wait` and the code font, and says why on its second line; a count of them ("2 missing") takes the warning's triangle in `--dp-wait` beside the words, which stay in the text's ink. A missing plugin offers "Install", which opens Claude's own `claude plugin install` in a terminal on the canvas, in plain sight (`src/agentPresets/installPlugin.ts`); the app installs nothing else, and a carried server's missing command only says what to install.
 - Role hues stay at least 25° of OKLCH hue from every palette's wait colour, so a frame beside a waiting agent never reads as waiting. A grey has no hue to mistake (`sceneColors.test.ts`).
 
+## Icons
+
+One meaning, one glyph. A ring's chip, a ⋯ menu's row and the palette's line take their glyph from one map, `ICONS` in `src/commands/icons.ts`, so the glyph learnt on the ring is the one seen in a menu. `icons.test.ts` holds the rules: no two meanings share a glyph unless the map declares them aliases (`ALIASES`), and every glyph of a ring, an arc and a layout is a value of the map. An agent's mark is not here: it is the agent's own (`AgentMark`).
+
+| Meaning | Glyph | Meaning | Glyph |
+|---|---|---|---|
+| Copy · Paste · Duplicate | `Copy` · `ClipboardPaste` · `CopyPlus` | Close (a terminal, a group, a Fleet), in danger ink | `X` |
+| Rename · Quick note · Write an instruction | `Pencil` · `StickyNote` · `MessageSquare` | Delete (a drawing only) | `Trash2` |
+| Review changes · Zoom to group | `FileDiff` · `Focus` | Stop · Pause · Resume · Restart | `Square` · `Pause` · `Play` · `RotateCw` |
+| Arrange | `LayoutGrid` | Bring to front · Send to back | `BringToFront` · `SendToBack` |
+| Group · Ungroup · Fold · Unfold · Leave the group | `Group` · `Ungroup` · `FoldVertical` · `UnfoldVertical` · `LogOut` | Lock · Unlock | `Lock` · `LockOpen` |
+| New terminal (console) · In folder | `Terminal` · `FolderOpen` | Add an agent · Other agent | `UserPlus` · `Plus` |
+| Fleet, and Link a Fleet (an alias) | `Network` | Link (a Fleet to an agent) · Kanban | `Link` · `Kanban` |
+| More · Options · No agent found | `Ellipsis` · `SlidersHorizontal` · `SearchX` | Layouts: Grid · One row · One column | `Grid2x2` · `StretchVertical` · `StretchHorizontal` |
+| Layouts: 2, 3, 4 columns · Tree | `Columns2` · `Columns3` · `Columns4` · `ListTree` | | |
+
+- Close is a cross and Delete is a bin: a node is closed, never deleted, so a Fleet's ring says Close with the cross; the bin stays for a drawing.
+- The Fleet's glyph is the Fleet's alone: the Tree layout is a tree (`ListTree`), the Grid layout a grid (`Grid2x2`), and Arrange keeps `LayoutGrid`.
+- Play is Resume. The canvas ring's launch chips show the agent's own mark, never a Play.
+
+## One name per action
+
+An action has one full name on every list surface (the ⋯ menus, the palette, the Edit panel, a ring's hub), and its ring word shares that name's verb or noun (`rings.test.ts`, "one name per action"): *Leave the group* · *Leave group*, *Link a Fleet* · *Link Fleet*, *Close the fleet* · *Close*, *Quick note* · *Note*, *Review changes* · *Review*. The palette's section ("Terminal · Batman") says what the old long names ("Quick note on this terminal") used to repeat.
+
 ## Alerts
 
 Toasts, the waiting notice, the error screens and the Windows notifications are one family: one surface, a tone per type, the app's buttons, one voice. Their copy lives in each area's `messages.ts`: plain, short English, no exclamation marks.

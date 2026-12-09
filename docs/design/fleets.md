@@ -112,7 +112,7 @@ team") save a canvas layout and keep their name; they are a different thing.
 
 ## Where you see it
 
-- **Creating a fleet:** the ＋ menu's "Fleet", the group menu's "Link a fleet" and the palette's command each offer the
+- **Creating a fleet:** the ＋ menu's "Fleet", the group menu's "Link a Fleet" and the palette's command each offer the
   repo's fleet types (Generic first). With only Generic, nothing changes: no extra click.
 - **On the Fleet:** its type shows beside its name in the header. The type is fixed once a plan is proposed.
 - **Settings › Fleets**, a section beside Settings › Agent presets, built like it: the repo's fleet types on the left,
@@ -218,7 +218,7 @@ files changes until S6 is captured; the plumbing above goes first.
    caps in the queue.
 6. The switches: phases and gates, plan approval by phase, shared isolation per role, budgets as targets.
 7. The templates and their presets: Design audit, Bug sweep, Code review, Security sweep, Docs drift.
-8. The picker in the ＋ menu, "Link a fleet" and the palette.
+8. The picker in the ＋ menu, "Link a Fleet" and the palette.
 9. The Fleet UI rework, from the audit.
 
 **Decided 4:** the first build ships Design audit, Bug sweep, Code review, Security sweep and Docs drift (the last

@@ -8,7 +8,7 @@ import { linkFleetCommands } from "./current";
 
 /**
  * The registry's commands with a line per fleet type of the repo beside each way of making a fleet by hand: "Fleet: <type>"
- * right after "Fleet", "Link a fleet: <type>" right after "Link a fleet". The plain ones stay Generic's. With no type, the
+ * right after "Fleet", "Link a Fleet: <type>" right after "Link a Fleet". The plain ones stay Generic's. With no type, the
  * commands as they are: the same array.
  */
 export function withFleetTypes(commands: readonly Command[], types: readonly FleetType[]): readonly Command[] {

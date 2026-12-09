@@ -399,7 +399,7 @@ describe("its header, the same chrome as a terminal's", () => {
       expect(shown[shown.length - 1]).toContain("Remote Control");
     });
 
-    it("comes back with « Remove from group » last, in the foot the two share", async () => {
+    it("comes back with « Leave the group » last, in the foot the two share", async () => {
       await setMission("lancement");
       await act(async () =>
         canvasStore.setState({
@@ -409,9 +409,9 @@ describe("its header, the same chrome as a terminal's", () => {
       );
       try {
         await openMenu();
-        expect(rows().slice(-2)).toEqual(["—", "Remove from group"]);
+        expect(rows().slice(-2)).toEqual(["—", "Leave the group"]);
         await setMission("en_cours");
-        expect(rows().slice(-3)).toEqual(["—", "Clean up leftovers…", "Remove from group"]);
+        expect(rows().slice(-3)).toEqual(["—", "Clean up leftovers…", "Leave the group"]);
       } finally {
         canvasStore.setState({ api: null });
       }
@@ -436,7 +436,7 @@ describe("its header, the same chrome as a terminal's", () => {
     expect(writeText).toHaveBeenCalledWith("dummyplane://orchestrator/chef");
   });
 
-  it("offers « Remove from group » once it is dragged into a group's frame", async () => {
+  it("offers « Leave the group » once it is dragged into a group's frame", async () => {
     await act(async () =>
       canvasStore.setState({
         api: { getSceneElements: () => [{ id: "chef", frameId: "g1" }] } as never,
@@ -447,7 +447,7 @@ describe("its header, the same chrome as a terminal's", () => {
       const menu = host.querySelector<HTMLButtonElement>('button[aria-label="Fleet menu"]')!;
       await act(async () => menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
       const items = [...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent);
-      expect(items[items.length - 1]).toBe("Remove from group");
+      expect(items[items.length - 1]).toBe("Leave the group");
     } finally {
       canvasStore.setState({ api: null });
     }

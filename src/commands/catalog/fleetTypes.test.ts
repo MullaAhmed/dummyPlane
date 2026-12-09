@@ -56,12 +56,12 @@ describe("the palette's lines for the fleet types", () => {
     expect(withFleetTypes(base, [])).toBe(base);
   });
 
-  it("lists Fleet: <type> right after Fleet, and Link a fleet: <type> right after Link a fleet; the plain ones stay", () => {
+  it("lists Fleet: <type> right after Fleet, and Link a Fleet: <type> right after Link a Fleet; the plain ones stay", () => {
     const all = withFleetTypes(base, types);
     const labels = all.map((c) => labelOf(c, onGroup));
     const at = (label: string) => labels.indexOf(label);
     expect(labels.slice(at("Fleet"), at("Fleet") + 3)).toEqual(["Fleet", "Fleet: Design audit", "Fleet: Bug sweep"]);
-    expect(labels.slice(at("Link a fleet"), at("Link a fleet") + 3)).toEqual(["Link a fleet", "Link a fleet: Design audit", "Link a fleet: Bug sweep"]);
+    expect(labels.slice(at("Link a Fleet"), at("Link a Fleet") + 3)).toEqual(["Link a Fleet", "Link a Fleet: Design audit", "Link a Fleet: Bug sweep"]);
     // Nothing else moved: the registry's commands are all there, in their order.
     expect(all.filter((c) => base.includes(c))).toEqual([...base]);
     expect(all).toHaveLength(base.length + 2 * types.length);
@@ -103,8 +103,8 @@ describe("the palette's lines for the fleet types", () => {
   it("is found by the fleet words and by the type's name", () => {
     const all = withFleetTypes(base, types);
     const found = (query: string) => functionSections(all, onGroup, query).flatMap((s) => s.items.map((i) => i.label));
-    expect(found("fleet")).toEqual(expect.arrayContaining(["Fleet", "Fleet: Design audit", "Fleet: Bug sweep", "Link a fleet: Design audit"]));
-    expect(found("design audit")).toEqual(expect.arrayContaining(["Fleet: Design audit", "Link a fleet: Design audit"]));
+    expect(found("fleet")).toEqual(expect.arrayContaining(["Fleet", "Fleet: Design audit", "Fleet: Bug sweep", "Link a Fleet: Design audit"]));
+    expect(found("design audit")).toEqual(expect.arrayContaining(["Fleet: Design audit", "Link a Fleet: Design audit"]));
     expect(found("design audit")).not.toContain("Fleet: Bug sweep");
   });
 });

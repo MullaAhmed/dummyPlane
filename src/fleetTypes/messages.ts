@@ -23,13 +23,13 @@ export const fleetTypesMessages = defineMessages({
   picker: {
     /** The ＋ menu's view and its list, a screen reader's name for the group of rows. */
     title: "Fleet type",
-    /** The group menu's list of types, under its "Link a fleet". */
+    /** The group menu's list of types, under its "Link a Fleet". */
     list: "Fleet types",
     /** A row's line when its type has no description: what it holds, as in Settings › Fleets. */
     summary: (roles: number, phases: number) => (roles === 0 && phases === 0 ? "No roles or phases yet" : `${plural(roles, "role", "roles")}, ${plural(phases, "phase", "phases")}`),
-    /** The palette's lines for a type: the plain "Fleet" and "Link a fleet" stay Generic's. */
+    /** The palette's lines for a type: the plain "Fleet" and "Link a Fleet" stay Generic's. */
     fleet: (name: string) => `Fleet: ${name}`,
-    linkFleet: (name: string) => `Link a fleet: ${name}`,
+    linkFleet: (name: string) => `Link a Fleet: ${name}`,
   },
   /** On a Fleet's header, beside its type (`useFleetType`): when its type was deleted, the fleet runs as Generic. */
   deletedType: "Its fleet type was deleted: it runs as Generic",

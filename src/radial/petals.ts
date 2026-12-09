@@ -1,4 +1,4 @@
-import { Columns2, Columns3, Columns4, LayoutGrid, Network, SearchX, StretchHorizontal, StretchVertical } from "lucide-react";
+import { ICONS } from "@/commands/icons";
 import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
 import type { Command, CommandContext } from "@/commands/command";
 import { agentsStore } from "@/agents/agentsStore";
@@ -25,13 +25,13 @@ function petal(id: string, label: string, run: (ctx: CommandContext) => void, di
 
 /** A layout's picture: the shape it lays the canvas out in. */
 const LAYOUT_ICONS: Record<ArrangeLayout, RingSlot["icon"]> = {
-  grid: LayoutGrid,
-  row: StretchVertical,
-  column: StretchHorizontal,
-  "columns-2": Columns2,
-  "columns-3": Columns3,
-  "columns-4": Columns4,
-  tree: Network,
+  grid: ICONS.layoutGrid,
+  row: ICONS.layoutRow,
+  column: ICONS.layoutColumn,
+  "columns-2": ICONS.layoutColumns2,
+  "columns-3": ICONS.layoutColumns3,
+  "columns-4": ICONS.layoutColumns4,
+  tree: ICONS.layoutTree,
 };
 
 /**
@@ -89,7 +89,7 @@ export function agentPetals(): RingSlot[] {
   const none: RingSlot = {
     command: petal("radial.other.none", text.otherAgentMenu.empty, () => undefined, () => text.otherAgentMenu.emptyHint),
     short: "noAgent",
-    icon: SearchX,
+    icon: ICONS.noAgent,
   };
   return [none, ...petals];
 }

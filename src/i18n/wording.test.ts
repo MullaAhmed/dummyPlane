@@ -17,7 +17,7 @@ import { messages } from "./index";
 it("names one action with one word across the menus and the palette (final review R5a)", () => {
   expect(messages(shellMessages).toolRail.launchAgent).toBe("Add to canvas");
   const labels = messages(catalogMessages).commands;
-  expect(labels["group.linkFleet"].label).toBe("Link a fleet");
+  expect(labels["group.linkFleet"].label).toBe("Link a Fleet");
   expect(labels["fleet.link"].label).toBe("Link");
   expect(labels["project.close"].label).toBe("Close the project");
   expect(labels["workspace.delete"].label).toBe("Delete the workspace");

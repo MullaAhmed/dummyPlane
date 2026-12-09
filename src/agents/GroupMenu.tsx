@@ -40,7 +40,7 @@ function arrangeGroupAs(groupId: string, layout: ArrangeLayout) {
   if (workspaceId) arrangeAs(workspaceId, { kind: "group", id: groupId }, layout);
 }
 
-/** "Link a fleet" of a group, Generic without a type id; a failure is said as the other creations say it. */
+/** "Link a Fleet" of a group, Generic without a type id; a failure is said as the other creations say it. */
 function linkFleetOfType(groupId: string, fleetTypeId?: string) {
   void (fleetTypeId ? addFleetToGroup(groupId, fleetTypeId) : addFleetToGroup(groupId)).catch((error: unknown) =>
     toastError(messages(agentsMessages).fleetFailed, { error }),
@@ -53,7 +53,7 @@ function linkFleetOfType(groupId: string, fleetTypeId?: string) {
 export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: ReactElement }) {
   const t = useMessages(agentsMessages);
   const fleetTypesText = useMessages(fleetTypesMessages);
-  // The repo's fleet types: with none, "Link a fleet" links a Generic fleet at once, as it always did.
+  // The repo's fleet types: with none, "Link a Fleet" links a Generic fleet at once, as it always did.
   const fleetTypes = useFleetTypeChoices();
   const layouts = useMessages(shellMessages).settings.arrangeLayouts;
   const [open, setOpen] = useState(false);

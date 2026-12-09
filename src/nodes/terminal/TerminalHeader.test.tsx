@@ -277,12 +277,12 @@ it("holds its restart entries back while the terminal is being started again, an
   }
 });
 
-it("offers « Remove from group » in its menu when it stands in a group, and takes it out of the group", async () => {
+it("offers « Leave the group » in its menu when it stands in a group, and takes it out of the group", async () => {
   canvasStore.setState({ frames: [{ id: "g1", name: "Serveurs", x: 0, y: 0, width: 10, height: 10, group: { role: "backend", pantheon: "egypt" }, memberIds: ["batman"] }] });
   try {
     const view = await mount(<TerminalHeader nodeId="batman" payload={{ ...claude, agent: "shell" }} status={{ state: "stopped" }} />);
     const items = await openMore(view.host);
-    expect(textOf(items())).toEqual(["Review changes", "Minimize", "Quick note", "Copy link", "Remove from group", "Restart"]);
+    expect(textOf(items())).toEqual(["Review changes", "Minimize", "Quick note", "Copy link", "Leave the group", "Restart"]);
     await act(async () => items()[4]!.click());
     await vi.waitFor(() => expect(leaveGroup).toHaveBeenCalledWith("batman"));
     await view.unmount();

@@ -450,7 +450,7 @@ describe("the folder agents of a group start in", () => {
   });
 });
 
-describe("Remove from group, and Ungroup", () => {
+describe("Leave the group, and Ungroup", () => {
   const data = { kind: "group", role: "general", pantheon: "egyptian" };
   const terminalAt = (id: string, x: number, y: number, fields: Record<string, unknown> = {}) => ({
     id,

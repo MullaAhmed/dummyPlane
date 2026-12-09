@@ -60,22 +60,22 @@ const openMenu = async () => {
   await act(async () => host.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
 };
 // A plain item, not the trigger of a submenu: both are menu items to a screen reader.
-const plainItem = () => [...document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-item"]')].find((i) => i.textContent === "Link a fleet");
-const subTrigger = () => [...document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-sub-trigger"]')].find((i) => i.textContent === "Link a fleet");
+const plainItem = () => [...document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-item"]')].find((i) => i.textContent === "Link a Fleet");
+const subTrigger = () => [...document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-sub-trigger"]')].find((i) => i.textContent === "Link a Fleet");
 const openTypes = async () => {
   await openMenu();
   await act(async () => void subTrigger()!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
 };
 const picks = () => [...document.querySelectorAll<HTMLElement>('[data-fleet-types] [role="menuitem"]')];
 
-describe("Link a fleet in the group menu", () => {
-  it("greys Link a fleet and says what it needs, in words, while no installed CLI can run one", async () => {
+describe("Link a Fleet in the group menu", () => {
+  it("greys Link a Fleet and says what it needs, in words, while no installed CLI can run one", async () => {
     agentsStore.setState({ agents: [{ id: "claude", available: false }, { id: "codex", available: false }], loaded: true } as never);
     mockIPC((cmd) => (cmd === "list_agents" ? [{ id: "claude", available: false }, { id: "codex", available: false }] : []));
     await openMenu();
     const item = document.querySelector<HTMLElement>("[data-fleet-needs]")!;
     expect(item.hasAttribute("data-disabled")).toBe(true);
-    expect(item.textContent).toBe("Link a fleetNeeds a CLI that runs Fleets: Claude or Codex");
+    expect(item.textContent).toBe("Link a FleetNeeds a CLI that runs Fleets: Claude or Codex");
   });
 
   it("links a Generic fleet at once, an item like any other, when the repo has no fleet type", async () => {
