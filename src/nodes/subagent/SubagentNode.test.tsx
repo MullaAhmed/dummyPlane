@@ -46,7 +46,7 @@ it("shows its terminal, its type over what it was asked and its transcript as te
   expect(line.tagName).toBe("BUTTON");
   expect(line.textContent).toBe("Find the hooks");
   expect(line.className).toContain("text-dp-text-2");
-  expect(line.className).toContain("text-xs");
+  expect(line.className).toContain("dp-chrome-text");
   // Its tooltip says it: no native title beside it.
   expect(header.hasAttribute("title")).toBe(false);
   expect(node.textContent).toContain("Grep(SubagentStart)");

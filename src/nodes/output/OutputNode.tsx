@@ -130,7 +130,7 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
     >
       <NodeHeader>
         <VerdictMark tone={verdict?.tone ?? null} />
-        <NodeTitle name={<span className="min-w-0 truncate text-(length:--text-ui) font-medium text-dp-text">{title}</span>} line={line} tail={tail} detail={[fullVerdict, title, updated].filter(Boolean).join("\n")} />
+        <NodeTitle name={<span className="min-w-0 truncate dp-chrome-name font-medium text-dp-text">{title}</span>} line={line} tail={tail} detail={[fullVerdict, title, updated].filter(Boolean).join("\n")} />
         <NodeHeaderEnd>
           <HeaderButton label={t.enlarge} onClick={() => setEnlarged(true)}>
             <Maximize2 />

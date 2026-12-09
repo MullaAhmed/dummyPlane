@@ -48,7 +48,7 @@ export function NodeTitle(props: { name: ReactNode; line: string; detail: string
             type="button"
             data-task-line
             className={cn(
-              "min-w-0 rounded-sm text-left text-xs text-dp-text-2 outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70",
+              "min-w-0 rounded-sm text-left dp-chrome-text text-dp-text-2 outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70",
               tail === undefined ? "truncate" : "flex",
             )}
           >

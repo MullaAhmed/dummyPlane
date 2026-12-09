@@ -18,7 +18,7 @@ export function NameField(props: { value: string; detail?: string; editing: bool
   if (!editing) {
     const tip = detail && detail !== value ? `${detail}\n${t.doubleClickRename}` : t.doubleClickRename;
     return (
-      <span className="min-w-0 truncate text-(length:--text-ui) font-medium text-dp-text" onDoubleClick={() => onEditingChange(true)} title={tip}>
+      <span className="min-w-0 truncate dp-chrome-name font-medium text-dp-text" onDoubleClick={() => onEditingChange(true)} title={tip}>
         {value}
       </span>
     );

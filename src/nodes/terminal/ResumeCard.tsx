@@ -32,12 +32,12 @@ export function ResumeCard(props: { nodeId: string; payload: TerminalPayload; st
   if (!offer || dismissed || restarting) return null;
   const resume = offer === "resume";
   return (
-    <div className="absolute inset-x-3 top-3 z-10 flex items-center gap-2 rounded-lg border border-dp-line bg-dp-surface px-3 py-2 text-xs shadow-dp">
+    <div className="absolute inset-x-3 top-3 z-10 flex items-center gap-2 rounded-lg border border-dp-line bg-dp-surface px-3 py-2 dp-chrome-text shadow-dp">
       {/* The whole text is the button: a row, so no press scale; its hover fill reaches past the text, which stays in place. */}
       <Button
         type="button"
         variant="ghost"
-        className="-my-1 -ml-1.5 h-auto min-w-0 flex-1 justify-start gap-2 rounded-md px-1.5 py-1 text-left text-xs font-normal whitespace-normal active:scale-100"
+        className="-my-1 -ml-1.5 h-auto min-w-0 flex-1 justify-start gap-2 rounded-md px-1.5 py-1 text-left text-[length:inherit] font-normal whitespace-normal active:scale-100"
         onClick={() => restartByHand(nodeId, () => relaunchTerminal(nodeId, payload, resume ? "resume" : "new"))}
       >
         <History className="size-4 shrink-0 text-dp-accent-ink" />

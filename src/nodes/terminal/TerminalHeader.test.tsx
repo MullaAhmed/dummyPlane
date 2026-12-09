@@ -457,7 +457,7 @@ it("says under a sub-agent's name what it was asked, legibly, its task in a tool
   expect(line.textContent).toBe("Header fix");
   // The secondary text role (4.5:1 or more on the head in every palette), 12px, one line with an ellipsis, no opacity.
   expect(line.className).toContain("text-dp-text-2");
-  expect(line.className).toContain("text-xs");
+  expect(line.className).toContain("dp-chrome-text");
   expect(line.className).toContain("truncate");
   expect(line.className).not.toMatch(/opacity/);
   // Its tooltip says the title: no native one beside it.

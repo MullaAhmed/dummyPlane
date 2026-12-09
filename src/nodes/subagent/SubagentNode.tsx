@@ -147,7 +147,7 @@ export function SubagentNode({ nodeId }: { nodeId: string }) {
             name={
               <span className="flex min-w-0 items-baseline gap-2">
                 {from}
-                <span className="min-w-0 truncate text-(length:--text-ui) font-medium">{subagentType(entry)}</span>
+                <span className="min-w-0 truncate dp-chrome-name font-medium">{subagentType(entry)}</span>
               </span>
             }
             line={about}
@@ -156,7 +156,7 @@ export function SubagentNode({ nodeId }: { nodeId: string }) {
         ) : (
           <>
             {from}
-            <span className="min-w-0 truncate text-(length:--text-ui) font-medium" title={title}>
+            <span className="min-w-0 truncate dp-chrome-name font-medium" title={title}>
               {title}
             </span>
           </>

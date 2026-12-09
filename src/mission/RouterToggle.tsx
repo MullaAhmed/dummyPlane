@@ -22,7 +22,7 @@ export function routerInertText(payload: { agent: AgentId; role?: string }): str
 }
 
 /** The foot's switch: Link's size and quiet ink, a word beside the icon. */
-const FOOT_SWITCH = "font-normal text-dp-text-2 hover:text-dp-text";
+const FOOT_SWITCH = "text-[length:inherit] font-normal text-dp-text-2 hover:text-dp-text";
 
 /**
  * A terminal's switch in its foot, beside Link (`AgentFoot`), where the user links the agent and so decides who it

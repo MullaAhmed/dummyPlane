@@ -125,7 +125,7 @@ function AgentLink({ nodeId }: { nodeId: string }) {
         aria-pressed={linking}
         onClick={() => uiStore.getState().setLinking(linking ? null : nodeId)}
         // Its words end where the line's chevron does, 12px from the edge: the button's own padding sits in the line's.
-        className="-mr-2 font-normal text-dp-text-2 hover:text-dp-text"
+        className="-mr-2 text-[length:inherit] font-normal text-dp-text-2 hover:text-dp-text"
       >
         {!linking && <Plus aria-hidden />}
         {linking ? t.done : t.link}

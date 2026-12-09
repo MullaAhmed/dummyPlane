@@ -18,7 +18,7 @@ export function PresetChip({ nodeId, payload }: { nodeId: string; payload: Termi
   const missing = (payload.presetMissing ?? []).filter((item) => item.kind !== "preset");
   return (
     <Hint label={missing.length > 0 ? t.presetMissing(preset.name, missing.map((item) => item.name)) : t.presetFrom(preset.name)}>
-      <span data-preset-chip={preset.id} className="flex max-w-28 items-center gap-1 px-1 text-xs text-dp-text-3">
+      <span data-preset-chip={preset.id} className="flex max-w-28 items-center gap-1 px-1 dp-chrome-text text-dp-text-3">
         {missing.length > 0 && <TriangleAlert aria-hidden data-preset-chip-missing className="size-3 shrink-0 text-dp-wait" />}
         <span className="min-w-0 truncate">{preset.name}</span>
       </span>

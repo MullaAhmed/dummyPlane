@@ -656,6 +656,26 @@ describe("node chrome keeps a rendered floor when the canvas is zoomed out (audi
     expect(readSource("nodes/terminal/StatusPill.tsx")).toContain("dp-chrome-text text-dp-text-2");
   });
 
+  // Verify pass: the state word and the foot held the floor but the name (13 px written), the Router and Link chips and the
+  // Resume overlay (12 px written) did not: 6.5 and 6 px at 50 %. Each takes the floor from the same variables.
+  it("holds the same floor for the header's name, its chips and the Resume overlay: their sizes are written from the same variables", () => {
+    const name = /@utility dp-chrome-name \{([\s\S]*?)\n\}/.exec(index)![1].replace(/\s+/g, " ");
+    expect(name).toContain("font-size: clamp(var(--text-ui), calc(var(--dp-chrome-floor) / var(--dp-zoom, 1)), var(--dp-chrome-cap));");
+    const sizeOfName = (zoom: number) => Math.min(cap, Math.max(13, floor / zoom));
+    expect(sizeOfName(1)).toBe(13);
+    for (let step = 20; step >= 10; step--) expect(sizeOfName(step / 20) * (step / 20), `name at ${step / 20}`).toBeGreaterThanOrEqual(floor - 1e-9);
+    // The names of the node headers.
+    for (const file of ["nodes/terminal/NameField.tsx", "nodes/terminal/MinimizedCard.tsx", "nodes/output/OutputNode.tsx", "nodes/subagent/SubagentNode.tsx"])
+      expect(readSource(file), file).toContain("dp-chrome-name");
+    // What is written under it and beside it: the task line, the preset and model chips, the coordinator mark.
+    expect(readSource("nodes/terminal/NodeHeader.tsx")).toContain("dp-chrome-text text-dp-text-2");
+    for (const file of ["nodes/terminal/PresetChip.tsx", "nodes/terminal/TerminalHeader.tsx"]) expect(readSource(file), file).toContain("dp-chrome-text");
+    // The foot's chips take the line's own size, and the overlay lifts like the line.
+    expect(readSource("nodes/terminal/AgentFoot.tsx")).toContain("text-[length:inherit]");
+    expect(readSource("mission/RouterToggle.tsx")).toContain('FOOT_SWITCH = "text-[length:inherit]');
+    expect(readSource("nodes/terminal/ResumeCard.tsx")).toContain("dp-chrome-text shadow-dp");
+  });
+
   it("feeds the zoom to every node in steps of 0.05, held to 0.5-1, from its wrapper", async () => {
     const { chromeZoom, CHROME_ZOOM_MIN } = await import("@/nodes/chromeZoom");
     expect(CHROME_ZOOM_MIN).toBe(floor / cap);

@@ -134,7 +134,7 @@ export function AccountChip({ accountId }: { accountId?: string }) {
     <span
       data-account={profile?.id ?? "default"}
       title={t.chipTitle(profile?.configDir ?? t.defaultHint)}
-      className="max-w-24 truncate px-1 text-xs text-dp-text-2"
+      className="max-w-24 truncate px-1 dp-chrome-text text-dp-text-2"
     >
       {profile?.name ?? t.defaultName}
     </span>
@@ -149,7 +149,7 @@ export function ManagerBadge() {
   const t = useMessages(nodesMessages).header;
   return (
     <Hint label={t.coordinatorHint}>
-      <span data-coordinator className="shrink-0 rounded-sm border border-dp-line px-1.5 text-xs leading-5 text-dp-text-2">
+      <span data-coordinator className="shrink-0 rounded-sm border border-dp-line px-1.5 dp-chrome-text leading-5 text-dp-text-2">
         {t.coordinator}
       </span>
     </Hint>

@@ -192,6 +192,13 @@
   }
 }
 
+/* The same floor for a node's header name, which is written at the UI step (13 px) rather than 12: its own size at rest,
+   or the floor divided by the zoom, up to the cap. Its chips and overlays use `dp-chrome-text` or take its size
+   (`text-[length:inherit]`). */
+@utility dp-chrome-name {
+  font-size: clamp(var(--text-ui), calc(var(--dp-chrome-floor) / var(--dp-zoom, 1)), var(--dp-chrome-cap));
+}
+
 @layer components {
   /* Section titles of menus and panels: sentence case, 12 px, the secondary text role. */
   .dp-label {

@@ -71,11 +71,11 @@ export function MinimizedCard(props: { nodeId: string; payload: TerminalPayload;
   }, [nodeId]);
 
   return (
-    <div ref={ref} data-minimized={nodeId} data-node-chrome="" className="flex h-full min-h-0 flex-col justify-center bg-dp-terminal-head px-3 text-xs">
+    <div ref={ref} data-minimized={nodeId} data-node-chrome="" className="flex h-full min-h-0 flex-col justify-center bg-dp-terminal-head px-3 dp-chrome-text">
       <div className="flex h-8 shrink-0 items-center gap-2">
         <meta.Icon aria-hidden className="size-4 shrink-0" />
         {/* "Double-click to expand" on the name, not on the whole card: there it showed over the Expand button's hint. */}
-        <span className="min-w-0 truncate text-(length:--text-ui) font-medium text-dp-text" title={t.doubleClickExpand}>
+        <span className="min-w-0 truncate dp-chrome-name font-medium text-dp-text" title={t.doubleClickExpand}>
           {payload.name || meta.label}
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -88,7 +88,7 @@ export function MinimizedCard(props: { nodeId: string; payload: TerminalPayload;
       </div>
       {/* Under the name: the 16px icon and its 8px gap. */}
       {line && (
-        <p title={lineTitle} className="truncate pl-6 text-xs leading-5 text-dp-text-2">
+        <p title={lineTitle} className="truncate pl-6 leading-5 text-dp-text-2">
           {line}
         </p>
       )}
