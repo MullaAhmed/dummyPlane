@@ -69,6 +69,26 @@
     text-underline-offset: 2px;
   }
 
+  /*
+   * Markdown headings: the kit sets all six at its smallest heading size with no space above, so a heading under a paragraph ran into it and
+   * "# Title" read like bold body text. Four steps down from large, and room above any heading that does not open the block.
+   */
+  .openui-markdown-renderer h1 {
+    font: var(--openui-text-heading-lg);
+    letter-spacing: var(--openui-text-heading-lg-letter-spacing);
+  }
+  .openui-markdown-renderer h2 {
+    font: var(--openui-text-heading-md);
+    letter-spacing: var(--openui-text-heading-md-letter-spacing);
+  }
+  .openui-markdown-renderer h3 {
+    font: var(--openui-text-heading-sm);
+    letter-spacing: var(--openui-text-heading-sm-letter-spacing);
+  }
+  .openui-markdown-renderer :is(h1, h2, h3, h4, h5, h6):not(:first-child) {
+    margin-top: var(--openui-space-l);
+  }
+
   /* Inline code in Markdown inherits the body face in the kit; code is mono. */
   .openui-markdown-renderer-code {
     font-family: var(--font-mono);
