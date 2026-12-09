@@ -161,12 +161,27 @@ function typeInto(id: string, agent: AgentId, text: string, images: readonly str
   return ptySendText(id, [...images, text].join(" "));
 }
 
-/** Interrupts the agents of `ids` that are at work, and remembers them for "Tout reprendre". */
-export async function pauseAgents(ids: readonly string[], now = Date.now()): Promise<number> {
-  const targets = ids.filter((id) => {
+/** The agents of `ids` a pause would interrupt: the running ones at work. */
+export function pausableAmong(ids: readonly string[]): string[] {
+  return ids.filter((id) => {
     const facts = factsOf(id);
     return facts !== null && canPause(facts);
   });
+}
+
+/** The agents of `ids` a resume would send "continue" to: idle ones dummyPlane paused less than 24 h ago. */
+export function resumableAmong(ids: readonly string[], now = Date.now()): string[] {
+  const { pausedAt } = pausedStore.getState();
+  return ids.filter((id) => {
+    const facts = factsOf(id);
+    const at = pausedAt[id];
+    return facts !== null && canResume(facts) && at !== undefined && now - at < RESUME_WINDOW_MS;
+  });
+}
+
+/** Interrupts the agents of `ids` that are at work, and remembers them for "Tout reprendre". */
+export async function pauseAgents(ids: readonly string[], now = Date.now()): Promise<number> {
+  const targets = pausableAmong(ids);
   const paused = await Promise.all(targets.map((id) => ptyInterrupt(id).then((sent) => (sent ? id : null), () => null)));
   const done = paused.filter((id): id is string => id !== null);
   pausedStore.getState().mark(done, now);
@@ -175,12 +190,7 @@ export async function pauseAgents(ids: readonly string[], now = Date.now()): Pro
 
 /** Sends "continue" to the idle agents of `ids` dummyPlane paused less than 24 h ago. */
 export async function resumeAgents(ids: readonly string[], now = Date.now()): Promise<number> {
-  const { pausedAt } = pausedStore.getState();
-  const targets = ids.filter((id) => {
-    const facts = factsOf(id);
-    const at = pausedAt[id];
-    return facts !== null && canResume(facts) && at !== undefined && now - at < RESUME_WINDOW_MS;
-  });
+  const targets = resumableAmong(ids, now);
   const resumed = await Promise.all(targets.map((id) => ptySendText(id, RESUME_TEXT).then(() => id, () => null)));
   const done = resumed.filter((id): id is string => id !== null);
   pausedStore.getState().clear(done);

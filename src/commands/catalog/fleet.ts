@@ -1,4 +1,4 @@
-import { pauseAll, resumeAll } from "@/agents/broadcast";
+import { pauseAll, pausableAmong, resumableAmong, resumeAll } from "@/agents/broadcast";
 import { groupHolding } from "@/agents/groupHolding";
 import { leaveGroup } from "@/agents/groups";
 import { allWantRemote, setRemoteControlAll } from "@/agents/remoteControl";
@@ -48,6 +48,9 @@ const teamOf = (ctx: CommandContext): string[] => {
   return linkedAgents(links[id(ctx)] ?? NO_LINKS, frames).agentIds;
 };
 const noTeam = (ctx: CommandContext) => (teamOf(ctx).length === 0 ? catalog().reasons.noAgentLinked : null);
+// Greyed whenever the press would act on no one (audit 3 R-5): no agent linked, or none at work to pause, none paused to resume.
+const nothingToPause = (ctx: CommandContext) => noTeam(ctx) ?? (pausableAmong(teamOf(ctx)).length === 0 ? catalog().reasons.noneWorking : null);
+const nothingToResume = (ctx: CommandContext) => noTeam(ctx) ?? (resumableAmong(teamOf(ctx)).length === 0 ? catalog().reasons.nonePaused : null);
 const nodeHere = (nodeId: string | undefined) => nodeId !== undefined && nodesStore.getState().nodes[nodeId] !== undefined;
 
 export const FLEET: readonly Command[] = [
@@ -119,7 +122,7 @@ export const FLEET: readonly Command[] = [
     section,
     icon: "pause",
     available: hasFleet,
-    disabled: noTeam,
+    disabled: nothingToPause,
     run: async (ctx) => {
       await pauseAll(teamOf(ctx));
     },
@@ -128,7 +131,7 @@ export const FLEET: readonly Command[] = [
     section,
     icon: "resume",
     available: hasFleet,
-    disabled: noTeam,
+    disabled: nothingToResume,
     run: async (ctx) => {
       await resumeAll(teamOf(ctx));
     },

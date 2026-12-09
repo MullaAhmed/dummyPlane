@@ -30,6 +30,8 @@ export const catalogMessages = defineMessages({
       noSelection: "nothing selected",
       restarting: "a restart is under way",
       noAgentLinked: "no agent linked",
+      noneWorking: "no agent working",
+      nonePaused: "no agent paused",
       groupSelected: "a group is selected",
       alreadyGrouped: "something selected is already in a group or a frame",
       inTheWay: "something is in the way",

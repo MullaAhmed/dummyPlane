@@ -7,6 +7,7 @@ import { canvasStore, EMPTY_VIEW } from "@/canvas/canvasStore";
 import { requestUi } from "@/commands/uiRequests";
 import { agentActivityStore } from "@/store/agentActivity";
 import { toastError } from "@/lib/errorToast";
+import { pausedStore } from "@/agents/broadcast";
 import { setRemoteControlAll } from "@/agents/remoteControl";
 import { menuLayoutStore } from "@/menus/menuLayout";
 import { refusedStore } from "@/mission/land";
@@ -324,14 +325,43 @@ describe("its header, the same chrome as a terminal's", () => {
       }
     });
 
-    it("are plain rows once an agent is linked", async () => {
-      await linkTerminal("t1", "claude");
+    /** A linked agent whose process runs, at rest or at work. */
+    async function runningAgent(id: string, activity: "idle" | "working") {
+      await linkTerminal(id, "claude");
+      await act(async () => terminalStatusStore.getState().set(id, { state: "running" }));
+      await act(async () => agentActivityStore.getState().apply({ nodeId: id, activity, since: 1 }));
+    }
+    const reasonOf = (label: string) => row(label)!.querySelector("[data-reason]")?.textContent ?? null;
+    afterEach(async () => {
+      await act(async () => {
+        terminalStatusStore.getState().remove("t1");
+        agentActivityStore.setState({ activities: {} });
+        pausedStore.setState({ pausedAt: {} });
+      });
+    });
+
+    it("stay greyed, each with its reason, while the linked agents are all idle and none was paused (audit 3 R-5)", async () => {
+      await runningAgent("t1", "idle");
       await openMenu();
-      for (const label of ["Pause all", "Resume all"]) {
-        const item = row(label)!;
-        expect(item.textContent).toBe(label);
-        expect(item.hasAttribute("data-disabled")).toBe(false);
-      }
+      expect(row("Pause all")!.hasAttribute("data-disabled")).toBe(true);
+      expect(reasonOf("Pause all")).toBe("no agent working");
+      expect(row("Resume all")!.hasAttribute("data-disabled")).toBe(true);
+      expect(reasonOf("Resume all")).toBe("no agent paused");
+    });
+
+    it("let Pause all act once a linked agent is at work, and Resume all once one that was paused rests", async () => {
+      await runningAgent("t1", "working");
+      await openMenu();
+      expect(row("Pause all")!.textContent).toBe("Pause all");
+      expect(row("Pause all")!.hasAttribute("data-disabled")).toBe(false);
+      expect(reasonOf("Resume all")).toBe("no agent paused");
+      await act(async () => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+      await act(async () => agentActivityStore.getState().apply({ nodeId: "t1", activity: "idle", since: 2 }));
+      await act(async () => pausedStore.getState().mark(["t1"], Date.now()));
+      await openMenu();
+      expect(row("Resume all")!.textContent).toBe("Resume all");
+      expect(row("Resume all")!.hasAttribute("data-disabled")).toBe(false);
+      expect(reasonOf("Pause all")).toBe("no agent working");
     });
   });
 
@@ -350,7 +380,7 @@ describe("its header, the same chrome as a terminal's", () => {
       await openMenu();
       const shown = rows();
       expect(shown.some((text) => text?.includes("Remote Control"))).toBe(false);
-      expect(shown).toEqual(["Overnight run…", "Loops…", "—", "Rename", "Quick note", "Copy link", "—", "Pause all", "Resume all", "—", "Clean up leftovers…"]);
+      expect(shown).toEqual(["Overnight run…", "Loops…", "—", "Rename", "Quick note", "Copy link", "—", "Pause allno agent working", "Resume allno agent paused", "—", "Clean up leftovers…"]);
     });
 
     /** The one checked row, and whether it is ticked. */
