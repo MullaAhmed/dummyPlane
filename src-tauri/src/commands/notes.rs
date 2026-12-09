@@ -5,7 +5,9 @@ use tauri::State;
 use crate::db::Db;
 use crate::db::projects;
 use crate::error::{AppError, AppResult};
-use crate::notes::{self, AgentNote, NoteList};
+use serde::Serialize;
+
+use crate::notes::{self, AgentNote, NoteList, RemoveOutcome};
 use crate::studio::{OpenedFile, WriteOutcome};
 
 /// The project's folder, read here: the interface never names a root.
@@ -101,4 +103,68 @@ pub async fn notes_agent_read(
 ) -> AppResult<String> {
     let root = node_root(&db, &node_id)?;
     blocking(move || notes::read(&root, &name).map(|opened| opened.text)).await
+}
+
+/// What an agent's write or delete starts from: the caller's project, and the note's version
+/// on the disk (null when there is none).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentNoteVersion {
+    /// Kept by the interface for an Undo that may come after the caller's node is gone.
+    pub project_id: String,
+    pub version: Option<String>,
+}
+
+/// The version of a note of the caller's own project, and that project's id.
+#[tauri::command]
+pub async fn notes_agent_version(
+    db: State<'_, Db>,
+    node_id: String,
+    name: String,
+) -> AppResult<AgentNoteVersion> {
+    let project = db.with(|conn| notes::project_of_node(conn, &node_id))?;
+    let root = PathBuf::from(project.path);
+    let version = blocking(move || notes::version(&root, &name)).await?;
+    Ok(AgentNoteVersion {
+        project_id: project.id,
+        version,
+    })
+}
+
+/// Saves the note of the caller's own project if the disk still holds `expected` (null: no note yet).
+#[tauri::command]
+pub async fn notes_agent_write(
+    db: State<'_, Db>,
+    node_id: String,
+    name: String,
+    text: String,
+    expected: Option<String>,
+) -> AppResult<WriteOutcome> {
+    let root = node_root(&db, &node_id)?;
+    blocking(move || notes::write(&root, &name, &text, expected.as_deref())).await
+}
+
+/// Deletes the note of the caller's own project if the disk still holds `expected`; answers its old text.
+#[tauri::command]
+pub async fn notes_agent_delete(
+    db: State<'_, Db>,
+    node_id: String,
+    name: String,
+    expected: Option<String>,
+) -> AppResult<RemoveOutcome> {
+    let root = node_root(&db, &node_id)?;
+    blocking(move || notes::remove(&root, &name, expected.as_deref())).await
+}
+
+/// Deletes a note of the project if the disk still holds `expected`: the Undo of an agent's new note,
+/// which may come after the agent's node is gone, so it names the project.
+#[tauri::command]
+pub async fn notes_remove(
+    db: State<'_, Db>,
+    project_id: String,
+    name: String,
+    expected: Option<String>,
+) -> AppResult<RemoveOutcome> {
+    let root = project_root(&db, &project_id)?;
+    blocking(move || notes::remove(&root, &name, expected.as_deref())).await
 }

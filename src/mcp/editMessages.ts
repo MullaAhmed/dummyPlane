@@ -53,6 +53,9 @@ export const editMessages = defineMessages({
     noteDeleted: (actor: string, start: string) => `${actor} deleted a quick note${start ? ` ("${start}")` : ""}`,
     fileDeleted: (actor: string, name: string) => `${actor} deleted file node "${name}"`,
     /** close_agent of a parent: `subAgents` of its own sub-agents closed with it. */
+    /** write_project_note and delete_project_note (`@/notes/agentTool`): a note of the project's notes, on the disk. */
+    projectNoteWritten: (actor: string, name: string) => `${actor} wrote note "${name}"`,
+    projectNoteDeleted: (actor: string, name: string) => `${actor} deleted note "${name}" from disk (its Undo lasts for this session)`,
     agentClosed: (actor: string, agent: string, subAgents: number) => `${actor} closed ${agent}${subAgents > 0 ? ` (and ${subAgents} ${subAgents === 1 ? "sub-agent" : "sub-agents"})` : ""}`,
     /** A mission's Manager decided (`./taskDecisions.ts`): a notice with no Undo. `left`: the agent it stopped, as `left` says it; "" for none. */
     taskRequeued: (actor: string, task: string, left: string) => `${actor} re-queued "${task}"${left ? ` (${left})` : ""}`,
@@ -280,6 +283,10 @@ export const editMessages = defineMessages({
     boardUsedSince: (board: string) => `board "${board}" was changed since, so it stays`,
     /** The Undo of a delete_board, the canvas not being loaded. */
     canvasGone: "the canvas is not loaded",
+    /** The Undo of write_project_note and delete_project_note (`@/notes/agentTool`). */
+    projectNoteChangedSince: (name: string) => `note "${name}" was changed again since, so it stays as it is`,
+    projectNoteGone: (name: string) => `note "${name}" is gone`,
+    projectNoteBackSince: (name: string) => `a note named "${name}" exists again since, so it stays as it is`,
     /** The Undo of a show_output that made or changed an output, which was changed again since. */
     outputChangedSince: (title: string) => `output "${title}" was changed again since, so it stays as it is`,
     outputGone: (title: string) => `output "${title}" is gone`,
@@ -433,6 +440,37 @@ export const editMessages = defineMessages({
       `${name}'s terminal is closed${subAgents > 0 ? `, with ${subAgents} of its own ${subAgents === 1 ? "sub-agent" : "sub-agents"}` : ""}. The user was told once and can bring ${subAgents > 0 ? "them" : "it"} back with Undo, stopped: a process cannot come back, so the user resumes ${subAgents > 0 ? "them" : "it"}.`,
     /** `names`: its sub-agents that are not done and stay open, joined. */
     stays: (names: string) => ` Still open, as they are not done: ${names}.`,
+  },
+  /** write_project_note and delete_project_note: the project's notes (`.dummyplane/notes/`), written and deleted by an agent or a Fleet (`@/notes/agentTool`). */
+  projectNotes: {
+    writeDescription:
+      "Write a note of the project's notes (.dummyplane/notes/, the ones the notes tool lists and reads): it creates the note, or replaces the whole text of the one of that name. " +
+      "Read an existing note with notes first, and give its whole new text. The note's name is a plain name without .md; its text is Markdown, and a [[name]] links to another note. " +
+      "It never overwrites a note that changed on the disk meanwhile: it refuses, and you read the note again. Only your own project's notes are reached. " +
+      "The user is told once, with an Undo that lasts for this session. Answers what was written.",
+    deleteDescription:
+      "Delete a note of the project's notes (.dummyplane/notes/) from the disk: there is no trash. " +
+      "The user is told once, with an Undo that writes the note back, and that Undo lasts for this session only: after that the note is gone for good. " +
+      "Only your own project's notes are reached, never a link or a note that cannot be read as text. Answers what was deleted.",
+    name: "The note's name as the notes tool lists it, without extension.",
+    text: "The note's whole text, in Markdown.",
+    nameMissing: "Give the note's name (name), as the notes tool lists it, without extension.",
+    nameNotText: "name is text: give it as a string.",
+    /** `name`: what was given, which ends with .md. */
+    nameExtension: (name: string) => `Give the note's name without extension: "${name.replace(/\.md$/i, "")}", not "${name}".`,
+    textMissing: "Give the note's whole text (text), in Markdown. An empty string makes an empty note.",
+    textNotText: "text is text: give it as a string.",
+    /** No note of that name stands in the project's notes. */
+    notFound: (name: string) => `No note named "${name}" in this project's notes: the notes tool lists them.`,
+    /** `did`: "written" or "deleted". */
+    changedMeanwhile: (name: string, did: "written" | "deleted") => `Note "${name}" changed on the disk meanwhile (the user, or another agent): nothing was ${did}. Read it again with the notes tool, then try again.`,
+    unchanged: (name: string) => `Note "${name}" already holds exactly that text: nothing was written.`,
+    created: (name: string, chars: number) =>
+      `Note "${name}" created (${chars} ${chars === 1 ? "character" : "characters"}). The user was told once and can delete it again with Undo, for this session.`,
+    replaced: (name: string, chars: number) =>
+      `Note "${name}" replaced: its whole text is now yours (${chars} ${chars === 1 ? "character" : "characters"}). The user was told once and can put the old text back with Undo, for this session only: after that it is gone for good.`,
+    deleted: (name: string) =>
+      `Note "${name}" deleted from the disk. The user was told once and can write it back with Undo, for this session only: after that it is gone for good.`,
   },
   /** What the Undo of a change to the scene (`@/agents/sceneUndo`) answers when it could not put everything back. */
   sceneUndo: {

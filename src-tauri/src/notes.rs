@@ -178,6 +178,49 @@ pub fn write(
     studio::write(&root, &file, text, expected)
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "status", rename_all = "camelCase")]
+pub enum RemoveOutcome {
+    /// The note is gone from the disk; `text` is what it held, to write it back.
+    Removed { text: String },
+    /// Nothing was removed; `disk` is what is there now, None when the note is gone.
+    Conflict { disk: Option<String> },
+}
+
+/// Deletes the note if the disk still holds `expected`; a note that is not there is a conflict
+/// too (`disk` None), so that nothing is removed twice. A link or a junction is no note and is
+/// never touched, as `for_agent` leaves it out. Only that one file goes. The old text comes back
+/// so that the removal can be undone: a note that cannot be read (binary, too big, not UTF-8) is
+/// not removed here.
+pub fn remove(project: &Path, name: &str, expected: Option<&str>) -> Result<RemoveOutcome, String> {
+    let file = note_file(name)?;
+    let root = notes_root(project, false)?;
+    let gone = Ok(RemoveOutcome::Conflict { disk: None });
+    if !root.is_dir() {
+        return gone;
+    }
+    let path = root.join(&file);
+    match path.symlink_metadata() {
+        Ok(meta) if meta.is_file() => {}
+        Ok(_) => return Err(format!("path refused: {name}")),
+        Err(err) if err.kind() == ErrorKind::NotFound => return gone,
+        Err(err) => return Err(err.to_string()),
+    }
+    let OpenedFile { text, version } = studio::read(&root, &file)?;
+    if expected != Some(version.as_str()) {
+        return Ok(RemoveOutcome::Conflict {
+            disk: Some(version),
+        });
+    }
+    // Checked again as late as it can be: a change in between is a conflict, not a loss.
+    let disk = studio::version(&root, &file)?;
+    if disk.as_deref() != Some(version.as_str()) {
+        return Ok(RemoveOutcome::Conflict { disk });
+    }
+    std::fs::remove_file(&path).map_err(|err| err.to_string())?;
+    Ok(RemoveOutcome::Removed { text })
+}
+
 /// The notes on the frame of a node's group; a scene is the interface's JSON, so
 /// whatever is malformed means no notes rather than an error.
 pub fn attached_in_scene(elements_json: &str, node_id: &str) -> Vec<String> {
@@ -522,6 +565,129 @@ mod tests {
         assert_eq!(list.skipped, 1);
         assert!(read(dir.path(), "link").is_err());
         assert!(write(dir.path(), "link", "x", None).is_err());
+    }
+
+    #[test]
+    fn removes_only_that_note_and_hands_back_its_text() {
+        let dir = project(&[("plan.md", b"# Plan\r\n"), ("other.md", b"keep")]);
+        let expected = version(dir.path(), "plan").unwrap().unwrap();
+        assert_eq!(
+            remove(dir.path(), "plan", Some(&expected)).unwrap(),
+            RemoveOutcome::Removed {
+                text: "# Plan\r\n".into()
+            }
+        );
+        assert!(!notes_of(dir.path()).join("plan.md").exists());
+        assert_eq!(
+            std::fs::read(notes_of(dir.path()).join("other.md")).unwrap(),
+            b"keep"
+        );
+        assert!(notes_of(dir.path()).is_dir());
+        // The text it handed back writes the note back as it was.
+        let WriteOutcome::Saved { version: back } =
+            write(dir.path(), "plan", "# Plan\r\n", None).unwrap()
+        else {
+            panic!("a conflict was not expected");
+        };
+        assert_eq!(back, expected);
+    }
+
+    #[test]
+    fn never_removes_what_changed_on_the_disk() {
+        let dir = project(&[("plan.md", b"agent")]);
+        let disk = version(dir.path(), "plan").unwrap();
+        assert_eq!(
+            remove(dir.path(), "plan", Some("old")).unwrap(),
+            RemoveOutcome::Conflict { disk: disk.clone() }
+        );
+        // No version at all means "there is no note": there is one.
+        assert_eq!(
+            remove(dir.path(), "plan", None).unwrap(),
+            RemoveOutcome::Conflict { disk }
+        );
+        assert_eq!(
+            std::fs::read(notes_of(dir.path()).join("plan.md")).unwrap(),
+            b"agent"
+        );
+    }
+
+    #[test]
+    fn a_refused_name_removes_nothing_and_creates_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("escape.md"), "mine").unwrap();
+        for name in ["../escape", "a/b", "a#b", "", ".hidden"] {
+            assert!(remove(dir.path(), name, Some("v")).is_err(), "{name}");
+        }
+        assert!(!dir.path().join(".dummyplane").exists());
+        assert!(dir.path().join("escape.md").exists());
+    }
+
+    #[test]
+    fn a_note_that_is_gone_is_a_conflict_and_creates_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        for expected in [Some("v"), None] {
+            assert_eq!(
+                remove(dir.path(), "plan", expected).unwrap(),
+                RemoveOutcome::Conflict { disk: None }
+            );
+        }
+        assert!(!dir.path().join(".dummyplane").exists());
+        let dir = project(&[("other.md", b"x")]);
+        assert_eq!(
+            remove(dir.path(), "plan", Some("v")).unwrap(),
+            RemoveOutcome::Conflict { disk: None }
+        );
+        assert!(notes_of(dir.path()).join("other.md").exists());
+    }
+
+    #[test]
+    fn a_folder_or_an_unreadable_note_is_never_removed() {
+        let big = vec![b'x'; studio::MAX_BYTES as usize + 1];
+        let dir = project(&[("binary.md", b"a\0b"), ("big.md", &big)]);
+        std::fs::create_dir(notes_of(dir.path()).join("folder.md")).unwrap();
+        for name in ["binary", "big", "folder"] {
+            assert!(remove(dir.path(), name, Some("v")).is_err(), "{name}");
+        }
+        for file in ["binary.md", "big.md", "folder.md"] {
+            assert!(notes_of(dir.path()).join(file).exists(), "{file}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn never_removes_a_junction_or_what_it_leads_to() {
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.md"), "secret").unwrap();
+        let dir = project(&[("good.md", b"x")]);
+        junction(&notes_of(dir.path()).join("link.md"), outside.path());
+        assert!(remove(dir.path(), "link", Some("v")).is_err());
+        assert!(notes_of(dir.path()).join("link.md").exists());
+        assert!(outside.path().join("secret.md").exists());
+        assert!(notes_of(dir.path()).join("good.md").exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn removing_refuses_a_notes_folder_that_leaves_the_project() {
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.md"), "secret").unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join(".dummyplane")).unwrap();
+        junction(&notes_of(dir.path()), outside.path());
+        assert!(remove(dir.path(), "secret", Some("v")).is_err());
+        assert!(outside.path().join("secret.md").exists());
+    }
+
+    #[test]
+    fn serializes_a_removal_for_the_interface() {
+        assert_eq!(
+            serde_json::to_value(RemoveOutcome::Removed { text: "t".into() }).unwrap(),
+            json!({ "status": "removed", "text": "t" })
+        );
+        assert_eq!(
+            serde_json::to_value(RemoveOutcome::Conflict { disk: None }).unwrap(),
+            json!({ "status": "conflict", "disk": null })
+        );
     }
 
     fn scene(elements: Value) -> String {

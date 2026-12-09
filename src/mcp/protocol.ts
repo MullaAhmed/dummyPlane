@@ -34,6 +34,8 @@ const TOOLS: Record<string, string> = {
   next_task: "next_task",
   tickets: "tickets",
   notes: "notes",
+  write_project_note: "write_project_note",
+  delete_project_note: "delete_project_note",
   board: "board",
   spawn_agent: "spawn_agent",
   installed_extras: "installed_extras",
