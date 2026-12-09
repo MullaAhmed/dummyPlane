@@ -7,7 +7,7 @@ import { GROUP_GAP, PADDING, PADDING_BOTTOM, PADDING_TOP } from "@/agents/groupL
 import { groupInfoOf } from "@/canvas/groups";
 import { isLaunching } from "@/agents/spawnFamily";
 import { addTerminal, removeNodes } from "@/agents/terminals";
-import { quietly } from "@/agents/arrivals";
+import { IN_VIEW, quietly } from "@/agents/arrivals";
 import { isSpawnWire, isWire, withBoardLink } from "@/agents/wires";
 import { emptyBoard, addCard } from "@/kanban/board";
 import { addTaskCards, boardChoices, chosenBoard, linkedBoards, NEW_BOARD, plannableCards, releaseBoards, setMissionBoard } from "@/kanban/fleetBoards";
@@ -129,6 +129,12 @@ describe("setUpBoard at the go-ahead", () => {
     expect(missionOf(nodesStore.getState().nodes.chef)).toMatchObject({ board: setup.boardId, manager: setup.managerId, boardMade: true });
     expect(missionRunner("chef")).toBe(setup.managerId);
     expect(vi.mocked(addTerminal).mock.calls[0][4]).toEqual(quietly("mission"));
+  });
+
+  it("brings the Manager into view with its board, so the view that shows it keeps the board off the lane (audit 3 F-20)", async () => {
+    await fleet();
+    const setup = await setUpBoard("chef", "w1", missionOf(nodesStore.getState().nodes.chef)!, "claude", IN_VIEW);
+    expect(vi.mocked(addTerminal).mock.calls[0][4]).toEqual({ reveal: true, alongside: [setup.boardId] });
   });
 
   it("reuses the board the mission was planned from (Plan with the fleet), where the user put it", async () => {

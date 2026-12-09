@@ -78,6 +78,15 @@ describe("fullSizeView", () => {
     const view = fullSizeView({ x: 1000, y: 500, width: 800, height: 400 }, { width: 1400, height: 900 });
     expect(view).toEqual({ zoom: { value: 1 }, scrollX: -700, scrollY: -250 });
   });
+
+  it("keeps the top edge of an element taller than the room on the area's, so a header is never cut by the bars (audit 3 F-20)", () => {
+    const area = { top: 72, right: 0, bottom: 62, left: 0 };
+    // 900 - 72 - 62 = 766 of room: a 800-high Fleet starts at the area's top, its foot runs on under the command bar.
+    expect(fullSizeView({ x: 1000, y: 500, width: 800, height: 800 }, { width: 1400, height: 900 }, area).scrollY).toBe(72 - 500);
+    // One that fits is centred as before, and one exactly as tall as the room lands on the same scroll either way.
+    expect(fullSizeView({ x: 1000, y: 500, width: 800, height: 766 }, { width: 1400, height: 900 }, area).scrollY).toBe(72 - 500);
+    expect(fullSizeView({ x: 1000, y: 500, width: 800, height: 400 }, { width: 1400, height: 900 }, area).scrollY).toBe((72 + 900 - 62) / 2 - 700);
+  });
 });
 
 describe("links", () => {

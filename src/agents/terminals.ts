@@ -92,7 +92,8 @@ export async function addTerminal(
   scene.write(place(scene.elements(), element));
   // Out of sight, Excalidraw would neither show it nor start its agent; in another workspace nothing mounts it at all.
   if (scene.shown && arrival.reveal) {
-    revealNode(element.id);
+    if (arrival.alongside) revealNode(element.id, { alongside: arrival.alongside });
+    else revealNode(element.id);
     return element.id;
   }
   startArrival(element.id, payload, scene.shown);

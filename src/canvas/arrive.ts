@@ -1,3 +1,5 @@
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { expandTerminal } from "@/nodes/terminal/minimize";
 import { focusTerminal } from "@/nodes/terminal/registry";
 import { currentWorkArea, laneOccupied } from "@/shell/lane";
@@ -185,12 +187,16 @@ function seenArea(occupied: boolean): Insets {
   return { top: TOP_ROW_HEIGHT, right: occupied ? LANE_ROOM : 0, bottom: BOTTOM_BAR_HEIGHT, left: 0 };
 }
 
-/** The scroll that centres `element` in `area` at the zoom `app` has: what `scrollToContent`'s fit held to that zoom lands on. */
+/**
+ * The scroll that centres `element` in `area` at the zoom `app` has: what `scrollToContent`'s fit held to that zoom lands on.
+ * One taller than the area keeps its top edge on the area's, as `fullSizeView` does: the header stays under the tab strip's edge, not cut by it.
+ */
 function centredIn(element: Rect, app: { width: number; height: number; zoom: { value: number } }, area: Insets) {
   const zoom = app.zoom.value;
+  const tall = element.height * zoom > app.height - area.bottom - area.top;
   return {
     scrollX: (app.width - area.right + area.left) / 2 / zoom - (element.x + element.width / 2),
-    scrollY: (app.height - area.bottom + area.top) / 2 / zoom - (element.y + element.height / 2),
+    scrollY: tall ? area.top / zoom - element.y : (app.height - area.bottom + area.top) / 2 / zoom - (element.y + element.height / 2),
   };
 }
 
@@ -203,13 +209,17 @@ function centredIn(element: Rect, app: { width: number; height: number; zoom: { 
  * - A node in sight in the window, even partly, beside the rails included, leaves the view alone.
  * - One the occupied lane hides whole moves the view only if the node the person was at (the active one: the Fleet
  *   whose Launch the mission was pressed) stays in sight after it; else the view stays where the press was.
+ * - `alongside`: nodes that came with it and stand beside it (the board a mission's Manager hangs under): the view
+ *   shows them together, so none of them runs under the lane (`revealTogether`).
  */
-export function revealNode(nodeId: string): boolean {
+export function revealNode(nodeId: string, { alongside = [] }: { alongside?: readonly string[] } = {}): boolean {
   const api = canvasStore.getState().api;
   const element = api?.getSceneElements().find((e) => e.id === nodeId);
   if (!api || !element) return false;
   const app = api.getAppState();
   const occupied = laneOccupied();
+  const others = alongside.flatMap((id) => api.getSceneElements().find((e) => e.id === id && !e.isDeleted) ?? []);
+  if (others.length > 0) return revealTogether(api, app, element, others, occupied);
   if (inSight(element, app, seenArea(occupied))) return true;
   const area = currentWorkArea();
   if (occupied && inSight(element, app, seenArea(false))) {
@@ -254,6 +264,36 @@ export function mostlyOutOfSight(nodeId: string): boolean | null {
   const bottom = Math.min((element.y + element.height + app.scrollY) * zoom, app.height - area.bottom);
   const shown = Math.max(0, right - left) * Math.max(0, bottom - top);
   return shown < (element.width * zoom * element.height * zoom) / 2;
+}
+
+/** How far past the work area a group of nodes may run and still be centred: what stands under the rail's and the lane's gaps and padding is no text. */
+const SLACK = 64;
+
+/**
+ * `main` (the one that must mount, so some of it shows) and the nodes `others` that came beside it, at the zoom the view
+ * has. Across, their box is centred in the work area when it fits or runs over it by little (`SLACK`: the gaps around the
+ * area, where nothing readable stands); else, with the lane occupied, its right edge goes on the area's, so what the lane
+ * would cut is never a node's end, and with it free its left edge goes on the area's, where the lines start. Down, `main` is centred as a reveal always did: it must show, and the others (placed beside it, and moved
+ * as the team forms) are not what that depends on. The view stays when `main` shows and nothing runs under the lane. It
+ * glides as a reveal does (audit 3 F-20).
+ */
+function revealTogether(api: ExcalidrawImperativeAPI, app: AppState, main: ExcalidrawElement, others: readonly ExcalidrawElement[], occupied: boolean): boolean {
+  const nodes = [main, ...others];
+  const zoom = app.zoom.value;
+  const area = currentWorkArea();
+  const left = Math.min(...nodes.map((n) => n.x));
+  const right = Math.max(...nodes.map((n) => n.x + n.width));
+  const underLane = occupied && (right + app.scrollX) * zoom > app.width - area.right;
+  if (inSight(main, app, seenArea(occupied)) && !underLane) return true;
+  const roomX = app.width - area.left - area.right;
+  const width = (right - left) * zoom;
+  const wide = occupied ? app.width - area.right - width : area.left;
+  const scrollX = (width <= roomX + SLACK ? area.left + (roomX - width) / 2 : wide) / zoom - left;
+  const scrollY = (area.top + (app.height - area.top - area.bottom) / 2) / zoom - (main.y + main.height / 2);
+  // `scrollToContent` centres its target in the area: a point of the scene that lands there under the scroll wanted.
+  const centre = { x: (area.left + app.width - area.right) / 2 / zoom - scrollX, y: (area.top + app.height - area.bottom) / 2 / zoom - scrollY };
+  api.scrollToContent({ ...main, x: centre.x - 0.5, y: centre.y - 0.5, width: 1, height: 1 }, { ...cameraMotion("app"), fitToContent: true, minZoom: zoom, maxZoom: zoom, canvasOffsets: area });
+  return true;
 }
 
 /** Some of the node shows in the zone utile (`area`), at the zoom the view has. */

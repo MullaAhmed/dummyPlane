@@ -301,7 +301,9 @@ export async function setUpBoard(
     }
     // Clear of an occupied lane whether or not it comes into view: the view then shows it beside the lane, not behind it.
     const place = (elements: readonly ExcalidrawElement[], element: ExcalidrawElement) => placeTerminal(elements, element, null, laneCovers(workspaceId));
-    managerId = (await addTerminal(workspaceId, payload, managerCenter(board), null, arrival, place)) ?? undefined;
+    // Its board comes into view with it, whole and clear of the lane: the view that shows the Manager alone slid the board under the Agents panel.
+    const shown: Arrival = arrival.reveal ? { ...arrival, alongside: [boardId] } : arrival;
+    managerId = (await addTerminal(workspaceId, payload, managerCenter(board), null, shown, place)) ?? undefined;
     if (!managerId) {
       if (boardMade) dropNodes(fleetId, workspaceId, [boardId]);
       unlinkBoard(boardId, linked);

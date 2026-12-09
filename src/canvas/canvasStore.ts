@@ -62,7 +62,9 @@ const WHOLE: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 
 /**
  * The view that shows an element at 100 %, centered in the viewport less `area` (the work area, shell/layout.ts: the
- * bars, the rails and an occupied lane). One wider than that keeps its left edge on the area's, where its lines start.
+ * bars, the rails and an occupied lane). One wider than that keeps its left edge on the area's, where its lines start;
+ * one taller keeps its top edge on the area's, where its header is (a Fleet with its mission panel open is taller than
+ * the window leaves), the foot running on under the command bar rather than the header under the tab strip.
  * Set in one `updateScene`: `scrollToContent` right after a zoom change keeps the zoom it read before it.
  */
 export function fullSizeView(
@@ -72,10 +74,11 @@ export function fullSizeView(
 ) {
   const room = viewport.width - area.left - area.right;
   const left = element.width <= room ? area.left + (room - element.width) / 2 : area.left;
+  const roomY = viewport.height - area.top - area.bottom;
   return {
     zoom: { value: 1 as NormalizedZoomValue },
     scrollX: left - element.x,
-    scrollY: (area.top + viewport.height - area.bottom) / 2 - (element.y + element.height / 2),
+    scrollY: element.height <= roomY ? (area.top + viewport.height - area.bottom) / 2 - (element.y + element.height / 2) : area.top - element.y,
   };
 }
 

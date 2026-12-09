@@ -228,7 +228,7 @@ export function freeSpotClear(spot: Rect, obstacles: readonly Rect[], avoid: rea
 }
 
 /** `box` stretched right, up and down without end: what lies right of its left edge, at any height. */
-function stretched(box: Rect): Rect {
+export function stretched(box: Rect): Rect {
   return { x: box.x, y: box.y - FAR, width: box.width + FAR, height: box.height + 2 * FAR };
 }
 

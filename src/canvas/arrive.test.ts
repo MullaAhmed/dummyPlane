@@ -405,6 +405,77 @@ describe("revealNode", () => {
     withScene(at100);
     expect(revealNode("nope")).toBe(false);
   });
+
+  describe("with the nodes that came beside it (a Manager and its board, audit 3 F-20)", () => {
+    // The board 1006 wide, left at 0; the Manager 720 wide under it, out of sight below a 1440x900 window with the lane occupied.
+    const board = { ...chef, id: "board", x: 0, y: 330, width: 1006, height: 394 };
+    const manager = { ...batman, id: "manager", x: 16, y: 892, width: 720, height: 440 };
+    const centreOf = (call: number) => scrollToContent.mock.calls[call][0] as { x: number; y: number };
+
+    it("centres the board across when it runs over the area by little, the Manager centred down as a reveal always did", () => {
+      laneStore.setState({ occupants: ["agents"] });
+      scene([board, manager], 1440, 900);
+      expect(revealNode("manager", { alongside: ["board"] })).toBe(true);
+      const area = workArea(true);
+      // 1006 across in an area of 1440 - 70 - 418 = 952: over by 54, within the slack, so centred. The Manager (892..1332) is centred down.
+      const scrollX = area.left + (1440 - area.left - area.right - 1006) / 2;
+      const scrollY = (area.top + 900 - area.bottom) / 2 - (892 + 220);
+      // The glide's target lands at the area's centre under that scroll.
+      expect(centreOf(0).x + 0.5).toBeCloseTo((area.left + 1440 - area.right) / 2 - scrollX);
+      expect(centreOf(0).y + 0.5).toBeCloseTo((area.top + 900 - area.bottom) / 2 - scrollY);
+      expect(scrollToContent.mock.calls[0][1]).toMatchObject({ canvasOffsets: area, minZoom: 1, maxZoom: 1 });
+    });
+
+    it("puts the right edge of what runs far over the area on the lane's edge, so the lane never cuts a node's end", () => {
+      laneStore.setState({ occupants: ["agents"] });
+      scene([{ ...board, width: 1100 }, manager], 1440, 900);
+      expect(revealNode("manager", { alongside: ["board"] })).toBe(true);
+      const area = workArea(true);
+      const scrollX = 1440 - area.right - 1100;
+      const scrollY = (area.top + 900 - area.bottom) / 2 - (892 + 220);
+      expect(centreOf(0).x + 0.5).toBeCloseTo((area.left + 1440 - area.right) / 2 - scrollX);
+      expect(centreOf(0).y + 0.5).toBeCloseTo((area.top + 900 - area.bottom) / 2 - scrollY);
+    });
+
+    it("keeps their left edge on the area's when they are wider than it and the lane is free: nothing to clear", () => {
+      scene([board, manager], 960, 600);
+      expect(revealNode("manager", { alongside: ["board"] })).toBe(true);
+      const area = workArea(false);
+      // 1006 wide in a 960 window: the board's left edge on the area's, the Manager centred down.
+      const scrollX = area.left;
+      const scrollY = (area.top + 600 - area.bottom) / 2 - (892 + 220);
+      expect(centreOf(0).x + 0.5).toBeCloseTo((area.left + 960 - area.right) / 2 - scrollX);
+      expect(centreOf(0).y + 0.5).toBeCloseTo((area.top + 600 - area.bottom) / 2 - scrollY);
+    });
+
+    it("centres the two across when they fit the area", () => {
+      laneStore.setState({ occupants: ["agents"] });
+      const narrow = { ...board, width: 500, height: 100 };
+      scene([narrow, { ...manager, y: 900, height: 100 }], 1440, 900);
+      expect(revealNode("manager", { alongside: ["board"] })).toBe(true);
+      const area = workArea(true);
+      // Their box across: 0..736 (the Manager ends at 16 + 720); the Manager (900..1000) is centred down.
+      const width = 736;
+      const scrollX = area.left + (1440 - area.left - area.right - width) / 2;
+      const scrollY = (area.top + 900 - area.bottom) / 2 - 950;
+      expect(centreOf(0).x + 0.5).toBeCloseTo((area.left + 1440 - area.right) / 2 - scrollX);
+      expect(centreOf(0).y + 0.5).toBeCloseTo((area.top + 900 - area.bottom) / 2 - scrollY);
+    });
+
+    it("leaves the view when the Manager shows and nothing runs under the lane", () => {
+      laneStore.setState({ occupants: ["agents"] });
+      scene([{ ...board, x: 20, y: 150, width: 600, height: 300 }, { ...manager, x: 30, y: 500, height: 200 }], 1440, 900);
+      expect(revealNode("manager", { alongside: ["board"] })).toBe(true);
+      expect(scrollToContent).not.toHaveBeenCalled();
+    });
+
+    it("moves it when the Manager shows but the board runs under the lane", () => {
+      laneStore.setState({ occupants: ["agents"] });
+      scene([{ ...board, x: 300, y: 150 }, { ...manager, x: 310, y: 500, height: 200 }], 1440, 900);
+      expect(revealNode("manager", { alongside: ["board"] })).toBe(true);
+      expect(scrollToContent).toHaveBeenCalledTimes(1);
+    });
+  });
 });
 
 describe("arriving at a terminal of a folded group", () => {

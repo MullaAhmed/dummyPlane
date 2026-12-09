@@ -61,6 +61,19 @@ describe("a new note's place", () => {
     expect(rect.x - (W + NOTE_GAP)).toBeGreaterThanOrEqual(0);
   });
 
+  it("stays clear of an occupied lane: left of it, under its host when there is no room beside it, else as it would have (audit 3 F-20)", () => {
+    const host = terminal("batman", 0, 0);
+    // The Agents panel's band starts a note's width short of where the note would end: it would be cut by it.
+    const lane = { x: W + 100, y: -500, width: 400, height: 3000 };
+    const rect = newNoteRect([host], host, NOTE, new Set(), [lane]);
+    expect(rect.x + rect.width).toBeLessThanOrEqual(lane.x);
+    expect(overlap(rect, host)).toBe(false);
+    expect(rect.y).toBeGreaterThan(H);
+    // A lane that leaves no room on its left at all changes nothing; nor does one the note clears.
+    expect(newNoteRect([host], host, NOTE, new Set(), [{ x: -5000, y: -500, width: 10_000, height: 3000 }])).toEqual({ x: W + NOTE_GAP, y: 0, ...NOTE });
+    expect(newNoteRect([host], host, NOTE, new Set(), [{ x: W + 10 * NOTE.width, y: -500, width: 400, height: 3000 }])).toEqual({ x: W + NOTE_GAP, y: 0, ...NOTE });
+  });
+
   it("never lands inside a group's frame: beside its terminal, just outside the frame", () => {
     const frame = createGroupFrame({ x: 0, y: 0, width: 2 * 32 + W, height: 48 + H + 56 }, "Olympus", { role: "general", pantheon: "greek" }) as ExcalidrawElement;
     const host = terminal("batman", 32, 48, { frameId: frame.id });

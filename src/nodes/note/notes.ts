@@ -2,6 +2,7 @@ import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement, NonDeletedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState } from "@excalidraw/excalidraw/types";
 import { toast } from "sonner";
+import { laneCovers } from "@/agents/laneCover";
 import { quietlyRemoved } from "@/agents/nodeRemoval";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { spawnTreeOf } from "@/agents/spawnLayout";
@@ -67,7 +68,7 @@ export async function addNote(hostId: string, { text = "", mark, focus = true }:
   const others = tree && tree.ids.size > 1 ? [...tree.ids].filter((id) => id !== hostId) : [];
   const byHost = notesByHost(elements);
   const ignore = new Set([...others, ...others.flatMap((id) => (byHost.get(id) ?? []).map((n) => n.id))]);
-  const rect = newNoteRect(elements, host, element, ignore);
+  const rect = newNoteRect(elements, host, element, ignore, laneCovers(record.workspaceId));
   const note = {
     ...element,
     x: rect.x,
