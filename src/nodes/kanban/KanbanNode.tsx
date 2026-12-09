@@ -5,6 +5,8 @@ import { Bot, Calendar, CircleDot, KanbanSquare, MoreHorizontal, Plus, RefreshCw
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { GreyedItem } from "@/menus/GreyedItem";
+import { GreyedHint } from "@/shell/GreyedHint";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
@@ -901,7 +903,11 @@ function CardMenu({
         }}
       >
         <DropdownMenuSub>
-          <DropdownMenuSubTrigger disabled={columns.length < 2}>{t.card.moveTo}</DropdownMenuSubTrigger>
+          <GreyedHint label={columns.length < 2 ? t.card.noOtherColumn : null} side="right">
+            <DropdownMenuSubTrigger disabled={columns.length < 2} className={cn(columns.length < 2 && "text-dp-text-3 data-disabled:opacity-100")}>
+              {t.card.moveTo}
+            </DropdownMenuSubTrigger>
+          </GreyedHint>
           <DropdownMenuSubContent className="w-48">
             {columns.map((column, index) =>
               column.id === columnId ? null : (
@@ -913,14 +919,14 @@ function CardMenu({
             )}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
-        <DropdownMenuItem disabled={first} onSelect={move(() => onStep("up"))}>
+        <GreyedItem why={first ? t.card.alreadyFirst : null} onSelect={move(() => onStep("up"))}>
           {t.card.moveUp}
           <DropdownMenuShortcut>Alt+↑</DropdownMenuShortcut>
-        </DropdownMenuItem>
-        <DropdownMenuItem disabled={last} onSelect={move(() => onStep("down"))}>
+        </GreyedItem>
+        <GreyedItem why={last ? t.card.alreadyLast : null} onSelect={move(() => onStep("down"))}>
           {t.card.moveDown}
           <DropdownMenuShortcut>Alt+↓</DropdownMenuShortcut>
-        </DropdownMenuItem>
+        </GreyedItem>
         <DropdownMenuSeparator />
         <DropdownMenuSub>
           <DropdownMenuSubTrigger>{t.card.sendTo}</DropdownMenuSubTrigger>

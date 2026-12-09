@@ -315,8 +315,11 @@ it("moves a card and sends it to a terminal from its menu, without a drag and wi
 
   await openMenu("c1");
   expect(items().map((i) => i.textContent)).toEqual(["Move to", "Move upAlt+↑", "Move downAlt+↓", "Send to"]);
-  // The first card cannot go up.
+  // The first card cannot go up, and its row says why.
   expect(item("Move up").hasAttribute("data-disabled")).toBe(true);
+  await act(async () => item("Move up").parentElement!.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 450)));
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Already first in its column");
   await act(async () => press(item("Move to"), "ArrowRight"));
   // The other columns only, the next one with its key.
   expect(subItems().map((i) => i.textContent)).toEqual(["DoneAlt+→"]);

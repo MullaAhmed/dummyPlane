@@ -10,6 +10,7 @@ import {
 import { toastError } from "@/lib/errorToast";
 import { useMessages } from "@/i18n";
 import { projectsStore, useProjects } from "@/store/projects";
+import { GreyedItem } from "@/menus/GreyedItem";
 import { shellMessages } from "./messages";
 
 /** "mk-webapp ⌄" in the title bar: recent projects, the home screen, closing the project. */
@@ -30,9 +31,9 @@ export function ProjectPicker() {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-72">
         {recent.map((project) => (
-          <DropdownMenuItem
+          <GreyedItem
             key={project.id}
-            disabled={project.missing}
+            why={project.missing ? t.folderMissing : null}
             onSelect={() => {
               if (project.id === activeId) return;
               void projectsStore.getState().open(project.id).catch((error: unknown) => toastError(t.openFailed, { error }));
@@ -46,7 +47,7 @@ export function ProjectPicker() {
               </span>
             </span>
             {project.id === activeId && <Check className="ml-auto" />}
-          </DropdownMenuItem>
+          </GreyedItem>
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem onSelect={() => projectsStore.getState().goHome()}>{t.allProjects}</DropdownMenuItem>

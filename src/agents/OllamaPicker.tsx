@@ -9,6 +9,7 @@ import { useMessages } from "@/i18n";
 import { listOllamaModels, type OllamaLaunch, type OllamaMode } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
 import { AccentButton, Hint } from "@/shell/buttons";
+import { GreyedHint } from "@/shell/GreyedHint";
 import { BACK, LINK } from "./InstallPrompt";
 import { OLLAMA_SUGGESTIONS, sameOllamaModel, validOllamaModel } from "./installCommands";
 import { agentsMessages } from "./messages";
@@ -140,9 +141,11 @@ export function OllamaPicker(props: { aiderAvailable: boolean; onBack: () => voi
             }}
             className="h-8 min-w-0 rounded-md font-mono text-xs md:text-xs"
           />
-          <AccentButton type="submit" disabled={down}>
-            {t.pull}
-          </AccentButton>
+          <GreyedHint label={down ? t.pullDown : null} side="top" className="cursor-not-allowed">
+            <AccentButton type="submit" disabled={down}>
+              {t.pull}
+            </AccentButton>
+          </GreyedHint>
         </div>
         {invalid && (
           <p id={invalidId} role="alert" className="text-(length:--text-ui) leading-5 text-dp-danger">

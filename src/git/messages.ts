@@ -22,6 +22,9 @@ export const gitMessages = defineMessages(
       messagePlaceholder: "Describe what this commit changes",
       commit: (count: number) => `Commit (${count})`,
       committing: "Committing…",
+      /** Why Commit is greyed: what it still needs. */
+      needFile: "Check at least one file",
+      needMessage: "Write a message first",
       committed: (hash: string) => `Commit ${hash} created`,
       // What a screen reader hears on the list's one tab stop (P2-16).
       keys: "Up and Down move between the files, Enter shows the diff, Space includes or leaves out the file, Delete discards its changes",

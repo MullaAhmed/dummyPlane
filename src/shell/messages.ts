@@ -116,7 +116,7 @@ export const shellMessages = defineMessages(
     /** The start-up error screen: what failed, then the ways out. */
     statusScreen: { tryAgain: "Try again", openLogs: "Open the logs folder", troubleshooting: "Troubleshooting…" },
     modeExit: { zen: "Leave zen mode", reading: "Leave reading mode" },
-    projectPicker: { project: "Project", allProjects: "All projects…", closeProject: "Close the project", openFailed: "Could not open the project", closeFailed: "Could not close the project" },
+    projectPicker: { project: "Project", allProjects: "All projects…", closeProject: "Close the project", openFailed: "Could not open the project", closeFailed: "Could not close the project", folderMissing: "Folder not found" },
     searchField: { project: "Search for a project", inProject: (name: string) => `Search in ${name}`, shortcut: "Ctrl+P" },
     settings: {
       theme: "Theme",
@@ -257,6 +257,10 @@ export const shellMessages = defineMessages(
       nameField: "Workspace name",
       moveLeft: "Move left",
       moveRight: "Move right",
+      /** Why a greyed row is: said in its hint, never left to be guessed. */
+      alreadyFirst: "Already the first tab",
+      alreadyLast: "Already the last tab",
+      onlyCanvas: "The project's only canvas",
       folder: "Folder…",
       useProjectFolder: "Use the project folder",
       folderNote: "Applies to what starts next; terminals already open stay where they are",

@@ -96,6 +96,10 @@ it("says the server is down, offers no download that would fail, and tries again
   expect(host.textContent).toContain("The Ollama server is not responding: open the Ollama app, then try again");
   expect(host.querySelector("[data-suggestion]")).toBeNull();
   expect(button("Download")!.disabled).toBe(true);
+  // A greyed button says why: its wrapper takes the pointer it does not.
+  await act(async () => button("Download")!.parentElement!.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 450)));
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Waiting for the server");
   await type("mistral:7b");
   await submit();
   expect(onPull).not.toHaveBeenCalled();

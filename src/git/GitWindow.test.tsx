@@ -238,6 +238,20 @@ describe("the commit", () => {
     expect(button("Commit (2)")!.disabled).toBe(false);
   });
 
+  it("says what Commit lacks while it is greyed: the files, then the message", async () => {
+    await render();
+    const why = async () => {
+      await act(async () => button("Commit (2)")!.parentElement!.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })));
+      await act(async () => new Promise((resolve) => setTimeout(resolve, 450)));
+      const said = document.querySelector('[role="tooltip"]')?.textContent ?? "";
+      await act(async () => button("Commit (2)")!.parentElement!.dispatchEvent(new PointerEvent("pointerleave", { bubbles: true, pointerType: "mouse" })));
+      return said;
+    };
+    expect(await why()).toBe("Write a message first");
+    await typeMessage("fix: something");
+    expect(button("Commit (2)")!.disabled).toBe(false);
+  });
+
   it("commits the checked files only, then empties the message and reads again", async () => {
     await render();
     await act(async () => check("Include b.txt").click());

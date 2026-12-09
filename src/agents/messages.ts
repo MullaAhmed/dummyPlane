@@ -316,6 +316,8 @@ export const agentsMessages = defineMessages({
       pullLabel: "Download a model",
       pullPlaceholder: "name:tag",
       pull: "Download",
+      /** Why Download is greyed: the server it asks is not answering. */
+      pullDown: "Waiting for the server",
       pullInvalid: "This is not an Ollama model name",
       pullHint: "The download shows in a terminal on the canvas",
       suggestions: "Suggestions",

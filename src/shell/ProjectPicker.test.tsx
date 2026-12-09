@@ -41,6 +41,28 @@ it("names the open project in the title bar, lists recent projects with their pa
   host.remove();
 });
 
+it("greys a project whose folder is gone and says so in its hint", async () => {
+  projectsStore.setState({
+    projects: [
+      { id: "p1", name: "a", path: "C:/a", position: 0, lastOpenedAt: 2, workspaceCount: 1, missing: false, liveAgents: 0 },
+      { id: "p2", name: "acme-docs", path: "C:/docs", position: 1, lastOpenedAt: 1, workspaceCount: 1, missing: true, liveAgents: 0 },
+    ],
+    activeId: "p1",
+  } as never);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<ProjectPicker />));
+  await act(async () => host.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  const gone = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent?.startsWith("acme-docs"))!;
+  expect(gone.hasAttribute("data-disabled")).toBe(true);
+  await act(async () => gone.parentElement!.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 450)));
+  expect(document.querySelector('[role="tooltip"]')?.textContent).toBe("Folder not found");
+  await act(async () => root.unmount());
+  host.remove();
+});
+
 it("does not reopen the project already open, and tells when opening another fails", async () => {
   projectsStore.setState({
     projects: [

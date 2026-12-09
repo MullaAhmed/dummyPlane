@@ -262,6 +262,15 @@ it("moves a tab with Alt+arrows from the keyboard, or by dragging it onto anothe
   expect(tabs().map((t) => t.dataset.tab)).toEqual(["w1", "w2"]);
 });
 
+/** What the app's hint says of a greyed control once the pointer is on its wrapper: a disabled control takes none. */
+async function reasonOf(control: HTMLElement | undefined): Promise<string> {
+  await act(async () => control!.parentElement!.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" })));
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 450)));
+  const said = document.querySelector('[role="tooltip"]')?.textContent ?? "";
+  await act(async () => control!.parentElement!.dispatchEvent(new PointerEvent("pointerleave", { bubbles: true, pointerType: "mouse" })));
+  return said;
+}
+
 describe("the folder of a workspace", () => {
   const withFolder = (folder: string | null, extra: Partial<Workspace>[] = []) =>
     act(async () =>
@@ -323,6 +332,16 @@ describe("the folder of a workspace", () => {
     await act(async () => item("Use the project folder")!.click());
     expect(folderWrites).toEqual([{ id: "w1", folder: null }]);
     expect(folderTag("w1")).toBeNull();
+  });
+
+  it("says why Move left, Move right and Delete are greyed: the first tab, the last one, the only canvas", async () => {
+    await withFolder(null);
+    await openMenu("w1");
+    const left = item("Move left");
+    expect(left!.hasAttribute("data-disabled")).toBe(true);
+    expect(await reasonOf(left)).toBe("Already the first tab");
+    expect(item("Move right")!.hasAttribute("data-disabled")).toBe(false);
+    expect(item("Delete")!.hasAttribute("data-disabled")).toBe(false);
   });
 
   it("tells that terminals already open stay where they are", async () => {

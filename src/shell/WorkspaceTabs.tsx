@@ -19,6 +19,7 @@ import { useProjects } from "@/store/projects";
 import { useRunningCount } from "@/store/running";
 import { ownFolder } from "@/store/workspaceFolder";
 import { canRemove as removable, isCanvas, isCode, isNotes, isSettings, useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
+import { GreyedItem } from "@/menus/GreyedItem";
 import { HintedButton, IconButton } from "./buttons";
 import { TABS_HEIGHT } from "./layout";
 import { shellMessages } from "./messages";
@@ -201,19 +202,19 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
               <DropdownMenuSeparator />
             </>
           )}
-          <DropdownMenuItem disabled={index === 0} onSelect={() => void workspacesStore.getState().move(workspace.id, index - 1)}>
+          <GreyedItem why={index === 0 ? t.alreadyFirst : null} onSelect={() => void workspacesStore.getState().move(workspace.id, index - 1)}>
             {t.moveLeft}
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={index === count - 1} onSelect={() => void workspacesStore.getState().move(workspace.id, index + 1)}>
+          </GreyedItem>
+          <GreyedItem why={index === count - 1 ? t.alreadyLast : null} onSelect={() => void workspacesStore.getState().move(workspace.id, index + 1)}>
             {t.moveRight}
-          </DropdownMenuItem>
-          <DropdownMenuItem
-            disabled={!canRemove}
+          </GreyedItem>
+          <GreyedItem
+            why={canRemove ? null : t.onlyCanvas}
             variant="destructive"
             onSelect={() => void removeWorkspace(workspace, running).catch(fail("deleteFailed"))}
           >
             {t.delete}
-          </DropdownMenuItem>
+          </GreyedItem>
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

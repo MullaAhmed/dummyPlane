@@ -44,6 +44,10 @@ export const kanbanNodeMessages = defineMessages<{
     moveTo: string;
     moveUp: string;
     moveDown: string;
+    /** Why Move up, Move down and Move to are greyed. */
+    alreadyFirst: string;
+    alreadyLast: string;
+    noOtherColumn: string;
     sendTo: string;
     noTerminal: string;
     moved: (column: string, position: number, count: number) => string;
@@ -94,6 +98,9 @@ export const kanbanNodeMessages = defineMessages<{
       moveTo: "Move to",
       moveUp: "Move up",
       moveDown: "Move down",
+      alreadyFirst: "Already first in its column",
+      alreadyLast: "Already last in its column",
+      noOtherColumn: "No other column",
       sendTo: "Send to",
       noTerminal: "No terminal on this canvas",
       moved: (column, position, count) => `Moved to ${column}, ${position} of ${count}`,

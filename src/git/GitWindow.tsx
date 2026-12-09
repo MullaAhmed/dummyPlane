@@ -20,6 +20,7 @@ import { reviewMessages } from "@/review/messages";
 import { CutHint, PathTail } from "@/review/PathTail";
 import { useReview } from "@/review/reviewStore";
 import { AccentButton, Hint, IconButton, QuietButton } from "@/shell/buttons";
+import { GreyedHint } from "@/shell/GreyedHint";
 import { LANE_BOTTOM, LANE_TOP } from "@/shell/layout";
 import { useWorkWindowPlace } from "@/shell/lane";
 import { useKeepToastsOff } from "@/shell/toastLift";
@@ -513,9 +514,12 @@ function ChangesTab(props: {
             onChange={(e) => setMessage(e.target.value)}
             className="min-h-0 resize-none rounded-md px-2 py-1.5 text-xs field-sizing-fixed md:text-xs"
           />
-          <AccentButton disabled={committing || chosen.length === 0 || !message.trim()} onClick={() => void commit()}>
-            {committing ? t.committing : t.commit(chosen.length)}
-          </AccentButton>
+          {/* Greyed, it says what it lacks: the files first, then the message. */}
+          <GreyedHint label={committing ? null : chosen.length === 0 ? t.needFile : !message.trim() ? t.needMessage : null} side="top" className="cursor-not-allowed [&>button]:w-full">
+            <AccentButton disabled={committing || chosen.length === 0 || !message.trim()} onClick={() => void commit()} className="w-full">
+              {committing ? t.committing : t.commit(chosen.length)}
+            </AccentButton>
+          </GreyedHint>
         </div>
       </div>
       {selected && <GitDiff key={selected.path} path={path} file={selected} refresh={refresh} />}
