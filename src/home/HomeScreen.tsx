@@ -1,10 +1,9 @@
-import { useEffect, type ComponentProps } from "react";
+import { useEffect } from "react";
 import { FolderPlus, LifeBuoy } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { agentsStore } from "@/agents/agentsStore";
 import { toastError } from "@/lib/errorToast";
 import { messages, useMessages } from "@/i18n";
-import { cn } from "@/lib/utils";
 import { AccentButton } from "@/shell/buttons";
 import { SearchField } from "@/shell/SearchField";
 import { TitleBar } from "@/shell/TitleBar";
@@ -16,11 +15,6 @@ import { GettingStarted, gettingStartedShown, useHasAgent } from "./GettingStart
 import { homeMessages } from "./messages";
 import { ProjectCard } from "./ProjectCard";
 
-/** The header's "Add a project" while another action is the screen's primary: the raised surface with a hairline. */
-function OutlineButton({ className, ...props }: ComponentProps<typeof Button>) {
-  return <Button type="button" variant="outline" className={cn("px-4 text-(length:--text-ui) font-normal [&_svg:not([class*='size-'])]:size-4", className)} {...props} />;
-}
-
 /** Projects as glass cards under the title bar; a click opens one on its last workspace. */
 export function HomeScreen() {
   const t = useMessages(homeMessages);
@@ -28,9 +22,6 @@ export function HomeScreen() {
   const hasAgent = useHasAgent();
   // "Getting started" holds the first steps: the empty list does not say it again under it.
   const guiding = gettingStartedShown(hasAgent, projects.length > 0);
-  // One filled button per state: "Install Claude Code" while no agent is installed, "Add a project" after.
-  const AddButton = hasAgent === false ? OutlineButton : AccentButton;
-
   useEffect(() => {
     void projectsStore.getState().refresh();
     agentsStore
@@ -47,9 +38,10 @@ export function HomeScreen() {
         <div className="relative mx-auto max-w-5xl px-8 pb-12 pt-8">
           <header className="mb-6 flex items-center justify-between">
             <h1 className="text-2xl font-medium text-dp-text">{t.title}</h1>
-            <AddButton onClick={() => void addProject()}>
+            {/* The screen's one filled button: no CLI leads the install cards, so none takes it. */}
+            <AccentButton onClick={() => void addProject()}>
               <FolderPlus /> {t.add}
-            </AddButton>
+            </AccentButton>
           </header>
           <GettingStarted hasProject={projects.length > 0} />
           {projects.length === 0 ? (

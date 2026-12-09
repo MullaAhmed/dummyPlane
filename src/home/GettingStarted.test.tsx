@@ -67,7 +67,7 @@ const render = () => act(async () => root.render(<HomeScreen />));
 const panel = () => host.querySelector<HTMLElement>("[data-getting-started]");
 const button = (text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(text))!;
 
-it("guides a newcomer without agent nor project: three steps, Claude Code's command first", async () => {
+it("guides a newcomer without agent nor project: three steps, then one card per installable CLI, none recommended", async () => {
   await render();
   expect(panel()?.textContent).toContain("Getting started");
   const steps = [...panel()!.querySelectorAll<HTMLElement>("li[data-step]")].map((li) => [li.dataset.step, li.dataset.done]);
@@ -78,9 +78,23 @@ it("guides a newcomer without agent nor project: three steps, Claude Code's comm
   ]);
   const card = host.querySelector<HTMLElement>("[data-no-agent]")!;
   expect(card.textContent).toContain("No coding agent found");
-  expect(card.querySelector("code")!.textContent).toBe("irm https://claude.ai/install.ps1 | iex");
-  // Claude Code first: the fleet, missions and usage need it.
-  expect(card.textContent!.indexOf("Claude Code")).toBeLessThan(card.textContent!.indexOf("Codex"));
+  // The catalog's order, every card of the same shape: no lead, no recommendation.
+  const cards = [...card.querySelectorAll<HTMLElement>("[data-agent-card]")];
+  expect(cards.map((c) => c.dataset.agentCard)).toEqual(["claude", "codex", "gemini", "qwen", "cursor", "opencode", "aider", "ollama"]);
+  for (const c of cards) {
+    expect(c.querySelectorAll("[data-install]")).toHaveLength(1);
+    expect(c.querySelectorAll("[data-copy]")).toHaveLength(1);
+    expect(c.querySelectorAll("[data-link]")).toHaveLength(1);
+  }
+  expect(card.textContent).not.toMatch(/recommended|Required for/i);
+});
+
+it("tells, from the capability table, what each card's CLI gets from dummyPlane", async () => {
+  await render();
+  const line = (id: string) => host.querySelector(`[data-agent-card='${id}'] [data-features]`)!.textContent;
+  expect(line("claude")).toBe("Runs Fleets, sub-agents and the usage meter");
+  expect(line("codex")).toBe("Runs Fleets and sub-agents");
+  for (const id of ["gemini", "qwen", "cursor", "opencode", "aider", "ollama"]) expect(line(id), id).toBe("Opens as a terminal on the canvas");
 });
 
 it("names, for launching an agent, only the routes that exist: the canvas's right-click and the palette's Ctrl+Shift+P, never Ctrl+K", async () => {
@@ -90,20 +104,24 @@ it("names, for launching an agent, only the routes that exist: the canvas's righ
   expect(hint).not.toContain("Ctrl+K");
 });
 
-it("copies Claude Code's install command and opens the official pages", async () => {
+it("copies any CLI's install command and opens its official page", async () => {
   const writeText = vi.fn(() => Promise.resolve());
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
   await render();
-  await act(async () => button("Copy").click());
+  await act(async () => host.querySelector<HTMLElement>("[data-copy='claude']")!.click());
   expect(writeText).toHaveBeenCalledWith("irm https://claude.ai/install.ps1 | iex");
-  const codex = [...host.querySelectorAll<HTMLElement>("[data-no-agent] [data-link]")].find((a) => a.textContent?.includes("Codex"))!;
-  await act(async () => codex.click());
+  await act(async () => host.querySelector<HTMLElement>("[data-copy='codex']")!.click());
+  expect(writeText).toHaveBeenLastCalledWith('powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"');
+  await act(async () => host.querySelector<HTMLElement>("[data-no-agent] [data-link='codex']")!.click());
   expect(openUrl).toHaveBeenCalledWith("https://github.com/openai/codex");
 });
 
-it("installs Claude Code in one click: its command is already on screen", async () => {
+it("shows every CLI's command before installing it, Claude's included", async () => {
   await render();
-  await act(async () => button("Install Claude Code").click());
+  await act(async () => host.querySelector<HTMLButtonElement>("[data-install='claude']")!.click());
+  expect(installFromHome).not.toHaveBeenCalled();
+  expect(host.querySelector("[data-install-prompt='claude'] code")!.textContent).toBe("irm https://claude.ai/install.ps1 | iex");
+  await act(async () => button("Run in a terminal").click());
   expect(installFromHome).toHaveBeenCalledWith("claude");
   expect(host.querySelector("[data-install-prompt]")).toBeNull();
 });
@@ -140,9 +158,9 @@ it("says where the install terminal will open", async () => {
 it("words the install in English", async () => {
   await render();
   const card = host.querySelector("[data-no-agent]")!;
-  expect(card.textContent).toContain("Install Claude Code");
+  expect(card.querySelector("[data-install='claude']")!.getAttribute("aria-label")).toBe("Install Claude");
   expect(card.textContent).toContain("The install terminal opens on a project's canvas: pick its folder first");
-  expect(card.textContent).toContain("The other agents:");
+  expect(card.textContent).toContain("Install any one of these, then check again");
 });
 
 it("reads Windows' PATH again before looking for the agents, then shows the steps done", async () => {
@@ -203,18 +221,18 @@ it("tells screen readers a step is done, with text instead of an aria-label on a
 it("tells the user when the clipboard refuses the install command", async () => {
   Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn(() => Promise.reject(new Error("denied"))) }, configurable: true });
   await render();
-  await act(async () => button("Copy").click());
+  await act(async () => host.querySelector<HTMLElement>("[data-copy='claude']")!.click());
   expect(toast.error).toHaveBeenCalled();
 });
 
 /** The filled (accent) buttons of the screen: the outline and ghost ones carry a variant of their own. */
 const filled = () => [...host.querySelectorAll<HTMLButtonElement>('button[data-variant="default"]')].map((b) => b.textContent?.trim());
 
-it("has one filled button per state: Install Claude Code with no agent, then Add a project", async () => {
+it("has one filled button in every state, Add a project: no CLI leads the install cards", async () => {
   await render();
-  expect(filled()).toEqual(["Install Claude Code"]);
+  expect(filled()).toEqual(["Add a project"]);
   expect(button("Check again").dataset.variant).toBe("outline");
-  expect(button("Add a project").dataset.variant).toBe("outline");
+  expect(host.querySelector<HTMLElement>("[data-install='claude']")!.dataset.variant).toBe("outline");
   await act(async () => root.unmount());
   agents = only("claude");
   root = createRoot(host);
