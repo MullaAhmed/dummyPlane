@@ -63,6 +63,21 @@ describe("the one-entry rule", () => {
 });
 
 describe("a level opened by the pointer", () => {
+  it("keeps the place under the pointer where it is when the level appears after the first look at the agents, not where the click was (F5)", async () => {
+    // Nothing is known yet: Other agent's level waits for the first look, and opens on what it finds.
+    agentsStore.setState({ agents: [], loaded: false } as never);
+    open();
+    chooseSlot(6, { at: { x: 200, y: 300 } });
+    expect(ring().arc ?? null).toBeNull();
+    // The pointer drifts within the chip while the look runs.
+    pointTo(6, { x: 214, y: 322 });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ring().arc?.label).toBe("Other agent…");
+    // Unarmed under where the pointer is now: it lights only once the pointer has moved away from there.
+    expect(ring().arc!.under).toEqual({ x: 214, y: 322 });
+  });
+
   it("starts unarmed under it: a click, a second click at once and a release choose nothing until the pointer moves", async () => {
     open();
     // The click on Arrange (place 5): the level's place there is « 3 columns ».
