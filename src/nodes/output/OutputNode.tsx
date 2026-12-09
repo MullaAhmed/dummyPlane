@@ -70,14 +70,16 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
             send: (message, label) => {
               if (!isRunning(sourceId)) {
                 toast(t.notSent(sourceName));
-                return;
+                return false;
               }
               notify(sourceId, `The user clicked “${oneLine(label)}” in your output “${oneLine(title)}”: ${oneLine(message)}`);
               toast(t.sent(label, sourceName));
+              return true;
             },
+            scope: nodeId,
           }
         : {},
-    [sourceId, sourceName, title, t],
+    [sourceId, sourceName, title, t, nodeId],
   );
 
   if (hidden) return null;

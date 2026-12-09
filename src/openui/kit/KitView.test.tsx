@@ -66,7 +66,7 @@ describe("what a click does", () => {
     const host = await show('root = Stack([Button("Fix it", @ToAssistant("Fix the failing test"))])', {}, { send });
     await click(button(host, "Fix it"));
     expect(send).toHaveBeenCalledTimes(1);
-    expect(send).toHaveBeenCalledWith("Fix the failing test", "Fix the failing test");
+    expect(send).toHaveBeenCalledWith("Fix the failing test", "Fix it");
   });
 
   it("does nothing where no agent listens, and nothing for an empty message", async () => {

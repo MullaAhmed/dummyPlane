@@ -19,7 +19,7 @@ export function thumbnailWidth(width: unknown): number {
 }
 
 /** Why a placeholder stands where an image should: the command's refusals, a path that is not absolute and local, a file that does not draw. */
-type Reason = ImageRefusal | "path" | "broken";
+type Reason = ImageRefusal | "path" | "broken" | "web";
 
 const words = (value: unknown) => (typeof value === "string" ? value : typeof value === "number" ? String(value) : "").trim();
 
@@ -86,7 +86,7 @@ export function Picture(props: { path: unknown; alt: unknown; caption?: unknown;
 }
 
 /** Why an image is not there, small, at the thumbnail's width: the reason first, the file's name under it. */
-function Placeholder(props: { reason: Reason; alt: string; path: string }) {
+export function Placeholder(props: { reason: Reason; alt: string; path: string }) {
   const t = useMessages(openuiMessages);
   const why = {
     notFound: t.imageNotFound,
@@ -95,6 +95,7 @@ function Placeholder(props: { reason: Reason; alt: string; path: string }) {
     tooLarge: t.imageTooLarge,
     unreadable: t.imageUnreadable,
     broken: t.imageBroken,
+    web: t.imageWeb,
   }[props.reason];
   return (
     <div

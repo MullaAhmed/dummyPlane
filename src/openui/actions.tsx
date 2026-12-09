@@ -8,8 +8,13 @@ import { openUrl } from "@tauri-apps/plugin-opener";
  * message to the agent the output came from, on the user's click only.
  */
 export interface OutputActions {
-  /** Sends a Button's message to the output's agent; absent where no agent listens (the Button is then disabled). */
-  send?: (message: string, label: string) => void;
+  /**
+   * Sends a Button's message to the output's agent; absent where no agent listens (the Button is then disabled). It answers false when
+   * the app refused it (the agent is not running): the Button then stays as it was; anything else is a send.
+   */
+  send?: (message: string, label: string) => boolean | void;
+  /** The output this is for (its node): a Button that was sent stays sent across a re-render of it. */
+  scope?: string;
 }
 
 const ActionsContext = createContext<OutputActions>({});

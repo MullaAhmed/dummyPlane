@@ -42,7 +42,7 @@ export default (env: unknown) => {
 };
 `,
 );
-if (flag("--probe")) writeFileSync(probe, `(globalThis as { __kitProbe?: unknown }).__kitProbe = [() => import("@openuidev/react-ui/genui-lib"), () => import("@openuidev/react-lang")];\n`);
+if (flag("--probe")) writeFileSync(probe, `(globalThis as { __kitProbe?: unknown }).__kitProbe = [() => import("@openuidev/react-ui/genui-lib"), () => import("./src/openui/kit/KitView")];\n`);
 
 try {
   const build = spawnSync(process.execPath, [join(root, "node_modules/vite/bin/vite.js"), "build", "--config", wrapper], { cwd: root, encoding: "utf8", maxBuffer: 1 << 28 });
@@ -57,13 +57,15 @@ try {
 const manifest = JSON.parse(readFileSync(join(out, ".vite/manifest.json"), "utf8"));
 const gz = (file) => gzipSync(readFileSync(join(out, file)), { level: 9 }).length;
 const kb = (bytes) => Math.round((bytes / 1024) * 10) / 10;
+/** What loads when code is shown, not when an output first draws: the Code Studio's highlighter and the language packs it pulls. Counted apart. */
+const isHighlighter = (key) => /(^|[\\/])src[\\/]openui[\\/]highlight\.ts$/.test(key) || /(^|[\\/])src[\\/]studio[\\/]/.test(manifest[key]?.src ?? key) || /@codemirror|@lezer|codemirror/.test(manifest[key]?.src ?? key);
 const isIcon = (key) => /lucide-react[\\/]dist[\\/]esm[\\/]icons[\\/]/.test(key) || /lucide-react.*[\\/]icons[\\/]/.test(manifest[key]?.src ?? key);
 
 /** Every chunk reached from `keys` by static imports (and, with `dynamic`, by dynamic imports), less `skip`, less the per-icon chunks. */
 function reach(keys, { dynamic = false, skip = new Set() } = {}) {
   const seen = new Set();
   const visit = (key) => {
-    if (seen.has(key) || skip.has(key) || !manifest[key] || isIcon(key)) return;
+    if (seen.has(key) || skip.has(key) || !manifest[key] || isIcon(key) || isHighlighter(key)) return;
     seen.add(key);
     for (const next of manifest[key].imports ?? []) visit(next);
     if (dynamic) for (const next of manifest[key].dynamicImports ?? []) visit(next);
@@ -94,6 +96,7 @@ const result = {
   firstRenderGzKb: viewKey ? kb(sizeOf(firstRender)) : null,
   firstRenderChunks: [...firstRender].map((key) => [manifest[key].file, kb(gz(manifest[key].file))]).sort((a, b) => b[1] - a[1]),
   probeGzKb: probeKey ? kb(sizeOf(probeSet)) : null,
+  probeChunks: [...probeSet].map((key) => [manifest[key].file, kb(gz(manifest[key].file))]).sort((a, b) => b[1] - a[1]),
   cssGzKb: cssGz(openuiCss),
   appCssGzKb: cssGz(appCss),
   distAssetFiles: assets.length,
@@ -108,14 +111,16 @@ if (result.firstRenderGzKb !== null && result.firstRenderGzKb > BUDGET.firstRend
 if (result.probeGzKb !== null && result.probeGzKb > BUDGET.firstRenderKb) failures.push(`kit probe ${result.probeGzKb} kB gzip > ${BUDGET.firstRenderKb}`);
 if (result.cssGzKb > BUDGET.cssKb) failures.push(`css ${result.cssGzKb} kB gzip > ${BUDGET.cssKb}`);
 if (result.distAssetFiles > BUDGET.files) failures.push(`${result.distAssetFiles} files in dist/assets > ${BUDGET.files}`);
-if (baselineMain !== null && result.mainGzKb > baselineMain + BUDGET.mainGrowthKb) failures.push(`main ${result.mainGzKb} kB gzip > ${baselineMain} + ${BUDGET.mainGrowthKb}`);
+// With --probe the probe shares chunks with main and shifts them: main is measured without it.
+if (baselineMain !== null && !flag("--probe") && result.mainGzKb > baselineMain + BUDGET.mainGrowthKb) failures.push(`main ${result.mainGzKb} kB gzip > ${baselineMain} + ${BUDGET.mainGrowthKb}`);
 
 writeFileSync(join(out, "..", "measure.json"), JSON.stringify({ ...result, budget: BUDGET, failures }, null, 2));
 console.log(`main entry (start-up chunks)   ${result.mainGzKb} kB gzip${baselineMain !== null ? ` (baseline ${baselineMain})` : ""}`);
 if (result.widgetGzKb !== null) console.log(`widget entry                   ${result.widgetGzKb} kB gzip`);
 console.log(`first OpenUI render, JS        ${result.firstRenderGzKb === null ? "OpenUIView is not in the build" : `${result.firstRenderGzKb} kB gzip (budget ${BUDGET.firstRenderKb})`}`);
 for (const [file, size] of result.firstRenderChunks.slice(0, 8)) console.log(`    ${String(size).padStart(7)} kB  ${file}`);
-if (result.probeGzKb !== null) console.log(`kit probe (genui-lib + lang)   ${result.probeGzKb} kB gzip (budget ${BUDGET.firstRenderKb})`);
+if (result.probeGzKb !== null) console.log(`kit probe (genui-lib + our view)   ${result.probeGzKb} kB gzip (budget ${BUDGET.firstRenderKb})`);
+for (const [file, size] of result.probeChunks.slice(0, 10)) console.log(`    ${String(size).padStart(7)} kB  ${file}`);
 console.log(`CSS of the OpenUI chunks        ${result.cssGzKb} kB gzip (budget ${BUDGET.cssKb}); all the app's CSS: ${result.appCssGzKb}`);
 console.log(`dist/assets files              ${result.distAssetFiles} (budget ${BUDGET.files}), of which small per-icon chunks: ${result.iconChunks}`);
 console.log(failures.length ? `OVER BUDGET: ${failures.join("; ")}` : "within budget");

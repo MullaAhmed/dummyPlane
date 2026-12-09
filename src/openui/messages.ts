@@ -7,6 +7,7 @@ export const openuiMessages = defineMessages({
   hideSource: "Hide source",
   noAgent: "No agent to send this to",
   sent: (label: string) => `“${label}” sent to the agent`,
+  buttonSent: "Sent",
   chartEmpty: "No data",
   tableEmpty: "No rows",
   openLink: (url: string) => `Open ${url}`,

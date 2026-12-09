@@ -3,7 +3,9 @@ import { Callout as KitCallout } from "@openuidev/react-ui/Callout";
 import { openuiComponentGroups, openuiLibrary } from "@openuidev/react-ui/genui-lib";
 import { createElement } from "react";
 import { z } from "zod/v4";
+import { Button } from "./overrides/Button";
 import { AccordionItem, TabItem } from "./overrides/Items";
+import { Image } from "./overrides/Image";
 import { CodeBlock } from "./overrides/CodeBlock";
 import { Markdown, MarkDownRenderer } from "./overrides/MarkDownRenderer";
 import { Progress } from "./overrides/Progress";
@@ -88,8 +90,8 @@ const Callout = defineComponent({
     }),
 });
 
-/** What dummyPlane draws itself, by name, in place of the kit's (B4 adds the image and the button). */
-export const OVERRIDES: DefinedComponent<any>[] = [Tag, MetricIndicatorInline, MetricIndicatorWithStrikethrough, Callout, Table, MarkDownRenderer, CodeBlock, Steps, StepsItem, TabItem, AccordionItem];
+/** What dummyPlane draws itself, by name, in place of the kit's. */
+export const OVERRIDES: DefinedComponent<any>[] = [Tag, MetricIndicatorInline, MetricIndicatorWithStrikethrough, Callout, Table, MarkDownRenderer, CodeBlock, Steps, StepsItem, TabItem, AccordionItem, Image, Button];
 
 /** What a component group tells an agent, in dummyPlane's words: the kit's own notes teach forms and `$state`. */
 const NOTES: Record<string, string[]> = {
