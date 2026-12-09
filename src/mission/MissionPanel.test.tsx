@@ -1003,6 +1003,20 @@ it("keeps the waiting tasks on 'Decline', and the Fleet is told", async () => {
   expect(host.querySelector("[data-amendment]")).toBeNull();
 });
 
+it("names the finished terminals the Clean up click closes first, and nothing when there are none", async () => {
+  await show({ state: "redaction", members: [] });
+  await asksLeftovers();
+  const prompt = () => host.querySelector("[data-mission-leftovers]")!.textContent ?? "";
+  expect(prompt()).not.toContain("close first");
+  const closing = [{ id: "t1", name: "Thor", cwd: "C:/code/proj.worktrees/alpha-thor" }, { id: "t2", name: "Storm", cwd: "C:/code/proj.worktrees/alpha-storm" }];
+  await act(async () => leftoversStore.setState({ asks: { chef: { ...oneLeftover, closing } } }));
+  expect(prompt()).toContain("Finished terminals still in them close first: Thor, Storm.");
+  // An empty list says nothing either.
+  await act(async () => leftoversStore.setState({ asks: { chef: { ...oneLeftover, closing: [] } } }));
+  expect(prompt()).not.toContain("close first");
+  await act(async () => leftoversStore.setState({ asks: {} }));
+});
+
 it("shows the leftovers' question with what becomes of each before any click: what stays and why, the work saved, the files moved", async () => {
   await show({ state: "redaction", members: [] });
   const leftovers = {

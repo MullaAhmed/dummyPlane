@@ -898,6 +898,8 @@ function LeftoversPrompt({ nodeId, ask }: { nodeId: string; ask: LeftoversReques
     <div data-mission-leftovers role="group" aria-label={t.title} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
       <p className="font-medium text-dp-text">{t.title}</p>
       <p>{t.body(worktrees.length, branches.length)}</p>
+      {/* What the click does besides: the finished terminals still in the worktrees that go are closed first. */}
+      {ask.closing && ask.closing.length > 0 && <p>{t.closing(ask.closing.map((c) => c.name))}.</p>}
       <ul className="max-h-40 overflow-y-auto font-mono text-dp-text-3">
         {worktrees.map((w) => (
           <li key={`w-${w.name}`} className={cn(w.kept && "text-dp-text-2")}>
