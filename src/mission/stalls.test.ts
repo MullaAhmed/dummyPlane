@@ -133,6 +133,119 @@ describe("a team agent idle without having reported", () => {
   });
 });
 
+describe("a sub-agent outside any mission", () => {
+  let born = 0;
+  /** A fresh sub-agent of Parent, at work: a closed one stays closed, so each test has its own. */
+  const spawn = async (spawnedBy = "parent") => {
+    const id = `sub${++born}`;
+    await nodesStore.getState().create(id, {
+      workspaceId: "w1",
+      kind: "terminal",
+      payload: { title: "Luke", name: "Luke", agent: "claude", cwd: "C:/w", shell: "default", command: "", spawnedBy },
+    });
+    terminalStatusStore.getState().set(id, { state: "running" });
+    act(id, "working", 0);
+    return id;
+  };
+  afterEach(() => {
+    for (let i = 1; i <= born; i++) nodesStore.getState().update(`sub${i}`, { lastReport: { status: "done", summary: "ok" } });
+  });
+
+  it("tells its parent once that it has been idle with no report, after the threshold and not before", async () => {
+    const id = await spawn();
+    act(id, "idle", 0);
+    checkStalls(MEMBER_IDLE_MS - 1);
+    expect(notify).not.toHaveBeenCalled();
+    checkStalls(MEMBER_IDLE_MS);
+    checkStalls(MEMBER_IDLE_MS + 60 * min);
+    expect(lines()).toEqual([["parent", expect.stringContaining("Your sub-agent Luke has been idle for 10 min with no report.")]]);
+    expect(lines()[0][1]).toContain("read_agent");
+    expect(lines()[0][1]).toContain("message_agent");
+    // A parent stopped for a while has heard it already.
+    terminalStatusStore.getState().set("parent", { state: "stopped" });
+    checkStalls(MEMBER_IDLE_MS + 61 * min);
+    terminalStatusStore.getState().set("parent", { state: "running" });
+    checkStalls(MEMBER_IDLE_MS + 62 * min);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells it once that it stopped, its process ended or its agent back to the shell", async () => {
+    const exited = await spawn();
+    const left = await spawn();
+    checkStalls(1000);
+    terminalStatusStore.getState().set(exited, { state: "exited", code: 1 });
+    agentActivityStore.getState().apply({ nodeId: left, activity: "idle", since: 2000, left: true });
+    checkStalls(3000);
+    checkStalls(MEMBER_IDLE_MS * 3);
+    const stopped = ["parent", expect.stringContaining("Your sub-agent Luke stopped with no report")];
+    expect(lines()).toEqual([stopped, stopped]);
+  });
+
+  it("tells it once that it was closed, running or stopped before", async () => {
+    const id = await spawn();
+    checkStalls(1000);
+    nodesStore.getState().close(id);
+    terminalStatusStore.getState().remove(id);
+    checkStalls(2000);
+    checkStalls(3000);
+    expect(lines()).toEqual([["parent", expect.stringContaining("Your sub-agent Luke was closed with no report")]]);
+  });
+
+  it("says nothing of one that reported: idle, stopped or closed", async () => {
+    const id = await spawn();
+    act(id, "idle", 0);
+    checkStalls(1000);
+    nodesStore.getState().update(id, { lastReport: { status: "done", summary: "ok" } });
+    checkStalls(MEMBER_IDLE_MS);
+    terminalStatusStore.getState().set(id, { state: "stopped" });
+    checkStalls(MEMBER_IDLE_MS + 1000);
+    nodesStore.getState().close(id);
+    checkStalls(MEMBER_IDLE_MS + 2000);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("says nothing of what was stopped before the first look, nor to a parent that is stopped", async () => {
+    const old = await spawn();
+    terminalStatusStore.getState().set(old, { state: "stopped" });
+    checkStalls(1000);
+    const id = await spawn();
+    checkStalls(2000);
+    terminalStatusStore.getState().set("parent", { state: "stopped" });
+    terminalStatusStore.getState().set(id, { state: "stopped" });
+    checkStalls(MEMBER_IDLE_MS);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("leaves a mission's team agent to its mission, the mission over or not", async () => {
+    const id = await spawn("boss");
+    setMission("sitter", { members: [member(id, "Luke")] });
+    checkStalls(1000);
+    setMission("sitter", { state: "terminee" });
+    terminalStatusStore.getState().set(id, { state: "stopped" });
+    checkStalls(2000);
+    setMission("sitter", { state: "en_cours" });
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("is watched by the clock with no mission running", async () => {
+    vi.useFakeTimers();
+    setMission("chef", { state: "terminee" });
+    setMission("sitter", { state: "terminee" });
+    try {
+      const id = await spawn();
+      act(id, "idle", Date.now());
+      const stop = installMissionClock();
+      vi.advanceTimersByTime(MEMBER_IDLE_MS + 5 * min);
+      stop();
+      expect(lines()).toEqual([["parent", expect.stringContaining("idle for 10 min")]]);
+    } finally {
+      vi.useRealTimers();
+      setMission("chef", { state: "en_cours" });
+      setMission("sitter", { state: "en_cours" });
+    }
+  });
+});
+
 describe("an agent held by a dialog or an expired login", () => {
   it("tells the runner and the user once, when a dialog has waited long, and names the dialog", () => {
     act("batman", "waiting", 0, "Claude needs your permission to use Bash");

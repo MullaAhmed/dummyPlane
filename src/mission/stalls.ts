@@ -1,14 +1,15 @@
 import { toast } from "sonner";
+import { isClosedNode } from "@/agents/closedNode";
 import { dialogText, pendingDialog } from "@/agents/dialogs";
-import { hasSpawnedAtWork } from "@/agents/spawnFamily";
+import { hasReported, hasSpawnedAtWork, isLaunching, spawnedByOf } from "@/agents/spawnFamily";
 import { talk } from "@/agents/talkWires";
 import { messages } from "@/i18n";
 import { agentMessages } from "@/mcp/messages";
 import { freshText } from "@/nodes/terminal/registry";
 import { recordNotification } from "@/notifications/capture";
 import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
-import { nodeNameOf, nodesStore } from "@/store/nodes";
-import { isRestarting, isRunning } from "@/store/terminalStatus";
+import { isManagerRecord, nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
+import { isRestarting, isRunning, statusOf } from "@/store/terminalStatus";
 import { notify } from "./events";
 import { missionMessages } from "./messages";
 import type { Member, Mission } from "./mission";
@@ -25,6 +26,8 @@ import { isFleetClosed, missionOf, missionRunner } from "./store";
  * - an agent held long by a dialog or an expired login: only the user can end it, so the user hears it again, through the
  *   notification panel, a popup and, when the window is away, the system's notification; its runner too, for a team agent;
  * - a sub-agent's report typed into an idle parent that never took it up (its terminal compacted meanwhile): typed again.
+ * Outside any mission, a sub-agent (spawn_agent) that has not reported: idle too long, stopped or closed, its parent hears
+ * it, once per event.
  * The thresholds below follow what the sessions showed: stalls of 20 to 48 min noticed only by a babysitter, one agent idle
  * 136 min, one login expired overnight (about 10 h).
  */
@@ -62,9 +65,14 @@ interface Typed {
 }
 const typed: Typed[] = [];
 
+/** A sub-agent outside any mission as the last look found it: a change since is what its parent is told. */
+type Found = "launching" | "running" | "stopped" | "closed";
+const spawnedFound = new Map<string, Found>();
+
 /** For tests: forget what was told. */
 export function forgetStalls() {
   told.clear();
+  spawnedFound.clear();
   typed.length = 0;
 }
 
@@ -220,7 +228,60 @@ function checkUnheard(now: number) {
   }
 }
 
-/** One look at every running mission: who sits still, and who has to hear it. It never stops nor types into an agent but by `notify`. */
+/**
+ * Whether a line typed into a sub-agent's parent reaches an agent that wants it: not a closed or stopped terminal, nor
+ * its bare shell, nor a sub-agent that reported (the line would be new work to it, and seat it again).
+ */
+function listens(parentId: string): boolean {
+  if (!isRunning(parentId) || isClosedNode(parentId) || agentActivityStore.getState().activities[parentId]?.left) return false;
+  return spawnedByOf(parentId) === undefined || !hasReported(parentId);
+}
+
+/**
+ * The sub-agents no mission watches (a team agent, of a mission running or not, is its mission's), until they report:
+ * idle too long, stopped (its process, or its agent back to the shell) or closed. A stop and a close are told on the
+ * change from the last look, so neither is what an earlier run of dummyPlane left behind; a stall once.
+ */
+function checkSpawned(now: number, seen: Set<string>) {
+  const nodes = nodesStore.getState().nodes;
+  const team = new Set(Object.values(nodes).flatMap((record) => missionOf(record)?.members.map((m) => m.nodeId) ?? []));
+  const lines = messages(agentMessages).spawn;
+  for (const [id, record] of Object.entries(nodes)) {
+    const parentId = terminalOf(record)?.spawnedBy;
+    if (!parentId || team.has(id) || isManagerRecord(record)) continue;
+    const key = `quiet:${id}`;
+    // Told for one idle start: kept while its parent cannot listen, too.
+    seen.add(key);
+    // spawn_agent itself tells the parent of a start that fails.
+    if (isLaunching(id)) {
+      spawnedFound.set(id, "launching");
+      continue;
+    }
+    const closed = isClosedNode(id);
+    // A restart, its own or its parent's, is looked at once it is over.
+    if (isRestarting(parentId) || (!closed && (isRestarting(id) || statusOf(id).state === "starting"))) continue;
+    const before = spawnedFound.get(id);
+    const found: Found = closed ? "closed" : isRunning(id) && !agentActivityStore.getState().activities[id]?.left ? "running" : "stopped";
+    spawnedFound.set(id, found);
+    if (hasReported(id) || !listens(parentId)) continue;
+    const name = nodeNameOf(record) || "A sub-agent";
+    if (found === "closed") {
+      if (before && before !== "closed") notify(parentId, lines.closed(name));
+    } else if (found === "stopped") {
+      if (before !== "running") continue;
+      talk(id, parentId);
+      notify(parentId, lines.ended(name));
+    } else {
+      const idle = idleSince(id);
+      // Its own sub-agents at work: it waits for their reports.
+      if (idle === null || now - idle < MEMBER_IDLE_MS || hasSpawnedAtWork(id) || !once(key, String(idle), seen)) continue;
+      talk(id, parentId);
+      notify(parentId, lines.quiet(name, minutes(now - idle)));
+    }
+  }
+}
+
+/** One look at every running mission and every sub-agent outside one: who sits still, and who has to hear it. It never stops nor types into an agent but by `notify`. */
 export function checkStalls(now = Date.now()) {
   const seen = new Set<string>();
   for (const [fleetId, record] of Object.entries(nodesStore.getState().nodes)) {
@@ -230,6 +291,7 @@ export function checkStalls(now = Date.now()) {
     for (const member of mission.members) if (open(member)) checkMember(fleetId, member, now, seen);
     checkRunner(fleetId, mission, now, seen);
   }
+  checkSpawned(now, seen);
   checkUnheard(now);
   // A stall over (its agent works, reported or went) is forgotten: the next one is told.
   for (const key of [...told.keys()]) if (!seen.has(key)) told.delete(key);

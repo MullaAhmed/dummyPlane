@@ -474,6 +474,12 @@ export const agentMessages = defineMessages({
         `${name} is waiting for the user (${what}). answer_dialog reads it and says what you may answer yourself; what only the user answers, tell them if they may not have seen it.` +
         (briefWaits ? " dummyPlane types its task as soon as its session opens: do not send it yourself." : ""),
       sentLate: (name: string) => `${name}'s session opened: its task is sent now.`,
+      // What the clock tells the parent of a sub-agent that has not reported (`@/mission/stalls`): once per event.
+      quiet: (name: string, min: number) =>
+        `Your sub-agent ${name} has been idle for ${min} min with no report. Read it with read_agent (a command may still run), then message_agent it what is left, or take over its work.`,
+      ended: (name: string) =>
+        `Your sub-agent ${name} stopped with no report: its agent no longer runs, so a message would not reach it. See what it did with read_agent, then take over its work.`,
+      closed: (name: string) => `Your sub-agent ${name} was closed with no report: it can no longer be read or messaged. Take over its work if it is still needed.`,
       /**
        * `caller`: what the one refused can do next. A Fleet with a mission under way, or its Manager, queues the task
        * (add_tasks); a Fleet with none, or a manager sub-agent, has no shell either and waits for a report; an agent
