@@ -483,6 +483,30 @@ pub fn codex_activity(kind: &str) -> Option<Activity> {
     (kind == "agent-turn-complete").then_some(Activity::Idle)
 }
 
+/// Codex's own hook events (0.175: `hooks` in a config layer, run once trusted), which say more than `notify` does:
+/// a prompt was submitted or a tool ran (working), the turn ended (idle), and a permission prompt is about to show
+/// (waiting, before the screen draws it). There is no notification event: `PermissionRequest` is the question.
+pub fn codex_hook_activity(event: &str) -> Option<Activity> {
+    match event {
+        "UserPromptSubmit" | "PostToolUse" => Some(Activity::Working),
+        "Stop" => Some(Activity::Idle),
+        "PermissionRequest" => Some(Activity::Waiting),
+        _ => None,
+    }
+}
+
+/// What a `PermissionRequest` asks, as the waiting message shows it: the tool's own description when it gives one
+/// (a shell command's `description`), else its name. Codex's payload has no message field.
+pub fn codex_permission_message(payload: &serde_json::Value) -> Option<String> {
+    let described = payload["tool_input"]["description"]
+        .as_str()
+        .and_then(clean_message);
+    let tool = payload["tool_name"]
+        .as_str()
+        .filter(|name| !name.is_empty());
+    described.or_else(|| tool.and_then(|name| clean_message(&format!("Codex asks to run {name}"))))
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::{Duration, Instant};
@@ -1153,6 +1177,40 @@ mod tests {
     fn maps_the_codex_turn_end() {
         assert_eq!(codex_activity("agent-turn-complete"), Some(Activity::Idle));
         assert_eq!(codex_activity("something-else"), None);
+    }
+
+    #[test]
+    fn maps_codex_own_hook_events_and_a_permission_prompt_is_a_question() {
+        for (event, activity) in [
+            ("UserPromptSubmit", Some(Activity::Working)),
+            ("PostToolUse", Some(Activity::Working)),
+            ("Stop", Some(Activity::Idle)),
+            ("PermissionRequest", Some(Activity::Waiting)),
+            // Not an activity: a start, a tool about to run, a compaction.
+            ("SessionStart", None),
+            ("PreToolUse", None),
+            ("PreCompact", None),
+            ("", None),
+        ] {
+            assert_eq!(codex_hook_activity(event), activity, "{event}");
+        }
+    }
+
+    #[test]
+    fn a_permission_request_names_what_it_asks() {
+        let described = serde_json::json!({
+            "tool_name": "Bash", "tool_input": { "command": "cargo test", "description": "Run the tests\n" }
+        });
+        assert_eq!(
+            codex_permission_message(&described).as_deref(),
+            Some("Run the tests")
+        );
+        let bare = serde_json::json!({ "tool_name": "apply_patch", "tool_input": {} });
+        assert_eq!(
+            codex_permission_message(&bare).as_deref(),
+            Some("Codex asks to run apply_patch")
+        );
+        assert_eq!(codex_permission_message(&serde_json::json!({})), None);
     }
 
     #[test]

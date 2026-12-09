@@ -215,12 +215,12 @@
         },
         "activity": {
           "state": "built",
-          "how": "notify (turn end)",
+          "how": "notify (turn end); UserPromptSubmit, Stop and PermissionRequest hooks are received but not sent yet (AN-26)",
           "source": "src-tauri/src/agents/hooks_server.rs"
         },
         "waiting": {
           "state": "built",
-          "how": "read off the screen",
+          "how": "read off the screen; its own PermissionRequest hook is received at /hook/codex/<node> but not sent yet (AN-26: needs a pre-trusted hash, unchecked in a live session)",
           "source": "src/agents/dialogScreen.ts"
         },
         "dialogs": {

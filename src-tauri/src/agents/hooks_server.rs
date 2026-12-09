@@ -14,7 +14,7 @@ use tiny_http::{Header, Method, Request, Response, Server};
 
 use super::activity::{
     Activity, HookSource, claude_activity, claude_session_ended, clean_message, codex_activity,
-    gemini_activity,
+    codex_hook_activity, codex_permission_message, gemini_activity,
 };
 use super::delete_guard;
 use super::forked_skills::{self, Fork, SKILL_TOOL};
@@ -663,16 +663,19 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
             }
         }
         HookSource::Codex => {
+            // `notify` names its thread `thread-id`; a hook event of Codex's own names it `session_id`.
             if let Some(thread) = json["thread-id"]
                 .as_str()
+                .or_else(|| json["session_id"].as_str())
                 .and_then(super::codex_profile::thread_id)
             {
                 sink.codex_thread(&node_id, &thread);
             }
-            (
-                codex_activity(json["type"].as_str().unwrap_or_default()),
-                false,
-            )
+            let activity = match json["hook_event_name"].as_str() {
+                Some(event) => codex_hook_activity(event),
+                None => codex_activity(json["type"].as_str().unwrap_or_default()),
+            };
+            (activity, false)
         }
         HookSource::Gemini => {
             let event = json["hook_event_name"].as_str().unwrap_or_default();
@@ -684,7 +687,10 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
     };
     if let Some(activity) = activity {
         let message = (activity == Activity::Waiting)
-            .then(|| json["message"].as_str().and_then(clean_message))
+            .then(|| match source {
+                HookSource::Codex => codex_permission_message(&json),
+                _ => json["message"].as_str().and_then(clean_message),
+            })
             .flatten();
         sink.hit(HookHit {
             node_id,
@@ -1577,6 +1583,48 @@ mod tests {
             r#"{{"session_id":"s1","cwd":"/work/proj","hook_event_name":"{event}","tool_name":"Edit","tool_input":{{"file_path":"/work/proj/a.rs","old_string":"{text}","new_string":"{text}"}},"tool_response":{{"filePath":"/work/proj/a.rs","originalFile":"{text}","structuredPatch":[{{"lines":["-a","+b"]}}]}}}}"#
         )
         .into_bytes()
+    }
+
+    /// Codex's own hook events (a config layer's `hooks`) come to the route `notify` uses: its thread is the `session_id`
+    /// they carry, a permission prompt is a question with what it asks, and `notify`'s payload still reads as before.
+    #[test]
+    fn codex_hook_events_and_its_notify_come_to_one_route() {
+        let (tx, rx) = mpsc::channel();
+        let server = start(Arc::new(TestSink::new(tx))).unwrap();
+        let path = format!("/hook/codex/n3?t={}", server.token);
+        let post = |body: &str| send(server.port, "POST", &path, body.as_bytes());
+        let thread = "01a1c9a1-5e88-7920-b099-408693fc32af";
+        assert_eq!(
+            post(&format!(
+                r#"{{"hook_event_name":"UserPromptSubmit","session_id":"{thread}","turn_id":"t1"}}"#
+            )),
+            204
+        );
+        let hit = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(
+            (hit.node_id.as_str(), hit.source, hit.activity, hit.message),
+            ("n3", HookSource::Codex, Activity::Working, None)
+        );
+        assert_eq!(
+            post(&format!(
+                r#"{{"hook_event_name":"PermissionRequest","session_id":"{thread}","tool_name":"Bash","tool_input":{{"command":"git push","description":"Push the branch"}}}}"#
+            )),
+            204
+        );
+        let hit = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!(hit.activity, Activity::Waiting);
+        assert_eq!(hit.message.as_deref(), Some("Push the branch"));
+        assert_eq!(post(r#"{"hook_event_name":"Stop","session_id":"x"}"#), 204);
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(5)).unwrap().activity,
+            Activity::Idle
+        );
+        // `notify`, as before.
+        assert_eq!(post(r#"{"type":"agent-turn-complete"}"#), 204);
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(5)).unwrap().activity,
+            Activity::Idle
+        );
     }
 
     /// Regression: "PostToolUse:Edit hook failed HTTP 413": the edit of a big file posts its old and
