@@ -109,6 +109,13 @@ describe("a phase settled", () => {
     expect(phaseSettled(handed, handed.flow!, "Explore")).toBe(false);
   });
 
+  it("is not while a task its agent left is held again: re-queued (requeue_task), a new agent took it", () => {
+    const again = running({ plan: [sub("Scout it", "Explore"), sub("Scout it", "Explore")], members: [member("Thor", "Scout it", { abandoned: true }), member("Loki", "Scout it")] });
+    expect(phaseSettled(again, again.flow!, "Explore")).toBe(false);
+    const through = running({ plan: [sub("Scout it", "Explore"), sub("Scout it", "Explore")], members: [member("Thor", "Scout it", { abandoned: true }), merged("Loki", "Scout it")] });
+    expect(phaseSettled(through, through.flow!, "Explore")).toBe(true);
+  });
+
   it("is not while the queue holds a task of it, though every started one is merged", () => {
     const m = running({ plan: [sub("Scout it", "Explore")], members: [merged("Thor", "Scout it")], queue: [queued("More scouting", "Explore")] });
     expect(phaseSettled(m, m.flow!, "Explore")).toBe(false);

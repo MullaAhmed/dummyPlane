@@ -258,7 +258,10 @@ function reportToParent(nodeId: string, summary: string, status: ReportStatus, c
  */
 export function recordMemberReport(fleetId: string, member: Pick<Member, "nodeId" | "task">, report: Report, patch: Partial<Member> = {}) {
   updateMember(fleetId, member.nodeId, { report, ...patch });
-  const plan = missionOf(nodesStore.getState().nodes[fleetId])?.plan;
+  const mission = missionOf(nodesStore.getState().nodes[fleetId]);
+  // An agent that left its task (abandoned: next_task, requeue_task, drop_task) moves no card: the task is another's now, or nobody's.
+  if (mission?.members.some((m) => m.nodeId === member.nodeId && !m.handedTo && m.abandoned)) return;
+  const plan = mission?.plan;
   if (report.status === "termine") void reportedMissionCard(fleetId, plan, member.task).catch(() => undefined);
   else void flagMissionCard(fleetId, plan, member.task, report.status === "bloque" ? "blocked" : "failed").catch(() => undefined);
 }

@@ -72,6 +72,20 @@ export function removeCardUndoable(nodeId: string, cardId: string): RemovedCard 
   };
 }
 
+/**
+ * Puts back a card deleted earlier, outside its delete's own Undo (a mission's Manager, `restore_board_card`): at `index`
+ * of `columnId`, with its id, in place of a card a sync made meanwhile for its issue. `atDelete`: the cards of the board
+ * at its delete that share its issue (a sync made none of them). Its toast, and the choice of a column, stay the caller's.
+ */
+export function restoreRemovedCard(nodeId: string, card: KanbanCard, columnId: string, index: number, atDelete: Iterable<string>): Restored {
+  const now = currentBoard(nodeId);
+  if (!now) return "no-board";
+  if (now.cards[card.id]) return "already";
+  if (!now.columns.some((c) => c.id === columnId)) return "no-column";
+  const known = new Set([...atDelete, ...deletedCards]);
+  return commit(nodeId, (b) => restoreCard(b, card, columnId, index, known)) ? "back" : "already";
+}
+
 export interface RemovedColumn {
   column: KanbanColumn;
   /** The cards that stood in it. */

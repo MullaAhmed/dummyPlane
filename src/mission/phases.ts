@@ -47,8 +47,13 @@ const countOf = (mission: Mission, title: string) => {
  */
 export const mergedTask = (mission: Mission, title: string) => taskIn(mission, title);
 
-/** A task its phase is through with: merged, or left by `next_task` (abandoned: nobody takes it up again). */
-const settledTask = (mission: Mission, title: string) => mergedTask(mission, title) || mission.members.some((m) => !m.handedTo && m.abandoned === true && sameName(m.task, title));
+/**
+ * A task its phase is through with: merged, or left by `next_task` or `drop_task` (abandoned: nobody takes it up again).
+ * Not one re-queued (`requeue_task`): a new agent holds it again, or the queue does (`phaseSettled` reads the queue).
+ */
+const settledTask = (mission: Mission, title: string) =>
+  mergedTask(mission, title) ||
+  (mission.members.some((m) => !m.handedTo && m.abandoned === true && sameName(m.task, title)) && !mission.members.some((m) => !m.handedTo && !m.abandoned && sameName(m.task, title)));
 
 /**
  * A phase is settled once it is open and planned, every task of it that started is through (`settledTask`) and the queue

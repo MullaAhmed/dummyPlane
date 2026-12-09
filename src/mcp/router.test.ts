@@ -797,7 +797,7 @@ describe("a mission its Manager runs", () => {
     const list = (await answer({ callId: 1, nodeId: "boss", method: "tools/list", params: {} })) as { tools: { name: string }[] };
     expect(list.tools.map((t) => t.name)).toEqual([
       "mission", "add_tasks", "queue", "next_task", "board", "move_card", "team", "read_output", "write", "extend",
-      "interrupt", "relaunch", "reassign", "merge", "finish", "need_user", "pass_gate", "message_fleet", "land", "close_agent", "output_guide", "run_command", "answer_dialog", "read_node", "notes",
+      "interrupt", "relaunch", "reassign", "merge", "finish", "need_user", "pass_gate", "message_fleet", "land", "close_agent", "requeue_task", "drop_task", "restore_board_card", "output_guide", "run_command", "answer_dialog", "read_node", "notes",
     ]);
     // link_agent is an ordinary agent's, a mission's team agent included: neither the Manager nor the Fleet is offered it,
     // and the Fleet is refused it (it has message_agent for the agents wired to it, not link_agent). The Manager's calls reach its own tools only.

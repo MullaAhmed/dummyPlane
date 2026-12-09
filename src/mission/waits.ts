@@ -49,7 +49,9 @@ export type WaitState = "done" | "queued" | "working" | "unmerged" | "blocked" |
 export function waitState(mission: Mission, title: string): WaitState {
   // As `waitingOn` reads it: a task no longer in the mission was settled, its work is over.
   if (taskIn(mission, title) || !stands(mission, title)) return "done";
-  const holder = mission.members.find((m) => !m.handedTo && sameName(m.task, title));
+  // A task re-queued (`requeue_task`) waits again, its old holder abandoned: the queue, then a live holder, come first.
+  if ((mission.queue ?? []).some((queued) => sameName(queued.title, title))) return "queued";
+  const holder = mission.members.find((m) => !m.handedTo && !m.abandoned && sameName(m.task, title)) ?? mission.members.find((m) => !m.handedTo && sameName(m.task, title));
   if (!holder) return "queued";
   if (holder.abandoned) return "left";
   if (holder.report?.status === "bloque") return "blocked";

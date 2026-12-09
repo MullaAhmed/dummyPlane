@@ -259,7 +259,8 @@ const unmet = (mission: Mission, task: QueuedTask) => waitingOn(mission, task).m
 function tellIfIdle(fleetId: string) {
   const mission = missionNow(fleetId);
   if (mission?.state !== "en_cours" || !mission.queue) return;
-  const team = mission.members.filter((m) => !m.handedTo);
+  // One its Manager took off its task (`requeue_task`, `drop_task`) may never report: it is no one at work.
+  const team = mission.members.filter((m) => !m.handedTo && !m.abandoned);
   if (team.some((m) => !m.report || moving.has(m.nodeId)) || seatsHeld(fleetId) > 0) return;
   const waiting = mission.queue.filter((task) => !phaseHold(mission, task) && waitingOn(mission, task).length > 0);
   // A phase left (`./phases`): not "empty, land and finish" nor "stuck"; what keeps the phase from settling, or nothing

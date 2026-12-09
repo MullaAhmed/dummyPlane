@@ -54,6 +54,12 @@ export const editMessages = defineMessages({
     fileDeleted: (actor: string, name: string) => `${actor} deleted file node "${name}"`,
     /** close_agent of a parent: `subAgents` of its own sub-agents closed with it. */
     agentClosed: (actor: string, agent: string, subAgents: number) => `${actor} closed ${agent}${subAgents > 0 ? ` (and ${subAgents} ${subAgents === 1 ? "sub-agent" : "sub-agents"})` : ""}`,
+    /** A mission's Manager decided (`./taskDecisions.ts`): a notice with no Undo. `left`: the agent it stopped, as `left` says it; "" for none. */
+    taskRequeued: (actor: string, task: string, left: string) => `${actor} re-queued "${task}"${left ? ` (${left})` : ""}`,
+    taskDropped: (actor: string, task: string, left: string) => `${actor} dropped "${task}"${left ? ` (${left})` : ""}`,
+    cardRestored: (actor: string, card: string) => `${actor} put back "${card}"`,
+    /** The agent a Manager's decision took off its task: stopped, or only interrupted when it is a linked agent (the user's own). */
+    left: (agent: string, linked: boolean) => (linked ? `interrupted ${agent}` : `stopped ${agent}`),
   },
   /** What draw and erase_drawing answer beyond what they did (`./drawTools.ts`). */
   draw: {
@@ -133,6 +139,20 @@ export const editMessages = defineMessages({
       "Delete a Kanban board of your canvas, wired to you or not, with its cards and the wires that join it: it leaves the canvas. The user is told once, with an Undo that puts back the board, its cards and its wires. " +
       "A board a running mission works is refused (its Manager runs it). A card linked to a GitHub issue leaves the issue as it is. Answers what was deleted.",
     boardToChange: "The board's id, as list_nodes (or linked_boards) gives it; its name works when only one board of your canvas has it. A board of another tab or project is out of reach.",
+    /** A mission's Manager's own (`./taskDecisions.ts`). They name no tool the Manager lacks. */
+    requeueTask:
+      "Put a task of your mission back in the queue, first in line, to be done again or anew. When an agent of the team holds it, that agent is stopped and leaves it: its branch and worktree are kept, and it takes no other task (a linked agent, the user's own, is only interrupted). " +
+      "Its card comes back if an agent deleted it, then goes to the top of the to-do column with its agent chip cleared, and dummyPlane starts a new agent on it as soon as a seat is free. " +
+      "A task the queue let go of because its card stood in Done, or one you dropped, comes back too. The user is told, with no Undo: a stopped agent cannot go on from where it was. Answers what was done.",
+    dropTask:
+      "Take a task out of your mission: a task waiting in the queue leaves it; a task an agent of the team holds has that agent stopped and nobody takes it up (its branch and worktree are kept; a linked agent, the user's own, is only interrupted). " +
+      "Its card stays where it is: move it with move_card if the board should show it. finish no longer counts a dropped task as work left. A task done or merged is refused. requeue_task brings a dropped task back. " +
+      "The user is told, with no Undo. Answers what was done.",
+    restoreBoardCard:
+      "Put back a card an agent deleted from your mission's board since the go-ahead, alone or with its column: with its id, so its task keeps it, in its column at its place; when that column is gone too, at the end of the to-do column. " +
+      "A card the user deleted is theirs to put back. The user is told, with no Undo: it is itself an undo. Answers where the card stands.",
+    decideTask: "The task: its title as queue or mission gives it (its start is enough when only one task begins so), or the id of its card.",
+    restoreCard: "The deleted card: its id, as the line that told you of its delete gives it, or its title when only one card deleted since the go-ahead has it.",
   },
   /** What a tool refuses, or answers beyond what it did. */
   answer: {
@@ -190,6 +210,46 @@ export const editMessages = defineMessages({
     openRefused: (boards: string, count: number, fleet: boolean, mission: boolean) =>
       `No new board: ${boards} ${count === 1 ? "is" : "are"} already ${fleet ? "handed or wired to this Fleet" : "wired to you"}. Work on ${count === 1 ? "it" : "them"}: add_board_card adds a card${mission ? ", and add_tasks adds a task to the mission" : ""}. ` +
       "open_board is refused while a board is wired.",
+  },
+  /** What a mission's Manager's own decisions answer (`./taskDecisions.ts`): requeue_task, drop_task, restore_board_card. */
+  decide: {
+    taskMissing: "Give the task (task): its title, as queue or mission gives it, or the id of its card.",
+    /** `titles`: the mission's tasks, waiting or in its plan, as `"Title"` joined; "" for none. */
+    taskUnknown: (task: string, titles: string) =>
+      `No task "${task}" in your mission: none waits in the queue, none is in its plan, and none it let go of since the go-ahead has that title or card. ${titles ? `Its tasks: ${titles}.` : "It has no task."}`,
+    requeued: (task: string) => `"${task}" is back in the queue, first in line: dummyPlane starts a new agent on it as soon as a seat is free.`,
+    /** The agent that held it. */
+    stopped: (agent: string) => `${agent} was stopped and left the task: its branch and worktree stay, and it takes no other task.`,
+    interrupted: (agent: string) => `${agent}, a linked agent (the user's own), was interrupted, not stopped, and left the task: its branch and worktree stay.`,
+    /** Its card, at the top of the to-do column. `back`: an agent had deleted it, and it is back with its id. */
+    cardTop: (card: string, column: string, back: boolean) => `Its card "${card}"${back ? ", which an agent had deleted, is back and" : ""} stands at the top of ${column}, its agent chip cleared.`,
+    /** A card that is on none of the mission's boards and that no agent's delete kept. */
+    cardLost: (card: string) => `Its card "${card}" is on none of the mission's boards (the user may have deleted it): the task waits without a card.`,
+    /** The holder had merged its work: nothing of it was stopped. */
+    mergedKept: (agent: string) => `${agent}'s work on it is merged already, and stays in the mission's branch.`,
+    droppedWaiting: (task: string) => `"${task}" left the queue: no agent will take it. requeue_task brings it back.`,
+    droppedHeld: (task: string) => `"${task}" is dropped: nobody takes it up, and finish no longer counts it as work left. requeue_task brings it back.`,
+    /** Its card stays where it stands: the Manager moves it if the board should show the task dropped. */
+    cardStays: (card: string, column: string) => `Its card "${card}" stays in ${column}: move it with move_card if the board should show the task dropped.`,
+    /** Tasks of the queue that wait for the dropped one: they start only once it is done and merged. `titles` as `"Title"` joined. */
+    waitedBy: (titles: string) => `Waiting for it in the queue: ${titles}. They start only once it is done and merged: drop them too, or put it back in the queue.`,
+    dropDone: (task: string, agent: string) => `"${task}" is done: ${agent} reported it done, and its branch waits for its merge. Nothing was dropped: merge it, or requeue_task to have it done again.`,
+    dropMerged: (task: string) => `"${task}" is done and merged into the mission's branch: nothing to drop. requeue_task has it done again.`,
+    dropNobody: (task: string) => `Nobody holds "${task}" any more and it does not wait in the queue: nothing to drop.`,
+    /** Waiting tasks wait for it: dropped, it would let them start without its work. `titles` as `"Title"` joined. */
+    dropWaitedFor: (task: string, titles: string, count: number) =>
+      `${titles} ${count === 1 ? "waits" : "wait"} for "${task}" in the queue: dropped, it would let ${count === 1 ? "it" : "them"} start without its work. Nothing was dropped: drop ${count === 1 ? "it" : "them"} first, or leave "${task}" in the queue.`,
+    cardMissing: "Give the card (card): its id, as the line that told you of its delete gives it.",
+    /** `cards`: the cards agents deleted since the go-ahead and not back, as `"Title" (id)` joined; "" for none. */
+    notDeleted: (card: string, cards: string) =>
+      `"${card}" is no card an agent deleted from your mission's board since the go-ahead: only those come back here (a card the user deleted is theirs to put back). ${cards ? `Deleted and not back: ${cards}.` : "None is deleted and not back."}`,
+    already: (card: string, column: string) => `"${card}" is on the board already, in ${column}: nothing to put back.`,
+    boardGone: (card: string) => `The board "${card}" stood on is no longer on the canvas: it has nowhere to come back to.`,
+    noColumn: (card: string) => `"${card}" cannot come back: its board has no column left.`,
+    restored: (card: string, column: string, position: number) => `"${card}" is back in ${column}, at position ${position}, with its id.`,
+    restoredTodo: (card: string, column: string) => `"${card}" is back with its id, at the end of ${column}: the column it stood in is gone too.`,
+    /** Which task the card is. */
+    restoredTask: (task: string) => `It is the card of the task "${task}", which keeps it.`,
   },
   /** The columns a running mission works with, and how its code finds each. */
   missionRole: { todo: "to do", inProgress: "in progress", blocked: "blocked", reported: "reported, not merged", done: "Done", namedDone: "Done" },

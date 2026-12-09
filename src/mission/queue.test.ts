@@ -2026,3 +2026,11 @@ describe("shared worktrees (docs/design/fleets.md, \"Shared worktrees (7b)\")", 
     });
   });
 });
+
+describe("an agent its Manager took off its task (requeue_task, drop_task: A5.7)", () => {
+  it("is no one at work: once the others reported, the idle line is told though it never reports", async () => {
+    await setup({ startedAt: 5757, queue: [], members: [member("batman", "Batman", { report: done }), member("aquaman", "Aquaman", { task: "API", abandoned: true })] });
+    await afterReport("chef", "batman");
+    expect(lines()).toEqual([messages(agentMessages).lines.queueEmpty(false)]);
+  });
+});

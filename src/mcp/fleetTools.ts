@@ -50,6 +50,8 @@ import { splitGenerated } from "@/openui/detect";
 import { cutWhole } from "@/lib/cut";
 import { recordMemberReport, refused, said, type ToolResult } from "./agentTools";
 import { agentMessages } from "./messages";
+import { editMessages } from "./editMessages";
+import { dropTask, requeueTask, restoreBoardCard } from "./taskDecisions";
 import { boardsAnswer } from "./boardAnswer";
 import { DETAIL_CHARS, fitted, lined, LISTED_CHARS, shortened, shortenedKeepingLines } from "./compact";
 import { outAgent, outLevel, outMission, outReport, outStep } from "./protocol";
@@ -57,6 +59,7 @@ import { stateMinutes, stateWord } from "./teamState";
 
 const NO_ARGS = { type: "object", properties: {} } as const;
 const t = () => messages(agentMessages);
+const e = () => messages(editMessages).tools;
 
 /** Every mission tool, in the order tools/list gives them; each role takes its own (`fleetTools`, `managerTools`). */
 function missionToolSpecs(manager: boolean) {
@@ -212,6 +215,10 @@ function missionToolSpecs(manager: boolean) {
     { name: "stop_mission", description: d.stopMission, inputSchema: { type: "object", properties: { reason: { type: "string", description: d.stopReason } }, required: ["reason"] } },
     { name: "land", description: d.land, inputSchema: NO_ARGS },
     { name: "close_agent", description: d.closeAgent, inputSchema: { type: "object", properties: { agent: { type: "string" } }, required: ["agent"] } },
+    // The Manager decides what follows an agent's change to its board (`./taskDecisions.ts`).
+    { name: "requeue_task", description: e().requeueTask, inputSchema: { type: "object", properties: { task: { type: "string", description: e().decideTask } }, required: ["task"] } },
+    { name: "drop_task", description: e().dropTask, inputSchema: { type: "object", properties: { task: { type: "string", description: e().decideTask } }, required: ["task"] } },
+    { name: "restore_board_card", description: e().restoreBoardCard, inputSchema: { type: "object", properties: { card: { type: "string", description: e().restoreCard } }, required: ["card"] } },
     { name: "clean_up_mission", description: d.cleanUpMission, inputSchema: NO_ARGS },
     { name: "clean_up_leftovers", description: d.cleanUpLeftovers, inputSchema: NO_ARGS },
     {
@@ -234,7 +241,7 @@ export const FLEET_TOOLS: readonly string[] = ["mission", "propose_plan", "add_t
 /** The team's tools, the Fleet's only for a mission launched before Managers existed: it runs it to its end the old way. */
 export const LEGACY_TOOLS: readonly string[] = ["next_task", "read_output", "write", "extend", "interrupt", "reassign", "merge", "finish"];
 /** A mission's Manager's tools: it runs the board's cards with the team, and answers its Fleet with message_fleet. */
-export const MANAGER_TOOLS: readonly string[] = ["mission", "add_tasks", "queue", "next_task", "board", "move_card", "team", "read_output", "write", "extend", "interrupt", "relaunch", "reassign", "merge", "land", "close_agent", "finish", "need_user", "pass_gate", "message_fleet"];
+export const MANAGER_TOOLS: readonly string[] = ["mission", "add_tasks", "queue", "next_task", "board", "move_card", "team", "read_output", "write", "extend", "interrupt", "relaunch", "reassign", "merge", "land", "close_agent", "requeue_task", "drop_task", "restore_board_card", "finish", "need_user", "pass_gate", "message_fleet"];
 
 /** Whether a Fleet's mission runs the old way: under way, with no Manager. Only then does the Fleet list the team's tools. */
 export const runsTheOldWay = (mission: Mission | undefined) => (mission?.state === "en_cours" || mission?.state === "lancement") && !mission.manager;
@@ -284,14 +291,17 @@ export const FLEET_ONLY = new Set([
   "pass_gate",
   "message_manager",
   "message_fleet",
+  "requeue_task",
+  "drop_task",
+  "restore_board_card",
 ]);
 
 /** Internal names of the Manager's own tools: a Fleet, or an agent, that calls one is told whose it is. */
-export const MANAGER_ONLY = new Set(["move_card", "need_user", "pass_gate", "message_fleet"]);
+export const MANAGER_ONLY = new Set(["move_card", "need_user", "pass_gate", "message_fleet", "requeue_task", "drop_task", "restore_board_card"]);
 /** Internal names of the team's tools the Fleet keeps for a mission run the old way. */
 const LEGACY_INTERNAL = new Set(["next_task", "lire_sortie", "ecrire", "prolonger", "interrompre", "relaunch", "reattribuer", "fusionner", "terminer"]);
 /** Internal names of the Manager's tools; message_manager is not one of them, the Fleet's alone (`FLEET_ONLY`). */
-const MANAGER_INTERNAL = new Set(["mission", "add_tasks", "queue", "next_task", "board", "move_card", "equipe", "lire_sortie", "ecrire", "prolonger", "interrompre", "relaunch", "reattribuer", "fusionner", "land", "close_agent", "terminer", "need_user", "pass_gate", "message_fleet"]);
+const MANAGER_INTERNAL = new Set(["mission", "add_tasks", "queue", "next_task", "board", "move_card", "equipe", "lire_sortie", "ecrire", "prolonger", "interrompre", "relaunch", "reattribuer", "fusionner", "land", "close_agent", "requeue_task", "drop_task", "restore_board_card", "terminer", "need_user", "pass_gate", "message_fleet"]);
 
 const json = (value: unknown) => said(JSON.stringify(value, null, 2));
 const formed = (mission: Mission) => mission.state === "en_cours" || mission.state === "terminee";
@@ -1238,9 +1248,15 @@ function unfinishedWork(fleetId: string): string[] {
     const board = card ? boards.find((b) => b.cards[card]) : undefined;
     const column = board && card ? columnOf(board, card) : undefined;
     if (column && board && (column.id === blockedColumn(board)?.id || column.id === reportedColumn(board)?.id)) aside.add(task.title);
+    // Dropped (`drop_task`) or left by next_task: nobody takes it up, wherever its card stands. Re-queued, it waits.
+    if (leftTask(mission, task.title)) aside.add(task.title);
   }
   return open.filter((title) => waiting.has(title) || !aside.has(title));
 }
+
+/** A task of the plan that an agent left (abandoned) and that no agent of the team holds since. */
+const leftTask = (mission: Mission, title: string) =>
+  mission.members.some((m) => !m.handedTo && m.abandoned === true && sameName(m.task, title)) && !mission.members.some((m) => !m.handedTo && !m.abandoned && sameName(m.task, title));
 
 async function finish(fleetId: string, mission: Mission, args: Record<string, unknown>): Promise<ToolResult> {
   if (mission.state !== "en_cours") return refused(t().fleet.noMission);
@@ -1423,6 +1439,12 @@ export async function managerTool(managerId: string, name: string, args: Record<
       return land(fleetId, managerId);
     case "close_agent":
       return closeAgent(fleetId, mission, args);
+    case "requeue_task":
+      return requeueTask(fleetId, managerId, mission, args);
+    case "drop_task":
+      return dropTask(fleetId, managerId, mission, args);
+    case "restore_board_card":
+      return restoreBoardCard(fleetId, managerId, mission, args);
     case "terminer":
       return managerFinish(fleetId, managerId, mission, args);
     case "need_user":

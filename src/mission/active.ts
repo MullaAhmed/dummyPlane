@@ -40,8 +40,11 @@ export const seatTitles = (fleetId: string): string[] => [...(seats.get(fleetId)
  */
 export const handingOver = new Set<string>();
 
-/** On a task: not handed over, and no report, or moving on to the next one. */
-const onTask = (m: Member) => !m.handedTo && !handingOver.has(m.nodeId) && (!m.report || moving.has(m.nodeId));
+/**
+ * On a task: not handed over nor abandoned, and no report, or moving on to the next one. An agent the Manager stopped
+ * (`requeue_task`, `drop_task`) holds no seat from then on, while its process is still ending.
+ */
+const onTask = (m: Member) => !m.handedTo && !m.abandoned && !handingOver.has(m.nodeId) && (!m.report || moving.has(m.nodeId));
 
 /**
  * The members at work: not handed over, on a task (no report, or moving on to
