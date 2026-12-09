@@ -8,6 +8,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { focusNode } from "@/canvas/focusNode";
 import { FLOAT_INSET, LANE_BOTTOM, LANE_RIGHT, LANE_TOP } from "@/shell/layout";
 import type { Activity } from "@/ipc/activity";
+import { NEW_MISSION } from "@/mission/mission";
 import type { TerminalPayload } from "@/nodes/types";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
@@ -167,6 +168,18 @@ it("marks a group by its role's bar and each agent, Fleets too, by its status do
   const fleet = [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Atlas"))!;
   expect(fleet.querySelector("[data-status]")?.getAttribute("data-status")).toBe("working");
   expect(fleet.textContent).toBe("AtlasWorking");
+  agentActivityStore.setState({ activities: {} });
+});
+
+it("gives a Fleet's row the word its header shows: its open mission's, while the Fleet itself rests", async () => {
+  await nodesStore.getState().create("atlas", { workspaceId: "w1", kind: "fleet", payload: { name: "Atlas", mission: { ...NEW_MISSION, name: "Auth", state: "en_cours", members: [] } as never } });
+  terminalStatusStore.getState().set("atlas", { state: "running" });
+  agentActivityStore.getState().apply({ nodeId: "atlas", activity: "idle", since: 1 });
+  await act(async () => canvasStore.getState().setNodeIds(["ada", "atlas"]));
+  const fleet = () => [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Atlas"))!;
+  expect(fleet().textContent).toBe("AtlasIn progress");
+  await act(async () => agentActivityStore.getState().apply({ nodeId: "atlas", activity: "working", since: 2 }));
+  expect(fleet().textContent).toBe("AtlasWorking");
   agentActivityStore.setState({ activities: {} });
 });
 

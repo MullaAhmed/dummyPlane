@@ -227,7 +227,7 @@ Every setting lives on the Settings page; the gear's menu (`src/shell/SettingsMe
 
 ## Words
 
-One word per state of an agent, on every surface: the status pill and the foot, the Agents rows and filters, the group labels and counts, the mission rows and the alerts. The table is `stateWords` (`src/agents/messages.ts`), and `src/i18n/wording.test.ts` holds each surface to it.
+One word per state of an agent, on every surface: the status pill and the foot, the Agents rows and filters, the group labels and counts, the mission rows and the alerts. The table is `stateWords` (`src/agents/messages.ts`), and `src/i18n/wording.test.ts` holds each surface to it. A Fleet is one state, not two: while its mission is open its header pill and its row in the Agents panel read the mission's word (In progress, Finished, Stopped, Not launched, Not landed, `FleetStatusPill`), unless the Fleet itself is at work or waits (its own turn, a decision its panel asks), and Ready stays the resting word of a Fleet with no mission; a Fleet that cannot start says the header's word in its foot and no longer asks for a task.
 
 - Working: it is at work.
 - Waiting: it asks for the person.

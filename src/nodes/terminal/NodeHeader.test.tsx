@@ -26,10 +26,13 @@ describe("the header of a terminal and of a Fleet", () => {
   it("are built from the same pieces, so they cannot drift: one row, one name, one status, one menu, one Close", () => {
     for (const file of ["nodes/terminal/TerminalHeader.tsx", "nodes/fleet/FleetNode.tsx"]) {
       const source = readSource(file);
-      for (const piece of ["<NodeHeader", "<NodeHeaderEnd", "<NameField", "<StatusPill", "<HeaderMenu", "<HeaderButton", "<RemoteButton"]) {
+      // A Fleet's pill is the same one, with its mission's word where its mission is open (`FleetStatusPill`).
+      const pill = file === "nodes/fleet/FleetNode.tsx" ? "<FleetStatusPill" : "<StatusPill";
+      for (const piece of ["<NodeHeader", "<NodeHeaderEnd", "<NameField", pill, "<HeaderMenu", "<HeaderButton", "<RemoteButton"]) {
         expect(source, `${file} ${piece}`).toContain(piece);
       }
     }
+    expect(readSource("nodes/fleet/FleetStatusPill.tsx")).toContain("<StatusPill");
   });
 
   it("have no text of their own in the code: the labels live in messages.ts", () => {

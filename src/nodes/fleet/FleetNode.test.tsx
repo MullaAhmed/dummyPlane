@@ -7,6 +7,7 @@ import { canvasStore, EMPTY_VIEW } from "@/canvas/canvasStore";
 import { requestUi } from "@/commands/uiRequests";
 import { agentActivityStore } from "@/store/agentActivity";
 import { toastError } from "@/lib/errorToast";
+import { refusedStore } from "@/mission/land";
 import { askLeftovers } from "@/mission/leftovers";
 import { NEW_MISSION, type MissionState } from "@/mission/mission";
 import type { FleetPayload, TerminalPayload } from "@/nodes/types";
@@ -175,6 +176,60 @@ describe("its header, the same chrome as a terminal's", () => {
     expect(word()).toBe("Working");
     await act(async () => terminalStatusStore.getState().set("chef", { state: "error", message: "no tools", kind: "toolsUnavailable" }));
     expect(word()).toBe("Tools unavailable");
+  });
+
+  it("reads its open mission's word in its header, one state with the panel: the Fleet's own turn and a decision win, Ready is the resting word", async () => {
+    const word = () => host.querySelector("header [data-status]")!.parentElement!.textContent;
+    const dot = () => host.querySelector("header [data-status]")!.getAttribute("data-status");
+    const mission = (patch: object) => act(async () => nodesStore.getState().update("chef", { mission: { ...NEW_MISSION, name: "Auth", project: "C:/p", worktree: "C:/w", members: [], ...patch } as never }));
+    await act(async () => agentActivityStore.setState({ activities: {} }));
+    await act(async () => terminalStatusStore.getState().set("chef", { state: "running" }));
+    await act(async () => agentActivityStore.getState().apply({ nodeId: "chef", activity: "idle", since: 1 }));
+    // No mission yet: the Fleet's own, the resting word.
+    expect(word()).toBe("Ready");
+    await mission({ state: "redaction" });
+    expect(word()).toBe("Ready");
+    await mission({ state: "lancement" });
+    expect(word()).toBe("Forming the team…");
+    await mission({ state: "en_cours" });
+    expect([word(), dot()]).toEqual(["In progress", "working"]);
+    await mission({ state: "terminee" });
+    expect([word(), dot()]).toEqual(["Finished", "done"]);
+    await mission({ state: "terminee", stopped: "user" });
+    expect([word(), dot()]).toEqual(["Stopped", "stopped"]);
+    // A go-ahead that did not start it: the panel's word, the red square.
+    await mission({ state: "plan", error: "no seat" });
+    expect([word(), dot()]).toEqual(["Not launched", "error"]);
+    // The Fleet's own turn, and a decision it waits on, are what it reads while they last.
+    await mission({ state: "en_cours" });
+    await act(async () => agentActivityStore.getState().apply({ nodeId: "chef", activity: "working", since: 2 }));
+    expect(word()).toBe("Working");
+    await act(async () => agentActivityStore.getState().apply({ nodeId: "chef", activity: "waiting", since: 3 }));
+    expect(word()).toBe("Waiting");
+    // A process that does not run says that, whatever the mission.
+    await act(async () => terminalStatusStore.getState().set("chef", { state: "stopped" }));
+    expect(word()).toBe("Stopped");
+    await act(async () => agentActivityStore.setState({ activities: {} }));
+  });
+
+  it("says Not landed once a Land was refused, as its panel does, and the word comes back with the next question", async () => {
+    const word = () => host.querySelector("header [data-status]")!.parentElement!.textContent;
+    await act(async () => agentActivityStore.setState({ activities: {} }));
+    await act(async () => terminalStatusStore.getState().set("chef", { state: "running" }));
+    await act(async () => agentActivityStore.getState().apply({ nodeId: "chef", activity: "idle", since: 1 }));
+    await act(async () => nodesStore.getState().update("chef", { mission: { ...NEW_MISSION, name: "Auth", state: "en_cours", project: "C:/p", worktree: "C:/w", members: [] } as never }));
+    expect(word()).toBe("In progress");
+    const request = { target: "main", branch: "b", tip: "t", commits: [], count: 1, fastForward: true, at: 1 };
+    await act(async () => refusedStore.setState({ refused: { chef: { kind: "dirty", request, worktree: "C:/w", files: "a.ts" } } }));
+    expect(word()).toBe("Not landed");
+    const dot = () => host.querySelector("header [data-status]")!.getAttribute("data-status");
+    expect(dot()).toBe("waiting");
+    // A conflict, or git failing, did not go through: the panel's red square.
+    await act(async () => refusedStore.setState({ refused: { chef: { kind: "conflict", request, worktree: "C:/w", files: "a.ts" } } }));
+    expect([word(), dot()]).toEqual(["Not landed", "error"]);
+    await act(async () => refusedStore.setState({ refused: {} }));
+    expect(word()).toBe("In progress");
+    await act(async () => agentActivityStore.setState({ activities: {} }));
   });
 
   const openMenu = () => act(async () => void host.querySelector<HTMLButtonElement>('button[aria-label="Fleet menu"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));

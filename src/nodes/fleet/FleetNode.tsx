@@ -36,7 +36,7 @@ import { noteMessages } from "../note/messages";
 import { quickNote } from "../note/quickNote";
 import { copyNodeLink } from "../copyLink";
 import { ResumeCard } from "../terminal/ResumeCard";
-import { StatusPill } from "../terminal/StatusPill";
+import { FleetStatusPill } from "./FleetStatusPill";
 import { keepFieldWheel } from "./keepWheel";
 import { useTerminalHost } from "../terminal/useTerminalHost";
 import { ToolsUnavailable } from "./ToolsUnavailable";
@@ -157,7 +157,7 @@ function FleetHeader(props: {
             </span>
           </div>
         )}
-        <StatusPill status={status} activity={activity} indigo={AGENTS[session?.agent ?? "claude"].tint === INDIGO} labelClassName="@max-xs/head:sr-only" />
+        <FleetStatusPill nodeId={nodeId} status={status} activity={activity} indigo={AGENTS[session?.agent ?? "claude"].tint === INDIGO} labelClassName="@max-xs/head:sr-only" />
         {claude && <RemoteButton nodeId={nodeId} wanted={session.remoteControl === true} running={running} />}
         <EditButton nodeId={nodeId} />
         <HeaderMenu label={t.menu}>

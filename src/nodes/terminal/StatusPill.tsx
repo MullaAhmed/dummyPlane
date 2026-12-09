@@ -3,7 +3,7 @@ import { useNow } from "@/lib/useNow";
 import type { TerminalReportStatus } from "@/nodes/types";
 import type { AgentActivity } from "@/store/agentActivity";
 import type { TerminalStatus } from "@/store/terminalStatus";
-import { pillActivity, pillOf } from "./pill";
+import { pillActivity, pillOf, type Pill, type PillTone } from "./pill";
 import { DOT_OF_TONE, StatusDot } from "./StatusDot";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
@@ -18,7 +18,8 @@ export const STATUS_TEXT = "flex shrink-0 items-center gap-2 text-xs text-dp-tex
  * readers and the tooltip, the dot alone staying. `report` is the agent's last
  * report: once it rests it reads Done, Blocked or Failed (pillOf). `shell`: a plain console, never
  * Working nor Waiting (pillActivity). `asleep`: a finished agent whose process dummyPlane stopped to free its
- * memory: it still reads its report, its tooltip says why it is stopped.
+ * memory: it still reads its report, its tooltip says why it is stopped. `word`: a word that stands in the place of what
+ * the process and its activity say (a Fleet's open mission, `FleetStatusPill`).
  */
 export function StatusPill(props: {
   status: TerminalStatus;
@@ -28,14 +29,18 @@ export function StatusPill(props: {
   labelClassName?: string;
   shell?: boolean;
   asleep?: boolean;
+  word?: { label: string; tone: PillTone };
 }) {
-  const { status, activity, indigo, report, labelClassName, shell, asleep = false } = props;
+  const { status, activity, indigo, report, labelClassName, shell, asleep = false, word } = props;
   const now = useNow(15_000);
   const t = useMessages(nodesMessages).pill;
   const running = status.state === "running";
-  const pill = pillOf(status, pillActivity(status, activity, shell), indigo, report, asleep);
-  const title =
-    asleep && !running && pill.report
+  const pill: Pill = word ?? pillOf(status, pillActivity(status, activity, shell), indigo, report, asleep);
+  const title = word
+    ? labelClassName
+      ? word.label
+      : undefined
+    : asleep && !running && pill.report
       ? t.asleep(pill.label)
       : status.state === "error"
         ? status.message

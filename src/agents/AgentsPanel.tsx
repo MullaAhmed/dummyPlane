@@ -12,7 +12,7 @@ import { formatDuration } from "@/lib/format";
 import { returnFocus, useOpener } from "@/lib/focusReturn";
 import { useNow } from "@/lib/useNow";
 import { cn } from "@/lib/utils";
-import { StatusPill } from "@/nodes/terminal/StatusPill";
+import { FleetStatusPill } from "@/nodes/fleet/FleetStatusPill";
 import { readFleetPayload } from "@/nodes/types";
 import { IconButton } from "@/shell/buttons";
 import { GreyedHint } from "@/shell/GreyedHint";
@@ -294,13 +294,13 @@ export function AgentsPanel() {
   );
 }
 
-/** A Fleet's status at the end of its row: the dot and word its node's header shows (FleetNode), as an agent's row does. */
+/** A Fleet's status at the end of its row: the dot and word its node's header shows (FleetNode, `FleetStatusPill`), as an agent's row does. */
 function FleetStatus({ id }: { id: string }) {
   const status = useTerminalStatus(id);
   const activity = useActivity(id);
   return (
     <span className="ml-auto">
-      <StatusPill status={status} activity={activity} indigo={AGENTS.claude.tint === INDIGO} />
+      <FleetStatusPill nodeId={id} status={status} activity={activity} indigo={AGENTS.claude.tint === INDIGO} />
     </span>
   );
 }

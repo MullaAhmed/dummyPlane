@@ -22,7 +22,8 @@ import type { TerminalReportStatus } from "@/nodes/types";
 import { useActivities } from "@/store/agentActivity";
 import { FLEET_CAPABLE } from "@/fleet/capable";
 import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
-import { terminalStatusStore } from "@/store/terminalStatus";
+import { terminalStatusStore, useTerminalStatus } from "@/store/terminalStatus";
+import { pillOf } from "@/nodes/terminal/pill";
 import { openReview } from "@/review/reviewStore";
 import { uiStore, useUi } from "@/store/ui";
 import { confirmAction } from "@/components/confirm";
@@ -114,7 +115,10 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
   const refused = useLandRefusal(nodeId, mission);
   // As the question itself: nothing of Land while a phase is left (`land` refuses it too).
   const refusal = running && !phasesLeft(mission) ? refused : undefined;
-  const status = statusOf(mission, decision?.kind, refusal, t);
+  // A Fleet that cannot start (its tools are unavailable) has no terminal to write in: the foot says the header's word.
+  const fleetStatus = useTerminalStatus(nodeId);
+  const stuck = mission.state === "redaction" && fleetStatus.state === "error" ? pillOf(fleetStatus).label : undefined;
+  const status = statusOf(mission, decision?.kind, refusal, t, stuck);
   // A whole plan's phase at its gate, which the foot's GatePrompt opens: it stands whatever else is asked meanwhile.
   const gate = mission.state === "en_cours" && !mission.amendment ? gateForUser(mission) : null;
   const morning = morningShown(mission, now);
@@ -140,7 +144,7 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
           label={status.label}
           labelClassName="text-(length:--text-ui) font-medium"
           title={mission.error}
-          facts={[mission.name, planning && mission.plan && planTotal(mission, t), mission.state === "redaction" && !decision && t.writeTask]}
+          facts={[mission.name, planning && mission.plan && planTotal(mission, t), mission.state === "redaction" && !decision && !stuck && t.writeTask]}
           end={
             <>
               {mission.overnight && <NightBadge mission={mission} now={now} />}
@@ -210,8 +214,9 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
  * (`decisionOf`, what the waiting notice says too), then a Land refused, then the mission's state; a stopped mission is
  * not Finished. A checkout the user must clear waits on them; a conflict or a git failure did not go through.
  */
-function statusOf(mission: Mission, decision: FleetDecisionKind | undefined, refusal: LandRefusal | undefined, t: typeof missionMessages): { dot: DotState; label: string } {
+function statusOf(mission: Mission, decision: FleetDecisionKind | undefined, refusal: LandRefusal | undefined, t: typeof missionMessages, stuck?: string): { dot: DotState; label: string } {
   if (mission.error) return { dot: "error", label: t.stateError };
+  if (stuck) return { dot: "error", label: stuck };
   const waiting = (label: string) => ({ dot: "waiting" as const, label });
   switch (decision) {
     case "plan":

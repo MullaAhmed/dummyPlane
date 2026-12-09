@@ -676,8 +676,23 @@ describe("the panel's reading levels", () => {
   });
 });
 
-describe("a Land refused", () => {
-  const refusal: LandRefusal = { kind: "dirty", request: landQuestion, worktree: "C:/w/auth", files: "src/a.ts, package.json" };
+it("says the header's word on a Fleet that cannot start, and no longer tells it to write in a terminal it has not", async () => {
+  await show({ state: "redaction" });
+  expect(statusText()).toContain("Waiting for a task · write it in the terminal above");
+  await act(async () => terminalStatusStore.getState().set("chef", { state: "error", message: "no tools", kind: "toolsUnavailable" }));
+  expect(statusText()).toContain("Tools unavailable");
+  expect(statusText()).not.toContain("write it in the terminal above");
+  expect(dotOf()).toBe("error");
+  // Started again: the foot says what it did before.
+  await act(async () => terminalStatusStore.getState().set("chef", { state: "running" }));
+  expect(statusText()).toContain("Waiting for a task · write it in the terminal above");
+  // A mission under way is the panel's own word, whatever the terminal says.
+  await act(async () => terminalStatusStore.getState().set("chef", { state: "error", message: "no tools", kind: "toolsUnavailable" }));
+  await act(async () => setMission("chef", { state: "en_cours", name: "Auth", members: [] }));
+  expect(statusText()).toContain("In progress");
+});
+
+describe("a Land refused", () => {  const refusal: LandRefusal = { kind: "dirty", request: landQuestion, worktree: "C:/w/auth", files: "src/a.ts, package.json" };
   const refuse = (over: Partial<LandRefusal> = {}) => act(async () => refusedStore.setState({ refused: { chef: { ...refusal, ...over } } }));
   const mission: Partial<Mission> = { state: "en_cours", name: "Auth", project: "C:/p", worktree: "C:/w/auth", members: [] };
   const problem = () => foot().querySelector<HTMLElement>("[data-problem]");
