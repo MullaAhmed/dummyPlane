@@ -53,7 +53,7 @@ The panel under the fleet's terminal is where you watch the mission and answer i
 - **A go-ahead that fails** leaves the mission at its plan: the line reads *Not launched* and the foot, above *Launch the mission*, says *The mission did not launch*, what to do next, and why (the fleet is told too).
 - **While changes to the waiting tasks wait for you**, their list comes first in the panel's body.
 - **In the morning** the night's settings give way to the morning report.
-- **The fleet's ⋯ menu** holds what it needs now and then: *Rename*, *Quick note*, *Copy link*; *Pause all* and *Resume all*, for the agents linked to the fleet (greyed, *no agent linked*, when there are none: a Manager-run mission's team is not linked to the fleet); *Remote Control for the team* and *Turn off Remote Control* on a Claude fleet only, each when it would change something (Remote Control is Claude Code's: a Codex fleet shows neither them nor the phone in its header); the *Model router*; *Clean up leftovers…*, whose question then stands in the foot; *Remove from group*, inside a group.
+- **The fleet's ⋯ menu** holds what it needs now and then: *Rename*, *Quick note*, *Copy link*; *Pause all* and *Resume all*, for the agents linked to the fleet (greyed, *no agent linked*, when there are none: a Manager-run mission's team is not linked to the fleet); *Remote Control for the team* and *Turn off Remote Control* on a Claude fleet only, each when it would change something (Remote Control is Claude Code's: a Codex fleet shows neither them nor the phone in its header); *Clean up leftovers…*, whose question then stands in the foot; *Remove from group*, inside a group.
 
 ## Fleet types
 

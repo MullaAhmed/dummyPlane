@@ -168,11 +168,12 @@ it("names the model in its menu too, and clears it there: a narrow header hides 
 describe("the model router's switch", () => {
   const shown = (payload: object) => <TerminalHeader nodeId="batman" payload={{ ...claude, ...payload } as TerminalPayload} status={{ state: "running" }} />;
   const payloadOf = () => nodesStore.getState().nodes.batman?.payload as TerminalPayload;
-  const entry = () => document.querySelector<HTMLElement>('[role="menuitemcheckbox"]');
+  const follow = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent?.startsWith("Follow"));
+  const OTHERS = [{}, { agent: "codex" }, { agent: "shell" }, { agent: "gemini" }, { agent: "custom" }, { role: "manager", fleet: "chef" }];
 
-  it("is not in the header: an agent's is in its foot, beside Link (AgentFoot.test), every terminal's in its ⋯ menu", async () => {
+  it("is not in the header: an agent's is in its foot, beside Link (AgentFoot.test), once", async () => {
     const view = await mount(shown({}));
-    for (const payload of [{}, { agent: "codex" }, { agent: "shell" }, { agent: "gemini" }, { agent: "custom" }, { role: "manager", fleet: "chef" }]) {
+    for (const payload of OTHERS) {
       await act(async () => view.root.render(shown(payload)));
       expect(view.host.querySelector('button[aria-label="Model router"]'), JSON.stringify(payload)).toBeNull();
       expect(view.host.querySelector("[data-router]"), JSON.stringify(payload)).toBeNull();
@@ -180,66 +181,42 @@ describe("the model router's switch", () => {
     await view.unmount();
   });
 
-  it("is in its ⋯ menu, at any width: a checked entry that writes the same switch", async () => {
+  it("has no second switch in its ⋯ menu, on any terminal, whatever is stored: the foot's is the one", async () => {
     mockIPC(() => undefined);
-    await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: claude });
-    const view = await mount(shown({}));
-    await openMore(view.host);
-    expect(entry()?.textContent).toBe("Model router");
-    expect(entry()?.getAttribute("aria-checked")).toBe("false");
-    expect(entry()?.hasAttribute("aria-disabled")).toBe(false);
-    await act(async () => entry()!.click());
-    expect(payloadOf().router).toBe(true);
-    await view.unmount();
-  });
-
-  describe("where it has nothing to route (a CLI without dummyPlane's tools, a Manager)", () => {
-    const CASES = [
-      { name: "Gemini", payload: { agent: "gemini" }, why: "Gemini can't open sub-agents, so the router has nothing to route here" },
-      { name: "Qwen Code", payload: { agent: "qwen" }, why: "Qwen Code can't open sub-agents, so the router has nothing to route here" },
-      { name: "a shell", payload: { agent: "shell" }, why: "A shell can't open sub-agents, so the router has nothing to route here" },
-      { name: "a custom command", payload: { agent: "custom" }, why: "A custom command can't open sub-agents, so the router has nothing to route here" },
-      { name: "a Manager", payload: { role: "manager", fleet: "chef" }, why: "A Manager opens no sub-agents; its Fleet's switch routes the mission" },
-    ] as const;
-
-    it.each(CASES)("is in $name's ⋯ menu, greyed out and unchecked, with its reason as its title, and does nothing", async ({ payload, why }) => {
-      mockIPC(() => undefined);
+    for (const payload of OTHERS) {
       await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: { ...claude, ...payload, router: true } as TerminalPayload });
-      modelRouterStore.setState({ on: true });
-      const before = JSON.stringify(nodesStore.getState().nodes);
       const view = await mount(shown(payload));
       await openMore(view.host);
-      const entry = document.querySelector<HTMLElement>('[role="menuitemcheckbox"]')!;
-      expect(entry.textContent).toBe("Model router");
-      expect(entry.getAttribute("aria-checked")).toBe("false");
-      expect(entry.getAttribute("aria-disabled")).toBe("true");
-      // Not Radix's disabled: it stays in the menu's keyboard order, so a keyboard user hears why.
-      expect(entry.hasAttribute("data-disabled")).toBe(false);
-      expect(entry.getAttribute("title")).toBe(why);
-      expect(entry.getAttribute("aria-description")).toBe(why);
-      // Greyed by its ink, kept on keyboard focus too (the item lights up on focus otherwise), never by opacity.
-      expect(entry.className.split(/\s+/)).toEqual(expect.arrayContaining(["text-dp-text-3", "focus:text-dp-text-3"]));
-      expect(entry.className.split(/\s+/)).not.toContain("opacity-50");
-      await act(async () => entry.click());
-      expect(JSON.stringify(nodesStore.getState().nodes)).toBe(before);
-      // The menu stays open, with its entry unchecked and no Follow offered, however the switch is stored.
-      expect(document.querySelector('[role="menu"]')).not.toBeNull();
-      expect(document.querySelector('[role="menuitemcheckbox"]')?.getAttribute("aria-checked")).toBe("false");
-      expect([...document.querySelectorAll('[role="menuitem"]')].some((item) => item.textContent?.startsWith("Follow"))).toBe(false);
+      expect(document.querySelector('[role="menuitemcheckbox"]'), JSON.stringify(payload)).toBeNull();
+      expect(document.querySelector('[role="menu"]')?.textContent, JSON.stringify(payload)).not.toContain("Model router");
       await view.unmount();
-    });
+    }
   });
 
-  it("offers Follow Settings in its ⋯ menu only while it is set, and that unsets it", async () => {
+  it("offers no way back where it has nothing to route (a CLI without dummyPlane's tools, a Manager), however the switch is stored", async () => {
+    mockIPC(() => undefined);
+    modelRouterStore.setState({ on: true });
+    for (const payload of [{ agent: "gemini" }, { agent: "qwen" }, { agent: "shell" }, { agent: "custom" }, { role: "manager", fleet: "chef" }]) {
+      await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: { ...claude, ...payload, router: true } as TerminalPayload });
+      const view = await mount(shown(payload));
+      await openMore(view.host);
+      expect(follow(), JSON.stringify(payload)).toBeUndefined();
+      await view.unmount();
+    }
+  });
+
+  it("offers Follow Settings in its ⋯ menu only while its switch is set, and that unsets it", async () => {
     mockIPC(() => undefined);
     await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: claude });
     const view = await mount(shown({}));
-    const follow = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === "Follow Settings");
     await openMore(view.host);
     expect(follow()).toBeUndefined();
-    await act(async () => document.querySelector<HTMLElement>('[role="menuitemcheckbox"]')!.click());
-    expect(payloadOf().router).toBe(true);
-    await openMore(view.host);
+    // No separator hangs before a row that is not there.
+    const labels = () => [...document.querySelector('[role="menu"]')!.children].map((row) => (row.getAttribute("role") === "separator" ? "—" : row.textContent));
+    expect(labels().some((label, i) => label === "—" && labels()[i + 1] === "—")).toBe(false);
+    // The menu is open still: the row comes as the switch is set.
+    await act(async () => nodesStore.getState().update("batman", { router: true }));
+    expect(follow()?.textContent).toBe("Follow Settings");
     await act(async () => follow()!.click());
     expect(payloadOf().router).toBeUndefined();
     await view.unmount();
@@ -251,12 +228,11 @@ describe("the model router's switch", () => {
     await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: { ...claude, spawnedBy: "pam", router: true } });
     const view = await mount(shown({}));
     await openMore(view.host);
-    const follow = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === "Follow the switch above")!;
-    await act(async () => follow.click());
+    await act(async () => follow()!.click());
     expect(payloadOf().router).toBeUndefined();
-    // It follows Pam's off now.
+    // It follows Pam's off now: nothing left to follow.
     await openMore(view.host);
-    expect(entry()?.getAttribute("aria-checked")).toBe("false");
+    expect(follow()).toBeUndefined();
     await view.unmount();
   });
 });

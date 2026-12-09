@@ -192,7 +192,7 @@ describe("its header, the same chrome as a terminal's", () => {
   }
   const remoteButton = () => host.querySelector("header [data-remote]");
 
-  it("opens its menu on « Fleet menu »: its name and notes, its team, Remote Control, the router, then the rarer ones", async () => {
+  it("opens its menu on « Fleet menu »: its name and notes, its team, Remote Control, then the rarer ones", async () => {
     await openMenu();
     expect(rows()).toEqual([
       "Rename",
@@ -202,7 +202,6 @@ describe("its header, the same chrome as a terminal's", () => {
       "Pause allno agent linked",
       "Resume allno agent linked",
       "Remote Control for the team",
-      "Model router",
       "—",
       "Clean up leftovers…",
     ]);
@@ -277,7 +276,7 @@ describe("its header, the same chrome as a terminal's", () => {
       await openMenu();
       const shown = rows();
       expect(shown.some((text) => text?.includes("Remote Control"))).toBe(false);
-      expect(shown).toEqual(["Rename", "Quick note", "Copy link", "—", "Pause all", "Resume all", "Model router", "—", "Clean up leftovers…"]);
+      expect(shown).toEqual(["Rename", "Quick note", "Copy link", "—", "Pause all", "Resume all", "—", "Clean up leftovers…"]);
     });
 
     it("shows « Turn off » only when the Fleet or a linked Claude agent has it", async () => {
@@ -340,7 +339,9 @@ describe("its header, the same chrome as a terminal's", () => {
       await openMenu();
       const shown = rows();
       expect(shown).not.toContain("Clean up leftovers…");
-      expect(shown[shown.length - 1]).toBe("Model router");
+      // Remote Control for the team, a Claude Fleet's last row: nothing hangs after it.
+      expect(shown[shown.length - 1]).not.toBe("—");
+      expect(shown[shown.length - 1]).toContain("Remote Control");
     });
 
     it("comes back with « Remove from group » last, in the foot the two share", async () => {
@@ -411,62 +412,25 @@ describe("its header, the same chrome as a terminal's", () => {
     expect(seen).not.toHaveBeenCalled();
   });
 
-  describe("its model router, back where the Fleet's chrome has room", () => {
-    const routerButton = () => host.querySelector<HTMLButtonElement>('[data-fleet] > header button[aria-label="Model router"]');
+  describe("its model router, one labelled row in the mission panel", () => {
     const missionRouter = () => (nodesStore.getState().nodes.chef?.payload as FleetPayload).mission?.router;
 
-    it("is a sticky switch: pressed is on, it writes the mission's router and the panel's own row agrees", async () => {
-      const sw = routerButton()!;
-      expect(sw).not.toBeNull();
-      expect(sw.getAttribute("aria-pressed")).toBe("false");
-      // With the clock, from 28rem of header on: a narrower node has the same switch in its Edit panel.
-      expect(sw.parentElement!.className).toContain("@md/head:flex");
-      await act(async () => sw.click());
-      expect(missionRouter()).toBe(true);
-      expect(routerButton()!.getAttribute("aria-pressed")).toBe("true");
-      expect(host.querySelector('[data-mission] [aria-label="Model router"]')?.getAttribute("aria-checked")).toBe("true");
-      await act(async () => routerButton()!.click());
-      expect(missionRouter()).toBe(false);
-      expect(routerButton()!.getAttribute("aria-pressed")).toBe("false");
-    });
-
-    it("is in its ⋯ menu too, at any width, a checked entry that writes the mission's router", async () => {
+    it("is in neither the header nor the ⋯ menu: one switch is one control, not a second and a third", async () => {
+      expect(host.querySelector('[data-fleet] > header [aria-label="Model router"]')).toBeNull();
+      expect(host.querySelector("[data-router]")).toBeNull();
       await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Fleet menu"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-      const entry = () => document.querySelector<HTMLElement>('[role="menuitemcheckbox"]');
-      expect(entry()?.textContent).toBe("Model router");
-      expect(entry()?.getAttribute("aria-checked")).toBe("false");
-      await act(async () => entry()!.click());
-      expect(missionRouter()).toBe(true);
+      expect(document.querySelector('[role="menuitemcheckbox"]')).toBeNull();
+      expect([...document.querySelectorAll('[role="menuitem"]')].map((item) => item.textContent)).not.toContain("Follow Settings");
     });
 
-    it("is there once the team is at work, and on a Fleet whose session runs Codex, whose team Settings' map routes", async () => {
-      const mission = (nodesStore.getState().nodes.chef?.payload as FleetPayload).mission ?? NEW_MISSION;
-      await act(async () => nodesStore.getState().update("chef", { mission: { ...mission, state: "en_cours", router: true } }));
-      expect(routerButton()!.getAttribute("aria-pressed")).toBe("true");
-      const session = sessionOf(nodesStore.getState().nodes.chef)!;
-      await act(async () => nodesStore.getState().update("chef", { session: { ...session, agent: "codex" } }));
-      expect(routerButton()!.getAttribute("aria-pressed")).toBe("true");
-    });
-
-    it("shows Settings' router while the Fleet's switch is unset, and an off it sets vetoes it for the mission", async () => {
-      await act(async () => modelRouterStore.setState({ on: true }));
-      expect(routerButton()!.getAttribute("aria-pressed")).toBe("true");
-      expect(missionRouter()).toBeUndefined();
-      await act(async () => routerButton()!.click());
-      expect(missionRouter()).toBe(false);
-      expect(routerButton()!.getAttribute("aria-pressed")).toBe("false");
-      // Settings turned off and on again: the Fleet's own off holds.
-      await act(async () => modelRouterStore.setState({ on: false }));
-      await act(async () => modelRouterStore.setState({ on: true }));
-      expect(routerButton()!.getAttribute("aria-pressed")).toBe("false");
-      // On again is stored as set too; Follow Settings, in its ⋯ menu, unsets it.
-      await act(async () => routerButton()!.click());
+    it("is the panel's row, which writes the mission's router and goes back to following Settings", async () => {
+      const row = () => host.querySelector<HTMLButtonElement>('[data-mission] [aria-label="Model router"]')!;
+      expect(row().getAttribute("aria-checked")).toBe("false");
+      await act(async () => row().click());
       expect(missionRouter()).toBe(true);
-      await act(async () => host.querySelector<HTMLButtonElement>('button[aria-label="Fleet menu"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
-      const follow = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((item) => item.textContent === "Follow Settings")!;
-      await act(async () => follow.click());
+      expect(row().getAttribute("aria-checked")).toBe("true");
+      await act(async () => [...host.querySelectorAll<HTMLButtonElement>("[data-mission] button")].find((b) => b.textContent === "Follow Settings")!.click());
       expect(missionRouter()).toBeUndefined();
-      expect(routerButton()!.getAttribute("aria-pressed")).toBe("true");
     });
   });
 

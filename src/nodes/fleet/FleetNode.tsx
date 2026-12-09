@@ -19,7 +19,6 @@ import { askLeftovers } from "@/mission/leftovers";
 import { missionMessages } from "@/mission/messages";
 import { clockText } from "@/mission/mission";
 import { MissionPanel } from "@/mission/MissionPanel";
-import { NodeRouterToggle, RouterMenuItem } from "@/mission/RouterToggle";
 import { missionOf } from "@/mission/store";
 import { useActivity, type AgentActivity } from "@/store/agentActivity";
 import { nodesStore, sessionOf, useNodes, type NodeRecord } from "@/store/nodes";
@@ -150,15 +149,14 @@ function FleetHeader(props: {
       <NameField value={name} editing={editing} onEditingChange={setEditing} onCommit={(next) => renameFleet(nodeId, next)} />
       {!editing && <FleetTypeMark nodeId={nodeId} />}
       <NodeHeaderEnd>
-        {/* From 28rem of header on, like a terminal's chips; a narrower node has the same switch in its Edit panel. Claude's levels, or Settings' map for a Codex team. */}
-        <div className={cn(WIDE_ONLY, "items-center gap-1")}>
-          {clock && (
+        {/* From 28rem of header on, like a terminal's chips. The model router is not here: it is the mission panel's labelled row, and the Edit panel's. */}
+        {clock && (
+          <div className={cn(WIDE_ONLY, "items-center gap-1")}>
             <span title={t.clockTitle} className="font-mono text-dp-text-2 tabular-nums">
               {clock}
             </span>
-          )}
-          <NodeRouterToggle nodeId={nodeId} />
-        </div>
+          </div>
+        )}
         <StatusPill status={status} activity={activity} indigo={AGENTS[session?.agent ?? "claude"].tint === INDIGO} labelClassName="@max-xs/head:sr-only" />
         {claude && <RemoteButton nodeId={nodeId} wanted={session.remoteControl === true} running={running} />}
         <EditButton nodeId={nodeId} />
@@ -197,8 +195,6 @@ function FleetHeader(props: {
             </>
           )}
           {claude && <RemoteMenuItems nodeId={nodeId} agentIds={agentIds} />}
-          {/* The router's switch is in the header from 28rem on; here it is, at any width. */}
-          <RouterMenuItem nodeId={nodeId} />
           <MenuFoot nodeId={nodeId} />
         </HeaderMenu>
         <HeaderButton label={t.close} onClick={() => requestCloseFleet(nodeId)}>

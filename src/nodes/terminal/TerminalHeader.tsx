@@ -23,7 +23,7 @@ import { modelLabel } from "@/mission/router";
 import { openReview } from "@/review/reviewStore";
 import { ROLES } from "@/agents/roles";
 import type { AgentId } from "@/ipc/pty";
-import { RouterMenuItem, routerInertText } from "@/mission/RouterToggle";
+import { RouterFollowItem, routerInertText } from "@/mission/RouterToggle";
 import { cn } from "@/lib/utils";
 import type { TerminalPayload } from "@/nodes/types";
 import type { AgentActivity } from "@/store/agentActivity";
@@ -110,9 +110,8 @@ function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running
           {t.relaunch}
         </DropdownMenuItem>
       )}
-      {/* The router's switch is in an agent's foot, beside Link; here it is on every terminal, with Follow. Greyed out where it has nothing to route. */}
-      <DropdownMenuSeparator />
-      <RouterMenuItem nodeId={nodeId} inert={routerInertText(payload)} />
+      {/* The router's switch is in an agent's foot, beside Link, once; here only the way back to following Settings, while it is set (and where it has something to route). */}
+      {!routerInertText(payload) && <RouterFollowItem nodeId={nodeId} />}
       {/* The model chip says it from 28rem of header on; here it is said, and cleared, at any width. */}
       {payload.model && (
         <>
