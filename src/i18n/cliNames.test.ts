@@ -28,7 +28,7 @@ const ALLOWED: Record<string, { max: number; reason: Reason; why: string }> = {
   "accounts/messages.ts": { max: 4, reason: "claude-feature", why: "Claude's profile folders (CLAUDE_CONFIG_DIR)" },
   "agentPresets/messages.ts": { max: 2, reason: "claude-feature", why: "approving a project's MCP server and /plugin are Claude's own" },
   "agents/messages.ts": { max: 10, reason: "claude-feature", why: "Remote Control is Claude's (claude.ai); Ollama's own server and model names" },
-  "canvas/messages.ts": { max: 11, reason: "claude-feature", why: "Claude's folder, settings, built-in skills and plugins, the claude.ai connectors" },
+  "canvas/messages.ts": { max: 10, reason: "claude-feature", why: "Claude's folder, settings, built-in skills and plugins, the claude.ai connectors" },
   "commands/catalog/messages.ts": { max: 2, reason: "product-name", why: "Launch Ollama, and the Claude accounts command (listed only where Claude is installed)" },
   "home/messages.ts": { max: 1, reason: "product-name", why: "the CLIs dummyPlane can install, as examples" },
   "mcp/messages.ts": { max: 33, reason: "agent-facing", why: "tool descriptions and refusals agents read: AN-11 takes the session's CLI word" },
@@ -42,7 +42,7 @@ const ALLOWED: Record<string, { max: number; reason: Reason; why: string }> = {
 const DATA = new Set(["agents/catalog.ts", "agents/installCommands.ts", "agents/marks/paths.ts"]);
 
 /** The most strings the list lets through: it only goes down. */
-const TOTAL = 93;
+const TOTAL = 92;
 
 /** Strings and JSX text of a file that name a CLI, comments and tests left out. */
 function namingStrings(text: string): string[] {

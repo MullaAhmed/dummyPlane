@@ -1,5 +1,4 @@
 import { defineMessages } from "@/i18n";
-import { ROUTER_LEVELS } from "@/mission/router";
 
 /** The texts of the canvas. */
 export const canvasMessages = defineMessages(
@@ -66,7 +65,7 @@ export const canvasMessages = defineMessages(
       pickFolder: "Working folder",
       pickFolderFailed: "Could not open the folder picker",
       // Under the folder of a fleet or of a mission's agent, which cannot be moved.
-      folderFleet: "A fleet stays in the project: its missions branch from it",
+      folderFleet: "Missions branch from this project",
       folderMission: "Fixed while its mission runs: this agent works in its own worktree",
       // Claude keeps a conversation with the folder it started in (it cannot resume one from another folder): said when it moves.
       folderNewConversation: (cli: string) => `New folder, new conversation: ${cli} keeps each conversation with its folder`,
@@ -137,7 +136,7 @@ export const canvasMessages = defineMessages(
       modelRouter: "Model router",
       // Under a Fleet's switch: it routes the whole team of its mission, and every sub-agent opened under the Fleet or its team with spawn_agent, theirs too.
       // Unset, it follows Settings' "Model router"; turned on or off here, it holds for the whole mission until "Follow Settings".
-      modelRouterFleet: `With it on, each agent of its team, and each sub-agent it or they open, takes the model of its task's level, never a model they name: ${ROUTER_LEVELS}; on Codex, the models set in Settings. Unset, it follows Settings; turned on or off here, it stays so until Follow Settings`,
+      modelRouterFleet: "On: each task's level picks its agent's model (Settings > Agents)",
       remoteControl: "Remote Control",
       // Beside its box: where Remote Control stands; it applies to a running session at once.
       remoteStates: { on: "On", connecting: "Connecting…", pending: "At the end of its turn", requested: "Requested", nextStart: "At next start" },

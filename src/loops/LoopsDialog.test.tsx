@@ -95,7 +95,7 @@ it("opens on the list, empty at first, with the spending warning in the descript
   expect(document.body.textContent).not.toContain("New loop");
   await open();
   expect(document.body.textContent).toContain("No loop yet");
-  expect(document.body.textContent).toContain("Each run spends real usage");
+  expect(document.body.textContent).toContain("each run spends usage");
   // The indicator's click: the dialog fades in.
   expect(document.querySelector("[data-slot='dialog-content']")!.hasAttribute("data-instant")).toBe(false);
 });

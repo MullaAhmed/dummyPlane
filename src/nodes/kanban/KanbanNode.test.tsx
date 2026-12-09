@@ -996,7 +996,7 @@ it("copies its dummyplane:// link from the board menu, which an agent reads with
   const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "Copy link")!;
   await act(async () => entry.click());
   expect(writeText).toHaveBeenCalledWith("dummyplane://kanban/copy-board");
-  expect(toast.success).toHaveBeenCalledWith("Link copied: paste it to an agent, it reads it with read_node");
+  expect(toast.success).toHaveBeenCalledWith("Link copied · paste it to an agent");
   act(() => root.unmount());
   host.remove();
 });

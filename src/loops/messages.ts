@@ -23,7 +23,7 @@ export const loopsMessages = defineMessages({
     },
     dialog: {
       title: "Loops",
-      description: "An instruction that sends itself again. Each run spends real usage: every loop has an end, and stays off after a restart.",
+      description: "Sends an instruction again on a trigger; each run spends usage",
       empty: "No loop yet. Create one, from a template if you like.",
       new: "New loop",
       templates: "Templates",

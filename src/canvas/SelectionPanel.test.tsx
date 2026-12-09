@@ -9,7 +9,6 @@ import { toast } from "sonner";
 import { accountsStore } from "@/accounts/store";
 import type { ClaudeExtensions, ExtensionItem } from "@/ipc/claudeExtensions";
 import { agentsStore } from "@/agents/agentsStore";
-import { ROUTER_LEVELS } from "@/mission/router";
 import { launchSettingsOf, switchedAgent } from "@/nodes/terminal/launch";
 import { agentStartedInShell } from "@/nodes/terminal/shellAgent";
 import type { FleetPayload, TerminalPayload } from "@/nodes/types";
@@ -1447,7 +1446,7 @@ it("renames a fleet on its node and deletes it with its own request", async () =
 it("keeps a fleet in its project: its folder has no Change button, and says why", async () => {
   await mountFleet();
   expect(button("Change the folder")).toBeNull();
-  expect(host.textContent).toContain("A fleet stays in the project: its missions branch from it");
+  expect(host.textContent).toContain("Missions branch from this project");
   expect(button("Copy the path")).not.toBeNull();
   await act(async () => canvasStore.setState({ view: { ...canvasStore.getState().view, selectedIds: ["t1"] } }));
   await act(async () => editTab()!.click());
@@ -1843,7 +1842,7 @@ describe("the model router's switch in the Edit panel", () => {
     expect(sw).not.toBeNull();
     expect(sw.getAttribute("aria-checked")).toBe("false");
     expect(document.getElementById(sw.getAttribute("aria-describedby")!)?.textContent).toBe(
-      `With it on, each agent of its team, and each sub-agent it or they open, takes the model of its task's level, never a model they name: ${ROUTER_LEVELS}; on Codex, the models set in Settings. Unset, it follows Settings; turned on or off here, it stays so until Follow Settings`,
+      "On: each task's level picks its agent's model (Settings > Agents)",
     );
     await act(async () => sw.click());
     expect(fleetOf().mission?.router).toBe(true);
