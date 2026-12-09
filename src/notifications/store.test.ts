@@ -10,6 +10,7 @@ import { recordNotification, type Recorded } from "./capture";
 import {
   connectNotifications,
   loadNotifications,
+  MAX_CHANGES,
   MAX_NOTIFICATIONS,
   notificationsStore,
   NOTIFICATIONS_KEY,
@@ -136,6 +137,36 @@ describe("the list", () => {
     expect(entries()[entries().length - 1].title).toBe("n5");
   });
 
+  it("keeps the newest 500 changes agents made apart from the rest: a busy agent pushes no other entry out", () => {
+    for (let i = 0; i < MAX_NOTIFICATIONS; i++) add({ type: i % 2 === 0 ? "finished" : "question", kind: "info", title: `other ${i}` });
+    const others = entries().map((e) => e.id);
+    const unread = unreadCount(entries());
+    for (let i = 0; i < MAX_CHANGES + 10; i++) add({ type: "change", kind: "plain", title: `change ${i}`, read: true });
+    const kept = entries();
+    expect(kept.filter((e) => e.type === "change")).toHaveLength(MAX_CHANGES);
+    // The newest changes stay, the 10 oldest go; every other entry is still in its place.
+    expect(kept[0].title).toBe(`change ${MAX_CHANGES + 9}`);
+    expect(kept.filter((e) => e.type === "change").pop()?.title).toBe("change 10");
+    expect(kept.filter((e) => e.type !== "change").map((e) => e.id)).toEqual(others);
+    expect(kept).toHaveLength(MAX_NOTIFICATIONS + MAX_CHANGES);
+    // They are recorded read: the bell's count is what it was.
+    expect(unreadCount(kept)).toBe(unread);
+  });
+
+  it("keeps the others' 200 as before when changes come between them", () => {
+    for (let i = 0; i < 5; i++) add({ type: "change", kind: "plain", title: `change ${i}`, read: true });
+    for (let i = 0; i < MAX_NOTIFICATIONS + 5; i++) add({ title: `n${i}` });
+    expect(entries().filter((e) => e.type !== "change")).toHaveLength(MAX_NOTIFICATIONS);
+    expect(entries().filter((e) => e.type === "change")).toHaveLength(5);
+  });
+
+  it("carries the key the caller recorded it with, and no other entry has one", () => {
+    add({ type: "change", kind: "plain", title: "moved", read: true, key: "change-7" });
+    add({ title: "finished" });
+    expect(entries().map((e) => e.key)).toEqual([undefined, "change-7"]);
+    expect("key" in entries()[0]).toBe(false);
+  });
+
   it("keeps two notifications with the same words apart: each is news of its own", () => {
     add({ title: "Batman · Done" });
     add({ title: "Batman · Done" });
@@ -202,6 +233,10 @@ describe("what is saved", () => {
     expect(read[0].id).toBe("id249");
     expect(readNotifications("nope")).toEqual([]);
     expect(readNotifications(null)).toEqual([]);
+  });
+
+  it("never reads a change back: it is this session's only", () => {
+    expect(readNotifications([row(1, { type: "change", kind: "plain", read: true }), row(2)]).map((e) => e.id)).toEqual(["id2"]);
   });
 
   it("drops the popups of the old history, saved with no type: the panel keeps three kinds of news now", () => {

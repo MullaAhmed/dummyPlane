@@ -1,12 +1,12 @@
 import type { NotificationType } from "./capture";
 import type { NotificationEntry } from "./store";
 
-export type NotificationFilter = "all" | "workspace" | "question" | "finished" | "board";
+export type NotificationFilter = "all" | "workspace" | "question" | "finished" | "board" | "changes";
 
-export const NOTIFICATION_FILTERS: readonly NotificationFilter[] = ["all", "workspace", "question", "finished", "board"];
+export const NOTIFICATION_FILTERS: readonly NotificationFilter[] = ["all", "workspace", "question", "finished", "board", "changes"];
 
 /** The type a filter keeps, for the filters that keep one. */
-const TYPE_OF: Partial<Record<NotificationFilter, NotificationType>> = { question: "question", finished: "finished", board: "board" };
+const TYPE_OF: Partial<Record<NotificationFilter, NotificationType>> = { question: "question", finished: "finished", board: "board", changes: "change" };
 
 /** The entries a filter keeps, in the order given: all of them, those about the workspace on screen, or one type. */
 export function filterNotifications(entries: readonly NotificationEntry[], filter: NotificationFilter, activeWorkspaceId: string | null): NotificationEntry[] {

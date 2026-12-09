@@ -29,6 +29,13 @@ describe("recordNotification", () => {
     expect(read.read).toBe(true);
   });
 
+  it("hands over the key the caller gave it, and none when it gave none", () => {
+    const [keyed] = received(() => recordNotification({ type: "change", kind: "plain", title: "Batman moved a card", read: true, key: "change-1" }));
+    expect(keyed).toMatchObject({ type: "change", kind: "plain", read: true, key: "change-1" });
+    const [plain] = received(() => recordNotification(finished()));
+    expect("key" in plain).toBe(false);
+  });
+
   it("clips what is too long, to a sentence's length", () => {
     const [n] = received(() => recordNotification(finished({ title: "x".repeat(1000), description: "y".repeat(5000) })));
     expect(n.title).toHaveLength(MAX_TITLE);

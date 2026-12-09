@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { Bell, CircleCheck, Info, MessageSquareText, OctagonX, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { undoChange, useChangeUndo } from "@/agents/agentChanges";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { TOAST_TONES } from "@/components/ui/sonner";
@@ -27,6 +28,45 @@ const KIND_ICONS: Record<ToastKind, { Icon: LucideIcon; tone: string }> = {
   plain: { Icon: MessageSquareText, tone: "text-dp-text-2" },
 };
 
+/**
+ * The Undo of a change an agent made, beside its row (never inside the row's button): the button while it can run,
+ * then what came of it, "Undone" or why not. Nothing for an entry with no Undo: another kind, a plain notice, or a
+ * change from before a restart. The toast's Undo is the same handle: it runs once, whichever is pressed.
+ */
+function UndoSlot({ entry, focusable }: { entry: NotificationEntry; focusable: boolean }) {
+  const t = useMessages(notificationsMessages).change;
+  const state = useChangeUndo(entry.key);
+  if (!state || entry.key === undefined) return null;
+  const key = entry.key;
+  if (state.status === "done" || state.status === "partial") {
+    return (
+      <span data-undo-result role="status" className="mt-2 max-w-40 shrink-0 text-xs break-words text-dp-text-2">
+        {state.status === "done" ? t.undone : state.why}
+      </span>
+    );
+  }
+  return (
+    <Button
+      type="button"
+      variant="outline"
+      size="xs"
+      data-undo
+      disabled={state.status === "running"}
+      aria-label={t.undoChange(entry.title)}
+      // The arrows move through the rows; their Undo is one Tab from the row in the tab order.
+      tabIndex={focusable ? 0 : -1}
+      onClick={(event) => {
+        // The button leaves with the Undo: the keyboard stays on its row, in the panel.
+        event.currentTarget.closest("li")?.querySelector<HTMLElement>("[data-row]")?.focus();
+        void undoChange(key);
+      }}
+      className="mt-1.5 shrink-0"
+    >
+      {t.undo}
+    </Button>
+  );
+}
+
 /** One notification: its tone, what it told, its type, where it was about and when. A click goes there. */
 function Row(props: {
   entry: NotificationEntry;
@@ -40,7 +80,7 @@ function Row(props: {
   const t = useMessages(notificationsMessages);
   const { Icon, tone } = KIND_ICONS[entry.kind];
   return (
-    <li>
+    <li className="flex items-start gap-1">
       <Button
         type="button"
         variant="ghost"
@@ -48,7 +88,7 @@ function Row(props: {
         data-unread={!entry.read}
         tabIndex={focusable ? 0 : -1}
         onClick={() => onGo(entry)}
-        className="h-auto w-full items-start justify-start gap-2.5 rounded-md px-2 py-2 text-left font-normal whitespace-normal active:scale-100"
+        className="h-auto min-w-0 flex-1 items-start justify-start gap-2.5 rounded-md px-2 py-2 text-left font-normal whitespace-normal active:scale-100"
       >
         <Icon aria-hidden className={cn("mt-0.5 size-4", tone)} />
         <span className="min-w-0 flex-1">
@@ -74,6 +114,7 @@ function Row(props: {
           </span>
         </span>
       </Button>
+      <UndoSlot entry={entry} focusable={focusable} />
     </li>
   );
 }
@@ -104,7 +145,8 @@ function Panel({ onGo, onClose }: { onGo: (entry: NotificationEntry) => void; on
     root.current?.querySelector<HTMLElement>(`[data-row="${row}"]`)?.focus();
   };
   const onKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
-    const from = Number((event.target as HTMLElement).closest<HTMLElement>("[data-row]")?.dataset.row ?? focusable);
+    // From the row's own button, or its Undo beside it.
+    const from = Number((event.target as HTMLElement).closest("li")?.querySelector<HTMLElement>("[data-row]")?.dataset.row ?? focusable);
     const to = { ArrowDown: from + 1, ArrowUp: from - 1, Home: 0, End: shown.length - 1 }[event.key];
     if (to === undefined) return;
     event.preventDefault();
@@ -195,9 +237,9 @@ function Panel({ onGo, onClose }: { onGo: (entry: NotificationEntry) => void; on
 }
 
 /**
- * The bell of the right rail and the panel it opens: three kinds of news, newest first, with the project and
- * workspace each was about: an agent that finished, a board whose cards are all done, a question an agent asks
- * (`./capture`). Popups are not kept. A click on one goes there and reads it. The bell's pip counts the unread ones.
+ * The bell of the right rail and the panel it opens: four kinds of news, newest first, with the project and
+ * workspace each was about: an agent that finished, a board whose cards are all done, a question an agent asks, a
+ * change an agent made, with its Undo (`./capture`). Popups are not kept. A click on one goes there and reads it. The bell's pip counts the unread ones.
  */
 export function NotificationsButton() {
   const t = useMessages(notificationsMessages);

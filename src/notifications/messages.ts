@@ -8,18 +8,32 @@ export const notificationsMessages = defineMessages({
   bellUnread: (count: number) => `Notifications, ${count} unread`,
   close: "Close notifications",
   filters: "Show",
-  filter: { all: "All", workspace: "This workspace", question: "Questions", finished: "Finished", board: "Boards" },
+  filter: { all: "All", workspace: "This workspace", question: "Questions", finished: "Finished", board: "Boards", changes: "Changes" },
   list: "Notifications, newest first",
   markAllRead: "Mark all read",
   clear: "Clear",
-  empty: "Nothing yet. An agent that finishes or asks you something, and a board whose cards are all done, are kept here.",
+  empty: "Nothing yet. An agent that finishes or asks you something, a board whose cards are all done and the changes agents make are kept here.",
   noneInFilter: "Nothing here",
   /** What a notification tells, shown on its row. */
-  types: { finished: "Finished", board: "Board", question: "Question" },
+  types: { finished: "Finished", board: "Board", question: "Question", change: "Change" },
   unread: "Unread",
   /** Where a notification was about when its workspace or project is gone. */
   closed: "(closed)",
   /** A notification that came with no project open (the home screen). */
   noProject: "No project open",
   openFailed: (project: string) => `Could not open ${project}`,
+  /** What an agent's change shows: its toast, and the panel entry's Undo, which they share. */
+  change: {
+    undo: "Undo",
+    /** The Undo button's name: it says which change it takes back, and starts with its visible word. */
+    undoChange: (text: string) => `Undo: ${text}`,
+    /** The toast and the row after an Undo that put everything back. */
+    undone: "Undone",
+    /** The toast after an Undo that could not put everything back: why, in the tool's own words. */
+    partlyUndone: (why: string) => `Partly undone: ${why}`,
+    /** What an Undo that threw says: the change stays as it is. */
+    undoFailed: "it could not be put back",
+    /** The change's toast, under its text, when its workspace is not the one on screen. */
+    inWorkspace: (workspace: string) => `In ${workspace}`,
+  },
 });

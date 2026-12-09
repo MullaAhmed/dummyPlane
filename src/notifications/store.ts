@@ -7,8 +7,14 @@ import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { NOTIFICATION_TYPES, onRecord, type NotificationType, type PlaneContext, type Recorded, type ToastKind } from "./capture";
 
-/** The panel keeps this many notifications, the newest. */
+/** The panel keeps this many notifications, the newest, apart from the changes. */
 export const MAX_NOTIFICATIONS = 200;
+/**
+ * The panel keeps this many changes agents made, the newest, apart from the rest: they are recorded read and are
+ * never saved, and a busy agent must not push a question or a finished entry out of the panel. Their Undo is
+ * what this many stands for (`@/agents/agentChanges` keeps the same number of them).
+ */
+export const MAX_CHANGES = 500;
 export const NOTIFICATIONS_KEY = "ui.notifications";
 /** A burst of notifications is one write. */
 const SAVE_DELAY_MS = 1000;
@@ -28,7 +34,7 @@ export interface Plane {
 export interface NotificationEntry {
   id: string;
   at: number;
-  /** What it tells: an agent that finished, a board whose cards are all done, a question an agent asks. */
+  /** What it tells: an agent that finished, a board whose cards are all done, a question an agent asks, a change an agent made. */
   type: NotificationType;
   /** The tone it shows in: the popups' own colours and icons. */
   kind: ToastKind;
@@ -36,6 +42,8 @@ export interface NotificationEntry {
   description?: string;
   read: boolean;
   plane: Plane;
+  /** The caller's handle on it, in this session only: a change's Undo is kept under it. */
+  key?: string;
 }
 
 export interface NotificationsState {
@@ -57,7 +65,7 @@ const text = (value: unknown): string | null => (typeof value === "string" ? val
 /**
  * An entry as it was saved: anything unreadable is dropped, so one bad row never loses the rest. A row without a
  * type is a popup of the history kept before the panel kept three kinds of news: dropped, and the first save
- * writes over it.
+ * writes over it. A change is never read back: it lives in this session only, and its Undo with it.
  */
 function readEntry(raw: unknown): NotificationEntry | null {
   if (typeof raw !== "object" || raw === null) return null;
@@ -66,7 +74,7 @@ function readEntry(raw: unknown): NotificationEntry | null {
   const title = text(row.title);
   const kind = KINDS.find((k) => k === row.kind);
   const type = NOTIFICATION_TYPES.find((t) => t === row.type);
-  if (!id || !title || !kind || !type || typeof row.at !== "number" || !Number.isFinite(row.at)) return null;
+  if (!id || !title || !kind || !type || type === "change" || typeof row.at !== "number" || !Number.isFinite(row.at)) return null;
   const plane = typeof row.plane === "object" && row.plane !== null ? (row.plane as Record<string, unknown>) : {};
   const entry: NotificationEntry = {
     id,
@@ -94,7 +102,17 @@ export function readNotifications(raw: unknown): NotificationEntry[] {
   return newest(raw.map(readEntry).filter((entry): entry is NotificationEntry => entry !== null));
 }
 
-/** Newest first, no id twice, at most MAX_NOTIFICATIONS. */
+/**
+ * The first MAX_NOTIFICATIONS of the entries (newest first) that are not changes, and the first MAX_CHANGES of
+ * the changes, each counted apart: a burst of changes never pushes another entry out.
+ */
+function capped(entries: NotificationEntry[]): NotificationEntry[] {
+  let others = 0;
+  let changes = 0;
+  return entries.filter((entry) => (entry.type === "change" ? ++changes <= MAX_CHANGES : ++others <= MAX_NOTIFICATIONS));
+}
+
+/** Newest first, no id twice, within the caps (`capped`). */
 function newest(entries: NotificationEntry[]): NotificationEntry[] {
   const ids = new Set<string>();
   const distinct = entries.filter((entry) => {
@@ -102,12 +120,17 @@ function newest(entries: NotificationEntry[]): NotificationEntry[] {
     ids.add(entry.id);
     return true;
   });
-  return distinct.sort((a, b) => b.at - a.at).slice(0, MAX_NOTIFICATIONS);
+  return capped(distinct.sort((a, b) => b.at - a.at));
 }
 
-/** What is written: the entries as they are. */
-function savable(entries: NotificationEntry[]): unknown[] {
-  return [...entries];
+/** What is written: the entries as they are, but the changes, which are this session's only. */
+function savable(entries: readonly NotificationEntry[]): NotificationEntry[] {
+  return entries.filter((entry) => entry.type !== "change");
+}
+
+/** Whether two lists hold the very same entries, in the same order: a change recorded is not a reason to write again. */
+function sameEntries(a: readonly NotificationEntry[], b: readonly NotificationEntry[]): boolean {
+  return a.length === b.length && a.every((entry, i) => entry === b[i]);
 }
 
 /** The workspaces seen this run, with their project: a node of a project no longer open still has its plane. */
@@ -157,8 +180,9 @@ export function createNotificationsStore() {
           read: notification.read,
           plane: planeOf(notification.context),
           ...(notification.description !== undefined ? { description: notification.description } : {}),
+          ...(notification.key !== undefined ? { key: notification.key } : {}),
         };
-        return { entries: [entry, ...s.entries].slice(0, MAX_NOTIFICATIONS) };
+        return { entries: capped([entry, ...s.entries]) };
       }),
 
     markRead: (id) =>
@@ -209,7 +233,7 @@ export function connectNotifications() {
   });
   onRecord((notification) => notificationsStore.getState().add(notification));
   notificationsStore.subscribe((state, before) => {
-    if (state.entries !== before.entries) saveSoon();
+    if (state.entries !== before.entries && !sameEntries(savable(state.entries), savable(before.entries))) saveSoon();
   });
   onFlushAll(() => saveSoon.flush());
 }

@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { agentChanged, type AgentChange } from "@/agents/agentChanges";
 import { arrive } from "@/canvas/arrive";
 import { completeArrival } from "@/commands/pendingArrival";
 import type { Project, Workspace } from "@/ipc/db";
@@ -11,7 +13,7 @@ import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import type { ToastKind } from "./capture";
 import { NotificationsButton } from "./NotificationPanel";
-import { notificationsStore, type NotificationEntry } from "./store";
+import { connectNotifications, notificationsStore, type NotificationEntry } from "./store";
 
 vi.mock("@/canvas/arrive", () => ({ arrive: vi.fn(() => true) }));
 vi.mock("@/canvas/canvasFocus", () => ({ focusGroup: vi.fn(() => true) }));
@@ -160,7 +162,7 @@ describe("the panel", () => {
   it("says when there is nothing to list", async () => {
     seed();
     await open();
-    expect(content()?.textContent).toContain("Nothing yet. An agent that finishes or asks you something, and a board whose cards are all done, are kept here.");
+    expect(content()?.textContent).toContain("Nothing yet. An agent that finishes or asks you something, a board whose cards are all done and the changes agents make are kept here.");
     expect(button("Mark all read").disabled).toBe(true);
     expect(button("Clear").disabled).toBe(true);
   });
@@ -187,11 +189,11 @@ describe("the filters", () => {
   const filter = (id: string) => document.body.querySelector<HTMLElement>(`[data-filter="${id}"]`)!;
   const filters = () => [...document.body.querySelectorAll<HTMLElement>("[data-filter]")];
 
-  it("are All, This workspace, Questions, Finished and Boards, each with its count, and no Errors", async () => {
+  it("are All, This workspace, Questions, Finished, Boards and Changes, each with its count, and no Errors", async () => {
     history();
     await open();
     expect(rows()).toHaveLength(5);
-    expect(filters().map((f) => f.textContent)).toEqual(["All5", "This workspace2", "Questions1", "Finished3", "Boards1"]);
+    expect(filters().map((f) => f.textContent)).toEqual(["All5", "This workspace2", "Questions1", "Finished3", "Boards1", "Changes0"]);
     expect(document.body.querySelector('[data-filter="errors"]')).toBeNull();
   });
 
@@ -246,7 +248,7 @@ describe("the actions", () => {
     await open();
     await act(async () => button("Clear").click());
     expect(notificationsStore.getState().entries).toEqual([]);
-    expect(content()?.textContent).toContain("Nothing yet. An agent that finishes or asks you something, and a board whose cards are all done, are kept here.");
+    expect(content()?.textContent).toContain("Nothing yet. An agent that finishes or asks you something, a board whose cards are all done and the changes agents make are kept here.");
     expect(document.activeElement).toBe(button("Close notifications"));
   });
 
@@ -277,6 +279,117 @@ describe("a click on a notification", () => {
     await act(async () => rows()[0].click());
     expect(arrive).toHaveBeenCalledWith("mine");
     expect(select).not.toHaveBeenCalled();
+  });
+});
+
+describe("a change an agent made", () => {
+  const undo = vi.fn();
+  const change = (over: Partial<AgentChange> = {}): AgentChange => ({
+    agentId: "ag-panel",
+    workspaceId: "w2",
+    nodeId: "alan",
+    text: 'Batman moved "Login" to Done',
+    undo,
+    ...over,
+  });
+  const undoButtons = () => [...document.body.querySelectorAll<HTMLButtonElement>("[data-undo]")];
+  const results = () => [...document.body.querySelectorAll("[data-undo-result]")].map((r) => r.textContent);
+
+  beforeEach(() => {
+    undo.mockReset();
+    undo.mockReturnValue({ done: true });
+    connectNotifications();
+    notificationsStore.setState({ entries: [] });
+  });
+  afterEach(() => toast.dismiss());
+
+  it("has its Undo beside the row, not inside it and not a row of its own, named for its change", async () => {
+    agentChanged(change());
+    await open();
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].querySelector("[data-undo]")).toBeNull();
+    expect(undoButtons()).toHaveLength(1);
+    expect(undoButtons()[0].hasAttribute("data-row")).toBe(false);
+    expect(undoButtons()[0].parentElement).toBe(rows()[0].parentElement);
+    expect(undoButtons()[0].textContent).toBe("Undo");
+    expect(undoButtons()[0].getAttribute("aria-label")).toBe('Undo: Batman moved "Login" to Done');
+    // The row says what kind it is, and it is read: no pip.
+    expect(rows()[0].querySelector("[data-type]")?.textContent).toBe("Change");
+    expect(bell().querySelector("[data-pip]")).toBeNull();
+  });
+
+  it("runs the Undo once on a click, then the row says Undone and the button is gone", async () => {
+    agentChanged(change());
+    await open();
+    await act(async () => undoButtons()[0].click());
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(undoButtons()).toHaveLength(0);
+    expect(results()).toEqual(["Undone"]);
+    expect(rows()).toHaveLength(1);
+    // The keyboard stays on the row: the button it pressed is gone.
+    expect(document.activeElement).toBe(rows()[0]);
+  });
+
+  it("says why when it could only put part of it back", async () => {
+    undo.mockReturnValue({ done: false, why: "Robin moved it since" });
+    agentChanged(change());
+    await open();
+    await act(async () => undoButtons()[0].click());
+    expect(results()).toEqual(["Robin moved it since"]);
+    expect(undoButtons()).toHaveLength(0);
+  });
+
+  it("reads Undone when the toast's Undo was the one pressed: they share one handle", async () => {
+    agentChanged(change());
+    await open();
+    const action = (toast.getToasts().find((t) => t.id === "agent-change:ag-panel") as unknown as { action: { onClick: (event: unknown) => void } }).action;
+    await act(async () => action.onClick(new MouseEvent("click")));
+    expect(undo).toHaveBeenCalledTimes(1);
+    expect(results()).toEqual(["Undone"]);
+    expect(undoButtons()).toHaveLength(0);
+  });
+
+  it("has no Undo for a notice, nor for a change kept from before a restart", async () => {
+    agentChanged(change({ undo: undefined, text: "Manager dropped a task" }));
+    seed(
+      note("old", "plain", "A change from last session", "w2", { type: "change", read: true, key: "change-before-restart" }),
+      ...notificationsStore.getState().entries,
+    );
+    await open();
+    expect(rows()).toHaveLength(2);
+    expect(undoButtons()).toHaveLength(0);
+  });
+
+  it("still goes to what it is about when the row is clicked", async () => {
+    agentChanged(change());
+    await open();
+    await act(async () => rows()[0].click());
+    expect(select).toHaveBeenCalledWith("w2");
+    completeArrival("w2");
+    expect(arrive).toHaveBeenCalledWith("alan");
+    expect(undo).not.toHaveBeenCalled();
+    expect(content()).toBeNull();
+  });
+
+  it("keeps one Undo in the tab order, the focused row's, and the arrows move through the rows from it", async () => {
+    agentChanged(change({ agentId: "ag-one", text: "Older move" }));
+    agentChanged(change({ agentId: "ag-two", text: "Latest move" }));
+    await open();
+    expect(rows().map((r) => r.textContent?.includes("Latest move"))).toEqual([true, false]);
+    expect(undoButtons().map((b) => b.tabIndex)).toEqual([0, -1]);
+    await press(undoButtons()[0], "ArrowDown");
+    expect(document.activeElement).toBe(rows()[1]);
+    expect(undoButtons().map((b) => b.tabIndex)).toEqual([-1, 0]);
+  });
+
+  it("is filtered by Changes, which counts them", async () => {
+    agentChanged(change());
+    seed(...notificationsStore.getState().entries, note("a", "info", "A question", "w1"));
+    await open();
+    expect(document.body.querySelector('[data-filter="changes"]')?.textContent).toBe("Changes1");
+    await act(async () => document.body.querySelector<HTMLElement>('[data-filter="changes"]')!.click());
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain('Batman moved "Login" to Done');
   });
 });
 

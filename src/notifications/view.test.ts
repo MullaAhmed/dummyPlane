@@ -17,8 +17,8 @@ const entries = [entry("a", "question", "w1"), entry("b", "finished", "w2"), ent
 const ids = (list: NotificationEntry[]) => list.map((e) => e.id);
 
 describe("the filters", () => {
-  it("are All, This workspace, Questions, Finished and Boards: no Errors any more", () => {
-    expect(NOTIFICATION_FILTERS).toEqual(["all", "workspace", "question", "finished", "board"]);
+  it("are All, This workspace, Questions, Finished, Boards and Changes: no Errors any more", () => {
+    expect(NOTIFICATION_FILTERS).toEqual(["all", "workspace", "question", "finished", "board", "changes"]);
   });
 
   it("All keeps everything, in order", () => {
@@ -40,7 +40,14 @@ describe("the filters", () => {
     expect(ids(filterNotifications(entries, "board", "w1"))).toEqual(["d"]);
   });
 
+  it("Changes keeps the changes agents made, in any workspace", () => {
+    const withChanges = [...entries, entry("f", "change", "w2"), entry("g", "change", "w1")];
+    expect(ids(filterNotifications(withChanges, "changes", "w1"))).toEqual(["f", "g"]);
+    expect(ids(filterNotifications(withChanges, "finished", "w1"))).toEqual(["b", "c"]);
+    expect(filterCounts(withChanges, "w1")).toEqual({ all: 7, workspace: 3, question: 2, finished: 2, board: 1, changes: 2 });
+  });
+
   it("count what each keeps", () => {
-    expect(filterCounts(entries, "w1")).toEqual({ all: 5, workspace: 2, question: 2, finished: 2, board: 1 });
+    expect(filterCounts(entries, "w1")).toEqual({ all: 5, workspace: 2, question: 2, finished: 2, board: 1, changes: 0 });
   });
 });

@@ -1,9 +1,10 @@
 /**
  * What the notification panel is told, before it knows anything of the app's stores.
  *
- * The panel keeps three kinds of news, each recorded where it happens with `recordNotification`: an agent that
- * finished (`@/shell/finishAlert`), a board whose cards are all done (`@/shell/boardDoneAlert`) and a question an
- * agent asks (`@/shell/waitingAlert`). Popups are not recorded: the shim (`./sonner`) passes them through as sonner's.
+ * The panel keeps four kinds of news, each recorded where it happens with `recordNotification`: an agent that
+ * finished (`@/shell/finishAlert`), a board whose cards are all done (`@/shell/boardDoneAlert`), a question an
+ * agent asks (`@/shell/waitingAlert`) and a change an agent made (`@/agents/agentChanges`). Popups are not recorded:
+ * the shim (`./sonner`) passes them through as sonner's.
  * This file imports nothing of the app on purpose, but the cut (`@/lib/cut`, which imports nothing): what records
  * here sits under many call sites, and a store imported from here would be a cycle. The panel (`./store`) connects
  * at boot with `onRecord`; news recorded before that waits here.
@@ -14,10 +15,10 @@ import { cutWhole, HALF_CHARACTER } from "@/lib/cut";
 /** The tone a notification is shown in: the popups' own colours and icons. */
 export type ToastKind = "success" | "error" | "warning" | "info" | "plain";
 
-/** What the panel keeps: an agent that finished, a board whose cards are all done, a question an agent asks. */
-export type NotificationType = "finished" | "board" | "question";
+/** What the panel keeps: an agent that finished, a board whose cards are all done, a question an agent asks, a change an agent made. */
+export type NotificationType = "finished" | "board" | "question" | "change";
 
-export const NOTIFICATION_TYPES: readonly NotificationType[] = ["finished", "board", "question"];
+export const NOTIFICATION_TYPES: readonly NotificationType[] = ["finished", "board", "question", "change"];
 
 /** What a notification is about: the node it concerns (its workspace is the node's), or a workspace outright. */
 export interface PlaneContext {
@@ -35,6 +36,8 @@ export interface Recorded {
   /** Read already: the user was looking at what it is about when it happened. */
   read: boolean;
   at: number;
+  /** The caller's own handle on it (a change's Undo is kept under it): the panel's entry carries it. */
+  key?: string;
 }
 
 /** What a call site records. */
@@ -45,6 +48,7 @@ export interface NewNotification {
   description?: string;
   context?: PlaneContext | null;
   read?: boolean;
+  key?: string;
 }
 
 /** The longest title and description kept, in characters: a notification is a sentence, not a log. */
@@ -84,7 +88,7 @@ export function onRecord(next: Listener): () => void {
  * Records a notification in the panel, where it happened: never a popup, which shows by itself. Never throws:
  * a failed record must not stop the alert that calls it. One with no words has nothing to list.
  */
-export function recordNotification({ type, kind, title, description, context = null, read = false }: NewNotification): void {
+export function recordNotification({ type, kind, title, description, context = null, read = false, key }: NewNotification): void {
   try {
     const words = clip(flat(title), MAX_TITLE);
     if (words === "") return;
@@ -97,6 +101,7 @@ export function recordNotification({ type, kind, title, description, context = n
       context,
       read,
       at: Date.now(),
+      ...(key !== undefined ? { key } : {}),
     };
     if (listener) listener(notification);
     else waiting = [...waiting, notification].slice(-WAITING_MAX);
