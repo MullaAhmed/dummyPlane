@@ -42,6 +42,16 @@ beforeEach(() => {
       modelCalls.push(args);
       return modelsAnswer();
     }
+    if (cmd === "subagent_extras") {
+      return {
+        skills: [
+          { name: "deploy", description: "Ship it", on: true },
+          { name: "review", on: false },
+        ],
+        mcpServers: [{ name: "dummyplane", on: true, locked: "own" }],
+        plugins: [],
+      };
+    }
     return undefined;
   });
   host = document.createElement("div");
@@ -107,6 +117,56 @@ async function typeInto(input: HTMLInputElement, value: string) {
   });
   await act(async () => input.blur());
 }
+
+describe("a Codex terminal's skills, plugins and MCP servers", () => {
+  const tabs = () => [...host.querySelectorAll("[role='tab']")].map((tab) => tab.textContent);
+  const tab = (name: string) => [...host.querySelectorAll<HTMLElement>("[role='tab']")].find((t) => t.textContent === name)!;
+  const open = async (name: string) => {
+    await act(async () => {
+      tab(name).dispatchEvent(new MouseEvent("mousedown", { bubbles: true }));
+      tab(name).focus();
+      tab(name).click();
+    });
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+  };
+  const rowsOf = () => [...host.querySelectorAll("[data-extension]")].map((row) => row.getAttribute("data-extension"));
+  const box = (name: string) => host.querySelector<HTMLElement>(`[data-extension="${name}"] [role="checkbox"]`)!;
+
+  it("has tabs for them and none for subagents, which are Claude's", async () => {
+    await show(terminal("codex"));
+    expect(tabs()).toEqual(["General", "Skills", "Plugins", "MCP"]);
+  });
+
+  it("lists what Codex finds, on as Codex has it, and keeps dummyPlane's own server fixed on", async () => {
+    await show(terminal("codex"));
+    await open("Skills");
+    expect(rowsOf()).toEqual(["deploy", "review"]);
+    expect(box("deploy").getAttribute("aria-checked")).toBe("true");
+    expect(box("review").getAttribute("aria-checked")).toBe("false");
+    expect(host.textContent).toContain("Following its CLI's own settings");
+    await open("MCP");
+    expect(rowsOf()).toEqual(["dummyplane"]);
+    expect(box("dummyplane").hasAttribute("disabled") || box("dummyplane").getAttribute("aria-disabled") === "true").toBe(true);
+  });
+
+  it("stores the names left on as this terminal's pick, kind by kind, and goes back to Codex's own", async () => {
+    await show(terminal("codex"));
+    await open("Skills");
+    await act(async () => box("review").click());
+    expect(payloadOf().extras).toEqual({ skills: ["deploy", "review"] });
+    await act(async () => box("deploy").click());
+    expect(payloadOf().extras).toEqual({ skills: ["review"] });
+    expect(host.textContent).toContain("Chosen for this terminal");
+    const reset = [...host.querySelectorAll("button")].find((b) => b.textContent === "Back to its CLI's own settings")!;
+    await act(async () => reset.click());
+    expect(payloadOf().extras).toBeUndefined();
+  });
+
+  it("is not offered a Gemini terminal, whose per-session pick is not built", async () => {
+    await show(terminal("gemini"));
+    expect(tabs()).toEqual([]);
+  });
+});
 
 describe("the General rows follow the capability table", () => {
   it("shows a Codex terminal its Model, Effort and Permissions, and no Account", async () => {
@@ -315,8 +375,10 @@ describe("the fold of what the CLI does not do", () => {
     await show(terminal("gemini"));
     await act(async () => fold()!.click());
     expect(foldRows()).toEqual(
-      expect.arrayContaining(["Effort: set in Gemini's settings only", "Remote Control: Gemini has no follow-from-another-device feature", "Usage: Not yet on Gemini"]),
+      expect.arrayContaining(["Effort: set in Gemini's settings only", "Remote Control: Gemini has no follow-from-another-device feature", "Skills, plugins, MCP servers: Not yet on Gemini"]),
     );
+    // Its usage is read now (its tokens, from its session file): no longer a row of the fold.
+    expect(foldRows().join("\n")).not.toContain("Usage");
     // Another terminal, another panel: its fold starts shut.
     await act(async () => root.render(null));
     await show(terminal("aider"));

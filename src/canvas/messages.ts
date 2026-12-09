@@ -180,6 +180,16 @@ export const canvasMessages = defineMessages(
       listFailed: "Could not read the list",
       listNext: "Check that the folder can be read, then try again",
       retry: "Try again",
+      // A Codex terminal's lists (its CLI's folders, its own settings); the list's rows and buttons are the ones above.
+      cliSourceHint: "Found by its CLI in its folders",
+      cliNoExtras: (kind: string) => `No ${kind} found in this folder`,
+      cliExtraOwn: "dummyPlane's own: always on",
+      cliExtraPlugin: "Comes with its plugin: switch the plugin",
+      cliExtraLocked: "Not switched from here",
+      cliExtrasOwn: "Following its CLI's own settings: switch one to choose which are on",
+      cliExtrasPicked: "Chosen for this terminal: what is left off stays off",
+      cliExtrasReset: "Back to its CLI's own settings",
+      cliExtrasNextLaunch: "Changes apply when the terminal restarts",
       sources: { user: "user", project: "project", local: "local", plugin: "plugin", builtin: "built-in", synced: "claude.ai", app: "dummyPlane" },
       sourceHints: {
         user: "From your Claude folder",

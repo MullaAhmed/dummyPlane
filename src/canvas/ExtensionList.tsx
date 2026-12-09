@@ -243,6 +243,8 @@ export interface ExtensionRowState {
   why?: string;
   /** A name the list holds that this folder lacks: why it is missing, shown in the row's second line. */
   missing?: string;
+  /** What the source's word says, where the list is not Claude's (the stock hints name Claude's folder). */
+  sourceHint?: string;
   /** What the row offers beside its box: a missing plugin's install. `label` names it whole, for the hint and a screen reader. */
   action?: { text: string; label: string; onClick: () => void };
 }
@@ -433,7 +435,7 @@ function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; on
           {missing ? (
             <span className="shrink-0 font-mono text-xs text-dp-wait">{t.missingTag}</span>
           ) : (
-            <span className="shrink-0 font-mono text-xs text-dp-text-3" title={t.sourceHints[item.source]}>
+            <span className="shrink-0 font-mono text-xs text-dp-text-3" title={props.state.sourceHint ?? t.sourceHints[item.source]}>
               {t.sources[item.source]}
             </span>
           )}

@@ -885,15 +885,21 @@ async function openTab(name: string) {
   await settle();
 }
 
-it("offers a terminal other than Claude its General page only", async () => {
+it("offers a Codex terminal its own Skills, Plugins and MCP lists, and no Subagents", async () => {
   serveExtensions();
   await mountTerminal(terminal({ agent: "codex" }));
+  expect(tabs().map((b) => b.textContent)).toEqual(["General", "Skills", "Plugins", "MCP"]);
+});
+
+it("offers a terminal other than Claude or Codex its General page only", async () => {
+  serveExtensions();
+  await mountTerminal(terminal({ agent: "gemini" }));
   expect(tabs()).toHaveLength(0);
   expect(field("Name")!.value).toBe("Batman");
   expect(host.querySelector("[data-folder]")).not.toBeNull();
-  // No tabs, no note about Claude: what Codex does not do is in one fold at the panel's end.
+  // No tabs, no note about Claude: what Gemini does not do is in one fold at the panel's end.
   expect(host.textContent).not.toContain("can be chosen for Claude terminals");
-  expect(host.querySelector("[data-not-on] button")!.textContent).toBe("Not on Codex");
+  expect(host.querySelector("[data-not-on] button")!.textContent).toBe("Not on Gemini");
   await settle();
   expect(listCalls).toEqual([]);
 });

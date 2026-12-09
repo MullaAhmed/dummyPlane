@@ -48,6 +48,7 @@ import { isRunning, useTerminalStatus } from "@/store/terminalStatus";
 import { formatTokens } from "@/usage/usage";
 import { useNodeSession } from "@/usage/usageStore";
 import { Hint, IconButton } from "@/shell/buttons";
+import { CODEX_KINDS, CodexExtensionList, useInstalledExtras } from "./CodexExtras";
 import { ExtensionList, folderName, HOVERED_BOX, QUIET_BOX, useClaudeExtensions, useClaudeFolder, type ExtensionKind } from "./ExtensionList";
 import { adoptLiveFolder, announceFolderMove, restartTerminal } from "./folderMove";
 import { canvasMessages } from "./messages";
@@ -117,11 +118,15 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () =>
   const session = sessionOf(record);
   const name = nodeNameOf(record);
   const claude = session?.agent === "claude";
-  const shown: Tab = claude ? tab : "general";
+  // Codex lists its skills, plugins and MCP servers too (`extras`, built in the table), without subagents.
+  const codex = session?.agent === "codex" && can("codex", "extras");
+  const tabbed = claude || codex;
+  const shown: Tab = tabbed && (claude || tab !== "agents") ? tab : "general";
   // The four lists follow the folder Claude runs in while a run is live (a `claude` started by hand after a `cd`),
   // else the saved one. The next launch still starts in the saved folder.
   const { folder, live } = useClaudeFolder(nodeId, session?.cwd ?? "");
   const { lists, retry } = useClaudeExtensions(folder, session?.accountId, claude && shown !== "general");
+  const codexLists = useInstalledExtras("codex", session?.cwd ?? "", codex && shown !== "general");
   // What the lists' switches act on top of: a sub-agent's spawner's pick, else the preset it started from.
   const preset = useTerminalPreset(nodeId, session);
   const baseline = session?.extras ? { extras: session.extras } : preset.preset ? presetBaseline(preset.preset) : undefined;
@@ -155,11 +160,11 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () =>
         </Hint>
       </div>
       <div id={bodyId} className="flex min-h-0 flex-col">
-        {claude && session ? (
+        {tabbed && session ? (
           <PanelTabs value={shown} onValueChange={(value) => setTab(value as Tab)} className="min-h-0 flex-1 gap-3">
             {/* The five labels on one hairline, never a scroller: they fit the panel's width (PANEL_WIDTH) with room to spare. */}
             <PanelTabsList look="line" className="w-full shrink-0">
-              {(["general", ...KINDS] as const).map((value) => (
+              {(["general", ...(claude ? KINDS : CODEX_KINDS)] as const).map((value) => (
                 <PanelTabsTrigger key={value} value={value} onMouseDown={keepCanvasFocus}>
                   {t.tabs[value]}
                 </PanelTabsTrigger>
@@ -168,9 +173,13 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () =>
             <PanelTabsContent value="general" className={SCROLLS}>
               {general}
             </PanelTabsContent>
-            {KINDS.map((kind) => (
+            {(claude ? KINDS : CODEX_KINDS).map((kind) => (
               <PanelTabsContent key={kind} value={kind} className="min-h-0 flex-1">
-                <ExtensionList nodeId={nodeId} kind={kind} cwd={folder} saved={live ? session.cwd : null} choice={session.extensions} baseline={baseline} lists={lists} onRetry={retry} />
+                {claude ? (
+                  <ExtensionList nodeId={nodeId} kind={kind} cwd={folder} saved={live ? session.cwd : null} choice={session.extensions} baseline={baseline} lists={lists} onRetry={retry} />
+                ) : (
+                  <CodexExtensionList nodeId={nodeId} kind={kind as (typeof CODEX_KINDS)[number]} listing={codexLists.listing} onRetry={codexLists.retry} />
+                )}
               </PanelTabsContent>
             ))}
           </PanelTabs>
