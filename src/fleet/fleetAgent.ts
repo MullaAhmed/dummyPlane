@@ -17,13 +17,15 @@ export { FLEET_CAPABLE };
 export const FLEET_CANDIDATES: readonly AgentId[] = AGENT_IDS.filter(isAgentCli);
 
 /** Why a CLI cannot carry a Fleet: a limit of its own (its reason, from the capability table), or just not yet. */
-export type Unsupported = { kind: "limit"; why: string } | { kind: "notYet" };
+export type Unsupported = { kind: "limit"; why: string } | { kind: "unverified" } | { kind: "notYet" };
 
 /** Why a CLI cannot carry a Fleet; null when it can. */
 export function whyNot(agent: AgentId): Unsupported | null {
   const blocker = fleetBlocker(agent);
   if (!blocker) return null;
-  return blocker.cell.state === "limit" && blocker.cell.why ? { kind: "limit", why: blocker.cell.why } : { kind: "notYet" };
+  if (blocker.cell.state === "limit" && blocker.cell.why) return { kind: "limit", why: blocker.cell.why };
+  // Built from the CLI's documentation and not yet run on it: said as it is, not as "not supported".
+  return blocker.cell.unverified ? { kind: "unverified" } : { kind: "notYet" };
 }
 
 interface FleetAgentState {

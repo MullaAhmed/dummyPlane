@@ -28,7 +28,8 @@ function Choice() {
   const help = (id: AgentId) => {
     const why = whyNot(id);
     if (!installed(id)) return !why ? t.missing : why.kind === "limit" ? t.missingLimit(why.why) : t.missingWhy;
-    return !why ? t.installed : why.kind === "limit" ? t.limit(why.why) : t.notYet;
+    if (!why) return t.installed;
+    return why.kind === "limit" ? t.limit(why.why) : why.kind === "unverified" ? t.unverified : t.notYet;
   };
   return (
     <Dialog open onOpenChange={(open) => !open && answerFleetAgent(null)}>

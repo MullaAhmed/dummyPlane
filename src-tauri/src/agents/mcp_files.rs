@@ -81,6 +81,8 @@ pub fn remove(dir: &Path, node_id: &str) {
     if valid_node_id(node_id) {
         let _ = std::fs::remove_file(dir.join(format!("{node_id}.json")));
         let _ = std::fs::remove_file(dir.join(format!("{node_id}.md")));
+        // A Gemini Fleet's policy (`gemini_policy`).
+        let _ = std::fs::remove_file(dir.join(format!("{node_id}.toml")));
     }
 }
 
@@ -93,7 +95,7 @@ pub fn clear(dir: &Path) {
         let path = entry.path();
         if path
             .extension()
-            .is_some_and(|ext| ext == "json" || ext == "md")
+            .is_some_and(|ext| ext == "json" || ext == "md" || ext == "toml")
         {
             let _ = std::fs::remove_file(path);
         }
@@ -213,9 +215,12 @@ mod tests {
             .err()
             .unwrap();
         assert_eq!(english.to_string(), "invalid node id: ../evil");
+        // A Gemini Fleet's policy file (`gemini_policy`) goes with the rest, when its session closes and at the next start.
+        std::fs::write(mcp.join("n1.toml"), "x").unwrap();
         remove(&mcp, "n1");
-        assert!(!files.config.exists() && !files.prompt.exists());
+        assert!(!files.config.exists() && !files.prompt.exists() && !mcp.join("n1.toml").exists());
         write(&mcp, "a", "u", "t", &none, "p", false).unwrap();
+        std::fs::write(mcp.join("a.toml"), "x").unwrap();
         std::fs::write(mcp.join("keep.txt"), "x").unwrap();
         clear(&mcp);
         let left: Vec<_> = std::fs::read_dir(&mcp)

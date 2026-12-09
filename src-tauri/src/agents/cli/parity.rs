@@ -53,6 +53,11 @@ fn name_of(agent: Agent) -> String {
         .to_string()
 }
 
+/// Whether the table marks the cell `unverified`: built from the CLI's documentation, not yet run on it.
+fn unverified(table: &Value, agent: Agent, cell: &str) -> bool {
+    table["agents"][name_of(agent)]["cells"][cell]["unverified"] == true
+}
+
 /// Whether the table marks the cell `built` for the agent, and says it is the CLI's own doing (`native`).
 fn built(table: &Value, agent: Agent, cell: &str) -> (bool, bool) {
     let cell = &table["agents"][name_of(agent)]["cells"][cell];
@@ -101,6 +106,7 @@ fn complete() -> AgentHooks {
         codex_profile: Some("dummyplane-n1".to_string()),
         mcp_token: Some("tok".to_string()),
         gemini_extension: true,
+        gemini_policy: Some(PathBuf::from("C:/data/mcp/n1.toml")),
         ..AgentHooks::default()
     }
 }
@@ -183,6 +189,7 @@ fn probe(agent: Agent, cell: &str) -> Option<String> {
                     json!({ "addDirs": [if cfg!(windows) { "C:/scratch" } else { "/scratch" }] })
                 }
                 "tools" | "role" => json!({}),
+                "readOnly" => json!({ "role": "orchestrator" }),
                 "sessionId" => json!({ "mode": "new", "sessionId": SESSION }),
                 "resume" => json!({ "mode": "resume", "sessionId": SESSION }),
                 "continue" => json!({ "mode": "continue", "sessionId": SESSION }),
@@ -248,6 +255,8 @@ fn shows(agent: Agent, cell: &str) -> &'static str {
         (Agent::Gemini, "addDirs") => "--include-directories '",
         // The extension carries both, its server and the role its hook hands over.
         (Agent::Gemini, "tools" | "role") => " -e dummyplane",
+        // The rail: an admin policy file, the node's own.
+        (Agent::Gemini, "readOnly") => " --admin-policy 'C:/data/mcp/n1.toml'",
         (Agent::Gemini, "sessionId") => "--session-id ",
         (Agent::Gemini, "resume") => "--resume 0",
         (Agent::Gemini, "continue") => "--resume latest",
@@ -307,7 +316,10 @@ fn the_table_and_the_agents_name_the_same_clis() {
 fn a_fleet_runs_exactly_where_the_table_says_it_can() {
     let table = table();
     for &agent in &CATALOG {
-        let needs_built = FLEET_NEEDS.iter().all(|cell| built(&table, agent, cell).0);
+        // A rail built from the CLI's documentation and not yet run on it carries no Fleet (`unverified`).
+        let needs_built = FLEET_NEEDS
+            .iter()
+            .all(|cell| built(&table, agent, cell).0 && !unverified(&table, agent, cell));
         let ready = fleet_tools(agent, &complete(), true);
         assert_eq!(
             ready.is_ok(),
@@ -329,7 +341,10 @@ fn a_fleet_runs_exactly_where_the_table_says_it_can() {
 fn a_cli_that_cannot_carry_a_fleet_says_so_by_its_name() {
     let table = table();
     for &agent in &CATALOG {
-        if FLEET_NEEDS.iter().all(|cell| built(&table, agent, cell).0) {
+        if FLEET_NEEDS
+            .iter()
+            .all(|cell| built(&table, agent, cell).0 && !unverified(&table, agent, cell))
+        {
             continue;
         }
         let cause = fleet_tools(agent, &complete(), true).unwrap_err();
@@ -467,4 +482,28 @@ fn only_a_cli_that_takes_a_part_of_a_preset_has_presets() {
     }
     // The focus CLIs. Ollama has a model and no preset (a chat); the others have nothing built yet.
     assert_eq!(with_presets, ["claude", "codex", "gemini", "grok"]);
+}
+
+#[test]
+fn only_a_rail_the_table_calls_unverified_keeps_a_fleet_off_its_cli() {
+    let table = table();
+    for &agent in &CATALOG {
+        for cell in FLEET_NEEDS {
+            // An `unverified` mark belongs to a built cell, and to the read-only rail alone.
+            if unverified(&table, agent, cell) {
+                assert!(built(&table, agent, cell).0, "{agent:?} {cell}");
+                assert_eq!(cell, "readOnly", "{agent:?} {cell}");
+            }
+        }
+    }
+    // Gemini's rail is built from its documentation: its adapter and the table say so together.
+    assert_eq!(
+        super::gemini::RAIL_UNVERIFIED,
+        unverified(&table, Agent::Gemini, "readOnly")
+    );
+    assert!(built(&table, Agent::Gemini, "readOnly").0);
+    // Claude's and Codex's are run, and carry Fleets.
+    for agent in [Agent::Claude, Agent::Codex] {
+        assert!(!unverified(&table, agent, "readOnly"), "{agent:?}");
+    }
 }

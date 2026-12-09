@@ -16,6 +16,7 @@ import {
   cellOf,
   deleteWarned,
   fleetAgents,
+  fleetBlocker,
   imageAgents,
   isAgentCli,
   isTeamAgent,
@@ -24,6 +25,7 @@ import {
   paletteAgents,
   presetAgents,
   routedAgents,
+  runsFleet,
   showsSteps,
   SOURCES,
   type CellState,
@@ -93,6 +95,20 @@ describe("the capability table: today's abilities, unchanged by it", () => {
     expect(ids(FLEET_CAPABLE)).toEqual(["claude", "codex"]);
   });
 
+  it("keeps Gemini off Fleets while its read-only rail is built and unverified, and says which need stops it", () => {
+    // Its rail is built (--admin-policy, AN-24 to run) but a Fleet's promise is that nothing is written: not until it is run.
+    expect(can("gemini", "readOnly")).toBe(true);
+    expect(cellOf("gemini", "readOnly").unverified).toBe(true);
+    expect(runsFleet("gemini")).toBe(false);
+    expect(fleetBlocker("gemini")).toMatchObject({ capability: "readOnly", cell: { state: "built", unverified: true } });
+    // The run ones carry Fleets, and no other cell is marked: the mark is the rail's alone.
+    for (const agent of AGENT_IDS) {
+      for (const cell of capabilityNames) {
+        if (cellOf(agent, cell).unverified) expect([agent, cell]).toEqual(["gemini", "readOnly"]);
+      }
+    }
+  });
+
   it("makes a team agent of the same two, and of Gemini once its extension gives it tools (AN-23, unverified)", () => {
     expect(AGENT_IDS.filter(isTeamAgent)).toEqual(["claude", "codex", "gemini"]);
   });
@@ -142,7 +158,9 @@ describe("the capability table: today's abilities, unchanged by it", () => {
   });
 
   it("enforces a read-only rail only where the CLI does: a sandbox or a deny rule, never a prompt", () => {
-    expect(agentsWith("readOnly")).toEqual(["claude", "codex"]);
+    // Gemini's is built (a deny-all admin policy) and not yet run on Gemini: it counts here, and carries no Fleet (above).
+    expect(agentsWith("readOnly")).toEqual(["claude", "codex", "gemini"]);
+    expect(agentsWith("readOnly").filter((agent) => !cellOf(agent, "readOnly").unverified)).toEqual(["claude", "codex"]);
   });
 });
 

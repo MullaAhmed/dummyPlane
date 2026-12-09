@@ -22,7 +22,7 @@ use crate::agents::subagents::{Emit, Job, SubagentHook, SubagentSnapshot, Subage
 use crate::agents::{
     claude_settings, claude_theme, codex_profile, forked_skills, mcp_files, presets, prompts,
 };
-use crate::agents::{codex_usage, extras, gemini_extension, gemini_usage, models};
+use crate::agents::{codex_usage, extras, gemini_extension, gemini_policy, gemini_usage, models};
 use crate::error::{AppError, AppResult};
 use crate::pty::shell::{
     Agent, AgentHooks, ClaudeLaunch, CodexLaunch, find_git_bash, usable_add_dir, which_locate,
@@ -756,9 +756,31 @@ fn gemini_hooks(
         log::error!("tools of {node_id} not written: {err}");
         return AgentHooks::default();
     }
+    // The rail of a Fleet or a Manager (`gemini_policy`): an admin policy file. A system policy makes Gemini ignore it,
+    // so its session is told not to start rather than to run without the rail.
+    let role = launch.map(|l| l.role).unwrap_or_default();
+    let (gemini_policy, rail_blocked) = match gemini_policy::write(&state.mcp_dir, node_id, role) {
+        Ok(Some(path)) => match gemini_policy::system_policies().first() {
+            Some(system) => (
+                None,
+                Some(format!(
+                    "Gemini ignores a policy given on the command line while {} holds one of its own",
+                    system.display()
+                )),
+            ),
+            None => (Some(path), None),
+        },
+        Ok(None) => (None, None),
+        Err(err) => {
+            log::error!("policy of {node_id} not written: {err}");
+            (None, None)
+        }
+    };
     let token = state.mcp_tokens.issue(node_id);
     AgentHooks {
         gemini_extension: true,
+        gemini_policy,
+        rail_blocked,
         session_env: gemini_extension::session_env(&gemini_extension::SessionEnv {
             mcp_url: &server.mcp_url(),
             mcp_token: &token,

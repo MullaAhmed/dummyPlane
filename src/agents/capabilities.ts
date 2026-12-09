@@ -25,6 +25,8 @@ export interface Cell {
   check?: string;
   /** The CLI does it by itself; dummyPlane adds nothing, so no adapter has to produce it. */
   native?: boolean;
+  /** Built from the CLI's documentation, not yet run on it. A read-only rail in this state carries no Fleet (`fleetBlocker`). */
+  unverified?: boolean;
 }
 
 /** An agent is a CLI that takes a prompt; Shell and Custom are bare terminals. */
@@ -86,10 +88,13 @@ const FLEET_NEEDS: readonly Capability[] = ["tools", "role", "readOnly", "permis
 /** A team agent or a sub-agent needs the same, less the read-only rail. */
 const TEAM_NEEDS: readonly Capability[] = ["tools", "role", "permission", "ready"];
 
-export const runsFleet = (agent: AgentId): boolean => canAll(agent, FLEET_NEEDS);
-/** What keeps a CLI from running a Fleet: the first need it lacks, with its cell. Null when it can. */
+/** A Fleet's rail is a promise that nothing is written: a need that is built but not yet run on the CLI does not keep it. */
+const met = (agent: AgentId, need: Capability): boolean => can(agent, need) && !(need === "readOnly" && cellOf(agent, need).unverified);
+
+export const runsFleet = (agent: AgentId): boolean => FLEET_NEEDS.every((need) => met(agent, need));
+/** What keeps a CLI from running a Fleet: the first need it lacks (or whose rail is unverified), with its cell. Null when it can. */
 export function fleetBlocker(agent: AgentId): { capability: Capability; cell: Cell } | null {
-  const capability = FLEET_NEEDS.find((need) => !can(agent, need));
+  const capability = FLEET_NEEDS.find((need) => !met(agent, need));
   return capability ? { capability, cell: cellOf(agent, capability) } : null;
 }
 export const isTeamAgent = (agent: AgentId): boolean => canAll(agent, TEAM_NEEDS);

@@ -9,7 +9,7 @@
 //! `--resume latest`. The three are exclusive in Gemini, so a line carries one. `--skip-trust` waits for a launch
 //! that says it was started by an agent.
 
-use super::{CliAdapter, NO_READ_ONLY_YET, no_fleet, no_pick, typed_session_id};
+use super::{CliAdapter, NO_SERVER, NOT_WRITTEN, no_fleet, no_pick, typed_session_id};
 use crate::error::AppResult;
 use crate::pty::shell::{
     Agent, AgentHooks, ClaudeMode, Permission, ShellSyntax, SpawnSpec, binary, checked_model,
@@ -17,6 +17,13 @@ use crate::pty::shell::{
 };
 
 pub struct Gemini;
+
+/// Whether the read-only rail has yet to be run on Gemini itself (AN-24): built from its documentation, so a Fleet or a
+/// Manager is not started on it. The table's `readOnly` cell says `unverified` for as long as this holds
+/// (`parity.rs` holds the two to each other); the person who runs the spike changes both.
+pub const RAIL_UNVERIFIED: bool = true;
+
+const RAIL_NOT_RUN: &str = "its read-only rail is built from Gemini's documentation and has not been run on it yet (AN-24)";
 
 /// Every permission is written in full, Ask included, so that nothing a person's own settings say loosens it.
 /// Work is `yolo`: a push is stopped by git itself (`NO_PUSH_ENV`, which every launch with a permission gets).
@@ -47,6 +54,13 @@ impl CliAdapter for Gemini {
         // terminal's environment. It is linked once, with the person's yes: without it Gemini runs on its flags alone.
         if hooks.gemini_extension {
             line.push_str(&format!(" -e {}", crate::agents::gemini_extension::NAME));
+        }
+        // The rail of a Fleet or a Manager: an admin policy denying every tool but the ones that read and dummyPlane's own.
+        if let Some(policy) = hooks.gemini_policy.as_deref() {
+            line.push_str(&format!(
+                " --admin-policy {}",
+                quote(syntax, &policy.to_string_lossy())
+            ));
         }
         if let Some(permission) = launch.permission {
             line.push_str(&format!(" --approval-mode {}", approval_mode(permission)));
@@ -94,8 +108,11 @@ impl CliAdapter for Gemini {
         Ok(Some(line))
     }
 
-    fn fleet_ready(&self, _hooks: &AgentHooks, _server_running: bool) -> Result<(), String> {
-        no_fleet(self.label(), NO_READ_ONLY_YET)
+    fn fleet_ready(&self, hooks: &AgentHooks, server_running: bool) -> Result<(), String> {
+        if RAIL_UNVERIFIED {
+            return no_fleet(self.label(), RAIL_NOT_RUN);
+        }
+        rail_ready(hooks, server_running)
     }
 
     fn pick_ready(&self, picked: bool, _hooks: &AgentHooks) -> Result<(), String> {
@@ -116,8 +133,25 @@ impl CliAdapter for Gemini {
             "continue",
             "tools",
             "role",
+            "readOnly",
             "instructions",
         ]
+    }
+}
+
+/// What a Fleet or a Manager on Gemini needs written once its rail is verified: the extension (tools, role), the
+/// policy file, and no system policy that would make Gemini ignore it.
+fn rail_ready(hooks: &AgentHooks, server_running: bool) -> Result<(), String> {
+    if !server_running {
+        return Err(NO_SERVER.to_string());
+    }
+    if let Some(cause) = &hooks.rail_blocked {
+        return Err(cause.clone());
+    }
+    if hooks.gemini_extension && hooks.gemini_policy.is_some() {
+        Ok(())
+    } else {
+        Err(NOT_WRITTEN.to_string())
     }
 }
 
@@ -290,6 +324,81 @@ mod tests {
             format!(
                 "gemini --approval-mode auto_edit -m 'flash' --include-directories '{a}' --resume {SESSION}"
             )
+        );
+    }
+
+    fn rail_hooks() -> AgentHooks {
+        AgentHooks {
+            gemini_extension: true,
+            gemini_policy: Some(std::path::PathBuf::from("C:/data/mcp/n1.toml")),
+            ..AgentHooks::default()
+        }
+    }
+
+    #[test]
+    fn the_rail_is_one_admin_policy_flag_after_the_extension_and_never_without_a_file() {
+        let spec: SpawnSpec = serde_json::from_value(json!({
+            "cwd": "C:/work", "shell": "powershell", "agent": "gemini", "command": "",
+            "launch": { "mode": "new", "role": "orchestrator", "permission": "ask" },
+        }))
+        .unwrap();
+        let with = Gemini
+            .command(&spec, ShellSyntax::PowerShell, &rail_hooks())
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            with,
+            "gemini -e dummyplane --admin-policy 'C:/data/mcp/n1.toml' --approval-mode default"
+        );
+        // No file written: no flag, so no claim of a rail.
+        let without = Gemini
+            .command(&spec, ShellSyntax::PowerShell, &AgentHooks::default())
+            .unwrap()
+            .unwrap();
+        assert!(!without.contains("--admin-policy"), "{without}");
+    }
+
+    #[test]
+    fn a_fleet_is_not_started_on_gemini_while_its_rail_is_unverified_and_says_why() {
+        assert!(RAIL_UNVERIFIED);
+        let cause = Gemini.fleet_ready(&rail_hooks(), true).unwrap_err();
+        assert!(
+            cause.starts_with("Gemini cannot run a Fleet or a Manager: "),
+            "{cause}"
+        );
+        assert!(cause.contains("read-only rail"), "{cause}");
+        assert!(cause.contains("AN-24"), "{cause}");
+    }
+
+    #[test]
+    fn once_verified_a_fleet_needs_the_server_the_extension_and_the_policy_and_no_system_policy() {
+        assert_eq!(rail_ready(&rail_hooks(), true), Ok(()));
+        assert!(
+            rail_ready(&rail_hooks(), false)
+                .unwrap_err()
+                .contains("server")
+        );
+        let no_policy = AgentHooks {
+            gemini_policy: None,
+            ..rail_hooks()
+        };
+        assert_eq!(rail_ready(&no_policy, true), Err(NOT_WRITTEN.to_string()));
+        let no_extension = AgentHooks {
+            gemini_extension: false,
+            ..rail_hooks()
+        };
+        assert_eq!(
+            rail_ready(&no_extension, true),
+            Err(NOT_WRITTEN.to_string())
+        );
+        let blocked = AgentHooks {
+            gemini_policy: None,
+            rail_blocked: Some("a system policy".into()),
+            ..rail_hooks()
+        };
+        assert_eq!(
+            rail_ready(&blocked, true),
+            Err("a system policy".to_string())
         );
     }
 }

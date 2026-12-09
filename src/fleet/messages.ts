@@ -9,6 +9,8 @@ export const fleetMessages = defineMessages({
     missing: "Not installed",
     /** A CLI that cannot carry a Fleet: its own limit, from the capability table, or "not yet" while its adapter is to come. */
     notYet: "Installed · not supported yet: dummyPlane cannot give it its tools and the mission's permissions",
+    /** A CLI whose read-only rail is built but not yet run on it: a Fleet must never write, so it waits for that. */
+    unverified: "Installed · its read-only rail is not yet tried on it, so it cannot run a Fleet",
     limit: (why: string) => `Installed · ${why}`,
     missingLimit: (why: string) => `Not installed · ${why}`,
     missingWhy: "Not installed · and not supported for a Fleet yet",

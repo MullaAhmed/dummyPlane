@@ -5,7 +5,8 @@
     "buildable": "the CLI offers it (see source); dummyPlane has not built it. In the UI it counts as a limit until its card lands.",
     "probe": "unknown until run on the real CLI. In the UI it counts as a limit; a spike decides.",
     "limit": "the CLI cannot do it. why is the reason the honest UI shows.",
-    "na": "does not apply (a shell, or a chat with nothing to configure)."
+    "na": "does not apply (a shell, or a chat with nothing to configure).",
+    "unverified": "a field of a built cell, true while it is built from the CLI's documentation and not yet run on the CLI. A Fleet's or a Manager's read-only rail is a promise that nothing is written: a CLI whose rail is unverified carries neither (`runsFleet`, the adapter's fleet_ready)."
   },
   "checks": {
     "unit": "unit tests",
@@ -445,9 +446,10 @@
           "check": "cli-not-installed"
         },
         "readOnly": {
-          "state": "probe",
-          "how": "--policy file denying write and shell tools",
-          "source": "S60",
+          "state": "built",
+          "unverified": true,
+          "how": "--admin-policy <node>.toml: every tool denied, the ones that read and dummyPlane's own server allowed, above any user rule (built from the documentation, not run: AN-24)",
+          "source": "src-tauri/src/agents/gemini_policy.rs",
           "check": "cli-not-installed"
         },
         "addDirs": {

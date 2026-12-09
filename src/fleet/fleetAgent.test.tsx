@@ -47,6 +47,8 @@ describe("the CLI the Fleet runs on", () => {
     expect(whyNot("claude")).toBeNull();
     expect(whyNot("codex")).toBeNull();
     expect(whyNot("opencode")).toEqual({ kind: "notYet" });
+    // Gemini's read-only rail is built from its documentation and not yet run on it: said so, not "not supported".
+    expect(whyNot("gemini")).toEqual({ kind: "unverified" });
     expect(whyNot("aider")).toEqual({ kind: "limit", why: "Aider has no MCP, so no dummyPlane tools" });
     expect(whyNot("ollama")).toMatchObject({ kind: "limit" });
   });

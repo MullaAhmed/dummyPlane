@@ -404,6 +404,11 @@ pub struct AgentHooks {
     pub refused: Option<String>,
     /// Gemini: the `dummyplane` extension is linked and this launch has its values (`session_env`): `-e dummyplane`.
     pub gemini_extension: bool,
+    /// Gemini: `--admin-policy <file>`, the read-only rail of a Fleet or a Manager (`agents::gemini_policy`).
+    pub gemini_policy: Option<PathBuf>,
+    /// Why a read-only rail could not be set up for this launch, said by the CLI that needs it (Gemini's system
+    /// policies make it ignore the supplemental one): a Fleet or a Manager does not start without it.
+    pub rail_blocked: Option<String>,
     /// The environment a CLI's own files read at each launch, set on the terminal's process only (Gemini's extension:
     /// the MCP address and token, the role file, the hook route).
     pub session_env: Vec<(String, String)>,
