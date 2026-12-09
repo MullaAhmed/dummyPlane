@@ -635,7 +635,7 @@ function QueueRow({ nodeId, mission, task, phaseSaid = false }: { nodeId: string
   return (
     <li className="flex flex-col gap-0.5 rounded-md bg-dp-card px-2 py-1">
       <div className="flex items-center gap-2">{line}</div>
-      <TaskFacts nodeId={nodeId} task={facts} lead={[hold]} />
+      <TaskFacts nodeId={nodeId} task={facts} lead={[hold]} presetOnce />
     </li>
   );
 }
@@ -880,7 +880,7 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
             </span>
             {hasFacts(task, [shared]) && (
               <div className="col-span-full">
-                <TaskFacts nodeId={nodeId} task={task ?? {}} extra={[shared]} />
+                <TaskFacts nodeId={nodeId} task={task ?? {}} extra={[shared]} presetOnce />
               </div>
             )}
             {asked && (

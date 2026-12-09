@@ -202,6 +202,25 @@ describe("a task's facts", () => {
     expect(rows[1].querySelector("[data-task-facts]")!.textContent).toBe(["Journey engineer", t.typed.phase("Audit")].join(" · "));
   });
 
+  it("name the preset once, in the plan, and not again on a running row or a waiting one: role, then the shared worktree or the hold (audit 3 F-15)", async () => {
+    const capture = { id: "pr-capture", name: "Capture engineer" };
+    db.set("agentPresets.p1", { presets: [{ id: "pr-capture", name: "Capture engineer" }], defaultId: null, subagentDefaultId: null });
+    await show({
+      state: "en_cours",
+      startedAt: 0,
+      plan: [task("S1", { role: journey, preset: capture }), task("S2", { role: journey, preset: capture }), task("Page A", { role: auditor, preset: capture }), task("Page B", { role: auditor, preset: capture })],
+      members: [member("Hulk", "S1"), member("Thor", "S2"), member("Ares", "Page A", { shared: true, branch: "dummyplane/x-ares" }), member("Zeus", "Page B", { shared: true, branch: "dummyplane/x-ares" })],
+      queue: [queued("S3", { role: journey, preset: capture })],
+    });
+    expect(all("[data-member]")[2].querySelector("[data-task-facts]")!.textContent).toBe(["Auditor", t.typed.sharedWith("Zeus")].join(" · "));
+    expect(host.querySelector("[data-queue] [data-task-facts]")!.textContent).toBe([t.hold.cap("Journey engineer", 2, 2), "Journey engineer"].join(" · "));
+    expect(host.textContent).not.toContain(t.typed.preset("Capture engineer"));
+    // A preset that went wrong stays on the row: the person has to act on it.
+    db.set("agentPresets.p1", { presets: [], defaultId: null, subagentDefaultId: null });
+    await show({ state: "en_cours", startedAt: 0, plan: [task("S1", { role: journey })], members: [], queue: [queued("S3", { role: journey, preset: { id: "pr-gone", name: "Old kit" } })] });
+    expect(host.querySelector("[data-queue] [data-task-facts]")!.textContent).toContain(t.typed.presetDeleted("Old kit"));
+  });
+
   it("mark a preset deleted once the repo's presets are read without it, never before", async () => {
     db.set("agentPresets.p1", { presets: [], defaultId: null, subagentDefaultId: null });
     await show({ state: "plan", plan: [task("Shoot", { preset: { id: "pr-gone", name: "Old kit" } })] });

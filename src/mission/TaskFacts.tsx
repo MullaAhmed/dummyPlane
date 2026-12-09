@@ -56,9 +56,10 @@ export function withoutCurrentPhase<T extends Pick<SubTask, "phase">>(mission: M
  * A task's facts on a quiet line, each said once, in this order: `lead` (why a waiting task waits: the reason first), its
  * role, its phase, its preset (marked when deleted; not said when it is the role's own name; on a team of another CLI, a
  * role's preset reads "no preset (Codex)": presets are Claude's), then `extra` (a member's shared worktree). Nothing when
- * there is none of them.
+ * there is none of them. The preset is said once, in the plan that proposes the task: a running or waiting row passes
+ * `presetOnce` and keeps only a preset that went wrong (deleted, or none for another CLI), which the person must act on.
  */
-export function TaskFacts({ nodeId, task, lead = [], extra = [] }: { nodeId: string; task: Pick<SubTask, "role" | "phase" | "preset">; lead?: readonly string[]; extra?: readonly string[] }) {
+export function TaskFacts({ nodeId, task, lead = [], extra = [], presetOnce = false }: { nodeId: string; task: Pick<SubTask, "role" | "phase" | "preset">; lead?: readonly string[]; extra?: readonly string[]; presetOnce?: boolean }) {
   const t = useMessages(missionMessages).typed;
   usePresetsOf(nodeId, task.preset !== undefined);
   const agent = useNodes(() => teamAgent(nodeId));
@@ -73,7 +74,7 @@ export function TaskFacts({ nodeId, task, lead = [], extra = [] }: { nodeId: str
     ...lead.filter(Boolean).map((text, i) => ({ key: `lead-${i}`, text })),
     ...(role ? [{ key: "role", text: role.name, tone: "text-dp-text-2" }] : []),
     ...(task.phase ? [{ key: "phase", text: t.phase(task.phase) }] : []),
-    ...(preset && !sameAsRole ? [preset.deleted ? { key: "preset", text: t.presetDeleted(preset.name), tone: "text-dp-wait" } : { key: "preset", text: t.preset(preset.name) }] : []),
+    ...(preset && !sameAsRole && (preset.deleted || !presetOnce) ? [preset.deleted ? { key: "preset", text: t.presetDeleted(preset.name), tone: "text-dp-wait" } : { key: "preset", text: t.preset(preset.name) }] : []),
     ...(presetless ? [{ key: "preset", text: t.noPreset(AGENTS[agent].label) }] : []),
     ...extra.filter(Boolean).map((text, i) => ({ key: `extra-${i}`, text })),
   ];
