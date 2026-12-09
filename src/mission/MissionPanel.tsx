@@ -43,6 +43,7 @@ import { missionMessages } from "./messages";
 import { LIFT_PROPERTY, useFootLift } from "./footLift";
 import { useKeepToastsOff } from "@/shell/toastLift";
 import { morningShown } from "./morning";
+import { READING } from "./reading";
 import { NightSummary } from "./NightSummary";
 import { MorningReportView } from "./MorningReportView";
 import { OvernightDialog } from "./OvernightDialog";
@@ -62,13 +63,6 @@ import { useMissionLive } from "./liveSignal";
 
 /** A number field of the panel: shadcn's Input at the panel's density, its figures aligned. */
 const NUMBER = "h-7 w-16 px-1.5 text-xs tabular-nums md:text-xs";
-
-/**
- * The panel reads at three levels: the status line's state word and each question's title at the UI step (13 px), medium,
- * in the text's own ink (it is what the person came to read); a row's name and a heading in the same weight at 12 px
- * (`text-xs` of the panel); a fact at 12 px in a quiet ink. The panel is dense, so nothing grows past 13 px.
- */
-const READING = "text-(length:--text-ui) font-medium text-dp-text";
 
 /** A quiet action at the end of a line: its words end on the line's 12px edge, its padding in the line's. */
 const LINE_ACTION = "-mr-2 font-normal text-dp-text-2 hover:text-dp-text aria-pressed:bg-dp-hover aria-pressed:text-dp-text";
@@ -125,10 +119,10 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
   // A Fleet that cannot start (its tools are unavailable) has no terminal to write in: the foot says the header's word.
   const fleetStatus = useTerminalStatus(nodeId);
   const stuck = mission.state === "redaction" && fleetStatus.state === "error" ? pillOf(fleetStatus).label : undefined;
-  const status = statusOf(mission, decision?.kind, refusal, t, stuck);
+  const morning = morningShown(mission, now);
+  const status = statusOf(mission, decision?.kind, refusal, t, stuck, morning);
   // A whole plan's phase at its gate, which the foot's GatePrompt opens: it stands whatever else is asked meanwhile.
   const gate = mission.state === "en_cours" && !mission.amendment ? gateForUser(mission) : null;
-  const morning = morningShown(mission, now);
   const body = useRef<HTMLDivElement>(null);
   // Its rows and its actions (Launch the mission, Clean up, Stop): the toasts keep off the panel where it stands in view.
   const panel = useRef<HTMLElement>(null);
@@ -197,7 +191,7 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
         the right: nothing to press at the foot's left, where the waiting notice stands over the canvas.
       */}
       <FocusHome.Provider value={keepFocus}>
-        <MissionFoot nodeId={nodeId} body={body} panel={panel} opensAtEnd={mission.state === "en_cours" && !mission.amendment}>
+        <MissionFoot nodeId={nodeId} body={body} panel={panel} opensAtEnd={mission.state === "en_cours" && !mission.amendment && !morning}>
           {/* A stuck team is the first thing to read: an agent reported blocked and asks the person. */}
           {blocked.length > 0 && <BlockedPrompt members={blocked} />}
           {/* Never Land while a phase is left: the mission is not over (`land` refuses it too). */}
@@ -224,9 +218,10 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
 /**
  * The status line's dot and words: an error first (the go-ahead did not start it), then the decision the panel waits on
  * (`decisionOf`, what the waiting notice says too), then a Land refused, then the mission's state; a stopped mission is
- * not Finished. A checkout the user must clear waits on them; a conflict or a git failure did not go through.
+ * not Finished. A checkout the user must clear waits on them; a conflict or a git failure did not go through. A night
+ * whose report shows says so (`morning`): "Morning report", not "In progress" with no time left, a stopped one apart.
  */
-function statusOf(mission: Mission, decision: FleetDecisionKind | undefined, refusal: LandRefusal | undefined, t: typeof missionMessages, stuck?: string): { dot: DotState; label: string } {
+function statusOf(mission: Mission, decision: FleetDecisionKind | undefined, refusal: LandRefusal | undefined, t: typeof missionMessages, stuck?: string, morning = false): { dot: DotState; label: string } {
   if (mission.error) return { dot: "error", label: t.stateError };
   if (stuck) return { dot: "error", label: stuck };
   const waiting = (label: string) => ({ dot: "waiting" as const, label });
@@ -248,6 +243,7 @@ function statusOf(mission: Mission, decision: FleetDecisionKind | undefined, ref
   }
   if (refusal) return { dot: refusal.kind === "dirty" ? "waiting" : "error", label: t.land.notLanded };
   if (mission.state === "terminee" && mission.stopped) return { dot: "stopped", label: t.stopped };
+  if (morning) return { dot: MISSION_DOT[mission.state], label: t.morning.title };
   return { dot: MISSION_DOT[mission.state], label: t.state[mission.state] };
 }
 
@@ -454,7 +450,8 @@ function SettingsGrid({ id, nodeId, mission, typeSet }: { id: string; nodeId: st
 function NightBadge({ mission, now }: { mission: Mission; now: number }) {
   const t = useMessages(missionMessages);
   const left = mission.state === "en_cours" ? remainingGlobal(mission, now) : undefined;
-  return <span className="font-mono text-dp-text-3 tabular-nums">{left === undefined ? t.nightBadge : t.nightLeft(left)}</span>;
+  // The night's time is out: "0 min left" would tell nothing, its report says the rest.
+  return <span className="font-mono text-dp-text-3 tabular-nums">{left === undefined || left <= 0 ? t.nightBadge : t.nightLeft(left)}</span>;
 }
 
 /** "Overnight run…": the other way to start a mission, at the end of its status line until it starts. */

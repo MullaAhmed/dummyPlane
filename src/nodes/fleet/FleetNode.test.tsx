@@ -200,6 +200,11 @@ describe("its header, the same chrome as a terminal's", () => {
     expect([word(), dot()]).toEqual(["Finished", "done"]);
     await mission({ state: "terminee", stopped: "user" });
     expect([word(), dot()]).toEqual(["Stopped", "stopped"]);
+    // A night whose report shows says so, in the panel's own words: the time ran out, or it ended.
+    await mission({ state: "en_cours", overnight: true, budgetMin: 60, startedAt: Date.now() - 120 * 60_000 });
+    expect([word(), dot()]).toEqual(["Morning report", "working"]);
+    await mission({ state: "terminee", overnight: true, budgetMin: 60, startedAt: 0, endedAt: 60_000 });
+    expect([word(), dot()]).toEqual(["Morning report", "done"]);
     // A go-ahead that did not start it: the panel's word, the red square.
     await mission({ state: "plan", error: "no seat" });
     expect([word(), dot()]).toEqual(["Not launched", "error"]);

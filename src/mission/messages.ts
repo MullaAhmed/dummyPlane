@@ -95,12 +95,22 @@ export const missionMessages = defineMessages({
     nightLeft: (minutes: number) => `overnight · ${minutes} min left`,
     morning: {
       title: "Morning report",
+      // The night's outcome in one line, each figure with its word (a figure that is 0 is left out).
+      figure: { done: inLine(stateWords.done), failed: inLine(stateWords.failed), blocked: inLine(stateWords.blocked), unfinished: "not finished", left: "dropped", waiting: "in the queue" },
+      nothing: "Nothing ran",
+      // The one next step, pointing at what the foot below offers.
+      next: {
+        stop: (running: number) => (running > 0 ? `Stop the mission below, or let ${running === 1 ? "its agent" : `its ${running} agents`} at work finish` : "Stop the mission below: nothing runs any more"),
+        land: (target: string) => `Land the night's work on ${target} below`,
+        clean: "Clean up the mission below once you have read this",
+      },
       time: (elapsed: number, away: number | undefined) => `${elapsed}${away ? ` / ${away}` : ""} min`,
       count: (title: string, count: number) => `${title} (${count})`,
       check: "To check by hand",
       done: stateWords.done,
       failed: "Failed or blocked",
       unfinished: "Not finished",
+      left: "Dropped by the Manager",
       waiting: (tasks: string) => `Left in the queue: ${tasks}`,
     },
     nightButton: "Overnight run…",

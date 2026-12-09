@@ -284,6 +284,13 @@ it("gives way, once its night is over, to the morning report: the night's settin
   expect(host.querySelector("[data-mission-body]")!.textContent).not.toContain("Overnight run");
   // The report is the body's first part, not under six rows of settings.
   expect(host.querySelector("[data-mission-body]")!.firstElementChild).toBe(host.querySelector("[data-morning]"));
+  // Its status says so, not "In progress · 0 min left": the night's figures head the report, one next step follows.
+  expect(statusText()).toContain("Morning report");
+  expect(statusText()).not.toContain("In progress");
+  expect(statusText()).not.toContain("0 min left");
+  expect(host.querySelector("header")!.textContent).toContain("overnight");
+  expect(host.querySelector("[data-morning-figures]")!.textContent).toBe("1 done");
+  expect(host.querySelector("[data-morning-next]")!.textContent).toBe("Stop the mission below: nothing runs any more");
   await act(async () => root.unmount());
   host.remove();
   nodesStore.setState({ nodes: {} });
@@ -317,7 +324,7 @@ it("shows the morning report of a night, what to check first", async () => {
   expect(report).toContain("Relire la migration");
   expect(report).toContain("Done (1)");
   expect(report).toContain("dummyplane/nuit-batman");
-  expect(report).toContain("Morning report60 / 480 minTo check by hand (1)Relire la migrationDone (1)Login · mergedBatman · 10 / 20 minLogin faitdummyplane/nuit-batmanFailed or blocked (1)APIblockedAquaman · 5 / 20 minCoincédummyplane/nuit-aquamanNot finished (1)TestsCyborg · 60 / 20 minbLeft in the queue: Docs");
+  expect(report).toContain("Morning report60 / 480 min1 done · 1 blocked · 1 not finished · 1 in the queueClean up the mission below once you have read thisTo check by hand (1)Relire la migrationDone (1)Login · mergedBatman · 10 / 20 minLogin faitdummyplane/nuit-batmanFailed or blocked (1)APIblockedAquaman · 5 / 20 minCoincédummyplane/nuit-aquamanNot finished (1)TestsCyborg · 60 / 20 minbLeft in the queue: Docs");
   expect(report).toContain("blocked");
   expect(report).toContain("Not finished (1)");
   expect(report).toContain("Left in the queue: Docs");
