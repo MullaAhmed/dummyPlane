@@ -310,6 +310,11 @@ export interface Mission {
   /** The board was made for the mission, not handed over by the user ("Plan with the fleet"). */
   boardMade?: boolean;
   /**
+   * The board the user picked at the plan's go-ahead (`@/kanban/fleetBoards` setMissionBoard): a board's node id, or "new" for a
+   * board of the go-ahead's own. None: the default, the board handed or wired to the Fleet, else a new one. Read once the go-ahead sets its board up.
+   */
+  boardChoice?: string;
+  /**
    * Its fleet type's folders, resolved for this mission at its go-ahead (`./fleetType` missionFolders): where its agents
    * commit their reports, from the repo's root, and the scratch folder dummyPlane made outside the repo, which every
    * Claude session of the mission is started with `--add-dir` on. None on a Generic fleet, or a type without them.
@@ -588,7 +593,7 @@ export function readMission(raw: unknown): Mission | undefined {
   };
   // Only a night has a length: a regular mission saved with the old global budget drops it.
   if (typeof r.budgetMin === "number" && r.overnight === true) mission.budgetMin = r.budgetMin;
-  for (const key of ["name", "task", "project", "slug", "branch", "worktree", "base", "frameId", "summary", "summaryUi", "error", "manager", "board", "teamFrame"] as const) {
+  for (const key of ["name", "task", "project", "slug", "branch", "worktree", "base", "frameId", "summary", "summaryUi", "error", "manager", "board", "teamFrame", "boardChoice"] as const) {
     if (typeof r[key] === "string") mission[key] = r[key];
   }
   if (Array.isArray(r.plan)) mission.plan = r.plan.filter(isSubTask).map(readSubTask);

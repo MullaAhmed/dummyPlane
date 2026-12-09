@@ -8,7 +8,9 @@ import { groupInfoOf } from "@/canvas/groups";
 import { isLaunching } from "@/agents/spawnFamily";
 import { addTerminal, removeNodes } from "@/agents/terminals";
 import { quietly } from "@/agents/arrivals";
-import { isSpawnWire, isWire } from "@/agents/wires";
+import { isSpawnWire, isWire, withBoardLink } from "@/agents/wires";
+import { emptyBoard, addCard } from "@/kanban/board";
+import { addTaskCards, boardChoices, chosenBoard, linkedBoards, NEW_BOARD, setMissionBoard } from "@/kanban/fleetBoards";
 import { readMission } from "./mission";
 import type { KanbanPayload, TerminalPayload } from "@/nodes/types";
 import { readTerminalPayload } from "@/nodes/types";
@@ -303,5 +305,204 @@ describe("the team's group at the mission's clean-up", () => {
     scene = [...scene.filter((e) => e.id !== frame.id), { ...createNodeElement("terminal", { x: 0, y: 0 }), id: "kid", frameId: frame.id }, frame];
     removeManager("chef");
     expect(removeNodes).toHaveBeenLastCalledWith([setup.managerId]);
+  });
+});
+
+describe("the board wired to the Fleet runs its mission (A8)", () => {
+  const col = (board: KanbanPayload, n: number) => board.columns[n].id;
+  const payloadOf = (id: string) => nodesStore.getState().nodes[id]!.payload as KanbanPayload;
+  const kanbans = () => scene.filter((e) => !e.isDeleted && e.type === "embeddable" && e.customData?.kind === "kanban");
+  /** A board of the user's with cards in two columns, put on the canvas and wired to the Fleet with "+ Link". */
+  async function wired(id: string, opts: { cards?: boolean; orchestrator?: { nodeId: string; columnId: string }; title?: string; wire?: boolean } = {}) {
+    let board = emptyBoard(["Backlog", "Doing", "Done"]);
+    if (opts.cards) {
+      board = addCard(board, col(board, 0), { title: "First", notes: "", priority: "none" });
+      board = addCard(board, col(board, 0), { title: "Second", notes: "", priority: "none" });
+      board = addCard(board, col(board, 1), { title: "Third", notes: "", priority: "none" });
+    }
+    await nodesStore.getState().create(id, { workspaceId: "w1", kind: "kanban", payload: { ...board, ...(opts.title ? { title: opts.title } : {}), ...(opts.orchestrator ? { orchestrator: opts.orchestrator } : {}) } });
+    scene = [...scene, at("kanban", 2000, 1000 + 1000 * kanbans().length, id)];
+    if (opts.wire !== false) scene = withBoardLink(scene, "chef", id);
+    return board;
+  }
+  const run = () => setUpBoard("chef", "w1", missionOf(nodesStore.getState().nodes.chef)!, "claude", quietly("mission"));
+
+  it("uses the board wired with + Link: no board node made, the Fleet linked to its first column, its cards left alone", async () => {
+    await fleet();
+    const before = await wired("k1", { cards: true });
+    const setup = await run();
+    expect(setup).toMatchObject({ boardId: "k1", boardMade: false, managerMade: true });
+    expect(kanbans()).toHaveLength(1);
+    expect(payloadOf("k1").orchestrator).toEqual({ nodeId: "chef", columnId: col(before, 0) });
+    expect(payloadOf("k1").columns).toEqual(before.columns);
+    expect(payloadOf("k1").cards).toEqual(before.cards);
+    expect(linkedBoards("chef").map((b) => b.nodeId)).toEqual(["k1"]);
+    // Not the mission's own: its failure never drops it, and its cards are the user's.
+    expect(missionOf(nodesStore.getState().nodes.chef)).toMatchObject({ board: "k1" });
+    expect(missionOf(nodesStore.getState().nodes.chef)?.boardMade).toBeUndefined();
+    // The user's wire is the Fleet's link: no second one; the Manager hangs under the board.
+    expect(wires()).toHaveLength(2);
+    expect(joined("chef", "k1")).toBe(true);
+    expect(joined("k1", setup.managerId)).toBe(true);
+    expect(element(setup.managerId).y).toBeGreaterThan(element("k1").y + NODE_SIZE.kanban.height);
+  });
+
+  it("adds the mission's cards after the cards the board holds, in its first column", async () => {
+    await fleet();
+    const before = await wired("k1", { cards: true });
+    await run();
+    const tasks: { title: string; brief: string; card?: string }[] = [{ title: "Login", brief: "Do it" }, { title: "Logout", brief: "Do it too" }];
+    const [a, b] = addTaskCards("chef", tasks);
+    const after = payloadOf("k1");
+    expect(after.columns[0].cardIds.slice(0, 2)).toEqual(before.columns[0].cardIds);
+    expect(after.columns[0].cardIds.slice(2)).toEqual([a.card, b.card]);
+    expect(after.columns[1].cardIds).toEqual(before.columns[1].cardIds);
+    for (const id of Object.keys(before.cards)) expect(after.cards[id]).toEqual(before.cards[id]);
+  });
+
+  it("makes a new board when the user picks \"New board\", the wired one untouched", async () => {
+    await fleet({ state: "plan" });
+    await wired("k1", { cards: true });
+    expect(setMissionBoard("chef", NEW_BOARD)).toBe(true);
+    const setup = await run();
+    expect(setup.boardId).not.toBe("k1");
+    expect(setup.boardMade).toBe(true);
+    expect(kanbans()).toHaveLength(2);
+    expect(payloadOf("k1").orchestrator).toBeUndefined();
+    expect(missionOf(nodesStore.getState().nodes.chef)).toMatchObject({ board: setup.boardId, boardMade: true });
+  });
+
+  it("makes one with no board wired, as it did", async () => {
+    await fleet({ state: "plan" });
+    expect(boardChoices("chef")).toEqual([{ id: NEW_BOARD, title: "New board" }]);
+    const setup = await run();
+    expect(setup.boardMade).toBe(true);
+    expect(kanbans()).toHaveLength(1);
+  });
+
+  it("uses the board the user picked among several wired, and the first by default", async () => {
+    await fleet({ state: "plan" });
+    await wired("k1");
+    await wired("k2");
+    expect(setMissionBoard("chef", "k2")).toBe(true);
+    expect((await run()).boardId).toBe("k2");
+    expect(payloadOf("k1").orchestrator).toBeUndefined();
+    // Again, with nothing picked: the first.
+    nodesStore.setState({ nodes: {} });
+    scene = [at("fleet", 0, 0, "chef")];
+    await fleet({ state: "plan" });
+    await wired("k1");
+    await wired("k2");
+    expect((await run()).boardId).toBe("k1");
+  });
+
+  it("falls back to the default when the board picked was deleted since", async () => {
+    await fleet({ state: "plan" });
+    await wired("k1");
+    await wired("k2");
+    setMissionBoard("chef", "k2");
+    scene = scene.map((e) => (e.id === "k2" ? { ...e, isDeleted: true } : e));
+    expect(chosenBoard("chef")).toBe("k1");
+    expect((await run()).boardId).toBe("k1");
+  });
+
+  it("an overnight run starts on the wired board without anyone asking", async () => {
+    await fleet({ state: "plan", overnight: true, autoLaunch: true });
+    await wired("k1", { cards: true });
+    const setup = await run();
+    expect(setup).toMatchObject({ boardId: "k1", boardMade: false });
+    expect(kanbans()).toHaveLength(1);
+  });
+
+  it("keeps a handed board's own column as the mission's to-do, and changes nothing on it", async () => {
+    await fleet();
+    const board = await wired("k1", { wire: false });
+    const orchestrator = { nodeId: "chef", columnId: col(board, 1) };
+    nodesStore.getState().update("k1", { orchestrator });
+    const setup = await run();
+    expect(setup).toMatchObject({ boardId: "k1", boardMade: false });
+    expect(setup.linked).toBeUndefined();
+    expect(payloadOf("k1").orchestrator).toEqual(orchestrator);
+  });
+
+  it("gives the board back as it was when the launch fails, and keeps the node", async () => {
+    // A Fleet without its session: the Manager's terminal cannot be made.
+    await nodesStore.getState().create("chef", { workspaceId: "w1", kind: "fleet", payload: { name: "Chef", mission: { state: "lancement", maxAgents: 4, members: [], name: "Auth" } } });
+    const before = await wired("k1", { cards: true, orchestrator: { nodeId: "other", columnId: "gone" } });
+    await expect(run()).rejects.toThrow();
+    expect(removeNodes).not.toHaveBeenCalled();
+    expect(payloadOf("k1").orchestrator).toEqual({ nodeId: "other", columnId: "gone" });
+    expect(payloadOf("k1").cards).toEqual(before.cards);
+    expect(missionOf(nodesStore.getState().nodes.chef)?.board).toBeUndefined();
+  });
+
+  it("takes back the link and the mission's pointer, never the board, when a later step of the launch fails", async () => {
+    await fleet();
+    await wired("k1", { cards: true });
+    const setup = await run();
+    expect(payloadOf("k1").orchestrator).toBeDefined();
+    undoSetup("chef", "w1", setup);
+    expect(payloadOf("k1").orchestrator).toBeUndefined();
+    expect(removeNodes).not.toHaveBeenCalledWith(expect.arrayContaining(["k1"]));
+    expect(nodesStore.getState().nodes.k1).toBeDefined();
+    expect(missionOf(nodesStore.getState().nodes.chef)?.board).toBeUndefined();
+  });
+
+  it("keeps a board a cut-short launch made, even when the user picks New board since", async () => {
+    await fleet({ state: "plan" });
+    const first = await run();
+    await wired("k1");
+    setMissionBoard("chef", NEW_BOARD);
+    const again = await run();
+    expect(again).toMatchObject({ boardId: first.boardId, boardMade: false });
+    expect(kanbans().map((e) => e.id)).toEqual(expect.arrayContaining([first.boardId]));
+    expect(kanbans()).toHaveLength(2);
+  });
+
+  describe("boardChoices and setMissionBoard", () => {
+    it("lists the boards handed or wired to the Fleet, the default first, and New board last", async () => {
+      await fleet({ state: "plan" });
+      await wired("k2", { title: "Sprint" });
+      await wired("k1", { wire: false, orchestrator: { nodeId: "chef", columnId: "x" } });
+      await wired("k3");
+      // The board handed with "Plan with the fleet" first, then the wired ones in the order they were drawn; an untitled one is "Kanban".
+      expect(boardChoices("chef")).toEqual([
+        { id: "k1", title: "Kanban" },
+        { id: "k2", title: "Sprint" },
+        { id: "k3", title: "Kanban" },
+        { id: NEW_BOARD, title: "New board" },
+      ]);
+      expect(chosenBoard("chef")).toBe("k1");
+    });
+
+    it("leaves out a board another Fleet's mission under way runs, and a board that is gone", async () => {
+      await fleet({ state: "plan" });
+      await wired("k1");
+      await wired("k2");
+      await nodesStore.getState().create("other", { workspaceId: "w1", kind: "fleet", payload: { name: "Other", mission: { state: "en_cours", maxAgents: 4, members: [], board: "k1" } } });
+      expect(boardChoices("chef").map((c) => c.id)).toEqual(["k2", NEW_BOARD]);
+      scene = scene.map((e) => (e.id === "k2" ? { ...e, isDeleted: true } : e));
+      expect(boardChoices("chef").map((c) => c.id)).toEqual([NEW_BOARD]);
+    });
+
+    it("records the choice only before the go-ahead, and only a board it can run on", async () => {
+      await fleet({ state: "plan" });
+      await wired("k1");
+      expect(setMissionBoard("chef", "nope")).toBe(false);
+      expect(missionOf(nodesStore.getState().nodes.chef)?.boardChoice).toBeUndefined();
+      expect(setMissionBoard("chef", "k1")).toBe(true);
+      expect(missionOf(nodesStore.getState().nodes.chef)?.boardChoice).toBe("k1");
+      expect(chosenBoard("chef")).toBe("k1");
+      expect(setMissionBoard("chef", NEW_BOARD)).toBe(true);
+      expect(chosenBoard("chef")).toBe(NEW_BOARD);
+      nodesStore.getState().update("chef", { mission: { ...missionOf(nodesStore.getState().nodes.chef)!, state: "en_cours" } });
+      expect(setMissionBoard("chef", "k1")).toBe(false);
+      expect(missionOf(nodesStore.getState().nodes.chef)?.boardChoice).toBe(NEW_BOARD);
+    });
+
+    it("survives a restart before the go-ahead", () => {
+      expect(readMission({ state: "plan", members: [], boardChoice: "k1" })?.boardChoice).toBe("k1");
+      expect(readMission({ state: "plan", members: [] })?.boardChoice).toBeUndefined();
+    });
   });
 });

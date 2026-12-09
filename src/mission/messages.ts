@@ -190,6 +190,9 @@ export const missionMessages = defineMessages({
     runBy: (manager: string) => `Run by ${manager}, on its board`,
     showManager: "Manager",
     showManagerTitle: (manager: string) => `Show ${manager}, who runs the team`,
+    // The go-ahead's choice of board: the one wired to the Fleet by default, or a board of its own.
+    runOnBoard: "Run on board",
+    newBoard: "New board",
     showBoard: "Board",
     showBoardTitle: "Show the mission's board",
     launch: "Launch the mission",

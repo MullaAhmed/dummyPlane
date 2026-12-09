@@ -1,11 +1,15 @@
 import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
+import { missionFleetOn, wiredBoardsOf } from "@/agents/boardLinks";
+import { sceneAccess } from "@/agents/sceneAccess";
 import { canvasStore } from "@/canvas/canvasStore";
 import { addFleet } from "@/fleet/fleets";
 import { messages } from "@/i18n";
 import { notify } from "@/mission/events";
+import { missionMessages } from "@/mission/messages";
 import { oneLine, type Member, type Mission, type SubTask } from "@/mission/mission";
-import { missionOf } from "@/mission/store";
+import { missionOf, setMission } from "@/mission/store";
+import { kanbanNodeMessages } from "@/nodes/kanban/messages";
 import type { KanbanAgentStatus, KanbanPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { moveCardWithGithub } from "./github";
@@ -28,6 +32,72 @@ export function linkedBoards(fleetId: string): { nodeId: string; board: KanbanPa
   return Object.entries(nodesStore.getState().nodes).flatMap(([nodeId, record]) =>
     record.kind === "kanban" && linkedTo(record.payload, fleetId) ? [{ nodeId, board: record.payload }] : [],
   );
+}
+
+/** `Mission.boardChoice` for "a board of the go-ahead's own", and the id of the last of `boardChoices`. */
+export const NEW_BOARD = "new";
+
+/** A board the mission can run on, or "New board" (`NEW_BOARD`), as the go-ahead's picker lists it. */
+export interface BoardChoice {
+  id: string;
+  title: string;
+}
+
+/**
+ * Whether the mission of `fleetId` can run on this board: a Kanban node with a column to take its cards, which no other Fleet's
+ * mission under way runs (its cards are that Manager's).
+ */
+function usableBoard(fleetId: string, boardId: string): KanbanPayload | null {
+  const board = boardOf(boardId);
+  if (!board || board.columns.length === 0) return null;
+  const runner = missionFleetOn(boardId);
+  return runner !== null && runner !== fleetId ? null : board;
+}
+
+/**
+ * The boards a Fleet's mission can run on, the default first: those handed to it ("Plan with the fleet": the mission's plan
+ * may name their cards), then those wired to it with "+ Link" or link_agent, in the order they are drawn. Only boards still on its canvas.
+ */
+function candidateBoards(fleetId: string): string[] {
+  const record = nodesStore.getState().nodes[fleetId];
+  const scene = record ? sceneAccess(record.workspaceId) : null;
+  const onCanvas = (id: string) => scene?.elements().some((e) => e.id === id && !e.isDeleted) === true;
+  const handed = linkedBoards(fleetId).map(({ nodeId }) => nodeId).filter(onCanvas);
+  const wired = (wiredBoardsOf(fleetId) ?? []).map(({ nodeId }) => nodeId);
+  return [...new Set([...handed, ...wired])].filter((id) => usableBoard(fleetId, id) !== null);
+}
+
+/**
+ * What the Fleet's go-ahead can run the mission on, to pick from: each board handed or wired to it (`id` its node id, `title` its
+ * name), the default first, then "New board" (`NEW_BOARD`). Without a board of the kind, only "New board".
+ */
+export function boardChoices(fleetId: string): BoardChoice[] {
+  const boards = candidateBoards(fleetId).map((id) => ({ id, title: boardOf(id)?.title || messages(kanbanNodeMessages).title }));
+  return [...boards, { id: NEW_BOARD, title: messages(missionMessages).newBoard }];
+}
+
+/**
+ * The board the go-ahead runs the mission on: `NEW_BOARD` when a new one is made, else a board's node id. The user's pick
+ * (`setMissionBoard`) while it still stands; else the default, the first of `boardChoices`, which an overnight run takes with no one to
+ * ask; else a new board. The picker shows it as the choice made, and `setUpBoard` follows it, so the two never disagree.
+ */
+export function chosenBoard(fleetId: string): string {
+  const choice = missionOf(nodesStore.getState().nodes[fleetId])?.boardChoice;
+  if (choice === NEW_BOARD) return NEW_BOARD;
+  const boards = candidateBoards(fleetId);
+  return choice && boards.includes(choice) ? choice : (boards[0] ?? NEW_BOARD);
+}
+
+/**
+ * Records the board the user picked, before the go-ahead: a board of `boardChoices` or `NEW_BOARD`. False, nothing recorded,
+ * when the mission is past its plan (its board is set up) or the board is not one the mission can run on.
+ */
+export function setMissionBoard(fleetId: string, boardId: string): boolean {
+  const mission = missionOf(nodesStore.getState().nodes[fleetId]);
+  if (!mission || (mission.state !== "redaction" && mission.state !== "plan")) return false;
+  if (boardId !== NEW_BOARD && !candidateBoards(fleetId).includes(boardId)) return false;
+  setMission(fleetId, { boardChoice: boardId });
+  return true;
 }
 
 /** Right of the board, for a new fleet. */

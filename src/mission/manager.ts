@@ -13,13 +13,14 @@ import { messages } from "@/i18n";
 import { MANAGER_ROLE, type AgentId } from "@/ipc/pty";
 import { emptyBoard } from "@/kanban/board";
 import { kanbanWidth } from "@/kanban/width";
-import { linkedBoards } from "@/kanban/fleetBoards";
+import { chosenBoard, NEW_BOARD } from "@/kanban/fleetBoards";
 import { kanbanMessages } from "@/kanban/messages";
+import { linkedTo } from "@/kanban/missionLink";
 import { agentMessages } from "@/mcp/messages";
 import { nodesMessages } from "@/nodes/messages";
 import { newTerminalPayload, relaunchMode } from "@/nodes/terminal/launch";
 import { relaunchTerminal, stopTerminal } from "@/nodes/terminal/registry";
-import type { TerminalPayload } from "@/nodes/types";
+import type { KanbanFleetLink, KanbanPayload, TerminalPayload } from "@/nodes/types";
 import { isManagerRecord, nodeNameOf, nodesStore, sessionOf } from "@/store/nodes";
 import { statusOf } from "@/store/terminalStatus";
 import { missionScratch } from "./fleetType";
@@ -48,6 +49,8 @@ export interface MissionSetup {
   boardMade: boolean;
   managerId: string;
   managerMade: boolean;
+  /** The board is the user's and this launch handed it to the Fleet (`orchestrator`): what that link was before, given back by a failed launch. */
+  linked?: { before?: KanbanFleetLink };
 }
 
 const rectOf = (e: Rect): Rect => ({ x: e.x, y: e.y, width: e.width, height: e.height });
@@ -57,6 +60,11 @@ function liveElement(workspaceId: string, nodeId: string | undefined): Excalidra
   return sceneAccess(workspaceId)
     ?.elements()
     .find((e) => e.id === nodeId && !e.isDeleted);
+}
+
+function boardOf(nodeId: string): KanbanPayload | null {
+  const record = nodesStore.getState().nodes[nodeId];
+  return record?.kind === "kanban" ? record.payload : null;
 }
 
 /** The Manager's name: "Manager", numbered when the workspace already has one. */
@@ -236,8 +244,8 @@ function wireUp(workspaceId: string, from: string, to: string) {
 }
 
 /**
- * The board and its Manager, at the go-ahead: the board the mission already has, else the one handed to the
- * Fleet ("Plan with the fleet"), else a new one; the Manager the mission already has (a launch cut short),
+ * The board and its Manager, at the go-ahead: the board a launch cut short made, else the one the user picked or the
+ * default (`chosenBoard`: a board handed to the Fleet ("Plan with the fleet") or wired to it, else a new one); the Manager the mission already has (a launch cut short),
  * else a new one, in a group of its own whose agents are named from `pantheon` (the team's). Both are
  * recorded on the mission at once, so a launch tried again finds them.
  */
@@ -254,10 +262,16 @@ export async function setUpBoard(
     const record = id ? nodesStore.getState().nodes[id] : undefined;
     return id !== undefined && record?.kind === kind && liveElement(workspaceId, id) !== undefined;
   };
-  let boardId = known(mission.board, "kanban") ? mission.board : linkedBoards(fleetId).find((b) => known(b.nodeId, "kanban"))?.nodeId;
+  // The board a launch cut short made, still there: never a second one. Else the user's pick, or the default (`chosenBoard`).
+  const left = mission.boardMade === true && known(mission.board, "kanban") ? mission.board : undefined;
+  const picked = left ?? chosenBoard(fleetId);
+  let boardId = picked === NEW_BOARD ? undefined : picked;
   const boardMade = boardId === undefined;
   if (!boardId) boardId = await makeBoard(fleetId, workspaceId);
-  const ownBoard = boardMade || (boardId === mission.board && mission.boardMade === true);
+  const ownBoard = boardMade || left !== undefined;
+  // A board of the user's runs the mission: linked to the Fleet (so `linkedBoards` finds it), its first column the mission's to-do;
+  // a board handed with a column of its own keeps it. The cards it holds stay as they are, the mission's go after them.
+  const linked = ownBoard ? undefined : linkBoard(fleetId, boardId);
   setMission(fleetId, { board: boardId, boardMade: ownBoard || undefined });
   wireUp(workspaceId, fleetId, boardId);
 
@@ -268,12 +282,14 @@ export async function setUpBoard(
     const board = liveElement(workspaceId, boardId);
     if (!payload || !board) {
       if (boardMade) dropNodes(fleetId, workspaceId, [boardId]);
+      unlinkBoard(boardId, linked);
       setMission(fleetId, { board: undefined, boardMade: undefined });
       throw new Error(t.groupFailed);
     }
     managerId = (await addTerminal(workspaceId, payload, managerCenter(board), null, arrival)) ?? undefined;
     if (!managerId) {
       if (boardMade) dropNodes(fleetId, workspaceId, [boardId]);
+      unlinkBoard(boardId, linked);
       setMission(fleetId, { board: undefined, boardMade: undefined });
       throw new Error(t.groupFailed);
     }
@@ -285,7 +301,25 @@ export async function setUpBoard(
   }
   setMission(fleetId, { manager: managerId });
   wireUp(workspaceId, boardId, managerId);
-  return { boardId, boardMade, managerId, managerMade: reused === undefined };
+  return { boardId, boardMade, managerId, managerMade: reused === undefined, ...(linked ? { linked } : {}) };
+}
+
+/**
+ * A board of the user's, not the mission's own, handed to the Fleet for the mission: its `orchestrator` link set to the Fleet,
+ * on the board's first column, unless the board is handed to it already. What the link was before, to give back; undefined
+ * when nothing was changed.
+ */
+function linkBoard(fleetId: string, boardId: string): MissionSetup["linked"] {
+  const board = boardOf(boardId);
+  const first = board?.columns[0];
+  if (!board || !first || linkedTo(board, fleetId)) return undefined;
+  nodesStore.getState().update(boardId, { orchestrator: { nodeId: fleetId, columnId: first.id } });
+  return { before: board.orchestrator };
+}
+
+/** What `linkBoard` changed, given back: the board is the user's again as it was. */
+function unlinkBoard(boardId: string, linked: MissionSetup["linked"]) {
+  if (linked && nodesStore.getState().nodes[boardId]?.kind === "kanban") nodesStore.getState().update(boardId, { orchestrator: linked.before });
 }
 
 /** Nodes leave the canvas, on screen or not. */
@@ -300,9 +334,13 @@ export function undoSetup(fleetId: string, workspaceId: string, setup: MissionSe
   const going = [...(setup.managerMade ? withEmptyFrame(workspaceId, setup.managerId) : []), ...(setup.boardMade ? [setup.boardId] : [])];
   if (setup.managerMade) stopTerminal(setup.managerId);
   dropNodes(fleetId, workspaceId, going);
+  unlinkBoard(setup.boardId, setup.linked);
+  // A board the user handed over is no longer the mission's: a board a cut-short launch made earlier stays, for the next try.
+  const mission = missionOf(nodesStore.getState().nodes[fleetId]);
+  const forgetBoard = setup.boardMade || (mission?.boardMade !== true && mission?.board === setup.boardId);
   setMission(fleetId, {
     ...(setup.managerMade ? { manager: undefined, teamFrame: undefined } : {}),
-    ...(setup.boardMade ? { board: undefined, boardMade: undefined } : {}),
+    ...(forgetBoard ? { board: undefined, boardMade: undefined } : {}),
   });
 }
 
