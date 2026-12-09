@@ -512,7 +512,7 @@ describe("with no preset", () => {
     hold([]);
     await show();
     const empty = document.body.querySelector<HTMLElement>("[data-presets-empty]")!;
-    expect(empty.querySelector("p")?.textContent).toBe("A preset sets up an agent terminal in advance: its model, skills, plugins, MCP servers and instructions, for this repo");
+    expect(empty.querySelector("p")?.textContent).toBe("Model, skills, plugins, servers and instructions for one kind of agent");
     expect(rows()).toEqual([]);
     expect(empty.querySelector("button[data-new-preset]")?.textContent).toBe("New preset");
     expect(empty.querySelector("button[data-template-menu]")?.textContent).toBe("New from template");

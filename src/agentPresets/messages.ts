@@ -9,7 +9,7 @@ import type { PresetMissingReason } from "./types";
  */
 export const agentPresetsMessages = defineMessages({
   /** One line under the section's name, and the rail pop-up's empty state: what a preset is. */
-  what: "A preset sets up an agent terminal in advance: its model, skills, plugins, MCP servers and instructions, for this repo",
+  what: "Model, skills, plugins, servers and instructions for one kind of agent",
   noProject: "Open a project to see its agent presets",
   reading: "Reading the presets…",
   readFailed: "Could not read the presets",
@@ -33,15 +33,15 @@ export const agentPresetsMessages = defineMessages({
   duplicate: "Duplicate",
   delete: "Delete",
   deleteTitle: (name: string) => `Delete the preset ${name}?`,
-  deleteBody: "Terminals started from it keep running. At their next launch they start without a preset and say so",
+  deleteBody: "Running terminals keep going and start without it next time",
   deleteDefault: (name: string) =>
-    `Terminals started from it keep running. At their next launch they start without a preset and say so. New terminals no longer start from ${name}`,
+    `Running terminals keep going and start without it next time. New ones no longer start from ${name}`,
   deleteConfirm: "Delete",
   cancel: "Cancel",
   saveFailed: "Could not save the preset",
   saveNext: "Try again. What is on screen is what will be saved",
   /** A preset's changes reach the terminals started from it at their next launch, never a running one. */
-  appliesNext: "Changes apply when a terminal started from it restarts: running ones are offered a restart",
+  appliesNext: "Running terminals are offered a restart",
   /** How many of a kind a preset names: a list row's summary, a template's contents. */
   counts: {
     skills: (n: number) => plural(n, "skill", "skills"),
@@ -55,13 +55,13 @@ export const agentPresetsMessages = defineMessages({
   general: {
     identity: "Preset",
     name: "Name",
-    nameHint: "Sub-agents name it: spawn_agent(preset)",
+    nameHint: "Sub-agents can ask for it by this name",
     agent: "Agent",
     launch: "Launch",
     model: "Model",
     // No model: the router picks it from a sub-agent's level, else the terminal's own model or the agent's settings.
     routerDecides: "The router decides",
-    modelHint: "With no model named, the model router picks it, else the agent's own settings do",
+    modelHint: "Empty: the router picks, else the agent's own",
     effort: "Effort",
     effortOwn: "The agent's own",
     permission: "Permissions",
@@ -72,7 +72,7 @@ export const agentPresetsMessages = defineMessages({
   },
   instructions: {
     label: "Instructions",
-    hint: "Added to the agent's system prompt at each launch. Saved when you leave the field",
+    hint: "Added to its system prompt; saved when you leave the field",
     placeholder: "You review the frontend. Shoot each page at three sizes…",
   },
   /** Refusals of the store (`PresetError`), said where they happen. */
@@ -87,7 +87,7 @@ export const agentPresetsMessages = defineMessages({
   } satisfies Record<PresetErrorCode, string | ((subject: string) => string)>,
   carried: {
     title: "Servers it carries",
-    hint: "Started for this preset alone, from its own MCP file: nothing is installed on this PC",
+    hint: "Started for this preset alone; nothing is installed on this PC",
     none: "None. Add one the preset brings itself, such as Playwright through npx",
     add: "Add a server",
     edit: (name: string) => `Edit ${name}`,

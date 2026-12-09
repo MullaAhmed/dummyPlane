@@ -218,7 +218,7 @@ describe("making and removing presets", () => {
     const dialog = document.querySelector('[role="dialog"]')!;
     expect(dialog.textContent).toContain("Delete the preset Alpha?");
     // A preset that is the Default says what that costs.
-    expect(dialog.textContent).toContain("New terminals no longer start from Alpha");
+    expect(dialog.textContent).toContain("New ones no longer start from Alpha");
     const writes = settings.get(KEY);
     await act(async () => answerConfirm(false));
     expect(names()).toEqual(["Alpha", "Beta"]);

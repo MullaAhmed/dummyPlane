@@ -122,14 +122,14 @@ export const canvasMessages = defineMessages(
       permissionHelp: {
         ask: "Asks before each edit and command",
         edits: "Asks before a command",
-        work: "Commands, the network and this PC's logged-in accounts are open to it",
+        work: "Commands run unasked; network and accounts open",
       },
       // The same three where a CLI's words differ, by its id: its sandbox, and Ask leaving its own settings in charge.
       permissionHelpBy: {
         codex: {
           ask: "Its own settings decide what it asks",
-          edits: "Edits and sandboxed commands in its folder go ahead; a commit asks, or fails",
-          work: "No sandbox: every command runs unasked, the network and this PC's logged-in accounts are open to it",
+          edits: "Edits and sandboxed commands go ahead; a commit asks, or fails",
+          work: "No sandbox: commands run unasked; network and accounts open",
         },
       } as Record<string, { ask: string; edits: string; work: string }>,
       account: "Account",
@@ -245,7 +245,7 @@ export const canvasMessages = defineMessages(
       // Under each list: what Claude loads that nothing on disk names, so the list can't show it.
       notListed: {
         skills: "Claude Code's bundled skills aren't listed here: they ship inside Claude Code",
-        plugins: "Claude Code's built-in plugins aren't listed here: run /plugin in the terminal to see them",
+        plugins: "Built-in plugins: run /plugin in a terminal",
         mcp: "claude.ai connectors aren't listed here",
         agents: "Claude Code's built-in subagents aren't listed here",
       },

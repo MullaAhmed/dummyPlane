@@ -1536,7 +1536,7 @@ it("lists claude.ai skills, commands and a plugin's skills, the plugin's fixed t
   expect(payloadOf().extensions).toEqual({ skillsOff: ["anthropic-skills:pdf"] });
   // The plugin turned off for this terminal takes its skills with it.
   await openTab("Plugins");
-  expect(host.textContent).toContain("run /plugin in the terminal to see them");
+  expect(host.textContent).toContain("run /plugin in a terminal");
   await act(async () => checkbox("codex")!.click());
   await openTab("Skills");
   expect(checkbox("codex:rescue")!.getAttribute("aria-checked")).toBe("false");
@@ -1753,7 +1753,7 @@ it("picks what Claude may do unasked at the next launch, and says what it opens"
   expect(host.textContent).not.toContain("git push blocked");
   await pick("Permissions", "Edit and run");
   expect(payloadOf().permission).toBe("work");
-  expect(host.textContent).toContain("Commands, the network and this PC's logged-in accounts are open to it · git push blocked");
+  expect(host.textContent).toContain("Commands run unasked; network and accounts open · git push blocked");
   expect(restartNow()).toBeDefined();
   await pick("Permissions", "Edit files");
   expect(payloadOf().permission).toBe("edits");
