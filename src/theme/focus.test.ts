@@ -168,6 +168,30 @@ describe("focus rings clear 3:1 in every palette", () => {
     }
   });
 
+  it("gives a node's controls the house ring: Excalidraw's unlayered 1 px ring reverts to the utilities' layer", () => {
+    const sheet = readSource("theme/excalidraw.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const excalidraw = readSource("../node_modules/@excalidraw/excalidraw/dist/prod/index.css");
+    // What the rule has to beat: unlayered, so no utility outranks it, whatever its specificity.
+    expect(excalidraw).toMatch(/\.excalidraw button:focus-visible[^{]*\{outline:transparent;box-shadow:0 0 0 1px var\(--color-brand-hover\)\}/);
+    const rule = /(\.excalidraw \.excalidraw__embeddable-container\s+:is\([^{]*\):focus-visible)\s*\{([^}]*)\}/.exec(sheet);
+    expect(rule, "theme/excalidraw.css hands a node's focused controls back").not.toBeNull();
+    expect(rule![2].replace(/\s+/g, " ").trim()).toBe("outline: revert-layer; box-shadow: revert-layer;");
+    // The controls a node holds: buttons, links, fields and the ARIA roles the live controls name (canvas/liveControls.ts).
+    for (const control of ["button", "a[href]", "input", "textarea", "select", '[role="switch"]', '[role="checkbox"]', '[role="tab"]', '[role="combobox"]']) {
+      expect(rule![1], control).toContain(control);
+    }
+  });
+
+  it("themes Excalidraw's \"Click to interact\" hint as a toast: the surface and the secondary ink, 13 px at 500 in Inter, no tracking", () => {
+    const sheet = readSource("theme/excalidraw.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const body = /\.excalidraw \.excalidraw__embeddable-container \.excalidraw__embeddable-hint\s*\{([^}]*)\}/.exec(sheet)?.[1] ?? "";
+    expect(body, "the hint is restyled").not.toBe("");
+    for (const line of ["background: var(--dp-surface)", "color: var(--dp-text-2)", "font-family: var(--font-sans)", "font-size: var(--text-ui)", "font-weight: 500", "letter-spacing: 0"]) {
+      expect(body, line).toContain(line);
+    }
+    expect(body).not.toMatch(/font-weight:\s*[6-9]00|#000|#fff/);
+  });
+
   it("keeps the design system's page on the value the code uses", () => {
     const doc = readSource("../docs/design-system.md");
     expect(doc).toContain("focus-visible:ring-dp-accent/70");

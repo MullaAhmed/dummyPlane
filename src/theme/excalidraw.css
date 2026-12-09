@@ -148,6 +148,37 @@
   pointer-events: auto;
 }
 
+/* The keyboard's mark inside a node is the house ring (accent at /70, 2 px), as it is off the canvas.
+   Excalidraw's own sheet draws `.excalidraw button:focus-visible, … input:focus-visible` as a 1 px shadow
+   in `--color-brand-hover` over a transparent outline, unlayered, so it outranks every utility: 1,142 of
+   the audit's 4,388 control captures focused with it, all of them in a node. Reverting to the layer below
+   hands the control back to its own classes (`focus-visible:ring-2 ring-dp-accent/70`), and to the base
+   outline, which is the same accent at /70, where it has none. */
+.excalidraw .excalidraw__embeddable-container
+  :is(button, a[href], input, textarea, select, [role="button"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="tab"], [role="combobox"]):focus-visible {
+  outline: revert-layer;
+  box-shadow: revert-layer;
+}
+
+/* "Click to interact", over a node that is not the active one: Excalidraw draws it as a black pill with bold,
+   tracked letters in Assistant. It takes a toast's look, the app's own: the surface, a hairline, the
+   secondary ink, 13 px at 500 in Inter. Excalidraw's rule is `.excalidraw__embeddable-container
+   .excalidraw__embeddable-hint`: this one adds `.excalidraw`, so it wins in either sheet order. (Its words
+   are Excalidraw's own translation.) */
+.excalidraw .excalidraw__embeddable-container .excalidraw__embeddable-hint {
+  padding: 8px 12px;
+  border: 1px solid var(--dp-line-strong);
+  border-radius: var(--radius-lg);
+  background: var(--dp-surface);
+  box-shadow: var(--dp-float-shadow);
+  color: var(--dp-text-2);
+  font-family: var(--font-sans);
+  font-size: var(--text-ui);
+  font-weight: 500;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
 /* Excalidraw inverts every canvas in dark mode (`.theme--dark canvas`), xterm's
    WebGL canvas inside our nodes included: nodes keep their own colors. */
 .excalidraw .excalidraw__embeddable-container canvas {
