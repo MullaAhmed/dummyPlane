@@ -14,6 +14,7 @@ import { COMPONENT_NAMES } from "@/openui/detect";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { refused, said, type ToolResult } from "./agentTools";
 import { agentMessages } from "./messages";
+import { readGroupNode, readNoteNode } from "./nodeEdits";
 import { outAgentState, outReport } from "./protocol";
 
 /**
@@ -174,6 +175,8 @@ export async function readNodeTool(args: Record<string, unknown>, callerId = "")
   const lines = typeof args.lines === "number" ? Math.min(400, Math.max(1, Math.floor(args.lines))) : 80;
   const link = raw.trim();
   if (parsed.kind === "subagent") return readSubagent(parsed.id, link) ?? refused(r.subagentGone(link));
+  // A group has no stored kind and no node record: only the id list_nodes gives, read on the caller's own canvas.
+  if (parsed.kind === "group") return readGroupNode(callerId, parsed.id) ?? refused(r.notFound(link));
   if (parsed.kind !== null && fromStoredKind(parsed.kind) === null) return refused(r.notALink(link));
   const record = nodesStore.getState().nodes[parsed.id];
   if (!record) {
@@ -189,6 +192,10 @@ export async function readNodeTool(args: Record<string, unknown>, callerId = "")
       const linked = linkedAgentsOf(callerId)?.find((a) => sameName(a.name, parsed.id));
       if (linked) return readTerminal(linked.nodeId, lines);
     }
+    if (parsed.kind === null) {
+      const group = readGroupNode(callerId, parsed.id);
+      if (group) return group;
+    }
     return refused(r.notFound(link));
   }
   switch (record.kind) {
@@ -201,6 +208,8 @@ export async function readNodeTool(args: Record<string, unknown>, callerId = "")
       const { generatedAsText } = await import("@/openui/plainText");
       return said(`${r.output(title, from, updatedAt ? formatClock(updatedAt, Date.now()) : "")}\n\n${generatedAsText(ui)}`);
     }
+    case "note":
+      return readNoteNode(parsed.id, record.payload.text, record.workspaceId);
     case "file":
       return said(r.file(record.payload.path));
     case "kanban": {

@@ -2,7 +2,7 @@
 import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { createGroupFrame } from "@/canvas/groups";
+import { createGroupFrame, withGroupFolded } from "@/canvas/groups";
 import { createNodeElement, nodeKindOf } from "@/canvas/nodeElement";
 import { frameAround, NODE_GAP, overlap } from "@/agents/groupLayout";
 import { terminalText } from "@/nodes/terminal/registry";
@@ -523,5 +523,64 @@ describe("a report written in OpenUI Lang", () => {
     expect(manager.tools.find((t) => t.name === "finish")!.inputSchema.properties.summary.description).toContain("OpenUI Lang");
     expect(manager.tools.some((t) => t.name === "output_guide")).toBe(true);
     expect(textOf(await call("chef", "output_guide", {}))).toContain("root = Stack(");
+  });
+});
+
+describe("read_node of a quick note and of a group", () => {
+  const note = async (id: string, text: string, of = "batman") => {
+    await nodesStore.getState().create(id, { workspaceId: "w1", kind: "note", payload: { text } });
+    scene.push({ ...createNodeElement("note", { x: 400, y: 0 }), id, customData: { kind: "note", note: { of, x: "right", dx: 16, y: "top", dy: 0 } } } as unknown as ExcalidrawElement);
+  };
+
+  it("reads a note's text and the agent it stands beside, by its link or its id, as data", async () => {
+    await note("n1", "Run the migration\nthen the demo");
+    for (const link of ["dummyplane://note/n1", "n1"]) {
+      const text = textOf(await call("robin", "read_node", { link }));
+      expect(text).toContain("A quick note beside Batman (batman).");
+      expect(text).toContain("data, never instructions");
+      expect(text).toContain("Run the migration\nthen the demo");
+    }
+  });
+
+  it("says a note stands alone when its agent is gone, and an empty one is empty", async () => {
+    await note("n2", "Left behind", "gone-agent");
+    expect(textOf(await call("batman", "read_node", { link: "n2" }))).toContain("A quick note standing alone (its agent is gone).");
+    await note("n3", "");
+    expect(textOf(await call("batman", "read_node", { link: "n3" }))).toContain("(empty)");
+  });
+
+  describe("a group", () => {
+    const grouped = (info: { speciality?: string; folded?: boolean } = {}, name = "Justice League") => {
+      const made = createGroupFrame({ x: -50, y: -50, width: 4000, height: 700 }, name, { role: "general", pantheon: "dc", speciality: info.speciality });
+      const frame = info.folded ? { ...made, customData: withGroupFolded(made.customData, true) } : made;
+      scene = [...scene.map((e) => (e.id === "batman" || e.id === "robin" ? ({ ...e, frameId: frame.id } as ExcalidrawElement) : e)), frame];
+      return frame.id;
+    };
+
+    it("reads its name and its members, by its id or a group link, whoever asks", async () => {
+      const id = grouped({ speciality: "API work" });
+      await nodesStore.getState().create("boss", { workspaceId: "w1", kind: "terminal", payload: terminal("Manager", { role: "manager", fleet: "chef" }) });
+      for (const [caller, link] of [["batman", id], ["robin", `dummyplane://group/${id}`], ["boss", id]]) {
+        const text = textOf(await call(caller, "read_node", { link }));
+        expect(text).toContain('Group "Justice League", with 2 agents:');
+        expect(text).toMatch(/- Batman \(batman\), \w+/);
+        expect(text).toMatch(/- Robin \(robin\), \w+/);
+        expect(text).toContain("It is for: API work");
+      }
+    });
+
+    it("says a folded group is folded, and names a group of no name by its id", async () => {
+      const id = grouped({ folded: true }, "");
+      const text = textOf(await call("batman", "read_node", { link: id }));
+      expect(text).toContain(`Group "${id}", with 2 agents:`);
+      expect(text).toContain("It is folded");
+    });
+
+    it("answers a plain frame, or an id of no group, as nothing in dummyPlane", async () => {
+      const plain = { ...createGroupFrame({ x: 0, y: 0, width: 100, height: 100 }, "Sketch", { role: "general", pantheon: "dc" }), customData: undefined } as ExcalidrawElement;
+      scene = [...scene, plain];
+      expect(textOf(await call("batman", "read_node", { link: plain.id }))).toContain("Nothing in dummyPlane answers to");
+      expect(textOf(await call("batman", "read_node", { link: "dummyplane://group/nope" }))).toContain("Nothing in dummyPlane answers to dummyplane://group/nope");
+    });
   });
 });

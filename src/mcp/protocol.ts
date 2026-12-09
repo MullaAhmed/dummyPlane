@@ -53,6 +53,7 @@ const TOOLS: Record<string, string> = {
   read_drawings: "read_drawings",
   erase_drawing: "erase_drawing",
   read_node: "read_node",
+  list_nodes: "list_nodes",
   prioritize: "prioritize",
   stop_mission: "stop_mission",
   land: "land",
