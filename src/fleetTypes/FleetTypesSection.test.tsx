@@ -182,7 +182,7 @@ describe("the list", () => {
     await show();
     expect(names()).toEqual(["Generic", "Design audit", "Bug sweep"]);
     expect(row("Generic").textContent).toContain("Built in");
-    expect(row("Generic").textContent).toContain("Today's Fleet");
+    expect(row("Generic").textContent).toContain("Plans with you");
     expect(row("Design audit").textContent).toContain("1 role · 2 phases");
     expect(row("Bug sweep").textContent).toContain("No roles or phases yet");
     expect(chosen()?.dataset.fleetType).toBe("a");
@@ -196,7 +196,7 @@ describe("the list", () => {
     expect(chosen()?.dataset.fleetType).toBe("generic");
     expect(editor()).toBeNull();
     const pane = host.querySelector<HTMLElement>("[data-fleet-type-generic]")!;
-    expect(pane.textContent).toContain("Today's Fleet");
+    expect(pane.textContent).toContain("Plans with you");
     expect(pane.querySelector("input, textarea, button")).toBeNull();
     // It has no delete nor duplicate: they are the editor's.
     expect(host.querySelector('button[aria-label="Delete"]')).toBeNull();

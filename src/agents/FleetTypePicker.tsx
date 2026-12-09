@@ -8,11 +8,14 @@ import { BACK } from "./InstallPrompt";
 /** A fleet type of the list: a full-width row, so no press scale. */
 const ROW = "h-auto w-full justify-start gap-2.5 rounded-md border-0 px-2 py-1.5 text-left font-normal whitespace-normal active:scale-100";
 
-/** The Fleet's chip of the ＋ menu's row, drawn again on each type's row: a type is a Fleet set up in advance. */
-function FleetChip() {
+/**
+ * The Fleet's chip of the ＋ menu's row, for Generic: today's Fleet. Each type has its own mark, its first letter on the
+ * same chip: the one network glyph on every row told none apart.
+ */
+function FleetChip({ name }: { name?: string }) {
   return (
-    <span className="grid size-7 shrink-0 place-items-center rounded-md bg-dp-accent-soft text-dp-accent-ink">
-      <Network className="size-4" />
+    <span data-fleet-chip={name === undefined ? "generic" : "type"} aria-hidden className="grid size-7 shrink-0 place-items-center rounded-md bg-dp-accent-soft text-(length:--text-ui) font-medium text-dp-accent-ink uppercase select-none">
+      {name === undefined ? <Network className="size-4" /> : ([...name.trim()][0] ?? "?")}
     </span>
   );
 }
@@ -35,15 +38,16 @@ export function FleetTypePicker(props: { types: readonly FleetType[]; hint: stri
           <FleetChip />
           <span className="min-w-0 flex-1">
             <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.generic.name}</span>
-            <span className="block text-(length:--text-ui) leading-5 text-dp-text-2">{t.generic.description}</span>
+            <span className="block truncate text-(length:--text-ui) leading-5 text-dp-text-2">{t.generic.description}</span>
           </span>
         </Button>
         {types.map((type) => (
           <Button key={type.id} type="button" variant="ghost" data-fleet-type-pick={type.id} onClick={() => onPick(type.id)} className={ROW}>
-            <FleetChip />
+            <FleetChip name={type.name} />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-(length:--text-ui) font-medium text-dp-text">{type.name}</span>
-              <span className="block text-(length:--text-ui) leading-5 text-dp-text-2">{type.description || t.picker.summary(type.roles.length, type.phases.length)}</span>
+              {/* One line: the whole one is in the type's header tag and its Settings row. */}
+              <span className="block truncate text-(length:--text-ui) leading-5 text-dp-text-2">{type.description || t.picker.summary(type.roles.length, type.phases.length)}</span>
             </span>
           </Button>
         ))}

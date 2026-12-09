@@ -119,11 +119,17 @@ describe("Fleet in the ＋ menu, with fleet types in the repo", () => {
     expect(uiStore.getState().placing).toBeNull();
     expect(picks().map((b) => b.dataset.fleetTypePick)).toEqual(["generic", "t-audit", "t-bugs"]);
     expect(picks().map((b) => b.textContent)).toEqual([
-      "GenericToday's Fleet: it plans with you, then a Manager runs the team",
-      "Design auditA rendered, multi-skill design audit",
+      "GenericPlans with you; a Manager runs the team",
+      "DDesign auditA rendered, multi-skill design audit",
       // A type with no description says what it holds.
-      "Bug sweepNo roles or phases yet",
+      "BBug sweepNo roles or phases yet",
     ]);
+    // Each type has a mark of its own, its first letter: the one glyph on every row told none apart. Generic keeps the fleet's.
+    expect(picks().map((b) => b.querySelector("[data-fleet-chip]")?.textContent)).toEqual(["", "D", "B"]);
+    expect(pick("generic").querySelector("svg.lucide-network")).not.toBeNull();
+    expect(pick("t-audit").querySelector("svg")).toBeNull();
+    // One line a row: a long description is cut, never wrapped.
+    expect(pick("t-audit").querySelectorAll("span.truncate")).toHaveLength(2);
     expect(document.body.textContent).toContain("then click on the canvas to place it");
   });
 

@@ -11,7 +11,7 @@ export const fleetTypesMessages = defineMessages({
   generic: {
     name: "Generic",
     /** One line, in the picker and on Settings › Fleets' first row. */
-    description: "Today's Fleet: it plans with you, then a Manager runs the team",
+    description: "Plans with you; a Manager runs the team",
     builtIn: "Built in",
     /** Under Generic's line, where its editor would be. */
     readOnly: "It is built in: it has no playbook, roster or phases to edit. A Fleet started with no type runs as it",

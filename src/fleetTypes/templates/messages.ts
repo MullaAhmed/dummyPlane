@@ -7,10 +7,10 @@ import { defineMessages } from "@/i18n";
  */
 export const fleetTypeTemplatesMessages = defineMessages({
   lines: {
-    designAudit: "A rendered, multi-skill design and UX audit: whole stories captured, one auditor per design skill, the fixes as cards",
-    bugSweep: "Bugs fixed one per agent: each reproduced as a failing test, fixed, then checked by a verifier who did not fix it",
-    codeReview: "One adversarial reviewer per lens reads the same change; the findings are merged, become cards and may be fixed",
-    securitySweep: "The attack surfaces mapped and reviewed one by one, each confirmed hole patched test first and checked by another agent",
-    docsDrift: "Every claim of each doc checked against the code, what drifted fixed in the doc's voice, then read against the code again",
+    designAudit: "Audit by skill, fixes as cards",
+    bugSweep: "One agent per bug: failing test, fix, independent check",
+    codeReview: "One reviewer per lens reads the same change; findings become cards",
+    securitySweep: "Attack surfaces mapped and reviewed; each hole patched test first",
+    docsDrift: "Each doc's claims checked against the code; drift fixed",
   },
 });
