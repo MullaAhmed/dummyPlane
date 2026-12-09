@@ -16,7 +16,7 @@ import { workspacesStore } from "@/store/workspaces";
 import { toast } from "sonner";
 import { cachedElements, forgetScene, rememberScene } from "@/canvas/sceneCache";
 import { startUnseen } from "@/nodes/terminal/registry";
-import { addAgentToGroup, closeGroup, closeStoredGroup, launchGroup, leaveGroup, leftGroup, renamedGroup, setGroupFolded, setGroupPantheon, setGroupSpeciality, showGroups, ungroup, withMemberJoined, withMemberLeft } from "./groups";
+import { addAgentToGroup, closedGroup, closeGroup, closeStoredGroup, launchGroup, leaveGroup, leftGroup, renamedGroup, setGroupFolded, setGroupPantheon, setGroupSpeciality, showGroups, ungroup, ungrouped, withMemberJoined, withMemberLeft } from "./groups";
 import { cellAt, frameAround, PADDING, PADDING_BOTTOM, PADDING_TOP } from "./groupLayout";
 import { withNewNest } from "./nests";
 import { announceArrival, arriveLaunched, quietly } from "./arrivals";
@@ -795,6 +795,42 @@ describe("pure forms", () => {
       expect(get(fitted, one.frame.id).isDeleted).toBe(true);
       expect(get(fitted, trio.frame.id).isDeleted).toBe(false);
       expect(box(get(fitted, trio.frame.id))).toEqual(nestFrameAround([get(fitted, two.frame.id), get(fitted, three.frame.id)]));
+    });
+  });
+
+  describe("ungrouped and closedGroup", () => {
+    it("are null for no live group: an unknown id, a node, a hand-drawn frame, a deleted group", () => {
+      const g = grouped("API", [el("terminal", "robin", 1200)]);
+      const hand = handFrame();
+      const gone = g.elements.map((e) => (e.id === g.frame.id ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e));
+      for (const [elements, id] of [[g.elements, "nowhere"], [g.elements, "robin"], [[hand], hand.id], [gone, g.frame.id]] as const) {
+        expect(ungrouped(elements, id)).toBeNull();
+        expect(closedGroup(elements, id)).toBeNull();
+      }
+    });
+
+    it("ungrouped: the frame goes, its children stay where they stand, the rest as it was", async () => {
+      const shown = { ...(await output("p-out-ungrouped", "robin")), x: 1592, y: -220 } as ExcalidrawElement;
+      const g = grouped("API", [el("terminal", "robin", 1200), shown]);
+      const loose = el("terminal", "kid", 9000);
+      const next = ungrouped([...g.elements, loose], g.frame.id)!;
+      expect(get(next, g.frame.id).isDeleted).toBe(true);
+      expect(get(next, "robin")).toMatchObject({ frameId: null, isDeleted: false, ...box(get(g.elements, "robin")) });
+      expect(get(next, "p-out-ungrouped").frameId).toBeNull();
+      expect(get(next, "kid")).toBe(loose);
+    });
+
+    it("closedGroup: the frame, its agents and their wires go, its output is freed where it stands", async () => {
+      const shown = { ...(await output("p-out-closed", "robin")), x: 1592, y: -220 } as ExcalidrawElement;
+      const g = grouped("API", [el("terminal", "robin", 1200), shown]);
+      const wire = { id: "w-robin", type: "arrow", isDeleted: false, frameId: null, customData: { dummyplane: { kind: "wire" } }, startBinding: { elementId: "kid" }, endBinding: { elementId: "robin" } } as unknown as ExcalidrawElement;
+      const kid = { ...el("terminal", "kid", 9000), boundElements: [{ id: "w-robin", type: "arrow" }, { id: "w-other", type: "arrow" }] } as ExcalidrawElement;
+      const closed = closedGroup([...g.elements, kid, wire], g.frame.id)!;
+      expect([...closed.going].sort()).toEqual([g.frame.id, "robin", "w-robin"].sort());
+      for (const id of closed.going) expect(get(closed.elements, id).isDeleted).toBe(true);
+      expect(get(closed.elements, "p-out-closed")).toMatchObject({ isDeleted: false, frameId: null });
+      // The wire that went is off the list of the end that stays; nothing else is listed differently.
+      expect(get(closed.elements, "kid")).toMatchObject({ isDeleted: false, boundElements: [{ id: "w-other", type: "arrow" }] });
     });
   });
 });

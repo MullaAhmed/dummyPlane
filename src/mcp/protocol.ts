@@ -65,6 +65,8 @@ const TOOLS: Record<string, string> = {
   create_group: "create_group",
   update_group: "update_group",
   arrange_group: "arrange_group",
+  ungroup: "ungroup",
+  delete_group: "delete_group",
   prioritize: "prioritize",
   stop_mission: "stop_mission",
   land: "land",

@@ -62,6 +62,9 @@ export const editMessages = defineMessages({
     groupUpdated: (actor: string, what: string) => `${actor} ${what}`,
     /** arrange_group. `layout`: the one asked for, "" for the setting's. */
     groupArranged: (actor: string, group: string, layout: string) => `${actor} arranged "${group}"${layout ? ` (${layout})` : ""}`,
+    groupUngrouped: (actor: string, group: string) => `${actor} ungrouped "${group}"`,
+    /** delete_group: `agents`, how many agents it closed. */
+    groupDeleted: (actor: string, group: string, agents: number) => `${actor} deleted group "${group}"${agents > 0 ? ` (closed ${agents === 1 ? "1 agent" : `${agents} agents`})` : ""}`,
     /** close_agent of a parent: `subAgents` of its own sub-agents closed with it. */
     /** write_project_note and delete_project_note (`@/notes/agentTool`): a note of the project's notes, on the disk. */
     projectNoteWritten: (actor: string, name: string) => `${actor} wrote note "${name}"`,
@@ -412,7 +415,7 @@ export const editMessages = defineMessages({
       file: (name: string) => `File node "${name}" deleted: the file itself is untouched. The user can put it back with Undo.`,
     },
     /**
-     * The group tools (`./nodeEdits.ts`): create_group, update_group and arrange_group. A group is named by its id as
+     * The group tools (`./nodeEdits.ts`): create_group, update_group, arrange_group, ungroup and delete_group. A group is named by its id as
      * list_nodes gives it, or its name when no other group bears it; a member by its id, its link, or an agent's name.
      */
     group: {
@@ -486,6 +489,41 @@ export const editMessages = defineMessages({
       layoutNotText: "layout is text: give it as a string.",
       arranged: (group: string, layout: string) => `Group "${group}" arranged${layout ? ` (${layout})` : ""}. The user was told once and can put it back with Undo.`,
       still: (group: string) => `Group "${group}" is arranged already: nothing moved.`,
+      ungroupDescription:
+        "Take a group of your canvas apart, whoever made it: its frame goes, and what it held stays where it stands, open, in no group (a group of groups: its groups stay, each whole). " +
+        "Nothing is closed. Never a mission's group: it closes with its mission. The user is told once, with an Undo. Only your own workspace is reached.",
+      deleteDescription:
+        "Delete a group of your canvas: its frame goes and every agent in it is closed (stopped, then taken off the canvas); its outputs, boards, files and drawings stay where they stand, in no group. A group of groups closes each of its groups. " +
+        "Only when close_agent would close every agent in it: your own sub-agents (and theirs) that have reported or stopped. A group that holds you, the user's agents, another agent's, one at work, a Fleet, a Manager or a mission's team agent is refused before anything is stopped or changed, each named; " +
+        "ungroup takes the group away and leaves its agents open. Never a mission's group. The user is told once, with an Undo that brings the group back, its agents stopped. Answers what was closed.",
+      /** ungroup and delete_group of a mission's group (or a group of groups holding one, for delete_group). */
+      missionKept: (group: string) => `"${group}" is a mission's group: it closes with its mission, and its Manager runs it. Nothing was changed.`,
+      ungrouped: (group: string) =>
+        `Group "${group}" ungrouped: its frame is gone, and what it held stays where it stands, open, in no group. The user was told once and can put it back with Undo.`,
+      nestUngrouped: (group: string) => `Group of groups "${group}" taken apart: its groups stay, each whole. The user was told once and can put it back with Undo.`,
+      /** `lines`: one `blockLine` for each agent or Fleet in it that would not be closed, joined by new lines. */
+      deleteBlocked: (group: string, lines: string) =>
+        `Group "${group}" was not deleted: deleting it closes every agent in it, and these would not be closed:\n${lines}\nNothing was stopped or changed. To take the group away and leave its agents open, use ungroup.`,
+      blockLine: (name: string, id: string, why: string) => `- ${name} (${id}): ${why}`,
+      /** Why close_agent leaves an agent open (`CloseBlock`, ./closeOwnAgent.ts); `open` is `openWhy`'s words. */
+      blocks: {
+        self: "that is you: you never close yourself",
+        notYours: "not a sub-agent of yours (the user's agent, or another agent's): close_agent closes only the agents you opened with spawn_agent, and theirs",
+        manager: "a mission's Manager: its Fleet's mission closes it",
+        team: "a mission's team agent: its Manager closes it",
+        gone: "its terminal is closed already",
+        notDone: "it has not reported and has not stopped",
+        open: (why: string) => `it stays open: ${why}`,
+        fleet: "a Fleet: an agent never closes one",
+      },
+      /** `names`: the agents whose process did not end in time, joined. */
+      notStopped: (group: string, names: string) =>
+        `${names} did not stop in time: group "${group}" was not deleted, and nothing was closed. They are stopping; call delete_group again in a moment.`,
+      /** Its agents stopped, then the group was not the one checked any more (an agent joined it meanwhile, or it went). */
+      changed: (group: string) => `Group "${group}" changed while its agents stopped: nothing was closed. Look at it again (read_node), then call delete_group again.`,
+      /** `closed`: the agents closed, joined ("" for none); `freed`: the nodes that stay, as `groupMember` tells them, joined ("" for none). */
+      deleted: (group: string, count: number, closed: string, freed: string) =>
+        `Group "${group}" deleted${count > 0 ? `, closing ${closed}` : ""}.${freed ? ` These stay on the canvas, in no group: ${freed}.` : ""} The user was told once and can bring it back with Undo${count > 0 ? `, its agents stopped: a process cannot come back, so the user resumes them` : ""}.`,
     },
     /** What read_node answers for a quick note and a group (`./nodeTools.ts`). */
     read: {

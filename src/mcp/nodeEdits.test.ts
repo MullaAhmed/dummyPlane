@@ -7,14 +7,17 @@ import { agentChanged, type AgentChange } from "@/agents/agentChanges";
 import { frameAround } from "@/agents/groupLayout";
 import { withNewNest } from "@/agents/nests";
 import { quietlyRemoved } from "@/agents/nodeRemoval";
-import { withWire } from "@/agents/wires";
+import { staleWireBindings, withWire } from "@/agents/wires";
 import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
 import { canvasStore } from "@/canvas/canvasStore";
-import { createGroupFrame } from "@/canvas/groups";
+import { createGroupFrame, withGroupFolded } from "@/canvas/groups";
 import { createNodeElement, type NodeKind } from "@/canvas/nodeElement";
 import { withNoteLink } from "@/nodes/note/link";
+import { stopTerminal } from "@/nodes/terminal/registry";
 import type { TerminalPayload } from "@/nodes/types";
+import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
+import { terminalStatusStore } from "@/store/terminalStatus";
 import { reachable } from "./reach";
 import { answer } from "./router";
 
@@ -23,7 +26,10 @@ vi.mock("@excalidraw/excalidraw", () => ({
   newElementWith: (e: object, patch: object) => ({ ...e, ...patch }),
   convertToExcalidrawElements: vi.fn(() => []),
 }));
-vi.mock("@/nodes/terminal/registry", () => ({ terminalText: vi.fn(() => "") }));
+// delete_group stops the agents it closes (its test makes a stop end the process) and frees their terminals off screen.
+vi.mock("@/nodes/terminal/registry", () => ({ terminalText: vi.fn(() => ""), stopTerminal: vi.fn(), disposeTerminal: vi.fn() }));
+// Nobody is at a terminal: what keeps an agent open is its own state alone.
+vi.mock("@/agents/finishedStop", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/agents/finishedStop")>()), takenOver: vi.fn(() => false) }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
 vi.mock("@/agents/agentChanges", () => ({ agentChanged: vi.fn() }));
 
@@ -1129,5 +1135,331 @@ describe("arrange_group", () => {
     await call("batman", "arrange_group", { group: "API", layout: "row" });
     expect(fakeApi.updateScene).toHaveBeenCalledTimes(3);
     expect(agentChanged).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("ungroup", () => {
+  let api: ReturnType<typeof groupAround>;
+
+  /** Group "API" of Robin and Ace, with an output of Robin's beside him; Batman loose, far from it. */
+  beforeEach(async () => {
+    await moreAgents();
+    await nodesStore.getState().create("outR", outputOf("Notes", "robin"));
+    api = groupAround("API", [at("terminal", "robin", 1200), at("terminal", "ace", 1952), at("output", "outR", 2700)]);
+    scenes.w1 = [at("terminal", "batman", 0, 3000), ...api.elements];
+  });
+
+  it("is in the lists of an agent and of a Fleet, never of a Manager", async () => {
+    expect(await names("batman")).toContain("ungroup");
+    expect(await names("chef")).toContain("ungroup");
+    expect(await names("boss")).not.toContain("ungroup");
+    expect((await call("boss", "ungroup", { group: "API" })).isError).toBe(true);
+    expect((await specOf("batman", "ungroup"))!.inputSchema).toMatchObject({ required: ["group"] });
+    expect(agentChanged).not.toHaveBeenCalled();
+  });
+
+  it("takes the group apart, whoever made it: the frame goes, its members stay where they stand, open; told once, and its Undo puts it back", async () => {
+    const stood = { robin: rectOf(elementOf("robin")), outR: rectOf(elementOf("outR")) };
+    const result = await call("batman", "ungroup", { group: "API" });
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toBe('Group "API" ungrouped: its frame is gone, and what it held stays where it stands, open, in no group. The user was told once and can put it back with Undo.');
+    expect(writes).toBe(1);
+    expect(elementOf(api.frame.id).isDeleted).toBe(true);
+    for (const id of ["robin", "ace", "outR"]) expect(elementOf(id)).toMatchObject({ frameId: null, isDeleted: false });
+    expect(rectOf(elementOf("robin"))).toEqual(stood.robin);
+    expect(rectOf(elementOf("outR"))).toEqual(stood.outR);
+    expect(stopTerminal).not.toHaveBeenCalled();
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: api.frame.id, text: 'Batman ungrouped "API"' });
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(elementOf(api.frame.id).isDeleted).toBe(false);
+    for (const id of ["robin", "ace", "outR"]) expect(elementOf(id).frameId).toBe(api.frame.id);
+  });
+
+  it("unlocks a folded group's agents as it frees them", async () => {
+    scenes.w1 = scenes.w1.map((e) =>
+      e.id === api.frame.id ? ({ ...e, customData: withGroupFolded(e.customData, true) } as ExcalidrawElement) : e.frameId === api.frame.id && e.id !== "outR" ? ({ ...e, locked: true } as ExcalidrawElement) : e,
+    );
+    expect((await call("batman", "ungroup", { group: api.frame.id })).isError).toBeUndefined();
+    expect(elementOf("robin")).toMatchObject({ frameId: null, locked: false });
+    expect(elementOf("ace")).toMatchObject({ frameId: null, locked: false });
+  });
+
+  it("takes a group of groups apart alone: its groups stay, each whole", async () => {
+    const web = groupAround("Web", [at("terminal", "rex", 6000, 1500)], "marvel");
+    const nest = withNewNest([...scenes.w1, ...web.elements], [api.frame.id, web.frame.id], "olympus");
+    scenes.w1 = nest.elements;
+    const result = await call("batman", "ungroup", { group: nest.frame.id });
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toContain("its groups stay, each whole");
+    expect(elementOf(nest.frame.id).isDeleted).toBe(true);
+    expect(elementOf(api.frame.id).isDeleted).toBe(false);
+    expect(elementOf(web.frame.id).isDeleted).toBe(false);
+    expect(dummyplaneOf(elementOf(api.frame.id)).nest).toBeUndefined();
+    expect(elementOf("robin").frameId).toBe(api.frame.id);
+    expect(elementOf("rex").frameId).toBe(web.frame.id);
+  });
+
+  it("refuses a mission's group, which closes with its mission, and writes nothing", async () => {
+    await nodesStore.getState().create("mf", { workspaceId: "w1", kind: "fleet", payload: { name: "Mission fleet", mission: { state: "en_cours", maxAgents: 2, members: [], frameId: api.frame.id } } } as never);
+    await refusedWith("batman", "ungroup", { group: "API" }, '"API" is a mission\'s group: it closes with its mission, and its Manager runs it. Nothing was changed.');
+  });
+
+  it("refuses no group, a group that is not there or another workspace's, and a caller off its canvas", async () => {
+    await refusedWith("batman", "ungroup", {}, "Give the group (group)");
+    await refusedWith("batman", "ungroup", { group: 3 }, "group is text");
+    await refusedWith("batman", "ungroup", { group: "Nope" }, 'No group of your canvas is named or has the id "Nope"');
+    await refusedWith("zed", "ungroup", { group: api.frame.id }, "No group of your canvas");
+    await refusedWith("batman", "ungroup", { group: "robin" }, '"robin" is not a group');
+    scenes.w1 = scenes.w1.map((e) => (e.id === "batman" ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e));
+    await refusedWith("batman", "ungroup", { group: "API" }, "no longer on the canvas");
+  });
+
+  it("works the same on the canvas on screen: one write through its API, and an Undo through it", async () => {
+    showCanvas();
+    expect((await call("batman", "ungroup", { group: "API" })).isError).toBeUndefined();
+    expect(fakeApi.updateScene).toHaveBeenCalledTimes(1);
+    expect(elementOf(api.frame.id).isDeleted).toBe(true);
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(fakeApi.updateScene).toHaveBeenCalledTimes(2);
+    expect(elementOf("robin").frameId).toBe(api.frame.id);
+  });
+});
+
+describe("delete_group", () => {
+  let team: ReturnType<typeof groupAround>;
+  const done = { status: "done" as const, summary: "ok" };
+  const stopped = () => vi.mocked(stopTerminal).mock.calls.map(([id]) => id);
+  /** An agent of w1, running: a sub-agent of `parent` (none: the user's own), idle on its report when `reported`, else at work. */
+  const agent = async (id: string, name: string, parent: string | null, reported = true) => {
+    await nodesStore.getState().create(id, terminalRecord("w1", name, { ...(parent ? { spawnedBy: parent } : {}), ...(reported ? { lastReport: done } : {}) }));
+    terminalStatusStore.getState().set(id, { state: "running" });
+    agentActivityStore.getState().apply({ nodeId: id, activity: reported ? "idle" : "working", since: 0 });
+  };
+  /** The wire bound to `a` and `b`. */
+  const wireOf = (a: string, b: string) =>
+    scenes.w1.find((e) => {
+      const ends = [(e as { startBinding?: { elementId: string } }).startBinding?.elementId, (e as { endBinding?: { elementId: string } }).endBinding?.elementId];
+      return e.type === "arrow" && ends.includes(a) && ends.includes(b);
+    })!;
+  const lists = (id: string, wireId: string) => (elementOf(id).boundElements ?? []).some((b) => b.id === wireId);
+
+  /** Group "Team" of Batman's reported sub-agents Kid and Ace, with an output of Kid's wired to Kid (as show_output wires it); Batman loose, wired to Kid. */
+  beforeEach(async () => {
+    vi.mocked(stopTerminal).mockReset();
+    vi.mocked(stopTerminal).mockImplementation((id: string) => terminalStatusStore.getState().set(id, { state: "stopped" }));
+    terminalStatusStore.getState().set("batman", { state: "running" });
+    await agent("kid", "Kid", "batman");
+    await agent("ace", "Ace", "batman");
+    await nodesStore.getState().create("outK", outputOf("Notes", "kid"));
+    team = groupAround("Team", [at("terminal", "kid", 1200), at("terminal", "ace", 1952), at("output", "outK", 2700)]);
+    scenes.w1 = withWire(withWire([at("terminal", "batman", 0, 3000), ...team.elements], "batman", "kid", undefined, true), "kid", "outK") as ExcalidrawElement[];
+  });
+
+  it("is in the lists of an agent and of a Fleet, never of a Manager", async () => {
+    expect(await names("batman")).toContain("delete_group");
+    expect(await names("chef")).toContain("delete_group");
+    expect(await names("boss")).not.toContain("delete_group");
+    expect((await call("boss", "delete_group", { group: "Team" })).isError).toBe(true);
+    expect((await specOf("batman", "delete_group"))!.inputSchema).toMatchObject({ required: ["group"] });
+    expect(stopped()).toEqual([]);
+  });
+
+  it("closes a group of the caller's finished sub-agents: they stop, its output is freed, not deleted; told once, and its Undo brings it back, its agents stopped", async () => {
+    const wire = wireOf("batman", "kid");
+    const shown = wireOf("kid", "outK");
+    const stood = rectOf(elementOf("outK"));
+    const result = await call("batman", "delete_group", { group: "Team" });
+    expect(result.isError, textOf(result)).toBeUndefined();
+    expect(textOf(result)).toBe(
+      'Group "Team" deleted, closing Kid, Ace. These stay on the canvas, in no group: output "Notes". The user was told once and can bring it back with Undo, its agents stopped: a process cannot come back, so the user resumes them.',
+    );
+    expect(stopped()).toEqual(["kid", "ace"]);
+    expect(elementOf(team.frame.id).isDeleted).toBe(true);
+    expect(elementOf("kid").isDeleted).toBe(true);
+    expect(elementOf("ace").isDeleted).toBe(true);
+    expect(elementOf(wire.id).isDeleted).toBe(true);
+    expect(elementOf(shown.id).isDeleted).toBe(true);
+    expect(elementOf("outK")).toMatchObject({ isDeleted: false, frameId: null, ...stood });
+    // The wires that went are off the lists of what stays, as Excalidraw's own delete takes them off: the wire upkeep has
+    // nothing to strip, so nothing it would change since makes the Undo leave the output out.
+    expect(lists("outK", shown.id)).toBe(false);
+    expect(lists("batman", wire.id)).toBe(false);
+    expect(staleWireBindings(scenes.w1)).toEqual([]);
+    expect(elementOf("batman").isDeleted).toBe(false);
+    expect(nodesStore.getState().isClosed("kid")).toBe(true);
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: team.frame.id, text: 'Batman deleted group "Team" (closed 2 agents)' });
+
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(elementOf(team.frame.id).isDeleted).toBe(false);
+    for (const id of ["kid", "ace", "outK"]) expect(elementOf(id)).toMatchObject({ isDeleted: false, frameId: team.frame.id });
+    for (const id of [wire.id, shown.id]) expect(elementOf(id).isDeleted).toBe(false);
+    expect([lists("outK", shown.id), lists("batman", wire.id), lists("kid", wire.id), lists("kid", shown.id)]).toEqual([true, true, true, true]);
+    expect(nodesStore.getState().isClosed("kid")).toBe(false);
+    expect(nodesStore.getState().isClosed("ace")).toBe(false);
+    // Back stopped: the Undo starts nothing.
+    expect(terminalStatusStore.getState().statuses.kid?.state).toBe("stopped");
+  });
+
+  it("closes a group with a sub-agent that stopped before reporting, and one of a sub-agent's own", async () => {
+    await agent("rex", "Rex", "kid", false);
+    terminalStatusStore.getState().set("rex", { state: "stopped" });
+    scenes.w1 = [...scenes.w1.filter((e) => e.id !== team.frame.id), { ...at("terminal", "rex", 1200, 1500), frameId: team.frame.id } as ExcalidrawElement, { ...team.frame, height: team.frame.height + 1500 } as ExcalidrawElement];
+    const result = await call("batman", "delete_group", { group: "Team" });
+    expect(result.isError, textOf(result)).toBeUndefined();
+    expect(elementOf("rex").isDeleted).toBe(true);
+    expect(lastChange().text).toBe('Batman deleted group "Team" (closed 3 agents)');
+  });
+
+  it("refuses a group holding the caller, the user's agent, one at work and a Fleet, naming each and suggesting ungroup: nothing stopped or written", async () => {
+    await agent("busy", "Busy", "batman", false);
+    await agent("robin", "Robin", null);
+    const members = [at("terminal", "kid", 1200), at("terminal", "batman", 1952), at("terminal", "robin", 2704), at("terminal", "busy", 3456), at("fleet", "chef", 4208), at("output", "outK", 4960)];
+    const mixed = groupAround("Mixed", members);
+    scenes.w1 = [...mixed.elements];
+    const result = await call("batman", "delete_group", { group: "Mixed" });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe(
+      [
+        'Group "Mixed" was not deleted: deleting it closes every agent in it, and these would not be closed:',
+        "- Chef (chef): a Fleet: an agent never closes one",
+        "- Batman (batman): that is you: you never close yourself",
+        "- Robin (robin): not a sub-agent of yours (the user's agent, or another agent's): close_agent closes only the agents you opened with spawn_agent, and theirs",
+        "- Busy (busy): it stays open: at work",
+        "Nothing was stopped or changed. To take the group away and leave its agents open, use ungroup.",
+      ].join("\n"),
+    );
+    expect(stopped()).toEqual([]);
+    expect(writes).toBe(0);
+    expect(scenes.w1.every((e) => !e.isDeleted)).toBe(true);
+    expect(agentChanged).not.toHaveBeenCalled();
+  });
+
+  it("refuses a group holding a sub-agent resting with no report, a mission's team agent and a Manager", async () => {
+    await agent("idle", "Idle", "batman", false);
+    agentActivityStore.getState().apply({ nodeId: "idle", activity: "idle", since: 0 });
+    await agent("mate", "Mate", "batman");
+    await nodesStore.getState().create("mf", { workspaceId: "w1", kind: "fleet", payload: { name: "Mission fleet", mission: { state: "en_cours", maxAgents: 2, members: [{ nodeId: "mate", name: "Mate" }], frameId: "elsewhere" } } } as never);
+    nodesStore.getState().update("boss", { spawnedBy: "batman" });
+    const odd = groupAround("Odd", [at("terminal", "idle", 1200), at("terminal", "mate", 1952), at("terminal", "boss", 2704)]);
+    scenes.w1 = [at("terminal", "batman", 0, 3000), ...odd.elements];
+    const result = await call("batman", "delete_group", { group: "Odd" });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("- Idle (idle): it has not reported and has not stopped");
+    expect(textOf(result)).toContain("- Mate (mate): a mission's team agent: its Manager closes it");
+    expect(textOf(result)).toContain("- Manager (boss): a mission's Manager: its Fleet's mission closes it");
+    expect(stopped()).toEqual([]);
+    expect(writes).toBe(0);
+  });
+
+  it("refuses a mission's group, and a group of groups that holds one, before anything stops", async () => {
+    await nodesStore.getState().create("mf", { workspaceId: "w1", kind: "fleet", payload: { name: "Mission fleet", mission: { state: "en_cours", maxAgents: 2, members: [], frameId: team.frame.id } } } as never);
+    await refusedWith("batman", "delete_group", { group: "Team" }, '"Team" is a mission\'s group: it closes with its mission, and its Manager runs it. Nothing was changed.');
+    await agent("rex", "Rex", "batman");
+    const web = groupAround("Web", [at("terminal", "rex", 6000, 1500)], "marvel");
+    const nest = withNewNest([...scenes.w1, ...web.elements], [team.frame.id, web.frame.id], "olympus");
+    scenes.w1 = nest.elements;
+    await refusedWith("batman", "delete_group", { group: nest.frame.id }, "is a mission's group");
+    expect(stopped()).toEqual([]);
+  });
+
+  it("closes each group of a group of groups, and the group of groups with them", async () => {
+    await agent("rex", "Rex", "batman");
+    const web = groupAround("Web", [at("terminal", "rex", 6000, 1500)], "marvel");
+    const nest = withNewNest([...scenes.w1, ...web.elements], [team.frame.id, web.frame.id], "olympus");
+    scenes.w1 = nest.elements;
+    const result = await call("batman", "delete_group", { group: nest.frame.id });
+    expect(result.isError, textOf(result)).toBeUndefined();
+    expect(stopped().sort()).toEqual(["ace", "kid", "rex"]);
+    for (const id of [nest.frame.id, team.frame.id, web.frame.id, "kid", "ace", "rex"]) expect(elementOf(id).isDeleted).toBe(true);
+    expect(elementOf("outK")).toMatchObject({ isDeleted: false, frameId: null });
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    for (const id of [nest.frame.id, team.frame.id, web.frame.id, "kid", "ace", "rex"]) expect(elementOf(id).isDeleted).toBe(false);
+    expect(elementOf("rex").frameId).toBe(web.frame.id);
+  });
+
+  it("closes nothing when an agent joins the group while its agents stop: it was not checked", async () => {
+    await agent("robin", "Robin", null);
+    vi.mocked(stopTerminal).mockImplementation((id: string) => {
+      terminalStatusStore.getState().set(id, { state: "stopped" });
+      // The user drags Robin into the group meanwhile.
+      if (!scenes.w1.some((e) => e.id === "robin")) scenes.w1 = [...scenes.w1, { ...at("terminal", "robin", 1200, 1500), frameId: team.frame.id } as ExcalidrawElement];
+    });
+    const result = await call("batman", "delete_group", { group: "Team" });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe('Group "Team" changed while its agents stopped: nothing was closed. Look at it again (read_node), then call delete_group again.');
+    expect(writes).toBe(0);
+    expect(elementOf(team.frame.id).isDeleted).toBe(false);
+    expect(elementOf("robin").isDeleted).toBe(false);
+    expect(agentChanged).not.toHaveBeenCalled();
+  });
+
+  it("closes nothing when an agent does not stop in time, and says which", async () => {
+    vi.mocked(stopTerminal).mockImplementation((id: string) => {
+      if (id === "kid") terminalStatusStore.getState().set(id, { state: "stopped" });
+    });
+    vi.useFakeTimers();
+    try {
+      const pending = call("batman", "delete_group", { group: "Team" });
+      await vi.advanceTimersByTimeAsync(6000);
+      const result = await pending;
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toBe('Ace did not stop in time: group "Team" was not deleted, and nothing was closed. They are stopping; call delete_group again in a moment.');
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(writes).toBe(0);
+    expect(agentChanged).not.toHaveBeenCalled();
+  });
+
+  it("deletes a group of items alone, closing nobody", async () => {
+    await nodesStore.getState().create("outB", outputOf("Plan", "batman"));
+    const items = groupAround("Docs", [at("output", "outB", 6000), at("file", "f1", 6800)]);
+    scenes.w1 = [...scenes.w1, ...items.elements];
+    const result = await call("batman", "delete_group", { group: "Docs" });
+    expect(textOf(result)).toBe('Group "Docs" deleted. These stay on the canvas, in no group: output "Plan", file node "plan.md". The user was told once and can bring it back with Undo.');
+    expect(stopped()).toEqual([]);
+    expect(lastChange().text).toBe('Batman deleted group "Docs"');
+    expect(elementOf("outB")).toMatchObject({ isDeleted: false, frameId: null });
+  });
+
+  it("refuses no group, a group that is not there, and a caller off its canvas, stopping nothing", async () => {
+    await refusedWith("batman", "delete_group", {}, "Give the group (group)");
+    await refusedWith("batman", "delete_group", { group: "Nope" }, 'No group of your canvas is named or has the id "Nope"');
+    await refusedWith("zed", "delete_group", { group: team.frame.id }, "No group of your canvas");
+    scenes.w1 = scenes.w1.map((e) => (e.id === "batman" ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e));
+    await refusedWith("batman", "delete_group", { group: "Team" }, "no longer on the canvas");
+    expect(stopped()).toEqual([]);
+  });
+
+  it("lists a wire it brings back on an end that changed since, which its Undo leaves as it is", async () => {
+    const wire = wireOf("batman", "kid");
+    await call("batman", "delete_group", { group: "Team" });
+    scenes.w1 = scenes.w1.map((e) => (e.id === "batman" ? ({ ...e, x: e.x + 500, version: e.version + 1 } as ExcalidrawElement) : e));
+    expect(await lastChange().undo!()).toEqual({ done: false, why: "1 element was changed again since, so it stays as it is" });
+    expect(elementOf("kid").isDeleted).toBe(false);
+    expect(elementOf(wire.id).isDeleted).toBe(false);
+    expect(lists("batman", wire.id)).toBe(true);
+  });
+
+  it("says in part what its Undo could not put back: an output moved since stays where it is", async () => {
+    await call("batman", "delete_group", { group: "Team" });
+    scenes.w1 = scenes.w1.map((e) => (e.id === "outK" ? ({ ...e, x: e.x + 500, version: e.version + 1 } as ExcalidrawElement) : e));
+    expect(await lastChange().undo!()).toEqual({ done: false, why: "1 element was changed again since, so it stays as it is" });
+    expect(elementOf("outK").frameId).toBeNull();
+    expect(elementOf("kid")).toMatchObject({ isDeleted: false, frameId: team.frame.id });
+  });
+
+  it("works the same on the canvas on screen: one write through its API, and an Undo through it", async () => {
+    showCanvas();
+    const result = await call("batman", "delete_group", { group: "Team" });
+    expect(result.isError, textOf(result)).toBeUndefined();
+    expect(fakeApi.updateScene).toHaveBeenCalledTimes(1);
+    expect(elementOf("kid").isDeleted).toBe(true);
+    expect(elementOf("outK").frameId).toBeNull();
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(fakeApi.updateScene).toHaveBeenCalledTimes(2);
+    expect(elementOf("kid")).toMatchObject({ isDeleted: false, frameId: team.frame.id });
   });
 });

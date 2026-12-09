@@ -5,7 +5,7 @@ import { sceneAccess } from "@/agents/sceneAccess";
 import { reflowSpawnTreesOf } from "@/agents/spawnTree";
 import { removeFromStoredScene } from "@/agents/terminals";
 import { messages } from "@/i18n";
-import { finishedTerminal, keptOpen } from "@/mission/keptOpen";
+import { finishedTerminal, keptOpen, type OpenReason } from "@/mission/keptOpen";
 import { missionMessages } from "@/mission/messages";
 import { sameName } from "@/mission/mission";
 import { closedByParent } from "@/mission/stalls";
@@ -71,6 +71,34 @@ function named(mine: readonly Sub[], raw: unknown): Sub | string {
   return pick[0] ?? m.notYours(wanted, names);
 }
 
+/**
+ * Why close_agent leaves a terminal open for a caller: it is the caller itself; no spawn_agent chain of the caller's
+ * leads to it (the user's agent, or another agent's); a mission's Manager or team agent; closed already; not done
+ * (`notDone`), or kept open by what `keptOpen` says (`open`).
+ */
+export type CloseBlock = { why: "self" | "notYours" | "manager" | "team" | "gone" | "notDone" } | { why: "open"; open: OpenReason };
+
+/**
+ * close_agent's rule for the terminal `id` of the caller's workspace: null when the caller may close it (its own
+ * sub-agent, or theirs, that reported or stopped and that nothing keeps open), else why not. delete_group
+ * (`./nodeEdits.ts`) checks every terminal of a group against it before anything is stopped.
+ */
+export function closeBlock(callerId: string, workspaceId: string, id: string): CloseBlock | null {
+  if (id === callerId) return { why: "self" };
+  if (!ownSubAgents(callerId, workspaceId).some((sub) => sub.id === id)) return { why: "notYours" };
+  return openFor(id);
+}
+
+/** The rule's part past the spawn chain, in close_agent's order: a mission's agent, closed already, not finished. */
+function openFor(id: string): CloseBlock | null {
+  const role = teamRole(id);
+  if (role) return { why: role };
+  if (isClosedNode(id)) return { why: "gone" };
+  if (finishedTerminal(id)) return null;
+  const open = keptOpen(id);
+  return open ? { why: "open", open } : { why: "notDone" };
+}
+
 /** The Undo of a close: the terminals are back on the canvas, stopped, with their rows. */
 function undoClose(workspaceId: string, removal: NodeRemoval): UndoOutcome {
   const restored = removal.restore();
@@ -95,12 +123,21 @@ export async function closeOwnAgent(callerId: string, args: Record<string, unkno
   const target = named(ownSubAgents(callerId, workspaceId), args.agent);
   if (typeof target === "string") return refused(target);
   const { id, name } = target;
-  const role = teamRole(id);
-  if (role) return refused(role === "manager" ? m.manager(name) : m.team(name));
-  if (isClosedNode(id)) return refused(m.gone(name));
-  if (!finishedTerminal(id)) {
-    const why = keptOpen(id);
-    return refused(why ? m.open(name, messages(missionMessages).openWhy[why]) : m.notDone(name));
+  // `named` found it among the caller's own sub-agents: the rest of the rule.
+  const block = openFor(id);
+  if (block) {
+    switch (block.why) {
+      case "manager":
+        return refused(m.manager(name));
+      case "team":
+        return refused(m.team(name));
+      case "open":
+        return refused(m.open(name, messages(missionMessages).openWhy[block.open]));
+      case "gone":
+        return refused(m.gone(name));
+      default:
+        return refused(m.notDone(name));
+    }
   }
   // Its own sub-agents and theirs that are done go with it (they share its folder); one that is not done stays open.
   const below = ownSubAgents(id, workspaceId).filter((sub) => !isClosedNode(sub.id));

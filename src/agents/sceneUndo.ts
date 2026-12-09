@@ -39,8 +39,15 @@ const revised = (element: ExcalidrawElement, fields: Partial<ExcalidrawElement>)
  * The Undo of the write that turned `before` into `after` (the scenes' elements, deleted ones included).
  * Elements the write passed through untouched are none of its business. Returns `{ done: true }` when everything
  * went back, else which part stayed and why; it writes once, and not at all when there is nothing to put back.
+ * `settle`, when given, finishes the scene put back in that same write (delete_group lists the wires it brings back on
+ * their ends again: `withWiresListed`, ./nodeRemoval.ts).
  */
-export function sceneUndo(workspaceId: string, before: readonly ExcalidrawElement[], after: readonly ExcalidrawElement[]): () => UndoOutcome {
+export function sceneUndo(
+  workspaceId: string,
+  before: readonly ExcalidrawElement[],
+  after: readonly ExcalidrawElement[],
+  settle?: (elements: readonly ExcalidrawElement[]) => readonly ExcalidrawElement[],
+): () => UndoOutcome {
   // The numbers of what the scene holds now, not of the objects the caller handed over: Excalidraw may change those in place.
   const live = new Map((sceneAccess(workspaceId)?.elements() ?? after).map((element) => [element.id, element]));
   const was = new Map(before.map((element) => [element.id, element]));
@@ -84,7 +91,10 @@ export function sceneUndo(workspaceId: string, before: readonly ExcalidrawElemen
       }
       patched.set(id, revised(now, old ?? { isDeleted: true }));
     }
-    if (patched.size > 0 || brought.length > 0) scene.write([...current.map((element) => patched.get(element.id) ?? element), ...brought]);
+    if (patched.size > 0 || brought.length > 0) {
+      const back = [...current.map((element) => patched.get(element.id) ?? element), ...brought];
+      scene.write(settle ? [...settle(back)] : back);
+    }
     return stayed === 0 ? { done: true } : { done: false, why: t.kept(stayed) };
   };
 }

@@ -3,25 +3,33 @@ import { agentChanged, type UndoOutcome } from "@/agents/agentChanges";
 import { missionGroups } from "@/agents/agentLinks";
 import { arrangeWorkspace } from "@/agents/arrangeCanvas";
 import { ARRANGE_LAYOUTS, type ArrangeLayout } from "@/agents/arrangeLayout";
-import { renamedGroup, withMemberJoined, withMemberLeft } from "@/agents/groups";
+import { closedGroup, renamedGroup, ungrouped, withMemberJoined, withMemberLeft } from "@/agents/groups";
 import { splitFamily } from "@/agents/linkGroup";
 import { pantheonForNewGroup } from "@/agents/naming";
 import { withNewNest } from "@/agents/nests";
-import { removeNodes, type NodeRemoval } from "@/agents/nodeRemoval";
+import { removeNodes, withWiresListed, type NodeRemoval } from "@/agents/nodeRemoval";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { sceneUndo } from "@/agents/sceneUndo";
 import { groupingOf, withNewGroup } from "@/agents/selectionGroup";
-import { spawnedBy } from "@/agents/spawnTree";
+import { reflowSpawnTreesOf, spawnedBy } from "@/agents/spawnTree";
 import { clip } from "@/agents/taskSummary";
+import { removeFromStoredScene } from "@/agents/terminals";
+import { canvasMessages } from "@/canvas/messages";
+import { allowRemoval } from "@/canvas/removalGuard";
 import { agentDrawings } from "@/canvas/drawings";
 import { framesFromScene, groupInfoOf, groupMemberIds, isGroup, type SceneGroup } from "@/canvas/groups";
 import { nodeKindOf, nodeLink, type NodeKind } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
+import { toastError } from "@/lib/errorToast";
+import { missionMessages } from "@/mission/messages";
+import { closedByParent } from "@/mission/stalls";
+import { stopTerminal } from "@/nodes/terminal/registry";
 import { oneLine } from "@/mission/mission";
 import { noteHostsOf } from "@/nodes/note/link";
 import { isManagerNode, nodeNameOf, nodesStore } from "@/store/nodes";
+import { isRunning, waitForExit } from "@/store/terminalStatus";
 import { refused, said, type ToolResult } from "./agentTools";
-import { closeOwnAgent, closeOwnAgentSpec } from "./closeOwnAgent";
+import { closeBlock, closeOwnAgent, closeOwnAgentSpec, type CloseBlock } from "./closeOwnAgent";
 import { fitted, lined, shortened, shortenedKeepingLines } from "./compact";
 import { readDrawings } from "./drawRead";
 import { editMessages } from "./editMessages";
@@ -32,8 +40,8 @@ import { stateWord } from "./teamState";
  * The tools of an agent, or a Fleet, on the nodes of its own canvas (reach: `./reach.ts`, the caller's workspace and
  * no other): list_nodes, what stands on the canvas, one line each, with the ids the other node tools take; what
  * read_node says of a quick note and of a group, which no link reaches; delete_node; the group tools (create_group,
- * update_group, arrange_group: the pure forms of `@/agents/groups`, on screen or off it alike); close_agent of a
- * parent's own sub-agents. Each tool that changes a node tells the user once with an Undo (`@/agents/agentChanges`),
+ * update_group, arrange_group, ungroup, delete_group: the pure forms of `@/agents/groups`, on screen or off it alike);
+ * close_agent of a parent's own sub-agents. Each tool that changes a node tells the user once with an Undo (`@/agents/agentChanges`),
  * from its own module.
  */
 
@@ -43,7 +51,7 @@ const t = () => messages(editMessages).nodes;
  * The tools' names: the agent's and the Fleet's lists carry them, the Manager's does not (its close_agent is its own,
  * `./fleetTools.ts`; the router sends it there first).
  */
-export const NODE_TOOLS: ReadonlySet<string> = new Set(["list_nodes", "delete_node", "create_group", "update_group", "arrange_group", "close_agent"]);
+export const NODE_TOOLS: ReadonlySet<string> = new Set(["list_nodes", "delete_node", "create_group", "update_group", "arrange_group", "ungroup", "delete_group", "close_agent"]);
 
 /** What list_nodes lists, in the order it lists them. A board is a Kanban node; a drawing is an agent's, a sketch the user's. */
 export const LIST_KINDS = ["terminal", "fleet", "output", "board", "file", "note", "group", "drawing", "sketch"] as const;
@@ -208,7 +216,7 @@ function deleteNode(callerId: string, args: Record<string, unknown>): ToolResult
   return said(answer);
 }
 
-/** The group tools' specs: create_group, update_group, arrange_group. */
+/** The group tools' specs: create_group, update_group, arrange_group, ungroup, delete_group. */
 function groupToolSpecs() {
   const g = t().group;
   const ids = { type: "array", items: { type: "string" } };
@@ -236,6 +244,8 @@ function groupToolSpecs() {
         required: ["group"],
       },
     },
+    { name: "ungroup", description: g.ungroupDescription, inputSchema: { type: "object", properties: { group: { type: "string", description: g.groupArg } }, required: ["group"] } },
+    { name: "delete_group", description: g.deleteDescription, inputSchema: { type: "object", properties: { group: { type: "string", description: g.groupArg } }, required: ["group"] } },
   ];
 }
 
@@ -512,6 +522,150 @@ function arrangeGroup(callerId: string, args: Record<string, unknown>): ToolResu
   return said(g.arranged(name, layout ?? ""));
 }
 
+/** The `group` argument, trimmed; else its refusal. */
+function groupArg(args: Record<string, unknown>): string | ToolResult {
+  const g = t().group;
+  if (args.group !== undefined && args.group !== null && typeof args.group !== "string") return refused(g.groupNotText);
+  const raw = typeof args.group === "string" ? args.group.trim() : "";
+  return raw || refused(g.groupMissing);
+}
+
+/**
+ * ungroup: a group of the caller's canvas taken apart, whoever made it, as its menu's Ungroup does (`ungrouped`): its
+ * frame goes, what it held stays where it stands, open; a group of groups goes alone, its groups whole. A mission's
+ * group stays: it closes with its mission. One write, its Undo exactly that write (`sceneUndo`).
+ */
+function ungroupTool(callerId: string, args: Record<string, unknown>): ToolResult {
+  const g = t().group;
+  const rawGroup = groupArg(args);
+  if (isAnswer(rawGroup)) return rawGroup;
+  const reach = reachOf(callerId);
+  if (isRefusal(reach)) return reach;
+  const { workspaceId, scene } = reach;
+  const elements = scene.elements();
+  const group = groupNamed(callerId, elements, rawGroup);
+  if (isAnswer(group)) return group;
+  const name = group.name || group.id;
+  if (missionGroups(nodesStore.getState().nodes).has(group.id)) return refused(g.missionKept(name));
+  const next = ungrouped(elements, group.id);
+  if (!next) return refused(g.notGroup(group.id));
+  if (!writeTold(callerId, workspaceId, group.id, elements, next, messages(editMessages).change.groupUngrouped(actorOf(callerId), name))) return refused(t().reach.noCanvas);
+  return said(group.nest ? g.nestUngrouped(name) : g.ungrouped(name));
+}
+
+/** Why an agent or a Fleet of a group to delete stays open, in words: one line of the refusal. */
+function blockLine(element: ExcalidrawElement, block: CloseBlock | "fleet"): string {
+  const b = t().group.blocks;
+  const why = block === "fleet" ? b.fleet : block.why === "open" ? b.open(messages(missionMessages).openWhy[block.open]) : b[block.why];
+  return t().group.blockLine(memberName(element), element.id, why);
+}
+
+/** The terminals and Fleets a group's close would take off (`closedGroup`'s `going`), from the scene it was worked out on. */
+function agentsGoing(elements: readonly ExcalidrawElement[], going: ReadonlySet<string>) {
+  const gone = elements.filter((e) => going.has(e.id) && !e.isDeleted);
+  return { terminals: gone.filter((e) => nodeKindOf(e) === "terminal"), fleets: gone.filter((e) => nodeKindOf(e) === "fleet") };
+}
+
+/** Whether a group's close would take a mission's group with it: the group itself, or one of a group of groups. */
+const closesMissionGroup = (going: ReadonlySet<string>) => [...missionGroups(nodesStore.getState().nodes)].some((id) => going.has(id));
+
+/**
+ * The Undo of a delete_group: the scene as it was before, for what still stands as the agent left it (`sceneUndo`): the
+ * frame, its agents and wires back, its freed items back in it; each wire back listed again on an end the Undo left
+ * as it is (changed since: the close took the wire off its list); the agents' rows saved again (`persist`), which off
+ * screen no canvas does, and their spawn trees laid out there. The agents come back stopped: a process cannot come back.
+ */
+function undoGroupDelete(workspaceId: string, before: readonly ExcalidrawElement[], after: readonly ExcalidrawElement[], terminals: readonly string[], wires: readonly string[]) {
+  const undo = sceneUndo(workspaceId, before, after, (elements) => withWiresListed(elements, wires));
+  return (): UndoOutcome => {
+    const outcome = undo();
+    const scene = sceneAccess(workspaceId);
+    if (!scene) return outcome;
+    const live = new Set(scene.elements().filter((e) => !e.isDeleted).map((e) => e.id));
+    const back = terminals.filter((id) => live.has(id) && nodesStore.getState().isClosed(id));
+    for (const id of back) void nodesStore.getState().persist(id).catch((error: unknown) => toastError(messages(canvasMessages).saveFailed, { error }));
+    if (back.length > 0 && !scene.shown) reflowSpawnTreesOf(workspaceId, back);
+    return outcome;
+  };
+}
+
+/**
+ * delete_group: a group of the caller's canvas closed, as its menu's "Close the group" does (`closedGroup`): its frame
+ * goes and its agents are closed, its outputs, boards, files and drawings freed where they stand. Only when close_agent
+ * would close every agent in it (`closeBlock`): each that it would not, and any Fleet in it, is named in one refusal,
+ * with ungroup suggested, before anything is stopped or written; a mission's group is refused too. The agents are
+ * stopped and waited for, as close_agent does; the group is then worked out again (an agent dragged in meanwhile is
+ * never closed unchecked), and goes in one write, told to the user once with an Undo that brings it back, its agents stopped.
+ */
+async function deleteGroup(callerId: string, args: Record<string, unknown>): Promise<ToolResult> {
+  const g = t().group;
+  const rawGroup = groupArg(args);
+  if (isAnswer(rawGroup)) return rawGroup;
+  const reach = reachOf(callerId);
+  if (isRefusal(reach)) return reach;
+  const { workspaceId } = reach;
+  const elements = reach.scene.elements();
+  const group = groupNamed(callerId, elements, rawGroup);
+  if (isAnswer(group)) return group;
+  const name = group.name || group.id;
+  const closing = closedGroup(elements, group.id);
+  if (!closing) return refused(g.notGroup(group.id));
+  if (closesMissionGroup(closing.going)) return refused(g.missionKept(name));
+  const { terminals, fleets } = agentsGoing(elements, closing.going);
+  const blocks = [
+    ...fleets.map((fleet) => blockLine(fleet, "fleet")),
+    ...terminals.flatMap((terminal) => {
+      const block = closeBlock(callerId, workspaceId, terminal.id);
+      return block ? [blockLine(terminal, block)] : [];
+    }),
+  ];
+  if (blocks.length > 0) return refused(g.deleteBlocked(name, blocks.join("\n")));
+
+  // Stopped, and waited for, as close_agent does: their stop is no crash to tell of.
+  const ids = terminals.map((terminal) => terminal.id);
+  for (const id of ids) {
+    if (isRunning(id)) nodesStore.getState().update(id, { stoppedFinished: true });
+    stopTerminal(id);
+  }
+  await Promise.all(ids.map((id) => waitForExit(id)));
+  const running = terminals.filter((terminal) => isRunning(terminal.id));
+  if (running.length > 0) return refused(g.notStopped(name, running.map(memberName).join(", ")));
+
+  // The scene as it is now: the group must still be the one checked, with no agent or Fleet more.
+  const now = reachOf(callerId);
+  if (isRefusal(now)) return now;
+  const before = now.scene.elements();
+  const closed = closedGroup(before, group.id);
+  if (!closed || closesMissionGroup(closed.going)) return refused(g.changed(name));
+  const fresh = agentsGoing(before, closed.going);
+  if (fresh.fleets.length > 0 || fresh.terminals.some((terminal) => !ids.includes(terminal.id))) return refused(g.changed(name));
+  const closingIds = fresh.terminals.map((terminal) => terminal.id);
+
+  // Their parent asked for this close: it needs no line that a sub-agent "was closed with no report".
+  closedByParent(closingIds);
+  allowRemoval(closed.going);
+  now.scene.write(closed.elements);
+  // Their rows closed, so that no late change saves one again (on screen the canvas closes them too); off screen no
+  // canvas frees their terminals nor takes their empty notes along (it does nothing on screen).
+  for (const id of closingIds) nodesStore.getState().close(id);
+  removeFromStoredScene(workspaceId, new Set(closingIds));
+  const after = sceneAccess(workspaceId)?.elements() ?? closed.elements;
+
+  const byId = new Map(before.map((e) => [e.id, e]));
+  const wires = [...closed.going].filter((id) => byId.get(id)?.type === "arrow");
+  // What it held that stays: the nodes it freed (its drawings and texts are freed too, not named).
+  const frames = new Set([...closed.going].filter((id) => byId.get(id)?.type === "frame"));
+  const freed = before.filter((e) => !e.isDeleted && e.frameId !== null && frames.has(e.frameId) && !closed.going.has(e.id) && nodeKindOf(e) !== null);
+  agentChanged({
+    agentId: callerId,
+    workspaceId,
+    nodeId: group.id,
+    text: messages(editMessages).change.groupDeleted(actorOf(callerId), name, closingIds.length),
+    undo: undoGroupDelete(workspaceId, before, after, closingIds, wires),
+  });
+  return said(g.deleted(name, closingIds.length, fresh.terminals.map(memberName).join(", "), freed.map(memberName).join(", ")));
+}
+
 /** list_nodes: the caller's canvas, all of it or one kind. */
 function listNodes(callerId: string, args: Record<string, unknown>): ToolResult {
   const d = t().list;
@@ -545,6 +699,10 @@ export function nodeEditTool(callerId: string, name: string, args: Record<string
       return updateGroup(callerId, args);
     case "arrange_group":
       return arrangeGroup(callerId, args);
+    case "ungroup":
+      return ungroupTool(callerId, args);
+    case "delete_group":
+      return deleteGroup(callerId, args);
     case "close_agent":
       return closeOwnAgent(callerId, args);
     default:

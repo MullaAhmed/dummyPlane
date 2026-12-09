@@ -47,6 +47,28 @@ const endsOf = (arrow: ExcalidrawElement): string[] => {
 };
 
 /**
+ * `elements` with each of the wires `wireIds` that stands live listed again on its ends, those that do not list it: the
+ * upkeep strips a deleted wire off the live ends' lists of what is bound to them, so a wire brought back is listed again
+ * (Excalidraw moves only the arrows an element lists). The array itself when every list is right.
+ */
+export function withWiresListed(elements: readonly ExcalidrawElement[], wireIds: readonly string[]): readonly ExcalidrawElement[] {
+  const listed = new Map<string, string[]>();
+  for (const wire of elements) {
+    if (wire.isDeleted || !wireIds.includes(wire.id)) continue;
+    for (const end of endsOf(wire)) listed.set(end, [...(listed.get(end) ?? []), wire.id]);
+  }
+  if (listed.size === 0) return elements;
+  let changed = false;
+  const next = elements.map((e) => {
+    const wanted = (listed.get(e.id) ?? []).filter((wireId) => !e.boundElements?.some((b) => b.id === wireId));
+    if (wanted.length === 0) return e;
+    changed = true;
+    return { ...e, boundElements: [...(e.boundElements ?? []), ...wanted.map((id) => ({ id, type: "arrow" as const }))], version: e.version + 1, versionNonce: random(), updated: Date.now() };
+  });
+  return changed ? next : elements;
+}
+
+/**
  * Takes the nodes `ids` off the canvas of `workspaceId` in one scene write (one undo step on screen), their elements and the
  * wires bound to them marked deleted, `allowRemoval` first. Their rows are closed, so that no late change saves one again
  * (on screen the canvas closes them too). Null when the canvas is not loaded or none of them stands live: nothing was done.
@@ -83,17 +105,8 @@ export function removeNodes(workspaceId: string, ids: readonly string[]): NodeRe
       const wire = byId.get(id);
       return wire !== undefined && wire.isDeleted && endsOf(wire).length === 2 && endsOf(wire).every(stands);
     });
-    // The upkeep strips a deleted wire off the live ends' lists of what is bound to them: a wire brought back is listed again.
-    const listed = new Map<string, string[]>();
-    for (const id of wiresBack) for (const end of endsOf(byId.get(id)!)) listed.set(end, [...(listed.get(end) ?? []), id]);
     const restored = new Set([...back, ...wiresBack]);
-    now.write(
-      current.map((e) => {
-        const base = restored.has(e.id) ? withDeleted(e, false) : e;
-        const wanted = (listed.get(e.id) ?? []).filter((wireId) => !base.boundElements?.some((b) => b.id === wireId));
-        return wanted.length === 0 ? base : { ...base, boundElements: [...(base.boundElements ?? []), ...wanted.map((id) => ({ id, type: "arrow" as const }))], version: base.version + 1, versionNonce: random(), updated: Date.now() };
-      }),
-    );
+    now.write([...withWiresListed(current.map((e) => (restored.has(e.id) ? withDeleted(e, false) : e)), wiresBack)]);
     // Off screen, no canvas brings their rows back; on screen it does, and the second save is the same row.
     for (const id of back) void nodesStore.getState().persist(id).catch((error: unknown) => toastError(messages(canvasMessages).saveFailed, { error }));
     return "back";

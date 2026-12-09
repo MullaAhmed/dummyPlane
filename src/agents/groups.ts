@@ -288,22 +288,24 @@ export function ungroup(groupId: string) {
   const elements = api.getSceneElementsIncludingDeleted();
   const frame = elements.find((e) => e.id === groupId);
   const folded = frame ? groupInfoOf(frame)?.folded === true : false;
-  api.updateScene({
-    // A nest's Ungroup takes the nest alone: its groups stay, each whole, out of it. An inner group's leaves its nest
-    // fitted, or gone with fewer than two left: in this step, so one undo brings all of it back.
-    elements: [
-      ...withNestsKept(
-        elements.map((e) => {
-          if (e.id === groupId) return newElementWith(e, { isDeleted: true });
-          if (e.frameId === groupId) return released(e, folded);
-          if (nestLinkOf(e) === groupId) return newElementWith(e, { customData: withNestLink(e.customData, null) });
-          return e;
-        }),
-      ),
-    ],
-    captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-  });
+  api.updateScene({ elements: [...ungroupedElements(elements, groupId, folded)], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
   returnKeyboardToCanvas();
+}
+
+/**
+ * The scene once the group `groupId` (folded or not) is ungrouped: its frame deleted, its children set free where they
+ * stand. A nest's Ungroup takes the nest alone: its groups stay, each whole, out of it. An inner group's leaves its nest
+ * fitted, or gone with fewer than two left: in this step, so one undo brings all of it back.
+ */
+function ungroupedElements(elements: readonly ExcalidrawElement[], groupId: string, folded: boolean): readonly ExcalidrawElement[] {
+  return withNestsKept(
+    elements.map((e) => {
+      if (e.id === groupId) return newElementWith(e, { isDeleted: true });
+      if (e.frameId === groupId) return released(e, folded);
+      if (nestLinkOf(e) === groupId) return newElementWith(e, { customData: withNestLink(e.customData, null) });
+      return e;
+    }),
+  );
 }
 
 /**
@@ -357,10 +359,11 @@ export function leaveGroup(nodeId: string) {
 
 /*
  * Pure forms of the group gestures, `(elements) => elements` with no Excalidraw API nor view: for a scene on screen or
- * stored alike (`sceneAccess`). An agent's group tools (`@/mcp/nodeEdits`: create_group, update_group, and the ones
- * after them) write them in one write each, with an Undo (`sceneUndo`). The on-screen gestures above and below keep
+ * stored alike (`sceneAccess`). An agent's group tools (`@/mcp/nodeEdits`: create_group, update_group, arrange_group,
+ * ungroup and delete_group) write them in one write each, with an Undo. The on-screen gestures above and below keep
  * their own behaviour (one undoable step of the user's, the keyboard handed back). Making a group is `groupingOf` then
- * `withNewGroup` (./selectionGroup.ts); a member taken out is `leftGroup`, above, through `withMemberLeft`.
+ * `withNewGroup` (./selectionGroup.ts); a member taken out is `leftGroup`, above, through `withMemberLeft`; Ungroup is
+ * `ungrouped` and a group's Close is `closedGroup`, below.
  */
 
 /**
@@ -429,18 +432,58 @@ export function withMemberLeft(elements: readonly ExcalidrawElement[], nodeId: s
 export function closeGroup(groupId: string) {
   const api = canvasStore.getState().api;
   if (!api) return;
-  // A nest closes its groups, each as its own Close does, and goes with them.
-  const scene = api.getSceneElementsIncludingDeleted();
+  const closed = closedElements(api.getSceneElementsIncludingDeleted(), groupId);
+  allowRemoval(closed.going);
+  api.updateScene({ elements: [...closed.elements], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+  returnKeyboardToCanvas();
+}
+
+/** What closing a group comes to: the scene once it is closed, and the ids that went (its frames, terminals, Fleets, sub-agents' cards and their wires). */
+export interface ClosedGroup {
+  elements: readonly ExcalidrawElement[];
+  going: ReadonlySet<string>;
+}
+
+/**
+ * The scene once the group `groupId` is closed (`closeGroup`): its items freed where they stand, then its frame, its
+ * terminals and the wires that led to them deleted. A nest closes its groups, each as its own Close does, and goes with
+ * them; an inner group closed leaves its nest fitted, or gone, in this step (./nests.ts).
+ */
+function closedElements(scene: readonly ExcalidrawElement[], groupId: string): ClosedGroup {
   const groups = [...(nestsOf(scene).get(groupId)?.map((c) => c.id) ?? []), groupId];
   const elements = groups.reduce<readonly ExcalidrawElement[]>((current, id) => withGroupItemsFreed(current, id), scene);
   const going = new Set(groups.flatMap((id) => [...goingWithGroup(elements, id)]));
-  allowRemoval(going);
-  api.updateScene({
-    // An inner group closed leaves its nest fitted, or gone, in this step (./nests.ts).
-    elements: [...withNestsKept(elements.map((e) => (going.has(e.id) ? newElementWith(e, { isDeleted: true }) : e)))],
-    captureUpdate: CaptureUpdateAction.IMMEDIATELY,
-  });
-  returnKeyboardToCanvas();
+  return { elements: withNestsKept(elements.map((e) => (going.has(e.id) ? newElementWith(e, { isDeleted: true }) : e))), going };
+}
+
+/**
+ * `elements` once the group `groupId` is ungrouped, as its menu's Ungroup does (`ungroup`): its frame goes, what it held
+ * stays where it stands, in no group, a folded group's agents unlocked and its drawings shown again; a group of groups
+ * goes alone, its groups staying whole. No wire is touched: one to the frame is the wire upkeep's, as after the user's
+ * Ungroup. Null when no live group frame has that id.
+ */
+export function ungrouped(elements: readonly ExcalidrawElement[], groupId: string): readonly ExcalidrawElement[] | null {
+  const frame = elements.find((e) => e.id === groupId && !e.isDeleted && groupInfoOf(e) !== null);
+  return frame ? ungroupedElements(elements, groupId, groupInfoOf(frame)?.folded === true) : null;
+}
+
+/**
+ * The group `groupId` closed, as its menu's "Close the group" does once confirmed (`closeGroup`): `elements` with its
+ * frame, its terminals, a Fleet or a sub-agent's card in it and the wires that led to them deleted, its outputs, boards,
+ * files and drawings freed where they stand; `going`, the ids deleted. A group of groups closes each of its groups. The
+ * wires that went leave the lists of the live elements they were bound to (an output is wired to its agent), as
+ * Excalidraw's own delete takes them off: the wire upkeep then has nothing to strip, so no freed item changes after the
+ * close and an Undo of it (`sceneUndo`) finds each as the close left it. The caller stops the terminals first, and lets
+ * the removal guard know (`allowRemoval(going)`). Null when no live group frame has that id.
+ */
+export function closedGroup(elements: readonly ExcalidrawElement[], groupId: string): ClosedGroup | null {
+  if (!elements.some((e) => e.id === groupId && !e.isDeleted && groupInfoOf(e) !== null)) return null;
+  const { elements: closed, going } = closedElements(elements, groupId);
+  const listsGone = (e: ExcalidrawElement) => !e.isDeleted && e.boundElements?.some((b) => b.type === "arrow" && going.has(b.id)) === true;
+  return {
+    elements: closed.map((e) => (listsGone(e) ? newElementWith(e, { boundElements: e.boundElements!.filter((b) => !(b.type === "arrow" && going.has(b.id))) }) : e)),
+    going,
+  };
 }
 
 /** A group, what its frame holds and the wires that led to them. */
