@@ -260,9 +260,9 @@
           "source": "src/nodes/terminal/launch.ts"
         },
         "modelList": {
-          "state": "buildable",
-          "how": "codex debug models: the catalog as JSON, each model with its reasoning levels (0.175, run here offline)",
-          "source": "S2",
+          "state": "built",
+          "how": "codex debug models: the catalog as JSON, each model with its reasoning levels (0.175, run offline)",
+          "source": "src-tauri/src/agents/models.rs",
           "check": "cli-probe"
         },
         "effort": {
@@ -398,9 +398,9 @@
           "check": "cli-not-installed"
         },
         "trust": {
-          "state": "buildable",
-          "how": "--skip-trust",
-          "source": "S18",
+          "state": "built",
+          "how": "--skip-trust, only for a launch another agent made (unverified: Gemini is not installed here)",
+          "source": "src-tauri/src/agents/cli/gemini.rs",
           "check": "cli-not-installed"
         },
         "sessionId": {

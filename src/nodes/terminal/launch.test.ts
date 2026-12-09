@@ -206,6 +206,12 @@ describe("the launch block of every CLI", () => {
     expect(canResume({ ...of("shell"), sessionId: SESSION })).toBe(false);
   });
 
+  it("says a launch was an agent's (spawn_agent, a team, a Fleet or a Manager), never a person's", () => {
+    expect(buildSpawnSpec(of("gemini"), "new").launch).not.toHaveProperty("byAgent");
+    expect(buildSpawnSpec(of("gemini", { spawnedBy: "batman" }), "new").launch).toHaveProperty("byAgent", true);
+    expect(buildSpawnSpec(of("codex", { role: STORED_FLEET_ROLE }), "new").launch).toHaveProperty("byAgent", true);
+  });
+
   it("gives a Gemini or Grok terminal that has none (a node from before) an id at its launch, in its block", () => {
     for (const agent of ["gemini", "grok"] as const) {
       const none = { ...of(agent), sessionId: undefined };

@@ -183,6 +183,8 @@ function launchBlock(payload: TerminalPayload, mode: LaunchMode, preset: AgentPr
   if (!isAgentCli(agent) || agent === "ollama") return undefined;
   const launch: AgentLaunch = { mode, title: payload.title, role: payload.role ?? "agent" };
   if (payload.linear) launch.linear = true;
+  // Nobody is at its terminal to answer a first-run question about the folder (a CLI that can skip it does).
+  if (payload.spawnedBy || payload.role) launch.byAgent = true;
   if (agent === "claude") {
     if (session) launch.sessionId = session;
     if (payload.remoteControl) launch.remoteControl = payload.name || payload.title;

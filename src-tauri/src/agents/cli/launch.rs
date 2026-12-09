@@ -61,6 +61,11 @@ pub struct AgentLaunch {
     /// A Fleet's or a Manager's: the fleet type's block, put after its role prompt.
     #[serde(default)]
     pub fleet_type: Option<String>,
+    /// Started by another agent (spawn_agent, a mission's team, a Fleet or a Manager) and not by a person: nobody is
+    /// at its terminal to answer a CLI's first-run question about trusting the folder, so a CLI that has a flag to skip
+    /// it gets it (Gemini's `--skip-trust`). A launch by hand leaves the question to the person.
+    #[serde(default)]
+    pub by_agent: bool,
 }
 
 impl AgentLaunch {

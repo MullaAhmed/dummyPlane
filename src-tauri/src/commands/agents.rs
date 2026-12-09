@@ -15,7 +15,7 @@ use crate::agents::activity::{Activity, Change, HookSource, Tracker};
 use crate::agents::claude_account::AccountCache;
 use crate::agents::delete_guard;
 use crate::agents::extensions::{self, ClaudeExtensions, Places};
-use crate::agents::extras;
+use crate::agents::{extras, models};
 use crate::agents::hooks_server::{self, HookHit, HookServer, HookSink};
 use crate::agents::mcp::{Pending, Tokens};
 use crate::agents::subagents::{Emit, Job, SubagentHook, SubagentSnapshot, Subagents};
@@ -818,6 +818,22 @@ fn profile_of(config_dir: Option<&str>) -> AppResult<Option<std::path::PathBuf>>
 
 /// The skills, MCP servers and plugins a sub-agent on `agent` in `cwd` could
 /// be given, each with whether it is on by default and why one cannot be picked.
+/// The models `agent`'s own CLI offers for a terminal in `cwd`, with the reasoning levels each takes; none for a CLI
+/// whose list dummyPlane does not read (`agents::models`), which takes a model typed by name.
+#[tauri::command]
+pub async fn agent_models(agent: Agent, cwd: String) -> AppResult<Vec<models::ModelChoice>> {
+    if agent != Agent::Codex {
+        return Ok(Vec::new());
+    }
+    tauri::async_runtime::spawn_blocking(move || {
+        let codex = which_locate("codex")
+            .ok_or_else(|| AppError::NotFound("codex not found in the PATH".into()))?;
+        models::codex_catalog(&codex, std::path::Path::new(&cwd)).map_err(AppError::InvalidInput)
+    })
+    .await
+    .map_err(|err| AppError::Io(std::io::Error::other(err.to_string())))?
+}
+
 #[tauri::command]
 pub async fn subagent_extras(
     agent: Agent,

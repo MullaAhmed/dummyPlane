@@ -110,6 +110,8 @@ export interface AgentLaunch {
   presetsHint?: boolean;
   addDirs?: string[];
   fleetType?: string;
+  /** Started by another agent, not by a person: a CLI's first-run question about the folder is skipped where it can be. */
+  byAgent?: boolean;
 }
 
 /** Mirrors Rust's `SpawnSpec`. */

@@ -68,6 +68,10 @@ impl CliAdapter for Gemini {
                 quote(syntax, &dirs.join(","))
             ));
         }
+        // A folder an agent opened is trusted by the person who asked for it: nobody is there to answer the question.
+        if launch.by_agent {
+            line.push_str(" --skip-trust");
+        }
         match (
             launch.mode,
             launch.session_id.as_deref().filter(|id| !id.is_empty()),
@@ -252,6 +256,19 @@ mod tests {
                 "{bad}"
             );
         }
+    }
+
+    #[test]
+    fn only_a_launch_an_agent_made_skips_the_trust_question() {
+        assert_eq!(
+            line(json!({ "byAgent": true }), ShellSyntax::PowerShell),
+            "gemini --skip-trust"
+        );
+        // By hand it is left to the person, as Claude's is.
+        assert_eq!(
+            line(json!({ "byAgent": false }), ShellSyntax::PowerShell),
+            "gemini"
+        );
     }
 
     #[test]
