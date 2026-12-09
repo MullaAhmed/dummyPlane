@@ -18,7 +18,7 @@ describe("the line under a permission choice", () => {
   });
 
   it("keeps Claude's three lines whole, and never claims a guard Codex or Gemini lacks", () => {
-    expect(permissionHelpFor(t, "claude").work).toBe("Commands, the network and this PC's logged-in accounts are open to it · git push blocked");
+    expect(permissionHelpFor(t, "claude").work).toBe("Commands run unasked; network and accounts open · git push blocked");
     for (const agent of ["codex", "gemini"] as const) {
       expect(can(agent, "pushGuard"), agent).toBe(false);
       for (const line of Object.values(permissionHelpFor(t, agent))) expect(line, agent).not.toContain("git push");
@@ -26,6 +26,6 @@ describe("the line under a permission choice", () => {
     // Grok Build's deny rules keep a push out: its line says so, as Claude's does.
     expect(can("grok", "pushGuard")).toBe(true);
     expect(permissionHelpFor(t, "grok").edits.endsWith("git push blocked")).toBe(true);
-    expect(permissionHelpFor(t, "codex").edits).toBe("Edits and sandboxed commands in its folder go ahead; a commit asks, or fails");
+    expect(permissionHelpFor(t, "codex").edits).toBe("Edits and sandboxed commands go ahead; a commit asks, or fails");
   });
 });
