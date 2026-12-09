@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { InlineProblem } from "@/components/InlineProblem";
+import { RotateCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import type { ExtensionItem } from "@/ipc/claudeExtensions";
@@ -8,8 +9,10 @@ import { EXTRA_KINDS, subagentExtras, type ExtraItem, type ExtraKind, type Insta
 import { errorText } from "@/lib/format";
 import { nodesStore, sessionOf, updateSession, useNodes } from "@/store/nodes";
 import { ExtensionListView, Note } from "./ExtensionList";
+import { launchEdited, restartNow, useRestartLine } from "./launchRestart";
 import { canvasMessages } from "./messages";
 import { keepCanvasFocus } from "./PanelAction";
+import { noteExtrasChange, useExtrasRestartPending } from "./startedChoice";
 
 /**
  * The skills, plugins and MCP servers a Codex terminal loads, each on or off for it alone, from what Codex finds in its
@@ -72,7 +75,7 @@ export function CodexExtensionList({ nodeId, kind, listing, onRetry, base }: { n
   const byName = new Map(listed.map((item) => [item.name, item]));
   /** Left on now: the pick, else what Codex leaves on by itself. A locked item follows its own rule, never the pick. */
   const isOn = (item: ExtraItem) => (item.locked ? item.on || item.locked === "own" : picked ? picked.includes(item.name) : item.on);
-  const store = (names: string[]) => updateSession(nodeId, { extras: { ...latest(nodeId), [extra]: names } });
+  const store = (names: string[]) => storeExtras(nodeId, { ...latest(nodeId), [extra]: names });
   const switchable = (item: ExtraItem) => !item.locked;
   const namesOn = (change: (item: ExtraItem) => boolean) => listed.filter((item) => switchable(item) && change(item)).map((item) => item.name);
   return (
@@ -102,7 +105,7 @@ export function CodexExtensionList({ nodeId, kind, listing, onRetry, base }: { n
               {s.cliExtrasReset}
             </Button>
           )}
-          <p className="py-1 text-xs leading-4 text-dp-text-2">{s.cliExtrasNextLaunch}</p>
+          <ExtrasRestartLine nodeId={nodeId} />
         </>
       }
     />
@@ -117,5 +120,33 @@ function latest(nodeId: string): SubagentExtras {
 /** A kind back to Codex's own settings: its pick dropped, and the others kept. */
 function forget(nodeId: string, kind: ExtraKind) {
   const rest = Object.fromEntries(EXTRA_KINDS.filter((k) => k !== kind && latest(nodeId)[k] !== undefined).map((k) => [k, latest(nodeId)[k]])) as SubagentExtras;
-  updateSession(nodeId, { extras: Object.keys(rest).length ? rest : undefined });
+  storeExtras(nodeId, Object.keys(rest).length ? rest : undefined);
+}
+
+/**
+ * Stores the lists its next launch reads. A running terminal keeps those it started with until it restarts, which it
+ * does by itself when the panel folds, where it loses nothing (`launchRestart`), as a Claude terminal's lists do.
+ */
+function storeExtras(nodeId: string, extras: SubagentExtras | undefined) {
+  noteExtrasChange(nodeId, sessionOf(nodesStore.getState().nodes[nodeId])?.extras);
+  updateSession(nodeId, { extras });
+  launchEdited(nodeId, "list");
+}
+
+/** Under the lists: when a change applies and, while the running session has other lists than those stored, its restart. */
+function ExtrasRestartLine({ nodeId }: { nodeId: string }) {
+  const s = useMessages(canvasMessages).selection;
+  const extras = useNodes((state) => sessionOf(state.nodes[nodeId])?.extras);
+  const pending = useExtrasRestartPending(nodeId, extras);
+  const line = useRestartLine(nodeId, s.runningOldChoice);
+  if (!pending) return <p className="py-1 text-xs leading-4 text-dp-text-2">{s.cliExtrasNextLaunch}</p>;
+  return (
+    <div className="flex items-center justify-between gap-3">
+      <p className="min-w-0 py-1.5 text-xs leading-4 break-words text-dp-text">{line}</p>
+      <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={() => restartNow(nodeId)} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
+        <RotateCw className="size-3.5" />
+        {s.restartNow}
+      </Button>
+    </div>
+  );
 }

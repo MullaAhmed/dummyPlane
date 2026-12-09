@@ -144,6 +144,16 @@ export const canvasMessages = defineMessages(
       remoteStates: { on: "On", connecting: "Connecting…", pending: "At the end of its turn", requested: "Requested", nextStart: "At next start" },
       // Beside "Restart now": the running session still has the settings it started with (its folder aside: the Folder row says that one).
       launchChanged: "Running with the old launch settings",
+      // Instead, while a change restarts it by itself (canvas/launchRestart.ts): after a quiet moment, when the panel
+      // closes (a list's switches), or once its agent has finished the work under way.
+      restartSoon: "Restarts with the new settings in a moment",
+      restartOnFold: "Restarts with the new settings when this panel closes",
+      restartWhenDone: "Restarts with the new settings when it finishes",
+      // The restart would not take up its conversation (another account, none it can resume): only the click does it.
+      restartStartsAnew: "A restart starts a new conversation",
+      // Toasts of that restart: when it happens, and when it waits for the agent's work.
+      restartingWith: (name: string) => `Restarting ${name} with the new settings`,
+      restartAfterWork: (name: string) => `${name} restarts with the new settings when it finishes`,
       tabs: { general: "General", skills: "Skills", plugins: "Plugins", mcp: "MCP", agents: "Subagents" },
       // The panel's last line: a fold of what the terminal's CLI does not do, each with its reason or "not yet".
       notOn: {

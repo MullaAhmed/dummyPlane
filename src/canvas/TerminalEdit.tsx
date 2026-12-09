@@ -33,7 +33,7 @@ import { permissionHelpFor } from "./permissionHelp";
 import { missionMessages } from "@/mission/messages";
 import { followRouter, setRouter, useRouterFollow, useRouterOn } from "@/mission/routerState";
 import { folderChange, folderLockOf, sameFolder, type FolderLock } from "@/nodes/terminal/folder";
-import { newConversation, SHELL_LABELS, shellsFor, takesSetting } from "@/nodes/terminal/launch";
+import { SHELL_LABELS, shellsFor, takesSetting } from "@/nodes/terminal/launch";
 import { FleetStatusPill } from "@/nodes/fleet/FleetStatusPill";
 import { StatusPill } from "@/nodes/terminal/StatusPill";
 import type { TerminalPayload } from "@/nodes/types";
@@ -53,6 +53,7 @@ import { Hint, IconButton } from "@/shell/buttons";
 import { CODEX_KINDS, CodexExtensionList, useInstalledExtras } from "./CodexExtras";
 import { ExtensionList, folderName, HOVERED_BOX, QUIET_BOX, useClaudeExtensions, useClaudeFolder, type ExtensionKind } from "./ExtensionList";
 import { adoptLiveFolder, announceFolderMove, restartTerminal } from "./folderMove";
+import { accountChange, flushLaunchRestart, keepStartedLaunch, launchEdited, restartNow, useRestartLine } from "./launchRestart";
 import { canvasMessages } from "./messages";
 import { NotOnFold } from "./NotOnFold";
 import { keepCanvasFocus } from "./PanelAction";
@@ -132,6 +133,8 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () =>
   // What the lists' switches act on top of: a sub-agent's spawner's pick, else the preset it started from.
   const preset = useTerminalPreset(nodeId, session);
   const baseline = session?.extras ? { extras: session.extras } : preset.preset ? presetBaseline(preset.preset) : undefined;
+  // The panel folds, or shows another node: a restart its changes wait for goes now (`launchRestart`).
+  useEffect(() => () => flushLaunchRestart(nodeId), [nodeId]);
   if (!record) return null;
 
   const general = <General nodeId={nodeId} record={record} session={session} liveFolder={claude ? live : null} preset={session?.extras ? undefined : preset.preset} />;
@@ -279,9 +282,16 @@ function General({
     if (fleet) renameFleet(nodeId, next);
     else nodesStore.getState().update(nodeId, { name: next });
   };
-  /** A setting read at the next launch: a running terminal keeps the one it started with (`launched`), and offers a restart. */
+  /**
+   * A setting read at the next launch: a running terminal keeps the one it started with (`launched`) until it restarts,
+   * which the change makes by itself where it loses nothing (`launchEdited`), else offers.
+   */
   const setLaunch = (patch: Partial<TerminalPayload>) => {
-    if (latestSession(nodeId)) updateSession(nodeId, patch);
+    const before = latestSession(nodeId);
+    if (!before) return;
+    keepStartedLaunch(nodeId, before);
+    updateSession(nodeId, patch);
+    launchEdited(nodeId);
   };
   const commitCommand = (value: string) => {
     const command = value.trim();
@@ -289,9 +299,12 @@ function General({
   };
   /** Claude keeps each conversation in its profile's folder: another account starts a new one, as another folder does. */
   const setAccount = (accountId: string | undefined) => {
-    if (accountId === latestSession(nodeId)?.accountId) return;
-    setLaunch({ accountId, ...newConversation("claude") });
-    toast.info(t.accountNewConversation);
+    const before = latestSession(nodeId);
+    if (!before || accountId === before.accountId) return;
+    // Back to the account it runs on: the conversation it runs is its again, nothing new to say.
+    const { patch, fresh } = accountChange(before, accountId, isRunning(nodeId));
+    setLaunch(patch);
+    if (fresh) toast.info(t.accountNewConversation);
   };
   const copy = () => {
     if (!record.workspaceId) return;
@@ -299,6 +312,7 @@ function General({
   };
   const remove = () => (fleet ? requestCloseFleet(nodeId) : requestClose(nodeId));
   const restart = () => restartTerminal(nodeId);
+  const restartLine = useRestartLine(nodeId, t.launchChanged);
   const account = session?.accountId && profiles.some((p) => p.id === session.accountId) ? session.accountId : NONE;
 
   // A field starts from the stored value again whenever the stored value changes (a rename from the header, an undo).
@@ -407,8 +421,8 @@ function General({
       {/* The other launch settings' offer; a move's is the Folder row's, which restarts with them all. */}
       {restartPending && !folderMove && (
         <div className="flex items-center justify-between gap-3 border-t border-dp-line pt-2">
-          <p className="min-w-0 py-1.5 text-xs leading-4 break-words text-dp-text">{t.launchChanged}</p>
-          <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={restart} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
+          <p data-restart-line className="min-w-0 py-1.5 text-xs leading-4 break-words text-dp-text">{restartLine}</p>
+          <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={() => restartNow(nodeId)} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
             <RotateCw className="size-3.5" />
             {t.restartNow}
           </Button>

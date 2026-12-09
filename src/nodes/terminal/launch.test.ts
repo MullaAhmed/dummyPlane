@@ -256,6 +256,24 @@ describe("the launch block of every CLI", () => {
     expect(buildSpawnSpec(of("codex"), "resume").launch).not.toHaveProperty("sessionId");
   });
 
+  it("resumes the conversation of every CLI that resumes with the settings changed since it started, as an automatic restart asks", () => {
+    for (const agent of ["claude", "codex", "gemini", "grok"] as const) {
+      const sessionId = agent === "codex" ? THREAD : SESSION;
+      const model = agent === "claude" ? "claude-opus-5-5" : "gpt-5.6-luna";
+      const payload = of(agent, { sessionId, model, permission: "edits", effort: "high" });
+      const spec = buildSpawnSpec(payload, "resume");
+      expect(spec.launch, agent).toMatchObject({ mode: "resume", sessionId, model, permission: "edits" });
+      // The level where the CLI's cell takes it (Gemini's is its settings' only).
+      if (agent === "gemini") expect(spec.launch, agent).not.toHaveProperty("effort");
+      else expect(spec.launch, agent).toMatchObject({ effort: "high" });
+      // The older blocks, which Claude and Codex still carry beside the launch one.
+      if (agent === "claude") expect(spec.claude, agent).toMatchObject({ mode: "resume", sessionId, model, permission: "edits", effort: "high" });
+      if (agent === "codex") expect(spec.codex, agent).toMatchObject({ sessionId, model, permission: "edits" });
+      expect(canResume(payload), agent).toBe(true);
+      expect(relaunchMode(payload), agent).toBe("resume");
+    }
+  });
+
   it("carries a mission's permission and a model that is its own for the CLIs that are not Claude", () => {
     for (const agent of ["codex", "gemini", "qwen", "cursor", "opencode", "aider"] as const) {
       const launch = buildSpawnSpec(of(agent, { permission: "work", model: "gpt-5.6-luna" }), "new").launch;

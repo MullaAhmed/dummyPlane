@@ -325,6 +325,8 @@ const terminal = (overrides: Partial<TerminalPayload> = {}): TerminalPayload => 
   command: "",
   ...overrides,
 });
+/** The conversation a running Claude terminal has from its start (`startSession`): its restart takes it up. */
+const CONVERSATION = "3d8f2a61-7c4e-4b19-a5d0-6e2f9c1b8a47";
 /** A terminal whose running process started with its settings as they are: its start kept them (`startSession`). */
 const started = (payload: TerminalPayload): TerminalPayload => ({ ...payload, launched: launchSettingsOf(payload) });
 
@@ -672,15 +674,17 @@ it("names the model a session running on Claude's own pick reports, not the one 
 
 it("says which model and effort the running session really uses, from its status line, and offers to restart on another", async () => {
   terminalStatusStore.getState().set("t1", { state: "running" });
-  await mountTerminal(started(terminal()));
+  await mountTerminal(started(terminal({ sessionId: CONVERSATION })));
   expect(host.querySelector("[data-running-model]")).toBeNull();
   expect(host.querySelector("[data-running-effort]")).toBeNull();
-  await act(async () => usageStore.setState({ sessions: { s1: reported({ model: { id: "claude-opus-5-5", name: "Opus 5.5" }, effort: "high" }) } }));
+  // Its status line names the conversation it was started on: a restart takes it up.
+  await act(async () => usageStore.setState({ sessions: { s1: reported({ sessionId: CONVERSATION, model: { id: "claude-opus-5-5", name: "Opus 5.5" }, effort: "high" }) } }));
   expect(host.querySelector("[data-running-model]")?.textContent).toBe("Running Opus 5.5");
   expect(host.querySelector("[data-running-effort]")?.textContent).toBe("Running at High");
   expect(restartNow()).toBeUndefined();
   await pick("Model", "Haiku 5.5");
-  expect(host.textContent).toContain("Running with the old launch settings");
+  // Its conversation resumes on the new model: the change restarts it by itself after a quiet moment (launchRestart.test.ts).
+  expect(host.textContent).toContain("Restarts with the new settings in a moment");
   // Not running: what it last reported is no longer what it uses.
   await act(async () => terminalStatusStore.getState().set("t1", { state: "stopped" }));
   expect(host.querySelector("[data-running-model]")).toBeNull();
@@ -1020,7 +1024,7 @@ it("says once, under the lists of the folder Claude runs in, that changes are fo
   serveExtensions();
   terminalStatusStore.getState().set("t1", { state: "running" });
   usageStore.setState({ sessions: { s1: reported({ folder: "D:/work/wt/upload" }) } });
-  await mountTerminal(terminal());
+  await mountTerminal(terminal({ sessionId: CONVERSATION }));
   await openTab("Skills");
   expect(liveChoice()).toHaveLength(1);
   expect(liveChoice()[0].textContent).toBe("Saved by name for the next launch, which starts in api: only items of the same name change there");
@@ -1376,12 +1380,13 @@ it("says when a list cannot be read, reads it again, and says when it is empty",
 it("offers to restart a running terminal whose choice is no longer the one it started with", async () => {
   serveExtensions();
   terminalStatusStore.getState().set("t1", { state: "running" });
-  await mountTerminal(terminal());
+  await mountTerminal(terminal({ sessionId: CONVERSATION }));
   await openTab("Skills");
   expect(restartNow()).toBeUndefined();
   await act(async () => checkbox("commit")!.click());
   expect(restartNow()).toBeDefined();
-  expect(host.textContent).toContain("Running with the old choices");
+  // A list's switch restarts it when the panel folds, one restart for the list read through; "Restart now" does it at once.
+  expect(host.textContent).toContain("Restarts with the new settings when this panel closes");
   // Back to what it started with: nothing to restart.
   await act(async () => checkbox("commit")!.click());
   expect(restartNow()).toBeUndefined();

@@ -23,14 +23,14 @@ import { cn } from "@/lib/utils";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { sameFolder } from "@/nodes/terminal/folder";
 import { Hint } from "@/shell/buttons";
-import { resumeTerminal } from "@/nodes/terminal/registry";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, sessionOf, updateSession, useNodes } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { useNodeFolder } from "@/usage/usageStore";
 import { canvasMessages } from "./messages";
 import { keepCanvasFocus } from "./PanelAction";
-import { forgetStartedChoice, noteChoiceChange, useRestartPending } from "./startedChoice";
+import { launchEdited, restartNow, useRestartLine } from "./launchRestart";
+import { noteChoiceChange, useRestartPending } from "./startedChoice";
 
 /*
  * The skills, plugins, MCP servers and subagents a Claude terminal can turn
@@ -185,6 +185,8 @@ export function ExtensionList(props: {
   const store = (before: ExtensionChoice | undefined, next: ExtensionChoice | undefined) => {
     noteChoiceChange(nodeId, before);
     updateSession(nodeId, { extensions: next });
+    // A running terminal restarts on it when the panel folds (`launchRestart`): one restart for a list read through.
+    launchEdited(nodeId, "list");
   };
   const toggle = (item: ExtensionItem, on: boolean) => {
     const before = latest();
@@ -498,10 +500,9 @@ function RestartLine({ nodeId, choice, saved }: { nodeId: string; choice: Extens
   const t = useMessages(canvasMessages).selection;
   const pending = useRestartPending(nodeId, choice);
   const fleet = useNodes((state) => state.nodes[nodeId]?.kind === "fleet");
-  const restart = () => {
-    forgetStartedChoice(nodeId);
-    resumeTerminal(nodeId);
-  };
+  const restart = () => restartNow(nodeId);
+  // While its change restarts it by itself, the line says when.
+  const line = useRestartLine(nodeId, t.runningOldChoice);
   const offer = pending && (
     <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={restart} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
       <RotateCw className="size-3.5" />
@@ -517,7 +518,7 @@ function RestartLine({ nodeId, choice, saved }: { nodeId: string; choice: Extens
         </p>
         {pending && (
           <div className="flex items-center justify-between gap-3">
-            <p className="min-w-0 py-1.5 text-xs leading-4 break-words text-dp-text">{t.runningOldChoice}</p>
+            <p className="min-w-0 py-1.5 text-xs leading-4 break-words text-dp-text">{line}</p>
             {offer}
           </div>
         )}
@@ -527,7 +528,7 @@ function RestartLine({ nodeId, choice, saved }: { nodeId: string; choice: Extens
   // As tall as the button on one line (py-1.5 and leading-4 make 28 px), and it wraps rather than cut what the restart does.
   return (
     <div className="flex shrink-0 items-center justify-between gap-3 border-t border-dp-line pt-2">
-      <p className={cn("min-w-0 py-1.5 text-xs leading-4 break-words", pending ? "text-dp-text" : "text-dp-text-2")}>{pending ? t.runningOldChoice : fleet ? t.appliesOnRestartFleet : t.appliesOnRestart}</p>
+      <p className={cn("min-w-0 py-1.5 text-xs leading-4 break-words", pending ? "text-dp-text" : "text-dp-text-2")}>{pending ? line : fleet ? t.appliesOnRestartFleet : t.appliesOnRestart}</p>
       {offer}
     </div>
   );

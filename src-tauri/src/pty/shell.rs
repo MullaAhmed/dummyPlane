@@ -2229,6 +2229,34 @@ mod tests {
         assert!(!profile.contains("dangerously"));
     }
 
+    /// The Edit panel's restart of a running terminal resumes its conversation (canvas/launchRestart.ts): the permission
+    /// changed there goes on the resumed line as on a new one, for Claude and for Codex.
+    #[test]
+    fn a_restart_that_resumes_starts_with_the_permission_the_panel_changed() {
+        let mut launch = claude(ClaudeMode::Resume, "t");
+        launch.as_mut().unwrap().permission = Some(Permission::Edits);
+        assert_eq!(
+            agent_command(
+                &spec(Agent::Claude, launch),
+                ShellSyntax::PowerShell,
+                &AgentHooks::default(),
+            )
+            .unwrap()
+            .unwrap(),
+            format!("claude --permission-mode acceptEdits --resume {SESSION}")
+        );
+        let thread = "01a1c9a1-5e88-7920-b099-408693fc32af";
+        let codex = CodexLaunch {
+            session_id: Some(thread.into()),
+            permission: Some(Permission::Edits),
+            ..Default::default()
+        };
+        assert_eq!(
+            codex_line(codex, &codex_tooled()),
+            format!("codex resume -p dummyplane-n1 -s workspace-write -a on-request {thread}")
+        );
+    }
+
     #[test]
     fn a_codex_terminal_resumes_its_saved_thread_with_its_model() {
         let launch = CodexLaunch {

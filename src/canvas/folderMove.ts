@@ -62,7 +62,7 @@ export function announceFolderMove(nodeId: string, before: TerminalPayload, cwd:
  * What the run of Claude live in a terminal last said in its status line: while the terminal runs, its Claude hasn't
  * left its shell, and it reported since its last launch. The same run `useClaudeFolder` reads its folder from.
  */
-function liveRun(nodeId: string): SessionUsage | undefined {
+export function liveRun(nodeId: string): SessionUsage | undefined {
   if (!isRunning(nodeId) || agentActivityStore.getState().activities[nodeId]?.left) return undefined;
   const { sessions, launchedAt } = usageStore.getState();
   return nodeSession(sessions, nodeId, launchedAt[nodeId]);
