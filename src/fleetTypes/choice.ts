@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { projectOfWorkspace } from "@/agentPresets/launch";
-import { useWorkspaces } from "@/store/workspaces";
+import { useWorkspaces, workspacesStore } from "@/store/workspaces";
 import { fleetTypesStore, useFleetTypes } from "./store";
 import type { FleetType } from "./types";
 
@@ -34,4 +34,31 @@ export function useFleetTypeChoices(): readonly FleetType[] {
     if (projectId) void fleetTypesStore.getState().load(projectId);
   }, [projectId]);
   return useFleetTypes((s) => (projectId && s.status[projectId] === "ready" ? s.byProject[projectId]?.types : undefined) ?? NO_TYPES);
+}
+
+/** The project of the shown workspace: the one `useFleetTypeChoices` reads, outside a component. */
+function shownProject(): string | null {
+  const { activeId, workspaces, projectId } = workspacesStore.getState();
+  return activeId ? (workspaces.find((w) => w.id === activeId)?.projectId ?? null) : projectId;
+}
+
+/** `useFleetTypeChoices` outside a component (the radial ring's level): the types of the shown project, none while they are not read. */
+export function fleetTypeChoicesNow(): readonly FleetType[] {
+  const projectId = shownProject();
+  const state = fleetTypesStore.getState();
+  return (projectId && state.status[projectId] === "ready" ? state.byProject[projectId]?.types : undefined) ?? NO_TYPES;
+}
+
+/** Whether the shown project's types are still being read: what a ring's Fleet lists is not final until they are (a read that failed ends the wait: there are none). */
+export function fleetTypesPending(): boolean {
+  const projectId = shownProject();
+  if (!projectId) return false;
+  const status = fleetTypesStore.getState().status[projectId];
+  return status === undefined || status === "loading";
+}
+
+/** The first look of a ring's Fleet at the shown project's types, and a look again once it is over (a type added since shows up). */
+export function lookForFleetTypes(): { ready: boolean; done: Promise<unknown> } {
+  const projectId = shownProject();
+  return { ready: !fleetTypesPending(), done: projectId ? fleetTypesStore.getState().load(projectId).catch(() => undefined) : Promise.resolve() };
 }

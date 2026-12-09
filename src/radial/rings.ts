@@ -10,7 +10,8 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
 import { radialMessages } from "./messages";
-import { agentPetals, arrangePetals, lookForAgents, waitingForAgents } from "./petals";
+import { fleetTypesPending, lookForFleetTypes } from "@/fleetTypes/choice";
+import { agentPetals, arrangePetals, fleetPetals, groupAgentPetals, linkFleetPetals, lookForAgents, waitingForAgents } from "./petals";
 
 export type RingKind = "canvas" | "terminal" | "group" | "fleet" | "selection";
 type Icon = ComponentType<{ className?: string }>;
@@ -162,7 +163,8 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
     },
     { key: "launch.second", command: secondLaunch, short: () => agentNameOf(secondLaunch()), icon: ICONS.console, iconOf: () => agentIconOf(secondLaunch()) },
     { command: "agent.inFolder", short: "inFolder", icon: ICONS.inFolder },
-    { command: "agent.fleet", short: "fleet", icon: ICONS.fleet },
+    // A choice of Generic or the repo's fleet types: a level; with no type, Generic starts at once.
+    { command: "agent.fleet", short: "fleet", icon: ICONS.fleet, arc: fleetPetals, look: lookForFleetTypes, waiting: fleetTypesPending },
     { command: "drawing.paste", short: "paste", icon: ICONS.paste },
     // Its layouts arrange what the palette's Arrange as… would: the selection when it holds several elements, else the canvas.
     { command: "scene.arrange", short: "arrange", icon: ICONS.arrange, arc: arrangePetals((ctx) => ({ kind: "scene", only: selectionOf(ctx) })) },
@@ -195,9 +197,9 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
     ]),
   ],
   group: [
-    { command: "group.addAgent", short: "addAgent", icon: ICONS.addAgent },
+    { command: "group.addAgent", short: "addAgent", icon: ICONS.addAgent, arc: groupAgentPetals, look: lookForAgents, waiting: waitingForAgents },
     { command: "group.rename", short: "rename", icon: ICONS.rename },
-    { command: "group.linkFleet", short: "linkFleet", icon: ICONS.linkFleet },
+    { command: "group.linkFleet", short: "linkFleet", icon: ICONS.linkFleet, arc: linkFleetPetals, look: lookForFleetTypes, waiting: fleetTypesPending },
     { command: "group.pause", short: "pause", icon: ICONS.pause },
     { command: "group.close", short: "close", icon: ICONS.close, danger: true },
     { command: "group.arrange", short: "arrange", icon: ICONS.arrange, arc: arrangePetals((ctx) => (ctx.groupId ? { kind: "group", id: ctx.groupId } : null)) },

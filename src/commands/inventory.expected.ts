@@ -225,6 +225,9 @@ export const EXPECTED: Record<string, readonly string[]> = {
   "ring canvas › scene.arrange": [
     ...ARRANGE_PETALS,
   ],
+  "ring canvas › agent.fleet": [
+    "radial.fleet.generic",
+  ],
   "ring canvas › agent.other": [
     "radial.other.aider",
     "radial.other.claude",
@@ -269,8 +272,23 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "group.resume",
     "more",
   ],
+  "ring group › group.addAgent": [
+    "radial.addAgent.aider",
+    "radial.addAgent.claude",
+    "radial.addAgent.codex",
+    "radial.addAgent.cursor",
+    "radial.addAgent.gemini",
+    "radial.addAgent.grok",
+    "radial.addAgent.none",
+    "radial.addAgent.opencode",
+    "radial.addAgent.qwen",
+    "radial.addAgent.shell",
+  ],
   "ring group › group.arrange": [
     ...ARRANGE_PETALS,
+  ],
+  "ring group › group.linkFleet": [
+    "radial.linkFleet.generic",
   ],
   "ring group › more": [
     "group.fold",
