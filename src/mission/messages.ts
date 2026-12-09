@@ -17,6 +17,8 @@ export const missionMessages = defineMessages({
     launchFailed: {
       title: "The mission did not launch",
       next: "The Fleet was told why: launch again once it is fixed, or ask it for another plan",
+      // The refusal is a folder or branch an earlier mission left: the fix is the Fleet's "Clean up leftovers…".
+      inTheWay: "A folder or branch from an earlier mission is in the way",
     },
     // A mission ended by a stop, the user's or the Fleet's (`stopMission`), where one that finished says Finished.
     stopped: "Stopped",

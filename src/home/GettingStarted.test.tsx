@@ -72,8 +72,9 @@ it("guides a newcomer without agent nor project: three steps, then one card per 
   expect(panel()?.textContent).toContain("Getting started");
   const steps = [...panel()!.querySelectorAll<HTMLElement>("li[data-step]")].map((li) => [li.dataset.step, li.dataset.done]);
   expect(steps).toEqual([
-    ["agent", "false"],
+    // The project first: the install terminal opens on a project's canvas.
     ["project", "false"],
+    ["agent", "false"],
     ["launch", "false"],
   ]);
   const card = host.querySelector<HTMLElement>("[data-no-agent]")!;

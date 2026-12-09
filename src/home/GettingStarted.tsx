@@ -52,8 +52,9 @@ export function GettingStarted({ hasProject }: { hasProject: boolean }) {
   const gitMissing = useGitMissing(!hasProject);
   if (!gettingStartedShown(hasAgent, hasProject)) return null;
   const steps = [
-    { id: "agent", title: t.installAgent, hint: t.installAgentHint, done: hasAgent === true },
+    // The project first: installing an agent opens its terminal on a project's canvas.
     { id: "project", title: t.addProject, hint: t.addProjectHint, done: hasProject },
+    { id: "agent", title: t.installAgent, hint: t.installAgentHint, done: hasAgent === true },
     { id: "launch", title: t.launch, hint: t.launchHint(keyLabel(FUNCTIONS_SHORTCUT)), done: false },
   ];
   return (

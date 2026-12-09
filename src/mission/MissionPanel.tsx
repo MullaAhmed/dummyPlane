@@ -2,6 +2,7 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type
 import { Check, ChevronDown, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { InlineProblem } from "@/components/InlineProblem";
+import { toastError } from "@/lib/errorToast";
 import { GeneratedText } from "@/openui/GeneratedText";
 import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
@@ -33,7 +34,7 @@ import { uiStore, useUi } from "@/store/ui";
 import { approveAmendment, changesOf, declineAmendment } from "./amendment";
 import { cleanFromPanel } from "./cleanup";
 import { launchMission } from "./launch";
-import { answerLeftovers, useLeftoversAsk, type LeftoversRequest } from "./leftovers";
+import { answerLeftovers, askLeftovers, useLeftoversAsk, type LeftoversRequest } from "./leftovers";
 import { blockedMembers, decisionOf, questionOf } from "./decisions";
 import type { FleetDecisionKind } from "@/store/fleetDecisions";
 import { FocusHome, keepFocusIn, useKeepFocus } from "./focusHome";
@@ -213,7 +214,7 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
           {mission.state === "plan" && mission.plan && <BoardPick nodeId={nodeId} />}
           {/* Where the eye is when the go-ahead failed: above Launch, not under the plan. */}
           {mission.error && mission.state === "plan" && (
-            <InlineProblem place="row" title={t.launchFailed.title} next={t.launchFailed.next} error={mission.error} className="border-t border-dp-line px-3 py-2" />
+            <LaunchFailed nodeId={nodeId} error={mission.error} />
           )}
           {mission.plan && planning && <PlanActions nodeId={nodeId} mission={mission} />}
           {mission.state === "en_cours" && <RunningActions nodeId={nodeId} />}
@@ -991,6 +992,30 @@ function LandPrompt({ nodeId, landing }: { nodeId: string; landing: LandRequest 
         </AccentButton>
       </div>
     </div>
+  );
+}
+
+/**
+ * A launch the Fleet refused: what failed, and what to do. When something from an earlier mission is in the way (a
+ * folder or a branch that already exists), the way on is the panel's: "Clean up leftovers…", which asks the question.
+ */
+function LaunchFailed({ nodeId, error }: { nodeId: string; error: string }) {
+  const t = useMessages(missionMessages);
+  const keepFocus = useKeepFocus();
+  const inTheWay = /already exists/.test(error);
+  const clean = async () => {
+    const asked = await askLeftovers(nodeId);
+    if (asked.refused) toastError(t.leftovers.failed, { error: asked.text });
+  };
+  return (
+    <InlineProblem
+      place="row"
+      title={t.launchFailed.title}
+      next={inTheWay ? t.launchFailed.inTheWay : t.launchFailed.next}
+      error={error}
+      action={inTheWay ? { label: t.leftovers.menu, onClick: () => keepFocus(clean) } : undefined}
+      className="border-t border-dp-line px-3 py-2"
+    />
   );
 }
 

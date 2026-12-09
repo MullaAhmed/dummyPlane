@@ -260,6 +260,34 @@ describe("the commit", () => {
     expect(check("Include b.txt").checked).toBe(false);
   });
 
+  it("hands the keyboard to Push after a commit when there is something to push, so Tab does not fall to the page", async () => {
+    await render();
+    await typeMessage("fix: something");
+    // The commit gives the branch one more commit to push, and takes its files from the list.
+    repo = { ...repo, ahead: 3, files: [] };
+    await act(async () => button("Commit (2)")!.click());
+    await vi.waitFor(() => expect(document.activeElement).toBe(button("Push 3")));
+  });
+
+  it("hands it to the message when nothing is to be pushed, and to the tab when nothing is left to commit", async () => {
+    repo = { ...repo, ahead: 0, upstream: "origin/main", pushTo: "origin/main" };
+    await render();
+    await typeMessage("fix: something");
+    // Only one of two files was committed: the list stays, Push stays greyed.
+    repo = { ...repo, files: [repo.files[1]] };
+    await act(async () => button("Commit (2)")!.click());
+    await vi.waitFor(() => expect(document.activeElement).toBe(labelled("Commit message")));
+  });
+
+  it("falls back to the active tab when the commit left no change at all and Push is greyed", async () => {
+    repo = { ...repo, ahead: 0, upstream: "origin/main", pushTo: "origin/main" };
+    await render();
+    await typeMessage("fix: something");
+    repo = { ...repo, files: [] };
+    await act(async () => button("Commit (2)")!.click());
+    await vi.waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("tab"));
+  });
+
   it("never pushes after a commit", async () => {
     await render();
     await typeMessage("fix: something");

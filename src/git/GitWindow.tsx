@@ -125,6 +125,21 @@ function GitDrawer({ path }: { path: string }) {
     return read();
   };
 
+  // A commit removed the button that had the keyboard: it goes on to Push when there is something to push, else
+  // to the message, else (nothing left to commit) to the tab. Once the window is read again, so Push is as it stands.
+  const afterCommit = useRef(false);
+  const committed = () => {
+    afterCommit.current = true;
+    void again();
+  };
+  useEffect(() => {
+    if (!repo || !afterCommit.current) return;
+    afterCommit.current = false;
+    const root = aside.current;
+    const next = root?.querySelector<HTMLElement>("[data-git-push]:not(:disabled)") ?? root?.querySelector<HTMLElement>("[data-git-message]") ?? root?.querySelector<HTMLElement>('[role="tab"][data-state="active"]');
+    next?.focus();
+  }, [repo]);
+
   const push = async () => {
     const target = repo?.pushTo;
     if (!repo || !target) return;
@@ -181,7 +196,7 @@ function GitDrawer({ path }: { path: string }) {
           <>
             {/* Hidden, not unmounted: a look at the history keeps the message being written and the choices. */}
             <PanelTabsContent value="changes" forceMount className="data-[state=inactive]:hidden">
-              <ChangesTab path={path} files={repo.files} stamps={repo.stamps} cut={repo.truncated} refresh={refresh} onChanged={() => void again()} onFailure={setFailure} />
+              <ChangesTab path={path} files={repo.files} stamps={repo.stamps} cut={repo.truncated} refresh={refresh} onChanged={() => void again()} onCommitted={committed} onFailure={setFailure} />
             </PanelTabsContent>
             <PanelTabsContent value="history">
               <HistoryTab path={path} refresh={refresh} />
@@ -299,7 +314,7 @@ function PushButton({ repo, pushing, onPush }: { repo: RepoState; pushing: boole
   const label = !target ? t.label : repo.ahead > 0 ? t.count(repo.ahead, target) : repo.upstream === null ? t.to(target) : t.label;
   const why = repo.noPush ? t[repo.noPush] : ready ? undefined : t.upToDate;
   const button = (
-    <AccentButton size="sm" disabled={!ready || pushing} onClick={onPush} className="max-w-64 truncate">
+    <AccentButton size="sm" data-git-push disabled={!ready || pushing} onClick={onPush} className="max-w-64 truncate">
       {pushing ? t.pushing : label}
     </AccentButton>
   );
@@ -321,9 +336,11 @@ function ChangesTab(props: {
   cut: boolean;
   refresh: number;
   onChanged: () => void;
+  /** A commit was made: the window reads again and hands the keyboard on. */
+  onCommitted: () => void;
   onFailure: (failure: GitProblem | null) => void;
 }) {
-  const { path, files, stamps, cut, refresh, onChanged, onFailure } = props;
+  const { path, files, stamps, cut, refresh, onChanged, onCommitted, onFailure } = props;
   const t = useMessages(gitMessages).changes;
   const words = useMessages(reviewMessages);
   // What is left out, not what is in: a new file arrives checked.
@@ -394,7 +411,7 @@ function ChangesTab(props: {
       const hash = await repoCommit(path, chosen, message.trim());
       toast.success(t.committed(hash));
       setMessage("");
-      onChanged();
+      onCommitted();
     } catch (error) {
       onFailure(failed({ what: "commit" }, error));
     } finally {
@@ -489,6 +506,7 @@ function ChangesTab(props: {
         <div className="grid shrink-0 gap-2 border-t border-dp-line p-2">
           <Textarea
             aria-label={t.messageLabel}
+            data-git-message
             placeholder={t.messagePlaceholder}
             value={message}
             rows={3}

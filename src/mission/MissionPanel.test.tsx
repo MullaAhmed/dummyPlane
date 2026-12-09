@@ -563,6 +563,20 @@ it("states the plan's total on its status line, the night's time away with it: t
   expect(statusText()).not.toContain("agent minutes");
 });
 
+it("points a launch refused for an earlier mission's folder at Clean up leftovers…, which asks its question", async () => {
+  const error = "The folder C:/code/acme.worktrees/auth-superman already exists.";
+  await show({ state: "plan", name: "Auth", plan: planOf65, error });
+  const problem = foot().querySelector<HTMLElement>('[role="alert"][data-problem="error"]')!;
+  expect([...problem.querySelectorAll("p")].map((p) => p.textContent)).toEqual(["The mission did not launch", "A folder or branch from an earlier mission is in the way", error]);
+  await act(async () => [...problem.querySelectorAll("button")].find((b) => b.textContent === "Clean up leftovers…")!.click());
+  expect(askLeftovers).toHaveBeenCalledWith("chef");
+});
+
+it("offers no clean-up for a launch refused for another reason", async () => {
+  await show({ state: "plan", name: "Auth", plan: planOf65, error: "claude could not be started" });
+  expect(foot().querySelector('[data-problem="error"] button')).toBeNull();
+});
+
 it("says a launch the Fleet refused in the foot, above Launch: what failed, what to do, the reason; the status line says Not launched", async () => {
   const error = "git worktree add failed: the branch dummyplane/auth exists";
   await show({ state: "plan", name: "Auth", plan: planOf65, error });
