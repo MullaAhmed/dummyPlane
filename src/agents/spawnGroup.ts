@@ -4,7 +4,8 @@ import { createGroupFrame, groupInfoOf, type Rect } from "@/canvas/groups";
 import { NODE_SIZE, nodeKindOf } from "@/canvas/nodeElement";
 import { notesByHost } from "@/nodes/note/link";
 import { withRoomForGroups } from "./groupRoom";
-import { frameAround, GROUP_GAP, overlap } from "./groupLayout";
+import { isKeptOut, withoutKeptOut } from "./attachments";
+import { frameAround, freeSpot, GROUP_GAP, NODE_GAP, overlap } from "./groupLayout";
 import { sceneAccess } from "./sceneAccess";
 import { isPinned, spawnTreeOf, type ParentOf } from "./spawnLayout";
 
@@ -23,10 +24,11 @@ import { isPinned, spawnTreeOf, type ParentOf } from "./spawnLayout";
  * group folds the family, and closing or ungrouping it does what it does to
  * any group. The parent closed alone leaves its sub-agents in the group.
  *
- * What its agents made beside them before it (an output, a board) joins it
- * too when the frame would cover it, as "Group" takes a selection's outputs in:
- * left out, it stood in the way and no group was made, or it stayed behind,
- * outside the frame, when the group moved or was laid out.
+ * What its agents made before it (an output, a board) joins it too, as "Group"
+ * takes a selection's outputs in: left out, it stood in the way and no group was
+ * made, or it stayed behind, outside the frame, when the group moved or was laid
+ * out. Where the frame would cover it, it stays; where it stood elsewhere, it
+ * is placed beside its agent. Not one the user took out of its agent's frame.
  *
  * A Fleet's family is framed the same way, the Fleet in it with its ad-hoc
  * sub-agents: a Fleet is otherwise wired to its groups, not held in one, but
@@ -100,7 +102,8 @@ function changed<T extends ExcalidrawElement>(element: T, fields: Partial<T>): T
  * quick notes are not in the way: they stand in no frame, beside their host.
  * Their outputs and boards in no frame that the frame would cover go in with
  * them, the frame grown around them (one taken in may reach the next); the
- * others stay where they stand, and the frame does not stretch to reach them.
+ * others go in beside their agent (the frame does not stretch to where they
+ * stood), but for the ones the user took out of their agent's frame, which stay.
  * What else the frame covers, nodes and other groups, moves out of its way,
  * right or down, whole (./groupRoom.ts): never into the family, nor into another
  * group. Null when that would move what the user holds (`heldByUser`), or when
@@ -131,24 +134,60 @@ export function withFamilyGroup(
   let waiting = anchorOf ? live.filter((e) => !e.frameId && !tree.ids.has(e.id) && !mission.has(e.id) && tree.ids.has(anchorOf(e) ?? "")) : [];
   const items = new Set<string>();
   let box = frameAround(rects);
-  for (;;) {
-    const reached = waiting.filter((e) => overlap(e, box) > 0);
-    if (reached.length === 0) break;
-    for (const item of reached) {
-      items.add(item.id);
-      rects.push({ x: item.x, y: item.y, width: item.width, height: item.height });
+  // What the frame covers goes in with the family, the frame grown around it (one taken in may reach the next).
+  const reach = () => {
+    for (;;) {
+      const reached = waiting.filter((e) => overlap(e, box) > 0);
+      if (reached.length === 0) break;
+      for (const item of reached) {
+        items.add(item.id);
+        rects.push({ x: item.x, y: item.y, width: item.width, height: item.height });
+      }
+      waiting = waiting.filter((e) => !items.has(e.id));
+      box = frameAround(rects);
     }
-    waiting = waiting.filter((e) => !items.has(e.id));
-    box = frameAround(rects);
-  }
+  };
+  reach();
   const byHost = notesByHost(elements);
   const notes = new Set(members.flatMap((m) => (byHost.get(m.id) ?? []).map((n) => n.id)));
+  const isDragged = options.isDragged ?? (() => false);
+  const stood = new Map(live.map((e) => [e.id, e]));
+  // What its agents made and the frame does not reach, in no frame: shown before the family was grouped. A member of the
+  // group all the same, each beside its agent as show_output puts it in a group (the frame grown to hold it, never
+  // stretched across the canvas), so a drag of the group takes it along. Not the ones the user took out (`isKeptOut`),
+  // nor one the user holds (`heldByUser`): it would have to move.
+  const placed = new Map<string, Rect>();
+  const stranded = waiting.filter((e) => !isKeptOut(e) && !heldByUser(e, stood, isDragged));
+  if (anchorOf && stranded.length > 0) {
+    const strandedIds = new Set(stranded.map((e) => e.id));
+    const standing: Rect[] = live
+      .filter((e) => !tree.ids.has(e.id) && !items.has(e.id) && !notes.has(e.id) && !mission.has(e.id) && !strandedIds.has(e.id) && (nodeKindOf(e) !== null || e.type === "frame"))
+      .map(({ x, y, width, height }) => ({ x, y, width, height }));
+    for (const item of stranded) {
+      const agent = stood.get(anchorOf(item) ?? "");
+      if (!agent) continue;
+      const beside = { x: agent.x + agent.width + NODE_GAP, y: agent.y, width: item.width, height: item.height };
+      const spot = freeSpot(beside, [...standing, ...placed.values()]);
+      placed.set(item.id, spot);
+      items.add(item.id);
+    }
+    waiting = waiting.filter((e) => !items.has(e.id));
+    rects.push(...placed.values());
+    box = frameAround(rects);
+    // The grown frame may now cover one left out, which would show in the group and stay behind on its drag.
+    reach();
+  }
   const frame = createGroupFrame(box, options.label(tree.rootId), { role: "general", pantheon: options.pantheon });
-  const framed = [...elements.map((e) => (tree.ids.has(e.id) || items.has(e.id) ? changed(e, { frameId: frame.id }) : e)), frame];
+  const framed = [
+    ...elements.map((e) => {
+      const spot = placed.get(e.id);
+      if (spot) return changed(withoutKeptOut(e), { frameId: frame.id, x: spot.x, y: spot.y });
+      return tree.ids.has(e.id) || items.has(e.id) ? changed(withoutKeptOut(e), { frameId: frame.id }) : e;
+    }),
+    frame,
+  ];
   // What the new frame covers moves out of its way, as when a group grows: never what the user holds.
   const roomy = withRoomForGroups(elements, framed);
-  const stood = new Map(live.map((e) => [e.id, e]));
-  const isDragged = options.isDragged ?? (() => false);
   const block = (e: ExcalidrawElement) => nodeKindOf(e) !== null || e.type === "frame";
   const moved = (e: ExcalidrawElement) => {
     const was = stood.get(e.id);

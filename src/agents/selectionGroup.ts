@@ -10,11 +10,12 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
 import { boxOf, containerOf } from "./arrangeDrawings";
-import { anchorsOf, isGroupItem } from "./attachments";
+import { anchorsOf, isGroupItem, strandedItems, withoutKeptOut } from "./attachments";
 import { boundsOf, frameAround, overlap } from "./groupLayout";
 import { pantheonForNewGroup } from "./naming";
 import { PANTHEONS } from "./names";
 import { withNewNest } from "./nests";
+import { placeBeside } from "./placeBeside";
 import { screenRectOf } from "./placement";
 import { isWire } from "./wires";
 
@@ -188,9 +189,10 @@ function nestingOf(live: readonly ExcalidrawElement[], selected: readonly Excali
  * them and every output or board one of them made (`isGroupItem`). The frame
  * goes around this box, so this box is the one nothing else may stand in.
  * `outputs` are the carried outputs and boards it holds: they become members
- * of the group. A carried note stays in
- * no frame (its watch keeps it beside its host); a carried item outside the box
- * stays outside the frame, as it did. `enclosed`: the drawings in no frame that
+ * of the group, and so, placed beside their agent, do the ones outside the box
+ * (`withNewGroup`), but for the ones the user took out of their agent's frame. A
+ * carried note stays in no frame (its watch keeps it beside its host).
+ * `enclosed`: the drawings in no frame that
  * stand wholly in the box, each whole, which join the group too.
  */
 function groupBox(
@@ -314,22 +316,39 @@ function labelShows(frame: Rect, view: CanvasView): boolean {
  * and the items selected with them) wrapped in a new general group of
  * `pantheon`, named after it, and that group's frame. The frame fits the
  * members and what they carry between them: the outputs they showed and the
- * boards they opened there join the group with them, and so do the drawings
+ * boards they opened join the group with them (the ones the frame does not
+ * reach are placed beside their agent, the frame grown to hold them, unless the
+ * user took them out of their agent's frame), and so do the drawings
  * standing wholly in their box; a quick note stays in no frame, as beside any
  * grouped terminal (a frame would clip it, and the note watch takes it out
  * again). The frame comes last: Excalidraw keeps a frame above its children.
- * Nothing moves.
+ * Nothing moves, but for an output or a board the frame does not reach: it is put
+ * beside its agent (./placeBeside.ts), which grows the frame and makes room for it.
  */
 export function withNewGroup(elements: readonly ExcalidrawElement[], members: readonly ExcalidrawElement[], pantheon: string): { elements: ExcalidrawElement[]; frame: ExcalidrawElement } {
   // The pantheon is unused by the other groups, so its label is a name no other group has; the agents keep theirs.
   const name = PANTHEONS.find((p) => p.id === pantheon)?.label ?? pantheon;
-  const { box, outputs, enclosed } = groupBox(
-    elements.filter((e) => !e.isDeleted),
-    members,
-  );
+  const live = elements.filter((e) => !e.isDeleted);
+  const { box, outputs, enclosed } = groupBox(live, members);
   const frame = createGroupFrame(frameAround([box]), name, { role: "general", pantheon });
   const children = new Set([...members.map((t) => t.id), ...outputs, ...enclosed]);
-  return { elements: [...elements.map((e) => (children.has(e.id) ? newElementWith(e, { frameId: frame.id }) : e)), frame], frame };
+  // One the frame covers, or the user picked, is in the group for good: no longer one the user took out.
+  const grouped = [...elements.map((e) => (children.has(e.id) ? withoutKeptOut(newElementWith(e, { frameId: frame.id })) : e)), frame];
+  // What the members showed or opened and the frame does not reach, outside every frame (shown before they were grouped):
+  // beside its agent in the group as it would have been after, the frame grown to hold it; never the ones the user took out.
+  // Not a locked one: the user pinned it where it stands, and it would have to move.
+  const stranded = strandedItems(live, new Set(members.map((m) => m.id))).filter((e) => !children.has(e.id) && !e.locked);
+  if (stranded.length === 0) return { elements: grouped, frame };
+  const anchorOf = anchorsOf(live);
+  let next: readonly ExcalidrawElement[] = grouped;
+  for (const item of stranded) {
+    next = placeBeside(
+      next.filter((e) => e.id !== item.id),
+      item,
+      anchorOf(item)!.anchor,
+    );
+  }
+  return { elements: [...next], frame: next.find((e) => e.id === frame.id) ?? frame };
 }
 
 /**

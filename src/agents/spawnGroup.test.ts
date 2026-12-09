@@ -156,14 +156,62 @@ describe("a family's group and what its agents showed", () => {
     expect(inside(rect(board), rect(frame))).toBe(true);
   });
 
-  it("leaves an output that stands away from the family where it is, in no frame: the frame does not stretch to reach it", async () => {
+  it("leaves an output the user took out of its agent's frame where it is, in no frame: the frame does not stretch to reach it", async () => {
     const parent = at("batman");
     await batmanShowed("far", parent.x - 3000, parent.y);
+    scene = scene.map((e) => (e.id === "far" ? ({ ...e, customData: { ...e.customData, keptOut: true } } as ExcalidrawElement) : e));
     const result = withFamilyGroup(scene, "batman", () => null, options)!;
     const frame = result.elements.find((e) => e.id === result.frameId)!;
     const spot = { x: parent.x + parent.width + GROUP_GAP, y: parent.y, width: parent.width, height: parent.height };
     expect(rect(frame)).toEqual(frameAround([rect(parent), spot]));
     expect(result.elements.find((e) => e.id === "far")!.frameId).toBeNull();
+  });
+
+  it("takes in an output that stands away from the family, shown before it was grouped: beside its agent, in the frame, held by it", async () => {
+    const parent = at("batman");
+    await batmanShowed("far", parent.x - 3000, parent.y + 2000);
+    const result = withFamilyGroup(scene, "batman", () => null, options)!;
+    expect(result).not.toBeNull();
+    const frame = result.elements.find((e) => e.id === result.frameId)!;
+    const far = result.elements.find((e) => e.id === "far")!;
+    expect(far.frameId).toBe(frame.id);
+    expect(inside(rect(far), rect(frame))).toBe(true);
+    expect(far.x).toBe(parent.x + parent.width + NODE_GAP);
+    // Not stretched across the canvas to where it stood, and the frame stays last, above its members.
+    expect(frame.width).toBeLessThan(3000);
+    expect(result.elements[result.elements.length - 1].id).toBe(frame.id);
+  });
+
+  it("takes in a board its parent opened away from the family, and moves with the frame: the same offset after the group is dragged", () => {
+    const parent = at("batman");
+    scene = [...scene, node("kanban", "board", parent.x + 5000, parent.y + 3000, { attachedTo: "batman" })];
+    const result = withFamilyGroup(scene, "batman", () => null, options)!;
+    const frame = result.elements.find((e) => e.id === result.frameId)!;
+    const board = result.elements.find((e) => e.id === "board")!;
+    expect(board.frameId).toBe(frame.id);
+    expect(inside(rect(board), rect(frame))).toBe(true);
+    // Excalidraw moves a frame's children with it: the board is one.
+    expect(result.elements.filter((e) => e.frameId === frame.id).map((e) => e.id).sort()).toEqual(["batman", "board"]);
+  });
+
+  it("leaves a far output the user took out of its agent's frame where it is, and takes in the next one, which stands beside its agent", async () => {
+    const parent = at("batman");
+    await batmanShowed("far", parent.x - 3000, parent.y);
+    await batmanShowed("also", parent.x + parent.width + NODE_GAP, parent.y + 900);
+    scene = scene.map((e) => (e.id === "far" ? ({ ...e, customData: { ...e.customData, keptOut: true } } as ExcalidrawElement) : e));
+    const result = withFamilyGroup(scene, "batman", () => null, options)!;
+    const frame = result.elements.find((e) => e.id === result.frameId)!;
+    expect(result.elements.find((e) => e.id === "far")!.frameId).toBeNull();
+    expect(result.elements.find((e) => e.id === "also")!.frameId).toBe(frame.id);
+  });
+
+  it("makes the group all the same when a far output is locked: it stays where it is, outside, rather than moving what the user holds", async () => {
+    const parent = at("batman");
+    await batmanShowed("far", parent.x - 3000, parent.y + 2000);
+    scene = scene.map((e) => (e.id === "far" ? ({ ...e, locked: true } as ExcalidrawElement) : e));
+    const result = withFamilyGroup(scene, "batman", () => null, options);
+    expect(result).not.toBeNull();
+    expect(result!.elements.find((e) => e.id === "far")).toMatchObject({ frameId: null, x: parent.x - 3000, y: parent.y + 2000 });
   });
 
   it("keeps the parent's output in the group as spawn_agent adds sub-agents, inside its frame, no sub-agent on it", async () => {

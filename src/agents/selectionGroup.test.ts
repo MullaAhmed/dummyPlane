@@ -199,14 +199,16 @@ describe("grouping terminals that carry quick notes", () => {
     for (const note of [...notes, right]) expect(scene).toContain(note);
   });
 
-  it("takes an output the terminals showed in their box into the group, a member of its frame; one outside stays where it is", async () => {
+  it("takes an output the terminals showed in their box into the group, a member of its frame; one the user took out of its agent's frame stays where it is", async () => {
     const a = terminal("a", 0, 0);
     const b = terminal("b", 1120, 0);
     await nodesStore.getState().create("o", { workspaceId: "w1", kind: "output", payload: { title: "", source: "a", ui: "", updatedAt: 0 } });
     await nodesStore.getState().create("far", { workspaceId: "w1", kind: "output", payload: { title: "", source: "b", ui: "", updatedAt: 0 } });
     // 560 x 520: it runs 80 under the terminals' 440, and the frame grows to hold it.
     const shown = output("o", 736, 0);
-    const away = output("far", 6000, 0);
+    // The user dragged it out of its agent's group once: marked kept out (src/agents/attachments.ts), no regrouping pulls it back.
+    const placed = output("far", 6000, 0);
+    const away = { ...placed, customData: { ...placed.customData, keptOut: true } } as ExcalidrawElement;
     scene = [a, b, shown, away];
     const id = groupSelection(["a", "b"], "keyboard")!;
     const made = scene.find((e) => e.id === id)!;

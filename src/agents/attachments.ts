@@ -1,4 +1,5 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { groupInfoOf } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { noteLinkOf } from "@/nodes/note/link";
 import { isManagerRecord, nodesStore } from "@/store/nodes";
@@ -11,13 +12,18 @@ import { isManagerRecord, nodesStore } from "@/store/nodes";
  * - inside a group, an item in its anchor's frame shares the anchor's place in
  *   the grid, where it stood beside it. An agent in a group shows its output
  *   and opens its board there, members of the frame (./placeBeside.ts); "Group",
- *   a link that groups agents, and the group a family gets at its first
- *   sub-agent (./spawnGroup.ts) take them in with their agents (`isGroupItem`);
+ *   a link that groups agents, an agent dropped into a frame, and the group a
+ *   family gets at its first sub-agent (./spawnGroup.ts) take them in with their
+ *   agents (`isGroupItem`), each placed beside its agent as above when it stood
+ *   elsewhere, the frame grown to hold it;
  * - Arrange never makes an item outside the frame of its anchor's group a
  *   member of it (closing, ungrouping and the grid's free cells go by the
- *   frame): one the user dragged out, or shown before outputs went in. It
- *   stays outside the frame and goes with the side of the frame it stands by,
- *   as the frame fits its members again; or, `beside`, it keeps its place
+ *   frame): it stays outside the frame and goes with the side of the frame it
+ *   stands by, as the frame fits its members again. Few stand so: an output or
+ *   a board joins its agent's group whenever the agent does, wherever it stood
+ *   (`strandedItems`), but for one the user dragged out of the frame, which is
+ *   marked (`withKeptOutMarked`, watched in ./groupItemsWatch.ts) and left out;
+ *   or, `beside`, it keeps its place
  *   beside its anchor wherever that goes in the grid, and the grid makes room
  *   for it there (a quick note, which its own watch keeps beside its host);
  * - on the canvas, the item and its anchor's block (a group, a spawn tree, a
@@ -105,6 +111,75 @@ export function groupItemAnchors(elements: readonly ExcalidrawElement[]): (eleme
 
 /** Every rule; the first that names a live element wins. */
 export const ANCHOR_RULES: readonly AnchorRule[] = [markedAnchor, outputSource, noteHost, missionAnchor];
+
+/** `customData` key of an output or a board the user took out of its agent's group frame (`withKeptOutMarked`). */
+const KEPT_OUT = "keptOut";
+
+/** Whether the user took `element` out of its agent's group frame: no grouping pulls it back in (`strandedItems`). */
+export function isKeptOut(element: ExcalidrawElement): boolean {
+  return element.customData?.[KEPT_OUT] === true;
+}
+
+/** `element` with `fields`, its version bumped as Excalidraw's newElementWith does (tests cannot load Excalidraw). */
+function bumped<T extends ExcalidrawElement>(element: T, fields: Partial<T>): T {
+  return { ...element, ...fields, version: element.version + 1, versionNonce: Math.floor(Math.random() * 2 ** 31), updated: Date.now() };
+}
+
+/** `element` no longer marked as kept out (itself when it is not): it joins a group because the frame covers it, or the user picked it. */
+export function withoutKeptOut<T extends ExcalidrawElement>(element: T): T {
+  if (!isKeptOut(element)) return element;
+  const { [KEPT_OUT]: _gone, ...rest } = element.customData ?? {};
+  return bumped(element, { customData: rest } as Partial<T>);
+}
+
+/**
+ * The outputs and boards of the agents `anchorIds` that belong in their group but stand in no frame: shown or opened
+ * before their agent was grouped, or placed outside it. Not the ones the user took out of the frame (`isKeptOut`), nor
+ * a quick note (`beside`: it stays in no frame). `elements` is scanned once; `anchorOf` is `anchorsOf(elements)` by default.
+ */
+export function strandedItems(
+  elements: readonly ExcalidrawElement[],
+  anchorIds: ReadonlySet<string>,
+  anchorOf: (element: ExcalidrawElement) => Attachment | null = anchorsOf(elements),
+): ExcalidrawElement[] {
+  return elements.filter((e) => {
+    if (e.isDeleted || e.frameId || !isGroupItem(e) || isKeptOut(e)) return false;
+    const attachment = anchorOf(e);
+    return attachment !== null && !attachment.beside && anchorIds.has(attachment.anchor);
+  });
+}
+
+/**
+ * `after`, a change of `before` made by the user, with what that change says about the outputs and boards in a group:
+ * - one the user took out of its agent's group frame, the agent staying in it, is marked kept out: a regrouping
+ *   (Group, a link, the family's group) leaves it where it is, as the user put it. An item that leaves with its agent
+ *   (Remove from group, Ungroup, closing the group) is not: the agent left too;
+ * - one back in its agent's frame is no longer marked.
+ * `after` itself when nothing changed.
+ */
+export function withKeptOutMarked(before: readonly ExcalidrawElement[], after: readonly ExcalidrawElement[]): readonly ExcalidrawElement[] {
+  const was = new Map(before.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
+  const live = new Map(after.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
+  const anchorOf = anchorsOf(after);
+  let changed = false;
+  const next = after.map((e) => {
+    if (e.isDeleted || !isGroupItem(e)) return e;
+    const attachment = anchorOf(e);
+    const anchor = attachment && !attachment.beside ? live.get(attachment.anchor) : undefined;
+    const home = anchor?.frameId ? live.get(anchor.frameId) : undefined;
+    if (!anchor || !home || groupInfoOf(home) === null) return e;
+    if (isKeptOut(e)) {
+      if (e.frameId !== home.id) return e;
+      changed = true;
+      return withoutKeptOut(e);
+    }
+    const left = was.get(e.id)?.frameId;
+    if (left !== home.id || e.frameId === home.id || was.get(anchor.id)?.frameId !== home.id) return e;
+    changed = true;
+    return bumped(e, { customData: { ...e.customData, [KEPT_OUT]: true } });
+  });
+  return changed ? next : after;
+}
 
 /**
  * For Arrange: what each element of `elements` is attached to, by `rules`.

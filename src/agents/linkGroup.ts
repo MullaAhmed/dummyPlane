@@ -3,7 +3,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { groupInfoOf } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { placeBeside } from "./placeBeside";
-import { anchorsOf, isGroupItem } from "./attachments";
+import { anchorsOf, isGroupItem, isKeptOut } from "./attachments";
 import { overlap } from "./groupLayout";
 import { groupingOf, withNewGroup } from "./selectionGroup";
 import { spawnTreeOf, type ParentOf } from "./spawnLayout";
@@ -19,7 +19,7 @@ import { rerouteWires } from "./wires";
  *   between them, the group is made around the first one, and the other joins it
  *   (else around the other one, the first joining it).
  * - One in a group: the other joins it, in the first free cell of its grid, as a
- *   new agent of the group does (`placeTerminal`); its outputs come with it.
+ *   new agent of the group does (`placeTerminal`); its outputs come with it, but for one the user took out of its agent's frame.
  *   Never when the frame, grown, would cover a node or a group outside it.
  * - Both in the same group: nothing more.
  * - In two groups: never merged. They are linked, each in its own group, and the
@@ -145,7 +145,8 @@ function joined(elements: readonly ExcalidrawElement[], joiner: ExcalidrawElemen
     groupId,
   );
   const attachedTo = anchorsOf(next);
-  const outputs = next.filter((e) => !e.isDeleted && isGroupItem(e) && attachedTo(e)?.anchor === joiner.id);
+  // Not the ones the user took out of their agent's frame: they stay where they put them.
+  const outputs = next.filter((e) => !e.isDeleted && isGroupItem(e) && !isKeptOut(e) && attachedTo(e)?.anchor === joiner.id);
   for (const output of outputs) {
     next = placeBeside(
       next.filter((e) => e.id !== output.id),
