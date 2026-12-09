@@ -415,7 +415,8 @@ function FilePane({ tab, onOpen, asking }: { tab: StudioTab; onOpen: (path: stri
             </ToolbarButton>
           </Hint>
           <Hint label={t.save} side="bottom">
-            <AccentButton size="sm" disabled={!dirty || saving} onClick={() => void saveFile(tab.path)}>
+            {/* While the disk's question stands, Compare is the one primary: Save, which that question is about, takes the outline (audit 3 F-67). */}
+            <AccentButton size="sm" variant={disk ? "outline" : undefined} disabled={!dirty || saving} onClick={() => void saveFile(tab.path)}>
               <Save />
               {saving ? t.saving : t.saveLabel}
             </AccentButton>

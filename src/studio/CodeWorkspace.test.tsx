@@ -184,6 +184,9 @@ it("asks about the disk in the same bar, right under the tabs, one question at a
   const answers = [...conflict.querySelectorAll<HTMLElement>("button")];
   expect(answers.map((b) => b.textContent)).toEqual(["Compare", "Take the disk's version (loses mine)", "Keep mine (loses the disk's)"]);
   expect(answers.map((b) => b.dataset.variant)).toEqual(["default", "destructive", "destructive"]);
+  // One primary in the view (audit 3 F-67): Save, which the question is about, is the outline while it stands, and the primary again once answered.
+  const save = () => [...modal().querySelectorAll<HTMLElement>("button")].find((b) => b.textContent?.trim() === "Save" && !conflict.contains(b))!;
+  expect(save().dataset.variant).toBe("outline");
   // Closing the tab asks over it, in its place: one bar shows, the newer question; Cancel brings the disk's back.
   await click(modal().querySelector('[aria-label="Close main.ts"]'));
   expect(shown()).toHaveLength(1);
