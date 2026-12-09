@@ -32,10 +32,13 @@ export function Source({ text }: { text: string }) {
 /** A panel's small print: the edit panel's last report, a subagent's answer. */
 export const COMPACT = "gap-1.5 text-xs";
 
-export function Markdown(props: { text: unknown; className?: string; compact?: boolean }) {
+/** A panel's reading sentence: a question put to the person, a plan's summary. The UI step (13 px), where the small print is 12 (audit 3 F-34). */
+export const COMPACT_READING = "gap-1.5 text-(length:--text-ui)";
+
+export function Markdown(props: { text: unknown; className?: string; compact?: boolean; reading?: boolean }) {
   return (
     <div className={cn("min-w-0 break-words", props.className)}>
-      {renderMarkdown(String(props.text ?? ""), props.compact ? { ...MARKDOWN, className: COMPACT } : MARKDOWN)}
+      {renderMarkdown(String(props.text ?? ""), props.reading ? { ...MARKDOWN, className: COMPACT_READING } : props.compact ? { ...MARKDOWN, className: COMPACT } : MARKDOWN)}
     </div>
   );
 }

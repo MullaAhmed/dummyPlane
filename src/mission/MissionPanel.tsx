@@ -210,7 +210,7 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
         {running && <Team nodeId={nodeId} mission={mission} />}
         {running && <GroupsView nodeId={nodeId} mission={mission} />}
         {mission.queue && mission.queue.length > 0 && <Queue nodeId={nodeId} mission={mission} />}
-        {mission.state === "terminee" && <GeneratedText text={mission.summaryUi ?? mission.summary ?? ""} compact className="text-dp-text" />}
+        {mission.state === "terminee" && <GeneratedText text={mission.summaryUi ?? mission.summary ?? ""} compact reading className="text-dp-text" />}
       </div>
       {/*
         Actions stay out of the scrolling body, so they are always visible. Each question stands here in one shape (its
@@ -536,7 +536,7 @@ function Plan({ nodeId, mission }: { nodeId: string; mission: Mission }) {
         {t.planHeading}
         <span className="ml-2 font-mono font-normal text-xs text-dp-text-3 tabular-nums">{t.planTasks(plan.length)}</span>
       </h3>
-      {mission.task && <GeneratedText text={mission.task} compact />}
+      {mission.task && <GeneratedText text={mission.task} compact reading />}
       <ol className="flex flex-col gap-1">
         {plan.map((task, i) => (
           <li key={i} className="rounded-md bg-dp-card px-2 py-1">
@@ -979,7 +979,7 @@ function BlockedPrompt({ members }: { members: readonly Member[] }) {
           <p className={READING}>{t.title(member.name)}</p>
           {/* The agent's own words, drawn (Markdown, or its OpenUI Lang), in a bounded scroller. */}
           <div data-blocked-question className="max-h-24 overflow-y-auto text-dp-text">
-            <GeneratedText text={member.report?.summary ?? ""} compact />
+            <GeneratedText text={member.report?.summary ?? ""} compact reading />
           </div>
           <div className="flex justify-end gap-2">
             <Hint label={t.showTitle(member.name)}>

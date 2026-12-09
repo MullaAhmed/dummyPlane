@@ -920,6 +920,8 @@ it("asks a blocked member's question as a decision in the foot, and its first li
   const ask = foot().querySelector<HTMLElement>('[data-mission-blocked="Robin"]')!;
   expect(ask.querySelector("p")?.textContent).toBe("Robin is blocked");
   expect(ask.querySelector("[data-blocked-question]")?.textContent).toContain("Which codes should the tests use?");
+  // The question's sentence reads at the UI step (13 px) like its title, not at the small print's 12 (audit 3 F-34).
+  expect(ask.querySelector("[data-blocked-question] .text-\\(length\\:--text-ui\\)")).not.toBeNull();
   expect(foot().querySelector('[data-mission-blocked="Batman"]')).toBeNull();
   // Its row says the first line, not behind a hover; the report word keeps the whole summary in its hint.
   expect(host.querySelector('[data-member="Robin"] [data-member-asks]')?.textContent).toBe("No coupon codes in the test data.");

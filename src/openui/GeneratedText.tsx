@@ -20,6 +20,8 @@ export interface GeneratedTextProps {
   source?: boolean;
   /** Markdown at a panel's small print (12px) instead of 14px. */
   compact?: boolean;
+  /** Markdown at a panel's reading step (13px), for what the person must read: a question put to them, a plan's summary. */
+  reading?: boolean;
   /** The output's title, which its header shows: a first heading of an old program that says it again is left out. */
   title?: string;
   /** Called whenever an OpenUI program is read again, with what the kit parsed (the output node reads its verdict from it); never for Markdown. */
@@ -35,9 +37,9 @@ export interface GeneratedTextProps {
  * it is there, or if it cannot load, the raw text shows: never a blank.
  */
 export function GeneratedText(props: GeneratedTextProps) {
-  const { text, source = false, compact = false, className } = props;
+  const { text, source = false, compact = false, reading = false, className } = props;
   if (source) return <Source text={text} />;
-  if (!looksLikeOpenUI(text)) return <Markdown text={text} compact={compact} className={className} />;
+  if (!looksLikeOpenUI(text)) return <Markdown text={text} compact={compact} reading={reading} className={className} />;
   return (
     <ErrorBoundary scope="generated text" fallback={() => <Source text={text} />}>
       <Suspense fallback={<Source text={text} />}>
