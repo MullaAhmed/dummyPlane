@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { GROK_TRUST } from "@/agents/dialogFixtures";
 import { claudeUp, codexUp, geminiUp, promptUp, TRUST_QUIET_MS, trustKey, whenReady, type ReadyProbe } from "./ready";
 
 const TRUST = "Accessing workspace:\n\nQuick safety check: Is this a project you created or one you trust?\n\n❯ No, exit\n  Yes, I trust this folder\n\nEnter to confirm · Esc to cancel";
@@ -90,8 +91,9 @@ describe("Codex's screens", () => {
     expect(codexUp("PS D:\\temp\\spike\\repo> codex")).toBe(false);
     expect(promptUp("codex", CODEX)).toBe(true);
     expect(promptUp("claude", CODEX)).toBe(false);
-    // A CLI dummyPlane cannot read is taken at its word.
+    // A CLI dummyPlane cannot read is taken at its word, but for a question it recognises on its screen.
     expect(promptUp("grok", "")).toBe(true);
+    expect(promptUp("grok", GROK_TRUST)).toBe(false);
   });
 
   it("confirms only « Trust and continue », and reads Claude's prompt as no question of its own", () => {

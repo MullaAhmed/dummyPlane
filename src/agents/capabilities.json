@@ -386,9 +386,9 @@
           "check": "cli-not-installed"
         },
         "dialogs": {
-          "state": "buildable",
-          "how": "screen reader",
-          "source": "S19",
+          "state": "built",
+          "how": "screen reader: a tool's permission, its folder question and its sign-in, found by their numbered options (read from Gemini CLI 0.73's source, not seen on a screen)",
+          "source": "src/agents/dialogAnchored.ts",
           "check": "cli-not-installed"
         },
         "ready": {
@@ -905,9 +905,9 @@
           "check": "cli-not-installed"
         },
         "dialogs": {
-          "state": "probe",
-          "how": "screen reader: its question wording is not known",
-          "source": "S40",
+          "state": "built",
+          "how": "screen reader: a permission request found by its rows and the folder question by its words (read from Grok Build's open source, not seen on a screen)",
+          "source": "src/agents/dialogAnchored.ts",
           "check": "cli-not-installed"
         },
         "ready": {

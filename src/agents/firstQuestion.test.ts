@@ -130,7 +130,7 @@ describe("a launch the user made", () => {
 
   it("reads no screen of a CLI dummyPlane cannot read, nor of a shell", async () => {
     shows(TRUST);
-    await launchAgent("gemini", defaultLaunchOptions("w1"), { x: 0, y: 0 });
+    await launchAgent("qwen", defaultLaunchOptions("w1"), { x: 0, y: 0 });
     await launchAgent("shell", defaultLaunchOptions("w1"), { x: 0, y: 0 });
     await vi.advanceTimersByTimeAsync(2000);
     expect(freshText).not.toHaveBeenCalled();

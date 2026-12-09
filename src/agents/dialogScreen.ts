@@ -1,8 +1,10 @@
 import type { AgentId } from "@/ipc/pty";
+import { anchoredBody, isAnchored } from "./dialogAnchored";
 
 /**
  * What a dialog that waits for the user asks, as its CLI draws it:
- * - `permission`: Claude Code asks to run a tool ("Do you want to proceed?"), Codex to run a command;
+ * - `permission`: Claude Code asks to run a tool ("Do you want to proceed?"), Codex to run a command, Gemini CLI
+ *   ("Allow once") and Grok Build ("Yes, proceed") to run a tool;
  * - `mcp`: Claude Code's "New MCP server(s) found in this project", before its session opens;
  * - `login`: its login screen;
  * - `trust`: whether to trust its folder;
@@ -45,10 +47,25 @@ const MCP = /new MCP servers? found in this project/i;
 const LOGIN = /select login method|paste code here|(log|sign) ?in (with|to) /i;
 /** Claude Code's login screens, which name no keys. */
 const LOGIN_SCREEN = /select login method|paste code here/i;
+/** The line that asks a permission, as each CLI words it (Gemini's from its source, not seen). */
 const PERMISSION: Partial<Record<AgentId, RegExp>> = {
   claude: /^do you want to /i,
   codex: /^(would you like to (run|make|apply)|allow )/i,
+  gemini: /^(apply this change\?|do you want to proceed\?|allow execution of )/i,
 };
+/** A permission request told by its options where its question is no line of its own (Grok's): the rows are in Claude's shape. */
+const PERMISSION_ROWS: Partial<Record<AgentId, RegExp>> = {
+  gemini: /^(❯ )?\d+\. allow once/i,
+  grok: /^(❯ )?\d+\. (yes, proceed|allow once|reject once|always allow:|never allow:|allow all edits)/i,
+};
+/** Its folder question, as each CLI words it. */
+const TRUST: Partial<Record<AgentId, RegExp>> = {
+  codex: /trust this folder\?/i,
+  gemini: /do you trust the files in this folder/i,
+  grok: /do you trust the contents of this directory/i,
+};
+/** Gemini's sign-in question ("How would you like to authenticate for this project?"), from its source. */
+const GEMINI_LOGIN = /how would you like to authenticate|sign in with google|use gemini api key/i;
 const BLOCKS = /automatically block this request in (\d+):(\d\d)/i;
 /** Each text is cut there: it is typed into another agent's terminal. */
 const MAX_TEXT = 160;
@@ -87,16 +104,21 @@ function dialogLines(lines: readonly string[]): string[] | null {
 
 /** Its own lines first: a command it asks to run may well quote another dialog's words. */
 function kindOf(content: readonly string[], agent: AgentId): DialogKind {
-  if (content.some((line) => PERMISSION[agent]?.test(line))) return "permission";
+  // Gemini's and Grok's folder question is their first line: its own words, before a tool's request is looked for.
+  if (isAnchored(agent) && TRUST[agent]?.test(content[0])) return "trust";
+  if (content.some((line) => PERMISSION[agent]?.test(line) || PERMISSION_ROWS[agent]?.test(line))) return "permission";
   const text = content.join(" ");
   if (MCP.test(text)) return "mcp";
-  if (LOGIN.test(text)) return "login";
-  const trust = agent === "codex" ? /trust this folder\?/i.test(text) : /trust/i.test(text) && /folder/i.test(text);
+  if (LOGIN.test(text) || (agent === "gemini" && GEMINI_LOGIN.test(text))) return "login";
+  const asked = TRUST[agent];
+  const trust = asked ? asked.test(text) : /trust/i.test(text) && /folder/i.test(text);
   return trust ? "trust" : "question";
 }
 
 /** Its lines but for its footer and dashed rules, blank lines kept (they part its choices from the rest), none at its end. */
 function bodyOf(screen: string, agent: AgentId): string[] | null {
+  // Gemini's and Grok's questions have no footer to start from: they are read by their options.
+  if (isAnchored(agent)) return anchoredBody(screen, agent);
   if (agent !== "claude" && agent !== "codex") return null;
   const found = dialogLines(screen.split("\n").map(tidy));
   if (!found) return null;

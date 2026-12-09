@@ -82,6 +82,8 @@ export function promptUp(agent: AgentId, screen: string): boolean {
   if (agent === "claude") return claudeUp(screen);
   if (agent === "codex") return codexUp(screen);
   if (agent === "gemini") return geminiUp(screen);
+  // Grok Build's prompt wording is not known: taken at its word, but for a question on its screen (its folder question).
+  if (agent === "grok") return dialogOf(screen, "grok") === null;
   return true;
 }
 

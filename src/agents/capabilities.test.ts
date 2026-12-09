@@ -113,9 +113,9 @@ describe("the capability table: today's abilities, unchanged by it", () => {
     expect(ids(MAPPED_CLIS)).toEqual(["codex", "gemini"]);
   });
 
-  it("reads the questions of Claude and Codex off the screen", () => {
-    expect(AGENT_IDS.filter(answersDialogs)).toEqual(["claude", "codex"]);
-    expect(agentsWith("dialogs")).toEqual(["claude", "codex"]);
+  it("reads the questions of Claude, Codex, Gemini and Grok Build off the screen (the last two from their sources, unseen)", () => {
+    expect(AGENT_IDS.filter(answersDialogs)).toEqual(["claude", "codex", "gemini", "grok"]);
+    expect(agentsWith("dialogs")).toEqual(["claude", "codex", "gemini", "grok"]);
   });
 
   it("attaches the pasted images of Claude and Codex", () => {

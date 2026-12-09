@@ -65,8 +65,8 @@ export function parentCommand(raw: unknown): ParentCommand | string {
 /** An option's words, its number taken off ("2. No" → "No"). */
 export const optionWords = (option: string) => option.replace(/^\d+\.\s*/, "").trim();
 
-/** A permission granted this once: Claude's "Yes", Codex's "Yes, proceed (y)". */
-const YES_ONCE = /^yes(,? (proceed|just this once))?(\s*\(\w+\))?$/i;
+/** A permission granted this once: Claude's "Yes", Codex's and Grok Build's "Yes, proceed (y)", Gemini's "Allow once". */
+const YES_ONCE = /^(yes(,? (proceed|just this once))?(\s*\(\w+\))?|allow once)$/i;
 /** A refusal: "No", "No, and tell Claude what to do differently (esc)". */
 const NO = /^no\b/i;
 /** A choice that grants more than this one request, or changes the session's permission mode (a plan's approval). */

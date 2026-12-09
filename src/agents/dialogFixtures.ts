@@ -187,3 +187,86 @@ export const QUESTION = [
  * node a43a5bab, Claude Code v2.1.x), drawn above Claude's idle prompt. A notice, not a dialog: it names no keys.
  */
 export const MCP_AUTH_NOTICE = "⚠ 1 MCP server needs authentication · run /mcp";
+
+/**
+ * Gemini CLI's and Grok Build's questions, drawn after their sources (Gemini CLI 0.73's `ToolConfirmationMessage`,
+ * `FolderTrustDialog` and `AuthDialog`; Grok Build's `permission_view.rs` and welcome screen), NOT captured: neither CLI is
+ * installed on the build machine. Wording seen live is what a person with the CLI has left to check.
+ */
+export const GEMINI_PERMISSION = [
+  "✦ I'll remove the build output first.",
+  "",
+  "╭──────────────────────────────────────────────────────────────╮",
+  "│ ?  Shell rm -rf dist                                           │",
+  "│                                                                │",
+  "│ rm -rf dist                                                    │",
+  "│ Allow execution of: 'rm'?                                      │",
+  "│                                                                │",
+  "│ ● 1. Allow once                                                │",
+  "│   2. Allow for this session                                    │",
+  "│   3. Allow this command for all future sessions                │",
+  "│   4. No, suggest changes (esc)                                 │",
+  "╰──────────────────────────────────────────────────────────────╯",
+].join("\n");
+
+export const GEMINI_TRUST = [
+  "╭──────────────────────────────────────────────────────────────╮",
+  "│ Do you trust the files in this folder?                         │",
+  "│                                                                │",
+  "│ Trusting a folder allows Gemini to execute commands it suggests.│",
+  "│                                                                │",
+  "│ ● 1. Trust folder (repo)                                       │",
+  "│   2. Trust parent folder (temp)                                │",
+  "│   3. Don't trust                                               │",
+  "╰──────────────────────────────────────────────────────────────╯",
+].join("\n");
+
+export const GEMINI_AUTH = [
+  "╭──────────────────────────────────────────────────────────────╮",
+  "│ Get started                                                    │",
+  "│                                                                │",
+  "│ How would you like to authenticate for this project?           │",
+  "│                                                                │",
+  "│ ● 1. Sign in with Google                                       │",
+  "│   2. Use Gemini API Key                                        │",
+  "│   3. Vertex AI                                                 │",
+  "╰──────────────────────────────────────────────────────────────╯",
+].join("\n");
+
+/** Gemini idle, under a turn that ended on a numbered list: no dialog (the list is no CLI's own words). */
+export const GEMINI_LIST = [
+  "✦ Three options:",
+  "  1. Rewrite the parser",
+  "  2. Patch the lexer",
+  "  3. Leave it",
+  "",
+  "╭──────────────────────────────────────────────────────────────╮",
+  "│ >   Type your message or @path/to/file                         │",
+  "╰──────────────────────────────────────────────────────────────╯",
+  "  ~/repo (main)        no sandbox        gemini-3-pro",
+].join("\n");
+
+export const GROK_PERMISSION = [
+  "● I'll run the tests.",
+  "",
+  " Bash command",
+  " cargo test --workspace",
+  "",
+  " Do you want to run this command?",
+  "",
+  " 1 (●) Yes, proceed",
+  " 2 (○) No, reject (type to add feedback)",
+  " 3 (○) Always allow: cargo test",
+].join("\n");
+
+export const GROK_TRUST = [
+  "",
+  "        Do you trust the contents of this directory?",
+  "                    D:\\temp\\spike\\repo",
+  "",
+  "     Grok Build may run or modify contents in this directory,",
+  "                    posing security risks.",
+  "",
+  "                        y  Yes, proceed",
+  "                        n  No, quit",
+].join("\n");
