@@ -1,18 +1,49 @@
 //! Grok Build (`grok`), the successor of the legacy Cursor CLI. Built from its documentation (docs.grok.com/build, CLI
 //! reference), not run: it is not installed on the build machine, so every flag below is unverified.
 //!
-//! A launch gives it the model (`-m`) and its conversation, the one session id (AN-3b): a new one is named by the id
-//! dummyPlane gives it (`-s <uuid>`), a relaunch takes it up (`-r <id>`) and the folder's latest is `-c`. Its role
-//! (`--rules`) and tools wait for a per-session MCP route the docs do not give (`grok mcp add` keeps a server in its
-//! config), and its permission has no flag for Edits: until then it cannot carry a Fleet.
+//! A launch gives it the model (`-m`), the reasoning effort (`--effort`), the permission (`--permission-mode`, always
+//! written, with the deny rules that keep a push out) and its conversation, the one session id (AN-3b): a new one is
+//! named by the id dummyPlane gives it (`-s <uuid>`), a relaunch takes it up (`-r <id>`) and the folder's latest is `-c`.
+//! All from Grok Build's open documentation (`docs/user-guide`, 14-headless-mode and 22-permissions-and-safety), whose
+//! flags the TUI takes as well as headless runs. Its role (`--rules <text>`, appended to the system prompt) and tools
+//! wait for a per-session MCP route the docs do not give (`grok mcp add` keeps a server in its config): until then it
+//! cannot carry a Fleet.
 
 use super::{CliAdapter, NO_TOOLS_YET, no_fleet, no_pick, uuid_session_id};
 use crate::error::AppResult;
 use crate::pty::shell::{
-    Agent, AgentHooks, ClaudeMode, ShellSyntax, SpawnSpec, binary, checked_model, quote,
+    Agent, AgentHooks, ClaudeMode, Effort, Permission, ShellSyntax, SpawnSpec, binary,
+    checked_model, quote,
 };
 
 pub struct Grok;
+
+/// Every permission is written in full, Ask included, so that nothing a person's own settings say loosens it: Ask is its
+/// default mode, Edits lets file edits go ahead, Work is always-approve (`bypassPermissions`).
+fn permission_mode(permission: Permission) -> &'static str {
+    match permission {
+        Permission::Ask => "default",
+        Permission::Edits => "acceptEdits",
+        Permission::Work => "bypassPermissions",
+    }
+}
+
+/// A push stays out of any permission it is given: deny rules win over every mode, always-approve's included. Git's own
+/// stop (`NO_PUSH_ENV`, which every launch with a permission gets) stands behind it.
+const NO_PUSH_RULES: [&str; 2] = ["Bash(git push)", "Bash(git push *)"];
+
+/// The levels `--effort` takes on every model that has them (a model accepts the ones its menu advertises); `ultra` is
+/// Codex's alone.
+fn effort_level(effort: Effort) -> Option<&'static str> {
+    match effort {
+        Effort::Low => Some("low"),
+        Effort::Medium => Some("medium"),
+        Effort::High => Some("high"),
+        Effort::Xhigh => Some("xhigh"),
+        Effort::Max => Some("max"),
+        Effort::Ultra => None,
+    }
+}
 
 impl CliAdapter for Grok {
     fn label(&self) -> &'static str {
@@ -31,6 +62,18 @@ impl CliAdapter for Grok {
         };
         if let Some(model) = launch.model.as_deref() {
             line.push_str(&format!(" -m {}", quote(syntax, checked_model(model)?)));
+        }
+        if let Some(level) = launch.effort.and_then(effort_level) {
+            line.push_str(&format!(" --effort {level}"));
+        }
+        if let Some(permission) = launch.permission {
+            line.push_str(&format!(
+                " --permission-mode {}",
+                permission_mode(permission)
+            ));
+            for rule in NO_PUSH_RULES {
+                line.push_str(&format!(" --deny {}", quote(syntax, rule)));
+            }
         }
         // Parsing guarantees a bare UUID, which never needs quoting.
         match (
@@ -62,7 +105,14 @@ impl CliAdapter for Grok {
     }
 
     fn delivers(&self) -> &'static [&'static str] {
-        &["model", "sessionId", "resume", "continue"]
+        &[
+            "model",
+            "effort",
+            "permission",
+            "sessionId",
+            "resume",
+            "continue",
+        ]
     }
 }
 
@@ -94,6 +144,46 @@ mod tests {
     }
 
     const SESSION: &str = "00000000-0000-4000-8000-000000000004";
+
+    #[test]
+    fn every_permission_is_written_in_full_with_the_deny_rules_that_keep_a_push_out() {
+        let deny = " --deny 'Bash(git push)' --deny 'Bash(git push *)'";
+        for (permission, mode) in [
+            ("ask", "default"),
+            ("edits", "acceptEdits"),
+            ("work", "bypassPermissions"),
+        ] {
+            assert_eq!(
+                line(json!({ "permission": permission }))
+                    .unwrap()
+                    .as_deref(),
+                Some(format!("grok --permission-mode {mode}{deny}").as_str()),
+                "{permission}"
+            );
+        }
+        // None given: Grok's own settings, no flag and no rule.
+        assert_eq!(line(json!({})).unwrap().as_deref(), Some("grok"));
+    }
+
+    #[test]
+    fn takes_the_effort_its_menu_has_and_leaves_codex_s_ultra_off() {
+        for (effort, level) in [
+            ("low", "low"),
+            ("medium", "medium"),
+            ("high", "high"),
+            ("xhigh", "xhigh"),
+            ("max", "max"),
+        ] {
+            assert_eq!(
+                line(json!({ "effort": effort })).unwrap().as_deref(),
+                Some(format!("grok --effort {level}").as_str())
+            );
+        }
+        assert_eq!(
+            line(json!({ "effort": "ultra" })).unwrap().as_deref(),
+            Some("grok")
+        );
+    }
 
     #[test]
     fn a_new_conversation_is_named_by_the_id_it_is_given_and_a_relaunch_takes_it_up() {

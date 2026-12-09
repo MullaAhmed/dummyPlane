@@ -190,11 +190,10 @@ describe("the General rows follow the capability table", () => {
     expect(modelCalls).toEqual([]);
   });
 
-  it("shows a Grok Build terminal its Model name alone: it has no Edits flag documented", async () => {
+  it("shows a Grok Build terminal its Model name, Effort and Permissions: its mode flag takes Edits too", async () => {
     await show(terminal("grok"));
-    expect(rows()).toContain("Model");
-    expect(rows()).not.toContain("Permissions");
-    expect(rows()).not.toContain("Effort");
+    expect(rows()).toEqual(expect.arrayContaining(["Model", "Effort", "Permissions"]));
+    expect(await optionsOf("Permissions")).toEqual(["Grok Build's settings", "Ask first", "Edit files", "Edit and run"]);
   });
 
   it("shows no launch setting on a Shell, a Custom command or an Ollama chat", async () => {
@@ -387,10 +386,11 @@ describe("the fold of what the CLI does not do", () => {
     expect(foldRows()).toContain("Remote Control: Aider has none");
   });
 
-  it("lists a Grok Build's Permissions and Effort as not yet, since neither is built", async () => {
+  it("lists what a Grok Build has not yet, and no longer its Permissions nor Effort", async () => {
     await show(terminal("grok"));
     await act(async () => fold()!.click());
-    expect(foldRows()).toEqual(expect.arrayContaining(["Effort: Not yet on Grok Build", "Permissions: Not yet on Grok Build"]));
+    expect(foldRows()).toEqual(expect.arrayContaining(["Remote Control: Not yet on Grok Build", "Skills, plugins, MCP servers: Not yet on Grok Build"]));
+    expect(foldRows().join("\n")).not.toMatch(/Effort|Permissions/);
   });
 
   it("is not there for Claude, which does it all, nor for a bare terminal", async () => {

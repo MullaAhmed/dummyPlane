@@ -953,15 +953,15 @@
           "check": "cli-not-installed"
         },
         "effort": {
-          "state": "buildable",
-          "how": "--effort <level>: its levels are not documented",
-          "source": "S40",
+          "state": "built",
+          "how": "--effort <level> (low to max; a model takes the levels its menu advertises), from Grok Build's open docs, not run here",
+          "source": "src-tauri/src/agents/cli/grok.rs",
           "check": "cli-not-installed"
         },
         "permission": {
-          "state": "probe",
-          "how": "--always-approve (alias --yolo) for Work; no flag for Edits is documented",
-          "source": "S40",
+          "state": "built",
+          "how": "--permission-mode default | acceptEdits | bypassPermissions, always written, from Grok Build's open docs, not run here",
+          "source": "src-tauri/src/agents/cli/grok.rs",
           "check": "cli-not-installed"
         },
         "readOnly": {
@@ -1031,9 +1031,9 @@
           "check": "cli-not-installed"
         },
         "pushGuard": {
-          "state": "probe",
-          "how": "--deny rules",
-          "source": "S40",
+          "state": "built",
+          "how": "--deny 'Bash(git push)' and 'Bash(git push *)': deny rules win over every mode (Grok Build's open docs, not run here)",
+          "source": "src-tauri/src/agents/cli/grok.rs",
           "check": "cli-not-installed"
         },
         "mirrors": {

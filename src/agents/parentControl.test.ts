@@ -28,8 +28,8 @@ describe("the commands a parent may run", () => {
   });
 
   it("refuses plain text, a shell command and an empty one: a command, never text", () => {
-    expect(parentCommand("please stop")).toContain("Only one of Claude Code's commands");
-    expect(parentCommand("!rm -rf /")).toContain("Only one of Claude Code's commands");
+    expect(parentCommand("please stop")).toContain("Only one of these commands");
+    expect(parentCommand("!rm -rf /")).toContain("Only one of these commands");
     expect(parentCommand("")).toContain("Which command");
     expect(parentCommand(42)).toContain("Which command");
   });

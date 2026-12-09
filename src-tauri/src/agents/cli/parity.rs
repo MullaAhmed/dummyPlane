@@ -195,6 +195,8 @@ fn probe(agent: Agent, cell: &str) -> Option<String> {
         Agent::Grok => {
             let launch = match cell {
                 "model" => json!({ "model": "grok-4" }),
+                "effort" => json!({ "effort": "high" }),
+                "permission" => json!({ "permission": "edits" }),
                 "sessionId" => json!({ "mode": "new", "sessionId": SESSION }),
                 "resume" => json!({ "mode": "resume", "sessionId": SESSION }),
                 "continue" => json!({ "mode": "continue", "sessionId": SESSION }),
@@ -250,6 +252,8 @@ fn shows(agent: Agent, cell: &str) -> &'static str {
         (Agent::Gemini, "resume") => "--resume 0",
         (Agent::Gemini, "continue") => "--resume latest",
         (Agent::Grok, "model") => "-m 'grok-4'",
+        (Agent::Grok, "effort") => "--effort high",
+        (Agent::Grok, "permission") => "--permission-mode acceptEdits",
         (Agent::Grok, "sessionId") => " -s ",
         (Agent::Grok, "resume") => " -r ",
         (Agent::Grok, "continue") => " -c",

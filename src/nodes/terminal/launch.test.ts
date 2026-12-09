@@ -262,8 +262,8 @@ describe("the launch block of every CLI", () => {
 
   it("sends the effort chosen to every CLI whose effort cell is built, and to no other", () => {
     // Codex reads it as `-c model_reasoning_effort=`; Gemini's is its settings' only, and the rest have none built yet.
-    for (const agent of ["claude", "codex"] as const) expect(buildSpawnSpec(of(agent, { effort: "high" }), "new").launch, agent).toMatchObject({ effort: "high" });
-    for (const agent of ["gemini", "grok", "qwen", "cursor", "opencode", "aider"] as const) expect(buildSpawnSpec(of(agent, { effort: "max" }), "new").launch, agent).not.toHaveProperty("effort");
+    for (const agent of ["claude", "codex", "grok"] as const) expect(buildSpawnSpec(of(agent, { effort: "high" }), "new").launch, agent).toMatchObject({ effort: "high" });
+    for (const agent of ["gemini", "qwen", "cursor", "opencode", "aider"] as const) expect(buildSpawnSpec(of(agent, { effort: "max" }), "new").launch, agent).not.toHaveProperty("effort");
     expect(buildSpawnSpec(of("codex"), "new").launch).not.toHaveProperty("effort");
   });
 
@@ -502,9 +502,9 @@ describe("the launch settings a launch reads (the edit panel's restart offer)", 
     expect(launchSettingsOf(of("claude", chosen))).toMatchObject({ model: "gpt-5.5", effort: "high", permission: "edits", accountId: "work" });
     // The account is Claude's profile; the others have no such folder.
     expect(launchSettingsOf(of("codex", chosen))).toMatchObject({ model: "gpt-5.5", effort: "high", permission: "edits", accountId: "" });
-    // Gemini's effort is its settings' only; Grok Build has a model and no permission or effort built yet.
+    // Gemini's effort is its settings' only; Grok Build has all three.
     expect(launchSettingsOf(of("gemini", chosen))).toMatchObject({ model: "gpt-5.5", effort: "", permission: "edits", accountId: "" });
-    expect(launchSettingsOf(of("grok", chosen))).toMatchObject({ model: "gpt-5.5", effort: "", permission: "", accountId: "" });
+    expect(launchSettingsOf(of("grok", chosen))).toMatchObject({ model: "gpt-5.5", effort: "high", permission: "edits", accountId: "" });
     for (const agent of ["shell", "custom", "ollama", "aider", "opencode"] as const) expect(launchSettingsOf(of(agent, chosen)), agent).toMatchObject({ model: "", effort: "", permission: "", accountId: "" });
   });
 
@@ -522,7 +522,7 @@ describe("the launch settings a launch reads (the edit panel's restart offer)", 
   it("names the settings a CLI takes from the table, none for Ollama (its model is its own picker's) or a bare terminal", () => {
     expect(["model", "effort", "permission"].filter((setting) => takesSetting("codex", setting as "model"))).toEqual(["model", "effort", "permission"]);
     expect(["model", "effort", "permission"].filter((setting) => takesSetting("gemini", setting as "model"))).toEqual(["model", "permission"]);
-    expect(["model", "effort", "permission"].filter((setting) => takesSetting("grok", setting as "model"))).toEqual(["model"]);
+    expect(["model", "effort", "permission"].filter((setting) => takesSetting("grok", setting as "model"))).toEqual(["model", "effort", "permission"]);
     for (const agent of ["ollama", "shell", "custom"] as const) expect(takesSetting(agent, "model"), agent).toBe(false);
   });
 });
