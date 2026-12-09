@@ -58,7 +58,7 @@ describe("renderMarkdown", () => {
 
   it("renders inline formatting", () => {
     const out = html("**bold** *it* _it2_ `code` [site](https://x.dev)");
-    expect(out).toContain("<strong>bold</strong>");
+    expect(out).toContain('<strong class="font-semibold">bold</strong>');
     expect(out).toContain("<em>it</em>");
     expect(out).toContain("<em>it2</em>");
     expect(out).toMatch(/<code[^>]*>code<\/code>/);

@@ -146,7 +146,7 @@ export function NoteGraph({ notes, current, onOpen }: Props) {
                   strokeWidth={2}
                 />
                 {(view.scale >= LABELS_FROM || hovered === name || open) && (
-                  <text y={radius + 13 / view.scale} textAnchor="middle" fontSize={11.5 / view.scale} fill={open ? "var(--dp-text)" : "var(--dp-text-2)"}>
+                  <text y={radius + 13 / view.scale} textAnchor="middle" fontSize={12 / view.scale} fill={open ? "var(--dp-text)" : "var(--dp-text-2)"}>
                     {name}
                   </text>
                 )}

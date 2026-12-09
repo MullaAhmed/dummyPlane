@@ -39,3 +39,19 @@ it("sizes text on the scale: no arbitrary pixel size (nothing under 12 px), and 
     expect(text.match(/\btext-\[\d+(\.\d+)?px\]/g) ?? [], `${file}: an arbitrary font size`).toEqual([]);
   }
 });
+
+it("keeps inline code, bold and the notes graph's labels on the scale: 12 px, 600, 12 px (audit 3 F-35)", () => {
+  const markdown = readSource("studio/markdown.tsx");
+  // Inline code was 0.9 em of the body (12.6 px at 14), bold the browser's 700.
+  expect(markdown).toContain('className="rounded-sm bg-dp-field px-1 font-mono text-xs"');
+  expect(markdown).toContain('<strong key={k} className="font-semibold">');
+  expect(readSource("notes/NoteGraph.tsx")).toMatch(/fontSize=\{12 \/ view\.scale\}/);
+});
+
+it("writes no size as an em or a fraction, and no weight above 600, in any component", () => {
+  for (const [file, text] of Object.entries(sourceFiles())) {
+    expect(text.match(/\btext-\[[\d.]+(em|rem)\]/g) ?? [], `${file}: a font size off the scale`).toEqual([]);
+    expect(text.match(/fontSize=\{\d+\.\d+/g) ?? [], `${file}: a fractional font size`).toEqual([]);
+    expect(text.match(/(?<![\w-])font-(bold|extrabold|black)\b/g) ?? [], `${file}: a weight above 600`).toEqual([]);
+  }
+});

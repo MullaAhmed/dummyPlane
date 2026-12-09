@@ -140,7 +140,7 @@ export function renderInline(text: string, options: MarkdownOptions = {}): React
     const k = key++;
     if (m[1] !== undefined) {
       out.push(
-        <code key={k} className="rounded-sm bg-dp-field px-1 font-mono text-[0.9em]">
+        <code key={k} className="rounded-sm bg-dp-field px-1 font-mono text-xs">
           {m[1]}
         </code>,
       );
@@ -160,7 +160,7 @@ export function renderInline(text: string, options: MarkdownOptions = {}): React
           </a>,
         );
     } else if (m[6] !== undefined || m[7] !== undefined) {
-      out.push(<strong key={k}>{renderInline(m[6] ?? m[7], options)}</strong>);
+      out.push(<strong key={k} className="font-semibold">{renderInline(m[6] ?? m[7], options)}</strong>);
     } else {
       out.push(<em key={k}>{renderInline(m[8] ?? m[9], options)}</em>);
     }
