@@ -1,0 +1,72 @@
+import { agentModels, type ModelChoice } from "@/ipc/agentModels";
+import type { AgentId } from "@/ipc/pty";
+import { ANY_EFFORT_LEVELS, EFFORT_LEVELS, readEffort, type EffortLevel } from "@/mission/router";
+import { errorText } from "@/lib/format";
+import type { TerminalPayload } from "@/nodes/types";
+import { can } from "./capabilities";
+
+/**
+ * The models a CLI offers, as the edit panel reads them: on their way, refused with one line, here, or none listed (an
+ * answer with no model in it names nothing to choose: the panel takes a typed name, as for a CLI that lists none).
+ */
+export type ModelsRead = { state: "loading" } | { state: "error"; message: string } | { state: "none" } | { state: "ready"; models: ModelChoice[] };
+
+/** The effort levels of a CLI's model list, lightest first: the chosen model's, else the ones every model takes (its own pick is one of them). */
+export function levelsOf(models: readonly ModelChoice[], model: string | undefined): EffortLevel[] {
+  const known = (choice: ModelChoice) => choice.efforts.map(readEffort).filter((level): level is EffortLevel => level !== undefined);
+  const chosen = model ? models.find((choice) => choice.id === model) : undefined;
+  const sets = chosen ? [known(chosen)] : models.map(known);
+  return sets.length === 0 ? [] : ANY_EFFORT_LEVELS.filter((level) => sets.every((set) => set.includes(level)));
+}
+
+/**
+ * The levels the Effort row offers: Claude's five where the CLI lists no models (`read` null), and for one that does, the
+ * chosen model's, none while the list is on its way, refused or empty (the row is then a line, or gone).
+ */
+export const effortLevelsShown = (read: ModelsRead | null, model: string | undefined): readonly EffortLevel[] =>
+  read === null ? EFFORT_LEVELS : read.state === "ready" ? levelsOf(read.models, model) : [];
+
+/** How long a read of a CLI's models is believed: as long as the CLI's own list is kept (`agents::models`). */
+const KEPT_MS = 10 * 60 * 1000;
+const seen = new Map<string, { at: number; read: ModelsRead }>();
+/** A CLI that names its models from a list it reads (Codex's catalog): Claude's are built in, and its levels are fixed. */
+const listsModels = (agent: AgentId): boolean => agent !== "claude" && can(agent, "modelList");
+const keyOf = (agent: AgentId, cwd: string) => `${agent}\n${cwd}`;
+
+/** A read that has settled (the panel's, or a launch's): the launch tells from it which level the row shows. */
+export function noteModels(agent: AgentId, cwd: string, read: ModelsRead) {
+  if (read.state !== "loading") seen.set(keyOf(agent, cwd), { at: Date.now(), read });
+}
+
+const modelsSeen = (agent: AgentId, cwd: string): ModelsRead | undefined => {
+  const kept = seen.get(keyOf(agent, cwd));
+  return kept && Date.now() - kept.at < KEPT_MS ? kept.read : undefined;
+};
+
+const refusal = (error: unknown): string =>
+  typeof error === "object" && error !== null && "message" in error ? String((error as { message: unknown }).message) : errorText(error);
+
+/** Reads the models of a terminal's CLI before a launch that carries an effort, so that `effortTaken` has what the row would show. */
+export async function readModelsForLaunch(payload: TerminalPayload): Promise<void> {
+  const { agent, cwd } = payload;
+  if (!payload.effort || !listsModels(agent) || modelsSeen(agent, cwd)) return;
+  const read = await agentModels(agent, cwd).then(
+    (models): ModelsRead => (Array.isArray(models) && models.length > 0 ? { state: "ready", models } : { state: "none" }),
+    (error: unknown): ModelsRead => ({ state: "error", message: refusal(error) }),
+  );
+  noteModels(agent, cwd, read);
+}
+
+/**
+ * The effort a launch of `payload` takes: the stored one, only while the panel's Effort row would show it. A CLI that
+ * lists its models shows the levels of the model chosen: a list that could not be read, or a model that takes no such level,
+ * leaves the row hidden, and the level stored from before goes unsent (and stays stored). One that was never read this
+ * run is the choice made while the row showed.
+ */
+export function effortTaken(payload: TerminalPayload): EffortLevel | undefined {
+  const { agent, effort } = payload;
+  if (!effort || !can(agent, "effort")) return undefined;
+  if (!listsModels(agent)) return effort;
+  const read = modelsSeen(agent, payload.cwd);
+  return read === undefined || effortLevelsShown(read, payload.model).includes(effort) ? effort : undefined;
+}

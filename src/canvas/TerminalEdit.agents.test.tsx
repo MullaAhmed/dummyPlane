@@ -178,8 +178,8 @@ describe("a Codex terminal's models", () => {
     // Low, medium, high: three stops after Auto.
     expect(slider()!.getAttribute("aria-valuemax")).toBe("3");
     await act(async () => nodesStore.getState().update("t1", { model: "gpt-6.2-sol" }));
-    // "ultra" is no level of the app's: left out, as the Rust side could not take it.
-    expect(slider()!.getAttribute("aria-valuemax")).toBe("4");
+    // Low, medium, high, xhigh and Codex's "ultra", which the Rust side takes too.
+    expect(slider()!.getAttribute("aria-valuemax")).toBe("5");
   });
 
   it("says a model takes no choice of effort, and asks for a model while none suits every model", async () => {

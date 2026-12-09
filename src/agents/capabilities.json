@@ -267,7 +267,7 @@
         },
         "effort": {
           "state": "built",
-          "how": "-c model_reasoning_effort=<level>: Codex's levels are Claude's (low to max, from `codex debug models`); on 0.175 the key is accepted by -c (a misspelt one is refused), its effect needs a live session",
+          "how": "-c model_reasoning_effort=<level>: Codex's levels are Claude's and `ultra` (low to ultra, from `codex debug models`), sent only while the panel's Effort row shows them; on 0.175 the key is accepted by -c (a misspelt one is refused), its effect needs a live session",
           "source": "src-tauri/src/pty/shell.rs",
           "check": "real-app"
         },

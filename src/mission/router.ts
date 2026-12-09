@@ -125,7 +125,10 @@ export function settingsModelLabel(model: string): string {
 
 /** Claude Code's effort levels, lightest first: what `claude --effort` takes (checked against Claude Code 2.1.322). */
 export const EFFORT_LEVELS = ["low", "medium", "high", "xhigh", "max"] as const;
-export type EffortLevel = (typeof EFFORT_LEVELS)[number];
+
+/** Every level a CLI takes: Claude's, and Codex's `ultra` after them (`claude --effort` refuses it: the Rust launch leaves it off). */
+export const ANY_EFFORT_LEVELS = [...EFFORT_LEVELS, "ultra"] as const;
+export type EffortLevel = (typeof ANY_EFFORT_LEVELS)[number];
 
 /** A stored effort level, checked: anything else (a level of another version, a typo) is no level. */
-export const readEffort = (raw: unknown): EffortLevel | undefined => ((EFFORT_LEVELS as readonly unknown[]).includes(raw) ? (raw as EffortLevel) : undefined);
+export const readEffort = (raw: unknown): EffortLevel | undefined => ((ANY_EFFORT_LEVELS as readonly unknown[]).includes(raw) ? (raw as EffortLevel) : undefined);

@@ -3,6 +3,7 @@ import { presetLaunchOf } from "@/agentPresets/ipc";
 import type { AgentPreset } from "@/agentPresets/types";
 import { readTerminalPayload, type TerminalPayload } from "@/nodes/types";
 import { MANAGER_ROLE, STORED_FLEET_ROLE } from "@/ipc/pty";
+import { noteModels } from "@/agents/modelEfforts";
 import { amendLaunch, buildSpawnSpec, canResume, defaultTitle, launchSettingsOf, newConversation, newTerminalPayload, fleetSession, relaunchMode, shellsFor, switchedAgent, takesSetting } from "./launch";
 
 const base = { title: "", cwd: "C:\\code\\dummyplane", agent: "shell" as const, command: "", shell: "default" as const };
@@ -264,6 +265,25 @@ describe("the launch block of every CLI", () => {
     for (const agent of ["claude", "codex"] as const) expect(buildSpawnSpec(of(agent, { effort: "high" }), "new").launch, agent).toMatchObject({ effort: "high" });
     for (const agent of ["gemini", "grok", "qwen", "cursor", "opencode", "aider"] as const) expect(buildSpawnSpec(of(agent, { effort: "max" }), "new").launch, agent).not.toHaveProperty("effort");
     expect(buildSpawnSpec(of("codex"), "new").launch).not.toHaveProperty("effort");
+  });
+
+  it("sends Codex only the effort its Effort row would show: none when its models could not be read, or its model takes no such level", () => {
+    const at = (cwd: string, extra: Partial<TerminalPayload>) => of("codex", { cwd, effort: "max", ...extra });
+    const models = (efforts: string[]) => [{ id: "gpt-6", label: "GPT-6", efforts, defaultEffort: null }];
+    // Never read this run: the choice made while the row showed.
+    expect(buildSpawnSpec(at("C:\\unread", {}), "new").launch).toMatchObject({ effort: "max" });
+    // The list could not be read, or came back empty: the row is gone, and the level stored stays stored, unsent.
+    noteModels("codex", "C:\\refused", { state: "error", message: "no codex" });
+    noteModels("codex", "C:\\empty", { state: "none" });
+    for (const cwd of ["C:\\refused", "C:\\empty"]) expect(buildSpawnSpec(at(cwd, {}), "new").launch, cwd).not.toHaveProperty("effort");
+    expect(launchSettingsOf(at("C:\\refused", {})).effort).toBe("");
+    // Read: the levels of the model chosen, "ultra" among them where the model takes it.
+    noteModels("codex", "C:\\read", { state: "ready", models: [...models(["low", "medium", "max", "ultra"])] });
+    expect(buildSpawnSpec(at("C:\\read", { model: "gpt-6" }), "new").launch).toMatchObject({ effort: "max" });
+    expect(buildSpawnSpec(at("C:\\read", { model: "gpt-6", effort: "ultra" }), "new").launch).toMatchObject({ effort: "ultra" });
+    expect(buildSpawnSpec(at("C:\\read", { model: "gpt-6", effort: "xhigh" }), "new").launch).not.toHaveProperty("effort");
+    // Claude's levels are fixed: its row never depends on a list.
+    expect(buildSpawnSpec(of("claude", { cwd: "C:\\refused", effort: "max" }), "new").launch).toMatchObject({ effort: "max" });
   });
 
   it("carries a Fleet's role for any CLI, so the one that cannot carry it can say so", () => {

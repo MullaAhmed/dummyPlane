@@ -26,7 +26,9 @@ import { claudeLaunchDefaults, type ClaudeLaunchDefaults } from "@/ipc/claudeExt
 import type { ModelChoice } from "@/ipc/agentModels";
 import type { Permission, ShellKind } from "@/ipc/pty";
 import { EXTRA_KINDS, type SubagentExtras } from "@/ipc/subagentExtras";
-import { EFFORT_LEVELS, MODEL_CHOICES, modelLabel, readCliModel, readEffort, settingsModelLabel, type EffortLevel } from "@/mission/router";
+import { MODEL_CHOICES, modelLabel, readCliModel, readEffort, settingsModelLabel, type EffortLevel } from "@/mission/router";
+import { effortLevelsShown, levelsOf } from "@/agents/modelEfforts";
+import { permissionHelpFor } from "./permissionHelp";
 import { missionMessages } from "@/mission/messages";
 import { followRouter, setRouter, useRouterFollow, useRouterOn } from "@/mission/routerState";
 import { folderChange, folderLockOf, sameFolder, type FolderLock } from "@/nodes/terminal/folder";
@@ -225,7 +227,7 @@ function General({
   // A CLI that lists its models (Codex's catalog) names them here, and its effort levels follow the model chosen.
   const listsModels = agent !== undefined && !claude && takes("model") && can(agent, "modelList");
   const models = useAgentModels(agent ?? "claude", session?.cwd ?? "", listsModels);
-  const permissionHelp = (agent && t.permissionHelpBy[agent]) || t.permissionHelp;
+  const permissionHelp = permissionHelpFor(t, agent);
   // Under the folder: why it is fixed, and while Claude runs in another one (started by hand after a `cd`), which:
   // the lists follow it, the next launch doesn't, unless that folder is made the terminal's (a folder that is fixed
   // stays). Not the folder it was moved from: the notice above says that one.
@@ -713,14 +715,6 @@ function Choice(props: { id: string; label: string; value: string; options: read
   );
 }
 
-/** The effort levels of a CLI's model list, in Claude's order: the chosen model's, else the ones every model takes (its own pick is one of them). */
-function levelsOf(models: readonly ModelChoice[], model: string | undefined): EffortLevel[] {
-  const known = (choice: ModelChoice) => choice.efforts.map(readEffort).filter((level): level is EffortLevel => level !== undefined);
-  const chosen = model ? models.find((choice) => choice.id === model) : undefined;
-  const sets = chosen ? [known(chosen)] : models.map(known);
-  return sets.length === 0 ? [] : EFFORT_LEVELS.filter((level) => sets.every((set) => set.includes(level)));
-}
-
 /** A model chosen: and the effort kept only while the new model takes it. */
 function modelChange(current: TerminalPayload | undefined, model: string | undefined, models: readonly ModelChoice[]): Partial<TerminalPayload> {
   const effort = current?.effort;
@@ -751,7 +745,7 @@ function EffortRow({
   const t = useMessages(canvasMessages).selection;
   // Levels that belong to a model nobody could list: nothing to set.
   if (models?.state === "error" || models?.state === "none") return null;
-  const levels = models ? (models.state === "ready" ? levelsOf(models.models, session.model) : []) : EFFORT_LEVELS;
+  const levels = effortLevelsShown(models, session.model);
   if (levels.length === 0) {
     const why = models?.state === "loading" ? t.modelsLoading : session.model ? t.effortNoLevels : t.effortNeedsModel;
     return (

@@ -14,6 +14,7 @@ import { accountsStore, loadAccounts } from "@/accounts/store";
 import { markLaunch, markResumedLaunch } from "@/usage/usageStore";
 import { readSubagentExtras } from "@/ipc/subagentExtras";
 import { grantedFolders, typeBlockFor } from "@/mission/fleetGrants";
+import { readModelsForLaunch } from "@/agents/modelEfforts";
 import { amendLaunch, buildSpawnSpec, launchSettingsOf, sameLaunch, type LaunchMode } from "./launch";
 import { applyShellAgent } from "./shellAgent";
 import { accountsMessages } from "@/accounts/messages";
@@ -113,6 +114,8 @@ export async function startSession(nodeId: string, term: TermSink, payload: Term
   try {
     // A person's Gemini: asked once whether to give it dummyPlane's tools, before it opens with or without them.
     await offerGeminiExtension(payload);
+    // Its CLI's models, read where its effort depends on them: the level goes on only while the panel's row would show it.
+    await readModelsForLaunch(payload);
     const started = withConversationId(nodeId, await withAccount(nodeId, payload, mode));
     // Its agent preset, read from its project now: the preset as it stands is what this process starts with.
     const { preset, deleted } = presetApplies(started) ? await launchPresetOf(nodeId, started) : {};

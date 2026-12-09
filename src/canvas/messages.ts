@@ -106,7 +106,7 @@ export const canvasMessages = defineMessages(
       // `--effort`, Claude Code's levels on a slider; Auto gives no flag.
       effort: "Effort",
       effortAuto: "Auto",
-      efforts: { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max" },
+      efforts: { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra" },
       // Under Auto, before the status line reports a level: where Claude's own level comes from.
       effortAutoHint: "Your settings, else the model's default",
       // Under the effort, while the session runs: the level its status line reports, maybe after /effort.
@@ -116,18 +116,20 @@ export const canvasMessages = defineMessages(
       ownSettings: (cli: string) => `${cli}'s settings`,
       // As a mission words them: files are edits, commands are Bash (and the web, subagents); the rest is refused unasked.
       permissions: { ask: "Ask first", edits: "Edit files", work: "Edit and run" },
-      // Under the choice; any permission given also blocks git push in the session (not a security boundary).
+      // Under the choice; a CLI whose push guard is built (`can(agent, "pushGuard")`) also blocks git push in the session
+      // (not a security boundary), and its line then ends with `pushBlocked`. A CLI without the guard never claims it.
+      pushBlocked: "git push blocked",
       permissionHelp: {
-        ask: "Asks before each edit and command · git push blocked",
-        edits: "Asks before a command · git push blocked",
-        work: "Commands, the network and this PC's logged-in accounts are open to it · git push blocked",
+        ask: "Asks before each edit and command",
+        edits: "Asks before a command",
+        work: "Commands, the network and this PC's logged-in accounts are open to it",
       },
       // The same three where a CLI's words differ, by its id: its sandbox, and Ask leaving its own settings in charge.
       permissionHelpBy: {
         codex: {
-          ask: "Its own settings decide what it asks · git push blocked",
-          edits: "Edits and sandboxed commands in its folder go ahead; a commit asks, or fails · git push blocked",
-          work: "No sandbox: every command runs unasked, the network and this PC's logged-in accounts are open to it · git push blocked",
+          ask: "Its own settings decide what it asks",
+          edits: "Edits and sandboxed commands in its folder go ahead; a commit asks, or fails",
+          work: "No sandbox: every command runs unasked, the network and this PC's logged-in accounts are open to it",
         },
       } as Record<string, { ask: string; edits: string; work: string }>,
       account: "Account",

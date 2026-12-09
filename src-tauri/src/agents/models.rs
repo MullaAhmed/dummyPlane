@@ -12,9 +12,9 @@ use serde_json::Value;
 
 use crate::agents::extras;
 
-/// The reasoning levels dummyPlane sends (`Effort`): Codex's `ultra` hands the task to its own sub-agents, which a
-/// dummyPlane session turns off, so it is not offered.
-const EFFORTS: [&str; 5] = ["low", "medium", "high", "xhigh", "max"];
+/// The reasoning levels dummyPlane sends (`Effort`), Codex's `ultra` among them: it hands the task to Codex's own
+/// sub-agents, which a Fleet's or a Manager's session turns off (`codex_profile::OWN_AGENTS_OFF`) and an agent's does not.
+const EFFORTS: [&str; 6] = ["low", "medium", "high", "xhigh", "max", "ultra"];
 
 /// How long a catalog read is kept: it changes with a Codex update, not within a session.
 const CATALOG_WARM: Duration = Duration::from_secs(600);
@@ -115,15 +115,14 @@ mod tests {
     }
 
     #[test]
-    fn each_takes_the_levels_it_names_and_ultra_is_never_offered() {
+    fn each_takes_the_levels_it_names_ultra_among_them() {
         let models = codex_models(CATALOG).unwrap();
         assert_eq!(models[0].label, "GPT-6.2-Sol");
         assert_eq!(
             models[0].efforts,
-            ["low", "medium", "high", "xhigh", "max"],
-            "ultra hands the task to sub-agents of its own"
+            ["low", "medium", "high", "xhigh", "max", "ultra"]
         );
-        // gpt-5.5 has no max; its default (ultra) is not a level that is sent: none.
+        // gpt-5.5 has no max and no ultra in its list; its default (ultra) is not one of the levels it takes: none.
         assert_eq!(models[1].efforts, ["low", "medium", "high", "xhigh"]);
         assert_eq!(models[1].default_effort, None);
         assert_eq!(models[0].default_effort.as_deref(), Some("low"));

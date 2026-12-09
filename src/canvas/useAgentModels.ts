@@ -1,13 +1,10 @@
 import { useEffect, useState } from "react";
-import { agentModels, type ModelChoice } from "@/ipc/agentModels";
+import { agentModels } from "@/ipc/agentModels";
 import type { AgentId } from "@/ipc/pty";
 import { errorText } from "@/lib/format";
+import { noteModels, type ModelsRead } from "@/agents/modelEfforts";
 
-/**
- * The models a CLI offers, as the edit panel reads them: on their way, refused with one line, here, or none listed (an
- * answer with no model in it names nothing to choose: the panel takes a typed name, as for a CLI that lists none).
- */
-export type ModelsRead = { state: "loading" } | { state: "error"; message: string } | { state: "none" } | { state: "ready"; models: ModelChoice[] };
+export type { ModelsRead };
 
 /** A Tauri command's refusal arrives as `{ kind, message }`, not as an Error. */
 const refusal = (error: unknown): string => {
@@ -25,7 +22,11 @@ export function useAgentModels(agent: AgentId, cwd: string, wanted: boolean): Mo
   useEffect(() => {
     if (!wanted) return;
     let live = true;
-    const settle = (read: ModelsRead) => live && setResult({ token, read });
+    const settle = (read: ModelsRead) => {
+      // Kept for the launch, which sends the effort only while this panel's row would show it.
+      noteModels(agent, cwd, read);
+      if (live) setResult({ token, read });
+    };
     agentModels(agent, cwd).then(
       (models) => settle(Array.isArray(models) && models.length > 0 ? { state: "ready", models } : { state: "none" }),
       (error: unknown) => settle({ state: "error", message: refusal(error) }),

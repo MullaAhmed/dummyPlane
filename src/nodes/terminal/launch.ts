@@ -6,6 +6,7 @@ import { readSubagentExtras } from "@/ipc/subagentExtras";
 import { STORED_FLEET_ROLE, type AgentId, type AgentLaunch, type OllamaLaunch, type ShellKind, type SpawnSpec } from "@/ipc/pty";
 import { can, isAgentCli, startsWithOwnId } from "@/agents/capabilities";
 import { AGENTS } from "@/agents/catalog";
+import { effortTaken } from "@/agents/modelEfforts";
 import { LAUNCH_SETTING_KEYS, type LaunchSettings, type TerminalPayload } from "@/nodes/types";
 import { profileNamed } from "@/accounts/store";
 import { messages } from "@/i18n";
@@ -92,7 +93,7 @@ export const launchSettingsOf = (payload: TerminalPayload): LaunchSettings => {
     shell: payload.shell,
     command: agent === "custom" ? payload.command : "",
     model: takesSetting(agent, "model") ? (payload.model ?? "") : "",
-    effort: takesSetting(agent, "effort") ? (payload.effort ?? "") : "",
+    effort: takesSetting(agent, "effort") ? (effortTaken(payload) ?? "") : "",
     permission: takesSetting(agent, "permission") ? (payload.permission ?? "") : "",
     accountId: agent === "claude" ? (payload.accountId ?? "") : "",
   };
@@ -215,8 +216,10 @@ function launchBlock(payload: TerminalPayload, mode: LaunchMode, preset: AgentPr
     else if (agent === "codex" && mode !== "new" && payload.sessionId) launch.sessionId = payload.sessionId;
     if (payload.permission) launch.permission = payload.permission;
     if (payload.model && !CLAUDE_MODEL_NAME.test(payload.model)) launch.model = payload.model;
-    // The level its CLI takes (Codex's `-c model_reasoning_effort=`); one whose cell is not built reads none.
-    if (payload.effort && can(agent, "effort")) launch.effort = payload.effort;
+    // The level its CLI takes (Codex's `-c model_reasoning_effort=`), while the panel's Effort row would show it: one
+    // whose cell is not built, or whose row is hidden (its models unread, a model that takes no such level), reads none.
+    const effort = effortTaken(payload);
+    if (effort) launch.effort = effort;
   }
   if (agent === "claude" || agent === "codex") {
     const extras = readSubagentExtras(payload.extras);

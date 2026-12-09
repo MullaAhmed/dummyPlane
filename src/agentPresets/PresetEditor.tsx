@@ -12,6 +12,7 @@ import { useMessages } from "@/i18n";
 import type { Permission } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
 import { EFFORT_LEVELS, MODEL_CHOICES, modelLabel, type EffortLevel } from "@/mission/router";
+import { permissionHelpFor } from "@/canvas/permissionHelp";
 import { SettingRow, SettingsGroup, ToggleRow } from "@/settings/parts";
 import { IconButton } from "@/shell/buttons";
 import { CarriedServers } from "./CarriedServers";
@@ -210,7 +211,7 @@ function General(props: Parameters<typeof PresetEditor>[0]) {
         />
         <SettingRow
           label={g.permission}
-          hint={preset.permission ? sel.permissionHelp[preset.permission] : undefined}
+          hint={preset.permission ? permissionHelpFor(sel, "claude")[preset.permission] : undefined}
           control={({ id, describedBy }) => (
             <Choice
               id={id}

@@ -172,9 +172,9 @@ impl ClaudeLaunch {
     }
 }
 
-/// Claude Code's effort levels, as `claude --effort` takes them (Claude Code
-/// 2.1.322: low, medium, high, xhigh, max). The flag, not the settings'
-/// `effortLevel`, which has no `max`. A closed list: it is typed into a shell.
+/// The effort levels a CLI takes: Claude Code's, as `claude --effort` takes them (Claude Code 2.1.322: low, medium,
+/// high, xhigh, max; the flag, not the settings' `effortLevel`, which has no `max`), and Codex's `ultra` beside them
+/// (`-c model_reasoning_effort=ultra`, which `claude --effort` refuses). A closed list: it is typed into a shell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Effort {
@@ -183,6 +183,7 @@ pub enum Effort {
     High,
     Xhigh,
     Max,
+    Ultra,
 }
 
 impl Effort {
@@ -193,7 +194,13 @@ impl Effort {
             Effort::High => "high",
             Effort::Xhigh => "xhigh",
             Effort::Max => "max",
+            Effort::Ultra => "ultra",
         }
+    }
+
+    /// Whether `claude --effort` takes it: Codex's `ultra` it does not, and a flag it refuses would not start.
+    fn claude_takes(self) -> bool {
+        self != Effort::Ultra
     }
 }
 
@@ -215,7 +222,7 @@ pub struct CodexLaunch {
     /// `-m`: a model a parent agent asked for its sub-agent.
     #[serde(default)]
     pub model: Option<String>,
-    /// `-c model_reasoning_effort=`: Codex's levels are the ones of `Effort` (its model catalog's, `codex debug models`).
+    /// `-c model_reasoning_effort=`: Codex's levels are the ones of `Effort`, `ultra` among them (its model catalog's, `codex debug models`).
     #[serde(default)]
     pub effort: Option<Effort>,
     /// A sub-agent's: the skills, MCP servers and plugins its spawner picked for it (`agents::extras`).
@@ -726,7 +733,7 @@ fn claude_node_flags(
     if let Some(model) = launch.model.as_deref() {
         push("--model", Some(quote(syntax, checked_model(model)?)));
     }
-    if let Some(effort) = launch.effort {
+    if let Some(effort) = launch.effort.filter(|effort| effort.claude_takes()) {
         push("--effort", Some(effort.flag_value().to_string()));
     }
     // `--permission-mode`, not `defaultMode` in the settings: Claude's docs confirm the flag for one session.
@@ -1913,6 +1920,7 @@ mod tests {
             Effort::High,
             Effort::Xhigh,
             Effort::Max,
+            Effort::Ultra,
         ] {
             let line = codex_line(
                 CodexLaunch {
@@ -2640,6 +2648,11 @@ mod tests {
         // None given: Claude's own level, no flag.
         assert_eq!(
             with_effort(ClaudeMode::Continue, serde_json::json!(null)),
+            "claude --model 'opus' --continue"
+        );
+        // Codex's `ultra` is a level of the list, but `claude --effort` refuses it: no flag, so Claude starts.
+        assert_eq!(
+            with_effort(ClaudeMode::Continue, serde_json::json!("ultra")),
             "claude --model 'opus' --continue"
         );
         // Anything but one of Claude's levels is refused before a shell sees it.
