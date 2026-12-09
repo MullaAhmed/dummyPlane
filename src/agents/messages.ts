@@ -57,7 +57,7 @@ export const agentsMessages = defineMessages({
       "lord-of-the-rings": "Lord of the Rings",
     },
     // The `done` filter (its id is kept, a saved choice names it) lists the agents at rest: the state table's Ready.
-    filters: { all: "All", waiting: stateWords.waiting, working: stateWords.working, done: stateWords.ready },
+    filters: { all: "All", waiting: stateWords.waiting, working: stateWords.working, done: stateWords.ready, stopped: "Stopped" },
     outsideGroup: "No group",
     // A group's label, worst first: "3 · 1 waiting · 1 working". Nobody waiting or working: every member at rest says "ready", else the count at rest.
     summary: {

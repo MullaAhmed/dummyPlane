@@ -188,9 +188,9 @@ describe("the panel's filter, as it is kept now", () => {
     expect(agentsPanelStore.getState().filter).toBe("all");
   });
 
-  it("moves a filter that no longer exists to the one that took its place: Ready and Stopped to Done", () => {
+  it("moves a filter that no longer exists to the one that took its place: an older Idle to Ready (Stopped is a filter again)", () => {
     expect(readAgentsFilter("idle")).toBe("done");
-    expect(readAgentsFilter("stopped")).toBe("done");
+    expect(readAgentsFilter("stopped")).toBe("stopped");
   });
 
   it("falls back to All on anything else", () => {
@@ -200,7 +200,7 @@ describe("the panel's filter, as it is kept now", () => {
   it("applies it wherever a filter is set, a former one's included", () => {
     mockIPC(() => undefined);
     setAgentsFilter("stopped" as never);
-    expect(agentsPanelStore.getState().filter).toBe("done");
+    expect(agentsPanelStore.getState().filter).toBe("stopped");
     showAgents("idle" as never);
     expect(agentsPanelStore.getState()).toMatchObject({ open: true, filter: "done" });
   });

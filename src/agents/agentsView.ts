@@ -16,13 +16,14 @@ export type PanelState = "working" | "waiting" | "active" | "idle" | "stopped";
 
 /**
  * What the panel's filters show, in their order. `done` (read "Ready", the state table's word; the id is kept, a
- * saved choice names it): not working and not waiting: reported done, finished its turn (idle) or its process ended
- * (stopped). A starting agent, one whose activity is not known yet or a busy console (state `active`) shows under
- * `all` alone.
+ * saved choice names it): not working and not waiting: reported done, or finished its turn (idle). `stopped`: its
+ * process ended, counted apart from Ready because nothing waits to be asked (audit 3 F-64: "Ready 3" over three
+ * stopped terminals); its chip is there only while an agent is stopped. A starting agent, one whose activity is not
+ * known yet or a busy console (state `active`) shows under `all` alone.
  */
-export type PanelFilter = "all" | "waiting" | "working" | "done";
+export type PanelFilter = "all" | "waiting" | "working" | "done" | "stopped";
 
-export const PANEL_FILTERS: readonly { id: PanelFilter; label: string }[] = (["all", "waiting", "working", "done"] as const).map(
+export const PANEL_FILTERS: readonly { id: PanelFilter; label: string }[] = (["all", "waiting", "working", "done", "stopped"] as const).map(
   (id) => ({
     id,
     get label() {
@@ -34,7 +35,8 @@ export const PANEL_FILTERS: readonly { id: PanelFilter; label: string }[] = (["a
 /** Whether an agent shows under `filter` (the Fleets' section filters with the agents). */
 export const inFilter = (agent: Pick<PanelAgent, "state">, filter: PanelFilter): boolean => {
   if (filter === "all") return true;
-  return filter === "done" ? agent.state === "idle" || agent.state === "stopped" : agent.state === filter;
+  if (filter === "done") return agent.state === "idle";
+  return filter === "stopped" ? agent.state === "stopped" : agent.state === filter;
 };
 
 export interface PanelAgent {
@@ -121,9 +123,9 @@ export function panelSections(
 }
 
 export function filterCounts(agents: readonly Pick<PanelAgent, "state">[]): Record<PanelFilter, number> {
-  const counts: Record<PanelFilter, number> = { all: agents.length, waiting: 0, working: 0, done: 0 };
+  const counts: Record<PanelFilter, number> = { all: agents.length, waiting: 0, working: 0, done: 0, stopped: 0 };
   for (const a of agents) {
-    for (const filter of ["waiting", "working", "done"] as const) if (inFilter(a, filter)) counts[filter]++;
+    for (const filter of ["waiting", "working", "done", "stopped"] as const) if (inFilter(a, filter)) counts[filter]++;
   }
   return counts;
 }

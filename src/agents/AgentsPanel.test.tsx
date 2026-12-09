@@ -68,9 +68,9 @@ it("starts New console at the center of the view, the click not taken for a poin
   expect(newConsole).toHaveBeenCalledWith();
 });
 
-it("filters on the store's filter: All, Waiting, Working and Ready, in that order, no Active", async () => {
+it("filters on the store's filter: All, Waiting, Working, Ready and, while an agent is stopped, Stopped, in that order, no Active", async () => {
   const filters = [...host.querySelectorAll<HTMLButtonElement>("[data-filter]")];
-  expect(filters.map((f) => f.textContent?.replace(/\d+$/, ""))).toEqual(["All", "Waiting", "Working", "Ready"]);
+  expect(filters.map((f) => f.textContent?.replace(/\d+$/, ""))).toEqual(["All", "Waiting", "Working", "Ready", "Stopped"]);
   expect(host.querySelector('[data-filter="active"]')).toBeNull();
   await act(async () => filters[3].click());
   expect(agentsPanelStore.getState().filter).toBe("done");
@@ -108,15 +108,16 @@ it("counts and lists the agents by Waiting, Working and Ready; one that starts, 
   }
   await act(async () => canvasStore.getState().setNodeIds(["ada", ...states.map(([id]) => id)]));
   const counts = () => [...host.querySelectorAll<HTMLButtonElement>("[data-filter]")].map((f) => f.textContent);
-  // Ada (stopped), Dee (Ready) and Eve (Done) are at rest or ended: the Ready filter. Gus (activity unknown) and Hal (starting) are in All alone.
-  expect(counts()).toEqual(["All8", "Waiting1", "Working2", "Ready3"]);
+  // Dee (Ready) and Eve (Done) are at rest: the Ready filter; Ada's process ended: Stopped, counted apart (audit 3 F-64). Gus (activity unknown) and Hal (starting) are in All alone.
+  expect(counts()).toEqual(["All8", "Waiting1", "Working2", "Ready2", "Stopped1"]);
   const shown = async (filter: string) => {
     await act(async () => agentsPanelStore.setState({ filter: filter as "all" }));
     return ["Ada", "Bob", "Cy", "Dee", "Eve", "Fay", "Gus", "Hal"].filter((name) => host.textContent?.includes(name));
   };
   expect(await shown("waiting")).toEqual(["Cy"]);
   expect(await shown("working")).toEqual(["Bob", "Fay"]);
-  expect(await shown("done")).toEqual(["Ada", "Dee", "Eve"]);
+  expect(await shown("done")).toEqual(["Dee", "Eve"]);
+  expect(await shown("stopped")).toEqual(["Ada"]);
   expect(await shown("all")).toHaveLength(8);
   // The rows say the same: Eve is Done, Dee Ready, Fay Working again.
   const row = (name: string) => [...host.querySelectorAll("[data-status]")].find((dot) => dot.closest(".group")?.textContent?.includes(name))?.parentElement?.textContent;

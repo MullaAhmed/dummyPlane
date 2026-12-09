@@ -51,9 +51,9 @@ describe("panelStateOf", () => {
   });
 });
 
-it("has exactly four filters: All, Waiting, Working, Ready (no Active: it listed the same agents as Working and the rest)", () => {
-  expect(PANEL_FILTERS.map((f) => f.id)).toEqual(["all", "waiting", "working", "done"]);
-  expect(PANEL_FILTERS.map((f) => f.label)).toEqual(["All", "Waiting", "Working", "Ready"]);
+it("has the filters All, Waiting, Working, Ready and Stopped (no Active: it listed the same agents as Working and the rest)", () => {
+  expect(PANEL_FILTERS.map((f) => f.id)).toEqual(["all", "waiting", "working", "done", "stopped"]);
+  expect(PANEL_FILTERS.map((f) => f.label)).toEqual(["All", "Waiting", "Working", "Ready", "Stopped"]);
 });
 
 describe("panelSections", () => {
@@ -83,11 +83,9 @@ describe("panelSections", () => {
     expect(panelSections(agents, frames, "waiting").map((s) => s.id)).toEqual([null]);
   });
 
-  it("shows under Ready (the filter whose id is done) the agents that rest or ended, and the active ones under All alone", () => {
-    expect(panelSections(agents, frames, "done").map((s) => [s.id, s.agents.map((a) => a.id)])).toEqual([
-      ["g1", ["b"]],
-      ["g2", ["d"]],
-    ]);
+  it("shows under Ready (the filter whose id is done) the agents at rest, under Stopped those whose process ended, and the active ones under All alone", () => {
+    expect(panelSections(agents, frames, "done").map((s) => [s.id, s.agents.map((a) => a.id)])).toEqual([["g1", ["b"]]]);
+    expect(panelSections(agents, frames, "stopped").map((s) => [s.id, s.agents.map((a) => a.id)])).toEqual([["g2", ["d"]]]);
     const unknown = [agent("e", "active")];
     expect(panelSections(unknown, [], "done")).toEqual([]);
     expect(panelSections(unknown, [], "working")).toEqual([]);
@@ -96,15 +94,17 @@ describe("panelSections", () => {
 });
 
 describe("filterCounts", () => {
-  it("counts the agents of each filter: Ready is every agent that rests or ended", () => {
-    expect(filterCounts([agent("a", "working"), agent("b", "working"), agent("c", "stopped")])).toEqual({ all: 3, waiting: 0, working: 2, done: 1 });
+  it("counts the agents of each filter: Ready is the agents at rest, Stopped those whose process ended, apart (audit 3 F-64)", () => {
+    expect(filterCounts([agent("a", "working"), agent("b", "working"), agent("c", "stopped")])).toEqual({ all: 3, waiting: 0, working: 2, done: 0, stopped: 1 });
     expect(
       filterCounts([agent("a", "idle"), agent("b", "stopped"), agent("c", "waiting"), agent("d", "active"), agent("e", "working"), agent("f", "idle")]),
-    ).toEqual({ all: 6, waiting: 1, working: 1, done: 3 });
+    ).toEqual({ all: 6, waiting: 1, working: 1, done: 2, stopped: 1 });
+    // Three stopped terminals read "Stopped 3", never "Ready 3".
+    expect(filterCounts([agent("a", "stopped"), agent("b", "stopped"), agent("c", "stopped")])).toMatchObject({ done: 0, stopped: 3 });
   });
 
   it("counts nobody under the filters when nobody runs; an agent of unknown activity or one that starts is in All alone", () => {
-    expect(filterCounts([])).toEqual({ all: 0, waiting: 0, working: 0, done: 0 });
-    expect(filterCounts([agent("a", "active")])).toEqual({ all: 1, waiting: 0, working: 0, done: 0 });
+    expect(filterCounts([])).toEqual({ all: 0, waiting: 0, working: 0, done: 0, stopped: 0 });
+    expect(filterCounts([agent("a", "active")])).toEqual({ all: 1, waiting: 0, working: 0, done: 0, stopped: 0 });
   });
 });

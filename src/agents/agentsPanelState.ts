@@ -66,13 +66,13 @@ export function releaseAgentsPanel() {
 }
 
 /**
- * A filter as it is kept now: one that no longer exists (an older build's Ready or
- * Stopped) becomes the one that took its place, any other unknown value, the removed
- * Active one included, All.
+ * A filter as it is kept now: one that no longer exists (an older build's Idle)
+ * becomes the one that took its place, any other unknown value, the removed Active
+ * one included, All.
  */
 export function readAgentsFilter(raw: unknown): PanelFilter {
-  if (raw === "all" || raw === "waiting" || raw === "working" || raw === "done") return raw;
-  return raw === "idle" || raw === "stopped" ? "done" : "all";
+  if (raw === "all" || raw === "waiting" || raw === "working" || raw === "done" || raw === "stopped") return raw;
+  return raw === "idle" ? "done" : "all";
 }
 
 export function setAgentsFilter(filter: PanelFilter) {

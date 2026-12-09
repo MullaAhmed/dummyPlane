@@ -186,7 +186,8 @@ export function AgentsPanel() {
         spacing={0.5}
         className="w-full shrink-0 flex-wrap px-2 pt-2 pb-2"
       >
-        {PANEL_FILTERS.map(({ id, label }) => (
+        {/* Stopped is counted apart from Ready, and has its chip only while an agent is stopped (or its filter is on). */}
+        {PANEL_FILTERS.filter(({ id }) => id !== "stopped" || counts.stopped > 0 || filter === "stopped").map(({ id, label }) => (
           <ToggleGroupItem
             key={id}
             value={id}
