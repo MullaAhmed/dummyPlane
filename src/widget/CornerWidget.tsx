@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { ChevronDown, ChevronUp, CircleCheck, Info, MessageSquareText, OctagonX, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { ChevronDown, ChevronUp, CircleCheck, CircleQuestionMark, Info, MessageSquareText, OctagonX, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { formatAgo } from "@/lib/format";
@@ -24,6 +24,24 @@ export const WIDGET_TONES: Record<ToastKind, { Icon: LucideIcon; tone: string }>
 /** The widget's width while it shows its list; collapsed, it is as wide as its line. */
 export const WIDGET_WIDTH = 340;
 
+/**
+ * What marks an unread row, in a 16 px box like the waiting rows' dot (their text starts on one column): the
+ * notification panel's own marks. A question the question mark, an agent that is Ready its resting ring (a check says
+ * Done), the others their tone's icon.
+ */
+function NoticeMark({ row }: { row: WidgetNoticeRow }) {
+  if (row.type === "question") return <CircleQuestionMark aria-hidden data-mark="question" className="mt-0.5 size-4 shrink-0 text-dp-wait" />;
+  if (row.type === "finished" && row.tone === "plain") {
+    return (
+      <span data-mark="ready" className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
+        <StatusDot state="idle" />
+      </span>
+    );
+  }
+  const { Icon, tone } = WIDGET_TONES[row.tone];
+  return <Icon aria-hidden data-mark={row.tone} className={cn("mt-0.5 size-4 shrink-0", tone)} />;
+}
+
 const ROW = "h-auto min-h-8 w-full items-start justify-start gap-2.5 rounded-md px-2 py-1.5 text-left font-normal whitespace-normal";
 
 function Group({ label, children }: { label: string; children: ReactNode }) {
@@ -40,7 +58,7 @@ function AgentRow({ row, now, onGo }: { row: WidgetAgentRow; now: number; onGo: 
     <li>
       <Button type="button" variant="ghost" data-row="agent" onClick={() => onGo({ kind: "agent", nodeId: row.nodeId })} className={ROW}>
         {/* The signature waiting dot, the one every place an agent waits shows. */}
-        <span className="mt-1 flex shrink-0">
+        <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
           <StatusDot state="waiting" />
         </span>
         <span className="min-w-0 flex-1">
@@ -60,11 +78,10 @@ function AgentRow({ row, now, onGo }: { row: WidgetAgentRow; now: number; onGo: 
 }
 
 function NoticeRow({ row, now, onGo }: { row: WidgetNoticeRow; now: number; onGo: (target: WidgetTarget) => void }) {
-  const { Icon, tone } = WIDGET_TONES[row.tone];
   return (
     <li>
       <Button type="button" variant="ghost" data-row="notice" data-type={row.type} onClick={() => onGo({ kind: "notice", id: row.id })} className={ROW}>
-        <Icon aria-hidden className={cn("mt-0.5 size-4", tone)} />
+        <NoticeMark row={row} />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             <span className="min-w-0 flex-1 truncate text-(length:--text-ui) font-medium text-dp-text">{row.title}</span>
@@ -74,8 +91,8 @@ function NoticeRow({ row, now, onGo }: { row: WidgetNoticeRow; now: number; onGo
           </span>
           {row.detail && <span className="mt-0.5 line-clamp-2 block text-(length:--text-ui) leading-5 break-words text-dp-text-2">{row.detail}</span>}
           <span className="mt-0.5 block truncate text-xs text-dp-text-3">
-            <span className="text-dp-text-2">{row.label}</span>
-            {` · ${row.where}`}
+            {row.label && <span className="text-dp-text-2">{`${row.label} · `}</span>}
+            {row.where}
           </span>
         </span>
       </Button>

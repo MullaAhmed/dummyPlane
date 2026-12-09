@@ -362,7 +362,8 @@ describe("where it shows", () => {
     workspacesStore.setState({ activeId: "w2" });
     await turn("batman", LONG);
     expect(sendNotification).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledExactlyOnceWith("Batman · Ready", { description: "Ready for your next message", action: { label: "Show", onClick: expect.any(Function) } });
+    // "Ready" is in the title: the toast does not say it again under it.
+    expect(toast).toHaveBeenCalledExactlyOnceWith("Batman · Ready", { action: { label: "Show", onClick: expect.any(Function) } });
     const action = vi.mocked(toast).mock.calls[0][1]!.action as unknown as { onClick: () => void };
     action.onClick();
     expect(goToAgent).toHaveBeenCalledWith(expect.objectContaining({ id: "batman", workspaceId: "w1" }));
@@ -409,7 +410,8 @@ describe("the notification panel", () => {
     nativeNotificationsStore.setState({ enabled: false });
     await turn("batman", LONG);
     expect(sendNotification).not.toHaveBeenCalled();
-    expect(panel()).toMatchObject([{ type: "finished", title: "Batman · Ready", description: "Ready for your next message", read: false }]);
+    // A turn that ended with nothing to report: Ready once, neutral (no success check), no filler line.
+    expect(panel()).toMatchObject([{ type: "finished", kind: "plain", title: "Batman · Ready", description: undefined, read: false }]);
   });
 
   it("keeps a finish shown as a toast, unread, with the toast's own words", async () => {

@@ -21,7 +21,8 @@ function recordQuestion(nodeId: string) {
   const agent = currentWaitingAgents().find((a) => a.id === nodeId);
   if (!agent) return;
   const t = messages(shellMessages).notification;
-  recordNotification({ type: "question", kind: "info", title: t.title(agent.name, stateOf(agent)), description: bodyOf(agent), context: { nodeId, workspaceId: agent.workspaceId } });
+  // The panel is in the window, not on a lock screen: it keeps the question itself, as the waiting notice shows it.
+  recordNotification({ type: "question", kind: "info", title: t.title(agent.name, stateOf(agent)), description: !agent.decision && agent.message ? agent.message : bodyOf(agent), context: { nodeId, workspaceId: agent.workspaceId } });
 }
 
 /** The state the notification's title says: Waiting, or Blocked for a member whose report asks the person. */

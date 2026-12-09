@@ -125,8 +125,11 @@ describe("the panel", () => {
       "Board done: all 3 cards finished",
       "Robin · Waiting",
     ]);
-    // The row says its type: what it tells, not the popup's tone.
-    expect(rows().map((r) => r.querySelector("[data-type]")?.textContent)).toEqual(["Finished", "Board", "Question"]);
+    // The title says the state of a finish and of a question ("Batman · Failed", "Robin · Waiting"): the row does not say it a
+    // second time. Only a type whose title does not (a board, a change) names it, before the plane.
+    expect(rows().map((r) => r.querySelector("[data-type]")?.textContent)).toEqual([undefined, "Board", undefined]);
+    expect(rows()[0].textContent).not.toMatch(/Finished|Question/);
+    expect(rows()[2].textContent).not.toMatch(/Finished|Question/);
     const first = rows()[0].textContent ?? "";
     expect(first).not.toContain("Error:");
     expect(first).toContain("Tests red");
@@ -137,6 +140,27 @@ describe("the panel", () => {
     expect(rows()[1].textContent).toContain("1 h ago");
     expect(rows()[2].textContent).toContain("No project open");
     expect(rows()[2].textContent).toContain("3 d ago");
+  });
+
+  it("marks a question with a question mark and a Ready agent with the resting ring: the check is for a reported Done", async () => {
+    seed(
+      note("q", "info", "Odin · Waiting", "w1", { description: "Allow edits to src/cart/checkout.ts?" }),
+      note("r", "plain", "Flash · Ready", "w1", { type: "finished" }),
+      note("d", "success", "Loki · Done", "w1", { description: "Login fixed" }),
+    );
+    await open();
+    expect(rows().map((r) => r.querySelector("[data-mark]")?.getAttribute("data-mark"))).toEqual(["question", "ready", "success"]);
+    // The question's own words under its state word, then the place alone.
+    expect(rows()[0].textContent).toContain("Allow edits to src/cart/checkout.ts?");
+    expect(rows()[0].textContent).not.toContain("Question ·");
+    // A Ready row says it once.
+    expect(rows()[1].textContent).not.toMatch(/Ready for your next message|Finished/);
+  });
+
+  it("keeps the Changes filter once there is a change, and the one in force even when it holds nothing", async () => {
+    seed(note("a", "info", "Only a question", "w1"), note("c", "success", "Added a card", "w1", { type: "change" }));
+    await open();
+    expect(document.body.querySelector('[data-filter="changes"]')?.textContent).toBe("Changes1");
   });
 
   it("shows a renamed workspace by its new name, and a closed one as (closed)", async () => {
@@ -189,12 +213,14 @@ describe("the filters", () => {
   const filter = (id: string) => document.body.querySelector<HTMLElement>(`[data-filter="${id}"]`)!;
   const filters = () => [...document.body.querySelectorAll<HTMLElement>("[data-filter]")];
 
-  it("are All, This workspace, Questions, Finished, Boards and Changes, each with its count, and no Errors", async () => {
+  it("are All, This workspace, Questions, Finished, Boards and Changes, each with its count, those with none left out, and no Errors", async () => {
     history();
     await open();
     expect(rows()).toHaveLength(5);
-    expect(filters().map((f) => f.textContent)).toEqual(["All5", "This workspace2", "Questions1", "Finished3", "Boards1", "Changes0"]);
+    // Changes holds none: no filter of nothing, no "Changes 0" wrapping onto a line of its own.
+    expect(filters().map((f) => f.textContent)).toEqual(["All5", "This workspace2", "Questions1", "Finished3", "Boards1"]);
     expect(document.body.querySelector('[data-filter="errors"]')).toBeNull();
+    expect(document.body.querySelector('[data-filter="changes"]')).toBeNull();
   });
 
   it("This workspace keeps what is about the workspace on screen", async () => {
@@ -215,15 +241,17 @@ describe("the filters", () => {
     expect(rowTitles().map((t) => /Question in w2/.exec(t)?.[0])).toEqual(["Question in w2"]);
     await act(async () => filter("finished").click());
     expect(rows()).toHaveLength(3);
-    expect(rows().every((r) => r.querySelector("[data-type]")?.textContent === "Finished")).toBe(true);
+    expect(rowTitles().join(" ")).toMatch(/Failed in w1.*Blocked in w2.*Done in w1/);
     await act(async () => filter("board").click());
     expect(rowTitles().map((t) => /Board in w2/.exec(t)?.[0])).toEqual(["Board in w2"]);
   });
 
   it("says so when a filter keeps nothing, and keeps one filter on", async () => {
-    seed(note("a", "info", "Only a question", "w1"));
+    seed(note("a", "info", "Only a question", "w1"), note("b", "plain", "A board", "w1"));
     await open();
     await act(async () => filter("board").click());
+    // The board goes (cleared elsewhere, read through): the filter in force stays, with its nothing.
+    await act(async () => seed(note("a", "info", "Only a question", "w1")));
     expect(rows()).toHaveLength(0);
     expect(content()?.textContent).toContain("Nothing here");
     // Pressing the filter in force again keeps it on.

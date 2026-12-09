@@ -14,9 +14,9 @@ const NOW = 10 * 60_000;
 const snapshot: WidgetSnapshot = {
   palette: "calm",
   scheme: "light",
-  waiting: [{ nodeId: "storm", title: "Storm has a question", detail: "<b>Which</b> branch?", where: "Alpha › Main", since: NOW - 3 * 60_000 }],
+  waiting: [{ nodeId: "storm", title: "Storm · Waiting", detail: "<b>Which</b> branch?", where: "Alpha › Main", since: NOW - 3 * 60_000 }],
   waitingTotal: 1,
-  unread: [{ id: "n1", type: "finished", tone: "success", title: "Loki · Done", label: "Finished", where: "Alpha › Second", at: NOW - 60_000 }],
+  unread: [{ id: "n1", type: "finished", tone: "success", title: "Loki · Done", label: "", where: "Alpha › Second", at: NOW - 60_000 }],
   unreadTotal: 3,
 };
 
@@ -50,14 +50,30 @@ describe("the corner widget", () => {
     const groups = [...host.querySelectorAll("section section")].map((s) => s.getAttribute("aria-label"));
     expect(groups).toEqual(["Waiting for you", "Unread"]);
     const rows = [...host.querySelectorAll("[data-row]")].map((r) => r.textContent);
-    expect(rows[0]).toContain("Storm has a question");
+    expect(rows[0]).toContain("Storm · Waiting");
     expect(rows[0]).toContain("Alpha › Main");
     expect(rows[0]).toContain("3 min ago");
     expect(rows[1]).toContain("Loki · Done");
-    expect(rows[1]).toContain("Finished · Alpha › Second");
+    // The state is in the title: the place stands alone under it.
+    expect(rows[1]).toContain("Alpha › Second");
+    expect(rows[1]).not.toContain("Finished");
     // Three unread, one shown: the others are counted.
     expect(host.textContent).toContain("+ 2 more");
     expect(host.querySelector("[data-count]")?.textContent).toBe("4");
+  });
+
+  it("marks a question with a question mark and an agent that is Ready with the resting ring, never a check or an \"i\"", async () => {
+    const unread = [
+      { id: "q", type: "question" as const, tone: "info" as const, title: "Odin · Waiting", label: "", where: "Alpha › Main", at: NOW },
+      { id: "r", type: "finished" as const, tone: "plain" as const, title: "Flash · Ready", label: "", where: "Alpha › Main", at: NOW },
+      { id: "d", type: "finished" as const, tone: "success" as const, title: "Loki · Done", label: "", where: "Alpha › Main", at: NOW },
+    ];
+    await render(props({ snapshot: { ...snapshot, unread, unreadTotal: 3 } }));
+    const marks = [...host.querySelectorAll('[data-row="notice"]')].map((row) => row.querySelector("[data-mark]")?.getAttribute("data-mark"));
+    expect(marks).toEqual(["question", "ready", "success"]);
+    // Every mark in a 16 px box, as the waiting rows' dot: their text starts on one column.
+    expect(host.querySelector('[data-row="agent"] span.size-4')).not.toBeNull();
+    expect(host.querySelector('[data-mark="ready"]')?.className).toContain("size-4");
   });
 
   it("shows an agent's message as plain text, never as markup", async () => {

@@ -27,15 +27,17 @@ describe("the corner widget's snapshot", () => {
   it("names each waiting agent with the waiting notice's words, its own message under it, and where it is", () => {
     const snapshot = build({ waiting: [agent("Storm", { message: "Which branch?" }), agent("Fleet", { kind: "fleet", workspaceId: "w2", decision: "plan" })] });
     expect(snapshot.waiting).toEqual([
-      { nodeId: "Storm", title: "Storm has a question", detail: "Which branch?", where: "Alpha › Main", since: 1_000 },
-      { nodeId: "Fleet", title: "Fleet has a plan for you", where: "Alpha › Second", since: 1_000 },
+      // One shape for every row: the name and the state word, one line under it (what it asks), where.
+      { nodeId: "Storm", title: "Storm · Waiting", detail: "Which branch?", where: "Alpha › Main", since: 1_000 },
+      { nodeId: "Fleet", title: "Fleet · Waiting", detail: "Has a plan for your go-ahead", where: "Alpha › Second", since: 1_000 },
     ]);
     expect(snapshot.waitingTotal).toBe(2);
   });
 
   it("lists the unread notifications, newest first as kept, with their type's word and their plane", () => {
     const snapshot = build({ entries: [entry("Loki", { description: "Tests pass" }), entry("Old", { read: true })] });
-    expect(snapshot.unread).toEqual([{ id: "Loki", type: "finished", tone: "success", title: "Loki · Done", detail: "Tests pass", label: "Finished", where: "Alpha › Second", at: 2_000 }]);
+    // A finish says its state in its title: no type's word beside the plane.
+    expect(snapshot.unread).toEqual([{ id: "Loki", type: "finished", tone: "success", title: "Loki · Done", detail: "Tests pass", label: "", where: "Alpha › Second", at: 2_000 }]);
     expect(snapshot.unreadTotal).toBe(1);
   });
 

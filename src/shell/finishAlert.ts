@@ -100,8 +100,11 @@ function lookingAt(agent: OpenAgent): boolean {
   return activeTerminalStore.getState().id === agent.id || keyboardIn() === agent.id || nodeInSight(agent.id);
 }
 
-/** The tone a finish shows in, in the panel: a report's own, a turn or a mission over as done. */
-const FINISH_KINDS: Record<State, ToastKind> = { done: "success", finished: "success", blocked: "warning", failed: "error" };
+/**
+ * The tone a finish shows in, in the panel: a report's own. A turn that ended without one is Ready, which is no success:
+ * neutral, and its row takes the resting ring, never the check a reported Done wears.
+ */
+const FINISH_KINDS: Record<State, ToastKind> = { done: "success", finished: "plain", blocked: "warning", failed: "error" };
 
 /**
  * Tells that a main agent finished. Window not focused: a Windows notification
@@ -117,18 +120,20 @@ async function alert(nodeId: string, state: State, summary: string) {
   if (!agent) return;
   const t = messages(shellMessages).finishAlert;
   const title = messages(shellMessages).notification.title(agent.name, t.states[state]);
-  const body = summaryLine(summary) || (agent.kind === "fleet" && state !== "finished" ? t.missionOver : t.turnOver);
+  // What it said, or a mission's end: a turn over says nothing more than "Ready" in its title, which is not said twice.
+  const said = summaryLine(summary) || (agent.kind === "fleet" && state !== "finished" ? t.missionOver : "");
   const focused = await getCurrentWindow().isFocused();
   const looking = focused && lookingAt(agent);
-  recordNotification({ type: "finished", kind: FINISH_KINDS[state], title, description: body, context: { nodeId: agent.id, workspaceId: agent.workspaceId }, read: looking });
+  recordNotification({ type: "finished", kind: FINISH_KINDS[state], title, description: said, context: { nodeId: agent.id, workspaceId: agent.workspaceId }, read: looking });
   if (!focused) {
-    if (nativeNotificationsStore.getState().enabled) sendNotification({ title, body, extra: { nodeId, finished: true } });
+    // Windows shows a title and a body: the fixed line stays there, where nothing else is under the title.
+    if (nativeNotificationsStore.getState().enabled) sendNotification({ title, body: said || t.turnOver, extra: { nodeId, finished: true } });
     return;
   }
   if (looking) return;
   const canShow = projectsStore.getState().view === "project";
   toast(title, {
-    description: body,
+    ...(said ? { description: said } : {}),
     ...(canShow ? { action: { label: t.show, onClick: () => projectsStore.getState().view === "project" && goToAgent(agent) } } : {}),
   });
 }

@@ -72,6 +72,13 @@ describe("the notification panel", () => {
     expect(questions()).toEqual([{ ...asked, read: false }]);
   });
 
+  it("keeps the question itself in the panel, which is in the window and no lock screen, while Windows shows the fixed line", async () => {
+    agentActivityStore.getState().apply({ nodeId: "batman", activity: "waiting", since: 1, message: "Allow edits to src/cart/checkout.ts?" });
+    await settled();
+    expect(questions()).toEqual([{ ...asked, description: "Allow edits to src/cart/checkout.ts?", read: false }]);
+    expect(sendNotification).toHaveBeenCalledExactlyOnceWith({ title: "Batman · Waiting", body: "Has a question for you", extra: { nodeId: "batman" } });
+  });
+
   it("keeps it whatever the window and the Windows notifications setting: focused, with the setting off", async () => {
     win.isFocused.mockResolvedValue(true);
     nativeNotificationsStore.setState({ enabled: false });

@@ -20,7 +20,7 @@ export const MAX_WAITING = 4;
 /** An agent waiting for the user's answer. */
 export interface WidgetAgentRow {
   nodeId: string;
-  /** "Storm has a question", "Fleet has a plan for you". */
+  /** "Storm · Waiting": the name and the one state word, as every row of the panel and of the widget reads. */
   title: string;
   /** What it says it waits for, if it says so: untrusted plain text. */
   detail?: string;
@@ -38,7 +38,7 @@ export interface WidgetNoticeRow {
   tone: ToastKind;
   title: string;
   detail?: string;
-  /** The type's word and "Project › Workspace". */
+  /** The type's word, for a type whose title does not say it (a board, a change): empty for a question and a finish, which the title's state word says. */
   label: string;
   where: string;
   at: number;
@@ -82,7 +82,7 @@ export interface SnapshotInput {
  * whose agent is in the waiting list is not shown twice.
  */
 export function buildWidgetSnapshot({ waiting, entries, sources, palette, scheme }: SnapshotInput): WidgetSnapshot {
-  const shell = messages(shellMessages).waitingNotice;
+  const shellNotice = messages(shellMessages).notification;
   const t = messages(notificationsMessages);
   const where = (plane: NotificationEntry["plane"]) => planeText(planeLabel(plane, sources, t.closed), t.noProject);
 
@@ -90,8 +90,9 @@ export function buildWidgetSnapshot({ waiting, entries, sources, palette, scheme
   const agentRows = waiting.map(
     (agent): WidgetAgentRow => ({
       nodeId: agent.id,
-      title: agent.decision ? shell.decision[agent.decision](agent.name) : shell.question(agent.name),
-      ...(agent.message ? { detail: agent.message } : {}),
+      title: shellNotice.title(agent.name, shellNotice.waiting),
+      // What it asks: its own words, else the decision its panel asks, else the fixed line.
+      detail: agent.decision ? shellNotice.decision[agent.decision] : agent.message || shellNotice.question,
       // A waiting agent is always of the open project.
       where: where({ projectId: sources.projectId, workspaceId: agent.workspaceId, nodeId: agent.id, projectName: null, workspaceName: null }),
       since: agent.since,
@@ -106,7 +107,7 @@ export function buildWidgetSnapshot({ waiting, entries, sources, palette, scheme
       tone: entry.kind,
       title: entry.title,
       ...(entry.description ? { detail: entry.description } : {}),
-      label: t.types[entry.type],
+      label: entry.type === "question" || entry.type === "finished" ? "" : t.types[entry.type],
       where: where(entry.plane),
       at: entry.at,
     }),

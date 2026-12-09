@@ -1,5 +1,5 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Bell, CircleCheck, Info, MessageSquareText, OctagonX, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { Bell, CircleCheck, CircleQuestionMark, Info, MessageSquareText, OctagonX, TriangleAlert, X, type LucideIcon } from "lucide-react";
 import { undoChange, useChangeUndo } from "@/agents/agentChanges";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -11,6 +11,7 @@ import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/useNow";
 import { IconButton, ToolButton } from "@/shell/buttons";
 import { useProjects } from "@/store/projects";
+import { StatusDot } from "@/nodes/terminal/StatusDot";
 import { useWorkspaces } from "@/store/workspaces";
 import type { ToastKind } from "./capture";
 import { openNotification } from "./go";
@@ -27,6 +28,24 @@ const KIND_ICONS: Record<ToastKind, { Icon: LucideIcon; tone: string }> = {
   info: { Icon: Info, tone: TOAST_TONES.info },
   plain: { Icon: MessageSquareText, tone: "text-dp-text-2" },
 };
+
+/**
+ * What marks an entry, in a 16 px box so every row's text starts on one column: a question the question mark in the
+ * waiting colour (the info "i" said nothing was asked), an agent that is Ready its resting ring (a check says Done,
+ * which only a report does), the others their tone's icon.
+ */
+function Mark({ entry }: { entry: NotificationEntry }) {
+  if (entry.type === "question") return <CircleQuestionMark aria-hidden data-mark="question" className="mt-0.5 size-4 shrink-0 text-dp-wait" />;
+  if (entry.type === "finished" && entry.kind === "plain") {
+    return (
+      <span data-mark="ready" className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
+        <StatusDot state="idle" />
+      </span>
+    );
+  }
+  const { Icon, tone } = KIND_ICONS[entry.kind];
+  return <Icon aria-hidden data-mark={entry.kind} className={cn("mt-0.5 size-4 shrink-0", tone)} />;
+}
 
 /**
  * The Undo of a change an agent made, beside its row (never inside the row's button): the button while it can run,
@@ -78,7 +97,8 @@ function Row(props: {
 }) {
   const { entry, index, focusable, now, where, onGo } = props;
   const t = useMessages(notificationsMessages);
-  const { Icon, tone } = KIND_ICONS[entry.kind];
+  // The state is in the title ("Superman · Waiting", "Flash · Ready"): the type's word only names what a title does not.
+  const typeWord = entry.type === "question" || entry.type === "finished" ? null : t.types[entry.type];
   return (
     <li className="flex items-start gap-1">
       <Button
@@ -90,7 +110,7 @@ function Row(props: {
         onClick={() => onGo(entry)}
         className="h-auto min-w-0 flex-1 items-start justify-start gap-2.5 rounded-md px-2 py-2 text-left font-normal whitespace-normal active:scale-100"
       >
-        <Icon aria-hidden className={cn("mt-0.5 size-4", tone)} />
+        <Mark entry={entry} />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             {/* Unread is the row's weight and ink, its title and its time: no dot, the round dot is an agent's mark. */}
@@ -107,10 +127,15 @@ function Row(props: {
           </span>
           {entry.description && <span className="mt-0.5 line-clamp-2 block text-(length:--text-ui) leading-5 break-words text-dp-text-2">{entry.description}</span>}
           <span className="mt-0.5 block truncate text-xs text-dp-text-3">
-            <span data-type={entry.type} className="text-dp-text-2">
-              {t.types[entry.type]}
-            </span>
-            {` · ${where}`}
+            {typeWord && (
+              <>
+                <span data-type={entry.type} className="text-dp-text-2">
+                  {typeWord}
+                </span>
+                {" · "}
+              </>
+            )}
+            {where}
           </span>
         </span>
       </Button>
@@ -205,7 +230,8 @@ function Panel({ onGo, onClose }: { onGo: (entry: NotificationEntry) => void; on
         spacing={0.5}
         className="w-full shrink-0 flex-wrap px-2 pt-2 pb-2"
       >
-        {NOTIFICATION_FILTERS.map((id) => (
+        {/* All always; the others once they hold something (or are the one chosen): a filter of nothing is no choice. */}
+        {NOTIFICATION_FILTERS.filter((id) => id === "all" || id === filter || counts[id] > 0).map((id) => (
           <ToggleGroupItem key={id} value={id} data-filter={id} variant="choice" size="sm" className="gap-1 px-2 data-[state=on]:dp-on-soft">
             {t.filter[id]}
             <span className="font-mono text-xs text-dp-text-3 tabular-nums">{counts[id]}</span>
