@@ -158,7 +158,7 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
             // No installed CLI runs a Fleet: said on the row, in words, where a click would only be refused.
             <DropdownMenuItem disabled data-fleet-needs className="flex-col items-start gap-0">
               <span>{t.groupMenu.linkFleet}</span>
-              <span className="text-xs text-dp-text-2">{fleetNeeds()}</span>
+              <span className="text-(length:--text-ui) leading-5 text-dp-text-2">{fleetNeeds()}</span>
             </DropdownMenuItem>
           ) : fleetTypes.length === 0 ? (
             <DropdownMenuItem onSelect={() => linkFleetOfType(groupId)}>{t.groupMenu.linkFleet}</DropdownMenuItem>
@@ -169,12 +169,12 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
                 {/* Generic first: today's Fleet. Each type's line, when it has one, follows its name. */}
                 <DropdownMenuItem data-fleet-type-pick="generic" onSelect={() => linkFleetOfType(groupId)}>
                   <span className="shrink-0">{fleetTypesText.generic.name}</span>
-                  <span className="min-w-0 truncate text-xs text-dp-text-2">{fleetTypesText.generic.description}</span>
+                  <span className="min-w-0 truncate text-(length:--text-ui) text-dp-text-2">{fleetTypesText.generic.description}</span>
                 </DropdownMenuItem>
                 {fleetTypes.map((type) => (
                   <DropdownMenuItem key={type.id} data-fleet-type-pick={type.id} onSelect={() => linkFleetOfType(groupId, type.id)}>
                     <span className="shrink-0">{type.name}</span>
-                    <span className="min-w-0 truncate text-xs text-dp-text-2">{type.description}</span>
+                    <span className="min-w-0 truncate text-(length:--text-ui) text-dp-text-2">{type.description}</span>
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuSubContent>

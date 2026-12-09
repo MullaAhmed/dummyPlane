@@ -62,13 +62,13 @@ export function ShellPicker(props: { shells: readonly ShellKind[]; chosen: Shell
             <ShellIcon shell={shell} />
             <span className="min-w-0 flex-1">
               <span className="block text-(length:--text-ui) font-medium text-dp-text">{SHELL_LABELS[shell]}</span>
-              <span className="block text-xs text-dp-text-2">{t.hints[shell]}</span>
+              <span className="block text-(length:--text-ui) leading-5 text-dp-text-2">{t.hints[shell]}</span>
             </span>
             {shell === chosen && <Check className="size-3.5 text-dp-accent-ink" />}
           </Button>
         ))}
       </div>
-      <p className="border-t border-dp-line px-2 pt-2 text-xs text-dp-text-2">{hint}</p>
+      <p className="border-t border-dp-line px-2 pt-2 text-(length:--text-ui) leading-5 text-dp-text-2">{hint}</p>
     </div>
   );
 }

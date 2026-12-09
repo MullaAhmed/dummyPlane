@@ -359,7 +359,7 @@ export function AgentMenu({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-(length:--text-ui) font-medium text-dp-text group-disabled/button:text-dp-text-3">{t.agentMenu.fleet}</span>
-                    <span data-fleet-needs={noFleet || undefined} className="block text-xs text-dp-text-2 group-disabled/button:text-dp-text-3">
+                    <span data-fleet-needs={noFleet || undefined} className="block text-(length:--text-ui) leading-5 text-dp-text-2 group-disabled/button:text-dp-text-3">
                       {noFleet ? fleetNeeds() : t.agentMenu.fleetHint}
                     </span>
                   </span>
@@ -379,7 +379,7 @@ export function AgentMenu({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.agentMenu.kanban}</span>
-                    <span className="block text-xs text-dp-text-2">{t.agentMenu.kanbanHint}</span>
+                    <span className="block text-(length:--text-ui) leading-5 text-dp-text-2">{t.agentMenu.kanbanHint}</span>
                   </span>
                 </Button>
               </Section>
@@ -401,7 +401,7 @@ export function AgentMenu({
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.agentMenu.markdown}</span>
-                    <span className="block text-xs text-dp-text-2">{t.agentMenu.markdownHint}</span>
+                    <span className="block text-(length:--text-ui) leading-5 text-dp-text-2">{t.agentMenu.markdownHint}</span>
                   </span>
                 </Button>
               </Section>
@@ -448,7 +448,7 @@ export function AgentMenu({
             showCommand={false}
             onBack={leaveForm}
             className="p-1"
-            footer={<p className="text-xs text-dp-text-2">{t.agentMenu.optionsHint}</p>}
+            footer={<p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.agentMenu.optionsHint}</p>}
           />
         )}
         {view === "shell" && (

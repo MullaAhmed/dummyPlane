@@ -35,7 +35,7 @@ export function FleetTypePicker(props: { types: readonly FleetType[]; hint: stri
           <FleetChip />
           <span className="min-w-0 flex-1">
             <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.generic.name}</span>
-            <span className="block text-xs text-dp-text-2">{t.generic.description}</span>
+            <span className="block text-(length:--text-ui) leading-5 text-dp-text-2">{t.generic.description}</span>
           </span>
         </Button>
         {types.map((type) => (
@@ -43,12 +43,12 @@ export function FleetTypePicker(props: { types: readonly FleetType[]; hint: stri
             <FleetChip />
             <span className="min-w-0 flex-1">
               <span className="block truncate text-(length:--text-ui) font-medium text-dp-text">{type.name}</span>
-              <span className="block text-xs text-dp-text-2">{type.description || t.picker.summary(type.roles.length, type.phases.length)}</span>
+              <span className="block text-(length:--text-ui) leading-5 text-dp-text-2">{type.description || t.picker.summary(type.roles.length, type.phases.length)}</span>
             </span>
           </Button>
         ))}
       </div>
-      <p className="border-t border-dp-line px-2 pt-2 text-xs text-dp-text-2">{hint}</p>
+      <p className="border-t border-dp-line px-2 pt-2 text-(length:--text-ui) leading-5 text-dp-text-2">{hint}</p>
     </div>
   );
 }

@@ -20,7 +20,7 @@ import { agentsMessages } from "./messages";
 import { nextPantheon, PANTHEONS, pantheonById, type PantheonId } from "./names";
 
 /** The note under the pantheons: plain helper text, not a section title (`.dp-label` is for those). */
-const HINT = "px-1.5 py-1 text-xs text-dp-text-2";
+const HINT = "px-1.5 py-1 text-(length:--text-ui) leading-5 text-dp-text-2";
 
 /** The pantheons to choose from, the one in force checked. */
 export function NamesRadios({ current, onPick }: { current: string | null | undefined; onPick: (id: PantheonId) => void }) {

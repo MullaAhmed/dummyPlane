@@ -18,7 +18,7 @@ export function InstallAgentList({ ids, onBack, onInstall }: { ids: readonly Age
         <ArrowLeft className="size-3.5" /> {t.installList.title}
       </Button>
       {ids.length === 0 ? (
-        <p className="px-2 text-xs text-dp-text-2">{t.installList.none}</p>
+        <p className="px-2 text-(length:--text-ui) leading-5 text-dp-text-2">{t.installList.none}</p>
       ) : (
         <div role="group" aria-label={t.installList.title} data-install-rows className="grid gap-0.5">
           {ids.map((id) => {
@@ -32,7 +32,7 @@ export function InstallAgentList({ ids, onBack, onInstall }: { ids: readonly Age
                   <span className="block text-(length:--text-ui) font-medium text-dp-text">{meta.label}</span>
                   <span className="block text-xs text-dp-text-2">{meta.vendor}</span>
                   {DELETES_NOT_BLOCKED.has(id) && (
-                    <span data-deletes-not-blocked={id} className="block text-xs text-dp-text-2">
+                    <span data-deletes-not-blocked={id} className="block text-(length:--text-ui) leading-5 text-dp-text-2">
                       {t.agentMenu.deletesNotBlocked}
                     </span>
                   )}

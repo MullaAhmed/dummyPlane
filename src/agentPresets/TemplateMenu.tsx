@@ -41,7 +41,7 @@ export function TemplateMenu({
           templates.map((template) => (
             <DropdownMenuItem key={template.id} data-template={template.id} onSelect={() => onPick(template)} className="flex-col items-start gap-0">
               <span className="text-(length:--text-ui) text-dp-text">{template.preset.name}</span>
-              <span className="text-xs text-dp-text-2">{template.description(t)}</span>
+              <span className="text-(length:--text-ui) leading-5 text-dp-text-2">{template.description(t)}</span>
             </DropdownMenuItem>
           ))
         )}
