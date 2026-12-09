@@ -75,7 +75,8 @@ it("shows a select's whole value or an ellipsis, sets a dialog's Cancel at the p
   expect(readSource("canvas/overlay/GroupLabels.tsx")).not.toMatch(/font-mono text-dp-text-2">\s*\{summaryParts/);
   expect(readSource("agents/AgentsPanel.tsx")).toMatch(/w-12 shrink-0 text-right text-xs whitespace-nowrap/);
   const mission = readSource("mission/MissionPanel.tsx");
-  expect(mission).toContain('<span className="shrink-0 text-dp-text-3">{modelLabel(member.model)}</span>');
+  // The team's model column: sans, in the quiet ink (a model name is not a figure); its steps and time are the mono ones.
+  expect(mission).toContain('<span className="truncate text-dp-text-3">{modelOf(member)}</span>');
   expect(mission).not.toMatch(/font-mono[^"]*"[^>]*>\s*\{t\.diff\}/);
 });
 

@@ -37,6 +37,10 @@ export const missionMessages = defineMessages({
     maxAgents: "Max active agents",
     maxAgentsHint: "The most agents working at once",
     routerLabel: "Model router",
+    // A team on a CLI whose models Settings has not mapped by level: nothing to route, the row says so and how to change it (opens Settings > Agents).
+    routerUnmapped: (cli: string) => `Map ${cli} models in Settings`,
+    // A team row's model when dummyPlane picked none: the CLI starts on its own default.
+    modelDefault: (cli: string) => `${cli} default`,
     routerTitle: `Each agent takes the model of its sub-task's level: ${ROUTER_LEVELS}; on Codex, the models set in Settings. Unset, it follows Settings' Model router; turned on or off here, it stays so until Follow Settings`,
     // The switch beside a header's chips: its name stays, its state is aria-pressed's.
     routerSwitch: "Model router",

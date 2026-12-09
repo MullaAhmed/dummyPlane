@@ -926,7 +926,7 @@ it("keeps the team in fixed columns: the state word stands in its own cell, the 
     await nodesStore.getState().create(id, {
       workspaceId: "w1",
       kind: "terminal",
-      payload: { title: id, name: id, agent: "claude", cwd: "C:/p", shell: "default", command: "", ...(id === "batman" ? { steps: [{ title: "Plan", state: "fait" as const }, { title: "Code", state: "fait" as const }, { title: "Test", state: "en_cours" as const }, { title: "Ship", state: "a_faire" as const }] } : {}) },
+      payload: { title: id, name: id, agent: "claude", cwd: "C:/p", shell: "default", command: "", ...(id === "batman" ? { steps: [{ title: "Plan", state: "fait" as const }, { title: "Code", state: "fait" as const }, { title: "Test", state: "en_cours" as const }, { title: "Ship", state: "a_venir" as const }] } : {}) },
     });
   }
   terminalStatusStore.setState({ statuses: Object.fromEntries(ids.map((id) => [id, { state: "running" }])) } as never);
@@ -947,6 +947,44 @@ it("keeps the team in fixed columns: the state word stands in its own cell, the 
   nodesStore.setState({ nodes: {} });
   terminalStatusStore.setState({ statuses: {} });
   agentActivityStore.setState({ activities: {} });
+});
+
+it("names a Codex team's model on each row, 'Codex default' when none is mapped, and greys the router that routes nothing (audit 3 F-9)", async () => {
+  const ids = ["batman", "robin"];
+  for (const id of ids) {
+    await nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload: { title: id, name: id, agent: "codex", cwd: "C:/p", shell: "default", command: "" } });
+  }
+  terminalStatusStore.setState({ statuses: Object.fromEntries(ids.map((id) => [id, { state: "running" }])) } as never);
+  agentActivityStore.setState({ activities: Object.fromEntries(ids.map((id) => [id, { activity: "idle", since: 0 }])) });
+  const member = (nodeId: string, name: string, model?: string) => ({ nodeId, name, task: "Login", budgetMin: 20, linked: true, branch: "b", worktree: "C:/w", sentAt: 0, ...(model ? { model } : {}) });
+  await show({ state: "en_cours", name: "Auth", members: [member("batman", "Batman", "gpt-5.5-codex"), member("robin", "Robin")] }, "codex");
+  const model = (name: string) => host.querySelector(`[data-member="${name}"] [data-member-state]`)!.previousElementSibling!.textContent;
+  expect([model("Batman"), model("Robin")]).toEqual(["gpt-5.5-codex", "Codex default"]);
+  nodesStore.setState({ nodes: {} });
+  terminalStatusStore.setState({ statuses: {} });
+  agentActivityStore.setState({ activities: {} });
+});
+
+it("greys the model router of a Codex team with no model mapped, 'Map Codex models in Settings' beside it; mapped, it is the switch as before", async () => {
+  modelRouterStore.setState({ on: true, levels: {} });
+  await show({ state: "redaction" }, "codex");
+  const unmapped = host.querySelector("[data-router-unmapped]")!;
+  expect(unmapped.querySelector('[role="switch"]')!.hasAttribute("disabled")).toBe(true);
+  expect(unmapped.textContent).toContain("Map Codex models in Settings");
+  await act(async () => root.unmount());
+  host.remove();
+  nodesStore.setState({ nodes: {} });
+  modelRouterStore.setState({ on: true, levels: { codex: { faible: "gpt-5.5-mini" } } as never });
+  await show({ state: "redaction" }, "codex");
+  expect(host.querySelector("[data-router-unmapped]")).toBeNull();
+  expect(routerSwitch()!.hasAttribute("disabled")).toBe(false);
+  modelRouterStore.setState({ on: true, levels: {} });
+  await act(async () => root.unmount());
+  host.remove();
+  nodesStore.setState({ nodes: {} });
+  // A Claude team always routes: its switch is never greyed.
+  await show({ state: "redaction" });
+  expect(host.querySelector("[data-router-unmapped]")).toBeNull();
 });
 
 it("draws the fleet's summary: Markdown as Markdown, OpenUI Lang through the library", async () => {

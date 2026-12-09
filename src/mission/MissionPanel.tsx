@@ -27,6 +27,8 @@ import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
 import { terminalStatusStore, useTerminalStatus } from "@/store/terminalStatus";
 import { pillOf } from "@/nodes/terminal/pill";
 import { openReview } from "@/review/reviewStore";
+import { openSettings } from "@/settings/settingsStore";
+import { AGENTS } from "@/agents/catalog";
 import { uiStore, useUi } from "@/store/ui";
 import { approveAmendment, changesOf, declineAmendment } from "./amendment";
 import { cleanFromPanel } from "./cleanup";
@@ -36,7 +38,7 @@ import { blockedMembers, decisionOf, questionOf } from "./decisions";
 import type { FleetDecisionKind } from "@/store/fleetDecisions";
 import { FocusHome, keepFocusIn, useKeepFocus } from "./focusHome";
 import { answerLand, landAgain, useLandRefusal, type LandRefusal } from "./land";
-import { subTaskModel } from "./teamModel";
+import { subTaskModel, teamAgent } from "./teamModel";
 import { stopMissionAsked } from "@/nodes/fleet/stopAsked";
 import { budgetBar, budgetOf, budgetShownAsTarget, MAX_AGENTS, memberTime, NEW_AGENT, nightMin, remainingGlobal, sameName, type LandRequest, type Member, type Mission, type MissionState, type QueuedTask, type Report, type SubTask } from "./mission";
 import { missionMessages } from "./messages";
@@ -48,7 +50,7 @@ import { NightSummary } from "./NightSummary";
 import { MorningReportView } from "./MorningReportView";
 import { OvernightDialog } from "./OvernightDialog";
 import { useModelRouter } from "@/app/modelRouterSetting";
-import { modelLabel } from "./router";
+import { cliRouted, modelLabel } from "./router";
 import { followRouter, setRouter, useRouterFollow, useRouterOn } from "./routerState";
 import { agentState, missionOf, setMission } from "./store";
 import { useFleetType } from "@/fleetTypes/useFleetType";
@@ -360,6 +362,23 @@ function RouterRow({ nodeId }: { nodeId: string }) {
   const on = useRouterOn(nodeId);
   const follow = useRouterFollow(nodeId);
   const router = useId();
+  // A team on a CLI with no model mapped by level has nothing to route: the switch is greyed, and Settings is one click away.
+  const levels = useModelRouter((s) => s.levels);
+  const cli = useNodes(() => teamAgent(nodeId));
+  const unmapped = cli !== "claude" && !cliRouted(cli, levels);
+  if (unmapped) {
+    return (
+      <div data-router-unmapped className="flex h-7 items-center gap-2">
+        <Checkbox id={router} role="switch" aria-label={t.routerLabel} checked={false} disabled className="after:-inset-1" />
+        <label htmlFor={router} className="text-dp-text-3">
+          {t.routerLabel}
+        </label>
+        <Button type="button" variant="ghost" size="xs" onClick={() => void openSettings("agents")} className={cn(LINE_ACTION, "ml-auto")}>
+          {t.routerUnmapped(AGENTS[cli].label)}
+        </Button>
+      </div>
+    );
+  }
   return (
     <div className="flex h-7 items-center gap-2">
       <Checkbox
@@ -766,8 +785,14 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const nodes = useNodes((s) => s.nodes);
   // A member that asks the person (its report is blocked): the first line of its question stands under its row, not behind a hover.
   const asking = new Set(blockedMembers(mission, nodes).map((m) => m.nodeId));
-  // The model's column is there only when a member has one: a Generic team keeps the width for its task.
-  const withModel = members.some((m) => m.model);
+  // What a member's model column says: the model dummyPlane picked; for an agent of another CLI that was given none, that CLI's own default.
+  const modelOf = (member: Mission["members"][number]): string => {
+    if (member.model) return modelLabel(member.model);
+    const agent = terminalOf(nodes[member.nodeId])?.agent;
+    return agent && agent !== "claude" && agent !== "shell" && agent !== "custom" ? t.modelDefault(AGENTS[agent].label) : "";
+  };
+  // The model's column is there only when a member has one to say: a Generic team keeps the width for its task.
+  const withModel = members.some((m) => modelOf(m) !== "");
   return (
     // One grid for the whole team, each row a subgrid of it: the state word, the model and the time stand where they stood on the row above.
     <ul className={cn("grid gap-x-1.5 gap-y-1", withModel ? TEAM_COLUMNS_MODEL : TEAM_COLUMNS)}>
@@ -803,7 +828,7 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
             </span>
             {/* The steps it went through, counted and named: a column of its own, a cell where it has none. */}
             <span className="justify-self-end font-mono text-dp-text-3 tabular-nums">{steps.length > 0 ? t.steps(done, steps.length) : ""}</span>
-            {withModel && <span className="truncate text-dp-text-3">{member.model ? modelLabel(member.model) : ""}</span>}
+            {withModel && <span className="truncate text-dp-text-3">{modelOf(member)}</span>}
             {/* The state word, in its own column: an agent at rest or stopped that reported says its report (once), the rest say what they do. */}
             <span data-member-state className="truncate">
               {(state === "inactif" || state === "arrêté") && member.report ? <ReportWord report={member.report} merged={countsMerged(mission, member)} /> : t.agent[state]}
