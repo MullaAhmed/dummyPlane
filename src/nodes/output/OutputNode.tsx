@@ -16,6 +16,7 @@ import { MissingNode } from "@/nodes/terminal/MissingNode";
 import { frameStyle, NODE_FRAME } from "@/nodes/terminal/frame";
 import { GeneratedText } from "@/openui/GeneratedText";
 import type { OutputActions } from "@/openui/actions";
+import { KIT_LIVE } from "@/openui/kit/live";
 import { cn } from "@/lib/utils";
 import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
@@ -31,7 +32,7 @@ function copy(text: string | Promise<string>, done: string, failed: string) {
 }
 
 /** The output as Markdown text; OpenUI's parser loads on demand. */
-const asText = (ui: string) => import("@/openui/plainText").then((m) => m.generatedAsText(ui));
+const asText = (ui: string) => (KIT_LIVE ? import("@/openui/plainTextKit").then((m) => m.programAsText(ui)) : import("@/openui/plainText").then((m) => m.generatedAsText(ui)));
 
 /**
  * What an agent showed with show_output: its OpenUI Lang drawn with
@@ -108,7 +109,7 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
       </NodeHeader>
       {/* A native scroller: on the zoomed canvas, a ScrollArea's thumb drag would misread the pointer. */}
       <div ref={body} className="min-h-0 flex-1 overflow-auto p-4 select-text">
-        <GeneratedText text={payload.ui} actions={actions} source={source} />
+        <GeneratedText text={payload.ui} actions={actions} source={source} title={payload.title} />
       </div>
     </div>
   );

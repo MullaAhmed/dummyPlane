@@ -6,6 +6,7 @@ import { withWire } from "@/agents/wires";
 import { createNodeElement, nodeLink, NODE_SIZE } from "@/canvas/nodeElement";
 import { signalWire } from "@/canvas/wireActivity";
 import { messages } from "@/i18n";
+import { KIT_LIVE } from "@/openui/kit/live";
 import { agentMessages } from "@/mcp/messages";
 import { oneLine } from "@/mission/mission";
 import type { OutputPayload } from "@/nodes/types";
@@ -85,11 +86,10 @@ export function latestOutputOf(sourceId: string, elements: readonly ExcalidrawEl
 
 async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
   const ui = typeof args.ui === "string" ? args.ui : "";
-  // OpenUI's parser loads with the first output, not with the app.
-  const { checkOpenUI } = await import("@/openui/parse");
   const title = clip(oneLine(typeof args.title === "string" ? args.title : ""), MAX_TITLE) || messages(agentMessages).output.untitled;
-  // The title too: a Heading that repeats it says twice what the header shows.
-  const check = checkOpenUI(ui, { title });
+  // OpenUI's parser loads with the first output, not with the app. The title too: a heading that repeats it says twice what the header shows.
+  // With the kit live, a program of the kit is stored with its mark, and an old one as written, with a warning (`@/openui/kit/accept`).
+  const check = KIT_LIVE ? (await import("@/openui/kit/accept")).acceptProgram(ui, { title }) : { ...(await import("@/openui/parse")).checkOpenUI(ui, { title }), ui };
   if (check.errors.length) return refuse(t().invalid(check.errors));
   const record = nodesStore.getState().nodes[sourceId];
   // A terminal or a Fleet: the Fleet has no terminal payload (`terminalOf`), yet it shows outputs beside its own node.
@@ -98,10 +98,10 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
   const scene = sceneAccess(workspaceId);
   if (!scene) return refuse(t().noCanvas);
   const warnings = check.warnings.length ? ` ${t().warnings(check.warnings)}` : "";
-  const payload: OutputPayload = { title, source: sourceId, ui, updatedAt: Date.now() };
+  const payload: OutputPayload = { title, source: sourceId, ui: check.ui, updatedAt: Date.now() };
   /** `id`, an output of the source on the canvas, shows the new content in place. */
   const update = (id: string) => {
-    nodesStore.getState().update(id, { title, ui, updatedAt: payload.updatedAt });
+    nodesStore.getState().update(id, { title, ui: check.ui, updatedAt: payload.updatedAt });
     signalWire(id, "toAgent", sourceId);
   };
 

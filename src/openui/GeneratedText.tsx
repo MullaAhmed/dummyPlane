@@ -2,10 +2,14 @@ import { lazy, Suspense } from "react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import type { OutputActions } from "./actions";
 import { looksLikeOpenUI } from "./detect";
+import { KIT_LIVE } from "./kit/live";
 import { Markdown, Source } from "./parts";
 
-/** OpenUI's parser and renderer, loaded the first time some text is OpenUI Lang. */
-const OpenUIView = lazy(() => import("./OpenUIView"));
+/**
+ * OpenUI's parser and renderer, loaded the first time some text is OpenUI Lang: the kit's once it is live (`./kit/live.ts`), the
+ * old library's until then. Each is a chunk of its own, and the one not chosen is never loaded.
+ */
+const OpenUIView = lazy(() => (KIT_LIVE ? import("./kit/KitOutputView") : import("./OpenUIView")));
 
 export interface GeneratedTextProps {
   text: string;
@@ -17,6 +21,8 @@ export interface GeneratedTextProps {
   source?: boolean;
   /** Markdown at a panel's small print (12px) instead of 14px. */
   compact?: boolean;
+  /** The output's title, which its header shows: a first heading of an old program that says it again is left out. */
+  title?: string;
   className?: string;
 }
 

@@ -1,0 +1,48 @@
+import { describe, expect, it } from "vitest";
+import { acceptProgram, V1_WARNING } from "./accept";
+import { hasKitMark, KIT_MARK } from "./check";
+
+/** Card D1a of the OpenUI kit move: what is done with a program an agent wrote, with the kit live. */
+
+describe("a program an agent wrote, checked as the kit's first", () => {
+  it("accepts a program of the kit and stores it with the kit's mark, once", () => {
+    const ui = 'root = Stack([Callout("success", "Passes", "All 412 tests pass"), Tag("Done", "success")])';
+    const accepted = acceptProgram(ui, { title: "Test run" });
+    expect(accepted).toEqual({ errors: [], warnings: [], ui: `${ui}\n${KIT_MARK}` });
+    expect(acceptProgram(accepted.ui).ui).toBe(accepted.ui);
+  });
+
+  it("carries the kit's warnings, the title included", () => {
+    const accepted = acceptProgram('root = Stack([TextContent("Test run"), TextContent("x")])', { title: "Test run" });
+    expect(accepted.errors).toEqual([]);
+    expect(accepted.warnings.join(" ")).toMatch(/repeats the output's title/);
+  });
+
+  it("accepts an old program the kit refuses and the old library reads: as written, unmarked, with the warning", () => {
+    const ui = 'root = Stack([Heading("Done"), Stat("Passed", 412, "+12"), Badge("Fail", "danger")])';
+    const accepted = acceptProgram(ui);
+    expect(accepted.errors).toEqual([]);
+    expect(accepted.ui).toBe(ui);
+    expect(hasKitMark(accepted.ui)).toBe(false);
+    expect(accepted.warnings[0]).toBe(V1_WARNING);
+  });
+
+  it("keeps the old library's own warnings after it", () => {
+    const accepted = acceptProgram('root = Stack([Heading("Test run"), Text("x")])', { title: "Test run" });
+    expect(accepted.warnings[0]).toBe(V1_WARNING);
+    expect(accepted.warnings.join(" ")).toMatch(/Heading "Test run" repeats/);
+  });
+
+  it("refuses with the kit's errors a program neither library reads", () => {
+    const accepted = acceptProgram('root = Stack([Foo("x"), Form("f", [], [])])');
+    expect(accepted.errors.join(" ")).toMatch(/Unknown component "Foo"/);
+    expect(accepted.errors.join(" ")).toMatch(/Form is not available in dummyPlane/);
+    expect(accepted.ui).toBe('root = Stack([Foo("x"), Form("f", [], [])])');
+  });
+
+  it("takes a marked program for the kit's, whatever the old library would say", () => {
+    const accepted = acceptProgram(`root = Stack([Heading("x")])\n${KIT_MARK}`);
+    expect(accepted.errors.length).toBeGreaterThan(0);
+    expect(accepted.warnings).not.toContain(V1_WARNING);
+  });
+});
