@@ -20,16 +20,26 @@ export const corpus: [name: string, text: string][] = Object.entries(sources)
 
 const parser = createParser(outputLibrary.toJSONSchema(), outputLibrary.root);
 
-/** What the parser read, as plain JSON: the fields the app uses. Later versions may add others; those are not compared. */
+/**
+ * Fields later versions of the parser add to what it read, which the app does
+ * not use and the snapshots predate: lang-core 1.3.0 gives every element a
+ * `componentId` ("root", "root.0", …). Anything else that changes is a finding.
+ */
+const ADDED = new Set(["componentId"]);
+
+/** What the parser read, as plain JSON: the fields the app uses, without those later versions added (ADDED). */
 export function readTree(text: string) {
   const result: ParseResult = parser.parse(text);
   return JSON.parse(
-    JSON.stringify({
-      root: result.root,
-      meta: result.meta,
-      stateDeclarations: result.stateDeclarations,
-      queryStatements: result.queryStatements,
-      mutationStatements: result.mutationStatements,
-    }),
+    JSON.stringify(
+      {
+        root: result.root,
+        meta: result.meta,
+        stateDeclarations: result.stateDeclarations,
+        queryStatements: result.queryStatements,
+        mutationStatements: result.mutationStatements,
+      },
+      (key, value) => (ADDED.has(key) ? undefined : value),
+    ),
   );
 }
