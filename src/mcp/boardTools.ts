@@ -1,5 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { missionRunsBoard, wiredBoardsOf, type WiredBoard } from "@/agents/boardLinks";
+import { agentChanged, type UndoOutcome } from "@/agents/agentChanges";
+import { wiredBoardsOf, type WiredBoard } from "@/agents/boardLinks";
 import { laneCovers } from "@/agents/laneCover";
 import { placeBeside } from "@/agents/placeBeside";
 import { sceneAccess } from "@/agents/sceneAccess";
@@ -8,22 +9,25 @@ import { talk } from "@/agents/talkWires";
 import { boardLinksOf, withBoardLink } from "@/agents/wires";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
-import { addCard, emptyBoard, type CardDraft } from "@/kanban/board";
+import { addCard, columnOf, emptyBoard, removeCard, type CardDraft } from "@/kanban/board";
 import { moveCardWithGithub } from "@/kanban/github";
 import { kanbanMessages } from "@/kanban/messages";
+import { missionCardChanged, missionCardUndone, type CardVerb } from "@/mission/boardEdits";
 import { oneLine, sameName } from "@/mission/mission";
-import { KANBAN_PRIORITIES, type KanbanColumn, type KanbanPayload, type KanbanPriority } from "@/nodes/types";
-import { nodesStore, terminalOf } from "@/store/nodes";
+import { KANBAN_PRIORITIES, type KanbanCard, type KanbanColumn, type KanbanPayload, type KanbanPriority } from "@/nodes/types";
+import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
 import { refused, said, type ToolResult } from "./agentTools";
 import { boardsAnswer } from "./boardAnswer";
+import { editMessages } from "./editMessages";
 import { agentMessages } from "./messages";
 
 /**
  * The tools of an agent, or a Fleet, wired to a Kanban board (`@/agents/boardLinks`): read the board's cards, add
  * one, move one. They work the same store as the board's own menu and the Manager's `move_card`: the Kanban node's
  * payload, through `@/kanban/board`, and a move goes through `moveCardWithGithub` so a linked issue follows. A mission's
- * own board is read-only to them: its Manager moves its cards. And open_board opens a board of the caller's own,
- * beside it and wired to it as "+ Link" wires one, for the work it tracks.
+ * own board is theirs too: its Manager is told of each change (`@/mission/boardEdits`) and decides what follows. Each
+ * change is told to the user once, with an Undo (`@/agents/agentChanges`). And open_board opens a board of the
+ * caller's own, beside it and wired to it as "+ Link" wires one, for the work it tracks.
  */
 
 const t = () => messages(agentMessages);
@@ -104,8 +108,8 @@ function listBoards(nodeId: string, args: Record<string, unknown>): ToolResult {
   const boards = wired(nodeId);
   if (isRefusal(boards)) return boards;
   if (boards.length === 0) return said(t().boards.none);
-  // `editable`: a mission's board is read-only here, so the agent does not try, and fail, to write.
-  return boardsAnswer(boards, { tool: "linked_boards", note: t().boards.note, card: args.card, extra: (boardId) => ({ editable: !missionRunsBoard(boardId) }) });
+  // Every wired board is editable, a mission's too: its Manager is told of each change.
+  return boardsAnswer(boards, { tool: "linked_boards", note: t().boards.note, card: args.card, extra: () => ({ editable: true }) });
 }
 
 /** A column of `columns` by its id, else by its title. */
@@ -121,16 +125,58 @@ function boardToAdd(boards: WiredBoard[], raw: unknown): WiredBoard | ToolResult
   return boards.find((board) => board.nodeId === wanted) ?? refused(b.notWired(wanted, ids));
 }
 
-/** A board's cards are the Manager's while its mission is under way: the tools that write say so. */
-const missionHolds = (boardId: string) => (missionRunsBoard(boardId) ? refused(t().boards.mission) : null);
+/** The board's payload as it stands now, whoever wrote it last; null once it is gone. */
+const boardNow = (boardId: string): KanbanPayload | null => {
+  const record = nodesStore.getState().nodes[boardId];
+  return record?.kind === "kanban" ? record.payload : null;
+};
+
+/** What an Undo did: how it ended, and whether it put anything back (a mission's Manager hears of that). */
+interface Undid {
+  outcome: UndoOutcome;
+  touched: boolean;
+}
+
+/** Two cards alike in every field they hold. */
+const sameCard = (a: KanbanCard, b: KanbanCard) => {
+  const keys = new Set([...Object.keys(a), ...Object.keys(b)]) as Set<keyof KanbanCard>;
+  return [...keys].every((key) => JSON.stringify(a[key]) === JSON.stringify(b[key]));
+};
+
+/** Where `gh` runs for a linked issue: the caller's own folder (a Fleet has none: the project on screen). Never an empty one. */
+const folderOf = (nodeId: string) => terminalOf(nodesStore.getState().nodes[nodeId])?.cwd.trim() || undefined;
+
+/**
+ * An agent changed a card of a board, already written: the user is told once, with an Undo (`agentChanged`), and a
+ * mission's Manager hears of it (`missionCardChanged`). Returns whether the Manager was told.
+ */
+function changedCard(nodeId: string, boardId: string, change: { verb: CardVerb; card: KanbanCard; column: KanbanColumn; before: KanbanPayload; undo: () => Undid }): boolean {
+  const caller = nodesStore.getState().nodes[nodeId];
+  const m = messages(editMessages);
+  const actor = nodeNameOf(caller) || m.someone;
+  const text = change.verb === "added" ? m.change.cardAdded(actor, change.card.title, change.column.title) : m.change.cardMoved(actor, change.card.title, change.column.title);
+  const told = missionCardChanged(boardId, { actorId: nodeId, actor, cardId: change.card.id, card: change.card.title, verb: change.verb, column: change.column.title, before: change.before });
+  if (caller) {
+    agentChanged({
+      agentId: nodeId,
+      workspaceId: caller.workspaceId,
+      nodeId: boardId,
+      text,
+      undo: () => {
+        const undid = change.undo();
+        if (undid.touched) missionCardUndone(boardId, { actorId: nodeId, actor, card: change.card.title, cardId: change.card.id });
+        return undid.outcome;
+      },
+    });
+  }
+  return told;
+}
 
 function addBoardCard(nodeId: string, args: Record<string, unknown>): ToolResult {
   const boards = wired(nodeId);
   if (isRefusal(boards)) return boards;
   const found = boardToAdd(boards, args.board);
   if ("content" in found) return found;
-  const held = missionHolds(found.nodeId);
-  if (held) return held;
   const title = typeof args.title === "string" ? oneLine(args.title) : "";
   if (!title) return refused(t().boards.titleMissing);
   const priority = args.priority === undefined ? "none" : args.priority;
@@ -147,7 +193,23 @@ function addBoardCard(nodeId: string, args: Record<string, unknown>): ToolResult
   const next = addCard(board, column.id, { title, notes, priority: priority as KanbanPriority }, () => (id = crypto.randomUUID()));
   nodesStore.getState().update(found.nodeId, { columns: next.columns, cards: next.cards });
   talk(nodeId, found.nodeId);
-  return said(t().boards.added(title, column.title, id));
+  const added = next.cards[id];
+  const told = changedCard(nodeId, found.nodeId, { verb: "added", card: added, column, before: board, undo: () => undoAdd(found.nodeId, added, column.id) });
+  return said(`${t().boards.added(title, column.title, id)}${told ? ` ${messages(editMessages).managerTold}` : ""}`);
+}
+
+/** The Undo of an added card: it goes if it is still as the agent made it, where it put it. Already gone: nothing to take back. */
+function undoAdd(boardId: string, added: KanbanCard, columnId: string): Undid {
+  const m = messages(editMessages).undo;
+  const now = boardNow(boardId);
+  if (!now) return { outcome: { done: false, why: m.boardGone }, touched: false };
+  const card = now.cards[added.id];
+  if (!card) return { outcome: { done: true }, touched: false };
+  if (!sameCard(card, added)) return { outcome: { done: false, why: m.cardChanged(card.title) }, touched: false };
+  if (columnOf(now, added.id)?.id !== columnId) return { outcome: { done: false, why: m.cardMovedSince(card.title) }, touched: false };
+  const next = removeCard(now, added.id);
+  nodesStore.getState().update(boardId, { columns: next.columns, cards: next.cards });
+  return { outcome: { done: true }, touched: true };
 }
 
 /** The card `raw` names among the wired boards: by id, else by title when only one has it. */
@@ -167,20 +229,38 @@ async function moveBoardCard(nodeId: string, args: Record<string, unknown>): Pro
   if (boards.length === 0) return refused(t().boards.none);
   const found = cardNamed(boards, args.card);
   if ("content" in found) return found;
-  const held = missionHolds(found.board.nodeId);
-  if (held) return held;
   const card = found.board.board.cards[found.cardId];
   const wantedColumn = typeof args.column === "string" ? args.column.trim() : "";
   const column = columnNamed(found.board.board.columns, wantedColumn);
   if (!column) return refused(t().fleet.columnUnknown(wantedColumn, found.board.board.columns.map((c) => c.title).join(", ")));
   // Where `gh` runs for a linked issue: the agent's own folder (a Fleet has none: the project on screen). Never an empty
   // one, which would stand for a folder and keep the issue where it was.
-  const folder = terminalOf(nodesStore.getState().nodes[nodeId])?.cwd.trim() || undefined;
+  const folder = folderOf(nodeId);
+  const before = found.board.board;
+  const from = columnOf(before, card.id);
+  const index = from ? from.cardIds.indexOf(card.id) : 0;
   // The card lands at once; its issue follows in the board's GitHub queue, which a slow `gh` holds up to 60 s a call
   // behind the board's earlier moves, far past the 30 s Rust gives a tool. Its failure is the user's toast, as for a drag.
   void moveCardWithGithub(found.board.nodeId, card.id, column.id, undefined, folder).catch(() => undefined);
   talk(nodeId, found.board.nodeId);
-  return said(t().fleet.cardMoved(card.title, column.title));
+  const told = changedCard(nodeId, found.board.nodeId, { verb: "moved", card, column, before, undo: () => undoMove(nodeId, found.board.nodeId, card, column, from, index) });
+  return said(`${t().fleet.cardMoved(card.title, column.title)}${told ? ` ${messages(editMessages).managerTold}` : ""}`);
+}
+
+/**
+ * The Undo of a move: the card goes back to its column and index, through `moveCardWithGithub` so that a linked issue
+ * follows back, if it still stands in the column the agent put it in. Moved again since, or gone: it stays.
+ */
+function undoMove(callerId: string, boardId: string, card: KanbanCard, to: KanbanColumn, from: KanbanColumn | undefined, index: number): Undid {
+  const m = messages(editMessages).undo;
+  const now = boardNow(boardId);
+  if (!now) return { outcome: { done: false, why: m.boardGone }, touched: false };
+  if (!now.cards[card.id]) return { outcome: { done: false, why: m.cardGone(card.title) }, touched: false };
+  if (columnOf(now, card.id)?.id !== to.id) return { outcome: { done: false, why: m.cardMovedSince(card.title) }, touched: false };
+  if (!from) return { outcome: { done: false, why: m.cardMovedSince(card.title) }, touched: false };
+  if (!now.columns.some((c) => c.id === from.id)) return { outcome: { done: false, why: m.columnGone(card.title, from.title) }, touched: false };
+  void moveCardWithGithub(boardId, card.id, from.id, index, folderOf(callerId)).catch(() => undefined);
+  return { outcome: { done: true }, touched: true };
 }
 
 /** A list argument: an array, or the JSON text of one (some clients send a list as a string); null otherwise. */

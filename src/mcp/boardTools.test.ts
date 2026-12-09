@@ -10,8 +10,10 @@ import { cachedElements, forgetScene, rememberScene } from "@/canvas/sceneCache"
 import { frameAround, NODE_GAP } from "@/agents/groupLayout";
 import { createGroupFrame } from "@/canvas/groups";
 import { boardLinksOf, withBoardLink } from "@/agents/wires";
+import { agentChanged, type AgentChange } from "@/agents/agentChanges";
 import { moveCardWithGithub } from "@/kanban/github";
-import type { Mission } from "@/mission/mission";
+import { notify } from "@/mission/events";
+import type { Member, Mission, QueuedTask, SubTask } from "@/mission/mission";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import type { KanbanPayload } from "@/nodes/types";
@@ -24,6 +26,7 @@ vi.mock("@excalidraw/excalidraw", () => ({
 }));
 vi.mock("@/nodes/terminal/registry", () => ({ terminalText: vi.fn(() => "") }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
+vi.mock("@/agents/agentChanges", () => ({ agentChanged: vi.fn() }));
 vi.mock("@/kanban/github", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/kanban/github")>();
   return { ...real, moveCardWithGithub: vi.fn(real.moveCardWithGithub) };
@@ -83,6 +86,8 @@ beforeEach(() => {
   nodesStore.getState().update("b2", freshBoard());
   nodesStore.getState().update("chef", { mission: undefined });
   vi.mocked(moveCardWithGithub).mockClear();
+  vi.mocked(notify).mockClear();
+  vi.mocked(agentChanged).mockClear();
 });
 
 const names = async (nodeId: string) => ((await answer({ callId: 1, nodeId, method: "tools/list", params: {} })) as { tools: { name: string }[] }).tools.map((t) => t.name);
@@ -310,46 +315,156 @@ describe("the tools of an agent wired to a board", () => {
   });
 
   describe("on a mission's board, which its Manager runs", () => {
+    const task = (title: string, card: string) => ({ title, brief: "", budgetMin: 10, card });
+    /** The mission's plan holds c1 for Cyborg; its queue holds c2; c3 is no task's. */
+    const running = (): Mission => ({
+      ...mission("en_cours", "b2"),
+      plan: [{ ...task("Docs task", "c1"), agent: "cyborg" } as SubTask],
+      queue: [task("Login task", "c2") as QueuedTask],
+      members: [{ nodeId: "cyborg", name: "Cyborg", task: "Docs task" } as Member],
+    });
+    /** The change the last tool call told the user of. */
+    const lastChange = () => vi.mocked(agentChanged).mock.calls[vi.mocked(agentChanged).mock.calls.length - 1][0] as AgentChange;
+    const last = <T,>(list: readonly T[]): T => list[list.length - 1];
+    /** What the mission's runner heard, line by line. */
+    const heard = () => vi.mocked(notify).mock.calls.map(([who, line]) => ({ who, line }));
+
     beforeEach(() => {
       // The mission's own wires: its Fleet to its board, its board to its Manager, as `setUpBoard` draws them.
       wire("chef", "b2");
       wire("batman", "b2");
-      nodesStore.getState().update("chef", { mission: mission("en_cours", "b2") });
+      nodesStore.getState().update("chef", { mission: running() });
     });
 
-    it("read it, and say it is not theirs to change", async () => {
+    it("lists it as editable to a Fleet and to an agent wired to it", async () => {
       for (const caller of ["chef", "batman"]) {
         const { boards } = JSON.parse(textOf(await call(caller, "linked_boards")));
-        expect(boards, caller).toMatchObject([{ board: "b2", editable: false }]);
+        expect(boards, caller).toMatchObject([{ board: "b2", editable: true }]);
       }
     });
 
-    it("refuse a Fleet, whose Manager moves its cards, and an agent wired to it alike", async () => {
-      for (const caller of ["chef", "batman"]) {
-        const move = await call(caller, "move_board_card", { card: "c1", column: "done" });
-        expect(move.isError, caller).toBe(true);
-        expect(textOf(move), caller).toBe("This board is run by a mission's Manager under way: read it, but its cards are not yours to add or move.");
-        const add = await call(caller, "add_board_card", { title: "Sneak in" });
-        expect(add.isError, caller).toBe(true);
-        expect(textOf(add), caller).toContain("run by a mission's Manager");
-      }
+    it("lets an agent move a task's card, and tells the Manager once: the agent, the card, the task and what it may do", async () => {
+      const result = await call("batman", "move_board_card", { card: "c1", column: "done" });
+      expect(result.isError).toBeUndefined();
+      expect(textOf(result)).toContain('"Docs" moved to Done.');
+      expect(textOf(result)).toContain("it was told of your change");
+      expect(titles("b2", "done")).toEqual(["Docs"]);
+      expect(moveCardWithGithub).toHaveBeenCalledWith("b2", "c1", "done", undefined, "C:/code/batman");
+      expect(heard()).toHaveLength(1);
+      const { who, line } = heard()[0];
+      expect(who).toBe("boss");
+      expect(line).toContain('batman moved the card "Docs" to Done');
+      expect(line).toContain('the task "Docs task", which Cyborg works on');
+      expect(line).toContain("move the card back if you disagree");
+      expect(line).toContain("stop its agent");
+      // The user is told too, once, with an Undo that goes to the board.
+      expect(agentChanged).toHaveBeenCalledTimes(1);
+      expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "b2", text: 'batman moved "Docs" to Done' });
+      expect(lastChange().undo).toBeTypeOf("function");
+    });
+
+    it("lets an agent add a card, and tells the Manager that no task handles it", async () => {
+      const result = await call("batman", "add_board_card", { title: "Sneak in", column: "doing" });
+      expect(result.isError).toBeUndefined();
+      expect(titles("b2", "doing")).toEqual(["Sneak in"]);
+      expect(heard()).toEqual([{ who: "boss", line: expect.stringContaining('batman added the card "Sneak in" to In progress on your board.') }]);
+      expect(heard()[0].line).toContain("No task of the mission handles that card.");
+      expect(lastChange().text).toBe('batman added "Sneak in" to In progress');
+    });
+
+    it("tells of a waiting task's card moved to Done: the queue will drop it", async () => {
+      expect(textOf(await call("chef", "move_board_card", { card: "c2", column: "done" }))).toContain('"Login" moved to Done.');
+      // The runner is the Manager, whoever the actor: the Fleet's own change on a mission a Manager runs is told too.
+      const { who, line } = heard()[0];
+      expect(who).toBe("boss");
+      expect(line).toContain('Chef moved the card "Login" to Done');
+      expect(line).toContain('the task "Login task", which still waits in the queue');
+      expect(line).toContain("the queue drops that task");
+    });
+
+    it("tells a mission run the old way to its Fleet, unless the Fleet made the change", async () => {
+      nodesStore.getState().update("chef", { mission: { ...running(), manager: undefined } });
+      await call("batman", "move_board_card", { card: "c1", column: "doing" });
+      expect(heard().map((h) => h.who)).toEqual(["chef"]);
+      vi.mocked(notify).mockClear();
+      await call("chef", "move_board_card", { card: "c1", column: "done" });
+      expect(heard()).toEqual([]);
+      // The user still hears of it.
+      expect(agentChanged).toHaveBeenCalledTimes(2);
+    });
+
+    it("takes a move back with the Undo, if the card still stands where the agent put it, and tells the Manager the user undid it", async () => {
+      await call("batman", "move_board_card", { card: "c2", column: "doing" });
+      vi.mocked(notify).mockClear();
+      expect(await lastChange().undo!()).toEqual({ done: true });
       expect(titles("b2", "todo")).toEqual(["Docs", "Login"]);
-      expect(titles("b2", "done")).toEqual([]);
-      expect(moveCardWithGithub).not.toHaveBeenCalled();
+      expect(titles("b2", "doing")).toEqual([]);
+      expect(moveCardWithGithub).toHaveBeenLastCalledWith("b2", "c2", "todo", 1, "C:/code/batman");
+      expect(heard()).toEqual([{ who: "boss", line: expect.stringContaining('The user undid batman\'s change to the card "Login" (task "Login task")') }]);
     });
 
-    it("keep the Manager's own move_card and the Fleet's board as they were", async () => {
+    it("keeps a card moved again since, and says so", async () => {
+      await call("batman", "move_board_card", { card: "c1", column: "doing" });
+      nodesStore.getState().update("b2", { columns: boardOf("b2").columns.map((c) => ({ ...c, cardIds: c.id === "done" ? ["c1"] : c.cardIds.filter((id) => id !== "c1") })) });
+      vi.mocked(notify).mockClear();
+      const outcome = await lastChange().undo!();
+      expect(outcome).toEqual({ done: false, why: '"Docs" was moved again since, so it stays where it is' });
+      expect(titles("b2", "done")).toEqual(["Docs"]);
+      expect(heard()).toEqual([]);
+    });
+
+    it("removes an added card with the Undo while it is as the agent made it, and keeps it once it changed", async () => {
+      await call("batman", "add_board_card", { title: "Sneak in" });
+      expect(await lastChange().undo!()).toEqual({ done: true });
+      expect(titles("b2", "todo")).toEqual(["Docs", "Login"]);
+      expect(heard()[heard().length - 1].line).toContain('The user undid batman\'s change to the card "Sneak in"');
+
+      await call("batman", "add_board_card", { title: "Keep me" });
+      const added = last(boardOf("b2").columns[0].cardIds);
+      nodesStore.getState().update("b2", { cards: { ...boardOf("b2").cards, [added]: { ...boardOf("b2").cards[added], notes: "the user wrote this" } } });
+      expect(await lastChange().undo!()).toEqual({ done: false, why: '"Keep me" was changed since, so it stays as it is' });
+      expect(titles("b2", "todo")).toEqual(["Docs", "Login", "Keep me"]);
+    });
+
+    it("keeps an added card the user or the Manager dragged to another column since", async () => {
+      await call("batman", "add_board_card", { title: "Dragged" });
+      const added = last(boardOf("b2").columns[0].cardIds);
+      nodesStore.getState().update("b2", { columns: boardOf("b2").columns.map((c) => ({ ...c, cardIds: c.id === "doing" ? [added] : c.cardIds.filter((id) => id !== added) })) });
+      vi.mocked(notify).mockClear();
+      expect(await lastChange().undo!()).toEqual({ done: false, why: '"Dragged" was moved again since, so it stays where it is' });
+      expect(titles("b2", "doing")).toEqual(["Dragged"]);
+      expect(heard()).toEqual([]);
+    });
+
+    it("runs the Undo of an add whose card is gone already as done, with nothing to tell", async () => {
+      await call("batman", "add_board_card", { title: "Short lived" });
+      const added = last(boardOf("b2").columns[0].cardIds);
+      const { [added]: _gone, ...cards } = boardOf("b2").cards;
+      nodesStore.getState().update("b2", { cards, columns: boardOf("b2").columns.map((c) => ({ ...c, cardIds: c.cardIds.filter((id) => id !== added) })) });
+      vi.mocked(notify).mockClear();
+      expect(await lastChange().undo!()).toEqual({ done: true });
+      expect(heard()).toEqual([]);
+    });
+
+    it("keeps the Manager's own move_card and the Fleet's board as they were: nobody is told", async () => {
       expect(textOf(await call("boss", "move_card", { card: "c1", column: "done" }))).toContain('"Docs" moved to Done');
       expect(titles("b2", "done")).toEqual(["Docs"]);
       expect(textOf(await call("chef", "move_card", { card: "c1", column: "done" }))).toBe("This tool is for a mission's Manager.");
+      expect(notify).not.toHaveBeenCalled();
+      expect(agentChanged).not.toHaveBeenCalled();
     });
 
-    it("let a board written once its mission is finished, and one the mission does not run, be worked again", async () => {
+    it("works a board once its mission is finished, and one the mission does not run, with nobody to tell", async () => {
       nodesStore.getState().update("chef", { mission: mission("terminee", "b2") });
       expect(textOf(await call("batman", "move_board_card", { card: "c1", column: "done" }))).toBe('"Docs" moved to Done.');
       wire("batman", "b1");
       nodesStore.getState().update("chef", { mission: mission("en_cours", "b2") });
-      expect(textOf(await call("batman", "add_board_card", { title: "Free", board: "b1" }))).toContain("added to To do");
+      const free = await call("batman", "add_board_card", { title: "Free", board: "b1" });
+      expect(textOf(free)).toContain("added to To do");
+      expect(textOf(free)).not.toContain("Manager");
+      expect(notify).not.toHaveBeenCalled();
+      // Told to the user all the same: an Undo for each.
+      expect(agentChanged).toHaveBeenCalledTimes(2);
     });
   });
 });

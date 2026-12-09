@@ -7,8 +7,8 @@ import { sceneAccess } from "./sceneAccess";
 import { boardLinksOf, withBoardLink } from "./wires";
 
 /**
- * An agent, or a Fleet, wired to a Kanban board: it reads the board's cards and adds or moves them through
- * dummyPlane's tools (`@/mcp/boardTools`). The wire on the scene is the link; deleting it, or the board, unlinks them.
+ * An agent, or a Fleet, wired to a Kanban board: it reads the board's cards and changes them through
+ * dummyPlane's tools (`@/mcp/boardTools`), a mission's board too. The wire on the scene is the link; deleting it, or the board, unlinks them.
  */
 
 /**
@@ -52,15 +52,19 @@ export function wiredBoardsOf(nodeId: string): WiredBoard[] | null {
 }
 
 /**
- * Whether a mission under way runs this board with its Manager: its cards are the Manager's to move (and the Fleet's to
- * add through the queue), whoever else the user wired to it. Reading is open; writing is refused. A Fleet deleted from
- * the canvas keeps its record and mission for an undo, but runs nothing: its board is free again (12 Nov, a board stayed
- * locked to a deleted Fleet's mission until a restart).
+ * The Fleet whose mission under way runs this board with its Manager, or null: its cards are the Manager's to move (and
+ * the Fleet's to add through the queue). Any agent wired to the board may change them too, and the Manager is told
+ * (`@/mission/boardEdits`). A Fleet deleted from the canvas keeps its record and mission for an undo, but runs nothing:
+ * its board is free again (12 Nov, a board stayed locked to a deleted Fleet's mission until a restart).
  */
-export function missionRunsBoard(boardId: string): boolean {
-  return Object.entries(nodesStore.getState().nodes).some(([id, record]) => {
+export function missionFleetOn(boardId: string): string | null {
+  const found = Object.entries(nodesStore.getState().nodes).find(([id, record]) => {
     if (record.kind !== "fleet" || isFleetClosed(id)) return false;
     const mission = missionOf(record);
     return mission?.board === boardId && (mission.state === "lancement" || mission.state === "en_cours");
   });
+  return found?.[0] ?? null;
 }
+
+/** Whether a mission under way runs this board (`missionFleetOn`). */
+export const missionRunsBoard = (boardId: string): boolean => missionFleetOn(boardId) !== null;
