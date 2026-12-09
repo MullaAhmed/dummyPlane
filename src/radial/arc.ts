@@ -131,9 +131,10 @@ const idsOf = (slots: readonly RingSlot[], context: CommandContext) => slots.map
  * click, a slide released on the chip, a slide's rest), its places came under the pointer and are unarmed
  * (`OpenArc.under`) until it moves; a rest also keeps the place under the pointer from opening by rest in its turn
  * (`OpenArc.rested`). A level that waits for a first look (the agents found on this machine) opens once it is over, if its
- * chip is still pointed at, on what it found: a look that failed ends the wait, and the chip says why it opens none.
+ * chip is still pointed at, on what it found: a look that failed ends the wait, and the chip says why it opens none. If it
+ * found one entry or none, `chooseAfterLook` is what a click or Enter does instead (it runs the one entry).
  */
-export function openArc(options: { keyboard?: boolean; from?: ArcFrom; at?: Point; looked?: boolean; rest?: boolean } = {}) {
+export function openArc(options: { keyboard?: boolean; from?: ArcFrom; at?: Point; looked?: boolean; rest?: boolean; chooseAfterLook?: () => void } = {}) {
   cancelArcIntent();
   const { ring } = radialStore.getState();
   if (!ring) return;
@@ -145,7 +146,10 @@ export function openArc(options: { keyboard?: boolean; from?: ArcFrom; at?: Poin
   if (look && !look.ready) {
     void look.done.then(() => {
       const now = radialStore.getState().ring;
-      if (now?.context === ring.context && viewKeyOf(now) === key && stillPointed(now, from)) openArc({ ...options, at: undefined, from, looked: true });
+      if (now?.context !== ring.context || viewKeyOf(now) !== key || !stillPointed(now, from)) return;
+      // What the look found left no choice (Fleet in a repo with no type: Generic alone): a click or Enter that asked for a level chooses the one entry; a rest never does.
+      if (options.chooseAfterLook && !opensArc(from)) options.chooseAfterLook();
+      else openArc({ ...options, at: undefined, from, looked: true });
     });
     return;
   }

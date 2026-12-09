@@ -41,7 +41,8 @@ export function chooseSlot(place: number, options: { keyboard?: boolean; at?: Po
   const from: ArcFrom = arc ? { item: place } : { slot: place };
   if (opensArc(from)) {
     updateRadial({ pressed: false, sliding: false, ...(arc ? {} : { hovered: place }) });
-    openArc({ from, keyboard: options.keyboard, at: options.at });
+    // A chip that waits on its first look may find no choice to make: a click or Enter then runs the one entry.
+    openArc({ from, keyboard: options.keyboard, at: options.at, chooseAfterLook: () => chooseSlot(place, options) });
     return;
   }
   const owner = entryOf(ring, from);

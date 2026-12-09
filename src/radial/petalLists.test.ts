@@ -9,7 +9,7 @@ import { placeFleet } from "@/agents/quickActions";
 import { addFleetToGroup } from "@/fleet/fleets";
 import { fleetTypesStore } from "@/fleetTypes/store";
 import { workspacesStore } from "@/store/workspaces";
-import { levelView, lineAt, pagesOf } from "./arc";
+import { levelView, lineAt, openArc, pagesOf } from "./arc";
 import { chooseSlot } from "./choose";
 import { openRadial, radialStore } from "./radialState";
 import { arcOf, lineOf, RINGS } from "./rings";
@@ -19,6 +19,7 @@ vi.mock("@/agents/groups", async (importOriginal) => ({ ...(await importOriginal
 vi.mock("@/fleet/fleets", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/fleet/fleets")>()), addFleetToGroup: vi.fn(async () => null) }));
 vi.mock("@/agents/quickActions", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/agents/quickActions")>()), placeFleet: vi.fn() }));
 
+const realLoad = fleetTypesStore.getState().load;
 const ctx: CommandContext = { project: true, workspaceId: "w1", terminalCount: 1, terminalId: null, groupId: "g1", at: { x: 40, y: 60 } };
 const GROUP_ADD = RINGS.group[0]!;
 const GROUP_LINK = RINGS.group[2]!;
@@ -40,6 +41,7 @@ beforeEach(() => {
   canvasStore.setState({ frames: [{ id: "g1", name: "Serveurs", x: 0, y: 0, width: 10, height: 10, group: { role: "backend", pantheon: "egypt" }, memberIds: [] }] } as never);
   workspacesStore.setState({ workspaces: [{ id: "w1", projectId: "p1" }], activeId: "w1", projectId: "p1" } as never);
   withTypes(0);
+  fleetTypesStore.setState({ load: realLoad });
   found("claude", "codex", "gemini", "shell", "custom");
 });
 afterEach(() => vi.restoreAllMocks());
@@ -103,6 +105,28 @@ describe("a Fleet chip opens a level of Generic and the repo's fleet types", () 
     // A read that failed ends the wait: there are none to choose from.
     withTypes(0, "error");
     expect(lineOf(CANVAS_FLEET, ctx)?.opens).toBe(false);
+  });
+
+  it("starts Generic when a click came while the types were read and the repo has none: the first click is not lost", async () => {
+    withTypes(0, "loading");
+    // The read ends with nothing: the level the click asked for holds Generic alone, which is no choice.
+    fleetTypesStore.setState({ load: vi.fn(async () => { withTypes(0, "ready"); return { types: [] }; }) } as never);
+    open("canvas");
+    chooseSlot(3, { at: { x: 250, y: 250 } });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(placeFleet).toHaveBeenCalledWith({ x: 40, y: 60 }, undefined);
+    expect(radialStore.getState().ring).toBeNull();
+  });
+
+  it("does not start Generic by a rest that came while the types were read: only a click or Enter chooses", async () => {
+    withTypes(0, "loading");
+    fleetTypesStore.setState({ load: vi.fn(async () => { withTypes(0, "ready"); return { types: [] }; }) } as never);
+    open("canvas");
+    openArc({ from: { slot: 3 }, rest: true });
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(placeFleet).not.toHaveBeenCalled();
   });
 
   it("is greyed with its reason, and opens no level, when no installed agent can carry a Fleet", () => {
