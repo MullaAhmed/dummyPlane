@@ -2,13 +2,13 @@
    The selectors below are those of 0.18.1: re-check every one of them when
    upgrading Excalidraw. */
 
-.excalidraw {
-  --ui-font: "Inter Variable", sans-serif;
-}
-
 /* Both themes: Excalidraw's own variables follow the dummyPlane tokens. `:root`
-   outranks Excalidraw's `.excalidraw.theme--dark`, whatever the sheet order. */
+   outranks Excalidraw's `.excalidraw.theme--dark`, whatever the sheet order.
+   `--ui-font` is here too, not under a bare `.excalidraw`: Excalidraw's sheet (imported later, by
+   canvas/Canvas.tsx) sets `.excalidraw { --ui-font: Assistant }` at the same specificity and would win,
+   and every node, written in the app's font, would render in Assistant. fonts.test.ts reads the cascade. */
 :root .excalidraw.excalidraw {
+  --ui-font: "Inter Variable", sans-serif;
   --color-selection: var(--dp-accent);
   --color-primary: var(--dp-accent);
   --color-primary-darker: color-mix(in srgb, var(--dp-accent) 85%, black);
