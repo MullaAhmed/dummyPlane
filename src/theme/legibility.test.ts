@@ -45,6 +45,13 @@ it("writes on the accent at 4.5:1, and reads the accent as text through its ink 
   }
 });
 
+it("writes on the danger fill at 4.5:1: the radial dial's chip that ends something, lit, reads in each palette", () => {
+  for (const [palette, selector] of Object.entries(PALETTES)) {
+    const t = cssBlock(tokens, selector);
+    expect(contrast(t["--dp-on-accent"], t["--dp-danger"]), `${palette} on-accent on danger`).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
 it("keeps the functional colors (wait, ok, danger) readable as text on the canvas", () => {
   for (const [palette, selector] of Object.entries(PALETTES)) {
     const t = cssBlock(tokens, selector);

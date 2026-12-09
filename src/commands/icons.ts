@@ -1,6 +1,7 @@
 import type { ComponentType } from "react";
 import {
   BringToFront,
+  ChevronRight,
   ClipboardPaste,
   Columns2,
   Columns3,
@@ -128,6 +129,8 @@ export const ICONS = {
   // The ring's own
   more: Ellipsis,
   options: SlidersHorizontal,
+  /** A chip that opens a level of its own, on its glyph's row: a click is the only way to find out. More's own "⋯" is its mark. */
+  opensLevel: ChevronRight,
   noAgent: SearchX,
   // The layouts of Arrange: the shape each lays the canvas out in
   layoutGrid: Grid2x2,

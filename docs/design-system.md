@@ -34,7 +34,7 @@ Surfaces, from back to front:
 - `--dp-tab-on`: fill of the active tab.
 - `--dp-selection`: selected text (`::selection`), under the ink: 28% ink in `calm` and `expressive`, 16% in `electric`, so the text keeps 4.5:1 on every ground. xterm, the code editor and Excalidraw draw their own.
 
-Every surface is opaque. There is no glass, no blur and no transparency setting. `.dp-glass` and `.dp-glass-strong` survive as class names for the rails and bars that already use them, and both draw the same raised surface: the `--dp-surface` fill, a `--dp-line` hairline and `--dp-float-shadow`.
+Every surface is opaque, one excepted: the radial menu's dial is the surface at 92% (`.dp-dial`, one constant), so what lies behind it shows faintly; its chips and its hub are opaque, and nothing is ever blurred. There is no glass, no blur and no transparency setting. `.dp-glass` and `.dp-glass-strong` survive as class names for the rails and bars that already use them, and both draw the same raised surface: the `--dp-surface` fill, a `--dp-line` hairline and `--dp-float-shadow`.
 
 Lines and shadows:
 
@@ -159,7 +159,7 @@ Rules:
 - List transitioned properties. Never use `transition-all`.
 - Under `prefers-reduced-motion`, drop movement. Keep colour and opacity cues.
 - Exits are quicker than entries: overlays enter in `--dp-dur` and leave with `data-closed:duration-(--dp-dur-fast)`.
-- What the keyboard opens appears at once. A menu or popover a request opened (the palette, a shortcut) carries `data-instant`, which runs no animation; the radial ring opens with none; its wedges stop easing while the arrows turn it (`data-keyboard`).
+- What the keyboard opens appears at once. A menu or popover a request opened (the palette, a shortcut) carries `data-instant`, which runs no animation; the radial ring opens with none; its chips stop easing while the arrows turn it (`data-keyboard`). A level of the ring, opened by the pointer, brings its chips in with a fade and a scale from 0.95 over `--dp-dur-fast` on the one curve (a fade alone under reduced motion); the chips it replaces go at once, and from the keyboard it is there at once (`data-instant`).
 - The camera follows what asked for the move (`cameraMotion`, `src/canvas/viewActions.ts`). A move the keyboard asked for (a shortcut, the palette) is instant. One the pointer asked for (the rail, the radial ring) or the app (a node added out of sight) glides for `CAMERA_MS` (300ms), never Excalidraw's 500ms. Under reduced motion every camera move is instant.
 - A dialog a command opened (the palette, a shortcut) takes `instant` on `DialogContent`: `data-instant` on its content and its scrim, so it shows and leaves at once. A dialog a click can open too passes it only when a command asked (the loops and troubleshooting dialogs, the Fleet agent choice). The update dialog and the confirms that close an agent, a group or a fleet do not take it yet: they ease in.
 - Rows the pointer sweeps (file lists, diff lines, the tree) and selections the arrows move (the palette) snap: no transition on them.
@@ -170,6 +170,7 @@ Rules:
 ## Interaction
 
 - Hover: subtle fill from `--dp-hover`. Never change layout.
+- The radial ring's keys, one model for the ring and every level of it, all kept from the terminal behind while it is open, acting or not: Right and Down turn clockwise, Left and Up the other way (empty places are skipped); Home goes to the top place; Enter and Space run the chip pointed at, or open its level; Escape and Backspace go back one step (Escape closes the ring from the ring itself, Backspace never does; a held key goes back one step only); Tab and Shift+Tab close it. Nothing pointed at, or a greyed chip: nothing happens. A level opened by the pointer starts unarmed under it: a double click never picks, and a chip lights once the pointer has moved 6 px. Hover never opens a level; a slide held on a chip for 180 ms does, once.
 - Focus: `focus-visible:ring-2 focus-visible:ring-dp-accent/70`, at least 3:1 on the canvas, the surfaces and the cards in every palette (`/50` fell to 2.6:1). Show on keyboard focus only, at once: never name `box-shadow` in a transition list, or the ring fades in.
 - Destructive focus: `focus-visible:ring-dp-danger`, the full colour (`/20` was 1.3:1).
 - Menu and select rows: the pointer gets the `--dp-hover` fill; the keyboard also gets `focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-dp-accent/70`, since a 6% fill is 1.1:1. No transition on either.
@@ -277,7 +278,7 @@ One meaning, one glyph. A ring's chip, a ⋯ menu's row and the palette's line t
 | Group · Ungroup · Fold · Unfold · Leave the group | `Group` · `Ungroup` · `FoldVertical` · `UnfoldVertical` · `LogOut` | Lock · Unlock | `Lock` · `LockOpen` |
 | New terminal (console) · In folder | `Terminal` · `FolderOpen` | Add an agent · Other agent | `UserPlus` · `Plus` |
 | Fleet, and Link a Fleet (an alias) | `Network` | Link (a Fleet to an agent) · Kanban | `Link` · `Kanban` |
-| More · Options · No agent found | `Ellipsis` · `SlidersHorizontal` · `SearchX` | Layouts: Grid · One row · One column | `Grid2x2` · `StretchVertical` · `StretchHorizontal` |
+| More · Options · No agent found · Opens a level (on a ring chip) | `Ellipsis` · `SlidersHorizontal` · `SearchX` · `ChevronRight` | Layouts: Grid · One row · One column | `Grid2x2` · `StretchVertical` · `StretchHorizontal` |
 | Layouts: 2, 3, 4 columns · Tree | `Columns2` · `Columns3` · `Columns4` · `ListTree` | | |
 
 - Close is a cross and Delete is a bin: a node is closed, never deleted, so a Fleet's ring says Close with the cross; the bin stays for a drawing.
@@ -298,6 +299,25 @@ Ten menus can be arranged by the person (Settings > Menus): the five rings (canv
 - **Hide** takes an entry out of the menu, and More, and nothing else: every hidden or unpinned entry stays in the function palette.
 - **Locked** entries can be moved but never hidden, each with a reason of twelve words or fewer, written where the person sees it: *Stop the process* (terminal ⋯), *Close the group* (group menu), *Install another agent…* (＋ menu), *All settings…* (gear).
 - A row that depends on the moment (Leave the group outside a group) keeps its place and is greyed with its reason; one a CLI cannot do is not drawn.
+
+### The ring: a dial of chips
+
+A ring is one round dial: a translucent disc (`DIAL_RADIUS` 192, the surface at 92%, never blurred, the float shadow in calm, `--dp-line-strong` for its edge in the dark palettes, as a menu has), an opaque hub of 56 and up to 8 separate chips of 84 × 56, `--radius-lg`, centred on a circle of 132 (`src/radial/gesture.ts`). A ring of fewer chips spreads them evenly round the dial; chips never touch (8 px clear). The pointer points by angle and distance, never by the element under it: each chip owns its share of the circle from the hub to `HIT_RADIUS` (208), gaps included, and past it a click closes the ring. The pointed chip moves 4 px out.
+
+A chip is the glyph (16 px) over one line of its short name (12 px, 500), a name that outgrows it ending in an ellipsis, the hub telling it whole. A chip that opens a level carries a 12 px chevron (`opensLevel`) by its glyph; More's own "⋯" is its mark. States, by token:
+
+| State | Fill | Edge | Ink |
+|---|---|---|---|
+| Rest | `--dp-card` | `--dp-line` | label `--dp-text`, glyph `--dp-text-2` (`--dp-danger` for a danger chip) |
+| Pointed, runs | `--dp-accent` | `--dp-on-accent` hairline | `--dp-on-accent` |
+| Pointed, danger | `--dp-danger` | `--dp-on-accent` hairline | `--dp-on-accent` |
+| Greyed | `--dp-card` | `--dp-line` | `--dp-text-3`, never opacity |
+| Greyed, pointed | `--dp-accent-soft` over `--dp-card` | `--dp-line-strong` | `--dp-text-2` |
+| Marked (saved layout, default agent) | rest | 1 px inset `--dp-accent` ring | a 12 px Check at the top right |
+
+- **A choice among items is a level of the dial**, never a list and never an outer arc: its entries take the ring's places, the hub reads "‹ <level>" and goes back (with a chip pointed, its full name and its reason, else its note, else the level's name). A choice that needs typing (a custom command, a model) keeps its popover or dialog.
+- **One entry is no choice**: a chip whose level would hold exactly one entry runs it (or is greyed with that entry's reason), so its chevron is absent.
+- **A level of more than 8 entries pages**: the ring's 8 places on every page, the entries in the first seven and "More (n)" in the last (n the entries on the page it leads to, the pages cycling). A short last page leaves its other places empty: they point at nothing, a click there does nothing, the arrows skip them.
 
 ## Alerts
 

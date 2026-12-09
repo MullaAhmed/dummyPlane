@@ -11,7 +11,7 @@ import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
 import { nodesStore } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
-import { HIT_RADIUS, slotPosition, wedgePath } from "./gesture";
+import { CHIP_H, CHIP_W, DIAL_RADIUS, HIT_RADIUS, slotPosition } from "./gesture";
 import { RINGS } from "./rings";
 import { openArc } from "./arc";
 import { reviewStore } from "@/review/reviewStore";
@@ -81,12 +81,8 @@ const open = () =>
 const buttons = () => [...document.querySelectorAll<HTMLButtonElement>("[data-radial-slot]")];
 const hub = () => document.querySelector<HTMLButtonElement>("[data-radial-hub]")!;
 const hit = () => document.querySelector<HTMLElement>("[data-radial-hit]")!;
-/** Where a wedge's icon and name sit, from the ring's center: its box is the wheel's, centered on it. */
-const labelAt = (button: HTMLButtonElement) => {
-  const box = -parseFloat(button.style.left);
-  const label = button.querySelector<HTMLElement>(":scope > span")!;
-  return { x: parseFloat(label.style.left) - box, y: parseFloat(label.style.top) - box };
-};
+/** Where a chip's center is, from the ring's center: its box is placed by `left` and `top` from the dial's center. */
+const centreOf = (button: HTMLButtonElement) => ({ x: parseFloat(button.style.left) + CHIP_W / 2, y: parseFloat(button.style.top) + CHIP_H / 2 });
 const pointer = (target: Element, type: string, x: number, y: number) =>
   act(async () => {
     target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true }));
@@ -95,8 +91,8 @@ const pointer = (target: Element, type: string, x: number, y: number) =>
 it("draws the wheel around the click, a wedge per command clockwise from the top", async () => {
   await open();
   expect(buttons().map((b) => b.getAttribute("aria-label"))).toEqual(["Review changes", "Paste", "Rename", "Restart", "Close", "Quick note", "Pause", "More"]);
-  expect(buttons().map((b, slot) => b.querySelector("path")!.getAttribute("d") === wedgePath(slot, 8))).toEqual(Array(8).fill(true));
-  expect([labelAt(buttons()[0]), labelAt(buttons()[2])]).toEqual([slotPosition(0), slotPosition(2)]);
+  expect(buttons().map((b, slot) => JSON.stringify(centreOf(b)) === JSON.stringify(slotPosition(slot, 8)))).toEqual(Array(8).fill(true));
+  expect(buttons().every((b) => b.style.width === `${CHIP_W}px` && b.style.height === `${CHIP_H}px`)).toBe(true);
   expect(document.querySelector<HTMLElement>("[data-radial]")!.style.left).toBe("300px");
 });
 
@@ -125,7 +121,7 @@ it("greys what cannot run; the hub tells the name and why; a click on it does no
   await act(async () => updateRadial({ item: 0 }));
   expect([...hub().querySelectorAll("span span")].map((s) => s.textContent)).toEqual(["Copy", "Nothing selected"]);
   // Pointed at, it never takes the fill of a wedge that runs.
-  expect(copy.querySelector("path")!.getAttribute("class")).not.toMatch(/fill-dp-accent/);
+  expect(copy.className).not.toMatch(/(^|\s)bg-dp-accent(\s|$)/);
   await act(async () => copy.click());
   expect(radialStore.getState().ring).not.toBeNull();
 });
@@ -270,13 +266,10 @@ describe("the More level", () => {
     expect(level()!.getAttribute("aria-label")).toBe("More");
   });
 
-  it("draws its entries as the ring's wedges, evenly round the same dial", async () => {
+  it("draws its entries as chips in the ring's places, evenly round the same dial", async () => {
     await open();
-    const ring = buttons()[0].querySelector("path")!.getAttribute("class");
     await pointer(hit(), "click", MORE.x, MORE.y);
-    expect(items().map((b, i) => b.querySelector("path")!.getAttribute("d") === wedgePath(i, 5))).toEqual(Array(5).fill(true));
-    expect(labelAt(items()[2])).toEqual(slotPosition(2, 5));
-    expect(items()[0].querySelector("path")!.getAttribute("class")).toBe(ring);
+    expect(items().map((b, i) => JSON.stringify(centreOf(b)) === JSON.stringify(slotPosition(i, 5)))).toEqual(Array(5).fill(true));
   });
 
   it("makes the hub Back: '‹ More' at rest, the chip's name and the level's under a pointed one", async () => {
@@ -429,7 +422,7 @@ describe("the levels of Arrange and Other agent", () => {
     expect(level()!.getAttribute("aria-label")).toBe("Arrange");
     expect(items().map((b) => b.getAttribute("aria-label"))).toEqual(LAYOUTS);
     expect(items().map((b) => b.textContent)).toEqual(LAYOUTS);
-    expect(items().map((b, i) => b.querySelector("path")!.getAttribute("d") === wedgePath(i, 7))).toEqual(Array(7).fill(true));
+    expect(items().map((b, i) => JSON.stringify(centreOf(b)) === JSON.stringify(slotPosition(i, 7)))).toEqual(Array(7).fill(true));
     // The saved layout: a tick by its icon, as its list has, and the hub and assistive technology say so.
     expect(items().map((b) => b.querySelector("[data-radial-marked]") !== null)).toEqual([false, false, false, false, false, false, true]);
     expect(items()[6].getAttribute("aria-description")).toBe("the saved layout");
@@ -578,7 +571,7 @@ describe("a paged level", () => {
     const arrange = placeOf(5, 8);
     await pointer(hit(), "click", arrange.x, arrange.y);
     expect(items().map((b) => b.textContent)).toEqual(["A0", "A1", "A2", "A3", "A4", "A5", "A6", "More (2)"]);
-    expect(items().map((b, i) => b.querySelector("path")!.getAttribute("d") === wedgePath(i, 8))).toEqual(Array(8).fill(true));
+    expect(items().map((b, i) => JSON.stringify(centreOf(b)) === JSON.stringify(slotPosition(i, 8)))).toEqual(Array(8).fill(true));
     const turn = placeOf(7, 8);
     await pointer(hit(), "pointermove", turn.x, turn.y);
     expect([...hub().querySelectorAll("span span")].map((s) => s.textContent)).toEqual(["More (2)", "Arrange"]);
@@ -591,5 +584,102 @@ describe("a paged level", () => {
     expect(radialStore.getState().ring!.item ?? null).toBeNull();
     await pointer(hit(), "click", empty.x, empty.y);
     expect([radialStore.getState().ring!.arc!.page, radialStore.getState().ring !== null]).toEqual([1, true]);
+  });
+});
+
+describe("the dial and its chips", () => {
+  const states = (button: HTMLButtonElement) => button.className.split(/\s+/);
+
+  it("draws one round dial behind the chips, translucent and the size of its disc", async () => {
+    await open();
+    const dial = document.querySelector<HTMLElement>("[data-radial-dial]")!;
+    expect([dial.style.width, dial.style.height, dial.style.left]).toEqual([`${2 * DIAL_RADIUS}px`, `${2 * DIAL_RADIUS}px`, `${-DIAL_RADIUS}px`]);
+    expect(dial.className).toContain("dp-dial");
+    expect(dial.className).toContain("rounded-full");
+    expect(dial.className).toContain("pointer-events-none");
+    expect(hub().className).toContain("dp-dial-hub");
+  });
+
+  it("lights the chip pointed at in the accent, the one that ends something in the danger fill, each with its hairline in the ink written on it", async () => {
+    await open();
+    await act(async () => updateRadial({ hovered: 1 }));
+    expect(states(buttons()[1])).toEqual(expect.arrayContaining(["bg-dp-accent", "border-dp-on-accent", "text-dp-on-accent"]));
+    expect(states(buttons()[0])).toEqual(expect.arrayContaining(["bg-dp-card", "border-dp-line", "text-dp-text"]));
+    // « Close »: danger.
+    await act(async () => updateRadial({ hovered: 4 }));
+    expect(states(buttons()[4])).toEqual(expect.arrayContaining(["bg-dp-danger", "border-dp-on-accent", "text-dp-on-accent"]));
+    expect(buttons()[4].style.translate).toBe("0px 4px");
+  });
+
+  it("greys a chip that cannot run in the third text step, never opacity, and pointed it takes a surface step, not the accent", async () => {
+    await open();
+    await act(async () => openArc({ from: { slot: 7 } }));
+    const copy = items()[0];
+    expect(states(copy)).toContain("text-dp-text-3");
+    expect(copy.className).not.toMatch(/opacity/);
+    await act(async () => updateRadial({ item: 0 }));
+    expect(states(copy)).toEqual(expect.arrayContaining(["border-dp-line-strong", "text-dp-text-2"]));
+    expect(states(copy)).not.toContain("bg-dp-accent");
+    expect(copy.style.translate).toBe("");
+  });
+
+  it("draws an agent's mark in the ink, never its colour, on a lit chip: the chip that runs the default agent", async () => {
+    agentsStore.setState({ agents: [{ id: "claude", available: true }, { id: "codex", available: true }], loaded: true } as never);
+    await act(async () =>
+      openRadial({ kind: "canvas", client: { x: 300, y: 300 }, center: { x: 300, y: 300 }, context: { project: true, workspaceId: "w1", terminalCount: 1, terminalId: null, at: { x: 40, y: 60 } }, pressed: false, sliding: false, hovered: null }),
+    );
+    const mark = (button: HTMLButtonElement) => button.querySelector("[data-agent-mark]")!.getAttribute("data-tone");
+    const rest = mark(buttons()[0]);
+    await act(async () => updateRadial({ hovered: 0 }));
+    expect(mark(buttons()[0])).toBe("ink");
+    expect(["brand", "ink"]).toContain(rest);
+  });
+
+  it("puts a chevron by the glyph of a chip that opens a level, and none on More (its ⋯ is its mark) or a chip that runs", async () => {
+    agentsStore.setState({ agents: [{ id: "claude", available: true }, { id: "codex", available: true }], loaded: true } as never);
+    await act(async () =>
+      openRadial({ kind: "canvas", client: { x: 300, y: 300 }, center: { x: 300, y: 300 }, context: { project: true, workspaceId: "w1", terminalCount: 1, terminalId: null, at: { x: 40, y: 60 } }, pressed: false, sliding: false, hovered: null }),
+    );
+    const marked = buttons().map((b) => b.querySelector("[data-radial-opens]") !== null);
+    // Arrange (5) and Other agent (6) open a level; the launches, Paste, Fleet and Kanban run.
+    expect(marked).toEqual([false, false, false, false, false, true, true, false]);
+    expect(buttons().map((b) => b.getAttribute("aria-expanded"))).toEqual([null, null, null, null, null, "false", "false", null]);
+    await act(async () => radialStore.setState({ ring: null }));
+    await open();
+    // The terminal's More is a chip of its own, marked by its own glyph.
+    expect(more().querySelector("[data-radial-opens]")).toBeNull();
+    expect(more().getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("puts no chevron on a greyed chip that would open a level: the selection's Arrange for drawings alone", async () => {
+    vi.spyOn(RINGS.selection[6]! as unknown as { reason: (ctx: unknown) => string | null }, "reason").mockReturnValue("drawings stay where they are");
+    await act(async () =>
+      openRadial({ kind: "selection", client: { x: 300, y: 300 }, center: { x: 300, y: 300 }, context: { project: true, workspaceId: "w1", terminalCount: 0, terminalId: null, selectionIds: [], at: { x: 40, y: 60 } }, pressed: false, sliding: false, hovered: null }),
+    );
+    const arrange = buttons()[6];
+    expect(arrange.getAttribute("aria-disabled")).toBe("true");
+    expect(arrange.querySelector("[data-radial-opens]")).toBeNull();
+    expect(arrange.getAttribute("aria-expanded")).toBeNull();
+    vi.restoreAllMocks();
+  });
+
+  it("marks the saved layout with an accent ring and a tick at the chip's corner", async () => {
+    arrangeLayoutStore.setState({ layout: "tree" });
+    await act(async () =>
+      openRadial({ kind: "canvas", client: { x: 300, y: 300 }, center: { x: 300, y: 300 }, context: { project: true, workspaceId: "w1", terminalCount: 1, terminalId: null, at: { x: 40, y: 60 } }, pressed: false, sliding: false, hovered: null }),
+    );
+    const arrange = placeOf(5, 8);
+    await pointer(hit(), "click", arrange.x, arrange.y);
+    expect(states(items()[6]).some((c) => c.startsWith("shadow-[inset_0_0_0_1px_var(--dp-accent)"))).toBe(true);
+    expect(items()[6].querySelector("[data-radial-marked]")!.getAttribute("class")).toContain("top-1");
+    expect(items()[0].querySelector("[data-radial-marked]")).toBeNull();
+    arrangeLayoutStore.setState({ layout: "grid" });
+  });
+
+  it("keeps a name on one line, ending in an ellipsis rather than wrapping", async () => {
+    await open();
+    const name = buttons()[0].querySelector<HTMLElement>(":scope > span:last-child")!;
+    expect(name.className).toContain("truncate");
+    expect(name.className).toContain("max-w-full");
   });
 });

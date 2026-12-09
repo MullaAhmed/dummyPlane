@@ -404,10 +404,19 @@
   }
 }
 
-/* The radial menu's wheel: its wedges and hub are opaque surfaces with a hairline, and the wheel
-   floats as one, under the float shadow (none in the dark palettes). */
+/* The radial menu's dial: a round disc, translucent (the surface at 92%, never blurred: the one surface of the app that
+   lets what is behind it show) with opaque chips and an opaque hub on it. It floats as one, under the float shadow
+   (none in the dark palettes), and takes the dark palettes' stronger edge, as a menu does. */
 .dp-radial {
   filter: drop-shadow(var(--dp-float-shadow));
+}
+
+.dp-dial {
+  background: color-mix(in oklab, var(--dp-surface) var(--dp-dial-fill, 92%), transparent);
+}
+
+:root[data-theme="dark"] :is(.dp-dial, .dp-dial-hub) {
+  border-color: var(--dp-line-strong);
 }
 
 /* A message on a wire (WireActivity): a light runs along it the way the message goes, then fades.

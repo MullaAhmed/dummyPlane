@@ -1,5 +1,6 @@
 import { useEffect, useState, type MouseEvent, type PointerEvent } from "react";
 import { Check, X } from "lucide-react";
+import { ICONS } from "@/commands/icons";
 import { paletteStore } from "@/commands/paletteState";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -10,7 +11,7 @@ import type { Point } from "@/agents/terminals";
 import { arcKey, backOrClose, cancelArcIntent, lineAt, pointItemByKeyboard, pointTo, viewOf } from "./arc";
 import { chooseSlot } from "./choose";
 import { radialMessages } from "./messages";
-import { aimAt, HIT_RADIUS, HUB_RADIUS, OUTER_RADIUS, placeAt, POP, popOffset, slotPosition, wedgePath } from "./gesture";
+import { aimAt, CHIP_H, CHIP_W, DIAL_RADIUS, HIT_RADIUS, HUB_RADIUS, placeAt, popOffset, slotPosition } from "./gesture";
 import { closeRadial, radialStore, updateRadial, useRadial } from "./radialState";
 import type { RingLine } from "./rings";
 
@@ -30,9 +31,6 @@ function closeOnLeave() {
 
 /** A press on the ring leaves the keyboard where it was: after "Paste", Enter still goes to the terminal. */
 const keepKeyboard = (event: PointerEvent) => event.preventDefault();
-
-/** Half the side of a wedge's box: the wheel, the pointed wedge's move and its hairline. */
-const BOX = OUTER_RADIUS + POP + 2;
 
 /** With the mouse, after a click: the place pointed at follows the pointer. A slide's is install.ts's. */
 function follow(event: PointerEvent) {
@@ -55,20 +53,16 @@ function unpoint() {
   } else if (ring.hovered !== null) updateRadial({ hovered: null });
 }
 
-interface WedgeProps {
+interface ChipProps {
   line: RingLine;
-  /** The wedge's outline, centered on the ring's center. */
-  path: string;
-  /** Where its icon and name sit, and where it moves when pointed at. */
-  label: Point;
+  /** Where its center is, from the dial's center, and where it moves when pointed at. */
+  center: Point;
   pop: Point;
-  /** Half the side of its box. */
-  box: number;
   pointed: boolean;
   pressed: boolean;
-  /** Data attributes that say which wedge it is. */
+  /** Data attributes that say which place it is. */
   data: Record<string, string | number>;
-  /** A wedge with a level: whether it is open. */
+  /** A chip with a level: whether it is open (never, while its chip is on screen). */
   expanded?: boolean;
   onFocus: () => void;
   onBlur: () => void;
@@ -76,18 +70,21 @@ interface WedgeProps {
 }
 
 /**
- * One command of the wheel or of a level. A real button, for the keyboard and assistive
- * technology, but not for the mouse: the hit areas above it take the pointer, so the wedge
- * pointed at may move out without its edge flickering. The one marked among its level's (the saved
- * layout, the default agent) carries a tick by its icon, as its list ticks it, and says so in the hub.
+ * One command of the dial or of a level: a separate rounded chip, the glyph over its short name. A real button, for the
+ * keyboard and assistive technology, but not for the mouse: the hit circle takes the pointer, so the chip pointed at may
+ * move out without its edge flickering. States are tokens, in every palette: at rest the card surface and a hairline;
+ * pointed and able to run, the accent (the danger fill for a danger one) with the ink written on it; greyed, the third
+ * text step, never opacity; greyed and pointed, a surface step, never the fill that means "this runs"; marked (the saved
+ * layout, the default agent), an accent ring and a tick. A chip that opens a level carries a chevron by its glyph (a greyed one opens none, and carries none).
  */
-function Wedge({ line, path, label, pop, box, pointed, pressed, data, expanded, onFocus, onBlur, onClick }: WedgeProps) {
+function Chip({ line, center, pop, pointed, pressed, data, expanded, onFocus, onBlur, onClick }: ChipProps) {
   const lit = pointed && line.enabled;
+  const held = pointed && !line.enabled;
   return (
-    // A raw button, not shadcn's: the wedge is drawn by its path, and Button's box, border and hover would fight it.
+    // A raw button, not shadcn's: the chip is placed by the dial's geometry, and Button's box, border and hover would fight it.
     <button
       type="button"
-      // Only the arrows reach a wedge: Tab closes the ring (install.ts), and assistive technology can still focus one.
+      // Only the arrows reach a chip: Tab closes the ring (install.ts), and assistive technology can still focus one.
       tabIndex={-1}
       {...data}
       aria-label={line.label}
@@ -95,52 +92,44 @@ function Wedge({ line, path, label, pop, box, pointed, pressed, data, expanded, 
       aria-description={line.reason ?? line.note ?? undefined}
       aria-expanded={expanded}
       className={cn(
-        "group pointer-events-none absolute outline-none transition-[translate,scale] duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-none [[data-keyboard]_&]:transition-none",
+        "group pointer-events-none absolute flex flex-col items-center justify-center gap-1 rounded-lg border px-1 outline-none transition-[translate,scale,background-color,border-color,color] duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:transition-[background-color,border-color,color] [[data-keyboard]_&]:transition-none",
+        "focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-offset-1 focus-visible:ring-offset-dp-surface",
+        // Resting, and greyed: the card step and its hairline; the ink is the third text step for a chip that cannot run.
+        !pointed && "border-dp-line bg-dp-card",
+        !lit && line.enabled && "text-dp-text",
+        !line.enabled && "text-dp-text-3",
+        // Pointed and able to run: its hairline in the ink written on it, the ground's color, unseen on the canvas but the edge that keeps its shape over a terminal.
+        lit && (line.danger ? "border-dp-on-accent bg-dp-danger text-dp-on-accent" : "border-dp-on-accent bg-dp-accent text-dp-on-accent"),
+        // Pointed but unable to run: a surface step over the card, a firmer edge, the ink lifted a step.
+        held && "border-dp-line-strong bg-dp-card bg-[linear-gradient(var(--dp-accent-soft),var(--dp-accent-soft))] text-dp-text-2",
+        // The one marked among its level's: an accent ring just inside its edge.
+        line.marked && !lit && "shadow-[inset_0_0_0_1px_var(--dp-accent)]",
         // Pressed, it sinks back toward the hub: with the mouse (the hit circle tells), or held from the keyboard.
         pressed && lit && "scale-[0.97] motion-reduce:scale-100",
         line.enabled && "active:scale-[0.97] motion-reduce:active:scale-100",
       )}
-      style={{ left: -box, top: -box, width: 2 * box, height: 2 * box, translate: lit ? `${pop.x}px ${pop.y}px` : undefined }}
+      style={{ left: center.x - CHIP_W / 2, top: center.y - CHIP_H / 2, width: CHIP_W, height: CHIP_H, translate: lit ? `${pop.x}px ${pop.y}px` : undefined }}
       onPointerDown={keepKeyboard}
-      // Only the keyboard focuses a wedge (the pointer's press keeps the focus where it was).
+      // Only the keyboard focuses a chip (the pointer's press keeps the focus where it was).
       onFocus={onFocus}
       onBlur={onBlur}
       onClick={() => line.enabled && onClick()}
     >
-      <svg aria-hidden viewBox={`${-box} ${-box} ${2 * box} ${2 * box}`} className="absolute inset-0 size-full">
-        <path
-          d={path}
-          className={cn(
-            "stroke-1 transition-[fill,stroke] duration-(--dp-dur-fast) ease-(--dp-ease-out) group-focus-visible:stroke-2 group-focus-visible:stroke-dp-accent [[data-keyboard]_&]:transition-none",
-            !pointed && "fill-dp-surface stroke-dp-line",
-            // Its hairline in the ink written on it: the ground's color, unseen on the canvas, but the edge that keeps
-            // its shape over a terminal, whose color the accent nearly is in the light palette.
-            lit && (line.danger ? "fill-dp-danger stroke-dp-on-accent" : "fill-dp-accent stroke-dp-on-accent"),
-            // Pointed but unable to run: a surface step, never the fill that means "this runs".
-            pointed && !line.enabled && "fill-dp-card stroke-dp-line",
-          )}
-        />
-      </svg>
-      <span
-        className={cn(
-          "absolute flex -translate-x-1/2 -translate-y-1/2 flex-col items-center gap-1 transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out) [[data-keyboard]_&]:transition-none",
-          lit ? "text-dp-on-accent" : "text-dp-text",
-          !line.enabled && "opacity-50",
+      <span className="relative">
+        {/* An agent's mark is the vendor's own, in its colour where that reads: never on the accent fill, where it is drawn in the ink. */}
+        <line.Icon className={cn("size-4", !lit && line.enabled && (line.danger ? "text-dp-danger" : "text-dp-text-2"))} {...(lit && line.Icon.displayName?.startsWith("AgentMark") ? { tone: "ink" } : {})} />
+        {line.opens && line.enabled && !line.more && (
+          <ICONS.opensLevel aria-hidden data-radial-opens className={cn("absolute top-0.5 -right-4 size-3", lit ? "text-dp-on-accent" : "text-dp-text-3")} />
         )}
-        style={{ left: box + label.x, top: box + label.y }}
-      >
-        <span className="relative">
-          <line.Icon className={cn("size-4", !lit && (line.danger ? "text-dp-danger" : "text-dp-text-2"))} />
-          {line.marked && <Check aria-hidden data-radial-marked className="absolute top-0 -right-3.5 size-3" />}
-        </span>
-        {/* A name longer than any of today's wraps rather than crossing the wedge's edge. */}
-        <span className="block w-max max-w-18 text-center text-xs leading-4 font-medium text-balance">{line.short}</span>
       </span>
+      {line.marked && <Check aria-hidden data-radial-marked className="absolute top-1 right-1 size-3" />}
+      {/* One line, never wrapped: a name that outgrows the chip ends in an ellipsis, and the hub tells it whole. */}
+      <span className="block max-w-full truncate text-center text-xs leading-4 font-medium">{line.short}</span>
     </button>
   );
 }
 
-/** The ring of the right click: a wheel of wedges around a hub. A wedge with a level (More, Arrange, Other agent) swaps the wheel's wedges for its entries, and the hub goes back. */
+/** The ring of the right click: a round dial of chips around a hub. A chip with a level (More, Arrange, Other agent) swaps the dial's chips for its entries, and the hub goes back. */
 export function RadialMenu() {
   const ring = useRadial((s) => s.ring);
   const t = useMessages(radialMessages);
@@ -177,17 +166,15 @@ export function RadialMenu() {
   const release = () => setPressed(null);
   const chips = lines.map((line, at) =>
     line ? (
-      <Wedge
+      <Chip
         key={at}
         line={line}
-        path={wedgePath(at, lines.length)}
-        label={slotPosition(at, lines.length)}
+        center={slotPosition(at, lines.length)}
         pop={popOffset(at, lines.length)}
-        box={BOX}
         pointed={place === at}
         pressed={pressed === at}
         data={arc ? { "data-radial-item": at } : { "data-radial-slot": at, ...(line.more ? { "data-radial-more": "" } : {}) }}
-        expanded={line.opens ? false : undefined}
+        expanded={line.opens && line.enabled ? false : undefined}
         onFocus={() => (arc ? pointItemByKeyboard(at) : updateRadial({ hovered: at, keyboard: true }))}
         onBlur={() => {
           const now = radialStore.getState().ring;
@@ -212,6 +199,7 @@ export function RadialMenu() {
         unpoint();
       }}
     >
+      <div aria-hidden data-radial-dial className="dp-dial pointer-events-none absolute rounded-full border border-dp-line" style={{ left: -DIAL_RADIUS, top: -DIAL_RADIUS, width: 2 * DIAL_RADIUS, height: 2 * DIAL_RADIUS }} />
       {arc ? (
         // A level takes the ring's place: its entries grow from the ring's center, a fade alone when motion is reduced, at once from the keyboard.
         <div
@@ -249,7 +237,7 @@ export function RadialMenu() {
           if (event.detail > 1 && !radialStore.getState().ring?.arc) return;
           backOrClose();
         }}
-        className="pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-dp-line bg-dp-surface text-dp-text-2 transition-[color,background-color,scale] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-card hover:text-dp-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset active:scale-[0.97] motion-reduce:transition-[color,background-color] motion-reduce:active:scale-100"
+        className="dp-dial-hub pointer-events-auto absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full border border-dp-line bg-dp-surface text-dp-text-2 transition-[color,background-color,scale] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-card hover:text-dp-text focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset active:scale-[0.97] motion-reduce:transition-[color,background-color] motion-reduce:active:scale-100"
         style={{ left: 0, top: 0, width: 2 * HUB_RADIUS, height: 2 * HUB_RADIUS }}
       >
         <HubText pointed={pointed} level={arc?.label ?? null} />
