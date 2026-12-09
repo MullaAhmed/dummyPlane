@@ -144,6 +144,24 @@ describe("arrive", () => {
     expect(readSource("canvas/Canvas.tsx")).toMatch(/activatedByPress\(activated\) \|\| arrivedInPlace\(activated\)/);
   });
 
+  it("pans to a node at the zoom the person has when asked to (Show on a notice), never to 100 % (audit 3 F-20)", () => {
+    withScene({ ...at100, zoom: 0.8, scrollX: -2000, scrollY: 0 });
+    arrive("batman", { keepZoom: true });
+    const { appState } = updateScene.mock.calls[0][0];
+    // The view moved to the node (it was far off) and its zoom is the one it had: no zoom in the update.
+    expect(appState).toHaveProperty("scrollX");
+    expect(appState).not.toHaveProperty("zoom");
+    // Canvas must not bring the activation to 100 % either.
+    expect(arrivedInPlace("batman")).toBe(true);
+  });
+
+  it("leaves a view that already shows the node whole where it is, even when asked to pan", () => {
+    withScene({ ...at100, zoom: 0.8 });
+    arrive("batman", { keepZoom: true });
+    expect(updateScene.mock.calls[0][0].appState).not.toHaveProperty("scrollX");
+    expect(updateScene.mock.calls[0][0].appState).not.toHaveProperty("zoom");
+  });
+
   it("brings a terminal the person went to (Ctrl+Tab, Go to) to 100 %, as before: no in-place mark", () => {
     withScene({ ...at100, zoom: 0.8 });
     arrive("batman");

@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
-import { goTo } from "@/commands/goToRun";
+import { goToNode } from "@/commands/goToRun";
 import { workspacesStore } from "@/store/workspaces";
 import { announceArrival } from "./arrivals";
 
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
-vi.mock("@/commands/goToRun", () => ({ goTo: vi.fn() }));
+vi.mock("@/commands/goToRun", () => ({ goToNode: vi.fn() }));
 /** The agents whose mission's panel is in view (`joinInSight`, tested in `@/mission/missionToasts.test`). */
 const seen = vi.hoisted(() => new Set<string>());
 vi.mock("@/mission/missionToasts", () => ({ joinInSight: (nodeId: string) => seen.has(nodeId) }));
@@ -20,7 +20,7 @@ const lastToast = () => {
 beforeEach(() => {
   vi.useFakeTimers();
   vi.mocked(toast).mockClear();
-  vi.mocked(goTo).mockClear();
+  vi.mocked(goToNode).mockClear();
   seen.clear();
   workspacesStore.setState({ activeId: "w1", workspaces: [{ id: "w1", name: "Main" }, { id: "w2", name: "Overnight" }] as never });
 });
@@ -38,7 +38,8 @@ it("tells quietly of an agent that joined a mission, with a way to show it", asy
   expect(lastToast().text).toBe("Storm joined the mission");
   expect(lastToast().action.label).toBe("Show");
   lastToast().action.onClick();
-  await vi.waitFor(() => expect(goTo).toHaveBeenCalledWith(expect.objectContaining({ kind: "terminal", workspaceId: "w1", targetId: "n1", label: "Storm" })));
+  // Show pans to it at the zoom the person has (the last argument), never to 100 %.
+  await vi.waitFor(() => expect(goToNode).toHaveBeenCalledWith("w1", "n1", "Storm", false, true));
 });
 
 it("makes one notice of agents arriving together, and Show leads to the first", async () => {
@@ -49,7 +50,7 @@ it("makes one notice of agents arriving together, and Show leads to the first", 
   expect(toast).toHaveBeenCalledTimes(1);
   expect(lastToast().text).toBe("Storm, Loki and 2 others joined the mission");
   lastToast().action.onClick();
-  await vi.waitFor(() => expect(goTo).toHaveBeenCalledWith(expect.objectContaining({ targetId: "n1" })));
+  await vi.waitFor(() => expect(goToNode).toHaveBeenCalledWith(expect.any(String), "n1", expect.any(String), false, true));
 });
 
 it("names two agents without counting, and an agent that comes later has a notice of its own", () => {
@@ -74,7 +75,7 @@ it("says which workspace it is when it is not the one on screen, and Show leads 
   vi.advanceTimersByTime(500);
   expect(lastToast().text).toBe("Storm joined the mission in Overnight");
   lastToast().action.onClick();
-  await vi.waitFor(() => expect(goTo).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: "w2", targetId: "n1" })));
+  await vi.waitFor(() => expect(goToNode).toHaveBeenCalledWith("w2", "n1", expect.any(String), false, true));
 });
 
 it("says nothing of an agent whose mission's panel is in view, and names only the others", () => {

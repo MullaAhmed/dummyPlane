@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { toastError } from "@/lib/errorToast";
 import { canvasStore, useCanvas } from "@/canvas/canvasStore";
+import { useEntrance } from "@/canvas/entranceSignal";
 import { duplicateTerminal, requestClose } from "@/agents/terminals";
 import { cn } from "@/lib/utils";
 import { useActivity } from "@/store/agentActivity";
@@ -31,6 +32,8 @@ export function TerminalNode({ nodeId }: { nodeId: string }) {
   const minimized = payload?.minimized === true;
   const foot = payload !== undefined && hasAgentFoot(payload.agent);
   const t = useMessages(nodesMessages).terminal;
+  // A go-ahead's Manager or team agent comes in once (canvas/entranceSignal.ts).
+  const entering = useEntrance(nodeId);
 
   // Minimized, its xterm stays mounted under the card, hidden (a hidden host is never laid out): its process goes on.
   useTerminalHost(nodeId, hostRef, hasPayload);
@@ -64,8 +67,8 @@ export function TerminalNode({ nodeId }: { nodeId: string }) {
   return (
     <div
       data-terminal={nodeId}
-      className={cn(NODE_FRAME, "bg-dp-terminal")}
-      style={frameStyle(selected, waiting)}
+      className={cn(NODE_FRAME, "bg-dp-terminal", entering !== null && "dp-enter")}
+      style={entering !== null ? { ...frameStyle(selected, waiting), animationDelay: `${entering}ms` } : frameStyle(selected, waiting)}
     >
       {minimized ? (
         <MinimizedCard nodeId={nodeId} payload={payload} status={status} activity={activity} />

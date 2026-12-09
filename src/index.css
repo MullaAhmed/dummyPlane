@@ -362,6 +362,32 @@
   }
 }
 
+/* The entrance of what a go-ahead puts on the canvas (entranceSignal.ts): one --dp-dur, from a hair under its size and
+   transparent, each node a beat after the one before (its animation-delay). Backwards fill: it is transparent until its
+   beat. Under reduced motion the movement goes and the fade stays. */
+@keyframes dp-enter {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+@keyframes dp-enter-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+.dp-enter {
+  animation: dp-enter var(--dp-dur) var(--dp-ease-out) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dp-enter {
+    animation-name: dp-enter-fade;
+  }
+}
+
 /* The waiting dot's breath under reduced motion (StatusDot): slower and shallower than animate-pulse,
    its opacity alone, so the one state that asks for the user still says so. */
 @keyframes dp-breath {

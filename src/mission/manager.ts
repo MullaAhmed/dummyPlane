@@ -3,7 +3,9 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { createGroupFrame, groupInfoOf, insertIntoFrame, type Rect } from "@/canvas/groups";
 import { createNodeElement, NODE_SIZE, nodeKindOf } from "@/canvas/nodeElement";
 import type { Arrival } from "@/agents/arrivals";
-import { COLUMN_GAP, clearSpot, frameAround, GROUP_GAP, PADDING, PADDING_TOP, ROW_GAP } from "@/agents/groupLayout";
+import { COLUMN_GAP, clearSpot, frameAround, freeSpotClear, GROUP_GAP, overlap, PADDING, PADDING_TOP, ROW_GAP } from "@/agents/groupLayout";
+import { laneCovers } from "@/agents/laneCover";
+import { signalEntrance } from "@/canvas/entranceSignal";
 import { namesInWorkspace, pantheonForNewGroup } from "@/agents/naming";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { markLaunching } from "@/agents/spawnFamily";
@@ -101,12 +103,15 @@ export function managerPayload(fleetId: string, mission: Mission, agent: AgentId
 
 /**
  * Where a new board `width` wide goes: right of the Fleet, GROUP_GAP from it, tops aligned; moved down past
- * what it would cover, its neighbours kept a column's and a row's air away (a wired group, the Fleet's sub-agents…).
+ * what it would cover, its neighbours kept a column's and a row's air away (a wired group, the Fleet's sub-agents…),
+ * and kept out from under `avoid` (an occupied lane): left of it when there is room there.
  */
-export function boardSpot(fleet: Rect, obstacles: readonly Rect[], width: number = NODE_SIZE.kanban.width): Rect {
+export function boardSpot(fleet: Rect, obstacles: readonly Rect[], width: number = NODE_SIZE.kanban.width, avoid: readonly Rect[] = []): Rect {
   const { height } = NODE_SIZE.kanban;
   const grown = obstacles.map((o) => ({ x: o.x - COLUMN_GAP, y: o.y - ROW_GAP, width: o.width + 2 * COLUMN_GAP, height: o.height + 2 * ROW_GAP }));
-  return clearSpot({ x: fleet.x + fleet.width + GROUP_GAP, y: fleet.y, width, height }, grown);
+  const spot = clearSpot({ x: fleet.x + fleet.width + GROUP_GAP, y: fleet.y, width, height }, grown);
+  // Under an occupied lane (agents/laneCover.ts) it would land behind the Agents panel, its columns cut: the nearest spot left of it.
+  return avoid.some((box) => overlap(spot, box) > 0) ? freeSpotClear(spot, grown, avoid) : spot;
 }
 
 /**
@@ -227,7 +232,7 @@ async function makeBoard(fleetId: string, workspaceId: string): Promise<string> 
     .map(rectOf);
   const board = emptyBoard(messages(kanbanMessages).defaultColumns);
   // As wide as its node makes it once shown (`kanbanWidth`), growing to the right: placed at that width, it covers nothing then.
-  const spot = boardSpot(fleet, obstacles, kanbanWidth(board.columns.length));
+  const spot = boardSpot(fleet, obstacles, kanbanWidth(board.columns.length), laneCovers(workspaceId));
   const element = { ...createNodeElement("kanban", { x: spot.x + spot.width / 2, y: spot.y + spot.height / 2 }), x: spot.x, y: spot.y, width: spot.width };
   const payload = { ...board, missionMade: true, ...(board.columns[0] ? { orchestrator: { nodeId: fleetId, columnId: board.columns[0].id } } : {}) };
   await nodesStore.getState().create(element.id, { workspaceId, kind: "kanban", payload });
@@ -271,7 +276,11 @@ export async function setUpBoard(
   const picked = left ?? chosenBoard(fleetId);
   let boardId = picked === NEW_BOARD ? undefined : picked;
   const boardMade = boardId === undefined;
-  if (!boardId) boardId = await makeBoard(fleetId, workspaceId);
+  if (!boardId) {
+    boardId = await makeBoard(fleetId, workspaceId);
+    // The board a go-ahead made comes in first, the Manager and the team after it (canvas/entranceSignal.ts).
+    signalEntrance(boardId);
+  }
   const ownBoard = boardMade || left !== undefined;
   // A board of the user's runs the mission: linked to the Fleet (so `linkedBoards` finds it), its first column the mission's to-do;
   // a board handed with a column of its own keeps it. The cards it holds stay as they are, the mission's go after them.
@@ -290,7 +299,9 @@ export async function setUpBoard(
       setMission(fleetId, { board: undefined, boardMade: undefined });
       throw new Error(t.groupFailed);
     }
-    managerId = (await addTerminal(workspaceId, payload, managerCenter(board), null, arrival)) ?? undefined;
+    // Clear of an occupied lane whether or not it comes into view: the view then shows it beside the lane, not behind it.
+    const place = (elements: readonly ExcalidrawElement[], element: ExcalidrawElement) => placeTerminal(elements, element, null, laneCovers(workspaceId));
+    managerId = (await addTerminal(workspaceId, payload, managerCenter(board), null, arrival, place)) ?? undefined;
     if (!managerId) {
       if (boardMade) dropNodes(fleetId, workspaceId, [boardId]);
       unlinkBoard(boardId, linked);
@@ -298,6 +309,7 @@ export async function setUpBoard(
       throw new Error(t.groupFailed);
     }
     frameManager(fleetId, workspaceId, managerId, mission, pantheon);
+    signalEntrance(managerId);
   } else {
     // A launch tried again: its group is there already, and the mission keeps it.
     const frame = teamFrameOf(sceneAccess(workspaceId)?.elements() ?? [], managerId);

@@ -59,10 +59,8 @@ function flush(key: string) {
     action: {
       label: t.show,
       // Imported late: the commands reach into the agents.
-      onClick: () =>
-        void import("@/commands/goToRun").then(({ goTo }) =>
-          goTo({ key: first.nodeId, kind: "terminal", label: first.name, keywords: [], workspaceId, targetId: first.nodeId }),
-        ),
+      // It pans to the agent at the zoom the person has: the launch kept their zoom, and so does the way to what it made.
+      onClick: () => void import("@/commands/goToRun").then(({ goToNode }) => goToNode(workspaceId, first.nodeId, first.name, false, true)),
     },
   });
 }

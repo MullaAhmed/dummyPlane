@@ -1,4 +1,5 @@
 import { can } from "@/agents/capabilities";
+import { signalEntrance } from "@/canvas/entranceSignal";
 import { groupOf } from "@/canvas/groups";
 import { userIsTyping } from "@/canvas/typing";
 import { talk } from "@/agents/talkWires";
@@ -276,6 +277,7 @@ async function formTeam(fleetId: string, workspaceId: string, project: string, m
       if (!nodeId) throw new Error(t().launch.groupFailed);
       member.nodeId = nodeId;
       joined.push(nodeId);
+      signalEntrance(nodeId);
     }
     reflowTeam(workspaceId, setup.managerId);
     for (const [i, member] of members.entries()) {

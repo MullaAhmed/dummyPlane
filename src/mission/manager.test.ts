@@ -82,6 +82,16 @@ describe("where the board and its Manager go", () => {
     expect(spot.y).toBeGreaterThan(group.y + group.height);
   });
 
+  it("keeps the board out from under an occupied lane: left of it when there is room, else where it was (audit 3 F-20)", () => {
+    // The lane covers everything right of x = 900, at any height (agents/laneCover.ts): the board would land behind it.
+    const lane = { x: 900, y: -100, width: 400, height: 1000 };
+    const clear = boardSpot(fleetRect, [fleetRect], NODE_SIZE.kanban.width, [lane]);
+    expect(clear.x + clear.width).toBeLessThanOrEqual(lane.x);
+    expect(boardSpot(fleetRect, [])).toEqual({ x: 640 + GROUP_GAP, y: 0, ...NODE_SIZE.kanban });
+    // No lane in the way of its spot: it stays right of the Fleet.
+    expect(boardSpot(fleetRect, [], NODE_SIZE.kanban.width, [{ x: 5000, y: 0, width: 400, height: 900 }])).toEqual({ x: 640 + GROUP_GAP, y: 0, ...NODE_SIZE.kanban });
+  });
+
   it("puts the Manager under the board in its team's group: the frame's left edge on the board's, its top GROUP_GAP below it", () => {
     const board = { x: 736, y: 0, ...NODE_SIZE.kanban };
     expect(managerCenter(board)).toEqual({ x: 736 + PADDING + NODE_SIZE.terminal.width / 2, y: 400 + GROUP_GAP + PADDING_TOP + NODE_SIZE.terminal.height / 2 });

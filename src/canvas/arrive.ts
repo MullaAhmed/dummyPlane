@@ -39,6 +39,13 @@ export function needsMove(rect: Rect, view: Viewport, area: Insets = FREE_LANE):
   return left < area.left || top < area.top || left + rect.width > view.width - area.right || top + rect.height > view.height - area.bottom;
 }
 
+/** Whether the node is not wholly inside the zone utile `area`, at the zoom the view has: what a pan without zoom is for. */
+function notWhole(rect: Rect, view: Viewport, area: Insets): boolean {
+  const left = (rect.x + view.scrollX) * view.zoom;
+  const top = (rect.y + view.scrollY) * view.zoom;
+  return left < area.left || top < area.top || left + rect.width * view.zoom > view.width - area.right || top + rect.height * view.zoom > view.height - area.bottom;
+}
+
 /** The waiting notice would hide part of the node: an agent's question sits at the bottom of its terminal. */
 function underWaitingNotice(rect: Rect, view: Viewport): boolean {
   const notice = document.querySelector("[data-waiting-notice]")?.getBoundingClientRect();
@@ -113,7 +120,7 @@ function focusNodeInput(nodeId: string, kind: NodeKind | null): boolean {
  * field. False when the node is not on the canvas. `moveView: false` leaves the view to the
  * caller: a launch, which has already shown its terminal (or its group) as it does.
  */
-export function arrive(nodeId: string, { moveView = true }: { moveView?: boolean } = {}): boolean {
+export function arrive(nodeId: string, { moveView = true, keepZoom = false }: { moveView?: boolean; keepZoom?: boolean } = {}): boolean {
   const api = canvasStore.getState().api;
   let element = api?.getSceneElements().find((e) => e.id === nodeId);
   if (!api || !element) return false;
@@ -131,9 +138,18 @@ export function arrive(nodeId: string, { moveView = true }: { moveView?: boolean
   const app = api.getAppState();
   const view = { scrollX: app.scrollX, scrollY: app.scrollY, zoom: app.zoom.value, width: app.width, height: app.height };
   const area = currentWorkArea();
-  const move = moveView && (needsMove(element, view, area) || underWaitingNotice(element, view)) ? arrivalView(element, view, area) : {};
+  // `keepZoom` (Show on a notice): the view pans to the node at the zoom the person has, never to 100 %.
+  const move = !moveView
+    ? {}
+    : keepZoom
+      ? notWhole(element, view, area) || underWaitingNotice(element, view)
+        ? centredIn(element, app, area)
+        : {}
+      : needsMove(element, view, area) || underWaitingNotice(element, view)
+        ? arrivalView(element, view, area)
+        : {};
   // Left where the launch showed it, at the person's zoom: the activation below must not zoom to 100 % (Canvas).
-  inPlace = moveView ? null : { nodeId, at: Date.now() };
+  inPlace = moveView && !keepZoom ? null : { nodeId, at: Date.now() };
   api.updateScene({
     appState: { ...move, activeEmbeddable: { element, state: "active" }, selectedElementIds: {}, selectedGroupIds: {} },
   });

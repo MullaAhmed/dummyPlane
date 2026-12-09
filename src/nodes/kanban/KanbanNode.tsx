@@ -43,6 +43,7 @@ import { useInFoldedGroup } from "@/nodes/foldedGroup";
 import { copyNodeLink } from "@/nodes/copyLink";
 import { nodesMessages } from "@/nodes/messages";
 import { canvasStore, useCanvas } from "@/canvas/canvasStore";
+import { useEntrance } from "@/canvas/entranceSignal";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { endCardDrag, sendCardToTerminal, startCardDrag } from "@/kanban/dropOnTerminal";
 import { createIssueForCard, detectRepo, linkBoard, moveCardWithGithub, parseProject, syncBoard } from "@/kanban/github";
@@ -160,6 +161,8 @@ export function KanbanNode({ nodeId }: { nodeId: string }) {
   const t = useMessages(kanbanNodeMessages);
   const copyLinkLabel = useMessages(nodesMessages).link.copy;
   const record = useNodes((s) => s.nodes[nodeId]);
+  // The board a go-ahead made comes in once (canvas/entranceSignal.ts).
+  const entering = useEntrance(nodeId);
   const [editing, setEditing] = useState<Editing | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [dragged, setDragged] = useState<string | null>(null);
@@ -291,7 +294,12 @@ export function KanbanNode({ nodeId }: { nodeId: string }) {
   const editedColumn = editing?.mode === "new" ? board.columns.find((c) => c.id === editing.columnId) : undefined;
 
   return (
-    <div ref={rootRef} data-kanban={nodeId} className="flex h-full flex-col overflow-hidden rounded-xl border border-dp-line bg-dp-surface text-dp-text">
+    <div
+      ref={rootRef}
+      data-kanban={nodeId}
+      className={cn("flex h-full flex-col overflow-hidden rounded-xl border border-dp-line bg-dp-surface text-dp-text", entering !== null && "dp-enter")}
+      style={entering !== null ? { animationDelay: `${entering}ms` } : undefined}
+    >
       {/* Mounted from the start: a live region that appears with its text is not announced. */}
       <span role="status" className="sr-only">
         {announcement}

@@ -11,6 +11,8 @@ export interface PendingArrival {
   label: string;
   /** Says nothing when it is gone: the click of an old notification, whose node may be closed long since. */
   quiet?: boolean;
+  /** Pans to it at the zoom the person has, never to 100 %: the Show of a notice that a node arrived on its own. */
+  keepZoom?: boolean;
 }
 
 let pending: PendingArrival | null = null;
@@ -40,5 +42,5 @@ export function completeArrival(workspaceId: string) {
   }
   const target = pending;
   pending = null;
-  if (!reach(target.kind, target.id) && !target.quiet) toastError(messages(commandsMessages).goTo.gone(target.label));
+  if (!reach(target.kind, target.id, target.keepZoom) && !target.quiet) toastError(messages(commandsMessages).goTo.gone(target.label));
 }

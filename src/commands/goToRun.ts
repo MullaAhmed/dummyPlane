@@ -18,7 +18,7 @@ function reachTarget(target: PendingArrival) {
     workspaces.select(target.workspaceId);
     return;
   }
-  if (!reach(target.kind, target.id) && !target.quiet) toastError(messages(commandsMessages).goTo.gone(target.label));
+  if (!reach(target.kind, target.id, target.keepZoom) && !target.quiet) toastError(messages(commandsMessages).goTo.gone(target.label));
 }
 
 /** Enter on a line of "Go to". */
@@ -50,9 +50,12 @@ export function nodeTarget(workspaceId: string, nodeId: string, label: string, q
   return { workspaceId, kind, id: nodeId, label, quiet };
 }
 
-/** A node by its id, wherever it is: its workspace first if it is not on screen. The notification panel's click. */
-export function goToNode(workspaceId: string, nodeId: string, label: string, quiet = false) {
-  reachTarget(nodeTarget(workspaceId, nodeId, label, quiet));
+/**
+ * A node by its id, wherever it is: its workspace first if it is not on screen. The notification panel's click.
+ * `keepZoom`: the view pans to it at the zoom the person has, never to 100 %.
+ */
+export function goToNode(workspaceId: string, nodeId: string, label: string, quiet = false, keepZoom = false) {
+  reachTarget({ ...nodeTarget(workspaceId, nodeId, label, quiet), ...(keepZoom ? { keepZoom } : {}) });
 }
 
 let lastReached: string | null = null;
