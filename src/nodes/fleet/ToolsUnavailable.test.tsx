@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { openLogDir } from "@/app/logs";
+import { liveControlAt } from "@/canvas/liveControls";
 import { relaunchTerminal } from "@/nodes/terminal/registry";
 import { nodesStore } from "@/store/nodes";
 import { blend, contrast } from "@/theme/colorMath";
@@ -33,6 +34,21 @@ it("says why the fleet did not start, and retries it", async () => {
   await act(async () => button("Open the logs folder").click());
   expect(openLogDir).toHaveBeenCalled();
   await act(async () => root.unmount());
+});
+
+it("takes the first press on a Fleet that is not the active node: its buttons are the node's live controls", async () => {
+  mockIPC(() => undefined);
+  const host = document.createElement("div");
+  host.className = "excalidraw";
+  const node = document.createElement("div");
+  node.setAttribute("data-node-id", "o");
+  host.append(node);
+  document.body.append(host);
+  const root = createRoot(node);
+  await act(async () => root.render(<ToolsUnavailable nodeId="o" message="x" />));
+  for (const button of node.querySelectorAll("button")) expect(liveControlAt(button)).toEqual({ nodeId: "o", control: button });
+  await act(async () => root.unmount());
+  host.remove();
 });
 
 it("reads at 4.5:1 in every palette, its focus ring at 3:1: each text on the ground it is drawn on (P1-11)", async () => {

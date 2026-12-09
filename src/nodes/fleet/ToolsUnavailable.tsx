@@ -9,7 +9,9 @@ import { nodesMessages } from "@/nodes/messages";
  * Over a fleet refused for lack of dummyPlane's tools: why, and a new attempt. The terminal's
  * body stays dark in every palette, calm's green included, where the text
  * roles are green too (1.3:1): the message sits on a surface card, where every
- * text role and the focus ring keep their tested contrast.
+ * text role and the focus ring keep their tested contrast. The card is node
+ * chrome (`@/canvas/liveControls`): "Try again" takes the first press on a
+ * Fleet that is not the active node.
  */
 export function ToolsUnavailable({ nodeId, message }: { nodeId: string; message: string }) {
   const t = useMessages(nodesMessages).toolsUnavailable;
@@ -20,7 +22,7 @@ export function ToolsUnavailable({ nodeId, message }: { nodeId: string; message:
   };
   return (
     <div role="alert" className="absolute inset-0 z-10 grid place-items-center bg-dp-terminal p-4">
-      <div className="flex max-w-sm flex-col items-center gap-2 rounded-lg border border-dp-line bg-dp-surface p-4 text-center">
+      <div data-node-chrome="" className="flex max-w-sm flex-col items-center gap-2 rounded-lg border border-dp-line bg-dp-surface p-4 text-center">
         <p className="text-(length:--text-ui) font-medium text-dp-text">{t.title}</p>
         <p className="text-xs text-dp-text-2">{message}</p>
         <p className="text-xs text-dp-text-2">{t.consequence}</p>
