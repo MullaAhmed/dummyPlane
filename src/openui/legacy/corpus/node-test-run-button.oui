@@ -1,0 +1,3 @@
+root = Stack([t, next])
+t = Table(["Test", "Result"], [["saves", "ok"]])
+next = Button("Fix it", "Fix the failing test")

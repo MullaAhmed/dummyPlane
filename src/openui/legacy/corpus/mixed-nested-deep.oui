@@ -1,0 +1,1 @@
+root = Stack([Card("A", [Card("B", [Card("C", [Text("deep")])])])])

@@ -1,0 +1,1 @@
+root = Card("Details", [Text("x")], true)

@@ -1,0 +1,4 @@
+root = Stack([h, pic, verdict])
+h = Heading("Checkout at 375 px")
+pic = Image("C:/Users/demo/acme-shop/shots/checkout-375.png", "Checkout, 375 px, light", "The totals row wraps")
+verdict = Badge("Fail", "danger")

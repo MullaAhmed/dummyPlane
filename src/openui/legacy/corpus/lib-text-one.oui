@@ -1,0 +1,2 @@
+root = Stack([a])
+a = Text("x")

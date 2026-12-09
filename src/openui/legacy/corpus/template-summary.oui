@@ -1,0 +1,5 @@
+root = Stack([verdict, scores, order, decisions])
+verdict = Callout("warning", "Four reports agree on three changes.", "Audit summary")
+scores = Table(["Area", "Severity", "Reports"], [["Menus", Badge("High", "danger"), 4], ["Output nodes", Badge("Medium", "warning"), 3], ["Copy", Badge("Low", "neutral"), 2]])
+order = List(["Fix the menus", "Rework the guide", "Trim the copy"], true)
+decisions = Card("Decisions for you", [Markdown("- **Menus**: hide or reorder?\n- **Guide**: 1,500 words?")], true)

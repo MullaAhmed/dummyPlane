@@ -1,0 +1,2 @@
+root = Stack([a])
+a = Card("Summary", [Row([Text("left"), Text("right")]), Stack([Text("below")], "lg")])

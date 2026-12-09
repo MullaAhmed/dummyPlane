@@ -1,0 +1,1 @@
+root = Code("const x = 1;", "ts")

@@ -1,0 +1,1 @@
+root = Tabs([Tab("Failing", [Text("red")], 3), Tab("Passing", [Text("green")])])

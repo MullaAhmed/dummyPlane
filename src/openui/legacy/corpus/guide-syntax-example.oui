@@ -1,0 +1,4 @@
+root = Stack([verdict, figures, checks])
+verdict = Callout("success", "Every check passes on main.", "Ready to merge")
+figures = Row([Stat("Tests", 412, "+12 since main"), Stat("Coverage", "84%", "+2 pt", "success")])
+checks = Table(["Check", "Status", "Time, s"], [["Lint", Badge("Passed", "success"), 9], ["Types", Badge("Passed", "success"), 21]])

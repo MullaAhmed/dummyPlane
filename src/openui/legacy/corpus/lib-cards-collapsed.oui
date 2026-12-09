@@ -1,0 +1,2 @@
+root = Stack([a])
+a = Stack([Card("Details", [Text("hidden")], true), Card("Open", [Text("shown")], false), Card("Plain", [Text("plain")])])

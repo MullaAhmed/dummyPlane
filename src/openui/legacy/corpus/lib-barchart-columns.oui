@@ -1,0 +1,2 @@
+root = Stack([a])
+a = BarChart(["Mon", "Tue", "Wed"], [12, -3, 24], "Builds")

@@ -1,0 +1,5 @@
+root = Stack([a, b, c, figures])
+a = Callout("danger", "Build failed.")
+b = Callout("warning", "Coverage dropped.")
+c = Callout("success", "Lint passed.")
+figures = Row([Stat("Tests", 412, "", "success"), Stat("Failed", 3, "", "danger"), Stat("Lint", 0, "", "success"), Stat("Coverage", "71%", "", "warning"), Stat("Bundle", "1.2 MB", "", "warning"), Stat("Time", "48 s", "", "info")])

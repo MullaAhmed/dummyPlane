@@ -1,0 +1,7 @@
+root = Stack([warn, what, cmd, also, links, next])
+warn = Callout("warning", "`.env.local` is staged. It holds the payment sandbox key.", "A secret is about to be committed")
+what = KeyValue([{label: "File", value: ".env.local"}, {label: "Line", value: "3, STRIPE_SECRET_KEY"}, {label: "Since", value: "09:12 today"}])
+cmd = Code("git restore --staged .env.local\necho \".env.local\" >> .gitignore", "bash")
+also = Callout("info", "The key has not left this machine: nothing was pushed.")
+links = Link("Rotate the key", "https://dashboard.example.com/apikeys")
+next = Button("Unstage it", "Unstage .env.local and add it to .gitignore")

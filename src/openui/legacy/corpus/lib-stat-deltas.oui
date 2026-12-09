@@ -1,0 +1,2 @@
+root = Stack([a])
+a = Row([Stat("p95", "98 ms", "−22 ms vs Monday", "success"), Stat("Errors", "0.4%", "+0.1 pt", "warning"), Stat("Hits", "81%", "steady")])

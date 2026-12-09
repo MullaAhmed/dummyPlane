@@ -1,0 +1,1 @@
+root = Tabs([Tab("a", [Text("x")])])

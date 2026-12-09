@@ -1,0 +1,2 @@
+root = Stack([a])
+a = BarChart(["packages/canvas", "packages/terminal", "packages/openui"], [412, 318, 96], "Size, kB")

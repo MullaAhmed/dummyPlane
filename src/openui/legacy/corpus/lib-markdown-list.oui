@@ -1,0 +1,2 @@
+root = Stack([a])
+a = Stack([Markdown("## Notes\n- one\n- two\n\n<b>raw</b>"), List(["x", "y"], true)])

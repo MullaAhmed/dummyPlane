@@ -1,0 +1,8 @@
+root = Stack([verdict, shots, next])
+verdict = Callout("danger", "The navigation overflows at 375 px in the dark theme.", "One of four screenshots fails")
+shots = Table(["Size", "Light", "Dark"], [["375 px", narrowLight, narrowDark], ["768 px", wideLight, wideDark]])
+narrowLight = Stack([Image("D:/shots/home-375-light.png", "Home, 375 px, light"), Badge("Pass", "success")], "sm")
+narrowDark = Stack([Image("D:/shots/home-375-dark.png", "Home, 375 px, dark", "Nav wraps off screen"), Badge("Fail", "danger")], "sm")
+wideLight = Stack([Image("D:/shots/home-768-light.png", "Home, 768 px, light"), Badge("Pass", "success")], "sm")
+wideDark = Stack([Image("D:/shots/home-768-dark.png", "Home, 768 px, dark"), Badge("Pass", "success")], "sm")
+next = Button("Fix the navigation", "Fix the navigation overflow at 375 px in the dark theme")

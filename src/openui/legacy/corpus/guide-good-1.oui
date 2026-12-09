@@ -1,0 +1,7 @@
+root = Stack([verdict, figures, failing, slow, next])
+verdict = Callout("danger", "Three tests fail in the output node: a class name changed.", "Not ready to merge")
+figures = Row([Stat("Passed", 409, "+12 since main"), Stat("Failed", 3, "+3 since main", "danger"), Stat("Skipped", 4), Stat("Duration", "48 s", "−6 s")])
+failing = Table(["Test", "File", "Status", "Time, ms"], [["shows its title", "OutputNode.test.tsx", Badge("Failed", "danger"), 412], ["colours Stat", "library.test.tsx", Badge("Failed", "danger"), 88], ["splits a Breakdown", "library.test.tsx", Badge("Failed", "danger"), 61]])
+slow = Card("Slowest files", [bars], true)
+bars = BarChart(["legibility", "focus", "motion", "library"], [4210, 2890, 1900, 1240], "Time per file, ms")
+next = Button("Fix the three tests", "Fix the three failing tests in the output node")

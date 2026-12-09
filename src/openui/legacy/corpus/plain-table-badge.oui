@@ -1,0 +1,1 @@
+root = Table(["Ticket", "Status"], [["OPE-1", Badge("Done", "success")]])

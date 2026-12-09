@@ -1,0 +1,2 @@
+root = Stack([a])
+a = Tabs([Tab("Failing", [Text("three red")], 3), Tab("Passing", [Text("all green")], 409)])

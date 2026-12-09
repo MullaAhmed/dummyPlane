@@ -1,0 +1,2 @@
+root = Stack([a])
+a = Row([Image("D:/shots/1.png", "One"), Image("D:/shots/2.png", "Two", "", 100), Image("D:/shots/3.png", "Three")])

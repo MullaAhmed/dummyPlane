@@ -1,0 +1,3 @@
+root = Stack([status, files])
+status = Progress(34, 120, "Files migrated", "info")
+files = Table(["File", "Status", "Note"], [["api/users.ts", Badge("Done", "success"), ""], ["api/orders.ts", Badge("Running", "info"), "Rewriting 4 queries"], ["api/legacy.ts", Badge("Skipped", "warning"), "Uses the old ORM"]])

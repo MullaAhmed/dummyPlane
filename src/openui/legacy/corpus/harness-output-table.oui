@@ -1,0 +1,3 @@
+root = Stack([h, t])
+h = Heading("Test run, acme-shop")
+t = Table(["Suite", "Tests", "Result"], [["search", "8", "pass"], ["totals", "12", "pass"], ["checkout", "1", "fail"]])

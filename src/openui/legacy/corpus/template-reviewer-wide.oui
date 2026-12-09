@@ -1,0 +1,1 @@
+root = Stack([Image("D:/shots/home-768-dark.png", "Home, 768 px, dark", "", 320), Badge("Pass", "success")], "sm")

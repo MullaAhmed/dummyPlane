@@ -1,0 +1,1 @@
+root = Stack([Text("a", "muted", "extra", "more")])

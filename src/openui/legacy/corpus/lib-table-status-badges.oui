@@ -1,0 +1,2 @@
+root = Stack([a])
+a = Table(["Ticket", "Status"], [["OPE-2", Badge("Todo", "neutral")], ["OPE-1", Badge("Done", "success")]])

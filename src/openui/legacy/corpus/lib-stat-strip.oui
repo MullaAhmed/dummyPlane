@@ -1,0 +1,2 @@
+root = Stack([a])
+a = Row([Stat("Passed", 409, "+12 since main"), Stat("Failed", 3, "+3", "danger"), Stat("Skipped", 4)])

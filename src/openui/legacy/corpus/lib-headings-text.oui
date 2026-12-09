@@ -1,0 +1,2 @@
+root = Stack([a])
+a = Stack([Heading("Big"), Heading("Small", 3), Text("a **bold** word"), Text("aside", "muted")])

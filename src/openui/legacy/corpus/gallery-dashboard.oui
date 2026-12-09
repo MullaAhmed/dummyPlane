@@ -1,0 +1,8 @@
+root = Stack([figures, done, budget, split, trend, tasks, next])
+figures = Row([Stat("Tasks done", "9 of 14", "+3 since 10:00", "success"), Stat("Agents", 4), Stat("Waiting on you", 1, "+1", "warning"), Stat("Spent", "$6.40", "+$1.10 this hour")])
+done = Progress(9, 14, "Tasks done", "info")
+budget = Progress(88, 100, "Budget used, %", "warning")
+split = Breakdown([{label: "Done", value: 9, tone: "success"}, {label: "Running", value: 3, tone: "info"}, {label: "Waiting", value: 1, tone: "warning"}, {label: "Failed", value: 1, tone: "danger"}], "Tasks by state")
+trend = LineChart(["09:00", "10:00", "11:00", "12:00", "13:00"], [{name: "Done", values: [1, 3, 6, 7, 9]}, {name: "Open", values: [13, 11, 8, 7, 5]}], "Tasks over the morning")
+tasks = Table(["Task", "Agent", "Status"], [["Wire Apple Pay", "Batman", Badge("Waiting", "warning")], ["Receipt email", "Flash", Badge("Running", "info")], ["Round per line", "Robin", Badge("Done", "success")], ["Stock webhook", "Cyborg", Badge("Failed", "danger")]])
+next = Row([Button("Answer Batman", "Show me what Batman is asking"), Button("Retry the webhook", "Retry the stock webhook task")])

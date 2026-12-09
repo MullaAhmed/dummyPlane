@@ -1,0 +1,2 @@
+root = Stack([a])
+a = Stack([Progress(30, 60, "Tests"), Divider(), BarChart(["a", "b"], [2, 4], "Bars"), LineChart(["Mon", "Tue", "Wed"], [{name: "p95", values: [3, 1, 2]}, {name: "p50", values: [1, 1, 1]}], "Lines")])

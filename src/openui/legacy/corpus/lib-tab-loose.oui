@@ -1,0 +1,2 @@
+root = Stack([a])
+a = Tab("Loose", [Text("inside")], 2)

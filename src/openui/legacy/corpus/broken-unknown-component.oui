@@ -1,0 +1,1 @@
+root = Stack([Foo("x"), Text("kept")])

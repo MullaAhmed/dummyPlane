@@ -1,0 +1,1 @@
+root = Stack([Heading("Night"), Table(["Task", "State"], [["Login", "done"]])])

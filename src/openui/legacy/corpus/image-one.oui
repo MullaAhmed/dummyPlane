@@ -1,0 +1,2 @@
+root = Stack([a])
+a = Image("D:/shots/a.png", "Home, 375 px, dark")

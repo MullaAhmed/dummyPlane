@@ -1,0 +1,1 @@
+root = Stack([Callout("info", "i"), Callout("success", "s", "S"), Callout("warning", "w", "W"), Callout("danger", "d", "D")])

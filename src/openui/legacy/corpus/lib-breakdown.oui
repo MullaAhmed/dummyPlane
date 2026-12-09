@@ -1,0 +1,2 @@
+root = Stack([a])
+a = Breakdown([{label: "Done", value: 9, tone: "success"}, {label: "Rest", value: 0, tone: "neutral"}, {label: "Open", value: 27}], "Tickets")

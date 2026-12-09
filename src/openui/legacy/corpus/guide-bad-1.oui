@@ -1,0 +1,4 @@
+root = Stack([title, intro, issues])
+title = Heading("Audit of the output node")
+intro = Text("I went through the whole codebase and looked at every module to see how the output node renders its components. Overall the code is in decent shape but there are a number of issues that need attention, which I list below in detail so you can decide what to do about each of them one by one. Some of them are small and some are larger, so I would go through them in order.")
+issues = List(["The table component does not handle very wide content well when the node is narrow, and the last column then overflows the panel", "Stats do not have consistent heights when one of them has a delta and the others do not, which makes the row look uneven", "The callout uses an icon that is not always aligned with the first line of its text"])

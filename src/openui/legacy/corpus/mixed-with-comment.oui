@@ -1,0 +1,3 @@
+root = Stack([a])
+// a note a model left behind
+a = Text("x // not a comment")

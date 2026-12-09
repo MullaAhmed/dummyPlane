@@ -1,0 +1,2 @@
+root = Stack([a])
+a = Stack([Link("Docs", "https://example.com/a"), Link("Bad", "javascript:alert(1)"), Link("File", "file:///C:/x")])

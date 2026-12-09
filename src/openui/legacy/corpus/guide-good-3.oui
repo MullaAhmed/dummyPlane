@@ -1,0 +1,5 @@
+root = Stack([figures, trend, facts, next])
+figures = Row([Stat("p95 now", "98 ms", "−22 ms vs Monday", "success"), Stat("Error rate", "0.4%", "+0.1 pt", "warning"), Stat("Cache hits", "81%")])
+trend = LineChart(["Mon", "Tue", "Wed", "Thu", "Fri"], [{name: "p95 ms", values: [120, 118, 121, 104, 98]}, {name: "p50 ms", values: [40, 41, 40, 35, 32]}], "Latency this week, ms")
+facts = KeyValue([{label: "Branch", value: "perf/cache-ttl"}, {label: "Deployed", value: "Thu 09:40"}, {label: "Change", value: "TTL from 30 s to 5 min on `/search`"}])
+next = Row([Button("Roll out to EU", "Roll the cache change out to the EU region"), Link("Dashboard", "https://grafana.example.com/d/search")])

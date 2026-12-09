@@ -1,0 +1,4 @@
+root = Stack([c, b, a])
+c = Text("third")
+b = Text("second")
+a = Text("first")

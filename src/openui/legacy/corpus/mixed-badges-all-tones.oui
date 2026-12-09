@@ -1,0 +1,1 @@
+root = Row([Badge("n"), Badge("n2", "neutral"), Badge("i", "info"), Badge("s", "success"), Badge("w", "warning"), Badge("d", "danger")])

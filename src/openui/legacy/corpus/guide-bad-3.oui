@@ -1,0 +1,5 @@
+root = Stack([one, two, three, four])
+one = Card("Tables", [Text("Overflow when narrow.")])
+two = Card("Stats", [Text("Uneven heights.")])
+three = Card("Callouts", [Text("Icon alignment.")])
+four = Card("Size", [BarChart(["Bundle"], [1.2], "Bundle size, MB")])
