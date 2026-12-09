@@ -7,6 +7,7 @@ import type { AgentId } from "@/ipc/pty";
 import { agentsStore, isAvailable, loadedAgents, useAgents } from "./agentsStore";
 import { AgentPickRows } from "./AgentPickRows";
 import { AGENTS, AGENTS_WITHOUT_OPTIONS, defaultAgent } from "./catalog";
+import { noteLaunched } from "./defaultAgent";
 import { agentsMessages } from "./messages";
 import { addAgentToGroup } from "./groups";
 import { PointMenu } from "./PointMenu";
@@ -51,6 +52,7 @@ export function GroupAgentMenu() {
   const pick = (agent: AgentId) => {
     const group = asked?.id;
     setAsked(null);
+    if (group) noteLaunched(agent);
     if (group) void addAgentToGroup(group, agent).catch((error: unknown) => toastError(text.launchFailed, { error, next: text.launchNext }));
   };
 

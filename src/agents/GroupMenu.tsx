@@ -23,6 +23,7 @@ import { workspacesStore } from "@/store/workspaces";
 import { agentsStore, isAvailable, useAgents } from "./agentsStore";
 import { pauseAll, resumeAll } from "./broadcast";
 import { AGENTS, AGENTS_WITHOUT_OPTIONS } from "./catalog";
+import { noteLaunched } from "./defaultAgent";
 import { arrangeAs } from "./arrangeAs";
 import { ARRANGE_LAYOUTS, type ArrangeLayout } from "./arrangeLayout";
 import { agentsMessages } from "./messages";
@@ -123,11 +124,12 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
                 return (
                   <DropdownMenuItem
                     key={id}
-                    onSelect={() =>
+                    onSelect={() => {
+                      noteLaunched(id);
                       void addAgentToGroup(groupId, id).catch((error: unknown) =>
                         toastError(messages(agentsMessages).launchFailed, { error, next: messages(agentsMessages).launchNext }),
-                      )
-                    }
+                      );
+                    }}
                   >
                     <meta.Icon /> {meta.label}
                   </DropdownMenuItem>

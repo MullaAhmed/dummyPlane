@@ -24,13 +24,20 @@ export const settingsMessages = defineMessages({
   /** A section's error, in the crash notice's words: what failed. */
   sectionScope: (section: string) => `the ${section} settings`,
   groups: {
+    launch: "Launch",
     fleet: "Fleet",
     subagents: "Sub-agents",
     modelRouter: "Model router",
     layout: "Layout",
   },
   fleetAgent: "Fleet agent",
+  defaultAgent: "Default agent",
+  /** The first choice, and the one a fresh install has: no CLI is fixed. */
+  defaultLast: "The one you launched last",
+  /** On the row of a CLI that is not on this PC: greyed, and why. */
+  defaultNotInstalled: "Not installed",
   hints: {
+    defaultAgent: "What New console, the ring's first wedge, the ＋ menu's tick and Compose's slots start",
     theme: "The canvas, the panels and the terminals follow it",
     fleetAgent: "The Fleet runs on this CLI, and so does every agent it starts",
     change: "Change…",

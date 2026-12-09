@@ -118,12 +118,12 @@ describe("the list of Other agent…", () => {
     expect(document.activeElement).toBe(items()[0]);
   });
 
-  it("puts the keyboard on the first agent when the default is the Shell, and ticks none", async () => {
+  it("puts the keyboard on the first agent, and ticks the Default agent: the one CLI found, before the Shell is", async () => {
     detected = found("gemini");
     agentsStore.setState({ agents: detected });
     await ask();
     expect(names()).toEqual(["Gemini", "Custom"]);
-    expect(items().map((i) => i.getAttribute("aria-checked"))).toEqual(["false", "false"]);
+    expect(items().map((i) => i.getAttribute("aria-checked"))).toEqual(["true", "false"]);
     expect(document.activeElement).toBe(items()[0]);
   });
 

@@ -1,4 +1,7 @@
+import { useEffect } from "react";
+import { agentsStore, isAvailable, useAgents } from "@/agents/agentsStore";
 import { AGENTS } from "@/agents/catalog";
+import { setDefaultChoice, takesDefault, useDefaultAgent, type DefaultChoice } from "@/agents/defaultAgent";
 import { setModelRouterOn, useModelRouter } from "@/app/modelRouterSetting";
 import { MAX_SPAWNED_CHOICES, setMaxSpawned, setStopFinished, setSubagentTerminalsSetting, useSubagentSettings } from "@/app/subagentSettings";
 import { Button } from "@/components/ui/button";
@@ -6,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { chooseFleetAgent, fleetAgent, useFleetAgent } from "@/fleet/fleetAgent";
 import { fleetMessages } from "@/fleet/messages";
 import { useMessages } from "@/i18n";
+import { AGENT_IDS } from "@/ipc/pty";
 import { shellMessages } from "@/shell/messages";
 import { settingsMessages } from "../messages";
 import { ModelLevels } from "../ModelLevels";
@@ -22,8 +26,42 @@ export function AgentsSection() {
   const maxSpawned = useSubagentSettings((state) => state.maxSpawned);
   const stopFinished = useSubagentSettings((state) => state.stopFinished);
   const modelRouter = useModelRouter((state) => state.on);
+  const defaultChoice = useDefaultAgent((state) => state.choice);
+  const agents = useAgents((state) => state.agents);
+  const agentsKnown = useAgents((state) => state.loaded);
+  // Which CLIs are on this PC greys the others: looked for once, if nothing has yet (nothing is greyed before it knows).
+  useEffect(() => {
+    if (!agentsStore.getState().loaded) void agentsStore.getState().load().catch(() => undefined);
+  }, []);
   return (
     <>
+      <SettingsGroup label={s.groups.launch}>
+        <SettingRow
+          data-setting="default-agent"
+          label={s.defaultAgent}
+          hint={s.hints.defaultAgent}
+          control={({ id, describedBy }) => (
+            <Select value={defaultChoice} onValueChange={(value) => void setDefaultChoice(value as DefaultChoice)}>
+              <SelectTrigger id={id} size="sm" aria-describedby={describedBy} className="w-56">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="last">{s.defaultLast}</SelectItem>
+                {/* A CLI that is not on this PC stays listed, greyed by its ink, and says why on its row. */}
+                {AGENT_IDS.filter(takesDefault).map((id) => {
+                  const found = !agentsKnown || isAvailable(agents, id);
+                  return (
+                    <SelectItem key={id} value={id} disabled={!found} className="data-disabled:text-dp-text-3 data-disabled:opacity-100">
+                      {AGENTS[id].label}
+                      {!found && <span className="ml-2 text-xs"> · {s.defaultNotInstalled}</span>}
+                    </SelectItem>
+                  );
+                })}
+              </SelectContent>
+            </Select>
+          )}
+        />
+      </SettingsGroup>
       <SettingsGroup label={s.groups.fleet}>
         <SettingRow
           data-fleet-agent=""
@@ -36,7 +74,7 @@ export function AgentsSection() {
                 {AGENTS[fleetCli].label}
               </span>
               {/* The question the gear menu asked: the CLIs listed, installed or not, and why one cannot carry a Fleet.
-                  Named as the gear's row was: "Fleet agent: Claude…". */}
+                  Named as the gear's row was: "Fleet agent: <CLI>…". */}
               <Button variant="outline" size="sm" aria-label={fleetT.menu(AGENTS[fleetCli].label)} aria-describedby={describedBy} onClick={() => void chooseFleetAgent()}>
                 {s.hints.change}
               </Button>

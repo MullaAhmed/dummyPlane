@@ -41,7 +41,7 @@ function View() {
 }
 
 beforeEach(() => {
-  mockIPC((cmd) => (cmd === "get_setting" ? null : undefined));
+  mockIPC((cmd) => (cmd === "get_setting" ? null : cmd === "list_agents" || cmd === "list_shells" ? [] : undefined));
   settingsPageStore.setState({ open: false, section: null });
   workspacesStore.setState(workspacesStore.getInitialState(), true);
   gitWindowStore.setState({ path: null });
@@ -163,7 +163,7 @@ describe("the floating page, with no project open", () => {
 
     it("leaves the workspaces alone: no tab is made for it", async () => {
       const create = vi.fn();
-      mockIPC((cmd) => (cmd === "create_workspace" ? create() : cmd === "get_setting" ? null : undefined));
+      mockIPC((cmd) => (cmd === "create_workspace" ? create() : cmd === "get_setting" ? null : cmd === "list_agents" || cmd === "list_shells" ? [] : undefined));
       await act(async () => openSettings());
       expect(settingsPageStore.getState().open).toBe(true);
       expect(create).not.toHaveBeenCalled();

@@ -3,7 +3,10 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { agentsStore } from "@/agents/agentsStore";
 import { ARRANGE_LAYOUTS } from "@/agents/arrangeLayout";
+import { defaultAgentStore } from "@/agents/defaultAgent";
+import { AGENT_IDS } from "@/ipc/pty";
 import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
 import { finishAlertsStore } from "@/app/finishAlertsSetting";
 import { modelRouterStore } from "@/app/modelRouterSetting";
@@ -21,13 +24,19 @@ vi.mock("@excalidraw/excalidraw", () => ({}));
 let host: HTMLDivElement;
 let root: Root;
 let saved: { key: string; value: unknown }[];
+/** What `list_agents` finds: Claude and Codex, not Gemini. */
+const agentsFound = AGENT_IDS.map((id) => ({ id, available: id === "claude" || id === "codex" || id === "shell" || id === "custom" }));
 
 beforeEach(async () => {
   saved = [];
   mockIPC((cmd, args) => {
     if (cmd === "set_setting") saved.push(args as { key: string; value: unknown });
+    if (cmd === "list_agents") return agentsFound;
+    if (cmd === "list_shells") return [];
     return cmd === "get_setting" ? null : undefined;
   });
+  agentsStore.setState({ agents: [], shells: [], loaded: false });
+  defaultAgentStore.setState({ choice: "last", last: null });
   settingsPageStore.setState({ open: false, section: null });
   modelRouterStore.setState({ on: true, levels: {} });
   arrangeLayoutStore.setState({ layout: "grid" });
@@ -95,6 +104,29 @@ describe("Agents", () => {
     await act(async () => box.click());
     expect(modelRouterStore.getState().on).toBe(false);
     expect(saved).toEqual([{ key: "agents.modelRouter", value: false }]);
+  });
+
+  it("opens with the Default agent, \"the one you launched last\" until a CLI is fixed, and lists the CLIs with the missing ones greyed and saying why", async () => {
+    const content = await show("agents");
+    const row = content.querySelector<HTMLElement>('[data-setting="default-agent"]')!;
+    expect(content.querySelector("section, [data-group]")?.textContent ?? content.textContent).toContain("Default agent");
+    expect(row.querySelector('[role="combobox"]')!.textContent).toBe("The one you launched last");
+    await act(async () => void row.querySelector('[role="combobox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
+    expect(options.map((option) => option.textContent)).toEqual([
+      "The one you launched last",
+      "Claude",
+      "Codex",
+      "Gemini · Not installed",
+      "Qwen Code · Not installed",
+      "Cursor · Not installed",
+      "OpenCode · Not installed",
+      "Aider · Not installed",
+    ]);
+    expect(options.find((option) => option.textContent?.startsWith("Gemini"))!.getAttribute("aria-disabled")).toBe("true");
+    await act(async () => options.find((option) => option.textContent === "Codex")!.click());
+    expect(defaultAgentStore.getState().choice).toBe("codex");
+    expect(saved).toContainEqual({ key: "agent.default", value: "codex" });
   });
 
   it("takes the number of sub-agents at once from its list", async () => {

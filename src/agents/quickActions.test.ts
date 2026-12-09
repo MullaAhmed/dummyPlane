@@ -7,6 +7,7 @@ import { canvasStore, EMPTY_VIEW } from "@/canvas/canvasStore";
 import { projectsStore, type Project } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { agentsStore } from "./agentsStore";
+import { defaultAgentStore } from "./defaultAgent";
 import { launchFolderStore } from "./launchFolder";
 import { addFleet } from "@/fleet/fleets";
 import { launchAt, newConsole, newTerminalInFolder, placeFleet } from "./quickActions";
@@ -42,6 +43,7 @@ beforeEach(async () => {
   });
   agentsStore.setState({ loaded: true, shells: [], agents: [{ id: "claude", available: true }, { id: "shell", available: true }] } as never);
   projectsStore.setState({ projects: [project], activeId: "p1" });
+  defaultAgentStore.setState({ choice: "last", last: null });
   await settle();
   launchFolderStore.setState({ projectId: "p1", recent: [], loaded: true });
 });
@@ -55,6 +57,19 @@ describe("a launch the user asks for", () => {
     launchAt("claude");
     await settle();
     expect(added().payload).toMatchObject({ cwd: "D:\\code\\api", title: "Claude · api" });
+  });
+
+  it("becomes the Default agent: New console then starts the CLI launched last, while it is installed", async () => {
+    agentsStore.setState({ loaded: true, shells: [], agents: [{ id: "claude", available: true }, { id: "codex", available: true }, { id: "shell", available: true }] } as never);
+    launchAt("codex");
+    await settle();
+    expect(defaultAgentStore.getState().last).toBe("codex");
+    await newConsole();
+    await settle();
+    expect(added().payload).toMatchObject({ agent: "codex" });
+    launchAt("shell");
+    await settle();
+    expect(defaultAgentStore.getState().last, "a Shell is no CLI").toBe("codex");
   });
 
   it("starts in the workspace's folder once chosen, titled by its last segment", async () => {

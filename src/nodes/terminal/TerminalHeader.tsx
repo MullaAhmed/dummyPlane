@@ -16,6 +16,7 @@ import { useUiRequest } from "@/commands/uiRequests";
 import { useCanvas } from "@/canvas/canvasStore";
 import { groupOf } from "@/canvas/groups";
 import { AGENTS, AGENTS_WITHOUT_OPTIONS, INDIGO } from "@/agents/catalog";
+import { noteLaunched } from "@/agents/defaultAgent";
 import { LeaveGroupItem } from "@/agents/LeaveGroupItem";
 import { RemoteButton } from "@/agents/RemoteButton";
 import { Hint, HintedButton } from "@/shell/buttons";
@@ -51,6 +52,7 @@ export { HeaderButton };
 
 function switchAgent(nodeId: string, payload: TerminalPayload, agent: AgentId) {
   nodesStore.getState().update(nodeId, switchedAgent(payload, agent));
+  noteLaunched(agent);
   // "Shell" while the agent the user started in it runs: it stays a shell, that process is not turned into the agent again.
   if (agent === "shell" && payload.fromShell) leaveShellAgent(nodeId);
 }

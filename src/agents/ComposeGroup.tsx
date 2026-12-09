@@ -27,6 +27,7 @@ import { agentsOf, DEFAULT_GROUP_SIZE, MAX_GROUP_SIZE, resizeSlots, type Slot } 
 import { agentsMessages } from "./messages";
 import { watchLaunched } from "./firstQuestion";
 import { launchGroup } from "./groups";
+import { noteLaunched } from "./defaultAgent";
 import { defaultLaunchOptions } from "./launchAgent";
 import { LaunchFolderBar } from "./LaunchFolderBar";
 import { PANTHEONS, pantheonById } from "./names";
@@ -130,7 +131,9 @@ export function ComposeGroup({
     launched.current = true;
     setOpen(false);
     returnKeyboardToCanvas();
-    void launchGroup({ name, role, agents: agentsOf(slots, fallback), pantheon }, defaultLaunchOptions())
+    const chosen = agentsOf(slots, fallback);
+    chosen.forEach(noteLaunched);
+    void launchGroup({ name, role, agents: chosen, pantheon }, defaultLaunchOptions())
       .then((made) => {
         arriveLaunched(made?.nodeIds[0]);
         // Each one's first question (trust this folder?) is the user's: `launchGroup` itself also forms a mission's team.

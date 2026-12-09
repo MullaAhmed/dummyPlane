@@ -1,6 +1,7 @@
 import { messages } from "@/i18n";
 import { AGENT_IDS, type AgentId, type AgentInfo } from "@/ipc/pty";
 import { deleteWarned } from "./capabilities";
+import { resolveDefaultAgent } from "./defaultAgent";
 import { markFor, type AgentIconComponent } from "./marks/AgentMark";
 import { agentsMessages } from "./messages";
 
@@ -74,10 +75,7 @@ export const INDIGO = "#707de3";
 /** Agents that start without options: Ollama needs a model, Custom a command. */
 export const AGENTS_WITHOUT_OPTIONS = AGENT_ORDER.filter((id) => id !== "ollama" && id !== "custom");
 
-/** The agent of "New console": the first available of Claude, Codex, Shell. */
+/** The Default agent, which "New console", the ring's first wedge and Compose's slots start: see `./defaultAgent`. */
 export function defaultAgent(agents: readonly AgentInfo[]): AgentId {
-  for (const id of ["claude", "codex"] as const) {
-    if (agents.some((agent) => agent.id === id && agent.available)) return id;
-  }
-  return "shell";
+  return resolveDefaultAgent(agents);
 }

@@ -41,6 +41,7 @@ import { loadFollowWaiting } from "./followWaitingSetting";
 import { loadFinishAlerts } from "./finishAlertsSetting";
 import { loadCornerWidget } from "./cornerWidgetSetting";
 import { installWidgetSync } from "@/widget/sync";
+import { loadDefaultAgent } from "@/agents/defaultAgent";
 import { loadFleetAgent } from "@/fleet/fleetAgent";
 import { loadNativeNotifications } from "./nativeNotifications";
 import { loadModelRouter } from "./modelRouterSetting";
@@ -71,6 +72,7 @@ export function boot(): Promise<void> {
     await loadAutoArrange();
     await loadArrangeLayout();
     await loadFleetAgent();
+    await loadDefaultAgent();
     await loadSubagentSettings();
     await loadModelRouter();
     await loadAgentsPanel();

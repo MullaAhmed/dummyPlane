@@ -6,6 +6,7 @@ import { newTerminalPayload } from "@/nodes/terminal/launch";
 import { workspaceFolder } from "@/store/workspaceFolder";
 import { workspacesStore } from "@/store/workspaces";
 import { agentsStore } from "./agentsStore";
+import { noteLaunched } from "./defaultAgent";
 import { watchFirstQuestion } from "./firstQuestion";
 import { nameForNewAgent } from "./naming";
 import { addTerminal, type Point } from "./terminals";
@@ -43,6 +44,8 @@ export async function launchAgent(agent: AgentId, options: LaunchOptions, center
   const name = await nameForNewAgent(workspaceId, group?.group.pantheon);
   const payload = await withDefaultPreset(newTerminalPayload({ ...options, agent }, name), projectOfWorkspace(workspaceId), presetId);
   const nodeId = await addTerminal(workspaceId, payload, center, group?.id ?? null);
+  // A launch of the person's: it becomes the Default agent while no CLI is fixed (an install's one-shot terminal is Custom).
+  if (nodeId && !options.oneShot) noteLaunched(agent);
   // Its first question (trust this folder?) is the user's, and waits as any question does.
   if (nodeId) watchFirstQuestion(nodeId, agent);
   return nodeId;

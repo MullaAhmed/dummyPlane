@@ -275,7 +275,8 @@ describe("the wedges' short names", () => {
     agentsStore.setState({ agents: [{ id: "codex", available: true }] } as never);
     expect(launches()).toEqual(["Codex", "Shell"]);
     agentsStore.setState({ agents: [{ id: "shell", available: true }, { id: "qwen", available: true }] } as never);
-    expect([launches(), lineOf(RINGS.canvas[1]!, ctx)!.label]).toEqual([["Shell", "Qwen"], "Launch Qwen Code"]);
+    // Any installed CLI is the Default agent before the Shell is (D-6): the Shell takes the second place.
+    expect([launches(), lineOf(RINGS.canvas[1]!, ctx)!.label]).toEqual([["Qwen", "Shell"], "Launch Shell"]);
     agentsStore.setState({ agents: [{ id: "shell", available: true }] } as never);
     expect([launches(), lineOf(RINGS.canvas[1]!, ctx)!.label]).toEqual([["Shell", "Custom"], "Launch a custom agent…"]);
     agentsStore.setState({ agents: [{ id: "claude", available: true }] } as never);
@@ -437,9 +438,14 @@ describe("the selection ring's Ungroup", () => {
 describe("the canvas ring when the default agent is the Shell", () => {
   it("does not offer « Launch Shell » twice: its second place goes to another agent, else to the custom one", () => {
     const canvas = () => RINGS.canvas.map((slot) => lineOf(slot, ctx)!.label);
+    // An installed CLI is the Default agent, the Shell second.
     agentsStore.setState({ agents: [{ id: "shell", available: true }, { id: "gemini", available: true }] } as never);
+    expect(canvas()[0]).toBe("Launch Gemini");
+    expect(canvas()[1]).toBe("Launch Shell");
+    // Ollama starts with a model: it is no Default agent, so the Shell is, and the second place cannot be Ollama's.
+    agentsStore.setState({ agents: [{ id: "shell", available: true }, { id: "ollama", available: true }] } as never);
     expect(canvas().filter((label) => label === "Launch Shell")).toHaveLength(1);
-    expect(canvas()[1]).toBe("Launch Gemini");
+    expect(canvas()[1]).toBe("Launch a custom agent…");
     agentsStore.setState({ agents: [{ id: "shell", available: true }] } as never);
     expect(canvas().filter((label) => label === "Launch Shell")).toHaveLength(1);
     expect(canvas()[1]).not.toBe("Launch Shell");
