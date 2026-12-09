@@ -64,9 +64,9 @@ interface ChipProps {
   data: Record<string, string | number>;
   /** A chip with a level: whether it is open (never, while its chip is on screen). */
   expanded?: boolean;
-  onFocus: () => void;
-  onBlur: () => void;
-  onClick: () => void;
+  onFocus?: () => void;
+  onBlur?: () => void;
+  onClick?: () => void;
 }
 
 /**
@@ -113,7 +113,7 @@ function Chip({ line, center, pop, pointed, pressed, data, expanded, onFocus, on
       // Only the keyboard focuses a chip (the pointer's press keeps the focus where it was).
       onFocus={onFocus}
       onBlur={onBlur}
-      onClick={() => line.enabled && onClick()}
+      onClick={() => line.enabled && onClick?.()}
     >
       <span className="relative">
         {/* An agent's mark is the vendor's own, in its colour where that reads: never on the accent fill, where it is drawn in the ink. */}
@@ -126,6 +126,69 @@ function Chip({ line, center, pop, pointed, pressed, data, expanded, onFocus, on
       {/* One line, never wrapped: a name that outgrows the chip ends in an ellipsis, and the hub tells it whole. */}
       <span className="block max-w-full truncate text-center text-xs leading-4 font-medium">{line.short}</span>
     </button>
+  );
+}
+
+export interface RingDrawingProps {
+  /** The dial's places, clockwise from the top; an empty one is null. */
+  lines: readonly (RingLine | null)[];
+  /** The place pointed at, by the pointer, the slide or the arrows. */
+  pointed: number | null;
+  /** The place the mouse holds down. */
+  pressed?: number | null;
+  /** Inside a level: its key (a new one enters anew), its name, and whether the keyboard opened it (it is there at once). */
+  level?: { key: string; label: string; instant: boolean } | null;
+  /** The data attributes that say which place a chip is. */
+  chipData: (place: number, line: RingLine) => Record<string, string | number>;
+  /** What the keyboard and assistive technology do on a chip: live only, a preview has none. */
+  onFocus?: (place: number) => void;
+  onBlur?: (place: number) => void;
+  onClick?: (place: number) => void;
+}
+
+/**
+ * The dial and its chips, from the center: the round translucent disc, and a chip in each place (inside a level, in a
+ * group of its own that grows from the center). The live ring draws it, and Settings > Menus draws the same one, static,
+ * as the preview of a ring: what it holds is the only difference.
+ */
+export function RingDrawing({ lines, pointed, pressed = null, level = null, chipData, onFocus, onBlur, onClick }: RingDrawingProps) {
+  const chips = lines.map((line, at) =>
+    line ? (
+      <Chip
+        key={at}
+        line={line}
+        center={slotPosition(at, lines.length)}
+        pop={popOffset(at, lines.length)}
+        pointed={pointed === at}
+        pressed={pressed === at}
+        data={chipData(at, line)}
+        expanded={line.opens && line.enabled ? false : undefined}
+        onFocus={onFocus && (() => onFocus(at))}
+        onBlur={onBlur && (() => onBlur(at))}
+        onClick={onClick && (() => onClick(at))}
+      />
+    ) : null,
+  );
+  return (
+    <>
+      <div aria-hidden data-radial-dial className="dp-dial pointer-events-none absolute rounded-full border border-dp-line" style={{ left: -DIAL_RADIUS, top: -DIAL_RADIUS, width: 2 * DIAL_RADIUS, height: 2 * DIAL_RADIUS }} />
+      {level ? (
+        // A level takes the ring's place: its entries grow from the ring's center, a fade alone when motion is reduced, at once from the keyboard.
+        <div
+          key={level.key}
+          role="group"
+          aria-label={level.label}
+          data-radial-arc
+          // Read from how it opened, not from the keyboard of the moment: dropping `data-instant` later would replay the entrance.
+          data-instant={level.instant ? "" : undefined}
+          className="absolute top-0 left-0 animate-in fade-in-0 zoom-in-95 duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:[--tw-enter-scale:1]"
+        >
+          {chips}
+        </div>
+      ) : (
+        chips
+      )}
+    </>
   );
 }
 
@@ -164,27 +227,6 @@ export function RadialMenu() {
     if (event.button === 0) setPressed(aim.zone === "place" ? aim.place : null);
   };
   const release = () => setPressed(null);
-  const chips = lines.map((line, at) =>
-    line ? (
-      <Chip
-        key={at}
-        line={line}
-        center={slotPosition(at, lines.length)}
-        pop={popOffset(at, lines.length)}
-        pointed={place === at}
-        pressed={pressed === at}
-        data={arc ? { "data-radial-item": at } : { "data-radial-slot": at, ...(line.more ? { "data-radial-more": "" } : {}) }}
-        expanded={line.opens && line.enabled ? false : undefined}
-        onFocus={() => (arc ? pointItemByKeyboard(at) : updateRadial({ hovered: at, keyboard: true }))}
-        onBlur={() => {
-          const now = radialStore.getState().ring;
-          if (now?.arc ? now.item === at : now?.hovered === at) updateRadial(now?.arc ? { item: null } : { hovered: null });
-        }}
-        // A click here is the keyboard's or assistive technology's (the pointer's is the hit circle's): a level it opens is the keyboard's.
-        onClick={() => chooseSlot(at, { keyboard: true })}
-      />
-    ) : null,
-  );
   return (
     // It opens at once, where the right click was: opened tens of times a day, and the wedge under a
     // sliding pointer must not move while the wheel grows.
@@ -199,23 +241,20 @@ export function RadialMenu() {
         unpoint();
       }}
     >
-      <div aria-hidden data-radial-dial className="dp-dial pointer-events-none absolute rounded-full border border-dp-line" style={{ left: -DIAL_RADIUS, top: -DIAL_RADIUS, width: 2 * DIAL_RADIUS, height: 2 * DIAL_RADIUS }} />
-      {arc ? (
-        // A level takes the ring's place: its entries grow from the ring's center, a fade alone when motion is reduced, at once from the keyboard.
-        <div
-          key={arcKey(arc)}
-          role="group"
-          aria-label={arc.label}
-          data-radial-arc
-          // Read from how it opened, not from the keyboard of the moment: dropping `data-instant` later would replay the entrance.
-          data-instant={ring.arcInstant ? "" : undefined}
-          className="absolute top-0 left-0 animate-in fade-in-0 zoom-in-95 duration-(--dp-dur-fast) ease-(--dp-ease-out) motion-reduce:[--tw-enter-scale:1]"
-        >
-          {chips}
-        </div>
-      ) : (
-        chips
-      )}
+      <RingDrawing
+        lines={lines}
+        pointed={place}
+        pressed={pressed}
+        level={arc ? { key: arcKey(arc), label: arc.label, instant: ring.arcInstant === true } : null}
+        chipData={(at, line): Record<string, string | number> => (arc ? { "data-radial-item": at } : { "data-radial-slot": at, ...(line.more ? { "data-radial-more": "" } : {}) })}
+        onFocus={(at) => (arc ? pointItemByKeyboard(at) : updateRadial({ hovered: at, keyboard: true }))}
+        onBlur={(at) => {
+          const now = radialStore.getState().ring;
+          if (now?.arc ? now.item === at : now?.hovered === at) updateRadial(now?.arc ? { item: null } : { hovered: null });
+        }}
+        // A click here is the keyboard's or assistive technology's (the pointer's is the hit circle's): a level it opens is the keyboard's.
+        onClick={(at) => chooseSlot(at, { keyboard: true })}
+      />
       {/* The pointer's side of the wheel: one circle, so that the corners of its box fall through to the canvas and close it. */}
       <div
         data-radial-hit

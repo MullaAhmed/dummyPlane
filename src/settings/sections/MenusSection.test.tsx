@@ -41,6 +41,8 @@ beforeEach(async () => {
       </>,
     ),
   );
+  // The list menus' cases start from the terminal's ⋯; the rings' pick their own.
+  await act(async () => host.querySelector<HTMLButtonElement>('[data-menu-pick="menu.terminal"]')!.click());
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -59,8 +61,9 @@ const opensMenu = (key: string) =>
 const choose = (text: string) => act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === text)!.click());
 
 describe("Settings > Menus", () => {
-  it("lists the five list menus and opens the terminal's ⋯ first, its rows in the default order", () => {
-    expect([...host.querySelectorAll("[data-menu-pick]")].map((b) => b.textContent)).toEqual(["Terminal ⋯", "Fleet ⋯", "Group menu", "Add to canvas ＋", "Gear"]);
+  it("lists the five rings and the five list menus, in two groups, and shows the terminal's ⋯ rows in the default order", () => {
+    expect([...host.querySelectorAll("[data-menu-pick]")].map((b) => b.textContent)).toEqual(["Canvas", "Terminal", "Group", "Fleet", "Selection", "Terminal ⋯", "Fleet ⋯", "Group menu", "Add to canvas ＋", "Gear"]);
+    expect([...host.querySelectorAll("nav h4")].map((h) => h.textContent)).toEqual(["Rings", "Menus"]);
     expect(names()).toEqual(["terminal.review", "terminal.minimize", "terminal.duplicate", "terminal.note", "terminal.copyLink", "terminal.leaveGroup", "terminal.restart", "router.follow", "terminal.model", "terminal.stop"]);
     expect(row("terminal.review").textContent).toContain("Review changes");
   });
@@ -120,5 +123,95 @@ describe("Settings > Menus", () => {
     await pick("menu.gear");
     expect(host.querySelector("[data-menu-editor]")!.textContent).toContain("In the gear menu");
     expect(names()).toEqual(["gear.theme", "gear.autoArrange", "gear.followWaiting", "gear.nativeNotifications", "gear.modelRouter", "gear.allSettings"]);
+  });
+});
+
+describe("Settings > Menus, the rings", () => {
+  const preview = () => [...host.querySelectorAll<HTMLElement>("[data-ring-preview] [data-preview-chip]")].map((chip) => chip.textContent);
+  const ringRows = () => [...host.querySelectorAll<HTMLElement>("[data-menu-row]")].map((r) => r.dataset.menuRow);
+  const refusal = () => host.querySelector("[data-ring-refused]")?.textContent ?? null;
+
+  it("opens a ring with its preview drawn by the real dial, then its chips on the ring, in More and hidden", async () => {
+    await pick("ring.terminal");
+    expect(preview()).toEqual(["Review", "Paste", "Rename", "Restart", "Close", "Note", "Pause", "More"]);
+    expect(host.querySelector("[data-ring-preview] [data-radial-dial]")).not.toBeNull();
+    expect(groupOf("terminal.review")).toBe("On the ring (8 of 8)");
+    expect(groupOf("terminal.copy")).toBe("In More");
+    expect(groupOf("terminal.minimize")).toBe("Hidden");
+    expect(ringRows().slice(0, 7)).toEqual(["terminal.review", "terminal.paste", "terminal.rename", "terminal.relaunch", "terminal.close", "terminal.note", "terminal.pauseResume"]);
+  });
+
+  it("hides a chip from its ⋯: the layout is written and the preview redraws at once, the others spreading again", async () => {
+    await pick("ring.terminal");
+    await opensMenu("terminal.paste");
+    await choose("Hide");
+    expect(writes[writes.length - 1]).toMatchObject({ version: 1, menus: { "ring.terminal": { hidden: expect.arrayContaining(["terminal.paste"]) } } });
+    expect(preview()).toEqual(["Review", "Rename", "Restart", "Close", "Note", "Pause", "More"]);
+    expect(groupOf("terminal.paste")).toBe("Hidden");
+    // Six chips and More: seven places of eight.
+    expect(groupOf("terminal.review")).toBe("On the ring (7 of 8)");
+    expect(host.querySelector('[data-menu-pick="ring.terminal"]')!.textContent).toContain("Changed");
+  });
+
+  it("refuses to pin a chip of More onto a full ring, in words, and pins it once there is room", async () => {
+    await pick("ring.terminal");
+    await opensMenu("terminal.copy");
+    await choose("Pin to the ring");
+    expect(refusal()).toBe("The ring holds 7 and More. Move one to More first.");
+    expect(groupOf("terminal.copy")).toBe("In More");
+    expect(writes.length).toBe(0);
+    // Move one to More: room.
+    await opensMenu("terminal.note");
+    await choose("Move to More");
+    expect(groupOf("terminal.note")).toBe("In More");
+    await opensMenu("terminal.copy");
+    await choose("Pin to the ring");
+    expect(refusal()).toBeNull();
+    expect(groupOf("terminal.copy")).toBe("On the ring (8 of 8)");
+    expect(preview()).toEqual(["Review", "Paste", "Rename", "Restart", "Close", "Pause", "Copy", "More"]);
+  });
+
+  it("offers the pool under Hidden: Show puts Console on the ring, or in More when the ring is full", async () => {
+    await pick("ring.canvas");
+    expect(groupOf("agent.console")).toBe("Hidden");
+    expect(groupOf("agent.launch.claude")).toBe("Hidden");
+    // The canvas ring has 8 chips and no More: a full ring sends it to More, and More takes a place, so the last chip goes there too.
+    await opensMenu("agent.console");
+    await choose("Show");
+    expect(groupOf("agent.console")).toBe("In More");
+    expect(groupOf("studio.kanban")).toBe("In More");
+    expect(preview()).toEqual(["Claude", "Shell", "In folder", "Fleet", "Paste", "Arrange", "Other agent", "More"]);
+  });
+
+  it("says the rule of a chip whose command is the one of the moment, with where to change the default agent", async () => {
+    await pick("ring.canvas");
+    expect(row("launch.default").textContent).toContain("Default agent · Claude");
+    expect(row("launch.default").textContent).toContain("Change in Settings > Agents");
+    expect(row("launch.second").textContent).toContain("Shell, or another agent when Shell is the default");
+    await pick("ring.terminal");
+    expect(row("terminal.pauseResume").textContent).toContain("Pause, or Resume while it is paused");
+  });
+
+  it("moves a chip along the ring by its buttons and by Alt+Down, and the preview follows", async () => {
+    await pick("ring.terminal");
+    const review = row("terminal.review");
+    await act(async () => row("terminal.review").querySelector<HTMLButtonElement>('button[aria-label^="Move down"]')!.click());
+    expect(preview().slice(0, 2)).toEqual(["Paste", "Review"]);
+    // The row is moved, not built anew: the keyboard keeps its place on it.
+    expect(row("terminal.review")).toBe(review);
+    await act(async () => void row("terminal.review").dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", altKey: true, bubbles: true, cancelable: true })));
+    expect(preview().slice(0, 3)).toEqual(["Paste", "Rename", "Review"]);
+  });
+
+  it("resets a ring at once with its Undo: the preview is the default again", async () => {
+    await pick("ring.terminal");
+    await opensMenu("terminal.paste");
+    await choose("Hide");
+    const reset = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Reset this menu")!;
+    await act(async () => reset.click());
+    expect(preview()).toEqual(["Review", "Paste", "Rename", "Restart", "Close", "Note", "Pause", "More"]);
+    expect(menuLayoutStore.getState().layouts).toEqual({});
+    const [text] = vi.mocked(toast).mock.calls[0] as [string];
+    expect(text).toBe("Terminal is back to its default");
   });
 });

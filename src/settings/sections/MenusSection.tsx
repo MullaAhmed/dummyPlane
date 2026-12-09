@@ -1,30 +1,18 @@
-import { useId, useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent } from "react";
 import { ArrowDown, ArrowUp, Ellipsis, Lock } from "lucide-react";
-import { toast } from "sonner";
-import { AGENTS } from "@/agents/catalog";
-import { catalogMessages } from "@/commands/catalog/messages";
-import { confirmAction } from "@/components/confirm";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { messages, useMessages } from "@/i18n";
-import { AGENT_IDS, type AgentId } from "@/ipc/pty";
+import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { hideRow, moveRow, pinRow, showRow, unpinRow } from "@/menus/menuEdit";
-import { resetAllMenus, resetMenu, setMenuLayout, useMenuLayouts, type SavedList } from "@/menus/menuLayout";
-import { LIST_MENUS, menuDef, type MenuDef, type MenuId } from "@/menus/menus";
+import { setMenuLayout, useMenuLayouts, type SavedList } from "@/menus/menuLayout";
+import { LIST_MENUS, menuDef, RING_MENUS, type MenuDef, type MenuId } from "@/menus/menus";
 import { menusMessages } from "@/menus/messages";
 import { useMenuEntries } from "@/menus/useMenuEntries";
 import { IconButton } from "@/shell/buttons";
 import { SectionTitle } from "../parts";
-
-/** A key's name in the editor: a block's own, an agent's, else its command's full name in the catalog. */
-function nameOfKey(key: string): string {
-  const own = messages(menusMessages).keys[key];
-  if (own) return own;
-  const launch = key === "agent.custom" ? "custom" : key.startsWith("agent.launch.") ? key.slice("agent.launch.".length) : null;
-  if (launch && (AGENT_IDS as readonly string[]).includes(launch)) return AGENTS[launch as AgentId].label;
-  return (messages(catalogMessages).commands as Record<string, { label: string } | undefined>)[key]?.label ?? key;
-}
+import { RingEditor } from "./menus/RingEditor";
+import { Group, nameOfKey, ResetBar } from "./menus/shared";
 
 /** One row of a menu: its name, why it is locked when it is, and what can be done to it. */
 function Row({ def, menu, k, where }: { def: MenuDef; menu: MenuId; k: string; where: "pinned" | "menu" | "hidden" }) {
@@ -87,33 +75,12 @@ function Row({ def, menu, k, where }: { def: MenuDef; menu: MenuId; k: string; w
   );
 }
 
-/** A group of rows under its name: pinned, in the menu (by section), hidden. */
-function Group({ label, children }: { label: string; children: React.ReactNode }) {
-  const id = useId();
-  return (
-    <section aria-labelledby={id} className="flex flex-col gap-0.5">
-      <h4 id={id} className="dp-label px-2">
-        {label}
-      </h4>
-      <ul className="flex flex-col">{children}</ul>
-    </section>
-  );
-}
-
 /** The editor of one list menu. */
 function MenuEditor({ menu }: { menu: MenuId }) {
   const t = useMessages(menusMessages);
-  const layouts = useMenuLayouts();
   const def = menuDef(menu);
   const list = useMenuEntries(menu);
-  const changed = menu in layouts;
   const gear = menu === "menu.gear";
-  const reset = async () => {
-    const was = layouts[menu];
-    await resetMenu(menu);
-    // The reset is at once; its Undo puts the layout back.
-    toast(t.resetDone(t.menus[menu as keyof typeof t.menus]), { action: { label: t.undo, onClick: () => was && void setMenuLayout(menu, was) } });
-  };
   return (
     <div data-menu-editor={menu} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
       <p className="text-(length:--text-ui) leading-5 text-dp-text-2">
@@ -138,57 +105,44 @@ function MenuEditor({ menu }: { menu: MenuId }) {
           ))}
         </Group>
       )}
-      <div className="flex items-center gap-2 border-t border-dp-line pt-3">
-        <Button type="button" variant="ghost" size="sm" disabled={!changed} onClick={() => void reset()}>
-          {t.reset}
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          className="text-dp-danger"
-          onClick={async () => {
-            const yes = await confirmAction({ title: t.resetAllTitle, description: t.resetAllBody, confirm: t.resetAllConfirm, cancel: t.cancel, destructive: true });
-            if (yes) await resetAllMenus();
-          }}
-        >
-          {t.resetAll}
-        </Button>
-      </div>
+      <ResetBar menu={menu} />
     </div>
   );
 }
 
 /**
- * Settings > Menus: the five list menus (a ring's editor waits for the rings to follow a layout). The menus at the
- * left, the chosen one at the right: pinned rows, its sections, what is hidden. Every step is a button, a row's ⋯, or
- * Alt+Up and Alt+Down on a row.
+ * Settings > Menus: the ten menus at the left, in two groups (the five rings, the five lists), the chosen one at the right.
+ * A ring: its live preview, then its chips on the ring, in More and hidden. A list: pinned rows, its sections, what is
+ * hidden. Every step is a button, a row's ⋯, or Alt+Up and Alt+Down on a row.
  */
 export default function MenusSection() {
   const t = useMessages(menusMessages);
   const layouts = useMenuLayouts();
-  const [menu, setMenu] = useState<MenuId>("menu.terminal");
+  const [menu, setMenu] = useState<MenuId>("ring.canvas");
+  const pick = (id: MenuId) => (
+    <Button
+      key={id}
+      type="button"
+      variant="ghost"
+      data-menu-pick={id}
+      aria-current={menu === id ? "true" : undefined}
+      onClick={() => setMenu(id)}
+      className={cn("h-8 justify-start gap-2 px-2 font-normal", menu === id && "bg-dp-hover")}
+    >
+      <span className="min-w-0 flex-1 truncate text-left">{t.menus[id as keyof typeof t.menus]}</span>
+      {id in layouts && <span className="rounded-sm border border-dp-line px-1.5 text-xs leading-5 text-dp-text-2">{t.changed}</span>}
+    </Button>
+  );
   return (
     <div className="flex min-h-0 flex-1">
-      <nav aria-label={t.title} className="flex w-52 shrink-0 flex-col gap-0.5 border-r border-dp-line p-2">
+      <nav aria-label={t.title} className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-dp-line p-2">
         <SectionTitle className="px-2 pb-2">{t.title}</SectionTitle>
-        {LIST_MENUS.map((id) => (
-          <Button
-            key={id}
-            type="button"
-            variant="ghost"
-            data-menu-pick={id}
-            aria-current={menu === id ? "true" : undefined}
-            onClick={() => setMenu(id)}
-            className={cn("h-8 justify-start gap-2 px-2 font-normal", menu === id && "bg-dp-hover")}
-          >
-            <span className="min-w-0 flex-1 truncate text-left">{t.menus[id as keyof typeof t.menus]}</span>
-            {id in layouts && <span className="rounded-sm border border-dp-line px-1.5 text-xs leading-5 text-dp-text-2">{t.changed}</span>}
-          </Button>
-        ))}
+        <h4 className="dp-label px-2 pt-1">{t.navGroups.rings}</h4>
+        {RING_MENUS.map(pick)}
+        <h4 className="dp-label px-2 pt-3">{t.navGroups.menus}</h4>
+        {LIST_MENUS.map(pick)}
       </nav>
-      <MenuEditor key={menu} menu={menu} />
+      {RING_MENUS.includes(menu) ? <RingEditor key={menu} menu={menu} /> : <MenuEditor key={menu} menu={menu} />}
     </div>
   );
 }
-

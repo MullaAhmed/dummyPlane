@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, expect, it, vi } from "vitest";
-import { hideRow, isDefault, moveRow, pinRow, showRow, toSaved, unpinRow } from "./menuEdit";
-import { resolveList } from "./menuLayout";
+import { hideRingKey, hideRow, isDefault, isDefaultRing, moveRingKey, moveRow, moveToMore, pinRow, pinToRing, ringRoom, showRingKey, showRow, toSaved, unpinRow, type RingStep } from "./menuEdit";
+import { resolveList, resolveRing, type SavedRing } from "./menuLayout";
 import type { MenuDef } from "./menus";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -61,5 +61,71 @@ describe("editing a list menu", () => {
   it("knows a layout that says the default", () => {
     expect(isDefault(def, toSaved(start()))).toBe(true);
     expect(isDefault(def, hideRow(def, start(), "b")!)).toBe(false);
+  });
+});
+
+describe("editing a ring", () => {
+  const ringDef: MenuDef = {
+    id: "ring.terminal",
+    kind: "ring",
+    ring: ["a", "b", "c", "d", "e", "f", "g"],
+    more: ["m1", "m2"],
+    sections: [],
+    pool: [{ key: "x" }],
+    locks: {},
+    known: [],
+  };
+  const ring = (saved?: SavedRing) => resolveRing(ringDef, saved);
+  /** Applies a step the way Settings does: what it saves is what the ring then is. */
+  const apply = (step: RingStep) => (step && "saved" in step ? resolveRing(ringDef, step.saved) : null);
+
+  it("holds 8 places, or 7 and More while More holds anything", () => {
+    expect([ringRoom([]), ringRoom(["m"])]).toEqual([8, 7]);
+  });
+
+  it("hides a chip of the ring or of More, and shows it again on the ring when there is room, else in More", () => {
+    const hidden = apply(hideRingKey(ring(), "c"))!;
+    expect(hidden.ring).toEqual(["a", "b", "d", "e", "f", "g"]);
+    expect(hidden.hidden).toContain("c");
+    const back = apply(showRingKey(hidden, "c"))!;
+    expect(back.ring).toEqual(["a", "b", "d", "e", "f", "g", "c"]);
+    // A full ring (7 and More) sends it to More.
+    const full = apply(showRingKey(ring(), "x"))!;
+    expect(full.more).toEqual(["m1", "m2", "x"]);
+    expect(apply(hideRingKey(ring(), "m1"))!.more).toEqual(["m2"]);
+    expect(hideRingKey(ring(), "x")).toBeNull();
+  });
+
+  it("pins a chip of More onto the ring while there is room, and refuses past 7 and More", () => {
+    expect(pinToRing(ring(), "m1")).toEqual({ refused: "full" });
+    const room = apply(hideRingKey(ring(), "g"))!;
+    const pinned = apply(pinToRing(room, "m1"))!;
+    expect(pinned.ring).toEqual(["a", "b", "c", "d", "e", "f", "m1"]);
+    expect(pinned.more).toEqual(["m2"]);
+    // The last of More pinned: More is gone and the ring may hold 8.
+    const one = apply(moveToMore(apply(hideRingKey(ring(), "m2"))!, "g"))!;
+    expect(one.more).toEqual(["m1", "g"]);
+    expect(apply(pinToRing(apply(hideRingKey(ring(), "m2"))!, "m1"))).toMatchObject({ ring: ["a", "b", "c", "d", "e", "f", "g", "m1"], more: [] });
+    expect(pinToRing(ring(), "a")).toBeNull();
+  });
+
+  it("pins a hidden chip, the pool's included, and moves one of the ring to More", () => {
+    const room = apply(hideRingKey(ring(), "g"))!;
+    expect(apply(pinToRing(room, "x"))!.ring).toContain("x");
+    expect(pinToRing(ring(), "x")).toEqual({ refused: "full" });
+    expect(apply(moveToMore(ring(), "b"))).toMatchObject({ ring: ["a", "c", "d", "e", "f", "g"], more: ["m1", "m2", "b"] });
+    expect(moveToMore(ring(), "m1")).toBeNull();
+  });
+
+  it("moves a chip one place along the ring or along More, never past an end", () => {
+    expect(apply(moveRingKey(ring(), "b", -1))!.ring.slice(0, 2)).toEqual(["b", "a"]);
+    expect(apply(moveRingKey(ring(), "m1", 1))!.more).toEqual(["m2", "m1"]);
+    expect(moveRingKey(ring(), "a", -1)).toBeNull();
+    expect(moveRingKey(ring(), "m2", 1)).toBeNull();
+  });
+
+  it("knows a layout that says the default: nothing to keep", () => {
+    expect(isDefaultRing(ringDef, { ring: [...ringDef.ring], more: [...ringDef.more], hidden: ["x"] })).toBe(true);
+    expect(isDefaultRing(ringDef, apply(hideRingKey(ring(), "a")) ? { ...ring(), hidden: ["a", "x"], ring: ringDef.ring.slice(1) } : ring())).toBe(false);
   });
 });

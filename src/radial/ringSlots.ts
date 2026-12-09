@@ -86,3 +86,11 @@ export function ringSlotsOf(kind: RingKind, ctx: CommandContext): readonly RingS
   const more = layout.more.flatMap(present);
   return more.length > 0 ? [...first, moreOf(more)] : first;
 }
+
+/** The ring of a menu id (`ring.terminal` → terminal); undefined for a list menu. */
+export const kindOfMenu = (id: MenuId): RingKind | undefined => (Object.keys(MENUS) as RingKind[]).find((kind) => MENUS[kind] === id);
+
+/** The slot a key stands for on a ring (its own, its More's or its pool's): for the editor's ring word and glyph. */
+export function slotByKey(kind: RingKind, key: string, ctx: CommandContext): RingSlot | undefined {
+  return slotsByKey(kind, ctx).get(key);
+}
