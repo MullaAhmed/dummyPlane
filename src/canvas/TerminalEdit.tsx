@@ -29,6 +29,7 @@ import { missionMessages } from "@/mission/messages";
 import { followRouter, setRouter, useRouterFollow, useRouterOn } from "@/mission/routerState";
 import { folderChange, folderLockOf, sameFolder, type FolderLock } from "@/nodes/terminal/folder";
 import { newConversation, SHELL_LABELS, shellsFor } from "@/nodes/terminal/launch";
+import { FleetStatusPill } from "@/nodes/fleet/FleetStatusPill";
 import { StatusPill } from "@/nodes/terminal/StatusPill";
 import type { TerminalPayload } from "@/nodes/types";
 import { canInstallPlugin, installPresetPlugin } from "@/agentPresets/installPlugin";
@@ -501,6 +502,7 @@ function LiveStatus({ nodeId, session }: { nodeId: string; session: TerminalPayl
   const status = useTerminalStatus(nodeId);
   const activity = useActivity(nodeId);
   const usage = useNodeSession(nodeId);
+  const fleet = useNodes((s) => s.nodes[nodeId]?.kind === "fleet");
   const running = status.state === "running";
   const steps = session.steps ?? [];
   const current = steps.findIndex((step) => step.state === "en_cours");
@@ -511,7 +513,11 @@ function LiveStatus({ nodeId, session }: { nodeId: string; session: TerminalPayl
   return (
     <div role="group" aria-label={t.status} className="grid grid-cols-1 gap-1">
       <div className="flex h-7 items-center justify-between gap-3">
-        <StatusPill status={status} activity={activity} indigo={AGENTS[session.agent].tint === INDIGO} report={report?.status} shell={session.agent === "shell"} />
+        {fleet ? (
+          <FleetStatusPill nodeId={nodeId} status={status} activity={activity} indigo={AGENTS[session.agent].tint === INDIGO} />
+        ) : (
+          <StatusPill status={status} activity={activity} indigo={AGENTS[session.agent].tint === INDIGO} report={report?.status} shell={session.agent === "shell"} />
+        )}
         {facts && <span className="min-w-0 truncate text-xs text-dp-text-3 tabular-nums">{facts}</span>}
       </div>
       {stepLine && (

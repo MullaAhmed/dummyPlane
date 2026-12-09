@@ -738,6 +738,21 @@ it("says the header's word on a Fleet that cannot start, and no longer tells it 
   await act(async () => terminalStatusStore.getState().set("chef", { state: "error", message: "no tools", kind: "toolsUnavailable" }));
   await act(async () => setMission("chef", { state: "en_cours", name: "Auth", members: [] }));
   expect(statusText()).toContain("In progress");
+  terminalStatusStore.getState().remove("chef");
+});
+
+it("offers nothing to set up on a Fleet that cannot start: no Overnight run, no Link, no router, no settings", async () => {
+  await show({ state: "redaction" });
+  expect(button("Overnight run…")).toBeDefined();
+  expect(host.textContent).toContain("agents linked");
+  await act(async () => terminalStatusStore.getState().set("chef", { state: "error", message: "no tools", kind: "toolsUnavailable" }));
+  expect(button("Overnight run…")).toBeUndefined();
+  expect(host.textContent).not.toContain("agents linked");
+  expect(routerSwitch()).toBeNull();
+  expect(host.querySelector("[data-mission-body] button[aria-expanded]")).toBeNull();
+  await act(async () => terminalStatusStore.getState().set("chef", { state: "running" }));
+  expect(button("Overnight run…")).toBeDefined();
+  terminalStatusStore.getState().remove("chef");
 });
 
 describe("a Land refused", () => {  const refusal: LandRefusal = { kind: "dirty", request: landQuestion, worktree: "C:/w/auth", files: "src/a.ts, package.json" };

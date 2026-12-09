@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import type { GoToItem } from "./goTo";
 import { GoToRow } from "./GoToRow";
+
+// Excalidraw does not load under Vitest (roughjs): a Fleet's row reaches it through the mission's modules.
+vi.mock("@excalidraw/excalidraw", () => ({}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -62,4 +65,14 @@ it("says how many agents work in a workspace, 0 included, never how many are act
     await act(async () => root.render(<GoToRow item={workspace(count)} />));
     expect(host.textContent).toBe(`Main${count} working`);
   }
+});
+
+it("ends a Fleet's row on the word its header shows: its open mission's, while the Fleet itself rests", async () => {
+  const fleet: GoToItem = { key: "f:a", kind: "fleet", label: "Atlas", keywords: [], targetId: "a", links: 2 };
+  nodesStore.setState({ nodes: { a: { workspaceId: "w1", kind: "fleet", payload: { name: "Atlas", mission: { state: "en_cours", members: [] } } } } } as never);
+  await act(async () => root.render(<GoToRow item={fleet} />));
+  expect(host.textContent).toContain("Atlas");
+  expect(host.querySelector("[data-status]")?.parentElement?.textContent).toBe("In progress");
+  await act(async () => agentActivityStore.getState().apply({ nodeId: "a", activity: "working", since: 5 }));
+  expect(host.querySelector("[data-status]")?.parentElement?.textContent).toBe("Working");
 });

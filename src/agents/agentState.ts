@@ -28,6 +28,24 @@ export function agentStateOf(status: TerminalStatus | undefined, activity?: Agen
   return activity ? "ready" : "active";
 }
 
+/** Whether a Fleet's mission is at work: its team forming (`lancement`) or on its task (`en_cours`). */
+export function missionWorks(record: NodeRecord | undefined): boolean {
+  if (record?.kind !== "fleet") return false;
+  const state = record.payload.mission?.state;
+  return state === "lancement" || state === "en_cours";
+}
+
+/**
+ * What the counts read of a Fleet at rest whose mission works: working, the mission is its work, though its own turn is
+ * over, as its pill says (`FleetStatusPill`). What it waits on the person for (a decision, its own question) and its own
+ * turn keep their say, and a Fleet whose process does not run, or whose agent exited, is not at work. A Fleet with no
+ * mission under way, and a Manager at rest, count nothing: only what works or waits counts. For the counts alone
+ * (`tallyAgents`): `agentStateIn` stays what the agent itself does, which the mission's own clock and stalls read.
+ */
+export function withMission(record: NodeRecord | undefined, state: AgentState): AgentState {
+  return (state === "ready" || state === "active" || state === "done") && missionWorks(record) ? "working" : state;
+}
+
 /**
  * The states of an agent whose process runs with the agent in it and that is not resting on a report: what
  * "active" counts. An agent that reported (done, blocked or failed) is `done` and counted there, never also active.
@@ -74,7 +92,8 @@ export function tallyAgents(
 ): AgentTally {
   const tally: AgentTally = { working: 0, waiting: 0, active: 0 };
   for (const id of ids) {
-    const state = agentStateIn(id, nodes, statuses, activities);
+    const own = agentStateIn(id, nodes, statuses, activities);
+    const state = own === null ? null : withMission(nodes[id], own);
     if (state === null || !isLive(state)) continue;
     tally.active += 1;
     if (state === "working") tally.working += 1;

@@ -9,6 +9,7 @@ import { AgentsPanel } from "@/agents/AgentsPanel";
 import { useWorkspaceAgentCounts } from "@/agents/agentCounts";
 import { waitingAgents } from "@/agents/waitingAgents";
 import type { Activity } from "@/ipc/activity";
+import { NEW_MISSION } from "@/mission/mission";
 import type { TerminalPayload } from "@/nodes/types";
 import { getByRole } from "@/lib/a11y";
 import { ActivityRail } from "@/shell/ActivityRail";
@@ -209,4 +210,38 @@ it("counts the agents at work only, in the title bar, the tab and Go to: an idle
   expect(view.host.querySelector('[aria-label="Main, 2 agents working"]')).not.toBeNull();
   expect(said()).not.toMatch(/\bactive\b/i);
   await view.unmount();
+});
+
+it("counts a Fleet at rest as working while its mission works, and as waiting while it waits on the person: only then, and never a Manager at rest", async () => {
+  projectsStore.setState({ view: "project", activeId: "p1", projects: [{ id: "p1", name: "api", path: "C:/code", lastOpenedAt: 0, missing: false } as Project] });
+  workspacesStore.setState({ activeId: "w1", workspaces: [{ id: "w1", projectId: "p1", name: "Main", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+  await terminal("manager", { state: "running" }, "idle");
+  await nodesStore.getState().create("fleet", { workspaceId: "w1", kind: "fleet", payload: { name: "Atlas" } });
+  terminalStatusStore.getState().set("fleet", { state: "running" });
+  agentActivityStore.getState().apply({ nodeId: "fleet", activity: "idle", since: 1 });
+  canvasStore.getState().setNodeIds(["manager", "fleet"]);
+  canvasStore.setState({ frames: [] });
+  const view = await render(<CountsProbe />);
+  const mission = (state: string) => act(async () => nodesStore.getState().update("fleet", { mission: { ...NEW_MISSION, state, members: [] } as never }));
+  const read = () => view.host.textContent;
+  // No mission, or one that is only a plan or a finished one: the Fleet rests (as the Manager does), and works nothing.
+  expect(read()).toBe("working 0 waiting 0 active 2");
+  await mission("plan");
+  expect(read()).toBe("working 0 waiting 0 active 2");
+  await mission("terminee");
+  expect(read()).toBe("working 0 waiting 0 active 2");
+  // The team forming and the mission under way are its work.
+  await mission("lancement");
+  expect(read()).toBe("working 1 waiting 0 active 2");
+  await mission("en_cours");
+  expect(read()).toBe("working 1 waiting 0 active 2");
+  // A decision its panel asks makes it wait, whatever the mission: it never counts twice.
+  await act(async () => fleetDecisionsStore.setState({ decisions: { fleet: { kind: "land", since: 2 } } }));
+  expect(read()).toBe("working 0 waiting 1 active 2");
+  await act(async () => fleetDecisionsStore.setState({ decisions: {} }));
+  // A Fleet whose process ended is not at work, mission or not.
+  await act(async () => terminalStatusStore.getState().set("fleet", { state: "stopped" }));
+  expect(read()).toBe("working 0 waiting 0 active 1");
+  await view.unmount();
+  fleetDecisionsStore.setState({ decisions: {} });
 });

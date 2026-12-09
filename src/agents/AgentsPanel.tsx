@@ -27,7 +27,7 @@ import { setAgentsFilter, setAgentsPanel, useAgentsPanel } from "./agentsPanelSt
 import { canPause, canResume, pauseAll, resumeAll, workspaceTerminalIds } from "./broadcast";
 import { AGENTS, INDIGO } from "./catalog";
 import { ComposeGroup } from "./ComposeGroup";
-import { isAgentNode } from "./agentState";
+import { isAgentNode, missionWorks } from "./agentState";
 import { PANEL_FILTERS, filterCounts, inFilter, panelSections, panelStateOf, type PanelAgent, type PanelFilter } from "./agentsView";
 import { GroupMenu } from "./GroupMenu";
 import { countsText } from "./groupSummary";
@@ -93,7 +93,9 @@ export function AgentsPanel() {
     if (record?.kind !== "fleet") return [];
     const status = statuses[id] ?? { state: "stopped" as const };
     const report = record.payload.session?.lastReport?.status;
-    const state = panelStateOf(status, activities[id], report);
+    const own = panelStateOf(status, activities[id], report);
+    // A Fleet at rest whose mission works is at work (`withMission`): the filters, the counts and its row agree.
+    const state = (own === "idle" || own === "active") && status.state === "running" && missionWorks(record) ? "working" : own;
     return [{ id, name: readFleetPayload(record.payload).name, state }];
   });
   // What Pause all and Resume all would act on, read as the broadcast reads it: running agents at work, running agents at rest.

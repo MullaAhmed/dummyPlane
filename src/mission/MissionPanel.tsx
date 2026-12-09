@@ -151,7 +151,7 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
             <>
               {mission.overnight && <NightBadge mission={mission} now={now} />}
               {mission.branch && <span className="max-w-40 truncate font-mono text-dp-text-3">{mission.branch}</span>}
-              {setup && !mission.overnight && <NightButton nodeId={nodeId} />}
+              {setup && !mission.overnight && !stuck && <NightButton nodeId={nodeId} />}
             </>
           }
         />
@@ -169,7 +169,8 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
         {/* The plan is what the go-ahead is about: it stands first, above the rows that set the team up. */}
         {planning && <PhaseStrip mission={mission} />}
         {mission.plan && planning && <Plan nodeId={nodeId} mission={mission} />}
-        {setup && <Setup nodeId={nodeId} mission={mission} />}
+        {/* A Fleet that cannot start has nothing to set up: the card over its terminal says why, and Try again. */}
+        {setup && !stuck && <Setup nodeId={nodeId} mission={mission} />}
         {morning && <MorningReportView mission={mission} />}
         {running && (
           // Its lines stack at 28px, as the setup's do: who runs it, its scratch folder, its roles against their caps.

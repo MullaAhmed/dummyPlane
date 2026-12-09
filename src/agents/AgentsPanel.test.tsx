@@ -178,6 +178,9 @@ it("gives a Fleet's row the word its header shows: its open mission's, while the
   await act(async () => canvasStore.getState().setNodeIds(["ada", "atlas"]));
   const fleet = () => [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Atlas"))!;
   expect(fleet().textContent).toBe("AtlasIn progress");
+  // The Working filter counts it and lists it: the counts, the filters and the row say the same.
+  const working = () => host.querySelector<HTMLElement>('[data-filter="working"]')!;
+  expect(working().textContent).toMatch(/1$/);
   await act(async () => agentActivityStore.getState().apply({ nodeId: "atlas", activity: "working", since: 2 }));
   expect(fleet().textContent).toBe("AtlasWorking");
   agentActivityStore.setState({ activities: {} });

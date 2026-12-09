@@ -2,9 +2,10 @@ import { Folder, Layers, LayoutGrid, Network } from "lucide-react";
 import { AGENTS, INDIGO } from "@/agents/catalog";
 import { RoleMark } from "@/components/marks";
 import { useMessages } from "@/i18n";
+import { FleetStatusPill } from "@/nodes/fleet/FleetStatusPill";
 import { StatusPill } from "@/nodes/terminal/StatusPill";
 import { useActivity } from "@/store/agentActivity";
-import { terminalOf, useNodes } from "@/store/nodes";
+import { sessionOf, terminalOf, useNodes } from "@/store/nodes";
 import { useTerminalStatus } from "@/store/terminalStatus";
 import type { GoToItem } from "./goTo";
 import { commandsMessages } from "./messages";
@@ -42,6 +43,14 @@ function TerminalLine({ item }: { item: GoToItem }) {
   );
 }
 
+/** The state a Fleet's row ends on: the word its header shows (`FleetStatusPill`). */
+function FleetLine({ id }: { id: string }) {
+  const status = useTerminalStatus(id);
+  const activity = useActivity(id);
+  const agent = useNodes((s) => sessionOf(s.nodes[id])?.agent ?? "claude");
+  return <FleetStatusPill nodeId={id} status={status} activity={activity} indigo={AGENTS[agent].tint === INDIGO} />;
+}
+
 /** A line of "Go to". */
 export function GoToRow({ item }: { item: GoToItem }) {
   const t = useMessages(commandsMessages).goTo;
@@ -66,6 +75,9 @@ export function GoToRow({ item }: { item: GoToItem }) {
           <span className="truncate font-medium text-dp-text">{item.label}</span>
           <span className="shrink-0 text-dp-text-2">{t.linked(item.links ?? 0)}</span>
           <Elsewhere item={item} />
+          <span className="ml-auto shrink-0">
+            <FleetLine id={item.targetId ?? ""} />
+          </span>
         </>
       );
     case "workspace":
