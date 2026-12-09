@@ -22,7 +22,7 @@ import { shellMessages } from "@/shell/messages";
 import { workspacesStore } from "@/store/workspaces";
 import { agentsStore, isAvailable, useAgents } from "./agentsStore";
 import { pauseAll, resumeAll } from "./broadcast";
-import { AGENTS, AGENTS_WITHOUT_OPTIONS } from "./catalog";
+import { AGENTS, AGENTS_WITHOUT_OPTIONS, launchOrder } from "./catalog";
 import { noteLaunched } from "./defaultAgent";
 import { arrangeAs } from "./arrangeAs";
 import { ARRANGE_LAYOUTS, type ArrangeLayout } from "./arrangeLayout";
@@ -65,7 +65,7 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
   const pantheon = useCanvas((s) => s.frames.find((f) => f.id === groupId)?.group?.pantheon);
   const folded = useCanvas((s) => s.frames.find((f) => f.id === groupId)?.group?.folded === true);
   // Only the agents found on this machine, as in the list of the ring's and the palette's Add agent (./GroupAgentMenu.tsx).
-  const addable = AGENTS_WITHOUT_OPTIONS.filter((id) => isAvailable(agents, id));
+  const addable = launchOrder(agents, AGENTS_WITHOUT_OPTIONS).filter((id) => isAvailable(agents, id));
   // A group of groups (./nests.ts): its name, its Arrange, its Ungroup, and what acts on its groups' agents; nothing that
   // adds to it, links it or folds it. Read when the menu renders, as it opens.
   const nest = open && isNest(groupId);

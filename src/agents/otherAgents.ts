@@ -2,7 +2,7 @@ import { requestUi } from "@/commands/uiRequests";
 import type { AgentId, AgentInfo } from "@/ipc/pty";
 import { uiStore } from "@/store/ui";
 import { isAvailable } from "./agentsStore";
-import { AGENT_ORDER, AGENTS } from "./catalog";
+import { AGENTS, launchOrder } from "./catalog";
 import { defaultLaunchOptions } from "./launchAgent";
 import { launchAt } from "./quickActions";
 import type { Point } from "./terminals";
@@ -13,7 +13,7 @@ import type { Point } from "./terminals";
  * Shell is the ring's and the palette's own.
  */
 export function otherAgentsOf(agents: readonly AgentInfo[]): AgentId[] {
-  return AGENT_ORDER.filter((id) => id !== "shell" && isAvailable(agents, id));
+  return launchOrder(agents).filter((id) => id !== "shell" && isAvailable(agents, id));
 }
 
 /**

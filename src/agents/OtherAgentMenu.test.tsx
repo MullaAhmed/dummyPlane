@@ -206,7 +206,8 @@ describe("the list before and without a look at the machine", () => {
     detected = found("claude", "codex", "aider");
     await ask();
     await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
-    expect(names()).toEqual(["Claude", "Codex", "Aider", "Custom"]);
+    // The Default agent, then the others by name: no CLI leads by its place in the catalog.
+    expect(names()).toEqual(["Claude", "Aider", "Codex", "Custom"]);
   });
 
   it("says no agent was found, above the Custom command, on a machine with no agent's program: the Shell and Custom are always there", async () => {

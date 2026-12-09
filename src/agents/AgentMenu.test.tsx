@@ -11,7 +11,7 @@ import { projectsStore, type Project } from "@/store/projects";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
 import { agentsStore } from "./agentsStore";
-import { AGENT_ORDER } from "./catalog";
+import { defaultAgentStore } from "./defaultAgent";
 import { AgentMenu } from "./AgentMenu";
 import { launchFolderKey, launchFolderStore } from "./launchFolder";
 import { installAgent, pullOllamaModel } from "./installAgent";
@@ -90,12 +90,15 @@ const button = (text: string) => [...document.body.querySelectorAll("button")].f
 /** What the app's hint says: the tooltip of the control that has the keyboard (or the pointer). */
 const hintShown = () => document.querySelector('[role="tooltip"]')?.textContent ?? "";
 const installButtons = () => [...document.body.querySelectorAll<HTMLButtonElement>("[data-install]")];
+const installOf = (id: string) => installButtons().find((b) => b.dataset.install === id)!;
+/** The agents' rows with Claude alone installed: the Default agent, the others by name, Ollama then Custom last. */
+const ROWS = ["claude", "aider", "codex", "cursor", "gemini", "opencode", "qwen", "ollama", "custom"];
 
 it("offers to install the missing agents only", async () => {
   await openMenu();
-  expect(installButtons().map((b) => b.dataset.install)).toEqual(["codex", "gemini", "qwen", "cursor", "opencode", "aider", "ollama"]);
-  expect(installButtons()[0].getAttribute("aria-label")).toBe("Install Codex");
-  expect(installButtons()[0].disabled).toBe(false);
+  expect(installButtons().map((b) => b.dataset.install)).toEqual(["aider", "codex", "cursor", "gemini", "opencode", "qwen", "ollama"]);
+  expect(installOf("codex").getAttribute("aria-label")).toBe("Install Codex");
+  expect(installOf("codex").disabled).toBe(false);
 });
 
 it("says why a missing agent's row is greyed in the app's hint on a wrapper, never a native title", async () => {
@@ -144,7 +147,7 @@ it("says under Gemini that its recursive deletes outside the worktree are not bl
 
 it("shows the whole command before running it, then installs from the menu", async () => {
   await openMenu();
-  await act(async () => installButtons()[0].click());
+  await act(async () => installOf("codex").click());
   const prompt = document.body.querySelector("[data-install-prompt='codex']")!;
   expect(prompt.querySelector("code")!.textContent).toBe('powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"');
   expect(prompt.textContent).toContain("(PowerShell)");
@@ -198,7 +201,7 @@ it("opens on the install asked by the palette", async () => {
 
 it("goes back to the agents without installing", async () => {
   await openMenu();
-  await act(async () => installButtons()[0].click());
+  await act(async () => installOf("codex").click());
   await act(async () => button("Install Codex")!.click());
   expect(document.body.querySelector("[data-install-prompt]")).toBeNull();
   expect(installButtons().length).toBeGreaterThan(0);
@@ -208,15 +211,15 @@ it("goes back to the agents without installing", async () => {
 it("installs where the radial menu was opened", async () => {
   await openMenu();
   await act(async () => requestUi({ kind: "agentMenu", view: "agents", at: { x: 5, y: 6 } }));
-  await act(async () => installButtons()[0].click());
+  await act(async () => installOf("codex").click());
   await act(async () => button("Run in a terminal")!.click());
   expect(installAgent).toHaveBeenCalledWith("codex", { x: 5, y: 6 });
 });
 
 it("speaks English", async () => {
   await openMenu();
-  expect(installButtons()[0].textContent).toBe("Install");
-  await act(async () => installButtons()[0].click());
+  expect(installOf("codex").textContent).toBe("Install");
+  await act(async () => installOf("codex").click());
   const prompt = document.body.querySelector("[data-install-prompt]")!;
   expect(prompt.textContent).toContain("This official command will run in a terminal on the canvas (PowerShell):");
   expect(button("Run in a terminal")).toBeTruthy();
@@ -449,14 +452,14 @@ describe("the keyboard follows the menu's views (WCAG 2.4.3)", () => {
 
   it("takes Back of an Install, then gives the keyboard back to that Install", async () => {
     await openMenu();
-    const install = installButtons()[0];
+    const install = installOf("codex");
     install.focus();
     await act(async () => install.click());
     expect(document.body.querySelector("[data-install-prompt]")).not.toBeNull();
     expect(back()?.textContent).toContain("Install Codex");
     expect(back()).not.toBe(document.body);
     await act(async () => back()!.click());
-    expect(document.activeElement).toBe(installButtons()[0]);
+    expect(document.activeElement).toBe(installOf("codex"));
   });
 
   it("takes Back of the Options, then gives the keyboard back to Options", async () => {
@@ -504,7 +507,7 @@ const menuOrder = () =>
 
 it("groups what the menu adds under small headings: Agents, Terminals, Fleet and boards, then Files", async () => {
   await openMenu();
-  const agents = AGENT_ORDER.filter((id) => id !== "shell");
+  const agents = ROWS;
   expect(menuOrder()).toEqual(["§Agents", ...agents, "§Terminals", "shell", "§Fleet and boards", "Fleet", "Kanban", "§Files", "Markdown"]);
   // The heading that said what is not an agent is gone: the sections say it.
   expect(document.body.querySelector("[data-not-agents]")).toBeNull();
@@ -623,7 +626,7 @@ describe("Shell, the Terminals section's one row", () => {
 });
 
 describe("the whole menu, whatever a request asked for", () => {
-  const agentsOnly = AGENT_ORDER.filter((id) => id !== "shell");
+  const agentsOnly = ROWS;
   const content = () => document.body.querySelector<HTMLElement>('[data-slot="popover-content"]')!;
   const mount = () => act(async () => root.render(<AgentMenu answersRequests trigger={() => <button type="button">open</button>} />));
   /** Escape, from where the keyboard is: the menu closes. */
@@ -709,4 +712,24 @@ it("fits under the title bar at 960x600: its rows scroll, the launch folder and 
   expect(rows.contains(content.querySelector("[data-launch-folder]"))).toBe(false);
   expect(rows.contains(content.querySelector("[data-launch-options]"))).toBe(false);
   expect(rows.querySelector('[data-agent-pick="claude"]')).not.toBeNull();
+});
+
+it("lists the Default agent first, then the other installed CLIs by name, then those not installed under their own heading", async () => {
+  agents = only("claude", "gemini", "codex");
+  await openMenu();
+  const picks = [...document.body.querySelectorAll<HTMLElement>("[data-agent-pick]")].map((el) => el.dataset.agentPick);
+  expect(picks.slice(0, 6)).toEqual(["claude", "codex", "gemini", "aider", "cursor", "opencode"]);
+  const heading = document.body.querySelector("[data-not-installed-heading]")!;
+  expect(heading.textContent).toBe("Not installed");
+  // The heading sits right over the first of the missing ones, after every installed CLI.
+  expect(heading.nextElementSibling?.querySelector("[data-agent-pick]")?.getAttribute("data-agent-pick")).toBe("aider");
+});
+
+it("puts the CLI launched last first, wherever it stands in the catalog", async () => {
+  agents = only("claude", "qwen");
+  defaultAgentStore.setState({ choice: "last", last: "qwen" });
+  await openMenu();
+  const picks = [...document.body.querySelectorAll<HTMLElement>("[data-agent-pick]")].map((el) => el.dataset.agentPick);
+  expect(picks.slice(0, 2)).toEqual(["qwen", "claude"]);
+  defaultAgentStore.setState({ choice: "last", last: null });
 });

@@ -16,12 +16,13 @@ import { goTo } from "./goToRun";
 import { commandsMessages } from "./messages";
 import { closePalette, modeOf, setPaletteQuery, stripPrefix, usePalette } from "./paletteState";
 import { agentsStore, useAgents } from "@/agents/agentsStore";
+import { useDefaultAgent } from "@/agents/defaultAgent";
 import { useFleetTypeChoices } from "@/fleetTypes/choice";
 import { loopCommands } from "@/loops/commands";
 import { presetCommands } from "@/presets/commands";
 import { presetsStore, usePresets } from "@/presets/store";
 import { rememberFunction, useRecentFunctions } from "./recent";
-import { withFleetTypes } from "./catalog/fleetTypes";
+import { withFleetTypes, withLaunchOrder } from "./catalog/fleetTypes";
 import { COMMANDS } from "./registry";
 import { useGoToData } from "./useGoToData";
 
@@ -49,7 +50,6 @@ function PaletteBody() {
   const search = stripPrefix(query);
   const goToData = useGoToData();
   // "Launch …" greys the agents not found: look again when the functions open, and follow the answer.
-  useAgents((s) => s.agents);
   useEffect(() => {
     if (mode !== "functions") return;
     void agentsStore.getState().load().catch(() => undefined);
@@ -62,7 +62,14 @@ function PaletteBody() {
   const loops = useMemo(() => loopCommands(), []);
   // The repo's fleet types add a line to each way of making a fleet: "Fleet: <type>", "Link a fleet: <type>".
   const fleetTypes = useFleetTypeChoices();
-  const commands = useMemo(() => [...withFleetTypes(COMMANDS, fleetTypes), ...presetCommands(presets), ...loops], [fleetTypes, presets, loops]);
+  // "Launch …" lines in the launch lists' order: the Default agent first, no CLI by its place in the catalog (D-6).
+  const found = useAgents((s) => s.agents);
+  const launchChoice = useDefaultAgent((s) => s.choice + "/" + s.last);
+  const commands = useMemo(
+    () => [...withLaunchOrder(withFleetTypes(COMMANDS, fleetTypes), found), ...presetCommands(presets), ...loops],
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- the Default agent is read from its store: a change of it re-orders.
+    [fleetTypes, presets, loops, found, launchChoice],
+  );
   const projectId = useProjects((s) => (s.view === "project" ? s.activeId : null));
   const fileIndex = useFileIndex(mode === "goTo" ? projectId : null);
   const fileQuery = parseFileQuery(search);

@@ -78,9 +78,9 @@ it("guides a newcomer without agent nor project: three steps, then one card per 
   ]);
   const card = host.querySelector<HTMLElement>("[data-no-agent]")!;
   expect(card.textContent).toContain("No coding agent found");
-  // The catalog's order, every card of the same shape: no lead, no recommendation.
+  // By name, Ollama last as in every launch list, every card of the same shape: no lead, no recommendation.
   const cards = [...card.querySelectorAll<HTMLElement>("[data-agent-card]")];
-  expect(cards.map((c) => c.dataset.agentCard)).toEqual(["claude", "codex", "gemini", "qwen", "cursor", "opencode", "aider", "ollama"]);
+  expect(cards.map((c) => c.dataset.agentCard)).toEqual(["aider", "claude", "codex", "cursor", "gemini", "opencode", "qwen", "ollama"]);
   for (const c of cards) {
     expect(c.querySelectorAll("[data-install]")).toHaveLength(1);
     expect(c.querySelectorAll("[data-copy]")).toHaveLength(1);

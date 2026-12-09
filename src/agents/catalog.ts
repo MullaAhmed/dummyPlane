@@ -79,3 +79,22 @@ export const AGENTS_WITHOUT_OPTIONS = AGENT_ORDER.filter((id) => id !== "ollama"
 export function defaultAgent(agents: readonly AgentInfo[]): AgentId {
   return resolveDefaultAgent(agents);
 }
+
+/** The agents that come last in every launch list, in this order: they start with a model or a command, or are no CLI. */
+const LIST_END: readonly AgentId[] = ["ollama", "shell", "custom"];
+
+/**
+ * The order of the launch lists (the ＋ menu, the ring's "Other agent", the palette's "Launch …", Compose, a group's "Add
+ * an agent"): the Default agent first, then the other installed CLIs by name, then those not installed by name, then
+ * Ollama, Shell and Custom as always. No CLI leads by its place in the catalog (D-6). `ids`: the agents the list offers.
+ */
+export function launchOrder(agents: readonly AgentInfo[], ids: readonly AgentId[] = AGENT_ORDER): AgentId[] {
+  const found = (id: AgentId) => agents.some((info) => info.id === id && info.available);
+  const byName = (a: AgentId, b: AgentId) => AGENTS[a].label.localeCompare(AGENTS[b].label);
+  const clis = ids.filter((id) => !LIST_END.includes(id));
+  const lead = defaultAgent(agents);
+  const installed = clis.filter(found).sort(byName);
+  const first = installed.includes(lead) ? [lead] : [];
+  const missing = clis.filter((id) => !found(id)).sort(byName);
+  return [...first, ...installed.filter((id) => !first.includes(id)), ...missing, ...LIST_END.filter((id) => ids.includes(id))];
+}

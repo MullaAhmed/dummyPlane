@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 import { workspacesStore } from "@/store/workspaces";
 import { agentsStore, useAgents } from "./agentsStore";
 import { arriveLaunched } from "./arrivals";
-import { AGENTS, AGENTS_WITHOUT_OPTIONS, defaultAgent } from "./catalog";
+import { AGENTS, AGENTS_WITHOUT_OPTIONS, defaultAgent, launchOrder } from "./catalog";
 import { agentsOf, DEFAULT_GROUP_SIZE, MAX_GROUP_SIZE, resizeSlots, type Slot } from "./composer";
 import { agentsMessages } from "./messages";
 import { watchLaunched } from "./firstQuestion";
@@ -106,7 +106,7 @@ export function ComposeGroup({
   );
   const agents = useAgents((s) => s.agents);
   const fallback = defaultAgent(agents);
-  const choices = AGENTS_WITHOUT_OPTIONS.filter((id) => agents.some((a) => a.id === id && a.available));
+  const choices = launchOrder(agents, AGENTS_WITHOUT_OPTIONS).filter((id) => agents.some((a) => a.id === id && a.available));
   const color = ROLES[role].color;
 
   useEffect(() => {

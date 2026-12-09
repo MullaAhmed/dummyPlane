@@ -6,7 +6,7 @@ import { toastError } from "@/lib/errorToast";
 import { Button } from "@/components/ui/button";
 import { agentsStore } from "@/agents/agentsStore";
 import { featuresOf } from "@/agents/capabilityLine";
-import { AGENT_ORDER, AGENTS } from "@/agents/catalog";
+import { AGENTS, launchOrder } from "@/agents/catalog";
 import { AGENT_INSTALLS } from "@/agents/installCommands";
 import { InstallPrompt } from "@/agents/InstallPrompt";
 import { useMessages } from "@/i18n";
@@ -17,7 +17,7 @@ import { installFromHome } from "./installFromHome";
 import { homeMessages } from "./messages";
 
 /** The CLIs dummyPlane can install, in the catalog's order: none leads, none is recommended. */
-const INSTALLABLE = AGENT_ORDER.filter((id) => id in AGENT_INSTALLS);
+const INSTALLABLE = launchOrder([]).filter((id) => id in AGENT_INSTALLS);
 
 /** A quiet text action: 28 px, its icons in the secondary text role. */
 const linkClass = "gap-1.5 px-2 text-xs font-normal [&_svg]:text-dp-text-2";

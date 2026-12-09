@@ -9,7 +9,7 @@ import { labelOf, sectionOf, type Command, type CommandContext } from "../comman
 import { functionSections } from "../functions";
 import { AGENT_COMMANDS } from "./agents";
 import { CURRENT } from "./current";
-import { withFleetTypes } from "./fleetTypes";
+import { withFleetTypes, withLaunchOrder } from "./fleetTypes";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/canvas/arrive", () => ({ showNode: vi.fn(() => true), arrive: vi.fn(), arrivingNode: vi.fn(() => null) }));
@@ -106,5 +106,22 @@ describe("the palette's lines for the fleet types", () => {
     expect(found("fleet")).toEqual(expect.arrayContaining(["Fleet", "Fleet: Design audit", "Fleet: Bug sweep", "Link a fleet: Design audit"]));
     expect(found("design audit")).toEqual(expect.arrayContaining(["Fleet: Design audit", "Link a fleet: Design audit"]));
     expect(found("design audit")).not.toContain("Fleet: Bug sweep");
+  });
+});
+
+describe("the Launch lines in the launch lists' order", () => {
+  const agents = ["claude", "codex", "gemini", "qwen", "cursor", "opencode", "aider", "ollama", "shell", "custom"].map((id) => ({ id, available: ["gemini", "codex", "shell", "custom"].includes(id) })) as never;
+  const launchIds = (commands: readonly Command[]) => commands.filter((c) => c.id.startsWith("agent.launch.")).map((c) => c.id.slice("agent.launch.".length));
+
+  it("moves the agents among the slots they had: the first installed leads, the missing follow by name", () => {
+    const ordered = withLaunchOrder(AGENT_COMMANDS, agents);
+    expect(launchIds(ordered)).toEqual(["codex", "gemini", "aider", "claude", "cursor", "opencode", "qwen", "ollama", "shell"]);
+    expect(ordered.map((c) => c.id.startsWith("agent.launch."))).toEqual(AGENT_COMMANDS.map((c) => c.id.startsWith("agent.launch.")));
+    expect(ordered).toHaveLength(AGENT_COMMANDS.length);
+  });
+
+  it("leaves every other command where it was", () => {
+    const ordered = withLaunchOrder(AGENT_COMMANDS, agents);
+    expect(ordered.filter((c) => !c.id.startsWith("agent.launch.")).map((c) => c.id)).toEqual(AGENT_COMMANDS.filter((c) => !c.id.startsWith("agent.launch.")).map((c) => c.id));
   });
 });

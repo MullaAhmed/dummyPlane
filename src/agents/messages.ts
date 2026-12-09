@@ -149,6 +149,8 @@ export const agentsMessages = defineMessages({
     groupAgentMenu: { label: "Add an agent to the group" },
     agentMenu: {
       notFound: (binary: string) => `${binary} not found in PATH`,
+      /** Over the agents that are not on this PC, after those that are. */
+      notInstalledHeading: "Not installed",
       /** Under an agent whose commands dummyPlane does not read (`DELETES_NOT_BLOCKED`). */
       deletesNotBlocked: "Not guarded: recursive deletes outside the worktree are not blocked",
       /** What the ＋ menu adds, in its sections: the agents, the terminals, the fleet and the boards, then the files. */

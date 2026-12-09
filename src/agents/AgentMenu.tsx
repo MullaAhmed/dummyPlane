@@ -1,4 +1,4 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
+import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
 import { Check, ChevronRight, FileText, Kanban, Network } from "lucide-react";
 import { toastError } from "@/lib/errorToast";
 import { useUiRequest } from "@/commands/uiRequests";
@@ -17,7 +17,7 @@ import { uiStore } from "@/store/ui";
 import { fleetNeeds, noFleetCli } from "@/fleet/cliNames";
 import { agentsStore, isAvailable, useAgents } from "./agentsStore";
 import { arriveLaunched } from "./arrivals";
-import { AGENT_ORDER, AGENTS, defaultAgent, DELETES_NOT_BLOCKED } from "./catalog";
+import { AGENTS, defaultAgent, DELETES_NOT_BLOCKED, launchOrder } from "./catalog";
 import { installAgent, pullOllamaModel } from "./installAgent";
 import { AGENT_INSTALLS } from "./installCommands";
 import { FleetTypePicker } from "./FleetTypePicker";
@@ -315,7 +315,21 @@ export function AgentMenu({
             {/* 2 px of room for the rows' focus ring, which the scroll would clip. */}
             <div ref={agentRows} data-agent-rows className="-m-0.5 flex min-h-0 flex-col overflow-y-auto p-0.5">
               <Section name="agents" title={t.agentMenu.sections.agents}>
-                {AGENT_ORDER.filter((id) => id !== "shell").map(agentRow)}
+                {(() => {
+                  // The Default agent, the other installed CLIs by name, then those missing under their own heading.
+                  const listed = launchOrder(agents).filter((id) => id !== "shell");
+                  const firstMissing = listed.findIndex((id) => missing(id));
+                  return listed.map((id, i) => (
+                    <Fragment key={id}>
+                      {i === firstMissing && (
+                        <p data-not-installed-heading className="px-2 pt-1.5 pb-0.5 text-xs text-dp-text-3">
+                          {t.agentMenu.notInstalledHeading}
+                        </p>
+                      )}
+                      {agentRow(id)}
+                    </Fragment>
+                  ));
+                })()}
               </Section>
               <Separator className="my-1" />
               <Section name="terminals" title={t.agentMenu.sections.terminals}>

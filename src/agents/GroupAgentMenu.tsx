@@ -6,7 +6,7 @@ import { toastError } from "@/lib/errorToast";
 import type { AgentId } from "@/ipc/pty";
 import { agentsStore, isAvailable, loadedAgents, useAgents } from "./agentsStore";
 import { AgentPickRows } from "./AgentPickRows";
-import { AGENTS, AGENTS_WITHOUT_OPTIONS, defaultAgent } from "./catalog";
+import { AGENTS, AGENTS_WITHOUT_OPTIONS, defaultAgent, launchOrder } from "./catalog";
 import { noteLaunched } from "./defaultAgent";
 import { agentsMessages } from "./messages";
 import { addAgentToGroup } from "./groups";
@@ -47,7 +47,7 @@ export function GroupAgentMenu() {
     return true;
   });
 
-  const listed = AGENTS_WITHOUT_OPTIONS.filter((id) => isAvailable(agents, id));
+  const listed = launchOrder(agents, AGENTS_WITHOUT_OPTIONS).filter((id) => isAvailable(agents, id));
 
   const pick = (agent: AgentId) => {
     const group = asked?.id;

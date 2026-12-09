@@ -66,7 +66,8 @@ it("holds the catalog, Shell, Fleet, Kanban and Markdown in its ＋", async () =
   const entries = menuEntries();
   // The launch folder comes first (its Change… button), then the agents.
   expect(entries[0]).toBe("Change…");
-  expect(entries[1]).toContain("Claude");
+  // Before the machine is looked at nothing is installed: no CLI leads, they come by name.
+  expect(entries[1]).toContain("Aider");
   // After the agents: the one terminal row, the Shell, then the Fleet and the board, then the Markdown file.
   expect(entries.slice(-5, -1)).toEqual([
     expect.stringMatching(/^Shell/),
