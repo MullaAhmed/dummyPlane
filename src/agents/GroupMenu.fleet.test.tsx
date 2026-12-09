@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { agentsStore } from "./agentsStore";
 import { canvasStore } from "@/canvas/canvasStore";
 import { addFleetToGroup } from "@/fleet/fleets";
 import { fleetTypesStore } from "@/fleetTypes/store";
@@ -35,7 +36,9 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(async () => {
-  mockIPC(() => []);
+  // A CLI that runs a Fleet is installed: without one, the item is greyed.
+  mockIPC((cmd) => (cmd === "list_agents" ? [{ id: "claude", available: true }] : []));
+  agentsStore.setState({ agents: [{ id: "claude", available: true }], loaded: true } as never);
   vi.clearAllMocks();
   canvasStore.setState({ frames: [{ id: "g", name: "G", x: 0, y: 0, width: 1, height: 1, group: { role: "general", pantheon: "greek" }, memberIds: [] }] as never });
   workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "w1", position: 0, pantheon: null, kind: "canvas", folder: null }], activeId: "w1", status: "ready" });
@@ -66,6 +69,15 @@ const openTypes = async () => {
 const picks = () => [...document.querySelectorAll<HTMLElement>('[data-fleet-types] [role="menuitem"]')];
 
 describe("Link a fleet in the group menu", () => {
+  it("greys Link a fleet and says what it needs, in words, while no installed CLI can run one", async () => {
+    agentsStore.setState({ agents: [{ id: "claude", available: false }, { id: "codex", available: false }], loaded: true } as never);
+    mockIPC((cmd) => (cmd === "list_agents" ? [{ id: "claude", available: false }, { id: "codex", available: false }] : []));
+    await openMenu();
+    const item = document.querySelector<HTMLElement>("[data-fleet-needs]")!;
+    expect(item.hasAttribute("data-disabled")).toBe(true);
+    expect(item.textContent).toBe("Link a fleetNeeds a CLI that runs Fleets: Claude or Codex");
+  });
+
   it("links a Generic fleet at once, an item like any other, when the repo has no fleet type", async () => {
     repoWith([]);
     await openMenu();

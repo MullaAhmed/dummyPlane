@@ -196,6 +196,9 @@ export const agentsMessages = defineMessages({
       composeGroup: "Compose a group",
       pauseAll: "Pause all",
       resumeAll: "Resume all",
+      /** The two buttons, greyed while no agent could be paused or resumed. */
+      nothingToPause: "No agent is working",
+      nothingToResume: "No agent is idle",
       moreActions: "More actions",
       foldAll: "Collapse all",
       unfoldAll: "Expand all",

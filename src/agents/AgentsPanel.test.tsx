@@ -276,3 +276,20 @@ it("names each row's CLI only in a group that mixes CLIs", async () => {
   await act(async () => canvasStore.getState().setNodeIds(["ada"]));
   expect(words()).toEqual([]);
 });
+
+it("greys Pause all and Resume all, with why, while no agent could be paused or resumed", async () => {
+  const button = (label: string) => byLabel(label) as HTMLButtonElement;
+  // Ada is stopped: nothing to pause nor to resume.
+  expect(button("Pause all").disabled).toBe(true);
+  expect(button("Resume all").disabled).toBe(true);
+  await act(async () => {
+    terminalStatusStore.getState().set("ada", { state: "running" });
+    agentActivityStore.getState().apply({ nodeId: "ada", activity: "working", since: 1 });
+  });
+  expect(button("Pause all").disabled).toBe(false);
+  expect(button("Resume all").disabled).toBe(true);
+  await act(async () => agentActivityStore.getState().apply({ nodeId: "ada", activity: "idle", since: 2 }));
+  expect(button("Pause all").disabled).toBe(true);
+  expect(button("Resume all").disabled).toBe(false);
+  agentActivityStore.setState({ activities: {} });
+});

@@ -79,7 +79,7 @@ describe("a Fleet whose CLI is not installed", () => {
     expect(markForAutostart).not.toHaveBeenCalled();
     expect(lastToast()).toEqual({
       title: "No installed CLI can run a Fleet",
-      next: 'A Fleet runs on Claude Code or Codex: install one (see "Getting started" on the home screen), then try again',
+      next: 'A Fleet runs on Claude or Codex: install one (see "Getting started" on the home screen), then try again',
     });
   });
 

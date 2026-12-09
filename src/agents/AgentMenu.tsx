@@ -14,6 +14,7 @@ import type { AgentId, ShellKind } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
 import { SHELL_LABELS, shellsFor } from "@/nodes/terminal/launch";
 import { uiStore } from "@/store/ui";
+import { fleetNeeds, noFleetCli } from "@/fleet/cliNames";
 import { agentsStore, isAvailable, useAgents } from "./agentsStore";
 import { arriveLaunched } from "./arrivals";
 import { AGENT_ORDER, agentInk, AGENTS, defaultAgent, DELETES_NOT_BLOCKED } from "./catalog";
@@ -74,6 +75,8 @@ export function AgentMenu({
   const [view, setView] = useState<View>("agents");
   const [options, setOptions] = useState<LaunchOptions | null>(null);
   const agents = useAgents((s) => s.agents);
+  // No installed CLI runs a Fleet: its row is greyed and says what it needs, in words (not only in a hint).
+  const noFleet = useAgents((s) => noFleetCli(s.agents, s.loaded));
   const shells = useAgents((s) => s.shells);
   const launchFolder = useLaunchFolder();
   // The repo's fleet types: with none, "Fleet" places a Generic fleet at once, as it always did.
@@ -335,18 +338,21 @@ export function AgentMenu({
                   type="button"
                   variant="ghost"
                   data-fleet-pick
+                  disabled={noFleet}
                   // Fleet types to choose from: their view, as the Shell's shells. None: the fleet is placed at once.
                   onClick={() => (fleetTypes.length > 0 ? showView("fleet", "[data-fleet-pick]") : placeFleetOf())}
-                  className={ROW}
+                  className={cn(ROW, "disabled:opacity-100")}
                 >
-                  <span className="grid size-7 place-items-center rounded-md bg-dp-accent-soft text-dp-accent-ink">
+                  <span className="grid size-7 place-items-center rounded-md bg-dp-accent-soft text-dp-accent-ink group-disabled/button:opacity-50">
                     <Network className="size-4" />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.agentMenu.fleet}</span>
-                    <span className="block text-xs text-dp-text-2">{t.agentMenu.fleetHint}</span>
+                    <span className="block text-(length:--text-ui) font-medium text-dp-text group-disabled/button:text-dp-text-3">{t.agentMenu.fleet}</span>
+                    <span data-fleet-needs={noFleet || undefined} className="block text-xs text-dp-text-2 group-disabled/button:text-dp-text-3">
+                      {noFleet ? fleetNeeds() : t.agentMenu.fleetHint}
+                    </span>
                   </span>
-                  {fleetTypes.length > 0 && <ChevronRight className="size-3.5 text-dp-text-2" />}
+                  {fleetTypes.length > 0 && !noFleet && <ChevronRight className="size-3.5 text-dp-text-2" />}
                 </Button>
                 <Button
                   type="button"

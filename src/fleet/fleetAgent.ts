@@ -1,6 +1,7 @@
 import { toastError } from "@/lib/errorToast";
 import { createStore, useStore } from "zustand";
 import { agentsStore, loadedAgents } from "@/agents/agentsStore";
+import { fleetBlocker, isAgentCli } from "@/agents/capabilities";
 import { messages } from "@/i18n";
 import { getSetting, setSetting } from "@/ipc/db";
 import { AGENT_IDS, type AgentId } from "@/ipc/pty";
@@ -12,14 +13,17 @@ const KEY = "fleet.agent";
 
 export { FLEET_CAPABLE };
 
-/** The AI CLIs the choice lists, in the launch menu's order. */
-export const FLEET_CANDIDATES: readonly AgentId[] = ["claude", "codex", "gemini", "qwen", "cursor", "opencode"];
+/** The AI CLIs the choice lists, in the launch menu's order: every one, so that a limit is read before it is hit. */
+export const FLEET_CANDIDATES: readonly AgentId[] = AGENT_IDS.filter(isAgentCli);
 
-export type Unsupported = "noTools";
+/** Why a CLI cannot carry a Fleet: a limit of its own (its reason, from the capability table), or just not yet. */
+export type Unsupported = { kind: "limit"; why: string } | { kind: "notYet" };
 
-/** Why a CLI cannot carry a Fleet yet; null when it can. */
+/** Why a CLI cannot carry a Fleet; null when it can. */
 export function whyNot(agent: AgentId): Unsupported | null {
-  return FLEET_CAPABLE.includes(agent) ? null : "noTools";
+  const blocker = fleetBlocker(agent);
+  if (!blocker) return null;
+  return blocker.cell.state === "limit" && blocker.cell.why ? { kind: "limit", why: blocker.cell.why } : { kind: "notYet" };
 }
 
 interface FleetAgentState {

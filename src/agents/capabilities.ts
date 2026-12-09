@@ -81,6 +81,11 @@ const FLEET_NEEDS: readonly Capability[] = ["tools", "role", "readOnly", "permis
 const TEAM_NEEDS: readonly Capability[] = ["tools", "role", "permission", "ready"];
 
 export const runsFleet = (agent: AgentId): boolean => canAll(agent, FLEET_NEEDS);
+/** What keeps a CLI from running a Fleet: the first need it lacks, with its cell. Null when it can. */
+export function fleetBlocker(agent: AgentId): { capability: Capability; cell: Cell } | null {
+  const capability = FLEET_NEEDS.find((need) => !can(agent, need));
+  return capability ? { capability, cell: cellOf(agent, capability) } : null;
+}
 export const isTeamAgent = (agent: AgentId): boolean => canAll(agent, TEAM_NEEDS);
 /** The step strip, outputs, boards, drawings and notes all arrive through dummyPlane's tools. */
 export const showsSteps = (agent: AgentId): boolean => can(agent, "tools");

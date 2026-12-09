@@ -20,6 +20,7 @@ import { clearSpot, fleetSpot } from "@/agents/groupLayout";
 import { defaultLaunchOptions } from "@/agents/launchAgent";
 import type { Point } from "@/agents/terminals";
 import { withWire } from "@/agents/wires";
+import { fleetCliNames } from "./cliNames";
 import { ensureFleetAgent, FLEET_CAPABLE, fleetAgent } from "./fleetAgent";
 import { fleetMessages } from "./messages";
 
@@ -50,7 +51,7 @@ export async function refusedWithoutItsCli(): Promise<boolean> {
   const t = messages(fleetMessages).agent;
   const capable = await Promise.all(FLEET_CAPABLE.map((id) => agentInstalled(id)));
   if (capable.some(Boolean)) toastError(t.notInstalledTitle(AGENTS[agent].label), { next: t.notInstalledNext });
-  else toastError(t.noneInstalled, { next: t.noneInstalledNext });
+  else toastError(t.noneInstalled, { next: t.noneInstalledNext(fleetCliNames()) });
   return true;
 }
 

@@ -15,6 +15,7 @@ import { cn } from "@/lib/utils";
 import { StatusPill } from "@/nodes/terminal/StatusPill";
 import { readFleetPayload } from "@/nodes/types";
 import { IconButton } from "@/shell/buttons";
+import { GreyedHint } from "@/shell/GreyedHint";
 import { FLOAT_INSET, LANE_BOTTOM, LANE_RIGHT, LANE_TOP } from "@/shell/layout";
 import { useLaneOccupant } from "@/shell/lane";
 import { useActivities, useActivity } from "@/store/agentActivity";
@@ -23,7 +24,7 @@ import { terminalStatusStore, useTerminalStatus } from "@/store/terminalStatus";
 import { AgentMenu } from "./AgentMenu";
 import { AgentRow } from "./AgentRow";
 import { setAgentsFilter, setAgentsPanel, useAgentsPanel } from "./agentsPanelState";
-import { pauseAll, resumeAll, workspaceTerminalIds } from "./broadcast";
+import { canPause, canResume, pauseAll, resumeAll, workspaceTerminalIds } from "./broadcast";
 import { AGENTS, INDIGO } from "./catalog";
 import { ComposeGroup } from "./ComposeGroup";
 import { isAgentNode } from "./agentState";
@@ -95,6 +96,10 @@ export function AgentsPanel() {
     const state = panelStateOf(status, activities[id], report);
     return [{ id, name: readFleetPayload(record.payload).name, state }];
   });
+  // What Pause all and Resume all would act on, read as the broadcast reads it: running agents at work, running agents at rest.
+  const factsOf = (a: PanelAgent) => ({ agent: a.agent, running: statuses[a.id]?.state === "running", activity: activities[a.id]?.activity });
+  const canPauseAny = agents.some((a) => canPause(factsOf(a)));
+  const canResumeAny = agents.some((a) => canResume(factsOf(a)));
   const fleets = allFleets.filter((f) => inFilter(f, filter));
   const counts = filterCounts([...agents, ...allFleets]);
   const sections = panelSections(agents, frames, filter);
@@ -139,12 +144,17 @@ export function AgentsPanel() {
               </IconButton>
             }
           />
-          <IconButton label={t.pauseAll} onClick={() => void pauseAll(workspaceTerminalIds())}>
-            <Pause />
-          </IconButton>
-          <IconButton label={t.resumeAll} onClick={() => void resumeAll(workspaceTerminalIds())}>
-            <Play />
-          </IconButton>
+          {/* Greyed, with why, while there is nothing to act on: a click would only toast "Nothing to pause". */}
+          <GreyedHint label={canPauseAny ? null : t.nothingToPause} side="bottom" className="cursor-not-allowed">
+            <IconButton label={t.pauseAll} disabled={!canPauseAny} onClick={() => void pauseAll(workspaceTerminalIds())}>
+              <Pause />
+            </IconButton>
+          </GreyedHint>
+          <GreyedHint label={canResumeAny ? null : t.nothingToResume} side="bottom" className="cursor-not-allowed">
+            <IconButton label={t.resumeAll} disabled={!canResumeAny} onClick={() => void resumeAll(workspaceTerminalIds())}>
+              <Play />
+            </IconButton>
+          </GreyedHint>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <IconButton label={t.moreActions}>

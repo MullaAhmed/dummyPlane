@@ -7,6 +7,7 @@ import { AGENTS } from "@/agents/catalog";
 import { arrangeWorkspace } from "@/agents/arrangeCanvas";
 import { groupHolding } from "@/agents/groupHolding";
 import { groupMembers, leaveGroup, requestCloseGroup, setGroupFolded, ungroup } from "@/agents/groups";
+import { fleetBlockedReason } from "@/fleet/cliNames";
 import { addFleetToGroup } from "@/fleet/fleets";
 import { fleetTypesMessages } from "@/fleetTypes/messages";
 import type { FleetType } from "@/fleetTypes/types";
@@ -91,6 +92,7 @@ export function linkFleetCommands(types: readonly FleetType[]): Command[] {
         id: `group.linkFleet.${type.id}`,
         section: groupSection,
         available: hasGroup,
+        disabled: fleetBlockedReason,
         run: forGroup(async (id) => {
           await addFleetToGroup(id, type.id);
         }),
@@ -238,6 +240,7 @@ export const CURRENT: readonly Command[] = [
   command("group.linkFleet", {
     section: groupSection,
     available: hasAgentGroup,
+    disabled: fleetBlockedReason,
     run: forGroup(async (id) => {
       await addFleetToGroup(id);
     }),

@@ -6,7 +6,7 @@ import { useAgents } from "@/agents/agentsStore";
 import { useMessages } from "@/i18n";
 import type { AgentId } from "@/ipc/pty";
 import { AccentButton, QuietButton } from "@/shell/buttons";
-import { answerFleetAgent, FLEET_CANDIDATES, fleetAgent, useFleetAgent, whyNot } from "./fleetAgent";
+import { answerFleetAgent, FLEET_CANDIDATES, useFleetAgent, whyNot } from "./fleetAgent";
 import { fleetMessages } from "./messages";
 
 /** "Agent for the Fleet": the CLIs installed and those that are not, each with whether it can carry a Fleet, and why not. */
@@ -21,11 +21,14 @@ function Choice() {
   const agents = useAgents((s) => s.agents);
   const installed = (id: AgentId) => agents.some((info) => info.id === id && info.available);
   const usable = (id: AgentId) => installed(id) && whyNot(id) === null;
-  const [picked, setPicked] = useState<AgentId>(() => fleetAgent());
+  const saved = useFleetAgent((s) => s.agent);
+  const usableIds = FLEET_CANDIDATES.filter(usable);
+  // The saved choice, else the only CLI that can: with two or more that can, nothing is ticked before the person chooses.
+  const [picked, setPicked] = useState<AgentId | null>(() => (saved && usableIds.includes(saved) ? saved : usableIds.length === 1 ? usableIds[0] : null));
   const help = (id: AgentId) => {
     const why = whyNot(id);
-    if (!installed(id)) return why ? t.missingWhy : t.missing;
-    return why ? t.why[why] : t.installed;
+    if (!installed(id)) return !why ? t.missing : why.kind === "limit" ? t.missingLimit(why.why) : t.missingWhy;
+    return !why ? t.installed : why.kind === "limit" ? t.limit(why.why) : t.notYet;
   };
   return (
     <Dialog open onOpenChange={(open) => !open && answerFleetAgent(null)}>
@@ -34,15 +37,15 @@ function Choice() {
           <DialogTitle>{t.title}</DialogTitle>
           <DialogDescription>{t.description}</DialogDescription>
         </DialogHeader>
-        <OptionList label={t.label} value={picked} onValueChange={setPicked} className="-mx-2 w-auto">
+        <OptionList<string> label={t.label} value={picked ?? ""} onValueChange={(id) => setPicked(id as AgentId)} className="-mx-2 w-auto">
           {FLEET_CANDIDATES.map((id) => (
             <OptionItem key={id} value={id} label={AGENTS[id].label} help={help(id)} disabled={!usable(id)} />
           ))}
         </OptionList>
         <DialogFooter>
           <QuietButton onClick={() => answerFleetAgent(null)}>{t.cancel}</QuietButton>
-          <AccentButton size="lg" disabled={!usable(picked)} onClick={() => answerFleetAgent(picked)}>
-            {t.use(AGENTS[picked].label)}
+          <AccentButton size="lg" disabled={picked === null || !usable(picked)} onClick={() => picked && answerFleetAgent(picked)}>
+            {picked === null ? t.pick : t.use(AGENTS[picked].label)}
           </AccentButton>
         </DialogFooter>
       </DialogContent>

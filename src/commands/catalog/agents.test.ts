@@ -153,6 +153,14 @@ describe("Agents", () => {
     expect(pendingUiRequest()).toEqual({ kind: "composeGroup" });
   });
 
+  it("greys the Fleet lines with what they need while no installed CLI can run one", () => {
+    expect(find("agent.fleet").disabled?.(busy)).toBeNull();
+    agentsStore.setState({ loaded: true, agents: [{ id: "claude", available: false }, { id: "codex", available: false }, { id: "gemini", available: true }] } as never);
+    expect(find("agent.fleet").disabled?.(busy)).toBe("Needs a CLI that runs Fleets: Claude or Codex");
+    agentsStore.setState({ loaded: false, agents: [] } as never);
+    expect(find("agent.fleet").disabled?.(busy), "before the agents are known, nothing is greyed").toBeNull();
+  });
+
   it("offers Claude's accounts only where Claude is installed", () => {
     expect(find("agent.accounts").available(busy)).toBe(true);
     agentsStore.setState({ loaded: true, agents: [{ id: "claude", available: false }, { id: "codex", available: true }] } as never);

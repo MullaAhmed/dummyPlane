@@ -43,10 +43,12 @@ describe("the CLI the Fleet runs on", () => {
     expect(fleetAgentStore.getState().agent).toBeNull();
   });
 
-  it("says why the other CLIs cannot carry a Fleet yet", () => {
+  it("says why the other CLIs cannot carry a Fleet: their own limit, or just not yet", () => {
     expect(whyNot("claude")).toBeNull();
     expect(whyNot("codex")).toBeNull();
-    expect(whyNot("opencode")).toBe("noTools");
+    expect(whyNot("opencode")).toEqual({ kind: "notYet" });
+    expect(whyNot("aider")).toEqual({ kind: "limit", why: "Aider has no MCP, so no dummyPlane tools" });
+    expect(whyNot("ollama")).toMatchObject({ kind: "limit" });
   });
 
   it("asks before a first Fleet when Claude and Codex are both installed", async () => {
@@ -118,9 +120,44 @@ describe("the dialog", () => {
     expect(option("Claude").disabled).toBe(false);
     expect(option("Codex").disabled).toBe(false);
     expect(option("OpenCode").disabled).toBe(true);
+    await act(async () => option("Claude").click());
     await act(async () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Use Claude")!.click());
     await expect(answer).resolves.toBe("claude");
     expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("ticks nothing while two installed CLIs can carry a Fleet, and keeps the primary greyed until one is picked", async () => {
+    await act(async () => void chooseFleetAgent());
+    const use = () => [...document.querySelectorAll("button")].find((b) => b.textContent === "Pick a CLI" || b.textContent?.startsWith("Use "))!;
+    expect(document.querySelectorAll('[role="radio"][data-state="on"]')).toHaveLength(0);
+    expect(use().textContent).toBe("Pick a CLI");
+    expect(use().hasAttribute("disabled")).toBe(true);
+    await act(async () => option("Codex").click());
+    expect(use().textContent).toBe("Use Codex");
+    expect(use().hasAttribute("disabled")).toBe(false);
+    await act(async () => answerFleetAgent(null));
+  });
+
+  it("ticks the one CLI that can carry a Fleet, and the saved choice when it still can", async () => {
+    installed(["codex", "opencode"]);
+    await act(async () => void chooseFleetAgent());
+    expect(option("Codex").getAttribute("data-state")).toBe("on");
+    await act(async () => answerFleetAgent(null));
+    installed(["claude", "codex"]);
+    fleetAgentStore.setState({ agent: "codex" });
+    await act(async () => void chooseFleetAgent());
+    expect(option("Codex").getAttribute("data-state")).toBe("on");
+    expect(option("Claude").getAttribute("data-state")).toBe("off");
+    await act(async () => answerFleetAgent(null));
+  });
+
+  it("lists every agent CLI, a limit's own reason on its row in words, not in a hint", async () => {
+    agentsStore.setState({ loaded: true, agents: ["claude", "codex", "aider", "ollama"].map((id) => ({ id, available: true })) } as never);
+    await act(async () => void chooseFleetAgent());
+    expect(option("Aider").disabled).toBe(true);
+    expect(document.body.textContent).toContain("Installed · Aider has no MCP, so no dummyPlane tools");
+    expect(option("Ollama").disabled).toBe(true);
+    await act(async () => answerFleetAgent(null));
   });
 
   it("eases in when a click opened it, and shows at once when a command did", async () => {

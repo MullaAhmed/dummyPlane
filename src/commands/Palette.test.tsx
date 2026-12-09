@@ -329,6 +329,8 @@ describe("the fleet types in the functions list", () => {
     workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "w1", position: 0, pantheon: null, kind: "canvas", folder: null }], activeId: "w1", status: "ready" } as never);
     projectsStore.setState({ view: "project", activeId: "p1" } as never);
   };
+  // A Fleet needs an installed CLI that runs one: the lines are greyed without.
+  beforeEach(() => agentsStore.setState({ agents: [{ id: "claude", available: true }], loaded: true } as never));
   afterEach(() => {
     fleetTypesStore.setState({ byProject: {}, status: {} });
     workspacesStore.setState({ projectId: null, workspaces: [], activeId: null });

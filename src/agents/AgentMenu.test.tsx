@@ -113,6 +113,19 @@ it("says why a missing agent's row is greyed in the app's hint on a wrapper, nev
   expect(document.body.querySelector('[data-agent-pick="claude"]')!.parentElement!.classList.contains("relative")).toBe(true);
 });
 
+it("greys the Fleet row and says in words what it needs while no installed CLI can run one", async () => {
+  await openMenu();
+  const fleet = () => document.body.querySelector<HTMLButtonElement>("[data-fleet-pick]")!;
+  expect(fleet().disabled).toBe(false);
+  expect(fleet().querySelector("[data-fleet-needs]")).toBeNull();
+  await act(async () => {
+    await act(async () => undefined);
+    agentsStore.setState({ agents: only("gemini"), loaded: true });
+  });
+  expect(fleet().disabled).toBe(true);
+  expect(fleet().querySelector("[data-fleet-needs]")!.textContent).toBe("Needs a CLI that runs Fleets: Claude or Codex");
+});
+
 it("offers nothing before the agents are known", async () => {
   mockIPC((cmd) => (cmd === "list_agents" || cmd === "list_shells" ? new Promise(() => undefined) : undefined));
   await openMenu();

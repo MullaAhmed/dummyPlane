@@ -7,10 +7,14 @@ export const fleetMessages = defineMessages({
     label: "CLI the Fleet runs on",
     installed: "Installed",
     missing: "Not installed",
-    why: {
-      noTools: "Installed · not supported yet: dummyPlane cannot give it its tools and the mission's permissions",
-    },
+    /** A CLI that cannot carry a Fleet: its own limit, from the capability table, or "not yet" while its adapter is to come. */
+    notYet: "Installed · not supported yet: dummyPlane cannot give it its tools and the mission's permissions",
+    limit: (why: string) => `Installed · ${why}`,
+    missingLimit: (why: string) => `Not installed · ${why}`,
     missingWhy: "Not installed · and not supported for a Fleet yet",
+    /** On a Fleet entry that is greyed: no installed CLI can run one. `clis` is "Claude or Codex", from the table. */
+    needs: (clis: string) => `Needs a CLI that runs Fleets: ${clis}`,
+    pick: "Pick a CLI",
     cancel: "Cancel",
     use: (agent: string) => `Use ${agent}`,
     menu: (agent: string) => `Fleet agent: ${agent}…`,
@@ -22,6 +26,6 @@ export const fleetMessages = defineMessages({
     notInstalledNext: "The Fleet runs on it. Install it, or choose another CLI in Settings, Fleet agent",
     /** No CLI that can carry a Fleet is installed: nothing to install first and nothing to choose. */
     noneInstalled: "No installed CLI can run a Fleet",
-    noneInstalledNext: 'A Fleet runs on Claude Code or Codex: install one (see "Getting started" on the home screen), then try again',
+    noneInstalledNext: (clis: string) => `A Fleet runs on ${clis}: install one (see "Getting started" on the home screen), then try again`,
   },
 });

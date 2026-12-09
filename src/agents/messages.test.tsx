@@ -7,6 +7,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import type { SceneFrame } from "@/canvas/groups";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
+import { agentsStore } from "./agentsStore";
 import { agentsPanelStore } from "./agentsPanelState";
 import { AgentMenu } from "./AgentMenu";
 import { AgentsPanel } from "./AgentsPanel";
@@ -149,6 +150,9 @@ describe("components in English", () => {
   });
 
   it("words the agent menu and its vendors", async () => {
+    // The menu looks for the agents as it opens: a CLI that runs a Fleet is found, or its row is greyed.
+    mockIPC((cmd) => (cmd === "list_agents" ? [{ id: "claude", available: true }] : cmd.startsWith("list_") ? [] : undefined));
+    agentsStore.setState({ agents: [{ id: "claude", available: true }], loaded: true } as never);
     await act(async () =>
       root.render(<AgentMenu trigger={() => <button type="button">open</button>} />),
     );

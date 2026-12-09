@@ -218,6 +218,14 @@ describe("the rings", () => {
     expect([lineOf(RINGS.selection[6]!, empty)!.enabled, arcOf(RINGS.selection[6]!, empty)]).toEqual([false, null]);
   });
 
+  it("greys the canvas ring's Fleet with what it needs while no installed CLI can run one", () => {
+    const fleet = () => lineOf(RINGS.canvas.find((slot) => slot.short === "fleet")!, ctx)!;
+    expect([fleet().enabled, fleet().reason]).toEqual([true, null]);
+    agentsStore.setState({ agents: [{ id: "claude", available: false }, { id: "codex", available: false }], loaded: true } as never);
+    expect([fleet().enabled, fleet().reason]).toEqual([false, "Needs a CLI that runs Fleets: Claude or Codex"]);
+    agentsStore.setState({ agents: [{ id: "claude", available: true }], loaded: true } as never);
+  });
+
   it("greys what cannot run, with its reason, and marks what ends something", () => {
     const copy = lineOf(RINGS.terminal[0]!, ctx)!;
     expect([copy.enabled, copy.reason]).toEqual([false, "nothing selected"]);

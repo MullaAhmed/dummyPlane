@@ -28,6 +28,7 @@ import { ARRANGE_LAYOUTS, type ArrangeLayout } from "./arrangeLayout";
 import { agentsMessages } from "./messages";
 import { addAgentToGroup, groupMembers, isNest, requestCloseGroup, setGroupFolded, setGroupPantheon, ungroup } from "./groups";
 import { NamesMenu } from "./NamesMenu";
+import { fleetNeeds, noFleetCli } from "@/fleet/cliNames";
 import { addFleetToGroup } from "@/fleet/fleets";
 import { setRemoteControlAll } from "./remoteControl";
 import { SpecialityMenu } from "./SpecialityMenu";
@@ -58,6 +59,7 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
   // Rename hands the keyboard to the label's name field once the menu has closed: focus must not come back then.
   const renaming = useRef(false);
   const agents = useAgents((s) => s.agents);
+  const noFleet = useAgents((s) => noFleetCli(s.agents, s.loaded));
   const speciality = useCanvas((s) => s.frames.find((f) => f.id === groupId)?.group?.speciality);
   const pantheon = useCanvas((s) => s.frames.find((f) => f.id === groupId)?.group?.pantheon);
   const folded = useCanvas((s) => s.frames.find((f) => f.id === groupId)?.group?.folded === true);
@@ -136,7 +138,13 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
         )}
         {/* A group of groups links no Fleet (./nests.ts): its groups do, each. */}
         {!nest &&
-          (fleetTypes.length === 0 ? (
+          (noFleet ? (
+            // No installed CLI runs a Fleet: said on the row, in words, where a click would only be refused.
+            <DropdownMenuItem disabled data-fleet-needs className="flex-col items-start gap-0">
+              <span>{t.groupMenu.linkFleet}</span>
+              <span className="text-xs text-dp-text-2">{fleetNeeds()}</span>
+            </DropdownMenuItem>
+          ) : fleetTypes.length === 0 ? (
             <DropdownMenuItem onSelect={() => linkFleetOfType(groupId)}>{t.groupMenu.linkFleet}</DropdownMenuItem>
           ) : (
             <DropdownMenuSub>

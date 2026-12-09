@@ -6,6 +6,7 @@ import { pauseAll, resumeAll, workspaceTerminalIds } from "@/agents/broadcast";
 import { AGENTS } from "@/agents/catalog";
 import { AGENT_INSTALLS } from "@/agents/installCommands";
 import { launchAt, newConsole, newTerminalInFolder, placeFleet } from "@/agents/quickActions";
+import { fleetBlockedReason } from "@/fleet/cliNames";
 import { fleetTypesMessages } from "@/fleetTypes/messages";
 import type { FleetType } from "@/fleetTypes/types";
 import { messages } from "@/i18n";
@@ -42,7 +43,7 @@ const notFound = (agent: AgentId) => () => (missing(agent) && !installable(agent
 export function fleetTypeCommands(types: readonly FleetType[]): Command[] {
   return types.map((type) =>
     derived(
-      { id: `agent.fleet.${type.id}`, section, available: inProject, run: (ctx) => placeFleet(ctx.at, type.id) },
+      { id: `agent.fleet.${type.id}`, section, available: inProject, disabled: fleetBlockedReason, run: (ctx) => placeFleet(ctx.at, type.id) },
       () => messages(fleetTypesMessages).picker.fleet(type.name),
       () => [...catalog().commands["agent.fleet"].keywords, type.name],
     ),
@@ -90,7 +91,7 @@ export const AGENT_COMMANDS: readonly Command[] = [
   command("agent.console", { section, available: inProject, run: (ctx) => newConsole(ctx.at) }),
   // The folder picker first, then the default agent there; one launch, the launch folder of the menu stays as it was.
   command("agent.inFolder", { section, available: inProject, run: (ctx) => newTerminalInFolder(ctx.at) }),
-  command("agent.fleet", { section, available: inProject, run: (ctx) => placeFleet(ctx.at) }),
+  command("agent.fleet", { section, available: inProject, disabled: fleetBlockedReason, run: (ctx) => placeFleet(ctx.at) }),
   command("studio.kanban", { section, available: inProject, run: (ctx) => placeKanban(ctx.at) }),
   command("group.compose", {
     section,
