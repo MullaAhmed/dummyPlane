@@ -18,6 +18,7 @@ import { answerConfirm } from "@/components/confirm";
 import { ConfirmDialog } from "@/components/ConfirmDialog";
 import { notify } from "./events";
 import { modelRouterStore } from "@/app/modelRouterSetting";
+import { boardChoices, chosenBoard, NEW_BOARD, setMissionBoard } from "@/kanban/fleetBoards";
 import { answerLand, landAgain, refusedStore, type LandRefusal } from "./land";
 import { answerLeftovers, askLeftovers, leftoversStore } from "./leftovers";
 import { tabTo } from "@/components/ui/tabTo";
@@ -32,6 +33,13 @@ vi.mock("./launch", async (importOriginal) => ({
 vi.mock("./events", async (importOriginal) => ({ ...(await importOriginal<typeof import("./events")>()), notify: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/canvas/focusNode", () => ({ focusNode: vi.fn() }));
+// The canvas's boards, as the go-ahead's picker reads them (`boardChoices` reads the scene, which this test has not).
+vi.mock("@/kanban/fleetBoards", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/kanban/fleetBoards")>()),
+  boardChoices: vi.fn(() => [{ id: "new", title: "New board" }]),
+  chosenBoard: vi.fn(() => "new"),
+  setMissionBoard: vi.fn(() => true),
+}));
 vi.mock("./land", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./land")>()),
   answerLand: vi.fn(() => Promise.resolve()),
@@ -633,6 +641,46 @@ it("asks the user to land where they watch the mission: only their click answers
   expect(answerLand).toHaveBeenCalledWith("chef", 7, false);
   await act(async () => button("Land").click());
   expect(answerLand).toHaveBeenCalledWith("chef", 7, true);
+});
+
+describe("the go-ahead's board", () => {
+  const plan = [{ title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 }];
+  const pick = () => host.querySelector<HTMLElement>("[data-mission-board]");
+
+  afterEach(() => {
+    vi.mocked(boardChoices).mockReturnValue([{ id: NEW_BOARD, title: "New board" }]);
+    vi.mocked(chosenBoard).mockReturnValue(NEW_BOARD);
+  });
+
+  it("asks which board the mission runs on, the wired board chosen first, in the foot with the go-ahead", async () => {
+    vi.mocked(boardChoices).mockReturnValue([{ id: "b1", title: "Sprint" }, { id: NEW_BOARD, title: "New board" }]);
+    vi.mocked(chosenBoard).mockReturnValue("b1");
+    await show({ state: "plan", name: "Auth", plan });
+    expect(pick()?.getAttribute("aria-label")).toBe("Run on board");
+    expect(pick()?.textContent).toContain("Run on board");
+    // The default is the choice made: the board wired to the Fleet, shown on the picker.
+    expect(pick()!.querySelector("button[role=combobox]")?.textContent).toBe("Sprint");
+    // In the foot, before the go-ahead's own row, out of the scrolling body.
+    expect(foot().contains(pick())).toBe(true);
+    expect(pick()!.compareDocumentPosition(button("Launch the mission")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(setMissionBoard).not.toHaveBeenCalled();
+  });
+
+  it("hides when there is nothing to choose: a Fleet with no board of the kind makes its own", async () => {
+    await show({ state: "plan", name: "Auth", plan });
+    expect(vi.mocked(boardChoices)).toHaveBeenCalled();
+    expect(pick()).toBeNull();
+    expect(button("Launch the mission")).toBeDefined();
+  });
+
+  it("stands only before the go-ahead: not while the team forms, not on a mission under way", async () => {
+    vi.mocked(boardChoices).mockReturnValue([{ id: "b1", title: "Sprint" }, { id: NEW_BOARD, title: "New board" }]);
+    vi.mocked(chosenBoard).mockReturnValue("b1");
+    await show({ state: "lancement", name: "Auth", plan });
+    expect(pick()).toBeNull();
+    await act(async () => setMission("chef", { state: "en_cours", members: [] }));
+    expect(pick()).toBeNull();
+  });
 });
 
 describe("the panel's reading levels", () => {

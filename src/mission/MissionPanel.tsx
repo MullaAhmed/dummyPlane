@@ -7,6 +7,8 @@ import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { boardChoices, chosenBoard, setMissionBoard } from "@/kanban/fleetBoards";
 import { useCanvas } from "@/canvas/canvasStore";
 import { focusNode } from "@/canvas/focusNode";
 import { BUDGET_COLOR } from "@/canvas/overlay/timeline";
@@ -196,6 +198,8 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
           {gate && <GatePrompt nodeId={nodeId} mission={mission} />}
           {mission.state === "en_cours" && mission.amendment && <AmendmentPrompt nodeId={nodeId} mission={mission} />}
           {leftovers && <LeftoversPrompt nodeId={nodeId} ask={leftovers} />}
+          {/* The go-ahead asks which board the mission runs on, when there is a choice: before its answers, as its other questions. */}
+          {mission.state === "plan" && mission.plan && <BoardPick nodeId={nodeId} />}
           {/* Where the eye is when the go-ahead failed: above Launch, not under the plan. */}
           {mission.error && mission.state === "plan" && (
             <InlineProblem place="row" title={t.launchFailed.title} next={t.launchFailed.next} error={mission.error} className="border-t border-dp-line px-3 py-2" />
@@ -630,6 +634,40 @@ function AmendmentPrompt({ nodeId, mission }: { nodeId: string; mission: Mission
           </AccentButton>
         </Hint>
       </div>
+    </div>
+  );
+}
+
+/**
+ * The go-ahead's choice of board, in the foot's question shape (its title, its answer at the right end): the board wired
+ * to the Fleet first, "New board" last. Nothing while there is nothing to choose (`boardChoices`): a mission with no board of
+ * the kind makes its own, as before. The list follows the canvas as it stands, a board wired or renamed meanwhile included.
+ */
+function BoardPick({ nodeId }: { nodeId: string }) {
+  const t = useMessages(missionMessages);
+  const block = useRef<HTMLDivElement>(null);
+  // No key typed on the choice reaches the canvas: Backspace would delete the node.
+  useNativeKeyDown(block, () => undefined);
+  useNodes(() => boardChoices(nodeId).map((choice) => `${choice.id}:${choice.title}`).join("|"));
+  useCanvas((s) => s.links[nodeId]);
+  const choices = boardChoices(nodeId);
+  if (choices.length < 2) return null;
+  const chosen = chosenBoard(nodeId);
+  return (
+    <div ref={block} data-mission-board role="group" aria-label={t.runOnBoard} className="flex shrink-0 items-center gap-2 border-t border-dp-line px-3 py-2">
+      <p className={READING}>{t.runOnBoard}</p>
+      <Select value={chosen} onValueChange={(next) => next !== chosen && setMissionBoard(nodeId, next)}>
+        <SelectTrigger size="sm" aria-label={t.runOnBoard} className="ml-auto h-7 max-w-56 min-w-0 text-xs">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          {choices.map((choice) => (
+            <SelectItem key={choice.id} value={choice.id}>
+              {choice.title}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
     </div>
   );
 }
