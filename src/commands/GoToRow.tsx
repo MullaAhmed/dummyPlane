@@ -1,5 +1,5 @@
 import { Folder, Layers, LayoutGrid, Network } from "lucide-react";
-import { agentInk, AGENTS, INDIGO } from "@/agents/catalog";
+import { AGENTS, INDIGO } from "@/agents/catalog";
 import { RoleMark } from "@/components/marks";
 import { useMessages } from "@/i18n";
 import { StatusPill } from "@/nodes/terminal/StatusPill";
@@ -22,7 +22,7 @@ function TerminalLine({ item }: { item: GoToItem }) {
     <>
       <span
         className="grid size-5 shrink-0 place-items-center rounded-md"
-        style={{ backgroundColor: `color-mix(in srgb, ${meta.tint} 18%, transparent)`, color: agentInk(meta.tint) }}
+        style={{ backgroundColor: `color-mix(in srgb, ${meta.tint} 18%, transparent)` }}
       >
         <meta.Icon className="size-3.5" />
       </span>

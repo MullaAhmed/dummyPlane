@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { Maximize2 } from "lucide-react";
-import { agentInk, AGENTS, INDIGO } from "@/agents/catalog";
+import { AGENTS, INDIGO } from "@/agents/catalog";
 import { spawnedTask } from "@/agents/taskSummary";
 import { memberOf } from "@/mission/store";
 import type { TerminalPayload } from "@/nodes/types";
@@ -73,7 +73,7 @@ export function MinimizedCard(props: { nodeId: string; payload: TerminalPayload;
   return (
     <div ref={ref} data-minimized={nodeId} data-node-chrome="" className="flex h-full min-h-0 flex-col justify-center bg-dp-terminal-head px-3 text-xs">
       <div className="flex h-8 shrink-0 items-center gap-2">
-        <meta.Icon aria-hidden className="size-4 shrink-0" style={{ color: agentInk(meta.tint) }} />
+        <meta.Icon aria-hidden className="size-4 shrink-0" />
         {/* "Double-click to expand" on the name, not on the whole card: there it showed over the Expand button's hint. */}
         <span className="min-w-0 truncate text-(length:--text-ui) font-medium text-dp-text" title={t.doubleClickExpand}>
           {payload.name || meta.label}

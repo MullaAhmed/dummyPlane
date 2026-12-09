@@ -15,7 +15,7 @@ import { useAccounts } from "@/accounts/store";
 import { useUiRequest } from "@/commands/uiRequests";
 import { useCanvas } from "@/canvas/canvasStore";
 import { groupOf } from "@/canvas/groups";
-import { agentInk, AGENTS, AGENTS_WITHOUT_OPTIONS, INDIGO } from "@/agents/catalog";
+import { AGENTS, AGENTS_WITHOUT_OPTIONS, INDIGO } from "@/agents/catalog";
 import { LeaveGroupItem } from "@/agents/LeaveGroupItem";
 import { RemoteButton } from "@/agents/RemoteButton";
 import { Hint, HintedButton } from "@/shell/buttons";
@@ -248,7 +248,7 @@ export function TerminalHeader(props: {
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <Button type="button" variant="ghost" size="sm" aria-label={t.agent} className="shrink-0 gap-0.5 rounded-md px-1">
-            <meta.Icon className="size-4" style={{ color: agentInk(meta.tint) }} />
+            <meta.Icon className="size-4" />
             <ChevronDown className="size-3 text-dp-text-2" />
           </Button>
         </DropdownMenuTrigger>
@@ -258,7 +258,7 @@ export function TerminalHeader(props: {
             const Icon = AGENTS[id].Icon;
             return (
               <DropdownMenuItem key={id} onSelect={() => switchAgent(nodeId, payload, id)}>
-                <Icon style={{ color: agentInk(AGENTS[id].tint) }} /> {AGENTS[id].label}
+                <Icon /> {AGENTS[id].label}
                 {id === payload.agent && <span className="ml-auto text-dp-text-2">{t.current}</span>}
               </DropdownMenuItem>
             );

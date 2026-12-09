@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { AGENT_IDS } from "@/ipc/pty";
 import { blend, contrast } from "@/theme/colorMath";
 import { cssBlock, readSource } from "@/theme/cssBlocks";
-import { AGENT_ORDER, AGENTS, AGENTS_WITHOUT_OPTIONS, agentInk, defaultAgent } from "./catalog";
+import type { ThemeChoice } from "@/app/theme";
+import { AGENT_ORDER, AGENTS, AGENTS_WITHOUT_OPTIONS, defaultAgent } from "./catalog";
+import { MARKS } from "./marks/paths";
 
 describe("agent catalog", () => {
   it("describes every agent, in menu order", () => {
@@ -24,44 +26,50 @@ it("lists the agents that start without options, in catalog order", () => {
   expect(AGENTS_WITHOUT_OPTIONS).toEqual(["claude", "codex", "gemini", "qwen", "cursor", "opencode", "aider", "shell"]);
 });
 
-it("draws an agent's icon in its tint pulled toward the theme's text, readable on light and dark", () => {
-  // Codex's indigo would vanish on Argile's dark: 65 % of the tint, the rest the theme's text.
-  expect(agentInk(AGENTS.codex.tint)).toBe(`color-mix(in srgb, ${AGENTS.codex.tint} 65%, var(--dp-text))`);
-  // Ollama's cream on Ivoire's white: pulled further toward the text.
-  expect(agentInk(AGENTS.ollama.tint)).toBe(`color-mix(in srgb, ${AGENTS.ollama.tint} 40%, var(--dp-text))`);
-});
-
-describe("an agent's icon carries it at 3:1 on every ground it sits on, in every palette (WCAG 1.4.11, P2 #21)", () => {
+describe("an agent's mark carries it at 3:1 on every ground it sits on, in every palette (WCAG 1.4.11, P2 #21)", () => {
   const tokens = readSource("theme/tokens.css");
   const PALETTES = {
     calm: ':root[data-palette="calm"]',
     electric: ':root[data-palette="electric"]',
     expressive: ':root, :root[data-palette="expressive"]',
-  };
-  /** The ink agentInk asks the browser for: its share of the tint, over the palette's text. */
-  const inkOf = (tint: string, text: string) => {
-    const share = /(\d+)%/.exec(agentInk(tint))![1];
-    return blend(text, tint, Number(share) / 100);
-  };
-
-  it.each(Object.entries(PALETTES))("%s", (_, selector) => {
+  } as const;
+  const groundsOf = (selector: string, tint: string) => {
     const t = cssBlock(tokens, selector);
-    for (const [id, { tint }] of Object.entries(AGENTS)) {
-      const ink = inkOf(tint, t["--dp-text"]);
-      const grounds = {
+    return {
+      text: t["--dp-text"],
+      grounds: {
         surface: t["--dp-surface"],
         card: t["--dp-card"],
         head: t["--dp-terminal-head"],
         // The agent menu's and Go to's chip: the tint at 18 % over the surface.
         chip: blend(t["--dp-surface"], tint, 0.18),
-      };
-      for (const [ground, color] of Object.entries(grounds)) expect(contrast(ink, color), `${id} on ${ground}`).toBeGreaterThanOrEqual(3);
+      },
+    };
+  };
+
+  it.each(Object.entries(PALETTES))("%s: the vendor's colour where it reads on every ground, else the ink, never a colour that fades", (palette, selector) => {
+    for (const [id, spec] of Object.entries(MARKS)) {
+      const { text, grounds } = groundsOf(selector, AGENTS[id as keyof typeof AGENTS].tint);
+      for (const [ground, color] of Object.entries(grounds)) {
+        // The ink is the page's text: it reads wherever the page's text does.
+        expect(contrast(text, color), `${id} ink on ${ground}`).toBeGreaterThanOrEqual(3);
+        if (spec.brand && spec.brandOn.includes(palette as ThemeChoice)) expect(contrast(spec.brand, color), `${id} brand on ${ground}`).toBeGreaterThanOrEqual(3);
+      }
     }
   });
 
-  it("measures what the audit measured: Cursor 2.45:1 and Ollama 2.08:1 on calm's surface at 65 %", () => {
-    const calm = cssBlock(tokens, PALETTES.calm);
-    expect(contrast(blend(calm["--dp-text"], AGENTS.cursor.tint, 0.65), calm["--dp-surface"])).toBeCloseTo(2.45, 2);
-    expect(contrast(blend(calm["--dp-text"], AGENTS.ollama.tint, 0.65), calm["--dp-surface"])).toBeCloseTo(2.08, 2);
+  it("lists a scheme as one the brand colour reads on only when it does, so the ink is never taken where the colour would read", () => {
+    for (const [id, spec] of Object.entries(MARKS)) {
+      if (!spec.brand) {
+        expect(spec.brandOn, id).toEqual([]);
+        continue;
+      }
+      for (const [palette, selector] of Object.entries(PALETTES)) {
+        const { grounds } = groundsOf(selector, AGENTS[id as keyof typeof AGENTS].tint);
+        const reads = Object.values(grounds).every((color) => contrast(spec.brand!, color) >= 3);
+        // Listed exactly where the colour reads: the ink is never taken where the colour would, nor the colour where it fades.
+        expect(spec.brandOn.includes(palette as ThemeChoice), `${id} on ${palette}`).toBe(reads);
+      }
+    }
   });
 });

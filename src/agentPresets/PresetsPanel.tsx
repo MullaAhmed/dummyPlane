@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Settings2, SlidersHorizontal, X } from "lucide-react";
 import { agentsStore, isAvailable, useAgents } from "@/agents/agentsStore";
-import { agentInk, AGENTS } from "@/agents/catalog";
+import { AGENTS } from "@/agents/catalog";
 import { requestUi } from "@/commands/uiRequests";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
@@ -302,7 +302,7 @@ function PanelRow(props: {
       >
         <span className="flex items-center gap-2">
           {/* The CLI the preset runs on, by its mark: the start button says nothing of it otherwise. */}
-          <meta.Icon data-preset-agent={preset.agent} aria-hidden className="size-3.5 shrink-0" style={{ color: installed ? agentInk(meta.tint) : undefined }} />
+          <meta.Icon data-preset-agent={preset.agent} aria-hidden tone={installed ? "auto" : "ink"} className="size-3.5 shrink-0" />
           <span title={preset.name} className={cn("min-w-0 flex-1 truncate text-(length:--text-ui) leading-5", canvas ? "text-dp-text" : "text-dp-text-3")}>
             {preset.name}
           </span>

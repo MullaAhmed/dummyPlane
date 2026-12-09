@@ -22,7 +22,7 @@ import { cn } from "@/lib/utils";
 import { workspacesStore } from "@/store/workspaces";
 import { agentsStore, useAgents } from "./agentsStore";
 import { arriveLaunched } from "./arrivals";
-import { agentInk, AGENTS, AGENTS_WITHOUT_OPTIONS, defaultAgent } from "./catalog";
+import { AGENTS, AGENTS_WITHOUT_OPTIONS, defaultAgent } from "./catalog";
 import { agentsOf, DEFAULT_GROUP_SIZE, MAX_GROUP_SIZE, resizeSlots, type Slot } from "./composer";
 import { agentsMessages } from "./messages";
 import { watchLaunched } from "./firstQuestion";
@@ -38,7 +38,7 @@ import { ROLE_ORDER, ROLES, type RoleId } from "./roles";
 function AgentLogo({ agent, className }: { agent: AgentId; className?: string }) {
   const meta = AGENTS[agent];
   return (
-    <span className={cn("grid size-7 place-items-center", className)} style={{ color: agentInk(meta.tint) }}>
+    <span className={cn("grid size-7 place-items-center", className)}>
       <meta.Icon className="size-4" />
     </span>
   );
@@ -63,7 +63,7 @@ function SlotButton(props: { agent: AgentId; choices: AgentId[]; onPick: (agent:
           const meta = AGENTS[id];
           return (
             <DropdownMenuItem key={id} onSelect={() => props.onPick(id)}>
-              <meta.Icon style={{ color: agentInk(meta.tint) }} /> {meta.label}
+              <meta.Icon /> {meta.label}
             </DropdownMenuItem>
           );
         })}

@@ -6,7 +6,7 @@ import { toastError } from "@/lib/errorToast";
 import { Button } from "@/components/ui/button";
 import { agentsStore } from "@/agents/agentsStore";
 import { featuresOf } from "@/agents/capabilityLine";
-import { AGENT_ORDER, AGENTS, agentInk } from "@/agents/catalog";
+import { AGENT_ORDER, AGENTS } from "@/agents/catalog";
 import { AGENT_INSTALLS } from "@/agents/installCommands";
 import { InstallPrompt } from "@/agents/InstallPrompt";
 import { useMessages } from "@/i18n";
@@ -64,7 +64,7 @@ export function NoAgent() {
           return (
             <li key={id} data-agent-card={id} className="flex flex-col gap-2 rounded-lg border border-dp-line bg-dp-card p-3">
               <div className="flex items-center gap-2">
-                <agent.Icon className="size-4" style={{ color: agentInk(agent.tint) }} />
+                <agent.Icon className="size-4" />
                 <span className="text-(length:--text-ui) font-medium text-dp-text">{agent.label}</span>
               </div>
               <p data-features className="text-xs text-dp-text-2">

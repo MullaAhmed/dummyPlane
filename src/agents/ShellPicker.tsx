@@ -4,7 +4,7 @@ import { useMessages } from "@/i18n";
 import type { ShellKind } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
 import { SHELL_LABELS } from "@/nodes/terminal/launch";
-import { agentInk, AGENTS } from "./catalog";
+import { AGENTS } from "./catalog";
 import { BACK } from "./InstallPrompt";
 import { agentsMessages } from "./messages";
 
@@ -28,7 +28,7 @@ export function ShellIcon({ shell, className }: { shell: ShellKind; className?: 
   return (
     <span
       className={cn("grid size-7 shrink-0 place-items-center rounded-md", className)}
-      style={{ backgroundColor: `color-mix(in srgb, ${tint} 18%, transparent)`, color: agentInk(tint) }}
+      style={{ backgroundColor: `color-mix(in srgb, ${tint} 18%, transparent)` }}
     >
       <Icon className="size-4" />
     </span>

@@ -22,7 +22,7 @@ import { shellMessages } from "@/shell/messages";
 import { workspacesStore } from "@/store/workspaces";
 import { agentsStore, isAvailable, useAgents } from "./agentsStore";
 import { pauseAll, resumeAll } from "./broadcast";
-import { agentInk, AGENTS, AGENTS_WITHOUT_OPTIONS } from "./catalog";
+import { AGENTS, AGENTS_WITHOUT_OPTIONS } from "./catalog";
 import { arrangeAs } from "./arrangeAs";
 import { ARRANGE_LAYOUTS, type ArrangeLayout } from "./arrangeLayout";
 import { agentsMessages } from "./messages";
@@ -129,7 +129,7 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
                       )
                     }
                   >
-                    <meta.Icon style={{ color: agentInk(meta.tint) }} /> {meta.label}
+                    <meta.Icon /> {meta.label}
                   </DropdownMenuItem>
                 );
               })}

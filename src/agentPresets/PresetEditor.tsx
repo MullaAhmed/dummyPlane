@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { Copy, Trash2, TriangleAlert } from "lucide-react";
-import { agentInk, AGENTS } from "@/agents/catalog";
+import { AGENTS } from "@/agents/catalog";
 import { canvasMessages } from "@/canvas/messages";
 import { ExtensionListView, folderName, Note, type ExtensionKind, type ExtensionLists } from "@/canvas/ExtensionList";
 import { InlineProblem } from "@/components/InlineProblem";
@@ -176,7 +176,7 @@ function General(props: Parameters<typeof PresetEditor>[0]) {
           // Its CLI, said plainly: a preset runs on one CLI, and Claude is the only one for now (the choice comes with presets for every CLI).
           control={({ id, describedBy }) => (
             <span id={id} data-preset-agent={preset.agent} aria-describedby={describedBy} className="flex items-center gap-2 text-(length:--text-ui) text-dp-text">
-              <AgentGlyph className="size-4" style={{ color: agentInk(AGENTS[preset.agent].tint) }} />
+              <AgentGlyph className="size-4" />
               {AGENTS[preset.agent].label}
             </span>
           )}

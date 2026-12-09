@@ -17,7 +17,7 @@ import { uiStore } from "@/store/ui";
 import { fleetNeeds, noFleetCli } from "@/fleet/cliNames";
 import { agentsStore, isAvailable, useAgents } from "./agentsStore";
 import { arriveLaunched } from "./arrivals";
-import { AGENT_ORDER, agentInk, AGENTS, defaultAgent, DELETES_NOT_BLOCKED } from "./catalog";
+import { AGENT_ORDER, AGENTS, defaultAgent, DELETES_NOT_BLOCKED } from "./catalog";
 import { installAgent, pullOllamaModel } from "./installAgent";
 import { AGENT_INSTALLS } from "./installCommands";
 import { FleetTypePicker } from "./FleetTypePicker";
@@ -245,7 +245,7 @@ export function AgentMenu({
           >
             <span
               className="grid size-7 place-items-center rounded-md group-disabled/button:opacity-50"
-              style={{ backgroundColor: `color-mix(in srgb, ${meta.tint} 18%, transparent)`, color: agentInk(meta.tint) }}
+              style={{ backgroundColor: `color-mix(in srgb, ${meta.tint} 18%, transparent)` }}
             >
               <meta.Icon className="size-4" />
             </span>

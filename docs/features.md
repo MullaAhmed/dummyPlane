@@ -75,6 +75,8 @@ dummyPlane launches the agents you already have installed: an agent counts as av
 
 Remote Control, missions, the model router, the step timeline and the usage meter rely on Claude Code; the canvas, groups, mentions and review work with every agent.
 
+Product names and logos are trademarks of their owners; dummyPlane is not affiliated with them. The marks beside each agent's name only identify the CLI dummyPlane starts. The drawings come from [Simple Icons](https://github.com/simple-icons/simple-icons) (CC0) and [Lobe Icons](https://github.com/lobehub/lobe-icons) (MIT, Copyright (c) 2023 LobeHub); their licences cover the drawings, not the trademarks.
+
 ## Keyboard
 
 | Shortcut | Action |

@@ -11,7 +11,7 @@ import { useActivity } from "@/store/agentActivity";
 import { terminalOf, useNodes } from "@/store/nodes";
 import { useTerminalStatus } from "@/store/terminalStatus";
 import { canPause, canResume, pauseAgents, resumeAgent } from "./broadcast";
-import { agentInk, AGENTS, INDIGO } from "./catalog";
+import { AGENTS, INDIGO } from "./catalog";
 import { agentsMessages } from "./messages";
 import { useRemoteLink } from "./remoteControl";
 import { requestClose } from "./terminals";
@@ -42,7 +42,7 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
           onClick={onOpen}
           className="h-auto min-w-0 flex-1 justify-start gap-2 px-0 text-left text-(length:--text-ui) font-normal hover:bg-transparent active:scale-100"
         >
-          <span className="grid size-6 shrink-0 place-items-center rounded-sm" style={{ color: agentInk(meta.tint) }}>
+          <span className="grid size-6 shrink-0 place-items-center rounded-sm">
             <meta.Icon className="size-4" />
           </span>
           <span className="min-w-0 flex-1 truncate text-dp-text">
