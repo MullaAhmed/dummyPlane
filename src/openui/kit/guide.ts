@@ -61,7 +61,7 @@ export const TAUGHT: readonly Group[] = [
       ["LineChart", "A trend over labels in order, four Series at most."],
       ["AreaChart", "A trend, filled."],
       ["Series", "One series: its name and its values."],
-      ["SingleStackedBarChart", "Parts of a whole in one bar, six at most."],
+      ["SingleStackedBarChart", "Parts of a whole in one bar; tones for states."],
     ],
   },
   {

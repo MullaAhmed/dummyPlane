@@ -5,7 +5,7 @@ import { PALETTES, type ThemeChoice } from "@/app/theme";
 import { SYNTAX_HUES } from "@/studio/syntaxHues";
 import { contrast } from "@/theme/colorMath";
 import { cssBlock, readSource } from "@/theme/cssBlocks";
-import { CHART_COLOURS, CHART_KEYS, KIT_COLOURS_UNUSED, kitTheme } from "./theme";
+import { CHART_COLOURS, CHART_KEYS, KIT_COLOURS_UNUSED, kitTheme, STATUS_COLOURS } from "./theme";
 
 /**
  * Card A3 of the OpenUI kit move: the kit's own look comes from the palette's
@@ -288,5 +288,38 @@ describe("deltaE2000 (the helper above)", () => {
     expect(deltaE2000("#FF0000", "#FF0001")).toBeLessThan(0.1);
     // Ordered like the eye: a near-neighbour is closer than a different hue.
     expect(deltaE2000("#316390", "#3A6B98")).toBeLessThan(deltaE2000("#316390", "#864D6E"));
+  });
+});
+
+describe("a headline figure", () => {
+  it("is drawn large, in mono at weight 500, with the note beside it at 12: the kit's value sheet says so, and the theme sizes it", () => {
+    expect(kitCss).toMatch(/\.openui-metric-indicator__main-value \{\s*font: var\(--openui-text-numbers-heading-lg\);[\s\S]*?font-variant-numeric: tabular-nums;/);
+    const normal = kitTheme("calm") as Record<string, string>;
+    const compact = kitTheme("calm", "compact") as Record<string, string>;
+    expect(normal.textNumbersHeadingLg).toBe("500 20px/1.25 var(--font-mono)");
+    expect(compact.textNumbersHeadingLg).toBe("500 18px/1.25 var(--font-mono)");
+    // The note beside it, and the delta, stay small.
+    expect(normal.textBodySm).toMatch(/^400 12px\//);
+    expect(normal.textNumbersSm).toMatch(/^400 12px\//);
+  });
+});
+
+describe("the status colours of a chart", () => {
+  it("are the palette's own inks: ok, wait, danger, the accent's ink and the third text ink, each 3:1 or more on the surface", () => {
+    for (const choice of CHOICES) {
+      const palette = block(choice);
+      const wanted = { success: palette["--dp-ok"], warning: palette["--dp-wait"], danger: palette["--dp-danger"], info: palette["--dp-accent-ink"], neutral: palette["--dp-text-3"] };
+      for (const [tone, ink] of Object.entries(wanted)) {
+        expect(STATUS_COLOURS[choice][tone as keyof (typeof STATUS_COLOURS)[ThemeChoice]].toUpperCase(), `${choice} ${tone}`).toBe(ink.toUpperCase());
+        expect(contrast(ink, palette["--dp-surface"]), `${choice} ${tone}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("tell success, warning and danger apart: 15 ΔE2000 or more", () => {
+    for (const choice of CHOICES) {
+      const { success, warning, danger } = STATUS_COLOURS[choice];
+      for (const [a, b] of [[success, warning], [success, danger], [warning, danger]]) expect(deltaE2000(a, b), `${choice} ${a} ${b}`).toBeGreaterThanOrEqual(15);
+    }
   });
 });

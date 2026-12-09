@@ -14,8 +14,8 @@ import { legacyLibrary } from "./library";
  * read by an agent.
  *
  * What is dropped, on purpose: a Stat's tone (the kit's figure colours only its
- * trend), a Breakdown's tones, a first Heading that says the output's title
- * (its header says it). What is kept: every word.
+ * trend), a first Heading that says the output's title (its header says it).
+ * What is kept: every word, and a Breakdown's tones (its parts are states).
  */
 
 export interface ToKitOptions {
@@ -148,7 +148,9 @@ function convert(element: Element, context: Context): Value[] {
     case "Breakdown": {
       const items = list(p.items).filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null);
       const title = optionalString(p.title);
-      return [...(title ? [call("InlineHeader", { heading: title })] : []), call("SingleStackedBarChart", { labels: items.map((item) => text(item.label)), values: items.map((item) => finite(item.value)) })];
+      // The parts are states when they carry tones: the tones stay, so a Failed part is danger (a bar of untoned parts takes the categorical palette).
+      const tones = items.some((item) => optionalString(item.tone)) ? items.map((item) => optionalString(item.tone) ?? null) : undefined;
+      return [...(title ? [call("InlineHeader", { heading: title })] : []), call("SingleStackedBarChart", { labels: items.map((item) => text(item.label)), values: items.map((item) => finite(item.value)), tones })];
     }
     case "Badge":
       return [call("Tag", { text: text(p.text), variant: optionalString(p.tone) })];

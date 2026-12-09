@@ -18,7 +18,7 @@ You choose the components and the words; dummyPlane draws them in the app's own 
 | Items that each have a status | `Table`, the status column of `Tag` | A list of sentences, a Card per item |
 | A plan, steps, a checklist | `Steps` with a status on each `StepsItem` | A bulleted list with ticks typed in |
 | Facts about one thing | `EntityList` | A two-column table |
-| Parts of a whole, six at most | `SingleStackedBarChart` | Figures that add up to a total |
+| Parts of a whole, six at most | `SingleStackedBarChart`, a tone per part when the parts are states | Figures that add up to a total |
 | A trend, four series at most | `LineChart` or `AreaChart` | A table of dates |
 | Named amounts | `BarChart`, or `HorizontalBarChart` for long labels | A pie |
 | A ratio against a limit | `Progress` | A figure reading 81 / 100 |

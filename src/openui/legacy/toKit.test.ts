@@ -115,7 +115,8 @@ describe("an old program in the kit's words", () => {
     ["BarChart with a title", 'BarChart(["a", "b", "c"], [1, 2, 3], "Size, kB")', 'root = Stack([InlineHeader("Size, kB"), BarChart(["a", "b", "c"], [Series("Size, kB", [1, 2, 3])])])'],
     ["BarChart with none", 'BarChart(["a", "b", "c"], [1, 2, 3])', 'root = Stack([BarChart(["a", "b", "c"], [Series("Value", [1, 2, 3])])])'],
     ["LineChart", 'LineChart(["Mon", "Tue"], [{name: "p95", values: [1, 2]}, {name: "p50", values: [3, 4]}], "Latency")', 'root = Stack([InlineHeader("Latency"), LineChart(["Mon", "Tue"], [Series("p95", [1, 2]), Series("p50", [3, 4])])])'],
-    ["Breakdown, its tones dropped", 'Breakdown([{label: "Done", value: 9, tone: "success"}, {label: "Open", value: 3}], "Tickets")', 'root = Stack([InlineHeader("Tickets"), SingleStackedBarChart(["Done", "Open"], [9, 3])])'],
+    ["Breakdown, its tones kept: the parts are states", 'Breakdown([{label: "Done", value: 9, tone: "success"}, {label: "Open", value: 3}], "Tickets")', 'root = Stack([InlineHeader("Tickets"), SingleStackedBarChart(["Done", "Open"], [9, 3], ["success", null])])'],
+    ["Breakdown with none", 'Breakdown([{label: "Done", value: 9}, {label: "Open", value: 3}])', 'root = Stack([SingleStackedBarChart(["Done", "Open"], [9, 3])])'],
     ["Button", 'Button("Fix it", "Fix the failing test")', 'root = Stack([Button("Fix it", @ToAssistant("Fix the failing test"), "secondary")])'],
   ])("%s", (_name, v1, kit) => {
     expect(to(v1)).toBe(kit);

@@ -10,6 +10,7 @@ import { Image } from "./overrides/Image";
 import { CodeBlock } from "./overrides/CodeBlock";
 import { Markdown, MarkDownRenderer } from "./overrides/MarkDownRenderer";
 import { Progress } from "./overrides/Progress";
+import { SingleStackedBarChart } from "./overrides/SplitBar";
 import { Steps, StepsItem } from "./overrides/Steps";
 import { Table } from "./overrides/Table";
 
@@ -92,7 +93,7 @@ const Callout = defineComponent({
 });
 
 /** What dummyPlane draws itself, by name, in place of the kit's. */
-export const OVERRIDES: DefinedComponent<any>[] = [Tag, MetricIndicatorInline, MetricIndicatorWithStrikethrough, Callout, Table, MarkDownRenderer, CodeBlock, Steps, StepsItem, TabItem, Accordion, AccordionItem, Image, Button];
+export const OVERRIDES: DefinedComponent<any>[] = [Tag, MetricIndicatorInline, MetricIndicatorWithStrikethrough, Callout, Table, MarkDownRenderer, CodeBlock, Steps, StepsItem, TabItem, Accordion, AccordionItem, Image, Button, SingleStackedBarChart];
 
 /** What a component group tells an agent, in dummyPlane's words: the kit's own notes teach forms and `$state`. */
 const NOTES: Record<string, string[]> = {

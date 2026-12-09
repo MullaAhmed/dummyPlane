@@ -102,6 +102,16 @@
     display: none;
   }
 
+  /*
+   * A headline figure: the kit sets its value at body size (13 px), no bigger than its label, where an old Stat had a large number. Large,
+   * weight 500, mono and tabular; the note beside it (the delta) stays at 12.
+   */
+  .openui-metric-indicator__main-value {
+    font: var(--openui-text-numbers-heading-lg);
+    letter-spacing: var(--openui-text-numbers-heading-lg-letter-spacing);
+    font-variant-numeric: tabular-nums;
+  }
+
   /* A Tag in a table cell keeps its own width: the kit's Tag is a flex box, which stretches to the column. */
   .openui-table-cell .openui-tag {
     width: fit-content;

@@ -245,6 +245,17 @@ export const CHART_COLOURS: Record<ThemeChoice, readonly string[]> = {
   expressive: ["#38AAB4", "#926392", "#6B9DE5", "#F4F4F1", "#DEBCDB", "#919191", "#2E7E86"],
 };
 
+/**
+ * The ink of each tone as a chart colour, hex because the kit computes luminance: the palette's ok, wait and danger, its accent ink for info
+ * and its third text ink for neutral. A split bar whose parts are states (done, running, waiting, failed) takes these, so Failed reads as
+ * danger; `theme.test.ts` ties each to `tokens.css` and measures it at 3:1 on the surface.
+ */
+export const STATUS_COLOURS: Record<ThemeChoice, Record<"success" | "warning" | "danger" | "info" | "neutral", string>> = {
+  calm: { success: "#356A44", warning: "#7A5418", danger: "#9A3B2C", info: "#173F32", neutral: "#4D6859" },
+  electric: { success: "#AEEBBC", warning: "#F7DCA2", danger: "#FFC9C6", info: "#F4F4F1", neutral: "#CBCFF2" },
+  expressive: { success: "#7CC492", warning: "#DDAA62", danger: "#E26D6A", info: "#F4F4F1", neutral: "#949494" },
+};
+
 /** The kit's whole theme for a palette, at normal or compact density. The mode (light or dark) follows the palette's scheme. */
 export function kitTheme(choice: ThemeChoice, density: Density = "normal"): Theme {
   const chart = Object.fromEntries(CHART_KEYS.map((key) => [key, [...CHART_COLOURS[choice]]]));
