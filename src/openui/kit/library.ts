@@ -4,6 +4,8 @@ import { MarkDownRenderer as KitMarkDown } from "@openuidev/react-ui/MarkDownRen
 import { openuiComponentGroups, openuiLibrary } from "@openuidev/react-ui/genui-lib";
 import { createElement } from "react";
 import { z } from "zod/v4";
+import { MarkDownRenderer } from "./overrides/MarkDownRenderer";
+import { Table } from "./overrides/Table";
 
 /**
  * dummyPlane's OpenUI library: OpenUI's own kit (`openuiLibrary`) less what an
@@ -84,7 +86,7 @@ const Callout = defineComponent({
 });
 
 /** What dummyPlane draws itself, by name: each card adds its own (B2 Table and Markdown, B3 code, steps and tabs, B4 image and button). */
-export const OVERRIDES: DefinedComponent<any>[] = [Tag, MetricIndicatorInline, MetricIndicatorWithStrikethrough, Callout];
+export const OVERRIDES: DefinedComponent<any>[] = [Tag, MetricIndicatorInline, MetricIndicatorWithStrikethrough, Callout, Table, MarkDownRenderer];
 
 /** What a component group tells an agent, in dummyPlane's words: the kit's own notes teach forms and `$state`. */
 const NOTES: Record<string, string[]> = {

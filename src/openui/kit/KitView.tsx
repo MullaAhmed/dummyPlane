@@ -53,7 +53,9 @@ export function KitView({ text, isStreaming = false, compact = false, className,
   const guardLinks = useCallback((event: MouseEvent<HTMLElement>) => {
     const link = (event.target as Element | null)?.closest?.("a[href]");
     if (!link) return;
+    // The one way a link opens: a part's own click handler below it never runs, so a link opens once.
     event.preventDefault();
+    event.stopPropagation();
     openLink(link.getAttribute("href") ?? "");
   }, []);
   return (

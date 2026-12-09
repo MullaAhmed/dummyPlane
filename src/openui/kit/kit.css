@@ -74,8 +74,22 @@
     font-family: var(--font-mono);
   }
 
-  /* Until the Markdown override (card B2) draws only local pictures, a remote picture in Markdown is hidden: web images are not shown. */
+  /*
+   * A picture from a web address is never shown (the CSP allows none). The Markdown of MarkDownRenderer draws a placeholder for it;
+   * the Markdown of TextContent cannot take our parts, so its remote pictures are hidden here. A local picture is a blob: URL.
+   */
   .openui-markdown-renderer img:not([src^="blob:"]):not([src^="data:"]) {
     display: none;
+  }
+
+  /* A Tag in a table cell keeps its own width: the kit's Tag is a flex box, which stretches to the column. */
+  .openui-table-cell .openui-tag {
+    width: fit-content;
+  }
+
+  /* A column of numbers: mono, tabular, so the figures line up; its header is right-aligned by the Table itself. */
+  .openui-table-cell.dp-table-number {
+    font: var(--openui-text-numbers-sm);
+    font-variant-numeric: tabular-nums;
   }
 }

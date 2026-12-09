@@ -16,6 +16,7 @@ export const openuiMessages = defineMessages({
   allRows: (count: number) => `Show all ${count.toLocaleString("en-US")} rows`,
   fewerRows: "Show fewer rows",
   enlargeImage: (alt: string) => (alt ? `Enlarge ${alt}` : "Enlarge the image"),
+  imageWeb: "Web images are not shown in dummyPlane",
   imageLoading: "Loading the image",
   imageNotFound: "Image not found",
   imageRefused: "Not a PNG, JPEG, WebP or GIF image",
