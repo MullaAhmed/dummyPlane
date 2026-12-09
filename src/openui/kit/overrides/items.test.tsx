@@ -109,6 +109,33 @@ describe("Tabs, Accordion and Card take what an output needs", () => {
   });
 });
 
+describe("Accordion, folded when it first draws", () => {
+  const click = (element: Element | null | undefined) => act(async () => void element?.dispatchEvent(new MouseEvent("click", { bubbles: true, cancelable: true })));
+  const program = (body: string) => `root = Stack([${body}])`;
+
+  it("keeps every section shut until the user opens one, one at a time", async () => {
+    const host = await show(program('Accordion([AccordionItem("a", "First", [TextContent("alpha")]), AccordionItem("b", "Second", [TextContent("beta")])])'));
+    const triggers = () => [...host.querySelectorAll<HTMLElement>("button[aria-expanded]")];
+    expect(triggers().map((t) => t.textContent)).toEqual(["First", "Second"]);
+    expect(triggers().map((t) => t.getAttribute("aria-expanded"))).toEqual(["false", "false"]);
+    expect(host.textContent).not.toContain("alpha");
+    await click(triggers()[0]);
+    expect(host.textContent).toContain("alpha");
+    expect(triggers().map((t) => t.getAttribute("aria-expanded"))).toEqual(["true", "false"]);
+    await click(triggers()[1]);
+    expect(host.textContent).toContain("beta");
+    expect(host.textContent).not.toContain("alpha");
+    await click(triggers()[1]);
+    expect(host.textContent).not.toContain("beta");
+  });
+
+  it("holds any component, a chart or a table among them, that stays out of the first screen", async () => {
+    const host = await show(program('Accordion([AccordionItem("log", "Slowest files", [BarChart(["a", "b", "c"], [Series("s", [1, 2, 3])])])])'));
+    expect(host.querySelector("[data-openui-chart]")).toBeNull();
+    expect(host.textContent).toContain("Slowest files");
+  });
+});
+
 describe("Progress", () => {
   it("is the share of a ratio, between 0 and 100, and 0 for what is no number", () => {
     expect(shareOf(30, 60)).toEqual({ value: 30, max: 60, percent: 50 });
