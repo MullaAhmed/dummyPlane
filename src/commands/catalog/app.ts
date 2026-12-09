@@ -28,8 +28,14 @@ export const APP: readonly Command[] = [
     run: () => toggleMaximizeWindow(),
   }),
   command("window.close", { section: windowSection, available: always, run: () => closeWindow() }),
-  // Settings opens as the project's Settings tab (ProjectView draws it): offered in a project only. On screen already, Ctrl+, hands it the keyboard.
-  command("app.settings", { section: help, shortcut: "Ctrl+,", available: inProject, run: () => (settingsOpen() ? void enterSettings() : openSettings()) }),
+  // Settings opens as the project's Settings tab (ProjectView draws it), or as its floating page on Home (App draws it):
+  // offered in a project and on Home. On screen already, Ctrl+, hands it the keyboard.
+  command("app.settings", {
+    section: help,
+    shortcut: "Ctrl+,",
+    available: (ctx) => ctx.project || projectsStore.getState().view === "home",
+    run: () => (settingsOpen() ? void enterSettings() : openSettings()),
+  }),
   command("app.settings.menus", { section: help, available: inProject, run: () => void openSettings("menus") }),
   command("app.settings.modelLevels", { section: help, available: inProject, run: () => openSettingsAt("agents", "[data-model-levels]") }),
   // Opens the choice itself, in its dialog, not Settings: a command opened it, so it shows at once. In Help with the other

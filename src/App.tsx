@@ -16,6 +16,7 @@ import { FleetAgentDialog } from "@/fleet/FleetAgentDialog";
 import { QuietBoundary } from "@/components/ErrorBoundary";
 import { HINT_DELAY_MS, TooltipProvider } from "@/components/ui/tooltip";
 import { HomeScreen } from "@/home/HomeScreen";
+import { SettingsHost } from "@/settings/SettingsPage";
 import { AppToaster } from "@/shell/AppToaster";
 import { ProjectView } from "@/shell/ProjectView";
 import { StatusScreen } from "@/shell/StatusScreen";
@@ -61,7 +62,13 @@ export default function App() {
 
   return (
     <TooltipProvider delayDuration={HINT_DELAY_MS}>
-      {view === "home" && <HomeScreen />}
+      {/* Settings opens from Home too, as its floating page: no setting waits for a project (the per-repo ones say so). */}
+      {view === "home" && (
+        <>
+          <HomeScreen />
+          <SettingsHost />
+        </>
+      )}
       {view === "project" && <ProjectView />}
       {view === "loading" && <StatusScreen message={t.loading} />}
       {view === "error" && <StatusScreen failed message={t.startFailed} detail={errorDetail(error)} />}

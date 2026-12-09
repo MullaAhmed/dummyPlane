@@ -3,12 +3,14 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { projectsStore } from "@/store/projects";
 import App from "./App";
 
 vi.mock("@/app/boot", () => ({ boot: () => Promise.reject(new Error("local server refused")) }));
 // The canvas and the palette pull Excalidraw, which does not load under Vitest.
 vi.mock("@/shell/ProjectView", () => ({ ProjectView: () => null }));
 vi.mock("@/home/HomeScreen", () => ({ HomeScreen: () => null }));
+vi.mock("@/settings/SettingsPage", () => ({ SettingsHost: () => <div data-settings-host /> }));
 vi.mock("@/commands/Palette", () => ({ Palette: () => null }));
 vi.mock("@/accounts/AccountsDialog", () => ({ AccountsDialog: () => null }));
 vi.mock("@/agents/ArrangeLayoutMenu", () => ({ ArrangeLayoutMenu: () => null }));
@@ -35,5 +37,20 @@ it("says the start failed instead of loading forever", async () => {
     expect([...host.querySelectorAll("button")].some((b) => b.textContent === action)).toBe(true);
   }
   expect(host.textContent).not.toContain("Chargement…");
+  await act(async () => root.unmount());
+});
+
+it("draws the floating Settings page on Home as well as in a project: Ctrl+, has a page to open", async () => {
+  mockWindows("main");
+  mockIPC(() => undefined);
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<App />));
+  await act(async () => projectsStore.setState({ view: "home", error: undefined }));
+  expect(host.querySelector("[data-settings-host]")).not.toBeNull();
+  await act(async () => projectsStore.setState({ view: "project" }));
+  // In a project the page is ProjectView's own (mocked out here): App draws no second one.
+  expect(host.querySelector("[data-settings-host]")).toBeNull();
   await act(async () => root.unmount());
 });

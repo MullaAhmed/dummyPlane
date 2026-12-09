@@ -117,7 +117,7 @@ export const agentPresetsMessages = defineMessages({
     installPlugin: "Install",
     installPluginLabel: (plugin: string) => `Install ${plugin} in a terminal`,
     installTitle: (plugin: string) => `Install ${plugin}`,
-    installNoCanvas: "Show a canvas to open the install terminal",
+    installNoCanvas: "Open a canvas to run the install terminal",
     installFailed: "Could not open the install terminal",
     /** A carried server whose command is not on the PATH: what to install, by the command. */
     install: {
@@ -201,7 +201,9 @@ export const agentPresetsMessages = defineMessages({
     edit: "Edit presets",
     start: (name: string) => `Start an agent from ${name}`,
     dragHint: "Click to start an agent, or drag it onto the canvas",
-    noCanvas: "Show a canvas to start an agent from a preset",
+    noCanvas: "Open a canvas to start an agent from a preset",
+    /** On a tab that is no canvas (Settings, Code Studio): a click brings the last canvas back and starts there. */
+    startOnLast: "Starts on your last canvas",
     launchFailed: "Could not start the agent",
     launchNext: "Check the repo's folder, then try again",
     /** A preset whose CLI is not on this PC: its row says so, and Install opens the ＋ menu's install step. */

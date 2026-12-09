@@ -92,7 +92,10 @@ describe("the registry", () => {
     expect(commandFor(COMMANDS, "Ctrl+Tab", empty)).toBeNull();
     expect(commandFor(COMMANDS, "Ctrl+P", home)?.id).toBe("palette.goTo");
     expect(commandFor(COMMANDS, "Ctrl+,", empty)?.id).toBe("app.settings");
-    expect(commandFor(COMMANDS, "Ctrl+,", home)).toBeNull();
+    // Home has no project and Settings opens there as its floating page.
+    projectsStore.setState({ view: "home" } as never);
+    expect(commandFor(COMMANDS, "Ctrl+,", home)?.id).toBe("app.settings");
+    projectsStore.setState({ view: "project" } as never);
   });
 
   it("says when a command fails", async () => {

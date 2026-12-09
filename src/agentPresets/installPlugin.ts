@@ -5,7 +5,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { currentWorkArea } from "@/shell/lane";
-import { canvasShown } from "./launchPreset";
+import { showCanvas } from "./launchPreset";
 import { agentPresetsMessages } from "./messages";
 
 /**
@@ -24,7 +24,8 @@ export const canInstallPlugin = (plugin: string): boolean => PLUGIN_ID.test(plug
 export async function installPresetPlugin(plugin: string): Promise<string | null> {
   const t = messages(agentPresetsMessages).missing;
   if (!canInstallPlugin(plugin)) return null;
-  if (!canvasShown()) {
+  // From Settings, which is a tab of its own: the last canvas comes back, and the terminal opens there.
+  if (!(await showCanvas())) {
     toastError(t.installNoCanvas);
     return null;
   }

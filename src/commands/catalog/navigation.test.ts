@@ -293,12 +293,17 @@ describe("Settings", () => {
     document.body.replaceChildren();
   });
 
-  it("opens the Settings tab on Ctrl+,, in a project only", async () => {
+  it("opens the Settings tab on Ctrl+, in a project, and its floating page on Home", async () => {
     const settings = find(APP, "app.settings");
     expect(settings.shortcut).toBe("Ctrl+,");
     expect(labelOf(settings, busy)).toBe("Open settings");
     expect(settings.keywords).toEqual(expect.arrayContaining(["settings", "preferences", "options", "config"]));
+    // Home has no project, and Settings does not wait for one; a screen that is neither (still loading) has none to offer.
+    projectsStore.setState({ view: "home" } as never);
+    expect(settings.available(home)).toBe(true);
+    projectsStore.setState({ view: "loading" } as never);
     expect(settings.available(home)).toBe(false);
+    projectsStore.setState({ view: "project" } as never);
     expect(settings.available(busy)).toBe(true);
     await settings.run(busy);
     expect(created).toEqual([{ projectId: "p1", name: "Settings", kind: "settings" }]);

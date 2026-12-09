@@ -10,6 +10,9 @@ vi.mock("@/agents/launchAgent", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/agents/launchAgent")>()),
   launchAgent: vi.fn(async () => "install1"),
 }));
+// A tab that is no canvas brings the last canvas back first: its scene drawn is the canvas's own.
+const { bringCanvas } = vi.hoisted(() => ({ bringCanvas: vi.fn() }));
+vi.mock("@/canvas/canvasOnScreen", () => ({ canvasOnScreen: bringCanvas }));
 // Where the install terminal arrives is the canvas's own; here only that it does.
 const { arrive } = vi.hoisted(() => ({ arrive: vi.fn() }));
 vi.mock("@/canvas/arrive", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/canvas/arrive")>()), arrive }));
@@ -19,6 +22,8 @@ const workspace = (kind: Workspace["kind"]): Workspace => ({ id: "w1", projectId
 beforeEach(() => {
   vi.mocked(launchAgent).mockClear();
   arrive.mockClear();
+  bringCanvas.mockReset();
+  bringCanvas.mockResolvedValue(null);
   projectsStore.setState({
     projects: [{ id: "p1", name: "Repo", path: "D:/repo", position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 }],
     activeId: "p1",
@@ -45,7 +50,21 @@ describe("a missing plugin's install", () => {
     expect(arrive).toHaveBeenCalledWith("install1");
   });
 
-  it("installs nothing for an id it does not take, nor without a canvas on screen", async () => {
+  it("opens the last canvas from Settings and installs there, in one go", async () => {
+    const canvas = { ...workspace("canvas"), id: "w2" };
+    workspacesStore.setState({ workspaces: [workspace("settings"), canvas], activeId: "w1" });
+    bringCanvas.mockImplementation(async () => {
+      workspacesStore.setState({ activeId: "w2" });
+      return {} as never;
+    });
+    expect(await installPresetPlugin("codex@openai-codex")).toBe("install1");
+    expect(bringCanvas).toHaveBeenCalledTimes(1);
+    expect(workspacesStore.getState().activeId).toBe("w2");
+    expect(launchAgent).toHaveBeenCalledTimes(1);
+    expect(arrive).toHaveBeenCalledWith("install1");
+  });
+
+  it("installs nothing for an id it does not take, nor in a project with no canvas", async () => {
     expect(await installPresetPlugin("x@y && calc")).toBeNull();
     workspacesStore.setState({ workspaces: [workspace("notes")] });
     expect(await installPresetPlugin("codex@openai-codex")).toBeNull();

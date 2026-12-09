@@ -31,6 +31,10 @@ vi.mock("@/agents/launchAgent", async (importOriginal) => ({
 const { arriveLaunched } = vi.hoisted(() => ({ arriveLaunched: vi.fn() }));
 vi.mock("@/agents/arrivals", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/agents/arrivals")>()), arriveLaunched }));
 
+// A tab that is no canvas brings the last canvas back before a start: here that is selecting it, its scene drawn.
+const { bringCanvas } = vi.hoisted(() => ({ bringCanvas: vi.fn() }));
+vi.mock("@/canvas/canvasOnScreen", () => ({ canvasOnScreen: bringCanvas }));
+
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const PROJECT = "proj1";
@@ -95,6 +99,8 @@ beforeEach(() => {
     return undefined;
   });
   vi.mocked(launchAgent).mockClear();
+  bringCanvas.mockReset();
+  bringCanvas.mockResolvedValue(null);
   vi.mocked(toastError).mockClear();
   arriveLaunched.mockClear();
   projectsStore.setState({
@@ -299,13 +305,33 @@ describe("starting an agent from a preset", () => {
     expect(rowOf("a").getAttribute("aria-disabled")).toBe("false");
   });
 
+  it("starts on the last canvas from a tab that is none, bringing it back: the row says so and takes no drag", async () => {
+    const canvas = { ...workspace("canvas"), id: "w2", name: "Canvas" };
+    workspacesStore.setState({ workspaces: [{ ...workspace("settings"), name: "Settings" }, canvas], activeId: "w1" });
+    bringCanvas.mockImplementation(async () => {
+      workspacesStore.setState({ activeId: "w2" });
+      return {} as never;
+    });
+    hold([preset("a", "Alpha")]);
+    await show();
+    expect(rowOf("a").getAttribute("aria-disabled")).toBe("false");
+    expect(rowOf("a").getAttribute("draggable")).toBe("false");
+    expect(panel()?.textContent).toContain("Starts on your last canvas");
+    expect(panel()?.textContent).not.toContain("Open a canvas");
+    await act(async () => rowOf("a").click());
+    await vi.waitFor(() => expect(launchAgent).toHaveBeenCalledWith("claude", expect.any(Object), expect.any(Object), "a"));
+    expect(bringCanvas).toHaveBeenCalledTimes(1);
+    expect(workspacesStore.getState().activeId).toBe("w2");
+    await vi.waitFor(() => expect(panel()).toBeNull());
+  });
+
   it("launches nothing without a canvas, and stays: the rows are greyed and say why", async () => {
     workspacesStore.setState({ workspaces: [workspace("code")], activeId: "w1" });
     hold([preset("a", "Alpha")]);
     await show();
     expect(rowOf("a").getAttribute("aria-disabled")).toBe("true");
     expect(rowOf("a").getAttribute("draggable")).toBe("false");
-    expect(panel()?.textContent).toContain("Show a canvas to start an agent from a preset");
+    expect(panel()?.textContent).toContain("Open a canvas to start an agent from a preset");
     await act(async () => rowOf("a").click());
     expect(launchAgent).not.toHaveBeenCalled();
     expect(panel()).not.toBeNull();

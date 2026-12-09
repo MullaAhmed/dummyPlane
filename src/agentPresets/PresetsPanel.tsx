@@ -137,7 +137,9 @@ function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeav
   const presets = useAgentPresets((s) => (projectId ? (s.byProject[projectId]?.presets ?? NO_PRESETS) : NO_PRESETS));
   const defaultId = useAgentPresets((s) => (projectId ? (s.byProject[projectId]?.defaultId ?? null) : null));
   const subagentDefaultId = useAgentPresets((s) => (projectId ? (s.byProject[projectId]?.subagentDefaultId ?? null) : null));
+  // A canvas on screen takes a drag; a click starts on the last canvas shown, brought back, when the project has one.
   const canvas = useWorkspaces((s) => isCanvas(s.workspaces.find((w) => w.id === s.activeId)));
+  const hasCanvas = useWorkspaces((s) => s.workspaces.some(isCanvas));
   const ready = projectId !== null && status === "ready";
   // A second press while the first still makes its preset would make another.
   const creating = useRef(false);
@@ -210,7 +212,7 @@ function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeav
     </div>
   ) : (
     <>
-      <p className="px-1 pb-1 text-xs text-dp-text-3">{canvas ? p.dragHint : p.noCanvas}</p>
+      <p className="px-1 pb-1 text-xs text-dp-text-3">{canvas ? p.dragHint : hasCanvas ? p.startOnLast : p.noCanvas}</p>
       <ul aria-label={t.list} className="flex flex-col">
         {presets.map((preset) => (
           <li key={preset.id}>
@@ -218,7 +220,8 @@ function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeav
               preset={preset}
               isDefault={preset.id === defaultId}
               isSubagentDefault={preset.id === subagentDefaultId}
-              canvas={canvas}
+              canvas={hasCanvas}
+              shown={canvas}
               onLaunched={onLeave}
               onLeave={onLeave}
               onDrag={onDrag}
@@ -256,14 +259,17 @@ function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeav
 /**
  * A preset of the pop-up: a press starts an agent from it and the pop-up goes once it has (`onLaunched`); a drag onto
  * the canvas starts it where it lands (`presetDrag.ts`), the pop-up letting the pointer through meanwhile (`onDrag`).
- * Its name and marks, then what it sets up. Without a canvas on screen it is
+ * Its name and marks, then what it sets up. Without a canvas in the project it is
  * greyed by its ink, the line over the list saying why.
  */
 function PanelRow(props: {
   preset: AgentPreset;
   isDefault: boolean;
   isSubagentDefault: boolean;
+  /** The project has a canvas to start it on, shown or not. */
   canvas: boolean;
+  /** A canvas is on screen: a drag may land on it. */
+  shown: boolean;
   onLaunched: () => void;
   onLeave: () => void;
   onDrag: (on: boolean) => void;
@@ -284,7 +290,7 @@ function PanelRow(props: {
         data-panel-preset={preset.id}
         aria-label={t.panel.start(preset.name)}
         aria-disabled={!canvas}
-        draggable={canvas}
+        draggable={canvas && props.shown}
         onDragStart={(e) => {
           startPresetDrag(e, preset.id, preset.name);
           props.onDrag(true);
