@@ -5,12 +5,16 @@ import { lastKeyTime, TYPING_MS, userIsWriting } from "@/canvas/typing";
 import { goToAgent } from "@/commands/goToRun";
 import { paletteStore } from "@/commands/paletteState";
 import { pendingUiRequest } from "@/commands/uiRequests";
+import { unsentChangedWithin } from "@/nodes/terminal/draft";
 import { agentActivityStore } from "@/store/agentActivity";
 import { projectsStore } from "@/store/projects";
 import { currentWaitingAgents } from "./waitingAgents";
 
 /** How often a jump that cannot happen yet looks again: nothing tells it that a menu closed or that the keyboard left a terminal. */
 export const RETRY_MS = 500;
+
+/** How long an unsent line in the terminal the user is in keeps them there, from the last time they changed it. */
+export const LINE_MS = 60_000;
 
 /**
  * What stands over the canvas while it is open: a dialog, a menu or popover (Radix ones), the radial menu, the floating
@@ -58,6 +62,8 @@ function reset() {
  * the window is focused, the canvas is not in reading mode, no dialog or menu is open, the keyboard is not in
  * another terminal that waits, no agent taken to is still waiting, and the user has paused writing (no key for
  * 3 s, and no unsent draft in the focused field for 10 s: a field that merely rests focused does not hold it).
+ * An unsent line in the terminal the user is in holds it longer, until it is sent or left alone for `LINE_MS`;
+ * a line left in another terminal does not, nor does one in the very terminal to go to.
  * Otherwise it looks again later, and an agent that stopped waiting meanwhile is dropped.
  */
 function follow() {
@@ -76,12 +82,13 @@ function follow() {
   const holder = keyboard !== null && ids.has(keyboard) ? keyboard : null;
   if (holder !== null && !pending.has(holder)) followed = holder;
   const next = waiting.find((agent) => (holder === null ? pending.has(agent.id) : agent.id === holder && pending.has(holder)));
-  if (next && (followed === null || next.id === holder) && !awayFromCanvas() && canvasStore.getState().view.mode !== "reading" && !overlayIsOpen() && !userIsWriting()) {
+  const midLine = keyboard !== null && keyboard !== next?.id && unsentChangedWithin(keyboard, LINE_MS);
+  if (next && (followed === null || next.id === holder) && !awayFromCanvas() && canvasStore.getState().view.mode !== "reading" && !overlayIsOpen() && !userIsWriting() && !midLine) {
     pending.delete(next.id);
     followed = next.id;
     goToAgent(next);
   }
-  // Keys keep the way shut for what is left of their 3 s at least; a draft is looked at again every RETRY_MS.
+  // Keys keep the way shut for what is left of their 3 s at least; a draft or a terminal's line is looked at again every RETRY_MS.
   if (pending.size > 0) retry = setTimeout(follow, Math.max(RETRY_MS, lastKeyTime() + TYPING_MS - Date.now()));
 }
 

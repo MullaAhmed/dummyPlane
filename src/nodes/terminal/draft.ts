@@ -77,6 +77,12 @@ export function hasUnsentInput(nodeId: string, now = Date.now()): boolean {
   return true;
 }
 
+/** Whether the terminal holds unsent text the user changed within the last `ms`. Unlike `hasUnsentInput`, an older draft is left as it is. */
+export function unsentChangedWithin(nodeId: string, ms: number, now = Date.now()): boolean {
+  const draft = drafts.get(nodeId);
+  return draft !== undefined && now - draft.at < ms;
+}
+
 /** Whether any terminal holds text the user wrote and has not sent or left (`hasUnsentInput`): they are in the middle of a sentence somewhere. */
 export function unsentAnywhere(now = Date.now()): boolean {
   return [...drafts.keys()].some((nodeId) => hasUnsentInput(nodeId, now));

@@ -6,13 +6,14 @@ import { DRAFT_MS, TYPING_MS } from "@/canvas/typing";
 import { goToAgent } from "@/commands/goToRun";
 import { paletteStore } from "@/commands/paletteState";
 import { requestUi } from "@/commands/uiRequests";
+import { clearDraft, hasUnsentInput, trackInput } from "@/nodes/terminal/draft";
 import { agentActivityStore } from "@/store/agentActivity";
 import { fleetDecisionsStore } from "@/store/fleetDecisions";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
-import { installFollowWaiting, RETRY_MS } from "./followWaiting";
+import { installFollowWaiting, LINE_MS, RETRY_MS } from "./followWaiting";
 
 vi.mock("@/commands/goToRun", () => ({ goToAgent: vi.fn() }));
 
@@ -83,6 +84,7 @@ beforeEach(() => {
 
 afterEach(() => {
   uninstall();
+  for (const id of ["a", "b", "c"]) clearDraft(id);
   hasFocus.mockRestore();
   vi.useRealTimers();
 });
@@ -230,10 +232,68 @@ describe("while the user writes", () => {
     expect(gone()).toEqual(["a"]);
   });
 
-  it("does not take the text of a terminal's input for a draft", () => {
-    const screen = xterm("c");
-    screen.value = "ls -la";
+  /** A terminal the user is in, with a line typed and not sent. */
+  function halfTyped(nodeId: string) {
+    const screen = xterm(nodeId);
+    screen.focus();
     type(screen);
+    trackInput(nodeId, "ls -la");
+    return screen;
+  }
+
+  it("stays while the terminal the user is in holds an unsent line, and goes once it is sent", () => {
+    halfTyped("c");
+    wait("a");
+    pass(TYPING_MS + RETRY_MS);
+    expect(goToAgent).not.toHaveBeenCalled();
+    trackInput("c", "\r");
+    pass(RETRY_MS);
+    expect(gone()).toEqual(["a"]);
+  });
+
+  it("goes a minute after the last key of a line left unsent", () => {
+    halfTyped("c");
+    wait("a");
+    pass(LINE_MS - 1);
+    expect(goToAgent).not.toHaveBeenCalled();
+    pass(1);
+    expect(gone()).toEqual(["a"]);
+    // The line is still there for dummyPlane's own notices to leave alone.
+    expect(hasUnsentInput("c")).toBe(true);
+  });
+
+  it("starts the minute over at each change to the line", () => {
+    const screen = halfTyped("c");
+    wait("a");
+    pass(50_000);
+    type(screen);
+    trackInput("c", "h");
+    pass(LINE_MS - 1);
+    expect(goToAgent).not.toHaveBeenCalled();
+    pass(1);
+    expect(gone()).toEqual(["a"]);
+  });
+
+  it("holds for a line pasted with the mouse: no key was pressed", () => {
+    xterm("c").focus();
+    trackInput("c", "\x1b[200~git push\x1b[201~");
+    wait("a");
+    pass(TYPING_MS + RETRY_MS);
+    expect(goToAgent).not.toHaveBeenCalled();
+  });
+
+  it("is not held by a line left unsent in a terminal the user is not in", () => {
+    trackInput("b", "half a sentence");
+    const screen = xterm("c");
+    screen.focus();
+    type(screen);
+    wait("a");
+    pass(TYPING_MS);
+    expect(gone()).toEqual(["a"]);
+  });
+
+  it("goes to the terminal the user is in when it asks, line or not: nothing takes them from it", () => {
+    halfTyped("a");
     wait("a");
     pass(TYPING_MS);
     expect(gone()).toEqual(["a"]);
