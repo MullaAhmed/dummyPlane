@@ -3,8 +3,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { revealNode } from "@/canvas/arrive";
-import { groupInfoOf, type Rect } from "@/canvas/groups";
+import { createGroupFrame, groupInfoOf, withGroupFolded, type Rect } from "@/canvas/groups";
 import { createNodeElement } from "@/canvas/nodeElement";
+import { NEW_MISSION } from "@/mission/mission";
+import { fleetSession } from "@/nodes/terminal/launch";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { groupItemAnchors } from "./attachments";
@@ -60,7 +62,7 @@ const terminal = (name: string, extra: Partial<TerminalPayload> = {}): TerminalP
   ...extra,
 });
 
-const node = (kind: "terminal" | "note" | "output" | "kanban", id: string, x: number, y: number, data: object = {}) => {
+const node = (kind: "terminal" | "fleet" | "note" | "output" | "kanban", id: string, x: number, y: number, data: object = {}) => {
   const base = createNodeElement(kind, { x: 0, y: 0 }) as unknown as ExcalidrawElement;
   return { ...base, id, x, y, customData: { ...base.customData, ...data } } as ExcalidrawElement;
 };
@@ -177,5 +179,145 @@ describe("a family's group and what its agents showed", () => {
       const children = scene.filter((e) => !e.isDeleted && spawnedBy(e.id) === "batman");
       for (const child of children) expect(overlap(child, output), `${task}: ${child.id}`).toBe(0);
     }
+  });
+});
+
+describe("a family's group and its neighbours", () => {
+  const frameOf = (result: { elements: ExcalidrawElement[]; frameId: string }) => result.elements.find((e) => e.id === result.frameId)!;
+  const of = (result: { elements: ExcalidrawElement[] }, id: string) => result.elements.find((e) => e.id === id)!;
+  /** Where the parent's first sub-agent goes: right of it, the flowchart's gap away. */
+  const spotRightOf = (parent: ExcalidrawElement) => ({ x: parent.x + parent.width + GROUP_GAP, y: parent.y });
+
+  it("moves a neighbour right of the parent, where its first sub-agent goes, out of the way, right or down, and frames the family", () => {
+    const spot = spotRightOf(at("batman"));
+    scene = [...scene, node("terminal", "joker", spot.x, spot.y)];
+    const result = withFamilyGroup(scene, "batman", () => null, options)!;
+    expect(result).not.toBeNull();
+    const frame = frameOf(result);
+    // The frame last, above its members, as Excalidraw keeps it, though something moved.
+    expect(result.elements[result.elements.length - 1].id).toBe(frame.id);
+    expect(of(result, "batman").frameId).toBe(frame.id);
+    const joker = of(result, "joker");
+    expect(joker.frameId).toBeNull();
+    // The smallest move that clears the frame: just past its right edge, a group's gap away, on its row.
+    expect({ x: joker.x, y: joker.y }).toEqual({ x: frame.x + frame.width + GROUP_GAP, y: spot.y });
+  });
+
+  it("keeps two neighbours in their order as they make room, apart", () => {
+    const spot = spotRightOf(at("batman"));
+    scene = [...scene, node("terminal", "joker", spot.x, spot.y), node("terminal", "penguin", spot.x + 720 + NODE_GAP, spot.y)];
+    const result = withFamilyGroup(scene, "batman", () => null, options)!;
+    const frame = frameOf(result);
+    const [joker, penguin] = [of(result, "joker"), of(result, "penguin")];
+    expect(joker.x).toBeLessThan(penguin.x);
+    // The second keeps its place beside the first: the gap between them as it was.
+    expect(penguin.x - (joker.x + joker.width)).toBe(NODE_GAP);
+    expect(penguin.y).toBe(joker.y);
+    for (const e of [joker, penguin]) expect(overlap(e, frame), e.id).toBe(0);
+  });
+
+  it("never moves a neighbour into another group where it lands: that group makes room in turn, whole", () => {
+    const spot = spotRightOf(at("batman"));
+    const family = frameAround([rect(at("batman")), { ...spot, width: 720, height: 440 }]);
+    // Clear of the family's frame, but where the neighbour it pushes lands.
+    const robinAt = { x: family.x + family.width + GROUP_GAP + 40, y: spot.y };
+    const other = createGroupFrame(frameAround([{ ...robinAt, width: 720, height: 440 }]), "Gotham", { role: "general", pantheon: "greek" }) as unknown as ExcalidrawElement;
+    expect(overlap(other, family)).toBe(0);
+    scene = [...scene, node("terminal", "joker", spot.x, spot.y), { ...node("terminal", "robin", robinAt.x, robinAt.y), frameId: other.id }, other];
+    const result = withFamilyGroup(scene, "batman", () => null, options)!;
+    expect(result).not.toBeNull();
+    const [joker, robin, gotham] = [of(result, "joker"), of(result, "robin"), of(result, other.id)];
+    expect(joker.frameId).toBeNull();
+    expect(overlap(joker, gotham)).toBe(0);
+    expect(overlap(joker, frameOf(result))).toBe(0);
+    expect(robin.frameId).toBe(other.id);
+    expect({ dx: robin.x - robinAt.x, dy: robin.y - robinAt.y }).toEqual({ dx: gotham.x - other.x, dy: gotham.y - other.y });
+  });
+
+  it("never pulls in a neighbour that stands in another group: that group moves whole, its member still in it", () => {
+    const spot = spotRightOf(at("batman"));
+    const other = createGroupFrame(frameAround([{ ...spot, width: 720, height: 440 }]), "Gotham", { role: "general", pantheon: "greek" }) as unknown as ExcalidrawElement;
+    scene = [...scene, { ...node("terminal", "robin", spot.x, spot.y), frameId: other.id }, other];
+    const result = withFamilyGroup(scene, "batman", () => null, options)!;
+    expect(result).not.toBeNull();
+    const frame = frameOf(result);
+    const [robin, gotham] = [of(result, "robin"), of(result, other.id)];
+    expect(robin.frameId).toBe(other.id);
+    expect(inside(rect(robin), rect(gotham))).toBe(true);
+    expect({ dx: robin.x - spot.x, dy: robin.y - spot.y }).toEqual({ dx: gotham.x - other.x, dy: gotham.y - other.y });
+    expect(overlap(gotham, frame)).toBe(0);
+    expect(result.elements.filter((e) => e.frameId === frame.id).map((e) => e.id)).toEqual(["batman"]);
+  });
+
+  it("gives no group when the room would move what the user holds: a node they drag, pinned or locked; a folded group's terminal holds nothing", () => {
+    const spot = spotRightOf(at("batman"));
+    const joker = node("terminal", "joker", spot.x, spot.y);
+    expect(withFamilyGroup([...scene, { ...joker, customData: { ...joker.customData, pinned: true } }], "batman", () => null, options)).toBeNull();
+    expect(withFamilyGroup([...scene, { ...joker, locked: true }], "batman", () => null, options)).toBeNull();
+    expect(withFamilyGroup([...scene, joker], "batman", () => null, { ...options, isDragged: (id) => id === "joker" })).toBeNull();
+    const folded = createGroupFrame(frameAround([{ ...spot, width: 720, height: 440 }]), "Gotham", { role: "general", pantheon: "greek" }) as unknown as ExcalidrawElement;
+    const foldedGroup = { ...folded, customData: withGroupFolded(folded.customData, true) } as ExcalidrawElement;
+    expect(withFamilyGroup([...scene, { ...joker, frameId: folded.id, locked: true }, foldedGroup], "batman", () => null, options)).not.toBeNull();
+  });
+
+  it("frames the family as spawn_agent opens a sub-agent with a neighbour where it goes: the neighbour clear of the frame and of the sub-agent", async () => {
+    const spot = spotRightOf(at("batman"));
+    scene = [...scene, node("terminal", "joker", spot.x, spot.y)];
+    await spawnAgent("batman", { task: "One" });
+    const frames = scene.filter((e) => e.type === "frame" && !e.isDeleted);
+    expect(frames).toHaveLength(1);
+    const [child] = scene.filter((e) => spawnedBy(e.id) === "batman");
+    expect(child.frameId).toBe(frames[0].id);
+    expect(at("joker").frameId).toBeNull();
+    expect(overlap(at("joker"), frames[0])).toBe(0);
+    expect(overlap(at("joker"), child)).toBe(0);
+  });
+});
+
+describe("a Fleet's family", () => {
+  async function fleet(mission?: { board: string }) {
+    await nodesStore.getState().create("fleet", {
+      workspaceId: "w1",
+      kind: "fleet",
+      payload: { name: "Fleet", session: fleetSession("Fleet", { cwd: "C:/code", shell: "pwsh" }), ...(mission ? { mission: { ...NEW_MISSION, ...mission } } : {}) },
+    });
+    scene = [...scene, node("fleet", "fleet", 0, 3000)];
+  }
+  const framesNow = () => scene.filter((e) => e.type === "frame" && !e.isDeleted);
+
+  it("frames the Fleet with its ad-hoc sub-agents, the second in the same group, laid out as their flowchart", async () => {
+    await fleet();
+    await spawnAgent("fleet", { task: "One" });
+    await spawnAgent("fleet", { task: "Two" });
+    expect(framesNow()).toHaveLength(1);
+    const [frame] = framesNow();
+    const children = scene.filter((e) => !e.isDeleted && spawnedBy(e.id) === "fleet");
+    expect(children).toHaveLength(2);
+    for (const e of [at("fleet"), ...children]) {
+      expect(e.frameId, e.id).toBe(frame.id);
+      expect(inside(rect(e), rect(frame)), e.id).toBe(true);
+    }
+    expect({ x: children[0].x, y: children[0].y }).toEqual(spotRightOfFleet());
+    expect(layoutSpawnTree(scene, spawnedBy, "fleet")).toBeNull();
+    function spotRightOfFleet() {
+      const f = at("fleet");
+      return { x: f.x + f.width + GROUP_GAP, y: f.y };
+    }
+  });
+
+  it("leaves its docked mission's board out of the group, docked beside the Fleet under it", async () => {
+    await fleet({ board: "board" });
+    const f = at("fleet");
+    const dock = f.x + f.width + GROUP_GAP;
+    scene = [...scene, node("kanban", "board", dock, f.y)];
+    await spawnAgent("fleet", { task: "One" });
+    const [frame] = framesNow();
+    expect(frame).toBeDefined();
+    expect(at("fleet").frameId).toBe(frame.id);
+    const board = at("board");
+    expect(board.frameId).toBeNull();
+    expect(board.x).toBe(dock);
+    expect(overlap(board, frame)).toBe(0);
+    expect(board.y).toBeGreaterThan(frame.y + frame.height);
   });
 });

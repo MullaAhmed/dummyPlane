@@ -1,9 +1,12 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { createGroupFrame, type Rect } from "@/canvas/groups";
+import { canvasStore } from "@/canvas/canvasStore";
+import { createGroupFrame, groupInfoOf, type Rect } from "@/canvas/groups";
 import { NODE_SIZE, nodeKindOf } from "@/canvas/nodeElement";
 import { notesByHost } from "@/nodes/note/link";
+import { withRoomForGroups } from "./groupRoom";
 import { frameAround, GROUP_GAP, overlap } from "./groupLayout";
-import { spawnTreeOf, type ParentOf } from "./spawnLayout";
+import { sceneAccess } from "./sceneAccess";
+import { isPinned, spawnTreeOf, type ParentOf } from "./spawnLayout";
 
 /**
  * The group an agent in no group gathers its sub-agents in: spawn_agent
@@ -24,6 +27,15 @@ import { spawnTreeOf, type ParentOf } from "./spawnLayout";
  * too when the frame would cover it, as "Group" takes a selection's outputs in:
  * left out, it stood in the way and no group was made, or it stayed behind,
  * outside the frame, when the group moved or was laid out.
+ *
+ * A Fleet's family is framed the same way, the Fleet in it with its ad-hoc
+ * sub-agents: a Fleet is otherwise wired to its groups, not held in one, but
+ * the flowchart grows only its root's frame. Its mission (its board, its
+ * Manager and team, in their own group) is never taken in: it settles under the
+ * family once the tree is laid out (./missionLayout.ts `settledMission`).
+ *
+ * Whatever else stands where the frame goes moves out of its way, as when a
+ * group grows (./groupRoom.ts): before, the family got no group at all.
  */
 
 export interface FamilyOptions {
@@ -43,6 +55,31 @@ export interface FamilyOptions {
    * for anything else. Without it, nothing but the tree goes in.
    */
   itemAnchor?: (elements: readonly ExcalidrawElement[]) => (element: ExcalidrawElement) => string | null;
+  /**
+   * The mission of the Fleet `fleetId` as `elements` hold it (./missionLayout.ts `missionBlockOf`); nothing for any other
+   * root. Neither taken in nor in the way: it settles under the family once the tree is laid out.
+   */
+  missionOf?: (elements: readonly ExcalidrawElement[], fleetId: string) => ReadonlySet<string> | null | undefined;
+  /** Whether the user drags the node or frame `id` now (`draggedNow`): the room made for the frame never moves it. */
+  isDragged?: (id: string) => boolean;
+}
+
+/** What the user drags in workspace `workspaceId`'s scene at this moment, on screen: nothing when it is not shown. */
+export function draggedNow(workspaceId: string): (id: string) => boolean {
+  const api = sceneAccess(workspaceId)?.shown ? canvasStore.getState().api : null;
+  const state = api?.getAppState();
+  return (id) => Boolean(state?.selectedElementsAreBeingDragged && state.selectedElementIds[id]);
+}
+
+/**
+ * A node or frame the room made for a family's frame must leave where it is: one the user drags (or whose frame they
+ * drag), pins (a sub-agent moved by hand) or locks. Not a folded group's terminal, which its fold locks, not the user.
+ */
+function heldByUser(element: ExcalidrawElement, byId: ReadonlyMap<string, ExcalidrawElement>, isDragged: (id: string) => boolean): boolean {
+  if (isDragged(element.id) || (element.frameId !== null && isDragged(element.frameId)) || isPinned(element)) return true;
+  if (!element.locked) return false;
+  const frame = element.frameId ? byId.get(element.frameId) : undefined;
+  return !(nodeKindOf(element) === "terminal" && frame && groupInfoOf(frame)?.folded);
 }
 
 const random = () => Math.floor(Math.random() * 2 ** 31);
@@ -55,17 +92,20 @@ function changed<T extends ExcalidrawElement>(element: T, fields: Partial<T>): T
 /**
  * The scene with a new group around `parentId`'s family, and the group's id;
  * null when its sub-agent opens beside it instead, as before. A family gets a
- * group when its whole live spawn tree is terminals in no frame, none of them
- * a Manager (a mission's team keeps its own layout), its root a terminal (a
- * Fleet is wired to groups, never held in one), and the frame would cover no
- * other node nor frame: around the tree's members, the grid's padding on every
- * side, and, for a parent with no live child yet, the spot its first one takes
- * right of it (the flowchart's), so the frame is the size it ends at. The
- * members' quick notes are not in the way: they stand in no frame, beside
- * their host. Their outputs and boards in no frame that the frame would cover
- * go in with them, the frame grown around them (one taken in may reach the
- * next); the others stay where they stand, and the frame does not stretch to
- * reach them. The frame comes last, above its members, as Excalidraw keeps it.
+ * group when its whole live spawn tree is terminals in no frame (its root may
+ * be a Fleet), none of them a Manager (a mission's team keeps its own layout).
+ * The frame goes around the tree's members, the grid's padding on every side,
+ * and, for a parent with no live child yet, the spot its first one takes right
+ * of it (the flowchart's), so the frame is the size it ends at. The members'
+ * quick notes are not in the way: they stand in no frame, beside their host.
+ * Their outputs and boards in no frame that the frame would cover go in with
+ * them, the frame grown around them (one taken in may reach the next); the
+ * others stay where they stand, and the frame does not stretch to reach them.
+ * What else the frame covers, nodes and other groups, moves out of its way,
+ * right or down, whole (./groupRoom.ts): never into the family, nor into another
+ * group. Null when that would move what the user holds (`heldByUser`), or when
+ * something that cannot move (it goes with the family) would still stand under
+ * the frame. The frame comes last, above its members, as Excalidraw keeps it.
  */
 export function withFamilyGroup(
   elements: readonly ExcalidrawElement[],
@@ -75,17 +115,20 @@ export function withFamilyGroup(
 ): { elements: ExcalidrawElement[]; frameId: string } | null {
   const live = elements.filter((e) => !e.isDeleted);
   const parent = live.find((e) => e.id === parentId);
-  if (!parent || nodeKindOf(parent) !== "terminal") return null;
+  if (!parent) return null;
   const tree = spawnTreeOf(elements, parentOf, parentId);
   if (!tree) return null;
   const members = live.filter((e) => tree.ids.has(e.id));
-  if (members.some((m) => nodeKindOf(m) !== "terminal" || m.frameId || options.isManager(m.id))) return null;
+  // Terminals, but the root, which may be a Fleet: its ad-hoc sub-agents gather with it as an agent's do.
+  const agent = (m: ExcalidrawElement) => nodeKindOf(m) === "terminal" || (m.id === tree.rootId && nodeKindOf(m) === "fleet");
+  if (members.some((m) => !agent(m) || m.frameId || options.isManager(m.id))) return null;
+  const mission = options.missionOf?.(elements, tree.rootId) ?? new Set<string>();
   const rects = members.map(options.fullRect);
   if (!tree.children[parentId]?.length) {
     rects.push({ x: parent.x + parent.width + GROUP_GAP, y: parent.y, width: NODE_SIZE.terminal.width, height: NODE_SIZE.terminal.height });
   }
   const anchorOf = options.itemAnchor?.(elements);
-  let waiting = anchorOf ? live.filter((e) => !e.frameId && !tree.ids.has(e.id) && tree.ids.has(anchorOf(e) ?? "")) : [];
+  let waiting = anchorOf ? live.filter((e) => !e.frameId && !tree.ids.has(e.id) && !mission.has(e.id) && tree.ids.has(anchorOf(e) ?? "")) : [];
   const items = new Set<string>();
   let box = frameAround(rects);
   for (;;) {
@@ -100,11 +143,21 @@ export function withFamilyGroup(
   }
   const byHost = notesByHost(elements);
   const notes = new Set(members.flatMap((m) => (byHost.get(m.id) ?? []).map((n) => n.id)));
-  const inTheWay = live.some((e) => !tree.ids.has(e.id) && !items.has(e.id) && !notes.has(e.id) && (nodeKindOf(e) !== null || e.type === "frame") && overlap(e, box) > 0);
-  if (inTheWay) return null;
   const frame = createGroupFrame(box, options.label(tree.rootId), { role: "general", pantheon: options.pantheon });
-  return {
-    elements: [...elements.map((e) => (tree.ids.has(e.id) || items.has(e.id) ? changed(e, { frameId: frame.id }) : e)), frame],
-    frameId: frame.id,
+  const framed = [...elements.map((e) => (tree.ids.has(e.id) || items.has(e.id) ? changed(e, { frameId: frame.id }) : e)), frame];
+  // What the new frame covers moves out of its way, as when a group grows: never what the user holds.
+  const roomy = withRoomForGroups(elements, framed);
+  const stood = new Map(live.map((e) => [e.id, e]));
+  const isDragged = options.isDragged ?? (() => false);
+  const block = (e: ExcalidrawElement) => nodeKindOf(e) !== null || e.type === "frame";
+  const moved = (e: ExcalidrawElement) => {
+    const was = stood.get(e.id);
+    return was !== undefined && (Math.abs(was.x - e.x) > 0.5 || Math.abs(was.y - e.y) > 0.5);
   };
+  if (roomy.some((e) => !e.isDeleted && block(e) && moved(e) && heldByUser(stood.get(e.id)!, stood, isDragged))) return null;
+  // What went with the family could not move: still under the frame, it is in the way.
+  const inTheWay = roomy.some(
+    (e) => !e.isDeleted && e.id !== frame.id && !tree.ids.has(e.id) && !items.has(e.id) && !notes.has(e.id) && !mission.has(e.id) && block(e) && overlap(e, box) > 0,
+  );
+  return inTheWay ? null : { elements: roomy, frameId: frame.id };
 }

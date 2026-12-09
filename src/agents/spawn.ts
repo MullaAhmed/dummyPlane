@@ -1,7 +1,7 @@
 import { presetApplies } from "@/agentPresets/fingerprint";
 import { launchPresetOf } from "@/agentPresets/launch";
 import { FLEET_CAPABLE } from "@/fleet/capable";
-import { framesFromScene, groupOf } from "@/canvas/groups";
+import { framesFromScene, groupOf, isGroup, type SceneGroup } from "@/canvas/groups";
 import { signalWire } from "@/canvas/wireActivity";
 import { messages } from "@/i18n";
 import { profileNamed } from "@/accounts/store";
@@ -38,7 +38,8 @@ import { fullRect } from "./selectionGroup";
 import { COSTLY_LEVELS, readWorkKind, routineLevel, spawnModel, unroutedText, type SpawnModel } from "./spawnModel";
 import { MAX_SPAWN_DEPTH, markLaunching, spawnDepth } from "./spawnFamily";
 import { groupItemAnchors } from "./attachments";
-import { withFamilyGroup, type FamilyOptions } from "./spawnGroup";
+import { missionBlockOf } from "./missionLayout";
+import { draggedNow, withFamilyGroup, type FamilyOptions } from "./spawnGroup";
 import type { PresetChoice } from "./spawnPreset";
 import { reflowSpawnTree, spawnedBy, spawnLayoutOf } from "./spawnTree";
 import { clip, taskSummary } from "./taskSummary";
@@ -348,14 +349,19 @@ export async function listExtras(parentId: string): Promise<SpawnResult> {
   return { text: [x.head(AGENTS[agent].label, parent.cwd), ...sections].join("\n\n") };
 }
 
-/** How a family's group is made (./spawnGroup.ts): named after the tree's root, its new agents named from `pantheon`. */
-function familyOptions(pantheon: string): FamilyOptions {
+/**
+ * How a family's group is made (./spawnGroup.ts): named after the tree's root, its new agents named from `pantheon`, a
+ * Fleet's mission left out, what the user drags in `workspaceId` left where it is.
+ */
+function familyOptions(workspaceId: string, pantheon: string): FamilyOptions {
   return {
     label: (rootId) => messages(agentsMessages).arrival.familyGroup(nodeNameOf(nodesStore.getState().nodes[rootId])),
     pantheon,
     isManager: isManagerNode,
     fullRect,
     itemAnchor: groupItemAnchors,
+    missionOf: (elements, fleetId) => missionBlockOf(elements, fleetId, spawnedBy)?.ids,
+    isDragged: draggedNow(workspaceId),
   };
 }
 
@@ -453,9 +459,11 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   if (!element) return refuse(t().gone);
   // In its parent's group, from the group's pantheon. Read from the scene, not the store's frames: the spawns of
   // one turn follow one another faster than those are derived again, and a second sub-agent must find the first's group.
-  const group = groupOf(framesFromScene(scene.elements()), parentId);
+  // A Fleet is no member the frames list (terminals only): its group is the one whose frame holds it.
+  const frames = framesFromScene(scene.elements());
+  const group = groupOf(frames, parentId) ?? frames.find((f): f is SceneGroup => isGroup(f) && f.id === element.frameId) ?? null;
   // A parent in no group gathers its family in a group of its own (./spawnGroup.ts), whose pantheon names them; else beside it, from the workspace's.
-  const familyPantheon = !group && withFamilyGroup(scene.elements(), parentId, spawnedBy, familyOptions("")) ? pantheonForNewGroup(workspaceId) : undefined;
+  const familyPantheon = !group && withFamilyGroup(scene.elements(), parentId, spawnedBy, familyOptions(workspaceId, "")) ? pantheonForNewGroup(workspaceId) : undefined;
   const name = await nameForNewAgent(workspaceId, group?.group.pantheon ?? familyPantheon);
   // The last moment to refuse: past it, its caller has been told it did not open.
   if (left() <= 0) return refuse(t().queuedTooLong);
@@ -492,7 +500,7 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   // exists (something may now stand in its way: the sub-agent then opens beside its parent). Nothing selected,
   // scrolled to nor named: the group arrives quietly, as its agent does.
   const place: PlaceTerminal = (elements, child) => {
-    const family = familyPantheon ? withFamilyGroup(elements, parentId, spawnedBy, familyOptions(familyPantheon)) : null;
+    const family = familyPantheon ? withFamilyGroup(elements, parentId, spawnedBy, familyOptions(workspaceId, familyPantheon)) : null;
     // Out from under an occupied lane: it arrives without moving the view (agents/laneCover.ts).
     const placed = placeTerminal(family?.elements ?? elements, child, group?.id ?? family?.frameId ?? null, laneCovers(workspaceId));
     // Wired to the board of the card it carries, in the same undo step.

@@ -164,7 +164,8 @@ export function reflowSpawnTreesOf(workspaceId: string, nodeIds: readonly string
  * pinned: later layouts leave it there and lay out its own children from it.
  * A spawner dragged takes its tree along. Both when the drag ends, a frame
  * later. Dragging a group's frame selects the frame, not its terminals: it
- * pins nothing. A Fleet dragged takes its mission along, and a mission's board
+ * pins nothing; a Fleet in it (its family's group, ./spawnGroup.ts) takes its
+ * mission along all the same. A Fleet dragged takes its mission along, and a mission's board
  * its Manager and team (./missionLayout.ts); so does a Fleet with a mission
  * moved some other way, the arrow keys or an undo of its drag, its mission
  * left where it was: its own sub-agents with it.
@@ -172,6 +173,8 @@ export function reflowSpawnTreesOf(workspaceId: string, nodeIds: readonly string
  */
 export function createSpawnDragWatch(workspaceId: string) {
   const dragged = new Set<string>();
+  // The Fleets with a mission a dragged frame carries: their mission follows them, nothing pinned nor laid out for them.
+  const carried = new Set<string>();
   // Where each dragged node stood when the drag took it: how far it went, for what follows it.
   const startOf = new Map<string, Point>();
   // The scene and the drag of the last change: a pan's frames hand both again, and moved nothing.
@@ -194,6 +197,9 @@ export function createSpawnDragWatch(workspaceId: string) {
       if (dragging && moved && appState.selectedElementIds[e.id]) {
         if (!dragged.has(e.id)) startOf.set(e.id, before);
         dragged.add(e.id);
+      } else if (dragging && moved && e.frameId && appState.selectedElementIds[e.frameId] && missionOfFleet(e.id)) {
+        if (!carried.has(e.id)) startOf.set(e.id, before);
+        carried.add(e.id);
       } else if (!dragging && moved && !dragged.has(e.id)) shifted.set(e.id, { x: e.x - before.x, y: e.y - before.y });
       lastSeen.set(e.id, { x: e.x, y: e.y });
     }
@@ -207,16 +213,17 @@ export function createSpawnDragWatch(workspaceId: string) {
         }),
       );
     }
-    if (dragging || dragged.size === 0) return;
+    if (dragging || dragged.size + carried.size === 0) return;
     const ids = [...dragged].filter((id) => spawnedBy(id) !== null || hasSpawned(id));
-    const moved = new Set(dragged);
+    const moved = new Set([...dragged, ...carried]);
     const follows = missionFollows(elements, moved, startOf);
     dragged.clear();
+    carried.clear();
     startOf.clear();
     if (ids.length === 0 && follows.length === 0) return;
     // A node dragged along with one of its ancestors, or with the Fleet or board its mission hangs from, was not placed by hand.
-    const carried = new Set(follows.flatMap((f) => [...f.carried]));
-    const pin = ids.filter((id) => spawnedBy(id) !== null && !hasAncestorIn(id, moved) && !carried.has(id));
+    const withMission = new Set(follows.flatMap((f) => [...f.carried]));
+    const pin = ids.filter((id) => spawnedBy(id) !== null && !hasAncestorIn(id, moved) && !withMission.has(id));
     requestAnimationFrame(() => {
       for (const { fleetId, delta } of follows) followMission(workspaceId, fleetId, delta, moved);
       ids.forEach((id) => reflowSpawnTree(workspaceId, id, pin, true));

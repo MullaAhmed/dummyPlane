@@ -18,6 +18,7 @@ import { agentActivityStore } from "@/store/agentActivity";
 import { isManagerRecord, nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { quietly } from "./arrivals";
+import { overlap } from "./groupLayout";
 import { nameForNewAgent } from "./naming";
 import { childPayload, listExtras, spawnAgent, spawnerOf } from "./spawn";
 import { isLaunching, markLaunching, markReported, runningSpawned, unmarkReported } from "./spawnFamily";
@@ -564,18 +565,31 @@ describe("a sub-agent's group", () => {
     for (const id of ["batman", "alfred", "child1"]) expect(frameOf(id)).toBe(family.id);
   });
 
-  it("opens beside its parent, as before, for a Fleet, a mission's Manager and a parent with no room for a frame", async () => {
+  it("opens beside its parent, as before, for a mission's Manager: its team keeps its own layout", async () => {
+    await nodesStore.getState().create("fleet", { workspaceId: "w1", kind: "fleet", payload: { name: "Fleet", session: fleetSession("Fleet", { cwd: "C:/code", shell: "pwsh" }) } });
+    scene.push({ ...createNodeElement("fleet", { x: 0, y: 3000 }), id: "fleet" } as unknown as ExcalidrawElement);
+    await addNode("mgr", terminal("Manager", { role: "manager", fleet: "fleet" }), { x: 6000, y: 0 });
+    running("mgr");
+    await spawnAgent("mgr", { task: "Help mgr" });
+    expect(vi.mocked(addTerminal).mock.calls.map((call) => call[3])).toEqual([null]);
+    expect(frames()).toEqual([]);
+    expect(nameForNewAgent).not.toHaveBeenCalledWith("w1", "norse");
+  });
+
+  it("gathers a Fleet's family with the Fleet in it, and a parent's whose neighbour stood in the way, the neighbour moved out of it", async () => {
     await nodesStore.getState().create("fleet", { workspaceId: "w1", kind: "fleet", payload: { name: "Fleet", session: fleetSession("Fleet", { cwd: "C:/code", shell: "pwsh" }) } });
     scene.push({ ...createNodeElement("fleet", { x: 0, y: 3000 }), id: "fleet" } as unknown as ExcalidrawElement);
     running("fleet");
-    await addNode("mgr", terminal("Manager", { role: "manager", fleet: "fleet" }), { x: 6000, y: 0 });
-    running("mgr");
-    // Another agent right under Batman: a frame around him would cover it.
+    // Another agent right under Batman: a frame around him covers it.
     await addNode("joker", terminal("Joker"), { x: 0, y: 470 });
-    for (const parent of ["fleet", "mgr", "batman"]) await spawnAgent(parent, { task: `Help ${parent}` });
-    expect(vi.mocked(addTerminal).mock.calls.map((call) => call[3])).toEqual([null, null, null]);
-    expect(frames()).toEqual([]);
-    expect(nameForNewAgent).not.toHaveBeenCalledWith("w1", "norse");
+    for (const parent of ["fleet", "batman"]) await spawnAgent(parent, { task: `Help ${parent}` });
+    expect(frames()).toHaveLength(2);
+    expect(frameOf("fleet")).toBe(frameOf("child1"));
+    expect(frameOf("batman")).toBe(frameOf("child2"));
+    expect(frameOf("fleet")).not.toBe(frameOf("batman"));
+    expect(frameOf("joker")).toBeNull();
+    const joker = scene.find((e) => e.id === "joker")!;
+    for (const frame of frames()) expect(overlap(joker, frame), frame.id).toBe(0);
   });
 });
 

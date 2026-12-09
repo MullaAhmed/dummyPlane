@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { createGroupFrame } from "@/canvas/groups";
 import { createNodeElement, NODE_SIZE } from "@/canvas/nodeElement";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
-import { COLUMN_GAP, GROUP_GAP } from "./groupLayout";
+import { COLUMN_GAP, frameAround, GROUP_GAP } from "./groupLayout";
 import { isSpawnWire, orphanWires, withWire } from "./wires";
 
 vi.mock("@/ipc/db", () => ({ getSetting: vi.fn(), setSetting: vi.fn().mockResolvedValue(undefined), saveNode: vi.fn().mockResolvedValue(undefined) }));
@@ -325,6 +326,28 @@ describe("a mission follows its Fleet (./missionLayout.ts)", () => {
     expect(at(laid, "board").y).toBeGreaterThan(at(laid, "h2").y + at(laid, "h2").height);
     const after = drag(laid, ["fleet"], -400, 700);
     expect(where(after, [...mission, "h1", "h2"])).toEqual(shifted(where(laid, [...mission, "h1", "h2"]), -400, 700));
+  });
+
+  it("takes its mission along when the group around the Fleet and its sub-agents is dragged by its frame, nothing pinned", () => {
+    const loose = missionScene(["h1"]);
+    const box = (id: string) => ({ x: at(loose, id).x, y: at(loose, id).y, width: at(loose, id).width, height: at(loose, id).height });
+    // The Fleet's family's group (./spawnGroup.ts): the Fleet and its sub-agent children of its frame, the mission outside.
+    const family = { ...createGroupFrame(frameAround([box("fleet"), box("h1")]), "Chef's sub-agents", { role: "general", pantheon: "norse" }), id: "family" } as unknown as ExcalidrawElement;
+    scene.elements = [...loose.map((e) => (e.id === "fleet" || e.id === "h1" ? { ...e, frameId: "family" } : e)), family];
+    reflowSpawnTree("w", "fleet");
+    const laid = scene.elements as ExcalidrawElement[];
+    // Dragging a frame selects the frame alone: Excalidraw moves its children with it.
+    const watch = createSpawnDragWatch("w");
+    watch(laid, dragging(["family"], false));
+    const carried = ["family", "fleet", "h1"];
+    const moved = laid.map((e) => (carried.includes(e.id) ? { ...e, x: e.x + 500, y: e.y + 300, version: e.version + 1 } : e));
+    watch(moved, dragging(["family"], true));
+    scene.elements = moved;
+    watch(moved, dragging(["family"], false));
+    frames.splice(0).forEach((cb) => cb(0));
+    const after = scene.elements as ExcalidrawElement[];
+    expect(where(after, [...mission, "fleet", "h1"])).toEqual(shifted(where(laid, [...mission, "fleet", "h1"]), 500, 300));
+    for (const id of [...mission, "h1"]) expect(at(after, id).customData?.pinned, id).toBeUndefined();
   });
 
   it("takes the Manager and team along when the board is dragged, and leaves the mission where it was put", () => {
