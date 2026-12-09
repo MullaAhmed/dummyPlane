@@ -13,15 +13,16 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::agents::activity::{Activity, Change, HookSource, Tracker};
 use crate::agents::claude_account::AccountCache;
+use crate::agents::cli::AgentLaunch;
 use crate::agents::delete_guard;
 use crate::agents::extensions::{self, ClaudeExtensions, Places};
-use crate::agents::{extras, models};
 use crate::agents::hooks_server::{self, HookHit, HookServer, HookSink};
 use crate::agents::mcp::{Pending, Tokens};
 use crate::agents::subagents::{Emit, Job, SubagentHook, SubagentSnapshot, Subagents};
 use crate::agents::{
     claude_settings, claude_theme, codex_profile, forked_skills, mcp_files, presets, prompts,
 };
+use crate::agents::{extras, gemini_extension, models};
 use crate::error::{AppError, AppResult};
 use crate::pty::shell::{
     Agent, AgentHooks, ClaudeLaunch, CodexLaunch, find_git_bash, usable_add_dir, which_locate,
@@ -44,6 +45,8 @@ pub struct AgentState {
     status_bash: Option<PathBuf>,
     hooks_dir: PathBuf,
     mcp_dir: PathBuf,
+    /// Where the Gemini extension's folder is made: it stays between runs (Gemini has it linked in place).
+    gemini_dir: PathBuf,
     /// One token per Claude launch, naming its node.
     mcp_tokens: Tokens,
     mcp_calls: Pending,
@@ -163,6 +166,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let hooks_dir = app.path().app_data_dir()?.join("hooks");
     claude_settings::clear(&hooks_dir);
     let mcp_dir = app.path().app_data_dir()?.join("mcp");
+    let gemini_dir = app.path().app_data_dir()?.join("gemini");
     mcp_files::clear(&mcp_dir);
     if let Some(home) = codex_profile::codex_home() {
         codex_profile::clear(&home);
@@ -200,6 +204,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         status_bash,
         hooks_dir,
         mcp_dir,
+        gemini_dir,
         mcp_tokens: Tokens::default(),
         mcp_calls: Pending::default(),
         subagents: Mutex::new(Subagents::default()),
@@ -409,6 +414,7 @@ pub fn hooks_for(
     agent: Agent,
     claude: Option<&ClaudeLaunch>,
     codex: Option<&CodexLaunch>,
+    launch: Option<&AgentLaunch>,
     cwd: &std::path::Path,
     config_dir: Option<&std::path::Path>,
 ) -> AgentHooks {
@@ -627,7 +633,7 @@ pub fn hooks_for(
             hooks
         }
         // Every CLI is named: a new one does not compile until its arm says what dummyPlane gives it (`agents::cli`).
-        Agent::Gemini => AgentHooks::default(),
+        Agent::Gemini => gemini_hooks(&state, server, node_id, launch),
         Agent::Qwen => AgentHooks::default(),
         Agent::Cursor => AgentHooks::default(),
         Agent::Grok => AgentHooks::default(),
@@ -637,6 +643,81 @@ pub fn hooks_for(
         Agent::Shell => AgentHooks::default(),
         Agent::Custom => AgentHooks::default(),
     }
+}
+
+/// What a Gemini launch gets once the person has linked the `dummyplane` extension (AN-23): the role in a file the
+/// extension's hook reads, and the values it needs in the terminal's environment (`gemini_extension::session_env`).
+/// Nothing without the extension: Gemini then runs on its flags alone, and nothing is written for it.
+fn gemini_hooks(
+    state: &AgentState,
+    server: &hooks_server::HookServer,
+    node_id: &str,
+    launch: Option<&AgentLaunch>,
+) -> AgentHooks {
+    if !gemini_extension::linked() || !hooks_server::valid_node_id(node_id) {
+        return AgentHooks::default();
+    }
+    let role = launch.map(|l| l.role).unwrap_or_default();
+    let prompt = prompts::with_fleet_type(
+        &prompts::with_presets_hint(
+            prompts::for_role(role),
+            role,
+            launch.is_some_and(|l| l.presets_hint),
+        ),
+        role,
+        launch.and_then(|l| l.fleet_type.as_deref()),
+    );
+    let role_file = state.mcp_dir.join(format!("{node_id}.md"));
+    let written = std::fs::create_dir_all(&state.mcp_dir)
+        .and_then(|()| std::fs::write(&role_file, prompt))
+        .and_then(|()| gemini_extension::write(&state.gemini_dir));
+    if let Err(err) = written {
+        log::error!("tools of {node_id} not written: {err}");
+        return AgentHooks::default();
+    }
+    let token = state.mcp_tokens.issue(node_id);
+    AgentHooks {
+        gemini_extension: true,
+        session_env: gemini_extension::session_env(&gemini_extension::SessionEnv {
+            mcp_url: &server.mcp_url(),
+            mcp_token: &token,
+            role_file: &role_file,
+            hook_url: &server.bare_url(HookSource::Gemini, node_id),
+            hook_token: &server.token,
+        }),
+        ..Default::default()
+    }
+}
+
+/// Whether the `dummyplane` extension is in Gemini's extensions folder.
+#[tauri::command]
+pub fn gemini_extension_linked() -> bool {
+    gemini_extension::linked()
+}
+
+/// Links the extension into Gemini (`gemini extensions link <folder>`): the person has said yes to it. Gemini does the
+/// writing in its own folder; dummyPlane only makes the extension's folder and runs the command.
+#[tauri::command]
+pub async fn gemini_link_extension(app: AppHandle) -> AppResult<()> {
+    let dir = app.state::<AgentState>().gemini_dir.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let gemini = which_locate("gemini")
+            .ok_or_else(|| AppError::NotFound("gemini not found in the PATH".into()))?;
+        let folder = gemini_extension::write(&dir)?;
+        let folder = folder.display().to_string();
+        extras::run_codex_within(
+            &gemini,
+            &["extensions", "link", &folder],
+            &dir,
+            std::time::Duration::from_secs(60),
+        )
+        .map(|_| ())
+        .map_err(|err| {
+            AppError::InvalidInput(format!("Gemini could not link its extension: {err}"))
+        })
+    })
+    .await
+    .map_err(|err| AppError::Io(std::io::Error::other(err.to_string())))?
 }
 
 /// Makes each absolute folder of `dirs` (`ClaudeLaunch::add_dirs`) before Claude starts with it as `--add-dir`: a

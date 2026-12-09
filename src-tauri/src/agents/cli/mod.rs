@@ -121,6 +121,10 @@ fn no_pick(picked: bool, label: &str) -> Result<(), String> {
 /// What a CLI that dummyPlane does not give its tools yet lacks, for a Fleet's refusal.
 const NO_TOOLS_YET: &str = "dummyPlane does not start it with its tools yet";
 
+/// What a CLI that has its tools but no rail dummyPlane could count on lacks: a Fleet and a Manager must never write
+/// nor run a command, and words in a prompt do not stop that.
+const NO_READ_ONLY_YET: &str = "no read-only rail it enforces is built yet";
+
 /// The longest conversation id a CLI is asked to take up.
 const MAX_SESSION_ID_LEN: usize = 64;
 

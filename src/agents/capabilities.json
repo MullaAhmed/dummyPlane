@@ -362,27 +362,27 @@
       },
       "cells": {
         "tools": {
-          "state": "probe",
-          "how": "dummyplane extension linked once, server URL and token from env",
-          "source": "S15",
+          "state": "built",
+          "how": "the dummyplane extension, linked once with the person's yes; its MCP server's address and token come from the terminal's environment (unverified: AN-24)",
+          "source": "src-tauri/src/agents/gemini_extension.rs",
           "check": "cli-not-installed"
         },
         "role": {
-          "state": "probe",
-          "how": "extension SessionStart hook returns additionalContext",
-          "source": "S10",
+          "state": "built",
+          "how": "the extension's SessionStart hook hands over the role file as additional context (unverified: AN-24)",
+          "source": "src-tauri/src/agents/gemini_extension.rs",
           "check": "cli-not-installed"
         },
         "activity": {
-          "state": "probe",
-          "how": "extension hooks",
-          "source": "S10",
+          "state": "built",
+          "how": "the extension's BeforeAgent and AfterAgent hooks (unverified: AN-24)",
+          "source": "src-tauri/src/agents/gemini_extension.rs",
           "check": "cli-not-installed"
         },
         "waiting": {
-          "state": "probe",
-          "how": "extension Notification hook",
-          "source": "S10",
+          "state": "built",
+          "how": "the extension's Notification hook, ToolPermission (unverified: AN-24; it may need general.enableNotifications)",
+          "source": "src-tauri/src/agents/gemini_extension.rs",
           "check": "cli-not-installed"
         },
         "dialogs": {

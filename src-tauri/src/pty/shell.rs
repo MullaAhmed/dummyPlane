@@ -384,6 +384,11 @@ pub struct AgentHooks {
     pub chrome: Option<bool>,
     /// Why a sub-agent's pick could not be applied: it does not start, rather than with everything (`pick_applied`).
     pub refused: Option<String>,
+    /// Gemini: the `dummyplane` extension is linked and this launch has its values (`session_env`): `-e dummyplane`.
+    pub gemini_extension: bool,
+    /// The environment a CLI's own files read at each launch, set on the terminal's process only (Gemini's extension:
+    /// the MCP address and token, the role file, the hook route).
+    pub session_env: Vec<(String, String)>,
 }
 
 /// A sub-agent whose spawner picked its skills, MCP servers or plugins starts
@@ -1158,6 +1163,7 @@ pub fn build_plan(
                 token.clone(),
             )
         }))
+        .chain(hooks.session_env.iter().cloned())
         .chain(profile_dir)
         .chain(manual_env)
         .collect(),
@@ -2176,6 +2182,46 @@ mod tests {
         )
         .unwrap();
         assert!(!day.env.iter().any(|(key, _)| key == "GIT_CONFIG_KEY_0"));
+    }
+
+    #[test]
+    fn a_gemini_terminal_gets_its_extension_and_its_values_by_environment_never_on_its_line() {
+        let here = std::env::current_dir().unwrap().display().to_string();
+        let spec: SpawnSpec = serde_json::from_value(serde_json::json!({
+            "cwd": here, "shell": "powershell", "agent": "gemini", "command": "",
+            "launch": { "mode": "new", "role": "agent", "sessionId": SESSION },
+        }))
+        .unwrap();
+        let hooks = AgentHooks {
+            gemini_extension: true,
+            session_env: vec![
+                ("DUMMYPLANE_MCP_TOKEN".into(), "tok-secret".into()),
+                ("DUMMYPLANE_ROLE_FILE".into(), "C:/data/mcp/n1.md".into()),
+            ],
+            ..Default::default()
+        };
+        let plan = build_plan("n1", &spec, &nothing_on_path, &hooks).unwrap();
+        assert!(
+            plan.env
+                .contains(&("DUMMYPLANE_MCP_TOKEN".to_string(), "tok-secret".to_string()))
+        );
+        assert!(
+            plan.env
+                .iter()
+                .any(|(key, _)| key == "DUMMYPLANE_ROLE_FILE")
+        );
+        let typed = plan.initial_input.unwrap();
+        assert!(typed.contains(" -e dummyplane"), "{typed}");
+        assert!(!typed.contains("tok-secret"));
+        // Without the extension: its flags alone, and none of its values.
+        let plain = build_plan("n1", &spec, &nothing_on_path, &AgentHooks::default()).unwrap();
+        assert!(!plain.initial_input.unwrap().contains(" -e "));
+        assert!(
+            !plain
+                .env
+                .iter()
+                .any(|(key, _)| key.starts_with("DUMMYPLANE_MCP"))
+        );
     }
 
     #[test]

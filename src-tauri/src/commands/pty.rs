@@ -224,6 +224,7 @@ pub async fn pty_spawn(
     let hooks = {
         let (app, node_id) = (app.clone(), node_id.clone());
         let (agent, claude, codex) = (spec.agent, spec.claude.clone(), spec.codex.clone());
+        let launch = spec.launch.clone();
         let (cwd, profile) = (std::path::PathBuf::from(&spec.cwd), profile_dir.clone());
         off_the_runtime(move || {
             agents::hooks_for(
@@ -232,6 +233,7 @@ pub async fn pty_spawn(
                 agent,
                 claude.as_ref(),
                 codex.as_ref(),
+                launch.as_ref(),
                 &cwd,
                 profile.as_deref(),
             )

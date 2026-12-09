@@ -1,6 +1,8 @@
 import { useEffect } from "react";
 import { agentsStore, isAvailable, useAgents } from "@/agents/agentsStore";
 import { AGENTS } from "@/agents/catalog";
+import { geminiExtensionMessages } from "@/agents/geminiExtensionMessages";
+import { linkGemini, refreshGeminiExtension, useGeminiExtension } from "@/agents/geminiExtension";
 import { setDefaultChoice, takesDefault, useDefaultAgent, type DefaultChoice } from "@/agents/defaultAgent";
 import { setModelRouterOn, useModelRouter } from "@/app/modelRouterSetting";
 import { MAX_SPAWNED_CHOICES, setMaxSpawned, setStopFinished, setSubagentTerminalsSetting, useSubagentSettings } from "@/app/subagentSettings";
@@ -33,6 +35,13 @@ export function AgentsSection() {
   useEffect(() => {
     if (!agentsStore.getState().loaded) void agentsStore.getState().load().catch(() => undefined);
   }, []);
+  // Gemini's extension: its row shows where Gemini is installed, and reads whether it is linked once.
+  const geminiT = useMessages(geminiExtensionMessages);
+  const geminiLinked = useGeminiExtension((state) => state.linked);
+  const geminiHere = isAvailable(agents, "gemini");
+  useEffect(() => {
+    if (geminiHere) void refreshGeminiExtension();
+  }, [geminiHere]);
   return (
     <>
       <SettingsGroup label={s.groups.launch}>
@@ -61,6 +70,22 @@ export function AgentsSection() {
             </Select>
           )}
         />
+        {geminiHere && (
+          <SettingRow
+            data-setting="gemini-extension"
+            label={geminiT.rowLabel(AGENTS.gemini.label)}
+            hint={geminiT.rowHint(AGENTS.gemini.label)}
+            control={() =>
+              geminiLinked ? (
+                <span className="text-(length:--text-ui) text-dp-text-2">{geminiT.rowLinked}</span>
+              ) : (
+                <Button size="sm" variant="outline" onClick={() => void linkGemini()}>
+                  {geminiT.rowLink}
+                </Button>
+              )
+            }
+          />
+        )}
       </SettingsGroup>
       <SettingsGroup label={s.groups.fleet}>
         <SettingRow

@@ -9,7 +9,7 @@
 //! `--resume latest`. The three are exclusive in Gemini, so a line carries one. `--skip-trust` waits for a launch
 //! that says it was started by an agent.
 
-use super::{CliAdapter, NO_TOOLS_YET, no_fleet, no_pick, typed_session_id};
+use super::{CliAdapter, NO_READ_ONLY_YET, no_fleet, no_pick, typed_session_id};
 use crate::error::AppResult;
 use crate::pty::shell::{
     Agent, AgentHooks, ClaudeMode, Permission, ShellSyntax, SpawnSpec, binary, checked_model,
@@ -37,12 +37,17 @@ impl CliAdapter for Gemini {
         &self,
         spec: &SpawnSpec,
         syntax: ShellSyntax,
-        _hooks: &AgentHooks,
+        hooks: &AgentHooks,
     ) -> AppResult<Option<String>> {
         let mut line = binary(Agent::Gemini).to_string();
         let Some(launch) = spec.launch.as_ref() else {
             return Ok(Some(line));
         };
+        // The extension carries dummyPlane's tools, its role and its hooks, with the values of this launch in the
+        // terminal's environment. It is linked once, with the person's yes: without it Gemini runs on its flags alone.
+        if hooks.gemini_extension {
+            line.push_str(&format!(" -e {}", crate::agents::gemini_extension::NAME));
+        }
         if let Some(permission) = launch.permission {
             line.push_str(&format!(" --approval-mode {}", approval_mode(permission)));
         }
@@ -90,7 +95,7 @@ impl CliAdapter for Gemini {
     }
 
     fn fleet_ready(&self, _hooks: &AgentHooks, _server_running: bool) -> Result<(), String> {
-        no_fleet(self.label(), NO_TOOLS_YET)
+        no_fleet(self.label(), NO_READ_ONLY_YET)
     }
 
     fn pick_ready(&self, picked: bool, _hooks: &AgentHooks) -> Result<(), String> {
@@ -109,6 +114,8 @@ impl CliAdapter for Gemini {
             "sessionId",
             "resume",
             "continue",
+            "tools",
+            "role",
         ]
     }
 }

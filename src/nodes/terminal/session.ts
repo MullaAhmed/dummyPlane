@@ -1,4 +1,5 @@
 import { startsWithOwnId } from "@/agents/capabilities";
+import { offerGeminiExtension } from "@/agents/geminiExtension";
 import { presetApplies } from "@/agentPresets/fingerprint";
 import { presetMissing } from "@/agentPresets/ipc";
 import { launchPresetOf } from "@/agentPresets/launch";
@@ -110,6 +111,8 @@ export async function startSession(nodeId: string, term: TermSink, payload: Term
   // Launched by dummyPlane as the agent it is: no shell stands in front of it any more.
   if (sessionOf(nodesStore.getState().nodes[nodeId])?.fromShell) updateSession(nodeId, { fromShell: undefined });
   try {
+    // A person's Gemini: asked once whether to give it dummyPlane's tools, before it opens with or without them.
+    await offerGeminiExtension(payload);
     const started = withConversationId(nodeId, await withAccount(nodeId, payload, mode));
     // Its agent preset, read from its project now: the preset as it stands is what this process starts with.
     const { preset, deleted } = presetApplies(started) ? await launchPresetOf(nodeId, started) : {};

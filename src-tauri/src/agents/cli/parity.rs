@@ -100,6 +100,7 @@ fn complete() -> AgentHooks {
         system_prompt: Some(PathBuf::from("C:/data/mcp/n1.md")),
         codex_profile: Some("dummyplane-n1".to_string()),
         mcp_token: Some("tok".to_string()),
+        gemini_extension: true,
         ..AgentHooks::default()
     }
 }
@@ -181,6 +182,7 @@ fn probe(agent: Agent, cell: &str) -> Option<String> {
                 "addDirs" => {
                     json!({ "addDirs": [if cfg!(windows) { "C:/scratch" } else { "/scratch" }] })
                 }
+                "tools" | "role" => json!({}),
                 "sessionId" => json!({ "mode": "new", "sessionId": SESSION }),
                 "resume" => json!({ "mode": "resume", "sessionId": SESSION }),
                 "continue" => json!({ "mode": "continue", "sessionId": SESSION }),
@@ -242,6 +244,8 @@ fn shows(agent: Agent, cell: &str) -> &'static str {
         (Agent::Gemini, "permission") => "--approval-mode auto_edit",
         (Agent::Gemini, "model") => "-m 'flash'",
         (Agent::Gemini, "addDirs") => "--include-directories '",
+        // The extension carries both, its server and the role its hook hands over.
+        (Agent::Gemini, "tools" | "role") => " -e dummyplane",
         (Agent::Gemini, "sessionId") => "--session-id ",
         (Agent::Gemini, "resume") => "--resume 0",
         (Agent::Gemini, "continue") => "--resume latest",
