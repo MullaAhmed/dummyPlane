@@ -7,11 +7,24 @@ import { OVERLAY_MARGIN } from "@/shell/overlayBounds";
 /** How high above the window's foot the Fleet's actions stand when its node runs below: over the command bar's band, one gap up. */
 export const FOOT_CLEARANCE = BOTTOM_BAR_HEIGHT + OVERLAY_MARGIN;
 
+/** The body's property while the foot is risen (`MissionFoot`): by how many px it is shortened, and the panel padded. */
+export const LIFT_PROPERTY = "--dp-foot-lift";
+
+/**
+ * The room the foot's lift is taken from: the body's height as it stands without the lift. A lifted body is shorter by
+ * that much (`MissionFoot`: it ends where the foot begins), so its lift is added back: the room does not move with the
+ * lift it measures.
+ */
+export function bodyRoom(element: HTMLElement): number {
+  return element.offsetHeight + (parseFloat(element.style.getPropertyValue(LIFT_PROPERTY)) || 0);
+}
+
 /**
  * How far the Fleet's actions (the go-ahead, Land, Clean up, Stop) rise inside its panel, in the node's own pixels,
  * when the node runs below the window: at 960x600 and 100 % a Fleet put its Launch under the window's edge. They
- * rise until they stand `FOOT_CLEARANCE` above the window's foot, over the panel's scrolling body, never past the
- * top of that body (`room`). Nothing to rise while the node's foot is in view, or before its place is known.
+ * rise until they stand `FOOT_CLEARANCE` above the window's foot, in the place the panel's scrolling body gives up
+ * (`MissionFoot` shortens it by the lift), never past the top of that body (`room`). Nothing to rise while the node's
+ * foot is in view, or before its place is known.
  */
 export function footLift(node: Rect | undefined, view: { scrollY: number; zoom: number; height: number }, room: number): number {
   if (!node || view.height === 0 || view.zoom <= 0) return 0;
@@ -30,7 +43,7 @@ export function useFootLift(nodeId: string, body: RefObject<HTMLElement | null>)
   useLayoutEffect(() => {
     const element = body.current;
     if (!element) return;
-    const read = () => setRoom(element.offsetHeight);
+    const read = () => setRoom(bodyRoom(element));
     read();
     if (typeof ResizeObserver === "undefined") return;
     const observer = new ResizeObserver(read);

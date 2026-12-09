@@ -1128,7 +1128,7 @@ it("asks every question in one shape in the foot, the mission's own row last: th
   }
 });
 
-it("lifts the go-ahead over the panel's body when the Fleet runs below the window (960x600 at 100 %), and lets it down in view", async () => {
+it("lifts the go-ahead above the command bar when the Fleet runs below the window (960x600 at 100 %), and lets it down in view", async () => {
   const { canvasStore, EMPTY_VIEW } = await import("@/canvas/canvasStore");
   // No layout in happy-dom: the body is 200 px tall.
   const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
@@ -1140,9 +1140,10 @@ it("lifts the go-ahead over the panel's body when the Fleet runs below the windo
   expect(foot.contains(button("Launch the mission"))).toBe(true);
   expect(host.querySelector("[data-mission-body]")!.contains(foot)).toBe(false);
   // Its foot at y 690, the band over the command bar from y 532: 158 px up.
-  expect(foot.style.transform).toBe("translateY(-158px)");
+  const panel = host.querySelector<HTMLElement>("[data-mission]")!;
+  expect(panel.style.paddingBottom).toBe("158px");
   await act(async () => canvasStore.setState({ view: { ...canvasStore.getState().view, scrollY: -100 } }));
-  expect(foot.style.transform).toBe("");
+  expect(panel.style.paddingBottom).toBe("");
   height.mockRestore();
   canvasStore.setState({ nodeRects: {}, view: EMPTY_VIEW });
 });
@@ -1154,25 +1155,48 @@ function holderOf(name: string): HTMLElement {
   return proto as HTMLElement;
 }
 
-it("gives the body room at its end while the foot is risen over it, its height held, so its last rows scroll up above the foot", async () => {
+it("ends the body where the risen foot begins: shorter by the lift, the panel padded by as much, no row under or below the foot", async () => {
   const { canvasStore, EMPTY_VIEW } = await import("@/canvas/canvasStore");
-  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
-  // A body of 200 that holds just what it shows (it does not scroll): the stopped mission's, the plan after a small pan.
-  const client = vi.spyOn(holderOf("clientHeight"), "clientHeight", "get").mockReturnValue(200);
+  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(300);
+  // A body of 300 that holds just what it shows (it does not scroll): the stopped mission's, the plan after a small pan.
+  const client = vi.spyOn(holderOf("clientHeight"), "clientHeight", "get").mockReturnValue(300);
   canvasStore.setState({ nodeRects: { chef: { x: 0, y: 0, width: 717, height: 600 } }, view: { ...EMPTY_VIEW, width: 960, height: 600, zoom: 1, scrollY: 90 } });
   await show({ state: "plan", name: "Auth", task: "Ajoute l'authentification", plan: [{ title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 }] });
   const body = host.querySelector<HTMLElement>("[data-mission-body]")!;
-  expect(host.querySelector<HTMLElement>("[data-mission-foot]")!.style.transform).toBe("translateY(-158px)");
+  const panel = host.querySelector<HTMLElement>("[data-mission]")!;
   expect(body.dataset.footLift).toBe("");
   expect(body.style.getPropertyValue("--dp-foot-lift")).toBe("158px");
-  // Held at the height it has: the room scrolls inside it, the panel and the terminal above keep theirs.
-  expect(body.style.maxHeight).toBe("200px");
-  expect(body.className).toContain("data-[foot-lift]:after:h-(--dp-foot-lift)");
-  // In view again: no room, no height held.
+  // It ends where the foot begins: its last rows scroll up to it, none shows beneath it. The panel keeps its height
+  // (the lift is padding at its foot), so the terminal above does not move.
+  expect(body.style.maxHeight).toBe("142px");
+  expect(panel.style.paddingBottom).toBe("158px");
+  // In view again: its height back, no padding.
   await act(async () => canvasStore.setState({ view: { ...canvasStore.getState().view, scrollY: -100 } }));
   expect(body.dataset.footLift).toBeUndefined();
   expect(body.style.getPropertyValue("--dp-foot-lift")).toBe("");
   expect(body.style.maxHeight).toBe("");
+  expect(panel.style.paddingBottom).toBe("");
+  client.mockRestore();
+  height.mockRestore();
+  canvasStore.setState({ nodeRects: {}, view: EMPTY_VIEW });
+});
+
+it("takes its room from the body's height without the lift, so the lift it measures does not shrink it", async () => {
+  const { canvasStore, EMPTY_VIEW } = await import("@/canvas/canvasStore");
+  // What a browser reports once the body ends at the foot: 300 - 158 tall, the lift in its property.
+  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockImplementation(function (this: HTMLElement) {
+    return 300 - (parseFloat(this.style.getPropertyValue("--dp-foot-lift")) || 0);
+  });
+  const client = vi.spyOn(holderOf("clientHeight"), "clientHeight", "get").mockReturnValue(300);
+  canvasStore.setState({ nodeRects: { chef: { x: 0, y: 0, width: 717, height: 600 } }, view: { ...EMPTY_VIEW, width: 960, height: 600, zoom: 1, scrollY: 90 } });
+  await show({ state: "plan", name: "Auth", task: "Ajoute l'authentification", plan: [{ title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 }] });
+  const panel = host.querySelector<HTMLElement>("[data-mission]")!;
+  const body = host.querySelector<HTMLElement>("[data-mission-body]")!;
+  // Measured again after its own shortening (the resize observer's read): the same lift, not a smaller one.
+  await act(async () => canvasStore.setState({ view: { ...canvasStore.getState().view, scrollY: 91 } }));
+  await act(async () => canvasStore.setState({ view: { ...canvasStore.getState().view, scrollY: 90 } }));
+  expect(panel.style.paddingBottom).toBe("158px");
+  expect(body.style.maxHeight).toBe("142px");
   client.mockRestore();
   height.mockRestore();
   canvasStore.setState({ nodeRects: {}, view: EMPTY_VIEW });
@@ -1180,18 +1204,18 @@ it("gives the body room at its end while the foot is risen over it, its height h
 
 it("measures the body again at each render with the view still: the height it is held at follows what it holds", async () => {
   const { canvasStore, EMPTY_VIEW } = await import("@/canvas/canvasStore");
-  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
-  const client = vi.spyOn(holderOf("clientHeight"), "clientHeight", "get").mockReturnValue(120);
+  const height = vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(300);
+  const client = vi.spyOn(holderOf("clientHeight"), "clientHeight", "get").mockReturnValue(260);
   canvasStore.setState({ nodeRects: { chef: { x: 0, y: 0, width: 717, height: 600 } }, view: { ...EMPTY_VIEW, width: 960, height: 600, zoom: 1, scrollY: 90 } });
   await show({ state: "plan", name: "Auth", task: "Ajoute l'authentification", plan: [{ title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 }] });
   const body = host.querySelector<HTMLElement>("[data-mission-body]")!;
-  expect(body.style.maxHeight).toBe("120px");
-  // A longer plan arrives; the view has not moved: the body, measured without the hold, stands taller now.
-  client.mockReturnValue(180);
+  expect(body.style.maxHeight).toBe("102px");
+  // A longer plan arrives; the view has not moved: the body, measured without the lift, stands taller now.
+  client.mockReturnValue(300);
   await act(async () => setMission("chef", { plan: [{ title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 }, { title: "Logout", brief: "Fais le logout", agent: "Batman", budgetMin: 10 }] }));
-  expect(body.style.maxHeight).toBe("180px");
+  expect(body.style.maxHeight).toBe("142px");
   expect(body.dataset.footLift).toBe("");
-  // Scrolled to its end, it stays there through the next measure: taking the room away for it does not pull it up.
+  // Scrolled to its end, it stays there through the next measure: giving the height back for it does not pull it up.
   const top = vi.spyOn(holderOf("scrollTop"), "scrollTop", "get").mockReturnValue(240);
   const setTop = vi.spyOn(holderOf("scrollTop"), "scrollTop", "set");
   await act(async () => setMission("chef", { name: "Auth v2" }));
@@ -1201,6 +1225,69 @@ it("measures the body again at each render with the view still: the height it is
   client.mockRestore();
   height.mockRestore();
   canvasStore.setState({ nodeRects: {}, view: EMPTY_VIEW });
+});
+
+describe("a risen foot and where the body opens", () => {
+  const scene = { x: 0, y: 0, width: 717, height: 600 };
+  const spies: { mockRestore(): void }[] = [];
+  const view = async (scrollY: number) => {
+    const { canvasStore, EMPTY_VIEW } = await import("@/canvas/canvasStore");
+    canvasStore.setState({ nodeRects: { chef: scene }, view: { ...EMPTY_VIEW, width: 960, height: 600, zoom: 1, scrollY } });
+    return canvasStore;
+  };
+  beforeEach(() => {
+    spies.push(vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(300), vi.spyOn(holderOf("clientHeight"), "clientHeight", "get").mockReturnValue(300), vi.spyOn(holderOf("scrollHeight"), "scrollHeight", "get").mockReturnValue(500));
+  });
+  afterEach(async () => {
+    spies.splice(0).forEach((spy) => spy.mockRestore());
+    const { canvasStore, EMPTY_VIEW } = await import("@/canvas/canvasStore");
+    canvasStore.setState({ nodeRects: {}, view: EMPTY_VIEW });
+  });
+  const running = { state: "en_cours" as const, name: "Auth", members: [] };
+
+  it("opens a mission at work at the end of its body, where the rows it runs are, once the foot first rises", async () => {
+    const setTop = vi.spyOn(holderOf("scrollTop"), "scrollTop", "set");
+    spies.push(setTop);
+    const store = await view(-100);
+    await show(running);
+    expect(setTop).not.toHaveBeenCalled();
+    await act(async () => store.setState({ view: { ...store.getState().view, scrollY: 90 } }));
+    expect(setTop).toHaveBeenLastCalledWith(500);
+  });
+
+  it("opens a plan at its top: the go-ahead in the foot is about it", async () => {
+    const setTop = vi.spyOn(holderOf("scrollTop"), "scrollTop", "set");
+    spies.push(setTop);
+    await view(90);
+    await show({ state: "plan", name: "Auth", plan: [{ title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 }] });
+    expect(setTop).toHaveBeenLastCalledWith(0);
+  });
+
+  it("takes a body at its end back to its top when changes are proposed: their list is what the foot asks about", async () => {
+    const setTop = vi.spyOn(holderOf("scrollTop"), "scrollTop", "set");
+    spies.push(setTop, vi.spyOn(holderOf("scrollTop"), "scrollTop", "get").mockReturnValue(200));
+    await view(90);
+    await show(running);
+    expect(setTop).toHaveBeenLastCalledWith(200);
+    await act(async () => setMission("chef", { amendment: { task: "Change it", tasks: [], at: 1 } as never }));
+    expect(setTop).toHaveBeenLastCalledWith(0);
+  });
+
+  it("opens the changes proposed to a mission at their top too", async () => {
+    const setTop = vi.spyOn(holderOf("scrollTop"), "scrollTop", "set");
+    spies.push(setTop);
+    await view(90);
+    await show({ ...running, amendment: { task: "Change it", tasks: [], at: 1 } as never });
+    expect(setTop).toHaveBeenLastCalledWith(0);
+  });
+
+  it("keeps a body the user scrolled where it is", async () => {
+    const setTop = vi.spyOn(holderOf("scrollTop"), "scrollTop", "set");
+    spies.push(setTop, vi.spyOn(holderOf("scrollTop"), "scrollTop", "get").mockReturnValue(40));
+    await view(90);
+    await show(running);
+    expect(setTop).toHaveBeenLastCalledWith(40);
+  });
 });
 
 it("shows the keyboard where it went when the status line takes it: the focus ring, inside its edges", async () => {

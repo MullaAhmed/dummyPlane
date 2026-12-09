@@ -38,7 +38,7 @@ import { subTaskModel } from "./teamModel";
 import { stopMission } from "./stop";
 import { budgetBar, budgetOf, budgetShownAsTarget, MAX_AGENTS, memberTime, NEW_AGENT, nightMin, remainingGlobal, sameName, type LandRequest, type Mission, type MissionState, type QueuedTask, type Report, type SubTask } from "./mission";
 import { missionMessages } from "./messages";
-import { useFootLift } from "./footLift";
+import { LIFT_PROPERTY, useFootLift } from "./footLift";
 import { useKeepToastsOff } from "@/shell/toastLift";
 import { morningShown } from "./morning";
 import { NightSummary } from "./NightSummary";
@@ -145,8 +145,8 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
       <div
         ref={body}
         data-mission-body
-        // Room at its end while the foot is risen over it (MissionFoot).
-        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3 empty:hidden data-[foot-lift]:after:block data-[foot-lift]:after:h-(--dp-foot-lift) data-[foot-lift]:after:shrink-0 data-[foot-lift]:after:content-['']"
+        // Shorter by what the foot rises, and the panel padded by it (MissionFoot): the body ends where the foot begins.
+        className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3 empty:hidden"
       >
         {/* The changes the Fleet proposes come first while they wait: they are what the foot's question is about. */}
         {mission.state === "en_cours" && mission.amendment && <AmendmentView nodeId={nodeId} mission={mission} />}
@@ -176,7 +176,7 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
         the right: nothing to press at the foot's left, where the waiting notice stands over the canvas.
       */}
       <FocusHome.Provider value={keepFocus}>
-        <MissionFoot nodeId={nodeId} body={body}>
+        <MissionFoot nodeId={nodeId} body={body} panel={panel} opensAtEnd={mission.state === "en_cours" && !mission.amendment}>
           {/* Never Land while a phase is left: the mission is not over (`land` refuses it too). */}
           {mission.landing && running && !phasesLeft(mission) && <LandPrompt nodeId={nodeId} landing={mission.landing} />}
           {refusal && <LandRefused nodeId={nodeId} refusal={refusal} />}
@@ -232,34 +232,45 @@ function planTotal(mission: Mission, t: typeof missionMessages): string {
 }
 
 /**
- * The actions' row: when the node runs below the window, it rises over the body until it stands above the command
- * bar (footLift), on the head's colour. Its own component, so a pan re-renders it alone.
+ * The actions' row: when the node runs below the window, it rises until it stands above the command bar (footLift),
+ * on the head's colour. Its own component, so a pan re-renders it alone.
  *
- * Risen, it covers the body's end: the body gets that much room at its end (`data-foot-lift`), so its last rows (the
- * plan's last task, the tasks a stopped mission never started) scroll up above the foot. It keeps the height it has
- * (`max-height`): the room scrolls inside it, and a short body does not grow the panel, nor shrink the terminal above
- * it, at every pan.
+ * It rises by padding the panel at its foot: the body is shorter by as much, so the panel and the terminal above it
+ * keep their heights, the foot stands where the body ends, no row of the body shows under or below it, and its last
+ * rows (the plan's last task, the tasks a stopped mission never started) scroll up to the foot. A mission at
+ * work opens at the end of its body, where the rows it runs are; a plan, and the changes proposed to it, open at
+ * their top, which the question in the foot is about, and a body at its end goes back to its top as they arrive. A
+ * body the user scrolled keeps its place.
  */
-function MissionFoot({ nodeId, body, children }: { nodeId: string; body: RefObject<HTMLDivElement | null>; children: ReactNode }) {
+function MissionFoot({ nodeId, body, panel, opensAtEnd, children }: { nodeId: string; body: RefObject<HTMLDivElement | null>; panel: RefObject<HTMLElement | null>; opensAtEnd: boolean; children: ReactNode }) {
   const lift = useFootLift(nodeId, body);
+  const was = useRef(0);
+  const atEnd = useRef(opensAtEnd);
   // At every render, not only when the lift changes: what the body holds changes with the view still (a plan arriving).
   useLayoutEffect(() => {
     const element = body.current;
     if (!element) return;
-    // Measured as it stands without the room, before the screen is drawn: neither the panel nor the terminal sees the step.
-    // Taking the room away would pull a body scrolled to its end back up: its place is kept.
+    const risen = was.current === 0;
+    was.current = lift;
+    // What the foot asks arrived (the changes proposed to the waiting tasks): their list is the body's first part.
+    const asked = atEnd.current && !opensAtEnd;
+    atEnd.current = opensAtEnd;
+    // Measured as it stands without the lift, before the screen is drawn: neither the panel nor the terminal sees the step.
+    // Giving the height back would pull a body scrolled to its end back up: its place is kept.
     const scrolled = element.scrollTop;
     delete element.dataset.footLift;
-    element.style.removeProperty("--dp-foot-lift");
+    element.style.removeProperty(LIFT_PROPERTY);
     element.style.maxHeight = "";
+    if (panel.current) panel.current.style.paddingBottom = "";
     if (lift <= 0) return;
-    element.style.maxHeight = `${element.clientHeight}px`;
-    element.style.setProperty("--dp-foot-lift", `${lift}px`);
+    element.style.maxHeight = `${Math.max(element.clientHeight - lift, 0)}px`;
+    element.style.setProperty(LIFT_PROPERTY, `${lift}px`);
     element.dataset.footLift = "";
-    element.scrollTop = scrolled;
+    if (panel.current) panel.current.style.paddingBottom = `${lift}px`;
+    element.scrollTop = asked ? 0 : opensAtEnd && risen && scrolled === 0 ? element.scrollHeight : scrolled;
   });
   return (
-    <div data-mission-foot className="shrink-0 bg-dp-terminal-head empty:hidden" style={lift > 0 ? { transform: `translateY(${-lift}px)` } : undefined}>
+    <div data-mission-foot className="shrink-0 bg-dp-terminal-head empty:hidden">
       {children}
     </div>
   );

@@ -9,7 +9,7 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
-import { footLift } from "./footLift";
+import { bodyRoom, footLift } from "./footLift";
 import { memberOf } from "./store";
 
 /**
@@ -91,7 +91,8 @@ function drawnFootBottom(fleetId: string, node: Rect, view: { scrollY: number; z
   if (!panel?.isConnected) return undefined;
   const rect = panel.querySelector<HTMLElement>("[data-mission-foot]")?.getBoundingClientRect();
   if (rect && rect.height > 0) return rect.bottom - view.offsetTop;
-  const room = panel.querySelector<HTMLElement>("[data-mission-body]")?.offsetHeight ?? 0;
+  const body = panel.querySelector<HTMLElement>("[data-mission-body]");
+  const room = body ? bodyRoom(body) : 0;
   return (node.y + node.height + view.scrollY - footLift(node, view, room)) * view.zoom;
 }
 
