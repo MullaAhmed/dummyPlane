@@ -49,7 +49,7 @@ export interface KitCheck {
 }
 
 /** An action in the parse tree: `@ToAssistant(…)`, `@OpenUrl(…)`, `Action([…])`, `@Run(…)`, `@Set(…)`. */
-interface ActionNode {
+export interface ActionNode {
   k: "Comp";
   name: string;
   args?: { k: string; v?: unknown; els?: unknown[] }[];
@@ -57,7 +57,7 @@ interface ActionNode {
 const isActionNode = (value: unknown): value is ActionNode => typeof value === "object" && value !== null && (value as { k?: unknown }).k === "Comp" && typeof (value as { name?: unknown }).name === "string";
 
 /** Every action step in a parsed value, `Action([…])` opened: the steps `@ToAssistant`, `@OpenUrl` and the rest. */
-function actionSteps(value: unknown, into: ActionNode[] = []): ActionNode[] {
+export function actionSteps(value: unknown, into: ActionNode[] = []): ActionNode[] {
   if (Array.isArray(value)) value.forEach((item) => actionSteps(item, into));
   else if (isActionNode(value)) {
     if (value.name === "Action") (value.args ?? []).forEach((arg) => actionSteps(arg.els ?? [], into));
