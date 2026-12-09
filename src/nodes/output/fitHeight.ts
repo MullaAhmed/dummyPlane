@@ -89,8 +89,13 @@ export function useFitHeight(nodeId: string, content: RefObject<HTMLElement | nu
   }, [nodeId, content, on]);
 }
 
-/** How far the fade reaches into the body at a cut. */
-export const FADE_PX = 12;
+/**
+ * How far the fade reaches into the body at a cut. The top one is short: it sits under the header's line, where a sticky table
+ * head stands. The bottom one is long enough to read as a fade on a tall bright mark (a bar of a chart cut at the edge looked
+ * like a hard clip at 12 px).
+ */
+export const FADE_TOP_PX = 12;
+export const FADE_BOTTOM_PX = 28;
 
 export interface Edges {
   /** The body is scrolled: content lies above its top edge. */
@@ -102,7 +107,7 @@ export interface Edges {
 /** The mask that fades the body at the edges where content is cut; none when nothing is cut. */
 export function fadeStyle({ top, bottom }: Edges): CSSProperties | undefined {
   if (!top && !bottom) return undefined;
-  const image = `linear-gradient(to bottom, ${top ? `transparent 0, #000 ${FADE_PX}px` : "#000 0"}, ${bottom ? `#000 calc(100% - ${FADE_PX}px), transparent 100%` : "#000 100%"})`;
+  const image = `linear-gradient(to bottom, ${top ? `transparent 0, #000 ${FADE_TOP_PX}px` : "#000 0"}, ${bottom ? `#000 calc(100% - ${FADE_BOTTOM_PX}px), transparent 100%` : "#000 100%"})`;
   return { maskImage: image, WebkitMaskImage: image };
 }
 

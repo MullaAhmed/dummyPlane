@@ -23,7 +23,9 @@ import { cellText, FOLD_ROWS, FOLD_SLACK, isElement, isNumericColumn, sortRows, 
  *   N rows"); a row or two more than eight show whole;
  * - a column of numbers, with or without a unit ("48 s", "64%"), aligns right
  *   in mono tabular figures, its header too;
- * - a cell that is a component (a Tag) keeps its own width.
+ * - a cell that is a component (a Tag) keeps its own width;
+ * - the head stays at the top of the output while its rows scroll under it (`.dp-table-container`, kit.css): the kit's own
+ *   container is a scroller, and a sticky head sticks to the nearest one, which here would be a box that never scrolls.
  */
 
 /** The kit's Col, as the parser hands it over: `{ props: { label, data, type } }`. */
@@ -57,7 +59,7 @@ export function TableView({ columns, renderNode }: { columns: unknown; renderNod
   const cell = (value: unknown) => (isElement(value) ? renderNode(value) : typeof value === "string" ? <Inline text={value} /> : cellText(value));
   return (
     <div className="flex min-w-0 flex-col" data-dp-table>
-      <KitTable>
+      <KitTable containerClassName="dp-table-container">
         <TableHeader>
           <TableRow>
             {cols.map((col, i) => {

@@ -113,14 +113,17 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
   if (hidden) return null;
   if (!payload) return <MissingNode text={t.missing} />;
   const from = sourceName ? t.from(sourceName) : t.fromGone;
-  const line = verdict ? t.verdictFrom(verdict.text, from) : from;
+  // The verdict's head, and who showed it after it, whole: the head gives way, the name never does. The tooltip says the full words.
+  const line = verdict ? verdict.head : from;
+  const tail = verdict ? t.fromTail(from) : undefined;
+  const fullVerdict = verdict && verdict.text !== verdict.head ? verdict.text : "";
   const updated = payload.updatedAt ? t.updated(formatClock(payload.updatedAt, Date.now())) : "";
 
   return (
     <div data-output={nodeId} className={cn(NODE_FRAME, "bg-dp-surface text-dp-text")} style={frameStyle(selected, false)}>
       <NodeHeader>
         <VerdictMark tone={verdict?.tone ?? null} />
-        <NodeTitle name={<span className="min-w-0 truncate text-(length:--text-ui) font-medium text-dp-text">{title}</span>} line={line} detail={[title, updated].filter(Boolean).join("\n")} />
+        <NodeTitle name={<span className="min-w-0 truncate text-(length:--text-ui) font-medium text-dp-text">{title}</span>} line={line} tail={tail} detail={[fullVerdict, title, updated].filter(Boolean).join("\n")} />
         <NodeHeaderEnd>
           <HeaderButton label={t.enlarge} onClick={() => setEnlarged(true)}>
             <Maximize2 />

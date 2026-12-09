@@ -122,9 +122,9 @@ describe("fitting a node on the canvas", () => {
 describe("the fade where the body is cut", () => {
   it("is none when nothing is cut, and 12px at the top, the bottom or both where something is", () => {
     expect(fadeStyle({ top: false, bottom: false })).toBeUndefined();
-    expect(fadeStyle({ top: false, bottom: true })?.maskImage).toBe("linear-gradient(to bottom, #000 0, #000 calc(100% - 12px), transparent 100%)");
+    expect(fadeStyle({ top: false, bottom: true })?.maskImage).toBe("linear-gradient(to bottom, #000 0, #000 calc(100% - 28px), transparent 100%)");
     expect(fadeStyle({ top: true, bottom: false })?.maskImage).toBe("linear-gradient(to bottom, transparent 0, #000 12px, #000 100%)");
-    expect(fadeStyle({ top: true, bottom: true })?.maskImage).toBe("linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 12px), transparent 100%)");
+    expect(fadeStyle({ top: true, bottom: true })?.maskImage).toBe("linear-gradient(to bottom, transparent 0, #000 12px, #000 calc(100% - 28px), transparent 100%)");
     expect(fadeStyle({ top: true, bottom: true })?.WebkitMaskImage).toBe(fadeStyle({ top: true, bottom: true })?.maskImage);
   });
 });

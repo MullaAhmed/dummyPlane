@@ -37,8 +37,8 @@ export function NodeHeaderEnd({ className, ...props }: ComponentProps<"div">) {
  * in a tooltip; the line is a button, so the keyboard reaches it too. It gives
  * way like the name: the header's end never shrinks.
  */
-export function NodeTitle(props: { name: ReactNode; line: string; detail: string }) {
-  const { name, line, detail } = props;
+export function NodeTitle(props: { name: ReactNode; line: string; detail: string; tail?: string }) {
+  const { name, line, detail, tail } = props;
   return (
     <div data-node-title className="flex min-w-0 flex-col leading-4">
       {name}
@@ -47,13 +47,18 @@ export function NodeTitle(props: { name: ReactNode; line: string; detail: string
           <button
             type="button"
             data-task-line
-            className="min-w-0 truncate rounded-sm text-left text-xs text-dp-text-2 outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70"
+            className={cn(
+              "min-w-0 rounded-sm text-left text-xs text-dp-text-2 outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70",
+              tail === undefined ? "truncate" : "flex",
+            )}
           >
-            {line}
+            {/* With a tail the line is what gives way, the tail stays whole: who showed an output is never what is cut. */}
+            {tail === undefined ? line : <span className="min-w-0 truncate">{line}</span>}
+            {tail !== undefined && <span className="shrink-0 whitespace-pre">{tail}</span>}
           </button>
         </TooltipTrigger>
         <TooltipContent side="bottom" align="start" sideOffset={6} className="max-w-sm flex-col items-start gap-1 whitespace-pre-line">
-          <span className="font-medium">{line}</span>
+          <span className="font-medium">{line}{tail}</span>
           {detail && detail !== line && <span>{detail}</span>}
         </TooltipContent>
       </Tooltip>

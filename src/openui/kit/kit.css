@@ -60,6 +60,8 @@
     border: 1px solid var(--dp-line);
     border-radius: var(--openui-radius-l);
     background-color: var(--dp-card);
+    /* The ground a table's sticky head takes inside it. */
+    --dp-sticky-ground: var(--dp-card);
   }
 
   /* The accent's ink is the text colour in every palette, so a link needs more than a colour to read as one. */
@@ -117,6 +119,42 @@
     width: fit-content;
   }
 
+  /*
+   * A table's head stays at the top of the output while its rows scroll under it (a long table in a scrolled node lost it).
+   * The kit's container scrolls (`overflow: auto`), so a sticky head would stick to it, a box that never scrolls vertically:
+   * it does not scroll here, the output's body does, and a table wider than the node is reached by that. The cells wrap
+   * (the kit sets none to), so it seldom is. The head has its ground (the card's, in a Card) and its line is an inset shadow,
+   * since a collapsed border does not travel with a sticky cell. The corners follow the container's radius, which no longer clips.
+   */
+  .dp-table-container {
+    overflow: visible;
+  }
+  .dp-table-container .openui-table-cell {
+    white-space: normal;
+  }
+  .dp-table-container .openui-table-cell.dp-table-number {
+    white-space: nowrap;
+  }
+  .dp-table-container .openui-table-head {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background-color: var(--dp-sticky-ground, var(--dp-surface));
+    border-bottom: 0;
+    box-shadow: inset 0 -1px 0 var(--openui-border-default);
+  }
+  .dp-table-container .openui-table-head:first-child {
+    border-top-left-radius: calc(var(--openui-radius-2xl) - 1px);
+  }
+  .dp-table-container .openui-table-head:last-child {
+    border-top-right-radius: calc(var(--openui-radius-2xl) - 1px);
+  }
+  .dp-table-container .openui-table-row:last-child .openui-table-cell:first-child {
+    border-bottom-left-radius: calc(var(--openui-radius-2xl) - 1px);
+  }
+  .dp-table-container .openui-table-row:last-child .openui-table-cell:last-child {
+    border-bottom-right-radius: calc(var(--openui-radius-2xl) - 1px);
+  }
   /* A column of numbers: mono, tabular, so the figures line up; its header is right-aligned by the Table itself. */
   .openui-table-cell.dp-table-number {
     font: var(--openui-text-numbers-sm);

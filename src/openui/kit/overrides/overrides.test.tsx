@@ -53,6 +53,12 @@ describe("a Table of the kit that the user works with", () => {
     expect(host.textContent).not.toMatch(/Previous page|\d+ \/ \d+/);
   });
 
+  // The kit's container scrolls, so a sticky head would stick to a box that never scrolls: ours is not one (kit.css holds the rules).
+  it("lets its head stick to the output's own scroll: its container is not a scroller of its own", async () => {
+    const host = await show(program('a = Table([Col("Test", ["login", "cart"])])'));
+    expect(host.querySelector(".openui-table-container.dp-table-container")).not.toBeNull();
+  });
+
   it("sorts by a click on a header, the other way on the next, as written on the third; blanks last, words as people count", async () => {
     const host = await show(program('a = Table([Col("Name", ["b", "a", "c", "item 10", "item 9"]), Col("Size", [10, null, 9, 2, 1])])'));
     const name = () => header(host, "Name");
@@ -140,5 +146,16 @@ describe("Markdown of the kit, made safe and in the app's look", () => {
     expect(host.querySelector("pre pre")).toBeNull();
     expect(host.querySelector("code.openui-markdown-renderer-code")?.textContent).toBe("pnpm test");
     expect(host.querySelector("button[aria-label='Copy code']")).not.toBeNull();
+  });
+
+  // The copy button has a gutter of its own beside the code: over it, a long line ran under the icon.
+  it("keeps the copy button beside the code, not over it", async () => {
+    const host = await show(program('a = MarkDownRenderer("```ts\\nconst x = 1;\\n```")'));
+    await act(async () => {});
+    const block = host.querySelector("[data-dp-code]")!;
+    const button = block.querySelector("button[aria-label='Copy code']")!;
+    expect(button.parentElement).toBe(block);
+    expect(button.className).not.toContain("absolute");
+    expect(block.querySelector("pre")!.contains(button)).toBe(false);
   });
 });

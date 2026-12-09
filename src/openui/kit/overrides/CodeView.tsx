@@ -59,8 +59,9 @@ export function CodeView({ code, language }: { code: string; language: string })
   }, [code, name, plain, palette]);
   const copy = () => void navigator.clipboard.writeText(code).then(() => toast(t.copied), () => undefined);
   return (
-    <div className="group/code relative min-w-0 rounded-md border border-dp-line bg-dp-surface" data-dp-code>
-      <pre className="m-0 overflow-x-auto py-2 pr-9 pl-2.5 font-mono text-xs leading-5 text-dp-text" data-lang={name || undefined}>
+    // The copy button has a gutter of its own beside the code, so a long line scrolls in its own room and never runs under it.
+    <div className="group/code flex min-w-0 items-start rounded-md border border-dp-line bg-dp-surface" data-dp-code>
+      <pre className="m-0 min-w-0 flex-1 overflow-x-auto py-2 pr-1 pl-2.5 font-mono text-xs leading-5 text-dp-text" data-lang={name || undefined}>
         <code>
           {DIFF.has(name)
             ? code.split("\n").map((line, i) => (
@@ -99,7 +100,7 @@ export function CodeView({ code, language }: { code: string; language: string })
         </code>
       </pre>
       <Hint label={t.copyCode}>
-        <Button type="button" variant="ghost" size="icon-xs" aria-label={t.copyCode} onClick={copy} className="absolute top-1 right-1 text-dp-text-2">
+        <Button type="button" variant="ghost" size="icon-xs" aria-label={t.copyCode} onClick={copy} className="m-1 shrink-0 text-dp-text-2">
           <Copy />
         </Button>
       </Hint>

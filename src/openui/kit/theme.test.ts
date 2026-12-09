@@ -304,6 +304,15 @@ describe("a headline figure", () => {
   });
 });
 
+describe("a table's head", () => {
+  it("sticks to the output's scroll: the kit's scrolling container lets it overflow, and the head has a ground and a line of its own", () => {
+    expect(kitCss).toMatch(/\.dp-table-container \{\s*overflow: visible;/);
+    expect(kitCss).toMatch(/\.dp-table-container \.openui-table-head \{\s*position: sticky;\s*top: 0;[\s\S]*?background-color: var\(--dp-sticky-ground, var\(--dp-surface\)\);[\s\S]*?box-shadow: inset 0 -1px 0 var\(--openui-border-default\);/);
+    // In a Card it takes the card's ground.
+    expect(kitCss).toMatch(/--dp-sticky-ground: var\(--dp-card\);/);
+  });
+});
+
 describe("the status colours of a chart", () => {
   it("are the palette's own inks: ok, wait, danger, the accent's ink and the third text ink, each 3:1 or more on the surface", () => {
     for (const choice of CHOICES) {
