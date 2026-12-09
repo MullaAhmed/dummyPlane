@@ -78,6 +78,7 @@ function fades(classes: string): string[] {
 /** The fades that are not words to read, how many each file has, and why each may stay. */
 const FADES_ALLOWED: Record<string, { count: number; reason: string }> = {
   "agents/RemoteButton.tsx": { count: 1, reason: "Remote Control's phone while it connects: an icon alone, no words" },
+  "components/PanelTabs.tsx": { count: 1, reason: "a line tab's underline half drawn under the pointer: a bar (::after), not its word, which keeps its ink" },
   "git/GitWindow.tsx": { count: 1, reason: "the branch while git switches it: a second's busy cue, its only one, the menu shut meanwhile" },
   "nodes/kanban/KanbanNode.tsx": { count: 1, reason: "the card a drag lifts: the pointer holds it, the faded copy marks where it came from" },
   "radial/RadialMenu.tsx": { count: 1, reason: "a wedge that cannot run (aria-disabled): the kit's disabled fade, its reason in the hub in text-3" },

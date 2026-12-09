@@ -10,7 +10,8 @@ import { ToggleGroupItem } from "@/components/ui/toggle-group";
  * A panel whose tabs head its whole body (a terminal's edit panel) takes the line look instead:
  * the labels on a hairline, the chosen one underlined in ink.
  * Both follow the design system: hover tints with --dp-hover (the line look, which has no padding
- * to fill, darkens its label), the chosen one keeps its tint under the pointer, nothing moves or
+ * to fill, half-draws its underline under the pointer: its label steps only from text-2 to text, which
+ * the dark palettes barely tell apart), the chosen one keeps its tint under the pointer, nothing moves or
  * changes size on hover, the focus ring shows on the keyboard only, and only the listed properties
  * transition, on the motion tokens.
  */
@@ -31,7 +32,7 @@ const SOFT =
  * focus ring stands 2 px off the label.
  */
 const LINE =
-  "h-8 flex-none rounded-sm border-transparent px-0 py-0 text-(length:--text-ui) font-normal text-dp-text-2 transition-[color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:text-dp-text focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-dp-surface focus-visible:outline-none data-active:bg-transparent data-active:text-dp-text after:bg-dp-accent after:duration-(--dp-dur-fast) after:ease-(--dp-ease-out) motion-reduce:after:transition-none group-data-horizontal/tabs:after:-bottom-px";
+  "h-8 flex-none rounded-sm border-transparent px-0 py-0 text-(length:--text-ui) font-normal text-dp-text-2 transition-[color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:text-dp-text hover:after:opacity-50 focus-visible:border-transparent focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-offset-2 focus-visible:ring-offset-dp-surface focus-visible:outline-none data-active:bg-transparent data-active:text-dp-text data-active:hover:after:opacity-100 after:bg-dp-accent after:duration-(--dp-dur-fast) after:ease-(--dp-ease-out) motion-reduce:after:transition-none group-data-horizontal/tabs:after:-bottom-px";
 
 export function PanelTabs({ onValueChange, className, ...props }: ComponentProps<typeof Tabs>) {
   return (

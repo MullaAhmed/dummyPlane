@@ -44,7 +44,7 @@ import { isRunning, useTerminalStatus } from "@/store/terminalStatus";
 import { formatTokens } from "@/usage/usage";
 import { useNodeSession } from "@/usage/usageStore";
 import { Hint, IconButton } from "@/shell/buttons";
-import { ExtensionList, folderName, QUIET_BOX, useClaudeExtensions, useClaudeFolder, type ExtensionKind } from "./ExtensionList";
+import { ExtensionList, folderName, HOVERED_BOX, QUIET_BOX, useClaudeExtensions, useClaudeFolder, type ExtensionKind } from "./ExtensionList";
 import { adoptLiveFolder, announceFolderMove, restartTerminal } from "./folderMove";
 import { canvasMessages } from "./messages";
 import { keepCanvasFocus } from "./PanelAction";
@@ -728,7 +728,7 @@ function RouterRow({ nodeId }: { nodeId: string }) {
   const change = (next: boolean) => setRouter(nodeId, next);
   return (
     <Row label={t.modelRouter} htmlFor={id} note={t.modelRouterFleet} noteId={`${id}-note`}>
-      <div className="flex h-7 items-center gap-2">
+      <div className="group/row flex h-7 items-center gap-2">
         <Checkbox
           id={id}
           role="switch"
@@ -737,7 +737,7 @@ function RouterRow({ nodeId }: { nodeId: string }) {
           checked={on}
           onCheckedChange={(checked) => change(checked === true)}
           onMouseDown={keepCanvasFocus}
-          className={QUIET_BOX}
+          className={cn(QUIET_BOX, HOVERED_BOX)}
         />
         {/* Only while the switch is set, on or off: unsets it, so it follows Settings again. */}
         {follow && (
@@ -761,8 +761,8 @@ function RemoteRow({ nodeId, wanted, running }: { nodeId: string; wanted: boolea
       <label htmlFor={id} className="truncate text-xs leading-7 text-dp-text-2">
         {t.remoteControl}
       </label>
-      <div className="flex min-h-7 min-w-0 items-center gap-2">
-        <Checkbox id={id} aria-label={t.remoteControl} checked={wanted} onCheckedChange={(checked) => switchRemote(nodeId, checked === true)} onMouseDown={keepCanvasFocus} className={QUIET_BOX} />
+      <div className="group/row flex min-h-7 min-w-0 items-center gap-2">
+        <Checkbox id={id} aria-label={t.remoteControl} checked={wanted} onCheckedChange={(checked) => switchRemote(nodeId, checked === true)} onMouseDown={keepCanvasFocus} className={cn(QUIET_BOX, HOVERED_BOX)} />
         {state && <span className={cn("min-w-0 py-1 text-xs leading-4 break-words", link?.state === "error" ? "text-dp-danger" : "text-dp-text-2")}>{state}</span>}
       </div>
     </>

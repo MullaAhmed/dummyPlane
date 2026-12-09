@@ -11,6 +11,15 @@ import { cssBlock, readSource, sourceFiles } from "./cssBlocks";
  */
 const tokens = readSource("theme/tokens.css");
 
+/** Each palette's tokens, parsed once: the tests below ask for them per file, per alpha and per ground, and this file runs near its timeout under load. */
+const parsed = new Map<string, Record<string, string>>();
+const blockOf = (selector: string) => {
+  if (!parsed.has(selector)) parsed.set(selector, cssBlock(tokens, selector));
+  return parsed.get(selector)!;
+};
+/** The files of src, read once for every test of this file. */
+const SOURCES = sourceFiles();
+
 const PALETTES = {
   calm: ':root[data-palette="calm"]',
   electric: ':root[data-palette="electric"]',
@@ -70,8 +79,8 @@ function slotClasses(file: string, slot: string): string {
 
 describe("focus rings clear 3:1 in every palette", () => {
   it("composites like the audit measured: calm /50 on a surface 2.71, /70 4.51; electric /70 on the canvas 3.79", () => {
-    const calm = cssBlock(tokens, PALETTES.calm);
-    const electric = cssBlock(tokens, PALETTES.electric);
+    const calm = blockOf(PALETTES.calm);
+    const electric = blockOf(PALETTES.electric);
     expect(ringOn(calm, "--dp-accent", 0.5, color(calm["--dp-surface"]).rgb)).toBeCloseTo(2.71, 2);
     expect(ringOn(calm, "--dp-accent", 0.7, color(calm["--dp-surface"]).rgb)).toBeCloseTo(4.51, 2);
     expect(ringOn(electric, "--dp-accent", 0.7, color(electric["--dp-canvas"]).rgb)).toBeCloseTo(3.79, 2);
@@ -80,7 +89,7 @@ describe("focus rings clear 3:1 in every palette", () => {
   it("draws the shared ring in the accent at /70, which every ground of every palette reads at 3:1 or more", () => {
     expect(focusRings(readSource("components/ui/button.tsx"), "accent")).toEqual([0.7]);
     for (const [palette, selector] of Object.entries(PALETTES)) {
-      const t = cssBlock(tokens, selector);
+      const t = blockOf(selector);
       for (const ground of GROUNDS) {
         expect(ringOn(t, "--dp-accent", 0.7, color(t[ground]).rgb), `${palette} ring on ${ground}`).toBeGreaterThanOrEqual(3);
       }
@@ -88,12 +97,12 @@ describe("focus rings clear 3:1 in every palette", () => {
   });
 
   it("writes no weaker focus ring in any component: each alpha clears 3:1 on every ground", () => {
-    for (const [file, text] of Object.entries(sourceFiles())) {
+    for (const [file, text] of Object.entries(SOURCES)) {
       if (PENDING.includes(file)) continue;
       const alphas = focusRings(text, "accent");
       for (const alpha of alphas) {
         for (const [palette, selector] of Object.entries(PALETTES)) {
-          const t = cssBlock(tokens, selector);
+          const t = blockOf(selector);
           for (const ground of GROUNDS) {
             expect(ringOn(t, "--dp-accent", alpha, color(t[ground]).rgb), `${file}: ring /${alpha * 100} in ${palette} on ${ground}`).toBeGreaterThanOrEqual(3);
           }
@@ -106,10 +115,10 @@ describe("focus rings clear 3:1 in every palette", () => {
     const destructive = /destructive:\s*"([^"]*)"/.exec(readSource("components/ui/button.tsx"))![1];
     const alphas = focusRings(destructive, "danger");
     expect(alphas, "the destructive variant names its own focus ring").toHaveLength(1);
-    const everywhere = Object.values(sourceFiles()).flatMap((text) => focusRings(text, "danger"));
+    const everywhere = Object.values(SOURCES).flatMap((text) => focusRings(text, "danger"));
     for (const alpha of [...alphas, ...everywhere]) {
       for (const [palette, selector] of Object.entries(PALETTES)) {
-        const t = cssBlock(tokens, selector);
+        const t = blockOf(selector);
         for (const ground of GROUNDS) {
           expect(ringOn(t, "--dp-danger", alpha, color(t[ground]).rgb), `${palette} danger ring /${alpha * 100} on ${ground}`).toBeGreaterThanOrEqual(3);
         }
@@ -138,7 +147,7 @@ describe("focus rings clear 3:1 in every palette", () => {
       const alphas = focusRings(classes.join(" "), "accent");
       expect(alphas, `${slot} draws its ring in the accent`).toHaveLength(1);
       for (const [palette, selector] of Object.entries(PALETTES)) {
-        const t = cssBlock(tokens, selector);
+        const t = blockOf(selector);
         const surface = color(t["--dp-surface"]).rgb;
         const hover = color(t["--dp-hover"]);
         const lit = over(hover.rgb, hover.alpha, surface);
@@ -149,7 +158,7 @@ describe("focus rings clear 3:1 in every palette", () => {
   });
 
   it("never fades a focus ring in: no transition list names box-shadow, the property a ring is drawn with", () => {
-    for (const [file, text] of Object.entries(sourceFiles())) {
+    for (const [file, text] of Object.entries(SOURCES)) {
       if (PENDING.includes(file)) continue;
       expect(text.match(/transition-\[[^\]]*box-shadow[^\]]*\]|transition-shadow\b/g) ?? [], file).toEqual([]);
     }
@@ -161,7 +170,7 @@ describe("focus rings clear 3:1 in every palette", () => {
     // --ring is the accent (index.css).
     expect(readSource("index.css")).toMatch(/--ring: var\(--dp-accent\);/);
     for (const [palette, selector] of Object.entries(PALETTES)) {
-      const t = cssBlock(tokens, selector);
+      const t = blockOf(selector);
       for (const ground of GROUNDS) {
         expect(ringOn(t, "--dp-accent", Number(base![1]) / 100, color(t[ground]).rgb), `${palette} outline on ${ground}`).toBeGreaterThanOrEqual(3);
       }
@@ -196,5 +205,38 @@ describe("focus rings clear 3:1 in every palette", () => {
     const doc = readSource("../docs/design-system.md");
     expect(doc).toContain("focus-visible:ring-dp-accent/70");
     expect(doc).not.toContain("ring-dp-accent/50");
+  });
+});
+
+describe("hover and focus are found on tabs, toggle groups and the Edit panel's fields (audit 3 F-62)", () => {
+  it("draws a line tab's underline at half under the pointer, and keeps the chosen tab's whole: its label alone steps too little to see", () => {
+    const line = /const LINE =\s*"([^"]*)"/.exec(readSource("components/PanelTabs.tsx"))![1].split(/\s+/);
+    expect(line).toEqual(expect.arrayContaining(["hover:text-dp-text", "hover:after:opacity-50", "data-active:hover:after:opacity-100"]));
+    // Written in the keyboard's terms too: the ring stands off the label.
+    expect(line).toEqual(expect.arrayContaining(["focus-visible:ring-2", "focus-visible:ring-dp-accent/70"]));
+  });
+
+  it("rings every toggle-group item for the keyboard: the zero-pixel readings of a group are its container, which draws nothing", () => {
+    const toggle = readSource("components/ui/toggle.tsx");
+    expect(focusRings(toggle, "accent")).toEqual([0.7]);
+    expect(toggle).toContain("focus-visible:ring-2");
+    // The item takes the toggle's classes (toggleVariants) and lifts itself above its neighbours so the ring is not covered.
+    const item = readSource("components/ui/toggle-group.tsx");
+    expect(item).toContain("toggleVariants({");
+    expect(item).toContain("focus-visible:z-10");
+    expect(item).not.toMatch(/focus-visible:(ring-0|outline-none|ring-transparent)/);
+  });
+
+  it("answers the pointer on every field and on the Edit panel's two boxes, like Settings' rows, and rings each for the keyboard", () => {
+    const input = readSource("components/ui/input.tsx");
+    expect(input).toContain(" hover:bg-dp-hover file:");
+    expect(input, "a caller's own fill (an inline name field) survives focus").not.toContain("focus-visible:bg-transparent");
+    expect(focusRings(input, "accent")).toEqual([0.7]);
+    expect(input).toContain("transition-[color,background-color,border-color]");
+    // The router switch and Remote Control (canvas/TerminalEdit.tsx) took QUIET_BOX alone, which never answers the pointer.
+    const edit = readSource("canvas/TerminalEdit.tsx");
+    expect(edit.match(/cn\(QUIET_BOX, HOVERED_BOX\)/g)).toHaveLength(2);
+    expect(edit.match(/"group\/row flex (?:h-7|min-h-7)[^"]*"/g)).toHaveLength(2);
+    expect(edit).not.toMatch(/className=\{QUIET_BOX\}/);
   });
 });
