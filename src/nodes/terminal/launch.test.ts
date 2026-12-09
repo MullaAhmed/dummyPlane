@@ -1,4 +1,5 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { subagentSettingsStore } from "@/app/subagentSettings";
 import { presetLaunchOf } from "@/agentPresets/ipc";
 import type { AgentPreset } from "@/agentPresets/types";
 import { readTerminalPayload, type TerminalPayload } from "@/nodes/types";
@@ -7,6 +8,10 @@ import { noteModels } from "@/agents/modelEfforts";
 import { amendLaunch, buildSpawnSpec, canResume, defaultTitle, launchSettingsOf, newConversation, newTerminalPayload, fleetSession, relaunchMode, shellsFor, switchedAgent, takesSetting } from "./launch";
 
 const base = { title: "", cwd: "C:\\code\\dummyplane", agent: "shell" as const, command: "", shell: "default" as const };
+
+// Sub-agents open as terminals by default, which keeps Codex's own off (and Ultra with them): the tests that send Ultra turn that off.
+beforeEach(() => subagentSettingsStore.setState({ terminals: false }));
+afterEach(() => subagentSettingsStore.setState({ terminals: true }));
 
 describe("defaultTitle", () => {
   it("names the terminal after the agent and the folder", () => {
@@ -265,6 +270,18 @@ describe("the launch block of every CLI", () => {
     for (const agent of ["claude", "codex", "grok"] as const) expect(buildSpawnSpec(of(agent, { effort: "high" }), "new").launch, agent).toMatchObject({ effort: "high" });
     for (const agent of ["gemini", "qwen", "cursor", "opencode", "aider"] as const) expect(buildSpawnSpec(of(agent, { effort: "max" }), "new").launch, agent).not.toHaveProperty("effort");
     expect(buildSpawnSpec(of("codex"), "new").launch).not.toHaveProperty("effort");
+  });
+
+  it("never sends Codex the ultra effort where its own sub-agents are off: a Fleet's and a Manager's, and any session's while sub-agents open as terminals", () => {
+    for (const role of ["orchestrator", "manager"] as const) {
+      expect(buildSpawnSpec(of("codex", { cwd: "C:\\fleet", role, effort: "ultra" }), "new").launch, role).not.toHaveProperty("effort");
+      expect(buildSpawnSpec(of("codex", { cwd: "C:\\fleet", role, effort: "high" }), "new").launch, role).toMatchObject({ effort: "high" });
+    }
+    const agent = of("codex", { cwd: "C:\\fleet", effort: "ultra" });
+    expect(buildSpawnSpec(agent, "new").launch).toMatchObject({ effort: "ultra" });
+    subagentSettingsStore.setState({ terminals: true });
+    expect(buildSpawnSpec(agent, "new").launch).not.toHaveProperty("effort");
+    expect(buildSpawnSpec({ ...agent, effort: "xhigh" }, "new").launch).toMatchObject({ effort: "xhigh" });
   });
 
   it("sends Codex only the effort its Effort row would show: none when its models could not be read, or its model takes no such level", () => {

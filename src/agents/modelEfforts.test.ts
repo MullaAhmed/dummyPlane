@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { subagentSettingsStore } from "@/app/subagentSettings";
 import type { ModelChoice } from "@/ipc/agentModels";
 import { newTerminalPayload } from "@/nodes/terminal/launch";
 import type { TerminalPayload } from "@/nodes/types";
@@ -11,7 +12,7 @@ vi.mock("@/ipc/agentModels", () => ({
   },
 }));
 
-import { effortLevelsShown, effortTaken, levelsOf, noteModels, readModelsForLaunch } from "./modelEfforts";
+import { effortLevelsShown, effortTaken, levelsOf, noteModels, ownAgentsOff, readModelsForLaunch, type ModelsRead } from "./modelEfforts";
 
 const sol: ModelChoice = { id: "sol", label: "Sol", efforts: ["low", "high", "max", "ultra"], defaultEffort: "low" };
 const luna: ModelChoice = { id: "luna", label: "Luna", efforts: ["low", "medium", "high"], defaultEffort: null };
@@ -25,9 +26,13 @@ const codex = (extra: Partial<TerminalPayload> = {}): TerminalPayload => ({
 });
 
 beforeEach(() => {
+  // Sub-agents open as terminals by default, which keeps Codex's own off (and Ultra with them): these tests start with them on.
+  subagentSettingsStore.setState({ terminals: false });
   listed.calls = [];
   listed.answer = () => Promise.resolve([sol, luna, mini]);
 });
+
+afterEach(() => subagentSettingsStore.setState({ terminals: true }));
 
 describe("the levels of a model list", () => {
   it("are the chosen model's, in order, Codex's ultra after max; else the ones every model takes", () => {
@@ -42,6 +47,47 @@ describe("the levels of a model list", () => {
     expect(effortLevelsShown({ state: "loading" }, "sol")).toEqual([]);
     expect(effortLevelsShown({ state: "error", message: "x" }, "sol")).toEqual([]);
     expect(effortLevelsShown({ state: "ready", models: [sol] }, "sol")).toContain("ultra");
+  });
+});
+
+describe("Codex's ultra for a Fleet and a Manager", () => {
+  it("is never offered to them, and every other level stays", () => {
+    const read: ModelsRead = { state: "ready", models: [sol] };
+    expect(effortLevelsShown(read, "sol")).toEqual(["low", "high", "max", "ultra"]);
+    expect(effortLevelsShown(read, "sol", false)).toEqual(["low", "high", "max"]);
+    expect(effortLevelsShown(null, undefined, false)).toEqual(["low", "medium", "high", "xhigh", "max"]);
+  });
+
+  it("is told by the role and the setting: a Fleet's and a Manager's Codex has its own sub-agents off, an agent's while they open as terminals, Claude's never", () => {
+    expect(ownAgentsOff(codex({ role: "orchestrator" }))).toBe(true);
+    expect(ownAgentsOff(codex({ role: "manager" }))).toBe(true);
+    expect(ownAgentsOff(codex())).toBe(false);
+    expect(ownAgentsOff(codex(), true)).toBe(true);
+    subagentSettingsStore.setState({ terminals: true });
+    expect(ownAgentsOff(codex())).toBe(true);
+    expect(ownAgentsOff({ ...codex({ role: "manager" }), agent: "claude" })).toBe(false);
+  });
+
+  it("is dropped from an agent's launch too while sub-agents open as terminals", () => {
+    const agent = codex({ model: "sol", effort: "ultra" });
+    noteModels("codex", agent.cwd, { state: "ready", models: [sol] });
+    expect(effortTaken(agent)).toBe("ultra");
+    subagentSettingsStore.setState({ terminals: true });
+    expect(effortTaken(agent)).toBeUndefined();
+    expect(effortTaken({ ...agent, effort: "max" })).toBe("max");
+  });
+
+  it("is never sent: the level stored stays, unsent, and the next level down still goes", () => {
+    for (const role of ["orchestrator", "manager"] as const) {
+      expect(effortTaken(codex({ role, effort: "ultra" })), role).toBeUndefined();
+      expect(effortTaken(codex({ role, effort: "max" })), role).toBe("max");
+    }
+    const read = codex({ role: "manager", model: "sol", effort: "ultra" });
+    noteModels("codex", read.cwd, { state: "ready", models: [sol] });
+    expect(effortTaken(read)).toBeUndefined();
+    expect(effortTaken({ ...read, effort: "max" })).toBe("max");
+    // An agent's own session keeps it where its model takes it.
+    expect(effortTaken({ ...read, role: undefined })).toBe("ultra");
   });
 });
 

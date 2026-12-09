@@ -27,7 +27,8 @@ import type { ModelChoice } from "@/ipc/agentModels";
 import type { Permission, ShellKind } from "@/ipc/pty";
 import { EXTRA_KINDS, type SubagentExtras } from "@/ipc/subagentExtras";
 import { MODEL_CHOICES, modelLabel, readCliModel, readEffort, settingsModelLabel, type EffortLevel } from "@/mission/router";
-import { effortLevelsShown, levelsOf } from "@/agents/modelEfforts";
+import { effortLevelsShown, levelsOf, ownAgentsOff } from "@/agents/modelEfforts";
+import { useSubagentSettings } from "@/app/subagentSettings";
 import { permissionHelpFor } from "./permissionHelp";
 import { missionMessages } from "@/mission/messages";
 import { followRouter, setRouter, useRouterFollow, useRouterOn } from "@/mission/routerState";
@@ -754,7 +755,10 @@ function EffortRow({
   const t = useMessages(canvasMessages).selection;
   // Levels that belong to a model nobody could list: nothing to set.
   if (models?.state === "error" || models?.state === "none") return null;
-  const levels = effortLevelsShown(models, session.model);
+  // Where Codex's own sub-agents are off (a Fleet's and a Manager's, and every session's while sub-agents open as terminals), Ultra hands the work to them: never on its slider.
+  const terminals = useSubagentSettings((state) => state.terminals);
+  const noUltra = ownAgentsOff(session, terminals);
+  const levels = effortLevelsShown(models, session.model, !noUltra);
   if (levels.length === 0) {
     const why = models?.state === "loading" ? t.modelsLoading : session.model ? t.effortNoLevels : t.effortNeedsModel;
     return (
@@ -766,7 +770,15 @@ function EffortRow({
     );
   }
   return (
-    <Row label={t.effort} note={<EffortNote nodeId={nodeId} running={running} chosen={session.effort} fromPreset={preset?.effort ?? undefined} />}>
+    <Row
+      label={t.effort}
+      note={
+        <>
+          <EffortNote nodeId={nodeId} running={running} chosen={session.effort} fromPreset={preset?.effort ?? undefined} />
+          {noUltra && effortLevelsShown(models, session.model).includes("ultra") && <span data-ultra-off className="block">{t.ultraOff}</span>}
+        </>
+      }
+    >
       {/* One per node: a drag under way never carries over to the next terminal selected. */}
       <EffortSlider key={nodeId} levels={levels} value={session.effort} fromPreset={Boolean(preset?.effort)} onChange={onChange} />
     </Row>

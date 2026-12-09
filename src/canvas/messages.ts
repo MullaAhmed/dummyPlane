@@ -100,6 +100,8 @@ export const canvasMessages = defineMessages(
       // Under the effort of a CLI whose levels belong to its model: none to set until one is chosen, or none for this one.
       effortNeedsModel: "Choose a model: each one takes its own levels",
       effortNoLevels: "This model takes no choice of effort",
+      // Under a Codex effort, when its model has Ultra but this session keeps Codex's own sub-agents off (a Fleet, a Manager, or sub-agents opening as terminals): why the slider stops before it.
+      ultraOff: "No Ultra here: its own sub-agents are off",
       // Under the model chosen, while the session runs: what its status line says it uses now, maybe after /model.
       runningModel: (model: string) => `Running ${model}`,
       // `--effort`, Claude Code's levels on a slider; Auto gives no flag.

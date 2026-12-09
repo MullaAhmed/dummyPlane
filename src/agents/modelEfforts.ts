@@ -1,3 +1,4 @@
+import { subagentSettingsStore } from "@/app/subagentSettings";
 import { agentModels, type ModelChoice } from "@/ipc/agentModels";
 import type { AgentId } from "@/ipc/pty";
 import { ANY_EFFORT_LEVELS, EFFORT_LEVELS, readEffort, type EffortLevel } from "@/mission/router";
@@ -23,8 +24,20 @@ export function levelsOf(models: readonly ModelChoice[], model: string | undefin
  * The levels the Effort row offers: Claude's five where the CLI lists no models (`read` null), and for one that does, the
  * chosen model's, none while the list is on its way, refused or empty (the row is then a line, or gone).
  */
-export const effortLevelsShown = (read: ModelsRead | null, model: string | undefined): readonly EffortLevel[] =>
-  read === null ? EFFORT_LEVELS : read.state === "ready" ? levelsOf(read.models, model) : [];
+export function effortLevelsShown(read: ModelsRead | null, model: string | undefined, withUltra: boolean = true): readonly EffortLevel[] {
+  const levels = read === null ? EFFORT_LEVELS : read.state === "ready" ? levelsOf(read.models, model) : [];
+  return withUltra ? levels : levels.filter((level) => level !== "ultra");
+}
+
+/**
+ * Whether a terminal's Codex has its own sub-agents off (`-c agents.enabled=false`): a Fleet's and a Manager's always
+ * does, so that spawn_agent's terminals are the team, and any other session's does while sub-agents open as terminals
+ * (Settings > Agents, on by default). Codex's `ultra` hands the work to those sub-agents, so it is never offered where
+ * they are off nor sent: the Edit panel's slider leaves it out and the launch drops it (Rust refuses it as well).
+ * `terminals`: that setting, as the caller reads it.
+ */
+export const ownAgentsOff = (payload: Pick<TerminalPayload, "agent" | "role">, terminals: boolean = subagentSettingsStore.getState().terminals): boolean =>
+  payload.agent === "codex" && (payload.role !== undefined || terminals);
 
 /** How long a read of a CLI's models is believed: as long as the CLI's own list is kept (`agents::models`). */
 const KEPT_MS = 10 * 60 * 1000;
@@ -66,7 +79,8 @@ export async function readModelsForLaunch(payload: TerminalPayload): Promise<voi
 export function effortTaken(payload: TerminalPayload): EffortLevel | undefined {
   const { agent, effort } = payload;
   if (!effort || !can(agent, "effort")) return undefined;
+  if (effort === "ultra" && ownAgentsOff(payload)) return undefined;
   if (!listsModels(agent)) return effort;
   const read = modelsSeen(agent, payload.cwd);
-  return read === undefined || effortLevelsShown(read, payload.model).includes(effort) ? effort : undefined;
+  return read === undefined || effortLevelsShown(read, payload.model, !ownAgentsOff(payload)).includes(effort) ? effort : undefined;
 }

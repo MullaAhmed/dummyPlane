@@ -837,6 +837,20 @@ pub(crate) fn codex_command(
     hooks: &AgentHooks,
 ) -> AppResult<String> {
     let role = launch.map(|l| l.role).unwrap_or_default();
+    // `ultra` hands the work to Codex's own sub-agents, which a Fleet's and a Manager's session keeps off, and so does
+    // any session while sub-agents open as terminals (`codex_profile::OWN_AGENTS_OFF`): refused, never typed, whoever
+    // asked for it.
+    let own_agents_off = role.reads_only()
+        || hooks
+            .codex_args
+            .iter()
+            .any(|arg| arg == "agents.enabled=false");
+    if own_agents_off && launch.and_then(|l| l.effort) == Some(Effort::Ultra) {
+        return Err(AppError::InvalidInput(
+            "Codex's Ultra effort hands work to Codex's own sub-agents, which this session keeps off (a Fleet, a Manager, or sub-agents opening as terminals): choose another effort"
+                .to_string(),
+        ));
+    }
     let resume = match launch.and_then(|l| l.session_id.as_deref()) {
         // Parsing guarantees a bare UUID, which never needs quoting.
         Some(id) => Some(
@@ -1978,6 +1992,67 @@ mod tests {
             assert!(line.contains("-s read-only -a never"), "{line}");
             assert!(!line.contains("--add-dir"), "{line}");
         }
+    }
+
+    #[test]
+    fn a_codex_session_with_its_own_sub_agents_off_refuses_ultra_and_takes_every_other_effort() {
+        let hooks = AgentHooks {
+            codex_profile: Some("dummyplane-n1".into()),
+            mcp_token: Some("tok".into()),
+            codex_args: vec!["-c".into(), "agents.enabled=false".into()],
+            ..AgentHooks::default()
+        };
+        for role in [Role::Fleet, Role::Manager] {
+            let line = |effort| {
+                agent_command(
+                    &codex_spec(CodexLaunch {
+                        role,
+                        effort: Some(effort),
+                        ..CodexLaunch::default()
+                    }),
+                    ShellSyntax::PowerShell,
+                    &hooks,
+                )
+            };
+            let refused = line(Effort::Ultra).unwrap_err().to_string();
+            assert!(refused.contains("Ultra"), "{refused}");
+            assert!(refused.contains("sub-agents"), "{refused}");
+            for effort in [
+                Effort::Low,
+                Effort::Medium,
+                Effort::High,
+                Effort::Xhigh,
+                Effort::Max,
+            ] {
+                let typed = line(effort).unwrap().unwrap();
+                assert!(
+                    typed.contains(&format!("model_reasoning_effort={}", effort.flag_value())),
+                    "{typed}"
+                );
+            }
+        }
+        // An agent's session refuses it too while its own sub-agents are off (sub-agents open as terminals), and keeps
+        // it once they are on.
+        let ultra = || CodexLaunch {
+            effort: Some(Effort::Ultra),
+            ..CodexLaunch::default()
+        };
+        let off = AgentHooks {
+            codex_profile: Some("dummyplane-n1".into()),
+            codex_args: vec!["-c".into(), "agents.enabled=false".into()],
+            ..AgentHooks::default()
+        };
+        assert!(agent_command(&codex_spec(ultra()), ShellSyntax::PowerShell, &off).is_err());
+        let on = AgentHooks {
+            codex_profile: Some("dummyplane-n1".into()),
+            ..AgentHooks::default()
+        };
+        let line = codex_line(ultra(), &on);
+        assert!(line.contains("model_reasoning_effort=ultra"), "{line}");
+        assert_eq!(
+            codex_line(ultra(), &AgentHooks::default()),
+            "codex -c model_reasoning_effort=ultra"
+        );
     }
 
     #[test]

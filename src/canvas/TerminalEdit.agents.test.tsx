@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { ModelChoice } from "@/ipc/agentModels";
 import type { AgentId } from "@/ipc/pty";
+import { subagentSettingsStore } from "@/app/subagentSettings";
 import { launchSettingsOf } from "@/nodes/terminal/launch";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
@@ -35,6 +36,8 @@ const terminal = (agent: AgentId, patch: Partial<TerminalPayload> = {}): Termina
 });
 
 beforeEach(() => {
+  // Sub-agents open as terminals by default, which keeps Codex's own off (and Ultra with them): the tests that offer Ultra turn that off.
+  subagentSettingsStore.setState({ terminals: false });
   modelCalls = [];
   modelsAnswer = () => [luna, sol, plain];
   mockIPC((cmd, args) => {
@@ -59,6 +62,7 @@ beforeEach(() => {
   root = createRoot(host);
 });
 afterEach(async () => {
+  subagentSettingsStore.setState({ terminals: true });
   await act(async () => root.unmount());
   host.remove();
   nodesStore.setState({ nodes: {} });
@@ -239,6 +243,27 @@ describe("a Codex terminal's models", () => {
     await act(async () => nodesStore.getState().update("t1", { model: "gpt-6.2-sol" }));
     // Low, medium, high, xhigh and Codex's "ultra", which the Rust side takes too.
     expect(slider()!.getAttribute("aria-valuemax")).toBe("5");
+  });
+
+  it("stops a Fleet's and a Manager's slider before ultra, which hands work to the Codex sub-agents they keep off, and says why", async () => {
+    await show(terminal("codex", { model: "gpt-6.2-sol", role: "orchestrator", effort: "ultra" }));
+    // Low, medium, high, xhigh: four stops after Auto, the stored ultra read as Auto.
+    expect(slider()!.getAttribute("aria-valuemax")).toBe("4");
+    expect(slider()!.getAttribute("aria-valuenow")).toBe("0");
+    expect(host.querySelector("[data-ultra-off]")!.textContent).toMatch(/No Ultra/);
+    await act(async () => nodesStore.getState().update("t1", { role: "manager" }));
+    expect(slider()!.getAttribute("aria-valuemax")).toBe("4");
+    await act(async () => nodesStore.getState().update("t1", { role: undefined }));
+    expect(slider()!.getAttribute("aria-valuemax")).toBe("5");
+    expect(host.querySelector("[data-ultra-off]")).toBeNull();
+    // An agent's own session loses it while sub-agents open as terminals, and gets it back when they do not.
+    await act(async () => subagentSettingsStore.setState({ terminals: true }));
+    expect(slider()!.getAttribute("aria-valuemax")).toBe("4");
+    expect(host.querySelector("[data-ultra-off]")).not.toBeNull();
+    await act(async () => subagentSettingsStore.setState({ terminals: false }));
+    // A model without ultra has nothing to explain.
+    await act(async () => nodesStore.getState().update("t1", { model: "gpt-6-luna", role: "manager", effort: undefined }));
+    expect(host.querySelector("[data-ultra-off]")).toBeNull();
   });
 
   it("says a model takes no choice of effort, and asks for a model while none suits every model", async () => {
