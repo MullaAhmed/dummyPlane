@@ -2,6 +2,7 @@ use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+use crate::agents::cli::adapter;
 use crate::error::{AppError, AppResult};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -342,45 +343,17 @@ pub struct AgentHooks {
 /// profile missing, or the pick refused at launch (a name its CLI no longer
 /// lets dummyPlane turn off), it would start with all of them.
 pub fn pick_applied(agent: Agent, picked: bool, hooks: &AgentHooks) -> Result<(), String> {
-    if !picked {
-        return Ok(());
-    }
-    if let Some(cause) = &hooks.refused {
-        return Err(cause.clone());
-    }
-    let complete = match agent {
-        Agent::Codex => hooks.codex_profile.is_some(),
-        _ => hooks.claude_settings.is_some() && hooks.mcp_config.is_some(),
-    };
-    if complete {
-        Ok(())
-    } else {
-        Err("its settings could not be written (see the log)".to_string())
-    }
+    adapter(agent).pick_ready(picked, hooks)
 }
 
 /// What keeps a fleet, or a Manager, from coding: its
 /// settings (`deny`), dummyPlane's tools and its role; for Codex, its profile
 /// (role, tools, the user's servers off) and its token, the read-only sandbox
 /// being on its command line. Without one of them it would start as a plain
-/// agent in the user's folder, so it does not start.
+/// agent in the user's folder, so it does not start. A CLI that cannot carry a
+/// Fleet says so, by its name (`agents::cli`).
 pub fn fleet_tools(agent: Agent, hooks: &AgentHooks, server_running: bool) -> Result<(), String> {
-    if !server_running {
-        return Err("dummyPlane's local server did not start".to_string());
-    }
-    let complete = match agent {
-        Agent::Codex => hooks.codex_profile.is_some() && hooks.mcp_token.is_some(),
-        _ => {
-            hooks.claude_settings.is_some()
-                && hooks.mcp_config.is_some()
-                && hooks.system_prompt.is_some()
-        }
-    };
-    if complete {
-        Ok(())
-    } else {
-        Err("its settings could not be written (see the log)".to_string())
-    }
+    adapter(agent).fleet_ready(hooks, server_running)
 }
 
 /// Claude Code marks the processes its tools start; an dummyPlane launched from
@@ -588,16 +561,7 @@ pub fn binary(agent: Agent) -> &'static str {
 /// What stops an agent's current turn: Escape, or Ctrl+C for the
 /// agents that take it; nothing for a plain shell.
 pub fn interrupt_sequence(agent: Agent) -> Option<&'static [u8]> {
-    match agent {
-        Agent::Claude
-        | Agent::Codex
-        | Agent::Gemini
-        | Agent::Qwen
-        | Agent::Cursor
-        | Agent::Opencode => Some(b"\x1b"),
-        Agent::Aider | Agent::Ollama | Agent::Custom => Some(b"\x03"),
-        Agent::Shell => None,
-    }
+    adapter(agent).interrupt()
 }
 
 /// The command typed into the shell for an agent, or `None` for a plain shell.
@@ -606,27 +570,15 @@ pub fn agent_command(
     syntax: ShellSyntax,
     hooks: &AgentHooks,
 ) -> AppResult<Option<String>> {
-    Ok(match spec.agent {
-        Agent::Shell => None,
-        Agent::Custom => {
-            let command = spec.command.trim();
-            if command.is_empty() {
-                return Err(AppError::InvalidInput(
-                    "the custom command is empty".to_string(),
-                ));
-            }
-            Some(command.to_string())
-        }
-        Agent::Claude => Some(claude_command(spec.claude.as_ref(), syntax, hooks)?),
-        Agent::Codex => Some(codex_command(spec.codex.as_ref(), syntax, hooks)?),
-        Agent::Ollama => Some(ollama_command(spec.ollama.as_ref(), syntax)?),
-        other => Some(binary(other).into()),
-    })
+    adapter(spec.agent).command(spec, syntax, hooks)
 }
 
 /// Model names are typed into a shell: only the characters Ollama uses in them
 /// ("qwen2.5-coder:7b", "hf.co/user/model:tag") are accepted.
-fn ollama_command(launch: Option<&OllamaLaunch>, syntax: ShellSyntax) -> AppResult<String> {
+pub(crate) fn ollama_command(
+    launch: Option<&OllamaLaunch>,
+    syntax: ShellSyntax,
+) -> AppResult<String> {
     let launch =
         launch.ok_or_else(|| AppError::InvalidInput("Ollama options missing".to_string()))?;
     let model = launch.model.trim();
@@ -739,7 +691,7 @@ fn claude_node_flags(
     Ok(flags)
 }
 
-fn claude_command(
+pub(crate) fn claude_command(
     launch: Option<&ClaudeLaunch>,
     syntax: ShellSyntax,
     hooks: &AgentHooks,
@@ -818,7 +770,7 @@ fn remote_flag(launch: &ClaudeLaunch, syntax: ShellSyntax) -> String {
 /// Checked on Codex 0.167: the read-only sandbox refuses writes, commits and the
 /// network; no sandbox lets a commit through (Codex keeps `.git` read-only in
 /// `workspace-write`, whatever the profile grants), so a mission's Work goes without one.
-fn codex_command(
+pub(crate) fn codex_command(
     launch: Option<&CodexLaunch>,
     syntax: ShellSyntax,
     hooks: &AgentHooks,

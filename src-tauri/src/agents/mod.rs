@@ -2,6 +2,7 @@ pub mod activity;
 pub mod claude_account;
 pub mod claude_settings;
 pub mod claude_theme;
+pub mod cli;
 pub mod codex_profile;
 pub mod delete_guard;
 pub mod extensions;

@@ -620,7 +620,15 @@ pub fn hooks_for(
             }
             hooks
         }
-        _ => AgentHooks::default(),
+        // Every CLI is named: a new one does not compile until its arm says what dummyPlane gives it (`agents::cli`).
+        Agent::Gemini => AgentHooks::default(),
+        Agent::Qwen => AgentHooks::default(),
+        Agent::Cursor => AgentHooks::default(),
+        Agent::Opencode => AgentHooks::default(),
+        Agent::Aider => AgentHooks::default(),
+        Agent::Ollama => AgentHooks::default(),
+        Agent::Shell => AgentHooks::default(),
+        Agent::Custom => AgentHooks::default(),
     }
 }
 
