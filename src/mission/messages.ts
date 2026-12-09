@@ -96,7 +96,7 @@ export const missionMessages = defineMessages({
     overnight: {
       title: "Overnight run",
       titleChange: "Change the night",
-      description: "The Fleet reads your tickets, keeps what fits in your time away, and works while you're gone",
+      description: "Works through the tickets that fit your time away",
       time: "Time and team",
       away: "Away for",
       awayLabel: "Time away (hours)",
@@ -122,20 +122,24 @@ export const missionMessages = defineMessages({
       permissions: { ask: "Ask, as usual", edits: "Edit files", work: "Edit files and run commands" },
       // Each one reads on its own line, under its option's name.
       permissionHelp: {
-        ask: "Every question waits for you: an agent stops at its first one until you are back",
-        edits: "Edits and simple file commands (mkdir, mv, cp) run unasked; an agent stops at the first other command",
-        work: "Everything its tools allow runs unasked, and what would still ask is refused. The network and the accounts signed in on this PC are open to agents",
+        ask: "An agent stops at its first question until you are back",
+        edits: "Edits and mkdir, mv, cp run unasked; other commands stop the agent",
+        // The widest option wears a warning mark (`OvernightDialog`): its line says what is open, plainly.
+        work: "Every command runs unasked; the network and your signed-in accounts are open",
       },
       // A Codex team (checked on Codex 0.167): its sandbox keeps .git read-only, so a commit needs it off or a yes.
       permissionHelpCodex: {
         ask: "Your own Codex settings apply: an agent waits for you only where they make it ask",
         edits: "Edits and sandboxed commands in its folder run unasked. Codex's sandbox keeps .git read-only: to commit, an agent asks you, or fails",
-        work: "No sandbox, since Codex's would block commits: everything runs unasked. The network and the accounts signed in on this PC are open to agents. Recursive deletes outside the worktree are not blocked: only the agent's prompt says not to",
+        work: "No sandbox: every command runs unasked. Network, your accounts and deletes outside the worktree are open",
       },
-      fleetNight: "The Fleet itself never waits for a yes at night: what would ask is refused, and it still cannot edit files or run commands",
+      fleetNight: "The Fleet only plans: it never edits files or runs commands",
       fleetNightCodex: "The Fleet itself runs in Codex's read-only sandbox and never waits for a yes: it reads the repository and cannot write to it",
-      noPush: "git push and pull requests are blocked for the night. It is a guard, not a security boundary: a review got past it with -c remote.origin.pushurl and GIT_CONFIG_COUNT=0. Your own settings are not changed.",
-      noPushCodex: "git push is blocked for the night. It is a guard, not a security boundary: a review got past it with -c remote.origin.pushurl and GIT_CONFIG_COUNT=0. Codex takes no rule against gh: with Edit files its sandbox has no network, with Edit files and run commands an agent could open a pull request. Your own settings are not changed.",
+      noPush: "Pushes and pull requests are blocked tonight: a guard, not a lock",
+      noPushCodex: "Pushes are blocked tonight: a guard, not a lock. With every command allowed, an agent could still open a pull request.",
+      // Behind the guard's line, on hover and on the keyboard: how it was passed, for whoever weighs it.
+      noPushWhy: "Why only a guard?",
+      noPushHint: "A review got past it with -c remote.origin.pushurl and GIT_CONFIG_COUNT=0. Your own settings are not changed.",
       start: "Start",
       starts: { wait: "When I approve the plan", auto: "As soon as the plan is ready" },
       startHelp: {
@@ -151,7 +155,7 @@ export const missionMessages = defineMessages({
         git: "The folder is a git repository",
         gh: "GitHub CLI answers",
         linear: "Linear is connected to the Fleet",
-        awake: "The PC stays awake during the mission. Closing the lid or asking for sleep still puts it to sleep.",
+        awake: "Keeps the PC awake (closing the lid still sleeps it)",
       },
       blocked: {
         git: "The workspace's folder is not a git repository",

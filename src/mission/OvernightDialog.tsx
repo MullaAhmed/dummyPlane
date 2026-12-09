@@ -13,7 +13,7 @@ import { codexLinearLogin, type Permission } from "@/ipc/pty";
 import { errorText } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { focusTerminal } from "@/nodes/terminal/registry";
-import { AccentButton, QuietButton } from "@/shell/buttons";
+import { AccentButton, Hint, QuietButton } from "@/shell/buttons";
 import { nodesStore, sessionOf, useNodes } from "@/store/nodes";
 import { usePlanLimits } from "@/usage/planLimits";
 import { MAX_AGENTS, windDownMin } from "./mission";
@@ -187,11 +187,18 @@ function OvernightForm({ nodeId, onOpenChange }: { nodeId: string; onOpenChange:
           <Section title={t.permission}>
             <OptionList label={t.permission} value={permission} onValueChange={setPermission} className="-mx-2 w-auto">
               {PERMISSIONS.map((id) => (
-                <OptionItem key={id} value={id} label={t.permissions[id]} help={permissionHelp[id]} />
+                <OptionItem key={id} value={id} label={t.permissions[id]} help={id === "work" ? <Risk>{permissionHelp[id]}</Risk> : permissionHelp[id]} />
               ))}
             </OptionList>
             <p className="text-xs text-dp-text-2">{codex ? t.fleetNightCodex : t.fleetNight}</p>
-            <p data-no-push className="text-xs text-dp-text-3">{codex ? t.noPushCodex : t.noPush}</p>
+            <p data-no-push className="text-xs text-dp-text-3">
+              {codex ? t.noPushCodex : t.noPush}{" "}
+              <Hint label={t.noPushHint}>
+                <span tabIndex={0} className="rounded-sm underline decoration-dotted underline-offset-2 hover:text-dp-text-2 focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none">
+                  {t.noPushWhy}
+                </span>
+              </Hint>
+            </p>
           </Section>
 
           <Section title={t.start}>
@@ -233,6 +240,19 @@ function OvernightForm({ nodeId, onOpenChange }: { nodeId: string; onOpenChange:
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/**
+ * The widest option's line: a warning mark in the wait tone, the toasts' (Alerts), never the colour alone, and its
+ * words in the text's own ink, so what it opens is read before the choice is made.
+ */
+function Risk({ children }: { children: ReactNode }) {
+  return (
+    <span data-risk className="flex items-start gap-1.5 text-pretty text-dp-text">
+      <TriangleAlert aria-hidden className="mt-px size-3.5 shrink-0 text-dp-wait" />
+      {children}
+    </span>
   );
 }
 

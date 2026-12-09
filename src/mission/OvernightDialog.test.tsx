@@ -4,12 +4,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
+import { messages } from "@/i18n";
 import { relaunchTerminal } from "@/nodes/terminal/registry";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { usageStore } from "@/usage/usageStore";
 import { notify } from "./events";
 import { NEW_MISSION, type Mission } from "./mission";
+import { missionMessages } from "./messages";
 import { OvernightDialog } from "./OvernightDialog";
 import { missionOf } from "./store";
 
@@ -128,21 +130,34 @@ it("defaults to files: commands stay an explicit choice (review)", async () => {
 it("says plainly what each permission costs a night, as Claude Code applies it", async () => {
   await show();
   // acceptEdits: edits and simple file commands; anything else asks.
-  expect(text()).toContain("Edits and simple file commands (mkdir, mv, cp) run unasked; an agent stops at the first other command");
-  // dontAsk: what is not allowed is refused, not asked.
-  expect(text()).toContain("what would still ask is refused. The network and the accounts signed in on this PC are open to agents");
+  expect(text()).toContain("Edits and mkdir, mv, cp run unasked; other commands stop the agent");
+  // dontAsk: nothing asks, so every command runs: the network and the accounts are open.
+  expect(text()).toContain("Every command runs unasked; the network and your signed-in accounts are open");
   await act(async () => field("Edit files and run commands").click());
   await prepare();
   expect(missionNow().permission).toBe("work");
 });
 
-it("tells a Codex night that its deletes outside the worktree are not blocked in Work", async () => {
+it("tells a Codex night that its deletes outside the worktree are open in Work", async () => {
   // Codex 0.167's hook is skipped until the user trusts it, and dummyPlane does not bypass that: only its prompt asks.
-  const notBlocked = "Recursive deletes outside the worktree are not blocked: only the agent's prompt says not to";
+  const open = "deletes outside the worktree are open";
   await show({}, { agent: "codex" });
-  expect(text()).toContain(`No sandbox, since Codex's would block commits: everything runs unasked. The network and the accounts signed in on this PC are open to agents. ${notBlocked}`);
+  expect(text()).toContain(`No sandbox: every command runs unasked. Network, your accounts and ${open}`);
   // The other two options say nothing of it: Edit files has Codex's sandbox, Ask follows the user's own settings.
-  expect(text().split(notBlocked)).toHaveLength(2);
+  expect(text().split(open)).toHaveLength(2);
+});
+
+it("marks the widest option, and only it, with the warning triangle in the wait tone and its line in the plain ink", async () => {
+  await show();
+  const risks = [...document.querySelectorAll("[data-risk]")];
+  expect(risks).toHaveLength(1);
+  expect(risks[0].closest("button")?.getAttribute("aria-label")).toBe("Edit files and run commands");
+  expect(risks[0].className).toContain("text-dp-text");
+  const mark = risks[0].querySelector("svg")!;
+  expect(mark.getAttribute("class")).toContain("text-dp-wait");
+  expect(mark.getAttribute("aria-hidden")).toBe("true");
+  // Not the colour alone, and the line is the option's description for a screen reader too.
+  expect(risks[0].textContent).toBe("Every command runs unasked; the network and your signed-in accounts are open");
 });
 
 it("says nothing of unblocked deletes for a Claude night: its delete guard asks", async () => {
@@ -150,19 +165,22 @@ it("says nothing of unblocked deletes for a Claude night: its delete guard asks"
   expect(text()).not.toContain("not blocked");
 });
 
-it("says the push block is no security boundary, with how it was passed (review)", async () => {
+it("says the push block is a guard, not a lock, in one line, with how it was passed behind a hint (review)", async () => {
   await show();
-  const block = document.querySelector("[data-no-push]")!.textContent;
-  expect(block).toContain("It is a guard, not a security boundary");
-  expect(block).toContain("-c remote.origin.pushurl");
-  expect(block).toContain("GIT_CONFIG_COUNT=0");
-  expect(block).toContain("Your own settings are not changed.");
+  const block = document.querySelector("[data-no-push]")!;
+  expect(block.textContent).toBe("Pushes and pull requests are blocked tonight: a guard, not a lock Why only a guard?");
+  // The hint opens on the keyboard as well.
+  expect(block.querySelector("[tabindex='0']")?.textContent).toBe("Why only a guard?");
+  const why = messages(missionMessages).overnight.noPushHint;
+  expect(why).toContain("-c remote.origin.pushurl");
+  expect(why).toContain("GIT_CONFIG_COUNT=0");
+  expect(why).toContain("Your own settings are not changed.");
 });
 
 it("gives the Fleet its own night: it never waits for a yes, and restarts on the same conversation to get it", async () => {
   await show({}, {});
   terminalStatusStore.getState().set("chef", { state: "running" } as never);
-  expect(text()).toContain("The Fleet itself never waits for a yes at night");
+  expect(text()).toContain("The Fleet only plans: it never edits files or runs commands");
   await prepare();
   expect(sessionOf(nodesStore.getState().nodes.chef)?.permission).toBe("edits");
   expect(relaunchTerminal).toHaveBeenCalledWith("chef", expect.objectContaining({ permission: "edits" }), "resume");
@@ -267,7 +285,7 @@ it("warns on the plan's usage without blocking, and says what can still put the 
   await show();
   const checks = document.querySelector("[data-checks]")?.textContent;
   expect(checks).toContain("Plan usage at 85 %");
-  expect(checks).toContain("Closing the lid");
+  expect(checks).toContain("closing the lid still sleeps it");
   expect(button("Prepare the night").disabled).toBe(false);
   usageStore.setState({ accountLimits: {}, nodeAccounts: {} });
 });
