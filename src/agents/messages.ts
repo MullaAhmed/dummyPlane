@@ -360,6 +360,16 @@ export const agentsMessages = defineMessages({
       /** The group an agent in no group gathers its sub-agents in (./spawnGroup.ts), named after it. */
       familyGroup: (parent: string) => (parent ? `${parent}'s sub-agents` : "Sub-agents"),
     },
+    /**
+     * The question a launched agent opens on, before its session (`./firstQuestion`): said in the app's words in the
+     * waiting notice, over the CLI's own, which is a vendor's and does not say what it is for. Its choices are the CLI's.
+     */
+    firstQuestion: {
+      trust: (yes?: string, preselected?: string) =>
+        yes ? `Asks whether you trust this folder: choose “${yes}”${preselected && preselected !== yes ? ` (“${preselected}” is preselected)` : ""}` : "Asks whether you trust this folder",
+      mcp: "Asks you to approve this project's servers",
+      login: "Asks you to sign in",
+    },
     resumeAll: {
       title: (count: number) => `Resume ${plural(count, "conversation", "conversations")}?`,
       /** Sub-agents that reported: "Resume all" leaves them on their saved screen; their own node still restarts them. */

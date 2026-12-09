@@ -6,7 +6,7 @@ import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { readSource } from "@/theme/cssBlocks";
-import { CLAUDE, MCP_ONE, PERMISSION, TRUST, WORKING } from "./dialogFixtures";
+import { CLAUDE, CODEX_TRUST, MCP_ONE, PERMISSION, TRUST, WORKING } from "./dialogFixtures";
 import { watchLaunched } from "./firstQuestion";
 import { launchAgent, defaultLaunchOptions } from "./launchAgent";
 import { addTerminal } from "./terminals";
@@ -57,6 +57,37 @@ describe("a launch the user made", () => {
     expect(activity()).toBeUndefined();
     expect(Object.keys(agentActivityStore.getState().under)).toEqual([]);
     expect(ptyWrite).not.toHaveBeenCalled();
+  });
+
+  it("says what the trust question is for, and which choice is under the cursor, in the app's words", async () => {
+    shows(TRUST);
+    await launchAgent("claude", defaultLaunchOptions("w1"), { x: 0, y: 0 });
+    await vi.advanceTimersByTimeAsync(1000);
+    // Claude's own words are a vendor's; the cursor is on "No, exit": Enter would end the session.
+    expect(activity()?.message).toBe("Asks whether you trust this folder: choose “Yes, I trust this folder” (“No, exit” is preselected)");
+    shows(MCP_ONE);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(activity()?.message).toBe("Asks you to approve this project's servers");
+  });
+
+  it("names Codex's trust choice too, without a preselection to warn of when the cursor is on it", async () => {
+    shows(CODEX_TRUST);
+    await launchAgent("codex", defaultLaunchOptions("w1"), { x: 0, y: 0 });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(activity()?.message).toMatch(/^Asks whether you trust this folder: choose “.*Trust and continue”$/);
+  });
+
+  it("lets go of the question the moment its answer redraws the screen, not once the screen is quiet again", async () => {
+    shows(TRUST);
+    await launchAgent("claude", defaultLaunchOptions("w1"), { x: 0, y: 0 });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(activity()).toMatchObject({ activity: "waiting" });
+    // The user answered: the session starts drawing, never still for long, its prompt not up yet, no dialog on screen.
+    vi.mocked(quietFor).mockReturnValue(0);
+    shows("⠋ Starting Claude Code…");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(activity()).toBeUndefined();
+    expect(Object.keys(agentActivityStore.getState().under)).toEqual([]);
   });
 
   it("waits for a question that stands past the minute, as long as the user takes", async () => {

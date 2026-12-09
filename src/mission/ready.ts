@@ -153,7 +153,9 @@ export async function whenReady(probe: ReadyProbe, wait: (ms: number) => Promise
           }
         } else if (promptUp(agent, screen)) {
           if (probe.quietMs() >= (probe.readyQuietMs ?? READY_QUIET_MS)) return true;
-        } else if (probe.held && probe.quietMs() >= TRUST_QUIET_MS) {
+        } else if (probe.held && (shown !== null || probe.quietMs() >= TRUST_QUIET_MS)) {
+          // A dialog told to `held` is read again at every tick, quiet or not: its answer redraws the screen at once, and
+          // the notice that still asked its question would be a stale one.
           // Its trust prompt, when answered here, is none of the user's: `key` took it above, and its menu may stand
           // a while after the Enter before Claude redraws. Still there past that, the Enter was lost: the user's.
           const dialog = dialogOf(screen, agent);

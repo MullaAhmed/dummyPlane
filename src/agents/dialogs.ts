@@ -24,10 +24,15 @@ function dated(dialog: ScreenDialog, since: number, readAt = Date.now()): Pendin
  * The `held` of a readiness probe (`@/mission/ready`) for node `nodeId`: while a dialog holds its session from
  * opening, its agent waits for the user (its pill, the counts, its parent's line: `@/mission/events`); `then` hears it too.
  */
-export function holdFor(nodeId: string, then?: (dialog: ScreenDialog | null) => void): (dialog: ScreenDialog | null) => void {
+export function holdFor(
+  nodeId: string,
+  then?: (dialog: ScreenDialog | null) => void,
+  /** What the person reads of the dialog, when it is not its own words (`./firstQuestion`: what a first question is for). */
+  say?: (dialog: ScreenDialog) => string | undefined,
+): (dialog: ScreenDialog | null) => void {
   return (dialog) => {
     const now = Date.now();
-    const waiting = dialog && { activity: "waiting" as const, since: now, message: dialog.question ?? dialog.title, dialog: dated(dialog, now, now) };
+    const waiting = dialog && { activity: "waiting" as const, since: now, message: say?.(dialog) ?? dialog.question ?? dialog.title, dialog: dated(dialog, now, now) };
     agentActivityStore.getState().hold(nodeId, waiting);
     then?.(dialog);
   };

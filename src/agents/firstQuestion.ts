@@ -5,9 +5,28 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { answersDialogs } from "./capabilities";
 import { heldByDialog, holdFor } from "./dialogs";
+import type { ScreenDialog } from "./dialogScreen";
+import { agentsMessages } from "./messages";
+import { messages } from "@/i18n";
 
 /** After a question goes, how long another may still come before the session opens (a project's MCP servers after trust). */
 const NEXT_QUESTION_MS = 60_000;
+
+/**
+ * What a first question is for, in the app's words: the CLI's own is a vendor's ("Quick safety check: Is this a project
+ * you created or one you trust?") and says nothing of what answering does. A trust question names the choice to make and
+ * the one under the cursor, which may be "No, exit". Other questions say theirs as they are.
+ */
+export function firstQuestionText(dialog: ScreenDialog): string | undefined {
+  const t = messages(agentsMessages).firstQuestion;
+  if (dialog.kind === "trust") {
+    const yes = dialog.options.find((option) => /^(\d+\.\s*)?(yes|trust)/i.test(option));
+    return t.trust(yes, dialog.selected === undefined ? undefined : dialog.options[dialog.selected]);
+  }
+  if (dialog.kind === "mcp") return t.mcp;
+  if (dialog.kind === "login") return t.login;
+  return undefined;
+}
 
 /**
  * A launch the user made by hand: the question its CLI asks before its session opens (whether to trust the folder, a
@@ -27,9 +46,13 @@ export function watchFirstQuestion(nodeId: string, agent: AgentId): void {
       screen: () => freshText(nodeId, 50),
       press: () => Promise.resolve(),
       agent,
-      held: holdFor(nodeId, () => {
-        lastChange = Date.now();
-      }),
+      held: holdFor(
+        nodeId,
+        () => {
+          lastChange = Date.now();
+        },
+        firstQuestionText,
+      ),
       // A question on screen holds it as long as the user takes; past one, the next may still come for a while.
       waitLonger: () => isRunning(nodeId) && (heldByDialog(nodeId) || Date.now() - lastChange < NEXT_QUESTION_MS),
       // Nothing is typed: it ends as its prompt shows. The user may type at once, and a permission request their message
