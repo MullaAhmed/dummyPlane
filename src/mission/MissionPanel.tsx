@@ -56,7 +56,7 @@ import { typeMaxOf } from "./fleetType";
 import { GatePrompt, PhaseStrip } from "./PhaseStrip";
 import { GroupsView } from "./GroupsView";
 import { ScratchLine } from "./ScratchLine";
-import { CapsLine, holdOf, sharedFact, TaskFacts } from "./TaskFacts";
+import { CapsLine, holdHeading, holdOf, phaseHoldOf, sharedFact, TaskFacts, withoutCurrentPhase } from "./TaskFacts";
 import { gateForUser, phasesLeft } from "./phases";
 import { countsMerged } from "./sharedGroups";
 import { useMissionLive } from "./liveSignal";
@@ -507,7 +507,7 @@ function Plan({ nodeId, mission }: { nodeId: string; mission: Mission }) {
                 {task.group ? ` → ${task.group.name}` : ""} · {task.budgetMin} {t.min}
               </span>
             </div>
-            <TaskFacts nodeId={nodeId} task={task} />
+            <TaskFacts nodeId={nodeId} task={withoutCurrentPhase(mission, task)} />
             <p className="line-clamp-2">{task.brief}</p>
           </li>
         ))}
@@ -528,22 +528,52 @@ function Queue({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   useActivities();
   useStore(terminalStatusStore, (s) => s.statuses);
   const queue = mission.queue ?? [];
+  // The tasks a phase not open holds stand under one heading each ("After the Fix gate (4)"), the others first.
+  const holds = queue.map((task) => phaseHoldOf(mission, task));
+  const free = queue.filter((_, i) => !holds[i]);
+  const groups: { key: string; heading: string; tasks: QueuedTask[] }[] = [];
+  queue.forEach((task, i) => {
+    const hold = holds[i];
+    if (!hold) return;
+    const key = `${hold.why}\n${hold.phase}\n${hold.after ?? ""}`;
+    const group = groups.find((g) => g.key === key);
+    if (group) group.tasks.push(task);
+    else groups.push({ key, heading: "", tasks: [task] });
+  });
+  for (const group of groups) {
+    const hold = phaseHoldOf(mission, group.tasks[0])!;
+    group.heading = holdHeading(hold, group.tasks.length, t);
+  }
   return (
     <div data-queue className="flex flex-col gap-1">
       {/* An ended mission's queue waits for nobody: no agent will take its tasks. */}
       <span className="font-medium text-dp-text">{mission.state === "terminee" ? t.notStarted(queue.length) : t.queued(queue.length)}</span>
-      <ol className="flex flex-col gap-1">
-        {queue.map((task) => (
-          <QueueRow key={task.title} nodeId={nodeId} mission={mission} task={task} />
-        ))}
-      </ol>
+      {free.length > 0 && (
+        <ol className="flex flex-col gap-1">
+          {free.map((task) => (
+            <QueueRow key={task.title} nodeId={nodeId} mission={mission} task={task} />
+          ))}
+        </ol>
+      )}
+      {groups.map((group) => (
+        <section key={group.key} data-queue-group={group.heading} className="flex flex-col gap-1">
+          <span className="text-dp-text-3">{group.heading}</span>
+          <ol className="flex flex-col gap-1">
+            {group.tasks.map((task) => (
+              // Its phase is the heading: the row does not say it again.
+              <QueueRow key={task.title} nodeId={nodeId} mission={mission} task={task} phaseSaid />
+            ))}
+          </ol>
+        </section>
+      ))}
     </div>
   );
 }
 
-function QueueRow({ nodeId, mission, task }: { nodeId: string; mission: Mission; task: QueuedTask }) {
+function QueueRow({ nodeId, mission, task, phaseSaid = false }: { nodeId: string; mission: Mission; task: QueuedTask; phaseSaid?: boolean }) {
   const t = useMessages(missionMessages);
   const hold = holdOf(nodeId, mission, task, t);
+  const facts = phaseSaid ? { ...task, phase: undefined } : withoutCurrentPhase(mission, task);
   const line = (
     <>
       <span className="min-w-0 truncate">{task.title}</span>
@@ -555,13 +585,13 @@ function QueueRow({ nodeId, mission, task }: { nodeId: string; mission: Mission;
     </>
   );
   // A Generic task without a preset keeps its one line, as before.
-  if (!hasFacts(task, [hold])) {
+  if (!hasFacts(facts, [hold])) {
     return <li className="flex items-center gap-2 rounded-md bg-dp-card px-2 py-1">{line}</li>;
   }
   return (
     <li className="flex flex-col gap-0.5 rounded-md bg-dp-card px-2 py-1">
       <div className="flex items-center gap-2">{line}</div>
-      <TaskFacts nodeId={nodeId} task={task} extra={[hold]} />
+      <TaskFacts nodeId={nodeId} task={facts} lead={[hold]} />
     </li>
   );
 }
@@ -736,7 +766,8 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
         const done = steps.filter((s) => s.state === "fait").length;
         const state = agentState(member.nodeId);
         // Its task as planned (a typed mission's role, phase and preset), and its shared worktree.
-        const task = mission.plan?.find((planned) => planned.title === member.task);
+        const planned = mission.plan?.find((one) => one.title === member.task);
+        const task = planned && withoutCurrentPhase(mission, planned);
         const shared = sharedFact(mission, member, t);
         const row = (
           <>

@@ -234,7 +234,8 @@ export const missionMessages = defineMessages({
     // A typed mission's parts (docs/design/fleets.md, docs/fleet.md "Fleet types"). A Generic mission shows none of them
     // but a task's preset.
     typed: {
-      // A task's facts on a quiet line under its title, in this order: its role, its phase, the preset its agent starts from.
+      // A task's facts on a quiet line under its title, in this order: what holds it, its role, its phase (only when it is not
+      // the strip's current one), the preset its agent starts from (only when it is not the role's own name): each said once.
       phase: (title: string) => `${title} phase`,
       preset: (name: string) => `${name} preset`,
       // Deleted since the plan: its agent starts without one.
@@ -242,15 +243,18 @@ export const missionMessages = defineMessages({
       // A role's preset on a team of another CLI: presets apply to Claude agents only.
       noPreset: (cli: string) => `no preset (${cli})`,
       // A member of a shared worktree: the others in it.
-      sharedWith: (names: string) => `shared worktree with ${names}`,
-      sharedAlone: "shared worktree",
+      sharedWith: (names: string) => `shared with ${names}`,
+      sharedAlone: "shared",
     },
-    // What holds a waiting task, on its row: its phase not open yet, its role at its cap, a shared worktree to merge first.
+    // What holds a waiting task. Its phase not open yet is a heading over the tasks it holds (`heading`, each with its
+    // count: the rows say nothing of it); its role at its cap and a shared worktree to merge first are said on its row.
     hold: {
-      phaseBefore: (phase: string, after: string) => `${phase} opens once ${after} settles`,
-      phaseGate: (phase: string) => `${phase} waits at its gate`,
-      phaseLater: (phase: string) => `${phase} is not open yet`,
-      cap: (role: string, held: number, cap: number) => `held by its role's cap: ${role} ${held} of ${cap}`,
+      heading: {
+        phaseBefore: (phase: string, after: string, count: number) => `${phase} opens once ${after} settles (${count})`,
+        phaseGate: (phase: string, count: number) => `After the ${phase} gate (${count})`,
+        phaseLater: (phase: string, count: number) => `${phase} is not open yet (${count})`,
+      },
+      cap: (role: string, held: number, cap: number) => `held: ${role} ${held} of ${cap}`,
       group: (title: string) => `waits for ${title}'s shared worktree to merge`,
     },
     // Each role with a cap: its agents at work against it.

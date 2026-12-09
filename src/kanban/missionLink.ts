@@ -1,6 +1,6 @@
 import { cutWhole } from "@/lib/cut";
 import type { KanbanAgentStatus, KanbanColumn, KanbanPayload, KanbanPriority } from "@/nodes/types";
-import { addCard, addColumn, columnOf, updateCard, type NewId } from "./board";
+import { addCard, addColumn, columnOf, updateCard, type CardDraft, type NewId } from "./board";
 import { doneColumn, namedDoneColumn } from "./githubSync";
 
 // Pure Kanban <-> fleet logic: a column handed to a fleet, the request
@@ -101,13 +101,14 @@ export function withTaskCards<T extends CardTask>(
   newId?: NewId,
   elsewhere: (cardId: string) => boolean = () => false,
   notesOf: (task: T) => string = (task) => oneLine(task.brief),
+  tagsOf: (task: T) => Pick<CardDraft, "role" | "facts"> = () => ({}),
 ): { board: KanbanPayload; tasks: T[] } {
   if (!board.columns.some((c) => c.id === columnId)) return { board, tasks: [...tasks] };
   let next = board;
   const carded = tasks.map((task) => {
     if (task.card && (next.cards[task.card] || elsewhere(task.card))) return task;
     const before = new Set(Object.keys(next.cards));
-    next = addCard(next, columnId, { title: task.title, notes: notesOf(task), priority: "none" }, newId);
+    next = addCard(next, columnId, { title: task.title, notes: notesOf(task), priority: "none", ...tagsOf(task) }, newId);
     const card = Object.keys(next.cards).find((id) => !before.has(id));
     return card ? { ...task, card, cardMade: true } : task;
   });
@@ -235,6 +236,9 @@ export function boardView(nodeId: string, board: KanbanPayload) {
             github: card.github ? { repo: card.github.repo, number: card.github.number, url: card.github.url, state: card.github.state } : null,
             agent: card.agent ?? null,
             agent_status: card.agentStatus ?? null,
+            // A typed task's card: its role, and its phase and preset in a line.
+            ...(card.role ? { role: card.role } : {}),
+            ...(card.facts ? { facts: card.facts } : {}),
           },
         ];
       }),

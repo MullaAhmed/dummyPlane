@@ -780,8 +780,14 @@ function CardView({
       />
       {/* The card's words first, title then notes; its facts close it. */}
       {card.notes.trim() && <p className="mt-1 line-clamp-2 text-(length:--text-ui) leading-5 break-words text-dp-text-2">{card.notes}</p>}
-      {(card.priority !== "none" || card.due || card.github || card.agent) && (
+      {(card.priority !== "none" || card.due || card.github || card.agent || card.role || card.facts) && (
         <div data-card-meta className="mt-2 flex flex-wrap gap-1">
+          {/* A typed task's role, as a hairline tag; its phase and preset are its hint. A task with only those is tagged by them. */}
+          {(card.role || card.facts) && (
+            <Tag hint={card.role ? card.facts : undefined} data-role-tag className={cn(CHIP, "max-w-full border border-dp-line text-dp-text-2")}>
+              <span className="truncate">{card.role ?? card.facts}</span>
+            </Tag>
+          )}
           {/* The priority, as the dialog shows it: its bars and its word, no coloured stripe down the card. High is a step up in ink. */}
           {card.priority !== "none" && (
             <span data-priority={card.priority} className={cn(CHIP, "bg-dp-surface", card.priority === "high" ? "font-medium text-dp-text" : "text-dp-text-2")}>

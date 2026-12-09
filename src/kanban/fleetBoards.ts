@@ -7,14 +7,14 @@ import { addFleet } from "@/fleet/fleets";
 import { messages } from "@/i18n";
 import { notify } from "@/mission/events";
 import { missionMessages } from "@/mission/messages";
-import { oneLine, type Member, type Mission, type SubTask } from "@/mission/mission";
+import { oneLine, sameName, type Member, type Mission, type SubTask } from "@/mission/mission";
 import { missionOf, setMission } from "@/mission/store";
 import { kanbanNodeMessages } from "@/nodes/kanban/messages";
 import type { KanbanAgentStatus, KanbanPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { moveCardWithGithub } from "./github";
 import { kanbanMessages } from "./messages";
-import { columnOf, updateCard } from "./board";
+import { columnOf, updateCard, type CardDraft } from "./board";
 import { namedDoneColumn } from "./githubSync";
 import { doneTarget, flagCard, inProgressColumn, linkedTo, linkFleet, planRequest, setCardAgent, startCard, todoColumnOf, withBlockedColumn, withReportedColumn, withTaskCards, type CardTask } from "./missionLink";
 
@@ -329,16 +329,19 @@ export function missionBoard(fleetId: string): { nodeId: string; board: KanbanPa
   return boardId && board ? { nodeId: boardId, board } : null;
 }
 
+/** A mission card's notes: its task's brief, on one line. What says its role, phase and kit is its tag (`taskTag`). */
+export const taskNotes = (task: CardTask) => oneLine(task.brief);
+
 /**
- * A mission card's notes: its task's brief, on one line, after the agent preset its new agent starts from when it
- * names one, the fleet type's phase it belongs to before that, and the role it was planned for first, so that the board
- * shows each task's role, phase and kit as the mission panel does (and a board's short notes never cut them off).
+ * A mission card's tag, as the mission panel says the task once: its role (the tag), and its phase and the agent preset
+ * its new agent starts from (the tag's hint), the preset only when it is not the role's own name. A task with a phase or
+ * a preset and no role is tagged by those. Nothing for a Generic task with none of them.
  */
-export const taskNotes = (task: CardTask & Pick<SubTask, "preset" | "role" | "phase">) => {
-  const brief = task.preset ? t().presetNotes(task.preset.name, oneLine(task.brief)) : oneLine(task.brief);
-  const notes = task.phase ? t().phaseNotes(task.phase, brief) : brief;
-  return task.role ? t().roleNotes(task.role.name, notes) : notes;
-};
+export function taskTag(task: Pick<SubTask, "preset" | "role" | "phase">): Pick<CardDraft, "role" | "facts"> {
+  const preset = task.preset && !(task.role && sameName(task.role.name, task.preset.name)) ? t().facts.preset(task.preset.name) : "";
+  const facts = [task.phase ? t().facts.phase(task.phase) : "", preset].filter(Boolean).join(" · ");
+  return { ...(task.role ? { role: task.role.name } : {}), ...(facts ? { facts } : {}) };
+}
 
 /**
  * Tasks added to a mission a Manager runs: each one without a card gets one in the board's to-do column
@@ -350,7 +353,7 @@ export function addTaskCards<T extends CardTask & Pick<SubTask, "preset" | "role
   if (!found || !column) return [...tasks];
   // A task handling a card of another board handed to the fleet keeps it: that card follows it.
   const elsewhere = new Set(linkedBoards(fleetId).flatMap(({ nodeId, board }) => (nodeId === found.nodeId ? [] : Object.keys(board.cards))));
-  const carded = withTaskCards(found.board, column.id, tasks, undefined, (cardId) => elsewhere.has(cardId), taskNotes);
+  const carded = withTaskCards(found.board, column.id, tasks, undefined, (cardId) => elsewhere.has(cardId), taskNotes, taskTag);
   if (carded.board !== found.board) nodesStore.getState().update(found.nodeId, { columns: carded.board.columns, cards: carded.board.cards });
   return carded.tasks;
 }

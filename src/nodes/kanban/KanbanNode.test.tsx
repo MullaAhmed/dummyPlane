@@ -417,6 +417,34 @@ it("marks a priority with bars in the chip's ink, not a status-coloured dot, on 
   document.body.replaceChildren();
 });
 
+it("tags a typed task's card by its role, hairline, its phase and preset in the hint; the notes are the brief alone (audit 3 F-15)", async () => {
+  mockIPC(() => undefined);
+  await nodesStore.getState().create("typed", {
+    workspaceId: "w1",
+    kind: "kanban",
+    payload: {
+      columns: [{ id: "todo", title: "To do", cardIds: ["c1", "c2", "c3"] }],
+      cards: {
+        c1: { id: "c1", title: "Fix ACME-102", notes: "A failing test for ACME-102, then the smallest fix", priority: "none", role: "Fixer", facts: "Fix phase" },
+        c2: { id: "c2", title: "Kit only", notes: "", priority: "none", facts: "Frontend preset" },
+        c3: { id: "c3", title: "Plain", notes: "Nothing typed", priority: "none" },
+      },
+    },
+  });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<KanbanNode nodeId="typed" />));
+  const tags = [...host.querySelectorAll<HTMLElement>("[data-role-tag]")];
+  // The role, said once, a hairline tag; a task with a preset and no role is tagged by its kit; a plain card has none.
+  expect(tags.map((tag) => tag.textContent)).toEqual(["Fixer", "Frontend preset"]);
+  expect(tags[0].className).toContain("border-dp-line");
+  expect(host.textContent).toContain("A failing test for ACME-102, then the smallest fix");
+  expect(host.textContent).not.toContain("Role:");
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+});
+
 it("writes the overdue and agent-alert chips in the text ink, the danger on their icons, at 4.5:1 in every palette (audit P2 #22)", async () => {
   mockIPC(() => undefined);
   await nodesStore.getState().create("alerts", {

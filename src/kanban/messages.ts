@@ -14,12 +14,11 @@ export const kanbanMessages = defineMessages({
   inProgress: "In progress",
   /** The notes of the card of an agent its Fleet opened beside the mission's plan (`spawn_agent`): what marks it as not the plan's. */
   adHoc: (spawner: string, task: string) => `Ad hoc, outside the plan: opened by ${spawner} with spawn_agent. ${task}`,
-  /** The notes of a mission card whose task names an agent preset (`taskNotes`): its new agent starts with that kit. */
-  presetNotes: (preset: string, brief: string) => `Preset: ${preset}. ${brief}`,
-  /** The notes of a mission card whose task names a fleet type's role (`taskNotes`): before its preset, which the role brought. */
-  roleNotes: (role: string, notes: string) => `Role: ${role}. ${notes}`,
-  /** The notes of a mission card whose task belongs to a fleet type's phase (`taskNotes`): after its role, before its preset. */
-  phaseNotes: (phase: string, notes: string) => `Phase: ${phase}. ${notes}`,
+  /** What a mission card's tag says besides its role (`taskTag`), as its hint: the fleet type's phase, the preset its new agent starts from. */
+  facts: {
+    phase: (phase: string) => `${phase} phase`,
+    preset: (preset: string) => `${preset} preset`,
+  },
   /** The column a mission's card goes to when its agent reports blocked or failed (its chip tells which). */
   blocked: "Blocked",
   /** First in the notes of a card the mission left in progress when it ended (`parkMissionCards`): its agent is gone, the column says where it stands. */

@@ -179,9 +179,27 @@ describe("a Generic mission", () => {
 
 describe("a task's facts", () => {
   it("say its role, then its phase, then its preset, on the plan's rows", async () => {
-    await show({ state: "plan", flow: flow({ opened: [], planned: [] }), plan: [task("Shoot", { role: journey, phase: "Capture", preset: { id: "pr-capture", name: "Capture engineer" } })] }, { typeId: "t-audit" });
-    expect(facts()).toEqual([["Journey engineer", t.typed.phase("Capture"), t.typed.preset("Capture engineer")].join(" · ")]);
+    await show({ state: "plan", flow: flow({ opened: [], planned: [] }), plan: [task("Shoot", { role: journey, phase: "Audit", preset: { id: "pr-capture", name: "Capture engineer" } })] }, { typeId: "t-audit" });
+    expect(facts()).toEqual([["Journey engineer", t.typed.phase("Audit"), t.typed.preset("Capture engineer")].join(" · ")]);
     expect(all("[data-fact]").map((fact) => fact.dataset.fact)).toEqual(["role", "phase", "preset"]);
+  });
+
+  it("say each thing once: no phase the strip shows as current, no preset named as the role", async () => {
+    // Capture opens with the go-ahead: the strip says it. The preset is the role's own name.
+    await show({ state: "plan", flow: flow({ opened: [], planned: [] }), plan: [task("Shoot", { role: { name: "Capture engineer" }, phase: "Capture", preset: { id: "pr-capture", name: "Capture engineer" } })] }, { typeId: "t-audit" });
+    expect(facts()).toEqual(["Capture engineer"]);
+  });
+
+  it("keep a phase that is not the current one on a member's row, and drop the current one", async () => {
+    await show({
+      ...atGate(),
+      plan: [task("Shoot", { phase: "Capture", role: journey }), task("Old", { phase: "Audit", role: journey })],
+      members: [member("Hulk", "Shoot", { sentAt: 0 }), member("Thor", "Old", { sentAt: 0 })],
+      queue: [],
+    });
+    const rows = all("[data-member]");
+    expect(rows[0].querySelector("[data-task-facts]")!.textContent).toBe("Journey engineer");
+    expect(rows[1].querySelector("[data-task-facts]")!.textContent).toBe(["Journey engineer", t.typed.phase("Audit")].join(" · "));
   });
 
   it("mark a preset deleted once the repo's presets are read without it, never before", async () => {
@@ -210,6 +228,7 @@ describe("a task's facts", () => {
       members: [member("Ares", "Page A", { shared: true, branch: "dummyplane/x-ares" }), member("Zeus", "Page B", { shared: true, branch: "dummyplane/x-ares", worktreeOf: undefined })],
     });
     const rows = all("[data-member]");
+    // No strip here (the mission has no flow): the row keeps its phase.
     expect(rows[0].querySelector("[data-task-facts]")!.textContent).toBe(["Auditor", t.typed.phase("Audit"), t.typed.sharedWith("Zeus")].join(" · "));
     expect(rows[1].querySelector("[data-task-facts]")!.textContent).toContain(t.typed.sharedWith("Ares"));
   });
@@ -228,12 +247,21 @@ describe("a task's facts", () => {
 describe("what holds a waiting task", () => {
   it("is its phase first: not open before the one before settles, or at its gate", async () => {
     await show({ ...atGate(), members: [member("Hulk", "Shoot", { sentAt: 0 })] });
-    expect(host.querySelector("[data-queue] [data-task-facts]")!.textContent).toContain(t.hold.phaseBefore("Audit", "Capture"));
+    expect(host.querySelector("[data-queue-group]")!.textContent).toContain(t.hold.heading.phaseBefore("Audit", "Capture", 1));
   });
 
   it("names the gate once the phase before settled", async () => {
     await show(atGate());
-    expect(host.querySelector("[data-queue] [data-task-facts]")!.textContent).toContain(t.hold.phaseGate("Audit"));
+    expect(host.querySelector("[data-queue-group]")!.textContent).toContain(t.hold.heading.phaseGate("Audit", 1));
+  });
+
+  it("stands under one heading with its count over the tasks the phase holds, their rows saying neither the phase nor the reason", async () => {
+    await show({ ...atGate(), queue: [queued("Audit A", { phase: "Audit", role: auditor }), queued("Audit B", { phase: "Audit", role: auditor })] });
+    const group = host.querySelector("[data-queue-group]")!;
+    expect(group.querySelector("span")!.textContent).toBe(t.hold.heading.phaseGate("Audit", 2));
+    const rows = [...group.querySelectorAll("li")];
+    expect(rows).toHaveLength(2);
+    for (const row of rows) expect(row.querySelector("[data-task-facts]")!.textContent).toBe("Auditor");
   });
 
   it("is its role's cap, with its agents at work against it", async () => {
@@ -245,7 +273,8 @@ describe("what holds a waiting task", () => {
       members: [member("Hulk", "S1"), member("Thor", "S2")],
       queue: [queued("S3", { role: journey })],
     });
-    expect(host.querySelector("[data-queue] [data-task-facts]")!.textContent).toContain(t.hold.cap("Journey engineer", 2, 2));
+    // The reason first, then the role.
+    expect(host.querySelector("[data-queue] [data-task-facts]")!.textContent).toBe([t.hold.cap("Journey engineer", 2, 2), "Journey engineer"].join(" · "));
     expect(host.querySelector("[data-caps]")!.textContent).toContain(t.caps.role("Journey engineer", 2, 2));
   });
 

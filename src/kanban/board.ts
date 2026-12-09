@@ -93,6 +93,9 @@ export interface CardDraft {
   notes: string;
   due?: string;
   priority: KanbanPriority;
+  /** A mission's typed card: its task's role (a tag), and its phase and preset (the tag's hint). */
+  role?: string;
+  facts?: string;
 }
 
 /** Adds a card at the end of a column; an unknown column leaves the board as it is. */
@@ -101,6 +104,8 @@ export function addCard(board: KanbanPayload, columnId: string, draft: CardDraft
   const id = newId();
   const card: KanbanCard = { id, title: draft.title, notes: draft.notes, priority: draft.priority };
   if (draft.due) card.due = draft.due;
+  if (draft.role) card.role = draft.role;
+  if (draft.facts) card.facts = draft.facts;
   return {
     columns: board.columns.map((c) => (c.id === columnId ? { ...c, cardIds: [...c.cardIds, id] } : c)),
     cards: { ...board.cards, [id]: card },
@@ -113,6 +118,8 @@ export function updateCard(board: KanbanPayload, cardId: string, patch: Partial<
   const next: KanbanCard = { ...card, ...patch };
   if (!next.due) delete next.due;
   if (!next.agentStatus) delete next.agentStatus;
+  if (!next.role) delete next.role;
+  if (!next.facts) delete next.facts;
   return { ...board, cards: { ...board.cards, [cardId]: next } };
 }
 

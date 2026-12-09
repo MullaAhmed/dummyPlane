@@ -570,22 +570,24 @@ describe("a waiting task's agent preset", () => {
     expect(missionNow().amendment).toBeUndefined();
   });
 
-  it("is written in the notes of the edited task's card on a board made for the mission; a task without one keeps its brief", async () => {
+  it("is the tag of the edited task's card on a board made for the mission, its notes the brief; a task without one has no tag", async () => {
     await setup();
     await setupBoard();
     nodesStore.getState().update("chef", { mission: { ...missionNow(), queue: [task("API", { card: "c-api" }), task("Docs", { card: "c-docs" })] } });
     await amend({ sous_taches: [sub("API", { consigne: "Do the API v2", preset: "Frontend" }), sub("Docs", { consigne: "Do the docs v2" })] });
     approveAmendment("chef");
-    expect(board().cards["c-api"].notes).toBe("Preset: Frontend. Do the API v2");
+    expect(board().cards["c-api"]).toMatchObject({ notes: "Do the API v2", facts: "Frontend preset" });
     expect(board().cards["c-docs"].notes).toBe("Do the docs v2");
+    expect(board().cards["c-docs"].facts).toBeUndefined();
     // A task that took its preset away is back to its brief alone; one that kept its preset keeps naming it.
     await amend({ sous_taches: [sub("API", { consigne: "Do the API v3", preset: "" }), sub("Docs", { consigne: "Do the docs v3", preset: "Reviewer" })] });
     approveAmendment("chef");
     expect(board().cards["c-api"].notes).toBe("Do the API v3");
-    expect(board().cards["c-docs"].notes).toBe("Preset: Reviewer. Do the docs v3");
+    expect(board().cards["c-api"].facts).toBeUndefined();
+    expect(board().cards["c-docs"]).toMatchObject({ notes: "Do the docs v3", facts: "Reviewer preset" });
     await amend({ sous_taches: [sub("Docs", { consigne: "Do the docs v4" })] });
     approveAmendment("chef");
-    expect(board().cards["c-docs"].notes).toBe("Preset: Reviewer. Do the docs v4");
+    expect(board().cards["c-docs"]).toMatchObject({ notes: "Do the docs v4", facts: "Reviewer preset" });
   });
 
   it("is a new card's notes too, when the amendment adds the task", async () => {
@@ -595,6 +597,6 @@ describe("a waiting task's agent preset", () => {
     approveAmendment("chef");
     const card = missionNow().queue?.find((q) => q.title === "Tests")?.card;
     expect(card).toBeTruthy();
-    expect(board().cards[card!].notes).toBe("Preset: Reviewer. Cover it");
+    expect(board().cards[card!]).toMatchObject({ notes: "Cover it", facts: "Reviewer preset" });
   });
 });

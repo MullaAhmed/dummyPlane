@@ -160,6 +160,19 @@ export function phaseStateList(mission: Mission): { phase: FlowPhase; state: Pha
   });
 }
 
+/**
+ * The phase the strip shows as the current one: the last opened (before the go-ahead and while the team forms, the first,
+ * which the go-ahead opens). A task of that phase says no phase on its row: the strip said it. Nothing on a mission without phases.
+ */
+export function currentPhaseOf(mission: Mission): string | undefined {
+  const flow = phasedFlow(mission);
+  if (!flow) return undefined;
+  const list = mission.state === "lancement" ? undefined : phaseStateList(mission);
+  if (!list) return flow.phases[0]?.title;
+  const open = list.filter((row) => row.state !== "later" && row.state !== "gate");
+  return open[open.length - 1]?.phase.title;
+}
+
 /** Each phase of a running mission and where it stands, for `mission`; nothing on a mission without phases. */
 export function phaseStates(mission: Mission): { phases?: { phase: string; state: string }[] } {
   const list = phaseStateList(mission);

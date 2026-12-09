@@ -304,6 +304,10 @@ export interface KanbanCard {
   due?: string;
   priority: KanbanPriority;
   github?: KanbanGithubLink;
+  /** The role of the fleet type's task this card was made for (a mission's typed card): shown as a hairline tag. */
+  role?: string;
+  /** What else says the task's kit, as the tag's hint: its phase and its agent preset ("Fix phase · Fixer preset"). */
+  facts?: string;
   /** The mission agent working on it: shown as a chip. */
   agent?: string;
   /** Its agent reported it blocked or failed: the chip turns to an alert. */
@@ -462,6 +466,8 @@ function readKanbanCard(id: string, raw: unknown): KanbanCard | null {
     priority: (KANBAN_PRIORITIES as readonly unknown[]).includes(r.priority) ? (r.priority as KanbanPriority) : "none",
   };
   if (typeof r.due === "string" && ISO_DATE.test(r.due)) card.due = r.due;
+  if (typeof r.role === "string" && r.role.trim()) card.role = r.role;
+  if (typeof r.facts === "string" && r.facts.trim()) card.facts = r.facts;
   const github = readGithubLink(r.github);
   if (github) card.github = github;
   if (typeof r.agent === "string" && r.agent.trim()) {

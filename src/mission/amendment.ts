@@ -2,7 +2,7 @@ import { talk } from "@/agents/talkWires";
 import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { removeCard, updateCard } from "@/kanban/board";
-import { addTaskCards, missionBoard, taskNotes } from "@/kanban/fleetBoards";
+import { addTaskCards, missionBoard, taskNotes, taskTag } from "@/kanban/fleetBoards";
 import { agentMessages } from "@/mcp/messages";
 import { nodesStore } from "@/store/nodes";
 import { seatHeld } from "./active";
@@ -227,7 +227,10 @@ function followOnBoard(fleetId: string, mission: Mission, edited: readonly Queue
   let board = found?.board;
   const ours = (task: QueuedTask) => mission.boardMade === true || task.cardMade === true;
   for (const task of edited) {
-    if (found && ours(task) && task.card && board?.cards[task.card]) board = updateCard(board, task.card, { notes: taskNotes(task) });
+    if (found && ours(task) && task.card && board?.cards[task.card]) {
+      const tag = taskTag(task);
+      board = updateCard(board, task.card, { notes: taskNotes(task), role: tag.role, facts: tag.facts });
+    }
   }
   for (const task of dropped) {
     const card = task.card ? board?.cards[task.card] : undefined;
