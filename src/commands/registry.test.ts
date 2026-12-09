@@ -32,7 +32,7 @@ beforeAll(async () => {
     await nodesStore.getState().create(id, {
       workspaceId: "w1",
       kind: "terminal",
-      payload: { title: id, name: id, agent: "claude", cwd: "C:/code", shell: "default", command: "" },
+      payload: { title: id, name: id, agent: "claude", cwd: "C:/code", shell: "default", command: "", sessionId: `s-${id}` },
     });
   }
 });

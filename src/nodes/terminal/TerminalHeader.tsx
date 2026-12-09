@@ -57,7 +57,8 @@ function switchAgent(nodeId: string, payload: TerminalPayload, agent: AgentId) {
 /**
  * Everything a terminal does now and then, behind its header's "⋯": the row
  * keeps the agent, the name, where it stands and Close, and a narrow node
- * still has room for its name. A Claude session restarts three ways.
+ * still has room for its name. A session whose CLI takes its conversation up again restarts three ways (two where
+ * it cannot take the latest in its folder), the others one: its rows are the registry's, each gated by the capability table.
  */
 function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running: boolean; onDuplicate?: () => void }) {
   const { nodeId, payload, running, onDuplicate } = props;

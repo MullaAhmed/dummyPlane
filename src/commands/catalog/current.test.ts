@@ -13,6 +13,7 @@ import { duplicateTerminal, requestClose } from "@/agents/terminals";
 import { expandTerminal, minimizeTerminal } from "@/nodes/terminal/minimize";
 import { pasteImageIntoTerminal, pasteIntoTerminal, relaunchTerminal, stopTerminal, terminalSelection } from "@/nodes/terminal/registry";
 import { agentActivityStore } from "@/store/agentActivity";
+import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { labelOf, sectionOf, type CommandContext } from "../command";
@@ -311,8 +312,8 @@ describe("a target that went between the palette and Entrée", () => {
 });
 
 describe("Resume the session, New session, Latest in the folder, Default model", () => {
-  it("are Claude's alone, each with its glyph, and greyed with the reason while a restart is under way", () => {
-    // Cyborg is a Codex terminal: the three are not offered, nor a default model it has none of.
+  it("are offered where the CLI resumes, each with its glyph, and greyed with the reason while a restart is under way", () => {
+    // Cyborg is a Codex terminal with no conversation saved yet: none of the three is offered, nor a default model it has none of.
     expect(ids(ctx("cyborg"))).not.toContain("terminal.resumeSession");
     expect(ids(ctx("cyborg"))).not.toContain("terminal.modelDefault");
     expect(["terminal.resumeSession", "terminal.newSession", "terminal.continueLatest", "terminal.modelDefault", "terminal.stop", "terminal.copyLink"].map((id) => find(id).icon)).toEqual([
@@ -332,6 +333,24 @@ describe("Resume the session, New session, Latest in the folder, Default model",
       }
     } finally {
       terminalStatusStore.setState({ restarts: {} });
+    }
+  });
+
+  it("follow the capability table: Codex resumes once it holds its conversation, without a latest; Gemini and Grok Build do all three; the others none", () => {
+    const cyborg = nodesStore.getState().nodes.cyborg!.payload as TerminalPayload;
+    const offered = (patch: Partial<TerminalPayload>) => {
+      nodesStore.getState().update("cyborg", { ...cyborg, sessionId: undefined, ...patch });
+      return ["terminal.resumeSession", "terminal.newSession", "terminal.continueLatest"].filter((id) => find(id).available(ctx("cyborg")));
+    };
+    try {
+      expect(offered({ sessionId: "thread-1" })).toEqual(["terminal.resumeSession", "terminal.newSession"]);
+      expect(offered({ agent: "gemini", sessionId: "s1" })).toEqual(["terminal.resumeSession", "terminal.newSession", "terminal.continueLatest"]);
+      // A node of a CLI that is started on an id, saved before ids: nothing held to take up, and Resume would name one it never saw.
+      expect(offered({ agent: "gemini" })).toEqual([]);
+      expect(offered({ agent: "grok", sessionId: "s1" })).toEqual(["terminal.resumeSession", "terminal.newSession", "terminal.continueLatest"]);
+      for (const agent of ["qwen", "cursor", "opencode", "aider", "ollama", "shell"] as const) expect(offered({ agent, sessionId: "s1" }), agent).toEqual([]);
+    } finally {
+      nodesStore.getState().update("cyborg", cyborg);
     }
   });
 

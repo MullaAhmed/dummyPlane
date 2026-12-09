@@ -18,7 +18,7 @@ import { duplicateTerminal, requestClose } from "@/agents/terminals";
 import type { TerminalPayload } from "@/nodes/types";
 import { expandTerminal, minimizeTerminal } from "@/nodes/terminal/minimize";
 import { newConversation, relaunchMode } from "@/nodes/terminal/launch";
-import { resumes } from "@/nodes/terminal/resumes";
+import { continuesLatest, resumes } from "@/nodes/terminal/resumes";
 import { pasteImageIntoTerminal, pasteIntoTerminal, relaunchTerminal, stopTerminal, terminalSelection } from "@/nodes/terminal/registry";
 import { restartByHand } from "@/nodes/terminal/restartByHand";
 import { clipboardTextOf, readClipboard } from "@/radial/bridges";
@@ -58,10 +58,15 @@ function factsOf(ctx: CommandContext): AgentFacts | null {
 }
 
 const hasTerminal = (ctx: CommandContext) => payloadOf(ctx) !== undefined;
-/** The terminal's agent takes its conversation up again by choice (./nodes/terminal/resumes.ts). */
+/** The terminal's CLI takes its conversation up again by choice (./nodes/terminal/resumes.ts, from the capability table). */
 const resumable = (ctx: CommandContext) => {
   const payload = payloadOf(ctx);
   return payload !== undefined && resumes(payload);
+};
+/** And takes up the latest conversation of its folder, where its own "continue" is built. */
+const continuable = (ctx: CommandContext) => {
+  const payload = payloadOf(ctx);
+  return payload !== undefined && continuesLatest(payload);
 };
 /** Not a second restart while one is under way: it would kill the session the first is opening. */
 const whileRestarting = (ctx: CommandContext) => (ctx.terminalId && isRestarting(ctx.terminalId) ? catalog().reasons.restarting : null);
@@ -149,14 +154,14 @@ export const CURRENT: readonly Command[] = [
     icon: "restart",
     available: hasTerminal,
     disabled: whileRestarting,
-    // Claude and Codex resume their conversation, other agents start anew. Not a second time while one is under way.
+    // A CLI that holds a conversation it can resume takes it up again, the others start anew. Not a second time while one is under way.
     run: (ctx) => {
       const payload = payloadOf(ctx);
       if (!payload) return;
       restartByHand(terminalId(ctx), () => relaunchTerminal(terminalId(ctx), payload, relaunchMode(payload)));
     },
   }),
-  // A Claude session takes its conversation up again by choice: the ⋯ menu's three ways, each a command of its own.
+  // A session whose CLI resumes takes its conversation up again by choice: the ⋯ menu's three ways, each a command of its own.
   command("terminal.resumeSession", {
     section: terminalSection,
     icon: "resumeSession",
@@ -182,7 +187,7 @@ export const CURRENT: readonly Command[] = [
   command("terminal.continueLatest", {
     section: terminalSection,
     icon: "continueLatest",
-    available: resumable,
+    available: continuable,
     disabled: whileRestarting,
     run: (ctx) => restartBy(ctx, "continue"),
   }),

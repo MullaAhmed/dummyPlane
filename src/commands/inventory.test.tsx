@@ -276,7 +276,8 @@ async function openRows(trigger: Element): Promise<string[]> {
   return menuRows(menu);
 }
 
-const claude = { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "" } as const;
+// Every Claude terminal holds its conversation's id from its creation: Resume and Latest are offered on that.
+const claude = { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "", sessionId: "s-batman" } as const;
 async function seedTerminal(payload: Partial<TerminalPayload>, state: "running" | "stopped") {
   await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: { ...claude, ...payload } as TerminalPayload });
   terminalStatusStore.getState().set("batman", state === "running" ? { state: "running" } : { state: "stopped" });

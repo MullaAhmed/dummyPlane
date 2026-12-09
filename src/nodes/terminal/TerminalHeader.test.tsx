@@ -40,7 +40,7 @@ afterEach(() => {
   document.body.innerHTML = "";
 });
 
-const claude = { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "" } as const;
+const claude = { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "", sessionId: "s-batman" } as const;
 
 async function mount(node: React.ReactNode) {
   const host = document.createElement("div");
@@ -329,6 +329,74 @@ it("restarts any other agent with one entry, and offers no Stop once nothing run
   await act(async () => items()[4]!.click());
   expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ agent: "shell" }), "new");
   await view.unmount();
+});
+
+describe("the restart rows follow the capability table", () => {
+  const rowsOf = async (payload: object, id?: string) => {
+    await seed({ ...payload, ...(id ? { sessionId: id } : {}) });
+    const view = await mount(<TerminalHeader nodeId="batman" payload={{ ...claude, ...payload, ...(id ? { sessionId: id } : {}) } as TerminalPayload} status={{ state: "stopped" }} />);
+    const items = await openMore(view.host);
+    const labels = textOf(items()).slice(textOf(items()).indexOf("Copy link") + 1);
+    await act(async () => document.activeElement?.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    // A pick closes the menu: each opens it again.
+    const pick = async (label: string) => {
+      const rows = await openMore(view.host);
+      await act(async () => rows().find((item) => item.textContent === label)!.click());
+    };
+    return { view, pick, labels };
+  };
+
+  it("gives Gemini and Grok Build the three ways, on the conversation id dummyPlane gave them", async () => {
+    for (const agent of ["gemini", "grok"] as const) {
+      const { view, pick, labels } = await rowsOf({ agent }, "s-held");
+      expect(labels, agent).toEqual(["Resume the session", "New session", "Latest in the folder"]);
+      await pick("Resume the session");
+      expect(relaunchTerminal, agent).toHaveBeenLastCalledWith("batman", expect.objectContaining({ agent, sessionId: "s-held" }), "resume");
+      await pick("Latest in the folder");
+      expect(relaunchTerminal, agent).toHaveBeenLastCalledWith("batman", expect.objectContaining({ agent }), "continue");
+      await view.unmount();
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("gives a node saved before conversation ids one Restart: there is no conversation to take up, and Resume would name one the CLI never saw", async () => {
+    for (const agent of ["claude", "gemini", "grok"] as const) {
+      const { view, labels } = await rowsOf({ agent, sessionId: undefined });
+      expect(labels, agent).toEqual(["Restart"]);
+      await view.unmount();
+      document.body.innerHTML = "";
+    }
+  });
+
+  it("gives Codex Resume and New once it has saved its conversation, and no Latest: its continue is not built", async () => {
+    const { view, pick, labels } = await rowsOf({ agent: "codex" }, "thread-1");
+    expect(labels).toEqual(["Resume the session", "New session"]);
+    await pick("Resume the session");
+    expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ agent: "codex", sessionId: "thread-1" }), "resume");
+    await pick("New session");
+    const [, started, mode] = vi.mocked(relaunchTerminal).mock.lastCall!;
+    expect(mode).toBe("new");
+    // A new Codex conversation names its own once it has saved it: none is held meanwhile.
+    expect((started as TerminalPayload).sessionId).toBeUndefined();
+    await view.unmount();
+  });
+
+  it("gives Codex one Restart before it has an id to resume, which starts anew", async () => {
+    const { view, pick, labels } = await rowsOf({ agent: "codex", sessionId: undefined });
+    expect(labels).toEqual(["Restart"]);
+    await pick("Restart");
+    expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ agent: "codex" }), "new");
+    await view.unmount();
+  });
+
+  it("gives a CLI that cannot resume yet, or never, one Restart", async () => {
+    for (const agent of ["qwen", "cursor", "opencode", "aider", "ollama"] as const) {
+      const { view, labels } = await rowsOf({ agent }, "s-held");
+      expect(labels, agent).toEqual(["Restart"]);
+      await view.unmount();
+      document.body.innerHTML = "";
+    }
+  });
 });
 
 it("gives way to its name on a narrow node: the chips hide below 28rem, the status word goes to the screen readers below 20rem", async () => {

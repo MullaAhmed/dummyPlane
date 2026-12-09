@@ -36,7 +36,7 @@ const wakes = new Map<string, Promise<boolean>>();
  * A terminal whose process may stop once it has finished: a sub-agent (spawned by another agent, a Manager's team
  * agents included) whose CLI can take its conversation up again. Never a top-level agent, a Fleet, a Manager, a
  * shell, a one-shot command, a Remote Control session the user may follow from their phone, nor a CLI that would
- * start a new conversation (any but Claude, and Codex once it saved its thread).
+ * start a new conversation (`canResume`: one that resumes and holds its conversation's id).
  */
 export function stoppable(record: NodeRecord | undefined): boolean {
   const payload = terminalOf(record);
