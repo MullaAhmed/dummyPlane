@@ -146,7 +146,14 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
       </div>
       {/* The same output, large: the node is as wide as a column, and an answer with a chart and a table is better read at 960. */}
       <Dialog open={enlarged} onOpenChange={setEnlarged}>
-        <DialogContent className="sm:max-w-[960px]">
+        {/* The dialog takes the keyboard itself: the first control of an output (a sortable header) would open with a focus ring on it. */}
+        <DialogContent
+          className="sm:max-w-[960px]"
+          onOpenAutoFocus={(event) => {
+            event.preventDefault();
+            (event.currentTarget as HTMLElement).focus();
+          }}
+        >
           <DialogHeader>
             <DialogTitle className="truncate text-sm font-medium">{title}</DialogTitle>
             <DialogDescription className="sr-only">{from}</DialogDescription>

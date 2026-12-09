@@ -235,6 +235,8 @@ it("enlarges: the same output in a dialog, with its title, drawn again, its Butt
   const big = document.querySelector<HTMLElement>("[data-slot='dialog-content']")!;
   expect(big.className).toContain("sm:max-w-[960px]");
   expect(big.querySelector("[data-slot='dialog-title']")?.textContent).toBe("Test run");
+  // It holds the keyboard itself, not the output's first control.
+  expect(document.activeElement).toBe(big);
   expect(big.textContent).toContain("Failing");
   const fix = [...big.querySelectorAll("button")].find((b) => b.textContent === "Fix it")!;
   await act(async () => fix.click());
