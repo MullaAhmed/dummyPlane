@@ -1,6 +1,5 @@
 import { presetApplies } from "@/agentPresets/fingerprint";
 import { launchPresetOf } from "@/agentPresets/launch";
-import { FLEET_CAPABLE } from "@/fleet/capable";
 import { framesFromScene, groupOf, isGroup, type SceneGroup } from "@/canvas/groups";
 import { signalWire } from "@/canvas/wireActivity";
 import { messages } from "@/i18n";
@@ -26,7 +25,10 @@ import { MAX_STORED_TASK, type TerminalPayload } from "@/nodes/types";
 import { isManagerNode, nodeNameOf, nodesStore, terminalOf, type NodeRecord } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { quietly } from "./arrivals";
-import { AGENTS } from "./catalog";
+import { agentsStore } from "./agentsStore";
+import { can, isTeamAgent } from "./capabilities";
+import { AGENTS, defaultAgent } from "./catalog";
+import { geminiExtensionStore } from "./geminiExtension";
 import { carriedStep, markParentStep } from "./carriedSteps";
 import { holdFor } from "./dialogs";
 import { NODE_GAP, overlap } from "./groupLayout";
@@ -156,8 +158,29 @@ export function spawnerOf(record: NodeRecord | undefined, nodeId: string): Termi
   return { ...session, name, cwd: missionFolder(nodeId) || session.cwd, permission, ...(scratch ? { addDirs: [scratch] } : {}) };
 }
 
-/** The CLI a sub-agent of `parent` runs: its parent's when that one has dummyPlane's tools (Claude, Codex), else Claude. */
-export const childAgentOf = (parent: TerminalPayload): AgentId => (FLEET_CAPABLE.includes(parent.agent) ? parent.agent : "claude");
+/**
+ * Whether a sub-agent can run on `agent`: it is a team agent in the capability table (dummyPlane's tools, a role, a
+ * permission, a prompt it can tell is up). Gemini's tools come with its extension: one chosen as a stand-in (`standIn`)
+ * must have it linked already, whereas a Gemini parent that asks for a sub-agent has shown it has.
+ */
+const runsSubAgents = (agent: AgentId, standIn: boolean) => isTeamAgent(agent) && (!standIn || agent !== "gemini" || geminiExtensionStore.getState().linked === true);
+
+/**
+ * The CLI a sub-agent of `parent` runs: its parent's when that one can run sub-agents, else the Default agent when it can,
+ * else a refusal that names both.
+ */
+export function childAgentFor(parent: TerminalPayload): { agent: AgentId } | { refusal: string } {
+  if (runsSubAgents(parent.agent, false)) return { agent: parent.agent };
+  const standIn = defaultAgent(agentsStore.getState().agents);
+  if (runsSubAgents(standIn, true)) return { agent: standIn };
+  return { refusal: t().noChildCli(AGENTS[parent.agent].label, AGENTS[standIn].label) };
+}
+
+/** `childAgentFor`'s CLI, for the places after the spawn was allowed: Claude when none can (spawn_agent refused it before). */
+export const childAgentOf = (parent: TerminalPayload): AgentId => {
+  const child = childAgentFor(parent);
+  return "agent" in child ? child.agent : "claude";
+};
 
 /**
  * The sub-agent's terminal: its parent's folder, shell, account, skills and plugins (its Edit panel's choice, and the
@@ -172,7 +195,7 @@ export function childPayload(parent: TerminalPayload, parentId: string, name: st
   const extensions = agent === "claude" ? readExtensionChoice(parent.extensions) : undefined;
   if (extensions) payload.extensions = extensions;
   // So does what its own spawner picked for it, kind by kind, on the same CLI: a kind its spawn_agent names replaces it (`withExtras`).
-  const extras = agent === parent.agent ? readSubagentExtras(parent.extras) : undefined;
+  const extras = agent === parent.agent && can(agent, "extras") ? readSubagentExtras(parent.extras) : undefined;
   if (extras) payload.extras = extras;
   // An unattended mission agent's rules (no git push…) bind what it delegates too: what the parent runs under, its preset's
   // permission included, not only the field its own terminal holds.
@@ -423,6 +446,9 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   const record = nodesStore.getState().nodes[parentId];
   const parent = spawnerOf(record, parentId);
   if (!record || !parent) return refuse(t().gone);
+  // Neither its own CLI nor the Default agent can run a sub-agent: said, naming both.
+  const child = childAgentFor(parent);
+  if ("refusal" in child) return refuse(child.refusal);
   // A Fleet's ad-hoc agents run beside its mission, outside its plan and its queue, and spend the user's usage there, and
   // so do the agents opened under them: the costly levels go into the mission (add_tasks), or the user decides. A
   // mission's own members, and what they open, are not affected.

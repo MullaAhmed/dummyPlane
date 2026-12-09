@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { agentsStore } from "@/agents/agentsStore";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
@@ -743,10 +744,28 @@ describe("a sub-agent's skills, MCP servers and plugins, picked by its spawner",
     const payload = vi.mocked(addTerminal).mock.calls[1][1];
     expect(payload.extras).toEqual({ skills: [], mcpServers: ["github"], plugins: ["stripe@market"] });
     expect(payload.extensions).toEqual({ agentsOff: ["Explore"] });
-    // A Claude parent's pick names nothing a Codex sub-agent loads: none passes on to another CLI.
+    // A Gemini parent's sub-agent is a Gemini: its CLI has no per-session pick (its extras cell is not built), so none passes on.
     await addNode("gemma", terminal("Gemma", { agent: "gemini", extras: { skills: ["deploy"] } }));
     await spawnAgent("gemma", { task: "Three" });
+    expect(vi.mocked(addTerminal).mock.calls[2][1]).toMatchObject({ agent: "gemini" });
     expect(vi.mocked(addTerminal).mock.calls[2][1]).not.toHaveProperty("extras");
+  });
+
+  it("runs a sub-agent on its parent's CLI where that one can run sub-agents, else on the Default agent, else refuses, naming both", async () => {
+    await addNode("flash", terminal("Flash", { agent: "codex" }));
+    await spawnAgent("flash", { task: "One" });
+    expect(vi.mocked(addTerminal).mock.calls[0][1]).toMatchObject({ agent: "codex" });
+    // A Qwen cannot, and the Default agent (Claude, the only one found) can.
+    agentsStore.setState({ agents: [{ id: "claude", available: true }] as never, loaded: true });
+    await addNode("quin", terminal("Quin", { agent: "qwen" }));
+    await spawnAgent("quin", { task: "Two" });
+    expect(vi.mocked(addTerminal).mock.calls[1][1]).toMatchObject({ agent: "claude" });
+    // Nothing found that can: the refusal names Qwen and the Default agent, and nothing opens.
+    agentsStore.setState({ agents: [{ id: "aider", available: true }] as never, loaded: true });
+    const refused = await spawnAgent("quin", { task: "Three" });
+    expect(refused).toMatchObject({ error: true, text: expect.stringContaining("cannot run on Qwen Code nor on the Default agent (Aider)") });
+    expect(vi.mocked(addTerminal)).toHaveBeenCalledTimes(2);
+    agentsStore.setState({ agents: [], loaded: false });
   });
 });
 

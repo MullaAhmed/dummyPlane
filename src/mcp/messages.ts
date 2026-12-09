@@ -425,6 +425,7 @@ export const agentMessages = defineMessages({
       model: (model: string) => `Unknown model "${model}": opus, sonnet, haiku, or a model id.`,
       level: (level: string) => `Unknown level "${level}": low, medium, high or extreme.`,
       gone: "Your terminal is no longer on the canvas.",
+      noChildCli: (own: string, standIn: string) => `A sub-agent cannot run on ${own} nor on the Default agent (${standIn}): neither has dummyPlane's tools here. Do this task yourself.`,
       noCanvas: "Your workspace's canvas is not loaded: open it in dummyPlane, then try again.",
       tooDeep: (max: number) => `Too deep: a sub-agent can only be spawned ${max} levels below a top agent. Do this task yourself.`,
       role: (role: string) => `Unknown role "${role}": "manager", or leave role out for a sub-agent that does the work.`,
