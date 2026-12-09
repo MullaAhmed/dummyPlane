@@ -189,6 +189,16 @@ export const agentMessages = defineMessages({
         "To give new work to a sub-agent of yours that has reported, pass a title for that work: its terminal then shows the new task, not the one it finished. " +
         "A finished agent whose session dummyPlane stopped to free memory starts again on its own conversation, and gets the message once its session is ready. " +
         "A message to a sub-agent that has reported, yours or another's, is new work for it and takes a seat again: while the cap on sub-agents running at once is full, that message is refused, and you are told who holds the seats; a message to an agent still at work, or that only answers one, always goes through.",
+      /** A Fleet's linked_agents, message_agent and read_agent: the agents the user wired to it (`./linkTools.ts`). */
+      linkedAgentsFleet:
+        "The agents wired to you on the canvas, directly or through a group (the user wires one with \"+ Link\" in your panel, or under the agent's terminal, then a click on the other end): name, id, state and relation. " +
+        "Only these can be messaged or read, with message_agent and read_agent. An agent on your mission's team is not listed: the mission's own tools reach it.",
+      messageAgentFleet:
+        "Send a message to an agent wired to you (linked_agents lists them): it is typed into its terminal and submitted, as \"[dummyPlane] Message from <your name> …: <text>\". " +
+        "Use it to hand that agent a task, or to ask it something; work for your mission's team goes in the plan (propose_plan, add_tasks). " +
+        "An answer, if any, arrives in your terminal the same way: do not wait or poll for it. " +
+        "A finished agent whose session dummyPlane stopped to free memory starts again on its own conversation, and gets the message once its session is ready. An agent not wired to you is refused.",
+      readAgentFleet: "The end of the terminal of an agent wired to you, as plain text.",
       linkedAgent: "The linked agent's name (or its id), as linked_agents gives it.",
       messageText: "The message, on one line.",
       messageTitle:
@@ -691,6 +701,9 @@ export const agentMessages = defineMessages({
       none: "No agent is linked to you. The user links two agents with \"+ Link\" under a terminal, then a click on the other agent; or link yourself to an agent you talk with, with link_agent.",
       whom: "Name the linked agent (agent).",
       notLinked: (name: string, linked: string) => `"${name}" is not linked to you. Linked: ${linked}. To reach another agent on your canvas, link yourself to it first with link_agent.`,
+      /** The same two refusals for a Fleet, which has no link_agent: its wires are the user's. */
+      noneFleet: "No agent is wired to you. The user wires one with \"+ Link\" in your panel, or under the agent's terminal, then a click on the other end.",
+      notLinkedFleet: (name: string, wired: string) => `"${name}" is not wired to you. Wired: ${wired}. An agent on your mission's team is reached with the mission's own tools.`,
       ambiguous: (name: string, ids: string) => `Several linked agents are named "${name}": give its id instead (${ids}).`,
       nothingToSend: "Nothing to send (text).",
       stopped: (name: string) => `${name} is stopped: its terminal is not running, the message is not sent.`,
@@ -714,6 +727,8 @@ export const agentMessages = defineMessages({
       starting: (name: string) => `${name} is still starting and has not got its task yet: try again in a moment.`,
       message: (from: string, text: string) => `Message from ${from} (a linked agent; answer with message_agent only if it calls for an answer): ${text}`,
       toManager: (from: string, text: string) => `Message from ${from} (a team agent; answer with write only if it calls for an answer): ${text}`,
+      /** From the Fleet the agent is wired to: its answer, if any, goes back to the Fleet with message_agent (`messageFleet`). */
+      fromFleet: (from: string, text: string) => `Message from ${from} (the Fleet you are wired to; answer with message_agent only if it calls for an answer): ${text}`,
       sent: (name: string) => `Sent to ${name}. An answer, if any, will be typed into your terminal: carry on, do not wait for it.`,
       held: (name: string) => `${name} is waiting for the user's answer to a dialog: your message is typed as soon as it is answered.`,
       // A finished agent dummyPlane stopped to free memory (`@/agents/finishedStop`): started again for the message.

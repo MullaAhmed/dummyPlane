@@ -9,7 +9,8 @@ import { clip } from "@/agents/taskSummary";
 import { messages } from "@/i18n";
 import { notify, sendCommand } from "@/mission/events";
 import { oneLine, sameName } from "@/mission/mission";
-import { agentState, missionPeers } from "@/mission/store";
+import { fleetNameOf } from "@/mission/manager";
+import { agentState, canvasKnown, linkedTeamAgents, missionOf, missionPeers } from "@/mission/store";
 import { terminalText } from "@/nodes/terminal/registry";
 import { MAX_STORED_TASK, type TerminalPayload } from "@/nodes/types";
 import { agentActivityStore } from "@/store/agentActivity";
@@ -25,40 +26,50 @@ import { outAgentState } from "./protocol";
 /**
  * The tools of two agents linked by a wire (`@/agents/agentLinks`): list, message
  * and read each other, either way round, with no fleet; and link_agent, an agent
- * wiring itself to another (`./linkAgent.ts`). A message goes
+ * wiring itself to another (`./linkAgent.ts`). A Fleet has the first three for the agents the user wired to it
+ * (`fleetLinkTools`), never link_agent. A message goes
  * through the same line queue as a sub-agent's report (`notify`): it waits while
  * a dialog is open in the receiving terminal, so it never answers one.
  */
 
 const t = () => messages(agentMessages);
 
-/** Their specs, after the agent's own tools (`./agentTools.ts`). */
-export function linkTools() {
+/** linked_agents, message_agent and read_agent, worded for an agent or for a Fleet (`fleetLinkTools`). */
+function peerSpecs(fleet: boolean) {
   const d = t().tools;
   return [
-    { name: "linked_agents", description: d.linkedAgents, inputSchema: { type: "object", properties: {} } },
+    { name: "linked_agents", description: fleet ? d.linkedAgentsFleet : d.linkedAgents, inputSchema: { type: "object", properties: {} } },
     {
       name: "message_agent",
-      description: d.messageAgent,
+      description: fleet ? d.messageAgentFleet : d.messageAgent,
       inputSchema: {
         type: "object",
         properties: {
           agent: { type: "string", description: d.linkedAgent },
           text: { type: "string", description: d.messageText },
-          title: { type: "string", maxLength: MAX_TITLE, description: d.messageTitle },
+          // New work for a sub-agent that reported: a Fleet's wired agents are the user's, not its sub-agents.
+          ...(fleet ? {} : { title: { type: "string", maxLength: MAX_TITLE, description: d.messageTitle } }),
         },
         required: ["agent", "text"],
       },
     },
     {
       name: "read_agent",
-      description: d.readAgent,
+      description: fleet ? d.readAgentFleet : d.readAgent,
       inputSchema: {
         type: "object",
         properties: { agent: { type: "string", description: d.linkedAgent }, lines: { type: "integer", minimum: 1, maximum: 200, description: d.readLines } },
         required: ["agent"],
       },
     },
+  ];
+}
+
+/** Their specs, after the agent's own tools (`./agentTools.ts`). */
+export function linkTools() {
+  const d = t().tools;
+  return [
+    ...peerSpecs(false),
     {
       name: "link_agent",
       description: d.linkAgent,
@@ -67,7 +78,16 @@ export function linkTools() {
   ];
 }
 
+/** A Fleet's: the first three only, for the agents wired to it. link_agent is an agent's, which it is refused. */
+export const fleetLinkTools = () => peerSpecs(true);
+
+/** The names a Fleet is answered to (`linkTool`). */
+export const FLEET_LINK_TOOLS = new Set(["linked_agents", "message_agent", "read_agent"]);
+
+const isFleet = (nodeId: string) => nodesStore.getState().nodes[nodeId]?.kind === "fleet";
+
 const nameOf = (nodeId: string) => {
+  if (isFleet(nodeId)) return fleetNameOf(nodeId);
   const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
   return payload ? payload.name || AGENTS[payload.agent].label : "An agent";
 };
@@ -85,10 +105,24 @@ function relationOf(nodeId: string, peerId: string): string {
  * read and it has no teammate.
  */
 function reachable(nodeId: string): LinkedAgent[] | null {
+  if (isFleet(nodeId)) return wiredTo(nodeId);
   const linked = linkedAgentsOf(nodeId);
   const peers = missionPeers(nodeId).filter((id) => id !== nodeId && !linked?.some((a) => a.nodeId === id) && terminalOf(nodesStore.getState().nodes[id]));
   if (linked === null && peers.length === 0) return null;
   return [...(linked ?? []), ...peers.map((id) => ({ nodeId: id, name: nameOf(id), outgoing: false }))];
+}
+
+/**
+ * The agents the user wired to the Fleet `fleetId`, directly or through a group (`linkedTeamAgents`), but for its mission's
+ * team, which the mission's own tools reach (`describeMission` leaves them out of its linked agents too). Null when its
+ * canvas was never read.
+ */
+function wiredTo(fleetId: string): LinkedAgent[] | null {
+  if (!canvasKnown(fleetId)) return null;
+  const team = new Set((missionOf(nodesStore.getState().nodes[fleetId])?.members ?? []).map((m) => m.nodeId));
+  return linkedTeamAgents(fleetId)
+    .filter((a) => !team.has(a.nodeId))
+    .map((a) => ({ nodeId: a.nodeId, name: a.name, outgoing: true }));
 }
 
 /** The linked agent `raw` names, by id or by name; else why none. */
@@ -98,12 +132,14 @@ function linkedNamed(nodeId: string, raw: unknown): LinkedAgent | string {
   if (linked === null) return l.noCanvas;
   const name = typeof raw === "string" ? raw.trim() : "";
   if (!name) return l.whom;
-  if (linked.length === 0) return l.none;
+  const fleet = isFleet(nodeId);
+  if (linked.length === 0) return fleet ? l.noneFleet : l.none;
   const byId = linked.find((a) => a.nodeId === name);
   if (byId) return byId;
   const found = linked.filter((a) => sameName(a.name, name));
   if (found.length > 1) return l.ambiguous(name, found.map((a) => a.nodeId).join(", "));
-  return found[0] ?? l.notLinked(name, linked.map((a) => a.name).join(", "));
+  const names = linked.map((a) => a.name).join(", ");
+  return found[0] ?? (fleet ? l.notLinkedFleet(name, names) : l.notLinked(name, names));
 }
 
 function listLinked(nodeId: string): ToolResult {
@@ -111,7 +147,7 @@ function listLinked(nodeId: string): ToolResult {
   if (linked === null) return refused(t().links.noCanvas);
   // The Fleet the user wired it to is listed too, relation "fleet": message_agent reaches it, hand_off hands it a task.
   const fleets = fleetPeers(nodeId);
-  if (linked.length === 0 && fleets.length === 0) return said(t().links.none);
+  if (linked.length === 0 && fleets.length === 0) return said(isFleet(nodeId) ? t().links.noneFleet : t().links.none);
   return said(
     JSON.stringify(
       [
@@ -174,7 +210,8 @@ function messageLinked(nodeId: string, args: Record<string, unknown>): ToolResul
   if (work) nodesStore.getState().update(peer.nodeId, work);
   const send = () => {
     // A Manager answers its team with write: it has no message_agent.
-    notify(peer.nodeId, isManagerNode(peer.nodeId) ? l.toManager(nameOf(nodeId), text) : l.message(nameOf(nodeId), text));
+    const line = isManagerNode(peer.nodeId) ? l.toManager : isFleet(nodeId) ? l.fromFleet : l.message;
+    notify(peer.nodeId, line(nameOf(nodeId), text));
     // Its Claude session, named after its title at its launch (`-n`), takes the new one: the name other sessions see.
     // After the message, in line with it: whatever the command leaves on screen can never swallow the work itself,
     // and `/rename` runs at once even while Claude works on it.

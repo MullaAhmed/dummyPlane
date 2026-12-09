@@ -11,7 +11,7 @@ import { wakeFinished, wakingUp } from "@/agents/finishedStop";
 import { fullCap } from "@/agents/seats";
 import { atWork, markLaunching, markReported, releaseWake, unmarkReported, WAKE_HOLD_MS } from "@/agents/spawnFamily";
 import { spawnedTask } from "@/agents/taskSummary";
-import { isTalkWire, withAgentLink, withWire } from "@/agents/wires";
+import { fleetLinks, isTalkWire, withAgentLink, withWire } from "@/agents/wires";
 import { activeWork } from "@/mission/activeWork";
 import { notify, sendCommand } from "@/mission/events";
 import { terminalText } from "@/nodes/terminal/registry";
@@ -68,14 +68,45 @@ afterEach(() => {
 });
 
 describe("linked agents' tools", () => {
-  it("are listed for agents after their own tools, and refused to a fleet", async () => {
+  it("are listed for agents after their own tools; a fleet has three of them, for the agents wired to it, and no link_agent", async () => {
     const list = (await answer({ callId: 1, nodeId: "batman", method: "tools/list", params: {} })) as { tools: { name: string }[] };
     expect(list.tools.map((t) => t.name)).toEqual(["declare_steps", "step", "report", "spawn_agent", "installed_extras", "quick_note", "linked_agents", "message_agent", "read_agent", "link_agent", "linked_boards", "add_board_card", "update_board_card", "move_board_card", "open_board", "show_output", "output_guide", "draw", "read_drawings", "erase_drawing", "run_command", "answer_dialog", "hand_off", "read_node", "notes"]);
     const manager = (await answer({ callId: 1, nodeId: "chef", method: "tools/list", params: {} })) as { tools: { name: string }[] };
-    expect(manager.tools.map((t) => t.name)).not.toContain("message_agent");
+    expect(manager.tools.map((t) => t.name)).toEqual(expect.arrayContaining(["linked_agents", "message_agent", "read_agent"]));
+    expect(manager.tools.map((t) => t.name)).not.toContain("link_agent");
     // A Fleet reaches its mission's Manager with a tool of its own (`./router.test.ts`).
     expect(manager.tools.map((t) => t.name)).toContain("message_manager");
-    expect(textOf(await call("chef", "message_agent", { agent: "Batman", text: "hi" }))).toBe("This tool is for agents.");
+  });
+
+  it("serve a fleet the agents its wire reaches, by the real wires of the canvas, and no other", async () => {
+    // The canvas on screen keeps the Fleets' links as the scene has them (`@/canvas/canvasStore`).
+    const draw = (elements: readonly ExcalidrawElement[]) => {
+      scene = elements;
+      canvasStore.setState({ links: fleetLinks(elements), frames: [] });
+    };
+    try {
+      draw(nodes);
+      expect(textOf(await call("chef", "linked_agents"))).toContain("No agent is wired to you");
+      const refused = await call("chef", "message_agent", { agent: "Batman", text: "hi" });
+      expect(refused.isError).toBe(true);
+      expect(textOf(refused)).toContain("No agent is wired to you");
+      draw(withWire(nodes, "chef", "batman"));
+      expect(JSON.parse(textOf(await call("chef", "linked_agents")))).toEqual([{ name: "Batman", id: "batman", state: "idle", relation: "linked" }]);
+      expect(textOf(await call("chef", "message_agent", { agent: "batman", text: "Take the login bug." }))).toContain("Sent to Batman");
+      expect(notify).toHaveBeenCalledWith("batman", expect.stringContaining("Message from Chef (the Fleet you are wired to"));
+      expect(textOf(await call("chef", "read_agent", { agent: "Batman", lines: 5 }))).toBe("line 1\nline 2");
+      expect(vi.mocked(terminalText)).toHaveBeenLastCalledWith("batman", 5);
+      // Cyborg is on the canvas, wired to the Fleet by nothing: refused, though an agent link joins it to Batman.
+      draw(withAgentLink(withWire(nodes, "chef", "batman"), "batman", "cyborg"));
+      vi.mocked(notify).mockClear();
+      const unwired = await call("chef", "message_agent", { agent: "Cyborg", text: "hi" });
+      expect(unwired.isError).toBe(true);
+      expect(textOf(unwired)).toContain('"Cyborg" is not wired to you. Wired: Batman.');
+      expect(notify).not.toHaveBeenCalled();
+      expect((await call("chef", "read_agent", { agent: "Cyborg" })).isError).toBe(true);
+    } finally {
+      canvasStore.setState({ links: {}, frames: [] });
+    }
   });
 
   it("say no agent is linked when no wire joins the caller to another agent; a fleet's wire lists the Fleet, not an agent", async () => {

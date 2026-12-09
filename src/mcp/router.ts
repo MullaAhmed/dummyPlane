@@ -21,7 +21,7 @@ import {
 } from "./agentTools";
 import { BOARD_TOOLS, boardTool, boardTools } from "./boardTools";
 import { DRAW_TOOLS, drawTool, drawTools } from "./drawTools";
-import { linkTool, linkTools } from "./linkTools";
+import { FLEET_LINK_TOOLS, fleetLinkTools, linkTool, linkTools } from "./linkTools";
 import { outputGuideSpec, outputGuideTool, outputTools, readNodeSpec, readNodeTool, showOutputTool } from "./nodeTools";import { agentMessages } from "./messages";
 import { FLEET_ONLY, fleetTool, fleetTools, MANAGER_ONLY, managerTool, managerTools, runsTheOldWay } from "./fleetTools";
 import { internalCall, RENAMED } from "./protocol";
@@ -48,7 +48,7 @@ export async function answer(call: McpCall): Promise<unknown> {
     // spawn_agent's handler at once, and listed in the next session's description.
     const repo = fleet || !manager ? await listedPresetsOf(call.nodeId) : undefined;
     const own = fleet
-      ? [...fleetTools({ legacy: runsTheOldWay(missionOf(record)), claude }), spawnAgentSpec(true, repo), installedExtrasSpec(repo), ...boardTools(), ...outputTools(), ...drawTools()]
+      ? [...fleetTools({ legacy: runsTheOldWay(missionOf(record)), claude }), spawnAgentSpec(true, repo), installedExtrasSpec(repo), ...fleetLinkTools(), ...boardTools(), ...outputTools(), ...drawTools()]
       : manager
         ? [...managerTools(), outputGuideSpec()]
         : // quick_note: a top agent's only, the user's own (a sub-agent's task is its parent's to show).
@@ -72,6 +72,8 @@ export async function answer(call: McpCall): Promise<unknown> {
   // A Fleet's sub-agent is a regular agent in its own terminal, for work beside its mission's queue.
   if (fleet && name === "spawn_agent") return spawnAgentTool(call.nodeId, args);
   if (fleet && name === "installed_extras") return installedExtrasTool(call.nodeId);
+  // The agents the user wired to it: listed, messaged and read as an agent's linked ones are (link_agent stays an agent's).
+  if (fleet && FLEET_LINK_TOOLS.has(name)) return linkTool(call.nodeId, name, args) ?? refused(t().unknown(asked));
   // Its results too go in an output beside its own node, not in an agent opened to draw one (show_output is in AGENT_ONLY for the rest).
   if (fleet && name === "show_output") return showOutputTool(call.nodeId, args);
   // The boards the user wired to an agent or a Fleet: theirs to read, and to add cards to or move them on (refused on a mission's own);
