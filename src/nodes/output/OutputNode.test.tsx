@@ -8,6 +8,7 @@ import { removeNode } from "@/agents/terminals";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { notify } from "@/mission/events";
 import { canvasStore } from "@/canvas/canvasStore";
+import { forgetEntrances, signalEntrance } from "@/canvas/entranceSignal";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { OutputNode } from "./OutputNode";
@@ -309,5 +310,19 @@ describe("its height follows its content", () => {
     await fire();
     await wait(200);
     expect(updateScene).not.toHaveBeenCalled();
+  });
+});
+
+// F-56: an output an agent made comes in once, as a go-ahead's nodes do; one on the canvas already plays nothing.
+describe("its entrance", () => {
+  afterEach(() => forgetEntrances());
+
+  it("plays once for an output an agent just made, and not for one that was already there", async () => {
+    const host = await render("o1");
+    expect(host.querySelector("[data-output='o1']")!.className).not.toContain("dp-enter");
+    await act(async () => signalEntrance("o1"));
+    const node = host.querySelector<HTMLElement>("[data-output='o1']")!;
+    expect(node.className).toContain("dp-enter");
+    expect(node.style.animationDelay).toBe("0ms");
   });
 });

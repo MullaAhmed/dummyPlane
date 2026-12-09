@@ -370,8 +370,10 @@ describe("a change an agent made", () => {
   it("reads Undone when the toast's Undo was the one pressed: they share one handle", async () => {
     agentChanged(change());
     await open();
-    const action = (toast.getToasts().find((t) => t.id === "agent-change:ag-panel") as unknown as { action: { onClick: (event: unknown) => void } }).action;
-    await act(async () => action.onClick(new MouseEvent("click")));
+    // Made in another workspace: the toast leads with "Show", and keeps its Undo beside it.
+    const toasted = toast.getToasts().find((t) => t.id === "agent-change:ag-panel") as unknown as { action: { label: string }; cancel: { onClick: (event: unknown) => void } };
+    expect(toasted.action.label).toBe("Show");
+    await act(async () => toasted.cancel.onClick(new MouseEvent("click")));
     expect(undo).toHaveBeenCalledTimes(1);
     expect(results()).toEqual(["Undone"]);
     expect(undoButtons()).toHaveLength(0);

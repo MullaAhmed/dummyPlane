@@ -1,5 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { sceneAccess } from "@/agents/sceneAccess";
+import { signalEntrance } from "@/canvas/entranceSignal";
 import { nodesStore } from "@/store/nodes";
 import { notesOf } from "./link";
 
@@ -87,5 +88,9 @@ async function writeNow(hostId: string, text: string): Promise<"updated" | "crea
   }
   // Loaded when asked, as the menu's "Quick note" loads it (`./quickNote`).
   const { addNote } = await import("./notes");
-  return (await addNote(hostId, { text, mark: { [AGENT_NOTE]: true }, focus: false })) ? "created" : null;
+  const noteId = await addNote(hostId, { text, mark: { [AGENT_NOTE]: true }, focus: false });
+  if (!noteId) return null;
+  // It comes in once, as a go-ahead's nodes do: a note nobody asked for is seen arriving.
+  signalEntrance(noteId);
+  return "created";
 }

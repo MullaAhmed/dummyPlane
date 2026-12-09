@@ -4,6 +4,7 @@ import { messages } from "@/i18n";
 import { recordNotification } from "@/notifications/capture";
 import { notificationsMessages } from "@/notifications/messages";
 import { MAX_CHANGES, planeOf } from "@/notifications/store";
+import { mostlyOutOfSight, panToNode } from "@/canvas/arrive";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 
@@ -22,6 +23,8 @@ export interface AgentChange {
   workspaceId: string;
   /** What it is about: a click on the panel entry goes there. */
   nodeId?: string;
+  /** What to pan to for "Show" when it was made out of view: an element of the canvas, `nodeId` when not given (a drawing names its own). */
+  shows?: string;
   /** What it did, e.g. `Batman moved "Login" to Done`. */
   text: string;
   /**
@@ -96,24 +99,49 @@ function offScreenWorkspace(workspaceId: string): string | null {
 let sequence = 0;
 
 /**
+ * Whether what the change made is out of the person's view: in another workspace than the one on screen, or on the canvas
+ * but under half in sight. A change with nothing to show (`undefined`), or an element gone already, is not.
+ */
+function outOfView(workspaceId: string, target: string | undefined): boolean {
+  if (target === undefined) return false;
+  if (offScreenWorkspace(workspaceId) !== null) return true;
+  return mostlyOutOfSight(target) === true;
+}
+
+/**
  * An agent changed something. Toasts it, with an Undo when there is one, under the toast id `agent-change:<agentId>`:
- * the agent's next change replaces its toast, so a busy agent does not flood the screen. The notification panel keeps
- * every change (recorded read, so it never lights the bell), with the same Undo, until the app closes. Never throws:
- * the change is made, whatever the telling does.
+ * the agent's next change replaces its toast, so a busy agent does not flood the screen. What it made out of view leads
+ * with "Show" (it pans there at the zoom the person has, in its workspace if that is not the one on screen) and keeps its
+ * Undo beside it. The notification panel keeps every change (recorded read, so it never lights the bell), with the same
+ * Undo, until the app closes. Never throws: the change is made, whatever the telling does.
  */
 export function agentChanged(change: AgentChange): void {
   try {
     const t = messages(notificationsMessages).change;
     const { agentId, workspaceId, nodeId, text, undo } = change;
+    const target = change.shows ?? nodeId;
     const key = `change-${++sequence}`;
     if (undo) register(key, { agentId, undo });
     recordNotification({ type: "change", kind: "plain", title: text, context: { workspaceId, ...(nodeId !== undefined ? { nodeId } : {}) }, read: true, key });
     const place = offScreenWorkspace(workspaceId);
-    // Explicit, even when empty: sonner merges an update into the toast it replaces, which would keep the last one's Undo.
+    const undoButton = undo ? { label: t.undo, onClick: () => void undoChange(key) } : undefined;
+    const away = target !== undefined && outOfView(workspaceId, target);
+    // Explicit, even when empty: sonner merges an update into the toast it replaces, which would keep the last one's buttons.
     toast(text, {
       id: `agent-change:${agentId}`,
       description: place === null ? undefined : t.inWorkspace(place),
-      action: undo ? { label: t.undo, onClick: () => void undoChange(key) } : undefined,
+      action: away
+        ? {
+            label: t.show,
+            // At the zoom the person has, as a notice's Show does. On the canvas on screen it only pans (a drawing is no node to
+            // activate); in another workspace it goes there first, to what the change is about (imported late: the commands reach into the agents).
+            onClick: () => {
+              if (place === null) panToNode(target);
+              else void import("@/commands/goToRun").then(({ goToNode }) => goToNode(workspaceId, nodeId ?? target, text, true, true));
+            },
+          }
+        : undoButton,
+      cancel: away ? undoButton : undefined,
     });
   } catch (error) {
     console.warn("agent change not shown", error);

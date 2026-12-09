@@ -168,8 +168,8 @@ const actorOf = (nodeId: string) => nodeNameOf(nodesStore.getState().nodes[nodeI
  * The user is told of a change to the scene, once, with an Undo that puts back only what still stands as the caller
  * left it. `before` is the scene as the caller read it, `after` what it wrote; call it right after the write.
  */
-function told(nodeId: string, workspaceId: string, text: string, before: readonly ExcalidrawElement[], after: readonly ExcalidrawElement[]) {
-  agentChanged({ agentId: nodeId, workspaceId, nodeId, text, undo: sceneUndo(workspaceId, before, after) });
+function told(nodeId: string, workspaceId: string, text: string, before: readonly ExcalidrawElement[], after: readonly ExcalidrawElement[], shows?: string) {
+  agentChanged({ agentId: nodeId, workspaceId, nodeId, shows, text, undo: sceneUndo(workspaceId, before, after) });
 }
 
 /** A drawing's id, which is its Excalidraw group's too: short enough for an agent to repeat. */
@@ -321,7 +321,8 @@ async function draw(nodeId: string, args: Record<string, unknown>): Promise<Tool
   now.write(written);
   const m = messages(editMessages);
   const owner = otherOwner(drawnBy, nodeId);
-  told(nodeId, workspaceId, replacing ? m.change.drawingRedrawn(actorOf(nodeId), title, owner) : m.change.drawingDrawn(actorOf(nodeId), title), before, written);
+  // "Show" pans to the drawing itself, not to the agent that drew it.
+  told(nodeId, workspaceId, replacing ? m.change.drawingRedrawn(actorOf(nodeId), title, owner) : m.change.drawingDrawn(actorOf(nodeId), title), before, written, placed[0]?.id);
   const done = replacing ? d.redrawn(title, drawingId, finished.elements.length) : d.drawn(title, drawingId, finished.elements.length);
   const left = [...dropped, ...finished.dropped];
   return said([done + (owner ? m.draw.redrawnOther(owner) : ""), ...(left.length ? [d.dropped(left)] : [])].join("\n"));

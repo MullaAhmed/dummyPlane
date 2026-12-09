@@ -16,6 +16,7 @@ import { nodeNameOf, nodesStore } from "@/store/nodes";
 import { outputMessages } from "./messages";
 import { laneCovers } from "@/agents/laneCover";
 import { placeBeside } from "@/agents/placeBeside";
+import { signalEntrance } from "@/canvas/entranceSignal";
 
 /**
  * show_output: an agent, or a Fleet, shows a result in an output node beside
@@ -194,6 +195,8 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
   // Out from under an occupied lane on the canvas on screen: it arrives without moving the view.
   now.write(withWire(placeBeside(elements, element, sourceId, laneCovers(workspaceId)), sourceId, element.id));
   signalWire(element.id, "toAgent", sourceId);
+  // It comes in once (the go-ahead's entrance), so a node nobody was looking for is seen arriving.
+  signalEntrance(element.id);
   const shown = shownOf(payload);
   agentChanged({
     agentId: sourceId,

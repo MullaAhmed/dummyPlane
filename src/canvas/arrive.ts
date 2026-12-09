@@ -217,9 +217,43 @@ export function revealNode(nodeId: string): boolean {
     const launcher = launcherId && launcherId !== nodeId ? api.getSceneElements().find((e) => e.id === launcherId && !e.isDeleted) : undefined;
     if (launcher && !inSight(launcher, { ...app, ...centredIn(element, app, area) }, seenArea(true))) return true;
   }
+  return panTo(api, element, app, area);
+}
+
+/**
+ * Pans the view to an element at the zoom the person has, centred in the usable area: what "Show" on a notice does for what an
+ * agent made (a drawing, an output, a note). It activates nothing and takes no keyboard. False when it is not on the canvas.
+ */
+export function panToNode(nodeId: string): boolean {
+  const api = canvasStore.getState().api;
+  const element = api?.getSceneElements().find((e) => e.id === nodeId && !e.isDeleted);
+  if (!api || !element) return false;
+  return panTo(api, element, api.getAppState(), currentWorkArea());
+}
+
+function panTo(api: NonNullable<ReturnType<typeof canvasStore.getState>["api"]>, element: Parameters<typeof api.scrollToContent>[0], app: { zoom: { value: number } }, area: Insets): true {
   const zoom = app.zoom.value;
   api.scrollToContent(element, { ...cameraMotion("app"), fitToContent: true, minZoom: zoom, maxZoom: zoom, canvasOffsets: area });
   return true;
+}
+
+/**
+ * Less than half of the node shows in the zone utile, at the zoom the view has: it was made somewhere the person is not
+ * looking, so the notice of it offers "Show". Null when the element is not on the canvas on screen (gone, or in another workspace).
+ */
+export function mostlyOutOfSight(nodeId: string): boolean | null {
+  const api = canvasStore.getState().api;
+  const element = api?.getSceneElements().find((e) => e.id === nodeId && !e.isDeleted);
+  if (!api || !element) return null;
+  const app = api.getAppState();
+  const area = seenArea(laneOccupied());
+  const zoom = app.zoom.value;
+  const left = Math.max((element.x + app.scrollX) * zoom, area.left);
+  const top = Math.max((element.y + app.scrollY) * zoom, area.top);
+  const right = Math.min((element.x + element.width + app.scrollX) * zoom, app.width - area.right);
+  const bottom = Math.min((element.y + element.height + app.scrollY) * zoom, app.height - area.bottom);
+  const shown = Math.max(0, right - left) * Math.max(0, bottom - top);
+  return shown < (element.width * zoom * element.height * zoom) / 2;
 }
 
 /** Some of the node shows in the zone utile (`area`), at the zoom the view has. */

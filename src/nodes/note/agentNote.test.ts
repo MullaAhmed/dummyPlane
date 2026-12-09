@@ -8,6 +8,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { createNodeElement, NODE_SIZE } from "@/canvas/nodeElement";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
+import { entranceStore, forgetEntrances } from "@/canvas/entranceSignal";
 import { agentNoteOf, checkAgentNote, sentencesOf, writeAgentNote } from "./agentNote";
 import { linkFor, NOTE_GAP, noteLinkOf, withNoteLink } from "./link";
 
@@ -96,6 +97,17 @@ describe("writeAgentNote", () => {
     await frame();
     expect(revealNode).not.toHaveBeenCalled();
     expect(document.activeElement).not.toBe(field);
+  });
+
+  it("signals the entrance of a note it creates, not of one it rewrites", async () => {
+    fakeCanvas([terminal("batman")]);
+    forgetEntrances();
+    expect(await writeAgentNote("batman", "Fix login redirect")).toBe("created");
+    const first = Object.keys(entranceStore.getState().entering);
+    expect(first).toHaveLength(1);
+    forgetEntrances();
+    expect(await writeAgentNote("batman", "Fixed it")).toBe("updated");
+    expect(entranceStore.getState().entering).toEqual({});
   });
 
   it("replaces its own note's text on the next call, the user's notes untouched", async () => {

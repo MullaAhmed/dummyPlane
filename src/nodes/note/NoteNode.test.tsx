@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { canvasStore } from "@/canvas/canvasStore";
+import { forgetEntrances, signalEntrance } from "@/canvas/entranceSignal";
 import { nodesStore } from "@/store/nodes";
 import { NoteNode } from "./NoteNode";
 import { deleteNote } from "./notes";
@@ -105,4 +106,14 @@ it("keeps its keys from the canvas: Delete, Backspace or Ctrl+Z act on the text,
   expect(updateScene).toHaveBeenCalledWith({ appState: { activeEmbeddable: null, selectedElementIds: {}, selectedGroupIds: {} } });
   canvasStore.setState({ api: null });
   await view.unmount();
+});
+
+// F-56: a note an agent wrote comes in once, as a go-ahead's nodes do; one the person made plays nothing.
+it("plays its entrance once for a note an agent just wrote, and not before", async () => {
+  const view = await mount();
+  const note = () => view.host.querySelector<HTMLElement>("[data-note='n1']")!;
+  expect(note().className).not.toContain("dp-enter");
+  await act(async () => signalEntrance("n1"));
+  expect(note().className).toContain("dp-enter");
+  forgetEntrances();
 });

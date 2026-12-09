@@ -1,7 +1,9 @@
 import { useEffect, useRef } from "react";
+import { cn } from "@/lib/utils";
 import { StickyNote, X } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
 import { canvasStore, useCanvas } from "@/canvas/canvasStore";
+import { useEntrance } from "@/canvas/entranceSignal";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { MAX_NOTE_TEXT } from "@/nodes/types";
@@ -34,6 +36,8 @@ export function NoteNode({ nodeId }: { nodeId: string }) {
   const hostId = useCanvas((s) => s.noteHosts[nodeId]);
   const host = useNodes((s) => (hostId ? hostName(s.nodes[hostId]) : ""));
   const selected = useCanvas((s) => s.view.selectedIds.includes(nodeId));
+  // A note an agent wrote comes in once (canvas/entranceSignal.ts), as a go-ahead's nodes do.
+  const entering = useEntrance(nodeId);
   // Its host's group folded: the note goes off the screen with it, as the group's terminals do.
   const hidden = useCanvas((s) => hostId !== undefined && s.frames.some((f) => f.group?.folded && f.memberIds.includes(hostId)));
   const field = useRef<HTMLTextAreaElement>(null);
@@ -62,7 +66,11 @@ export function NoteNode({ nodeId }: { nodeId: string }) {
 
   const title = hostId ? t.titleOf(host) : t.title;
   return (
-    <div data-note={nodeId} className="flex h-full flex-col overflow-hidden rounded-lg bg-dp-surface text-dp-text" style={frameStyle(selected, false)}>
+    <div
+      data-note={nodeId}
+      className={cn("flex h-full flex-col overflow-hidden rounded-lg bg-dp-surface text-dp-text", entering !== null && "dp-enter")}
+      style={entering !== null ? { ...frameStyle(selected, false), animationDelay: `${entering}ms` } : frameStyle(selected, false)}
+    >
       <header className="flex h-9 shrink-0 items-center gap-2 border-b border-dp-line pr-1 pl-3">
         <StickyNote aria-hidden className="size-3.5 shrink-0 text-dp-text-2" />
         {hostId ? (

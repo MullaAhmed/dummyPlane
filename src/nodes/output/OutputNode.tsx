@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
 import { removeNode } from "@/agents/terminals";
 import { useCanvas } from "@/canvas/canvasStore";
+import { useEntrance } from "@/canvas/entranceSignal";
 import { nodeLink } from "@/canvas/nodeElement";
 import { useInFoldedGroup } from "@/nodes/foldedGroup";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -52,6 +53,8 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
   const sourceId = payload?.source ?? "";
   const sourceName = useNodes((s) => (terminalOf(s.nodes[sourceId]) ? nodeNameOf(s.nodes[sourceId]) || "the agent" : ""));
   const selected = useCanvas((s) => s.view.selectedIds.includes(nodeId));
+  // An output an agent made comes in once (canvas/entranceSignal.ts), as a go-ahead's nodes do.
+  const entering = useEntrance(nodeId);
   // In its agent's group (@/agents/placeBeside), a folded group hides it with its members.
   const hidden = useInFoldedGroup(nodeId);
   const [source, setSource] = useState(false);
@@ -120,7 +123,11 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
   const updated = payload.updatedAt ? t.updated(formatClock(payload.updatedAt, Date.now())) : "";
 
   return (
-    <div data-output={nodeId} className={cn(NODE_FRAME, "bg-dp-surface text-dp-text")} style={frameStyle(selected, false)}>
+    <div
+      data-output={nodeId}
+      className={cn(NODE_FRAME, "bg-dp-surface text-dp-text", entering !== null && "dp-enter")}
+      style={entering !== null ? { ...frameStyle(selected, false), animationDelay: `${entering}ms` } : frameStyle(selected, false)}
+    >
       <NodeHeader>
         <VerdictMark tone={verdict?.tone ?? null} />
         <NodeTitle name={<span className="min-w-0 truncate text-(length:--text-ui) font-medium text-dp-text">{title}</span>} line={line} tail={tail} detail={[fullVerdict, title, updated].filter(Boolean).join("\n")} />

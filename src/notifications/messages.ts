@@ -35,5 +35,7 @@ export const notificationsMessages = defineMessages({
     undoFailed: "it could not be put back",
     /** The change's toast, under its text, when its workspace is not the one on screen. */
     inWorkspace: (workspace: string) => `In ${workspace}`,
+    /** The toast's button when what the agent made stands out of view: it pans there at the zoom the person has. */
+    show: "Show",
   },
 });
