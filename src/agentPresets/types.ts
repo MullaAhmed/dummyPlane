@@ -1,3 +1,4 @@
+import { presetAgents } from "@/agents/capabilities";
 import type { Permission } from "@/ipc/pty";
 import { readEffort, type EffortLevel } from "@/mission/router";
 
@@ -7,9 +8,9 @@ import { readEffort, type EffortLevel } from "@/mission/router";
  * `~/.claude`. Not the team presets of `@/presets`, which save a team's shape.
  */
 
-/** The CLIs a preset can run: Claude only in the first version, the field kept so that Codex can come. */
-export const PRESET_AGENTS = ["claude"] as const;
-export type PresetAgent = (typeof PRESET_AGENTS)[number];
+/** The CLIs a preset can run, from the capability table: Claude only today. `PresetAgent` widens with it (AN-41). */
+export type PresetAgent = "claude";
+export const PRESET_AGENTS: readonly PresetAgent[] = presetAgents() as PresetAgent[];
 
 /**
  * An MCP server the preset brings itself (stdio), not one installed on the machine: at launch it goes into the

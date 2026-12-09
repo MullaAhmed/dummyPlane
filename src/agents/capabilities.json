@@ -1,0 +1,1618 @@
+{
+  "$comment": "The one capability table (docs/design: agent-neutral plan 3.1). Strict JSON: Rust reads it with include_str! and serde. Edit a cell only when the code changes; capabilities.test.ts pins what derives from it.",
+  "states": {
+    "built": "dummyPlane does it today. A built cell must be true of the code, and Rust tests hold it to that.",
+    "buildable": "the CLI offers it (see source); dummyPlane has not built it. In the UI it counts as a limit until its card lands.",
+    "probe": "unknown until run on the real CLI. In the UI it counts as a limit; a spike decides.",
+    "limit": "the CLI cannot do it. why is the reason the honest UI shows.",
+    "na": "does not apply (a shell, or a chat with nothing to configure)."
+  },
+  "checks": {
+    "unit": "unit tests",
+    "cli-probe": "checkable here with the CLI's own help or debug commands",
+    "cli-not-installed": "the CLI is not installed on the build machine",
+    "real-app": "needs the real app"
+  },
+  "capabilities": {
+    "tools": "dummyPlane's MCP server (HTTP, bearer token) reaches the session",
+    "role": "a role prompt added to the session's own, not replacing it",
+    "activity": "working and idle come from the CLI (a hook, an event, a notify), not from the screen",
+    "waiting": "a question to the person is known, with its text",
+    "dialogs": "dummyPlane reads the question's options and can pick one",
+    "ready": "dummyPlane knows the prompt is up, to send a task",
+    "trust": "its first-run folder question is answered or skipped by the launch",
+    "sessionId": "a conversation id is held",
+    "resume": "relaunch on that conversation id",
+    "continue": "take the latest conversation",
+    "model": "a model flag",
+    "modelList": "where the model choices come from",
+    "effort": "a reasoning-effort flag",
+    "permission": "Ask, Edits and Work mapped to the CLI's own flags",
+    "readOnly": "an enforced no-write, no-shell rail for a Fleet or a Manager: a sandbox, a permission engine or a deny rule, never only words in a prompt",
+    "addDirs": "extra folders it may write (a typed mission's scratch folder)",
+    "extras": "skills, plugins and MCP servers turned on or off per session",
+    "instructions": "a preset's instructions, after the role",
+    "accounts": "a config home per profile (an environment variable)",
+    "usage": "tokens, cost or plan limits read without the screen",
+    "commands": "its slash-command table",
+    "rename": "the session takes a title after start",
+    "remote": "follow and drive the session from another device",
+    "images": "a pasted image path becomes an attachment",
+    "deleteGuard": "a pre-tool hook that can deny a recursive delete",
+    "pushGuard": "a pre-tool rule that blocks git push at night",
+    "mirrors": "its own built-in sub-agents shown as read-only nodes"
+  },
+  "traits": {
+    "paletteLaunch": "listed as 'Launch <agent>' in the command palette. Custom is launched with a command, so it is not.",
+    "presets": "takes an agent preset (src/agentPresets). Today Claude alone. AN-41 replaces this with: instructions is built.",
+    "deleteWarning": "the + menu says outright that nothing stops its deletes. Today Gemini alone. AN-52 replaces this with: deleteGuard is not built."
+  },
+  "agents": {
+    "claude": {
+      "kind": "agent",
+      "traits": {
+        "paletteLaunch": true,
+        "presets": true,
+        "deleteWarning": false
+      },
+      "cells": {
+        "tools": {
+          "state": "built",
+          "how": "--mcp-config <node>.json",
+          "source": "src-tauri/src/agents/mcp_files.rs"
+        },
+        "role": {
+          "state": "built",
+          "how": "--append-system-prompt-file",
+          "source": "src-tauri/src/agents/prompts.rs"
+        },
+        "activity": {
+          "state": "built",
+          "how": "hooks in --settings",
+          "source": "src-tauri/src/agents/hooks_server.rs"
+        },
+        "waiting": {
+          "state": "built",
+          "how": "hook with the question's text",
+          "source": "src-tauri/src/agents/hooks_server.rs"
+        },
+        "dialogs": {
+          "state": "built",
+          "how": "screen reader and answer",
+          "source": "src/agents/dialogScreen.ts"
+        },
+        "ready": {
+          "state": "built",
+          "how": "prompt read off the screen",
+          "source": "src/mission/ready.ts"
+        },
+        "trust": {
+          "state": "built",
+          "how": "first-run question read",
+          "source": "src/agents/firstQuestion.ts"
+        },
+        "sessionId": {
+          "state": "built",
+          "how": "--session-id set at launch",
+          "source": "src/nodes/terminal/launch.ts"
+        },
+        "resume": {
+          "state": "built",
+          "how": "--resume <id>",
+          "source": "src/nodes/terminal/launch.ts"
+        },
+        "continue": {
+          "state": "built",
+          "how": "--continue (the latest conversation)",
+          "source": "src/nodes/terminal/launch.ts"
+        },
+        "model": {
+          "state": "built",
+          "how": "--model",
+          "source": "src/nodes/terminal/launch.ts"
+        },
+        "modelList": {
+          "state": "built",
+          "how": "built in",
+          "source": "src/mission/router.ts"
+        },
+        "effort": {
+          "state": "built",
+          "how": "--effort",
+          "source": "src/nodes/terminal/launch.ts"
+        },
+        "permission": {
+          "state": "built",
+          "how": "--permission-mode",
+          "source": "src-tauri/src/pty/shell.rs"
+        },
+        "readOnly": {
+          "state": "built",
+          "how": "settings deny plus dontAsk",
+          "source": "src-tauri/src/agents/claude_settings.rs"
+        },
+        "addDirs": {
+          "state": "built",
+          "how": "--add-dir",
+          "source": "src-tauri/src/pty/shell.rs"
+        },
+        "extras": {
+          "state": "built",
+          "how": "skills, plugins and MCP servers per session",
+          "source": "src-tauri/src/agents/extras.rs"
+        },
+        "instructions": {
+          "state": "built",
+          "how": "a preset's instructions after the role",
+          "source": "src-tauri/src/agents/presets.rs"
+        },
+        "accounts": {
+          "state": "built",
+          "how": "CLAUDE_CONFIG_DIR",
+          "source": "src-tauri/src/pty/shell.rs"
+        },
+        "usage": {
+          "state": "built",
+          "how": "plan windows from the status line",
+          "source": "src/usage/usageStore.ts"
+        },
+        "commands": {
+          "state": "built",
+          "how": "its slash commands",
+          "source": "src/agents/slashCommands.ts"
+        },
+        "rename": {
+          "state": "built",
+          "how": "/rename",
+          "source": "src/mcp/linkTools.ts"
+        },
+        "remote": {
+          "state": "built",
+          "how": "/remote-control (claude.ai)",
+          "source": "src/agents/remoteControl.ts"
+        },
+        "images": {
+          "state": "built",
+          "how": "a pasted image path becomes an attachment",
+          "source": "src/nodes/terminal/imagePaste.ts"
+        },
+        "deleteGuard": {
+          "state": "built",
+          "how": "PreToolUse hook",
+          "source": "src-tauri/src/agents/delete_guard.rs"
+        },
+        "pushGuard": {
+          "state": "built",
+          "how": "deny rule in the session's settings",
+          "source": "src-tauri/src/agents/claude_settings.rs"
+        },
+        "mirrors": {
+          "state": "built",
+          "how": "built-in sub-agents shown as read-only nodes",
+          "source": "src-tauri/src/agents/subagents.rs"
+        }
+      }
+    },
+    "codex": {
+      "kind": "agent",
+      "traits": {
+        "paletteLaunch": true,
+        "presets": false,
+        "deleteWarning": false
+      },
+      "cells": {
+        "tools": {
+          "state": "built",
+          "how": "profile with bearer_token_env_var",
+          "source": "src-tauri/src/agents/codex_profile.rs"
+        },
+        "role": {
+          "state": "built",
+          "how": "role in the dummyplane profile",
+          "source": "src-tauri/src/agents/codex_profile.rs"
+        },
+        "activity": {
+          "state": "built",
+          "how": "notify (turn end)",
+          "source": "src-tauri/src/agents/hooks_server.rs"
+        },
+        "waiting": {
+          "state": "built",
+          "how": "read off the screen",
+          "source": "src/agents/dialogScreen.ts"
+        },
+        "dialogs": {
+          "state": "built",
+          "how": "screen reader and answer",
+          "source": "src/agents/dialogScreen.ts"
+        },
+        "ready": {
+          "state": "built",
+          "how": "prompt read off the screen",
+          "source": "src/mission/ready.ts"
+        },
+        "trust": {
+          "state": "built",
+          "how": "first-run question read",
+          "source": "src/agents/firstQuestion.ts"
+        },
+        "sessionId": {
+          "state": "built",
+          "how": "learnt from notify",
+          "source": "src/nodes/terminal/codexSessions.ts"
+        },
+        "resume": {
+          "state": "built",
+          "how": "resume <id>",
+          "source": "src/nodes/terminal/launch.ts"
+        },
+        "continue": {
+          "state": "probe",
+          "how": "its own latest-session flag, not yet looked up",
+          "source": "S3",
+          "check": "cli-not-installed"
+        },
+        "model": {
+          "state": "built",
+          "how": "-m",
+          "source": "src/nodes/terminal/launch.ts"
+        },
+        "modelList": {
+          "state": "probe",
+          "how": "a list command, not yet looked up",
+          "source": "S2",
+          "check": "cli-not-installed"
+        },
+        "effort": {
+          "state": "buildable",
+          "how": "-c model_reasoning_effort",
+          "source": "S2",
+          "check": "cli-not-installed"
+        },
+        "permission": {
+          "state": "built",
+          "how": "-s and -a",
+          "source": "src-tauri/src/pty/shell.rs"
+        },
+        "readOnly": {
+          "state": "built",
+          "how": "-s read-only -a never",
+          "source": "src-tauri/src/pty/shell.rs"
+        },
+        "addDirs": {
+          "state": "buildable",
+          "how": "--add-dir",
+          "source": "S3",
+          "check": "cli-not-installed"
+        },
+        "extras": {
+          "state": "built",
+          "how": "skills, plugins and MCP servers per session",
+          "source": "src-tauri/src/agents/extras.rs"
+        },
+        "instructions": {
+          "state": "buildable",
+          "how": "profile",
+          "source": "S4",
+          "check": "cli-not-installed"
+        },
+        "accounts": {
+          "state": "buildable",
+          "how": "CODEX_HOME",
+          "source": "S2",
+          "check": "cli-not-installed"
+        },
+        "usage": {
+          "state": "buildable",
+          "how": "rate_limits in the rollout file",
+          "source": "S6",
+          "check": "cli-not-installed"
+        },
+        "commands": {
+          "state": "buildable",
+          "how": "its slash commands",
+          "source": "S3",
+          "check": "cli-not-installed"
+        },
+        "rename": {
+          "state": "buildable",
+          "how": "/rename",
+          "source": "S3",
+          "check": "cli-not-installed"
+        },
+        "remote": {
+          "state": "probe",
+          "how": "codex remote-control",
+          "source": "S8",
+          "check": "cli-not-installed"
+        },
+        "images": {
+          "state": "built",
+          "how": "a pasted image path becomes an attachment",
+          "source": "src/nodes/terminal/imagePaste.ts"
+        },
+        "deleteGuard": {
+          "state": "probe",
+          "how": "PreToolUse hook, behind a version-fragile trust hash",
+          "source": "S9",
+          "check": "cli-not-installed"
+        },
+        "pushGuard": {
+          "state": "probe",
+          "how": "hook",
+          "source": "S1",
+          "check": "cli-not-installed"
+        },
+        "mirrors": {
+          "state": "probe",
+          "how": "SubagentStart hook",
+          "source": "S1",
+          "check": "cli-not-installed"
+        }
+      }
+    },
+    "gemini": {
+      "kind": "agent",
+      "traits": {
+        "paletteLaunch": true,
+        "presets": false,
+        "deleteWarning": true
+      },
+      "cells": {
+        "tools": {
+          "state": "probe",
+          "how": "dummyplane extension linked once, server URL and token from env",
+          "source": "S15",
+          "check": "cli-not-installed"
+        },
+        "role": {
+          "state": "probe",
+          "how": "extension SessionStart hook returns additionalContext",
+          "source": "S10",
+          "check": "cli-not-installed"
+        },
+        "activity": {
+          "state": "probe",
+          "how": "extension hooks",
+          "source": "S10",
+          "check": "cli-not-installed"
+        },
+        "waiting": {
+          "state": "probe",
+          "how": "extension Notification hook",
+          "source": "S10",
+          "check": "cli-not-installed"
+        },
+        "dialogs": {
+          "state": "buildable",
+          "how": "screen reader",
+          "source": "S19",
+          "check": "cli-not-installed"
+        },
+        "ready": {
+          "state": "buildable",
+          "how": "SessionStart hook or -i",
+          "source": "S10",
+          "check": "cli-not-installed"
+        },
+        "trust": {
+          "state": "buildable",
+          "how": "--skip-trust",
+          "source": "S18",
+          "check": "cli-not-installed"
+        },
+        "sessionId": {
+          "state": "buildable",
+          "how": "--session-id",
+          "source": "S11",
+          "check": "cli-not-installed"
+        },
+        "resume": {
+          "state": "buildable",
+          "how": "--resume <id>",
+          "source": "S11",
+          "check": "cli-not-installed"
+        },
+        "continue": {
+          "state": "probe",
+          "how": "its own latest-session flag, not yet looked up",
+          "source": "S11",
+          "check": "cli-not-installed"
+        },
+        "model": {
+          "state": "buildable",
+          "how": "-m",
+          "source": "S11",
+          "check": "cli-not-installed"
+        },
+        "modelList": {
+          "state": "buildable",
+          "how": "--list-models",
+          "source": "S11",
+          "check": "cli-not-installed"
+        },
+        "effort": {
+          "state": "limit",
+          "why": "set in Gemini's settings only",
+          "source": "S11",
+          "check": "cli-not-installed"
+        },
+        "permission": {
+          "state": "buildable",
+          "how": "--approval-mode",
+          "source": "S11",
+          "check": "cli-not-installed"
+        },
+        "readOnly": {
+          "state": "probe",
+          "how": "--policy file denying write and shell tools",
+          "source": "S60",
+          "check": "cli-not-installed"
+        },
+        "addDirs": {
+          "state": "buildable",
+          "how": "--include-directories",
+          "source": "S11",
+          "check": "cli-not-installed"
+        },
+        "extras": {
+          "state": "buildable",
+          "how": "-e and --allowed-mcp-server-names",
+          "source": "S15",
+          "check": "cli-not-installed"
+        },
+        "instructions": {
+          "state": "probe",
+          "how": "extension",
+          "source": "S10",
+          "check": "cli-not-installed"
+        },
+        "accounts": {
+          "state": "buildable",
+          "how": "GEMINI_CLI_HOME",
+          "source": "S56",
+          "check": "cli-not-installed"
+        },
+        "usage": {
+          "state": "buildable",
+          "how": "tokens from its session JSONL (no plan windows)",
+          "source": "S11",
+          "check": "cli-not-installed"
+        },
+        "commands": {
+          "state": "buildable",
+          "how": "its slash commands",
+          "source": "S17",
+          "check": "cli-not-installed"
+        },
+        "rename": {
+          "state": "limit",
+          "why": "Gemini has no rename",
+          "source": "S17",
+          "check": "cli-not-installed"
+        },
+        "remote": {
+          "state": "limit",
+          "why": "Gemini has no follow-from-another-device feature",
+          "source": "S16",
+          "check": "cli-not-installed"
+        },
+        "images": {
+          "state": "buildable",
+          "how": "Ctrl+V",
+          "source": "S58",
+          "check": "cli-not-installed"
+        },
+        "deleteGuard": {
+          "state": "probe",
+          "how": "extension BeforeTool hook",
+          "source": "S10",
+          "check": "cli-not-installed"
+        },
+        "pushGuard": {
+          "state": "buildable",
+          "how": "--policy deny rule",
+          "source": "S60",
+          "check": "cli-not-installed"
+        },
+        "mirrors": {
+          "state": "probe",
+          "how": "not yet looked up",
+          "source": "S10",
+          "check": "cli-not-installed"
+        }
+      }
+    },
+    "qwen": {
+      "kind": "agent",
+      "traits": {
+        "paletteLaunch": true,
+        "presets": false,
+        "deleteWarning": false
+      },
+      "cells": {
+        "tools": {
+          "state": "buildable",
+          "how": "--mcp-config <node>.json + --allowed-mcp-server-names",
+          "source": "S20",
+          "check": "cli-not-installed"
+        },
+        "role": {
+          "state": "buildable",
+          "how": "--append-system-prompt",
+          "source": "S20",
+          "check": "cli-not-installed"
+        },
+        "activity": {
+          "state": "buildable",
+          "how": "HTTP hooks",
+          "source": "S21",
+          "check": "cli-not-installed"
+        },
+        "waiting": {
+          "state": "buildable",
+          "how": "PermissionRequest hook",
+          "source": "S21",
+          "check": "cli-not-installed"
+        },
+        "dialogs": {
+          "state": "buildable",
+          "how": "--input-file",
+          "source": "S25",
+          "check": "cli-not-installed"
+        },
+        "ready": {
+          "state": "buildable",
+          "how": "--json-file start",
+          "source": "S25",
+          "check": "cli-not-installed"
+        },
+        "trust": {
+          "state": "buildable",
+          "how": "off by default",
+          "source": "S23",
+          "check": "cli-not-installed"
+        },
+        "sessionId": {
+          "state": "buildable",
+          "how": "--session-id",
+          "source": "S20",
+          "check": "cli-not-installed"
+        },
+        "resume": {
+          "state": "buildable",
+          "how": "-r <id>",
+          "source": "S20",
+          "check": "cli-not-installed"
+        },
+        "continue": {
+          "state": "probe",
+          "how": "its own latest-session flag, not yet looked up",
+          "source": "S20",
+          "check": "cli-not-installed"
+        },
+        "model": {
+          "state": "buildable",
+          "how": "-m",
+          "source": "S20",
+          "check": "cli-not-installed"
+        },
+        "modelList": {
+          "state": "probe",
+          "how": "a list command, not yet looked up",
+          "source": "S20",
+          "check": "cli-not-installed"
+        },
+        "effort": {
+          "state": "buildable",
+          "how": "settings file",
+          "source": "S22",
+          "check": "cli-not-installed"
+        },
+        "permission": {
+          "state": "buildable",
+          "how": "--approval-mode",
+          "source": "S23",
+          "check": "cli-not-installed"
+        },
+        "readOnly": {
+          "state": "probe",
+          "how": "--exclude-tools",
+          "source": "S20",
+          "check": "cli-not-installed"
+        },
+        "addDirs": {
+          "state": "buildable",
+          "how": "--include-directories",
+          "source": "S20",
+          "check": "cli-not-installed"
+        },
+        "extras": {
+          "state": "buildable",
+          "how": "-e and --disable-mcp-server",
+          "source": "S20",
+          "check": "cli-not-installed"
+        },
+        "instructions": {
+          "state": "buildable",
+          "how": "settings file",
+          "source": "S22",
+          "check": "cli-not-installed"
+        },
+        "accounts": {
+          "state": "buildable",
+          "how": "QWEN_HOME",
+          "source": "S57",
+          "check": "cli-not-installed"
+        },
+        "usage": {
+          "state": "buildable",
+          "how": "status-line JSON",
+          "source": "S24",
+          "check": "cli-not-installed"
+        },
+        "commands": {
+          "state": "buildable",
+          "how": "its slash commands",
+          "source": "S26",
+          "check": "cli-not-installed"
+        },
+        "rename": {
+          "state": "buildable",
+          "how": "/rename",
+          "source": "S26",
+          "check": "cli-not-installed"
+        },
+        "remote": {
+          "state": "probe",
+          "how": "qwen serve",
+          "source": "S27",
+          "check": "cli-not-installed"
+        },
+        "images": {
+          "state": "buildable",
+          "how": "Ctrl+V",
+          "source": "S59",
+          "check": "cli-not-installed"
+        },
+        "deleteGuard": {
+          "state": "buildable",
+          "how": "PreToolUse HTTP hook",
+          "source": "S21",
+          "check": "cli-not-installed"
+        },
+        "pushGuard": {
+          "state": "buildable",
+          "how": "permissions.deny",
+          "source": "S23",
+          "check": "cli-not-installed"
+        },
+        "mirrors": {
+          "state": "probe",
+          "how": "not yet looked up",
+          "source": "S20",
+          "check": "cli-not-installed"
+        }
+      }
+    },
+    "cursor": {
+      "kind": "agent",
+      "traits": {
+        "paletteLaunch": true,
+        "presets": false,
+        "deleteWarning": false
+      },
+      "cells": {
+        "tools": {
+          "state": "probe",
+          "how": "--plugin-dir holding mcp.json",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "role": {
+          "state": "probe",
+          "how": "plugin rules",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "activity": {
+          "state": "probe",
+          "how": "hooks",
+          "source": "S41",
+          "check": "cli-probe"
+        },
+        "waiting": {
+          "state": "buildable",
+          "how": "read off the screen (wording from its bundle)",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "dialogs": {
+          "state": "buildable",
+          "how": "screen reader",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "ready": {
+          "state": "buildable",
+          "how": "initial prompt argument",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "trust": {
+          "state": "buildable",
+          "how": "--trust",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "sessionId": {
+          "state": "buildable",
+          "how": "create-chat returns an id",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "resume": {
+          "state": "buildable",
+          "how": "--resume <chatId>",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "continue": {
+          "state": "probe",
+          "how": "its own latest-session flag, not yet looked up",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "model": {
+          "state": "buildable",
+          "how": "--model",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "modelList": {
+          "state": "buildable",
+          "how": "--list-models",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "effort": {
+          "state": "buildable",
+          "how": "model[effort=...]",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "permission": {
+          "state": "buildable",
+          "how": "default, plan or --force",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "readOnly": {
+          "state": "probe",
+          "how": "--mode plan",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "addDirs": {
+          "state": "buildable",
+          "how": "--add-dir",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "extras": {
+          "state": "probe",
+          "how": "not yet looked up",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "instructions": {
+          "state": "probe",
+          "how": "plugin rules",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "accounts": {
+          "state": "probe",
+          "how": "not yet looked up",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "usage": {
+          "state": "probe",
+          "how": "not yet looked up",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "commands": {
+          "state": "buildable",
+          "how": "its slash commands (wording from its bundle)",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "rename": {
+          "state": "buildable",
+          "how": "/rename",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "remote": {
+          "state": "limit",
+          "why": "the legacy cursor-agent has none",
+          "source": "S39",
+          "check": "cli-probe"
+        },
+        "images": {
+          "state": "probe",
+          "how": "not yet looked up",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "deleteGuard": {
+          "state": "probe",
+          "how": "plugin hook",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "pushGuard": {
+          "state": "probe",
+          "how": "plugin hook",
+          "source": "S38",
+          "check": "cli-probe"
+        },
+        "mirrors": {
+          "state": "probe",
+          "how": "not yet looked up",
+          "source": "S38",
+          "check": "cli-probe"
+        }
+      }
+    },
+    "opencode": {
+      "kind": "agent",
+      "traits": {
+        "paletteLaunch": true,
+        "presets": false,
+        "deleteWarning": false
+      },
+      "cells": {
+        "tools": {
+          "state": "buildable",
+          "how": "OPENCODE_CONFIG_CONTENT: mcp.dummyplane remote + bearer header",
+          "source": "S28",
+          "check": "cli-probe"
+        },
+        "role": {
+          "state": "buildable",
+          "how": "instructions: [role file] in the per-launch config",
+          "source": "S33",
+          "check": "cli-probe"
+        },
+        "activity": {
+          "state": "buildable",
+          "how": "--port events",
+          "source": "S31",
+          "check": "cli-probe"
+        },
+        "waiting": {
+          "state": "buildable",
+          "how": "permission.asked event",
+          "source": "S32",
+          "check": "cli-probe"
+        },
+        "dialogs": {
+          "state": "buildable",
+          "how": "HTTP reply to a permission",
+          "source": "S31",
+          "check": "cli-probe"
+        },
+        "ready": {
+          "state": "buildable",
+          "how": "server answers and a session exists",
+          "source": "S31",
+          "check": "cli-probe"
+        },
+        "trust": {
+          "state": "na"
+        },
+        "sessionId": {
+          "state": "buildable",
+          "how": "learnt from session.created",
+          "source": "S31",
+          "check": "cli-probe"
+        },
+        "resume": {
+          "state": "buildable",
+          "how": "-s <id>",
+          "source": "S37",
+          "check": "cli-probe"
+        },
+        "continue": {
+          "state": "probe",
+          "how": "its own latest-session flag, not yet looked up",
+          "source": "S37",
+          "check": "cli-probe"
+        },
+        "model": {
+          "state": "buildable",
+          "how": "-m provider/model",
+          "source": "S37",
+          "check": "cli-probe"
+        },
+        "modelList": {
+          "state": "buildable",
+          "how": "opencode models",
+          "source": "S37",
+          "check": "cli-probe"
+        },
+        "effort": {
+          "state": "probe",
+          "how": "model variants",
+          "source": "S28",
+          "check": "cli-probe"
+        },
+        "permission": {
+          "state": "buildable",
+          "how": "permission block in the per-launch config",
+          "source": "S30",
+          "check": "cli-probe"
+        },
+        "readOnly": {
+          "state": "buildable",
+          "how": "edit and bash deny in the agent's permission",
+          "source": "S30",
+          "check": "cli-probe"
+        },
+        "addDirs": {
+          "state": "buildable",
+          "how": "permission.external_directory",
+          "source": "S30",
+          "check": "cli-probe"
+        },
+        "extras": {
+          "state": "buildable",
+          "how": "mcp.<name>.enabled false, permission.skill",
+          "source": "S28",
+          "check": "cli-probe"
+        },
+        "instructions": {
+          "state": "buildable",
+          "how": "agent block in the per-launch config",
+          "source": "S33",
+          "check": "cli-probe"
+        },
+        "accounts": {
+          "state": "probe",
+          "how": "OPENCODE_CONFIG_DIR and OPENCODE_DB: whether auth follows is unknown",
+          "source": "S37",
+          "check": "cli-probe"
+        },
+        "usage": {
+          "state": "buildable",
+          "how": "tokens and cost from its server's events",
+          "source": "S31",
+          "check": "cli-probe"
+        },
+        "commands": {
+          "state": "buildable",
+          "how": "its slash commands",
+          "source": "S36",
+          "check": "cli-probe"
+        },
+        "rename": {
+          "state": "probe",
+          "how": "a server API call",
+          "source": "S31",
+          "check": "cli-probe"
+        },
+        "remote": {
+          "state": "probe",
+          "how": "opencode 2.x pair",
+          "source": "S61",
+          "check": "cli-probe"
+        },
+        "images": {
+          "state": "probe",
+          "how": "not yet looked up",
+          "source": "S37",
+          "check": "cli-probe"
+        },
+        "deleteGuard": {
+          "state": "buildable",
+          "how": "plugin tool.execute.before",
+          "source": "S32",
+          "check": "cli-probe"
+        },
+        "pushGuard": {
+          "state": "buildable",
+          "how": "bash: git push deny",
+          "source": "S30",
+          "check": "cli-probe"
+        },
+        "mirrors": {
+          "state": "probe",
+          "how": "child sessions",
+          "source": "S31",
+          "check": "cli-probe"
+        }
+      }
+    },
+    "aider": {
+      "kind": "agent",
+      "traits": {
+        "paletteLaunch": true,
+        "presets": false,
+        "deleteWarning": false
+      },
+      "cells": {
+        "tools": {
+          "state": "limit",
+          "why": "Aider has no MCP, so no dummyPlane tools",
+          "source": "S45",
+          "check": "cli-not-installed"
+        },
+        "role": {
+          "state": "buildable",
+          "how": "--read <role file>",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "activity": {
+          "state": "buildable",
+          "how": "notifications command",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "waiting": {
+          "state": "buildable",
+          "how": "read off the screen: (Y)es/(N)o",
+          "source": "S43",
+          "check": "cli-not-installed"
+        },
+        "dialogs": {
+          "state": "buildable",
+          "how": "typed y or n",
+          "source": "S43",
+          "check": "cli-not-installed"
+        },
+        "ready": {
+          "state": "buildable",
+          "how": "first notification",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "trust": {
+          "state": "buildable",
+          "how": "its own flags",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "sessionId": {
+          "state": "buildable",
+          "how": "its own chat history file",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "resume": {
+          "state": "buildable",
+          "how": "--restore-chat-history",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "continue": {
+          "state": "probe",
+          "how": "its own latest-session flag, not yet looked up",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "model": {
+          "state": "buildable",
+          "how": "--model",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "modelList": {
+          "state": "buildable",
+          "how": "--list-models",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "effort": {
+          "state": "buildable",
+          "how": "--reasoning-effort",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "permission": {
+          "state": "buildable",
+          "how": "--yes-always",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "readOnly": {
+          "state": "limit",
+          "why": "Aider has no rule it cannot be talked out of",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "addDirs": {
+          "state": "limit",
+          "why": "Aider reads extra files only, it cannot be granted a folder",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "extras": {
+          "state": "limit",
+          "why": "Aider takes no skills, plugins or MCP servers",
+          "source": "S45",
+          "check": "cli-not-installed"
+        },
+        "instructions": {
+          "state": "buildable",
+          "how": "--read <file>",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "accounts": {
+          "state": "limit",
+          "why": "Aider has API keys, not accounts",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "usage": {
+          "state": "buildable",
+          "how": "analytics log",
+          "source": "S44",
+          "check": "cli-not-installed"
+        },
+        "commands": {
+          "state": "buildable",
+          "how": "its slash commands",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "rename": {
+          "state": "limit",
+          "why": "Aider has no rename",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "remote": {
+          "state": "limit",
+          "why": "Aider has none",
+          "source": "S42",
+          "check": "cli-not-installed"
+        },
+        "images": {
+          "state": "buildable",
+          "how": "/paste",
+          "source": "S62",
+          "check": "cli-not-installed"
+        },
+        "deleteGuard": {
+          "state": "built",
+          "how": "Aider asks before every shell command: its own, dummyPlane adds none",
+          "source": "S43",
+          "native": true
+        },
+        "pushGuard": {
+          "state": "built",
+          "how": "Aider asks before every shell command: its own, dummyPlane adds none",
+          "source": "S43",
+          "native": true
+        },
+        "mirrors": {
+          "state": "limit",
+          "why": "Aider has no built-in sub-agents",
+          "source": "S42",
+          "check": "cli-not-installed"
+        }
+      }
+    },
+    "ollama": {
+      "kind": "agent",
+      "traits": {
+        "paletteLaunch": true,
+        "presets": false,
+        "deleteWarning": false
+      },
+      "cells": {
+        "tools": {
+          "state": "limit",
+          "why": "ollama run is a chat with no tools",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "role": {
+          "state": "limit",
+          "why": "a chat: no role to add",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "activity": {
+          "state": "buildable",
+          "how": "the screen's >>> prompt",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "waiting": {
+          "state": "na"
+        },
+        "dialogs": {
+          "state": "na"
+        },
+        "ready": {
+          "state": "buildable",
+          "how": "the screen's >>> prompt",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "trust": {
+          "state": "na"
+        },
+        "sessionId": {
+          "state": "limit",
+          "why": "ollama run keeps no conversation",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "resume": {
+          "state": "limit",
+          "why": "ollama run keeps no conversation",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "continue": {
+          "state": "limit",
+          "why": "ollama run keeps no conversation",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "model": {
+          "state": "built",
+          "how": "the model the terminal launches",
+          "source": "src-tauri/src/pty/shell.rs"
+        },
+        "modelList": {
+          "state": "built",
+          "how": "the models ollama list gives",
+          "source": "src-tauri/src/agents/mod.rs"
+        },
+        "effort": {
+          "state": "buildable",
+          "how": "--think",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "permission": {
+          "state": "na"
+        },
+        "readOnly": {
+          "state": "limit",
+          "why": "a chat with no rail",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "addDirs": {
+          "state": "na"
+        },
+        "extras": {
+          "state": "limit",
+          "why": "ollama run takes no skills, plugins or MCP servers",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "instructions": {
+          "state": "limit",
+          "why": "a chat: no instructions to add",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "accounts": {
+          "state": "limit",
+          "why": "Ollama has no accounts",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "usage": {
+          "state": "buildable",
+          "how": "eval counts",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "commands": {
+          "state": "buildable",
+          "how": "its slash commands",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "rename": {
+          "state": "limit",
+          "why": "ollama run has no rename",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "remote": {
+          "state": "limit",
+          "why": "Ollama has none",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "images": {
+          "state": "probe",
+          "how": "not yet looked up",
+          "source": "S46",
+          "check": "cli-not-installed"
+        },
+        "deleteGuard": {
+          "state": "na"
+        },
+        "pushGuard": {
+          "state": "na"
+        },
+        "mirrors": {
+          "state": "limit",
+          "why": "ollama run has no built-in sub-agents",
+          "source": "S46",
+          "check": "cli-not-installed"
+        }
+      }
+    },
+    "shell": {
+      "kind": "bare",
+      "traits": {
+        "paletteLaunch": true,
+        "presets": false,
+        "deleteWarning": false
+      },
+      "cells": {
+        "tools": {
+          "state": "na"
+        },
+        "role": {
+          "state": "na"
+        },
+        "activity": {
+          "state": "limit",
+          "why": "a shell has no working or idle of its own"
+        },
+        "waiting": {
+          "state": "na"
+        },
+        "dialogs": {
+          "state": "na"
+        },
+        "ready": {
+          "state": "built",
+          "how": "taken at its word: always ready",
+          "source": "src/mission/ready.ts"
+        },
+        "trust": {
+          "state": "na"
+        },
+        "sessionId": {
+          "state": "na"
+        },
+        "resume": {
+          "state": "na"
+        },
+        "continue": {
+          "state": "na"
+        },
+        "model": {
+          "state": "na"
+        },
+        "modelList": {
+          "state": "na"
+        },
+        "effort": {
+          "state": "na"
+        },
+        "permission": {
+          "state": "na"
+        },
+        "readOnly": {
+          "state": "na"
+        },
+        "addDirs": {
+          "state": "na"
+        },
+        "extras": {
+          "state": "na"
+        },
+        "instructions": {
+          "state": "na"
+        },
+        "accounts": {
+          "state": "na"
+        },
+        "usage": {
+          "state": "na"
+        },
+        "commands": {
+          "state": "na"
+        },
+        "rename": {
+          "state": "na"
+        },
+        "remote": {
+          "state": "na"
+        },
+        "images": {
+          "state": "na"
+        },
+        "deleteGuard": {
+          "state": "limit",
+          "why": "a shell command is the person's own"
+        },
+        "pushGuard": {
+          "state": "limit",
+          "why": "a shell command is the person's own"
+        },
+        "mirrors": {
+          "state": "na"
+        }
+      }
+    },
+    "custom": {
+      "kind": "bare",
+      "traits": {
+        "paletteLaunch": false,
+        "presets": false,
+        "deleteWarning": false
+      },
+      "cells": {
+        "tools": {
+          "state": "na"
+        },
+        "role": {
+          "state": "na"
+        },
+        "activity": {
+          "state": "limit",
+          "why": "a shell has no working or idle of its own"
+        },
+        "waiting": {
+          "state": "na"
+        },
+        "dialogs": {
+          "state": "na"
+        },
+        "ready": {
+          "state": "built",
+          "how": "taken at its word: always ready",
+          "source": "src/mission/ready.ts"
+        },
+        "trust": {
+          "state": "na"
+        },
+        "sessionId": {
+          "state": "na"
+        },
+        "resume": {
+          "state": "na"
+        },
+        "continue": {
+          "state": "na"
+        },
+        "model": {
+          "state": "na"
+        },
+        "modelList": {
+          "state": "na"
+        },
+        "effort": {
+          "state": "na"
+        },
+        "permission": {
+          "state": "na"
+        },
+        "readOnly": {
+          "state": "na"
+        },
+        "addDirs": {
+          "state": "na"
+        },
+        "extras": {
+          "state": "na"
+        },
+        "instructions": {
+          "state": "na"
+        },
+        "accounts": {
+          "state": "na"
+        },
+        "usage": {
+          "state": "na"
+        },
+        "commands": {
+          "state": "na"
+        },
+        "rename": {
+          "state": "na"
+        },
+        "remote": {
+          "state": "na"
+        },
+        "images": {
+          "state": "na"
+        },
+        "deleteGuard": {
+          "state": "limit",
+          "why": "a shell command is the person's own"
+        },
+        "pushGuard": {
+          "state": "limit",
+          "why": "a shell command is the person's own"
+        },
+        "mirrors": {
+          "state": "na"
+        }
+      }
+    }
+  },
+  "sources": {
+    "S1": "Codex hooks: https://learn.chatgpt.com/docs/hooks",
+    "S2": "Codex config reference: https://learn.chatgpt.com/docs/config-file/config-reference",
+    "S3": "Codex CLI commands: https://learn.chatgpt.com/docs/developer-commands?surface=cli",
+    "S4": "Codex MCP: https://learn.chatgpt.com/docs/extend/mcp",
+    "S5": "Codex OSC 7501: https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/tui/src/terminal_program_status.rs",
+    "S6": "Codex rollout token_count.rate_limits: https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/protocol/src/protocol.rs",
+    "S7": "Codex approvals and sandbox: https://learn.chatgpt.com/docs/agent-approvals-security",
+    "S8": "Codex remote-control: https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/cli/src/remote_control_cmd.rs (and S3, \"codex remote-control\")",
+    "S9": "Codex hook trust hash: https://github.com/openai/codex/blob/rust-v0.175.0/codex-rs/hooks/src/config_rules.rs",
+    "S10": "Gemini hooks: https://github.com/google-gemini/gemini-cli/blob/v0.73.0/docs/hooks/reference.md",
+    "S11": "Gemini flags: https://github.com/google-gemini/gemini-cli/blob/v0.73.0/packages/cli/src/config/config.ts",
+    "S12": "Gemini system settings ownership check: https://github.com/google-gemini/gemini-cli/blob/v0.73.0/packages/core/src/utils/security.ts",
+    "S13": "Gemini MCP: https://github.com/google-gemini/gemini-cli/blob/v0.73.0/docs/tools/mcp-server.md",
+    "S14": "Gemini system prompt: https://github.com/google-gemini/gemini-cli/blob/v0.73.0/docs/cli/system-prompt.md",
+    "S15": "Gemini extensions: https://github.com/google-gemini/gemini-cli/blob/v0.73.0/docs/extensions/reference.md",
+    "S16": "Gemini README (tiers): https://github.com/google-gemini/gemini-cli/blob/v0.73.0/README.md",
+    "S17": "Gemini commands: https://github.com/google-gemini/gemini-cli/blob/v0.73.0/docs/reference/commands.md",
+    "S18": "Gemini trust dialog: https://github.com/google-gemini/gemini-cli/blob/v0.73.0/packages/cli/src/ui/components/FolderTrustDialog.tsx",
+    "S19": "Gemini tool confirmation: https://github.com/google-gemini/gemini-cli/blob/v0.73.0/packages/cli/src/ui/components/messages/ToolConfirmationMessage.tsx",
+    "S20": "Qwen options: https://github.com/QwenLM/qwen-code/blob/v0.29.7/packages/cli/src/config/top-level-options.ts",
+    "S21": "Qwen hooks: https://github.com/QwenLM/qwen-code/blob/v0.29.7/docs/users/features/hooks.md",
+    "S22": "Qwen system settings path: https://github.com/QwenLM/qwen-code/blob/v0.29.7/packages/cli/src/config/storage-paths-lite.ts",
+    "S23": "Qwen approval modes: https://github.com/QwenLM/qwen-code/blob/v0.29.7/docs/users/features/approval-mode.md",
+    "S24": "Qwen status line: https://github.com/QwenLM/qwen-code/blob/v0.29.7/docs/users/features/status-line.md",
+    "S25": "Qwen dual output: https://github.com/QwenLM/qwen-code/blob/v0.29.7/docs/users/features/dual-output.md",
+    "S26": "Qwen commands: https://github.com/QwenLM/qwen-code/blob/v0.29.7/docs/users/features/commands.md",
+    "S27": "Qwen serve: https://github.com/QwenLM/qwen-code/blob/v0.29.7/docs/users/qwen-serve.md",
+    "S28": "opencode config (v1): https://github.com/anomalyco/opencode/blob/v1/packages/web/src/content/docs/config.mdx",
+    "S29": "opencode MCP (v1): https://github.com/anomalyco/opencode/blob/v1/packages/web/src/content/docs/mcp-servers.mdx",
+    "S30": "opencode permissions (v1): https://github.com/anomalyco/opencode/blob/v1/packages/web/src/content/docs/permissions.mdx",
+    "S31": "opencode server (v1): https://github.com/anomalyco/opencode/blob/v1/packages/web/src/content/docs/server.mdx",
+    "S32": "opencode plugins (v1): https://github.com/anomalyco/opencode/blob/v1/packages/web/src/content/docs/plugins.mdx",
+    "S33": "opencode agents (v1): https://github.com/anomalyco/opencode/blob/v1/packages/web/src/content/docs/agents.mdx",
+    "S34": "opencode 2.x migration and CLI: https://github.com/anomalyco/opencode/blob/dev/services/site/src/docs/content/migrate-v1.mdx, https://github.com/anomalyco/opencode/blob/v2.4.6/packages/cli/src/services/standalone.ts",
+    "S35": "opencode 2.x shared service: https://github.com/anomalyco/opencode/blob/v2.4.6/packages/cli/src/server-process.ts",
+    "S36": "opencode TUI commands (v1): https://github.com/anomalyco/opencode/blob/v1/packages/web/src/content/docs/tui.mdx",
+    "S37": "opencode 1.18.23 --help, captured here: agent-neutral-research/opencode-help.txt",
+    "S38": "cursor-agent 2026.12.04 --help, captured here: agent-neutral-research/cursor-help.txt",
+    "S39": "Cursor is now Grok Build: https://grok.com/news/cursor-is-now-grok-build; https://forum.cursor.com/t/will-cursor-discontinue-agent-cli-after-grok-build-acquisition/171257",
+    "S40": "Grok Build CLI: https://docs.grok.com/build/ (cli/reference, features/hooks, features/mcp-servers, features/remote-control)",
+    "S41": "Cursor hooks: https://docs.grok.com/build/agents-window/hooks; CLI gap report https://forum.cursor.com/t/cursor-cli-omits-beforesubmitprompt-afteragentresponse-and-stop-hooks-loses-token-usage-and-emits-inconsistent-generation-id-values/169059",
+    "S42": "Aider options: https://github.com/Aider-AI/aider/blob/main/aider/args.py; notifications https://aider.chat/docs/usage/notifications.html",
+    "S43": "Aider confirm prompt: https://github.com/Aider-AI/aider/blob/main/aider/io.py",
+    "S44": "Aider analytics log: https://github.com/Aider-AI/aider/blob/main/aider/analytics.py",
+    "S45": "Aider MCP request (open): https://github.com/Aider-AI/aider/issues/4506",
+    "S46": "Ollama launch: https://github.com/ollama/ollama/blob/v0.40.21/cmd/launch/registry.go, https://github.com/ollama/ollama/blob/v0.40.21/docs/integrations/claude-code.mdx",
+    "S47": "Ollama Anthropic API and context: https://docs.ollama.com/api/anthropic-compatibility, https://docs.ollama.com/context-length",
+    "S48": "Ollama built-in agent removed: https://github.com/ollama/ollama/commit/c16bf9892a",
+    "S49": "Anthropic trademarks: https://www.anthropic.com/legal/trademark-guidelines; https://code.claude.com/docs/en/legal-and-compliance",
+    "S50": "OpenAI brand: https://openai.com/brand/",
+    "S51": "Google brand, APIs: https://about.google/brand-resource-center/guidance/apis/",
+    "S52": "opencode brand: https://opencode.ai/brand",
+    "S53": "Simple Icons disclaimer (CC0): https://github.com/simple-icons/simple-icons/blob/develop/DISCLAIMER.md; Lobe Icons (MIT): https://github.com/lobehub/lobe-icons/blob/master/LICENSE",
+    "S54": "Cursor brand: https://cursor.com/brand",
+    "S55": "Ollama logo: https://github.com/ollama/ollama/issues/2152#issuecomment-1905286922",
+    "S56": "Gemini GEMINI_CLI_HOME: https://github.com/google-gemini/gemini-cli/blob/v0.73.0/docs/reference/configuration.md",
+    "S57": "Qwen QWEN_HOME: https://github.com/QwenLM/qwen-code/blob/v0.29.7/docs/users/configuration/settings.md",
+    "S58": "Gemini image paste: https://github.com/google-gemini/gemini-cli/blob/v0.73.0/packages/cli/src/ui/utils/clipboardUtils.ts",
+    "S59": "Qwen image paste: https://github.com/QwenLM/qwen-code/blob/v0.29.7/docs/users/reference/keyboard-shortcuts.md",
+    "S60": "Gemini policy engine (deny rules, plan mode \"strict, read-only\"): https://github.com/google-gemini/gemini-cli/blob/v0.73.0/docs/reference/policy-engine.md",
+    "S61": "opencode 2.x pair: https://github.com/anomalyco/opencode/blob/dev/services/site/src/docs/content/cli/commands.mdx",
+    "S62": "Aider commands (/paste): https://github.com/Aider-AI/aider/blob/main/aider/commands.py",
+    "P1": "Probe run here, 9 Dec: opencode 1.18.23, OPENCODE_CONFIG_CONTENT with the dummyplane remote server, {env:} header, instructions and an agent with deny rules → opencode debug config and opencode debug agent. Output: agent-neutral-research/probe/"
+  }
+}

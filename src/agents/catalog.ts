@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { messages } from "@/i18n";
 import { AGENT_IDS, type AgentId, type AgentInfo } from "@/ipc/pty";
+import { deleteWarned } from "./capabilities";
 import { agentsMessages } from "./messages";
 
 export interface AgentMeta {
@@ -90,7 +91,7 @@ export const AGENT_ORDER: AgentId[] = [...AGENT_IDS];
  * hook of Claude Code (`src-tauri/src/agents/delete_guard.rs`); Gemini is started bare, with no role and no hook
  * of dummyPlane's. (A Codex agent is told in the night dialog, where its permission is chosen.)
  */
-export const DELETES_NOT_BLOCKED: ReadonlySet<AgentId> = new Set<AgentId>(["gemini"]);
+export const DELETES_NOT_BLOCKED: ReadonlySet<AgentId> = new Set<AgentId>(deleteWarned());
 
 /**
  * An agent tint, kept as a name because the status pill still takes an `indigo` flag (pillOf's

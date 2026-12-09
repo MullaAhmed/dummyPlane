@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { imageAgents } from "@/agents/capabilities";
 import { toastError } from "@/lib/errorToast";
 import { messages } from "@/i18n";
 import { savePastedImage, type ImageExtension } from "@/ipc/pastedImages";
@@ -65,7 +66,7 @@ export function pastedPath(path: string): string {
 }
 
 /** The agents that attach an image path pasted alone, `[Image #N]`: the others get it written in the message. */
-export const ATTACHES_PASTED_IMAGES: ReadonlySet<AgentId> = new Set<AgentId>(["claude", "codex"]);
+export const ATTACHES_PASTED_IMAGES: ReadonlySet<AgentId> = new Set<AgentId>(imageAgents());
 
 /**
  * Saves the image and gives its path as pasted (`pastedPath`); a failed save

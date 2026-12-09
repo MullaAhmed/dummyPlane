@@ -1,3 +1,4 @@
+import { mappedAgents } from "@/agents/capabilities";
 import type { AgentId } from "@/ipc/pty";
 
 /** How hard a sub-task is: with the router on, it chooses the agent's model. */
@@ -34,12 +35,12 @@ export function readLevel(raw: unknown): Level | undefined {
 export const ROUTER_LEVELS = (Object.values(LEVELS) as { label: string; modelLabel: string }[]).map((l) => `${l.label} ${l.modelLabel}`).join(", ");
 
 /**
- * The CLIs besides Claude that dummyPlane passes a model to, whose levels the user maps in Settings: Codex alone
- * (`-m`). Claude's levels are LEVELS'. Ollama's model is what its terminal launches, never a sub-agent's or a team
+ * The CLIs besides Claude that dummyPlane passes a model to, whose levels the user maps in Settings, from the capability
+ * table (`agents/capabilities.json`): Codex alone (`-m`). Claude's levels are LEVELS'. Ollama's model is what its terminal launches, never a sub-agent's or a team
  * agent's, and the other CLIs take no model from dummyPlane.
  */
-export const MAPPED_CLIS = ["codex"] as const;
-export type MappedCli = (typeof MAPPED_CLIS)[number];
+export type MappedCli = "codex";
+export const MAPPED_CLIS: readonly MappedCli[] = mappedAgents() as MappedCli[];
 const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 
 /** A model for each level of a mapped CLI, as the user wrote it in Settings; a level left out is not routed on that CLI. */

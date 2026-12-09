@@ -3,10 +3,8 @@ import { whenReady } from "@/mission/ready";
 import { freshText, quietFor } from "@/nodes/terminal/registry";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
+import { answersDialogs } from "./capabilities";
 import { heldByDialog, holdFor } from "./dialogs";
-
-/** The CLIs whose questions dummyPlane reads on the screen (`./dialogScreen`). */
-const READ: ReadonlySet<AgentId> = new Set<AgentId>(["claude", "codex"]);
 
 /** After a question goes, how long another may still come before the session opens (a project's MCP servers after trust). */
 const NEXT_QUESTION_MS = 60_000;
@@ -19,7 +17,8 @@ const NEXT_QUESTION_MS = 60_000;
  * their own agents' screens (`whenReady`): never call it for those, two probes would let go of each other's hold.
  */
 export function watchFirstQuestion(nodeId: string, agent: AgentId): void {
-  if (!READ.has(agent)) return;
+  // Only the CLIs whose questions dummyPlane reads on the screen (`./dialogScreen`).
+  if (!answersDialogs(agent)) return;
   let lastChange = Date.now();
   void whenReady(
     {

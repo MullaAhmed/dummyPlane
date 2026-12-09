@@ -1,5 +1,6 @@
 import { messages } from "@/i18n";
 import type { AgentId } from "@/ipc/pty";
+import { isAgentCli } from "./capabilities";
 import { agentsMessages } from "./messages";
 
 /** A command of the agents' CLI, typed as is (Claude Code's `/effort`, `/model`…). */
@@ -60,5 +61,5 @@ export function matchCommands(query: string): SlashCommand[] {
 
 /** A terminal without an agent would run `/effort` as a program. */
 export function takesCommands(agent: AgentId): boolean {
-  return agent !== "shell" && agent !== "custom";
+  return isAgentCli(agent);
 }

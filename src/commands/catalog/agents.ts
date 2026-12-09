@@ -1,6 +1,7 @@
 import { openAccounts } from "@/accounts/store";
 import { setAgentsPanel } from "@/agents/agentsPanelState";
 import { agentsStore, isAvailable } from "@/agents/agentsStore";
+import { paletteAgents } from "@/agents/capabilities";
 import { pauseAll, resumeAll, workspaceTerminalIds } from "@/agents/broadcast";
 import { AGENTS } from "@/agents/catalog";
 import { AGENT_INSTALLS } from "@/agents/installCommands";
@@ -17,8 +18,8 @@ import { catalog } from "./messages";
 import { windowPointOf } from "./menuPoint";
 import { inProject } from "./navigation";
 
-/** The agents of "Launch …", in a fixed order. */
-const LAUNCHED: readonly AgentId[] = ["claude", "codex", "gemini", "qwen", "cursor", "opencode", "aider", "ollama", "shell"];
+/** The agents of "Launch …", in a fixed order (the capability table's: Custom is launched with a command). */
+const LAUNCHED: readonly AgentId[] = paletteAgents();
 
 const section = sectionNamed((s) => s.agents);
 
