@@ -5,10 +5,9 @@ import { COMMIT_RULE, rolePreset } from "./kit";
  * The "Card writer" template: the role that turns the fixes the user agreed to into cards an agent can pick up, in the
  * Design audit and the Code review.
  *
- * - It writes the cards into CARDS.md and gives them in its report; it opens no board. A mission's own board is its
- *   Manager's (read-only to the team), and a board a team agent opens stands in the mission's group, beside an agent
- *   that closes once merged: whether it outlives the clean-up is not settled. So the playbooks have the Fleet open the
- *   fixes' board beside itself from this report, outside the mission, where a fix mission can be planned from its column.
+ * - It writes the cards into CARDS.md and gives them in its report; it opens no board and adds no card itself.
+ *   open_board is refused while a board is wired, and a Fleet that runs a mission always has its board wired, so the
+ *   fixes go on the mission's board: the Fleet adds them from this report (add_board_card, or add_tasks).
  * - Permission "edits": it reads the summary and the code, and writes one file; no shell.
  * - Effort medium: the decisions were the user's and the summariser's; this is careful writing.
  */
@@ -28,7 +27,7 @@ The summary and the reports your brief names, and the user's answer at the gate:
 - Two cards that change the same file say so, so that their agents are not run side by side.
 
 # Report
-Write CARDS.md in the reports folder your brief names: one section per card, in the order of work, each with its title, priority and notes. ${COMMIT_RULE} Open no board: the Fleet opens the fixes' board beside itself from your report. Then call report with the same cards, in the same order, each as its title, its priority and its notes, and any agreed fix you could not turn into a card, with why.`;
+Write CARDS.md in the reports folder your brief names: one section per card, in the order of work, each with its title, priority and notes. ${COMMIT_RULE} Open no board and add no card yourself: the Fleet puts the fixes on the mission's board from your report (add_board_card, or add_tasks). Then call report with the same cards, in the same order, each as its title, its priority and its notes, and any agreed fix you could not turn into a card, with why.`;
 
 export const CARD_WRITER_ID = "card-writer";
 
