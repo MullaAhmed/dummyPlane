@@ -332,7 +332,7 @@ describe("Dessin, sur la sélection", () => {
 
 describe("Scene", () => {
   it("exports, imports and saves a PNG as the settings menu does", async () => {
-    expect(SCENE.map((c) => labelOf(c, busy))).toEqual(["Export scene…", "Import scene…", "Export as PNG…", "Arrange", "Arrange as…", "Arrange the whole canvas", "Arrange the selection", "Arrange the selection as a tree"]);
+    expect(SCENE.map((c) => labelOf(c, busy))).toEqual(["Export the workspace…", "Import a workspace…", "Export as image…", "Arrange", "Arrange as…", "Arrange the whole canvas", "Arrange the selection", "Arrange the selection as a tree"]);
     for (const command of SCENE.slice(0, 3)) await command.run(busy);
     expect([exportCurrentScene, importIntoScene, exportCurrentPng].every((f) => vi.mocked(f).mock.calls.length === 1)).toBe(true);
   });

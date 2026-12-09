@@ -223,7 +223,7 @@ describe("Canvas", () => {
 
   it("holds no scene files: they act on one canvas, which may not be on screen under Settings", async () => {
     const content = await show("canvas");
-    expect(content.textContent).not.toMatch(/Export the scene|Import a scene|Export as PNG/);
+    expect(content.textContent).not.toMatch(/Export the workspace|Import a workspace|Export as image/);
     expect(content.querySelectorAll("button:not([role])")).toHaveLength(0);
   });
 });

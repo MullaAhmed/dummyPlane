@@ -291,7 +291,11 @@ describe("the folder of a workspace", () => {
   const openMenu = async (id: string) => {
     await act(async () => void host.querySelector(`[data-tab="${id}"]`)!.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
   };
-  const item = (text: string) => [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((e) => e.textContent === text);
+  // A row by its label; the Folder… row carries the folder in force after it.
+  const item = (text: string) => {
+    const rows = [...document.body.querySelectorAll<HTMLElement>('[role="menuitem"]')];
+    return rows.find((e) => e.textContent === text) ?? rows.find((e) => e.textContent?.startsWith(text) && e.querySelector("[data-folder-value]"));
+  };
 
   it("shows after the tab's name the folder it picked, and the full path in its hint; the project's own is only in the hint", async () => {
     await withFolder("D:/work/lib");
@@ -324,11 +328,12 @@ describe("the folder of a workspace", () => {
   it("goes back to the project's folder from « Use the project folder », which is only offered after a pick", async () => {
     await withFolder(null);
     await openMenu("w1");
-    expect(item("Use the project folder")!.hasAttribute("data-disabled")).toBe(true);
+    // With none picked, the project's folder is already the one: no row to go back to it.
+    expect(item("Use the project folder")).toBeUndefined();
     await act(async () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     await withFolder("D:/work/lib");
     await openMenu("w1");
-    expect(item("Use the project folder")!.hasAttribute("data-disabled")).toBe(false);
+    expect(item("Use the project folder")).toBeTruthy();
     await act(async () => item("Use the project folder")!.click());
     expect(folderWrites).toEqual([{ id: "w1", folder: null }]);
     expect(folderTag("w1")).toBeNull();
@@ -344,19 +349,28 @@ describe("the folder of a workspace", () => {
     expect(item("Delete")!.hasAttribute("data-disabled")).toBe(false);
   });
 
-  it("tells that terminals already open stay where they are", async () => {
+  it("shows the folder in force on the Folder… row, and no sentence in the menu", async () => {
+    await withFolder("D:/work/lib");
+    await openMenu("w1");
+    expect(item("Folder…")!.querySelector("[data-folder-value]")?.textContent).toBe("lib");
+    expect(item("Folder…")!.querySelector("[data-folder-value]")?.getAttribute("title")).toBe("D:/work/lib");
+    await act(async () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     await withFolder(null);
     await openMenu("w1");
-    expect(document.body.textContent).toContain("terminals already open stay where they are");
+    // The project's own folder, until one is picked.
+    expect(item("Folder…")!.querySelector("[data-folder-value]")?.textContent).toBe("api");
+    expect(document.body.textContent).not.toContain("terminals already open");
+    // Every row is a label: nothing in the menu is a paragraph.
+    for (const row of document.body.querySelectorAll('[role="menuitem"]')) expect((row.textContent ?? "").split(/\s+/).length).toBeLessThan(6);
   });
 
   it("offers a canvas tab's scene files in its menu, beside what they act on, and not a code tab's", async () => {
     await withFolder(null, [{ kind: "code", name: "Code" }]);
     await openMenu("w1");
     expect([...document.body.querySelectorAll<HTMLElement>("[data-scene-action]")].map((e) => e.textContent)).toEqual([
-      "Export the scene…",
-      "Import a scene…",
-      "Export as PNG…",
+      "Export the workspace…",
+      "Import a workspace…",
+      "Export as image…",
     ]);
     await act(async () => void document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
     await openMenu("x0");

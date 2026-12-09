@@ -146,9 +146,10 @@ export const shellMessages = defineMessages(
       stopFinished: "Stop finished agents",
       // On, every agent's sub-agents, hand_off tasks and mission agents take the model of their level; a node's switch set off still vetoes it.
       modelRouter: "Model router",
-      exportScene: "Export the scene…",
-      importScene: "Import a scene…",
-      exportPng: "Export as PNG…",
+      // One noun, the tab's: a workspace (the palette says the same: commands/catalog/messages.ts).
+      exportScene: "Export the workspace…",
+      importScene: "Import a workspace…",
+      exportPng: "Export as image…",
       autoUpdates: "Check automatically",
       checkUpdates: "Check now",
       openLogs: "Open the logs folder",
@@ -263,7 +264,6 @@ export const shellMessages = defineMessages(
       onlyCanvas: "The project's only canvas",
       folder: "Folder…",
       useProjectFolder: "Use the project folder",
-      folderNote: "Applies to what starts next; terminals already open stay where they are",
       folderOf: (path: string) => `Works in ${path}`,
       delete: "Delete",
       newWorkspace: "New workspace",

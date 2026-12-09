@@ -5,7 +5,6 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
@@ -178,16 +177,19 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
           {isCanvas(workspace) && (
             <>
               <DropdownMenuSeparator />
+              {/* The folder in force is the row's own second word: no sentence in a menu to explain it. */}
               <DropdownMenuItem onSelect={() => void chooseFolder().catch(fail("folderFailed"))}>
-                {t.folder}
+                <span className="min-w-0 flex-1 truncate">{t.folder}</span>
+                <span data-folder-value title={folder} className="max-w-32 shrink truncate text-xs text-dp-text-3">
+                  {folderName(folder)}
+                </span>
               </DropdownMenuItem>
-              <DropdownMenuItem
-                disabled={own === null}
-                onSelect={() => void launchFolderStore.getState().useProjectFolder(workspace.id).catch(fail("folderFailed"))}
-              >
-                {t.useProjectFolder}
-              </DropdownMenuItem>
-              <DropdownMenuLabel className="max-w-56 whitespace-normal font-normal normal-case tracking-normal">{t.folderNote}</DropdownMenuLabel>
+              {/* Only once a folder was picked: with none, the project's is already the one. */}
+              {own !== null && (
+                <DropdownMenuItem onSelect={() => void launchFolderStore.getState().useProjectFolder(workspace.id).catch(fail("folderFailed"))}>
+                  {t.useProjectFolder}
+                </DropdownMenuItem>
+              )}
               <DropdownMenuSeparator />
               {/* This canvas's files, beside what they act on: a tab not on screen is shown first, then its scene is used. */}
               <DropdownMenuItem data-scene-action="export" onSelect={() => exportCurrentScene(workspace.id)}>
