@@ -2,6 +2,7 @@ import { createParser, type ParseResult } from "@openuidev/react-lang";
 import { httpUrl } from "../actions";
 import { ROOT_LINE } from "../detect";
 import { KIT_NAMES, kitLibrary, REMOVED_NAMES } from "./library";
+import { readabilityKit, type ReadabilityContext } from "./readability";
 
 /**
  * Reading and checking a program written with OpenUI's kit (card B1 of the
@@ -102,7 +103,7 @@ function lineOf(error: { code?: string; component?: string; message: string; sta
 }
 
 /** Whether `text` can be shown as an output of the kit, and if not, why, in plain words. */
-export function checkKit(text: string): KitCheck {
+export function checkKit(text: string, context: ReadabilityContext = {}): KitCheck {
   const errors: string[] = [];
   const warnings: string[] = [];
   if (!text.trim()) return { errors: ["The ui is empty: write an OpenUI Lang program, starting with root = Stack([...])."], warnings };
@@ -126,6 +127,7 @@ export function checkKit(text: string): KitCheck {
   errors.push(...actionErrors(result.root));
   if (!result.root && errors.length === 0) errors.push("Nothing to show: root does not resolve to a component.");
   if (result.meta.orphaned.length) warnings.push(`Defined but not reachable from root, so not shown: ${result.meta.orphaned.join(", ")}.`);
+  if (errors.length === 0) warnings.push(...readabilityKit(result.root, context));
   return { errors: [...new Set(errors)], warnings };
 }
 
