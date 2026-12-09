@@ -45,6 +45,10 @@ export const editMessages = defineMessages({
     /** `cards`: how many cards went with it, as `columnCards` says it; "" for an empty board. */
     boardDeleted: (actor: string, board: string, cards: string) => `${actor} deleted board "${board}"${cards ? ` (${cards})` : ""}`,
     boardOpened: (actor: string, board: string) => `${actor} opened board "${board}"`,
+    /** quick_note (`./agentTools.ts`): the agent's own note beside its terminal, made or rewritten. */
+    quickNote: (actor: string, created: boolean) => `${actor} ${created ? "made a quick note" : "updated its quick note"}`,
+    /** link_agent (`./linkAgent.ts`): the agent wired itself to one it talks with. */
+    agentLinked: (actor: string, peer: string) => `${actor} linked itself to ${peer}`,
     /** show_output (`@/nodes/output/show`): a new output, or one updated in place; `owner`: the agent whose output it is when it is not the actor's, else "". */
     outputShown: (actor: string, title: string) => `${actor} showed "${title}"`,
     outputUpdated: (actor: string, title: string, owner: string) => `${actor} updated output "${title}"${owner ? ` (${owner}'s)` : ""}`,
@@ -300,6 +304,9 @@ export const editMessages = defineMessages({
     projectNoteChangedSince: (name: string) => `note "${name}" was changed again since, so it stays as it is`,
     projectNoteGone: (name: string) => `note "${name}" is gone`,
     projectNoteBackSince: (name: string) => `a note named "${name}" exists again since, so it stays as it is`,
+    /** The Undo of a quick_note, the note changed again or deleted since. */
+    quickNoteChangedSince: "the quick note was changed again since, so it stays as it is",
+    quickNoteGone: "the quick note is gone",
     /** The Undo of a show_output that made or changed an output, which was changed again since. */
     outputChangedSince: (title: string) => `output "${title}" was changed again since, so it stays as it is`,
     outputGone: (title: string) => `output "${title}" is gone`,

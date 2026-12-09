@@ -20,11 +20,14 @@ import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
+import { agentChanged } from "@/agents/agentChanges";
 import { answer } from "./router";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" } }));
 vi.mock("@/nodes/terminal/registry", () => ({ terminalText: vi.fn(() => "line 1\nline 2"), isLiveInRust: vi.fn(() => false) }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn(), sendCommand: vi.fn() }));
+// What the user is told of a change (`@/agents/agentChanges`): its own tests cover the toast.
+vi.mock("@/agents/agentChanges", () => ({ agentChanged: vi.fn() }));
 // The start of a stopped finished agent (`@/agents/finishedStop`): its own tests cover it, here it is a promise the test resolves.
 vi.mock("@/agents/finishedStop", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/agents/finishedStop")>()), wakeFinished: vi.fn(), wakingUp: vi.fn() }));
 
@@ -630,6 +633,23 @@ describe("link_agent: an agent links itself to the one it talks with", () => {
     // No message passed: nothing typed to Zorro, and no light along the new wire.
     expect(notify).not.toHaveBeenCalled();
     expect(wireActivityStore.getState().pulses).toEqual({});
+  });
+
+  it("tells the user once, with an Undo that takes the wire away while it stands as the agent drew it (audit 3 F-56)", async () => {
+    vi.mocked(agentChanged).mockClear();
+    await call("batman", "link_agent", { agent: "Zorro" });
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+    const change = vi.mocked(agentChanged).mock.calls[0][0];
+    expect(change).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "batman", text: "Batman linked itself to Zorro" });
+    expect(wires()).toHaveLength(1);
+    expect(await change.undo?.()).toEqual({ done: true });
+    expect(wires()).toEqual([]);
+    // A call that changed nothing says nothing: already linked, or refused.
+    vi.mocked(agentChanged).mockClear();
+    await call("batman", "link_agent", { agent: "Zorro" });
+    await call("batman", "link_agent", { agent: "Zorro" });
+    await call("batman", "link_agent", { agent: "Nobody" });
+    expect(agentChanged).toHaveBeenCalledTimes(1);
   });
 
   it("then lets both message and read each other, and list each other, over that one wire", async () => {

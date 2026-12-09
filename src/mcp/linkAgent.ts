@@ -1,17 +1,20 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { agentChanged } from "@/agents/agentChanges";
 import { linkableAgent } from "@/agents/agentLinks";
 import { AGENTS } from "@/agents/catalog";
 import { sceneAccess } from "@/agents/sceneAccess";
+import { sceneUndo } from "@/agents/sceneUndo";
 import { joinWithTalkWire } from "@/agents/talkWires";
 import { joiningWire } from "@/agents/wires";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
 import { sameName } from "@/mission/mission";
 import type { TerminalPayload } from "@/nodes/types";
-import { nodesStore, terminalOf, type NodeRecord } from "@/store/nodes";
+import { nodeNameOf, nodesStore, terminalOf, type NodeRecord } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { refused, said, type ToolResult } from "./agentTools";
 import { fitted } from "./compact";
+import { editMessages } from "./editMessages";
 import { agentMessages } from "./messages";
 import { parseNodeLink } from "./nodeTools";
 
@@ -129,7 +132,16 @@ export function linkAgentTool(callerId: string, args: Record<string, unknown>): 
   if (!live.has(peerId)) return refused(l.notDrawn(name));
   // Any wire joins them (a "+ Link", a spawn wire, a message's talk wire), either way round: nothing is written.
   if (joiningWire(elements, callerId, peerId)) return said(l.already(name));
-  return joinWithTalkWire(callerId, peerId) ? said(l.linked(name)) : refused(l.notDrawn(name));
+  if (!joinWithTalkWire(callerId, peerId)) return refused(l.notDrawn(name));
+  // The user is told, once, with an Undo that takes the wire away while it stands as the agent drew it (deleting it unlinks).
+  agentChanged({
+    agentId: callerId,
+    workspaceId,
+    nodeId: callerId,
+    text: messages(editMessages).change.agentLinked(nodeNameOf(nodes[callerId]) || messages(editMessages).someone, name),
+    undo: sceneUndo(workspaceId, elements, scene.elements()),
+  });
+  return said(l.linked(name));
 }
 
 /** A node's name in a refusal: a terminal's or a Fleet's, else its id. */

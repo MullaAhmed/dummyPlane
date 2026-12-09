@@ -1,4 +1,7 @@
 import { signalWire } from "@/canvas/wireActivity";
+import { agentChanged, type UndoOutcome } from "@/agents/agentChanges";
+import { removeNodes } from "@/agents/nodeRemoval";
+import { sceneAccess } from "@/agents/sceneAccess";
 import { missionRunsBoard, wiredBoardsOf } from "@/agents/boardLinks";
 import { talk } from "@/agents/talkWires";
 import { messages } from "@/i18n";
@@ -19,7 +22,7 @@ import { followChildReport } from "@/agents/carriedSteps";
 import { markReported, MAX_SPAWN_DEPTH, spawnedByOf } from "@/agents/spawnFamily";
 import { WORK_KINDS } from "@/agents/spawnModel";
 import { onAgentReported } from "@/nodes/terminal/minimize";
-import { checkAgentNote, NOTE_CHARS, NOTE_LINES, NOTE_WORDS, writeAgentNote } from "@/nodes/note/agentNote";
+import { agentNoteOf, checkAgentNote, NOTE_CHARS, NOTE_LINES, NOTE_WORDS, writeAgentNote } from "@/nodes/note/agentNote";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { splitGenerated } from "@/openui/detect";
@@ -160,8 +163,50 @@ export async function quickNoteTool(nodeId: string, args: Record<string, unknown
     if (check.error === "words") return refused(n.words(NOTE_WORDS, check.sentences));
     return refused(check.error === "lines" ? n.lines(NOTE_LINES) : check.error === "chars" ? n.chars(NOTE_CHARS) : n.empty);
   }
+  // What the note said before, to put back (an Undo that never undoes a later change).
+  const found = noteOfAgent(nodeId);
   const written = await writeAgentNote(nodeId, check.text);
-  return written ? said(written === "created" ? n.created : n.updated) : refused(n.noCanvas);
+  if (!written) return refused(n.noCanvas);
+  told(nodeId, written === "created", check.text, found?.before);
+  return said(written === "created" ? n.created : n.updated);
+}
+
+/** The agent's own quick note now (its node id), and the text it holds. */
+function noteOfAgent(nodeId: string): { before: string } | null {
+  const record = nodesStore.getState().nodes[nodeId];
+  const scene = record ? sceneAccess(record.workspaceId) : null;
+  const id = scene ? agentNoteOf(scene.elements(), nodeId) : null;
+  const note = id ? nodesStore.getState().nodes[id] : undefined;
+  return note?.kind === "note" ? { before: note.payload.text } : null;
+}
+
+/**
+ * The user is told of the quick note, once, with an Undo: a note made is taken away, a note rewritten goes back to what
+ * it said, each only while it still reads what the agent wrote.
+ */
+function told(nodeId: string, created: boolean, wrote: string, before: string | undefined) {
+  const record = nodesStore.getState().nodes[nodeId];
+  const scene = record ? sceneAccess(record.workspaceId) : null;
+  const noteId = scene ? agentNoteOf(scene.elements(), nodeId) : null;
+  if (!record || !noteId) return;
+  const u = messages(editMessages).undo;
+  const actor = nodeNameOf(record) || messages(editMessages).someone;
+  agentChanged({
+    agentId: nodeId,
+    workspaceId: record.workspaceId,
+    nodeId: noteId,
+    text: messages(editMessages).change.quickNote(actor, created),
+    undo: (): UndoOutcome => {
+      const now = nodesStore.getState().nodes[noteId];
+      if (now?.kind !== "note") return { done: false, why: u.quickNoteGone };
+      if (now.payload.text !== wrote) return { done: false, why: u.quickNoteChangedSince };
+      if (!created && before !== undefined) {
+        nodesStore.getState().update(noteId, { text: before });
+        return { done: true };
+      }
+      return removeNodes(record.workspaceId, [noteId]) ? { done: true } : { done: false, why: u.quickNoteGone };
+    },
+  });
 }
 
 /** Who hears an agent's news over a wire: whoever runs its mission (its Manager, or its Fleet run the old way), else the agent that spawned it. */
