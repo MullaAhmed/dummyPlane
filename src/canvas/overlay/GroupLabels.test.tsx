@@ -138,3 +138,42 @@ it("a pan moves the outlines' and the labels' layers and draws none of them agai
   await act(async () => uiStore.getState().setRenamingGroup(null));
   await act(async () => root.unmount());
 });
+
+it("a group inside a group of groups keeps its label under the nest's top edge, clear of the nest's own, and the nest counts its groups' agents (audit 3 F-38)", async () => {
+  mockIPC(() => undefined);
+  const group = { role: "general", pantheon: "greek" };
+  const claude = { workspaceId: "w1", kind: "terminal", payload: { title: "A", name: "A", agent: "claude", cwd: "C:/code", shell: "default", command: "" } };
+  nodesStore.setState({ nodes: { a: claude, b: claude, c: claude, d: claude } } as never);
+  terminalStatusStore.setState({ statuses: { a: { state: "running" }, b: { state: "running" }, c: { state: "running" }, d: { state: "running" } } } as never);
+  agentActivityStore.setState({ activities: { a: { activity: "idle", since: 0 }, b: { activity: "idle", since: 0 }, c: { activity: "idle", since: 0 }, d: { activity: "idle", since: 0 } } });
+  // At 30 % the nest's padding (24 px of the world) is 7 px on the screen: a label is 24 px tall whatever the zoom.
+  canvasStore.setState({
+    view: { ...EMPTY_VIEW, width: 1000, height: 800, zoom: 0.3 },
+    frames: [
+      { id: "nest", name: "Release", x: 0, y: 1000, width: 2000, height: 1000, group, memberIds: [], nest: true },
+      { id: "in1", name: "Checkout", x: 24, y: 1024, width: 800, height: 900, group, memberIds: ["a", "b"], nestOf: "nest" },
+      { id: "in2", name: "Cart", x: 900, y: 1024, width: 800, height: 900, group, memberIds: ["c", "d"], nestOf: "nest" },
+    ] as never,
+  });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => root.render(<GroupLabels />));
+  const label = (name: string) => [...host.querySelectorAll<HTMLElement>("div.absolute.flex")].find((el) => el.textContent?.startsWith(name))!;
+  const top = (name: string) => parseFloat(label(name).style.top);
+  // The nest's label stands above its edge (300 - 24 = 276); the inner ones start at the edge, not above it.
+  expect(top("Release")).toBe(1000 * 0.3 - 24);
+  expect(top("Checkout")).toBeGreaterThanOrEqual(1000 * 0.3);
+  expect(top("Cart")).toBe(top("Checkout"));
+  // Never over the nest's label: its bottom (276 + 24 = 300) is above the inner labels' top.
+  expect(top("Release") + 24).toBeLessThanOrEqual(top("Checkout"));
+  // The nest has no agent of its own: it counts its groups', "4 · ready", never "0 · 4 ready".
+  expect(label("Release").textContent).toContain("4 · ready");
+  expect(label("Release").textContent).not.toContain("0 ·");
+  // Zoomed in, the inner frame stands a label's height under the edge already: nothing moves.
+  await act(async () => canvasStore.setState((s) => ({ view: { ...s.view, zoom: 1.5 } })));
+  expect(top("Checkout")).toBe(1024 * 1.5 - 24);
+  await act(async () => root.unmount());
+  nodesStore.setState({ nodes: {} });
+  terminalStatusStore.setState({ statuses: {} });
+  agentActivityStore.setState({ activities: {} });
+});

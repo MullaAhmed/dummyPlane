@@ -24,6 +24,8 @@ import { scrollLayerPlace, ScrollLayer } from "./layers";
 /** The label sits on the frame's top edge, 16 px from its corner, like a tab. */
 const LABEL_INSET = 16;
 const LABEL_HEIGHT = 24;
+/** The air between a nest's top edge and the label of a group inside it, which stands under that edge when the zoom crowds them. */
+const NEST_GAP = 2;
 
 /**
  * Group labels, above the canvas. Excalidraw's own frame name stays below as
@@ -68,7 +70,9 @@ export function GroupLabels() {
             <GroupLabel
               key={group.id}
               group={group}
+              parent={group.nestOf ? groups.find((f) => f.id === group.nestOf) : undefined}
               zoom={zoom}
+              total={groupMemberIds(group, frames).length}
               renaming={group.id === renaming}
               working={members(group, "working")}
               waiting={members(group, "waiting")}
@@ -81,9 +85,12 @@ export function GroupLabels() {
   );
 }
 
-const GroupLabel = memo(function GroupLabel(props: { group: SceneGroup; zoom: number; working: number; waiting: number; ready: number; renaming: boolean }) {
-  const { group, zoom, working, waiting, ready, renaming } = props;
+const GroupLabel = memo(function GroupLabel(props: { group: SceneGroup; parent: SceneGroup | undefined; zoom: number; total: number; working: number; waiting: number; ready: number; renaming: boolean }) {
+  const { group, parent, zoom, total, working, waiting, ready, renaming } = props;
   const rect = screenRectOf(group, scrollLayerPlace(zoom));
+  // A group in a group of groups: zoomed out, its frame stands closer to the nest's top edge than a label is tall,
+  // and its label would cover the nest's own (which stands above that edge). It sits inside the nest instead, under the edge.
+  const top = Math.max(rect.y - LABEL_HEIGHT, parent ? screenRectOf(parent, scrollLayerPlace(zoom)).y + NEST_GAP : -Infinity);
   const { role: roleId, speciality, folded } = group.group;
   const t = useMessages(canvasMessages);
   const role = ROLES[roleId];
@@ -94,7 +101,7 @@ const GroupLabel = memo(function GroupLabel(props: { group: SceneGroup; zoom: nu
       style={{
         // One pixel left so the name lines up with the native one under it, despite the border.
         left: rect.x + LABEL_INSET - 1,
-        top: rect.y - LABEL_HEIGHT,
+        top,
         height: LABEL_HEIGHT,
         borderColor: `color-mix(in srgb, ${role.color} 60%, transparent)`,
       }}
@@ -129,7 +136,7 @@ const GroupLabel = memo(function GroupLabel(props: { group: SceneGroup; zoom: nu
       )}
       {/* Worst first: who waits for the user stands in the wait tone, ahead of who works. */}
       <span className="ml-2 text-dp-text-2">
-        {summaryParts({ members: group.memberIds.length, waiting, working, ready }).map((part, i) => (
+        {summaryParts({ members: total, waiting, working, ready }).map((part, i) => (
           <Fragment key={part.text}>
             {i > 0 && " · "}
             {part.waiting ? <span className="text-dp-wait"><Figures text={part.text} /></span> : <Figures text={part.text} />}
