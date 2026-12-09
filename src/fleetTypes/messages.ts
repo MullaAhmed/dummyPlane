@@ -14,7 +14,7 @@ export const fleetTypesMessages = defineMessages({
     description: "Plans with you; a Manager runs the team",
     builtIn: "Built in",
     /** Under Generic's line, where its editor would be. */
-    readOnly: "It is built in: it has no playbook, roster or phases to edit. A Fleet started with no type runs as it",
+    readOnly: "Built in, nothing to edit; a Fleet with no type uses it",
   },
   /**
    * Where a fleet is made (docs/design/fleets.md, "Where you see it"): the ＋ menu's Fleet view, the group menu's Link a
@@ -124,7 +124,7 @@ export const fleetTypesMessages = defineMessages({
     isolationOwn: "Its own",
     isolationShared: "Shared in a phase",
     isolationOwnHint: "Each agent works in its own worktree and branch",
-    isolationSharedHint: "A phase's agents of this role share a worktree; dummyPlane commits",
+    isolationSharedHint: "A phase's agents of this role share a worktree, committed by dummyPlane",
     moveUp: (name: string) => `Move ${name} up`,
     moveDown: (name: string) => `Move ${name} down`,
     remove: (name: string) => `Remove ${name}`,
