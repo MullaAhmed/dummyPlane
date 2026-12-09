@@ -2,9 +2,12 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { canvasStore } from "@/canvas/canvasStore";
 import { goToAgent } from "@/commands/goToRun";
 import { agentActivityStore } from "@/store/agentActivity";
+import { fleetDecisionsStore } from "@/store/fleetDecisions";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
+import { projectsStore } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { reviewStore } from "@/review/reviewStore";
@@ -13,6 +16,7 @@ import { BOTTOM_GUTTER, BOTTOM_STACK_GAP, COMMAND_BAR_MIN_HEIGHT, LOOPS_ROOM_PRO
 import { WaitingNotice } from "./WaitingNotice";
 
 vi.mock("@/commands/goToRun", () => ({ goToAgent: vi.fn() }));
+vi.mock("@excalidraw/excalidraw", () => ({}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -162,6 +166,63 @@ describe("WaitingNotice", () => {
     expect(host.querySelector("section")?.getAttribute("aria-label")).toBe("Agents waiting for your answer");
     for (const [id, since] of [["starfire", 2], ["robin", 3], ["shazam", 4]] as const) await wait(id, since);
     expect(last(rows())).toBe("+ 1 more");
+  });
+});
+
+describe("a Fleet's decision, which its panel asks", () => {
+  const fleet: NodeRecord = { workspaceId: "w1", kind: "fleet", payload: { name: "Fleet", session: { ...terminal("w1", "Fleet").payload, role: "orchestrator" } } as never };
+  let view = { scrollX: 100, scrollY: 200, zoom: { value: 1 }, width: 1440, height: 900 };
+  /** The Fleet's place in the view: its foot in sight, or far away. */
+  const place = (at: "inSight" | "away") =>
+    act(async () => {
+      view = { ...view, ...(at === "inSight" ? { scrollX: 100, scrollY: 200 } : { scrollX: 3000, scrollY: 3000 }) };
+      canvasStore.setState({ api: { getSceneElements: () => [{ id: "chef", x: 0, y: 0, width: 600, height: 500, isDeleted: false }], getAppState: () => view } as never });
+    });
+  const decide = () => act(async () => fleetDecisionsStore.setState({ decisions: { chef: { kind: "plan", since: 0 } } }));
+
+  beforeEach(async () => {
+    projectsStore.setState({ view: "project" });
+    await act(async () => {
+      nodesStore.setState((s) => ({ nodes: { ...s.nodes, chef: fleet } }));
+      terminalStatusStore.setState((s) => ({ statuses: { ...s.statuses, chef: { state: "running" } } }));
+    });
+  });
+
+  afterEach(async () => {
+    await act(async () => fleetDecisionsStore.setState({ decisions: {} }));
+    canvasStore.setState({ api: null });
+  });
+
+  it("is not listed while its panel is in view, and comes back as the panel leaves it", async () => {
+    await place("inSight");
+    await decide();
+    expect(host.querySelector("section")).toBeNull();
+    await place("away");
+    expect(rows()).toEqual(["Fleet has a plan for you"]);
+    await place("inSight");
+    expect(host.querySelector("section")).toBeNull();
+  });
+
+  it("leaves the other agents listed, and counts none of the one in view", async () => {
+    await place("inSight");
+    await decide();
+    await wait("batman", 1);
+    await wait("starfire", 2);
+    await wait("robin", 3);
+    expect(rows()).toEqual(["Batman has a question", "Starfire has a question", "Robin has a question"]);
+  });
+
+  it("is listed while another workspace is on screen", async () => {
+    await place("inSight");
+    await decide();
+    await act(async () => workspacesStore.setState({ activeId: "w2" }));
+    expect(rows()).toHaveLength(1);
+  });
+
+  it("keeps a Fleet's own question listed: it is asked in its terminal, not in the panel", async () => {
+    await place("inSight");
+    await wait("chef");
+    expect(rows()).toEqual(["Fleet has a question"]);
   });
 });
 

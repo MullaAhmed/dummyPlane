@@ -1,13 +1,16 @@
+import { useLayoutEffect, useState } from "react";
 import { toast } from "sonner";
+import { fleetOfMissionNode } from "@/agents/missionLayout";
 import { canvasStore } from "@/canvas/canvasStore";
 import type { Rect } from "@/canvas/groups";
 import { showDecisionToast, type Decision } from "@/shell/DecisionToast";
 import { BOTTOM_BAR_HEIGHT, TOP_ROW_HEIGHT } from "@/shell/layout";
-import { nodesStore } from "@/store/nodes";
+import { nodesStore, terminalOf } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { footLift } from "./footLift";
+import { memberOf } from "./store";
 
 /**
  * The toasts a mission leaves on screen until they are dealt with (`duration: Infinity`): a question to the user
@@ -19,6 +22,8 @@ import { footLift } from "./footLift";
  *   read that finds nothing left. The toast goes at the first change of the stores, whoever made it.
  * - A question has one home, the Fleet's panel (`askInToast`): the toast asks it too only while the Fleet is out of
  *   sight, and goes once the Fleet comes into view, where the panel asks it.
+ * - The waiting notice follows the same rule (`useFleetsInSight`), and so does the notice of an agent that joined a
+ *   mission (`joinInSight`): neither stands over a panel that already says it.
  * - An outcome keeps one toast per subject (`showOutcomeToast`): a repeat replaces it in place, so a clean-up that
  *   runs again never stacks another one on the screen.
  */
@@ -50,13 +55,23 @@ export function trackQuestionToast(id: string, stands: () => boolean): void {
   questions.set(id, stands);
   if (watching) return;
   watching = true;
-  // The nodes carry the missions and the Fleets; a node closed from the canvas only drops its terminal status. The
-  // view, the workspace and the project on screen say whether a Fleet asking in a toast came into sight.
-  nodesStore.subscribe(sweepQuestionToasts);
-  terminalStatusStore.subscribe(sweepQuestionToasts);
-  canvasStore.subscribe(sweepQuestionToasts);
-  workspacesStore.subscribe(sweepQuestionToasts);
-  projectsStore.subscribe(sweepQuestionToasts);
+  watchSight(sweepQuestionToasts);
+}
+
+/**
+ * Calls `changed` whenever what says a Fleet is in sight may have changed: the nodes carry the missions and the
+ * Fleets, a node closed from the canvas only drops its terminal status, and the view, the workspace and the project on
+ * screen say whether a Fleet came into sight. Returns the stop.
+ */
+function watchSight(changed: () => void): () => void {
+  const stops = [
+    nodesStore.subscribe(changed),
+    terminalStatusStore.subscribe(changed),
+    canvasStore.subscribe(changed),
+    workspacesStore.subscribe(changed),
+    projectsStore.subscribe(changed),
+  ];
+  return () => stops.forEach((stop) => stop());
 }
 
 /**
@@ -108,6 +123,47 @@ export function fleetInSight(fleetId: string): boolean {
   const record = nodesStore.getState().nodes[fleetId];
   if (!record || projectsStore.getState().view !== "project" || record.workspaceId !== workspacesStore.getState().activeId) return false;
   return footInSight(fleetId);
+}
+
+/**
+ * Those of `fleetIds` whose panel asks in sight now (`fleetInSight`). Read before the paint, so what stands down never
+ * flashes, and again two frames after a change: the foot's lift is drawn after the store that moved the view.
+ */
+export function useFleetsInSight(fleetIds: readonly string[]): readonly string[] {
+  const wanted = fleetIds.join(" ");
+  const [seen, setSeen] = useState("");
+  useLayoutEffect(() => {
+    if (!wanted) {
+      setSeen("");
+      return;
+    }
+    let frame = 0;
+    const read = () => setSeen(wanted.split(" ").filter(fleetInSight).join(" "));
+    const changed = () => {
+      read();
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => (frame = requestAnimationFrame(read)));
+    };
+    changed();
+    const stop = watchSight(changed);
+    window.addEventListener("resize", changed);
+    return () => {
+      cancelAnimationFrame(frame);
+      stop();
+      window.removeEventListener("resize", changed);
+    };
+  }, [wanted]);
+  return seen ? seen.split(" ") : [];
+}
+
+/**
+ * An agent that joined a mission whose panel is in sight, where its team is listed. Its Fleet is read from the Manager
+ * it is, or the Manager that opened it, before the mission's members are written: a team is announced while it forms.
+ */
+export function joinInSight(nodeId: string): boolean {
+  const opener = terminalOf(nodesStore.getState().nodes[nodeId])?.spawnedBy;
+  const fleetId = fleetOfMissionNode(nodeId) ?? fleetOfMissionNode(opener ?? "") ?? memberOf(nodeId, { evenUnsent: true })?.fleetId;
+  return fleetId !== undefined && fleetInSight(fleetId);
 }
 
 /**

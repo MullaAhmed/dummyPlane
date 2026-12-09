@@ -7,6 +7,9 @@ import { announceArrival } from "./arrivals";
 
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
 vi.mock("@/commands/goToRun", () => ({ goTo: vi.fn() }));
+/** The agents whose mission's panel is in view (`joinInSight`, tested in `@/mission/missionToasts.test`). */
+const seen = vi.hoisted(() => new Set<string>());
+vi.mock("@/mission/missionToasts", () => ({ joinInSight: (nodeId: string) => seen.has(nodeId) }));
 
 type Action = { label: string; onClick: () => void };
 const lastToast = () => {
@@ -18,6 +21,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.mocked(toast).mockClear();
   vi.mocked(goTo).mockClear();
+  seen.clear();
   workspacesStore.setState({ activeId: "w1", workspaces: [{ id: "w1", name: "Main" }, { id: "w2", name: "Overnight" }] as never });
 });
 
@@ -71,6 +75,23 @@ it("says which workspace it is when it is not the one on screen, and Show leads 
   expect(lastToast().text).toBe("Storm joined the mission in Overnight");
   lastToast().action.onClick();
   await vi.waitFor(() => expect(goTo).toHaveBeenCalledWith(expect.objectContaining({ workspaceId: "w2", targetId: "n1" })));
+});
+
+it("says nothing of an agent whose mission's panel is in view, and names only the others", () => {
+  seen.add("n1");
+  announceArrival("w1", "mission", [{ nodeId: "n1", name: "Storm" }]);
+  vi.advanceTimersByTime(500);
+  expect(toast).not.toHaveBeenCalled();
+  announceArrival("w1", "mission", [{ nodeId: "n1", name: "Storm" }, { nodeId: "n2", name: "Loki" }]);
+  vi.advanceTimersByTime(500);
+  expect(lastToast().text).toBe("Loki joined the mission");
+});
+
+it("always tells of a sub-agent: no panel lists it", () => {
+  seen.add("n1");
+  announceArrival("w1", "spawn", [{ nodeId: "n1", name: "Robin" }]);
+  vi.advanceTimersByTime(500);
+  expect(toast).toHaveBeenCalledTimes(1);
 });
 
 it("says nothing when nobody arrived", () => {

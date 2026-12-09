@@ -1,6 +1,7 @@
 import { toast } from "sonner";
 import { arrive } from "@/canvas/arrive";
 import { messages } from "@/i18n";
+import { joinInSight } from "@/mission/missionToasts";
 import { workspacesStore } from "@/store/workspaces";
 import { agentsMessages } from "./messages";
 
@@ -46,7 +47,10 @@ function flush(key: string) {
   const batch = batches.get(key);
   batches.delete(key);
   if (!batch) return;
-  const { workspaceId, source, agents } = batch;
+  const { workspaceId, source } = batch;
+  // A mission's panel in view already lists who joined it: a notice would stand on the words the person is reading.
+  const agents = source === "mission" ? batch.agents.filter((a) => !joinInSight(a.nodeId)) : batch.agents;
+  if (agents.length === 0) return;
   const { activeId, workspaces } = workspacesStore.getState();
   const where = workspaceId === activeId ? undefined : workspaces.find((w) => w.id === workspaceId)?.name;
   const t = messages(agentsMessages).arrival;

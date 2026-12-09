@@ -3,6 +3,7 @@ import { goToAgent } from "@/commands/goToRun";
 import { Button } from "@/components/ui/button";
 import { useWaitingAgents, type WaitingAgent } from "@/agents/waitingAgents";
 import { useMessages } from "@/i18n";
+import { useFleetsInSight } from "@/mission/missionToasts";
 import { StatusDot } from "@/nodes/terminal/StatusDot";
 import { useWorkspaces } from "@/store/workspaces";
 import { BOTTOM_GUTTER, BOTTOM_STACK_GAP, COMMAND_BAR_MIN_HEIGHT, LOOPS_ROOM_PROPERTY, WAITING_NOTICE_BOTTOM, WAITING_NOTICE_LEFT } from "./layout";
@@ -43,11 +44,15 @@ function Row({ agent, children }: { agent: WaitingAgent; children: ReactNode }) 
  * tool rail in a short window. It stands on the layer under the work windows (git, review: z-20): where one reaches left
  * over it, the window keeps its field and its buttons, the notice is inert (the keyboard never reaches a row nobody
  * sees; the rail's Agents badge still counts who waits), and it shows again as the window closes.
+ * A Fleet's decision whose panel asks it in view is not listed (`useFleetsInSight`): the notice would stand on the very
+ * question it announces. It comes back as the panel leaves the view; the badge and the notification count it always.
  * The live region stays mounted: one that appears with its text is not announced.
  */
 export function WaitingNotice() {
   const t = useMessages(shellMessages);
-  const agents = useWaitingAgents();
+  const waiting = useWaitingAgents();
+  const seen = useFleetsInSight(waiting.filter((a) => a.decision).map((a) => a.id));
+  const agents = waiting.filter((a) => !a.decision || !seen.includes(a.id));
   const workspaces = useWorkspaces((s) => s.workspaces);
   const activeId = useWorkspaces((s) => s.activeId);
   const covered = useCornerCovered();

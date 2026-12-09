@@ -18,6 +18,7 @@ import { notify } from "./events";
 import { answerLand, askToLand } from "./land";
 import { answerLeftovers, askLeftovers, leftoversStore } from "./leftovers";
 import { NEW_MISSION, type Mission } from "./mission";
+import { joinInSight } from "./missionToasts";
 import { missionOf } from "./store";
 
 // Real Sonner on purpose: a mocked `toast.dismiss` only proves it was called, not that the toast left the screen.
@@ -447,6 +448,24 @@ describe("one home per question: the Fleet's panel, a toast only while the Fleet
     await askToLand("chef", "chef");
     expect(shown()).not.toContain("land-chef");
     expect(mission()?.landing).toBeDefined();
+  });
+});
+
+describe("an agent that joins a mission", () => {
+  const member = (nodeId: string) => ({ nodeId, name: "Storm", task: "API", budgetMin: 20, linked: false, branch: "b", worktree: "w" });
+
+  it("is seen on the panel in view: as a member, or opened by the mission's Manager while the team forms", async () => {
+    await nodesStore.getState().create("storm", { workspaceId: "w1", kind: "terminal", payload: terminal("Storm", "C:/w/storm") });
+    await nodesStore.getState().create("boss", { workspaceId: "w1", kind: "terminal", payload: { ...terminal("Boss", "C:/w/auth"), role: "manager", fleet: "chef" } as never });
+    await nodesStore.getState().create("loki", { workspaceId: "w1", kind: "terminal", payload: { ...terminal("Loki", "C:/w/loki"), spawnedBy: "boss" } });
+    place("inSight");
+    expect(joinInSight("storm")).toBe(false);
+    expect(joinInSight("boss")).toBe(true);
+    expect(joinInSight("loki")).toBe(true);
+    nodesStore.getState().update("chef", { mission: { ...mission()!, members: [member("storm")] } });
+    expect(joinInSight("storm")).toBe(true);
+    place("away");
+    for (const id of ["storm", "boss", "loki"]) expect(joinInSight(id)).toBe(false);
   });
 });
 
