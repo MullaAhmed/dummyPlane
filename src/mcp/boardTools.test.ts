@@ -1341,6 +1341,13 @@ describe("the tools of an agent wired to a board", () => {
         expect(order()).toEqual(["To do", "Extra", "Later"]);
       });
 
+      it("refuses renaming the column titled Done, even last: a done report and the queue look for that title", async () => {
+        const result = await call("batman", "update_board_column", { column: "done", title: "Shipped" });
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toContain("find its Done column elsewhere (it finds it by its title, Done (a done report and the queue look for that title))");
+        untouched();
+      });
+
       it("lets the to do column be renamed to a plain title, tells the Manager, and tells it of the user's Undo", async () => {
         const result = await call("batman", "update_board_column", { column: "todo", title: "Backlog" });
         expect(result.isError).toBeUndefined();

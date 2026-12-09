@@ -136,13 +136,14 @@ export const editMessages = defineMessages({
     missionColumn: (role: string, rule: string) => `A running mission works this board, and that change would make it find its ${role} column elsewhere (it finds it ${rule}): nothing was changed. Change another column, or leave this one.`,
   },
   /** The columns a running mission works with, and how its code finds each. */
-  missionRole: { todo: "to do", inProgress: "in progress", blocked: "blocked", reported: "reported, not merged", done: "Done" },
+  missionRole: { todo: "to do", inProgress: "in progress", blocked: "blocked", reported: "reported, not merged", done: "Done", namedDone: "Done" },
   missionRule: {
     todo: "as the column handed to the Fleet, else the first one",
     inProgress: "by a title like In progress",
     blocked: "by a title like Blocked",
     reported: "by a title like Reported, not merged",
     done: "by a title like Done, else the last column",
+    namedDone: "by its title, Done (a done report and the queue look for that title)",
   },
   /** An Undo that could not put back all of what it should: why, as a clause after "Partly undone:". */
   undo: {

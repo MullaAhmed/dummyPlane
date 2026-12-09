@@ -286,15 +286,16 @@ describe("the columns a running mission works with", () => {
   });
 
   it("finds each by its own rule", () => {
-    expect(missionColumns(full(), "chef")).toEqual({ todo: "todo", inProgress: "doing", blocked: "blocked", reported: "reported", done: "done" });
+    expect(missionColumns(full(), "chef")).toEqual({ todo: "todo", inProgress: "doing", blocked: "blocked", reported: "reported", done: "done", namedDone: "done" });
     const plain = { columns: [{ id: "a", title: "Ideas", cardIds: [] }, { id: "b", title: "Later", cardIds: [] }], cards: {} };
-    expect(missionColumns(plain, "chef")).toEqual({ todo: "a", inProgress: undefined, blocked: undefined, reported: undefined, done: "b" });
+    expect(missionColumns(plain, "chef")).toEqual({ todo: "a", inProgress: undefined, blocked: undefined, reported: undefined, done: "b", namedDone: undefined });
   });
 
   it("says which column a change would make it find elsewhere, and null when none", () => {
     expect(missionColumnsMoved(full(), renameColumn(full(), "reported", "Review"), "chef")).toBe("reported");
-    // The Done column renamed while it is last stays the one a done card goes to; not so once another column is last.
-    expect(missionColumnsMoved(full(), renameColumn(full(), "done", "Shipped"), "chef")).toBeNull();
+    // The Done column renamed while it is last stays the last-column Done, but a done report and the queue look for the
+    // title itself (namedDoneColumn), so the rename is still a change; once another column is last, the Done one moves.
+    expect(missionColumnsMoved(full(), renameColumn(full(), "done", "Shipped"), "chef")).toBe("namedDone");
     const added = addColumn(full(), "Review", () => "r");
     expect(missionColumnsMoved(added, renameColumn(added, "done", "Shipped"), "chef")).toBe("done");
     expect(missionColumnsMoved(full(), removeColumn(full(), "blocked"), "chef")).toBe("blocked");

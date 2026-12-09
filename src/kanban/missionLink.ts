@@ -1,7 +1,7 @@
 import { cutWhole } from "@/lib/cut";
 import type { KanbanAgentStatus, KanbanColumn, KanbanPayload, KanbanPriority } from "@/nodes/types";
 import { addCard, addColumn, columnOf, updateCard, type NewId } from "./board";
-import { doneColumn } from "./githubSync";
+import { doneColumn, namedDoneColumn } from "./githubSync";
 
 // Pure Kanban <-> fleet logic: a column handed to a fleet, the request
 // typed in its terminal, what its `board` tool reads, and where a mission's cards go. No IO here.
@@ -49,7 +49,7 @@ export function todoColumnOf(board: KanbanPayload, fleetId: string): KanbanColum
 }
 
 /** The columns a running mission finds on its board, each by its own rule. */
-export const MISSION_COLUMNS = ["todo", "inProgress", "blocked", "reported", "done"] as const;
+export const MISSION_COLUMNS = ["todo", "inProgress", "blocked", "reported", "done", "namedDone"] as const;
 export type MissionColumn = (typeof MISSION_COLUMNS)[number];
 
 /**
@@ -63,6 +63,8 @@ export function missionColumns(board: KanbanPayload, fleetId: string): Record<Mi
     blocked: blockedColumn(board)?.id,
     reported: reportedColumn(board)?.id,
     done: doneColumn(board)?.id,
+    // A done report and the queue read the column titled Done itself, with no fallback to the last one.
+    namedDone: namedDoneColumn(board)?.id,
   };
 }
 
