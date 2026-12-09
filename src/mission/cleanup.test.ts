@@ -5,9 +5,10 @@ import { toast } from "sonner";
 import { agentActivityStore } from "@/store/agentActivity";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { nodesStore } from "@/store/nodes";
-import { cleanUpFinished, showCleanup } from "./cleanup";
+import { cleanUpFinished, openTasks, showCleanup } from "./cleanup";
 import { cleanMission } from "./launch";
 import { NEW_MISSION, type Mission } from "./mission";
+import { missionOf, setMission } from "./store";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
@@ -62,6 +63,35 @@ describe("cleanUpFinished", () => {
     });
     await setup({ state: "terminee", name: "Auth", project: "C:/code/proj", slug: "auth", branch: "dummyplane/auth", members: [], queue: [{ title: "003", brief: "b", budgetMin: 5, card: "c1" }] });
     expect((await cleanUpFinished("chef")).cleaned).toBe(true);
+  });
+
+  it("finds a task's card on a board handed to the Fleet that the mission's end released: a Done card is no open task, a card still open is (A8c)", async () => {
+    const board = (cardIds: { todo: string[]; done: string[] }) => ({
+      workspaceId: "w1",
+      kind: "kanban" as const,
+      payload: {
+        columns: [
+          { id: "todo", title: "To do", cardIds: cardIds.todo },
+          { id: "done", title: "Done", cardIds: cardIds.done },
+        ],
+        cards: Object.fromEntries([...cardIds.todo, ...cardIds.done].map((id) => [id, { id, title: id, notes: "", priority: "none" as const }])),
+      },
+    });
+    // The link is gone (the end cleared it): the mission's own board is k8, the handed one k9 is on `handedBoards` alone.
+    await nodesStore.getState().create("k8", board({ todo: [], done: [] }));
+    await nodesStore.getState().create("k9", board({ todo: ["d2"], done: ["d1"] }));
+    const task = (title: string, card: string) => ({ title, brief: "b", budgetMin: 5, card });
+    await setup({ state: "terminee", name: "Auth", project: "C:/code/proj", slug: "auth", branch: "dummyplane/auth", members: [], board: "k8", handedBoards: ["k9"], queue: [task("Waiting", "d1")], plan: [{ ...task("Open", "d2"), agent: "nouveau" as const }] });
+    const mission = missionOf(nodesStore.getState().nodes.chef)!;
+    expect(openTasks("chef", mission)).toEqual(["Open", "Waiting"]);
+    // The waiting task's card stands in Done: the queue lets it go, so it is no open task; the plan's card in To do still is.
+    const refused = await cleanUpFinished("chef");
+    expect(refused).toEqual({ cleaned: false, reason: expect.stringContaining("Open") });
+    expect(refused.cleaned === false ? refused.reason : "").not.toContain("Waiting");
+    expect(missionOf(nodesStore.getState().nodes.chef)?.queue).toEqual([]);
+    // Without the record, the open card is no more found: its task would go unseen.
+    setMission("chef", { handedBoards: undefined });
+    expect(openTasks("chef", missionOf(nodesStore.getState().nodes.chef)!)).toEqual([]);
   });
 
   it("cleans up whatever is uncommitted or not merged: the cleanup saves the one and keeps the other, and the user and the Fleet are told what stayed and why (#13)", async () => {

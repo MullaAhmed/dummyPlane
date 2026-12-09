@@ -4,7 +4,7 @@ import { cutWhole } from "@/lib/cut";
 import { outlasts } from "@/lib/outlasts";
 import { messages } from "@/i18n";
 import { columnOf } from "@/kanban/board";
-import { linkedBoards, missionBoard } from "@/kanban/fleetBoards";
+import { missionBoards } from "@/kanban/fleetBoards";
 import { doneColumn } from "@/kanban/githubSync";
 import { agentMessages } from "@/mcp/messages";
 import { nodesStore } from "@/store/nodes";
@@ -111,14 +111,13 @@ export async function cleanFromPanel(fleetId: string): Promise<void> {
  * none of the mission's: they stay on the board anyway.
  */
 export function openTasks(fleetId: string, mission: Mission): string[] {
-  const boards = new Map(linkedBoards(fleetId).map(({ nodeId, board }) => [nodeId, board]));
-  const own = missionBoard(fleetId);
-  if (own) boards.set(own.nodeId, own.board);
+  // Own board, boards handed now, and those handed when the mission ended (its end cleared the link on them).
+  const boards = missionBoards(fleetId);
   const titles = new Set<string>();
   for (const task of [...(mission.plan ?? []), ...(mission.queue ?? [])]) {
     const card = task.card;
     if (!card) continue;
-    const board = [...boards.values()].find((b) => b.cards[card]);
+    const board = boards.find((b) => b.board.cards[card])?.board;
     if (board && columnOf(board, card)?.id !== doneColumn(board)?.id) titles.add(task.title);
   }
   for (const task of mission.queue ?? []) titles.add(task.title);

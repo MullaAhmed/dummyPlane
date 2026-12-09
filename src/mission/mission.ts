@@ -320,6 +320,11 @@ export interface Mission {
    */
   boardChoice?: string;
   /**
+   * The boards handed to the Fleet when the mission ended (node ids), recorded before the end cleared its link on them
+   * (`@/kanban/fleetBoards` releaseBoards): Clean up still finds the mission's task cards on them. None: nothing was handed.
+   */
+  handedBoards?: string[];
+  /**
    * Its fleet type's folders, resolved for this mission at its go-ahead (`./fleetType` missionFolders): where its agents
    * commit their reports, from the repo's root, and the scratch folder dummyPlane made outside the repo, which every
    * Claude session of the mission is started with `--add-dir` on. None on a Generic fleet, or a type without them.
@@ -601,6 +606,8 @@ export function readMission(raw: unknown): Mission | undefined {
   for (const key of ["name", "task", "project", "slug", "branch", "worktree", "base", "frameId", "summary", "summaryUi", "error", "manager", "board", "teamFrame", "boardChoice"] as const) {
     if (typeof r[key] === "string") mission[key] = r[key];
   }
+  const handedBoards = Array.isArray(r.handedBoards) ? r.handedBoards.filter((id): id is string => typeof id === "string") : [];
+  if (handedBoards.length > 0) mission.handedBoards = handedBoards;
   if (Array.isArray(r.plan)) mission.plan = r.plan.filter(isSubTask).map(readSubTask);
   if (Array.isArray(r.queue)) mission.queue = r.queue.filter(isQueued).map(readQueued);
   // Only a running mission has waiting tasks to change: a proposal the mission outlived has nothing to apply to.

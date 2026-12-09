@@ -8,7 +8,9 @@ import { addFleet } from "@/fleet/fleets";
 import { canvasStore } from "@/canvas/canvasStore";
 import { nodesStore } from "@/store/nodes";
 import { moveCardWithGithub } from "./github";
-import { addTaskCards, taskNotes, cardDone, finishMissionCard, flagMissionCard, linkedBoards, moveMissionCard, parkMissionCards, planWithFleet, reassignMissionCard, releaseBoards, reportedMissionCard, startMissionCards } from "./fleetBoards";
+import { readMission } from "@/mission/mission";
+import { missionOf } from "@/mission/store";
+import { addTaskCards, taskNotes, cardDone, finishMissionCard, flagMissionCard, linkedBoards, missionBoards, moveMissionCard, parkMissionCards, planWithFleet, reassignMissionCard, releaseBoards, reportedMissionCard, startMissionCards } from "./fleetBoards";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
@@ -359,5 +361,43 @@ describe("the cards of a mission that ended, its link on the board cleared (A8b)
     expect(moveCardWithGithub).toHaveBeenLastCalledWith("k3", "e1", "done", undefined, undefined);
     expect(ended().columns[1].cardIds).toEqual(["e1"]);
     expect(cardDone("ender", "e1")).toBe(true);
+  });
+});
+
+describe("the boards handed to a mission that ended are recorded on it (A8c)", () => {
+  const board = (cardIds: { todo: string[]; done: string[] }, cards: string[], orchestrator?: KanbanPayload["orchestrator"]) => ({
+    workspaceId: "w1",
+    kind: "kanban" as const,
+    payload: {
+      columns: [
+        { id: "todo", title: "To do", cardIds: cardIds.todo },
+        { id: "done", title: "Done", cardIds: cardIds.done },
+      ],
+      cards: Object.fromEntries(cards.map((id) => [id, { id, title: id, notes: "", priority: "none" as const }])),
+      ...(orchestrator ? { orchestrator } : {}),
+    },
+  });
+  beforeAll(async () => {
+    await nodesStore.getState().create("closer", { workspaceId: "w1", kind: "fleet", payload: { name: "Closer", mission: { state: "terminee", maxAgents: 4, members: [], board: "k4" } } });
+    await nodesStore.getState().create("k4", board({ todo: [], done: [] }, []));
+    // Handed to the Fleet, not the mission's board: one task's card stands in Done, the other's in To do.
+    await nodesStore.getState().create("k5", board({ todo: ["h2"], done: ["h1"] }, ["h1", "h2"], { nodeId: "closer", columnId: "todo" }));
+  });
+
+  it("keeps their ids on the mission, survives a save, and keeps them when released again", () => {
+    expect(missionOf(nodesStore.getState().nodes.closer)?.handedBoards).toBeUndefined();
+    releaseBoards("closer");
+    expect(linkedBoards("closer")).toEqual([]);
+    expect(missionOf(nodesStore.getState().nodes.closer)?.handedBoards).toEqual(["k5"]);
+    expect(readMission(JSON.parse(JSON.stringify(missionOf(nodesStore.getState().nodes.closer))))?.handedBoards).toEqual(["k5"]);
+    releaseBoards("closer");
+    expect(missionOf(nodesStore.getState().nodes.closer)?.handedBoards).toEqual(["k5"]);
+  });
+
+  it("finds the cards on a handed board that is not the mission's own, its link gone: the Done one is done, the other is not", () => {
+    expect(missionBoards("closer").map((b) => b.nodeId)).toEqual(["k4", "k5"]);
+    expect(cardDone("closer", "h1")).toBe(true);
+    expect(cardDone("closer", "h2")).toBe(false);
+    expect(cardDone("closer", "nope")).toBe(false);
   });
 });

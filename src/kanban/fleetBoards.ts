@@ -75,10 +75,29 @@ function candidateBoards(fleetId: string): string[] {
  * The mission ended, finished or stopped: its Fleet's link on every board handed to it is cleared, the boards are no more
  * the Fleet's. A board the user wires later is then the default (`chosenBoard`) before the board the mission made, and
  * a new "Plan with the fleet" is the only thing that outranks a wire. Called after `parkMissionCards` has read them, and
- * only at the end: not at Clean up, which a new plan runs first and would wipe a hand-over made just before.
+ * only at the end: not at Clean up, which a new plan runs first and would wipe a hand-over made just before. The ids of the
+ * boards it clears are kept on the mission (`Mission.handedBoards`), so its task cards are found on them still (`missionBoards`).
  */
 export function releaseBoards(fleetId: string): void {
-  for (const { nodeId } of linkedBoards(fleetId)) nodesStore.getState().update(nodeId, { orchestrator: undefined });
+  const handed = linkedBoards(fleetId).map(({ nodeId }) => nodeId);
+  if (handed.length > 0) setMission(fleetId, { handedBoards: handed });
+  for (const nodeId of handed) nodesStore.getState().update(nodeId, { orchestrator: undefined });
+}
+
+/**
+ * The boards a mission's task cards stand on: its own (`Mission.board`), those handed to the Fleet now, and those that were
+ * when the mission ended (`Mission.handedBoards`, the link on them cleared since). Only boards still on the canvas, own first.
+ */
+export function missionBoards(fleetId: string): { nodeId: string; board: KanbanPayload }[] {
+  const found = new Map<string, { nodeId: string; board: KanbanPayload }>();
+  const own = missionBoard(fleetId);
+  if (own) found.set(own.nodeId, own);
+  for (const entry of linkedBoards(fleetId)) found.set(entry.nodeId, entry);
+  for (const nodeId of missionOf(nodesStore.getState().nodes[fleetId])?.handedBoards ?? []) {
+    const board = boardOf(nodeId);
+    if (board && !found.has(nodeId)) found.set(nodeId, { nodeId, board });
+  }
+  return [...found.values()];
 }
 
 /**
@@ -165,12 +184,10 @@ const missionFolder = (fleetId: string) => missionOf(nodesStore.getState().nodes
 
 /**
  * The board holding a card: the mission's own board first (it stays the mission's after the end clears the link), then
- * those handed to the fleet.
+ * those handed to the fleet, now or before the end (`missionBoards`), so a card moved after the end is still found.
  */
 function boardWithCard(fleetId: string, cardId: string): string | null {
-  const own = missionBoard(fleetId);
-  if (own?.board.cards[cardId]) return own.nodeId;
-  return linkedBoards(fleetId).find(({ board }) => board.cards[cardId])?.nodeId ?? null;
+  return missionBoards(fleetId).find(({ board }) => board.cards[cardId])?.nodeId ?? null;
 }
 
 /** The mission starts: each sub-task's card goes "In progress", its agent as a chip. `members[i]` does `plan[i]`. */
@@ -300,8 +317,7 @@ export async function reassignMissionCard(fleetId: string, plan: readonly SubTas
  * Never the last column of a board with no such title (`doneColumn`'s fallback): a to-do column may be that one.
  */
 export function cardDone(fleetId: string, cardId: string): boolean {
-  const own = missionBoard(fleetId);
-  const board = own?.board.cards[cardId] ? own.board : linkedBoards(fleetId).find(({ board }) => board.cards[cardId])?.board;
+  const board = missionBoards(fleetId).find(({ board }) => board.cards[cardId])?.board;
   const done = board ? namedDoneColumn(board) : undefined;
   return board !== undefined && done !== undefined && columnOf(board, cardId)?.id === done.id;
 }
