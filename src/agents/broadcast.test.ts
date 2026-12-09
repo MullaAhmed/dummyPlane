@@ -262,7 +262,8 @@ describe("sendCommand and agents still starting", () => {
     await agent("batman", "claude", "running", "idle");
     await agent("cyborg", "claude", "starting");
     await agent("flash", "claude", "stopped");
-    await sendCommand(["batman", "cyborg", "flash"], "go");
+    // How many it reached: the one running agent (the goal field reads it).
+    expect(await sendCommand(["batman", "cyborg", "flash"], "go")).toBe(1);
     expect(warning.mock.calls.map(([text]) => text)).toEqual([
       "1 stopped agent ignored: Flash",
       "1 agent still starting ignored: Cyborg — try again in a moment",

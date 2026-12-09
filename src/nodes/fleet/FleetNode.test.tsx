@@ -89,8 +89,9 @@ it("gives a fleet of before its Claude session, and shows its terminal", async (
   expect(session.sessionId).toMatch(/^[0-9a-f-]{36}$/);
   expect(markForAutostart).toHaveBeenCalledWith("ancien");
   expect(mountTerminal).toHaveBeenCalledWith("ancien", expect.any(HTMLElement), session, 1);
-  // No field of its own: the session's terminal is where it is written to, and the command bar.
-  expect(host.querySelector('[data-fleet="ancien"] textarea')).toBeNull();
+  // No message field of its own: the session's terminal is where it is written to, and the command bar. The goal field
+  // of a Fleet with no goal (mission panel) is the one text area, and sends to that same terminal.
+  expect([...host.querySelectorAll('[data-fleet="ancien"] textarea')].map((field) => field.getAttribute("aria-label"))).toEqual(["Goal"]);
   expect(host.querySelector('[data-mission="ancien"]')).not.toBeNull();
   await act(async () => root.unmount());
   host.remove();
@@ -117,7 +118,8 @@ it("has no message field of its own: its agents, and the Fleet itself, are writt
   const root = createRoot(host);
   await act(async () => root.render(<FleetNode nodeId="chef" />));
   expect(host.querySelector("[data-fleet-input], [data-message-line]")).toBeNull();
-  expect(host.querySelector("textarea")).toBeNull();
+  // The goal field of the mission panel is the only text area: no message field beside it.
+  expect([...host.querySelectorAll("textarea")].map((field) => field.getAttribute("aria-label"))).toEqual(["Goal"]);
   await act(async () => root.unmount());
   host.remove();
 });

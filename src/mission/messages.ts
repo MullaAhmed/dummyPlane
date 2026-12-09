@@ -7,7 +7,7 @@ const listed = (parts: readonly string[]) => (parts.length < 3 ? parts.join(" an
 export const missionMessages = defineMessages({
     // The first words of the mission's status line, beside its dot.
     state: {
-      redaction: "Ready for a task",
+      redaction: "Ready for a goal",
       plan: "Plan proposed · waiting for the go-ahead",
       lancement: "Forming the team…",
       en_cours: "In progress",
@@ -31,7 +31,15 @@ export const missionMessages = defineMessages({
     newAgent: "new agent",
     level: { faible: "low", moyen: "medium", eleve: "high", extreme: "extreme" },
     title: (name: string) => `Mission${name ? ` · ${name}` : ""}`,
-    writeTask: "write it above",
+    // A Fleet with no goal yet: the field at the head of the panel takes it (`GoalField`); the terminal still does.
+    goal: {
+      label: "Goal",
+      placeholder: "What should the Fleet get done?",
+      keys: "Enter starts · Shift+Enter adds a line",
+      start: "Start",
+      // The status line while the Fleet's own turn runs before any plan, the goal sent here or typed in its terminal: the header pill's word.
+      working: stateWords.working,
+    },
     // The plan's heading in the panel, and its size beside it.
     planHeading: "Plan",
     planTasks: (count: number) => plural(count, "task", "tasks"),

@@ -457,7 +457,7 @@ it("shows the mission panel in English", async () => {
 it("leads with the mission's status line: its dot, its state, and how to start it", async () => {
   await show();
   const header = host.querySelector("header")!;
-  expect(header.textContent).toContain("Ready for a task · write it above");
+  expect(header.textContent).toContain("Ready for a goal");
   expect(header.querySelector("[data-status]")!.getAttribute("data-status")).toBe("idle");
   // The other way to start, at the end of the line, until a night is set.
   expect(header.contains(button("Overnight run…"))).toBe(true);
@@ -514,15 +514,16 @@ it("says on its status line what it waits on, from the source the waiting notice
   expect(statusText()).toContain("In progress");
 });
 
-it("tells to write the task in the terminal above only in redaction, when no decision stands", async () => {
+it("reads Ready for a goal only in redaction, when no decision stands, and never sends the person to a terminal", async () => {
   await show({ state: "redaction", members: [] });
-  expect(statusText()).toContain("Ready for a task · write it above");
+  expect(statusText()).toContain("Ready for a goal");
+  expect(statusText()).not.toContain("write it above");
   await asksLeftovers();
   // A question stands: the user answers it first, and the line says so.
   expect(statusText()).toContain("Leftovers to clean up · waiting for your answer");
-  expect(statusText()).not.toContain("write it above");
+  expect(statusText()).not.toContain("Ready for a goal");
   await act(async () => leftoversStore.setState({ asks: {} }));
-  expect(statusText()).toContain("write it above");
+  expect(statusText()).toContain("Ready for a goal");
   for (const mission of [
     { state: "plan" as const, plan: planOf65 },
     { state: "en_cours" as const, members: [] },
@@ -532,7 +533,7 @@ it("tells to write the task in the terminal above only in redaction, when no dec
     host.remove();
     nodesStore.setState({ nodes: {} });
     await show(mission);
-    expect(statusText()).not.toContain("write it above");
+    expect(statusText()).not.toContain("Ready for a goal");
   }
 });
 
@@ -748,14 +749,14 @@ describe("the panel's reading levels", () => {
 
 it("says the header's word on a Fleet that cannot start, and no longer tells it to write in a terminal it has not", async () => {
   await show({ state: "redaction" });
-  expect(statusText()).toContain("Ready for a task · write it above");
+  expect(statusText()).toContain("Ready for a goal");
   await act(async () => terminalStatusStore.getState().set("chef", { state: "error", message: "no tools", kind: "toolsUnavailable" }));
   expect(statusText()).toContain("Tools unavailable");
   expect(statusText()).not.toContain("write it above");
   expect(dotOf()).toBe("error");
   // Started again: the foot says what it did before.
   await act(async () => terminalStatusStore.getState().set("chef", { state: "running" }));
-  expect(statusText()).toContain("Ready for a task · write it above");
+  expect(statusText()).toContain("Ready for a goal");
   // A mission under way is the panel's own word, whatever the terminal says.
   await act(async () => terminalStatusStore.getState().set("chef", { state: "error", message: "no tools", kind: "toolsUnavailable" }));
   await act(async () => setMission("chef", { state: "en_cours", name: "Auth", members: [] }));
@@ -1617,6 +1618,7 @@ it("sends the keyboard to the status line when the answer leaves nothing to pres
     await show({ state: "terminee", name: "Auth", summary: "Fini.", members: [] });
     await press(button("Clean up the mission"));
     expect(host.querySelector("[data-mission-actions]")).toBeNull();
+    // A blank Fleet asks for its goal, and its field is not the Fleet the person is at here: the keyboard stays on the status line.
     expect(document.activeElement).toBe(statusLine());
   } finally {
     vi.mocked(answerLeftovers).mockImplementation(() => Promise.resolve());

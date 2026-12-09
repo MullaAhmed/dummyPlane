@@ -135,11 +135,11 @@ describe("one state vocabulary (Working, Waiting, Ready, Blocked, Failed, Exited
     expect(notification.title("Batman", finishAlert.states.finished)).toBe("Batman · Ready");
   });
 
-  it("retires Running and keeps Waiting to one meaning: a console works, a Fleet at rest is Ready for a task, the queue is Queued (audit 3 F-64)", () => {
+  it("retires Running and keeps Waiting to one meaning: a console works, a Fleet at rest is Ready for a goal, the queue is Queued (audit 3 F-64)", () => {
     expect(Object.keys(messages(nodesMessages).pill)).not.toContain("running");
     expect(Object.values(messages(nodesMessages).pill)).not.toContain("Running");
     expect(messages(subagentMessages).working).toBe(stateWords.working);
-    expect(messages(missionMessages).state.redaction).toBe("Ready for a task");
+    expect(messages(missionMessages).state.redaction).toBe("Ready for a goal");
     expect(messages(missionMessages).queued(2)).toBe("Queued (2)");
     const doc = readSource("../docs/design-system.md");
     const part = doc.slice(doc.indexOf("\n## Words"), doc.indexOf("\n## ", doc.indexOf("\n## Words") + 1));

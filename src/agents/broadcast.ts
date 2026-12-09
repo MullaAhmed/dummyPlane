@@ -235,14 +235,18 @@ export function resumedText(count: number): string {
   return messages(agentsMessages).broadcast.resumed(count);
 }
 
-/** The command bar's and the fleet's send, with the toasts of ignored agents; `images`, the paths of its attachments. */
-export async function sendCommand(ids: readonly string[], text: string, images: readonly string[] = []) {
+/**
+ * The command bar's and the fleet's send, with the toasts of ignored agents; `images`, the paths of its attachments.
+ * How many terminals it reached.
+ */
+export async function sendCommand(ids: readonly string[], text: string, images: readonly string[] = []): Promise<number> {
   // The wires reaching the agents show the command going down them.
-  const { skipped, waiting, unsuited, without, starting } = await sendToAgents(ids, text, (id) => signalWire(id, "toAgent"), images);
+  const { sent, skipped, waiting, unsuited, without, starting } = await sendToAgents(ids, text, (id) => signalWire(id, "toAgent"), images);
   const word = /^\s*(\/[\w-]+)/.exec(text)?.[1] ?? text;
   for (const warning of [skippedText(skipped), startingText(starting), waitingText(waiting), unsuitedText(unsuited), withoutText(word, without)]) {
     if (warning) toast.warning(warning);
   }
+  return sent;
 }
 
 /** "Tout mettre en pause" of the chips, a group or a fleet. */

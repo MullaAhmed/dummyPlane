@@ -1,4 +1,4 @@
-import { useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Check, ChevronDown, Plus, TriangleAlert } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { InlineProblem } from "@/components/InlineProblem";
@@ -22,7 +22,7 @@ import { AccentButton, Hint, HintedButton } from "@/shell/buttons";
 import { AgentDot } from "@/nodes/terminal/AgentDot";
 import type { DotState } from "@/nodes/terminal/StatusDot";
 import type { TerminalReportStatus } from "@/nodes/types";
-import { useActivities } from "@/store/agentActivity";
+import { agentActivityStore, useActivities } from "@/store/agentActivity";
 import { FLEET_CAPABLE } from "@/fleet/capable";
 import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
 import { terminalStatusStore, useTerminalStatus } from "@/store/terminalStatus";
@@ -39,6 +39,8 @@ import { answerLeftovers, askLeftovers, useLeftoversAsk, type LeftoversRequest }
 import { blockedMembers, decisionOf, questionOf } from "./decisions";
 import type { FleetDecisionKind } from "@/store/fleetDecisions";
 import { FocusHome, keepFocusIn, useKeepFocus } from "./focusHome";
+import { GoalField } from "./GoalField";
+import { clearGoalSent, useGoalSent } from "./goalStore";
 import { answerLand, landAgain, useLandRefusal, type LandRefusal } from "./land";
 import { subTaskModel, teamAgent } from "./teamModel";
 import { stopMissionAsked } from "@/nodes/fleet/stopAsked";
@@ -54,6 +56,7 @@ import { OvernightDialog } from "./OvernightDialog";
 import { useModelRouter } from "@/app/modelRouterSetting";
 import { cliRouted, modelLabel } from "./router";
 import { followRouter, setRouter, useRouterFollow, useRouterOn } from "./routerState";
+import { agentStateOf } from "@/agents/agentState";
 import { agentState, missionOf, setMission } from "./store";
 import { useFleetType } from "@/fleetTypes/useFleetType";
 import { typeMaxOf } from "./fleetType";
@@ -131,7 +134,16 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
   const fleetStatus = useTerminalStatus(nodeId);
   const stuck = mission.state === "redaction" && fleetStatus.state === "error" ? pillOf(fleetStatus).label : undefined;
   const morning = morningShown(mission, now);
-  const status = statusOf(mission, decision?.kind, refusal, t, stuck, morning);
+  // A Fleet with no goal asks for it in a field. While its own turn runs before any plan (the goal sent here, or typed in its
+  // terminal) it is working, as its pill says, and the field is away; its turn over with no plan, the field is back.
+  const goalSent = useGoalSent(nodeId);
+  const activity = useStore(agentActivityStore, (s) => s.activities[nodeId]);
+  const drafting = mission.state === "redaction" && !stuck && (goalSent || agentStateOf(fleetStatus, activity) === "working");
+  const asksGoal = mission.state === "redaction" && !stuck && !decision && !drafting && mission.task === undefined;
+  useEffect(() => {
+    if (mission.state !== "redaction" || stuck) clearGoalSent(nodeId);
+  }, [mission.state, stuck, nodeId]);
+  const status = statusOf(mission, decision?.kind, refusal, t, stuck, morning, drafting);
   // A whole plan's phase at its gate, which the foot's GatePrompt opens: it stands whatever else is asked meanwhile.
   const gate = mission.state === "en_cours" && !mission.amendment ? gateForUser(mission) : null;
   const body = useRef<HTMLDivElement>(null);
@@ -156,7 +168,7 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
           label={status.label}
           labelClassName="text-(length:--text-ui) font-medium"
           title={mission.error}
-          facts={[mission.name, planning && mission.plan && planTotal(mission, t), mission.state === "redaction" && !decision && !stuck && t.writeTask]}
+          facts={[mission.name, planning && mission.plan && planTotal(mission, t)]}
           end={
             <>
               {mission.overnight && <NightBadge mission={mission} now={now} />}
@@ -172,6 +184,8 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
         // Shorter by what the foot rises, and the panel padded by it (MissionFoot): the body ends where the foot begins.
         className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 pb-3 empty:hidden"
       >
+        {/* No goal yet: the field comes first, where the person looks; the terminal above takes it too. */}
+        {asksGoal && <GoalField nodeId={nodeId} keepFocus={keepFocus} />}
         {/* The changes the Fleet proposes come first while they wait: they are what the foot's question is about. */}
         {mission.state === "en_cours" && mission.amendment && <AmendmentView nodeId={nodeId} mission={mission} />}
         {/* The night's settings give way to its morning report. */}
@@ -232,7 +246,7 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
  * not Finished. A checkout the user must clear waits on them; a conflict or a git failure did not go through. A night
  * whose report shows says so (`morning`): "Morning report", not "In progress" with no time left, a stopped one apart.
  */
-function statusOf(mission: Mission, decision: FleetDecisionKind | undefined, refusal: LandRefusal | undefined, t: typeof missionMessages, stuck?: string, morning = false): { dot: DotState; label: string } {
+function statusOf(mission: Mission, decision: FleetDecisionKind | undefined, refusal: LandRefusal | undefined, t: typeof missionMessages, stuck?: string, morning = false, drafting = false): { dot: DotState; label: string } {
   if (mission.error) return { dot: "error", label: t.stateError };
   if (stuck) return { dot: "error", label: stuck };
   const waiting = (label: string) => ({ dot: "waiting" as const, label });
@@ -255,6 +269,8 @@ function statusOf(mission: Mission, decision: FleetDecisionKind | undefined, ref
   if (refusal) return { dot: refusal.kind === "dirty" ? "waiting" : "error", label: t.land.notLanded };
   if (mission.state === "terminee" && mission.stopped) return { dot: "stopped", label: t.stopped };
   if (morning) return { dot: MISSION_DOT[mission.state], label: t.morning.title };
+  // Its own turn runs before any plan: the Fleet is working, in the pill's word.
+  if (drafting && mission.state === "redaction") return { dot: "working", label: t.goal.working };
   return { dot: MISSION_DOT[mission.state], label: t.state[mission.state] };
 }
 
