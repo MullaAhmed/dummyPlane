@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useRef, useState } from "react";
-import { Copy, LayoutPanelTop, X } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import type { ParseResult } from "@openuidev/react-lang";
+import { Copy, X } from "lucide-react";
 import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
 import { removeNode } from "@/agents/terminals";
@@ -16,10 +17,12 @@ import { MissingNode } from "@/nodes/terminal/MissingNode";
 import { frameStyle, NODE_FRAME } from "@/nodes/terminal/frame";
 import { GeneratedText } from "@/openui/GeneratedText";
 import type { OutputActions } from "@/openui/actions";
+import { sameVerdict, verdictOf, type Verdict } from "@/openui/verdict";
 import { cn } from "@/lib/utils";
 import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { outputMessages } from "./messages";
+import { VerdictMark } from "./VerdictMark";
 
 function copy(text: string | Promise<string>, done: string, failed: string) {
   void Promise.resolve(text)
@@ -51,6 +54,21 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
   const [source, setSource] = useState(false);
   const body = useRef<HTMLDivElement>(null);
   const title = payload?.title || t.untitled;
+  /**
+   * What the program's first Callout says, read when the kit has parsed it (it loads on demand, so the header is as it was until
+   * then, and for Markdown, which has no verdict). Kept with the text it was read from: an output updated in place shows no
+   * verdict of the last one while the new is read.
+   */
+  const ui = payload?.ui ?? "";
+  const [read, setRead] = useState<{ ui: string; verdict: Verdict | null } | null>(null);
+  const onParseResult = useCallback(
+    (result: ParseResult | null) => {
+      const verdict = verdictOf(result);
+      setRead((was) => (was && was.ui === ui && sameVerdict(was.verdict, verdict) ? was : { ui, verdict }));
+    },
+    [ui],
+  );
+  const verdict = read?.ui === ui ? read.verdict : null;
 
   // The wheel scrolls the output, not the canvas; Ctrl+wheel still zooms (Excalidraw listens below React's root).
   useEffect(() => {
@@ -84,13 +102,14 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
 
   if (hidden) return null;
   if (!payload) return <MissingNode text={t.missing} />;
-  const line = sourceName ? t.from(sourceName) : t.fromGone;
+  const from = sourceName ? t.from(sourceName) : t.fromGone;
+  const line = verdict ? t.verdictFrom(verdict.text, from) : from;
   const updated = payload.updatedAt ? t.updated(formatClock(payload.updatedAt, Date.now())) : "";
 
   return (
     <div data-output={nodeId} className={cn(NODE_FRAME, "bg-dp-surface text-dp-text")} style={frameStyle(selected, false)}>
       <NodeHeader>
-        <LayoutPanelTop aria-hidden className="size-4 shrink-0 text-dp-text-2" />
+        <VerdictMark tone={verdict?.tone ?? null} />
         <NodeTitle name={<span className="min-w-0 truncate text-(length:--text-ui) font-medium text-dp-text">{title}</span>} line={line} detail={[title, updated].filter(Boolean).join("\n")} />
         <NodeHeaderEnd>
           <HeaderButton label={t.copy} onClick={() => copy(asText(payload.ui), t.copied, t.copyFailed)}>
@@ -108,7 +127,7 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
       </NodeHeader>
       {/* A native scroller: on the zoomed canvas, a ScrollArea's thumb drag would misread the pointer. */}
       <div ref={body} className="min-h-0 flex-1 overflow-auto p-4 select-text">
-        <GeneratedText text={payload.ui} actions={actions} source={source} title={payload.title} />
+        <GeneratedText text={payload.ui} actions={actions} source={source} title={payload.title} onParseResult={onParseResult} />
       </div>
     </div>
   );

@@ -153,3 +153,75 @@ it("is hidden while the group it stands in is folded, as the group's terminals a
     canvasStore.setState({ api: null, frames: [] });
   }
 });
+
+/** An output of the program `ui`, by its own id. (A program that calls only names both libraries have reads as an old one: these call TextContent, the kit's.) */
+const addProgram = (id: string, ui: string, title = "Test run") => nodesStore.getState().create(id, { workspaceId: "w1", kind: "output", payload: { title, source: "batman", ui, updatedAt: Date.now() } });
+const mark = (host: HTMLElement) => host.querySelector("header [data-verdict]");
+
+it("carries its verdict in the header: the mark of the first Callout's tone, and its words over who showed it", async () => {
+  const cases: [variant: string, tone: string, label: string, ink: string][] = [
+    ["error", "danger", "Verdict: error", "text-dp-danger"],
+    ["warning", "warning", "Verdict: warning", "text-dp-wait"],
+    ["success", "success", "Verdict: success", "text-dp-ok"],
+    ["info", "info", "Verdict: note", "text-dp-accent-ink"],
+  ];
+  for (const [variant, tone, label, ink] of cases) {
+    await addProgram(`v-${variant}`, `root = Stack([Callout("${variant}", "3 tests fail", "The webhook, the receipt and the stock job."), TextContent("x")])`);
+    const host = await render(`v-${variant}`);
+    const found = mark(host)!;
+    expect(found.getAttribute("data-verdict"), variant).toBe(tone);
+    expect(found.getAttribute("aria-label"), variant).toBe(label);
+    expect(found.getAttribute("class"), variant).toContain(ink);
+    expect(host.querySelector("header [data-node-title]")?.textContent, variant).toBe("Test run3 tests fail · From Batman");
+    // The Callout stays in the body.
+    expect(host.querySelector("[data-openui]")?.textContent, variant).toContain("The webhook, the receipt and the stock job.");
+    unmount?.();
+    unmount = null;
+  }
+});
+
+it("reads the verdict of an old program too, shown translated, and of a TextCallout with no title by its words", async () => {
+  await addProgram("v-old", 'root = Stack([Callout("danger", "Three tests fail", "Failing"), Text("x")])');
+  const old = await render("v-old");
+  expect(mark(old)?.getAttribute("data-verdict")).toBe("danger");
+  expect(old.querySelector("header [data-node-title]")?.textContent).toBe("Test runFailing · From Batman");
+  unmount?.();
+  unmount = null;
+  await addProgram("v-text", 'root = Stack([TextCallout("success", null, "**All** checks pass"), TextContent("x")])');
+  const text = await render("v-text");
+  expect(mark(text)?.getAttribute("data-verdict")).toBe("success");
+  expect(text.querySelector("header [data-node-title]")?.textContent).toBe("Test runAll checks pass · From Batman");
+});
+
+it("keeps the header as it was with no verdict: the panel glyph, and only who showed it; a neutral Callout is a note, not a state", async () => {
+  const none = await render("o1");
+  expect(mark(none)).toBeNull();
+  expect(none.querySelector("header [data-node-title]")?.textContent).toBe("Test runFrom Batman");
+  unmount?.();
+  unmount = null;
+  await addProgram("v-neutral", 'root = Stack([Callout("neutral", "A note", "x"), TextContent("y")])');
+  const neutral = await render("v-neutral");
+  expect(mark(neutral)).toBeNull();
+  expect(neutral.querySelector("header [data-node-title]")?.textContent).toBe("Test runA note · From Batman");
+});
+
+it("takes the verdict back when the output is updated in place to one without, and reads the new one when it has another", async () => {
+  await addProgram("v-live", 'root = Stack([Callout("error", "Failing", "x"), TextContent("y")])');
+  const host = await render("v-live");
+  expect(mark(host)?.getAttribute("data-verdict")).toBe("danger");
+  const update = async (ui: string) => {
+    nodesStore.setState((s) => {
+      const record = s.nodes["v-live"];
+      if (record?.kind !== "output") return s;
+      return { nodes: { ...s.nodes, "v-live": { ...record, payload: { ...record.payload, ui } } } };
+    });
+    await settle();
+    await act(async () => {});
+  };
+  await update('root = Stack([Callout("success", "Fixed", "x"), TextContent("y")])');
+  expect(mark(host)?.getAttribute("data-verdict")).toBe("success");
+  expect(host.querySelector("header [data-node-title]")?.textContent).toBe("Test runFixed · From Batman");
+  await update('root = Stack([TextContent("no verdict now")])');
+  expect(mark(host)).toBeNull();
+  expect(host.querySelector("header [data-node-title]")?.textContent).toBe("Test runFrom Batman");
+});

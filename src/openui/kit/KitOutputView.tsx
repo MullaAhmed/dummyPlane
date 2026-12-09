@@ -25,7 +25,7 @@ import { KitView } from "./KitView";
  * to Markdown.
  */
 export default function KitOutputView(props: GeneratedTextProps) {
-  const { text, isStreaming = false, actions, compact = false, className, title } = props;
+  const { text, isStreaming = false, actions, compact = false, className, title, onParseResult } = props;
   const t = useMessages(openuiMessages);
   const old = useMemo(() => programLibrary(text) === "v1", [text]);
   const shown = useMemo(() => (old ? toKit(text, { title }) : text), [old, text, title]);
@@ -41,7 +41,7 @@ export default function KitOutputView(props: GeneratedTextProps) {
         <ErrorBoundary scope="generated text" fallback={() => <Markdown text={text} compact={compact} />}>
           {/* An image is read again when the output changes, never for each chunk of one streaming. */}
           <ImageRevision.Provider value={isStreaming ? "" : text}>
-            <KitView text={shown} isStreaming={isStreaming} compact={compact} />
+            <KitView text={shown} isStreaming={isStreaming} compact={compact} onParseResult={onParseResult} />
           </ImageRevision.Provider>
         </ErrorBoundary>
         {broken && !isStreaming && (

@@ -1,5 +1,6 @@
 import { lazy, Suspense } from "react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import type { ParseResult } from "@openuidev/react-lang";
 import type { OutputActions } from "./actions";
 import { looksLikeOpenUI } from "./detect";
 import { Markdown, Source } from "./plainParts";
@@ -21,6 +22,8 @@ export interface GeneratedTextProps {
   compact?: boolean;
   /** The output's title, which its header shows: a first heading of an old program that says it again is left out. */
   title?: string;
+  /** Called whenever an OpenUI program is read again, with what the kit parsed (the output node reads its verdict from it); never for Markdown. */
+  onParseResult?: (result: ParseResult | null) => void;
   className?: string;
 }
 
