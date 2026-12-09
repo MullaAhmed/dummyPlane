@@ -69,6 +69,22 @@ it("suggests Claude Code's commands after the targets, and Tab completes one", a
   expect(options()).toEqual([]);
 });
 
+it("offers the commands the addressed CLIs take: one only some take is marked and goes to those alone, one none takes is not offered", async () => {
+  const make = (id: string, name: string, agent: "claude" | "gemini") =>
+    nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload: { title: name, name, agent, cwd: "C:/code", shell: "default", command: "" } });
+  await act(async () => {
+    await make("b", "Cyborg", "claude");
+    await make("d", "Deadpool", "gemini");
+  });
+  await type("@cyborg/deadpool /ef");
+  expect(options()).toEqual([expect.stringContaining("/effortClaude only · 1 of 2 — Effort:")]);
+  await type("@cyborg/deadpool /comp");
+  expect(options()).toEqual([expect.stringContaining("/compact")]);
+  expect(options()[0]).not.toContain("of 2");
+  await type("@deadpool /ef");
+  expect(options()).toEqual([]);
+});
+
 it("completes the last name of @cyborg/de, the names before it becoming targets too", async () => {
   await type("@cyborg/de");
   expect(options()).toEqual([expect.stringContaining("@deadpool")]);

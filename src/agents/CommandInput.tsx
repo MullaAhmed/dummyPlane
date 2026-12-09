@@ -9,6 +9,7 @@ import { useMessages } from "@/i18n";
 import { Hint } from "@/shell/buttons";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { takeOverImage } from "@/nodes/terminal/imagePaste";
+import type { AgentId } from "@/ipc/pty";
 import { sendCommand } from "./broadcast";
 import { ImageChips, useImageAttachments } from "./composer/imageAttachments";
 import { Keycap } from "./composer/Keycap";
@@ -17,7 +18,10 @@ import { routeCommand } from "./composer/route";
 import { AgentStatusDot, TargetIcon } from "./composer/TargetMark";
 import { agentsMessages } from "./messages";
 import { browseHistory, historyStore } from "./history";
-import { commandAt, isKnownCommand, isSlashCommand, matchCommands } from "./slashCommands";
+import { commandAt, isKnownCommand, isSlashCommand, matchCommands, offeredFor } from "./slashCommands";
+import { AGENTS } from "./catalog";
+import { terminalOf } from "@/store/nodes";
+import { useNodes } from "@/store/nodes";
 import {
   completedMention,
   extractMentions,
@@ -106,6 +110,7 @@ export function CommandInput(props: CommandInputProps) {
 function CommandField(props: CommandInputProps & { deliver: RefObject<(text: string) => void> }) {
   const { agents, groups, placeholder, label = placeholder, emptyHint, sendsTo, autoTargets = NO_TARGETS, fromSelection = false, deliver } = props;
   const t = useMessages(agentsMessages).command;
+  const slashMark = useMessages(agentsMessages).slashMark;
   const aui = useAui();
   // The composer owns the text: typing, completing, recalling and sending all go through it.
   const text = useAuiState((s) => s.composer.text);
@@ -144,6 +149,11 @@ function CommandField(props: CommandInputProps & { deliver: RefObject<(text: str
   const menuKind = mention ? "mention" : "command";
   // A recalled command keeps its list closed: ↑ goes on through the history.
   const shown = menuStart !== null && !(dismissed?.kind === menuKind && dismissed.at === menuStart) && browsing === null;
+  const scope = { chips, options, agents, groups, fallback };
+  const { targets: allTargets, ids, unknown, canSend } = routeCommand(text, scope);
+  // The CLIs the command would go to: the list offers what they take, and marks what only some of them do.
+  const addressed = useNodes((state) => ids.map((id) => terminalOf(state.nodes[id])?.agent ?? "").join(","));
+  const addressedCommands = offeredFor(addressed.split(",").filter((agent) => agent !== "") as AgentId[]);
   const fullCommand = command !== null && isKnownCommand(`/${command.query}`);
   const suggestions: Suggestion[] = !shown
     ? []
@@ -162,14 +172,17 @@ function CommandField(props: CommandInputProps & { deliver: RefObject<(text: str
               else insertTargets([...known, option.target]);
             },
           }))
-      : matchCommands(command?.query ?? "")
+      : matchCommands(command?.query ?? "", addressedCommands)
           .slice(0, MENU_SIZE)
-          .map((found) => ({ key: found.name, label: found.name, detail: found.hint, pick: () => insertCommand(found.name) }));
+          .map((found) => ({
+            key: found.name,
+            label: found.name,
+            detail: found.of > 0 && found.takers.length < found.of ? `${slashMark(found.takers.map((agent) => AGENTS[agent].label), found.of)} — ${found.hint}` : found.hint,
+            pick: () => insertCommand(found.name),
+          }));
   // A list that shrank under the highlight starts again at the top.
   const row = active < suggestions.length ? active : 0;
   const listOpen = suggestions.length > 0;
-  const scope = { chips, options, agents, groups, fallback };
-  const { targets: allTargets, ids, unknown, canSend } = routeCommand(text, scope);
   const nothingTargeted = allTargets.length === 0 && fallback.length === 0;
   // Targets were chosen, but they hold no agent (an empty group).
   const noAgents = allTargets.length > 0 && ids.length === 0;

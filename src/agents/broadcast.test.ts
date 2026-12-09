@@ -57,7 +57,7 @@ describe("sendToAgents", () => {
     await agent("batman", "claude", "running", "idle");
     await agent("cyborg", "claude", "stopped");
     await agent("flash", "codex", "stopped");
-    expect(await sendToAgents(["batman", "cyborg", "flash"], "lance les tests")).toEqual({ sent: 1, skipped: ["Cyborg", "Flash"], waiting: [], unsuited: [], starting: [] });
+    expect(await sendToAgents(["batman", "cyborg", "flash"], "lance les tests")).toEqual({ sent: 1, skipped: ["Cyborg", "Flash"], waiting: [], unsuited: [], without: [], starting: [] });
     expect(calls).toEqual([{ cmd: "pty_send_text", nodeId: "batman", text: "lance les tests" }]);
   });
 
@@ -67,7 +67,7 @@ describe("sendToAgents", () => {
     await agent("storm", "gemini", "running", "idle");
     await agent("robin", "shell", "running");
     const images = [String.raw`C:\cache\paste-1.png`, String.raw`"C:\Users\Jane Doe\paste-2.png"`];
-    expect(await sendToAgents(["batman", "flash", "storm", "robin"], "what is wrong here?", undefined, images)).toEqual({ sent: 4, skipped: [], waiting: [], unsuited: [], starting: [] });
+    expect(await sendToAgents(["batman", "flash", "storm", "robin"], "what is wrong here?", undefined, images)).toEqual({ sent: 4, skipped: [], waiting: [], unsuited: [], without: [], starting: [] });
     expect(calls).toEqual([
       { cmd: "pty_send_text", nodeId: "batman", text: "what is wrong here?", images },
       { cmd: "pty_send_text", nodeId: "flash", text: "what is wrong here?", images },
@@ -85,7 +85,7 @@ describe("sendToAgents", () => {
   it("names an agent still in its staggered start apart from the stopped ones", async () => {
     await agent("batman", "claude", "running", "idle");
     await agent("cyborg", "claude", "starting");
-    expect(await sendToAgents(["batman", "cyborg"], "go")).toEqual({ sent: 1, skipped: [], waiting: [], unsuited: [], starting: ["Cyborg"] });
+    expect(await sendToAgents(["batman", "cyborg"], "go")).toEqual({ sent: 1, skipped: [], waiting: [], unsuited: [], without: [], starting: ["Cyborg"] });
     expect(startingText(["Cyborg"])).toBe("1 agent still starting ignored: Cyborg — try again in a moment");
     expect(startingText([])).toBeNull();
   });
@@ -93,13 +93,13 @@ describe("sendToAgents", () => {
   it("counts an agent whose process just died as ignored", async () => {
     await agent("superman", "claude", "running", "idle");
     dead.add("superman");
-    expect(await sendToAgents(["superman"], "x")).toEqual({ sent: 0, skipped: ["Superman"], waiting: [], unsuited: [], starting: [] });
+    expect(await sendToAgents(["superman"], "x")).toEqual({ sent: 0, skipped: ["Superman"], waiting: [], unsuited: [], without: [], starting: [] });
   });
 
   it("leaves an agent waiting for an answer alone: Enter would approve its dialog", async () => {
     await agent("aquaman", "claude", "running", "waiting");
     await agent("shazam2", "codex", "running", "working");
-    expect(await sendToAgents(["aquaman", "shazam2"], "lance les tests")).toEqual({ sent: 1, skipped: [], waiting: ["Aquaman"], unsuited: [], starting: [] });
+    expect(await sendToAgents(["aquaman", "shazam2"], "lance les tests")).toEqual({ sent: 1, skipped: [], waiting: ["Aquaman"], unsuited: [], without: [], starting: [] });
     expect(calls.map((c) => c.nodeId)).toEqual(["shazam2"]);
   });
 
@@ -107,10 +107,35 @@ describe("sendToAgents", () => {
     await agent("batman", "claude", "running", "idle");
     await agent("cyborg", "shell", "running");
     await agent("flash", "codex", "running", "idle");
-    expect(await sendToAgents(["batman", "cyborg", "flash"], "/effort ultracode")).toEqual({ sent: 2, skipped: [], waiting: [], unsuited: ["Cyborg"], starting: [] });
+    expect(await sendToAgents(["batman", "cyborg", "flash"], "/compact keep the plan")).toEqual({ sent: 2, skipped: [], waiting: [], unsuited: ["Cyborg"], without: [], starting: [] });
     expect(calls.map((c) => c.nodeId)).toEqual(["batman", "flash"]);
     calls = [];
     expect((await sendToAgents(["cyborg"], "npm test")).sent).toBe(1);
+  });
+
+  it("types a command of the list in each CLI's own words, and leaves out, by name, the CLI that has none", async () => {
+    await agent("batman", "claude", "running", "idle");
+    await agent("gem", "gemini", "running", "idle");
+    await agent("flash", "codex", "running", "idle");
+    await agent("grokky", "grok", "running", "idle");
+    expect(await sendToAgents(["batman", "gem", "flash", "grokky"], "/compact keep the plan")).toMatchObject({ sent: 4, without: [] });
+    expect(Object.fromEntries(calls.map((c) => [c.nodeId, c.text]))).toEqual({ batman: "/compact keep the plan", gem: "/compress keep the plan", flash: "/compact keep the plan", grokky: "/compact keep the plan" });
+    calls = [];
+    // Effort: Claude's and Grok's only. Gemini has none, and Codex asks in its own /model menu.
+    expect(await sendToAgents(["batman", "gem", "flash", "grokky"], "/effort high")).toMatchObject({ sent: 2, without: ["Gem", "Flash"] });
+    expect(calls.map((c) => `${c.nodeId}: ${c.text}`)).toEqual(["batman: /effort high", "grokky: /effort high"]);
+    calls = [];
+    // A command that is not of the list goes as typed, to every agent.
+    expect(await sendToAgents(["batman", "gem"], "/mcp list")).toMatchObject({ sent: 2, without: [] });
+    expect(calls.map((c) => c.text)).toEqual(["/mcp list", "/mcp list"]);
+  });
+
+  it("says which agents a command was not sent to", async () => {
+    await agent("batman", "claude", "running", "idle");
+    await agent("gem", "gemini", "running", "idle");
+    const warning = vi.spyOn(toast, "warning").mockImplementation(() => "");
+    await sendCommand(["batman", "gem"], "/fast");
+    expect(warning).toHaveBeenCalledWith("/fast not sent to Gem: its CLI has no such command");
   });
 });
 
@@ -217,7 +242,7 @@ describe("a Fleet, written to by name", () => {
 
   it("takes the text in its own session, as an agent does", async () => {
     await fleet("running", "idle");
-    expect(await sendToAgents(["chef"], "plan the migration")).toEqual({ sent: 1, skipped: [], waiting: [], unsuited: [], starting: [] });
+    expect(await sendToAgents(["chef"], "plan the migration")).toEqual({ sent: 1, skipped: [], waiting: [], unsuited: [], without: [], starting: [] });
     expect(calls).toEqual([{ cmd: "pty_send_text", nodeId: "chef", text: "plan the migration" }]);
   });
 

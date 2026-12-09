@@ -79,6 +79,8 @@ export const agentsMessages = defineMessages({
       fast: "Fast mode",
       status: "Version, model, account",
     },
+    // Under a command only some of the CLIs addressed take: who takes it, out of how many.
+    slashMark: (takers: readonly string[], of: number) => `${takers.length === 1 ? `${takers[0]} only` : takers.join(", ")} · ${takers.length} of ${of}`,
     targets: {
       all: "@all",
       /** In grey under a Fleet in the `@` list, where an agent shows its group. */
@@ -105,6 +107,9 @@ export const agentsMessages = defineMessages({
           ? `1 terminal without an agent ignored: ${names[0]} — ${why}`
           : `${names.length} terminals without an agent ignored: ${names.join(", ")} — ${why}`;
       },
+      // A command of the list that some agent's CLI has no word for: it went to the others.
+      without: (command: string, names: readonly string[]) =>
+        names.length === 1 ? `${command} not sent to ${names[0]}: its CLI has no such command` : `${command} not sent to ${names.join(", ")}: their CLIs have no such command`,
       paused: (count: number) => (count === 0 ? "No running agent to pause" : count === 1 ? "1 agent paused" : `${count} agents paused`),
       resumed: (count: number) => (count === 0 ? "No paused agent to resume" : count === 1 ? "1 agent resumed" : `${count} agents resumed`),
     },

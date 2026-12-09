@@ -342,7 +342,7 @@ it("keeps the file read and the remark being typed through Refresh and a click o
 });
 
 it("tells the remarks wait when the agent is still starting, and keeps them", async () => {
-  vi.mocked(sendToAgents).mockResolvedValueOnce({ sent: 0, skipped: [], waiting: [], unsuited: [], starting: ["Batman"] });
+  vi.mocked(sendToAgents).mockResolvedValueOnce({ sent: 0, skipped: [], waiting: [], unsuited: [], without: [], starting: ["Batman"] });
   vi.mocked(toast.warning).mockClear();
   await act(async () => reviewStore.getState().add({ file: "src/a.ts", line: 2, text: "Why 3?" }));
   await act(async () => button("Send to Batman").click());

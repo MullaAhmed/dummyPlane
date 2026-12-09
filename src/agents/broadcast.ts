@@ -11,7 +11,7 @@ import { nodesStore, sessionOf } from "@/store/nodes";
 import { statusOf, terminalStatusStore } from "@/store/terminalStatus";
 import { AGENTS } from "./catalog";
 import { agentsMessages } from "./messages";
-import { isSlashCommand, takesCommands } from "./slashCommands";
+import { isSlashCommand, spelledFor, takesCommands } from "./slashCommands";
 
 /** "Tout reprendre" only restarts agents dummyPlane paused less than this ago. */
 export const RESUME_WINDOW_MS = 24 * 60 * 60 * 1000;
@@ -100,9 +100,10 @@ export async function sendToAgents(
   text: string,
   onSent?: (id: string) => void,
   images: readonly string[] = [],
-): Promise<{ sent: number; skipped: string[]; waiting: string[]; unsuited: string[]; starting: string[] }> {
+): Promise<{ sent: number; skipped: string[]; waiting: string[]; unsuited: string[]; without: string[]; starting: string[] }> {
   const waiting: string[] = [];
   const unsuited: string[] = [];
+  const without: string[] = [];
   const starting: string[] = [];
   const command = isSlashCommand(text);
   const results = await Promise.all(
@@ -119,12 +120,18 @@ export async function sendToAgents(
         unsuited.push(nameOf(id));
         return null;
       }
+      // A command of the list, in its CLI's own words; one that CLI has none for is left out, and said.
+      const line = command ? spelledFor(facts.agent, text) : text;
+      if (line === null) {
+        without.push(nameOf(id));
+        return null;
+      }
       if (facts.activity === "waiting") {
         waiting.push(nameOf(id));
         return null;
       }
       try {
-        await typeInto(id, facts.agent, text, images);
+        await typeInto(id, facts.agent, line, images);
         onSent?.(id);
         return true;
       } catch {
@@ -137,6 +144,7 @@ export async function sendToAgents(
     skipped: results.filter((result): result is string => typeof result === "string"),
     waiting,
     unsuited,
+    without,
     starting,
   };
 }
@@ -214,6 +222,11 @@ export function unsuitedText(names: readonly string[]): string | null {
   return names.length === 0 ? null : messages(agentsMessages).broadcast.unsuited(names);
 }
 
+/** "/fast not sent to Cyborg: its CLI has no such command". */
+export function withoutText(command: string, names: readonly string[]): string | null {
+  return names.length === 0 ? null : messages(agentsMessages).broadcast.without(command, names);
+}
+
 export function pausedText(count: number): string {
   return messages(agentsMessages).broadcast.paused(count);
 }
@@ -225,8 +238,9 @@ export function resumedText(count: number): string {
 /** The command bar's and the fleet's send, with the toasts of ignored agents; `images`, the paths of its attachments. */
 export async function sendCommand(ids: readonly string[], text: string, images: readonly string[] = []) {
   // The wires reaching the agents show the command going down them.
-  const { skipped, waiting, unsuited, starting } = await sendToAgents(ids, text, (id) => signalWire(id, "toAgent"), images);
-  for (const warning of [skippedText(skipped), startingText(starting), waitingText(waiting), unsuitedText(unsuited)]) {
+  const { skipped, waiting, unsuited, without, starting } = await sendToAgents(ids, text, (id) => signalWire(id, "toAgent"), images);
+  const word = /^\s*(\/[\w-]+)/.exec(text)?.[1] ?? text;
+  for (const warning of [skippedText(skipped), startingText(starting), waitingText(waiting), unsuitedText(unsuited), withoutText(word, without)]) {
     if (warning) toast.warning(warning);
   }
 }
