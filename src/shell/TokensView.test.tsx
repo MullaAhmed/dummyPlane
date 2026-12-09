@@ -30,7 +30,7 @@ async function show(answer: () => unknown) {
   await nodesStore.getState().create("batman", {
     workspaceId: "w1",
     kind: "terminal",
-    payload: { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "", claudeSessionId: "s-batman" },
+    payload: { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "", sessionId: "s-batman" },
   });
   const host = document.createElement("div");
   document.body.append(host);

@@ -462,7 +462,7 @@ describe("who creates a terminal with a preset: launchAgent (the menu's launch, 
 });
 
 describe("a mission's Manager", () => {
-  const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code/proj", shell: "pwsh", command: "", claudeSessionId: "s0", role: "orchestrator", accountId: "work", model: "opus", effort: "high" };
+  const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code/proj", shell: "pwsh", command: "", sessionId: "s0", role: "orchestrator", accountId: "work", model: "opus", effort: "high" };
 
   it("takes no preset, though its project has a Default: its payload has none, its launch reads none", async () => {
     const frontend = await presets().create("p1", { name: "Frontend", model: "claude-haiku-5-5", permission: "ask" });

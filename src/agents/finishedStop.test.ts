@@ -37,7 +37,7 @@ vi.mock("@/ipc/pty", async (importOriginal) => ({
 /** Claude's prompt is up: its input box under a rule (`@/mission/ready`). */
 const PROMPT = "─────────\n❯ ";
 
-const agent: TerminalPayload = { title: "", name: "Cyborg", agent: "claude", cwd: "C:/p", shell: "default", command: "", claudeSessionId: "s-cyborg", spawnedBy: "batman" };
+const agent: TerminalPayload = { title: "", name: "Cyborg", agent: "claude", cwd: "C:/p", shell: "default", command: "", sessionId: "s-cyborg", spawnedBy: "batman" };
 const payloadOf = (id: string) => terminalOf(nodesStore.getState().nodes[id])!;
 
 async function terminal(id: string, extra: Partial<TerminalPayload> = {}, running = true) {
@@ -72,7 +72,7 @@ beforeEach(async () => {
   agentActivityStore.setState({ activities: {} });
   subagentSettingsStore.setState({ stopFinished: true });
   moving.clear();
-  await terminal("batman", { name: "Batman", spawnedBy: undefined, claudeSessionId: "s-batman" });
+  await terminal("batman", { name: "Batman", spawnedBy: undefined, sessionId: "s-batman" });
   await terminal("cyborg");
   uninstall = installFinishedStops();
 });
@@ -89,7 +89,7 @@ describe("a finished sub-agent shrunk to its card", () => {
     await wait(1);
     expect(stopTerminal).toHaveBeenCalledExactlyOnceWith("cyborg");
     // Its card reads its report, it resumes its own conversation.
-    expect(payloadOf("cyborg")).toMatchObject({ stoppedFinished: true, minimized: true, lastReport: { status: "done" }, claudeSessionId: "s-cyborg" });
+    expect(payloadOf("cyborg")).toMatchObject({ stoppedFinished: true, minimized: true, lastReport: { status: "done" }, sessionId: "s-cyborg" });
     exits("cyborg");
     await wait(10 * FINISHED_STOP_DELAY_MS);
     expect(stopTerminal).toHaveBeenCalledTimes(1);
@@ -191,17 +191,27 @@ describe("a finished sub-agent shrunk to its card", () => {
     await terminal("manager", { role: MANAGER_ROLE, fleet: "fleet" });
     await terminal("shell", { agent: "shell" });
     await terminal("remote", { remoteControl: true });
-    await terminal("gemini", { agent: "gemini" });
-    await terminal("codex", { agent: "codex" });
-    await terminal("unnamed", { claudeSessionId: undefined });
+    await terminal("aider", { agent: "aider" });
+    await terminal("codex", { agent: "codex", sessionId: undefined });
+    await terminal("unnamed", { sessionId: undefined });
     await terminal("install", { oneShot: true });
-    for (const id of ["top", "manager", "shell", "remote", "gemini", "codex", "unnamed", "install"]) reports(id);
+    for (const id of ["top", "manager", "shell", "remote", "aider", "codex", "unnamed", "install"]) reports(id);
     await wait(5 * FINISHED_STOP_DELAY_MS);
     expect(stopTerminal).not.toHaveBeenCalled();
     // Codex once it saved its thread resumes it.
-    nodesStore.getState().update("codex", { codexSessionId: "thread-1", lastReport: { status: "done", summary: "again" } });
+    nodesStore.getState().update("codex", { sessionId: "thread-1", lastReport: { status: "done", summary: "again" } });
     await wait(FINISHED_STOP_DELAY_MS);
     expect(stopTerminal).toHaveBeenCalledExactlyOnceWith("codex");
+  });
+
+  it("stops a finished Gemini or Grok Build too: each takes up the conversation dummyPlane gave it", async () => {
+    for (const id of ["gemini", "grok"] as const) {
+      await terminal(id, { agent: id, sessionId: `${id}-1` });
+      reports(id);
+    }
+    await wait(FINISHED_STOP_DELAY_MS);
+    expect(stopTerminal).toHaveBeenCalledWith("gemini");
+    expect(stopTerminal).toHaveBeenCalledWith("grok");
   });
 
   it("stops one still alive in Rust after a webview reload, not attached again", async () => {
@@ -279,7 +289,7 @@ describe("a stopped finished agent", () => {
     await stopped();
     starts();
     nodesStore.getState().update("cyborg", { minimized: undefined });
-    expect(relaunchTerminal).toHaveBeenCalledExactlyOnceWith("cyborg", expect.objectContaining({ claudeSessionId: "s-cyborg" }), "resume");
+    expect(relaunchTerminal).toHaveBeenCalledExactlyOnceWith("cyborg", expect.objectContaining({ sessionId: "s-cyborg" }), "resume");
     await wait(0);
     expect(payloadOf("cyborg").stoppedFinished).toBeUndefined();
     // Running, expanded, its report standing: nothing stops it again.
@@ -334,7 +344,7 @@ describe("a stopped finished agent", () => {
     expect(wakeable("flash")).toBe(false);
     // Running, or with no conversation to take up: never.
     expect(wakeable("batman", "batman")).toBe(false);
-    await terminal("unnamed", { claudeSessionId: undefined, stoppedFinished: true }, false);
+    await terminal("unnamed", { sessionId: undefined, stoppedFinished: true }, false);
     expect(wakeable("unnamed")).toBe(false);
   });
 

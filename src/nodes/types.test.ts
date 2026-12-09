@@ -1,16 +1,47 @@
 import { describe, expect, it } from "vitest";
 import { MAX_STORED_TASK, readFilePayload, readFleetPayload, readOutputPayload, readTerminalPayload } from "./types";
 
+describe("the one session id (AN-3b): a node saved with each CLI's own field reads into it", () => {
+  const stored = { title: "t", name: "Batman", cwd: "C:/api", shell: "default", command: "" };
+
+  it("takes Claude's conversation and Codex's thread from the fields they were kept in", () => {
+    expect(readTerminalPayload({ ...stored, agent: "claude", claudeSessionId: "c1" })?.sessionId).toBe("c1");
+    expect(readTerminalPayload({ ...stored, agent: "codex", codexSessionId: "x1" })?.sessionId).toBe("x1");
+    const read = readTerminalPayload({ ...stored, agent: "claude", claudeSessionId: "c1" });
+    expect(read).not.toHaveProperty("claudeSessionId");
+    expect(read).not.toHaveProperty("codexSessionId");
+  });
+
+  it("reads each id for its own CLI only: a Claude id left on a terminal switched to Codex is not Codex's thread", () => {
+    const left = { ...stored, claudeSessionId: "c1", codexSessionId: "x1" };
+    expect(readTerminalPayload({ ...left, agent: "codex" })?.sessionId).toBe("x1");
+    expect(readTerminalPayload({ ...left, agent: "claude" })?.sessionId).toBe("c1");
+    for (const agent of ["gemini", "grok", "aider", "shell"]) expect(readTerminalPayload({ ...left, agent }), agent).not.toHaveProperty("sessionId");
+  });
+
+  it("keeps the new field when it is there, whatever else the node holds", () => {
+    expect(readTerminalPayload({ ...stored, agent: "gemini", sessionId: "g1", claudeSessionId: "c1" })?.sessionId).toBe("g1");
+    expect(readTerminalPayload({ ...stored, agent: "claude", sessionId: "n1", claudeSessionId: "c1" })?.sessionId).toBe("n1");
+    expect(readTerminalPayload({ ...stored, agent: "claude", sessionId: "" })).not.toHaveProperty("sessionId");
+  });
+
+  it("reads the conversation kept aside in the launched settings from either name", () => {
+    const launched = { cwd: "C:/api", shell: "default", command: "", model: "", effort: "", permission: "", accountId: "" };
+    expect(readTerminalPayload({ ...stored, agent: "claude", launched: { ...launched, claudeSessionId: "old" } })?.launched?.sessionId).toBe("old");
+    expect(readTerminalPayload({ ...stored, agent: "gemini", launched: { ...launched, sessionId: "g-old" } })?.launched?.sessionId).toBe("g-old");
+  });
+});
+
 describe("readTerminalPayload", () => {
   it("reads a payload saved before agents and names existed", () => {
-    expect(readTerminalPayload({ title: "Claude Code · api", cwd: "C:/api", preset: "claude", command: "", shell: "cmd", claudeSessionId: "s1" })).toEqual({
+    expect(readTerminalPayload({ title: "Claude Code · api", cwd: "C:/api", preset: "claude", command: "", shell: "cmd", sessionId: "s1" })).toEqual({
       title: "Claude Code · api",
       name: "",
       agent: "claude",
       cwd: "C:/api",
       shell: "cmd",
       command: "",
-      claudeSessionId: "s1",
+      sessionId: "s1",
     });
   });
 
@@ -78,13 +109,13 @@ describe("readTerminalPayload", () => {
   });
 
   it("keeps across a restart that dummyPlane stopped a finished sub-agent to free its memory", () => {
-    const robin = { title: "Tests", name: "Robin", agent: "claude", cwd: "C:/code", shell: "default", command: "", spawnedBy: "batman", claudeSessionId: "s1" };
+    const robin = { title: "Tests", name: "Robin", agent: "claude", cwd: "C:/code", shell: "default", command: "", spawnedBy: "batman", sessionId: "s1" };
     expect(readTerminalPayload({ ...robin, stoppedFinished: true })).toEqual({ ...robin, stoppedFinished: true });
     expect(readTerminalPayload({ ...robin, stoppedFinished: "yes" })).toEqual(robin);
   });
 
   it("keeps across a restart that the agent of a terminal was started by hand in its shell, for an agent only", () => {
-    const batman = { title: "Claude · api", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "", claudeSessionId: "s1" };
+    const batman = { title: "Claude · api", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "", sessionId: "s1" };
     expect(readTerminalPayload({ ...batman, fromShell: true })).toEqual({ ...batman, fromShell: true });
     expect(readTerminalPayload({ ...batman, fromShell: "yes" })).toEqual(batman);
     // A shell has no agent to have started in it.
@@ -129,7 +160,7 @@ describe("readFleetPayload", () => {
 });
 
 describe("a fleet's session", () => {
-  const session = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code", shell: "default", command: "", claudeSessionId: "s1", role: "orchestrator" };
+  const session = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code", shell: "default", command: "", sessionId: "s1", role: "orchestrator" };
 
   it("reads it back as the fleet's Claude session", () => {
     expect(readFleetPayload({ name: "Chef", session })).toEqual({ name: "Chef", session });

@@ -53,7 +53,8 @@
       "traits": {
         "paletteLaunch": true,
         "presets": true,
-        "deleteWarning": false
+        "deleteWarning": false,
+        "ownSessionId": true
       },
       "cells": {
         "tools": {
@@ -198,7 +199,8 @@
       "traits": {
         "paletteLaunch": true,
         "presets": false,
-        "deleteWarning": false
+        "deleteWarning": false,
+        "ownSessionId": false
       },
       "cells": {
         "tools": {
@@ -355,7 +357,8 @@
       "traits": {
         "paletteLaunch": true,
         "presets": false,
-        "deleteWarning": true
+        "deleteWarning": true,
+        "ownSessionId": true
       },
       "cells": {
         "tools": {
@@ -401,21 +404,21 @@
           "check": "cli-not-installed"
         },
         "sessionId": {
-          "state": "buildable",
-          "how": "--session-id",
-          "source": "S11",
+          "state": "built",
+          "how": "--session-id <id>, an id dummyPlane gives it at start (unverified: Gemini is not installed here)",
+          "source": "src-tauri/src/agents/cli/gemini.rs",
           "check": "cli-not-installed"
         },
         "resume": {
-          "state": "buildable",
-          "how": "--resume <id>",
-          "source": "S11",
+          "state": "built",
+          "how": "--resume <id> (unverified: Gemini is not installed here)",
+          "source": "src-tauri/src/agents/cli/gemini.rs",
           "check": "cli-not-installed"
         },
         "continue": {
-          "state": "probe",
-          "how": "its own latest-session flag, not yet looked up",
-          "source": "S11",
+          "state": "built",
+          "how": "--resume latest, the latest session of the folder (unverified: Gemini is not installed here)",
+          "source": "src-tauri/src/agents/cli/gemini.rs",
           "check": "cli-not-installed"
         },
         "model": {
@@ -527,7 +530,8 @@
       "traits": {
         "paletteLaunch": true,
         "presets": false,
-        "deleteWarning": false
+        "deleteWarning": false,
+        "ownSessionId": true
       },
       "cells": {
         "tools": {
@@ -699,7 +703,8 @@
       "traits": {
         "paletteLaunch": true,
         "presets": false,
-        "deleteWarning": false
+        "deleteWarning": false,
+        "ownSessionId": false
       },
       "cells": {
         "tools": {
@@ -871,7 +876,8 @@
       "traits": {
         "paletteLaunch": true,
         "presets": false,
-        "deleteWarning": false
+        "deleteWarning": false,
+        "ownSessionId": true
       },
       "cells": {
         "tools": {
@@ -917,21 +923,21 @@
           "check": "cli-not-installed"
         },
         "sessionId": {
-          "state": "buildable",
-          "how": "-s <UUID> names a new session",
-          "source": "S40",
+          "state": "built",
+          "how": "-s <uuid> names a new session (unverified: Grok Build is not installed here)",
+          "source": "src-tauri/src/agents/cli/grok.rs",
           "check": "cli-not-installed"
         },
         "resume": {
-          "state": "buildable",
-          "how": "-r <id>",
-          "source": "S40",
+          "state": "built",
+          "how": "-r <id> (unverified: Grok Build is not installed here)",
+          "source": "src-tauri/src/agents/cli/grok.rs",
           "check": "cli-not-installed"
         },
         "continue": {
-          "state": "buildable",
-          "how": "-c continues the latest session of the folder",
-          "source": "S40",
+          "state": "built",
+          "how": "-c, the latest session of the folder (unverified: Grok Build is not installed here)",
+          "source": "src-tauri/src/agents/cli/grok.rs",
           "check": "cli-not-installed"
         },
         "model": {
@@ -1043,7 +1049,8 @@
       "traits": {
         "paletteLaunch": true,
         "presets": false,
-        "deleteWarning": false
+        "deleteWarning": false,
+        "ownSessionId": false
       },
       "cells": {
         "tools": {
@@ -1212,7 +1219,8 @@
       "traits": {
         "paletteLaunch": true,
         "presets": false,
-        "deleteWarning": false
+        "deleteWarning": false,
+        "ownSessionId": false
       },
       "cells": {
         "tools": {
@@ -1384,7 +1392,8 @@
       "traits": {
         "paletteLaunch": true,
         "presets": false,
-        "deleteWarning": false
+        "deleteWarning": false,
+        "ownSessionId": false
       },
       "cells": {
         "tools": {
@@ -1533,7 +1542,8 @@
       "traits": {
         "paletteLaunch": true,
         "presets": false,
-        "deleteWarning": false
+        "deleteWarning": false,
+        "ownSessionId": false
       },
       "cells": {
         "tools": {
@@ -1629,7 +1639,8 @@
       "traits": {
         "paletteLaunch": false,
         "presets": false,
-        "deleteWarning": false
+        "deleteWarning": false,
+        "ownSessionId": false
       },
       "cells": {
         "tools": {

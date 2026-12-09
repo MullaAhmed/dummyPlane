@@ -9,20 +9,26 @@ const claude: TerminalPayload = {
   cwd: "C:/api",
   shell: "cmd",
   command: "",
-  claudeSessionId: "s1",
+  sessionId: "s1",
 };
 
 describe("cloneTerminalPayload", () => {
   it("keeps agent, folder and shell; gives a new name and a new conversation", () => {
     const copy = cloneTerminalPayload(claude, "Superman");
     expect(copy).toMatchObject({ title: "Claude · api", agent: "claude", cwd: "C:/api", shell: "cmd", name: "Superman" });
-    expect(copy.claudeSessionId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(copy.claudeSessionId).not.toBe("s1");
+    expect(copy.sessionId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(copy.sessionId).not.toBe("s1");
   });
 
-  it("gives no conversation to other agents", () => {
-    const copy = cloneTerminalPayload({ ...claude, agent: "codex", claudeSessionId: undefined }, "Aquaman");
-    expect(copy.claudeSessionId).toBeUndefined();
+  it("gives no conversation to a CLI that names its own, and an id of its own to Gemini and Grok Build", () => {
+    // The source's conversation is never the copy's, whichever CLI it is.
+    const copy = cloneTerminalPayload({ ...claude, agent: "codex", sessionId: "thread" }, "Aquaman");
+    expect(copy.sessionId).toBeUndefined();
+    for (const agent of ["gemini", "grok"] as const) {
+      const other = cloneTerminalPayload({ ...claude, agent, sessionId: "s1" }, "Flash");
+      expect(other.sessionId, agent).toMatch(/^[0-9a-f-]{36}$/);
+      expect(other.sessionId, agent).not.toBe("s1");
+    }
   });
 });
 
@@ -38,7 +44,7 @@ it("leaves the router's model and Remote Control behind: they were the source's"
 });
 
 it("copies a one-shot terminal as a plain shell: an install never runs again unasked (review)", () => {
-  const install: TerminalPayload = { ...claude, agent: "custom", command: "irm https://x | iex", oneShot: true, claudeSessionId: undefined };
+  const install: TerminalPayload = { ...claude, agent: "custom", command: "irm https://x | iex", oneShot: true, sessionId: undefined };
   const copy = cloneTerminalPayload(install, "Superman");
   expect(copy).toMatchObject({ agent: "shell", command: "", cwd: "C:/api", shell: "cmd" });
   expect(copy.oneShot).toBeUndefined();

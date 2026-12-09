@@ -1,5 +1,6 @@
 import { openLogDir } from "@/app/logs";
 import { Button } from "@/components/ui/button";
+import { relaunchMode } from "@/nodes/terminal/launch";
 import { relaunchTerminal } from "@/nodes/terminal/registry";
 import { nodesStore } from "@/store/nodes";
 import { useMessages } from "@/i18n";
@@ -18,7 +19,7 @@ export function ToolsUnavailable({ nodeId, message }: { nodeId: string; message:
   const retry = () => {
     const record = nodesStore.getState().nodes[nodeId];
     const session = record?.kind === "fleet" ? record.payload.session : undefined;
-    if (session) void relaunchTerminal(nodeId, session, session.claudeSessionId ? "resume" : "new");
+    if (session) void relaunchTerminal(nodeId, session, relaunchMode(session));
   };
   return (
     <div role="alert" className="absolute inset-0 z-10 grid place-items-center bg-dp-terminal p-4">

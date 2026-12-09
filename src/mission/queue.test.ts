@@ -83,7 +83,7 @@ vi.mock("./manager", async (importOriginal) => {
   };
 });
 
-const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code/proj", shell: "default", command: "", claudeSessionId: "s0", role: "orchestrator" };
+const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code/proj", shell: "default", command: "", sessionId: "s0", role: "orchestrator" };
 const done = { summary: "Login fait", status: "termine" as const, at: 600_000 };
 const member = (nodeId: string, name: string, extra: Partial<Member> = {}): Member => ({
   nodeId, name, task: "Login", budgetMin: 20, linked: true, branch: `dummyplane/auth-${nodeId}`, worktree: `C:/w/${nodeId}`, sentAt: 0, ...extra,
@@ -114,7 +114,7 @@ async function setup(mission: Partial<Mission>) {
       },
     },
   });
-  await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: { ...session, role: undefined, name: "Batman", claudeSessionId: "old", steps: [{ title: "Plan", state: "fait" }] } });
+  await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: { ...session, role: undefined, name: "Batman", sessionId: "old", steps: [{ title: "Plan", state: "fait" }] } });
 }
 
 beforeEach(() => {
@@ -228,7 +228,7 @@ describe("an agent that reports « done »", () => {
     expect(missionAddAgent).toHaveBeenCalledWith("C:/code/proj", "auth", created()[0].name);
     expect(vi.mocked(addTerminal).mock.calls[0][3]).toBe("f1");
     const batman = terminalOf(nodesStore.getState().nodes.batman)!;
-    expect(batman.claudeSessionId).toBe("old");
+    expect(batman.sessionId).toBe("old");
     expect(batman.steps).toEqual([{ title: "Plan", state: "fait" }]);
     expect(relaunchTerminal).not.toHaveBeenCalled();
     await vi.waitFor(() => expect(ptySendText).toHaveBeenCalled());
@@ -440,7 +440,7 @@ describe("an agent that reports « blocked » or « failed »", () => {
     const batman = missionNow().members[0];
     expect(batman).toMatchObject({ task: "Login", report: stuck, abandoned: true });
     expect(batman.past).toBeUndefined();
-    expect(terminalOf(nodesStore.getState().nodes.batman)!.claudeSessionId).toBe("old");
+    expect(terminalOf(nodesStore.getState().nodes.batman)!.sessionId).toBe("old");
     expect(morningReport(missionNow(), Date.now()).failed).toEqual([expect.objectContaining({ agent: "Batman", task: "Login", status: "bloque" })]);
   });
 

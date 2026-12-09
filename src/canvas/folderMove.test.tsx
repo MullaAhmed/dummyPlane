@@ -59,7 +59,7 @@ const claudeIn = (cwd: string, patch: Partial<TerminalPayload> = {}): TerminalPa
   cwd,
   shell: "default",
   command: "",
-  claudeSessionId: "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10",
+  sessionId: "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10",
   ...patch,
 });
 
@@ -150,7 +150,7 @@ it("says a running terminal stays in its old folder until it restarts, and offer
   await act(async () => options.action!.onClick(new MouseEvent("click")));
   await until(() => spawns.length === 2);
   expect(spawns[1].cwd).toBe("D:/work/web");
-  expect(spawns[1].claude?.sessionId).toBe(stored().claudeSessionId);
+  expect(spawns[1].claude?.sessionId).toBe(stored().sessionId);
   expect(spawns[1].claude?.sessionId).not.toBe(spawns[0].claude?.sessionId);
 });
 
@@ -160,10 +160,10 @@ it("moved back to the folder it runs in, keeps the conversation that runs there,
   const runs = spawns[0].claude!.sessionId;
   await showEdit();
   await pickFolder("D:/work/web");
-  expect(stored().claudeSessionId).not.toBe(runs);
+  expect(stored().sessionId).not.toBe(runs);
   await pickFolder("D:\\work\\api");
   expect(stored().cwd).toBe("D:\\work\\api");
-  expect(stored().claudeSessionId).toBe(runs);
+  expect(stored().sessionId).toBe(runs);
   // Not a new conversation: the one that runs goes on, and nothing waits for a restart.
   expect(info.mock.calls[info.mock.calls.length - 1]).toEqual(["Back in api, where it runs: its conversation goes on"]);
   expect(notice()).toBeNull();
@@ -185,7 +185,7 @@ it("keeps the toast short for a stopped terminal: its next launch is already in 
 
 it("offers the restart in the toast of any agent, without a conversation to speak of", async () => {
   const info = vi.spyOn(toast, "info");
-  await startedIn("D:/work/api", { agent: "codex", claudeSessionId: undefined });
+  await startedIn("D:/work/api", { agent: "codex", sessionId: undefined });
   await showEdit();
   await pickFolder("D:/work/web");
   expect(info).toHaveBeenCalledTimes(1);
@@ -225,7 +225,7 @@ it("shows at the top of the Folder row where it still runs, with a real restart 
 it("offers nothing after a start that gave its new conversation the profile in use", async () => {
   accountsStore.setState({ profiles: [{ id: "work", name: "Work", configDir: "C:/claude-work" }], active: "work", loaded: true });
   // No conversation yet: it starts a new one, on the profile in use, which its node keeps.
-  await startedIn("D:/work/api", { claudeSessionId: undefined });
+  await startedIn("D:/work/api", { sessionId: undefined });
   await showEdit();
   expect(stored().accountId).toBe("work");
   expect(stored().launched).toMatchObject({ cwd: "D:/work/api", accountId: "work" });
@@ -341,7 +341,7 @@ it("resumes the conversation Claude runs by hand in another folder there, once t
   await claudeRunsIn("D:/work/upload");
   expect(runningNote()?.textContent).toBe("Claude is running in upload");
   await act(async () => adoptButton()!.click());
-  expect(stored()).toMatchObject({ cwd: "D:/work/upload", title: "Claude · upload", claudeSessionId: HAND_STARTED });
+  expect(stored()).toMatchObject({ cwd: "D:/work/upload", title: "Claude · upload", sessionId: HAND_STARTED });
   // Claude runs there: no "Still running in api", no other restart offered, no note.
   expect(notice()).toBeNull();
   expect(buttonNamed("Restart now")).toBeUndefined();
@@ -359,11 +359,11 @@ it("resumes the conversation Claude runs by hand in another folder there, once t
 
 it("keeps the terminal's own conversation when that is the one Claude runs by hand in the other folder", async () => {
   await startedIn("D:/work/api");
-  const own = stored().claudeSessionId!;
+  const own = stored().sessionId!;
   await showEdit();
   await claudeRunsIn("D:/work/upload", own);
   await act(async () => adoptButton()!.click());
-  expect(stored()).toMatchObject({ cwd: "D:/work/upload", title: "Batman", claudeSessionId: own });
+  expect(stored()).toMatchObject({ cwd: "D:/work/upload", title: "Batman", sessionId: own });
   restartTerminal("t1");
   await until(() => spawns.length === 2);
   expect(spawns[1]).toMatchObject({ cwd: "D:/work/upload", claude: { mode: "resume", sessionId: own } });
@@ -380,7 +380,7 @@ it("takes the move's offer away when the folder Claude runs in is made the termi
   dismiss.mockClear();
   await act(async () => adoptButton()!.click());
   // The move's new conversation gives way to the one Claude runs.
-  expect(stored()).toMatchObject({ cwd: "D:/work/upload", claudeSessionId: HAND_STARTED });
+  expect(stored()).toMatchObject({ cwd: "D:/work/upload", sessionId: HAND_STARTED });
   expect(notice()).toBeNull();
   expect(buttonNamed("Restart in web")).toBeUndefined();
   expect(dismiss).toHaveBeenCalledWith("folder-move:t1");

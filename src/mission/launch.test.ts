@@ -107,7 +107,7 @@ vi.mock("./manager", async (importOriginal) => {
 const inView = { reveal: true };
 const quiet = { reveal: false, source: "mission" };
 
-const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code/proj", shell: "default", command: "", claudeSessionId: "s0", role: "orchestrator" };
+const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code/proj", shell: "default", command: "", sessionId: "s0", role: "orchestrator" };
 const plan = [
   { title: "Login", brief: "Fais le login.", agent: "Batman", budgetMin: 20 },
   { title: "API", brief: "Fais l'API\npuis teste", agent: "nouveau", budgetMin: 30 },
@@ -127,7 +127,7 @@ async function setup(mission: Partial<Mission> = {}) {
   await nodesStore.getState().create("batman", {
     workspaceId: "w1",
     kind: "terminal",
-    payload: { ...session, role: undefined, name: "Batman", claudeSessionId: "old", steps: [{ title: "Plan", state: "fait" }] },
+    payload: { ...session, role: undefined, name: "Batman", sessionId: "old", steps: [{ title: "Plan", state: "fait" }] },
   });
 }
 
@@ -339,9 +339,9 @@ describe("launchMission", () => {
     ]);
     const batman = terminalOf(nodesStore.getState().nodes.batman)!;
     expect(batman.cwd).toBe("C:/code/proj.worktrees/auth-batman");
-    expect(batman.claudeSessionId).not.toBe("old");
+    expect(batman.sessionId).not.toBe("old");
     expect(batman.steps).toBeUndefined();
-    expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ cwd: batman.cwd, claudeSessionId: batman.claudeSessionId }), "new");
+    expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ cwd: batman.cwd, sessionId: batman.sessionId }), "new");
     // The board and its Manager come into view (the user just asked for them); the new agents are the Manager's sub-agents.
     expect(setUpBoard).toHaveBeenCalledWith("chef", "w1", expect.objectContaining({ name: "Auth" }), "claude", inView, expect.any(String));
     expect(addTerminal).toHaveBeenCalledWith(
@@ -1440,7 +1440,7 @@ describe("reassignTask", () => {
     await nodesStore.getState().create("n1", {
       workspaceId: "w1",
       kind: "terminal",
-      payload: { ...session, role: undefined, name: "Aquaman", claudeSessionId: "s-aquaman", spawnedBy: "m1", lastReport: { status: "done", summary: "API faite" }, minimized: true, stoppedFinished: true },
+      payload: { ...session, role: undefined, name: "Aquaman", sessionId: "s-aquaman", spawnedBy: "m1", lastReport: { status: "done", summary: "API faite" }, minimized: true, stoppedFinished: true },
     });
     terminalStatusStore.getState().set("n1", { state: "exited", code: 1 });
     vi.mocked(relaunchTerminal).mockImplementationOnce(async (id) => terminalStatusStore.getState().set(id, { state: "running" }));
@@ -1450,7 +1450,7 @@ describe("reassignTask", () => {
     expect(relaunchTerminal).not.toHaveBeenCalled();
     canvasStore.setState({ api: { getSceneElementsIncludingDeleted: () => [{ id: "n1", isDeleted: false }] } as never });
     expect(await reassignTask("chef", "batman", "Aquaman")).toEqual({ name: "Aquaman" });
-    expect(relaunchTerminal).toHaveBeenCalledExactlyOnceWith("n1", expect.objectContaining({ claudeSessionId: "s-aquaman" }), "resume");
+    expect(relaunchTerminal).toHaveBeenCalledExactlyOnceWith("n1", expect.objectContaining({ sessionId: "s-aquaman" }), "resume");
     expect(missionNow().members[1]).toMatchObject({ task: "Login", report: undefined });
     await vi.waitFor(() => expect(ptySendText).toHaveBeenCalledWith("n1", expect.stringContaining("Taking over Batman's work")));
     // Typed once its session runs, never into its shell before.
@@ -2541,7 +2541,7 @@ describe("a sub-task's agent preset", () => {
         plan: [{ ...plan[0], agent: "nouveau", preset: planned(FRONTEND) }, plan[1]],
         members: [member("batman", "Batman", true, { task: "Login" }), member("n1", "Aquaman", false, { task: "API", report, merged: true })],
       });
-      await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "terminal", payload: { ...session, role: undefined, name: "Aquaman", claudeSessionId: "s-aquaman", ...aquaman } });
+      await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "terminal", payload: { ...session, role: undefined, name: "Aquaman", sessionId: "s-aquaman", ...aquaman } });
     };
 
     it("says it keeps the kit it was started with, naming the preset only a new agent starts from", async () => {

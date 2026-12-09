@@ -603,7 +603,7 @@ describe("the fleet's tools", () => {
     it("starts again a member dummyPlane stopped once it had finished, and writes once its session is ready", async () => {
       vi.mocked(ptySendText).mockClear();
       vi.mocked(notify).mockClear();
-      nodesStore.getState().update("batman", { claudeSessionId: "s-batman", stoppedFinished: true });
+      nodesStore.getState().update("batman", { sessionId: "s-batman", stoppedFinished: true });
       terminalStatusStore.getState().set("batman", { state: "exited", code: 1 });
       canvasStore.setState({ api: { getSceneElements: () => [], getSceneElementsIncludingDeleted: () => [{ id: "batman", isDeleted: false }] } as never });
       let wake!: (ready: boolean) => void;
@@ -633,7 +633,7 @@ describe("the fleet's tools", () => {
         expect(wakeFinished).not.toHaveBeenCalled();
       } finally {
         canvasStore.setState({ api: { getSceneElements: () => [], getSceneElementsIncludingDeleted: () => [] } as never });
-        nodesStore.getState().update("batman", { claudeSessionId: undefined, stoppedFinished: undefined });
+        nodesStore.getState().update("batman", { sessionId: undefined, stoppedFinished: undefined });
         terminalStatusStore.getState().set("batman", { state: "running" });
       }
     });

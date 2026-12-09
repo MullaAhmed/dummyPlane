@@ -7,8 +7,8 @@ import { nodesStore, sessionOf, updateSession } from "@/store/nodes";
  */
 export function rememberCodexSession(nodeId: string, sessionId: string) {
   const session = sessionOf(nodesStore.getState().nodes[nodeId]);
-  if (session?.agent !== "codex" || session.codexSessionId === sessionId) return;
-  updateSession(nodeId, { codexSessionId: sessionId });
+  if (session?.agent !== "codex" || session.sessionId === sessionId) return;
+  updateSession(nodeId, { sessionId });
 }
 
 export function installCodexSessions() {

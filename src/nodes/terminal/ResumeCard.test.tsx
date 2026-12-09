@@ -45,7 +45,7 @@ it("does not promise it on a one-shot command, which only the click runs again",
 });
 
 it("over a shell whose Claude exited, offers the conversation back and says typing goes to the shell", async () => {
-  const claude: TerminalPayload = { ...payload, title: "Claude", agent: "claude", command: "", claudeSessionId: "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10" };
+  const claude: TerminalPayload = { ...payload, title: "Claude", agent: "claude", command: "", sessionId: "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10" };
   await act(async () => root.render(<ResumeCard nodeId="n" payload={claude} status={{ state: "running" }} left />));
   expect(host.textContent).toContain("Claude exited");
   expect(host.textContent).toContain("type claude in the shell");

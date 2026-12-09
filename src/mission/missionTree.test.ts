@@ -28,7 +28,7 @@ vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/nodes/terminal/registry", () => ({ stopTerminal: vi.fn(), markForAutostart: vi.fn(), quietFor: vi.fn(() => 0), freshText: vi.fn(() => "") }));
 vi.mock("@/agents/terminals", () => ({ addTerminal: vi.fn(), removeNodes: vi.fn(), removeFromStoredScene: vi.fn() }));
 
-const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code/proj", shell: "default", command: "", claudeSessionId: "s0", role: "orchestrator" };
+const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code/proj", shell: "default", command: "", sessionId: "s0", role: "orchestrator" };
 const member = (name: string): TerminalPayload => ({ title: name, name, agent: "claude", cwd: `C:/w/${name}`, shell: "default", command: "" });
 const live = () => (cachedElements("w1") ?? []).filter((e) => !e.isDeleted);
 const element = (id: string) => live().find((e) => e.id === id)!;

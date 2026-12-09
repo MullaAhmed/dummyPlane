@@ -117,17 +117,17 @@ it("does not read a row whose kind is the in-memory name: that was never saved",
 });
 
 it("finds a node's Claude session, a terminal's own or a fleet's, and changes it where it lives", async () => {
-  const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code", shell: "default", command: "", claudeSessionId: "s1", role: "orchestrator" };
-  await nodesStore.getState().create("t1", { workspaceId: "w1", kind: "terminal", payload: { ...payload, agent: "claude", claudeSessionId: "s0" } });
+  const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code", shell: "default", command: "", sessionId: "s1", role: "orchestrator" };
+  await nodesStore.getState().create("t1", { workspaceId: "w1", kind: "terminal", payload: { ...payload, agent: "claude", sessionId: "s0" } });
   await nodesStore.getState().create("o1", { workspaceId: "w1", kind: "fleet", payload: { name: "Chef", session } });
   await nodesStore.getState().create("o2", { workspaceId: "w1", kind: "fleet", payload: { name: "Ancien" } });
   expect(sessionOf(nodesStore.getState().nodes.o1)).toEqual(session);
   expect(sessionOf(nodesStore.getState().nodes.o2)).toBeUndefined();
-  updateSession("o1", { claudeSessionId: "s2" });
-  updateSession("t1", { claudeSessionId: "s3" });
-  updateSession("o2", { claudeSessionId: "s4" });
-  expect(nodesStore.getState().nodes.o1.payload).toEqual({ name: "Chef", session: { ...session, claudeSessionId: "s2" } });
-  expect(sessionOf(nodesStore.getState().nodes.t1)?.claudeSessionId).toBe("s3");
+  updateSession("o1", { sessionId: "s2" });
+  updateSession("t1", { sessionId: "s3" });
+  updateSession("o2", { sessionId: "s4" });
+  expect(nodesStore.getState().nodes.o1.payload).toEqual({ name: "Chef", session: { ...session, sessionId: "s2" } });
+  expect(sessionOf(nodesStore.getState().nodes.t1)?.sessionId).toBe("s3");
   expect(nodesStore.getState().nodes.o2.payload).toEqual({ name: "Ancien" });
 });
 

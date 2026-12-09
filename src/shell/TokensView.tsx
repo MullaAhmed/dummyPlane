@@ -45,7 +45,7 @@ export function TokensView({ onBack }: { onBack: () => void }) {
   const names = new Map<string, string>();
   for (const record of Object.values(nodes)) {
     const session = sessionOf(record);
-    if (session?.claudeSessionId) names.set(session.claudeSessionId, session.name || AGENTS[session.agent].label);
+    if (session?.agent === "claude" && session.sessionId) names.set(session.sessionId, session.name || AGENTS[session.agent].label);
   }
 
   const columns = report ? bars(report.days) : [];

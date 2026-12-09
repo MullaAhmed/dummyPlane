@@ -48,7 +48,7 @@ beforeEach(() => {
 afterEach(() => clearMocks());
 
 async function addTerminalNode(id: string, extra: Partial<TerminalPayload> = {}) {
-  const payload: TerminalPayload = { ...newTerminalPayload({ title: "", cwd: "C:/code/app", agent: "claude", command: "", shell: "default" }, id), claudeSessionId: "s1", ...extra };
+  const payload: TerminalPayload = { ...newTerminalPayload({ title: "", cwd: "C:/code/app", agent: "claude", command: "", shell: "default" }, id), sessionId: "s1", ...extra };
   await nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload });
   return payload;
 }

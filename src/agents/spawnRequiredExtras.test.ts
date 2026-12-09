@@ -49,7 +49,7 @@ async function addFleet() {
 }
 
 async function addAgent() {
-  const payload: TerminalPayload = { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code/wt", shell: "pwsh", command: "", claudeSessionId: "s" };
+  const payload: TerminalPayload = { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code/wt", shell: "pwsh", command: "", sessionId: "s" };
   await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload });
   scene.push({ ...createNodeElement("terminal", { x: 0, y: 0 }), id: "batman" } as unknown as ExcalidrawElement);
   running("batman");

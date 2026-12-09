@@ -77,7 +77,7 @@ function nodesNamed(raw: string, workspaceId: string, live: ReadonlySet<string>)
   if (link?.kind) return [];
   const wanted = raw.toLowerCase();
   const entries = Object.entries(nodes);
-  const bySession = entries.filter(([, r]) => r.kind === "terminal" && (r.payload.claudeSessionId?.toLowerCase() === wanted || r.payload.codexSessionId?.toLowerCase() === wanted));
+  const bySession = entries.filter(([, r]) => r.kind === "terminal" && r.payload.sessionId?.toLowerCase() === wanted);
   if (bySession.length > 0) return narrowed(bySession, workspaceId, live);
   const agents = entries.filter(([, r]) => r.kind === "terminal" && answersTo(r.payload, raw));
   return narrowed(agents.length > 0 ? agents : entries.filter(([, r]) => r.kind === "fleet" && sameName(r.payload.name, raw)), workspaceId, live);

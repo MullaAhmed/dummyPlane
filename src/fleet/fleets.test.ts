@@ -131,7 +131,7 @@ it("looks for the agents first when they were never listed", async () => {
 });
 
 it("gives a copied fleet a session of its own, created when shown", async () => {
-  const session = { title: "Chef", name: "Chef", agent: "claude" as const, cwd: "C:/code", shell: "default" as const, command: "", claudeSessionId: "s1", role: "orchestrator" as const };
+  const session = { title: "Chef", name: "Chef", agent: "claude" as const, cwd: "C:/code", shell: "default" as const, command: "", sessionId: "s1", role: "orchestrator" as const };
   await nodesStore.getState().create("chef", { workspaceId: "w1", kind: "fleet", payload: { name: "Chef", session } });
   scene = [{ id: "copie", type: "embeddable", customData: { kind: STORED_FLEET_KIND }, frameId: null }];
   await adoptCopies("w1", [{ id: "copie", sourceId: "chef" }]);

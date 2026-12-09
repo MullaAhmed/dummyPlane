@@ -1,10 +1,10 @@
+import { startsWithOwnId } from "@/agents/capabilities";
 import type { TerminalPayload } from "@/nodes/types";
 
 /** A new agent copying another: same agent, folder and shell; its own name and conversation. */
 export function cloneTerminalPayload(source: TerminalPayload, name: string): TerminalPayload {
   const copy: TerminalPayload = { ...source, name };
-  delete copy.claudeSessionId;
-  delete copy.codexSessionId;
+  delete copy.sessionId;
   // Its steps belong to the source's conversation.
   delete copy.steps;
   // A copy starts its agent itself: nothing of the source's shell stands for it.
@@ -36,6 +36,6 @@ export function cloneTerminalPayload(source: TerminalPayload, name: string): Ter
     copy.command = "";
     delete copy.oneShot;
   }
-  if (copy.agent === "claude") copy.claudeSessionId = crypto.randomUUID();
+  if (startsWithOwnId(copy.agent)) copy.sessionId = crypto.randomUUID();
   return copy;
 }

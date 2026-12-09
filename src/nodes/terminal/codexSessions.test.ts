@@ -19,14 +19,15 @@ describe("the conversation Codex saved", () => {
     await nodesStore.getState().create("f", { workspaceId: "w", kind: "fleet", payload: { name: "Fleet", session: fleetSession("Fleet", options, "codex") } });
     rememberCodexSession("a", THREAD);
     rememberCodexSession("f", THREAD);
-    expect(sessionOf(nodesStore.getState().nodes.a)?.codexSessionId).toBe(THREAD);
-    expect(sessionOf(nodesStore.getState().nodes.f)?.codexSessionId).toBe(THREAD);
+    expect(sessionOf(nodesStore.getState().nodes.a)?.sessionId).toBe(THREAD);
+    expect(sessionOf(nodesStore.getState().nodes.f)?.sessionId).toBe(THREAD);
   });
 
   it("is ignored by a terminal that no longer runs Codex", async () => {
     await nodesStore.getState().create("c", { workspaceId: "w", kind: "terminal", payload: newTerminalPayload({ ...options, title: "", agent: "claude", command: "" }) });
+    const own = sessionOf(nodesStore.getState().nodes.c)?.sessionId;
     rememberCodexSession("c", THREAD);
-    expect(sessionOf(nodesStore.getState().nodes.c)?.codexSessionId).toBeUndefined();
+    expect(sessionOf(nodesStore.getState().nodes.c)?.sessionId).toBe(own);
     rememberCodexSession("gone", THREAD);
   });
 });

@@ -41,6 +41,12 @@ export interface Traits {
   presets: boolean;
   /** The ＋ menu says outright that nothing stops its deletes. AN-52: `deleteGuard` is not built. */
   deleteWarning: boolean;
+  /**
+   * The CLI is started on a conversation id that dummyPlane gives it (Claude `--session-id`, Gemini `--session-id`,
+   * Grok Build `-s`): a terminal holds one from its creation, and a new conversation is a new id. Without it the CLI
+   * names its own, once it has saved it, and the terminal learns it (Codex's notify).
+   */
+  ownSessionId: boolean;
 }
 
 interface AgentEntry {
@@ -95,6 +101,9 @@ export const answersDialogs = (agent: AgentId): boolean => can(agent, "dialogs")
 export const attachesPastedImages = (agent: AgentId): boolean => can(agent, "images");
 /** `run_command` types its slash commands. */
 export const canRunCommand = (agent: AgentId): boolean => can(agent, "commands");
+/** Whether a terminal of this CLI is started on an id dummyPlane gives it: it has its conversation before it runs. */
+export const startsWithOwnId = (agent: AgentId): boolean => AGENTS[agent].traits.ownSessionId && can(agent, "sessionId");
+
 export const hasPresets = (agent: AgentId): boolean => AGENTS[agent].traits.presets;
 
 /** A CLI with an agent in it; a Shell or a Custom command would run `/effort` as a program. */

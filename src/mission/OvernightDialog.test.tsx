@@ -26,7 +26,7 @@ vi.mock("sonner", () => ({ toast: { info: vi.fn(), error: vi.fn(), success: vi.f
 let host: HTMLDivElement;
 let root: Root;
 
-const session = { title: "Chef", name: "Chef", agent: "claude" as "claude" | "codex", cwd: "C:/p", shell: "default" as const, command: "", role: "orchestrator" as const, claudeSessionId: "s1" };
+const session = { title: "Chef", name: "Chef", agent: "claude" as "claude" | "codex", cwd: "C:/p", shell: "default" as const, command: "", role: "orchestrator" as const, sessionId: "s1" };
 
 async function show(mission: Partial<Mission> = {}, withSession?: Partial<typeof session> & { linear?: true }) {
   await nodesStore.getState().create("chef", { workspaceId: "w1", kind: "fleet", payload: { name: "Chef", ...(withSession ? { session: { ...session, ...withSession } } : {}), mission: { ...NEW_MISSION, ...mission } } });

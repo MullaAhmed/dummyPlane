@@ -113,7 +113,7 @@ afterEach(() => {
 
 it("starts a stopped terminal again on a keystroke, but not while it is being started already (review 12 Nov)", async () => {
   mockIPC(() => undefined);
-  await nodesStore.getState().create(node, { workspaceId: "w1", kind: "terminal", payload: { ...payload, claudeSessionId: "s-old" } });
+  await nodesStore.getState().create(node, { workspaceId: "w1", kind: "terminal", payload: { ...payload, sessionId: "s-old" } });
   mountTerminal(node, host(), payload, 1);
   terminalStatusStore.getState().set(node, { state: "exited", code: 0 });
   const press = () => keyListeners.get(xtermOf(node)!)!({ key: "a", domEvent: new KeyboardEvent("keydown", { key: "a" }) });
@@ -124,7 +124,7 @@ it("starts a stopped terminal again on a keystroke, but not while it is being st
     await Promise.resolve();
     expect(relaunchSession).not.toHaveBeenCalled();
     // No new conversation stored for a start that did not happen.
-    expect(sessionOf(nodesStore.getState().nodes[node])?.claudeSessionId).toBe("s-old");
+    expect(sessionOf(nodesStore.getState().nodes[node])?.sessionId).toBe("s-old");
   } finally {
     terminalStatusStore.getState().restart(node, -1);
   }
@@ -139,7 +139,7 @@ it("starts a stopped terminal again on a keystroke, but not while it is being st
 it("resumes a stopped agent's conversation when the user types in it, as its card's click does (bug 16 Nov)", async () => {
   mockIPC(() => undefined);
   const conversation = "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10";
-  await nodesStore.getState().create(node, { workspaceId: "w1", kind: "terminal", payload: { ...payload, claudeSessionId: conversation } });
+  await nodesStore.getState().create(node, { workspaceId: "w1", kind: "terminal", payload: { ...payload, sessionId: conversation } });
   mountTerminal(node, host(), payload, 1);
   // Restored stopped after the app restarted, its old conversation on screen.
   terminalStatusStore.getState().set(node, { state: "stopped" });
@@ -148,8 +148,8 @@ it("resumes a stopped agent's conversation when the user types in it, as its car
     await vi.waitFor(() => expect(relaunchSession).toHaveBeenCalledTimes(1));
     const [, , launched, mode] = vi.mocked(relaunchSession).mock.calls[0];
     expect(mode).toBe("resume");
-    expect(launched.claudeSessionId).toBe(conversation);
-    expect(sessionOf(nodesStore.getState().nodes[node])?.claudeSessionId).toBe(conversation);
+    expect(launched.sessionId).toBe(conversation);
+    expect(sessionOf(nodesStore.getState().nodes[node])?.sessionId).toBe(conversation);
   } finally {
     clearMocks();
   }

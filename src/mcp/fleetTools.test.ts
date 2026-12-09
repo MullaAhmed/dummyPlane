@@ -250,7 +250,7 @@ describe("relaunch", () => {
       member("s1", "Sif"),
     ]);
     for (const [id, name] of [["h1", "Hulk"], ["t1", "Thor"], ["l1", "Loki"], ["o1", "Odin"], ["f1", "Freya"], ["s1", "Sif"]]) {
-      await nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload: terminal(name, { claudeSessionId: `session-${id}` }) });
+      await nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload: terminal(name, { sessionId: `session-${id}` }) });
     }
     for (const id of ["h1", "l1", "o1", "f1"]) terminalStatusStore.getState().set(id, { state: "exited", code: 0 });
     for (const id of ["t1", "s1"]) terminalStatusStore.getState().set(id, { state: "running" });
@@ -264,7 +264,7 @@ describe("relaunch", () => {
   it("starts a stopped agent again on its own conversation, and says write tells it what is left (12 Nov: Hulk stopped after its tests)", async () => {
     const result = await fleetTool("chef", "relaunch", { agent: "Hulk" });
     expect(result.isError).not.toBe(true);
-    expect(relaunchTerminal).toHaveBeenCalledWith("h1", expect.objectContaining({ name: "Hulk", claudeSessionId: "session-h1" }), "resume");
+    expect(relaunchTerminal).toHaveBeenCalledWith("h1", expect.objectContaining({ name: "Hulk", sessionId: "session-h1" }), "resume");
     expect(result.content[0].text).toBe("Hulk is starting again on its own conversation. Once it is up (team, read_output), write tells it what is left.");
   });
 

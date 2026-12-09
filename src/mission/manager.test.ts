@@ -35,7 +35,7 @@ vi.mock("@/agents/sceneAccess", () => ({
 }));
 vi.mock("./store", async (importOriginal) => ({ ...(await importOriginal<typeof import("./store")>()), fleetShown: vi.fn(() => true) }));
 
-const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code/proj", shell: "pwsh", command: "", claudeSessionId: "s0", role: "orchestrator", accountId: "work", model: "opus", effort: "high" };
+const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code/proj", shell: "pwsh", command: "", sessionId: "s0", role: "orchestrator", accountId: "work", model: "opus", effort: "high" };
 const at = (kind: "fleet" | "kanban" | "terminal", x: number, y: number, id: string) => {
   const { width, height } = NODE_SIZE[kind];
   return { ...createNodeElement(kind, { x: x + width / 2, y: y + height / 2 }), id };
@@ -174,8 +174,8 @@ describe("the Manager's terminal", () => {
     await fleet({ permission: "work" });
     const payload = managerPayload("chef", missionOf(nodesStore.getState().nodes.chef)!, "claude", "Manager")!;
     expect(payload).toMatchObject({ name: "Manager", title: "Manager · Auth", agent: "claude", cwd: "C:/code/proj", shell: "pwsh", accountId: "work", model: "opus", effort: "high", permission: "work", role: "manager", fleet: "chef" });
-    expect(payload.claudeSessionId).toEqual(expect.any(String));
-    expect(payload.claudeSessionId).not.toBe("s0");
+    expect(payload.sessionId).toEqual(expect.any(String));
+    expect(payload.sessionId).not.toBe("s0");
   });
 
   it("runs on Codex for a Codex Fleet, without a Claude model", async () => {
@@ -183,7 +183,7 @@ describe("the Manager's terminal", () => {
     nodesStore.getState().update("chef", { session: { ...session, agent: "codex", model: "opus" } });
     const payload = managerPayload("chef", missionOf(nodesStore.getState().nodes.chef)!, "codex", "Manager")!;
     expect(payload).toMatchObject({ agent: "codex", role: "manager", fleet: "chef" });
-    expect(payload.claudeSessionId).toBeUndefined();
+    expect(payload.sessionId).toBeUndefined();
   });
 
   describe("of a typed mission (its scratch folder, --add-dir)", () => {

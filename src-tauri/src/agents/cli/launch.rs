@@ -243,9 +243,9 @@ mod tests {
             assert_eq!(spec.permission(), Some(Permission::Work), "{agent}");
             assert!(spec.extras().is_some(), "{agent}");
             assert!(spec.restricted(), "{agent}");
-            // Gemini reads its permission and model; the others read none of it yet and start by their name.
+            // Gemini reads its permission, model and conversation; the others read none of it yet and start by their name.
             let expected = match agent {
-                "gemini" => "gemini --approval-mode yolo -m 'm'".to_string(),
+                "gemini" => format!("gemini --approval-mode yolo -m 'm' --session-id {SESSION}"),
                 _ => agent_binary(spec.agent).to_string(),
             };
             assert_eq!(line(&spec), expected, "{agent}");

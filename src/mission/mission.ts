@@ -3,6 +3,7 @@ import type { AgentBranch } from "@/ipc/mission";
 import type { AgentId, Permission } from "@/ipc/pty";
 import { cutWhole, HALF_CHARACTER } from "@/lib/cut";
 import { agentMessages } from "@/mcp/messages";
+import { storedSessionId } from "@/nodes/types";
 import { budgetTargets, readFlow, type MissionFlow } from "./flow";
 import { readLevel, type Level } from "./router";
 import type { TicketSource } from "./tickets";
@@ -416,20 +417,20 @@ export interface ManagerSession {
   nodeId: string;
   agent: AgentId;
   name: string;
-  claudeSessionId?: string;
-  codexSessionId?: string;
+  /** The conversation of its CLI (`TerminalPayload.sessionId`); a mission saved before the one session id kept Claude's and Codex's apart. */
+  sessionId?: string;
 }
 
 function readManagerSession(raw: unknown): ManagerSession | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
   const r = raw as Record<string, unknown>;
   if (typeof r.nodeId !== "string" || typeof r.agent !== "string" || typeof r.name !== "string") return undefined;
+  const storedSession = storedSessionId(r, r.agent as AgentId);
   return {
     nodeId: r.nodeId,
     agent: r.agent as AgentId,
     name: r.name,
-    ...(typeof r.claudeSessionId === "string" && r.claudeSessionId ? { claudeSessionId: r.claudeSessionId } : {}),
-    ...(typeof r.codexSessionId === "string" && r.codexSessionId ? { codexSessionId: r.codexSessionId } : {}),
+    ...(storedSession ? { sessionId: storedSession } : {}),
   };
 }
 

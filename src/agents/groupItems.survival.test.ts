@@ -62,7 +62,7 @@ const terminal = (name: string, extra: Partial<TerminalPayload> = {}): TerminalP
   cwd: "C:/code/wt",
   shell: "pwsh",
   command: "",
-  claudeSessionId: `${name}-session`,
+  sessionId: `${name}-session`,
   ...extra,
 });
 

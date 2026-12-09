@@ -60,7 +60,7 @@ async function startFleet(options: { typed?: boolean; agent?: "claude" | "codex"
 }
 
 async function startTerminal(id: string, extra: Partial<TerminalPayload>): Promise<Spec> {
-  const payload: TerminalPayload = { title: id, name: id, agent: "claude", cwd: "C:/code/proj", shell: "default", command: "", claudeSessionId: `${id}-s`, ...extra };
+  const payload: TerminalPayload = { title: id, name: id, agent: "claude", cwd: "C:/code/proj", shell: "default", command: "", sessionId: `${id}-s`, ...extra };
   await nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload });
   await startSession(id, fakeTerm(), payload, "new");
   return specs[specs.length - 1];

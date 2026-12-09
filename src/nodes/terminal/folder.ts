@@ -1,3 +1,4 @@
+import { startsWithOwnId } from "@/agents/capabilities";
 import type { TerminalPayload } from "@/nodes/types";
 import type { NodeRecord } from "@/store/nodes";
 import { defaultTitle, newConversation } from "./launch";
@@ -35,8 +36,8 @@ export function sameFolder(a: string, b: string): boolean {
 }
 
 /**
- * What moving a terminal to `cwd` changes, null when it is already there. Claude
- * keeps its conversations per folder: resuming one from another folder starts
+ * What moving a terminal to `cwd` changes, null when it is already there. Claude,
+ * Gemini and Grok Build keep their conversations per folder: resuming one from another folder starts
  * nothing (it falls back to the bare shell), so a Claude terminal moves with a
  * conversation of its own, stored with the folder so the two never part. A
  * title still named after the old folder ("Claude · api") follows it: Claude
@@ -52,11 +53,11 @@ export function folderChange(payload: TerminalPayload, cwd: string, running = fa
   const next = cwd.trim();
   if (!next || sameFolder(next, payload.cwd)) return null;
   const moved = { cwd: next, ...followingTitle(payload, next) };
-  if (payload.agent !== "claude") return moved;
+  if (!startsWithOwnId(payload.agent)) return moved;
   const runs = running ? payload.launched : undefined;
-  if (runs?.claudeSessionId && sameFolder(next, runs.cwd)) return { ...moved, claudeSessionId: runs.claudeSessionId };
-  const aside = runs && payload.claudeSessionId && sameFolder(payload.cwd, runs.cwd) ? { launched: { ...runs, claudeSessionId: payload.claudeSessionId } } : {};
-  return { ...moved, ...newConversation(), ...aside };
+  if (runs?.sessionId && sameFolder(next, runs.cwd)) return { ...moved, sessionId: runs.sessionId };
+  const aside = runs && payload.sessionId && sameFolder(payload.cwd, runs.cwd) ? { launched: { ...runs, sessionId: payload.sessionId } } : {};
+  return { ...moved, ...newConversation(payload.agent), ...aside };
 }
 
 /** A title still the old folder's default ("Claude · api") becomes the new folder's; a title the user gave stays. */
@@ -81,10 +82,10 @@ export function folderAdoption(payload: TerminalPayload, cwd: string, sessionId:
   const next = cwd.trim();
   if (!next || sameFolder(next, payload.cwd)) return null;
   const conversation =
-    payload.agent !== "claude" || sessionId === payload.claudeSessionId
+    payload.agent !== "claude" || sessionId === payload.sessionId
       ? {}
       : // An id no launch could take is no conversation to resume: the folder's next launch starts one of its own.
-        { claudeSessionId: CONVERSATION_ID.test(sessionId) ? sessionId : crypto.randomUUID() };
+        { sessionId: CONVERSATION_ID.test(sessionId) ? sessionId : crypto.randomUUID() };
   return {
     cwd: next,
     ...followingTitle(payload, next),

@@ -32,7 +32,7 @@ async function mount(node: React.ReactNode) {
   return { host, root };
 }
 
-const payload = { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "", claudeSessionId: "s" } as const;
+const payload = { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "", sessionId: "s" } as const;
 
 it("labels the status pill in English", () => {
   expect(pillOf({ state: "running" })).toEqual({ label: "Starting", tone: "live" });

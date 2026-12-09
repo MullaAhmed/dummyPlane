@@ -139,7 +139,7 @@ export function restoreReopened(fleetId: string, fleet: string): void {
 
 /** The Manager's node and conversation, as the mission keeps them for a re-open: what of them may change. */
 const sameSession = (a: ManagerSession | undefined, b: ManagerSession) =>
-  a?.nodeId === b.nodeId && a.agent === b.agent && a.name === b.name && a.claudeSessionId === b.claudeSessionId && a.codexSessionId === b.codexSessionId;
+  a?.nodeId === b.nodeId && a.agent === b.agent && a.name === b.name && a.sessionId === b.sessionId;
 
 /**
  * Each running mission keeps its Manager's node and conversation (`Mission.managerSession`), as they are now: a
@@ -158,8 +158,7 @@ function keepManagerSessions(state: NodesState, previous: NodesState) {
       nodeId: managerId,
       agent: payload.agent,
       name: payload.name,
-      ...(payload.claudeSessionId ? { claudeSessionId: payload.claudeSessionId } : {}),
-      ...(payload.codexSessionId ? { codexSessionId: payload.codexSessionId } : {}),
+      ...(payload.sessionId ? { sessionId: payload.sessionId } : {}),
     };
     if (!sameSession(mission.managerSession, kept)) setMission(fleetId, { managerSession: kept });
   }

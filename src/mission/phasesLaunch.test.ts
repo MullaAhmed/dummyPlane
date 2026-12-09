@@ -87,7 +87,7 @@ const WHOLE: FleetType = {
 };
 const ALL = ["Harness", "Capture", "Audit"];
 
-const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code/proj", shell: "default", command: "", claudeSessionId: "s0", role: "orchestrator" };
+const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code/proj", shell: "default", command: "", sessionId: "s0", role: "orchestrator" };
 const done = { summary: "Harness built", status: "termine" as const, at: 600_000 };
 const member = (nodeId: string, name: string, task: string, extra: Partial<Member> = {}): Member => ({ nodeId, name, task, budgetMin: 20, linked: false, branch: `dummyplane/auth-${nodeId}`, worktree: `C:/w/${nodeId}`, sentAt: 0, ...extra });
 const sub = (title: string, phaseTitle: string, extra: Partial<SubTask> = {}): SubTask => ({ title, brief: `Do ${title}`, agent: "nouveau", budgetMin: 20, phase: phaseTitle, ...extra });

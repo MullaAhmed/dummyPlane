@@ -17,7 +17,7 @@ vi.mock("@/agents/sceneAccess", () => ({ sceneAccess: vi.fn() }));
 // The mission's wires, as the scene gets them: one element per wire drawn.
 vi.mock("@/agents/wires", () => ({ withWireBetween: vi.fn((elements: { id: string }[], from: string, to: string) => [...elements, { id: `${from}>${to}` }]) }));
 
-const session = (name: string, extra: Partial<TerminalPayload> = {}): TerminalPayload => ({ title: name, name, agent: "claude", cwd: "C:/w", shell: "default", command: "", claudeSessionId: `s-${name}`, ...extra });
+const session = (name: string, extra: Partial<TerminalPayload> = {}): TerminalPayload => ({ title: name, name, agent: "claude", cwd: "C:/w", shell: "default", command: "", sessionId: `s-${name}`, ...extra });
 const member = (nodeId: string, name: string, extra: Partial<Member> = {}): Member => ({ nodeId, name, task: `t-${name}`, budgetMin: 30, linked: false, branch: `dummyplane/auth-${nodeId}`, worktree: `C:/w/${nodeId}`, sentAt: 1, ...extra });
 const write = vi.fn();
 let onScene: string[] = [];

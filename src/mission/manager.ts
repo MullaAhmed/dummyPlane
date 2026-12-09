@@ -420,8 +420,7 @@ function reopenedPayload(fleetId: string, workspaceId: string, mission: Mission,
   const kept = mission.managerSession?.nodeId === managerId ? mission.managerSession : undefined;
   const payload = managerPayload(fleetId, mission, kept?.agent ?? teamAgent(fleetId), kept?.name ?? managerName(workspaceId));
   if (!payload) return null;
-  if (kept?.claudeSessionId) payload.claudeSessionId = kept.claudeSessionId;
-  if (kept?.codexSessionId) payload.codexSessionId = kept.codexSessionId;
+  if (kept?.sessionId) payload.sessionId = kept.sessionId;
   return payload;
 }
 

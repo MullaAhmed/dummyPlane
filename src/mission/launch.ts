@@ -116,7 +116,7 @@ export function restartIn(nodeId: string, cwd: string, model?: string, permissio
   const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
   if (!payload) return Promise.resolve();
   // `addDirs`: a typed mission's scratch folder for its linked agent; none takes it away (the mission's end).
-  const patch = { cwd, model, permission, addDirs, ...newConversation() };
+  const patch = { cwd, model, permission, addDirs, ...newConversation(payload.agent) };
   nodesStore.getState().update(nodeId, patch);
   return relaunchTerminal(nodeId, { ...payload, ...patch }, "new");
 }

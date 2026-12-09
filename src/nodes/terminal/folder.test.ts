@@ -11,7 +11,7 @@ const terminal = (patch: Partial<TerminalPayload> = {}): TerminalPayload => ({
   cwd: "D:/work/api",
   shell: "default",
   command: "",
-  claudeSessionId: "old",
+  sessionId: "old",
   ...patch,
 });
 
@@ -29,28 +29,38 @@ it("takes two paths for the same folder whatever the slashes, a trailing one or 
 it("moves a Claude terminal with a conversation of its own, and nothing else", () => {
   const change = folderChange(terminal({ steps: [{ title: "Plan", state: "fait" }] }), " D:\\work\\web ");
   expect(change).toMatchObject({ cwd: "D:\\work\\web", steps: undefined });
-  expect(change?.claudeSessionId).toMatch(/^[0-9a-f-]{36}$/);
-  expect(change?.claudeSessionId).not.toBe("old");
+  expect(change?.sessionId).toMatch(/^[0-9a-f-]{36}$/);
+  expect(change?.sessionId).not.toBe("old");
   // The model, the permission and the profile are not in the change: they stay.
-  expect(Object.keys(change ?? {}).sort()).toEqual(["claudeSessionId", "codexSessionId", "cwd", "lastReport", "steps"]);
+  expect(Object.keys(change ?? {}).sort()).toEqual(["cwd", "lastReport", "sessionId", "steps"]);
+});
+
+it("moves a Gemini or Grok Build terminal with a conversation of its own too: each keeps its conversations per folder", () => {
+  for (const agent of ["gemini", "grok"] as const) {
+    const change = folderChange(terminal({ agent, sessionId: "old" }), "D:/work/web");
+    expect(change?.sessionId, agent).toMatch(/^[0-9a-f-]{36}$/);
+    expect(change?.sessionId, agent).not.toBe("old");
+  }
+  // Codex resumes its thread from wherever it is: a move changes the folder alone.
+  expect(folderChange(terminal({ agent: "codex", sessionId: "thread" }), "D:/work/web")).toEqual({ cwd: "D:/work/web" });
 });
 
 it("keeps the conversation a running Claude runs when it is moved away and back to the folder its process runs in", () => {
   const launched = { cwd: "D:/work/api", shell: "default", command: "", model: "", effort: "", permission: "", accountId: "" };
-  const running = terminal({ claudeSessionId: "runs", launched });
+  const running = terminal({ sessionId: "runs", launched });
   const away = { ...running, ...folderChange(running, "D:/work/web", true) };
   expect(away.cwd).toBe("D:/work/web");
-  expect(away.claudeSessionId).not.toBe("runs");
+  expect(away.sessionId).not.toBe("runs");
   // Back where its process runs: the next launch resumes the conversation that runs, nothing is lost.
   const back = { ...away, ...folderChange(away, "d:\\work\\api", true) };
   expect(back.cwd).toBe("d:\\work\\api");
-  expect(back.claudeSessionId).toBe("runs");
+  expect(back.sessionId).toBe("runs");
   // Through another folder on the way, the same.
   const further = { ...away, ...folderChange(away, "D:/work/docs", true) };
-  expect({ ...further, ...folderChange(further, "D:/work/api", true) }.claudeSessionId).toBe("runs");
+  expect({ ...further, ...folderChange(further, "D:/work/api", true) }.sessionId).toBe("runs");
   // Stopped, there is no conversation running to keep: a move back starts one, as any move does.
   const stopped = { ...running, ...folderChange(running, "D:/work/web", false) };
-  expect({ ...stopped, ...folderChange(stopped, "D:/work/api", false) }.claudeSessionId).not.toBe("runs");
+  expect({ ...stopped, ...folderChange(stopped, "D:/work/api", false) }.sessionId).not.toBe("runs");
 });
 
 it("moves any other agent by its folder alone", () => {

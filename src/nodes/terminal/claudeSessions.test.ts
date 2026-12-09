@@ -16,10 +16,10 @@ const options = { cwd: FOLDER, shell: "default" as const };
 const status = (sessionId: string, folder: string | null = FOLDER) => ({ session_id: sessionId, workspace: folder === null ? {} : { project_dir: folder } });
 const report = (nodeId: string, sessionId: string, at: number, folder?: string | null) =>
   usageStore.getState().apply({ nodeId, status: status(sessionId, folder) }, at);
-const conversationOf = (nodeId: string) => sessionOf(nodesStore.getState().nodes[nodeId])?.claudeSessionId;
+const conversationOf = (nodeId: string) => sessionOf(nodesStore.getState().nodes[nodeId])?.sessionId;
 
-async function claudeTerminal(nodeId: string, claudeSessionId = LAUNCHED) {
-  const payload = { ...newTerminalPayload({ ...options, title: "", agent: "claude", command: "" }), claudeSessionId };
+async function claudeTerminal(nodeId: string, sessionId = LAUNCHED) {
+  const payload = { ...newTerminalPayload({ ...options, title: "", agent: "claude", command: "" }), sessionId };
   await nodesStore.getState().create(nodeId, { workspaceId: "w", kind: "terminal", payload });
   terminalStatusStore.getState().set(nodeId, { state: "running" });
   markLaunch(nodeId, 100);
@@ -88,7 +88,7 @@ describe("the conversation a terminal's Claude runs", () => {
     const launched = { cwd: FOLDER, shell: "default" as const, command: "", model: "", effort: "", permission: "", accountId: "" };
     const next = "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10";
     // Its Edit panel gave it another profile: the next launch starts a new conversation there.
-    nodesStore.getState().update("n", { launched, accountId: "work", claudeSessionId: next });
+    nodesStore.getState().update("n", { launched, accountId: "work", sessionId: next });
     report("n", RESUMED, 200);
     expect(conversationOf("n")).toBe(next);
     // Back on the profile it runs with: it follows again.

@@ -31,10 +31,8 @@ export function shellAgentPatch(payload: TerminalPayload, sighting: Pick<AgentPr
     // The agent runs in that folder with what the shell started it with: no restart is offered for it.
     if (payload.launched) patch.launched = { ...payload.launched, cwd: moved };
   }
-  if (sighting.sessionId) {
-    if (agent === "claude") patch.claudeSessionId = sighting.sessionId;
-    if (agent === "codex") patch.codexSessionId = sighting.sessionId;
-  }
+  // What a sighting names is the conversation of the agent that runs (only Claude and Codex are read for one).
+  if (sighting.sessionId) patch.sessionId = sighting.sessionId;
   return patch;
 }
 
@@ -57,12 +55,10 @@ export function agentStartedInShell(nodeId: string, sighting: AgentProcessEvent)
   }
   if (!current.fromShell || !sighting.sessionId) return false;
   // The same agent, whose conversation is known now (its record came late).
-  const known = agent === "claude" ? current.claudeSessionId : agent === "codex" ? current.codexSessionId : undefined;
-  if (known === sighting.sessionId) return false;
-  const { claudeSessionId, codexSessionId, cwd, launched } = shellAgentPatch(current, sighting, folderLockOf(nodeId, nodes) !== null);
+  if (current.sessionId === sighting.sessionId) return false;
+  const { sessionId, cwd, launched } = shellAgentPatch(current, sighting, folderLockOf(nodeId, nodes) !== null);
   updateSession(nodeId, {
-    ...(claudeSessionId ? { claudeSessionId } : {}),
-    ...(codexSessionId ? { codexSessionId } : {}),
+    ...(sessionId ? { sessionId } : {}),
     ...(cwd ? { cwd } : {}),
     ...(launched ? { launched } : {}),
   });

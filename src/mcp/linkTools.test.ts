@@ -304,7 +304,7 @@ describe("new work for a sub-agent that reported", () => {
     /** The start under way, as `wakingUp` gives it back until it ends. */
     let starting: Promise<boolean> | undefined;
     beforeEach(() => {
-      nodesStore.getState().update("aquaman", { claudeSessionId: "s-aquaman", stoppedFinished: true });
+      nodesStore.getState().update("aquaman", { sessionId: "s-aquaman", stoppedFinished: true });
       terminalStatusStore.getState().set("aquaman", { state: "exited", code: 1 });
       starting = undefined;
       vi.mocked(wakeFinished).mockReset().mockImplementation(() => (starting ??= new Promise<boolean>((resolve) => (wake = resolve))));
@@ -312,7 +312,7 @@ describe("new work for a sub-agent that reported", () => {
     });
     afterEach(() => {
       vi.mocked(wakingUp).mockReset();
-      nodesStore.getState().update("aquaman", { claudeSessionId: undefined, stoppedFinished: undefined });
+      nodesStore.getState().update("aquaman", { sessionId: undefined, stoppedFinished: undefined });
     });
 
     it("starts it again on its conversation, and types the message once its session is ready", async () => {
@@ -603,7 +603,7 @@ describe("link_agent: an agent links itself to the one it talks with", () => {
     await nodesStore.getState().create("wonder", { workspaceId: "w2", kind: "terminal", payload: { title: "", name: "Wonder", agent: "claude", cwd: "C:/code", shell: "default", command: "" } });
     await nodesStore.getState().create("wanda", { workspaceId: "w2", kind: "terminal", payload: { title: "", name: "Wanda", agent: "claude", cwd: "C:/code", shell: "default", command: "" } });
     await nodesStore.getState().create("zorro2", { workspaceId: "w2", kind: "terminal", payload: { title: "", name: "Zorro", agent: "claude", cwd: "C:/code", shell: "default", command: "" } });
-    nodesStore.getState().update(ZED, { title: 'Review the "API"', claudeSessionId: SESSION });
+    nodesStore.getState().update(ZED, { title: 'Review the "API"', sessionId: SESSION });
     for (const id of [ZED, "wonder", "wanda"]) terminalStatusStore.getState().set(id, { state: "running" });
   });
   beforeEach(() => {

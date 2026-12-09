@@ -222,14 +222,14 @@ it("gives a Claude terminal without a conversation id one, and keeps it in its n
   const spec = calls.find((c) => c.cmd === "pty_spawn")!.args.spec as { claude: { sessionId: string; mode: string } };
   expect(spec.claude.sessionId).toMatch(/^[0-9a-f-]{36}$/);
   expect(spec.claude.mode).toBe("resume");
-  expect(nodesStore.getState().nodes.c.payload).toMatchObject({ claudeSessionId: spec.claude.sessionId });
+  expect(nodesStore.getState().nodes.c.payload).toMatchObject({ sessionId: spec.claude.sessionId });
 });
 
 /** What a Claude terminal of workspace w1 (project p1) launches with, its repo holding `presets`. */
 async function claudeSpecWith(presets: { id: string; name: string }[]) {
   workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
   agentPresetsStore.setState({ byProject: { p1: { presets: presets as never, defaultId: null, subagentDefaultId: null } }, status: { p1: "ready" } });
-  const claude: TerminalPayload = { ...payload, agent: "claude", claudeSessionId: "s1" };
+  const claude: TerminalPayload = { ...payload, agent: "claude", sessionId: "s1" };
   mockIPC((cmd, args) => {
     calls.push({ cmd, args: args as Record<string, unknown> });
     return 1;
@@ -250,7 +250,7 @@ it("tells it nothing in a repo with no presets: its prompt is as it was", async 
 it("reads nothing of a repo whose presets are not loaded: no hint, no read of the settings", async () => {
   workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
   agentPresetsStore.setState({ byProject: {}, status: {} });
-  const claude: TerminalPayload = { ...payload, agent: "claude", claudeSessionId: "s1" };
+  const claude: TerminalPayload = { ...payload, agent: "claude", sessionId: "s1" };
   mockIPC((cmd, args) => {
     calls.push({ cmd, args: args as Record<string, unknown> });
     return 1;
@@ -388,14 +388,14 @@ it("starts no terminal of a profile it could not read: never on another account 
   accountsStore.setState({ profiles: [], active: null, loaded: false });
   openAccounts();
   await new Promise((resolve) => setTimeout(resolve, 0));
-  const bound: TerminalPayload = { ...payload, agent: "claude", claudeSessionId: "s1", accountId: "work" };
+  const bound: TerminalPayload = { ...payload, agent: "claude", sessionId: "s1", accountId: "work" };
   await startSession("bound", fakeTerm(), bound, "resume");
   expect(calls.filter((c) => c.cmd === "pty_spawn")).toEqual([]);
   expect(statusOf("bound").state).toBe("error");
 });
 
 it("restarts a running Claude terminal moved to another folder in that folder, on a conversation of its own", async () => {
-  const claude: TerminalPayload = { ...payload, agent: "claude", cwd: "C:/code/api", claudeSessionId: "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10" };
+  const claude: TerminalPayload = { ...payload, agent: "claude", cwd: "C:/code/api", sessionId: "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10" };
   mockIPC((cmd, args) => {
     calls.push({ cmd, args: args as Record<string, unknown> });
     if (cmd === "pty_kill") setTimeout(() => terminalStatusStore.getState().set("m", { state: "exited", code: 1 }), 5);
@@ -410,7 +410,7 @@ it("restarts a running Claude terminal moved to another folder in that folder, o
   await relaunchSession("m", fakeTerm(), stored, relaunchMode(stored));
   const spec = calls.find((c) => c.cmd === "pty_spawn")!.args.spec as { cwd: string; claude: { sessionId: string; mode: string } };
   expect(spec.cwd).toBe("C:\code\web");
-  expect(spec.claude.sessionId).not.toBe(claude.claudeSessionId);
+  expect(spec.claude.sessionId).not.toBe(claude.sessionId);
   expect(spec.claude.mode).toBe("resume");
 });
 
@@ -432,7 +432,7 @@ it("restarts a terminal that became Claude's in its shell as Claude, on the conv
   await relaunchSession("h", fakeTerm(), stored, relaunchMode(stored));
   const spec = calls.find((c) => c.cmd === "pty_spawn")!.args.spec as { agent: string; cwd: string; claude: { sessionId: string; mode: string } };
   expect(spec).toMatchObject({ agent: "claude", cwd: "C:/code/api", claude: { sessionId: ran, mode: "resume" } });
-  expect(sessionOf(nodesStore.getState().nodes.h)).toMatchObject({ agent: "claude", name: "Batman", claudeSessionId: ran });
+  expect(sessionOf(nodesStore.getState().nodes.h)).toMatchObject({ agent: "claude", name: "Batman", sessionId: ran });
   expect(sessionOf(nodesStore.getState().nodes.h)?.fromShell).toBeUndefined();
 });
 
@@ -449,7 +449,7 @@ it("turns a shell that reattaches with an agent running in it into that agent's 
 
 describe("a Claude terminal with an agent preset", () => {
   const SAVED = { id: "a1", name: "Frontend", agent: "claude", model: "claude-opus-5-5", effort: "high", skills: ["pdf"], mcpServers: ["github"], instructions: "Be brief." };
-  const claudeWithPreset = (presetId = "a1"): TerminalPayload => ({ ...payload, agent: "claude", claudeSessionId: "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10", presetId });
+  const claudeWithPreset = (presetId = "a1"): TerminalPayload => ({ ...payload, agent: "claude", sessionId: "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10", presetId });
   let answers: { saved: unknown; missing: unknown; readFails: boolean; missingFails: boolean };
 
   beforeEach(() => {

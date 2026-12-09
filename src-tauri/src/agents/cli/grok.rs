@@ -1,13 +1,16 @@
 //! Grok Build (`grok`), the successor of the legacy Cursor CLI. Built from its documentation (docs.grok.com/build, CLI
 //! reference), not run: it is not installed on the build machine, so every flag below is unverified.
 //!
-//! A launch gives it the model (`-m`). Its conversation (`-s <uuid>`, `-r <id>`, `-c`) waits for the one session id
-//! (AN-3b), its role (`--rules`) and tools for a per-session MCP route the docs do not give (`grok mcp add` keeps a
-//! server in its config), and its permission has no flag for Edits: until then it cannot carry a Fleet.
+//! A launch gives it the model (`-m`) and its conversation, the one session id (AN-3b): a new one is named by the id
+//! dummyPlane gives it (`-s <uuid>`), a relaunch takes it up (`-r <id>`) and the folder's latest is `-c`. Its role
+//! (`--rules`) and tools wait for a per-session MCP route the docs do not give (`grok mcp add` keeps a server in its
+//! config), and its permission has no flag for Edits: until then it cannot carry a Fleet.
 
-use super::{CliAdapter, NO_TOOLS_YET, no_fleet, no_pick};
+use super::{CliAdapter, NO_TOOLS_YET, no_fleet, no_pick, uuid_session_id};
 use crate::error::AppResult;
-use crate::pty::shell::{Agent, AgentHooks, ShellSyntax, SpawnSpec, binary, checked_model, quote};
+use crate::pty::shell::{
+    Agent, AgentHooks, ClaudeMode, ShellSyntax, SpawnSpec, binary, checked_model, quote,
+};
 
 pub struct Grok;
 
@@ -23,8 +26,25 @@ impl CliAdapter for Grok {
         _hooks: &AgentHooks,
     ) -> AppResult<Option<String>> {
         let mut line = binary(Agent::Grok).to_string();
-        if let Some(model) = spec.launch.as_ref().and_then(|l| l.model.as_deref()) {
+        let Some(launch) = spec.launch.as_ref() else {
+            return Ok(Some(line));
+        };
+        if let Some(model) = launch.model.as_deref() {
             line.push_str(&format!(" -m {}", quote(syntax, checked_model(model)?)));
+        }
+        // Parsing guarantees a bare UUID, which never needs quoting.
+        match (
+            launch.mode,
+            launch.session_id.as_deref().filter(|id| !id.is_empty()),
+        ) {
+            (ClaudeMode::Continue, _) => line.push_str(" -c"),
+            (ClaudeMode::Resume, Some(id)) => {
+                line.push_str(&format!(" -r {}", uuid_session_id(id)?));
+            }
+            (ClaudeMode::New, Some(id)) => {
+                line.push_str(&format!(" -s {}", uuid_session_id(id)?));
+            }
+            (ClaudeMode::Resume, None) | (ClaudeMode::New, None) => {}
         }
         Ok(Some(line))
     }
@@ -42,7 +62,7 @@ impl CliAdapter for Grok {
     }
 
     fn delivers(&self) -> &'static [&'static str] {
-        &["model"]
+        &["model", "sessionId", "resume", "continue"]
     }
 }
 
@@ -71,6 +91,46 @@ mod tests {
             Some("grok -m 'grok-4'")
         );
         assert!(line(json!({ "model": "$(calc)" })).is_err());
+    }
+
+    const SESSION: &str = "00000000-0000-4000-8000-000000000004";
+
+    #[test]
+    fn a_new_conversation_is_named_by_the_id_it_is_given_and_a_relaunch_takes_it_up() {
+        assert_eq!(
+            line(json!({ "mode": "new", "sessionId": SESSION }))
+                .unwrap()
+                .as_deref(),
+            Some(format!("grok -s {SESSION}").as_str())
+        );
+        assert_eq!(
+            line(json!({ "mode": "resume", "sessionId": SESSION }))
+                .unwrap()
+                .as_deref(),
+            Some(format!("grok -r {SESSION}").as_str())
+        );
+        // The folder's latest: no id on the line.
+        assert_eq!(
+            line(json!({ "mode": "continue", "sessionId": SESSION }))
+                .unwrap()
+                .as_deref(),
+            Some("grok -c")
+        );
+        // Nothing to take up: a conversation of its own.
+        assert_eq!(
+            line(json!({ "mode": "resume" })).unwrap().as_deref(),
+            Some("grok")
+        );
+    }
+
+    #[test]
+    fn an_id_that_is_no_uuid_stops_the_launch() {
+        for bad in ["latest", "a b", "$(calc)", "x;calc"] {
+            assert!(
+                line(json!({ "mode": "resume", "sessionId": bad })).is_err(),
+                "{bad}"
+            );
+        }
     }
 
     #[test]

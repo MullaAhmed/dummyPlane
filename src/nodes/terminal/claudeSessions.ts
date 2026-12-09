@@ -19,9 +19,9 @@ export function followClaudeConversation(nodeId: string, run: Pick<SessionUsage,
   if (!run.folder || !CONVERSATION_ID.test(run.sessionId)) return false;
   if (!isRunning(nodeId) || isRestarting(nodeId)) return false;
   const session = sessionOf(nodesStore.getState().nodes[nodeId]);
-  if (session?.agent !== "claude" || session.claudeSessionId === run.sessionId || !sameFolder(run.folder, session.cwd)) return false;
+  if (session?.agent !== "claude" || session.sessionId === run.sessionId || !sameFolder(run.folder, session.cwd)) return false;
   if (session.launched && session.launched.accountId !== (session.accountId ?? "")) return false;
-  updateSession(nodeId, { claudeSessionId: run.sessionId });
+  updateSession(nodeId, { sessionId: run.sessionId });
   return true;
 }
 

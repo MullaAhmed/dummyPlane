@@ -4,7 +4,7 @@
 //! `adapter`, a `match` that lists every `Agent` and has no default arm: a new CLI does not compile until it has its
 //! adapter. What each adapter really delivers is held to `src/agents/capabilities.json` by `parity`.
 
-use crate::error::AppResult;
+use crate::error::{AppError, AppResult};
 use crate::pty::shell::{Agent, AgentHooks, ShellSyntax, SpawnSpec};
 
 mod aider;
@@ -120,3 +120,29 @@ fn no_pick(picked: bool, label: &str) -> Result<(), String> {
 
 /// What a CLI that dummyPlane does not give its tools yet lacks, for a Fleet's refusal.
 const NO_TOOLS_YET: &str = "dummyPlane does not start it with its tools yet";
+
+/// The longest conversation id a CLI is asked to take up.
+const MAX_SESSION_ID_LEN: usize = 64;
+
+/// A conversation id that is typed into a shell: letters, digits, `-` and `_` (what Gemini's `--session-id` takes;
+/// the ids dummyPlane gives are UUIDs, which are made of these). Anything else could carry a shell's metacharacter,
+/// so it stops the launch, as Claude's does.
+fn typed_session_id(id: &str) -> AppResult<&str> {
+    let usable = !id.is_empty()
+        && id.len() <= MAX_SESSION_ID_LEN
+        && id
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'));
+    if usable {
+        Ok(id)
+    } else {
+        Err(AppError::InvalidInput(format!("invalid session id: {id}")))
+    }
+}
+
+/// A conversation id that is a bare UUID, which never needs quoting (Grok Build's `-s` takes one, and names a new
+/// session by it).
+fn uuid_session_id(id: &str) -> AppResult<uuid::Uuid> {
+    uuid::Uuid::parse_str(id)
+        .map_err(|_| AppError::InvalidInput(format!("invalid session id: {id}")))
+}

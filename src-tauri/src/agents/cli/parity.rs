@@ -181,6 +181,9 @@ fn probe(agent: Agent, cell: &str) -> Option<String> {
                 "addDirs" => {
                     json!({ "addDirs": [if cfg!(windows) { "C:/scratch" } else { "/scratch" }] })
                 }
+                "sessionId" => json!({ "mode": "new", "sessionId": SESSION }),
+                "resume" => json!({ "mode": "resume", "sessionId": SESSION }),
+                "continue" => json!({ "mode": "continue", "sessionId": SESSION }),
                 _ => return None,
             };
             let mut spec = spec(Agent::Gemini);
@@ -188,12 +191,15 @@ fn probe(agent: Agent, cell: &str) -> Option<String> {
             Some(line(&spec, &hooks))
         }
         Agent::Grok => {
-            if cell != "model" {
-                return None;
-            }
+            let launch = match cell {
+                "model" => json!({ "model": "grok-4" }),
+                "sessionId" => json!({ "mode": "new", "sessionId": SESSION }),
+                "resume" => json!({ "mode": "resume", "sessionId": SESSION }),
+                "continue" => json!({ "mode": "continue", "sessionId": SESSION }),
+                _ => return None,
+            };
             let mut spec = spec(Agent::Grok);
-            spec.launch =
-                Some(serde_json::from_value(json!({ "model": "grok-4" })).expect("a launch block"));
+            spec.launch = Some(serde_json::from_value(launch).expect("a launch block"));
             Some(line(&spec, &hooks))
         }
         Agent::Ollama => {
@@ -236,7 +242,13 @@ fn shows(agent: Agent, cell: &str) -> &'static str {
         (Agent::Gemini, "permission") => "--approval-mode auto_edit",
         (Agent::Gemini, "model") => "-m 'flash'",
         (Agent::Gemini, "addDirs") => "--include-directories '",
+        (Agent::Gemini, "sessionId") => "--session-id ",
+        (Agent::Gemini, "resume") => "--resume 0",
+        (Agent::Gemini, "continue") => "--resume latest",
         (Agent::Grok, "model") => "-m 'grok-4'",
+        (Agent::Grok, "sessionId") => " -s ",
+        (Agent::Grok, "resume") => " -r ",
+        (Agent::Grok, "continue") => " -c",
         (Agent::Ollama, "model") => "qwen2.5-coder:7b",
         _ => panic!("no probe line for {agent:?} {cell}: add one to `shows`"),
     }

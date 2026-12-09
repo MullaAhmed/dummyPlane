@@ -48,7 +48,7 @@ describe("an agent started by hand in a Shell terminal", () => {
       cwd: "D:/work/api",
       name: "Batman",
       shell: "powershell",
-      claudeSessionId: ID,
+      sessionId: ID,
       fromShell: true,
       // Named after its agent now, as it would be if it had been made as one.
       title: "Claude · api",
@@ -86,8 +86,8 @@ describe("an agent started by hand in a Shell terminal", () => {
     agentStartedInShell("t1", sighting());
     const claude = session()!;
     // Never one it could not name: a conversation of its own, which Rust starts as a new one while it has no transcript.
-    expect(claude.claudeSessionId).toMatch(/^[0-9a-f-]{36}$/);
-    expect(claude.claudeSessionId).not.toBe(ID);
+    expect(claude.sessionId).toMatch(/^[0-9a-f-]{36}$/);
+    expect(claude.sessionId).not.toBe(ID);
   });
 
   it("resumes the conversation it runs, in the folder it runs in, at its next launch", async () => {
@@ -117,7 +117,7 @@ describe("an agent started by hand in a Shell terminal", () => {
     expect(session()?.cwd).toBe("D:/work/api");
     const patch = shellAgentPatch(shellIn("D:/work/api"), { agent: "claude", sessionId: ID, cwd: "D:\\work\\upload" }, true);
     expect(patch.cwd).toBeUndefined();
-    expect(patch.claudeSessionId).toBe(ID);
+    expect(patch.sessionId).toBe(ID);
   });
 
   it("is the same folder under another spelling, so it moves nothing", async () => {
@@ -130,7 +130,7 @@ describe("an agent started by hand in a Shell terminal", () => {
     await terminal(shellIn("D:/work/api"));
     agentStartedInShell("t1", sighting({ agent: "codex", sessionId: ID }));
     const codex = session()!;
-    expect(codex.codexSessionId).toBe(ID);
+    expect(codex.sessionId).toBe(ID);
     expect(buildSpawnSpec(codex, relaunchMode(codex)).codex?.sessionId).toBe(ID);
   });
 
@@ -146,13 +146,13 @@ describe("an agent started by hand in a Shell terminal", () => {
     await terminal(shellIn("D:/work/api"));
     agentStartedInShell("t1", sighting({ sessionId: ID }));
     const saved = readTerminalPayload(JSON.parse(JSON.stringify(session())));
-    expect(saved).toMatchObject({ agent: "claude", claudeSessionId: ID, fromShell: true });
+    expect(saved).toMatchObject({ agent: "claude", sessionId: ID, fromShell: true });
   });
 });
 
 describe("a terminal that is not a shell", () => {
   it("is left as it is: an agent terminal has its agent already", async () => {
-    const claude: TerminalPayload = { title: "Claude · api", name: "Robin", agent: "claude", cwd: "D:/work/api", shell: "default", command: "", claudeSessionId: OTHER_ID };
+    const claude: TerminalPayload = { title: "Claude · api", name: "Robin", agent: "claude", cwd: "D:/work/api", shell: "default", command: "", sessionId: OTHER_ID };
     await terminal(claude);
     expect(agentStartedInShell("t1", sighting({ agent: "codex", sessionId: ID }))).toBe(false);
     expect(agentStartedInShell("t1", sighting({ sessionId: ID }))).toBe(false);
@@ -180,7 +180,7 @@ describe("a terminal that became an agent's in its shell", () => {
   it("takes the next agent the user runs in that shell", async () => {
     await converted();
     expect(agentStartedInShell("t1", sighting({ agent: "codex", pid: 5000, sessionId: OTHER_ID }))).toBe(true);
-    expect(session()).toMatchObject({ agent: "codex", codexSessionId: OTHER_ID, fromShell: true });
+    expect(session()).toMatchObject({ agent: "codex", sessionId: OTHER_ID, fromShell: true });
   });
 
   it("follows the conversation of the same agent run again, and ignores the one it holds", async () => {
@@ -188,7 +188,7 @@ describe("a terminal that became an agent's in its shell", () => {
     expect(agentStartedInShell("t1", sighting({ pid: 5000, sessionId: ID }))).toBe(false);
     expect(agentStartedInShell("t1", sighting({ pid: 5000 }))).toBe(false);
     expect(agentStartedInShell("t1", sighting({ pid: 5000, sessionId: OTHER_ID }))).toBe(true);
-    expect(session()).toMatchObject({ agent: "claude", claudeSessionId: OTHER_ID, cwd: "D:/work/api", title: "Claude · api" });
+    expect(session()).toMatchObject({ agent: "claude", sessionId: OTHER_ID, cwd: "D:/work/api", title: "Claude · api" });
     // What it kept of the terminal is intact: the launch of its process above all.
     expect(session()?.launched).toBeDefined();
   });
@@ -210,11 +210,11 @@ describe("an agent that started while the page was loading, or the terminal was 
     await terminal(shellIn("D:/work/api"));
     snapshot = [sighting({ sessionId: ID }), sighting({ nodeId: "t2", agent: "codex" })];
     await applyShellAgent("t1");
-    expect(session()).toMatchObject({ agent: "claude", claudeSessionId: ID, fromShell: true });
+    expect(session()).toMatchObject({ agent: "claude", sessionId: ID, fromShell: true });
   });
 
   it("asks nothing for an agent terminal", async () => {
-    await terminal({ ...shellIn("D:/work/api"), agent: "claude", claudeSessionId: ID });
+    await terminal({ ...shellIn("D:/work/api"), agent: "claude", sessionId: ID });
     await applyShellAgent("t1");
     expect(calls.map((call) => call.cmd)).not.toContain("agent_process_snapshot");
   });

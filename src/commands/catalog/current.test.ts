@@ -61,7 +61,7 @@ beforeAll(async () => {
   await nodesStore.getState().create("batman", {
     workspaceId: "w1",
     kind: "terminal",
-    payload: { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "", claudeSessionId: "s1" },
+    payload: { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "", sessionId: "s1" },
   });
   await nodesStore.getState().create("cyborg", {
     workspaceId: "w1",
@@ -344,7 +344,7 @@ describe("Resume the session, New session, Latest in the folder, Default model",
     expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ agent: "claude" }), "continue");
     await vi.waitFor(() => expect(terminalStatusStore.getState().restarts.batman ?? 0).toBe(0));
     await find("terminal.newSession").run(ctx("batman"));
-    expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ claudeSessionId: expect.any(String) }), "new");
+    expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ sessionId: expect.any(String) }), "new");
     nodesStore.getState().update("batman", { model: "claude-haiku-5-5" });
     expect(find("terminal.modelDefault").available(ctx("batman"))).toBe(true);
     await find("terminal.modelDefault").run(ctx("batman"));

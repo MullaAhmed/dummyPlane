@@ -4,7 +4,7 @@ import type { AgentPreset } from "@/agentPresets/types";
 import { readExtensionChoice } from "@/ipc/claudeExtensions";
 import { readSubagentExtras } from "@/ipc/subagentExtras";
 import { STORED_FLEET_ROLE, type AgentId, type AgentLaunch, type OllamaLaunch, type ShellKind, type SpawnSpec } from "@/ipc/pty";
-import { can, isAgentCli } from "@/agents/capabilities";
+import { can, isAgentCli, startsWithOwnId } from "@/agents/capabilities";
 import { AGENTS } from "@/agents/catalog";
 import { LAUNCH_SETTING_KEYS, type LaunchSettings, type TerminalPayload } from "@/nodes/types";
 import { profileNamed } from "@/accounts/store";
@@ -54,7 +54,7 @@ export interface LaunchInput {
   accountId?: string;
 }
 
-/** The payload of a new terminal; a Claude terminal gets its own conversation id. */
+/** The payload of a new terminal; a CLI that is started on an id gets its own conversation id. */
 export function newTerminalPayload(input: LaunchInput, name = ""): TerminalPayload {
   const payload: TerminalPayload = {
     title: input.title.trim() || defaultTitle(input.agent, input.cwd),
@@ -64,7 +64,7 @@ export function newTerminalPayload(input: LaunchInput, name = ""): TerminalPaylo
     shell: input.shell,
     command: input.command.trim(),
   };
-  if (input.agent === "claude") payload.claudeSessionId = crypto.randomUUID();
+  if (startsWithOwnId(input.agent)) payload.sessionId = crypto.randomUUID();
   if (input.agent === "ollama" && input.ollama) payload.ollama = input.ollama;
   if (input.oneShot) payload.oneShot = true;
   if (input.agent === "claude" && input.accountId) payload.accountId = input.accountId;
@@ -94,28 +94,32 @@ export const launchSettingsOf = (payload: TerminalPayload): LaunchSettings => {
 /** Whether two launches read the same settings. */
 export const sameLaunch = (a: LaunchSettings, b: LaunchSettings): boolean => LAUNCH_SETTING_KEYS.every((key) => a[key] === b[key]) && samePresetKey(a.preset, b.preset);
 
-/** A fresh conversation: Claude's own id, Codex's to come, none of the previous one's steps nor report. */
-export function newConversation(): Partial<TerminalPayload> {
-  return { claudeSessionId: crypto.randomUUID(), codexSessionId: undefined, steps: undefined, lastReport: undefined };
+/**
+ * A fresh conversation of `agent`'s CLI: an id of its own for one that is started on an id (Claude, Gemini, Grok Build),
+ * none for one that names its own once it has saved it (Codex), and none of the previous one's steps nor report.
+ */
+export function newConversation(agent: AgentId): Partial<TerminalPayload> {
+  return { sessionId: startsWithOwnId(agent) ? crypto.randomUUID() : undefined, steps: undefined, lastReport: undefined };
 }
 
-/** A conversation it can take up again: Claude's own id, or the thread Codex saved. */
+/** A conversation it can take up again: its CLI resumes one, and the terminal holds its id (given at start, or learnt). */
 export function canResume(payload: TerminalPayload): boolean {
-  return (payload.agent === "claude" && Boolean(payload.claudeSessionId)) || (payload.agent === "codex" && Boolean(payload.codexSessionId));
+  return can(payload.agent, "resume") && Boolean(payload.sessionId);
 }
 
 /** How "Relaunch" starts it: on its conversation when it has one, anew otherwise. */
 export const relaunchMode = (payload: TerminalPayload): LaunchMode => (canResume(payload) ? "resume" : "new");
 
 /**
- * Another agent in the same terminal: the steps, the report and a one-shot mark go with the old one; Claude gets a
- * conversation if it has none. The agent is the user's choice: what `fromShell` followed is over, and so is a
+ * Another agent in the same terminal: the steps, the report and a one-shot mark go with the old one, and so does the
+ * conversation, which is the old CLI's: a CLI that is started on an id gets one of its own. The agent is the user's choice: what `fromShell` followed is over, and so is a
  * spawner's pick of skills, MCP servers and plugins, named in the old CLI's words, and the model and effort chosen for
  * the old one (another CLI's flag would carry a model name it does not know).
  */
 export function switchedAgent(payload: TerminalPayload, agent: AgentId): Partial<TerminalPayload> {
-  const left = { agent, steps: undefined, lastReport: undefined, oneShot: undefined, codexSessionId: undefined, fromShell: undefined, extras: undefined, presetMissing: undefined, model: undefined, effort: undefined };
-  return agent === "claude" && !payload.claudeSessionId ? { ...left, claudeSessionId: crypto.randomUUID() } : left;
+  const left = { agent, steps: undefined, lastReport: undefined, oneShot: undefined, fromShell: undefined, extras: undefined, presetMissing: undefined, model: undefined, effort: undefined };
+  if (agent === payload.agent) return left;
+  return { ...left, sessionId: startsWithOwnId(agent) ? crypto.randomUUID() : undefined };
 }
 
 /**
@@ -125,12 +129,12 @@ export function switchedAgent(payload: TerminalPayload, agent: AgentId): Partial
  */
 export function buildSpawnSpec(payload: TerminalPayload, mode: LaunchMode, preset?: AgentPreset): SpawnSpec {
   const spec: SpawnSpec = { cwd: payload.cwd, shell: payload.shell, agent: payload.agent, command: payload.command };
-  // One id for both shapes of the launch: a Claude terminal without one is given a conversation here.
-  const claudeSession = payload.claudeSessionId ?? crypto.randomUUID();
-  const launch = launchBlock(payload, mode, preset, claudeSession);
+  // One id for both shapes of the launch: a terminal of a CLI that is started on an id, and has none, is given one here.
+  const session = payload.sessionId ?? (startsWithOwnId(payload.agent) ? crypto.randomUUID() : undefined);
+  const launch = launchBlock(payload, mode, preset, session);
   if (launch) spec.launch = launch;
   if (payload.agent === "claude") {
-    spec.claude = { mode, sessionId: claudeSession, title: payload.title, role: payload.role ?? "agent" };
+    spec.claude = { mode, sessionId: session ?? crypto.randomUUID(), title: payload.title, role: payload.role ?? "agent" };
     if (payload.remoteControl) spec.claude.remoteControl = payload.name || payload.title;
     const applied = appliedPreset(payload, preset);
     const { model, effort, permission } = effectiveLaunch(payload, applied);
@@ -150,7 +154,7 @@ export function buildSpawnSpec(payload: TerminalPayload, mode: LaunchMode, prese
   if (payload.agent === "codex") {
     // Its role, its mission's permission and its night's Linear, as for Claude; Claude's model names mean nothing to it.
     spec.codex = { role: payload.role ?? "agent" };
-    if (mode !== "new" && payload.codexSessionId) spec.codex.sessionId = payload.codexSessionId;
+    if (mode !== "new" && payload.sessionId) spec.codex.sessionId = payload.sessionId;
     if (payload.permission) spec.codex.permission = payload.permission;
     if (payload.linear) spec.codex.linear = true;
     // A Claude model (an edit panel's, kept from a Claude past) is never Codex's: its own model, or the router's from Settings' map.
@@ -174,13 +178,13 @@ const appliedPreset = (payload: TerminalPayload, preset?: AgentPreset): AgentPre
  * Control; a sub-agent's pick goes only to the two CLIs that apply one. A Shell, a Custom command and Ollama (its own
  * `ollama` block) have none.
  */
-function launchBlock(payload: TerminalPayload, mode: LaunchMode, preset: AgentPreset | undefined, claudeSession: string): AgentLaunch | undefined {
+function launchBlock(payload: TerminalPayload, mode: LaunchMode, preset: AgentPreset | undefined, session: string | undefined): AgentLaunch | undefined {
   const { agent } = payload;
   if (!isAgentCli(agent) || agent === "ollama") return undefined;
   const launch: AgentLaunch = { mode, title: payload.title, role: payload.role ?? "agent" };
   if (payload.linear) launch.linear = true;
   if (agent === "claude") {
-    launch.sessionId = claudeSession;
+    if (session) launch.sessionId = session;
     if (payload.remoteControl) launch.remoteControl = payload.name || payload.title;
     const applied = appliedPreset(payload, preset);
     const { model, effort, permission } = effectiveLaunch(payload, applied);
@@ -193,8 +197,10 @@ function launchBlock(payload: TerminalPayload, mode: LaunchMode, preset: AgentPr
     const profile = profileNamed(payload.accountId);
     if (profile) launch.configHome = profile.configDir;
   } else {
-    // The thread a CLI saved is its conversation; none starts a new one. A Claude model is never another CLI's.
-    if (agent === "codex" && mode !== "new" && payload.codexSessionId) launch.sessionId = payload.codexSessionId;
+    // A CLI that is started on an id is given it, new or not; the thread a CLI saved (Codex's) is its conversation to
+    // take up, and none starts a new one. A Claude model is never another CLI's.
+    if (startsWithOwnId(agent) && session) launch.sessionId = session;
+    else if (agent === "codex" && mode !== "new" && payload.sessionId) launch.sessionId = payload.sessionId;
     if (payload.permission) launch.permission = payload.permission;
     if (payload.model && !CLAUDE_MODEL_NAME.test(payload.model)) launch.model = payload.model;
   }

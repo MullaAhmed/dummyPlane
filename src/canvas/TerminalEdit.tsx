@@ -259,7 +259,7 @@ function General({
   /** Claude keeps each conversation in its profile's folder: another account starts a new one, as another folder does. */
   const setAccount = (accountId: string | undefined) => {
     if (accountId === latestSession(nodeId)?.accountId) return;
-    setLaunch({ accountId, ...newConversation() });
+    setLaunch({ accountId, ...newConversation("claude") });
     toast.info(t.accountNewConversation);
   };
   const copy = () => {

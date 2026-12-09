@@ -19,7 +19,7 @@ const claudeIn = (cwd: string, patch: Partial<TerminalPayload> = {}): TerminalPa
   cwd,
   shell: "powershell",
   command: "",
-  claudeSessionId: "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10",
+  sessionId: "0b9c4b5e-6f1a-4c39-9d2e-8f6c2d1a7e10",
   ...patch,
 });
 
@@ -45,7 +45,7 @@ it("takes the folder Claude runs in by hand with the conversation it runs, and k
   expect(adoption).toEqual({
     cwd: "D:\\work\\upload",
     title: "Claude · upload",
-    claudeSessionId: HAND_STARTED,
+    sessionId: HAND_STARTED,
     launched: { ...launchSettingsOf(before), cwd: "D:\\work\\upload" },
   });
   // Its next launch resumes that conversation there.
@@ -56,18 +56,18 @@ it("takes the folder Claude runs in by hand with the conversation it runs, and k
 
 it("keeps the terminal's own conversation, writes no launch it never had, and changes nothing in its own folder", () => {
   const before = claudeIn("D:/work/api", { title: "Fix login" });
-  expect(folderAdoption(before, "D:/work/upload", before.claudeSessionId!)).toEqual({ cwd: "D:/work/upload" });
+  expect(folderAdoption(before, "D:/work/upload", before.sessionId!)).toEqual({ cwd: "D:/work/upload" });
   expect(folderAdoption(before, "d:\\Work\\API\\", HAND_STARTED)).toBeNull();
 });
 
 it("gives a fresh id rather than one no launch could take", () => {
   const adoption = folderAdoption(claudeIn("D:/work/api"), "D:/work/upload", "not-an-id; rm -rf /");
-  expect(adoption?.claudeSessionId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
-  expect(adoption?.claudeSessionId).not.toBe(claudeIn("D:/work/api").claudeSessionId);
+  expect(adoption?.sessionId).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  expect(adoption?.sessionId).not.toBe(claudeIn("D:/work/api").sessionId);
 });
 
 it("renames another agent named after its folder the same way", () => {
-  const codex = claudeIn("D:/work/api", { agent: "codex", title: defaultTitle("codex", "D:/work/api"), claudeSessionId: undefined });
+  const codex = claudeIn("D:/work/api", { agent: "codex", title: defaultTitle("codex", "D:/work/api"), sessionId: undefined });
   expect(folderChange(codex, "D:/work/web")).toEqual({ cwd: "D:/work/web", title: defaultTitle("codex", "D:/work/web") });
 });
 

@@ -54,7 +54,7 @@ async function addFleet(router: boolean | undefined, agent: "claude" | "codex" =
 
 /** A terminal, its own switch as given. */
 async function addAgent(id = "batman", extra: Partial<TerminalPayload> = {}) {
-  const payload: TerminalPayload = { title: "Batman", name: id === "batman" ? "Batman" : id, agent: "claude", cwd: "C:/code/wt", shell: "pwsh", command: "", claudeSessionId: "s", ...extra };
+  const payload: TerminalPayload = { title: "Batman", name: id === "batman" ? "Batman" : id, agent: "claude", cwd: "C:/code/wt", shell: "pwsh", command: "", sessionId: "s", ...extra };
   await nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload });
   scene.push({ ...createNodeElement("terminal", { x: 0, y: 0 }), id } as unknown as ExcalidrawElement);
   running(id);

@@ -20,10 +20,12 @@ export interface TerminalPayload {
   shell: ShellKind;
   /** Used by the "custom" agent only. */
   command: string;
-  /** The Claude Code conversation of this node, for `--session-id` / `--resume`. */
-  claudeSessionId?: string;
-  /** The thread a Codex terminal is in, once Codex saved it: `codex resume <id>`. */
-  codexSessionId?: string;
+  /**
+   * The conversation of its CLI, whichever it is (one field since AN-3b; stored nodes of before name the CLI's own,
+   * `claudeSessionId` and `codexSessionId`, and are read into it). Claude, Gemini and Grok Build are started on an id
+   * dummyPlane gives them (`startsWithOwnId`); Codex names its thread once it saved it, and the terminal learns it.
+   */
+  sessionId?: string;
   ollama?: OllamaLaunch;
   /** The steps its agent declared. */
   steps?: Step[];
@@ -153,11 +155,11 @@ export interface LaunchSettings {
   /** The profile whose folder it starts with, "" for the default account. */
   accountId: string;
   /**
-   * Claude's conversation in that folder, kept aside when a move took the terminal elsewhere while it ran: a move
+   * Its conversation in that folder, kept aside when a move took the terminal elsewhere while it ran: a move
    * back gives it again, so the next launch resumes the conversation that runs (`folderChange`). Not a setting
    * that offers a restart.
    */
-  claudeSessionId?: string;
+  sessionId?: string;
   /**
    * Its agent preset as the launch read it (`presetLaunchKey`): its id and a fingerprint of what of it a launch
    * reads, so that editing the preset offers its running terminals a restart. Absent: no preset.
@@ -173,7 +175,9 @@ function readLaunchSettings(raw: unknown): LaunchSettings | undefined {
   const r = raw as Record<string, unknown>;
   if (!LAUNCH_SETTING_KEYS.every((key) => typeof r[key] === "string")) return undefined;
   const settings = Object.fromEntries(LAUNCH_SETTING_KEYS.map((key) => [key, r[key]])) as unknown as LaunchSettings;
-  if (typeof r.claudeSessionId === "string") settings.claudeSessionId = r.claudeSessionId;
+  // `claudeSessionId` is what it was called before the one session id: only a Claude terminal ever kept one aside.
+  const aside = typeof r.sessionId === "string" ? r.sessionId : r.claudeSessionId;
+  if (typeof aside === "string") settings.sessionId = aside;
   if (typeof r.preset === "string" && r.preset) settings.preset = r.preset;
   return settings;
 }
@@ -374,6 +378,16 @@ export function readFleetPayload(raw: unknown): FleetPayload {
 const SHELLS = new Set<string>(["default", "powershell", "pwsh", "cmd", "gitbash", "wsl"]);
 
 /**
+ * The conversation a stored terminal holds. Nodes saved before the one session id kept Claude's under `claudeSessionId`
+ * and Codex's under `codexSessionId`: each is read for its own agent only, since a terminal switched from one CLI to
+ * another could keep the old one's id, which names no conversation of the new one.
+ */
+export function storedSessionId(r: Record<string, unknown>, agent: AgentId): string | undefined {
+  const own = r.sessionId ?? (agent === "claude" ? r.claudeSessionId : agent === "codex" ? r.codexSessionId : undefined);
+  return typeof own === "string" && own ? own : undefined;
+}
+
+/**
  * Reads a stored terminal payload, including those saved before agents and names
  * existed (`preset` instead of `agent`, no `name`). Null when it cannot be launched.
  */
@@ -393,8 +407,8 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
     shell: (typeof r.shell === "string" && SHELLS.has(r.shell) ? r.shell : "default") as ShellKind,
     command: text(r.command),
   };
-  if (typeof r.claudeSessionId === "string") payload.claudeSessionId = r.claudeSessionId;
-  if (typeof r.codexSessionId === "string") payload.codexSessionId = r.codexSessionId;
+  const sessionId = storedSessionId(r, payload.agent);
+  if (sessionId) payload.sessionId = sessionId;
   const ollama = r.ollama as Record<string, unknown> | undefined;
   if (ollama && typeof ollama.model === "string" && (ollama.mode === "chat" || ollama.mode === "code")) {
     payload.ollama = { model: ollama.model, mode: ollama.mode };

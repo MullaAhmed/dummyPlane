@@ -44,7 +44,7 @@ vi.mock("./sceneAccess", () => ({ sceneAccess: vi.fn(() => ({ shown: true, eleme
 const running = (id: string) => terminalStatusStore.getState().set(id, { state: "running" });
 
 async function addAgent(id = "batman", extra: Partial<TerminalPayload> = {}) {
-  const payload: TerminalPayload = { title: id, name: id, agent: "claude", cwd: "C:/code/wt", shell: "pwsh", command: "", claudeSessionId: "s", ...extra };
+  const payload: TerminalPayload = { title: id, name: id, agent: "claude", cwd: "C:/code/wt", shell: "pwsh", command: "", sessionId: "s", ...extra };
   await nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload });
   scene.push({ ...createNodeElement("terminal", { x: 0, y: 0 }), id } as unknown as ExcalidrawElement);
   running(id);

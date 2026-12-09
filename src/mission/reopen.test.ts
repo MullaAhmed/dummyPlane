@@ -41,7 +41,7 @@ async function mission(extra: Partial<Mission> = {}, members: Member[] = []) {
       mission: { state: "en_cours", maxAgents: 4, name: "Auth", task: "Add sign-in", branch: "dummyplane/auth", manager: "boss", board: "board", members, ...extra },
     },
   });
-  for (const m of members) await nodesStore.getState().create(m.nodeId, { workspaceId: "w1", kind: "terminal", payload: session(m.name, { spawnedBy: "boss", claudeSessionId: `s-${m.name}` }) });
+  for (const m of members) await nodesStore.getState().create(m.nodeId, { workspaceId: "w1", kind: "terminal", payload: session(m.name, { spawnedBy: "boss", sessionId: `s-${m.name}` }) });
 }
 
 beforeEach(() => {
@@ -58,7 +58,7 @@ describe("the Fleet's relaunch of a Manager closed while its mission runs", () =
   it("brings it back under the same node, in its team's group, on its own conversation (closed since dummyPlane started)", async () => {
     const frame = { ...createGroupFrame({ x: 900, y: 700, width: 900, height: 900 }, "Mission Auth", { role: "general", pantheon: "marvel" }), id: "team" } as ExcalidrawElement;
     await mission({}, [member("robin", "Robin")]);
-    await nodesStore.getState().create("boss", { workspaceId: "w1", kind: "terminal", payload: session("Manager", { role: "manager", fleet: "chef", claudeSessionId: "s-boss" }) });
+    await nodesStore.getState().create("boss", { workspaceId: "w1", kind: "terminal", payload: session("Manager", { role: "manager", fleet: "chef", sessionId: "s-boss" }) });
     // Closed by the user: its record stays in memory, its element is deleted.
     nodesStore.getState().close("boss");
     scene = [...scene, frame, node("terminal", "robin", 1300, 1300, { frameId: "team" }), node("terminal", "boss", 1300, 900, { isDeleted: true, frameId: "team", version: 7 })];
@@ -70,18 +70,18 @@ describe("the Fleet's relaunch of a Manager closed while its mission runs", () =
     expect(live("boss")[0].version).toBeGreaterThan(7);
     expect(scene.filter((e) => e.type === "frame" && !e.isDeleted)).toHaveLength(1);
     expect(nodesStore.getState().isClosed("boss")).toBe(false);
-    expect(relaunchTerminal).toHaveBeenCalledExactlyOnceWith("boss", expect.objectContaining({ claudeSessionId: "s-boss", role: "manager" }), "resume");
+    expect(relaunchTerminal).toHaveBeenCalledExactlyOnceWith("boss", expect.objectContaining({ sessionId: "s-boss", role: "manager" }), "resume");
     // Its board's wire, drawn again.
     const wires = scene.filter((e) => e.type === "arrow" && !e.isDeleted) as ExcalidrawArrowElement[];
     expect(wires.some((w) => [w.startBinding?.elementId, w.endBinding?.elementId].sort().join() === "board,boss")).toBe(true);
   });
 
   it("makes it again after a restart, its node gone, on the conversation the mission kept, under the board in a group of its own", async () => {
-    await mission({ managerSession: { nodeId: "boss", agent: "claude", name: "Manager 2", claudeSessionId: "kept" } });
+    await mission({ managerSession: { nodeId: "boss", agent: "claude", name: "Manager 2", sessionId: "kept" } });
     expect(await reopenManager("chef")).toBeNull();
     const payload = terminalOf(nodesStore.getState().nodes.boss);
-    expect(payload).toMatchObject({ name: "Manager 2", role: "manager", fleet: "chef", claudeSessionId: "kept" });
-    expect(relaunchTerminal).toHaveBeenCalledExactlyOnceWith("boss", expect.objectContaining({ claudeSessionId: "kept" }), "resume");
+    expect(payload).toMatchObject({ name: "Manager 2", role: "manager", fleet: "chef", sessionId: "kept" });
+    expect(relaunchTerminal).toHaveBeenCalledExactlyOnceWith("boss", expect.objectContaining({ sessionId: "kept" }), "resume");
     const [manager] = live("boss");
     // Under the board, as the go-ahead places it.
     expect(manager.y).toBeGreaterThan(scene.find((e) => e.id === "board")!.y);
@@ -90,9 +90,9 @@ describe("the Fleet's relaunch of a Manager closed while its mission runs", () =
   });
 
   it("never takes another Manager's kept conversation: a new one", async () => {
-    await mission({ managerSession: { nodeId: "old", agent: "claude", name: "Manager", claudeSessionId: "kept" } });
+    await mission({ managerSession: { nodeId: "old", agent: "claude", name: "Manager", sessionId: "kept" } });
     expect(await reopenManager("chef")).toBeNull();
-    const id = terminalOf(nodesStore.getState().nodes.boss)?.claudeSessionId;
+    const id = terminalOf(nodesStore.getState().nodes.boss)?.sessionId;
     expect(id).toBeTruthy();
     expect(id).not.toBe("kept");
   });
@@ -100,16 +100,16 @@ describe("the Fleet's relaunch of a Manager closed while its mission runs", () =
   it("keeps the Manager's conversation with the mission while it runs, as its node changes it", async () => {
     await mission();
     const watching = installMissionRestore([]);
-    await nodesStore.getState().create("boss", { workspaceId: "w1", kind: "terminal", payload: session("Manager", { role: "manager", fleet: "chef", claudeSessionId: "s1" }) });
-    expect(missionOf(nodesStore.getState().nodes.chef)?.managerSession).toEqual({ nodeId: "boss", agent: "claude", name: "Manager", claudeSessionId: "s1" });
+    await nodesStore.getState().create("boss", { workspaceId: "w1", kind: "terminal", payload: session("Manager", { role: "manager", fleet: "chef", sessionId: "s1" }) });
+    expect(missionOf(nodesStore.getState().nodes.chef)?.managerSession).toEqual({ nodeId: "boss", agent: "claude", name: "Manager", sessionId: "s1" });
     // A /clear in its terminal: its next resume takes up the new conversation.
-    nodesStore.getState().update("boss", { claudeSessionId: "s2" });
-    expect(missionOf(nodesStore.getState().nodes.chef)?.managerSession?.claudeSessionId).toBe("s2");
+    nodesStore.getState().update("boss", { sessionId: "s2" });
+    expect(missionOf(nodesStore.getState().nodes.chef)?.managerSession?.sessionId).toBe("s2");
     watching();
   });
 
   it("after a restart, the Fleet hears its Manager is gone; its relaunch gives the Manager one line: what it runs, who is at work, back, or not", async () => {
-    await mission({ managerSession: { nodeId: "boss", agent: "claude", name: "Manager", claudeSessionId: "s-boss" } }, [member("robin", "Robin"), member("flash", "Flash")]);
+    await mission({ managerSession: { nodeId: "boss", agent: "claude", name: "Manager", sessionId: "s-boss" } }, [member("robin", "Robin"), member("flash", "Flash")]);
     scene = [...scene, node("terminal", "robin", 900, 1400), node("terminal", "flash", 1400, 1400)];
     const watching = installMissionRestore([]);
     // The user resumes the Fleet: the mission's restore finds its Manager gone.
@@ -138,7 +138,7 @@ describe("the Fleet's relaunch of a Manager closed while its mission runs", () =
 /** A mission as a restart reads it back from the saved scene's nodes: through its JSON, nothing kept in memory. */
 async function savedMission(extra: Record<string, unknown>, members: Member[]) {
   const raw = JSON.parse(
-    JSON.stringify({ state: "en_cours", maxAgents: 4, name: "Auth", task: "Add sign-in", branch: "dummyplane/auth", manager: "boss", board: "board", members, managerSession: { nodeId: "boss", agent: "claude", name: "Manager", claudeSessionId: "kept" }, ...extra }),
+    JSON.stringify({ state: "en_cours", maxAgents: 4, name: "Auth", task: "Add sign-in", branch: "dummyplane/auth", manager: "boss", board: "board", members, managerSession: { nodeId: "boss", agent: "claude", name: "Manager", sessionId: "kept" }, ...extra }),
   );
   await nodesStore.getState().create("chef", { workspaceId: "w1", kind: "fleet", payload: { name: "Chef", session: session("Chef", { role: "orchestrator" }), mission: readMission(raw) } });
 }
@@ -226,19 +226,19 @@ describe("relaunch, as the Fleet calls it", () => {
 
   it("re-opens its Manager closed since dummyPlane started", async () => {
     await mission();
-    await nodesStore.getState().create("boss", { workspaceId: "w1", kind: "terminal", payload: session("Manager", { role: "manager", fleet: "chef", claudeSessionId: "s-boss" }) });
+    await nodesStore.getState().create("boss", { workspaceId: "w1", kind: "terminal", payload: session("Manager", { role: "manager", fleet: "chef", sessionId: "s-boss" }) });
     nodesStore.getState().close("boss");
     scene = [...scene, node("terminal", "boss", 900, 900, { isDeleted: true })];
     expect(text(await fleetTool("chef", "relaunch", {}))).toBe(reopened);
     expect(live("boss")).toHaveLength(1);
-    expect(relaunchTerminal).toHaveBeenCalledWith("boss", expect.objectContaining({ claudeSessionId: "s-boss" }), "resume");
+    expect(relaunchTerminal).toHaveBeenCalledWith("boss", expect.objectContaining({ sessionId: "s-boss" }), "resume");
   });
 
   it("re-opens its Manager closed before a restart, its node gone, on its kept conversation", async () => {
-    await mission({ managerSession: { nodeId: "boss", agent: "claude", name: "Manager", claudeSessionId: "kept" } });
+    await mission({ managerSession: { nodeId: "boss", agent: "claude", name: "Manager", sessionId: "kept" } });
     expect(text(await fleetTool("chef", "relaunch", { agent: "Manager" }))).toBe(reopened);
     expect(live("boss")).toHaveLength(1);
-    expect(relaunchTerminal).toHaveBeenCalledWith("boss", expect.objectContaining({ claudeSessionId: "kept" }), "resume");
+    expect(relaunchTerminal).toHaveBeenCalledWith("boss", expect.objectContaining({ sessionId: "kept" }), "resume");
   });
 
   it("refuses once the mission is cleaned up, its Manager gone with it: plan again", async () => {

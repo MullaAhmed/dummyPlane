@@ -49,7 +49,7 @@ vi.mock("./manager", async (importOriginal) => {
   };
 });
 
-const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code/proj", shell: "default", command: "", claudeSessionId: "s0", role: "orchestrator" };
+const session: TerminalPayload = { title: "Chef", name: "Chef", agent: "claude", cwd: "C:/code/proj", shell: "default", command: "", sessionId: "s0", role: "orchestrator" };
 const done = { summary: "Login fait", status: "termine" as const, at: 600_000 };
 const member = (nodeId: string, name: string, extra: Partial<Member> = {}): Member => ({
   nodeId, name, task: "Login", budgetMin: 20, linked: true, branch: `dummyplane/auth-${nodeId}`, worktree: `C:/w/${nodeId}`, sentAt: 0, ...extra,
@@ -82,7 +82,7 @@ async function setup(mission: Partial<Mission> = {}) {
       },
     },
   });
-  await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: { ...session, role: undefined, name: "Batman", claudeSessionId: "old", steps: [{ title: "Plan", state: "fait" }] } });
+  await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: { ...session, role: undefined, name: "Batman", sessionId: "old", steps: [{ title: "Plan", state: "fait" }] } });
 }
 
 /** The board a Manager runs the mission on, made for it: one card per waiting task. */

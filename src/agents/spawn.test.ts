@@ -61,7 +61,7 @@ const terminal = (name: string, extra: Partial<TerminalPayload> = {}): TerminalP
   cwd: "C:/code/wt",
   shell: "pwsh",
   command: "",
-  claudeSessionId: `${name}-session`,
+  sessionId: `${name}-session`,
   ...extra,
 });
 
@@ -131,8 +131,8 @@ describe("spawn_agent", () => {
       accountId: "pro",
       spawnedBy: "batman",
     });
-    expect(payload.claudeSessionId).toBeTruthy();
-    expect(payload.claudeSessionId).not.toBe("Batman-session");
+    expect(payload.sessionId).toBeTruthy();
+    expect(payload.sessionId).not.toBe("Batman-session");
     const parent = scene.find((e) => e.id === "batman")!;
     expect(center.x).toBeGreaterThan(parent.x + parent.width);
   });
@@ -681,7 +681,7 @@ describe("a sub-agent's skills, MCP servers and plugins, picked by its spawner",
   });
 
   it("checks a Codex sub-agent's pick against Codex", async () => {
-    await addNode("codexer", terminal("Codexer", { agent: "codex", claudeSessionId: undefined }));
+    await addNode("codexer", terminal("Codexer", { agent: "codex", sessionId: undefined }));
     await spawnAgent("codexer", { task: "Ship it", plugins: ["pdf@openai-runtime"] });
     expect(checks).toEqual([{ agent: "codex", cwd: "C:/code/wt", pick: { plugins: ["pdf@openai-runtime"] } }]);
     expect(vi.mocked(addTerminal).mock.calls[0][1]).toMatchObject({ agent: "codex", extras: { plugins: ["pdf@openai-runtime"] } });
@@ -815,7 +815,7 @@ describe("a pick whose check is still being read", () => {
   it("is refused in time, nothing opens even when the answer comes after, and the same call made again is answered at once", async () => {
     vi.useFakeTimers();
     const rust = codexAnswering();
-    await addNode("codexer", terminal("Codexer", { agent: "codex", claudeSessionId: undefined }));
+    await addNode("codexer", terminal("Codexer", { agent: "codex", sessionId: undefined }));
     const asked = spawnAgent("codexer", { task: "Ship it", plugins: ["pdf@openai-runtime"] });
     await vi.advanceTimersByTimeAsync(25_000);
     const refused = await asked;
@@ -836,7 +836,7 @@ describe("a pick whose check is still being read", () => {
     vi.useFakeTimers();
     // Each check takes 15 s, the queue's three calls all arrived together.
     mockIPC((cmd, args) => (cmd === "check_subagent_extras" ? new Promise((resolve) => setTimeout(() => resolve((args as { pick: unknown }).pick), 15_000)) : undefined));
-    await addNode("codexer", terminal("Codexer", { agent: "codex", claudeSessionId: undefined }));
+    await addNode("codexer", terminal("Codexer", { agent: "codex", sessionId: undefined }));
     const calls = [1, 2, 3].map((n) => spawnAgent("codexer", { task: `Task number ${n}`, title: `Task ${n}`, plugins: ["pdf@openai-runtime"] }));
     await vi.advanceTimersByTimeAsync(90_000);
     const results = await Promise.all(calls);
@@ -848,7 +848,7 @@ describe("a pick whose check is still being read", () => {
   it("says so too when installed_extras is still being read, instead of leaving the call to time out", async () => {
     vi.useFakeTimers();
     codexAnswering();
-    await addNode("codexer", terminal("Codexer", { agent: "codex", claudeSessionId: undefined }));
+    await addNode("codexer", terminal("Codexer", { agent: "codex", sessionId: undefined }));
     const listed = listExtras("codexer");
     await vi.advanceTimersByTimeAsync(25_000);
     const result = await listed;
@@ -878,8 +878,8 @@ describe("spawn_agent from a Fleet", () => {
     expect(payload).toMatchObject({ name: "Robin", title: "Lookup", agent: "claude", cwd: "C:/code/project", shell: "pwsh", spawnedBy: "fleet" });
     // An agent's launch: no fleet role (no edit/command deny, the user's servers on), no Linear, no Remote Control, no night.
     for (const key of ["role", "linear", "remoteControl", "permission", "extensions"]) expect(payload).not.toHaveProperty(key);
-    expect(payload.claudeSessionId).toBeTruthy();
-    expect(payload.claudeSessionId).not.toBe(sessionOfFleet().claudeSessionId);
+    expect(payload.sessionId).toBeTruthy();
+    expect(payload.sessionId).not.toBe(sessionOfFleet().sessionId);
     const fleet = scene.find((e) => e.id === "fleet")!;
     expect(center.x).toBeGreaterThan(fleet.x + fleet.width);
     // Its brief names the Fleet, which its report goes back to.

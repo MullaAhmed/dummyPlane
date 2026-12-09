@@ -4,14 +4,16 @@
 //! What a launch can give it is its per-launch flags: the permission (`--approval-mode`), the model (`-m`) and the folders
 //! it may work in (`--include-directories`). Its tools, role and hooks need the dummyPlane extension in
 //! `~/.gemini/extensions`, which the person agrees to once (AN-23: not built), so until then it cannot carry a Fleet.
-//! Its conversation id (`--session-id`, `--resume`) waits for the one session id (AN-3b) and `--skip-trust` for a launch
+//! Its conversation is the one session id (AN-3b): a new one is started on the id dummyPlane gives it
+//! (`--session-id <id>`), a relaunch takes it up again (`--resume <id>`) and the latest of the folder is
+//! `--resume latest`. The three are exclusive in Gemini, so a line carries one. `--skip-trust` waits for a launch
 //! that says it was started by an agent.
 
-use super::{CliAdapter, NO_TOOLS_YET, no_fleet, no_pick};
+use super::{CliAdapter, NO_TOOLS_YET, no_fleet, no_pick, typed_session_id};
 use crate::error::AppResult;
 use crate::pty::shell::{
-    Agent, AgentHooks, Permission, ShellSyntax, SpawnSpec, binary, checked_model, quote,
-    usable_add_dir,
+    Agent, AgentHooks, ClaudeMode, Permission, ShellSyntax, SpawnSpec, binary, checked_model,
+    quote, usable_add_dir,
 };
 
 pub struct Gemini;
@@ -66,6 +68,20 @@ impl CliAdapter for Gemini {
                 quote(syntax, &dirs.join(","))
             ));
         }
+        match (
+            launch.mode,
+            launch.session_id.as_deref().filter(|id| !id.is_empty()),
+        ) {
+            (ClaudeMode::Continue, _) => line.push_str(" --resume latest"),
+            (ClaudeMode::Resume, Some(id)) => {
+                line.push_str(&format!(" --resume {}", typed_session_id(id)?));
+            }
+            (ClaudeMode::New, Some(id)) => {
+                line.push_str(&format!(" --session-id {}", typed_session_id(id)?));
+            }
+            // Nothing to take up: it starts a conversation of its own.
+            (ClaudeMode::Resume, None) | (ClaudeMode::New, None) => {}
+        }
         Ok(Some(line))
     }
 
@@ -82,7 +98,14 @@ impl CliAdapter for Gemini {
     }
 
     fn delivers(&self) -> &'static [&'static str] {
-        &["permission", "model", "addDirs"]
+        &[
+            "permission",
+            "model",
+            "addDirs",
+            "sessionId",
+            "resume",
+            "continue",
+        ]
     }
 }
 
@@ -167,15 +190,81 @@ mod tests {
         );
     }
 
+    const SESSION: &str = "00000000-0000-4000-8000-000000000003";
+
+    #[test]
+    fn a_new_conversation_is_started_on_the_id_it_is_given() {
+        assert_eq!(
+            line(
+                json!({ "mode": "new", "sessionId": SESSION }),
+                ShellSyntax::PowerShell
+            ),
+            format!("gemini --session-id {SESSION}")
+        );
+    }
+
+    #[test]
+    fn a_relaunch_takes_the_conversation_up_and_the_latest_is_asked_by_its_word() {
+        assert_eq!(
+            line(
+                json!({ "mode": "resume", "sessionId": SESSION }),
+                ShellSyntax::PowerShell
+            ),
+            format!("gemini --resume {SESSION}")
+        );
+        // The three flags of a conversation are exclusive in Gemini: the latest carries no id.
+        assert_eq!(
+            line(
+                json!({ "mode": "continue", "sessionId": SESSION }),
+                ShellSyntax::PowerShell
+            ),
+            "gemini --resume latest"
+        );
+    }
+
+    #[test]
+    fn nothing_to_take_up_starts_a_conversation_of_its_own() {
+        assert_eq!(
+            line(json!({ "mode": "resume" }), ShellSyntax::PowerShell),
+            "gemini"
+        );
+        assert_eq!(
+            line(
+                json!({ "mode": "resume", "sessionId": "" }),
+                ShellSyntax::PowerShell
+            ),
+            "gemini"
+        );
+    }
+
+    #[test]
+    fn an_id_that_a_shell_could_read_stops_the_launch() {
+        for bad in ["a b", "x;calc", "$(calc)", "../x", "a\"b"] {
+            let spec: SpawnSpec = serde_json::from_value(json!({
+                "cwd": "C:/work", "shell": "powershell", "agent": "gemini", "command": "",
+                "launch": { "mode": "resume", "sessionId": bad },
+            }))
+            .unwrap();
+            assert!(
+                Gemini
+                    .command(&spec, ShellSyntax::PowerShell, &AgentHooks::default())
+                    .is_err(),
+                "{bad}"
+            );
+        }
+    }
+
     #[test]
     fn the_whole_line_reads_in_that_order() {
         let a = abs("scratch/a");
         assert_eq!(
             line(
-                json!({ "permission": "edits", "model": "flash", "addDirs": [a] }),
+                json!({ "permission": "edits", "model": "flash", "addDirs": [a], "mode": "resume", "sessionId": SESSION }),
                 ShellSyntax::PowerShell
             ),
-            format!("gemini --approval-mode auto_edit -m 'flash' --include-directories '{a}'")
+            format!(
+                "gemini --approval-mode auto_edit -m 'flash' --include-directories '{a}' --resume {SESSION}"
+            )
         );
     }
 }

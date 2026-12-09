@@ -264,23 +264,23 @@ it("keeps the essentials on its row and the rest behind « ⋯ »: Review, Resta
 
 it("holds its restart entries back while the terminal is being started again, and stores no new conversation for nothing (review 12 Nov)", async () => {
   mockIPC(() => undefined);
-  await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: { ...claude, claudeSessionId: "s-old" } });
+  await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: { ...claude, sessionId: "s-old" } });
   terminalStatusStore.getState().restart("batman", 1);
   try {
-    const view = await mount(<TerminalHeader nodeId="batman" payload={{ ...claude, claudeSessionId: "s-old" }} status={{ state: "exited", code: 0 }} />);
+    const view = await mount(<TerminalHeader nodeId="batman" payload={{ ...claude, sessionId: "s-old" }} status={{ state: "exited", code: 0 }} />);
     const items = await openMore(view.host);
     // Greyed, each says why beside its name.
     const restarts = items().filter((item) => ["Resume the session", "New session", "Latest in the folder"].some((label) => item.textContent === `${label}a restart is under way`));
     expect(restarts.map((item) => item.getAttribute("aria-disabled"))).toEqual(["true", "true", "true"]);
     for (const item of restarts) await act(async () => item.click());
     expect(relaunchTerminal).not.toHaveBeenCalled();
-    expect((nodesStore.getState().nodes.batman?.payload as { claudeSessionId?: string }).claudeSessionId).toBe("s-old");
+    expect((nodesStore.getState().nodes.batman?.payload as { sessionId?: string }).sessionId).toBe("s-old");
     // Once it is up, they are offered again.
     await act(async () => terminalStatusStore.getState().restart("batman", -1));
     const again = items().find((item) => item.textContent === "Resume the session")!;
     expect(again.getAttribute("aria-disabled")).toBeNull();
     await act(async () => again.click());
-    expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ claudeSessionId: "s-old" }), "resume");
+    expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ sessionId: "s-old" }), "resume");
     await view.unmount();
   } finally {
     terminalStatusStore.setState({ restarts: {} });
@@ -315,7 +315,7 @@ it("restarts a Claude session three ways, and stops the process, from its menu",
   await pick("Latest in the folder");
   expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", claude, "continue");
   await pick("New session");
-  expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ agent: "claude", claudeSessionId: expect.any(String) }), "new");
+  expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ agent: "claude", sessionId: expect.any(String) }), "new");
   await pick("Stop the process");
   expect(stopTerminal).toHaveBeenCalledWith("batman");
   await view.unmount();

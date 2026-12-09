@@ -1,3 +1,4 @@
+import { startsWithOwnId } from "@/agents/capabilities";
 import { presetApplies } from "@/agentPresets/fingerprint";
 import { presetMissing } from "@/agentPresets/ipc";
 import { launchPresetOf } from "@/agentPresets/launch";
@@ -40,14 +41,14 @@ export function acceptsInput(nodeId: string, state: SessionState): boolean {
 }
 
 /**
- * A Claude terminal from before conversation ids gets one, kept in its node:
- * the next "Reprendre" must name the conversation this launch starts.
+ * A terminal of a CLI that is started on an id (Claude, Gemini, Grok Build) from before conversation ids gets one, kept
+ * in its node: the next "Reprendre" must name the conversation this launch starts.
  */
 function withConversationId(nodeId: string, payload: TerminalPayload): TerminalPayload {
-  if (payload.agent !== "claude" || payload.claudeSessionId) return payload;
-  const claudeSessionId = crypto.randomUUID();
-  nodesStore.getState().update(nodeId, { claudeSessionId });
-  return { ...payload, claudeSessionId };
+  if (!startsWithOwnId(payload.agent) || payload.sessionId) return payload;
+  const sessionId = crypto.randomUUID();
+  nodesStore.getState().update(nodeId, { sessionId });
+  return { ...payload, sessionId };
 }
 
 /**

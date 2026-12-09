@@ -173,7 +173,7 @@ export const CURRENT: readonly Command[] = [
       const payload = payloadOf(ctx);
       if (!payload) return;
       restartByHand(terminalId(ctx), () => {
-        const fresh = newConversation();
+        const fresh = newConversation(payload.agent);
         nodesStore.getState().update(terminalId(ctx), fresh);
         return relaunchTerminal(terminalId(ctx), { ...payload, ...fresh }, "new");
       });

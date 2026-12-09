@@ -86,7 +86,7 @@ it("gives a fleet of before its Claude session, and shows its terminal", async (
   await act(async () => root.render(<FleetNode nodeId="ancien" />));
   const session = sessionOf(nodesStore.getState().nodes.ancien)!;
   expect(session).toMatchObject({ name: "Chef", agent: "claude", role: "orchestrator" });
-  expect(session.claudeSessionId).toMatch(/^[0-9a-f-]{36}$/);
+  expect(session.sessionId).toMatch(/^[0-9a-f-]{36}$/);
   expect(markForAutostart).toHaveBeenCalledWith("ancien");
   expect(mountTerminal).toHaveBeenCalledWith("ancien", expect.any(HTMLElement), session, 1);
   // No field of its own: the session's terminal is where it is written to, and the command bar.

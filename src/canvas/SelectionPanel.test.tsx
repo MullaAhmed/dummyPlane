@@ -1059,7 +1059,7 @@ it("makes the folder Claude runs in the terminal's own, on the conversation it r
   const info = vi.spyOn(toast, "info");
   terminalStatusStore.getState().set("t1", { state: "running" });
   usageStore.setState({ sessions: { [HAND_STARTED]: reported({ sessionId: HAND_STARTED, folder: "D:/work/wt/upload" }) } });
-  await mountTerminal(started(terminal({ title: "Claude · api", claudeSessionId: OWN_CONVERSATION })));
+  await mountTerminal(started(terminal({ title: "Claude · api", sessionId: OWN_CONVERSATION })));
   expect(runningNote()?.textContent).toBe("Claude is running in upload");
   // The whole path is in the app's hint, which the keyboard reaches too: no native title.
   expect(adoptButton()?.hasAttribute("title")).toBe(false);
@@ -1068,7 +1068,7 @@ it("makes the folder Claude runs in the terminal's own, on the conversation it r
   expect(document.querySelector('[role="tooltip"]')?.textContent).toContain("D:/work/wt/upload");
   await act(async () => adoptButton()!.click());
   // Its default title follows the folder; the conversation is the one Claude runs, never a new one.
-  expect(payloadOf()).toMatchObject({ cwd: "D:/work/wt/upload", title: "Claude · upload", claudeSessionId: HAND_STARTED });
+  expect(payloadOf()).toMatchObject({ cwd: "D:/work/wt/upload", title: "Claude · upload", sessionId: HAND_STARTED });
   // Its running Claude's launch, in the folder it runs in: no restart is offered for the folder.
   expect(payloadOf().launched).toEqual({ ...launchSettingsOf(terminal()), cwd: "D:/work/wt/upload" });
   expect(host.querySelector("[data-folder]")?.textContent).toBe("D:/work/wt/upload");
@@ -1086,9 +1086,9 @@ it("makes the folder Claude runs in the terminal's own, on the conversation it r
 it("keeps the terminal's own conversation, and a title the user gave, when Claude runs that one in the other folder", async () => {
   terminalStatusStore.getState().set("t1", { state: "running" });
   usageStore.setState({ sessions: { [OWN_CONVERSATION]: reported({ sessionId: OWN_CONVERSATION, folder: "D:/work/wt/upload" }) } });
-  await mountTerminal(started(terminal({ claudeSessionId: OWN_CONVERSATION })));
+  await mountTerminal(started(terminal({ sessionId: OWN_CONVERSATION })));
   await act(async () => adoptButton()!.click());
-  expect(payloadOf()).toMatchObject({ cwd: "D:/work/wt/upload", title: "Batman · api", claudeSessionId: OWN_CONVERSATION });
+  expect(payloadOf()).toMatchObject({ cwd: "D:/work/wt/upload", title: "Batman · api", sessionId: OWN_CONVERSATION });
   expect(runningNote()).toBeNull();
 });
 
@@ -1568,7 +1568,7 @@ async function pickFolder(answer: string | null) {
 }
 
 it("changes a terminal's folder with the native picker, from where it is now", async () => {
-  await mountTerminal(terminal({ model: "claude-haiku-5-5", permission: "edits", claudeSessionId: "old-conversation" }));
+  await mountTerminal(terminal({ model: "claude-haiku-5-5", permission: "edits", sessionId: "old-conversation" }));
   expect(changeButton()!.textContent).toBe("Change…");
   await pickFolder("D:\\work\\web");
   expect(open).toHaveBeenCalledWith({ directory: true, defaultPath: "D:/work/api", title: "Working folder" });
@@ -1580,13 +1580,13 @@ it("changes a terminal's folder with the native picker, from where it is now", a
 
 it("starts a new conversation for a Claude terminal in a new folder, and says so when it moves", async () => {
   const info = vi.spyOn(toast, "info");
-  await mountTerminal(terminal({ claudeSessionId: "old-conversation", steps: [{ title: "Plan", state: "fait" }] }));
+  await mountTerminal(terminal({ sessionId: "old-conversation", steps: [{ title: "Plan", state: "fait" }] }));
   // Not a standing note under the path: said once, when it happens.
   expect(host.textContent).not.toContain("New folder, new conversation");
   await pickFolder("D:/work/web");
-  const { claudeSessionId, steps } = payloadOf();
-  expect(claudeSessionId).toMatch(/^[0-9a-f-]{36}$/);
-  expect(claudeSessionId).not.toBe("old-conversation");
+  const { sessionId, steps } = payloadOf();
+  expect(sessionId).toMatch(/^[0-9a-f-]{36}$/);
+  expect(sessionId).not.toBe("old-conversation");
   expect(steps).toBeUndefined();
   expect(info).toHaveBeenCalledWith("New folder, new conversation: Claude keeps each conversation with its folder");
   info.mockRestore();
@@ -1597,25 +1597,25 @@ it("moves another agent without a conversation, and has nothing to say about one
   await mountTerminal(terminal({ agent: "codex" }));
   await pickFolder("D:/work/web");
   expect(payloadOf().cwd).toBe("D:/work/web");
-  expect("claudeSessionId" in payloadOf()).toBe(false);
+  expect("sessionId" in payloadOf()).toBe(false);
   expect(info).not.toHaveBeenCalled();
   info.mockRestore();
 });
 
 it("keeps the conversation when the folder picked is the one it is in, whatever the slashes or the case", async () => {
-  await mountTerminal(terminal({ claudeSessionId: "old-conversation" }));
+  await mountTerminal(terminal({ sessionId: "old-conversation" }));
   await pickFolder("d:\\WORK\\api\\");
   expect(payloadOf().cwd).toBe("D:/work/api");
-  expect(payloadOf().claudeSessionId).toBe("old-conversation");
+  expect(payloadOf().sessionId).toBe("old-conversation");
   // A cancelled picker answers nothing.
   await pickFolder(null);
   expect(payloadOf().cwd).toBe("D:/work/api");
-  expect(payloadOf().claudeSessionId).toBe("old-conversation");
+  expect(payloadOf().sessionId).toBe("old-conversation");
 });
 
 it("offers to restart a running terminal that was moved, in its Folder row, and not a stopped one", async () => {
   const restartIn = (folder: string) => [...host.querySelectorAll("button")].find((b) => b.textContent === `Restart in ${folder}`);
-  await mountTerminal(terminal({ claudeSessionId: "old-conversation" }));
+  await mountTerminal(terminal({ sessionId: "old-conversation" }));
   await pickFolder("D:/work/web");
   expect(restartIn("web")).toBeUndefined();
   expect(restartNow()).toBeUndefined();
@@ -1762,14 +1762,14 @@ it("picks what Claude may do unasked at the next launch, and says what it opens"
 });
 
 it("picks the account of the next launch, with a new conversation, once there are profiles to pick from", async () => {
-  await mountTerminal(terminal({ claudeSessionId: "old-conversation" }));
+  await mountTerminal(terminal({ sessionId: "old-conversation" }));
   expect(select("Account")).toBeNull();
   const info = vi.spyOn(toast, "info");
   await act(async () => accountsStore.setState({ profiles: [{ id: "work", name: "Work", configDir: "C:/claude-work" }], loaded: true }));
   expect(select("Account")!.textContent).toBe("Default");
   await pick("Account", "Work");
   expect(payloadOf().accountId).toBe("work");
-  expect(payloadOf().claudeSessionId).not.toBe("old-conversation");
+  expect(payloadOf().sessionId).not.toBe("old-conversation");
   expect(info).toHaveBeenCalledWith("New account, new conversation: Claude keeps each conversation with its account");
   await pick("Account", "Default");
   expect(payloadOf().accountId).toBeUndefined();

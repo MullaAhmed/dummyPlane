@@ -111,22 +111,22 @@ it("changes nothing on Cancel", async () => {
 });
 
 it("starts a new conversation for a Claude terminal moved to another folder, as the edit panel does", async () => {
-  await openFor(terminal({ claudeSessionId: "old-conversation", model: "claude-haiku-5-5" }));
+  await openFor(terminal({ sessionId: "old-conversation", model: "claude-haiku-5-5" }));
   await type(field("Folder")!, "D:/other");
   await apply();
   expect(stored().cwd).toBe("D:/other");
-  expect(stored().claudeSessionId).toMatch(/^[0-9a-f-]{36}$/);
-  expect(stored().claudeSessionId).not.toBe("old-conversation");
+  expect(stored().sessionId).toMatch(/^[0-9a-f-]{36}$/);
+  expect(stored().sessionId).not.toBe("old-conversation");
   // Only the folder and its conversation move: the model stays.
   expect(stored().model).toBe("claude-haiku-5-5");
 });
 
 it("keeps the conversation when the folder is only written another way", async () => {
-  await openFor(terminal({ claudeSessionId: "old-conversation" }));
+  await openFor(terminal({ sessionId: "old-conversation" }));
   await type(field("Folder")!, "c:\\CODE\\");
   await apply();
   expect(stored().cwd).toBe("C:/code");
-  expect(stored().claudeSessionId).toBe("old-conversation");
+  expect(stored().sessionId).toBe("old-conversation");
 });
 
 it("moves another agent by its folder alone, and an empty folder changes nothing", async () => {
@@ -134,7 +134,7 @@ it("moves another agent by its folder alone, and an empty folder changes nothing
   await type(field("Folder")!, "D:/other");
   await apply();
   expect(stored().cwd).toBe("D:/other");
-  expect("claudeSessionId" in stored()).toBe(false);
+  expect("sessionId" in stored()).toBe(false);
   nodesStore.setState({ nodes: { batman: { workspaceId: "w1", kind: "terminal", payload: terminal() } } });
   await act(async () => root.unmount());
   await openFor(terminal());
@@ -161,7 +161,7 @@ const browse = () => document.body.querySelector('[aria-label="Browse"]');
 const hintOf = (input: HTMLInputElement) => document.getElementById(input.getAttribute("aria-describedby") ?? "")?.textContent;
 
 it("shows the folder of a mission's agent read-only, with the reason and no Browse, and applies the shell and title as usual", async () => {
-  const payload = terminal({ cwd: "D:/wt/batman", claudeSessionId: "old-conversation" });
+  const payload = terminal({ cwd: "D:/wt/batman", sessionId: "old-conversation" });
   nodesStore.setState({ nodes: { fleet: missionOf("D:/wt/batman"), batman: { workspaceId: "w1", kind: "terminal", payload } } });
   const host = document.createElement("div");
   document.body.append(host);
@@ -178,7 +178,7 @@ it("shows the folder of a mission's agent read-only, with the reason and no Brow
   expect(folder.value).toBe("D:/wt/batman");
   await type(field("Title")!, "Review");
   await apply();
-  expect(stored()).toMatchObject({ cwd: "D:/wt/batman", claudeSessionId: "old-conversation", title: "Review" });
+  expect(stored()).toMatchObject({ cwd: "D:/wt/batman", sessionId: "old-conversation", title: "Review" });
   expect(info).not.toHaveBeenCalled();
   expect(onClose).toHaveBeenCalled();
 });
