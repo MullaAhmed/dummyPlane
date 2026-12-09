@@ -227,6 +227,8 @@ export const missionMessages = defineMessages({
     merged: " · merged",
     finishedBefore: (tasks: string) => `Already finished: ${tasks}`,
     spent: (spent: number, budget: number) => `${spent} / ${budget} min`,
+    // The steps an agent went through, counted and named, spaced as the time is: never two bare fractions side by side.
+    steps: (done: number, total: number) => `${done} / ${total} steps`,
     // A budget that is only a target (a fleet type's "targets"): passing it is no overrun, so it never turns red.
     spentTarget: (spent: number, budget: number) => `${spent} / ${budget} min target`,
     // Max active agents, once the fleet type set it at the plan (the user may still change it).

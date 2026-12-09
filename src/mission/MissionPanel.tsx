@@ -83,6 +83,13 @@ const MISSION_DOT: Record<MissionState, DotState> = {
 /** The blocked questions the foot spells out at once; the others are counted. */
 const MAX_BLOCKED_ASKED = 2;
 
+/**
+ * The team's columns: its dot, its name (as wide as the longest, up to 6.5 rem), its task (what is left), its steps, the
+ * model when a member has one, the state word (fixed, so it never moves), the time and the diff, each as wide as its widest.
+ */
+const TEAM_COLUMNS = "grid-cols-[auto_fit-content(6.5rem)_minmax(0,1fr)_auto_5rem_auto_auto]";
+const TEAM_COLUMNS_MODEL = "grid-cols-[auto_fit-content(6.5rem)_minmax(0,1fr)_auto_auto_5rem_auto_auto]";
+
 /** A member's report as its dot reads it: the word at the row's end and the dot say one thing. */
 const DOT_REPORT: Record<Report["status"], TerminalReportStatus> = { termine: "done", bloque: "blocked", echec: "failed" };
 
@@ -759,8 +766,11 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const nodes = useNodes((s) => s.nodes);
   // A member that asks the person (its report is blocked): the first line of its question stands under its row, not behind a hover.
   const asking = new Set(blockedMembers(mission, nodes).map((m) => m.nodeId));
+  // The model's column is there only when a member has one: a Generic team keeps the width for its task.
+  const withModel = members.some((m) => m.model);
   return (
-    <ul className="flex flex-col gap-1">
+    // One grid for the whole team, each row a subgrid of it: the state word, the model and the time stand where they stood on the row above.
+    <ul className={cn("grid gap-x-1.5 gap-y-1", withModel ? TEAM_COLUMNS_MODEL : TEAM_COLUMNS)}>
       {members.map((member) => {
         const steps = terminalOf(nodes[member.nodeId])?.steps ?? [];
         const done = steps.filter((s) => s.state === "fait").length;
@@ -769,70 +779,66 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
         const planned = mission.plan?.find((one) => one.title === member.task);
         const task = planned && withoutCurrentPhase(mission, planned);
         const shared = sharedFact(mission, member, t);
-        const row = (
-          <>
+        const asked = asking.has(member.nodeId) ? questionOf(member) : "";
+        return (
+          <li key={member.nodeId || member.name} data-member={member.name} className="col-span-full grid grid-cols-subgrid items-center rounded-md bg-dp-card px-2 py-1">
             <AgentDot nodeId={member.nodeId} report={member.report && DOT_REPORT[member.report.status]} />
-            <span className="font-medium text-dp-text">{member.name}</span>
-            <span className="min-w-0 truncate">{member.task}</span>
-            {member.done && member.done.length > 0 && (
-              <Hint label={t.finishedBefore(member.done.join(", "))} side="bottom">
-                {/* A tab stop, so the hint reaches the keyboard as well. */}
-                <span
-                  data-finished
-                  tabIndex={0}
-                  className="flex shrink-0 items-center gap-0.5 rounded-sm font-mono text-dp-text-3 tabular-nums focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none"
-                >
-                  <Check aria-hidden className="size-3.5" />
-                  {member.done.length}
-                </span>
-              </Hint>
-            )}
-            {member.model && <span className="shrink-0 text-dp-text-3">{modelLabel(member.model)}</span>}
-            {/* An agent at rest or stopped that reported says its report, once: the report word at the row's end is its state. */}
-            <span className="ml-auto shrink-0">{(state === "inactif" || state === "arrêté") && member.report ? null : t.agent[state]}</span>
-            {steps.length > 0 && (
-              <span className="shrink-0 font-mono tabular-nums">
-                {done}/{steps.length}
-              </span>
-            )}
+            <span className="truncate font-medium text-dp-text">{member.name}</span>
+            {/* Its task, and the tasks it finished before this one. */}
+            <span className="flex min-w-0 items-center gap-2">
+              <span className="min-w-0 truncate">{member.task}</span>
+              {member.done && member.done.length > 0 && (
+                <Hint label={t.finishedBefore(member.done.join(", "))} side="bottom">
+                  {/* A tab stop, so the hint reaches the keyboard as well. */}
+                  <span
+                    data-finished
+                    tabIndex={0}
+                    className="flex shrink-0 items-center gap-0.5 rounded-sm font-mono text-dp-text-3 tabular-nums focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none"
+                  >
+                    <Check aria-hidden className="size-3.5" />
+                    {member.done.length}
+                  </span>
+                </Hint>
+              )}
+            </span>
+            {/* The steps it went through, counted and named: a column of its own, a cell where it has none. */}
+            <span className="justify-self-end font-mono text-dp-text-3 tabular-nums">{steps.length > 0 ? t.steps(done, steps.length) : ""}</span>
+            {withModel && <span className="truncate text-dp-text-3">{member.model ? modelLabel(member.model) : ""}</span>}
+            {/* The state word, in its own column: an agent at rest or stopped that reported says its report (once), the rest say what they do. */}
+            <span data-member-state className="truncate">
+              {(state === "inactif" || state === "arrêté") && member.report ? <ReportWord report={member.report} merged={countsMerged(mission, member)} /> : t.agent[state]}
+            </span>
+            {/* The time, right-aligned in its column; a cell stays where there is none, so the columns after it keep theirs. */}
             {member.handedTo ? (
-              <span className="shrink-0">→ {member.handedTo}</span>
-            ) : member.sentAt !== undefined ? (
-              <MemberTime spent={memberTime(mission, member, now)} budget={budgetOf(member)} target={budgetShownAsTarget(mission)} />
-            ) : null}
+              <span className="justify-self-end">→ {member.handedTo}</span>
+            ) : member.sentAt !== undefined && memberTime(mission, member, now) !== undefined ? (
+              <BudgetTime spent={memberTime(mission, member, now)!} budget={budgetOf(member)} target={budgetShownAsTarget(mission)} />
+            ) : (
+              <span />
+            )}
             {/* -my-1: its 24px box reaches into the row's padding, so the row keeps its height. An agent its merge
                 closed has no worktree left to compare: its work is in the mission's branch. */}
-            {!member.cleanedUp && (
-              <HintedButton
-                hint={t.reviewTitle(member.name)}
-                variant="ghost"
-                size="xs"
-                aria-label={t.reviewLabel(member.name)}
-                onClick={() => openReview(member.nodeId)}
-                className="-my-1 shrink-0 px-1.5 font-normal text-dp-text-2 hover:bg-dp-field"
-              >
-                {t.diff}
-              </HintedButton>
+            <span className="justify-self-end">
+              {!member.cleanedUp && (
+                <HintedButton
+                  hint={t.reviewTitle(member.name)}
+                  variant="ghost"
+                  size="xs"
+                  aria-label={t.reviewLabel(member.name)}
+                  onClick={() => openReview(member.nodeId)}
+                  className="-my-1 shrink-0 px-1.5 font-normal text-dp-text-2 hover:bg-dp-field"
+                >
+                  {t.diff}
+                </HintedButton>
+              )}
+            </span>
+            {hasFacts(task, [shared]) && (
+              <div className="col-span-full">
+                <TaskFacts nodeId={nodeId} task={task ?? {}} extra={[shared]} />
+              </div>
             )}
-            {/* A shared member's work is merged with its group's only (`countsMerged`), never before. */}
-            {member.report && <ReportWord report={member.report} merged={countsMerged(mission, member)} />}
-          </>
-        );
-        const asked = asking.has(member.nodeId) ? questionOf(member) : "";
-        // A Generic member keeps its one line, as before, until it asks the person something.
-        if (!hasFacts(task, [shared]) && !asked) {
-          return (
-            <li key={member.nodeId || member.name} data-member={member.name} className="flex items-center gap-2 rounded-md bg-dp-card px-2 py-1">
-              {row}
-            </li>
-          );
-        }
-        return (
-          <li key={member.nodeId || member.name} data-member={member.name} className="flex flex-col gap-0.5 rounded-md bg-dp-card px-2 py-1">
-            <div className="flex items-center gap-2">{row}</div>
-            {hasFacts(task, [shared]) && <TaskFacts nodeId={nodeId} task={task ?? {}} extra={[shared]} />}
             {asked && (
-              <p data-member-asks className="truncate text-dp-text">
+              <p data-member-asks className="col-span-full truncate text-dp-text">
                 {asked}
               </p>
             )}
@@ -872,16 +878,11 @@ function ReportWord({ report, merged }: { report: Report; merged: boolean }) {
   );
 }
 
-/** A member's time, unless it cannot be told (a mission ended before end times were kept). */
-function MemberTime({ spent, budget, target }: { spent: number | undefined; budget: number; target: boolean }) {
-  return spent === undefined ? null : <BudgetTime spent={spent} budget={budget} target={target} />;
-}
-
-/** "6 / 20 min", coloured like its bar; "34 / 30 min target" in the quiet ink where budgets are only targets. */
+/** "6 / 20 min", coloured like its bar; "34 / 30 min target" in the quiet ink where budgets are only targets. A member's time, unless it cannot be told (a mission ended before end times were kept). */
 function BudgetTime({ spent, budget, target }: { spent: number; budget: number; target: boolean }) {
   const t = useMessages(missionMessages);
   return (
-    <span className="shrink-0 font-mono tabular-nums" style={{ color: BUDGET_COLOR[budgetBar(spent, budget, undefined, target).tone] }}>
+    <span className="shrink-0 justify-self-end font-mono tabular-nums" style={{ color: BUDGET_COLOR[budgetBar(spent, budget, undefined, target).tone] }}>
       {target ? t.spentTarget(Math.floor(spent), budget) : t.spent(Math.floor(spent), budget)}
     </span>
   );

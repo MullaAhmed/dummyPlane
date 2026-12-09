@@ -920,6 +920,35 @@ it("asks a blocked member's question as a decision in the foot, and its first li
   agentActivityStore.setState({ activities: {} });
 });
 
+it("keeps the team in fixed columns: the state word stands in its own cell, the model before it, the steps counted and named (audit 3 F-17)", async () => {
+  const ids = ["batman", "robin"];
+  for (const id of ids) {
+    await nodesStore.getState().create(id, {
+      workspaceId: "w1",
+      kind: "terminal",
+      payload: { title: id, name: id, agent: "claude", cwd: "C:/p", shell: "default", command: "", ...(id === "batman" ? { steps: [{ title: "Plan", state: "fait" as const }, { title: "Code", state: "fait" as const }, { title: "Test", state: "en_cours" as const }, { title: "Ship", state: "a_faire" as const }] } : {}) },
+    });
+  }
+  terminalStatusStore.setState({ statuses: Object.fromEntries(ids.map((id) => [id, { state: "running" }])) } as never);
+  agentActivityStore.setState({ activities: { batman: { activity: "working", since: 0 }, robin: { activity: "waiting", since: 0 } } });
+  const member = (nodeId: string, name: string, model?: string) => ({ nodeId, name, task: "Login", budgetMin: 20, linked: true, branch: "b", worktree: "C:/w", sentAt: 0, ...(model ? { model } : {}) });
+  await show({ state: "en_cours", name: "Auth", members: [member("batman", "Batman", "claude-sonnet-5-5"), member("robin", "Robin")] });
+  const rows = [...host.querySelectorAll<HTMLElement>("[data-member]")];
+  // Every row has the same cells, in the same order: the state word is the same child on each, never after a variable run of facts.
+  const cells = (row: HTMLElement) => [...row.children].filter((c) => !c.hasAttribute("data-member-asks"));
+  expect(rows.map((row) => cells(row).length)).toEqual([cells(rows[0]).length, cells(rows[0]).length]);
+  expect(rows.map((row) => cells(row).findIndex((c) => c.hasAttribute("data-member-state")))).toEqual([5, 5]);
+  expect(rows.map((row) => row.querySelector("[data-member-state]")!.textContent)).toEqual(["working", "waiting"]);
+  // Fractions are named and spaced, never bare and side by side.
+  expect(rows[0].textContent).toContain("2 / 4 steps");
+  expect(rows[0].textContent).not.toContain("2/4");
+  expect(rows[0].textContent).toMatch(/\d+ \/ 20 min/);
+  expect(host.querySelector("[data-mission-body] ul")!.className).toContain("grid-cols-");
+  nodesStore.setState({ nodes: {} });
+  terminalStatusStore.setState({ statuses: {} });
+  agentActivityStore.setState({ activities: {} });
+});
+
 it("draws the fleet's summary: Markdown as Markdown, OpenUI Lang through the library", async () => {
   await show({ state: "terminee", summary: "All **done**.", members: [] });
   expect(host.querySelector("strong")?.textContent).toBe("done");
