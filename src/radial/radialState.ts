@@ -38,7 +38,7 @@ export interface RadialOpen {
   sliding: boolean;
   /** The slot pointed at: by the pointer's place on the wheel, the slide, or the arrows. */
   hovered: number | null;
-  /** The keyboard turns the wheel (the arrows, Tab): the wedges move at once, never eased. The pointer's next move clears it. */
+  /** The keyboard turns the wheel (the arrows): the wedges move at once, never eased. The pointer's next move clears it. */
   keyboard?: boolean;
   /** The arc open: More's, or another wedge's (Arrange, Other agent). */
   arc?: OpenArc | null;

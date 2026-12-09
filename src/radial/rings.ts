@@ -195,7 +195,8 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
     { command: "studio.kanban", short: "kanban", icon: Kanban },
   ],
   terminal: [
-    { command: "terminal.copy", short: "copy", icon: Copy },
+    // Review leads: the one place to read what the agent changed. Copy is in More, first there (greyed with nothing selected).
+    { command: "terminal.review", short: "review", icon: FileDiff },
     { command: "terminal.paste", short: "paste", icon: ClipboardPaste },
     { command: "terminal.rename", short: "rename", icon: Pencil },
     { command: "terminal.relaunch", short: "restart", icon: RotateCw },
@@ -209,9 +210,9 @@ export const RINGS: Record<RingKind, readonly RingSlot[]> = {
       iconOf: (ctx) => (resumes(ctx) ? Play : Pause),
     },
     more([
+      { command: "terminal.copy", short: "copy", icon: Copy },
       { command: "terminal.stop", short: "stop", icon: Square },
       { command: "terminal.duplicate", short: "duplicate", icon: CopyPlus },
-      { command: "terminal.review", short: "review", icon: FileDiff },
       { command: "terminal.leaveGroup", short: "leaveGroup", icon: LogOut },
       arrangeAround((ctx) => ctx.terminalId),
     ]),

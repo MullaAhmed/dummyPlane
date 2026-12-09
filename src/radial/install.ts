@@ -141,6 +141,13 @@ export function installRadial(win: Window): () => void {
   const onKeyDown = (event: KeyboardEvent) => {
     const { ring } = radialStore.getState();
     if (!ring) return;
+    // Tab never leaves the open ring for the rail behind it: it closes the ring and does nothing else.
+    if (event.key === "Tab") {
+      closeRadial();
+      event.preventDefault();
+      event.stopPropagation();
+      return;
+    }
     if (ring.arc) {
       const arc = ring.arc;
       const count = arc.count;

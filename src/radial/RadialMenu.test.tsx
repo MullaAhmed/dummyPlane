@@ -93,7 +93,7 @@ const pointer = (target: Element, type: string, x: number, y: number) =>
 
 it("draws the wheel around the click, a wedge per command clockwise from the top", async () => {
   await open();
-  expect(buttons().map((b) => b.getAttribute("aria-label"))).toEqual(["Copy", "Paste", "Rename", "Restart", "Close", "Quick note on this terminal", "Pause", "More"]);
+  expect(buttons().map((b) => b.getAttribute("aria-label"))).toEqual(["Review changes", "Paste", "Rename", "Restart", "Close", "Quick note on this terminal", "Pause", "More"]);
   expect(buttons().map((b, slot) => b.querySelector("path")!.getAttribute("d") === wedgePath(slot, 8))).toEqual(Array(8).fill(true));
   expect([labelAt(buttons()[0]), labelAt(buttons()[2])]).toEqual([slotPosition(0), slotPosition(2)]);
   expect(document.querySelector<HTMLElement>("[data-radial]")!.style.left).toBe("300px");
@@ -101,7 +101,7 @@ it("draws the wheel around the click, a wedge per command clockwise from the top
 
 it("names each wedge under its icon in a word or two; the full name stays the button's", async () => {
   await open();
-  expect(buttons().map((b) => b.textContent)).toEqual(["Copy", "Paste", "Rename", "Restart", "Close", "Note", "Pause", "More"]);
+  expect(buttons().map((b) => b.textContent)).toEqual(["Review", "Paste", "Rename", "Restart", "Close", "Note", "Pause", "More"]);
   expect(buttons()[5].getAttribute("aria-label")).toBe("Quick note on this terminal");
 });
 
@@ -117,15 +117,15 @@ it("shows the close button in the hub, then the full name of the wedge pointed a
 
 it("greys what cannot run; the hub tells the name and why; a click on it does nothing", async () => {
   await open();
-  const copy = buttons()[0];
+  // Copy, first in More: nothing is selected in the terminal.
+  await act(async () => openArc({ from: { slot: 7 } }));
+  const copy = document.querySelector<HTMLButtonElement>("[data-radial-item]")!;
   expect([copy.getAttribute("aria-disabled"), copy.getAttribute("aria-description")]).toEqual(["true", "nothing selected"]);
-  await act(async () => updateRadial({ hovered: 0 }));
+  await act(async () => updateRadial({ item: 0 }));
   expect([...hub().querySelectorAll("span span")].map((s) => s.textContent)).toEqual(["Copy", "Nothing selected"]);
   // Pointed at, it never takes the fill of a wedge that runs.
   expect(copy.querySelector("path")!.getAttribute("class")).not.toMatch(/fill-dp-accent/);
   await act(async () => copy.click());
-  expect(radialStore.getState().ring).not.toBeNull();
-  await pointer(hit(), "click", 300, 300 - 100);
   expect(radialStore.getState().ring).not.toBeNull();
 });
 
@@ -274,8 +274,8 @@ describe("the More arc", () => {
     expect(more().getAttribute("aria-expanded")).toBe("false");
     await pointer(hit(), "click", MORE.x, MORE.y);
     expect(radialStore.getState().ring).not.toBeNull();
-    expect(items().map((b) => b.getAttribute("aria-label"))).toEqual(["Stop the process", "Duplicate", "Review changes", "Remove from group", "Arrange"]);
-    expect(items().map((b) => b.textContent)).toEqual(["Stop", "Duplicate", "Review", "Leave group", "Arrange"]);
+    expect(items().map((b) => b.getAttribute("aria-label"))).toEqual(["Copy", "Stop the process", "Duplicate", "Remove from group", "Arrange"]);
+    expect(items().map((b) => b.textContent)).toEqual(["Copy", "Stop", "Duplicate", "Leave group", "Arrange"]);
     expect(document.querySelector("[data-radial-arc]")!.getAttribute("role")).toBe("group");
     expect(document.querySelector("[data-radial-arc]")!.getAttribute("aria-label")).toBe("More");
   });
@@ -299,11 +299,11 @@ describe("the More arc", () => {
     await open();
     await pointer(hit(), "click", MORE.x, MORE.y);
     const arc = arcOf();
-    const second = toward(arcAngle(arc, 1), 188);
+    const second = toward(arcAngle(arc, 2), 188);
     await pointer(arcHit(), "pointermove", second.x, second.y);
-    expect([radialStore.getState().ring!.item, radialStore.getState().ring!.hovered]).toEqual([1, 7]);
+    expect([radialStore.getState().ring!.item, radialStore.getState().ring!.hovered]).toEqual([2, 7]);
     expect(hub().textContent).toBe("Duplicate");
-    expect(items()[1].style.translate).not.toBe("");
+    expect(items()[2].style.translate).not.toBe("");
     // Past the rim beside another wedge: the ring's slack, the arc's no longer, and nothing closes.
     const slack = toward(Math.PI * 0.6, 150);
     await pointer(hit(), "pointermove", slack.x, slack.y);
@@ -357,12 +357,19 @@ describe("the More arc", () => {
     await open();
     await pointer(hit(), "click", MORE.x, MORE.y);
     const arc = arcOf();
-    // « Stop the process »: nothing runs.
+    // « Copy », first in More: nothing is selected, nothing runs.
     const first = toward(arcAngle(arc, 0), 188);
     await pointer(arcHit(), "click", first.x, first.y);
     expect(radialStore.getState().ring).not.toBeNull();
-    const review = toward(arcAngle(arc, 2), 200);
-    await pointer(arcHit(), "click", review.x, review.y);
+    const duplicate = toward(arcAngle(arc, 2), 200);
+    await pointer(arcHit(), "click", duplicate.x, duplicate.y);
+    expect(radialStore.getState().ring).toBeNull();
+    await act(async () => {
+      await new Promise((resolve) => requestAnimationFrame(resolve));
+    });
+    // Review, the ring's own top wedge, runs on a click as well.
+    await open();
+    await pointer(hit(), "click", 300, 300 - 100);
     expect(radialStore.getState().ring).toBeNull();
     await act(async () => {
       await new Promise((resolve) => requestAnimationFrame(resolve));

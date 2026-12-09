@@ -256,10 +256,30 @@ describe("choosing in the ring", () => {
       return event.defaultPrevented;
     };
     expect(enter()).toBe(false);
-    // « Copy », at the top: nothing is selected in the terminal.
-    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
+    // More opens its arc, and « Copy », first in it, is pointed: nothing is selected in the terminal.
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
     expect(enter()).toBe(true);
-    expect(radialStore.getState().ring).toMatchObject({ hovered: 0 });
+    expect(radialStore.getState().ring).toMatchObject({ hovered: 7, item: 0 });
+    expect(enter()).toBe(true);
+    expect(radialStore.getState().ring).toMatchObject({ hovered: 7, item: 0 });
+  });
+
+  it("closes on Tab, and does nothing else: the rail behind never takes the focus", () => {
+    pointer(text(), "pointerdown", 300, 300);
+    pointer(text(), "pointerup", 300, 300);
+    for (const shiftKey of [false, true]) {
+      const event = new KeyboardEvent("keydown", { key: "Tab", shiftKey, bubbles: true, cancelable: true });
+      text().dispatchEvent(event);
+      expect(event.defaultPrevented).toBe(true);
+      expect(radialStore.getState().ring).toBeNull();
+      pointer(text(), "pointerdown", 300, 300);
+      pointer(text(), "pointerup", 300, 300);
+    }
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+    // Closed, Tab goes by again.
+    const event = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    text().dispatchEvent(event);
+    expect(event.defaultPrevented).toBe(false);
   });
 
   it("stays open after a short right click; Escape, the wheel or a press outside close it", () => {
@@ -346,10 +366,17 @@ describe("the More arc, from the keyboard and by a slide", () => {
     openByClick();
     key("ArrowLeft");
     key("Enter");
-    // « Stop the process »: nothing runs.
+    // « Copy »: nothing is selected, nothing runs.
     expect(key("Enter").defaultPrevented).toBe(true);
     expect(radialStore.getState().ring).not.toBeNull();
     key("ArrowRight");
+    key("ArrowRight");
+    // « Duplicate » runs.
+    key("Enter");
+    expect(radialStore.getState().ring).toBeNull();
+    await nextFrame();
+    // « Review », the ring's top wedge.
+    openByClick();
     key("ArrowRight");
     key("Enter");
     expect(radialStore.getState().ring).toBeNull();

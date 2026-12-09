@@ -89,7 +89,7 @@ describe("the rings", () => {
 
   it("names each ring's positions clockwise from the top, More last", () => {
     expect(labels("canvas")).toEqual(["Launch Claude", "Launch Shell", "New terminal in folder…", "Fleet", "Paste", "Arrange", "Other agent…", "Kanban"]);
-    expect(labels("terminal")).toEqual(["Copy", "Paste", "Rename", "Restart", "Close", "Quick note on this terminal", "Pause", "More"]);
+    expect(labels("terminal")).toEqual(["Review changes", "Paste", "Rename", "Restart", "Close", "Quick note on this terminal", "Pause", "More"]);
     expect(labels("group")).toEqual(["Add an agent…", "Rename the group", "Link a fleet", "Pause group", "Close the group", "Arrange the group", "Resume group", "More"]);
     expect(labels("fleet")).toEqual(["Write an instruction", "Rename", "Close the fleet", "Link", "Paste", "Quick note on this Fleet", "More"]);
     expect(labels("selection")).toEqual(["Copy", "Paste", "Duplicate", "Bring to front", "Delete", "Send to back", "Arrange the selection", "More"]);
@@ -98,7 +98,7 @@ describe("the rings", () => {
   it("puts what the ring has no room for in its More arc, clockwise", () => {
     // The canvas ring has Kanban in More's place, and no arc (12 Nov).
     expect(arcLabels("canvas")).toEqual([]);
-    expect(arcLabels("terminal")).toEqual(["Stop the process", "Duplicate", "Review changes", "Remove from group", "Arrange the group"]);
+    expect(arcLabels("terminal")).toEqual(["Copy", "Stop the process", "Duplicate", "Remove from group", "Arrange the group"]);
     expect(arcLabels("group")).toEqual(["Ungroup", "Fold the group", "Zoom to group"]);
     expect(arcLabels("fleet")).toEqual(["Arrange", "Remove from group"]);
     // Excalidraw's own full menu last: nothing of it is lost.
@@ -227,9 +227,9 @@ describe("the rings", () => {
   });
 
   it("greys what cannot run, with its reason, and marks what ends something", () => {
-    const copy = lineOf(RINGS.terminal[0]!, ctx)!;
-    expect([copy.enabled, copy.reason]).toEqual([false, "nothing selected"]);
-    const stop = lineOf(ARCS.terminal[0]!, ctx)!;
+    const copy = lineOf(ARCS.terminal[0]!, ctx)!;
+    expect([copy.label, copy.enabled, copy.reason]).toEqual(["Copy", false, "nothing selected"]);
+    const stop = lineOf(ARCS.terminal[1]!, ctx)!;
     expect([stop.label, stop.enabled, stop.reason]).toEqual(["Stop the process", false, null]);
     expect(lineOf(RINGS.terminal[4]!, ctx)!.danger).toBe(true);
   });
@@ -247,7 +247,7 @@ describe("the wedges' short names", () => {
 
   it("names each wedge in a word or two, clockwise from the top", () => {
     expect(shorts("canvas")).toEqual(["Claude", "Shell", "In folder", "Fleet", "Paste", "Arrange", "Other agent", "Kanban"]);
-    expect(shorts("terminal")).toEqual(["Copy", "Paste", "Rename", "Restart", "Close", "Note", "Pause", "More"]);
+    expect(shorts("terminal")).toEqual(["Review", "Paste", "Rename", "Restart", "Close", "Note", "Pause", "More"]);
     expect(shorts("group")).toEqual(["Add agent", "Rename", "Link fleet", "Pause", "Close", "Arrange", "Resume", "More"]);
     expect(shorts("fleet")).toEqual(["Write", "Rename", "Close", "Link", "Paste", "Note", "More"]);
     expect(shorts("selection")).toEqual(["Copy", "Paste", "Duplicate", "To front", "Delete", "To back", "Arrange", "More"]);
@@ -255,7 +255,7 @@ describe("the wedges' short names", () => {
 
   it("names each wedge of the arcs the same way", () => {
     expect(arcShorts("canvas")).toEqual([]);
-    expect(arcShorts("terminal")).toEqual(["Stop", "Duplicate", "Review", "Leave group", "Arrange"]);
+    expect(arcShorts("terminal")).toEqual(["Copy", "Stop", "Duplicate", "Leave group", "Arrange"]);
     expect(arcShorts("group")).toEqual(["Ungroup", "Fold", "Zoom"]);
     expect(arcShorts("fleet")).toEqual(["Arrange", "Leave group"]);
     expect(arcShorts("selection")).toEqual(["Lock", "Options"]);

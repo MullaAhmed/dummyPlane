@@ -117,6 +117,8 @@ function Wedge({ line, path, label, pop, box, pointed, pressed, data, expanded, 
     // A raw button, not shadcn's: the wedge is drawn by its path, and Button's box, border and hover would fight it.
     <button
       type="button"
+      // Only the arrows reach a wedge: Tab closes the ring (install.ts), and assistive technology can still focus one.
+      tabIndex={-1}
       {...data}
       aria-label={line.label}
       aria-disabled={!line.enabled}
