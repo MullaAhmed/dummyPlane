@@ -58,6 +58,8 @@ export interface PanelSection {
   waiting: number;
   /** At rest: its turn over or its report in (`idle`). */
   ready: number;
+  /** Its members run more than one CLI (a Shell counts as one): only then do the rows name theirs. */
+  mixed: boolean;
 }
 
 /**
@@ -97,6 +99,7 @@ export function panelSections(
     waiting: all.filter((a) => a.state === "waiting").length,
     // A plain shell console is no agent: the group label does not count it at rest either.
     ready: all.filter((a) => a.state === "idle" && a.agent !== "shell").length,
+    mixed: new Set(all.map((a) => a.agent)).size > 1,
   });
   const inGroups = new Set<string>();
   const sections: PanelSection[] = [];

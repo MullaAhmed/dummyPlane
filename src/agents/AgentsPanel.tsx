@@ -237,6 +237,7 @@ export function AgentsPanel() {
                   <AgentRow
                     key={a.id}
                     id={a.id}
+                    showAgent={section.mixed}
                     onOpen={() => focusNode(a.id)}
                     trailing={
                       <span className="w-10 shrink-0 text-right font-mono text-xs text-dp-text-2 tabular-nums">

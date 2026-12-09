@@ -17,11 +17,12 @@ import { useRemoteLink } from "./remoteControl";
 import { requestClose } from "./terminals";
 
 /**
- * One agent of the agents panel or of a fleet: logo, name, agent, pill;
- * on hover, Center, Pause, Resume and Close.
+ * One agent of the agents panel or of a fleet: logo, name, pill; on hover, Center, Pause, Resume and Close.
+ * The CLI's name follows the agent's only in a mixed group (`showAgent`): where every row would repeat it, it
+ * only takes the name's room. Its hint always says it.
  */
-export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: ReactNode; showCenter?: boolean }) {
-  const { id, onOpen, trailing, showCenter = true } = props;
+export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: ReactNode; showCenter?: boolean; showAgent?: boolean }) {
+  const { id, onOpen, trailing, showCenter = true, showAgent = false } = props;
   const t = useMessages(agentsMessages).agentRow;
   const payload = useNodes((s) => terminalOf(s.nodes[id]));
   const status = useTerminalStatus(id);
@@ -34,19 +35,22 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
   return (
     <div className="group flex h-9 items-center gap-2 rounded-md px-2 transition-[background-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover motion-reduce:transition-none">
       {/* The row is the surface (its hover is the row's): the button only carries the click and the focus ring. */}
-      <Button
-        type="button"
-        variant="ghost"
-        onClick={onOpen}
-        className="h-auto min-w-0 flex-1 justify-start gap-2 px-0 text-left text-(length:--text-ui) font-normal hover:bg-transparent active:scale-100"
-      >
-        <span className="grid size-6 shrink-0 place-items-center rounded-sm" style={{ color: agentInk(meta.tint) }}>
-          <meta.Icon className="size-4" />
-        </span>
-        <span className="min-w-0 flex-1 truncate text-dp-text">
-          {name} <span className="text-dp-text-2">{meta.label}</span>
-        </span>
-      </Button>
+      <Hint label={t.named(name, meta.label)}>
+        <Button
+          type="button"
+          variant="ghost"
+          onClick={onOpen}
+          className="h-auto min-w-0 flex-1 justify-start gap-2 px-0 text-left text-(length:--text-ui) font-normal hover:bg-transparent active:scale-100"
+        >
+          <span className="grid size-6 shrink-0 place-items-center rounded-sm" style={{ color: agentInk(meta.tint) }}>
+            <meta.Icon className="size-4" />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-dp-text">
+            {name}
+            {showAgent && <span data-agent-word className="text-dp-text-2"> {meta.label}</span>}
+          </span>
+        </Button>
+      </Hint>
       {/* Outside the button: its hint is a trigger of its own. */}
       {payload.coordinator && <ManagerBadge />}
       {remote?.state === "on" && (

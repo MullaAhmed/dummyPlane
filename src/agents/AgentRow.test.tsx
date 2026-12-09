@@ -48,3 +48,17 @@ it("shows no badge on the row of a sub-agent that does the work, nor of a missio
   expect(mission.host.querySelector("[data-coordinator]")).toBeNull();
   await mission.unmount();
 });
+
+it("names the CLI after the agent only where a group mixes CLIs, and always in its hint", async () => {
+  await nodesStore.getState().create("robin", { workspaceId: "w1", kind: "terminal", payload: robin });
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<AgentRow id="robin" />));
+  expect(host.querySelector("[data-agent-word]")).toBeNull();
+  expect(host.textContent).toContain("Robin");
+  expect(host.textContent).not.toContain("Claude");
+  await act(async () => root.render(<AgentRow id="robin" showAgent />));
+  expect(host.querySelector("[data-agent-word]")!.textContent).toBe(" Claude");
+  await act(async () => root.unmount());
+});

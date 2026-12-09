@@ -180,6 +180,8 @@ export const agentsMessages = defineMessages({
       saveFailed: "Could not save the launch folder",
     },
     agentRow: {
+      /** The row's hint: the agent, and the CLI it runs, which the row itself names in a mixed group only. */
+      named: (name: string, cli: string) => `${name} · ${cli}`,
       remoteOn: "Remote Control on",
       center: (name: string) => `Center ${name}`,
       review: (name: string) => `Review of ${name}`,

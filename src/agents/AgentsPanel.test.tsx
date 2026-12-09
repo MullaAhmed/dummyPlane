@@ -261,3 +261,18 @@ it("centers the agent from its row's Center action", async () => {
   await act(async () => center.click());
   expect(focusNode).toHaveBeenCalledTimes(1);
 });
+
+it("names each row's CLI only in a group that mixes CLIs", async () => {
+  const words = () => [...host.querySelectorAll("[data-agent-word]")].map((w) => w.textContent!.trim());
+  expect(words(), "one CLI: no repeated word").toEqual([]);
+  await nodesStore.getState().create("bo", {
+    workspaceId: "w1",
+    kind: "terminal",
+    payload: { title: "Bo", name: "Bo", agent: "codex", cwd: "C:/code", shell: "default", command: "" },
+  });
+  terminalStatusStore.getState().set("bo", { state: "stopped" });
+  await act(async () => canvasStore.getState().setNodeIds(["ada", "bo"]));
+  expect(words()).toEqual(["Claude", "Codex"]);
+  await act(async () => canvasStore.getState().setNodeIds(["ada"]));
+  expect(words()).toEqual([]);
+});
