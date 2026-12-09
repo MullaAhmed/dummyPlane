@@ -1,6 +1,7 @@
 import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { agentPresetsMessages } from "./messages";
+import { markSaved } from "./savedStore";
 import { agentPresetsStore, PresetError, type PresetErrorCode } from "./store";
 import type { AgentPreset, AgentPresetPatch } from "./types";
 
@@ -29,6 +30,7 @@ export async function savePreset(
   if (!patch) return null;
   try {
     await store.update(projectId, id, patch);
+    markSaved(id);
     return null;
   } catch (error) {
     if (error instanceof PresetError && inline.includes(error.code)) return error;

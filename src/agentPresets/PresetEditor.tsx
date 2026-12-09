@@ -27,6 +27,8 @@ import { presetTakes } from "./parts";
 import { PresetNotOn } from "./PresetNotOn";
 import { MISSING_KIND, missingFor, missingText, presetRows, presetRowState, presetSwitch } from "./presetLists";
 import { presetErrorText, savePreset } from "./save";
+import { clearSaved } from "./savedStore";
+import { SavedFooter } from "./SavedFooter";
 import type { PresetError } from "./store";
 import { PRESET_AGENTS, type AgentPreset, type PresetMissing } from "./types";
 
@@ -75,7 +77,8 @@ export function PresetEditor(props: {
   const kinds = kindsOf(preset.agent);
   const missingCount = countMissing(preset, kinds, props.lists, props.missing);
   return (
-    <section aria-label={preset.name} data-preset-editor={preset.id} className="@container/editor flex min-h-0 min-w-0 flex-1 flex-col">
+    // The next edit takes the footer's "Saved" away: its save says it again.
+    <section aria-label={preset.name} data-preset-editor={preset.id} onInputCapture={() => clearSaved(preset.id)} className="@container/editor flex min-h-0 min-w-0 flex-1 flex-col">
       <header className="flex h-12 shrink-0 items-center gap-2 pr-4 pl-6">
         <h4 title={preset.name} className="min-w-0 truncate text-sm font-medium text-dp-text">
           {preset.name}
@@ -122,7 +125,7 @@ export function PresetEditor(props: {
           </PanelTabsContent>
         )}
       </PanelTabs>
-      <p className="shrink-0 border-t border-dp-line px-6 py-2 text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.appliesNext}</p>
+      <SavedFooter presetId={preset.id} />
     </section>
   );
 }

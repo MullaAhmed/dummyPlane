@@ -42,6 +42,8 @@ export const agentPresetsMessages = defineMessages({
   saveNext: "Try again. What is on screen is what will be saved",
   /** A preset's changes reach the terminals started from it at their next launch, never a running one. */
   appliesNext: "Running terminals are offered a restart",
+  /** The same foot for a few seconds after a save, until the next edit. */
+  appliesSaved: "Saved. Running terminals offer a restart",
   /** How many of a kind a preset names: a list row's summary, a template's contents. */
   counts: {
     skills: (n: number) => plural(n, "skill", "skills"),
