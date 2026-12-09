@@ -29,8 +29,6 @@ import { MODEL_CHOICES, modelLabel, readCliModel, readEffort, settingsModelLabel
 import { effortLevelsShown, levelsOf, ownAgentsOff } from "@/agents/modelEfforts";
 import { useSubagentSettings } from "@/app/subagentSettings";
 import { permissionHelpFor } from "./permissionHelp";
-import { missionMessages } from "@/mission/messages";
-import { followRouter, setRouter, useRouterFollow, useRouterOn } from "@/mission/routerState";
 import { folderChange, folderLockOf, sameFolder, type FolderLock } from "@/nodes/terminal/folder";
 import { SHELL_LABELS, shellsFor, takesSetting } from "@/nodes/terminal/launch";
 import { FleetStatusPill } from "@/nodes/fleet/FleetStatusPill";
@@ -340,8 +338,7 @@ function General({
           </div>
         </Row>
         {claude && <RemoteRow nodeId={nodeId} wanted={session.remoteControl === true} running={running} />}
-        {/* A Fleet's router is its mission's. A terminal's is in its foot, beside Link, and in its ⋯ menu: not here. */}
-        {fleet && session && <RouterRow nodeId={nodeId} />}
+        {/* The model router is not here: a Fleet's is its mission panel's labelled row, a terminal's is in its foot, beside Link. */}
       </Rows>
       {session && (
         <div role="group" aria-labelledby={`${ids.model}-heading`} className="grid grid-cols-1 gap-2">
@@ -877,43 +874,6 @@ function remoteState(link: RemoteLink | undefined, wanted: boolean, running: boo
   if (link?.state === "error") return link.error ? remoteErrorText(link.error) : null;
   if (wanted) return running ? states.requested : states.nextStart;
   return null;
-}
-
-/**
- * A Fleet's model router, its mission's: each agent of its team takes the model of its sub-task's level. It shows the
- * router as it stands there, set at the node or followed from Settings (`@/mission/routerState`). The same switch as
- * its header's and, like Remote Control, applied at once: it is no launch setting, so it never offers "Restart now".
- * A real switch (`role="switch"`) in the panel's checkbox, named by its visible label, described by the line under it.
- */
-function RouterRow({ nodeId }: { nodeId: string }) {
-  const t = useMessages(canvasMessages).selection;
-  const id = useId();
-  const on = useRouterOn(nodeId);
-  const follow = useRouterFollow(nodeId);
-  const followLabel = useMessages(missionMessages).routerFollow;
-  const change = (next: boolean) => setRouter(nodeId, next);
-  return (
-    <Row label={t.modelRouter} htmlFor={id} note={t.modelRouterFleet} noteId={`${id}-note`}>
-      <div className="group/row flex h-7 items-center gap-2">
-        <Checkbox
-          id={id}
-          role="switch"
-          aria-label={t.modelRouter}
-          aria-describedby={`${id}-note`}
-          checked={on}
-          onCheckedChange={(checked) => change(checked === true)}
-          onMouseDown={keepCanvasFocus}
-          className={cn(QUIET_BOX, HOVERED_BOX)}
-        />
-        {/* Only while the switch is set, on or off: unsets it, so it follows Settings again. */}
-        {follow && (
-          <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={() => followRouter(nodeId)} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
-            {followLabel[follow]}
-          </Button>
-        )}
-      </div>
-    </Row>
-  );
 }
 
 /** Remote Control of the Claude session, the same switch as its header's phone: it applies to a running session at once. */

@@ -130,11 +130,6 @@ export const canvasMessages = defineMessages(
         },
       } as Record<string, { ask: string; edits: string; work: string }>,
       account: "Account",
-      // The model router, a switch of the first group: it applies at once and is no launch setting, so it never offers a restart.
-      modelRouter: "Model router",
-      // Under a Fleet's switch: it routes the whole team of its mission, and every sub-agent opened under the Fleet or its team with spawn_agent, theirs too.
-      // Unset, it follows Settings' "Model router"; turned on or off here, it holds for the whole mission until "Follow Settings".
-      modelRouterFleet: "On: each task's level picks its agent's model (Settings > Agents)",
       remoteControl: "Remote Control",
       // Beside its box: where Remote Control stands; it applies to a running session at once.
       remoteStates: { on: "On", connecting: "Connecting…", pending: "At the end of its turn", requested: "Requested", nextStart: "At next start" },

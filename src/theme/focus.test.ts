@@ -227,16 +227,16 @@ describe("hover and focus are found on tabs, toggle groups and the Edit panel's 
     expect(item).not.toMatch(/focus-visible:(ring-0|outline-none|ring-transparent)/);
   });
 
-  it("answers the pointer on every field and on the Edit panel's two boxes, like Settings' rows, and rings each for the keyboard", () => {
+  it("answers the pointer on every field and on the Edit panel's switch box, like Settings' rows, and rings each for the keyboard", () => {
     const input = readSource("components/ui/input.tsx");
     expect(input).toContain(" hover:bg-dp-hover file:");
     expect(input, "a caller's own fill (an inline name field) survives focus").not.toContain("focus-visible:bg-transparent");
     expect(focusRings(input, "accent")).toEqual([0.7]);
     expect(input).toContain("transition-[color,background-color,border-color]");
-    // The router switch and Remote Control (canvas/TerminalEdit.tsx) took QUIET_BOX alone, which never answers the pointer.
+    // Remote Control (canvas/TerminalEdit.tsx; the router's switch is the mission panel's, audit 3 D-3) took QUIET_BOX alone, which never answers the pointer.
     const edit = readSource("canvas/TerminalEdit.tsx");
-    expect(edit.match(/cn\(QUIET_BOX, HOVERED_BOX\)/g)).toHaveLength(2);
-    expect(edit.match(/"group\/row flex (?:h-7|min-h-7)[^"]*"/g)).toHaveLength(2);
+    expect(edit.match(/cn\(QUIET_BOX, HOVERED_BOX\)/g)).toHaveLength(1);
+    expect(edit.match(/"group\/row flex (?:h-7|min-h-7)[^"]*"/g)).toHaveLength(1);
     expect(edit).not.toMatch(/className=\{QUIET_BOX\}/);
   });
 });

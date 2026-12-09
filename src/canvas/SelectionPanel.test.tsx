@@ -1832,10 +1832,10 @@ it("turns Remote Control on and off from its box, the same switch as the header'
   expect(host.querySelector("button[aria-label='Remote Control']")).toBeNull();
 });
 
-describe("the model router's switch in the Edit panel", () => {
+describe("the model router's switch and the Edit panel", () => {
   const routerSwitch = () => host.querySelector<HTMLButtonElement>("button[role='switch'][aria-label='Model router']");
 
-  it("is not in a terminal's: it is in the terminal's foot, beside Link, and in its ⋯ menu", async () => {
+  it("is not in a terminal's: it is in the terminal's foot, beside Link", async () => {
     for (const payload of [{}, { agent: "codex" }, { agent: "gemini" }, { agent: "shell" }, { role: "manager", fleet: "o1" }] as Partial<TerminalPayload>[]) {
       await mountTerminal(terminal(payload));
       expect(routerSwitch(), JSON.stringify(payload)).toBeNull();
@@ -1843,30 +1843,16 @@ describe("the model router's switch in the Edit panel", () => {
     }
   });
 
-  it("gives a Fleet back the mission's switch, in any state of its mission, and it writes the mission's router", async () => {
+  // One switch, one place: the mission panel's labelled row is the Fleet's, so its Edit panel, standing beside it, does not repeat it (audit 3 D-3).
+  it("is not in a Fleet's either: it is the mission panel's row, never a second copy beside it", async () => {
     await mountFleet();
-    const sw = routerSwitch()!;
-    expect(sw).not.toBeNull();
-    expect(sw.getAttribute("aria-checked")).toBe("false");
-    expect(document.getElementById(sw.getAttribute("aria-describedby")!)?.textContent).toBe(
-      "On: each task's level picks its agent's model (Settings > Agents)",
-    );
-    await act(async () => sw.click());
-    expect(fleetOf().mission?.router).toBe(true);
-    expect(routerSwitch()!.getAttribute("aria-checked")).toBe("true");
-    // The team is at work: the switch is still there, for the tasks it queues.
-    await act(async () => nodesStore.getState().update("f1", { mission: { ...fleetOf().mission!, state: "en_cours" } }));
-    expect(routerSwitch()!.getAttribute("aria-checked")).toBe("true");
-    await act(async () => routerSwitch()!.click());
-    expect(fleetOf().mission?.router).toBe(false);
-    // No second flag on the Fleet's session.
-    expect(fleetOf().session?.router).toBeUndefined();
-    expect(restartNow()).toBeUndefined();
+    expect(routerSwitch()).toBeNull();
+    expect(host.textContent).not.toContain("Model router");
   });
 
-  it("is offered to a Codex Fleet too: its team takes the models Settings maps for Codex", async () => {
+  it("is not in a Codex Fleet's either", async () => {
     await mountFleet({ name: "Fleet", session: fleetSession({ agent: "codex" }) });
-    expect(routerSwitch()).not.toBeNull();
+    expect(routerSwitch()).toBeNull();
   });
 });
 

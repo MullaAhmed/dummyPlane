@@ -11,7 +11,7 @@ import { followRouter, routerInert, setRouter, useRouterFollow, useRouterOn } fr
 
 /**
  * Why a terminal's switch has nothing to route (`routerInert`), in plain words; undefined while it acts. The words of
- * its hint, its menu entry's title and the line under it in its Edit panel.
+ * its hint and its menu entry's title.
  */
 export function routerInertText(payload: { agent: AgentId; role?: string }): string | undefined {
   const t = messages(missionMessages);
@@ -30,7 +30,7 @@ const FOOT_SWITCH = "font-normal text-dp-text-2 hover:text-dp-text";
  * "Model router" (it holds the visible word) and its state is `aria-pressed`'s. "Follow" is in the ⋯ menu
  * (`RouterFollowItem`). `inert`, the reason it has nothing to route (`routerInertText`), shows it greyed out, off and
  * unwritten, with that reason as its hint and its description. A Fleet's switch is its mission panel's labelled row
- * (`MissionPanel`), and its Edit panel's: never its header, nor its ⋯ menu.
+ * (`MissionPanel`) alone: never its header, its ⋯ menu, nor a second copy in its Edit panel (audit 3 D-3).
  */
 export function FootRouterToggle({ nodeId, inert }: { nodeId: string; inert?: string }) {
   return inert ? <InertFootRouterToggle reason={inert} /> : <ActiveFootRouterToggle nodeId={nodeId} />;
