@@ -1,5 +1,5 @@
 import { createParser, type ParseResult } from "@openuidev/react-lang";
-import { outputLibrary } from "../library";
+import { legacyLibrary } from "./library";
 
 /**
  * The corpus of old ("v1") OpenUI programs, for tests only (card A1 of the
@@ -18,7 +18,7 @@ export const corpus: [name: string, text: string][] = Object.entries(sources)
   .map(([path, text]): [string, string] => [path.replace(/^.*\/(.*)\.oui$/, "$1"), text.replace(/\r\n/g, "\n")])
   .sort(([a], [b]) => a.localeCompare(b));
 
-const parser = createParser(outputLibrary.toJSONSchema(), outputLibrary.root);
+const parser = createParser(legacyLibrary.toJSONSchema(), legacyLibrary.root);
 
 /**
  * Fields later versions of the parser add to what it read, which the app does

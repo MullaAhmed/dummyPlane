@@ -2,7 +2,6 @@ import { createParser } from "@openuidev/react-lang";
 import { describe, expect, it } from "vitest";
 import { checkKit, KIT_MARK, parseKit, withKitMark } from "../kit/check";
 import { kitLibrary } from "../kit/library";
-import { outputLibrary } from "../library";
 import { corpus, readTree } from "./corpus";
 import { legacyLibrary, LEGACY_NAMES } from "./library";
 import { call, print, quote, toAction, type Call, type Value } from "./printer";
@@ -21,9 +20,7 @@ const clean = (value: unknown): unknown =>
   JSON.parse(JSON.stringify(value, (key, v) => (key === "componentId" || key === "statementId" || key === "partial" || key === "hasDynamicProps" ? undefined : v)));
 
 describe("the old library, as schemas", () => {
-  it("is the library the app has drawn until now, word for word: same components, same arguments, same order", () => {
-    const strip = (node: unknown): unknown => (Array.isArray(node) ? node.map(strip) : node && typeof node === "object" ? Object.fromEntries(Object.entries(node).filter(([key]) => key !== "description").map(([key, v]) => [key, strip(v)])) : node);
-    expect(strip(legacyLibrary.toJSONSchema())).toEqual(strip(outputLibrary.toJSONSchema()));
+  it("is the 23 components the app drew until the kit, in their order", () => {
     expect(LEGACY_NAMES).toEqual(["Stack", "Row", "Card", "Tabs", "Tab", "Heading", "Text", "Markdown", "List", "Table", "KeyValue", "Stat", "Breakdown", "Badge", "Callout", "Code", "Progress", "Link", "Image", "Divider", "BarChart", "LineChart", "Button"]);
   });
 });

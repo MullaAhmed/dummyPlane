@@ -6,10 +6,8 @@ import { blend, contrast, oklabDistance } from "./colorMath";
 import { cssBlock, readSource, sourceFiles } from "./cssBlocks";
 import { displayColorFor } from "./sceneColors";
 import { PALETTES as SCHEMES, type ThemeChoice } from "@/app/theme";
-import { BAR_TOKEN, GROUND_TOKENS, PROGRESS_TOKEN, SERIES_HUES, TEXT_TOKENS, TONES, TONE_FILL, TONE_SOFT, TONE_SOFT_ALPHA, TONE_TEXT, TONE_TOKEN } from "@/openui/tones";
-import { SYNTAX_HUES } from "@/studio/syntaxHues";
+import { GROUND_TOKENS, PROGRESS_TOKEN, TEXT_TOKENS, TONES, TONE_FILL, TONE_SOFT_ALPHA, TONE_TOKEN } from "@/openui/tones";
 import { TOAST_CLASSES, TOAST_TONES } from "@/components/ui/sonner";
-import { NEUTRAL_EDGE, PART_COLOR } from "@/openui/charts";
 
 const tokens = readSource("theme/tokens.css");
 
@@ -351,13 +349,6 @@ describe("an agent's generated output (src/openui) reads in every palette", () =
     }
   });
 
-  it("draws each tone's text and tint in that very token, the tint at its measured alpha", () => {
-    for (const tone of TONES) {
-      const name = TONE_TOKEN[tone].slice(2);
-      expect([TONE_TEXT[tone], TONE_SOFT[tone]]).toEqual([`text-${name}`, `bg-${name}/${Math.round(TONE_SOFT_ALPHA * 100)}`]);
-    }
-  });
-
   it("writes text and the tone's own ink at 4.5:1 on a callout's or a badge's tint, over each of its grounds", () => {
     for (const [palette, selector] of Object.entries(PALETTES)) {
       const t = cssBlock(tokens, selector);
@@ -372,32 +363,15 @@ describe("an agent's generated output (src/openui) reads in every palette", () =
     }
   });
 
-  it("draws bars, progress and line series at 3:1 at least on its grounds, a graphic's floor", () => {
+  it("draws a progress bar at 3:1 at least on its grounds, a graphic's floor (the kit's chart colours are measured in kit/theme.test.ts)", () => {
     for (const [palette, selector] of Object.entries(PALETTES)) {
       const t = cssBlock(tokens, selector);
-      const hues = SYNTAX_HUES[palette as keyof typeof SYNTAX_HUES];
-      for (const ground of GROUND_TOKENS) {
-        expect(contrast(t[BAR_TOKEN], t[ground]), `${palette} bars on ${ground}`).toBeGreaterThanOrEqual(3);
-        expect(contrast(t[PROGRESS_TOKEN], t[ground]), `${palette} progress on ${ground}`).toBeGreaterThanOrEqual(3);
-        for (const hue of SERIES_HUES) expect(contrast(hues[hue], t[ground]), `${palette} ${hue} series on ${ground}`).toBeGreaterThanOrEqual(3);
-      }
+      for (const ground of GROUND_TOKENS) expect(contrast(t[PROGRESS_TOKEN], t[ground]), `${palette} progress on ${ground}`).toBeGreaterThanOrEqual(3);
     }
   });
 
-  it("draws a Breakdown's toned parts in the tones' inks, and edges its light neutral part at 3:1", () => {
-    for (const tone of TONES.filter((tone) => tone !== "neutral")) expect(PART_COLOR[tone]).toBe(`var(${TONE_TOKEN[tone]})`);
-    expect(PART_COLOR.neutral).toContain(`var(${NEUTRAL_EDGE})`);
-    for (const [palette, selector] of Object.entries(PALETTES)) {
-      const t = cssBlock(tokens, selector);
-      for (const ground of GROUND_TOKENS) expect(contrast(t[NEUTRAL_EDGE], t[ground]), `${palette} neutral edge on ${ground}`).toBeGreaterThanOrEqual(3);
-    }
-    expect(sourceFiles()["openui/charts.tsx"]).toContain("boxShadow: `inset 0 0 0 1px var(${NEUTRAL_EDGE})`");
-  });
-
-  it("draws with exactly those tokens: the charts' bars, the progress fill and a toned progress's fill name them", () => {
-    const sources = sourceFiles();
-    expect(sources["openui/charts.tsx"]).toContain(`const BAR = "bg-${BAR_TOKEN.slice(2)}"`);
-    expect(sources["openui/parts.tsx"]).toContain(`bg-${PROGRESS_TOKEN.slice(2)}`);
+  it("draws with exactly those tokens: the progress fill and a toned progress's fill name them", () => {
+    expect(sourceFiles()["openui/kit/overrides/Progress.tsx"]).toContain(`bg-${PROGRESS_TOKEN.slice(2)}`);
     // A toned bar is its tone's ink, measured above as text (4.5:1), so past a graphic's 3:1.
     for (const tone of TONES) expect(TONE_FILL[tone]).toBe(`bg-${TONE_TOKEN[tone].slice(2)}`);
   });

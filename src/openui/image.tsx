@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils";
 import { LOCAL_PATH, type ImageRefusal } from "@/ipc/outputImage";
 import { ImageRevision, useOutputImage } from "./imageCache";
 import { openuiMessages } from "./messages";
-import { FOCUS } from "./parts";
+import { FOCUS } from "./plainParts";
 
 /** A thumbnail's width when the agent gives none, and the bounds of one it gives (the output is about 560 pixels wide). */
 export const DEFAULT_WIDTH = 160;

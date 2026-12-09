@@ -79,6 +79,12 @@ describe("Image, from a file of this machine", () => {
     expect(host.querySelector("img")).toBeNull();
   });
 
+  it("keeps the caption under a web address or a relative path that is not shown, as under a file that failed", async () => {
+    const { host } = await show(program('a = Stack([Image("Logo", "https://example.com/logo.png", "The logo"), Image("Rel", "shots/a.png", "A relative one")])'));
+    expect([...host.querySelectorAll("figcaption")].map((caption) => caption.textContent)).toEqual(["The logo", "A relative one"]);
+    expect(host.querySelectorAll("[data-image] [data-image-placeholder]")).toHaveLength(2);
+  });
+
   it("draws size by theme in a Table, each cell an Image over its Tag, a caption under the one that fails", async () => {
     const cell = (shot: string, tag: string, variant: string, caption = "") => `Stack([Image("Home, ${shot}", "D:/shots/home-${shot}.png"${caption ? `, "${caption}"` : ""}), Tag("${tag}", "${variant}")], "column", "s")`;
     const { host } = await show(program(`a = Table([Col("Size", ["375 px", "768 px"]), Col("Light", [${cell("375-light", "Pass", "success")}, ${cell("768-light", "Pass", "success")}]), Col("Dark", [${cell("375-dark", "Fail", "danger", "Nav wraps")}, ${cell("768-dark", "Pass", "success")}])])`));

@@ -110,7 +110,7 @@ function linkAction(href: string, links: MarkdownLinks | undefined): (() => void
 
 /**
  * How a caller draws a link instead of the plain one: generated text opens its
- * links through the opener, http(s) only (`@/openui/parts`). Null draws the
+ * links through the opener, http(s) only (`@/openui/plainParts`). Null draws the
  * label as plain text.
  */
 export type LinkRenderer = (href: string, label: ReactNode[], key: number) => ReactNode | null;

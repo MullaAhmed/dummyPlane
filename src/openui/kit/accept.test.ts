@@ -27,10 +27,10 @@ describe("a program an agent wrote, checked as the kit's first", () => {
     expect(accepted.warnings[0]).toBe(V1_WARNING);
   });
 
-  it("keeps the old library's own warnings after it", () => {
+  it("says that and nothing else of an old program: its design warnings went with its renderers, and its repeated title is left out when it is shown", () => {
     const accepted = acceptProgram('root = Stack([Heading("Test run"), Text("x")])', { title: "Test run" });
-    expect(accepted.warnings[0]).toBe(V1_WARNING);
-    expect(accepted.warnings.join(" ")).toMatch(/Heading "Test run" repeats/);
+    expect(accepted.errors).toEqual([]);
+    expect(accepted.warnings).toEqual([V1_WARNING]);
   });
 
   it("refuses with the kit's errors a program neither library reads", () => {

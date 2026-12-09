@@ -12,8 +12,6 @@ import { splitGenerated } from "../detect";
 import { GeneratedText } from "../GeneratedText";
 import { KIT_MARK } from "./check";
 
-// The switch, thrown by hand: card D1b makes it so in one commit.
-vi.mock("./live", () => ({ KIT_LIVE: true }));
 vi.mock("@excalidraw/excalidraw", () => ({ newElementWith: (e: object, patch: object) => ({ ...e, ...patch }) }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
@@ -47,7 +45,7 @@ async function show(text: string, props: Partial<Parameters<typeof GeneratedText
   return host;
 }
 
-describe("with the kit live, an output is drawn with the kit", () => {
+describe("an output is drawn with the kit", () => {
   it("draws a program of the kit, marked or not, in the kit's components", async () => {
     const ui = `root = Stack([Callout("success", "Passes", "All pass"), Table([Col("Test", ["a"]), Col("Status", [Tag("Passed", "success")])])])\n${KIT_MARK}`;
     const host = await show(ui);
@@ -93,7 +91,7 @@ describe("with the kit live, an output is drawn with the kit", () => {
   });
 });
 
-describe("with the kit live, what an agent hands a tool is checked as the kit's", () => {
+describe("what an agent hands a tool is checked as the kit's", () => {
   it("splits a program of the kit into its Markdown text and itself, marked, and an old one with its own text", async () => {
     const kit = await splitGenerated('root = Stack([TextContent("All green"), Tag("Done", "success")])');
     expect(kit).toEqual({ text: "All green\n\nDone", ui: `root = Stack([TextContent("All green"), Tag("Done", "success")])\n${KIT_MARK}` });
@@ -105,7 +103,7 @@ describe("with the kit live, what an agent hands a tool is checked as the kit's"
   });
 });
 
-describe("with the kit live, show_output stores what it accepted", () => {
+describe("show_output stores what it accepted", () => {
   const terminal: TerminalPayload = { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "" };
   const call = (args: Record<string, unknown>) =>
     answer({ callId: 1, nodeId: "batman", method: "tools/call", params: { name: "show_output", arguments: args } }) as Promise<{ content: { text: string }[]; isError?: boolean }>;

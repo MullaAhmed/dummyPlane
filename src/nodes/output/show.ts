@@ -8,7 +8,6 @@ import { withWire } from "@/agents/wires";
 import { createNodeElement, nodeLink, NODE_SIZE } from "@/canvas/nodeElement";
 import { signalWire } from "@/canvas/wireActivity";
 import { messages } from "@/i18n";
-import { KIT_LIVE } from "@/openui/kit/live";
 import { editMessages } from "@/mcp/editMessages";
 import { agentMessages } from "@/mcp/messages";
 import { oneLine } from "@/mission/mission";
@@ -109,8 +108,8 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
   const ui = typeof args.ui === "string" ? args.ui : "";
   const title = clip(oneLine(typeof args.title === "string" ? args.title : ""), MAX_TITLE) || messages(agentMessages).output.untitled;
   // OpenUI's parser loads with the first output, not with the app. The title too: a heading that repeats it says twice what the header shows.
-  // With the kit live, a program of the kit is stored with its mark, and an old one as written, with a warning (`@/openui/kit/accept`).
-  const check = KIT_LIVE ? (await import("@/openui/kit/accept")).acceptProgram(ui, { title }) : { ...(await import("@/openui/parse")).checkOpenUI(ui, { title }), ui };
+  // A program of the kit is stored with its mark, and an old one as written, with a warning (`@/openui/kit/accept`).
+  const check = (await import("@/openui/kit/accept")).acceptProgram(ui, { title });
   if (check.errors.length) return refuse(t().invalid(check.errors));
   const record = nodesStore.getState().nodes[sourceId];
   // A terminal or a Fleet: the Fleet has no terminal payload (`terminalOf`), yet it shows outputs beside its own node.

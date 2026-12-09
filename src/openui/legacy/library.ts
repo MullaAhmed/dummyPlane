@@ -4,8 +4,8 @@ import { TONES } from "../tones";
 
 /**
  * The old ("v1") OpenUI library of dummyPlane, as schemas only (card C1 of the
- * output-nodes plan): 23 components, moved verbatim from `../library.tsx`,
- * where they stay drawn until card E1. It is what reads an output written
+ * output-nodes plan): 23 components, moved verbatim from the old library,
+ * whose renderers card E1 removed. It is what reads an output written
  * before the kit (`./toKit.ts` turns it into a program of the kit) and what
  * tells an old program from a new one (`./version.ts`). Nothing here draws.
  */

@@ -75,8 +75,8 @@ export async function showOutputTool(nodeId: string, args: Record<string, unknow
 
 /** OpenUI loads here, on the first call: listing the tools never loads it. */
 export async function outputGuideTool(): Promise<ToolResult> {
-  const { outputGuide } = await import("@/openui/library");
-  return said(outputGuide());
+  const { kitGuide } = await import("@/openui/kit/guide");
+  return said(kitGuide());
 }
 
 /** A node's link (`dummyplane://<stored kind>/<id>`), or its bare id; null when it is neither. */

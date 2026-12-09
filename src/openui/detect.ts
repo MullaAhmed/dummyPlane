@@ -1,11 +1,9 @@
-import { KIT_LIVE } from "./kit/live";
-
 /**
  * Whether generated text is meant as OpenUI Lang, without loading OpenUI: its
  * first line (blank ones aside) is `root = …`, the entry point every program
  * starts with. Only the first: Markdown that shows a program further down, in
  * a fence, stays Markdown (the parser skips what is not a statement, and the
- * prose around it would vanish). Text that passes is parsed (`./parse.ts`,
+ * prose around it would vanish). Text that passes is parsed (`./kit/check.ts`,
  * loaded on demand); any other text is Markdown and never costs the parser.
  */
 export const ROOT_LINE = /^\s*root\s*=/;
@@ -22,19 +20,12 @@ export const looksLikeOpenUI = (text: string) => ROOT_LINE.test(text);
  */
 export async function splitGenerated(raw: string): Promise<{ text: string; ui?: string; errors?: string[] }> {
   if (!looksLikeOpenUI(raw)) return { text: raw };
-  if (KIT_LIVE) {
-    // The kit's way: a program of the kit is kept with its mark, an old one as written; its text is Markdown of either.
-    const [{ acceptProgram }, { programAsText }] = await Promise.all([import("./kit/accept"), import("./plainTextKit")]);
-    const accepted = acceptProgram(raw);
-    if (accepted.errors.length) return { text: raw, errors: accepted.errors };
-    const text = programAsText(accepted.ui).trim();
-    return text && text !== raw.trim() ? { text, ui: accepted.ui } : { text: raw };
-  }
-  const [{ checkOpenUI }, { generatedAsText }] = await Promise.all([import("./parse"), import("./plainText")]);
-  const { errors } = checkOpenUI(raw);
-  if (errors.length) return { text: raw, errors };
-  const text = generatedAsText(raw).trim();
-  return text && text !== raw.trim() ? { text, ui: raw } : { text: raw };
+  // A program of the kit is kept with its mark, an old one as written; its text is Markdown of either.
+  const [{ acceptProgram }, { programAsText }] = await Promise.all([import("./kit/accept"), import("./plainTextKit")]);
+  const accepted = acceptProgram(raw);
+  if (accepted.errors.length) return { text: raw, errors: accepted.errors };
+  const text = programAsText(accepted.ui).trim();
+  return text && text !== raw.trim() ? { text, ui: accepted.ui } : { text: raw };
 }
 
 /**

@@ -2,14 +2,12 @@ import { lazy, Suspense } from "react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import type { OutputActions } from "./actions";
 import { looksLikeOpenUI } from "./detect";
-import { KIT_LIVE } from "./kit/live";
-import { Markdown, Source } from "./parts";
+import { Markdown, Source } from "./plainParts";
 
 /**
- * OpenUI's parser and renderer, loaded the first time some text is OpenUI Lang: the kit's once it is live (`./kit/live.ts`), the
- * old library's until then. Each is a chunk of its own, and the one not chosen is never loaded.
+ * OpenUI's parser and renderer (the kit's), loaded the first time some text is OpenUI Lang: a chunk of its own.
  */
-const OpenUIView = lazy(() => (KIT_LIVE ? import("./kit/KitOutputView") : import("./OpenUIView")));
+const OpenUIView = lazy(() => import("./kit/KitOutputView"));
 
 export interface GeneratedTextProps {
   text: string;
@@ -28,9 +26,9 @@ export interface GeneratedTextProps {
 
 /**
  * Text an agent or a model wrote, shown in the app's own style: OpenUI Lang
- * (a program with a `root =` line) through dummyPlane's library, anything
+ * (a program with a `root =` line) through the kit, anything
  * else as Markdown, so plain text and Markdown read as they always did.
- * OpenUI itself loads only when a text needs it (`./OpenUIView.tsx`); until
+ * OpenUI itself loads only when a text needs it (`./kit/KitOutputView.tsx`); until
  * it is there, or if it cannot load, the raw text shows: never a blank.
  */
 export function GeneratedText(props: GeneratedTextProps) {

@@ -6,12 +6,10 @@ import { AppError } from "@/ipc/invoke";
 import { readOutputImage } from "@/ipc/outputImage";
 import { GeneratedText } from "./GeneratedText";
 import { DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, thumbnailWidth } from "./image";
-import { MANY_IMAGES, checkOpenUI } from "./parse";
 import { generatedAsText } from "./plainText";
 
-// The old Image's own tests, drawn as they always were, until card E1 removes the old library: the kit is live (`./kit/live.ts`), and its Image,
-// in a Table cell too, is tested in `./kit/overrides/actions.test.tsx`.
-vi.mock("./kit/live", () => ({ KIT_LIVE: false }));
+// The Image part and its cache (`./image.tsx`, `./imageCache.ts`), drawn through GeneratedText: the programs here are old ones, translated to the
+// kit's Image. The kit's own Image, in a Table cell too, is tested in `./kit/overrides/actions.test.tsx`.
 vi.mock("@/ipc/outputImage", async (original) => ({ ...(await original<typeof import("@/ipc/outputImage")>()), readOutputImage: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
 vi.mock("sonner", () => ({ toast: vi.fn() }));
@@ -215,50 +213,6 @@ describe("the user clicks a thumbnail to see it larger", () => {
   });
 });
 
-describe("a grid of screenshots", () => {
-  it("is accepted as written in the guide: no error, no warning", () => {
-    const check = checkOpenUI(GRID);
-    expect(check.errors).toEqual([]);
-    expect(check.warnings).toEqual([]);
-  });
-
-  it("draws size by theme in a Table, each cell an Image over its Badge", async () => {
-    const { host } = await show(GRID);
-    expect(read).toHaveBeenCalledTimes(4);
-    expect([...host.querySelectorAll("th")].map((th) => th.textContent)).toEqual(["Size", "Light", "Dark"]);
-    const cells = [...host.querySelectorAll("td")];
-    expect(cells.map((td) => td.querySelector("img")?.alt ?? td.textContent)).toEqual([
-      "375 px",
-      "Home, 375 px, light",
-      "Home, 375 px, dark",
-      "768 px",
-      "Home, 768 px, light",
-      "Home, 768 px, dark",
-    ]);
-    expect(cells[2].textContent).toContain("Fail");
-    expect(cells[2].textContent).toContain("Nav wraps");
-    expect(cells[1].querySelector("[data-image] ~ span")?.textContent).toBe("Pass");
-  });
-
-  it("lays Images in a Row side by side at their own width, from the top, not stretched to a share", async () => {
-    const row = program('a = Row([Image("D:/shots/1.png", "One"), Image("D:/shots/2.png", "Two", "", 100), Image("D:/shots/3.png", "Three")])');
-    expect(checkOpenUI(row).warnings).toEqual([]);
-    const { host } = await show(row);
-    const strip = host.querySelector("[data-image]")!.parentElement!.parentElement!;
-    expect(strip.className).toContain("flex-wrap");
-    expect(strip.className).toContain("items-start");
-    const cells = [...strip.children];
-    expect(cells).toHaveLength(3);
-    for (const cell of cells) expect(cell.className).toContain("flex-none");
-    expect(host.querySelectorAll("[data-image]")).toHaveLength(3);
-  });
-
-  it("sits in a Card too", async () => {
-    const { host } = await show(program('a = Card("Home", [Image("D:/shots/a.png", "Home")])'));
-    expect(host.querySelector("section [data-image] img")).not.toBeNull();
-  });
-});
-
 describe("one read, one URL, revoked when the last part showing it goes", () => {
   it("shares a read between parts of one path, and revokes its URL once, on unmount", async () => {
     const twice = program('a = Row([Image("D:/shots/a.png", "One"), Image("D:/shots/a.png", "Same file")])');
@@ -351,63 +305,6 @@ describe("one read, one URL, revoked when the last part showing it goes", () => 
     await act(async () => arrive(image()));
     expect(URL.createObjectURL).toHaveBeenCalledTimes(1);
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:image/1");
-  });
-});
-
-describe("what show_output tells an agent about its Images", () => {
-  const warnings = (args: string) => checkOpenUI(one(args)).warnings.join(" ");
-
-  it("says a path that is not absolute and local will not show, and that backslashes are escapes", () => {
-    expect(warnings('"shots/a.png", "Home"')).toMatch(/not an absolute path on a local drive/);
-    expect(warnings('"./a.png", "Home"')).toMatch(/not an absolute path/);
-    // In a string \n and \t are escapes: D:\new\tmp.png reaches the command with a line break and a tab in it.
-    const raw = (path: string) => checkOpenUI(program(String.raw`a = Image("${path}", "Home")`));
-    const broken = raw(String.raw`D:\new\tmp.png`);
-    expect(broken.errors).toEqual([]);
-    expect(broken.warnings.join(" ")).toMatch(/backslash.*\\n and \\t are escapes.*forward slashes \(D:\/shots\/home\.png\)/);
-    expect(raw(String.raw`D:\shots\a.png`).warnings.join(" ")).toMatch(/backslash/);
-    expect(raw("D:/new/tmp.png").warnings).toEqual([]);
-    expect(warnings('"//server/share/a.png", "Home"')).toMatch(/not an absolute path/);
-    expect(warnings('"D:/shots/a.png", "Home"')).toBe("");
-    expect(warnings('"/home/me/a.png", "Home"')).toBe("");
-  });
-
-  it("says a file that is not a png, jpg, webp or gif will show a placeholder", () => {
-    expect(warnings('"D:/shots/a.svg", "Home"')).toMatch(/not a png, jpg, jpeg, webp or gif image \(SVG is not shown\)/);
-    expect(warnings('"D:/shots/a.PNG", "Home"')).toBe("");
-    expect(warnings('"D:/shots/a.jpeg", "Home"')).toBe("");
-  });
-
-  it("asks for alt text", () => {
-    expect(warnings('"D:/shots/a.png", ""')).toMatch(/no alt text/);
-  });
-
-  it("says when an output is a wall of pictures", () => {
-    const many = (count: number) => `root = Stack([${Array.from({ length: count }, (_, i) => `Image("D:/s/${i}.png", "Shot ${i}")`).join(", ")}])`;
-    expect(checkOpenUI(many(MANY_IMAGES)).warnings).toEqual([]);
-    expect(checkOpenUI(many(MANY_IMAGES + 1)).warnings.join(" ")).toMatch(/13 Images shown at once/);
-  });
-
-  it("counts the Images shown at once, so its advice clears it: a folded Card and the other Tabs hold the rest", () => {
-    const shots = (count: number, from = 0) => Array.from({ length: count }, (_, i) => `Image("D:/s/${from + i}.png", "Shot ${from + i}")`).join(", ");
-    const warns = (body: string) => checkOpenUI(program(`a = ${body}`)).warnings.join(" ");
-    // Thirteen, one of them in a Card folded with collapsed true: twelve show.
-    expect(warns(`Stack([Row([${shots(12)}]), Card("More", [${shots(1, 12)}], true)])`)).toBe("");
-    // A Card that is open, or that can be folded but starts open, hides nothing.
-    expect(warns(`Stack([Row([${shots(12)}]), Card("More", [${shots(1, 12)}], false)])`)).toMatch(/13 Images shown at once/);
-    expect(warns(`Stack([Row([${shots(12)}]), Card("More", [${shots(1, 12)}])])`)).toMatch(/13 Images shown at once/);
-    // Tabs show one at a time: thirteen over two Tabs is seven at most.
-    expect(warns(`Tabs([Tab("Light", [Row([${shots(7)}])], 7), Tab("Dark", [Row([${shots(6, 7)}])], 6)])`)).toBe("");
-    // …but thirteen in one Tab are thirteen.
-    expect(warns(`Tabs([Tab("Light", [Row([${shots(13)}])], 13), Tab("Dark", [Row([${shots(1, 13)}])], 1)])`)).toMatch(/13 Images shown at once/);
-    // A Table's cells count, row by row.
-    const cells = Array.from({ length: 13 }, (_, i) => `[Image("D:/s/${i}.png", "Shot ${i}")]`).join(", ");
-    expect(warns(`Table(["Shot"], [${cells}])`)).toMatch(/13 Images shown at once/);
-  });
-
-  it("takes only the arguments it declares: a path and an alt text are required", () => {
-    expect(checkOpenUI(program('a = Image("D:/shots/a.png")')).errors.join(" ")).toMatch(/alt/);
-    expect(checkOpenUI(program("a = Image()")).errors.length).toBeGreaterThan(0);
   });
 });
 

@@ -7,16 +7,16 @@ import { OutputActionsProvider } from "../actions";
 import type { GeneratedTextProps } from "../GeneratedText";
 import { ImageRevision } from "../imageCache";
 import { openuiMessages } from "../messages";
-import { readOpenUI } from "../parse";
-import { Markdown, Source } from "../parts";
+import { Markdown, Source } from "../plainParts";
+import { readLegacy } from "../legacy/check";
 import { toKit } from "../legacy/toKit";
 import { programLibrary } from "../legacy/version";
 import { readKit } from "./check";
 import { KitView } from "./KitView";
 
 /**
- * What `GeneratedText` loads for OpenUI Lang once the kit is live (card D1a of
- * the output-nodes plan): the same as `../OpenUIView.tsx`, with the kit. An
+ * What `GeneratedText` loads for OpenUI Lang: the kit's Renderer, in the app's
+ * look (cards D1a and D1b of the output-nodes plan). An
  * old program is read in the kit's components first (`../legacy/toKit.ts`), so
  * one renderer and one look serve what was stored before and what is written
  * now. A text that does not parse to a root reads as Markdown; a program with
@@ -30,7 +30,7 @@ export default function KitOutputView(props: GeneratedTextProps) {
   const old = useMemo(() => programLibrary(text) === "v1", [text]);
   const shown = useMemo(() => (old ? toKit(text, { title }) : text), [old, text, title]);
   // What did not parse is judged where it was written: an old program's errors are the old library's, lost in the translation.
-  const parsed = useMemo(() => (old ? readOpenUI(text) : readKit(text)), [old, text]);
+  const parsed = useMemo(() => (old ? readLegacy(text) : readKit(text)), [old, text]);
   const [open, setOpen] = useState(false);
   if (!parsed || (old && !readKit(shown))) return <Markdown text={text} compact={compact} className={className} />;
   // While it streams, a name not yet defined is only not written yet.

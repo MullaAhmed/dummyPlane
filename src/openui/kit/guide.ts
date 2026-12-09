@@ -2,13 +2,13 @@ import SKILL from "../skill/SKILL.md?raw";
 import { KIT_NAMES, kitLibrary } from "./library";
 
 /**
- * What output_guide answers once the kit is live (card D2 of the output-nodes
+ * What output_guide answers (card D2 of the output-nodes
  * plan, §2.8): a compact syntax section dummyPlane writes from the library,
  * then the design rules of `./SKILL.md`. Not the kit's own `prompt()`, which
  * even with its notes cleaned runs about 20,000 characters, longer than the
  * whole guide may be, and is written for chat and forms.
  *
- * `outputGuide()` (`../library.tsx`) answers it. The design rules are `../skill/SKILL.md`, a path the agents' prompts cite.
+ * `kitGuide()` is what the output_guide tool answers (`@/mcp/nodeTools`). The design rules are `../skill/SKILL.md`, a path the agents' prompts cite.
  */
 
 type Group = { name: string; components: [name: string, purpose: string][] };

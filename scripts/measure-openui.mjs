@@ -5,7 +5,7 @@
 // It runs `vite build` into DIR (default D:/temp/a3-run/measure/dist; never the repo's dist), with the manifest on, then
 // prints the gzip sizes of:
 //   - main: the entry chunk and the chunks it loads at start, and the other entry (the widget);
-//   - the first OpenUI render: the chunk of src/openui/OpenUIView.tsx, what it imports, and what it loads from an effect
+//   - the first OpenUI render: the chunk of src/openui/kit/KitOutputView.tsx, what it imports, and what it loads from an effect
 //     (a dynamic import), less what main already holds and less the per-icon chunks of lucide-react, which load only when used;
 //   - the CSS, and the number of files in dist/assets.
 // --probe adds a throwaway entry that loads the kit (react-ui's genui-lib) by itself, to size it before any surface uses it.
@@ -78,7 +78,7 @@ const sizeOf = (keys) => [...keys].reduce((sum, key) => sum + gz(manifest[key].f
 const entries = Object.entries(manifest).filter(([, chunk]) => chunk.isEntry);
 const mainKeys = entries.filter(([, chunk]) => chunk.name === "main").map(([key]) => key);
 const mainSet = reach(mainKeys);
-const viewKey = Object.keys(manifest).find((key) => key.endsWith("src/openui/OpenUIView.tsx"));
+const viewKey = Object.keys(manifest).find((key) => key.endsWith("src/openui/kit/KitOutputView.tsx"));
 const firstRender = viewKey ? reach([viewKey], { dynamic: true, skip: mainSet }) : new Set();
 const probeKey = entries.find(([, chunk]) => chunk.name === "probe")?.[0];
 const probeSet = probeKey ? reach([probeKey], { dynamic: true, skip: mainSet }) : new Set();
@@ -117,7 +117,7 @@ if (baselineMain !== null && !flag("--probe") && result.mainGzKb > baselineMain 
 writeFileSync(join(out, "..", "measure.json"), JSON.stringify({ ...result, budget: BUDGET, failures }, null, 2));
 console.log(`main entry (start-up chunks)   ${result.mainGzKb} kB gzip${baselineMain !== null ? ` (baseline ${baselineMain})` : ""}`);
 if (result.widgetGzKb !== null) console.log(`widget entry                   ${result.widgetGzKb} kB gzip`);
-console.log(`first OpenUI render, JS        ${result.firstRenderGzKb === null ? "OpenUIView is not in the build" : `${result.firstRenderGzKb} kB gzip (budget ${BUDGET.firstRenderKb})`}`);
+console.log(`first OpenUI render, JS        ${result.firstRenderGzKb === null ? "KitOutputView is not in the build" : `${result.firstRenderGzKb} kB gzip (budget ${BUDGET.firstRenderKb})`}`);
 for (const [file, size] of result.firstRenderChunks.slice(0, 8)) console.log(`    ${String(size).padStart(7)} kB  ${file}`);
 if (result.probeGzKb !== null) console.log(`kit probe (genui-lib + our view)   ${result.probeGzKb} kB gzip (budget ${BUDGET.firstRenderKb})`);
 for (const [file, size] of result.probeChunks.slice(0, 10)) console.log(`    ${String(size).padStart(7)} kB  ${file}`);

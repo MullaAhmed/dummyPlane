@@ -1,4 +1,4 @@
-import { checkOpenUI } from "../parse";
+import { legacyErrors } from "../legacy/check";
 import { checkKit, hasKitMark, withKitMark } from "./check";
 
 /**
@@ -8,7 +8,9 @@ import { checkKit, hasKitMark, withKitMark } from "./check";
  * context still holds the old guide writes the old components: if the kit
  * refuses it and the old library reads it, it is accepted unmarked, with a
  * warning, and shown translated (`../legacy/toKit.ts`). If both refuse it, the
- * kit's errors come back: they are what the guide teaches.
+ * kit's errors come back: they are what the guide teaches. The old library's
+ * own design warnings are gone with its renderers: the one warning says to read
+ * the guide.
  */
 
 /** What an agent is told when its program is read as an old one. */
@@ -28,7 +30,6 @@ export function acceptProgram(raw: string, context: { title?: string } = {}): Ac
   if (kit.errors.length === 0) return { errors: [], warnings: kit.warnings, ui: withKitMark(raw) };
   // A program that carries the mark was written for the kit: its errors are the kit's.
   if (hasKitMark(raw)) return { errors: kit.errors, warnings: kit.warnings, ui: raw };
-  const old = checkOpenUI(raw, context);
-  if (old.errors.length === 0) return { errors: [], warnings: [V1_WARNING, ...old.warnings], ui: raw };
+  if (legacyErrors(raw).length === 0) return { errors: [], warnings: [V1_WARNING], ui: raw };
   return { errors: kit.errors, warnings: kit.warnings, ui: raw };
 }

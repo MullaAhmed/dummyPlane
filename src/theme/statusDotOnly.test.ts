@@ -13,7 +13,6 @@ const STATUS_DOT = "nodes/terminal/StatusDot.tsx";
 
 /** The round dots that are not about an agent, how many each file has, and why each may stay. */
 const ALLOWED: Record<string, { count: number; reason: string }> = {
-  "openui/charts.tsx": { count: 1, reason: "a line chart's data points, drawn over its plot" },
   "shell/SettingsMenu.tsx": { count: 1, reason: "a palette's swatch: its accent on its canvas, inside a 16px tile" },
   "shell/TokensView.tsx": { count: 2, reason: "the token chart's legend keys, beside their words" },
 };

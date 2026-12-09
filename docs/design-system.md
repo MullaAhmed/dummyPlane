@@ -350,7 +350,7 @@ What a pane or a list says when it has nothing to show (still reading, nothing t
 
 ## Pictures in an output
 
-An agent's output (`show_output`, `src/openui`) may show images from files of the machine, with `Image(path, alt, caption?, width?)` (`src/openui/image.tsx`). It is the only picture an output draws: Markdown and Link stay free of images.
+An agent's output (`show_output`, `src/openui`) may show images from files of the machine, with `Image(alt, src, caption?, width?)` (`src/openui/image.tsx`, drawn by the kit's `Image` override). It is the only picture an output draws: Markdown and Link stay free of images.
 
 - A thumbnail, 160px wide unless the agent gives a width (kept between 48 and 520px), its `--dp-line` hairline on `--dp-surface`, `rounded-md`, the image at its own ratio. The caption sits under it in `text-xs`, `--dp-text-2`, two lines at most. The alt text is required.
 - A click opens it larger in the app's dialog (`DialogContent`, widened only: no fill, border or radius of its own), its alt text as the title and its caption as the description. Escape or the dialog's close button closes it and gives the keyboard back to the thumbnail. The thumbnail takes the house focus ring (`FOCUS`, `src/openui/parts.tsx`); no `zoom-in` cursor (`motion.test.ts` bans the word), a pointer.

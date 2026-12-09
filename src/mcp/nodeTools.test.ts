@@ -32,7 +32,7 @@ let scene: ExcalidrawElement[] = [];
 
 // OpenUI loads on demand; its first load (zod, the parser) is slow under the full suite's load: warmed here, not in a test.
 beforeAll(async () => {
-  await Promise.all([import("@/openui/plainText"), import("@/openui/OpenUIView")]);
+  await Promise.all([import("@/openui/plainText"), import("@/openui/kit/KitOutputView")]);
 }, 60_000);
 const write = vi.fn((elements: readonly ExcalidrawElement[]) => (scene = [...elements]));
 vi.mock("@/agents/sceneAccess", () => ({ sceneAccess: vi.fn(() => ({ shown: true, elements: () => scene, write })) }));
@@ -48,7 +48,7 @@ const call = (nodeId: string, name: string, args: Record<string, unknown>) =>
   answer({ callId: 1, nodeId, method: "tools/call", params: { name, arguments: args } }) as Promise<{ content: { text: string }[]; isError?: boolean }>;
 const textOf = (result: { content: { text: string }[] }) => result.content[0].text;
 
-// A program of the kit: stored with its mark. (An old one is accepted too, with a warning: src/openui/kit/live.test.tsx.)
+// A program of the kit: stored with its mark. (An old one is accepted too, with a warning: src/openui/kit/outputs.test.tsx.)
 const UI = 'root = Stack([h, t])\nh = TextContent("Tests", "large-heavy")\nt = Table([Col("Test", ["saves", "reads"]), Col("Result", [Tag("ok", "success"), Tag("failed", "danger")])])';
 const stored = (ui: string) => withKitMark(ui);
 
