@@ -243,8 +243,12 @@ mod tests {
             assert_eq!(spec.permission(), Some(Permission::Work), "{agent}");
             assert!(spec.extras().is_some(), "{agent}");
             assert!(spec.restricted(), "{agent}");
-            // None of them reads the block yet: it is started by its name, as before.
-            assert_eq!(line(&spec), agent_binary(spec.agent), "{agent}");
+            // Gemini reads its permission and model; the others read none of it yet and start by their name.
+            let expected = match agent {
+                "gemini" => "gemini --approval-mode yolo -m 'm'".to_string(),
+                _ => agent_binary(spec.agent).to_string(),
+            };
+            assert_eq!(line(&spec), expected, "{agent}");
             // And none of them carries a Fleet, so a block that asks for one stops it by its name.
             let cause = fleet_tools(spec.agent, &AgentHooks::default(), true).unwrap_err();
             assert!(

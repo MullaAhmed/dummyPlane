@@ -117,6 +117,18 @@ describe("a one-shot command", () => {
 });
 
 describe("switchedAgent", () => {
+  it("leaves the model and effort chosen for the old agent behind: the new one's flags would carry names it does not know", () => {
+    const codex = { ...newTerminalPayload({ ...base, agent: "codex", title: "Codex" }), model: "gpt-5.6-luna", effort: "high" as const, permission: "edits" as const };
+    const change = switchedAgent(codex, "gemini");
+    expect(change).toHaveProperty("model", undefined);
+    expect(change).toHaveProperty("effort", undefined);
+    // What a mission lets it do unasked is no CLI's own: it stays.
+    expect(change).not.toHaveProperty("permission");
+    const next = buildSpawnSpec({ ...codex, ...change, agent: "gemini" }, "new");
+    expect(next.launch).toMatchObject({ permission: "edits" });
+    expect(next.launch).not.toHaveProperty("model");
+  });
+
   it("ends what an agent started by hand in the shell was followed for: the user chose the agent", () => {
     const fromShell = { ...newTerminalPayload({ ...base, agent: "claude", title: "Agent" }), fromShell: true as const };
     const change = switchedAgent(fromShell, "shell");

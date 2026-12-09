@@ -419,9 +419,9 @@
           "check": "cli-not-installed"
         },
         "model": {
-          "state": "buildable",
-          "how": "-m",
-          "source": "S11",
+          "state": "built",
+          "how": "-m (unverified: Gemini is not installed here)",
+          "source": "src-tauri/src/agents/cli/gemini.rs",
           "check": "cli-not-installed"
         },
         "modelList": {
@@ -437,9 +437,9 @@
           "check": "cli-not-installed"
         },
         "permission": {
-          "state": "buildable",
-          "how": "--approval-mode",
-          "source": "S11",
+          "state": "built",
+          "how": "--approval-mode default | auto_edit | yolo, always written (unverified: Gemini is not installed here)",
+          "source": "src-tauri/src/agents/cli/gemini.rs",
           "check": "cli-not-installed"
         },
         "readOnly": {
@@ -449,9 +449,9 @@
           "check": "cli-not-installed"
         },
         "addDirs": {
-          "state": "buildable",
-          "how": "--include-directories",
-          "source": "S11",
+          "state": "built",
+          "how": "--include-directories a,b (unverified: Gemini is not installed here)",
+          "source": "src-tauri/src/agents/cli/gemini.rs",
           "check": "cli-not-installed"
         },
         "extras": {

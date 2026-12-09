@@ -1,11 +1,30 @@
-//! Gemini CLI: started by its name alone. Its flags (AN-22) and the dummyPlane extension that gives it tools,
-//! a role and hooks (AN-23) are not built; until they are, it cannot carry a Fleet.
+//! Gemini CLI. Built from its documentation (v0.73.0), not run: Gemini is not installed on the build machine, so every
+//! flag below is unverified until someone with a Gemini licence runs it (AN-24).
+//!
+//! What a launch can give it is its per-launch flags: the permission (`--approval-mode`), the model (`-m`) and the folders
+//! it may work in (`--include-directories`). Its tools, role and hooks need the dummyPlane extension in
+//! `~/.gemini/extensions`, which the person agrees to once (AN-23: not built), so until then it cannot carry a Fleet.
+//! Its conversation id (`--session-id`, `--resume`) waits for the one session id (AN-3b) and `--skip-trust` for a launch
+//! that says it was started by an agent.
 
 use super::{CliAdapter, NO_TOOLS_YET, no_fleet, no_pick};
 use crate::error::AppResult;
-use crate::pty::shell::{Agent, AgentHooks, ShellSyntax, SpawnSpec, binary};
+use crate::pty::shell::{
+    Agent, AgentHooks, Permission, ShellSyntax, SpawnSpec, binary, checked_model, quote,
+    usable_add_dir,
+};
 
 pub struct Gemini;
+
+/// Every permission is written in full, Ask included, so that nothing a person's own settings say loosens it.
+/// Work is `yolo`: a push is stopped by git itself (`NO_PUSH_ENV`, which every launch with a permission gets).
+fn approval_mode(permission: Permission) -> &'static str {
+    match permission {
+        Permission::Ask => "default",
+        Permission::Edits => "auto_edit",
+        Permission::Work => "yolo",
+    }
+}
 
 impl CliAdapter for Gemini {
     fn label(&self) -> &'static str {
@@ -14,11 +33,40 @@ impl CliAdapter for Gemini {
 
     fn command(
         &self,
-        _spec: &SpawnSpec,
-        _syntax: ShellSyntax,
+        spec: &SpawnSpec,
+        syntax: ShellSyntax,
         _hooks: &AgentHooks,
     ) -> AppResult<Option<String>> {
-        Ok(Some(binary(Agent::Gemini).into()))
+        let mut line = binary(Agent::Gemini).to_string();
+        let Some(launch) = spec.launch.as_ref() else {
+            return Ok(Some(line));
+        };
+        if let Some(permission) = launch.permission {
+            line.push_str(&format!(" --approval-mode {}", approval_mode(permission)));
+        }
+        if let Some(model) = launch.model.as_deref() {
+            line.push_str(&format!(" -m {}", quote(syntax, checked_model(model)?)));
+        }
+        // One flag, the folders separated by commas: a folder with a comma in its name cannot be told apart, so it is left out.
+        let dirs: Vec<&str> = launch
+            .add_dirs
+            .iter()
+            .map(String::as_str)
+            .filter(|dir| {
+                let usable = usable_add_dir(dir) && !dir.contains(',');
+                if !usable {
+                    log::warn!("--include-directories left out, not a usable folder: {dir:?}");
+                }
+                usable
+            })
+            .collect();
+        if !dirs.is_empty() {
+            line.push_str(&format!(
+                " --include-directories {}",
+                quote(syntax, &dirs.join(","))
+            ));
+        }
+        Ok(Some(line))
     }
 
     fn fleet_ready(&self, _hooks: &AgentHooks, _server_running: bool) -> Result<(), String> {
@@ -34,6 +82,100 @@ impl CliAdapter for Gemini {
     }
 
     fn delivers(&self) -> &'static [&'static str] {
-        &[]
+        &["permission", "model", "addDirs"]
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::pty::shell::ShellKind;
+
+    fn line(launch: serde_json::Value, syntax: ShellSyntax) -> String {
+        let spec: SpawnSpec = serde_json::from_value(json!({
+            "cwd": "C:/work", "shell": "powershell", "agent": "gemini", "command": "", "launch": launch,
+        }))
+        .unwrap();
+        assert_eq!(spec.shell, ShellKind::PowerShell);
+        Gemini
+            .command(&spec, syntax, &AgentHooks::default())
+            .unwrap()
+            .unwrap()
+    }
+
+    fn abs(rest: &str) -> String {
+        if cfg!(windows) {
+            format!("C:/{rest}")
+        } else {
+            format!("/{rest}")
+        }
+    }
+
+    #[test]
+    fn a_launch_that_asks_nothing_is_started_by_its_name() {
+        assert_eq!(
+            line(
+                json!({ "mode": "new", "role": "agent", "title": "Agent" }),
+                ShellSyntax::PowerShell
+            ),
+            "gemini"
+        );
+    }
+
+    #[test]
+    fn each_permission_is_written_in_full_and_ask_loosens_nothing() {
+        for (permission, mode) in [("ask", "default"), ("edits", "auto_edit"), ("work", "yolo")] {
+            assert_eq!(
+                line(json!({ "permission": permission }), ShellSyntax::PowerShell),
+                format!("gemini --approval-mode {mode}")
+            );
+        }
+    }
+
+    #[test]
+    fn the_model_is_checked_and_quoted_and_a_bad_one_stops_the_launch() {
+        assert_eq!(
+            line(
+                json!({ "model": "gemini-2.5-pro" }),
+                ShellSyntax::PowerShell
+            ),
+            "gemini -m 'gemini-2.5-pro'"
+        );
+        let spec: SpawnSpec = serde_json::from_value(json!({
+            "cwd": "C:/work", "shell": "powershell", "agent": "gemini", "command": "",
+            "launch": { "model": "x; rm -rf /" },
+        }))
+        .unwrap();
+        assert!(
+            Gemini
+                .command(&spec, ShellSyntax::PowerShell, &AgentHooks::default())
+                .is_err()
+        );
+    }
+
+    #[test]
+    fn its_folders_go_in_one_flag_and_an_unusable_one_is_left_out() {
+        let (a, b) = (abs("scratch/a"), abs("scratch/b"));
+        assert_eq!(
+            line(
+                json!({ "addDirs": [a, b, "relative/dir", abs("with,comma"), ""] }),
+                ShellSyntax::PowerShell
+            ),
+            format!("gemini --include-directories '{a},{b}'")
+        );
+    }
+
+    #[test]
+    fn the_whole_line_reads_in_that_order() {
+        let a = abs("scratch/a");
+        assert_eq!(
+            line(
+                json!({ "permission": "edits", "model": "flash", "addDirs": [a] }),
+                ShellSyntax::PowerShell
+            ),
+            format!("gemini --approval-mode auto_edit -m 'flash' --include-directories '{a}'")
+        );
     }
 }

@@ -110,10 +110,11 @@ export const relaunchMode = (payload: TerminalPayload): LaunchMode => (canResume
 /**
  * Another agent in the same terminal: the steps, the report and a one-shot mark go with the old one; Claude gets a
  * conversation if it has none. The agent is the user's choice: what `fromShell` followed is over, and so is a
- * spawner's pick of skills, MCP servers and plugins, named in the old CLI's words.
+ * spawner's pick of skills, MCP servers and plugins, named in the old CLI's words, and the model and effort chosen for
+ * the old one (another CLI's flag would carry a model name it does not know).
  */
 export function switchedAgent(payload: TerminalPayload, agent: AgentId): Partial<TerminalPayload> {
-  const left = { agent, steps: undefined, lastReport: undefined, oneShot: undefined, codexSessionId: undefined, fromShell: undefined, extras: undefined, presetMissing: undefined };
+  const left = { agent, steps: undefined, lastReport: undefined, oneShot: undefined, codexSessionId: undefined, fromShell: undefined, extras: undefined, presetMissing: undefined, model: undefined, effort: undefined };
   return agent === "claude" && !payload.claudeSessionId ? { ...left, claudeSessionId: crypto.randomUUID() } : left;
 }
 

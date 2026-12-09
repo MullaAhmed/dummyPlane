@@ -174,6 +174,19 @@ fn probe(agent: Agent, cell: &str) -> Option<String> {
             spec.codex = Some(launch);
             Some(line(&spec, &hooks))
         }
+        Agent::Gemini => {
+            let launch = match cell {
+                "permission" => json!({ "permission": "edits" }),
+                "model" => json!({ "model": "flash" }),
+                "addDirs" => {
+                    json!({ "addDirs": [if cfg!(windows) { "C:/scratch" } else { "/scratch" }] })
+                }
+                _ => return None,
+            };
+            let mut spec = spec(Agent::Gemini);
+            spec.launch = Some(serde_json::from_value(launch).expect("a launch block"));
+            Some(line(&spec, &hooks))
+        }
         Agent::Ollama => {
             if cell != "model" {
                 return None;
@@ -211,6 +224,9 @@ fn shows(agent: Agent, cell: &str) -> &'static str {
         (Agent::Codex, "model") => "-m 'gpt-5'",
         (Agent::Codex, "effort") => " -c model_reasoning_effort=high",
         (Agent::Codex, "addDirs") => " --add-dir '",
+        (Agent::Gemini, "permission") => "--approval-mode auto_edit",
+        (Agent::Gemini, "model") => "-m 'flash'",
+        (Agent::Gemini, "addDirs") => "--include-directories '",
         (Agent::Ollama, "model") => "qwen2.5-coder:7b",
         _ => panic!("no probe line for {agent:?} {cell}: add one to `shows`"),
     }

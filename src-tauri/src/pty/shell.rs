@@ -787,7 +787,7 @@ fn claude_line(
 
 /// Typed into a shell: a model's name, or an alias like `sonnet[1m]`, nothing else.
 /// The first character is alphanumeric so the name can never read as a flag.
-fn checked_model(model: &str) -> AppResult<&str> {
+pub(crate) fn checked_model(model: &str) -> AppResult<&str> {
     let valid = model.len() <= MAX_MODEL_LEN
         && model.starts_with(|c: char| c.is_ascii_alphanumeric())
         && model
