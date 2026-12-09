@@ -272,7 +272,7 @@ describe("its height follows its content", () => {
       },
     );
     Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 300 });
-    canvasStore.setState({ api: { getSceneElements: () => [{ id: "v-fit", height, isDeleted: false }], getSceneElementsIncludingDeleted: () => [{ id: "v-fit", height, isDeleted: false }], updateScene } as never });
+    canvasStore.setState({ api: { getSceneElements: () => [{ id: "v-fit", height, isDeleted: false }], getSceneElementsIncludingDeleted: () => [{ id: "v-fit", height, isDeleted: false }], getAppState: () => ({ activeEmbeddable: null }), updateScene } as never });
   });
   afterEach(() => {
     vi.unstubAllGlobals();

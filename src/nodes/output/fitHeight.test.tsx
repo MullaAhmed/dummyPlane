@@ -10,6 +10,9 @@ import { BODY_PADDING, fadeStyle, fitNode, OUTPUT_CEILING, OUTPUT_CELL, OUTPUT_C
 vi.mock("@excalidraw/excalidraw", () => ({ newElementWith: (e: object, patch: object) => ({ ...e, ...patch }), CaptureUpdateAction: { NEVER: "NEVER", IMMEDIATELY: "IMMEDIATELY" } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+/** What Excalidraw's app state says: the node being worked in, when one is. */
+let appState: { activeEmbeddable: { element: { id: string }; state: string } | null; selectedElementIds?: Record<string, boolean> } = { activeEmbeddable: null };
+
 describe("the height an output node should have", () => {
   it("is the header, the frame's hairline, the body's padding and the content, between 200 and 640", () => {
     expect(OUTPUT_CHROME).toBe(36 + 2 + BODY_PADDING);
@@ -52,8 +55,9 @@ describe("fitting a node on the canvas", () => {
 
   beforeEach(() => {
     updateScene.mockClear();
+    appState = { activeEmbeddable: null };
     elements = scene(520);
-    canvasStore.setState({ api: { getSceneElements: () => elements.filter((e) => !e.isDeleted), getSceneElementsIncludingDeleted: () => elements, updateScene } as never });
+    canvasStore.setState({ api: { getSceneElements: () => elements.filter((e) => !e.isDeleted), getSceneElementsIncludingDeleted: () => elements, getAppState: () => appState, updateScene } as never });
     give(520);
   });
   afterEach(() => canvasStore.setState({ api: null }));
@@ -72,6 +76,31 @@ describe("fitting a node on the canvas", () => {
     expect(elements[0].height).toBe(OUTPUT_CHROME + 400);
   });
 
+  it("keeps the node active that it resizes: Excalidraw knows its active node by the element object, and a stale one would send the next click to the canvas", () => {
+    const before = elements[0];
+    appState = { activeEmbeddable: { element: before, state: "active" }, selectedElementIds: { o1: true } };
+    expect(fitNode("o1", 300)).toBe(true);
+    const update = updateScene.mock.calls[0][0] as { elements: typeof elements; appState?: typeof appState };
+    const resized = update.elements.find((e) => e.id === "o1")!;
+    // A new element object: the one Excalidraw held is stale.
+    expect(resized).not.toBe(before);
+    expect(update.appState?.activeEmbeddable?.element).toBe(resized);
+    expect(update.appState?.activeEmbeddable?.state).toBe("active");
+    expect((update.appState?.activeEmbeddable?.element as unknown as { height: number }).height).toBe(OUTPUT_CHROME + 300);
+    // Only the activation is passed: the selection, being by id, stays as it is.
+    expect(Object.keys(update.appState ?? {})).toEqual(["activeEmbeddable"]);
+  });
+
+  it("leaves the activation alone when another node is the active one, or none is", () => {
+    appState = { activeEmbeddable: { element: { id: "other" }, state: "active" } };
+    expect(fitNode("o1", 300)).toBe(true);
+    expect(updateScene.mock.calls[0][0]).not.toHaveProperty("appState");
+    updateScene.mockClear();
+    appState = { activeEmbeddable: null };
+    expect(fitNode("o1", 400)).toBe(true);
+    expect(updateScene.mock.calls[0][0]).not.toHaveProperty("appState");
+  });
+
   it("leaves a node a person sized, however the content changes, and an output from before the feature", () => {
     elements = scene(433);
     expect(fitNode("o1", 300)).toBe(false);
@@ -84,7 +113,7 @@ describe("fitting a node on the canvas", () => {
   it("does nothing without the canvas, the element, or an output record", () => {
     canvasStore.setState({ api: null });
     expect(fitNode("o1", 300)).toBe(false);
-    canvasStore.setState({ api: { getSceneElements: () => [], getSceneElementsIncludingDeleted: () => [], updateScene } as never });
+    canvasStore.setState({ api: { getSceneElements: () => [], getSceneElementsIncludingDeleted: () => [], getAppState: () => appState, updateScene } as never });
     expect(fitNode("o1", 300)).toBe(false);
     expect(fitNode("nope", 300)).toBe(false);
   });
@@ -142,7 +171,7 @@ describe("following the content", () => {
     updateScene.mockClear();
     let height = 520;
     updateScene.mockImplementation((update: { elements: { height: number }[] }) => void (height = update.elements[0].height));
-    canvasStore.setState({ api: { getSceneElements: () => [{ id: "o1", height, isDeleted: false }], getSceneElementsIncludingDeleted: () => [{ id: "o1", height, isDeleted: false }], updateScene } as never });
+    canvasStore.setState({ api: { getSceneElements: () => [{ id: "o1", height, isDeleted: false }], getSceneElementsIncludingDeleted: () => [{ id: "o1", height, isDeleted: false }], getAppState: () => appState, updateScene } as never });
     nodesStore.setState({ nodes: { o1: { workspaceId: "w1", kind: "output", payload: { title: "T", source: "a", ui: "x", updatedAt: 1, autoHeight: 520 } } } });
     Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 300 });
   });

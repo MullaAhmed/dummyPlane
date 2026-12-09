@@ -1,4 +1,5 @@
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
+import type { NonDeletedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { useEffect, useState, type CSSProperties, type RefObject } from "react";
 import { canvasStore } from "@/canvas/canvasStore";
 import { NODE_SIZE } from "@/canvas/nodeElement";
@@ -54,8 +55,15 @@ export function fitNode(nodeId: string, content: number): boolean {
   if (!element) return false;
   const height = planFit(element, record.payload.autoHeight, content);
   if (height === null) return false;
+  const elements = api.getSceneElementsIncludingDeleted().map((e) => (e.id === nodeId ? newElementWith(e, { height }) : e));
+  // Excalidraw knows its active node by the element object: the node being worked in (a tab switched, rows shown) that grows
+  // would stop being active, and the next click on its content would land on the canvas. The new element stays active; the selection
+  // is by id and needs no care.
+  const active = api.getAppState().activeEmbeddable;
+  const resized = elements.find((e) => e.id === nodeId) as NonDeletedExcalidrawElement | undefined;
+  const keepActive = active && resized && active.element.id === nodeId ? { activeEmbeddable: { element: resized as typeof active.element, state: active.state } } : null;
   // Not in the undo history: a layout the app does, not an edit the person made.
-  api.updateScene({ elements: api.getSceneElementsIncludingDeleted().map((e) => (e.id === nodeId ? newElementWith(e, { height }) : e)), captureUpdate: CaptureUpdateAction.NEVER });
+  api.updateScene({ elements, ...(keepActive ? { appState: keepActive } : {}), captureUpdate: CaptureUpdateAction.NEVER });
   nodesStore.getState().update(nodeId, { autoHeight: height });
   return true;
 }
