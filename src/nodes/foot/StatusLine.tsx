@@ -17,14 +17,16 @@ export function StatusLine(props: {
   facts?: readonly (ReactNode | false | null | undefined)[];
   end?: ReactNode;
   className?: string;
+  /** The state's word: the mission panel's reads at the UI step, medium (its status is what its decision is about). */
+  labelClassName?: string;
 }) {
-  const { dot, label, title, facts = [], end, className } = props;
+  const { dot, label, title, facts = [], end, className, labelClassName } = props;
   const shown = facts.filter((fact) => fact !== null && fact !== undefined && fact !== false && fact !== "");
   return (
     <div data-status-line className={cn("flex h-8 min-w-0 items-center gap-2 px-3 text-xs", className)}>
       <StatusDot state={dot} />
       <span className="min-w-0 truncate tabular-nums">
-        <span title={title} className="text-dp-text">
+        <span title={title} className={cn("text-dp-text", labelClassName)}>
           {label}
         </span>
         {shown.length > 0 && (

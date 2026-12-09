@@ -98,7 +98,8 @@ function GateForm({ nodeId, phase }: { nodeId: string; phase: FlowPhase }) {
     });
   return (
     <div ref={block} data-mission-gate role="group" aria-label={t.title(phase.title)} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
-      <p className="font-medium text-dp-text">{t.title(phase.title)}</p>
+      {/* A question's title, as the panel's others (`READING`, MissionPanel): the UI step, medium. */}
+      <p className="text-(length:--text-ui) font-medium text-dp-text">{t.title(phase.title)}</p>
       <p>{phase.gate}</p>
       <form
         className="flex items-center gap-2"

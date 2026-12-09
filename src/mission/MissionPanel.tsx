@@ -61,6 +61,13 @@ import { useMissionLive } from "./liveSignal";
 /** A number field of the panel: shadcn's Input at the panel's density, its figures aligned. */
 const NUMBER = "h-7 w-16 px-1.5 text-xs tabular-nums md:text-xs";
 
+/**
+ * The panel reads at three levels: the status line's state word and each question's title at the UI step (13 px), medium,
+ * in the text's own ink (it is what the person came to read); a row's name and a heading in the same weight at 12 px
+ * (`text-xs` of the panel); a fact at 12 px in a quiet ink. The panel is dense, so nothing grows past 13 px.
+ */
+const READING = "text-(length:--text-ui) font-medium text-dp-text";
+
 /** A quiet action at the end of a line: its words end on the line's 12px edge, its padding in the line's. */
 const LINE_ACTION = "-mr-2 font-normal text-dp-text-2 hover:text-dp-text aria-pressed:bg-dp-hover aria-pressed:text-dp-text";
 
@@ -131,6 +138,7 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
           dot={status.dot}
           // The words agree with the dot, which a screen reader does not hear.
           label={status.label}
+          labelClassName="text-(length:--text-ui) font-medium"
           title={mission.error}
           facts={[mission.name, planning && mission.plan && planTotal(mission, t), mission.state === "redaction" && !decision && t.writeTask]}
           end={
@@ -152,9 +160,10 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
         {mission.state === "en_cours" && mission.amendment && <AmendmentView nodeId={nodeId} mission={mission} />}
         {/* The night's settings give way to its morning report. */}
         {mission.overnight && mission.state !== "terminee" && !morning && <NightSummary nodeId={nodeId} mission={mission} />}
-        {setup && <Setup nodeId={nodeId} mission={mission} />}
+        {/* The plan is what the go-ahead is about: it stands first, above the rows that set the team up. */}
         {planning && <PhaseStrip mission={mission} />}
         {mission.plan && planning && <Plan nodeId={nodeId} mission={mission} />}
+        {setup && <Setup nodeId={nodeId} mission={mission} />}
         {morning && <MorningReportView mission={mission} />}
         {running && (
           // Its lines stack at 28px, as the setup's do: who runs it, its scratch folder, its roles against their caps.
@@ -459,9 +468,14 @@ function TaskModel({ nodeId, mission, task }: { nodeId: string; mission: Mission
 
 function Plan({ nodeId, mission }: { nodeId: string; mission: Mission }) {
   const t = useMessages(missionMessages);
+  const heading = useId();
   const plan = mission.plan ?? [];
   return (
-    <div className="flex flex-col gap-2">
+    <section aria-labelledby={heading} className="flex flex-col gap-2">
+      <h3 id={heading} className={READING}>
+        {t.planHeading}
+        <span className="ml-2 font-mono font-normal text-xs text-dp-text-3 tabular-nums">{t.planTasks(plan.length)}</span>
+      </h3>
       {mission.task && <GeneratedText text={mission.task} compact />}
       <ol className="flex flex-col gap-1">
         {plan.map((task, i) => (
@@ -484,7 +498,7 @@ function Plan({ nodeId, mission }: { nodeId: string; mission: Mission }) {
           </li>
         ))}
       </ol>
-    </div>
+    </section>
   );
 }
 
@@ -592,7 +606,7 @@ function AmendmentPrompt({ nodeId, mission }: { nodeId: string; mission: Mission
   const opens = mission.amendment?.opens;
   return (
     <div data-mission-amendment role="group" aria-label={t.title} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
-      <p className="font-medium text-dp-text">{t.title}</p>
+      <p className={READING}>{t.title}</p>
       {/* Plan approval by phase: approving it is the next phase's gate answered. */}
       {opens && (
         <p data-amendment-opens className="text-dp-text">
@@ -817,7 +831,7 @@ function LandPrompt({ nodeId, landing }: { nodeId: string; landing: LandRequest 
   const more = landing.count - landing.commits.length;
   return (
     <div data-mission-land role="group" aria-label={t.title(landing.target)} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
-      <p className="font-medium text-dp-text">{t.title(landing.target)}</p>
+      <p className={READING}>{t.title(landing.target)}</p>
       <p>{t.body(landing.target, landing.count, landing.branch)}</p>
       {!landing.fastForward && <p>{t.moved(landing.target, landing.branch)}</p>}
       <ul className="max-h-24 overflow-y-auto font-mono text-dp-text-3">
@@ -896,7 +910,7 @@ function LeftoversPrompt({ nodeId, ask }: { nodeId: string; ask: LeftoversReques
   };
   return (
     <div data-mission-leftovers role="group" aria-label={t.title} className="flex shrink-0 flex-col gap-1.5 border-t border-dp-line px-3 py-2">
-      <p className="font-medium text-dp-text">{t.title}</p>
+      <p className={READING}>{t.title}</p>
       <p>{t.body(worktrees.length, branches.length)}</p>
       {/* What the click does besides: the finished terminals still in the worktrees that go are closed first. */}
       {ask.closing && ask.closing.length > 0 && <p>{t.closing(ask.closing.map((c) => c.name))}.</p>}

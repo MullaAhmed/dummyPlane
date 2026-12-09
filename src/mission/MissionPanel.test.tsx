@@ -635,6 +635,47 @@ it("asks the user to land where they watch the mission: only their click answers
   expect(answerLand).toHaveBeenCalledWith("chef", 7, true);
 });
 
+describe("the panel's reading levels", () => {
+  const plan = [{ title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 }, { title: "API", brief: "Fais l'API", agent: "Robin", budgetMin: 45 }];
+  const heading = () => [...host.querySelectorAll("h3")].find((h) => h.textContent?.startsWith("Plan"))!;
+
+  it("puts the plan under its heading above the rows that set the team up, which stay folded below it", async () => {
+    await show({ state: "plan", name: "Auth", task: "Ajoute l'authentification", plan });
+    expect(heading().textContent).toBe("Plan2 tasks");
+    const body = host.querySelector("[data-mission-body]")!;
+    const rows = [...body.querySelectorAll("div")].find((row) => row.textContent?.includes("agents linked"))!;
+    // The plan comes first in the body: its heading, then its tasks, then the team's rows.
+    expect(heading().compareDocumentPosition(rows) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(host.querySelector('[data-mission-body] section[aria-labelledby]')?.contains(rows)).toBe(false);
+    expect(body.textContent?.indexOf("Login")).toBeLessThan(body.textContent?.indexOf("Model router") ?? -1);
+  });
+
+  it("has no plan heading before there is a plan, and its rows stand alone", async () => {
+    await show({ state: "redaction" });
+    expect(heading()).toBeUndefined();
+    expect(routerSwitch()).not.toBeNull();
+  });
+
+  it("reads the state word at the UI step in medium, its facts at the panel's own 12 px", async () => {
+    await show({ state: "plan", name: "Auth", plan });
+    const label = host.querySelector("header [data-status-line] > span > span")!;
+    expect(label.textContent).toBe("Plan proposed · waiting for the go-ahead");
+    expect(label.className).toContain("text-(length:--text-ui)");
+    expect(label.className).toContain("font-medium");
+    expect(label.className).toContain("text-dp-text");
+    expect(host.querySelector("header [data-status-line]")!.className).toContain("text-xs");
+  });
+
+  it("reads each question's title at the same step: Land, the changes, the leftovers", async () => {
+    await show({ state: "terminee", name: "Auth", summary: "Fini.", members: [], landing: landQuestion });
+    const title = (selector: string) => host.querySelector(`${selector} > p`)!.className;
+    for (const part of ["text-(length:--text-ui)", "font-medium", "text-dp-text"]) expect(title("[data-mission-land]")).toContain(part);
+    await asksLeftovers();
+    for (const part of ["text-(length:--text-ui)", "font-medium", "text-dp-text"]) expect(title("[data-mission-leftovers]")).toContain(part);
+    await act(async () => leftoversStore.setState({ asks: {} }));
+  });
+});
+
 describe("a Land refused", () => {
   const refusal: LandRefusal = { kind: "dirty", request: landQuestion, worktree: "C:/w/auth", files: "src/a.ts, package.json" };
   const refuse = (over: Partial<LandRefusal> = {}) => act(async () => refusedStore.setState({ refused: { chef: { ...refusal, ...over } } }));

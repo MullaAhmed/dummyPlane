@@ -28,6 +28,9 @@ export const missionMessages = defineMessages({
     level: { faible: "low", moyen: "medium", eleve: "high", extreme: "extreme" },
     title: (name: string) => `Mission${name ? ` · ${name}` : ""}`,
     writeTask: "write it in the terminal above",
+    // The plan's heading in the panel, and its size beside it.
+    planHeading: "Plan",
+    planTasks: (count: number) => plural(count, "task", "tasks"),
     settings: "Settings",
     settingsSummary: (agents: number) => `up to ${plural(agents, "agent", "agents")} at once`,
     min: "min",
