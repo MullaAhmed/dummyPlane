@@ -16,14 +16,15 @@ import { isManagerRecord, nodesStore } from "@/store/nodes";
  *   family gets at its first sub-agent (./spawnGroup.ts) take them in with their
  *   agents (`isGroupItem`), each placed beside its agent as above when it stood
  *   elsewhere, the frame grown to hold it;
- * - Arrange never makes an item outside the frame of its anchor's group a
- *   member of it (closing, ungrouping and the grid's free cells go by the
- *   frame): it stays outside the frame and goes with the side of the frame it
- *   stands by, as the frame fits its members again. Few stand so: an output or
- *   a board joins its agent's group whenever the agent does, wherever it stood
- *   (`strandedItems`), but for one the user dragged out of the frame, which is
- *   marked (`withKeptOutMarked`, watched in ./groupItemsWatch.ts) and left out;
- *   or, `beside`, it keeps its place
+ * - Arrange makes an output or a board of a terminal in a group (`isGroupItem`)
+ *   that stands outside every frame a member of that group, beside its agent
+ *   (`strandedItems`, ./arrange.ts `strandedTakenIn`), but for one the user
+ *   dragged out of the frame, which is marked (`withKeptOutMarked`, watched in
+ *   ./groupItemsWatch.ts) and left out. Any other item outside the frame of its
+ *   anchor's group is no member of it (closing, ungrouping and the grid's free
+ *   cells go by the frame): it stays outside the frame and goes with the side
+ *   of the frame it stands by, as the frame fits its members again; or,
+ *   `beside`, it keeps its place
  *   beside its anchor wherever that goes in the grid, and the grid makes room
  *   for it there (a quick note, which its own watch keeps beside its host);
  * - on the canvas, the item and its anchor's block (a group, a spawn tree, a

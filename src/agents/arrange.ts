@@ -7,8 +7,8 @@ import { boxOf, containerOf, endsOf, followedArrow } from "./arrangeDrawings";
 import { columnHeightsOf, DEFAULT_ARRANGE_LAYOUT, perRowOf, type ArrangeLayout } from "./arrangeLayout";
 import { roomMade, type Body } from "./arrangeRoom";
 import { treesLaidBack, treesLaidDown, treesOf, wireParents } from "./arrangeTree";
-import type { Attachment } from "./attachments";
-import { COLUMN_GAP, GROUP_GAP, MAX_ROWS, NODE_GAP, PADDING, PADDING_BOTTOM, PADDING_TOP, ROW_GAP } from "./groupLayout";
+import { strandedItems, type Attachment } from "./attachments";
+import { COLUMN_GAP, freeSpot, GROUP_GAP, MAX_ROWS, NODE_GAP, PADDING, PADDING_BOTTOM, PADDING_TOP, ROW_GAP } from "./groupLayout";
 import { isDownTree, isPinned, type ParentOf } from "./spawnLayout";
 import type { Point } from "./terminals";
 import { isWire } from "./wires";
@@ -29,7 +29,10 @@ import { isWire } from "./wires";
  * to something that moved follows it.
  *
  * Inside a group, every member is laid out again (`tidyGroup`) and the frame
- * fits them. Pieces that hold a node take the group's grid (columns of
+ * fits them. The outputs and boards its agents made that stand outside every
+ * frame, but for one the user took out of its agent's frame, are members first:
+ * each is put beside its agent (`strandedTakenIn`), in the group's Arrange, the
+ * canvas's and Auto-arrange's alike. Pieces that hold a node take the group's grid (columns of
  * MAX_ROWS, each as wide as its widest piece); the drawings go in rows under
  * it, the tabs under them (in the group's own Arrange, a piece of its grid like
  * the others, in the order it keeps). A folded group is left as it is (its terminals are
@@ -287,6 +290,71 @@ function hostsOf(frames: readonly ExcalidrawElement[]): Map<string, string> {
   return hosts;
 }
 
+/** Whether a group's `kept` members (its frame's children but the wires) can be laid out: it holds something to move, and none of its spawn trees reaches out of its frame. */
+function layable(kept: readonly ExcalidrawElement[], nodeIds: ReadonlySet<string>, liveParent: (nodeId: string) => string | null): boolean {
+  if (kept.length === 0) return false;
+  const inGroup = new Set(kept.map((m) => m.id));
+  for (const id of nodeIds) {
+    const parent = liveParent(id);
+    if (parent && inGroup.has(id) !== inGroup.has(parent)) return false;
+  }
+  return true;
+}
+
+/**
+ * `elements` with the outputs and boards of the agents in `frames` (the groups an arrange tidies) that stand in no
+ * frame taken into their agent's frame: one a member of it, right of its agent (NODE_GAP, tops level), clear of what is
+ * attached to that agent, and just under its frame in the order (Excalidraw keeps a frame above its children). The group's
+ * layout then lays it out with its agent and fits the frame (`tidyGroup`): the frame is not grown here, so the room an
+ * arrange makes is measured from where it stood. What it leaves out: one the user took out of the frame (`isKeptOut`), a
+ * locked one (the user pinned it), a quick note, an item whose agent is no terminal of the frame, and every group Arrange
+ * does not lay out (folded, or a spawn tree reaching out of it). Null when nothing is taken in.
+ */
+function strandedTakenIn(elements: readonly ExcalidrawElement[], reading: SceneReading, frames: readonly ExcalidrawElement[]): { elements: ExcalidrawElement[]; taken: Set<string> } | null {
+  const { live, byId, nodeIds, liveParent, attachmentOf, groupFrameOf } = reading;
+  // The terminals standing directly in each group that is laid out, and the group's id.
+  const homeOf = new Map<string, string>();
+  for (const frame of frames) {
+    const info = groupInfoOf(frame);
+    if (!info || info.folded) continue;
+    const kept = live.filter((e) => e.id !== frame.id && groupFrameOf(e) === frame.id && !isWire(e));
+    if (!layable(kept, nodeIds, liveParent)) continue;
+    for (const m of kept) if (m.frameId === frame.id && nodeKindOf(m) === "terminal") homeOf.set(m.id, frame.id);
+  }
+  if (homeOf.size === 0) return null;
+  const stranded = strandedItems(live, new Set(homeOf.keys()), attachmentOf).filter((e) => !e.locked);
+  if (stranded.length === 0) return null;
+  const strandedIds = new Set(stranded.map((e) => e.id));
+  // What stands beside each agent already: its items in the frame and its quick notes, which the spot must clear.
+  const aside = new Map<string, Rect[]>();
+  for (const e of live) {
+    const attachment = attachmentOf(e);
+    const home = attachment && homeOf.get(attachment.anchor);
+    if (!attachment || !home || strandedIds.has(e.id) || (e.frameId !== home && attachment.beside !== true)) continue;
+    aside.set(attachment.anchor, [...(aside.get(attachment.anchor) ?? []), boxOf(e)]);
+  }
+  const spots = new Map<string, { x: number; y: number; frameId: string }>();
+  for (const item of stranded) {
+    const agent = byId.get(attachmentOf(item)!.anchor)!;
+    const beside = { x: agent.x + agent.width + NODE_GAP, y: agent.y, width: item.width, height: item.height };
+    const spot = freeSpot(beside, aside.get(agent.id) ?? []);
+    aside.set(agent.id, [...(aside.get(agent.id) ?? []), spot]);
+    spots.set(item.id, { x: spot.x, y: spot.y, frameId: homeOf.get(agent.id)! });
+  }
+  const inFrame = new Map<string, ExcalidrawElement[]>();
+  const rest: ExcalidrawElement[] = [];
+  for (const e of elements) {
+    const to = spots.get(e.id);
+    if (!to) {
+      rest.push(e);
+      continue;
+    }
+    inFrame.set(to.frameId, [...(inFrame.get(to.frameId) ?? []), changed(e, to)]);
+  }
+  const next = rest.flatMap((e) => [...(inFrame.get(e.id) ?? []), e]);
+  return { elements: next, taken: strandedIds };
+}
+
 /** What `tidyGroup` reads of the scene. */
 interface GroupScene {
   live: readonly ExcalidrawElement[];
@@ -333,9 +401,11 @@ interface Piece {
  * The drawings go in rows under it, as wide as it; the tabs in rows under them,
  * but in the group's own Arrange (`followsLayout`): there a minimized agent is a
  * piece of the grid like any other, and the spawn reflow keeps their `order`.
- * What is attached to a member but lies outside the frame never becomes a
- * member: it stays outside and moves with the side of the frame it stands by,
- * or, kept `beside` its anchor (a quick note), it is laid out with it.
+ * What is attached to a member but lies outside the frame stays outside and
+ * moves with the side of the frame it stands by, or, kept `beside` its anchor
+ * (a quick note), it is laid out with it; but an output or a board of one of
+ * its terminals that stands in no frame is taken into the group before the
+ * layout (`strandedTakenIn`), unless the user took it out (`isKeptOut`).
  */
 function tidyGroup(
   frame: ExcalidrawElement,
@@ -347,12 +417,8 @@ function tidyGroup(
   const anchorOf = (e: ExcalidrawElement) => attachmentOf(e)?.anchor ?? null;
   // Wires are routed again between their ends once these stand where they go.
   const kept = members.filter((m) => !isWire(m));
-  if (kept.length === 0) return null;
+  if (!layable(kept, nodeIds, liveParent)) return null;
   const inGroup = new Set(kept.map((m) => m.id));
-  for (const id of nodeIds) {
-    const parent = liveParent(id);
-    if (parent && inGroup.has(id) !== inGroup.has(parent)) return null;
-  }
   // Outside the frame, kept beside a member: laid out with it, the grid making room for it, still no member of the frame.
   const besides = scene.live.filter((e) => {
     if (inGroup.has(e.id) || e.id === frame.id || e.type === "frame" || !scene.loose(e)) return false;
@@ -778,7 +844,7 @@ export function arrangesWholeCanvas(input: ArrangeInput): boolean {
   return !insideOne && !alone;
 }
 
-function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<string> = new Set()): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {
+function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<string> = new Set(), taken = false): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {
   const { elements, parentOf, isMinimized } = input;
   const reading = readScene(input);
   const { aspect, layout, live, byId, frames, nodes, nodeIds, inFrame, liveParent, attachmentOf, anchorOf, groupFrameOf, unitOf, unitMembers, selected, insideOne, alone, scope } = reading;
@@ -787,6 +853,20 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
   if (nestAsked && reading.nests.has(nestAsked)) return arrangeNest(input, reading, nestAsked);
   // The selection alone, and nothing in it to arrange (drawings outside frames): nothing moves, not even the rest.
   if (alone && selected.length === 0) return null;
+  // The groups this arrange lays out.
+  const tidyFrames = insideOne ? [byId.get(insideOne)!] : frames.filter((f) => scope.has(unitOf(f.id)));
+
+  // The outputs and boards of their agents that stand outside them (shown before the agent was grouped, or left behind) are
+  // members of the groups first, each beside its agent: the layout below then lays them out with it and fits the frame.
+  if (!treesLaid && !taken) {
+    const adopted = strandedTakenIn(elements, reading, tidyFrames);
+    if (adopted) {
+      const inner = arrange({ ...input, elements: adopted.elements }, false, laidDown, true);
+      if (!inner) return { elements: adopted.elements, movedNodeIds: adopted.taken };
+      for (const id of adopted.taken) inner.movedNodeIds.add(id);
+      return inner;
+    }
+  }
 
   // The tree: first, each spawn tree of what is arranged laid out downward from its root, alone (./arrangeTree.ts); then the
   // rest as for any layout, each tree moving whole. Only a tree the rest of the arrange tidies around it, which carries
@@ -881,7 +961,6 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
     withSpawner,
     followsLayout: ownArrange,
   };
-  const tidyFrames = insideOne ? [byId.get(insideOne)!] : frames.filter((f) => scope.has(unitOf(f.id)));
   for (const frame of tidyFrames) {
     const info = groupInfoOf(frame);
     if (!info || info.folded) continue;

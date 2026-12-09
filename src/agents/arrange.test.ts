@@ -628,10 +628,13 @@ describe("a group's Arrange makes room", () => {
   });
 
   it("makes room for an output that rides right with the frame's side, as well as for the frame", () => {
-    // m0's output stands right of the frame, outside it: it goes right as far as the frame grows, and lands where n stood beyond it.
+    // m0's output stands right of the frame, outside it, the user having taken it out of the frame (`keptOut`: Arrange takes in
+    // one that is not): it goes right as far as the frame grows, and lands where n stood beyond it.
     const ox = columnWidth + GROUP_GAP;
     const nx = ox + 560 + GROUP_GAP;
-    const elements = [...column(), attachedItem("o", "m0", ox, 0), node("n", nx, 0)];
+    const stray = attachedItem("o", "m0", ox, 0);
+    const out = { ...stray, customData: { ...stray.customData, keptOut: true } } as ExcalidrawElement;
+    const elements = [...column(), out, node("n", nx, 0)];
     const result = arrange(elements, { layout: "row" });
     const g = at(result, "g");
     expect(at(result, "o")).toMatchObject({ x: ox + rowWidth - columnWidth, y: 0 });
