@@ -68,13 +68,16 @@ it("ends a dialog's footer on the dialogs' kit: Quiet to dismiss, the accent (si
   }
 });
 
-it("puts a problem where the empty state would be, with one action at most under its lines (InlineProblem)", () => {
+it("puts a problem where the empty state would be, with one action under its lines, or two when the app can run the fix (InlineProblem)", () => {
   const problem = sourceFiles()["components/InlineProblem.tsx"];
   // Among a list's rows it takes the empty state's padding; in a pane, its middle.
   expect(problem).toContain('list: "flex justify-center px-3 py-4"');
   expect(problem).toContain('pane: "flex flex-1 items-center justify-center p-6"');
-  // One action, not a list of them; it may keep the keyboard where it is (a panel of the canvas's).
-  expect(problem).toContain("action?: { label: string; onClick: () => void; onMouseDown?:");
+  // One action, or the main one first and a way beside it: the primary is the app's own fix (a refused push's pull). It may keep
+  // the keyboard where it is (a panel of the canvas's).
+  expect(problem).toContain("action?: ProblemAction | readonly ProblemAction[]");
+  expect(problem).toContain("onMouseDown?: (event: MouseEvent) => void;");
+  expect(problem).toContain("primary?: boolean;");
 });
 
 it("says what a pane or a list has nothing to show in one place: EmptyState, not a copy in each panel", () => {

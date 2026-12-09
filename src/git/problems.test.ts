@@ -65,7 +65,9 @@ describe("a git problem in the window's words", () => {
   });
 
   it("offers a terminal where what is left is git the window does not have: pull, init; never after a failed commit, whose message the window keeps", () => {
-    expect(gitProblem({ what: "push", target: "origin/main" }, REJECTED)).toMatchObject({ terminal: true, next: "Pull them in a terminal here, then push again" });
+    expect(gitProblem({ what: "push", target: "origin/main" }, REJECTED)).toMatchObject({ terminal: true, pullFirst: true, next: "Pull them in, then push again" });
+    // Only a push the remote refused for its newer commits can pull first: any other refusal has no such fix.
+    expect(gitProblem({ what: "push", target: "origin/main" }, "fatal: unable to access the remote").pullFirst).toBeUndefined();
     expect(gitProblem({ what: "read" }, "fatal: not a git repository").terminal).toBe(true);
     expect(gitProblem({ what: "commit" }, "*** Please tell me who you are.").terminal).toBe(false);
     expect(gitProblem({ what: "switch", branch: "side" }, "error: Your local changes would be overwritten by checkout:").terminal).toBe(false);

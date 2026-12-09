@@ -120,7 +120,7 @@ const studio = messages(studioMessages);
 const loops = messages(loopsMessages).dialog;
 const INLINE: [string, string][] = [
   [git.rejected("origin/main"), "Push refused: origin/main has commits this branch does not have"],
-  [git.rejectedNext, "Pull them in a terminal here, then push again"],
+  [git.rejectedNext, "Pull them in, then push again"],
   [git.push("origin/main"), "Could not push to origin/main"],
   [git.pushNext, "Push from a terminal here to see what git asks for"],
   [git.overwritten("side"), "Could not switch to side: your uncommitted changes would be overwritten"],

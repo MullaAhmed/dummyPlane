@@ -63,6 +63,8 @@ export interface GitProblem {
    * Never after a failed commit: the message being written would go with the window.
    */
   terminal: boolean;
+  /** A push git refused because the remote has commits this branch lacks: the window offers to pull them and push again. */
+  pullFirst?: boolean;
 }
 
 /** What failed, in the window's words, and what to do next: the refusal when git's words tell it, else the action's own. */
@@ -82,7 +84,7 @@ export function gitProblem(doing: GitDoing, error: unknown): GitProblem {
     case "branches":
       return said(t.branches, t.branchesNext);
     case "push":
-      return refusal === "rejected" ? said(t.rejected(doing.target), t.rejectedNext, true) : said(t.push(doing.target), t.pushNext, true);
+      return refusal === "rejected" ? { ...said(t.rejected(doing.target), t.rejectedNext, true), pullFirst: true } : said(t.push(doing.target), t.pushNext, true);
     case "switch":
       return refusal === "overwritten" ? said(t.overwritten(doing.branch), t.overwrittenNext) : said(t.switch(doing.branch), t.switchNext);
     case "commit":

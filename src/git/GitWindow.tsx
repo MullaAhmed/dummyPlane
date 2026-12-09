@@ -30,7 +30,7 @@ import { enterGitWindow, gitWindowStore, useGitWindow } from "./gitWindowStore";
 import { HistoryTab } from "./HistoryTab";
 import { gitMessages } from "./messages";
 import { gitProblem, type GitDoing, type GitProblem } from "./problems";
-import { openTerminalIn, useCanOpenTerminal } from "./terminal";
+import { openTerminalIn, pullAndPushIn, useCanOpenTerminal } from "./terminal";
 
 /** What failed, said in the window's words; git's whole answer goes to the log, its telling line under the title. */
 function failed(doing: GitDoing, error: unknown): GitProblem {
@@ -174,7 +174,8 @@ function GitDrawer({ path }: { path: string }) {
         {repo && repo.ahead > 0 && <span className="shrink-0 font-mono text-xs text-dp-text-2 tabular-nums">{t.ahead(repo.ahead)}</span>}
         {repo && repo.behind > 0 && <span className="shrink-0 font-mono text-xs text-dp-wait tabular-nums">{t.behind(repo.behind)}</span>}
         <span className="ml-auto flex shrink-0 items-center gap-1">
-          {repo && <PushButton repo={repo} pushing={pushing} onPush={() => void push()} />}
+          {/* After a refused push, Push is not the way on: the problem's "Pull and push again" is, and Push steps back to the outline. */}
+          {repo && <PushButton repo={repo} pushing={pushing} quiet={failure?.pullFirst === true} onPush={() => void push()} />}
           <IconButton label={t.refresh} onClick={() => void again()}>
             <RotateCw />
           </IconButton>
@@ -213,15 +214,13 @@ function GitDrawer({ path }: { path: string }) {
 function Problem({ problem, place, path }: { problem: GitProblem; place: "band" | "pane"; path: string }) {
   const t = useMessages(gitMessages).problem;
   const canOpen = useCanOpenTerminal();
-  return (
-    <InlineProblem
-      place={place}
-      title={problem.title}
-      next={problem.next}
-      error={problem.line}
-      action={problem.terminal && canOpen ? { label: t.terminal, onClick: () => openTerminalIn(path, () => gitWindowStore.getState().close()) } : undefined}
-    />
-  );
+  const close = () => gitWindowStore.getState().close();
+  // A refused push has its fix: the pull, then the push, run where the person watches. It is the main way on; the plain terminal stays beside it.
+  const actions =
+    problem.terminal && canOpen
+      ? [...(problem.pullFirst ? [{ label: t.pullPush, onClick: () => pullAndPushIn(path, close), primary: true }] : []), { label: t.terminal, onClick: () => openTerminalIn(path, close) }]
+      : undefined;
+  return <InlineProblem place={place} title={problem.title} next={problem.next} error={problem.line} action={actions} />;
 }
 
 /**
@@ -308,14 +307,14 @@ function BranchMenu({ path, branch, onSwitched, onFailure }: { path: string; bra
 }
 
 /** Greyed, with why, when there is nothing to push or nowhere to. */
-function PushButton({ repo, pushing, onPush }: { repo: RepoState; pushing: boolean; onPush: () => void }) {
+function PushButton({ repo, pushing, quiet, onPush }: { repo: RepoState; pushing: boolean; quiet: boolean; onPush: () => void }) {
   const t = useMessages(gitMessages).push;
   const target = repo.pushTo;
   const ready = target !== null && (repo.ahead > 0 || repo.upstream === null);
   const label = !target ? t.label : repo.ahead > 0 ? t.count(repo.ahead, target) : repo.upstream === null ? t.to(target) : t.label;
   const why = repo.noPush ? t[repo.noPush] : ready ? undefined : t.upToDate;
   const button = (
-    <AccentButton size="sm" data-git-push disabled={!ready || pushing} onClick={onPush} className="max-w-64 truncate">
+    <AccentButton size="sm" variant={quiet ? "outline" : "default"} data-git-push disabled={!ready || pushing} onClick={onPush} className="max-w-64 truncate">
       {pushing ? t.pushing : label}
     </AccentButton>
   );

@@ -71,6 +71,9 @@ export const gitMessages = defineMessages(
      */
     problem: {
       terminal: "Open a terminal here",
+      /** A refused push's way on: the terminal that runs the pull and the push where the person sees them. */
+      pullPush: "Pull and push again",
+      pullPushTitle: "Pull and push",
       read: "Could not read the repository",
       readNext: "Refresh to read it again",
       diff: (path: string) => `Could not read the diff of ${path}`,
@@ -82,7 +85,7 @@ export const gitMessages = defineMessages(
       push: (target: string) => `Could not push to ${target}`,
       pushNext: "Push from a terminal here to see what git asks for",
       rejected: (target: string) => `Push refused: ${target} has commits this branch does not have`,
-      rejectedNext: "Pull them in a terminal here, then push again",
+      rejectedNext: "Pull them in, then push again",
       switch: (branch: string) => `Could not switch to ${branch}`,
       switchNext: "The branch did not change: refresh, then try again",
       overwritten: (branch: string) => `Could not switch to ${branch}: your uncommitted changes would be overwritten`,

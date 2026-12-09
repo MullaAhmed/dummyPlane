@@ -23,6 +23,13 @@ const TONES = {
   warning: { Icon: TriangleAlert, className: "text-dp-wait" },
 } as const;
 
+export interface ProblemAction {
+  label: string;
+  onClick: () => void;
+  onMouseDown?: (event: MouseEvent) => void;
+  primary?: boolean;
+}
+
 export interface InlineProblemProps {
   /** What failed, in the app's words, from the area's messages: never the error itself, its message or String() of it. */
   title: string;
@@ -30,8 +37,12 @@ export interface InlineProblemProps {
   next?: string;
   /** The error underneath: its first line comes last, quieter, in the code font (errorDetail). Log it where it is caught (logError). */
   error?: unknown;
-  /** One way on at most, under the lines. `onMouseDown` for a panel that must not take the keyboard (the canvas's: keepCanvasFocus). */
-  action?: { label: string; onClick: () => void; onMouseDown?: (event: MouseEvent) => void };
+  /**
+   * The ways on, under the lines: one, or the main one first then another. `onMouseDown` for a panel that must not take the
+   * keyboard (the canvas's: keepCanvasFocus). `primary`: the way the person should take, in the accent, where the others
+   * are outlined: for a refusal whose fix the app can run.
+   */
+  action?: ProblemAction | readonly ProblemAction[];
   place?: ProblemPlace;
   tone?: keyof typeof TONES;
   /** "alert" for what just failed; "status" for a band that stays; null inside a live region that already speaks. */
@@ -46,6 +57,7 @@ export interface InlineProblemProps {
 export function InlineProblem({ title, next, error, action, place = "pane", tone = "error", role = "alert", className }: InlineProblemProps) {
   const detail = error === undefined ? "" : errorDetail(error);
   const { Icon, className: toneClass } = TONES[tone];
+  const actions = action === undefined ? [] : "label" in action ? [action] : action;
   return (
     <div role={role ?? undefined} data-problem={tone} className={cn(PLACES[place], className)}>
       <div className="flex min-w-0 max-w-md gap-2 text-left">
@@ -54,10 +66,14 @@ export function InlineProblem({ title, next, error, action, place = "pane", tone
           <p className="text-(length:--text-ui) font-medium text-dp-text">{title}</p>
           {next && <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{next}</p>}
           {detail && <p className="line-clamp-2 font-mono text-xs break-words text-dp-text-3">{detail}</p>}
-          {action && (
-            <Button type="button" variant="outline" size="sm" onMouseDown={action.onMouseDown} onClick={action.onClick} className="mt-1.5 justify-self-start">
-              {action.label}
-            </Button>
+          {actions.length > 0 && (
+            <div className="mt-1.5 flex flex-wrap gap-2">
+              {actions.map((one) => (
+                <Button key={one.label} type="button" variant={one.primary ? "default" : "outline"} size="sm" onMouseDown={one.onMouseDown} onClick={one.onClick}>
+                  {one.label}
+                </Button>
+              ))}
+            </div>
           )}
         </div>
       </div>

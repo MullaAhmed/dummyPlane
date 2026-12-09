@@ -547,9 +547,16 @@ describe("pushing", () => {
     await act(async () => button("Push 2 → origin/main")!.click());
     expect(problem()).toEqual({
       title: "Push refused: origin/main has commits this branch does not have",
-      next: "Pull them in a terminal here, then push again",
+      next: "Pull them in, then push again",
       detail: "! [rejected]        main -> main (fetch first)",
     });
+    // The fix is the main way on: Pull and push again in the accent, the terminal beside it outlined, and Push steps back.
+    const alert = document.body.querySelector("[role='alert']")!;
+    expect([...alert.querySelectorAll("button")].map((b) => [b.textContent, b.dataset.variant])).toEqual([
+      ["Pull and push again", "default"],
+      ["Open a terminal here", "outline"],
+    ]);
+    expect(button("Push 2 → origin/main")!.dataset.variant).toBe("outline");
     // Git's hint names a command the window does not have: it is not shown, the log keeps it.
     expect(document.body.textContent).not.toContain("git pull");
     expect(warn).toHaveBeenCalledWith("Push refused: origin/main has commits this branch does not have:", expect.objectContaining({ message: said }));
@@ -557,6 +564,27 @@ describe("pushing", () => {
     // The window gives way to the terminal, which starts in the project's folder.
     expect(gitWindowStore.getState().path).toBeNull();
     await vi.waitFor(() => expect(launchAt).toHaveBeenCalledWith("shell", undefined, { cwd: "C:/code/api", shell: "pwsh", title: "", command: "" }));
+  });
+
+  it("pulls and pushes again from the refusal, in a terminal in plain sight on the project's folder, the window giving way to it", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    launchAt.mockClear();
+    fail.repo_push = "To github.com:acme/api.git\n ! [rejected]        main -> main (fetch first)\nerror: failed to push some refs";
+    workspacesStore.setState({ projectId: "p", workspaces: [canvas], activeId: "w1", status: "ready" });
+    await render();
+    await act(async () => button("Push 2 → origin/main")!.click());
+    await act(async () => button("Pull and push again")!.click());
+    expect(gitWindowStore.getState().path).toBeNull();
+    // A one-shot command the person watches: the pull stops at a conflict, and the push waits for it ($? is PowerShell's).
+    await vi.waitFor(() =>
+      expect(launchAt).toHaveBeenCalledWith("custom", undefined, {
+        cwd: "C:/code/api",
+        shell: "powershell",
+        title: "Pull and push",
+        command: "git pull --rebase; if ($?) { git push }",
+        oneShot: true,
+      }),
+    );
   });
 
   it("says any other refusal of a push plainly, with git's line under it", async () => {
@@ -569,6 +597,9 @@ describe("pushing", () => {
       next: "Push from a terminal here to see what git asks for",
       detail: "! [remote rejected] main -> main (protected branch hook declined)",
     });
+    // No pull would help: the terminal is the one way on, and Push keeps the accent.
+    expect([...document.body.querySelectorAll("[role='alert'] button")].map((b) => b.textContent)).not.toContain("Pull and push again");
+    expect(button("Push 2 → origin/main")!.dataset.variant).toBe("default");
   });
 
   it("has one caller in the whole application: the window's button", () => {
