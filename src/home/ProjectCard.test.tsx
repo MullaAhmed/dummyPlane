@@ -46,6 +46,28 @@ it("shows its running agents with an agent's own status dot, never a dot of its 
   document.body.replaceChildren();
 });
 
+it("shows its facts in one line, in the text face, and the end of its path, with the project's own letter for a mark", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<ProjectCard project={{ ...project(false), name: "acme-api", path: "C:/Users/demo/src/acme-api", liveAgents: 1, workspaceCount: 2, lastOpenedAt: Date.now() }} />));
+  // A letter of its own, not the folder every card shared.
+  expect(host.querySelector("[data-project-mark]")!.textContent).toBe("a");
+  expect(host.querySelector("svg.lucide-folder")).toBeNull();
+  // The path is cut at its start (the right-to-left box), whole in its title and under the name.
+  const tail = host.querySelector<HTMLElement>("[data-path-tail]")!;
+  expect(tail.style.direction).toBe("rtl");
+  expect(tail.textContent).toBe("C:/Users/demo/src/acme-api");
+  // The facts: no code face on words, one line.
+  const facts = host.querySelector<HTMLElement>("[data-status]")!.closest("div.flex")!;
+  expect(facts.className).not.toContain("font-mono");
+  expect(facts.className).toContain("whitespace-nowrap");
+  expect(facts.textContent).toContain("2 workspaces");
+  expect(facts.textContent).toContain("1 agent running");
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+});
+
 it("asks in the app's own dialog before removing a project, and keeps it on Cancel", async () => {
   const remove = vi.spyOn(projectsStore.getState(), "remove").mockResolvedValue();
   const host = document.createElement("div");

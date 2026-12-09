@@ -1,5 +1,5 @@
 import { useId, useRef, useState } from "react";
-import { Ellipsis, Folder } from "lucide-react";
+import { Ellipsis } from "lucide-react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { toastError } from "@/lib/errorToast";
 import { confirmAction } from "@/components/confirm";
@@ -15,6 +15,7 @@ import { messages, useMessages } from "@/i18n";
 import { formatAgo } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { DOT_OF_TONE, StatusDot } from "@/nodes/terminal/StatusDot";
+import { PathTail } from "@/review/PathTail";
 import { projectsStore, type Project } from "@/store/projects";
 import { homeMessages } from "./messages";
 
@@ -55,9 +56,9 @@ export function ProjectCard({ project }: { project: Project }) {
       )}
     >
       <div className="mb-3 flex items-start gap-3">
-        {/* The folder in the secondary text role on a surface step: the accent stays for what is chosen. */}
-        <div className="grid size-9 shrink-0 place-items-center rounded-md bg-dp-hover text-dp-text-2">
-          <Folder className="size-4" />
+        {/* The project's own mark, its first letter, on a surface step: every card had the same folder, which told none apart. */}
+        <div data-project-mark aria-hidden className="grid size-9 shrink-0 place-items-center rounded-md bg-dp-hover text-(length:--text-ui) font-medium text-dp-text-2 uppercase select-none">
+          {[...project.name.trim()][0] ?? "?"}
         </div>
         <div className="min-w-0 flex-1">
           {editing ? (
@@ -76,7 +77,9 @@ export function ProjectCard({ project }: { project: Project }) {
                   if (e.key === "Escape") setEditing(false);
                 }}
               />
-              <p className="truncate font-mono text-xs text-dp-text-2">{project.path}</p>
+              <p className="flex font-mono text-xs text-dp-text-2">
+                <PathTail path={project.path} />
+              </p>
             </>
           ) : (
             <button
@@ -94,8 +97,9 @@ export function ProjectCard({ project }: { project: Project }) {
             >
               <span className="block truncate font-medium text-dp-text">{project.name}</span>
               {/* Above the stretched layer, so its full text shows on hover; a click on it still opens the project. */}
-              <span id={`${ids}-path`} aria-hidden className="relative z-10 block truncate font-mono text-xs text-dp-text-2" title={project.path}>
-                {project.path}
+              {/* Cut from its start: the end of a path is what tells projects apart. */}
+              <span id={`${ids}-path`} aria-hidden className="relative z-10 flex font-mono text-xs text-dp-text-2" title={project.path}>
+                <PathTail path={project.path} />
               </span>
             </button>
           )}
@@ -144,16 +148,17 @@ export function ProjectCard({ project }: { project: Project }) {
           {t.missing}
         </p>
       ) : (
-        <div className="flex items-center gap-3 font-mono text-xs tabular-nums text-dp-text-2">
-          <span>{t.workspaces(project.workspaceCount)}</span>
+        // Words in the text face, one line: the facts never wrap word by word, the workspaces' count gives way first.
+        <div className="flex items-center gap-3 text-xs tabular-nums whitespace-nowrap text-dp-text-2">
+          <span className="min-w-0 truncate">{t.workspaces(project.workspaceCount)}</span>
           {project.liveAgents > 0 && (
             // Agents whose process runs, their activity unknown here: the dot a terminal's header shows such an agent (StatusPill).
-            <span className="flex items-center gap-2">
+            <span className="flex shrink-0 items-center gap-2">
               <StatusDot state={DOT_OF_TONE.live} />
               {t.liveAgents(project.liveAgents)}
             </span>
           )}
-          <span className="ml-auto">{formatAgo(project.lastOpenedAt)}</span>
+          <span className="ml-auto shrink-0">{formatAgo(project.lastOpenedAt)}</span>
         </div>
       )}
     </div>
