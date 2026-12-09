@@ -38,32 +38,44 @@ export async function splitGenerated(raw: string): Promise<{ text: string; ui?: 
 }
 
 /**
- * The library's components by name, as `./library.tsx` defines them: what the
- * show_output tool's description lists, kept here so listing the tools does
- * not load OpenUI (library.test.tsx checks both agree).
+ * The components an agent is taught, by name: what the show_output tool's
+ * description lists, the short list of the guide (`./kit/guide.ts`'s
+ * TAUGHT_NAMES, kept here as words so that listing the tools does not load the
+ * kit; library.test.tsx checks the two agree and that each is the kit's).
+ * The rest of the kit's components still draw: output_guide names them.
  */
 export const COMPONENT_NAMES = [
   "Stack",
-  "Row",
   "Card",
+  "CardHeader",
   "Tabs",
-  "Tab",
-  "Heading",
-  "Text",
-  "Markdown",
-  "List",
-  "Table",
-  "KeyValue",
-  "Stat",
-  "Breakdown",
-  "Badge",
+  "TabItem",
+  "Accordion",
+  "AccordionItem",
+  "InlineHeader",
+  "Separator",
+  "TextContent",
+  "MarkDownRenderer",
   "Callout",
-  "Code",
+  "TextCallout",
+  "Table",
+  "Col",
+  "Tag",
+  "TagBlock",
+  "MetricIndicatorInline",
+  "MetricIndicatorWithStrikethrough",
+  "Steps",
+  "StepsItem",
+  "EntityList",
   "Progress",
-  "Link",
-  "Image",
-  "Divider",
   "BarChart",
+  "HorizontalBarChart",
   "LineChart",
+  "AreaChart",
+  "Series",
+  "SingleStackedBarChart",
+  "CodeBlock",
+  "Image",
   "Button",
+  "Buttons",
 ] as const;

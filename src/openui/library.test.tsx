@@ -5,7 +5,9 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { GeneratedText } from "./GeneratedText";
 import { COMPONENT_NAMES, splitGenerated } from "./detect";
-import { LIBRARY_COMPONENT_NAMES, OUTPUT_SKILL, outputGuide } from "./library";
+import { TAUGHT_NAMES, kitGuide } from "./kit/guide";
+import { KIT_NAMES } from "./kit/library";
+import { outputGuide } from "./library";
 import { checkOpenUI, readOpenUI } from "./parse";
 import { shownLabels, standsUp, ticksOf } from "./charts";
 import { SECTION_GAP, trendOf } from "./parts";
@@ -13,6 +15,9 @@ import { TONE_FILL, TONE_SOFT } from "./tones";
 import { highlight } from "./highlight";
 import { httpUrl } from "./actions";
 
+// The old library's own tests, drawn as they always were, until card E1 removes it: the kit is live (`./kit/live.ts`), and its tests are
+// in `./kit/*.test.*` and `./legacy/*.test.ts` (the old programs, translated).
+vi.mock("./kit/live", () => ({ KIT_LIVE: false }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
 vi.mock("sonner", () => ({ toast: vi.fn() }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -247,7 +252,7 @@ describe("what makes an output better than the same words in a terminal", () => 
   });
 });
 
-describe("the design rules, drawn (src/openui/skill/SKILL.md)", () => {
+describe("the old library's design rules, drawn", () => {
   it("spaces the output's sections further apart than a group's lines, and a panel's small print as a group", async () => {
     const host = await show('root = Stack([Text("a"), Card("c", [Stack([Text("b"), Text("c")])])])');
     const [root, inner] = [...host.querySelectorAll("[data-openui] div.flex-col")].filter((div) => div.className.includes("gap-"));
@@ -421,7 +426,7 @@ describe("OpenUI Lang or Markdown", () => {
 
   it("splits a program into its text and itself, and refuses one with errors rather than keep what parsed", async () => {
     expect(await splitGenerated('root = Stack([Heading("Done"), Text("All green")])')).toEqual({
-      text: "# Done\n\nAll green",
+      text: "Done\n\nAll green",
       ui: 'root = Stack([Heading("Done"), Text("All green")])',
     });
     const broken = await splitGenerated('root = Stack([Text("kept"), Foo("lost"), missing])');
@@ -460,52 +465,22 @@ describe("OpenUI Lang or Markdown", () => {
 });
 
 describe("the guide and the checks an agent reads", () => {
-  it("lists the library's components where the tool's description reads them, without loading OpenUI", () => {
-    expect([...COMPONENT_NAMES]).toEqual(LIBRARY_COMPONENT_NAMES);
+  it("lists the taught components where the tool's description reads them, without loading OpenUI: the guide's short list, all the kit's", () => {
+    expect([...COMPONENT_NAMES]).toEqual(TAUGHT_NAMES);
+    expect(COMPONENT_NAMES).toHaveLength(33);
+    for (const name of COMPONENT_NAMES) expect(KIT_NAMES, name).toContain(name);
   });
 
-  it("names every component in the guide, with its signature and an example that itself passes", () => {
+  it("answers output_guide with the kit's guide: its syntax and signatures, then the design rules, with no old component", () => {
     const guide = outputGuide();
+    expect(guide).toBe(kitGuide());
     for (const name of COMPONENT_NAMES) expect(guide, name).toContain(`${name}(`);
     expect(guide).toContain("root = Stack(");
-    const start = guide.indexOf("## Examples");
-    const example = guide.slice(guide.indexOf("root = Stack(", start), guide.indexOf("\n\n", guide.indexOf("root = Stack(", start)));
-    expect(example.split("\n")).toHaveLength(4);
-    expect(checkOpenUI(example)).toEqual({ errors: [], warnings: [] });
+    expect(guide.indexOf("## Components")).toBeLessThan(guide.indexOf("# Designing a dummyPlane output"));
+    expect(guide).not.toMatch(/^name: dummyplane-output$/m);
+    expect(guide).not.toMatch(/\b(Badge|Stat|Breakdown|Heading|KeyValue)\(/);
     // It is read before an agent's first output, not paid by every session: still, keep it to a few pages.
     expect(guide.length).toBeLessThan(24_000);
-  });
-
-  it("gives the design rules after the syntax: the skill's text, without the front matter that makes it a skill", () => {
-    const guide = outputGuide();
-    expect(OUTPUT_SKILL.startsWith("# Designing a dummyPlane output")).toBe(true);
-    expect(OUTPUT_SKILL).not.toContain("\r");
-    expect(guide.indexOf("## Component Signatures")).toBeLessThan(guide.indexOf(OUTPUT_SKILL));
-    expect(guide.endsWith(`${OUTPUT_SKILL}\n`)).toBe(true);
-    expect(guide).not.toMatch(/^name: dummyplane-output$/m);
-    for (const section of ["## The first screen", "## Pick the component by the job", "## Words", "## Tone", "## Layout", "## Charts", "## Good and bad outputs", "## Before you call show_output"])
-      expect(OUTPUT_SKILL, section).toContain(section);
-  });
-
-  /** The skill's examples, each with its verdict: the program in an `openui` fence after a **Good** or **Bad** line. */
-  const examples = () => [...OUTPUT_SKILL.matchAll(/\*\*(Good|Bad)\*\*: ([^\n]+)\n\n```openui\n([\s\S]*?)```/g)].map((m) => ({ good: m[1] === "Good", what: m[2], ui: m[3].trim() }));
-
-  it("keeps the skill's examples true: each good one passes with no warning, each bad one draws a warning", () => {
-    const all = examples();
-    expect(all.filter((e) => e.good).length).toBeGreaterThanOrEqual(4);
-    expect(all.filter((e) => !e.good).length).toBeGreaterThanOrEqual(3);
-    for (const { good, what, ui } of all) {
-      const check = checkOpenUI(ui);
-      expect(check.errors, what).toEqual([]);
-      if (good) expect(check.warnings, what).toEqual([]);
-      else expect(check.warnings.length, what).toBeGreaterThan(0);
-    }
-  });
-
-  it("names only the library's components in the skill, and every one of them somewhere", () => {
-    const named = new Set([...OUTPUT_SKILL.matchAll(/\b([A-Z][A-Za-z]+)\(/g)].map((m) => m[1]));
-    for (const name of named) expect(LIBRARY_COMPONENT_NAMES, name).toContain(name);
-    for (const name of LIBRARY_COMPONENT_NAMES.filter((n) => n !== "Tab" && n !== "Divider" && n !== "Heading")) expect(OUTPUT_SKILL, name).toContain(name);
   });
 
   it("says in plain words what to fix", () => {

@@ -1,4 +1,4 @@
-import SKILL from "./SKILL.md?raw";
+import SKILL from "../skill/SKILL.md?raw";
 import { KIT_NAMES, kitLibrary } from "./library";
 
 /**
@@ -8,7 +8,7 @@ import { KIT_NAMES, kitLibrary } from "./library";
  * even with its notes cleaned runs about 20,000 characters, longer than the
  * whole guide may be, and is written for chat and forms.
  *
- * D1b switches `outputGuide()` to it; until then nothing calls it.
+ * `outputGuide()` (`../library.tsx`) answers it. The design rules are `../skill/SKILL.md`, a path the agents' prompts cite.
  */
 
 type Group = { name: string; components: [name: string, purpose: string][] };
@@ -141,7 +141,7 @@ export function kitSyntax(): string {
   return lines.join("\n");
 }
 
-/** The design rules, without the front matter that makes the file a skill; Git may check it out with CRLF. */
+/** The design rules (`../skill/SKILL.md`), without the front matter that makes the file a skill; Git may check it out with CRLF. */
 export const KIT_SKILL = SKILL.replace(/\r\n/g, "\n")
   .replace(/^---\n[\s\S]*?\n---\n+/, "")
   .trim();

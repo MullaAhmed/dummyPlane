@@ -79,6 +79,18 @@ describe("Image, from a file of this machine", () => {
     expect(host.querySelector("img")).toBeNull();
   });
 
+  it("draws size by theme in a Table, each cell an Image over its Tag, a caption under the one that fails", async () => {
+    const cell = (shot: string, tag: string, variant: string, caption = "") => `Stack([Image("Home, ${shot}", "D:/shots/home-${shot}.png"${caption ? `, "${caption}"` : ""}), Tag("${tag}", "${variant}")], "column", "s")`;
+    const { host } = await show(program(`a = Table([Col("Size", ["375 px", "768 px"]), Col("Light", [${cell("375-light", "Pass", "success")}, ${cell("768-light", "Pass", "success")}]), Col("Dark", [${cell("375-dark", "Fail", "danger", "Nav wraps")}, ${cell("768-dark", "Pass", "success")}])])`));
+    const cells = [...host.querySelectorAll("tbody td")];
+    expect(cells).toHaveLength(6);
+    expect(host.querySelectorAll("td [data-image]")).toHaveLength(4);
+    const failing = cells[2];
+    expect(failing.querySelector("figcaption")?.textContent).toBe("Nav wraps");
+    expect(failing.querySelector(".openui-tag")?.textContent).toBe("Fail");
+    expect(cells[1].querySelector(".openui-tag")?.textContent).toBe("Pass");
+  });
+
   it("is checked at write time: alt is required", () => {
     expect(checkKit(program('a = Image("Home", "D:/shots/a.png")')).errors).toEqual([]);
     expect(checkKit(program("a = Image()")).errors.length).toBeGreaterThan(0);

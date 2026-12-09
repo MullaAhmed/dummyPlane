@@ -19,7 +19,7 @@ beforeEach(() => {
 afterEach(() => {
   unmount?.();
   unmount = null;
-  vi.doUnmock("./OpenUIView");
+  vi.doUnmock("./kit/KitOutputView");
   vi.restoreAllMocks();
 });
 
@@ -33,13 +33,13 @@ async function show() {
 }
 
 it("shows the raw text while OpenUI loads: never a blank", async () => {
-  vi.doMock("./OpenUIView", () => new Promise(() => undefined));
+  vi.doMock("./kit/KitOutputView", () => new Promise(() => undefined));
   const host = await show();
   expect(host.querySelector("pre")?.textContent).toBe(TEXT);
 });
 
 it("shows the raw text when OpenUI cannot load", async () => {
-  vi.doMock("./OpenUIView", () => {
+  vi.doMock("./kit/KitOutputView", () => {
     throw new Error("chunk failed to load");
   });
   const host = await show();
@@ -51,7 +51,7 @@ it("shows the raw text when OpenUI cannot load", async () => {
 
 it("never loads OpenUI for plain text or Markdown", async () => {
   const loaded = vi.fn();
-  vi.doMock("./OpenUIView", () => {
+  vi.doMock("./kit/KitOutputView", () => {
     loaded();
     return { default: () => null };
   });

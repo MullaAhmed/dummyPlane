@@ -241,10 +241,10 @@ export const agentMessages = defineMessages({
       openBoardColumns: (defaults: string) => `The columns' titles, in order; by default ${defaults}.`,
       openBoardCards: "Cards to put in the first column at once, in order: each with its title, and optionally notes and priority.",
       showOutput: (components: string) =>
-        "Show the user a result in an output node beside you, instead of a wall of text:" +
-        "the verdict or figures first, statuses as Badges in a Table, detail in Tabs or a collapsed Card, little prose. " +
+        "Show the user a result in an output node beside you, instead of a wall of text: " +
+        "the verdict or figures first, statuses as Tags in a Table, detail in Tabs or an Accordion, little prose. " +
         "A call without output updates your latest output in place; output: <id> updates that one; new: true shows another one beside it. " +
-        `OpenUI Lang: root = Stack([...]), then one name = Component(args) per line. Components: ${components}. ` +
+        `OpenUI Lang: root = Stack([...]), then one name = Component(args) per line. Components: ${components} (the rest in output_guide). ` +
         "Read output_guide first: arguments and design rules. Answers the output's id and link, or the errors to fix.",
       showTitle: "A short title for the output's header.",
       showUi: "The OpenUI Lang program, whole.",

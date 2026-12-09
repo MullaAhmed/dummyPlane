@@ -28,7 +28,7 @@ Every report in the folder your brief names, whole, and the brief's scope (the l
 - Decisions for the user: where the reports disagree, what reopens a settled decision, what costs more than it saves; each with the options and your recommendation.
 
 # Report
-Write SUMMARY.md in the folder your brief names. ${COMMIT_RULE} Show it with show_output (call output_guide first): the verdict and the scores first, the agreement table with the severities as Badges, the order of work, the decisions for the user; the detail in Tabs or a collapsed Card. Then call report with the summary's path, the five changes that matter most, and the decisions the user must make.`;
+Write SUMMARY.md in the folder your brief names. ${COMMIT_RULE} Show it with show_output (call output_guide first): the verdict and the scores first, the agreement table with the severities as Tags, the order of work, the decisions for the user; the detail in Tabs or an Accordion. Then call report with the summary's path, the five changes that matter most, and the decisions the user must make.`;
 
 export const FINDINGS_SUMMARISER_ID = "findings-summariser";
 

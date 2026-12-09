@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkKit } from "./check";
 import { kitGuide, kitSyntax, KIT_SKILL, signatureOf, TAUGHT, TAUGHT_NAMES } from "./guide";
 import { KIT_NAMES } from "./library";
-import SKILL from "./SKILL.md?raw";
+import SKILL from "../skill/SKILL.md?raw";
 
 /**
  * Card D2 of the OpenUI kit move: the guide an agent reads before its first

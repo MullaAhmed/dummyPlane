@@ -3,17 +3,17 @@ import { z } from "zod/v4";
 import { BarChart, Breakdown, LineChart } from "./charts";
 import { Picture } from "./image";
 import * as P from "./parts";
-import SKILL from "./skill/SKILL.md?raw";
+import { kitGuide } from "./kit/guide";
 import { TONES } from "./tones";
 
 /**
- * dummyPlane's OpenUI library: what an agent may build an output with
- * (show_output), drawn with the app's own parts on the palette's tokens.
- * Small on purpose: each description feeds `outputGuide()`, the text an
- * agent reads before it writes OpenUI Lang, with the design rules of
- * `./skill/SKILL.md`. No raw HTML, no Query()/Mutation(): output is data, and
- * nothing in it runs by itself. The one picture is Image, a file of this
- * machine read by a command that answers for image files only.
+ * dummyPlane's old OpenUI library: what an agent built an output with before
+ * the kit (`./kit/library.ts`), 23 components drawn with the app's own parts
+ * on the palette's tokens. It still reads what is stored in that vocabulary:
+ * `./legacy/toKit.ts` translates it, and `./kit/accept.ts` takes an old program
+ * an agent still writes. Nothing teaches it any more (`outputGuide()` is the
+ * kit's); card E1 removes its parts and charts. No raw HTML, no
+ * Query()/Mutation(): output is data, and nothing in it runs by itself.
  */
 
 /** Any component of this library, for a container's children: set below, once every component exists. */
@@ -195,31 +195,7 @@ export const LIBRARY_COMPONENT_NAMES: readonly string[] = COMPONENTS.map((c) => 
 
 export const outputLibrary = createLibrary({ components: COMPONENTS, root: "Stack" });
 
-/** The guide's example of the syntax; the design rules bring their own, good and bad. */
-const EXAMPLE = `root = Stack([verdict, figures, checks])
-verdict = Callout("success", "Every check passes on main.", "Ready to merge")
-figures = Row([Stat("Tests", 412, "+12 since main"), Stat("Coverage", "84%", "+2 pt", "success")])
-checks = Table(["Check", "Status", "Time, s"], [["Lint", Badge("Passed", "success"), 9], ["Types", Badge("Passed", "success"), 21]])`;
-
-/** The design rules (`./skill/SKILL.md`), without the front matter that makes the file a skill; Git may check it out with CRLF. */
-export const OUTPUT_SKILL = SKILL.replace(/\r\n/g, "\n")
-  .replace(/^---\n[\s\S]*?\n---\n+/, "")
-  .trim();
-
-/**
- * What output_guide answers: the syntax and every component's signature,
- * then the design rules, which say what to build with them.
- */
+/** What output_guide answers: the kit's guide (`./kit/guide.ts`): the syntax and the signatures of its components, then the design rules (`./skill/SKILL.md`). */
 export function outputGuide(): string {
-  const syntax = outputLibrary.prompt({
-    preamble:
-      "You show results to the user in dummyPlane with show_output, written in OpenUI Lang: one statement per line, `name = Component(args…)`, arguments by position. dummyPlane draws it in an output node beside your terminal, in the app's own style, about 560 by 520 pixels before it scrolls. The syntax and the components come first; the design rules after them say what to build.",
-    additionalRules: [
-      "Strings are double-quoted; write \\n for a line break inside Markdown or Code text.",
-      "Do not use Query(), Mutation(), $variables or @actions: output is static.",
-      "show_output answers with the errors to fix, if any, and with warnings on what will read badly; call it again with the whole program. A call without output updates your latest output in place; pass output (the id it gave) to update that one, or new: true to show another one beside it.",
-    ],
-    examples: [EXAMPLE],
-  });
-  return `${syntax}\n\n${OUTPUT_SKILL}\n`;
+  return kitGuide();
 }

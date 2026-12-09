@@ -12,6 +12,7 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { notify } from "@/mission/events";
 import type { Member } from "@/mission/mission";
+import { withKitMark } from "@/openui/kit/check";
 import { answer } from "./router";
 import { fleetTargets, orphanWires, withAgentLink, withWire } from "@/agents/wires";
 import { forgetScene, rememberScene } from "@/canvas/sceneCache";
@@ -47,7 +48,9 @@ const call = (nodeId: string, name: string, args: Record<string, unknown>) =>
   answer({ callId: 1, nodeId, method: "tools/call", params: { name, arguments: args } }) as Promise<{ content: { text: string }[]; isError?: boolean }>;
 const textOf = (result: { content: { text: string }[] }) => result.content[0].text;
 
-const UI = 'root = Stack([h, t])\nh = Heading("Tests")\nt = Table(["Test", "Result"], [["saves", "ok"], ["reads", "failed"]])';
+// A program of the kit: stored with its mark. (An old one is accepted too, with a warning: src/openui/kit/live.test.tsx.)
+const UI = 'root = Stack([h, t])\nh = TextContent("Tests", "large-heavy")\nt = Table([Col("Test", ["saves", "reads"]), Col("Result", [Tag("ok", "success"), Tag("failed", "danger")])])';
+const stored = (ui: string) => withKitMark(ui);
 
 beforeEach(async () => {
   mockIPC(() => undefined);
@@ -79,7 +82,7 @@ describe("show_output", () => {
     const id = /output ([\w-]+) \(/.exec(textOf(result))![1];
     expect(textOf(result)).toContain(`dummyplane://output/${id}`);
     const record = nodesStore.getState().nodes[id];
-    expect(record).toMatchObject({ workspaceId: "w1", kind: "output", payload: { title: "Test run", source: "batman", ui: UI } });
+    expect(record).toMatchObject({ workspaceId: "w1", kind: "output", payload: { title: "Test run", source: "batman", ui: stored(UI) } });
     const element = scene.find((e) => e.id === id)!;
     expect(nodeKindOf(element)).toBe("output");
     expect(element.link).toBe(`dummyplane://output/${id}`);
@@ -99,7 +102,7 @@ describe("show_output", () => {
     const updated = await call("batman", "show_output", { title: "v2", ui: v2, output: `dummyplane://output/${id}` });
     expect(textOf(updated)).toBe(`Output ${id} updated (dummyplane://output/${id}).`);
     expect(outputs()).toHaveLength(1);
-    expect(nodesStore.getState().nodes[id]).toMatchObject({ payload: { title: "v2", ui: v2 } });
+    expect(nodesStore.getState().nodes[id]).toMatchObject({ payload: { title: "v2", ui: stored(v2) } });
     scene = scene.map((e) => (e.id === id ? { ...e, isDeleted: true } : e));
     expect(textOf(await call("batman", "show_output", { title: "v3", ui: UI, output: id }))).toContain(`No output "${id}" on the canvas`);
     expect(textOf(await call("batman", "show_output", { title: "v3", ui: UI, output: "batman" }))).toContain('No output "batman"');
@@ -116,7 +119,7 @@ describe("show_output", () => {
       expect(result.isError).toBeUndefined();
       expect(textOf(result)).toBe(`Output ${id} updated (dummyplane://output/${id}).`);
       expect(outputs()).toHaveLength(1);
-      expect(nodesStore.getState().nodes[id]).toMatchObject({ workspaceId: "w1", payload: { title: "Plan v2", ui: v2, source: "batman" } });
+      expect(nodesStore.getState().nodes[id]).toMatchObject({ workspaceId: "w1", payload: { title: "Plan v2", ui: stored(v2), source: "batman" } });
       expect(told()).toMatchObject({ agentId: "robin", workspaceId: "w1", nodeId: id, text: 'Robin updated output "Plan v2" (Batman\'s)' });
       // Its latest output is still the one it showed itself: a call without output never takes another's.
       const own = idOf(await call("robin", "show_output", { title: "Mine", ui: UI }));
@@ -165,7 +168,7 @@ describe("show_output", () => {
       const first = told();
       expect(first.text).toBe('Batman updated output "v2"');
       expect(await first.undo!()).toEqual({ done: true });
-      expect(nodesStore.getState().nodes[id]).toMatchObject({ payload: { title: "v1", ui: UI, source: "batman" } });
+      expect(nodesStore.getState().nodes[id]).toMatchObject({ payload: { title: "v1", ui: stored(UI), source: "batman" } });
       // Updated twice: the older Undo leaves the newer content alone.
       await call("batman", "show_output", { title: "v2", ui: v2, output: id });
       const older = told();
@@ -204,7 +207,7 @@ describe("show_output", () => {
       );
       expect(outputs().map((e) => e.id)).toEqual([id]);
       expect(Object.values(nodesStore.getState().nodes).filter((n) => n.kind === "output")).toHaveLength(1);
-      expect(nodesStore.getState().nodes[id]).toMatchObject({ payload: { title: "v2", ui: v2, source: "batman" } });
+      expect(nodesStore.getState().nodes[id]).toMatchObject({ payload: { title: "v2", ui: stored(v2), source: "batman" } });
       // In place: the scene is left as it is, no wire added.
       expect(write.mock.calls.length).toBe(writes);
     });
@@ -420,8 +423,8 @@ describe("show_output", () => {
     const schema = (show as unknown as { inputSchema: { properties: Record<string, { type: string }>; required: string[] } }).inputSchema;
     expect(schema.properties.new.type).toBe("boolean");
     expect(schema.required).toEqual(["title", "ui"]);
-    // Every session pays for it: a few lines, the full guide behind output_guide.
-    expect(show.description.length).toBeLessThan(700);
+    // Every session pays for it: a few lines (the 33 names the guide teaches), the full guide behind output_guide.
+    expect(show.description.length).toBeLessThan(1000);
     expect(list.tools.find((t) => t.name === "read_node")!.description).toContain("link the user pasted");
   });
 });
@@ -477,7 +480,7 @@ describe("read_node", () => {
     const id = /output ([\w-]+) \(/.exec(textOf(await call("robin", "show_output", { title: "Tests", ui: UI })))![1];
     const text = textOf(await call("batman", "read_node", { link: `dummyplane://output/${id}` }));
     expect(text).toContain('Output "Tests", shown by Robin');
-    expect(text).toContain("# Tests");
+    expect(text).toContain("Tests\n\n| Test | Result |");
     expect(text).toContain("| reads | failed |");
   });
 
@@ -565,10 +568,10 @@ describe("a report written in OpenUI Lang", () => {
     const result = await call("robin", "report", { summary: UI, status: "done" });
     expect(result.isError).toBeUndefined();
     const report = terminalOf(nodesStore.getState().nodes.robin)?.lastReport;
-    expect(report?.ui).toBe(UI);
-    expect(report?.summary).toBe("# Tests\n\n| Test | Result |\n| --- | --- |\n| saves | ok |\n| reads | failed |");
+    expect(report?.ui).toBe(stored(UI));
+    expect(report?.summary).toBe("Tests\n\n| Test | Result |\n| --- | --- |\n| saves | ok |\n| reads | failed |");
     const line = vi.mocked(notify).mock.calls.find(([to]) => to === "batman")![1];
-    expect(line).toContain("Robin reported (done): # Tests | Test | Result |");
+    expect(line).toContain("Robin reported (done): Tests | Test | Result |");
     expect(line).not.toContain("root =");
     terminalStatusStore.getState().remove("batman");
   });
@@ -578,7 +581,7 @@ describe("a report written in OpenUI Lang", () => {
     const unlisten = onFinish((signal) => heard.push(signal));
     await call("batman", "report", { summary: UI, status: "done" });
     unlisten();
-    expect(heard).toEqual([{ nodeId: "batman", state: "done", summary: "# Tests\n\n| Test | Result |\n| --- | --- |\n| saves | ok |\n| reads | failed |" }]);
+    expect(heard).toEqual([{ nodeId: "batman", state: "done", summary: "Tests\n\n| Test | Result |\n| --- | --- |\n| saves | ok |\n| reads | failed |" }]);
     expect(summaryLine(heard[0].summary)).toBe("Tests");
   });
 

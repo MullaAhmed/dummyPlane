@@ -9,6 +9,9 @@ import { DEFAULT_WIDTH, MAX_WIDTH, MIN_WIDTH, thumbnailWidth } from "./image";
 import { MANY_IMAGES, checkOpenUI } from "./parse";
 import { generatedAsText } from "./plainText";
 
+// The old Image's own tests, drawn as they always were, until card E1 removes the old library: the kit is live (`./kit/live.ts`), and its Image,
+// in a Table cell too, is tested in `./kit/overrides/actions.test.tsx`.
+vi.mock("./kit/live", () => ({ KIT_LIVE: false }));
 vi.mock("@/ipc/outputImage", async (original) => ({ ...(await original<typeof import("@/ipc/outputImage")>()), readOutputImage: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
 vi.mock("sonner", () => ({ toast: vi.fn() }));
@@ -411,8 +414,8 @@ describe("what show_output tells an agent about its Images", () => {
 describe("an Image as text", () => {
   it("is a Markdown image with its path, and its caption under it", () => {
     expect(generatedAsText(GRID)).toContain("![Home, 375 px, light](<D:/shots/home-375-light.png>)");
-    // In a table cell it stays on one line, with its caption and its Badge.
-    expect(generatedAsText(GRID)).toMatch(/home-375-dark\.png>\) Nav wraps\s+\[Fail\]/);
+    // In a table cell it stays on one line, with its caption and its Tag.
+    expect(generatedAsText(GRID)).toMatch(/home-375-dark\.png>\) Nav wraps\s+Fail/);
     expect(generatedAsText(one('"D:/shots/a.png", "Home", "Nav wraps"'))).toBe("![Home](<D:/shots/a.png>)\nNav wraps");
   });
 });

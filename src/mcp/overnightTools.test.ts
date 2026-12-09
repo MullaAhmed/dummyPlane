@@ -116,9 +116,10 @@ describe("what is left to check by hand", () => {
 
   it("keeps a summary written in OpenUI Lang to be drawn, and ends the mission with its text", async () => {
     await setup({ state: "en_cours" });
-    const ui = 'root = Stack([Heading("Night"), Table(["Task", "State"], [["Login", "done"]])])';
+    const ui = 'root = Stack([TextContent("Night", "large-heavy"), Table([Col("Task", ["Login"]), Col("State", [Tag("done", "success")])])])';
     await fleetTool("chef", "terminer", { bilan: ui });
-    expect(endMission).toHaveBeenCalledWith("chef", "# Night\n\n| Task | State |\n| --- | --- |\n| Login | done |", ui);
+    // A program of the kit is kept with its mark.
+    expect(endMission).toHaveBeenCalledWith("chef", "Night\n\n| Task | State |\n| --- | --- |\n| Login | done |", `${ui}\n// openui: kit`);
   });
 
   it("refuses a summary in OpenUI Lang that cannot be drawn, before anything changes", async () => {

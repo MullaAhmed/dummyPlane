@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { corpus } from "./legacy/corpus";
 import { generatedAsText } from "./plainText";
 import { kitAsText, programAsText } from "./plainTextKit";
 
@@ -62,6 +61,10 @@ describe("a program of the kit as Markdown", () => {
 });
 
 describe("a program of either library as Markdown", () => {
+  it("is what Copy as text and read_node use", () => {
+    expect(generatedAsText).toBe(programAsText);
+  });
+
   it("reads an old program in the kit's components first, and a program of the kit as it is", () => {
     expect(programAsText('root = Stack([Heading("Done"), Stat("Passed", 412, "+12 since main"), Badge("Fail", "danger")])')).toBe("### Done\n\nPassed\n\n412 (+12 since main)\n\nFail".replace("### Done", "Done"));
     expect(programAsText('root = Stack([TextContent("kit"), Tag("Done", "success")])')).toBe("kit\n\nDone");
@@ -69,15 +72,15 @@ describe("a program of either library as Markdown", () => {
     expect(programAsText('root = Stack([Callout("success", "Every check passes", "Ready")])')).toBe("> **Ready**: Every check passes");
   });
 
-  it("gives an old program the words it always gave: every word of the old walker is in the new one", () => {
-    const words = (text: string) => new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
-    for (const [name, text] of // lib-links: the old text copied a refused address (javascript:, file:) after its label; the kit's says the label only.
-    corpus.filter(([n]) => !n.startsWith("broken-") && n !== "lib-links")) {
-      // "Value" is the header the old walker gave a BarChart's numbers; the kit's chart names its series.
-      const before = words(generatedAsText(text));
-      before.delete("value");
-      const after = words(programAsText(text));
-      for (const word of before) expect(after.has(word), `${name}: ${word}`).toBe(true);
-    }
+  it("gives an old program the words of its figures, rows and notes, in the kit's Markdown", () => {
+    const old = [
+      "root = Stack([verdict, figures, failing])",
+      'verdict = Callout("danger", "Three tests fail in the cart.", "Not ready to merge")',
+      'figures = Row([Stat("Passed", 409, "+12 since main", "success"), Stat("Failed", 3, "+3 since main", "danger")])',
+      'failing = Table(["Test", "Status", "Time, ms"], [["applies SPRING20", Badge("Failed", "danger"), 412], ["rounds each line", Badge("Failed", "danger"), 88]])',
+    ].join("\n");
+    expect(programAsText(old)).toBe(
+      "> **Not ready to merge**: Three tests fail in the cart.\n\nPassed\n\n409 (+12 since main)\n\nFailed\n\n3 (+3 since main)\n\n| Test | Status | Time, ms |\n| --- | --- | --- |\n| applies SPRING20 | Failed | 412 |\n| rounds each line | Failed | 88 |",
+    );
   });
 });

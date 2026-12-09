@@ -126,15 +126,15 @@ describe("Frontend reviewer template", () => {
 
     it("show the shots as Images in a Table of size by theme, by the Image component's rules", () => {
       for (const needle of [
-        'Stack([Image(path, alt), Badge("Pass", "success")], "sm")',
+        'Stack([Image(alt, path), Tag("Pass", "success")], "column", "s")',
         "Table of size rows by theme columns",
-        "alt is required",
+        "alt comes first and is required",
         "48 to 520",
-        'Image(path, alt, "", 320)',
+        'Image(alt, path, "", 320)',
         "FORWARD slashes",
         "timestamped name",
         "At most twelve Images",
-        "collapsed true",
+        "an Accordion",
         "Tab",
       ]) {
         expect(text).toContain(needle);

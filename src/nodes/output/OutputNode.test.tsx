@@ -21,12 +21,15 @@ vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }))
 
 // OpenUI loads on demand; its first load (zod, the parser) is slow under the full suite's load: warmed here, not in a test.
 beforeAll(async () => {
-  await Promise.all([import("@/openui/plainText"), import("@/openui/OpenUIView")]);
+  await Promise.all([import("@/openui/plainText"), import("@/openui/kit/KitOutputView")]);
 }, 60_000);
 const writeText = vi.fn(() => Promise.resolve());
 Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
 
-const UI = ['root = Stack([t, next])', 't = Table(["Test", "Result"], [["saves", "ok"]])', 'next = Button("Fix it", "Fix the failing test")'].join("\n");
+const UI = ['root = Stack([t, next])', 't = Table([Col("Test", ["saves"]), Col("Result", ["ok"])])', 'next = Button("Fix it", @ToAssistant("Fix the failing test"))'].join("\n");
+
+/** An output of the same program, by its own id: a Button that was sent stays sent, per output, so each test that clicks has its own. */
+const addOutput = (id: string) => nodesStore.getState().create(id, { workspaceId: "w1", kind: "output", payload: { title: "Test run", source: "batman", ui: UI, updatedAt: Date.now() } });
 
 let unmount: (() => void) | null = null;
 
@@ -81,24 +84,38 @@ it("shows its title over who showed it, the same header as a terminal, and its c
   for (const label of ["Copy as text", "More", "Close"]) expect(button(host, label), label).toBeDefined();
   expect([...node.querySelectorAll("td")].map((td) => td.textContent)).toEqual(["saves", "ok"]);
   // Its body scrolls, apart from the canvas.
-  expect(node.querySelector("[data-openui]")?.parentElement?.className).toContain("overflow-auto");
+  expect(node.querySelector("[data-openui]")?.closest(".overflow-auto")).not.toBeNull();
 });
 
-it("types a Button's message into the agent that showed it, on a click, and only while that agent runs", async () => {
-  const host = await render("o1");
+it("types a Button's message into the agent that showed it, on a click, once: it then reads Sent", async () => {
+  await addOutput("o-click");
+  const host = await render("o-click");
   expect(notify).not.toHaveBeenCalled();
-  await act(async () => button(host, "Fix it").click());
+  const fix = button(host, "Fix it");
+  await act(async () => fix.click());
   expect(notify).toHaveBeenCalledWith("batman", "The user clicked “Fix it” in your output “Test run”: Fix the failing test");
-  vi.mocked(notify).mockClear();
+  expect(fix.textContent).toBe("Sent");
+  expect(fix.disabled).toBe(true);
+  await act(async () => fix.click());
+  expect(notify).toHaveBeenCalledTimes(1);
+});
+
+it("sends nothing while that agent is not running, says so, and leaves the Button as it was", async () => {
+  await addOutput("o-stopped");
   terminalStatusStore.getState().remove("batman");
-  await act(async () => button(host, "Fix it").click());
+  const host = await render("o-stopped");
+  const fix = button(host, "Fix it");
+  await act(async () => fix.click());
   expect(notify).not.toHaveBeenCalled();
   expect(toast).toHaveBeenCalledWith("Batman is not running: nothing was sent");
+  expect(fix.textContent).toBe("Fix it");
+  expect(fix.disabled).toBe(false);
 });
 
 it("disables its Buttons once the agent that showed it is gone from the canvas", async () => {
+  await addOutput("o-gone");
   nodesStore.setState((s) => ({ nodes: Object.fromEntries(Object.entries(s.nodes).filter(([id]) => id !== "batman")) }));
-  const host = await render("o1");
+  const host = await render("o-gone");
   expect(host.querySelector("header")?.textContent).toContain("From an agent no longer on the canvas");
   expect(button(host, "Fix it").disabled).toBe(true);
 });
