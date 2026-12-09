@@ -18,7 +18,8 @@ import { isWire } from "./wires";
 /**
  * The quick notes `removeNodes` took off: `onNodesGone` (`@/nodes/note/notes`) offers a note with text back in a
  * toast of its own, which an agent's change, already told once with an Undo, must not double. Whoever skips an id
- * deletes it from the set. Only notes are listed: no other node has such a toast.
+ * deletes it from the set. Only notes are listed: no other node has such a toast, and only on screen: a stored canvas
+ * has no `onNodesGone` to consume an id.
  */
 export const quietlyRemoved = new Set<string>();
 
@@ -62,7 +63,7 @@ export function removeNodes(workspaceId: string, ids: readonly string[]): NodeRe
   const out = new Set([...gone, ...wires]);
 
   allowRemoval(gone);
-  for (const id of gone) if (nodesStore.getState().nodes[id]?.kind === "note") quietlyRemoved.add(id);
+  if (scene.shown) for (const id of gone) if (nodesStore.getState().nodes[id]?.kind === "note") quietlyRemoved.add(id);
   scene.write(elements.map((e) => (out.has(e.id) ? withDeleted(e, true) : e)));
   for (const id of gone) nodesStore.getState().close(id);
 
@@ -74,6 +75,8 @@ export function removeNodes(workspaceId: string, ids: readonly string[]): NodeRe
     const isGone = (id: string) => byId.get(id)?.isDeleted === true;
     const back = new Set(gone.filter(isGone));
     if (back.size === 0) return "already";
+    // A note that stands again is no quiet removal any more: the user's own delete of it gets its toast.
+    for (const id of back) quietlyRemoved.delete(id);
     const stands = (id: string) => (byId.has(id) && !isGone(id)) || back.has(id);
     // A wire comes back when every end it names stands: one whose other end is gone for good stays deleted.
     const wiresBack = wires.filter((id) => {

@@ -1,16 +1,20 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { agentChanged, type UndoOutcome } from "@/agents/agentChanges";
+import { removeNodes, type NodeRemoval } from "@/agents/nodeRemoval";
 import { sceneAccess } from "@/agents/sceneAccess";
+import { clip } from "@/agents/taskSummary";
 import { agentDrawings } from "@/canvas/drawings";
 import { framesFromScene, groupMemberIds, isGroup } from "@/canvas/groups";
 import { nodeKindOf, nodeLink, type NodeKind } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
+import { oneLine } from "@/mission/mission";
 import { noteHostsOf } from "@/nodes/note/link";
 import { nodeNameOf, nodesStore } from "@/store/nodes";
 import { refused, said, type ToolResult } from "./agentTools";
 import { fitted, lined, shortened, shortenedKeepingLines } from "./compact";
 import { readDrawings } from "./drawRead";
 import { editMessages } from "./editMessages";
-import { isRefusal, reachOf, workspaceOf } from "./reach";
+import { isRefusal, liveElement, outOfReach, reachable, reachOf, workspaceOf } from "./reach";
 import { stateWord } from "./teamState";
 
 /**
@@ -23,7 +27,7 @@ import { stateWord } from "./teamState";
 const t = () => messages(editMessages).nodes;
 
 /** The tools' names: the agent's and the Fleet's lists carry them, the Manager's does not. */
-export const NODE_TOOLS: ReadonlySet<string> = new Set(["list_nodes"]);
+export const NODE_TOOLS: ReadonlySet<string> = new Set(["list_nodes", "delete_node"]);
 
 /** What list_nodes lists, in the order it lists them. A board is a Kanban node; a drawing is an agent's, a sketch the user's. */
 export const LIST_KINDS = ["terminal", "fleet", "output", "board", "file", "note", "group", "drawing", "sketch"] as const;
@@ -31,6 +35,8 @@ export type ListKind = (typeof LIST_KINDS)[number];
 
 const LISTED_AS: Partial<Record<NodeKind, ListKind>> = { terminal: "terminal", fleet: "fleet", output: "output", kanban: "board", file: "file", note: "note" };
 
+/** A deleted quick note's first words, in the line that tells the user. */
+const NOTE_START = 30;
 /** A note's start in a list, and a drawing's first text: enough to tell them apart. */
 const LISTED_TEXT = 60;
 /** A note read whole stays under the answer's size (`MAX_ANSWER_CHARS`). */
@@ -111,7 +117,77 @@ export function listedNodes(callerId: string, workspaceId: string, elements: rea
 /** Their specs, after the drawing tools' (`./drawTools.ts`). */
 export function nodeEditTools() {
   const d = t().list;
-  return [{ name: "list_nodes", description: d.description, inputSchema: { type: "object", properties: { kind: { type: "string", enum: [...LIST_KINDS], description: d.kind } } } }];
+  const del = t().delete;
+  return [
+    { name: "list_nodes", description: d.description, inputSchema: { type: "object", properties: { kind: { type: "string", enum: [...LIST_KINDS], description: d.kind } } } },
+    { name: "delete_node", description: del.description, inputSchema: { type: "object", properties: { node: { type: "string", description: del.node } }, required: ["node"] } },
+  ];
+}
+
+const actorOf = (nodeId: string) => nodeNameOf(nodesStore.getState().nodes[nodeId]) || messages(editMessages).someone;
+
+/** The id a `node` argument names: a bare id, or the dummyPlane link of a node. */
+const idOfNode = (raw: string) => /^dummyplane:\/\/[\w-]+\/([\w-]+)$/.exec(raw)?.[1] ?? raw;
+
+/** The Undo of a removal: the node, its wires and its row are back (`removeNodes`); back already is as good. */
+function undoRemoval(removal: NodeRemoval): UndoOutcome {
+  return removal.restore() === "no-canvas" ? { done: false, why: messages(editMessages).undo.canvasGone } : { done: true };
+}
+
+/**
+ * delete_node: an output, a quick note or a file node of the caller's own canvas leaves it with the wires that join it
+ * (`removeNodes`), whoever made it; no confirm, the user's Undo puts it back. An output in a group leaves its frame and
+ * the other members alone: only its element and its wires are marked deleted, and the Undo brings it back into the frame
+ * it stood in. The other kinds have a tool of their own, named in the refusal.
+ */
+function deleteNode(callerId: string, args: Record<string, unknown>): ToolResult {
+  const d = t().delete;
+  if (args.node !== undefined && args.node !== null && typeof args.node !== "string") return refused(d.notText);
+  const raw = typeof args.node === "string" ? args.node.trim() : "";
+  if (!raw) return refused(d.missing);
+  const reach = reachOf(callerId);
+  if (isRefusal(reach)) return reach;
+  const id = idOfNode(raw);
+  if (!reachable(callerId, id)) return outOfReach(id);
+  const record = nodesStore.getState().nodes[id];
+  if (!record) {
+    // No row: a node of a kind that keeps none (a git or sub-agent node), a group, an agent's drawing or a sketch's element.
+    const elements = reach.scene.elements();
+    const element = liveElement(elements, id);
+    const stored = element ? nodeKindOf(element) : null;
+    if (stored) return refused(d.other(id, stored));
+    return refused(framesFromScene(elements).filter(isGroup).some((frame) => frame.id === id) ? d.group(id) : d.drawing(id));
+  }
+  let text: string;
+  let answer: string;
+  switch (record.kind) {
+    case "output":
+      text = messages(editMessages).change.outputDeleted(actorOf(callerId), record.payload.title);
+      answer = d.output(record.payload.title);
+      break;
+    case "note": {
+      const start = clip(oneLine(record.payload.text), NOTE_START);
+      text = messages(editMessages).change.noteDeleted(actorOf(callerId), start);
+      answer = d.note(start);
+      break;
+    }
+    case "file": {
+      const name = record.payload.path.split(/[\\/]/).filter(Boolean).pop() ?? record.payload.path;
+      text = messages(editMessages).change.fileDeleted(actorOf(callerId), name);
+      answer = d.file(name);
+      break;
+    }
+    case "terminal":
+      return refused(d.terminal(id));
+    case "fleet":
+      return refused(d.fleet(id));
+    case "kanban":
+      return refused(d.board(id));
+  }
+  const removal = removeNodes(reach.workspaceId, [id]);
+  if (!removal) return outOfReach(id);
+  agentChanged({ agentId: callerId, workspaceId: reach.workspaceId, nodeId: id, text, undo: () => undoRemoval(removal) });
+  return said(answer);
 }
 
 /** list_nodes: the caller's canvas, all of it or one kind. */
@@ -139,6 +215,8 @@ export function nodeEditTool(callerId: string, name: string, args: Record<string
   switch (name) {
     case "list_nodes":
       return listNodes(callerId, args);
+    case "delete_node":
+      return deleteNode(callerId, args);
     default:
       return null;
   }

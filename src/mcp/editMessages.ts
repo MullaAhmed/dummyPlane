@@ -45,6 +45,13 @@ export const editMessages = defineMessages({
     /** `cards`: how many cards went with it, as `columnCards` says it; "" for an empty board. */
     boardDeleted: (actor: string, board: string, cards: string) => `${actor} deleted board "${board}"${cards ? ` (${cards})` : ""}`,
     boardOpened: (actor: string, board: string) => `${actor} opened board "${board}"`,
+    /** show_output (`@/nodes/output/show`): a new output, or one updated in place; `owner`: the agent whose output it is when it is not the actor's, else "". */
+    outputShown: (actor: string, title: string) => `${actor} showed "${title}"`,
+    outputUpdated: (actor: string, title: string, owner: string) => `${actor} updated output "${title}"${owner ? ` (${owner}'s)` : ""}`,
+    /** delete_node (`./nodeEdits.ts`). `start`: a quick note's first words, "" for an empty one. */
+    outputDeleted: (actor: string, title: string) => `${actor} deleted output "${title}"`,
+    noteDeleted: (actor: string, start: string) => `${actor} deleted a quick note${start ? ` ("${start}")` : ""}`,
+    fileDeleted: (actor: string, name: string) => `${actor} deleted file node "${name}"`,
   },
   /** What draw and erase_drawing answer beyond what they did (`./drawTools.ts`). */
   draw: {
@@ -211,6 +218,9 @@ export const editMessages = defineMessages({
     boardUsedSince: (board: string) => `board "${board}" was changed since, so it stays`,
     /** The Undo of a delete_board, the canvas not being loaded. */
     canvasGone: "the canvas is not loaded",
+    /** The Undo of a show_output that made or changed an output, which was changed again since. */
+    outputChangedSince: (title: string) => `output "${title}" was changed again since, so it stays as it is`,
+    outputGone: (title: string) => `output "${title}" is gone`,
     columnCardsStay: (count: number) => `${count === 1 ? "1 card was" : `${count} cards were`} moved again since, so ${count === 1 ? "it stays" : "they stay"} where ${count === 1 ? "it is" : "they are"}`,
     /** `kept`: the fields (as `field` names them) that were changed again since. */
     fieldsKept: (card: string, kept: readonly string[]) =>
@@ -301,6 +311,26 @@ export const editMessages = defineMessages({
       none: (kind: string | null) => (kind ? `No ${kind} on your canvas.` : "Nothing on your canvas."),
       /** `kind`: the kinds still left, to name in the call that lists them alone. */
       left: (count: number) => `${count} more left out to keep this answer short: call list_nodes with kind to list one kind alone.`,
+    },
+    /** delete_node: an output, a quick note or a file node leaves the canvas; the other kinds have a tool of their own. */
+    delete: {
+      description:
+        "Delete an output, a quick note or a file node of your canvas, whoever made it: it leaves the canvas with the wires that join it (list_nodes lists them with their ids). " +
+        "A file node only leaves the canvas: the file stays on disk. The user is told once, with an Undo that puts it back. " +
+        "An agent's terminal (close_agent), a Fleet, a board (delete_board), a group (delete_group) and a drawing (erase_drawing) are not deleted here. Only your own workspace is reached. Answers what was deleted.",
+      node: "The node's id as list_nodes gives it, or its link.",
+      missing: "Give the node (node): its id as list_nodes gives it, or its link.",
+      notText: "node is text: give it as a string.",
+      terminal: (id: string) => `"${id}" is an agent's terminal: delete_node never closes an agent. Close a sub-agent of yours with close_agent.`,
+      fleet: (id: string) => `"${id}" is a Fleet: an agent never deletes a Fleet.`,
+      board: (id: string) => `"${id}" is a Kanban board: delete it with delete_board.`,
+      group: (id: string) => `"${id}" is a group: delete it with delete_group, or take its agents out of it with ungroup.`,
+      drawing: (id: string) => `"${id}" is a drawing: erase it with erase_drawing.`,
+      /** `kind`: the node's stored kind, as `nodeKindOf` says it (git, subagent). */
+      other: (id: string, kind: string) => `"${id}" is a ${kind} node: delete_node deletes an output, a quick note or a file node (list_nodes lists them).`,
+      output: (title: string) => `Output "${title}" deleted. The user can put it back with Undo.`,
+      note: (start: string) => `Quick note${start ? ` "${start}"` : ""} deleted. The user can put it back with Undo.`,
+      file: (name: string) => `File node "${name}" deleted: the file itself is untouched. The user can put it back with Undo.`,
     },
     /** What read_node answers for a quick note and a group (`./nodeTools.ts`). */
     read: {

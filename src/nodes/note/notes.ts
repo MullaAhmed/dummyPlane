@@ -2,6 +2,7 @@ import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement, NonDeletedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState } from "@excalidraw/excalidraw/types";
 import { toast } from "sonner";
+import { quietlyRemoved } from "@/agents/nodeRemoval";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { spawnTreeOf } from "@/agents/spawnLayout";
 import { reflowSpawnTree, spawnedBy } from "@/agents/spawnTree";
@@ -156,7 +157,9 @@ export const isEmptyNote = (noteId: string) => !hasText(noteId);
  */
 export function onNodesGone(workspaceId: string, ids: readonly string[]) {
   const nodes = nodesStore.getState().nodes;
-  const written = ids.filter((id) => nodes[id]?.kind === "note" && hasText(id));
+  // A note an agent's tool took off (`removeNodes`) was told with its own Undo: one toast, not two. Each id is used once.
+  const quiet = new Set(ids.filter((id) => quietlyRemoved.delete(id)));
+  const written = ids.filter((id) => !quiet.has(id) && nodes[id]?.kind === "note" && hasText(id));
   if (written.length > 0) {
     const t = messages(noteMessages);
     toast(t.deleted(written.length), { action: { label: t.undo, onClick: () => restoreNotes(workspaceId, written) } });

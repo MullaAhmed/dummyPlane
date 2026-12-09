@@ -2,6 +2,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { agentChanged, type AgentChange } from "@/agents/agentChanges";
+import { quietlyRemoved } from "@/agents/nodeRemoval";
+import { withWire } from "@/agents/wires";
 import { createGroupFrame } from "@/canvas/groups";
 import { createNodeElement, type NodeKind } from "@/canvas/nodeElement";
 import { withNoteLink } from "@/nodes/note/link";
@@ -17,6 +20,7 @@ vi.mock("@excalidraw/excalidraw", () => ({
 }));
 vi.mock("@/nodes/terminal/registry", () => ({ terminalText: vi.fn(() => "") }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
+vi.mock("@/agents/agentChanges", () => ({ agentChanged: vi.fn() }));
 
 /**
  * The scene of each workspace, as `sceneAccess` reads it: one per workspace, so that what another tab or project holds
@@ -24,7 +28,7 @@ vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
  */
 let scenes: Record<string, ExcalidrawElement[]> = {};
 vi.mock("@/agents/sceneAccess", () => ({
-  sceneAccess: vi.fn((workspaceId: string) => (scenes[workspaceId] ? { shown: false, elements: () => scenes[workspaceId], write: vi.fn() } : null)),
+  sceneAccess: vi.fn((workspaceId: string) => (scenes[workspaceId] ? { shown: false, elements: () => scenes[workspaceId], write: (elements: ExcalidrawElement[]) => (scenes[workspaceId] = [...elements]) } : null)),
 }));
 
 type Result = { content: { text: string }[]; isError?: boolean };
@@ -49,6 +53,8 @@ let frame: ExcalidrawElement;
 
 beforeEach(async () => {
   mockIPC(() => undefined);
+  vi.mocked(agentChanged).mockClear();
+  quietlyRemoved.clear();
   nodesStore.setState({ nodes: {} });
   const create = nodesStore.getState().create;
   await create("batman", terminalRecord("w1", "Batman"));
@@ -194,5 +200,139 @@ describe("reachable", () => {
   it("fails when the caller's canvas is not loaded", () => {
     delete scenes.w1;
     expect(reachable("batman", "robin")).toBe(false);
+  });
+});
+
+describe("delete_node", () => {
+  const told = () => vi.mocked(agentChanged).mock.calls[vi.mocked(agentChanged).mock.calls.length - 1][0] as AgentChange;
+  const standing = (id: string) => scenes.w1.some((e) => e.id === id && !e.isDeleted);
+  const nothingChanged = (before: ExcalidrawElement[]) => {
+    expect(scenes.w1).toBe(before);
+    expect(agentChanged).not.toHaveBeenCalled();
+  };
+
+  it("is in the lists of an agent and of a Fleet, never of a Manager", async () => {
+    expect(await names("batman")).toContain("delete_node");
+    expect(await names("chef")).toContain("delete_node");
+    expect(await names("boss")).not.toContain("delete_node");
+    expect((await call("boss", "delete_node", { node: "out1" })).isError).toBe(true);
+  });
+
+  it("deletes an output with its wire, whoever showed it, and tells the user once with an Undo that brings both back", async () => {
+    scenes.w1 = withWire(scenes.w1, "batman", "out1") as ExcalidrawElement[];
+    const wire = () => scenes.w1.find((e) => e.type === "arrow")!;
+    // Robin deletes Batman's output.
+    const result = await call("robin", "delete_node", { node: "out1" });
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toBe('Output "Results" deleted. The user can put it back with Undo.');
+    expect(standing("out1")).toBe(false);
+    expect(wire().isDeleted).toBe(true);
+    expect(nodesStore.getState().isClosed("out1")).toBe(true);
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+    expect(told()).toMatchObject({ agentId: "robin", workspaceId: "w1", nodeId: "out1", text: 'Robin deleted output "Results"' });
+    expect(await told().undo!()).toEqual({ done: true });
+    expect(standing("out1")).toBe(true);
+    expect(wire().isDeleted).toBe(false);
+    expect(nodesStore.getState().isClosed("out1")).toBe(false);
+    // Again: back already, nothing more to put back.
+    expect(await told().undo!()).toEqual({ done: true });
+  });
+
+  it("takes an output by its link too, and a Fleet deletes as an agent does", async () => {
+    const result = await call("chef", "delete_node", { node: "dummyplane://output/out1" });
+    expect(result.isError).toBeUndefined();
+    expect(standing("out1")).toBe(false);
+    expect(told()).toMatchObject({ agentId: "chef", text: 'Chef deleted output "Results"' });
+  });
+
+  it("leaves the group frame and its other members as they were, and its Undo puts the output back into the frame", async () => {
+    scenes.w1 = scenes.w1.map((e) => (e.id === "out1" ? ({ ...e, frameId: frame.id } as ExcalidrawElement) : e));
+    const others = scenes.w1.filter((e) => e.id !== "out1" && !e.isDeleted);
+    await call("batman", "delete_node", { node: "out1" });
+    // Every other element is the one it was: same object, so same version and same frame.
+    for (const element of others) expect(scenes.w1.find((e) => e.id === element.id)).toBe(element);
+    expect(scenes.w1.find((e) => e.id === "out1")).toMatchObject({ isDeleted: true, frameId: frame.id });
+    // The frame still lists robin as its member, and the group reads as it did.
+    expect(linesOf(await call("batman", "list_nodes")).find((l) => l.id === frame.id)).toMatchObject({ kind: "group", members: 1 });
+    await told().undo!();
+    expect(scenes.w1.find((e) => e.id === "out1")).toMatchObject({ isDeleted: false, frameId: frame.id });
+  });
+
+  it("deletes a quick note, telling its first words, and a note with no text as a plain one", async () => {
+    const result = await call("batman", "delete_node", { node: "n1" });
+    expect(textOf(result)).toBe('Quick note "Remember to run the…" deleted. The user can put it back with Undo.');
+    expect(standing("n1")).toBe(false);
+    expect(told().text).toBe('Batman deleted a quick note ("Remember to run the…")');
+    // The note's own toast on screen is skipped: this change is told once. Off screen, no id is left waiting to be skipped.
+    expect(quietlyRemoved.size).toBe(0);
+    expect(await told().undo!()).toEqual({ done: true });
+    expect(standing("n1")).toBe(true);
+
+    await nodesStore.getState().create("n2", { workspaceId: "w1", kind: "note", payload: { text: "" } });
+    scenes.w1 = [...scenes.w1, node("note", "n2", 100)];
+    expect(textOf(await call("batman", "delete_node", { node: "n2" }))).toBe("Quick note deleted. The user can put it back with Undo.");
+    expect(told().text).toBe("Batman deleted a quick note");
+  });
+
+  it("deletes a file node, leaving the file, and says so", async () => {
+    const result = await call("batman", "delete_node", { node: "f1" });
+    expect(textOf(result)).toBe('File node "plan.md" deleted: the file itself is untouched. The user can put it back with Undo.');
+    expect(told().text).toBe('Batman deleted file node "plan.md"');
+    expect(standing("f1")).toBe(false);
+    await told().undo!();
+    expect(standing("f1")).toBe(true);
+  });
+
+  it("says in part when the canvas is not loaded at its Undo", async () => {
+    await call("batman", "delete_node", { node: "out1" });
+    const gone = scenes.w1;
+    delete scenes.w1;
+    expect(await told().undo!()).toEqual({ done: false, why: "the canvas is not loaded" });
+    scenes.w1 = gone;
+  });
+
+  it("names the right tool for an agent, a Fleet, a board, a group and a drawing, and changes nothing", async () => {
+    const before = scenes.w1;
+    const refusal = async (id: string) => {
+      const result = await call("batman", "delete_node", { node: id });
+      expect(result.isError).toBe(true);
+      return textOf(result);
+    };
+    expect(await refusal("robin")).toContain("close_agent");
+    expect(await refusal("chef")).toContain("never deletes a Fleet");
+    expect(await refusal("bd1")).toContain("delete_board");
+    expect(await refusal(frame.id)).toContain("delete_group");
+    expect(await refusal("d1")).toContain("erase_drawing");
+    expect(await refusal("s1")).toContain("erase_drawing");
+    // Not even its own terminal.
+    expect(await refusal("batman")).toContain("close_agent");
+    nothingChanged(before);
+    // A node of a kind with no row of its own (git): told as a node, not as a drawing.
+    scenes.w1 = [...before, node("git", "g1", 7000)];
+    expect(await refusal("g1")).toBe('"g1" is a git node: delete_node deletes an output, a quick note or a file node (list_nodes lists them).');
+    expect(agentChanged).not.toHaveBeenCalled();
+  });
+
+  it("refuses what is out of reach: another workspace's node, an unknown id, a node gone", async () => {
+    const before = scenes.w1;
+    for (const id of ["out2", "zed", "nowhere", "dummyplane://output/out2"]) {
+      const result = await call("batman", "delete_node", { node: id });
+      expect(result.isError).toBe(true);
+      expect(textOf(result)).toContain("is not on your canvas");
+    }
+    expect(standing("out1")).toBe(true);
+    expect(scenes.w2.find((e) => e.id === "out2")!.isDeleted).toBeFalsy();
+    scenes.w1 = scenes.w1.map((e) => (e.id === "f1" ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e));
+    expect(textOf(await call("batman", "delete_node", { node: "f1" }))).toContain("is not on your canvas");
+    expect(agentChanged).not.toHaveBeenCalled();
+    expect(before).not.toBe(scenes.w1);
+  });
+
+  it("asks for the node, as text, and refuses a caller off its canvas", async () => {
+    for (const args of [{}, { node: "" }, { node: "  " }]) expect(textOf(await call("batman", "delete_node", args))).toContain("Give the node");
+    expect(textOf(await call("batman", "delete_node", { node: 4 }))).toContain("node is text");
+    scenes.w1 = scenes.w1.map((e) => (e.id === "batman" ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e));
+    expect(textOf(await call("batman", "delete_node", { node: "out1" }))).toContain("no longer on the canvas");
+    expect(agentChanged).not.toHaveBeenCalled();
   });
 });

@@ -4,6 +4,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { toast } from "sonner";
+import { quietlyRemoved, removeNodes } from "@/agents/nodeRemoval";
 import { canvasStore } from "@/canvas/canvasStore";
 import { createNodeElement, NODE_SIZE } from "@/canvas/nodeElement";
 import { nodesStore } from "@/store/nodes";
@@ -63,6 +64,7 @@ beforeEach(async () => {
 });
 
 afterEach(() => {
+  quietlyRemoved.clear();
   vi.clearAllMocks();
   clearMocks();
   canvasStore.setState({ api: null });
@@ -164,6 +166,34 @@ describe("deleting, and closing a terminal", () => {
     options.action.onClick();
     expect(canvas.elements().find((e) => e.id === "n1")).toMatchObject({ isDeleted: false, x: W + NOTE_GAP, y: 0 });
     expect(canvas.elements().find((e) => e.id === "n2")?.isDeleted).toBe(true);
+  });
+
+  it("shows no toast for a note an agent's tool took off (its Undo is the agent's), once; the ✕ of the same note later still does", async () => {
+    const host = terminal("batman");
+    await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "note", payload: { text: "ask about the schema" } });
+    fakeCanvas([host, noteBeside("n1", host, W + NOTE_GAP, 0)]);
+    const removal = removeNodes("w1", ["n1"])!;
+    expect(quietlyRemoved.has("n1")).toBe(true);
+    onNodesGone("w1", ["n1"]);
+    expect(toast).not.toHaveBeenCalled();
+    // The id was used: it does not wait for a later removal.
+    expect(quietlyRemoved.has("n1")).toBe(false);
+    removal.restore();
+    deleteNote("n1");
+    onNodesGone("w1", ["n1"]);
+    expect(toast).toHaveBeenCalledOnce();
+    expect(vi.mocked(toast).mock.calls[0][0]).toBe("Note deleted");
+  });
+
+  it("forgets a quiet removal that was undone before the canvas told of it, so the user's own delete is told", async () => {
+    const host = terminal("batman");
+    await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "note", payload: { text: "ask about the schema" } });
+    fakeCanvas([host, noteBeside("n1", host, W + NOTE_GAP, 0)]);
+    removeNodes("w1", ["n1"])!.restore();
+    expect(quietlyRemoved.has("n1")).toBe(false);
+    deleteNote("n1");
+    onNodesGone("w1", ["n1"]);
+    expect(toast).toHaveBeenCalledOnce();
   });
 
   it("takes a closed terminal's empty notes with it and keeps the written ones, alone", async () => {

@@ -1,5 +1,7 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { agentChanged, type UndoOutcome } from "@/agents/agentChanges";
 import { NODE_GAP } from "@/agents/groupLayout";
+import { removeNodes } from "@/agents/nodeRemoval";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { clip } from "@/agents/taskSummary";
 import { withWire } from "@/agents/wires";
@@ -7,19 +9,21 @@ import { createNodeElement, nodeLink, NODE_SIZE } from "@/canvas/nodeElement";
 import { signalWire } from "@/canvas/wireActivity";
 import { messages } from "@/i18n";
 import { KIT_LIVE } from "@/openui/kit/live";
+import { editMessages } from "@/mcp/editMessages";
 import { agentMessages } from "@/mcp/messages";
 import { oneLine } from "@/mission/mission";
 import type { OutputPayload } from "@/nodes/types";
-import { nodesStore } from "@/store/nodes";
+import { nodeNameOf, nodesStore } from "@/store/nodes";
 import { laneCovers } from "@/agents/laneCover";
 import { placeBeside } from "@/agents/placeBeside";
 
 /**
  * show_output: an agent, or a Fleet, shows a result in an output node beside
- * its terminal (its own node, for a Fleet), wired to it, or updates one it showed before. An agent in a group shows
- * it inside that group, whose frame grows to hold it (@/agents/placeBeside). The content is OpenUI Lang,
- * checked before anything is drawn: an agent gets its errors back in plain
- * words and calls again.
+ * its terminal (its own node, for a Fleet), wired to it, or updates an output of its workspace: its own, or another
+ * agent's, which stays that agent's (`source`). An agent in a group shows it inside that group, whose frame grows to
+ * hold it (@/agents/placeBeside). The content is OpenUI Lang, checked before anything is drawn: an agent gets its
+ * errors back in plain words and calls again. The user is told of each output shown or updated once, with an Undo
+ * (`agentChanged`).
  *
  * A call without `output` updates the agent's latest output in place: an agent
  * that lost the id (after /clear, or in a loop) does not pile up new nodes.
@@ -47,6 +51,23 @@ export interface ShowResult {
 }
 
 const refuse = (text: string): ShowResult => ({ text, error: true });
+
+/** What an output shows: the part of its payload an update changes. */
+interface Shown {
+  title: string;
+  ui: string;
+  updatedAt?: number;
+}
+
+const shownOf = (payload: OutputPayload): Shown => ({ title: payload.title, ui: payload.ui, updatedAt: payload.updatedAt });
+const sameShown = (a: Shown, b: Shown) => a.title === b.title && a.ui === b.ui && a.updatedAt === b.updatedAt;
+
+/** The output `id` while it stands live on `workspaceId`'s canvas, on screen or stored; undefined otherwise. */
+function liveOutput(workspaceId: string, id: string) {
+  const record = nodesStore.getState().nodes[id];
+  const stands = sceneAccess(workspaceId)?.elements().some((e) => e.id === id && !e.isDeleted);
+  return stands && record?.kind === "output" ? record.payload : undefined;
+}
 
 /** The node id an `output` argument names: a bare id or its dummyPlane link. */
 export function outputIdOf(raw: unknown): string {
@@ -99,18 +120,43 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
   if (!scene) return refuse(t().noCanvas);
   const warnings = check.warnings.length ? ` ${t().warnings(check.warnings)}` : "";
   const payload: OutputPayload = { title, source: sourceId, ui: check.ui, updatedAt: Date.now() };
-  /** `id`, an output of the source on the canvas, shows the new content in place. */
+  const m = messages(editMessages);
+  const actor = nodeNameOf(record) || m.someone;
+  /**
+   * `id`, an output of the workspace on the canvas (its own, or another agent's: its `source` stays), shows the new content
+   * in place. The user is told once; the Undo puts the previous title and content back while the output still holds what
+   * this call wrote, and leaves it as it is once changed again.
+   */
   const update = (id: string) => {
-    nodesStore.getState().update(id, { title, ui: check.ui, updatedAt: payload.updatedAt });
-    signalWire(id, "toAgent", sourceId);
+    const was = liveOutput(workspaceId, id);
+    if (!was) return;
+    const before = shownOf(was);
+    const wrote = shownOf(payload);
+    const owner = was.source !== sourceId ? nodeNameOf(nodesStore.getState().nodes[was.source]) || m.draw.anotherAgent : "";
+    nodesStore.getState().update(id, wrote);
+    signalWire(id, "toAgent", was.source || sourceId);
+    agentChanged({
+      agentId: sourceId,
+      workspaceId,
+      nodeId: id,
+      text: m.change.outputUpdated(actor, title, owner),
+      undo: (): UndoOutcome => {
+        const now = liveOutput(workspaceId, id);
+        if (!now) return { done: false, why: m.undo.outputGone(title) };
+        if (!sameShown(shownOf(now), wrote)) return { done: false, why: m.undo.outputChangedSince(now.title) };
+        nodesStore.getState().update(id, before);
+        return { done: true };
+      },
+    });
   };
 
   const wanted = outputIdOf(args.output);
   if (wanted) {
     const existing = nodesStore.getState().nodes[wanted];
+    // Any output of the caller's own workspace, whoever showed it; one of another tab or project is out of reach.
+    if (existing?.kind === "output" && existing.workspaceId !== workspaceId) return refuse(t().notYours(wanted));
     const element = scene.elements().find((e) => e.id === wanted);
     if (existing?.kind !== "output" || !element || element.isDeleted) return refuse(t().noSuchOutput(wanted));
-    if (existing.payload.source !== sourceId) return refuse(t().notYours(wanted));
     update(wanted);
     return { text: t().updated(wanted, nodeLink("output", wanted)) + warnings, id: wanted };
   }
@@ -137,5 +183,20 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
   // Out from under an occupied lane on the canvas on screen: it arrives without moving the view.
   now.write(withWire(placeBeside(elements, element, sourceId, laneCovers(workspaceId)), sourceId, element.id));
   signalWire(element.id, "toAgent", sourceId);
+  const shown = shownOf(payload);
+  agentChanged({
+    agentId: sourceId,
+    workspaceId,
+    nodeId: element.id,
+    text: m.change.outputShown(actor, title),
+    // The output goes while it holds what this call showed (with its wire); changed since, it stays. Gone already: nothing to take back.
+    undo: (): UndoOutcome => {
+      const now = liveOutput(workspaceId, element.id);
+      if (!now) return { done: true };
+      if (!sameShown(shownOf(now), shown)) return { done: false, why: m.undo.outputChangedSince(now.title) };
+      removeNodes(workspaceId, [element.id]);
+      return { done: true };
+    },
+  });
   return { text: t().shown(element.id, nodeLink("output", element.id)) + warnings, id: element.id };
 }

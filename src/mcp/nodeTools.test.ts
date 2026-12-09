@@ -15,12 +15,16 @@ import type { Member } from "@/mission/mission";
 import { answer } from "./router";
 import { fleetTargets, orphanWires, withAgentLink, withWire } from "@/agents/wires";
 import { forgetScene, rememberScene } from "@/canvas/sceneCache";
+import { agentChanged, type AgentChange } from "@/agents/agentChanges";
 import { onFinish, type FinishSignal } from "@/agents/finishes";
 import { summaryLine } from "@/shell/finishAlert";
 
 vi.mock("@excalidraw/excalidraw", () => ({ newElementWith: (e: object, patch: object) => ({ ...e, ...patch }) }));
 vi.mock("@/nodes/terminal/registry", () => ({ terminalText: vi.fn(() => "$ npm test\n3 failed") }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
+vi.mock("@/agents/agentChanges", () => ({ agentChanged: vi.fn() }));
+
+const told = () => vi.mocked(agentChanged).mock.calls[vi.mocked(agentChanged).mock.calls.length - 1][0] as AgentChange;
 
 /** The workspace's scene, as `sceneAccess` reads and writes it. */
 let scene: ExcalidrawElement[] = [];
@@ -88,7 +92,7 @@ describe("show_output", () => {
     expect(orphanWires(scene)).toEqual([]);
   });
 
-  it("updates its own output by id or link, refuses another agent's and one that is gone", async () => {
+  it("updates its own output by id or link, and refuses one that is gone", async () => {
     const id = /output ([\w-]+) \(/.exec(textOf(await call("batman", "show_output", { title: "v1", ui: UI })))![1];
     const outputs = () => scene.filter((e) => nodeKindOf(e) === "output");
     const v2 = UI.replace("Tests", "Tests, again");
@@ -96,12 +100,93 @@ describe("show_output", () => {
     expect(textOf(updated)).toBe(`Output ${id} updated (dummyplane://output/${id}).`);
     expect(outputs()).toHaveLength(1);
     expect(nodesStore.getState().nodes[id]).toMatchObject({ payload: { title: "v2", ui: v2 } });
-    const robin = await call("robin", "show_output", { title: "mine", ui: UI, output: id });
-    expect(robin.isError).toBe(true);
-    expect(textOf(robin)).toContain("shown by another agent");
     scene = scene.map((e) => (e.id === id ? { ...e, isDeleted: true } : e));
     expect(textOf(await call("batman", "show_output", { title: "v3", ui: UI, output: id }))).toContain(`No output "${id}" on the canvas`);
     expect(textOf(await call("batman", "show_output", { title: "v3", ui: UI, output: "batman" }))).toContain('No output "batman"');
+  });
+
+  describe("an output of another agent, and the user's Undo", () => {
+    const outputs = () => scene.filter((e) => nodeKindOf(e) === "output" && !e.isDeleted);
+    const idOf = (result: { content: { text: string }[] }) => /output ([\w-]+) \(/.exec(textOf(result))![1];
+
+    it("updates any output of its own workspace, whoever showed it, and the source stays the first agent's", async () => {
+      const id = idOf(await call("batman", "show_output", { title: "Plan", ui: UI }));
+      const v2 = UI.replace("Tests", "Tests, again");
+      const result = await call("robin", "show_output", { title: "Plan v2", ui: v2, output: id });
+      expect(result.isError).toBeUndefined();
+      expect(textOf(result)).toBe(`Output ${id} updated (dummyplane://output/${id}).`);
+      expect(outputs()).toHaveLength(1);
+      expect(nodesStore.getState().nodes[id]).toMatchObject({ workspaceId: "w1", payload: { title: "Plan v2", ui: v2, source: "batman" } });
+      expect(told()).toMatchObject({ agentId: "robin", workspaceId: "w1", nodeId: id, text: 'Robin updated output "Plan v2" (Batman\'s)' });
+      // Its latest output is still the one it showed itself: a call without output never takes another's.
+      const own = idOf(await call("robin", "show_output", { title: "Mine", ui: UI }));
+      expect(own).not.toBe(id);
+      expect(outputs()).toHaveLength(2);
+    });
+
+    it("refuses an output of another workspace, even one named by its link, and changes nothing", async () => {
+      await nodesStore.getState().create("far", { workspaceId: "w2", kind: "output", payload: { title: "Far", source: "zed", ui: UI, updatedAt: 1 } });
+      // Standing in this scene too, as a stale copy might: the record's workspace decides.
+      scene.push({ ...createNodeElement("output", { x: 5000, y: 0 }), id: "far" } as unknown as ExcalidrawElement);
+      vi.mocked(agentChanged).mockClear();
+      for (const output of ["far", "dummyplane://output/far"]) {
+        const result = await call("batman", "show_output", { title: "x", ui: UI, output });
+        expect(result.isError).toBe(true);
+        expect(textOf(result)).toContain('Output "far" is not on your canvas');
+      }
+      expect(nodesStore.getState().nodes.far).toMatchObject({ payload: { title: "Far" } });
+      expect(agentChanged).not.toHaveBeenCalled();
+    });
+
+    it("tells the user of a new output once with an Undo that deletes it while it holds what was shown", async () => {
+      const id = idOf(await call("batman", "show_output", { title: "Results", ui: UI }));
+      expect(agentChanged).toHaveBeenCalledTimes(1);
+      expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: id, text: 'Batman showed "Results"' });
+      expect(await told().undo!()).toEqual({ done: true });
+      expect(outputs()).toHaveLength(0);
+      // The wire went with it.
+      expect(scene.filter((e) => e.type === "arrow" && !e.isDeleted)).toHaveLength(0);
+      // Gone already: nothing to take back.
+      expect(await told().undo!()).toEqual({ done: true });
+    });
+
+    it("leaves an output changed since as it is, and says so", async () => {
+      const id = idOf(await call("batman", "show_output", { title: "Results", ui: UI }));
+      const shown = told();
+      await call("robin", "show_output", { title: "Results, later", ui: UI, output: id });
+      expect(await shown.undo!()).toEqual({ done: false, why: 'output "Results, later" was changed again since, so it stays as it is' });
+      expect(outputs()).toHaveLength(1);
+    });
+
+    it("tells an update with an Undo that puts back the previous title and content, unless changed again", async () => {
+      const id = idOf(await call("batman", "show_output", { title: "v1", ui: UI }));
+      const v2 = UI.replace("Tests", "Tests, again");
+      await call("batman", "show_output", { title: "v2", ui: v2, output: id });
+      const first = told();
+      expect(first.text).toBe('Batman updated output "v2"');
+      expect(await first.undo!()).toEqual({ done: true });
+      expect(nodesStore.getState().nodes[id]).toMatchObject({ payload: { title: "v1", ui: UI, source: "batman" } });
+      // Updated twice: the older Undo leaves the newer content alone.
+      await call("batman", "show_output", { title: "v2", ui: v2, output: id });
+      const older = told();
+      await call("robin", "show_output", { title: "v3", ui: UI, output: id });
+      expect(await older.undo!()).toEqual({ done: false, why: 'output "v3" was changed again since, so it stays as it is' });
+      expect(nodesStore.getState().nodes[id]).toMatchObject({ payload: { title: "v3" } });
+      // Closed since: gone.
+      scene = scene.map((e) => (e.id === id ? { ...e, isDeleted: true } : e));
+      expect(await older.undo!()).toEqual({ done: false, why: 'output "v2" is gone' });
+    });
+
+    it("tells a latest-output update the same way, and shows no toast for what it refused", async () => {
+      await call("batman", "show_output", { title: "v1", ui: UI });
+      vi.mocked(agentChanged).mockClear();
+      await call("batman", "show_output", { title: "v2", ui: UI });
+      expect(agentChanged).toHaveBeenCalledTimes(1);
+      expect(told().text).toBe('Batman updated output "v2"');
+      vi.mocked(agentChanged).mockClear();
+      expect((await call("batman", "show_output", { title: "T", ui: "Just some text" })).isError).toBe(true);
+      expect(agentChanged).not.toHaveBeenCalled();
+    });
   });
 
   describe("without an output id", () => {
@@ -312,8 +397,10 @@ describe("show_output", () => {
       const again = await call("chef", "show_output", { title: "Plan", ui: UI });
       expect(textOf(again)).toContain(`Your latest output ${id} updated in place`);
       expect(scene.filter((e) => nodeKindOf(e) === "output")).toHaveLength(1);
-      // An agent cannot update the Fleet's output, nor read it as its own.
-      expect(textOf(await call("robin", "show_output", { title: "x", ui: UI, output: id }))).toContain("was shown by another agent");
+      // An agent of the workspace may update the Fleet's output (it stays the Fleet's), as the Fleet may update an agent's.
+      const robins = await call("robin", "show_output", { title: "x", ui: UI, output: id });
+      expect(robins.isError).toBeUndefined();
+      expect(nodesStore.getState().nodes[id]).toMatchObject({ payload: { title: "x", source: "chef" } });
     });
 
     it("answers what to fix in plain words, as for an agent", async () => {

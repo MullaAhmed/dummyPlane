@@ -248,7 +248,7 @@ export const agentMessages = defineMessages({
         "Read output_guide first: arguments and design rules. Answers the output's id and link, or the errors to fix.",
       showTitle: "A short title for the output's header.",
       showUi: "The OpenUI Lang program, whole.",
-      showOutputId: "The output to update: its id (or link), as show_output gave it. Without it, your latest output is updated.",
+      showOutputId: "The output to update: its id (or link), as show_output gave it, any output of your workspace (another agent's too). Without it, your latest output is updated.",
       showNew: "true to show another output beside the ones you showed, instead of updating your latest.",
       outputGuide:
         "The guide to show_output: the syntax of OpenUI Lang, each component's arguments, and the design rules for an output the user gets at a glance (the verdict first, the figures, the detail behind a click, with good and bad examples). Call it before your first show_output.",
@@ -799,7 +799,7 @@ export const agentMessages = defineMessages({
       noSuchOutput: (id: string) =>
         `No output "${id}" on the canvas (it was closed, or it is not an output). Call show_output without output to update your latest output, or with new: true to show a new one.`,
       notYours: (id: string) =>
-        `Output "${id}" was shown by another agent: you can only update your own. Call show_output without output to update your latest output, or with new: true to show a new one.`,
+        `Output "${id}" is not on your canvas: your tools reach the outputs of your own workspace only (not another tab or project). Call show_output without output to update your latest output, or with new: true to show a new one.`,
       shown: (id: string, link: string) =>
         `Shown beside your terminal as a new output ${id} (${link}). To change it, call show_output again with the whole new ui: without output, a call updates your latest output; new: true shows another one beside it.`,
       updated: (id: string, link: string) => `Output ${id} updated (${link}).`,
