@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { logInfo } from "@/app/log";
+import { answersDialogs, canRunCommand } from "@/agents/capabilities";
 import { AGENTS } from "@/agents/catalog";
 import { dialogOf } from "@/agents/dialogScreen";
 import { heldByDialog, pendingDialog } from "@/agents/dialogs";
@@ -7,13 +8,14 @@ import { agentsMessages } from "@/agents/messages";
 import { optionIndex, parentCommand, parentMayPick, pickOption, readDialog, type DialogContext, type ReadDialog } from "@/agents/parentControl";
 import { remoteBusy } from "@/agents/remoteControl";
 import { isLaunching } from "@/agents/spawnFamily";
+import { spelledFor } from "@/agents/slashCommands";
 import { talk } from "@/agents/talkWires";
 import { messages } from "@/i18n";
 import { ptySendText, ptyWrite, type AgentId } from "@/ipc/pty";
 import { pendingEvents, TYPING_PAUSE_MS } from "@/mission/events";
 import { deliveryPending } from "@/mission/launch";
 import { sameName } from "@/mission/mission";
-import { claudeUp } from "@/mission/ready";
+import { promptUp } from "@/mission/ready";
 import { managedFleet, missionOf } from "@/mission/store";
 import { hasUnsentInput } from "@/nodes/terminal/draft";
 import { freshText, touchedAgo, typedAgo } from "@/nodes/terminal/registry";
@@ -132,20 +134,20 @@ function missionRole(callerId: string): DialogContext["mission"] {
 const cliOf = (nodeId: string): AgentId | undefined => sessionOf(nodesStore.getState().nodes[nodeId])?.agent;
 
 /**
- * Why a command typed now would not land on Claude's empty prompt, or null when it would: it is stopped or still
+ * Why a command typed now would not land on its CLI's empty prompt, or null when it would: it is stopped or still
  * starting, a dialog waits, it works (a command typed then waits in its queue and runs later, into other work), its
  * prompt is not up, the user writes in it, or lines dummyPlane holds for it would go first.
  */
-function notAtPrompt(agent: SubAgent): string | null {
+function notAtPrompt(agent: SubAgent, cli: AgentId): string | null {
   const p = t().parent;
   const id = agent.nodeId;
   const activity = agentActivityStore.getState().activities[id];
   if (!isRunning(id) || activity?.left) return p.stopped(agent.name);
   if (isLaunching(id) || deliveryPending(id)) return p.starting(agent.name);
   const screen = freshText(id, 50);
-  if (dialogOf(screen, "claude") || (pendingDialog(id)?.options.length ?? 0) > 0) return p.dialogFirst(agent.name);
+  if (dialogOf(screen, cli) || (pendingDialog(id)?.options.length ?? 0) > 0) return p.dialogFirst(agent.name);
   if (activity?.activity === "working") return p.working(agent.name);
-  if (!claudeUp(screen)) return p.notAtPrompt(agent.name);
+  if (!promptUp(cli, screen)) return p.notAtPrompt(agent.name);
   if (hasUnsentInput(id) || typedAgo(id) < TYPING_PAUSE_MS) return p.userTyping(agent.name);
   if (remoteBusy(id) || pendingEvents(id).length > 0) return p.linesFirst(agent.name);
   return null;
@@ -163,16 +165,20 @@ async function runCommand(callerId: string, args: Record<string, unknown>): Prom
   if (typeof agent === "string") return refused(agent);
   const command = parentCommand(args.command);
   if (typeof command === "string") return refused(command);
-  // Codex and the others name their commands otherwise, and their prompts are not read here.
-  if (cliOf(agent.nodeId) !== "claude") return refused(p.claudeOnly(agent.name));
+  // A CLI whose prompt dummyPlane cannot tell is up takes no command from here.
+  const cli = cliOf(agent.nodeId);
+  if (!cli || !canRunCommand(cli)) return refused(p.noCommands(agent.name, cli ? AGENTS[cli].label : ""));
+  // Its own words for it ("/compress" for Gemini's /compact); one its CLI has none for is refused, named.
+  const line = spelledFor(cli, command.line);
+  if (line === null) return refused(p.noSuchCommand(agent.name, AGENTS[cli].label, `/${command.name}`));
   if (command.name === "clear" && agent.linked) return refused(p.clearLinked(agent.name));
-  const busy = notAtPrompt(agent);
+  const busy = notAtPrompt(agent, cli);
   if (busy) return refused(busy);
   // Typed now, not queued: held back, it could run later into work given meanwhile (`sendCommand`'s queue).
-  await ptySendText(agent.nodeId, command.line);
+  await ptySendText(agent.nodeId, line);
   talk(callerId, agent.nodeId);
-  shown(messages(agentsMessages).parentControl.ran(nameOf(callerId), agent.name, command.line), command.changes);
-  return said(p.ran(agent.name, command.line, command.name === "clear"));
+  shown(messages(agentsMessages).parentControl.ran(nameOf(callerId), agent.name, line), command.changes);
+  return said(p.ran(agent.name, line, command.name === "clear"));
 }
 
 /** A dialog as the parent reads it: its lines, its options and which it may pick, and its id to answer it with. */
@@ -207,8 +213,8 @@ async function answerDialog(callerId: string, args: Record<string, unknown>): Pr
   if (typeof agent === "string") return refused(agent);
   const id = agent.nodeId;
   const cli = cliOf(id);
-  // Only Claude's and Codex's dialogs are read on their screens (`@/agents/dialogScreen`).
-  if (cli !== "claude" && cli !== "codex") return refused(p.unreadable(agent.name));
+  // Only the dialogs of a CLI whose screen is read (`@/agents/dialogScreen`: the capability table's `dialogs`).
+  if (!cli || !answersDialogs(cli)) return refused(p.unreadable(agent.name));
   if (!isRunning(id)) return refused(p.stopped(agent.name));
   // Two signs it waits: its CLI's (or a hold's, `@/agents/dialogs`), and a dialog drawn at the bottom of its screen.
   const pending = pendingDialog(id);

@@ -3,7 +3,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import { logInfo } from "@/app/log";
-import { API_KEY, CLAUDE, GUARDED, LOGIN, MCP_ONE, PERMISSION, WORKING } from "@/agents/dialogFixtures";
+import { API_KEY, CLAUDE, CODEX, GEMINI_PERMISSION, GROK_PERMISSION, GUARDED, LOGIN, MCP_ONE, PERMISSION, WORKING } from "@/agents/dialogFixtures";
 import { ptySendText, ptyWrite } from "@/ipc/pty";
 import { clearDraft, trackInput } from "@/nodes/terminal/draft";
 import { freshText, touchedAgo, typedAgo } from "@/nodes/terminal/registry";
@@ -65,6 +65,11 @@ beforeAll(async () => {
   await create("robin", terminal("Robin", { spawnedBy: "boss" }));
   await create("batman", terminal("Batman"));
   await create("wanda", terminal("Wanda", { spawnedBy: "chef" }));
+  // Freya's sub-agents run other CLIs: Gemini, Grok Build and Qwen.
+  await create("freya", terminal("Freya"));
+  await create("gem", terminal("Gem", { spawnedBy: "freya", agent: "gemini" }));
+  await create("grokky", terminal("Grokky", { spawnedBy: "freya", agent: "grok" }));
+  await create("quin", terminal("Quin", { spawnedBy: "freya", agent: "qwen" }));
 });
 
 beforeEach(() => {
@@ -72,7 +77,7 @@ beforeEach(() => {
   vi.mocked(freshText).mockImplementation((nodeId) => screens[nodeId] ?? CLAUDE);
   vi.mocked(typedAgo).mockReturnValue(Infinity);
   vi.mocked(touchedAgo).mockReturnValue(Infinity);
-  for (const id of ["thor", "loki", "sif", "hela", "odin", "chef", "boss", "robin", "batman", "wanda"]) {
+  for (const id of ["thor", "loki", "sif", "hela", "odin", "chef", "boss", "robin", "batman", "wanda", "freya", "gem", "grokky", "quin"]) {
     terminalStatusStore.getState().set(id, { state: "running" });
     activity(id, "idle");
   }
@@ -118,7 +123,7 @@ describe("who a parent acts on", () => {
 
 describe("run_command", () => {
   it("types only an allowed command: no text, no other command", async () => {
-    expect(textOf(await run("thor", { agent: "Loki", command: "fix the tests" }))).toContain("Only one of Claude Code's commands");
+    expect(textOf(await run("thor", { agent: "Loki", command: "fix the tests" }))).toContain("Only one of these commands");
     expect(textOf(await run("thor", { agent: "Loki", command: "/model haiku" }))).toContain("/model is not one a parent may run");
     expect(textOf(await run("thor", { agent: "Loki", command: "/cost" }))).toContain("open a panel that would hold it");
     expect(textOf(await run("thor", { agent: "Loki", command: "/login" }))).toContain("not one a parent may run");
@@ -151,8 +156,22 @@ describe("run_command", () => {
     expect((await run("thor", { agent: "Loki", command: "/compact" })).isError).toBeUndefined();
   });
 
-  it("is Claude Code's: a Codex sub-agent is refused", async () => {
-    expect(textOf(await run("thor", { agent: "Sif", command: "/compact" }))).toContain("Sif does not run Claude Code");
+  it("types the command in its CLI's own words: Codex's and Gemini's, once their prompts are up", async () => {
+    screens.sif = CODEX;
+    expect(textOf(await run("thor", { agent: "Sif", command: "/compact keep the plan" }))).toContain("/compact keep the plan typed in Sif's terminal");
+    screens.gem = "\n ╭──────────────────────────────╮\n │ >   Type your message or @path/to/file │\n ╰──────────────────────────────╯";
+    expect(textOf(await run("freya", { agent: "Gem", command: "/compact keep the plan" }))).toContain("/compress keep the plan typed in Gem's terminal");
+    expect(vi.mocked(ptySendText).mock.calls).toEqual([["sif", "/compact keep the plan"], ["gem", "/compress keep the plan"]]);
+    // Not at its prompt yet: the CLI's own reader says so.
+    screens.sif = CLAUDE;
+    expect(textOf(await run("thor", { agent: "Sif", command: "/compact" }))).toContain("prompt is not on its screen");
+    expect(textOf(await run("freya", { agent: "Gem", command: "/clear" }))).toContain("typed in Gem's terminal");
+  });
+
+  it("refuses a CLI whose prompt dummyPlane cannot tell is up, naming it", async () => {
+    expect(textOf(await run("freya", { agent: "Grokky", command: "/compact" }))).toContain("Grokky runs Grok Build, whose prompt dummyPlane cannot tell is up");
+    expect(textOf(await run("freya", { agent: "Quin", command: "/compact" }))).toContain("Quin runs Qwen Code, whose prompt dummyPlane cannot tell is up");
+    expect(ptySendText).not.toHaveBeenCalled();
   });
 
   it("warns that /clear loses the task, and never clears an agent the user lent to the mission", async () => {
@@ -202,6 +221,47 @@ describe("answer_dialog", () => {
     expect(keys()).toEqual(["\x1b[B", "\r"]);
     expect(toast).toHaveBeenCalledWith('Thor answered Loki\'s dialog "Do you want to proceed?": 2. No');
     expect(logInfo).toHaveBeenCalledWith('sub-agent control: Thor answered Loki\'s dialog "Do you want to proceed?": 2. No');
+  });
+
+  it("reads and answers a Gemini's and a Grok Build's dialog by their cursors, Yes for this once only", async () => {
+    // Gem waits on its tool's permission; the Down arrow moves its marker, Enter closes it.
+    const second = GEMINI_PERMISSION.replace("● 1. Allow once", "  1. Allow once").replace("│   2. Allow for this session", "│ ● 2. Allow for this session");
+    activity("gem", "waiting");
+    screens.gem = GEMINI_PERMISSION;
+    vi.mocked(ptyWrite).mockImplementation(async (id, keys) => {
+      if (id === "gem" && keys === "\x1b[B") screens.gem = second;
+      if (keys === "\r") screens.gem = "";
+    });
+    const read = JSON.parse(textOf(await answer("freya", { agent: "Gem" })));
+    expect(read).toMatchObject({
+      kind: "permission",
+      options: [
+        { option: "1. Allow once", may_pick: true },
+        { option: "2. Allow for this session", may_pick: false },
+        { option: "3. Allow this command for all future sessions", may_pick: false },
+        { option: "4. No, suggest changes (esc)", may_pick: true },
+      ],
+    });
+    expect(textOf(await answer("freya", { agent: "Gem", dialog: read.dialog, option: "2" }))).toContain("approves more than this one request");
+    expect(ptyWrite).not.toHaveBeenCalled();
+    expect((await answer("freya", { agent: "Gem", dialog: read.dialog, option: "Allow once" })).isError).toBeUndefined();
+    expect(keys()).toEqual(["\r"]);
+    // Grokky: Yes, proceed, never "Always allow".
+    vi.mocked(ptyWrite).mockReset().mockResolvedValue(undefined);
+    activity("grokky", "waiting");
+    screens.grokky = GROK_PERMISSION;
+    const grok = JSON.parse(textOf(await answer("freya", { agent: "Grokky" })));
+    expect(grok.options.map((o: { option: string; may_pick: boolean }) => [o.option, o.may_pick])).toEqual([
+      ["1. Yes, proceed", true],
+      ["2. No, reject (type to add feedback)", true],
+      ["3. Always allow: cargo test", false],
+    ]);
+  });
+
+  it("leaves the dialogs of a CLI whose screen is not read to the user", async () => {
+    activity("quin", "waiting");
+    screens.quin = PERMISSION;
+    expect(textOf(await answer("freya", { agent: "Quin" }))).toContain("draws dialogs dummyPlane does not read");
   });
 
   it("answers only the dialog it read: one that came after with the same options is refused", async () => {

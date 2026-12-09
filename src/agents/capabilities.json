@@ -310,9 +310,9 @@
           "check": "unit"
         },
         "commands": {
-          "state": "buildable",
-          "how": "its slash commands",
-          "source": "S3",
+          "state": "built",
+          "how": "its slash commands as the table of intents spells them (/compact, /clear, /model, /status, /usage, /fast; not /effort: its /model menu asks for it), from its docs, not run here",
+          "source": "src/agents/slashCommands.ts",
           "check": "cli-not-installed"
         },
         "rename": {
@@ -482,9 +482,9 @@
           "check": "cli-not-installed"
         },
         "commands": {
-          "state": "buildable",
-          "how": "its slash commands",
-          "source": "S17",
+          "state": "built",
+          "how": "its slash commands as the table of intents spells them (/compress, /clear, /model, /stats, /stats model), from its docs, not run here",
+          "source": "src/agents/slashCommands.ts",
           "check": "cli-not-installed"
         },
         "rename": {
@@ -1001,9 +1001,9 @@
           "check": "cli-not-installed"
         },
         "commands": {
-          "state": "buildable",
-          "how": "/compact /clear /model /effort /resume /rename /session-info /context /usage",
-          "source": "S40",
+          "state": "built",
+          "how": "its slash commands as the table of intents spells them (/compact, /clear, /model, /effort, /status, /context, /usage), from its open docs, not run here",
+          "source": "src/agents/slashCommands.ts",
           "check": "cli-not-installed"
         },
         "rename": {

@@ -206,8 +206,8 @@ export const agentMessages = defineMessages({
       readAgent: "The end of a linked agent's terminal, as plain text.",
       readLines: "How many lines, 50 by default.",
       runCommand:
-        "Run one of Claude Code's commands in a sub-agent of yours (one you opened with spawn_agent; for a Manager, its team; for a Fleet, also its Manager): /compact [what to keep] to free its context, its task kept; /clear, which wipes its conversation: its task is lost unless you send it again (message_agent or write). " +
-        "No other command, no text, no shell command. Only while it is idle at its prompt and the user has no unsent text in its terminal; a Claude Code sub-agent only. The user is shown each one.",
+        "Run one of two commands in a sub-agent of yours (one you opened with spawn_agent; for a Manager, its team; for a Fleet, also its Manager), typed in its CLI's own words (Gemini's /compact is /compress): /compact [what to keep] to free its context, its task kept; /clear, which wipes its conversation: its task is lost unless you send it again (message_agent or write). " +
+        "No other command, no text, no shell command. Only while it is idle at its prompt and the user has no unsent text in its terminal; a sub-agent whose CLI dummyPlane reads the prompt of (Claude Code, Codex, Gemini CLI). The user is shown each one.",
       answerDialog:
         "Answer a dialog a sub-agent of yours waits on (one you opened with spawn_agent; for a Manager, its team; for a Fleet, also its Manager), by picking one of its options, never by typing. " +
         "Without option: reads it (its lines, its options, which you may pick and why not, and its dialog id). With dialog (that id) and option (its number or its exact words): picks it, if the same dialog is still on its screen. " +
@@ -655,11 +655,12 @@ export const agentMessages = defineMessages({
       notYours: (name: string, names: string) =>
         `${name} is not a sub-agent of yours: you act only on the agents you opened with spawn_agent (a Manager on its team, a Fleet also on its Manager), and one further down is its own parent's.${names ? ` Yours: ${names}.` : ""}`,
       noCommand: (allowed: readonly string[]) => `Which command (command)? ${allowed.join(", ")}.`,
-      notCommand: (allowed: readonly string[]) => `Only one of Claude Code's commands: ${allowed.join(", ")}. To send it text, message_agent (write, for a Manager's team).`,
+      notCommand: (allowed: readonly string[]) => `Only one of these commands: ${allowed.join(", ")}, typed in its CLI's own words. To send it text, message_agent (write, for a Manager's team).`,
       notAllowed: (command: string, allowed: readonly string[]) =>
         `${command} is not one a parent may run: ${allowed.join(", ")}. The others are the user's (their settings, their account) or open a panel that would hold it.`,
       noWords: (command: string) => `${command} takes nothing after it.`,
-      claudeOnly: (name: string) => `${name} does not run Claude Code: no command is sent to it from here. Message it, or ask the user.`,
+      noCommands: (name: string, cli: string) => `${name}${cli ? ` runs ${cli}, whose` : "'s CLI has a"} prompt dummyPlane cannot tell is up: no command is sent to it from here. Message it, or ask the user.`,
+      noSuchCommand: (name: string, cli: string, command: string) => `${cli} has no ${command}: nothing is sent to ${name}. Message it, or ask the user.`,
       clearLinked: (name: string) => `${name} is an agent of the user's lent to the mission: its conversation is theirs, /clear is not yours to run in it.`,
       stopped: (name: string) => `${name} is not running: nothing is sent.`,
       starting: (name: string) => `${name} is still starting, or its task is not typed yet: try again once it works on it.`,

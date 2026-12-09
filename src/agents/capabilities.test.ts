@@ -137,8 +137,8 @@ describe("the capability table: today's abilities, unchanged by it", () => {
     expect(AGENT_IDS.filter(takesCommands)).toEqual(AGENT_IDS.filter(isAgentCli));
   });
 
-  it("types run_command on Claude alone", () => {
-    expect(AGENT_IDS.filter(canRunCommand)).toEqual(["claude"]);
+  it("types run_command where the CLI has its commands and dummyPlane reads its prompt: Claude, Codex and Gemini", () => {
+    expect(AGENT_IDS.filter(canRunCommand)).toEqual(["claude", "codex", "gemini"]);
   });
 
   it("enforces a read-only rail only where the CLI does: a sandbox or a deny rule, never a prompt", () => {

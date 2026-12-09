@@ -99,8 +99,8 @@ export const showsSteps = (agent: AgentId): boolean => can(agent, "tools");
 export const answersDialogs = (agent: AgentId): boolean => can(agent, "dialogs");
 /** A pasted image path is attached as is: the others get it written in the message. */
 export const attachesPastedImages = (agent: AgentId): boolean => can(agent, "images");
-/** `run_command` types its slash commands. */
-export const canRunCommand = (agent: AgentId): boolean => can(agent, "commands");
+/** `run_command` types its slash commands, where it can tell the prompt is up first (`ready`). */
+export const canRunCommand = (agent: AgentId): boolean => can(agent, "commands") && can(agent, "ready");
 /** Whether a terminal of this CLI is started on an id dummyPlane gives it: it has its conversation before it runs. */
 export const startsWithOwnId = (agent: AgentId): boolean => AGENTS[agent].traits.ownSessionId && can(agent, "sessionId");
 
