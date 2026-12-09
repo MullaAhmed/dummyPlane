@@ -1,6 +1,7 @@
 import { toastError } from "@/lib/errorToast";
 import { messages } from "@/i18n";
 import type { Point } from "@/agents/terminals";
+import type { IconName } from "./icons";
 import { commandsMessages } from "./messages";
 import type { Shortcut } from "./shortcuts";
 
@@ -49,6 +50,12 @@ export interface Command {
   /** A key shown at the right for display only: Excalidraw's one-letter tools. */
   keys?: string;
   available: (ctx: CommandContext) => boolean;
+  /** Its glyph, a meaning of the icon map (./icons.ts): the one a menu row shows, as the ring does. */
+  icon?: IconName;
+  /** The glyph of the moment ("Pause" / "Resume"), when it changes with the context. */
+  iconOf?: (ctx: CommandContext) => IconName;
+  /** Ends something: its row in danger ink, last in its section. */
+  tone?: "danger";
   /** Listd but greyed, with why: an agent not found on this computer, as in the Agent menu. */
   disabled?: (ctx: CommandContext) => string | null;
   run: (ctx: CommandContext) => void | Promise<void>;

@@ -15,7 +15,8 @@ import { messages } from "@/i18n";
 import { duplicateTerminal, requestClose } from "@/agents/terminals";
 import type { TerminalPayload } from "@/nodes/types";
 import { expandTerminal, minimizeTerminal } from "@/nodes/terminal/minimize";
-import { relaunchMode } from "@/nodes/terminal/launch";
+import { newConversation, relaunchMode } from "@/nodes/terminal/launch";
+import { resumes } from "@/nodes/terminal/resumes";
 import { pasteImageIntoTerminal, pasteIntoTerminal, relaunchTerminal, stopTerminal, terminalSelection } from "@/nodes/terminal/registry";
 import { restartByHand } from "@/nodes/terminal/restartByHand";
 import { clipboardTextOf, readClipboard } from "@/radial/bridges";
@@ -24,7 +25,7 @@ import { copyNodeLink } from "@/nodes/copyLink";
 import { openReview } from "@/review/reviewStore";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, terminalOf } from "@/store/nodes";
-import { isRunning } from "@/store/terminalStatus";
+import { isRestarting, isRunning } from "@/store/terminalStatus";
 import { uiStore } from "@/store/ui";
 import { inputOf, type Command, type CommandContext } from "../command";
 import { requestUi } from "../uiRequests";
@@ -55,6 +56,20 @@ function factsOf(ctx: CommandContext): AgentFacts | null {
 }
 
 const hasTerminal = (ctx: CommandContext) => payloadOf(ctx) !== undefined;
+/** The terminal's agent takes its conversation up again by choice (./nodes/terminal/resumes.ts). */
+const resumable = (ctx: CommandContext) => {
+  const payload = payloadOf(ctx);
+  return payload !== undefined && resumes(payload);
+};
+/** Not a second restart while one is under way: it would kill the session the first is opening. */
+const whileRestarting = (ctx: CommandContext) => (ctx.terminalId && isRestarting(ctx.terminalId) ? catalog().reasons.restarting : null);
+/** A restart of the terminal in the given way, by hand. */
+function restartBy(ctx: CommandContext, mode: "resume" | "continue") {
+  const payload = payloadOf(ctx);
+  if (!payload || !ctx.terminalId) return;
+  const id = ctx.terminalId;
+  restartByHand(id, () => relaunchTerminal(id, payload, mode));
+}
 const hasGroup = (ctx: CommandContext) => groupOfCurrent(ctx) !== null;
 /**
  * A group of agents, not a nest (a group of groups, src/agents/nests.ts): what adds to it, links it or folds it. A
@@ -115,6 +130,7 @@ export const CURRENT: readonly Command[] = [
   }),
   command("terminal.duplicate", {
     section: terminalSection,
+    icon: "duplicate",
     available: hasTerminal,
     run: async (ctx) => {
       if (ctx.workspaceId) await duplicateTerminal(ctx.workspaceId, terminalId(ctx));
@@ -122,12 +138,15 @@ export const CURRENT: readonly Command[] = [
   }),
   command("terminal.review", {
     section: terminalSection,
+    icon: "review",
     available: hasTerminal,
     run: (ctx) => openReview(terminalId(ctx)),
   }),
   command("terminal.relaunch", {
     section: terminalSection,
+    icon: "restart",
     available: hasTerminal,
+    disabled: whileRestarting,
     // Claude and Codex resume their conversation, other agents start anew. Not a second time while one is under way.
     run: (ctx) => {
       const payload = payloadOf(ctx);
@@ -135,8 +154,47 @@ export const CURRENT: readonly Command[] = [
       restartByHand(terminalId(ctx), () => relaunchTerminal(terminalId(ctx), payload, relaunchMode(payload)));
     },
   }),
+  // A Claude session takes its conversation up again by choice: the ⋯ menu's three ways, each a command of its own.
+  command("terminal.resumeSession", {
+    section: terminalSection,
+    icon: "resumeSession",
+    available: resumable,
+    disabled: whileRestarting,
+    run: (ctx) => restartBy(ctx, "resume"),
+  }),
+  command("terminal.newSession", {
+    section: terminalSection,
+    icon: "newSession",
+    available: resumable,
+    disabled: whileRestarting,
+    run: (ctx) => {
+      const payload = payloadOf(ctx);
+      if (!payload) return;
+      restartByHand(terminalId(ctx), () => {
+        const fresh = newConversation();
+        nodesStore.getState().update(terminalId(ctx), fresh);
+        return relaunchTerminal(terminalId(ctx), { ...payload, ...fresh }, "new");
+      });
+    },
+  }),
+  command("terminal.continueLatest", {
+    section: terminalSection,
+    icon: "continueLatest",
+    available: resumable,
+    disabled: whileRestarting,
+    run: (ctx) => restartBy(ctx, "continue"),
+  }),
+  // The router's pick, or the person's, cleared: the next start uses the default model.
+  command("terminal.modelDefault", {
+    section: terminalSection,
+    icon: "modelDefault",
+    available: (ctx) => payloadOf(ctx)?.model !== undefined,
+    run: (ctx) => nodesStore.getState().update(terminalId(ctx), { model: undefined }),
+  }),
   command("terminal.stop", {
     section: terminalSection,
+    icon: "stop",
+    tone: "danger",
     available: (ctx) => hasTerminal(ctx) && isRunning(terminalId(ctx)),
     run: (ctx) => stopTerminal(terminalId(ctx)),
   }),
@@ -162,6 +220,7 @@ export const CURRENT: readonly Command[] = [
   }),
   command("terminal.minimize", {
     section: terminalSection,
+    icon: "minimize",
     available: (ctx) => payloadOf(ctx)?.minimized !== true && hasTerminal(ctx),
     run: (ctx) => {
       minimizeTerminal(terminalId(ctx));
@@ -177,6 +236,7 @@ export const CURRENT: readonly Command[] = [
   }),
   command("terminal.note", {
     section: terminalSection,
+    icon: "note",
     available: hasTerminal,
     // A quick note beside it, its text taking the keyboard (src/nodes/note).
     run: async (ctx) => {
@@ -191,6 +251,7 @@ export const CURRENT: readonly Command[] = [
   // It leaves its group's frame where it stands; the frame fits the others, or goes with the last one.
   command("terminal.leaveGroup", {
     section: terminalSection,
+    icon: "leaveGroup",
     available: (ctx) => hasTerminal(ctx) && groupHolding(terminalId(ctx)) !== null,
     run: (ctx) => leaveGroup(terminalId(ctx)),
   }),
@@ -215,6 +276,7 @@ export const CURRENT: readonly Command[] = [
   }),
   // Its dummyplane:// address, which an agent reads with read_node (the header's ⋯ has the same).
   command("terminal.copyLink", {
+    icon: "copyLink",
     section: terminalSection,
     available: hasTerminal,
     run: (ctx) => copyNodeLink("terminal", terminalId(ctx)),

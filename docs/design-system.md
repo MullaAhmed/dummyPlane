@@ -280,6 +280,8 @@ One meaning, one glyph. A ring's chip, a ⋯ menu's row and the palette's line t
 
 An action has one full name on every list surface (the ⋯ menus, the palette, the Edit panel, a ring's hub), and its ring word shares that name's verb or noun (`rings.test.ts`, "one name per action"): *Leave the group* · *Leave group*, *Link a Fleet* · *Link Fleet*, *Close the fleet* · *Close*, *Quick note* · *Note*, *Review changes* · *Review*. The palette's section ("Terminal · Batman") says what the old long names ("Quick note on this terminal") used to repeat.
 
+A ⋯ menu's rows are the commands themselves (`CommandItem`, `src/menus/CommandItem.tsx`): the registry's glyph, its full name, its registered key at the right in the mono figure and `--dp-text-3` (a command with no key shows none), danger ink for a command that ends something, and a row that cannot run now greyed by its ink with its reason in the app's hint. The terminal's ⋯ is the first; the group menu and the Fleet's follow.
+
 ## Alerts
 
 Toasts, the waiting notice, the error screens and the Windows notifications are one family: one surface, a tone per type, the app's buttons, one voice. Their copy lives in each area's `messages.ts`: plain, short English, no exclamation marks.

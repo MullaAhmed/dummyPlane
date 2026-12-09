@@ -88,11 +88,15 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
       "Duplicate",
       "Review changes",
       "Restart",
+      "Resume the session",
+      "New session",
+      "Latest in the folder",
+      "Default model at next start",
       "Stop the process",
       "Pause",
       "Resume",
-      "Minimize terminal",
-      "Expand terminal",
+      "Minimize",
+      "Expand",
       "Quick note",
       "Close",
       "Leave the group",
@@ -122,6 +126,9 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
       "terminal.duplicate",
       "terminal.review",
       "terminal.relaunch",
+      "terminal.resumeSession",
+      "terminal.newSession",
+      "terminal.continueLatest",
       "terminal.stop",
       "terminal.pause",
       "terminal.minimize",
@@ -299,7 +306,49 @@ describe("a target that went between the palette and Entrée", () => {
   });
 });
 
-describe("Minimize terminal / Expand terminal", () => {
+describe("Resume the session, New session, Latest in the folder, Default model", () => {
+  it("are Claude's alone, each with its glyph, and greyed with the reason while a restart is under way", () => {
+    // Cyborg is a Codex terminal: the three are not offered, nor a default model it has none of.
+    expect(ids(ctx("cyborg"))).not.toContain("terminal.resumeSession");
+    expect(ids(ctx("cyborg"))).not.toContain("terminal.modelDefault");
+    expect(["terminal.resumeSession", "terminal.newSession", "terminal.continueLatest", "terminal.modelDefault", "terminal.stop", "terminal.copyLink"].map((id) => find(id).icon)).toEqual([
+      "resumeSession",
+      "newSession",
+      "continueLatest",
+      "modelDefault",
+      "stop",
+      "copyLink",
+    ]);
+    expect(find("terminal.stop").tone).toBe("danger");
+    expect(find("terminal.resumeSession").disabled!(ctx("batman"))).toBeNull();
+    terminalStatusStore.getState().restart("batman", 1);
+    try {
+      for (const id of ["terminal.relaunch", "terminal.resumeSession", "terminal.newSession", "terminal.continueLatest"]) {
+        expect(find(id).disabled!(ctx("batman")), id).toBe("a restart is under way");
+      }
+    } finally {
+      terminalStatusStore.setState({ restarts: {} });
+    }
+  });
+
+  it("restart a Claude session by its conversation, a new one, or the folder's latest, and clear the model", async () => {
+    vi.mocked(relaunchTerminal).mockClear();
+    await find("terminal.resumeSession").run(ctx("batman"));
+    expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ agent: "claude" }), "resume");
+    await vi.waitFor(() => expect(terminalStatusStore.getState().restarts.batman ?? 0).toBe(0));
+    await find("terminal.continueLatest").run(ctx("batman"));
+    expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ agent: "claude" }), "continue");
+    await vi.waitFor(() => expect(terminalStatusStore.getState().restarts.batman ?? 0).toBe(0));
+    await find("terminal.newSession").run(ctx("batman"));
+    expect(relaunchTerminal).toHaveBeenLastCalledWith("batman", expect.objectContaining({ claudeSessionId: expect.any(String) }), "new");
+    nodesStore.getState().update("batman", { model: "claude-haiku-5-5" });
+    expect(find("terminal.modelDefault").available(ctx("batman"))).toBe(true);
+    await find("terminal.modelDefault").run(ctx("batman"));
+    expect(find("terminal.modelDefault").available(ctx("batman"))).toBe(false);
+  });
+});
+
+describe("Minimize / Expand", () => {
   it("offers Minimize on an open terminal and Expand on a minimized one, never both", () => {
     expect(ids(ctx("cyborg"))).toContain("terminal.minimize");
     expect(ids(ctx("cyborg"))).not.toContain("terminal.expand");

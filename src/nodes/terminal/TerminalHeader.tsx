@@ -17,11 +17,11 @@ import { useCanvas } from "@/canvas/canvasStore";
 import { groupOf } from "@/canvas/groups";
 import { AGENTS, AGENTS_WITHOUT_OPTIONS, INDIGO } from "@/agents/catalog";
 import { noteLaunched } from "@/agents/defaultAgent";
-import { LeaveGroupItem } from "@/agents/LeaveGroupItem";
 import { RemoteButton } from "@/agents/RemoteButton";
 import { Hint, HintedButton } from "@/shell/buttons";
 import { modelLabel } from "@/mission/router";
-import { openReview } from "@/review/reviewStore";
+import type { CommandContext } from "@/commands/command";
+import { CommandItem } from "@/menus/CommandItem";
 import { ROLES } from "@/agents/roles";
 import type { AgentId } from "@/ipc/pty";
 import { RouterFollowItem, routerInertText } from "@/mission/RouterToggle";
@@ -30,22 +30,17 @@ import type { TerminalPayload } from "@/nodes/types";
 import type { AgentActivity } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { useRestarting, type TerminalStatus } from "@/store/terminalStatus";
-import { newConversation, switchedAgent, type LaunchMode } from "./launch";
-import { restartByHand } from "./restartByHand";
+import { switchedAgent } from "./launch";
 import { leaveShellAgent } from "./shellAgent";
-import { minimizeTerminal } from "./minimize";
 import { EditButton } from "./EditButton";
 import { NameField } from "./NameField";
 import { spawnedTask } from "@/agents/taskSummary";
 import { HeaderButton, HeaderMenu, keepFocusAfterMenu, NodeHeader, NodeHeaderEnd, NodeTitle, WIDE_ONLY } from "./NodeHeader";
-import { noteMessages } from "@/nodes/note/messages";
-import { quickNote } from "@/nodes/note/quickNote";
-import { relaunchTerminal, stopTerminal } from "./registry";
+import { resumes } from "./resumes";
 import { StatusPill } from "./StatusPill";
 import { TerminalOptionsDialog } from "./TerminalOptionsDialog";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
-import { copyNodeLink } from "@/nodes/copyLink";
 
 // Other parts of the app (the agents panel) draw their rows with the header's button.
 export { HeaderButton };
@@ -65,52 +60,32 @@ function switchAgent(nodeId: string, payload: TerminalPayload, agent: AgentId) {
 function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running: boolean; onDuplicate?: () => void }) {
   const { nodeId, payload, running, onDuplicate } = props;
   const t = useMessages(nodesMessages).header;
-  const duplicate = useMessages(nodesMessages).terminal.duplicate;
-  const quickNoteLabel = useMessages(noteMessages).add;
-  const copyLinkLabel = useMessages(nodesMessages).link.copy;
-  // While a restart is under way its entries wait: a second one would kill the session the first is opening.
-  const restarting = useRestarting(nodeId);
-  const relaunch = (mode: LaunchMode) => restartByHand(nodeId, () => relaunchTerminal(nodeId, payload, mode));
-  const newSession = () =>
-    restartByHand(nodeId, () => {
-      const fresh = newConversation();
-      nodesStore.getState().update(nodeId, fresh);
-      return relaunchTerminal(nodeId, { ...payload, ...fresh }, "new");
-    });
+  // Each row is a command of the registry (src/commands/catalog/current.ts) for this terminal, not the one that has the keyboard.
+  // While a restart is under way its rows are greyed (their commands say so): read again when it starts and ends.
+  useRestarting(nodeId);
+  const ctx = useMemo<CommandContext>(
+    () => ({ project: true, workspaceId: nodesStore.getState().nodes[nodeId]?.workspaceId ?? null, terminalCount: 1, terminalId: nodeId }),
+    [nodeId],
+  );
   return (
     <HeaderMenu label={t.more}>
-      <DropdownMenuItem onSelect={() => openReview(nodeId)}>{t.review}</DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => minimizeTerminal(nodeId)}>{t.minimize}</DropdownMenuItem>
-      {onDuplicate && <DropdownMenuItem onSelect={onDuplicate}>{duplicate}</DropdownMenuItem>}
-      <DropdownMenuItem
-        onSelect={() => {
-          keepFocusAfterMenu();
-          void quickNote(nodeId);
-        }}
-      >
-        {quickNoteLabel}
-      </DropdownMenuItem>
+      <CommandItem id="terminal.review" ctx={ctx} />
+      <CommandItem id="terminal.minimize" ctx={ctx} />
+      {onDuplicate && <CommandItem id="terminal.duplicate" ctx={ctx} run={onDuplicate} />}
+      <CommandItem id="terminal.note" ctx={ctx} before={keepFocusAfterMenu} />
       {/* Its dummyplane:// address, which an agent reads with read_node. */}
-      <DropdownMenuItem onSelect={() => void copyNodeLink("terminal", nodeId)}>{copyLinkLabel}</DropdownMenuItem>
-      <LeaveGroupItem nodeId={nodeId} />
+      <CommandItem id="terminal.copyLink" ctx={ctx} />
+      <CommandItem id="terminal.leaveGroup" ctx={ctx} />
       <DropdownMenuSeparator />
-      {payload.agent === "claude" ? (
+      {resumes(payload) ? (
         <>
           <DropdownMenuLabel>{t.relaunch}</DropdownMenuLabel>
-          <DropdownMenuItem disabled={restarting} onSelect={() => relaunch("resume")}>
-            {t.resumeSession}
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={restarting} onSelect={newSession}>
-            {t.newSession}
-          </DropdownMenuItem>
-          <DropdownMenuItem disabled={restarting} onSelect={() => relaunch("continue")}>
-            {t.latestInFolder}
-          </DropdownMenuItem>
+          <CommandItem id="terminal.resumeSession" ctx={ctx} />
+          <CommandItem id="terminal.newSession" ctx={ctx} />
+          <CommandItem id="terminal.continueLatest" ctx={ctx} />
         </>
       ) : (
-        <DropdownMenuItem disabled={restarting} onSelect={() => relaunch("new")}>
-          {t.relaunch}
-        </DropdownMenuItem>
+        <CommandItem id="terminal.relaunch" ctx={ctx} />
       )}
       {/* The router's switch is in an agent's foot, beside Link, once; here only the way back to following Settings, while it is set (and where it has something to route). */}
       {!routerInertText(payload) && <RouterFollowItem nodeId={nodeId} />}
@@ -119,15 +94,13 @@ function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running
         <>
           <DropdownMenuSeparator />
           <DropdownMenuLabel>{t.modelChosen(modelLabel(payload.model))}</DropdownMenuLabel>
-          <DropdownMenuItem onSelect={() => nodesStore.getState().update(nodeId, { model: undefined })}>{t.modelDefault}</DropdownMenuItem>
+          <CommandItem id="terminal.modelDefault" ctx={ctx} />
         </>
       )}
       {running && (
         <>
           <DropdownMenuSeparator />
-          <DropdownMenuItem variant="destructive" onSelect={() => stopTerminal(nodeId)}>
-            {t.stopProcess}
-          </DropdownMenuItem>
+          <CommandItem id="terminal.stop" ctx={ctx} />
         </>
       )}
     </HeaderMenu>

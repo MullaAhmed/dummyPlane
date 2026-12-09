@@ -52,6 +52,9 @@ it("tells in English how long the agent has been in its state", async () => {
 });
 
 it("shows the header's menus and tooltips in English", async () => {
+  // The menu's rows are the registry's commands, which read the terminal in the store.
+  mockIPC(() => undefined);
+  await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload });
   const { host, root } = await mount(<TerminalHeader nodeId="batman" payload={payload} status={{ state: "stopped" }} onClose={() => {}} />);
   expect(host.querySelector('[aria-label="Agent"]')).not.toBeNull();
   expect(host.querySelector('[aria-label="More actions"]')).not.toBeNull();

@@ -58,6 +58,13 @@ async function openMore(host: HTMLElement) {
 
 const textOf = (items: HTMLElement[]) => items.map((item) => item.textContent);
 
+/** The terminal in the store, as the app has it: the menu's rows are the registry's commands, which read it there. */
+async function seed(payload: object = claude, state: "running" | "stopped" = "stopped") {
+  mockIPC(() => undefined);
+  await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: { ...claude, ...payload } as TerminalPayload });
+  terminalStatusStore.getState().set("batman", state === "running" ? { state: "running" } : { state: "stopped" });
+}
+
 beforeEach(() => {
   // The router as before Settings had one: only a switch set on routes. The global setting has its own tests.
   modelRouterStore.setState({ on: false, levels: {} });
@@ -240,6 +247,7 @@ describe("the model router's switch", () => {
 it("keeps the essentials on its row and the rest behind « ⋯ »: Review, Restart, Minimize and Duplicate are menu entries", async () => {
   const onDuplicate = vi.fn();
   const onClose = vi.fn();
+  await seed(claude, "running");
   const view = await mount(<TerminalHeader nodeId="batman" payload={claude} status={{ state: "running" }} onDuplicate={onDuplicate} onClose={onClose} />);
   const labels = [...view.host.querySelectorAll("button")].map((b) => b.getAttribute("aria-label"));
   // The agent, Remote Control, Edit (its panel, beside the node), the menu, Close: no more. The model router is in the foot, beside Link.
@@ -280,6 +288,7 @@ it("holds its restart entries back while the terminal is being started again, an
 it("offers « Leave the group » in its menu when it stands in a group, and takes it out of the group", async () => {
   canvasStore.setState({ frames: [{ id: "g1", name: "Serveurs", x: 0, y: 0, width: 10, height: 10, group: { role: "backend", pantheon: "egypt" }, memberIds: ["batman"] }] });
   try {
+    await seed({ agent: "shell" });
     const view = await mount(<TerminalHeader nodeId="batman" payload={{ ...claude, agent: "shell" }} status={{ state: "stopped" }} />);
     const items = await openMore(view.host);
     expect(textOf(items())).toEqual(["Review changes", "Minimize", "Quick note", "Copy link", "Leave the group", "Restart"]);
@@ -293,7 +302,7 @@ it("offers « Leave the group » in its menu when it stands in a group, and take
 
 it("restarts a Claude session three ways, and stops the process, from its menu", async () => {
   mockIPC(() => undefined);
-  await nodesStore.getState().create("batman", { workspaceId: "w1", kind: "terminal", payload: { ...claude } });
+  await seed(claude, "running");
   const view = await mount(<TerminalHeader nodeId="batman" payload={claude} status={{ state: "running" }} />);
   const pick = async (text: string) => {
     const items = await openMore(view.host);
@@ -311,6 +320,7 @@ it("restarts a Claude session three ways, and stops the process, from its menu",
 });
 
 it("restarts any other agent with one entry, and offers no Stop once nothing runs", async () => {
+  await seed({ agent: "shell" });
   const view = await mount(<TerminalHeader nodeId="batman" payload={{ ...claude, agent: "shell" }} status={{ state: "stopped" }} />);
   const items = await openMore(view.host);
   expect(textOf(items())).toEqual(["Review changes", "Minimize", "Quick note", "Copy link", "Restart"]);
@@ -451,6 +461,7 @@ it("keeps native titles off the header and its buttons: the terminal's title is 
 });
 
 it("writes a quick note from « ⋯ », and the closing menu leaves the keyboard in the note", async () => {
+  await seed();
   const view = await mount(<TerminalHeader nodeId="batman" payload={claude} status={{ state: "stopped" }} />);
   const items = await openMore(view.host);
   const entry = items().find((item) => item.textContent === "Quick note")!;
@@ -469,6 +480,7 @@ it("writes a quick note from « ⋯ », and the closing menu leaves the keyboard
 it("copies its dummyplane:// link from « ⋯ », which an agent reads with read_node: Excalidraw's link bar is hidden on nodes", async () => {
   const writeText = vi.fn(() => Promise.resolve());
   Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  await seed();
   const view = await mount(<TerminalHeader nodeId="batman" payload={claude} status={{ state: "stopped" }} />);
   const items = await openMore(view.host);
   await act(async () => items().find((item) => item.textContent === "Copy link")!.click());
