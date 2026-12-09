@@ -91,11 +91,13 @@ const MISSION_DOT: Record<MissionState, DotState> = {
 const MAX_BLOCKED_ASKED = 2;
 
 /**
- * The team's columns: its dot, its name (as wide as the longest, up to 6.5 rem), its task (what is left), its steps, the
- * model when a member has one, the state word (fixed, so it never moves), the time and the diff, each as wide as its widest.
+ * The team's columns, left to right: its dot, its name (as wide as the longest, up to 6.5 rem), its state word (fixed), its
+ * task (what is left, the one column that stretches), its steps, the model when a member has one, the time and the diff.
+ * Everything that grows with a figure (steps, time, a "66 / 25 min over") stands right of the task, so the state word keeps
+ * its place from one look to the next; the steps and the time hold the width of their usual figures (audit 3 F-17).
  */
-const TEAM_COLUMNS = "grid-cols-[auto_fit-content(6.5rem)_minmax(0,1fr)_auto_6rem_auto_auto]";
-const TEAM_COLUMNS_MODEL = "grid-cols-[auto_fit-content(6.5rem)_minmax(0,1fr)_auto_auto_6rem_auto_auto]";
+const TEAM_COLUMNS = "grid-cols-[auto_fit-content(6.5rem)_6rem_minmax(0,1fr)_minmax(5.5rem,auto)_minmax(5.5rem,auto)_auto]";
+const TEAM_COLUMNS_MODEL = "grid-cols-[auto_fit-content(6.5rem)_6rem_minmax(0,1fr)_minmax(5.5rem,auto)_auto_minmax(5.5rem,auto)_auto]";
 
 /** A member's report as its dot reads it: the word at the row's end and the dot say one thing. */
 const DOT_REPORT: Record<Report["status"], TerminalReportStatus> = { termine: "done", bloque: "blocked", echec: "failed" };
@@ -827,6 +829,10 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
           <li key={member.nodeId || member.name} data-member={member.name} className="col-span-full grid grid-cols-subgrid items-center rounded-md bg-dp-card px-2 py-1">
             <AgentDot nodeId={member.nodeId} report={member.report && DOT_REPORT[member.report.status]} />
             <span className="truncate font-medium text-dp-text">{member.name}</span>
+            {/* The state word, in its own column: an agent at rest or stopped that reported says its report (once), the rest say what they do. */}
+            <span data-member-state className="truncate">
+              {(state === "inactif" || state === "arrêté") && member.report ? <ReportWord report={member.report} merged={countsMerged(mission, member)} /> : t.agent[state]}
+            </span>
             {/* Its task, and the tasks it finished before this one. */}
             <span className="flex min-w-0 items-center gap-2">
               {/* Cut at the column's end, its whole text the native title of what truncates (docs/design-system.md, Hints). */}
@@ -849,11 +855,11 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
             </span>
             {/* The steps it went through, counted and named: a column of its own, a cell where it has none. */}
             <span className="justify-self-end font-mono text-dp-text-3 tabular-nums">{steps.length > 0 ? t.steps(done, steps.length) : ""}</span>
-            {withModel && <span className="truncate text-dp-text-3">{modelOf(member)}</span>}
-            {/* The state word, in its own column: an agent at rest or stopped that reported says its report (once), the rest say what they do. */}
-            <span data-member-state className="truncate">
-              {(state === "inactif" || state === "arrêté") && member.report ? <ReportWord report={member.report} merged={countsMerged(mission, member)} /> : t.agent[state]}
-            </span>
+            {withModel && (
+              <span data-member-model className="truncate text-dp-text-3">
+                {modelOf(member)}
+              </span>
+            )}
             {/* The time, right-aligned in its column; a cell stays where there is none, so the columns after it keep theirs. */}
             {member.handedTo ? (
               <span className="justify-self-end">→ {member.handedTo}</span>

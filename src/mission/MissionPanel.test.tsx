@@ -935,7 +935,7 @@ it("asks a blocked member's question as a decision in the foot, and its first li
   agentActivityStore.setState({ activities: {} });
 });
 
-it("keeps the team in fixed columns: the state word stands in its own cell, the model before it, the steps counted and named (audit 3 F-17)", async () => {
+it("keeps the team in fixed columns: the state word stands in its own cell right after the name, the steps and the model after the task, counted and named (audit 3 F-17)", async () => {
   const ids = ["batman", "robin"];
   for (const id of ids) {
     await nodesStore.getState().create(id, {
@@ -949,10 +949,12 @@ it("keeps the team in fixed columns: the state word stands in its own cell, the 
   const member = (nodeId: string, name: string, model?: string) => ({ nodeId, name, task: "Login", budgetMin: 20, linked: true, branch: "b", worktree: "C:/w", sentAt: 0, ...(model ? { model } : {}) });
   await show({ state: "en_cours", name: "Auth", members: [member("batman", "Batman", "claude-sonnet-5-5"), member("robin", "Robin")] });
   const rows = [...host.querySelectorAll<HTMLElement>("[data-member]")];
-  // Every row has the same cells, in the same order: the state word is the same child on each, never after a variable run of facts.
+  // Every row has the same cells, in the same order: the state word is the same child on each, never after a variable run of facts,
+  // and nothing that grows with a figure (the steps, the model, the time, a "66 / 25 min over") stands left of it, so it keeps its place from one look to the next.
   const cells = (row: HTMLElement) => [...row.children].filter((c) => !c.hasAttribute("data-member-asks"));
   expect(rows.map((row) => cells(row).length)).toEqual([cells(rows[0]).length, cells(rows[0]).length]);
-  expect(rows.map((row) => cells(row).findIndex((c) => c.hasAttribute("data-member-state")))).toEqual([5, 5]);
+  expect(rows.map((row) => cells(row).findIndex((c) => c.hasAttribute("data-member-state")))).toEqual([2, 2]);
+  expect(rows.map((row) => cells(row).findIndex((c) => c.hasAttribute("data-member-model")))).toEqual([5, 5]);
   expect(rows.map((row) => row.querySelector("[data-member-state]")!.textContent)).toEqual(["working", "waiting"]);
   // Fractions are named and spaced, never bare and side by side.
   expect(rows[0].textContent).toContain("2 / 4 steps");
@@ -973,7 +975,7 @@ it("names a Codex team's model on each row, 'Codex default' when none is mapped,
   agentActivityStore.setState({ activities: Object.fromEntries(ids.map((id) => [id, { activity: "idle", since: 0 }])) });
   const member = (nodeId: string, name: string, model?: string) => ({ nodeId, name, task: "Login", budgetMin: 20, linked: true, branch: "b", worktree: "C:/w", sentAt: 0, ...(model ? { model } : {}) });
   await show({ state: "en_cours", name: "Auth", members: [member("batman", "Batman", "gpt-5.5-codex"), member("robin", "Robin")] }, "codex");
-  const model = (name: string) => host.querySelector(`[data-member="${name}"] [data-member-state]`)!.previousElementSibling!.textContent;
+  const model = (name: string) => host.querySelector(`[data-member="${name}"] [data-member-model]`)!.textContent;
   expect([model("Batman"), model("Robin")]).toEqual(["gpt-5.5-codex", "Codex default"]);
   nodesStore.setState({ nodes: {} });
   terminalStatusStore.setState({ statuses: {} });
