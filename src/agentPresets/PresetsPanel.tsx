@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Plus, Settings2, SlidersHorizontal, X } from "lucide-react";
+import { agentsStore, isAvailable, useAgents } from "@/agents/agentsStore";
+import { agentInk, AGENTS } from "@/agents/catalog";
+import { requestUi } from "@/commands/uiRequests";
 import { EmptyState } from "@/components/EmptyState";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { InlineProblem } from "@/components/InlineProblem";
@@ -140,6 +143,10 @@ function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeav
   useEffect(() => {
     if (projectId) void agentPresetsStore.getState().load(projectId);
   }, [projectId]);
+  // Which CLIs are installed greys the rows of the others: looked for once, as the ＋ menu does when it opens.
+  useEffect(() => {
+    if (!agentsStore.getState().loaded) void agentsStore.getState().load().catch(() => undefined);
+  }, []);
 
   /** A blank preset, then Settings on it with its name field ready to type: the pop-up goes, the keyboard with the page. */
   const newPreset = async () => {
@@ -211,6 +218,7 @@ function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeav
               isSubagentDefault={preset.id === subagentDefaultId}
               canvas={canvas}
               onLaunched={onLeave}
+              onLeave={onLeave}
               onDrag={onDrag}
             />
           </li>
@@ -258,41 +266,69 @@ function PanelRow(props: {
   isSubagentDefault: boolean;
   canvas: boolean;
   onLaunched: () => void;
+  onLeave: () => void;
   onDrag: (on: boolean) => void;
 }) {
-  const { preset, canvas } = props;
+  const { preset } = props;
   const t = useMessages(agentPresetsMessages);
+  const meta = AGENTS[preset.agent];
+  // Before the agents are known nothing is greyed (the panel looks for them as it opens).
+  const installed = useAgents((s) => !s.loaded || isAvailable(s.agents, preset.agent));
+  const canvas = props.canvas && installed;
   const summary = [preset.model ? modelLabel(preset.model) : t.routerShort, ...presetCounts(preset, t.counts)].join(" · ");
   return (
-    <button
-      type="button"
-      data-panel-preset={preset.id}
-      aria-label={t.panel.start(preset.name)}
-      aria-disabled={!canvas}
-      draggable={canvas}
-      onDragStart={(e) => {
-        startPresetDrag(e, preset.id, preset.name);
-        props.onDrag(true);
-      }}
-      onDragEnd={() => {
-        endPresetDrag();
-        props.onDrag(false);
-      }}
-      onClick={() => {
-        if (canvas) void launchPresetAt(preset.id).then((node) => node && props.onLaunched());
-      }}
-      className={cn(
-        "block w-full rounded-md px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none focus-visible:ring-inset",
-        canvas ? "cursor-grab hover:bg-dp-hover active:cursor-grabbing" : "cursor-not-allowed",
-      )}
-    >
-      <span className="flex items-center gap-2">
-        <span title={preset.name} className={cn("min-w-0 flex-1 truncate text-(length:--text-ui) leading-5", canvas ? "text-dp-text" : "text-dp-text-3")}>
-          {preset.name}
+    <div className="flex items-start gap-1">
+      <button
+        type="button"
+        data-panel-preset={preset.id}
+        aria-label={t.panel.start(preset.name)}
+        aria-disabled={!canvas}
+        draggable={canvas}
+        onDragStart={(e) => {
+          startPresetDrag(e, preset.id, preset.name);
+          props.onDrag(true);
+        }}
+        onDragEnd={() => {
+          endPresetDrag();
+          props.onDrag(false);
+        }}
+        onClick={() => {
+          if (canvas) void launchPresetAt(preset.id).then((node) => node && props.onLaunched());
+        }}
+        className={cn(
+          "block min-w-0 flex-1 rounded-md px-2 py-1.5 text-left focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none focus-visible:ring-inset",
+          canvas ? "cursor-grab hover:bg-dp-hover active:cursor-grabbing" : "cursor-not-allowed",
+        )}
+      >
+        <span className="flex items-center gap-2">
+          {/* The CLI the preset runs on, by its mark: the start button says nothing of it otherwise. */}
+          <meta.Icon data-preset-agent={preset.agent} aria-hidden className="size-3.5 shrink-0" style={{ color: installed ? agentInk(meta.tint) : undefined }} />
+          <span title={preset.name} className={cn("min-w-0 flex-1 truncate text-(length:--text-ui) leading-5", canvas ? "text-dp-text" : "text-dp-text-3")}>
+            {preset.name}
+          </span>
+          <Marks isDefault={props.isDefault} isSubagentDefault={props.isSubagentDefault} />
         </span>
-        <Marks isDefault={props.isDefault} isSubagentDefault={props.isSubagentDefault} />
-      </span>
-      <span className="block truncate text-xs text-dp-text-3">{summary}</span>
-    </button>
+        <span data-preset-summary className="block truncate text-xs text-dp-text-3">
+          {installed ? summary : t.panel.notInstalled(meta.label)}
+        </span>
+      </button>
+      {!installed && (
+        // Beside the greyed row, not in it: a button cannot hold one. The ＋ menu's own install step shows the command before it runs.
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          data-install-agent={preset.agent}
+          aria-label={t.panel.installLabel(meta.label)}
+          onClick={() => {
+            props.onLeave();
+            requestUi({ kind: "agentMenu", view: { install: preset.agent } });
+          }}
+          className="mt-1.5 shrink-0 px-2 font-normal"
+        >
+          {t.panel.install}
+        </Button>
+      )}
+    </div>
   );
 }

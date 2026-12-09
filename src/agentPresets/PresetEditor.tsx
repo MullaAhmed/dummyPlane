@@ -1,5 +1,6 @@
 import { useId, useState, type ReactNode } from "react";
 import { Copy, Trash2, TriangleAlert } from "lucide-react";
+import { agentInk, AGENTS } from "@/agents/catalog";
 import { canvasMessages } from "@/canvas/messages";
 import { ExtensionListView, folderName, Note, type ExtensionKind, type ExtensionLists } from "@/canvas/ExtensionList";
 import { InlineProblem } from "@/components/InlineProblem";
@@ -121,6 +122,7 @@ function countMissing(preset: AgentPreset, lists: ExtensionLists, missing: Prese
 
 function General(props: Parameters<typeof PresetEditor>[0]) {
   const { projectId, preset } = props;
+  const AgentGlyph = AGENTS[preset.agent].Icon;
   const t = useMessages(agentPresetsMessages);
   const g = t.general;
   const sel = useMessages(canvasMessages).selection;
@@ -171,19 +173,12 @@ function General(props: Parameters<typeof PresetEditor>[0]) {
         />
         <SettingRow
           label={g.agent}
+          // Its CLI, said plainly: a preset runs on one CLI, and Claude is the only one for now (the choice comes with presets for every CLI).
           control={({ id, describedBy }) => (
-            <Select value="claude" onValueChange={() => undefined}>
-              <SelectTrigger id={id} size="sm" aria-describedby={describedBy} className={CONTROL}>
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="claude">{g.claude}</SelectItem>
-                {/* Shown, never picked: greyed by its ink, its reason beside it (docs/design-system.md, Disabled). */}
-                <SelectItem value="codex" disabled className="data-disabled:text-dp-text-3 data-disabled:opacity-100">
-                  {g.codex} · {g.codexLater}
-                </SelectItem>
-              </SelectContent>
-            </Select>
+            <span id={id} data-preset-agent={preset.agent} aria-describedby={describedBy} className="flex items-center gap-2 text-(length:--text-ui) text-dp-text">
+              <AgentGlyph className="size-4" style={{ color: agentInk(AGENTS[preset.agent].tint) }} />
+              {AGENTS[preset.agent].label}
+            </span>
           )}
         />
       </SettingsGroup>

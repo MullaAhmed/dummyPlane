@@ -57,10 +57,6 @@ export const agentPresetsMessages = defineMessages({
     name: "Name",
     nameHint: "Sub-agents name it: spawn_agent(preset)",
     agent: "Agent",
-    claude: "Claude",
-    codex: "Codex",
-    // Shown, never picked: Codex comes in a later version (docs/design/agent-presets.md, Decided 2).
-    codexLater: "later",
     launch: "Launch",
     model: "Model",
     // No model: the router picks it from a sub-agent's level, else the terminal's own model or the agent's settings.
@@ -177,5 +173,11 @@ export const agentPresetsMessages = defineMessages({
     noCanvas: "Show a canvas to start an agent from a preset",
     launchFailed: "Could not start the agent",
     launchNext: "Check the repo's folder, then try again",
+    /** A preset whose CLI is not on this PC: its row says so, and Install opens the ＋ menu's install step. */
+    notInstalled: (cli: string) => `${cli} not installed`,
+    install: "Install",
+    installLabel: (cli: string) => `Install ${cli}`,
+    notInstalledTitle: (cli: string) => `${cli} is not installed`,
+    notInstalledNext: "Install it from the ＋ menu, then start the preset again",
   },
 });

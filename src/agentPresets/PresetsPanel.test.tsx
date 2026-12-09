@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { agentsPanelStore } from "@/agents/agentsPanelState";
+import { agentsStore } from "@/agents/agentsStore";
+import { pendingUiRequest } from "@/commands/uiRequests";
 import { launchAgent } from "@/agents/launchAgent";
 import { toastError } from "@/lib/errorToast";
 import { settingsPageStore, stopWaitingForSettings } from "@/settings/settingsStore";
@@ -37,6 +39,8 @@ let host: HTMLDivElement;
 let root: Root;
 /** The database's settings, as the faked backend keeps them. */
 let settings: Map<string, unknown>;
+/** What `list_agents` finds on this PC: Claude, by default. */
+let installedAgents: { id: string; available: boolean }[];
 
 const preset = (id: string, name: string, patch: Partial<AgentPreset> = {}): AgentPreset => ({
   id,
@@ -70,6 +74,8 @@ const playwright: AgentPresetTemplate = {
 
 beforeEach(() => {
   settings = new Map();
+  installedAgents = [{ id: "claude", available: true }];
+  agentsStore.setState({ agents: [], shells: [], loaded: false });
   mockIPC((cmd, args) => {
     const a = (args ?? {}) as Record<string, unknown>;
     if (cmd === "get_setting") return settings.get(a.key as string) ?? null;
@@ -78,6 +84,8 @@ beforeEach(() => {
       return null;
     }
     // In a project Settings opens as a workspace tab of its own: the backend creates it, as it does for Notes.
+    if (cmd === "list_agents") return installedAgents;
+    if (cmd === "list_shells") return [];
     if (cmd === "create_workspace") return { id: "s1", projectId: PROJECT, name: a.name, position: 1, pantheon: null, kind: a.kind, folder: null };
     return undefined;
   });
@@ -299,6 +307,50 @@ describe("starting an agent from a preset", () => {
     expect(rowOf("a").getAttribute("aria-disabled")).toBe("false");
     await act(async () => rowOf("a").click());
     await vi.waitFor(() => expect(launchAgent).toHaveBeenCalledWith("claude", expect.any(Object), expect.any(Object), "a"));
+  });
+
+  it("shows the CLI each preset runs on, by its mark", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    expect(rowOf("a").querySelector('[data-preset-agent="claude"]')).not.toBeNull();
+  });
+
+  describe("on a PC without its CLI", () => {
+    beforeEach(() => {
+      installedAgents = [{ id: "claude", available: false }];
+    });
+
+    it("greys the row with \"Claude not installed\" and an Install beside it, and starts nothing on a click", async () => {
+      hold([preset("a", "Alpha")]);
+      await show();
+      await vi.waitFor(() => expect(rowOf("a").getAttribute("aria-disabled")).toBe("true"));
+      expect(rowOf("a").getAttribute("draggable")).toBe("false");
+      expect(rowOf("a").querySelector("[data-preset-summary]")!.textContent).toBe("Claude not installed");
+      await act(async () => rowOf("a").click());
+      expect(launchAgent).not.toHaveBeenCalled();
+      expect(panel()).not.toBeNull();
+    });
+
+    it("opens the ＋ menu's install step from its Install, and the pop-up goes", async () => {
+      hold([preset("a", "Alpha")]);
+      await show();
+      const install = await vi.waitFor(() => {
+        const button = document.body.querySelector<HTMLButtonElement>('[data-install-agent="claude"]');
+        expect(button).not.toBeNull();
+        return button!;
+      });
+      expect(install.getAttribute("aria-label")).toBe("Install Claude");
+      await press(install);
+      expect(pendingUiRequest()).toEqual({ kind: "agentMenu", view: { install: "claude" } });
+      await vi.waitFor(() => expect(panel()).toBeNull());
+    });
+
+    it("starts no other CLI for a drop either: it says what is missing", async () => {
+      hold([preset("a", "Alpha")]);
+      await expect(launchPresetAt("a", { x: 400, y: 300 })).resolves.toBeNull();
+      expect(launchAgent).not.toHaveBeenCalled();
+      expect(toastError).toHaveBeenCalledWith("Claude is not installed", { next: "Install it from the ＋ menu, then start the preset again" });
+    });
   });
 
   it("drops an agent where the preset was dropped", async () => {
