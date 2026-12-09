@@ -178,6 +178,7 @@ export const catalogMessages = defineMessages({
       "window.maximize": e("Maximize", "window", "maximize", "restore", "fullscreen"),
       "window.close": e("Close dummyPlane", "window", "close", "quit", "exit"),
       "app.settings": e("Open settings", "settings", "preferences", "options", "config"),
+      "app.settings.menus": e("Customise menus…", "menus", "customise", "customize", "hide", "pin", "reorder", "settings", "rows", "rings"),
       "app.settings.modelLevels": e("Models by level", "model", "router", "level", "codex", "settings"),
       "app.settings.fleetAgent": e("Fleet agent…", "fleet", "cli", "agent", "codex", "claude", "settings"),
       "app.about": e("About dummyPlane", "version", "help", "about"),

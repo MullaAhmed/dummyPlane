@@ -30,6 +30,7 @@ export const APP: readonly Command[] = [
   command("window.close", { section: windowSection, available: always, run: () => closeWindow() }),
   // Settings opens as the project's Settings tab (ProjectView draws it): offered in a project only. On screen already, Ctrl+, hands it the keyboard.
   command("app.settings", { section: help, shortcut: "Ctrl+,", available: inProject, run: () => (settingsOpen() ? void enterSettings() : openSettings()) }),
+  command("app.settings.menus", { section: help, available: inProject, run: () => void openSettings("menus") }),
   command("app.settings.modelLevels", { section: help, available: inProject, run: () => openSettingsAt("agents", "[data-model-levels]") }),
   // Opens the choice itself, in its dialog, not Settings: a command opened it, so it shows at once. In Help with the other
   // settings, not in Agents, where "fleet" would rank it between Fleet and Fleet: <type>, the commands that make one.

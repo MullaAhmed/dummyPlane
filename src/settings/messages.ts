@@ -18,6 +18,7 @@ export const settingsMessages = defineMessages({
     fleets: "Fleets",
     alerts: "Alerts",
     canvas: "Canvas",
+    menus: "Menus",
     updates: "Updates",
     help: "Help",
   },

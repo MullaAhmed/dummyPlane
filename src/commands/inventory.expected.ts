@@ -54,6 +54,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "app.logs",
     "app.settings",
     "app.settings.fleetAgent",
+    "app.settings.menus",
     "app.settings.modelLevels",
     "app.troubleshoot",
     "app.updates",

@@ -1,5 +1,5 @@
 import { lazy, type ComponentType } from "react";
-import { Bell, Bot, LayoutGrid, LifeBuoy, Network, Palette, RefreshCw, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Bell, Bot, LayoutGrid, LifeBuoy, Menu, Network, Palette, RefreshCw, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import type { settingsMessages } from "./messages";
 import { AgentsSection } from "./sections/AgentsSection";
 import { AlertsSection } from "./sections/AlertsSection";
@@ -35,6 +35,8 @@ export interface SettingsSection {
 const AgentPresetsSection = lazy(() => import("@/agentPresets/AgentPresetsSection"));
 // Fleet types' too (`src/fleetTypes/`): it reads the agent presets, so it comes after them.
 const FleetTypesSection = lazy(() => import("@/fleetTypes/FleetTypesSection"));
+// Menus' too: the editor of the menus' layouts (`src/menus/`).
+const MenusSection = lazy(() => import("./sections/MenusSection"));
 
 export const SETTINGS_SECTIONS = [
   { id: "appearance", label: (t) => t.sections.appearance, icon: Palette, component: AppearanceSection, layout: "form" },
@@ -43,6 +45,7 @@ export const SETTINGS_SECTIONS = [
   { id: "fleets", label: (t) => t.sections.fleets, icon: Network, component: FleetTypesSection, layout: "full" },
   { id: "alerts", label: (t) => t.sections.alerts, icon: Bell, component: AlertsSection, layout: "form" },
   { id: "canvas", label: (t) => t.sections.canvas, icon: LayoutGrid, component: CanvasSection, layout: "form" },
+  { id: "menus", label: (t) => t.sections.menus, icon: Menu, component: MenusSection, layout: "full" },
   { id: "updates", label: (t) => t.sections.updates, icon: RefreshCw, component: UpdatesSection, layout: "form" },
   { id: "help", label: (t) => t.sections.help, icon: LifeBuoy, component: HelpSection, layout: "form" },
 ] as const satisfies readonly SettingsSection[];
