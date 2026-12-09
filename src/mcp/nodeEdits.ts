@@ -11,6 +11,7 @@ import { oneLine } from "@/mission/mission";
 import { noteHostsOf } from "@/nodes/note/link";
 import { nodeNameOf, nodesStore } from "@/store/nodes";
 import { refused, said, type ToolResult } from "./agentTools";
+import { closeOwnAgent, closeOwnAgentSpec } from "./closeOwnAgent";
 import { fitted, lined, shortened, shortenedKeepingLines } from "./compact";
 import { readDrawings } from "./drawRead";
 import { editMessages } from "./editMessages";
@@ -26,8 +27,11 @@ import { stateWord } from "./teamState";
 
 const t = () => messages(editMessages).nodes;
 
-/** The tools' names: the agent's and the Fleet's lists carry them, the Manager's does not. */
-export const NODE_TOOLS: ReadonlySet<string> = new Set(["list_nodes", "delete_node"]);
+/**
+ * The tools' names: the agent's and the Fleet's lists carry them, the Manager's does not (its close_agent is its own,
+ * `./fleetTools.ts`; the router sends it there first).
+ */
+export const NODE_TOOLS: ReadonlySet<string> = new Set(["list_nodes", "delete_node", "close_agent"]);
 
 /** What list_nodes lists, in the order it lists them. A board is a Kanban node; a drawing is an agent's, a sketch the user's. */
 export const LIST_KINDS = ["terminal", "fleet", "output", "board", "file", "note", "group", "drawing", "sketch"] as const;
@@ -121,6 +125,7 @@ export function nodeEditTools() {
   return [
     { name: "list_nodes", description: d.description, inputSchema: { type: "object", properties: { kind: { type: "string", enum: [...LIST_KINDS], description: d.kind } } } },
     { name: "delete_node", description: del.description, inputSchema: { type: "object", properties: { node: { type: "string", description: del.node } }, required: ["node"] } },
+    closeOwnAgentSpec(),
   ];
 }
 
@@ -217,6 +222,8 @@ export function nodeEditTool(callerId: string, name: string, args: Record<string
       return listNodes(callerId, args);
     case "delete_node":
       return deleteNode(callerId, args);
+    case "close_agent":
+      return closeOwnAgent(callerId, args);
     default:
       return null;
   }

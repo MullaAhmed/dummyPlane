@@ -18,7 +18,7 @@ import { notify } from "./events";
 import type { MissionFlow } from "./flow";
 import type { Member, Mission } from "./mission";
 import { phasesLeft } from "./phases";
-import { HELD_MS, LOGIN_MS, MEMBER_IDLE_MS, RUNNER_IDLE_MS, UNHEARD_MS, checkStalls, forgetStalls, openWork, trackChildReport } from "./stalls";
+import { HELD_MS, LOGIN_MS, MEMBER_IDLE_MS, RUNNER_IDLE_MS, UNHEARD_MS, checkStalls, closedByParent, forgetStalls, openWork, trackChildReport } from "./stalls";
 import { setMission, updateMember } from "./store";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -194,6 +194,21 @@ describe("a sub-agent outside any mission", () => {
     checkStalls(2000);
     checkStalls(3000);
     expect(lines()).toEqual([["parent", expect.stringContaining("Your sub-agent Luke was closed with no report")]]);
+  });
+
+  it("says nothing of a sub-agent its own parent closes itself (close_agent), though it never reported", async () => {
+    const id = await spawn();
+    checkStalls(1000);
+    terminalStatusStore.getState().set(id, { state: "stopped" });
+    checkStalls(2000);
+    // Its stop was told, as ever; the close its parent asked for is not.
+    vi.mocked(notify).mockClear();
+    closedByParent([id]);
+    nodesStore.getState().close(id);
+    terminalStatusStore.getState().remove(id);
+    checkStalls(3000);
+    checkStalls(4000);
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it("says nothing of one that reported: idle, stopped or closed", async () => {

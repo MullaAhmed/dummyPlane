@@ -279,7 +279,6 @@ export const FLEET_ONLY = new Set([
   "land",
   "clean_up_mission",
   "clean_up_leftovers",
-  "close_agent",
   "move_card",
   "need_user",
   "pass_gate",
@@ -288,7 +287,7 @@ export const FLEET_ONLY = new Set([
 ]);
 
 /** Internal names of the Manager's own tools: a Fleet, or an agent, that calls one is told whose it is. */
-export const MANAGER_ONLY = new Set(["move_card", "need_user", "pass_gate", "message_fleet", "close_agent"]);
+export const MANAGER_ONLY = new Set(["move_card", "need_user", "pass_gate", "message_fleet"]);
 /** Internal names of the team's tools the Fleet keeps for a mission run the old way. */
 const LEGACY_INTERNAL = new Set(["next_task", "lire_sortie", "ecrire", "prolonger", "interrompre", "relaunch", "reattribuer", "fusionner", "terminer"]);
 /** Internal names of the Manager's tools; message_manager is not one of them, the Fleet's alone (`FLEET_ONLY`). */

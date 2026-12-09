@@ -11,8 +11,8 @@ import { isWire } from "./wires";
  * Taking nodes off a workspace's canvas, and back, for a tool of an agent (delete_board; `docs`: plan "board and node
  * tools"): the nodes' elements and the wires (`isWire`) bound to them are marked deleted in one scene write, on screen or
  * stored, and `restore` brings back those still deleted. Generalised from `deleteNote` and `restoreNotes`
- * (`@/nodes/note/notes`), which stay as they are. Never for a terminal: closing one stops its process, which a
- * restore cannot bring back (close_agent does that).
+ * (`@/nodes/note/notes`), which stay as they are. For a terminal only once its process ended (close_agent stops it,
+ * waits, then takes it off: `@/mcp/closeOwnAgent`): a restore brings back its node, never its process.
  */
 
 /**

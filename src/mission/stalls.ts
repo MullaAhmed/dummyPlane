@@ -79,6 +79,14 @@ const typed: Typed[] = [];
 type Found = "launching" | "running" | "stopped" | "closed";
 const spawnedFound = new Map<string, Found>();
 
+/**
+ * Sub-agents their own parent is closing (its close_agent): found closed from now on, so that the parent is not told,
+ * as of a close it did not ask for, that a sub-agent it just closed "was closed with no report".
+ */
+export function closedByParent(ids: readonly string[]) {
+  for (const id of ids) spawnedFound.set(id, "closed");
+}
+
 /** For tests: forget what was told. */
 export function forgetStalls() {
   forgetLimits();

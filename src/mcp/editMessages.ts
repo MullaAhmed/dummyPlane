@@ -52,6 +52,8 @@ export const editMessages = defineMessages({
     outputDeleted: (actor: string, title: string) => `${actor} deleted output "${title}"`,
     noteDeleted: (actor: string, start: string) => `${actor} deleted a quick note${start ? ` ("${start}")` : ""}`,
     fileDeleted: (actor: string, name: string) => `${actor} deleted file node "${name}"`,
+    /** close_agent of a parent: `subAgents` of its own sub-agents closed with it. */
+    agentClosed: (actor: string, agent: string, subAgents: number) => `${actor} closed ${agent}${subAgents > 0 ? ` (and ${subAgents} ${subAgents === 1 ? "sub-agent" : "sub-agents"})` : ""}`,
   },
   /** What draw and erase_drawing answer beyond what they did (`./drawTools.ts`). */
   draw: {
@@ -344,6 +346,33 @@ export const editMessages = defineMessages({
       member: (name: string, id: string, state: string) => `- ${name} (${id}), ${state}`,
       memberGroup: (name: string, id: string) => `- ${name} (${id})`,
     },
+  },
+  /** close_agent of a parent, in its own sub-agents (`./closeOwnAgent.ts`); the Manager's own is `fleet.close*` (`./messages.ts`). */
+  close: {
+    description:
+      "Close the terminal of one of your own sub-agents (an agent you opened with spawn_agent, or one of theirs) once it has reported or stopped, with its own sub-agents that are done: it leaves the canvas and its process ends. " +
+      "Never an agent at work, waiting for an answer or held by a dialog, nor one the user is at; never the user's own agents, a Fleet, a Manager or a mission's team agent. " +
+      "The user is told once, with an Undo that brings the terminals back on the canvas, stopped: a process cannot come back, so the user resumes them. Answers what was closed.",
+    arg: "The sub-agent to close: its name, or its id as list_nodes gives it. One of the agents you opened with spawn_agent, or theirs.",
+    /** `names`: the sub-agents of the caller on its canvas, joined; "" for none. */
+    whom: (names: string) => (names ? `Which sub-agent (agent)? Yours: ${names}.` : "Which sub-agent (agent)? You have none: close_agent closes only the agents you opened with spawn_agent, and theirs."),
+    ambiguous: (name: string, ids: string) => `Several sub-agents of yours are named ${name}: give one's id (${ids}).`,
+    notYours: (name: string, names: string) =>
+      `${name} is not a sub-agent of yours: close_agent closes only the agents you opened with spawn_agent, and theirs, once they reported or stopped. Never the user's agents, a Fleet, a Manager or a mission's team agent.${names ? ` Yours: ${names}.` : ""}`,
+    /** One of its own sub-agents is a mission's Manager or one of its team (its Manager closes the team). */
+    manager: (name: string) => `${name} is a mission's Manager: its Fleet's mission closes it. Nothing was closed.`,
+    team: (name: string) => `${name} is a mission's team agent: its Manager closes it. Nothing was closed.`,
+    gone: (name: string) => `${name}'s terminal is gone already: nothing to close.`,
+    notDone: (name: string) => `${name} has not reported and has not stopped: let it report (its report reaches you as a line), then close it. Nothing was closed.`,
+    /** `why`: what keeps it open, as the mission's cleanup says it (`openWhy`). */
+    open: (name: string, why: string) => `${name} stays open: ${why}. Nothing was closed.`,
+    /** Its process did not end in time: it is stopped meanwhile, and nothing left the canvas. */
+    notStopped: (name: string) => `${name} did not stop in time: nothing was closed. It is stopping; call close_agent again in a moment.`,
+    /** `subAgents`: how many of its own sub-agents closed with it. */
+    closed: (name: string, subAgents: number) =>
+      `${name}'s terminal is closed${subAgents > 0 ? `, with ${subAgents} of its own ${subAgents === 1 ? "sub-agent" : "sub-agents"}` : ""}. The user was told once and can bring ${subAgents > 0 ? "them" : "it"} back with Undo, stopped: a process cannot come back, so the user resumes ${subAgents > 0 ? "them" : "it"}.`,
+    /** `names`: its sub-agents that are not done and stay open, joined. */
+    stays: (names: string) => ` Still open, as they are not done: ${names}.`,
   },
   /** What the Undo of a change to the scene (`@/agents/sceneUndo`) answers when it could not put everything back. */
   sceneUndo: {
