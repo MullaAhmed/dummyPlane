@@ -28,6 +28,7 @@ import {
   runsFleet,
   showsSteps,
   SOURCES,
+  type Capability,
   type CellState,
 } from "./capabilities";
 import { DELETES_NOT_BLOCKED } from "./catalog";
@@ -161,6 +162,42 @@ describe("the capability table: today's abilities, unchanged by it", () => {
     // Gemini's is built (a deny-all admin policy) and not yet run on Gemini: it counts here, and carries no Fleet (above).
     expect(agentsWith("readOnly")).toEqual(["claude", "codex", "gemini"]);
     expect(agentsWith("readOnly").filter((agent) => !cellOf(agent, "readOnly").unverified)).toEqual(["claude", "codex"]);
+  });
+});
+
+describe("Grok Build's cells, settled from its open documentation (AN-31)", () => {
+  const state = (cell: Capability) => cellOf("grok", cell).state;
+
+  it("has no per-launch route for its tools, state hooks, role file or lists, and says which one it does have", () => {
+    // What it can do is one-time and static, read from the terminal's environment: built by no card yet.
+    for (const cell of ["tools", "activity", "waiting", "deleteGuard", "mirrors"] as const) expect(state(cell), cell).toBe("buildable");
+    expect(cellOf("grok", "tools").how).toContain("${DUMMYPLANE_MCP_URL}");
+    expect(cellOf("grok", "tools").how).toContain("GROK_CONFIG");
+    expect(cellOf("grok", "activity").how).toContain("${DUMMYPLANE_HOOK_URL}");
+    // The role and the preset's instructions are one line on its command line; the lists have no switch at all.
+    expect(state("role")).toBe("buildable");
+    expect(state("instructions")).toBe("buildable");
+    expect(cellOf("grok", "role").how).toContain("one line");
+    expect(state("extras")).toBe("limit");
+    expect(limitOf("grok", "extras")).toMatch(/no per-launch switch/);
+  });
+
+  it("carries no Fleet: no tools, and a read-only rail that holds on Linux and macOS alone", () => {
+    expect(runsFleet("grok")).toBe(false);
+    expect(fleetBlocker("grok")?.capability).toBe("tools");
+    expect(cellOf("grok", "readOnly").how).toContain("--sandbox read-only");
+    expect(can("grok", "readOnly")).toBe(false);
+    // Its usage is `grok usage <id>`, asked at a turn's end the hooks would tell.
+    expect(cellOf("grok", "usage").how).toContain("grok usage");
+    expect(can("grok", "usage")).toBe(false);
+  });
+
+  it("names a source for each, and each source is in the table", () => {
+    for (const cell of ["tools", "role", "activity", "waiting", "readOnly", "extras", "instructions", "usage", "deleteGuard", "mirrors"] as const) {
+      const source = cellOf("grok", cell).source;
+      expect(source, cell).toMatch(/^S6[3-8]$/);
+      expect(SOURCES[source!], cell).toContain("grok-build");
+    }
   });
 });
 

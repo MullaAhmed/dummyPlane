@@ -412,7 +412,8 @@ describe("the fold of what the CLI does not do", () => {
   it("lists what a Grok Build has not yet, and no longer its Permissions nor Effort", async () => {
     await show(terminal("grok"));
     await act(async () => fold()!.click());
-    expect(foldRows()).toEqual(expect.arrayContaining(["Remote Control: Not yet on Grok Build", "Skills, plugins, MCP servers: Not yet on Grok Build"]));
+    // Skills, plugins and MCP servers are a limit now: its documentation lists no per-launch switch for them.
+    expect(foldRows()).toEqual(expect.arrayContaining(["Remote Control: Not yet on Grok Build", "Skills, plugins, MCP servers: Grok Build has no per-launch switch for skills, plugins or MCP servers in its documentation: they follow its settings"]));
     expect(foldRows().join("\n")).not.toMatch(/Effort|Permissions/);
   });
 

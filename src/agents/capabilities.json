@@ -882,27 +882,27 @@
       },
       "cells": {
         "tools": {
-          "state": "probe",
-          "how": "grok mcp add keeps a server in its config; a per-session file is not documented",
-          "source": "S40",
+          "state": "buildable",
+          "how": "one-time registration, with the person's yes: `grok mcp add` writes [mcp_servers.dummyplane] into ~/.grok/config.toml with a url and an Authorization header that read ${DUMMYPLANE_MCP_URL} and ${DUMMYPLANE_MCP_TOKEN}, which Grok expands at load time from the terminal's environment, so each launch brings its own values. No per-launch file: the GROK_CONFIG overlay drops mcp_servers, and a project's .grok/config.toml would write into the repo",
+          "source": "S63",
           "check": "cli-not-installed"
         },
         "role": {
           "state": "buildable",
-          "how": "--rules <text> is appended to the system prompt",
-          "source": "S40",
+          "how": "--rules <TEXT> (alias --append-system-prompt) appends to the system prompt of one session. It is one line typed into a shell: a multi-line role cannot go that way, and no per-session file exists (extra_rule_dirs is read from config.toml alone)",
+          "source": "S65",
           "check": "cli-not-installed"
         },
         "activity": {
-          "state": "probe",
-          "how": "hooks in ~/.grok/hooks (Notification, Stop, UserPromptSubmit); a per-session file is not documented",
-          "source": "S40",
+          "state": "buildable",
+          "how": "http hooks in ~/.grok/hooks/dummyplane.json (always trusted), their url read from ${DUMMYPLANE_HOOK_URL}: UserPromptSubmit for working, the idle_prompt Notification for idle (Stop is a gate that fires again on each continuation); the same one-time yes as the tools",
+          "source": "S64",
           "check": "cli-not-installed"
         },
         "waiting": {
-          "state": "probe",
-          "how": "its Notification hook: what it carries is not documented",
-          "source": "S40",
+          "state": "buildable",
+          "how": "the permission_prompt Notification fires only while a permission UI is waiting; what its payload carries is not documented, so the question's text stays the screen reader's (dialogs)",
+          "source": "S64",
           "check": "cli-not-installed"
         },
         "dialogs": {
@@ -966,27 +966,27 @@
           "check": "cli-not-installed"
         },
         "readOnly": {
-          "state": "probe",
-          "how": "--disallowed-tools and --deny rules: that they hold is not shown",
-          "source": "S40",
+          "state": "buildable",
+          "how": "--sandbox read-only: kernel-enforced, Landlock on Linux and Seatbelt on macOS, none on Windows. There --deny 'Bash', 'Edit' and 'Write' stop Grok's own tools, but a user's MCP server can still write: a deny of MCP tools cannot spare dummyPlane's own, since deny beats every allow",
+          "source": "S67",
           "check": "cli-not-installed"
         },
         "addDirs": {
           "state": "probe",
-          "how": "not in the CLI reference",
-          "source": "S40",
+          "how": "its CLI reference has no --add-dir (only --cwd): edits outside the folder are a permission question, not a sandbox, unless --sandbox is on",
+          "source": "S67",
           "check": "cli-not-installed"
         },
         "extras": {
-          "state": "probe",
-          "how": "grok inspect lists them; a per-session switch is not documented",
-          "source": "S40",
+          "state": "limit",
+          "why": "Grok Build has no per-launch switch for skills, plugins or MCP servers in its documentation: they follow its settings",
+          "source": "S63",
           "check": "cli-not-installed"
         },
         "instructions": {
           "state": "buildable",
-          "how": "--rules <text>",
-          "source": "S40",
+          "how": "--rules <TEXT>: one line only, so a preset's multi-line instructions need the file route Grok does not give per session",
+          "source": "S65",
           "check": "cli-not-installed"
         },
         "accounts": {
@@ -996,9 +996,9 @@
           "check": "cli-not-installed"
         },
         "usage": {
-          "state": "probe",
-          "how": "a status-line script gets JSON on stdin; untested on Windows",
-          "source": "S40",
+          "state": "buildable",
+          "how": "`grok usage <session-id>` prints a session's tokens and cost as JSON (cost in 1e-10 USD ticks); dummyPlane holds the id, and needs the hooks' turn end to know when to ask",
+          "source": "S68",
           "check": "cli-not-installed"
         },
         "commands": {
@@ -1026,9 +1026,9 @@
           "check": "cli-not-installed"
         },
         "deleteGuard": {
-          "state": "probe",
-          "how": "a PreToolUse hook is not documented",
-          "source": "S40",
+          "state": "buildable",
+          "how": "a PreToolUse hook in the same hooks file can deny a call (exit 2, or a JSON decision) before any permission rule",
+          "source": "S64",
           "check": "cli-not-installed"
         },
         "pushGuard": {
@@ -1038,9 +1038,9 @@
           "check": "cli-not-installed"
         },
         "mirrors": {
-          "state": "probe",
-          "how": "not looked up",
-          "source": "S40",
+          "state": "buildable",
+          "how": "the SubagentStart and SubagentStop hooks name each built-in sub-agent",
+          "source": "S64",
           "check": "cli-not-installed"
         }
       }
@@ -1796,6 +1796,12 @@
     "S60": "Gemini policy engine (deny rules, plan mode \"strict, read-only\"): https://github.com/google-gemini/gemini-cli/blob/v0.73.0/docs/reference/policy-engine.md",
     "S61": "opencode 2.x pair: https://github.com/anomalyco/opencode/blob/dev/services/site/src/docs/content/cli/commands.mdx",
     "S62": "Aider commands (/paste): https://github.com/Aider-AI/aider/blob/main/aider/commands.py",
+    "S63": "Grok Build MCP servers: https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/07-mcp-servers.md (config.toml, ${VAR} expansion in url and headers, project scope)",
+    "S64": "Grok Build hooks: https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/10-hooks.md (hook locations, http hooks, events, Notification types, environment variables)",
+    "S65": "Grok Build project rules and session rules: https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/12-project-rules.md (--rules, extra_rule_dirs)",
+    "S66": "Grok Build configuration: https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/05-configuration.md (precedence, the GROK_CONFIG overlay and its allowlist, GROK_HOME)",
+    "S67": "Grok Build permissions and sandbox: https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/22-permissions-and-safety.md (deny wins, tool names), https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/18-sandbox.md (--sandbox read-only: Landlock and Seatbelt)",
+    "S68": "Grok Build sessions: https://github.com/xai-org/grok-build/blob/main/crates/codegen/xai-grok-pager/docs/user-guide/17-sessions.md (grok usage <session-id>)",
     "P1": "Probe run here, 9 Dec: opencode 1.18.23, OPENCODE_CONFIG_CONTENT with the dummyplane remote server, {env:} header, instructions and an agent with deny rules → opencode debug config and opencode debug agent. Output: agent-neutral-research/probe/"
   }
 }

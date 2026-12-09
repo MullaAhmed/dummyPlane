@@ -5,9 +5,13 @@
 //! written, with the deny rules that keep a push out) and its conversation, the one session id (AN-3b): a new one is
 //! named by the id dummyPlane gives it (`-s <uuid>`), a relaunch takes it up (`-r <id>`) and the folder's latest is `-c`.
 //! All from Grok Build's open documentation (`docs/user-guide`, 14-headless-mode and 22-permissions-and-safety), whose
-//! flags the TUI takes as well as headless runs. Its role (`--rules <text>`, appended to the system prompt) and tools
-//! wait for a per-session MCP route the docs do not give (`grok mcp add` keeps a server in its config): until then it
-//! cannot carry a Fleet.
+//! flags the TUI takes as well as headless runs. Its tools, role and state hooks wait for a one-time registration the
+//! person agrees to, as Gemini's extension does: Grok Build has no per-launch file for an MCP server (the
+//! `GROK_CONFIG` overlay drops `mcp_servers`), but it expands `${VAR}` in a registered server's `url` and headers (and
+//! in an http hook's `url`) from the terminal's environment, so a static entry in `~/.grok` can take each launch's
+//! values. The table's cells say each route (`tools`, `activity`, `waiting`); none is built, and until then it cannot
+//! carry a Fleet. Its read-only rail is `--sandbox read-only` (Linux and macOS only): on Windows its `--deny` rules
+//! cannot spare dummyPlane's own server from a deny of MCP tools, so the rail would leave a user's servers open.
 
 use super::{CliAdapter, NO_TOOLS_YET, no_fleet, no_pick, uuid_session_id};
 use crate::error::AppResult;

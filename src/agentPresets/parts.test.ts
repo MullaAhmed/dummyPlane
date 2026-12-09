@@ -15,8 +15,9 @@ describe("the parts of a preset a CLI takes", () => {
     expect(PRESET_PARTS.filter((p) => presetTakes("gemini", p))).toEqual(["model", "permission", "instructions"]);
     expect(PRESET_PARTS.filter((p) => presetTakes("grok", p))).toEqual(["model", "effort", "permission"]);
     expect(presetLacks("gemini").find((l) => l.part === "effort")?.why).toBe("set in Gemini's settings only");
-    // Not built yet: no reason, "not yet" is said for it.
-    expect(presetLacks("grok").find((l) => l.part === "skills")?.why).toBeNull();
+    // Not built yet: no reason, "not yet" is said for it; a limit gives its own.
+    expect(presetLacks("grok").find((l) => l.part === "instructions")?.why).toBeNull();
+    expect(presetLacks("grok").find((l) => l.part === "skills")?.why).toMatch(/no per-launch switch/);
   });
 
   it("follow the capability table: a part is taken exactly where its cell is built", () => {
