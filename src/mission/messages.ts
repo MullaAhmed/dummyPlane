@@ -1,6 +1,5 @@
 import { inLine, stateWords } from "@/agents/messages";
 import { defineMessages, plural } from "@/i18n";
-import { ROUTER_LEVELS } from "./router";
 
 /** "a", "a and b", "a, b and c". */
 const listed = (parts: readonly string[]) => (parts.length < 3 ? parts.join(" and ") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`);
@@ -32,7 +31,7 @@ export const missionMessages = defineMessages({
     newAgent: "new agent",
     level: { faible: "low", moyen: "medium", eleve: "high", extreme: "extreme" },
     title: (name: string) => `Mission${name ? ` · ${name}` : ""}`,
-    writeTask: "write it in the terminal above",
+    writeTask: "write it above",
     // The plan's heading in the panel, and its size beside it.
     planHeading: "Plan",
     planTasks: (count: number) => plural(count, "task", "tasks"),
@@ -46,7 +45,7 @@ export const missionMessages = defineMessages({
     routerUnmapped: (cli: string) => `Map ${cli} models in Settings`,
     // A team row's model when dummyPlane picked none: the CLI starts on its own default.
     modelDefault: (cli: string) => `${cli} default`,
-    routerTitle: `Each agent takes the model of its sub-task's level: ${ROUTER_LEVELS}; on Codex, the models set in Settings. Unset, it follows Settings' Model router; turned on or off here, it stays so until Follow Settings`,
+    routerTitle: "Model router: each agent's model follows its task's level",
     // The switch beside a header's chips: its name stays, its state is aria-pressed's.
     routerSwitch: "Model router",
     // The switch's word in a terminal's foot, beside Link: its name stays routerSwitch, which holds it.
@@ -221,7 +220,7 @@ export const missionMessages = defineMessages({
     },
     launching: "Launching…",
     // A mission its Manager runs: who runs the team, and where its cards are.
-    runBy: (manager: string) => `Run by ${manager}, on its board`,
+    runBy: (manager: string) => `Run by ${manager}`,
     showManager: "Manager",
     showManagerTitle: (manager: string) => `Show ${manager}, who runs the team`,
     // The go-ahead's choice of board: the one wired to the Fleet by default, or a board of its own.
@@ -274,7 +273,7 @@ export const missionMessages = defineMessages({
     caps: {
       label: "Roles",
       role: (role: string, held: number, cap: number) => `${role} ${held} of ${cap}`,
-      hint: "Agents of each role at work, against its cap: a role at its cap holds its next task",
+      hint: "Agents at work per role; at its cap, new tasks wait",
     },
     // The mission's phases, as the mission tool gives them: where each stands, the current one clear.
     phases: {
@@ -294,7 +293,7 @@ export const missionMessages = defineMessages({
       answer: "Your answer",
       answerPlaceholder: "Optional: the Fleet and the Manager read it",
       open: (phase: string) => `Open ${phase}`,
-      openHint: "Its tasks start as seats free up. The Fleet and the Manager hear your answer.",
+      openHint: "Tasks start as seats free; the Fleet and Manager hear your answer",
       failed: "Could not open the phase",
     },
     // A typed mission's shared worktrees (one per role and phase): who is in each and where its commit stands.
@@ -316,7 +315,7 @@ export const missionMessages = defineMessages({
       notMergedEmpty: "nothing to commit, not merged",
       conflict: "merge conflicts",
       conflictFiles: (files: string) => `merge conflicts: ${files}`,
-      conflictHint: "An agent resolves it in the shared worktree and commits; the Manager's merge then takes it again",
+      conflictHint: "An agent resolves it in the shared worktree; the merge retries",
       commitFailed: "commit failed",
       mergeFailed: "merge failed",
       failedHint: "The Manager's next merge tries it again",
@@ -424,7 +423,7 @@ export const missionMessages = defineMessages({
     stopTitle: (name: string) => (name ? `Stop the mission “${name}”?` : "Stop the mission?"),
     // `manager`: a Manager runs it (a mission run the old way has none).
     stopDescription: (manager: boolean) =>
-      `The agents created for it close, and linked agents go back to the project folder.${manager ? " Its Manager stays." : ""} Its branches and worktrees stay: cleaning the mission up later removes only the worktrees whose work is merged.`,
+      `Its agents close; ${manager ? "the Manager, " : ""}branches and worktrees stay. Clean up later to remove merged worktrees.`,
     stopCancel: "Cancel",
     // A stall only the user can end (`./stalls.ts`): the popup, and the notification panel's entry.
     stuckTitle: (name: string, min: number) => `${name} has been waiting for you for ${min} min`,

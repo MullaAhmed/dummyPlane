@@ -457,7 +457,7 @@ it("shows the mission panel in English", async () => {
 it("leads with the mission's status line: its dot, its state, and how to start it", async () => {
   await show();
   const header = host.querySelector("header")!;
-  expect(header.textContent).toContain("Ready for a task · write it in the terminal above");
+  expect(header.textContent).toContain("Ready for a task · write it above");
   expect(header.querySelector("[data-status]")!.getAttribute("data-status")).toBe("idle");
   // The other way to start, at the end of the line, until a night is set.
   expect(header.contains(button("Overnight run…"))).toBe(true);
@@ -516,13 +516,13 @@ it("says on its status line what it waits on, from the source the waiting notice
 
 it("tells to write the task in the terminal above only in redaction, when no decision stands", async () => {
   await show({ state: "redaction", members: [] });
-  expect(statusText()).toContain("Ready for a task · write it in the terminal above");
+  expect(statusText()).toContain("Ready for a task · write it above");
   await asksLeftovers();
   // A question stands: the user answers it first, and the line says so.
   expect(statusText()).toContain("Leftovers to clean up · waiting for your answer");
-  expect(statusText()).not.toContain("write it in the terminal above");
+  expect(statusText()).not.toContain("write it above");
   await act(async () => leftoversStore.setState({ asks: {} }));
-  expect(statusText()).toContain("write it in the terminal above");
+  expect(statusText()).toContain("write it above");
   for (const mission of [
     { state: "plan" as const, plan: planOf65 },
     { state: "en_cours" as const, members: [] },
@@ -532,7 +532,7 @@ it("tells to write the task in the terminal above only in redaction, when no dec
     host.remove();
     nodesStore.setState({ nodes: {} });
     await show(mission);
-    expect(statusText()).not.toContain("write it in the terminal above");
+    expect(statusText()).not.toContain("write it above");
   }
 });
 
@@ -748,14 +748,14 @@ describe("the panel's reading levels", () => {
 
 it("says the header's word on a Fleet that cannot start, and no longer tells it to write in a terminal it has not", async () => {
   await show({ state: "redaction" });
-  expect(statusText()).toContain("Ready for a task · write it in the terminal above");
+  expect(statusText()).toContain("Ready for a task · write it above");
   await act(async () => terminalStatusStore.getState().set("chef", { state: "error", message: "no tools", kind: "toolsUnavailable" }));
   expect(statusText()).toContain("Tools unavailable");
-  expect(statusText()).not.toContain("write it in the terminal above");
+  expect(statusText()).not.toContain("write it above");
   expect(dotOf()).toBe("error");
   // Started again: the foot says what it did before.
   await act(async () => terminalStatusStore.getState().set("chef", { state: "running" }));
-  expect(statusText()).toContain("Ready for a task · write it in the terminal above");
+  expect(statusText()).toContain("Ready for a task · write it above");
   // A mission under way is the panel's own word, whatever the terminal says.
   await act(async () => terminalStatusStore.getState().set("chef", { state: "error", message: "no tools", kind: "toolsUnavailable" }));
   await act(async () => setMission("chef", { state: "en_cours", name: "Auth", members: [] }));
@@ -1032,7 +1032,7 @@ it("says who runs a mission its Manager runs, the Manager and the board a click 
   await nodesStore.getState().create("board", { workspaceId: "w1", kind: "kanban", payload: { columns: [], cards: {} } });
   await show({ state: "en_cours", manager: "boss", board: "board", members: [{ nodeId: "robin", name: "Robin", task: "Login", budgetMin: 20, linked: false, branch: "b", worktree: "w", sentAt: 1 }] });
   const line = host.querySelector("[data-run-by]")!;
-  expect(line.textContent).toContain("Run by Manager, on its board");
+  expect(line.textContent).toContain("Run by Manager");
   // Who does what: each agent's row names its task.
   expect(host.querySelector('[data-member="Robin"]')?.textContent).toContain("Login");
   await act(async () => button("Manager").click());
@@ -1088,9 +1088,7 @@ it("stops the mission once the user says yes, as the Fleet's stop_mission does: 
   await act(async () => stopButton()!.click());
   // It asks first, saying what stopping does and what stays.
   expect(dialog()?.textContent).toContain("Stop the mission “Auth”?");
-  expect(dialog()?.textContent).toContain("The agents created for it close, and linked agents go back to the project folder.");
-  expect(dialog()?.textContent).toContain("Its Manager stays.");
-  expect(dialog()?.textContent).toContain("Its branches and worktrees stay: cleaning the mission up later removes only the worktrees whose work is merged.");
+  expect(dialog()?.textContent).toContain("Its agents close; the Manager, branches and worktrees stay. Clean up later to remove merged worktrees.");
   expect(missionOf(nodesStore.getState().nodes.chef)?.state).toBe("en_cours");
   await act(async () => dialogButton("Stop the mission").click());
   expect(dialog()).toBeNull();

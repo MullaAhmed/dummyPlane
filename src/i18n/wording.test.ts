@@ -65,7 +65,7 @@ describe("one-sentence UI strings end without a period", () => {
     "Left open: ${",
     "are linked, but not grouped",
     // Two sentences, where the template's own quotes hide the second from the scan below.
-    "The agents created for it close",
+    "Its agents close; ",
     // The end of `cleanedMoved`'s template, which holds a template of its own.
     '.join("; ")}.',
   ];
@@ -186,9 +186,9 @@ describe("a hint says what the person gets or risks in a few words (audit 3, D-1
   const MAX_WORDS = 12;
   /**
    * The hints still over it, by file: a ratchet. A file not listed may have none, a listed one no more than its count, and the
-   * list fails while it holds more than the hints need, so it only shrinks. The Fleet's mission rows wait for their lane.
+   * list fails while it holds more than the hints need, so it only shrinks. The one left is the how, behind the overnight dialog's "Why only a guard?".
    */
-  const OVER: Record<string, number> = { "mission/messages.ts": 4 };
+  const OVER: Record<string, number> = { "mission/messages.ts": 1 };
 
   /** A hint is a string under a key named for one (`hint`, `modelHint`, `defaultAgentHint`), or under a `hints:` object (Settings'). */
   function longHints(text: string): string[] {
