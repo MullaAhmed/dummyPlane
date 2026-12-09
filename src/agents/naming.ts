@@ -1,6 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { canvasStore } from "@/canvas/canvasStore";
-import { groupInfoOf, groupPantheons } from "@/canvas/groups";
+import { framesFromScene, groupInfoOf, groupPantheons } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { cachedElements } from "@/canvas/sceneCache";
 import { nodesStore } from "@/store/nodes";
@@ -48,10 +48,14 @@ export async function nameForNewAgent(workspaceId: string, groupPantheon?: strin
   return nextName(pantheon, namesInWorkspace(workspaceId));
 }
 
-/** The pantheon of a new group: the first one neither the groups nor the agents outside them use. */
-export function pantheonForNewGroup(workspaceId: string): string {
+/**
+ * The pantheon of a new group: the first one neither the groups nor the agents outside them use. The groups are those on
+ * screen, or those of `elements` when given: the scene of a workspace that may not be the one on screen (an agent's
+ * create_group, `@/mcp/nodeEdits`).
+ */
+export function pantheonForNewGroup(workspaceId: string, elements?: readonly ExcalidrawElement[]): string {
   const workspace = workspacesStore.getState().workspaces.find((w) => w.id === workspaceId);
-  return nextPantheon([workspace?.pantheon, ...groupPantheons(canvasStore.getState().frames)]);
+  return nextPantheon([workspace?.pantheon, ...groupPantheons(elements ? framesFromScene(elements) : canvasStore.getState().frames)]);
 }
 
 /** Names the terminals saved before names existed, in scene order. */

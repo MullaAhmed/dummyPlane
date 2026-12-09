@@ -1,10 +1,15 @@
 // @vitest-environment happy-dom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { agentChanged, type AgentChange } from "@/agents/agentChanges";
+import { frameAround } from "@/agents/groupLayout";
+import { withNewNest } from "@/agents/nests";
 import { quietlyRemoved } from "@/agents/nodeRemoval";
 import { withWire } from "@/agents/wires";
+import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
+import { canvasStore } from "@/canvas/canvasStore";
 import { createGroupFrame } from "@/canvas/groups";
 import { createNodeElement, type NodeKind } from "@/canvas/nodeElement";
 import { withNoteLink } from "@/nodes/note/link";
@@ -27,8 +32,24 @@ vi.mock("@/agents/agentChanges", () => ({ agentChanged: vi.fn() }));
  * is told from what the caller's own holds (one scene for every workspace would prove nothing about reach).
  */
 let scenes: Record<string, ExcalidrawElement[]> = {};
+/** The scene of w1 shown on the canvas: its access then reads and writes through the canvas' API, as the real one does. */
+let onScreen = false;
+/** How many times a scene was written, off screen (`write`) or on it (the API's `updateScene`). */
+let writes = 0;
 vi.mock("@/agents/sceneAccess", () => ({
-  sceneAccess: vi.fn((workspaceId: string) => (scenes[workspaceId] ? { shown: false, elements: () => scenes[workspaceId], write: (elements: ExcalidrawElement[]) => (scenes[workspaceId] = [...elements]) } : null)),
+  sceneAccess: vi.fn((workspaceId: string) => {
+    if (!scenes[workspaceId]) return null;
+    const shown = onScreen && workspaceId === "w1";
+    return {
+      shown,
+      elements: () => scenes[workspaceId],
+      write: (elements: ExcalidrawElement[]) => {
+        if (shown) return canvasStore.getState().api!.updateScene({ elements, captureUpdate: "immediately" } as never);
+        writes++;
+        scenes[workspaceId] = [...elements];
+      },
+    };
+  }),
 }));
 
 type Result = { content: { text: string }[]; isError?: boolean };
@@ -334,5 +355,779 @@ describe("delete_node", () => {
     scenes.w1 = scenes.w1.map((e) => (e.id === "batman" ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e));
     expect(textOf(await call("batman", "delete_node", { node: "out1" }))).toContain("no longer on the canvas");
     expect(agentChanged).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * The group tools: create_group, update_group, arrange_group. Each block builds its own scene, spaced out (terminals
+ * 1000 or more apart, so that nothing stands in the way of a group unless a test puts it there), and writes its own records.
+ */
+
+/** A node of `kind` centered on (cx, cy), with the id its record goes by. */
+const at = (kind: NodeKind, id: string, cx: number, cy = 0, extra: Partial<ExcalidrawElement> = {}) =>
+  ({ ...createNodeElement(kind, { x: cx, y: cy }), id, ...extra }) as unknown as ExcalidrawElement;
+
+/** `members` made children of a new group frame named `name`, fitted around them as the user's Group does; the frame comes last. */
+function groupAround(name: string, members: ExcalidrawElement[], pantheon = "dc") {
+  const frame = createGroupFrame(frameAround(members), name, { role: "general", pantheon }) as unknown as ExcalidrawElement;
+  return { frame, elements: [...members.map((m) => ({ ...m, frameId: frame.id }) as ExcalidrawElement), frame] };
+}
+
+/** A quick note of Batman's, right of him. */
+const noteOfBatman = () => at("note", "n1", 0, 0, { x: 376, y: -220, customData: { kind: "note", ...withNoteLink(undefined, { of: "batman", x: "right", dx: 16, y: "top", dy: 0 }) } });
+/** An agent's drawing, far from everything. */
+const planDrawing = () => drawn("d1a", { groupIds: ["d1"], customData: { dummyplane: { kind: "drawing", drawing: "d1", drawnBy: "batman", title: "Plan" } } });
+
+const moreAgents = async () => {
+  const create = nodesStore.getState().create;
+  for (const [id, name] of [["kid", "Kid"], ["ace", "Ace"], ["rex", "Rex"]]) await create(id, terminalRecord("w1", name));
+};
+const outputOf = (title: string, source: string): NodeRecord => ({ workspaceId: "w1", kind: "output", payload: { title, source, ui: "root = Stack([])", updatedAt: 1 } });
+
+const lastChange = () => vi.mocked(agentChanged).mock.calls[vi.mocked(agentChanged).mock.calls.length - 1][0] as AgentChange;
+const elementOf = (id: string) => scenes.w1.find((e) => e.id === id)!;
+/** A frame's name (the element type of a scene has none on its other kinds). */
+const nameOf = (e: ExcalidrawElement) => (e as { name?: string }).name;
+const rectOf = (e: ExcalidrawElement) => ({ x: e.x, y: e.y, width: e.width, height: e.height });
+const dummyplaneOf = (e: ExcalidrawElement) => (e.customData?.dummyplane ?? {}) as Record<string, unknown>;
+const within = (child: ExcalidrawElement, frame: ExcalidrawElement) =>
+  child.x >= frame.x && child.y >= frame.y && child.x + child.width <= frame.x + frame.width && child.y + child.height <= frame.y + frame.height;
+const liveFrames = () => scenes.w1.filter((e) => e.type === "frame" && !e.isDeleted);
+const specOf = async (nodeId: string, tool: string) => ((await answer({ callId: 1, nodeId, method: "tools/list", params: {} })) as { tools: { name: string; inputSchema: Record<string, unknown> }[] }).tools.find((t) => t.name === tool);
+
+/** A tool call that is refused with `text` and changes nothing: the scene is the array it was, and nobody is told. */
+async function refusedWith(nodeId: string, tool: string, args: Record<string, unknown>, text: string | RegExp) {
+  const before = scenes.w1;
+  const result = await call(nodeId, tool, args);
+  expect(result.isError, textOf(result)).toBe(true);
+  if (typeof text === "string") expect(textOf(result)).toContain(text);
+  else expect(textOf(result)).toMatch(text);
+  expect(scenes.w1).toBe(before);
+  expect(writes).toBe(0);
+  expect(agentChanged).not.toHaveBeenCalled();
+}
+
+/** The canvas of w1 on screen: its scene is read and written through the API, as the real access does. */
+const fakeApi = {
+  getSceneElementsIncludingDeleted: () => scenes.w1,
+  getSceneElements: () => scenes.w1.filter((e) => !e.isDeleted),
+  updateScene: vi.fn((scene: { elements?: readonly ExcalidrawElement[]; captureUpdate?: unknown }) => {
+    if (!scene.elements) return;
+    writes++;
+    scenes.w1 = [...scene.elements];
+  }),
+  getAppState: () => ({ width: 1600, height: 1000 }),
+};
+function showCanvas() {
+  onScreen = true;
+  fakeApi.updateScene.mockClear();
+  canvasStore.setState({ api: fakeApi as unknown as ExcalidrawImperativeAPI });
+}
+
+beforeEach(() => {
+  writes = 0;
+  onScreen = false;
+  arrangeLayoutStore.setState({ layout: "grid" });
+});
+afterEach(() => {
+  onScreen = false;
+  canvasStore.setState({ api: null });
+  arrangeLayoutStore.setState(arrangeLayoutStore.getInitialState());
+});
+
+describe("create_group", () => {
+  /** Batman and Robin side by side, Kid and Ace under them, a Fleet, a Manager, Batman's quick note and an agent's drawing, far from each other. */
+  beforeEach(async () => {
+    await moreAgents();
+    scenes.w1 = [
+      at("terminal", "batman", 0),
+      at("terminal", "robin", 1200),
+      at("terminal", "kid", 0, 1500),
+      at("terminal", "ace", 1200, 1500),
+      at("fleet", "chef", 6000),
+      at("terminal", "boss", 6000, 3000),
+      noteOfBatman(),
+      planDrawing(),
+    ];
+  });
+
+  it("is in the lists of an agent and of a Fleet, never of a Manager, and asks for a title and members", async () => {
+    expect(await names("batman")).toContain("create_group");
+    expect(await names("chef")).toContain("create_group");
+    expect(await names("boss")).not.toContain("create_group");
+    expect((await call("boss", "create_group", { title: "Core", members: ["batman", "robin"] })).isError).toBe(true);
+    expect((await specOf("batman", "create_group"))!.inputSchema).toMatchObject({ required: ["title", "members"] });
+    expect(agentChanged).not.toHaveBeenCalled();
+  });
+
+  it("makes a group of two loose agents where they stand, named as asked, and tells the user once, with an Undo that takes it back", async () => {
+    const before = scenes.w1;
+    const stood = { batman: rectOf(elementOf("batman")), robin: rectOf(elementOf("robin")) };
+    const result = await call("batman", "create_group", { title: "Core", members: ["batman", "robin"] });
+    expect(result.isError).toBeUndefined();
+    expect(liveFrames()).toHaveLength(1);
+    const [frame] = liveFrames();
+    expect(nameOf(frame)).toBe("Core");
+    expect(dummyplaneOf(frame)).toMatchObject({ kind: "group", role: "general" });
+    expect(textOf(result)).toBe(`Group "Core" made (id ${frame.id}) with Batman, Robin. The user was told once and can take it back with Undo.`);
+    expect(elementOf("batman").frameId).toBe(frame.id);
+    expect(elementOf("robin").frameId).toBe(frame.id);
+    // Nothing moves; what stood beside Batman stays in no frame.
+    expect(rectOf(elementOf("batman"))).toEqual(stood.batman);
+    expect(rectOf(elementOf("robin"))).toEqual(stood.robin);
+    expect(elementOf("n1").frameId).toBeNull();
+    expect(elementOf("kid").frameId).toBeNull();
+    expect(scenes.w1).not.toBe(before);
+    expect(writes).toBe(1);
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: frame.id, text: 'Batman grouped 2 agents as "Core"' });
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(elementOf(frame.id).isDeleted).toBe(true);
+    expect(elementOf("batman").frameId).toBeNull();
+    expect(elementOf("robin").frameId).toBeNull();
+    expect(rectOf(elementOf("robin"))).toEqual(stood.robin);
+  });
+
+  it("takes the title trimmed, members by name and by link, and a Fleet calls it as an agent does", async () => {
+    const result = await call("chef", "create_group", { title: "  Core  ", members: ["Batman", "dummyplane://terminal/robin"] });
+    expect(result.isError).toBeUndefined();
+    const [frame] = liveFrames();
+    expect(nameOf(frame)).toBe("Core");
+    expect(textOf(result)).toContain("with Batman, Robin.");
+    expect(elementOf("batman").frameId).toBe(frame.id);
+    expect(elementOf("robin").frameId).toBe(frame.id);
+    expect(lastChange()).toMatchObject({ agentId: "chef", text: 'Chef grouped 2 agents as "Core"' });
+    // One name, spelt in any case, and a member named twice is one.
+    await call("batman", "create_group", { title: "Pair", members: ["KID", "kid", "dummyplane://terminal/ace"] });
+    expect(liveFrames()).toHaveLength(2);
+    expect(lastChange().text).toBe('Batman grouped 2 agents as "Pair"');
+  });
+
+  it("takes in an output of one of them that stands away, beside its agent, and still counts agents", async () => {
+    await nodesStore.getState().create("out1", outputOf("Results", "batman"));
+    scenes.w1 = [...scenes.w1, at("output", "out1", 9000)];
+    const stood = rectOf(elementOf("out1"));
+    const result = await call("batman", "create_group", { title: "Core", members: ["batman", "robin"] });
+    expect(result.isError).toBeUndefined();
+    const [frame] = liveFrames();
+    expect(elementOf("out1").frameId).toBe(frame.id);
+    expect(within(elementOf("out1"), frame)).toBe(true);
+    expect(textOf(result)).toContain('output "Results"');
+    expect(textOf(result)).toContain("Batman");
+    expect(textOf(result)).toContain("Robin");
+    expect(lastChange().text).toBe('Batman grouped 2 agents as "Core"');
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(elementOf("out1")).toMatchObject({ frameId: null, ...stood });
+    expect(elementOf(frame.id).isDeleted).toBe(true);
+  });
+
+  it("leaves a Fleet and a quick note out of the group, and says so", async () => {
+    const result = await call("batman", "create_group", { title: "Core", members: ["batman", "robin", "chef", "n1"] });
+    expect(result.isError).toBeUndefined();
+    const [frame] = liveFrames();
+    expect(textOf(result)).toBe(
+      `Group "Core" made (id ${frame.id}) with Batman, Robin. Left out: Chef (a Fleet is wired to its groups, never in one), a quick note (it stays beside its agent). The user was told once and can take it back with Undo.`,
+    );
+    expect(elementOf("chef").frameId).toBeNull();
+    expect(elementOf("n1").frameId).toBeNull();
+    expect(lastChange().text).toBe('Batman grouped 2 agents as "Core"');
+  });
+
+  it("refuses a Fleet and a quick note alone: they are left out, so there is nothing to group", async () => {
+    await refusedWith("batman", "create_group", { title: "Core", members: ["chef", "n1"] }, "A group holds one node at least");
+  });
+
+  it("gives the new group the next set of names: not the pantheon of a group the canvas has", async () => {
+    const existing = groupAround("API", [elementOf("kid"), elementOf("ace")], "dc");
+    scenes.w1 = [...scenes.w1.filter((e) => e.id !== "kid" && e.id !== "ace"), ...existing.elements];
+    await call("batman", "create_group", { title: "Core", members: ["batman", "robin"] });
+    const made = liveFrames().find((f) => nameOf(f) === "Core")!;
+    expect(typeof dummyplaneOf(made).pantheon).toBe("string");
+    expect(dummyplaneOf(made).pantheon).not.toBe("dc");
+    expect(dummyplaneOf(elementOf(existing.frame.id)).pantheon).toBe("dc");
+    // The other group is as it was.
+    expect(elementOf("kid").frameId).toBe(existing.frame.id);
+  });
+
+  it("makes a group of groups of two group ids, and tells it so", async () => {
+    const api = groupAround("API", [elementOf("robin")]);
+    const web = groupAround("Web", [elementOf("ace")], "marvel");
+    scenes.w1 = [...scenes.w1.filter((e) => e.id !== "robin" && e.id !== "ace"), ...api.elements, ...web.elements];
+    const result = await call("batman", "create_group", { title: "Platform", members: [api.frame.id, web.frame.id] });
+    expect(result.isError).toBeUndefined();
+    const nest = liveFrames().find((f) => nameOf(f) === "Platform")!;
+    expect(nest).toBeDefined();
+    expect(liveFrames()).toHaveLength(3);
+    expect(dummyplaneOf(nest).holds).toEqual([api.frame.id, web.frame.id]);
+    expect(textOf(result)).toBe(`Group "Platform" made (id ${nest.id}) with "API", "Web". The user was told once and can take it back with Undo.`);
+    // Each group keeps its own agents.
+    expect(elementOf("robin").frameId).toBe(api.frame.id);
+    expect(elementOf("ace").frameId).toBe(web.frame.id);
+    expect(lastChange()).toMatchObject({ agentId: "batman", nodeId: nest.id, text: 'Batman grouped 2 groups as "Platform"' });
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(elementOf(nest.id).isDeleted).toBe(true);
+    expect(dummyplaneOf(elementOf(api.frame.id)).nest).toBeUndefined();
+  });
+
+  it("refuses without a title or members, or with arguments that are not text, and writes nothing", async () => {
+    await refusedWith("batman", "create_group", { members: ["batman", "robin"] }, "Give the group's name (title)");
+    await refusedWith("batman", "create_group", { title: "  ", members: ["batman", "robin"] }, "Give the group's name (title)");
+    await refusedWith("batman", "create_group", { title: 4, members: ["batman", "robin"] }, "title is text: give it as a string");
+    await refusedWith("batman", "create_group", { title: "Core" }, "Give the nodes to group (members)");
+    await refusedWith("batman", "create_group", { title: "Core", members: [] }, "Give the nodes to group (members)");
+    await refusedWith("batman", "create_group", { title: "Core", members: ["  "] }, "Give the nodes to group (members)");
+    await refusedWith("batman", "create_group", { title: "Core", members: [4, "robin"] }, "members is a list of nodes");
+    await refusedWith("batman", "create_group", { title: "Core", members: { id: "robin" } }, "members is a list of nodes");
+  });
+
+  it("refuses a member of another workspace, one that is gone, and an unknown name, as not on the canvas", async () => {
+    for (const member of ["zed", "Zed", "dummyplane://terminal/zed", "out2", "nobody"]) {
+      await refusedWith("batman", "create_group", { title: "Core", members: ["batman", member] }, "is not on your canvas");
+    }
+    scenes.w1 = scenes.w1.map((e) => (e.id === "robin" ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e));
+    await refusedWith("batman", "create_group", { title: "Core", members: ["batman", "robin"] }, "is not on your canvas");
+  });
+
+  it("refuses a member that stands in a group already, and says which", async () => {
+    const api = groupAround("API", [elementOf("robin")]);
+    scenes.w1 = [...scenes.w1.filter((e) => e.id !== "robin"), ...api.elements];
+    await refusedWith("batman", "create_group", { title: "Core", members: ["batman", "robin"] }, 'Robin stands in group "API" already');
+    // Its group's frame is no member for a plain group either.
+    await refusedWith("batman", "create_group", { title: "Core", members: ["batman", api.frame.id] }, "A group or a frame is among the members");
+  });
+
+  it("refuses a group that a terminal it did not name would stand in, between the members", async () => {
+    // Batman and Ace make a box that Robin and Kid stand in.
+    await refusedWith("batman", "create_group", { title: "Core", members: ["batman", "ace"] }, "A node or a group you did not name stands where the new group's frame would go");
+    // Name them all and it is a group.
+    const result = await call("batman", "create_group", { title: "Core", members: ["batman", "robin", "kid", "ace"] });
+    expect(result.isError).toBeUndefined();
+    expect(lastChange().text).toBe('Batman grouped 4 agents as "Core"');
+  });
+
+  it("refuses drawings alone: a group holds one node at least", async () => {
+    await refusedWith("batman", "create_group", { title: "Core", members: ["d1"] }, "A group holds one node at least");
+    await refusedWith("batman", "create_group", { title: "Core", members: ["d1a"] }, "A group holds one node at least");
+  });
+
+  it("refuses a group id with a loose agent, and a single group id, for the reasons they are", async () => {
+    const api = groupAround("API", [elementOf("robin")]);
+    const web = groupAround("Web", [elementOf("ace")], "marvel");
+    scenes.w1 = [...scenes.w1.filter((e) => e.id !== "robin" && e.id !== "ace"), ...api.elements, ...web.elements];
+    await refusedWith("batman", "create_group", { title: "Platform", members: [api.frame.id, web.frame.id, "kid"] }, "Groups and nodes in no group are mixed");
+    await refusedWith("batman", "create_group", { title: "Platform", members: [api.frame.id] }, "A group or a frame is among the members");
+    await refusedWith("batman", "create_group", { title: "Platform", members: [api.frame.id, "kid"] }, "A group or a frame is among the members");
+    // A group of groups, or a group in one, is no member of another.
+    const nest = withNewNest(scenes.w1, [api.frame.id, web.frame.id], "olympus");
+    scenes.w1 = nest.elements;
+    await refusedWith("batman", "create_group", { title: "More", members: [nest.frame.id, api.frame.id] }, "groups nest one level only");
+  });
+
+  it("refuses a caller that is off its canvas, or whose canvas is not loaded", async () => {
+    scenes.w1 = scenes.w1.map((e) => (e.id === "batman" ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e));
+    await refusedWith("batman", "create_group", { title: "Core", members: ["robin", "kid"] }, "no longer on the canvas");
+    delete scenes.w1;
+    expect(textOf(await call("robin", "create_group", { title: "Core", members: ["kid"] }))).toContain("not loaded");
+    expect(agentChanged).not.toHaveBeenCalled();
+  });
+
+  it("says in part what an Undo could not put back: an agent changed again since keeps its group", async () => {
+    await call("batman", "create_group", { title: "Core", members: ["batman", "robin"] });
+    const [frame] = liveFrames();
+    scenes.w1 = scenes.w1.map((e) => (e.id === "robin" ? ({ ...e, version: e.version + 1 } as ExcalidrawElement) : e));
+    expect(await lastChange().undo!()).toEqual({ done: false, why: "1 element was changed again since, so it stays as it is" });
+    expect(elementOf("robin").frameId).toBe(frame.id);
+    expect(elementOf("batman").frameId).toBeNull();
+    expect(elementOf(frame.id).isDeleted).toBe(true);
+  });
+
+  it("works the same on the canvas on screen: one write through its API, and an Undo through it", async () => {
+    showCanvas();
+    const result = await call("batman", "create_group", { title: "Core", members: ["batman", "robin"] });
+    expect(result.isError).toBeUndefined();
+    const [frame] = liveFrames();
+    expect(fakeApi.updateScene).toHaveBeenCalledTimes(1);
+    expect(fakeApi.updateScene.mock.calls[0][0]).toMatchObject({ captureUpdate: "immediately" });
+    expect(elementOf("robin").frameId).toBe(frame.id);
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: frame.id, text: 'Batman grouped 2 agents as "Core"' });
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(fakeApi.updateScene).toHaveBeenCalledTimes(2);
+    expect(elementOf(frame.id).isDeleted).toBe(true);
+    expect(elementOf("robin").frameId).toBeNull();
+  });
+});
+
+describe("update_group", () => {
+  let api: ReturnType<typeof groupAround>;
+  let web: ReturnType<typeof groupAround>;
+
+  /** Group "API" of Robin and Ace in cells (0, 0) and (1, 0), group "Web" of Rex; Batman, Kid and a Fleet loose, far from them. */
+  beforeEach(async () => {
+    await moreAgents();
+    api = groupAround("API", [at("terminal", "robin", 1200), at("terminal", "ace", 1952)]);
+    web = groupAround("Web", [at("terminal", "rex", 6000, 1500)], "marvel");
+    scenes.w1 = [at("terminal", "batman", 0), at("terminal", "kid", 6000), at("fleet", "chef", 9000), at("terminal", "boss", 9000, 3000), noteOfBatman(), planDrawing(), ...api.elements, ...web.elements];
+  });
+
+  /** A group "Solo" of Robin alone (and what `more` adds), Batman, Kid and an output of Robin's loose. */
+  const solo = async (more: ExcalidrawElement[] = []) => {
+    await nodesStore.getState().create("outR", outputOf("Notes", "robin"));
+    const group = groupAround("Solo", [at("terminal", "robin", 1200), ...more]);
+    scenes.w1 = [at("terminal", "batman", 0), at("terminal", "kid", 6000), ...group.elements];
+    return group;
+  };
+
+  it("is in the lists of an agent and of a Fleet, never of a Manager", async () => {
+    expect(await names("batman")).toContain("update_group");
+    expect(await names("chef")).toContain("update_group");
+    expect(await names("boss")).not.toContain("update_group");
+    expect((await call("boss", "update_group", { group: "API", title: "Core" })).isError).toBe(true);
+    expect((await specOf("batman", "update_group"))!.inputSchema).toMatchObject({ required: ["group"] });
+    expect(agentChanged).not.toHaveBeenCalled();
+  });
+
+  it("refuses a node it cannot place, an empty frame having nothing to stand beside, and writes and tells nothing, a rename asked with it included", async () => {
+    // A group frame left with no member (a partial Undo can leave one).
+    const empty = createGroupFrame({ x: 0, y: 4000, width: 900, height: 700 }, "Empty", { role: "general", pantheon: "olympus" }) as unknown as ExcalidrawElement;
+    await nodesStore.getState().create("outK", outputOf("Loose", "kid"));
+    scenes.w1 = [...scenes.w1, empty, at("output", "outK", 3000, 6000)];
+    const before = scenes.w1;
+    const result = await call("batman", "update_group", { group: "Empty", title: "Full", add: ["outK"] });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe('output "Loose" cannot join group "Empty": it holds no node to stand beside. Nothing was changed.');
+    expect(scenes.w1).toBe(before);
+    expect(writes).toBe(0);
+    expect(agentChanged).not.toHaveBeenCalled();
+  });
+
+  it("adds an agent whose frame was deleted since as a loose one", async () => {
+    const gone = { ...(createGroupFrame({ x: 6000, y: -500, width: 900, height: 900 }, "Old", { role: "general", pantheon: "olympus" }) as unknown as ExcalidrawElement), isDeleted: true } as ExcalidrawElement;
+    scenes.w1 = [gone, ...scenes.w1.map((e) => (e.id === "kid" ? ({ ...e, frameId: gone.id } as ExcalidrawElement) : e))];
+    const result = await call("batman", "update_group", { group: "API", add: ["Kid"] });
+    expect(result.isError).toBeUndefined();
+    expect(elementOf("kid").frameId).toBe(api.frame.id);
+    expect(lastChange().text).toBe('Batman added Kid to "API"');
+  });
+
+  it("renames a group, tells the user once, and its Undo gives the name back", async () => {
+    const before = scenes.w1;
+    const result = await call("batman", "update_group", { group: "API", title: "Core" });
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toBe('Done: you renamed group "API" to "Core". The user was told once and can put it back with Undo.');
+    expect(nameOf(elementOf(api.frame.id))).toBe("Core");
+    // Every other element is the one it was.
+    for (const e of before) if (e.id !== api.frame.id) expect(elementOf(e.id)).toBe(e);
+    expect(writes).toBe(1);
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: api.frame.id, text: 'Batman renamed group "API" to "Core"' });
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(nameOf(elementOf(api.frame.id))).toBe("API");
+  });
+
+  it("finds the group by its name in any case, by its id, and by its link", async () => {
+    await call("batman", "update_group", { group: "api", title: "One" });
+    expect(nameOf(elementOf(api.frame.id))).toBe("One");
+    await call("batman", "update_group", { group: api.frame.id, title: "Two" });
+    expect(nameOf(elementOf(api.frame.id))).toBe("Two");
+    await call("batman", "update_group", { group: `dummyplane://group/${api.frame.id}`, title: "Three" });
+    expect(nameOf(elementOf(api.frame.id))).toBe("Three");
+    await call("batman", "update_group", { group: " THREE ", title: " Four " });
+    expect(nameOf(elementOf(api.frame.id))).toBe("Four");
+    expect(agentChanged).toHaveBeenCalledTimes(4);
+    expect(lastChange().text).toBe('Batman renamed group "Three" to "Four"');
+  });
+
+  it("answers that it is so already: the same name, or members already in", async () => {
+    await refusedWith("batman", "update_group", { group: "API", title: "API" }, 'Group "API" is so already: nothing changed.');
+    await refusedWith("batman", "update_group", { group: "API", title: "  API " }, 'Group "API" is so already: nothing changed.');
+    await refusedWith("batman", "update_group", { group: "API", add: ["robin", "ace"] }, 'Group "API" is so already: nothing changed.');
+    await refusedWith("batman", "update_group", { group: "API", title: "API", add: ["robin"] }, "is so already");
+  });
+
+  it("refuses a blank title, nothing to change, and arguments that are not text", async () => {
+    await refusedWith("batman", "update_group", { group: "API", title: "   " }, "title is blank");
+    await refusedWith("batman", "update_group", { group: "API", title: "" }, "title is blank");
+    await refusedWith("batman", "update_group", { group: "API" }, "Nothing to change: give title, add or remove.");
+    await refusedWith("batman", "update_group", { group: "API", add: [], remove: [] }, "Nothing to change");
+    await refusedWith("batman", "update_group", {}, "Give the group (group)");
+    await refusedWith("batman", "update_group", { group: "  ", title: "Core" }, "Give the group (group)");
+    await refusedWith("batman", "update_group", { group: 4, title: "Core" }, "group is text: give it as a string");
+    await refusedWith("batman", "update_group", { group: "API", title: 4 }, "title is text: give it as a string");
+    await refusedWith("batman", "update_group", { group: "API", add: [4] }, "add is a list of nodes");
+    await refusedWith("batman", "update_group", { group: "API", remove: { id: "robin" } }, "remove is a list of nodes");
+  });
+
+  it("adds a loose agent from far away into the group's next free cell, the frame grown, and its Undo puts it back where it stood", async () => {
+    const stood = rectOf(elementOf("kid"));
+    const frameWas = rectOf(elementOf(api.frame.id));
+    const result = await call("batman", "update_group", { group: "API", add: ["kid"] });
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toBe('Done: you added Kid to "API". The user was told once and can put it back with Undo.');
+    const kid = elementOf("kid");
+    const frame = elementOf(api.frame.id);
+    expect(kid.frameId).toBe(api.frame.id);
+    expect(kid.x).not.toBe(stood.x);
+    expect(within(kid, frame)).toBe(true);
+    expect(frame.height).toBeGreaterThan(frameWas.height);
+    // The members stood where they were.
+    expect(rectOf(elementOf("robin"))).toEqual(rectOf(api.elements[0]));
+    expect(writes).toBe(1);
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: api.frame.id, text: 'Batman added Kid to "API"' });
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(elementOf("kid")).toMatchObject({ frameId: null, ...stood });
+    expect(rectOf(elementOf(api.frame.id))).toEqual(frameWas);
+  });
+
+  it("brings an agent's loose output along with it", async () => {
+    await nodesStore.getState().create("outK", outputOf("Kid's notes", "kid"));
+    scenes.w1 = [...scenes.w1, at("output", "outK", 6000, -1500)];
+    const result = await call("batman", "update_group", { group: "API", add: ["kid"] });
+    expect(textOf(result)).toContain('added Kid to "API"');
+    expect(elementOf("kid").frameId).toBe(api.frame.id);
+    expect(elementOf("outK").frameId).toBe(api.frame.id);
+    expect(within(elementOf("outK"), elementOf(api.frame.id))).toBe(true);
+    expect(lastChange().text).toBe('Batman added Kid to "API"');
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(elementOf("outK").frameId).toBeNull();
+    expect(elementOf("kid").frameId).toBeNull();
+  });
+
+  it("adds an output whose agent is a member right beside that agent, and an Undo puts it back", async () => {
+    const group = await solo();
+    scenes.w1 = [...scenes.w1, at("output", "outR", 6000, 3000)];
+    const robin = elementOf("robin");
+    const stood = rectOf(elementOf("outR"));
+    const result = await call("batman", "update_group", { group: "Solo", add: ["outR"] });
+    expect(textOf(result)).toBe('Done: you added output "Notes" to "Solo". The user was told once and can put it back with Undo.');
+    const output = elementOf("outR");
+    expect(output.frameId).toBe(group.frame.id);
+    expect(output).toMatchObject({ x: robin.x + robin.width + 32, y: robin.y });
+    expect(within(output, elementOf(group.frame.id))).toBe(true);
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(elementOf("outR")).toMatchObject({ frameId: null, ...stood });
+  });
+
+  it("takes one of two agents out: it stays where it stands, the frame fits the one left", async () => {
+    const stood = rectOf(elementOf("robin"));
+    const result = await call("batman", "update_group", { group: "API", remove: ["robin"] });
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toBe('Done: you took Robin out of "API". The user was told once and can put it back with Undo.');
+    expect(elementOf("robin")).toMatchObject({ frameId: null, ...stood });
+    expect(elementOf("ace").frameId).toBe(api.frame.id);
+    const frame = elementOf(api.frame.id);
+    expect(frame.isDeleted).toBe(false);
+    expect(rectOf(frame)).toEqual(rectOf(groupAround("API", [at("terminal", "ace", 1952)]).frame));
+    expect(lastChange()).toMatchObject({ agentId: "batman", nodeId: api.frame.id, text: 'Batman took Robin out of "API"' });
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(elementOf("robin").frameId).toBe(api.frame.id);
+    expect(rectOf(elementOf(api.frame.id))).toEqual(rectOf(api.frame));
+  });
+
+  it("takes the last agent out: the group goes with it, and an Undo brings both back", async () => {
+    const group = await solo();
+    const result = await call("batman", "update_group", { group: "Solo", remove: ["Robin"] });
+    expect(textOf(result)).toBe('Done: you took Robin out of "Solo" (the group went with its last agent). The user was told once and can put it back with Undo.');
+    expect(elementOf(group.frame.id).isDeleted).toBe(true);
+    expect(elementOf("robin").frameId).toBeNull();
+    expect(lastChange().text).toBe('Batman took Robin out of "Solo" (the group went with its last agent)');
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(elementOf(group.frame.id).isDeleted).toBe(false);
+    expect(elementOf("robin").frameId).toBe(group.frame.id);
+  });
+
+  it("marks an output taken out while its agent stays as kept out, so that no regrouping pulls it back", async () => {
+    const group = await solo([at("output", "outR", 1872, 40)]);
+    const stood = rectOf(elementOf("outR"));
+    const result = await call("batman", "update_group", { group: "Solo", remove: ["outR"] });
+    expect(textOf(result)).toBe('Done: you took output "Notes" out of "Solo". The user was told once and can put it back with Undo.');
+    expect(elementOf("outR")).toMatchObject({ frameId: null, ...stood });
+    expect(elementOf("outR").customData?.keptOut).toBe(true);
+    expect(elementOf("robin").frameId).toBe(group.frame.id);
+    expect(elementOf(group.frame.id).isDeleted).toBe(false);
+    expect(lastChange().text).toBe('Batman took output "Notes" out of "Solo"');
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(elementOf("outR").frameId).toBe(group.frame.id);
+    expect(elementOf("outR").customData?.keptOut).toBeUndefined();
+  });
+
+  it("takes a drawing out of the group too, told as a drawing, and the agents and the frame stay", async () => {
+    scenes.w1 = scenes.w1.map((e) => (e.id === "d1a" ? ({ ...e, frameId: api.frame.id } as ExcalidrawElement) : e));
+    const stood = rectOf(elementOf("d1a"));
+    const result = await call("batman", "update_group", { group: "API", remove: ["d1a"] });
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toBe('Done: you took drawing d1a out of "API". The user was told once and can put it back with Undo.');
+    expect(elementOf("d1a")).toMatchObject({ frameId: null, ...stood });
+    expect(elementOf("robin").frameId).toBe(api.frame.id);
+    expect(lastChange().text).toBe('Batman took drawing d1a out of "API"');
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(elementOf("d1a").frameId).toBe(api.frame.id);
+  });
+
+  it("renames, adds and takes out in one call: one write, one change told, one Undo", async () => {
+    const result = await call("batman", "update_group", { group: "API", title: "Core", add: ["Kid"], remove: ["dummyplane://terminal/robin"] });
+    expect(result.isError).toBeUndefined();
+    const text = 'renamed group "API" to "Core", added Kid to it and took Robin out of it';
+    expect(textOf(result)).toBe(`Done: you ${text}. The user was told once and can put it back with Undo.`);
+    expect(writes).toBe(1);
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+    expect(lastChange()).toMatchObject({ agentId: "batman", nodeId: api.frame.id, text: `Batman ${text}` });
+    expect(nameOf(elementOf(api.frame.id))).toBe("Core");
+    expect(elementOf("kid").frameId).toBe(api.frame.id);
+    expect(elementOf("robin").frameId).toBeNull();
+    expect(elementOf("ace").frameId).toBe(api.frame.id);
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(nameOf(elementOf(api.frame.id))).toBe("API");
+    expect(elementOf("kid").frameId).toBeNull();
+    expect(elementOf("robin").frameId).toBe(api.frame.id);
+  });
+
+  it("lets agents join with their spawn family, and refuses one that would leave its family behind", async () => {
+    await nodesStore.getState().create("kidsub", terminalRecord("w1", "Kidsub", { spawnedBy: "kid" }));
+    scenes.w1 = [...scenes.w1, at("terminal", "kidsub", 6000, -1500)];
+    await refusedWith("batman", "update_group", { group: "API", add: ["kid"] }, "Kid would leave its spawn family");
+    await refusedWith("batman", "update_group", { group: "API", add: ["Kidsub"] }, "Kidsub would leave its spawn family");
+    const result = await call("batman", "update_group", { group: "API", add: ["kid", "kidsub"] });
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toContain('added Kid and Kidsub to "API"');
+    expect(elementOf("kid").frameId).toBe(api.frame.id);
+    expect(elementOf("kidsub").frameId).toBe(api.frame.id);
+    expect(within(elementOf("kidsub"), elementOf(api.frame.id))).toBe(true);
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses nodes it cannot put in a group, whatever else the call says, and writes nothing", async () => {
+    // Out of reach: another workspace's, an unknown name.
+    for (const add of ["zed", "Zed", "out2", "nobody"]) await refusedWith("batman", "update_group", { group: "API", add: [add] }, "is not on your canvas");
+    await refusedWith("batman", "update_group", { group: "API", remove: ["zed"] }, "is not on your canvas");
+    // In another group, or in a frame the user drew.
+    await refusedWith("batman", "update_group", { group: "API", add: ["rex"] }, 'Rex stands in group "Web" already');
+    await refusedWith("batman", "update_group", { group: "API", title: "Core", add: ["kid", "rex"] }, 'Rex stands in group "Web" already');
+    const drawnFrame = { ...(createGroupFrame({ x: 5000, y: 5000, width: 900, height: 700 }, "Sketch", { role: "general", pantheon: "dc" }) as unknown as ExcalidrawElement), customData: undefined } as ExcalidrawElement;
+    scenes.w1 = [...scenes.w1.map((e) => (e.id === "kid" ? ({ ...e, frameId: drawnFrame.id } as ExcalidrawElement) : e)), drawnFrame];
+    await refusedWith("batman", "update_group", { group: "API", add: ["kid"] }, "Kid stands in a frame the user drew");
+    // A Fleet, a quick note, a Manager.
+    await refusedWith("batman", "update_group", { group: "API", add: ["chef"] }, "Chef is a Fleet: a Fleet is wired to its groups, never put in one.");
+    await refusedWith("batman", "update_group", { group: "API", add: ["n1"] }, "A quick note stays beside its agent, in no group");
+    await refusedWith("batman", "update_group", { group: "API", add: ["boss"] }, "Manager is a mission's Manager: it stays in its mission's group.");
+    // Drawings and frames are not nodes.
+    await refusedWith("batman", "update_group", { group: "API", add: ["d1"] }, '"d1" is not a node a group takes');
+    await refusedWith("batman", "update_group", { group: "API", add: ["d1a"] }, '"d1a" is not a node a group takes');
+    await refusedWith("batman", "update_group", { group: "API", add: [web.frame.id] }, `"${web.frame.id}" is not a node a group takes`);
+  });
+
+  it("refuses a node in add and in remove, and one to take out that is no member", async () => {
+    await refusedWith("batman", "update_group", { group: "API", add: ["kid"], remove: ["kid"] }, "Kid is in add and in remove");
+    await refusedWith("batman", "update_group", { group: "API", add: ["dummyplane://terminal/kid"], remove: ["Kid"] }, "Kid is in add and in remove");
+    await refusedWith("batman", "update_group", { group: "API", remove: ["kid"] }, 'Kid is not in group "API": nothing to take out.');
+    await refusedWith("batman", "update_group", { group: "API", remove: ["rex"] }, 'Rex is not in group "API": nothing to take out.');
+    await refusedWith("batman", "update_group", { group: "API", remove: ["d1"] }, '"d1" is not in group "API"');
+  });
+
+  it("refuses to add to or take from a group of groups, which holds groups only", async () => {
+    const nest = withNewNest(scenes.w1, [api.frame.id, web.frame.id], "olympus");
+    scenes.w1 = nest.elements;
+    await refusedWith("batman", "update_group", { group: nest.frame.id, add: ["kid"] }, "is a group of groups: it holds groups, never a node");
+    await refusedWith("batman", "update_group", { group: nest.frame.id, remove: ["robin"] }, "is a group of groups");
+    // It can be renamed.
+    const result = await call("batman", "update_group", { group: nest.frame.id, title: "Platform" });
+    expect(result.isError).toBeUndefined();
+    expect(nameOf(elementOf(nest.frame.id))).toBe("Platform");
+  });
+
+  it("refuses to add to or take from a mission's group, which its Manager runs, but lets it be renamed", async () => {
+    await nodesStore.getState().create("mf", { workspaceId: "w1", kind: "fleet", payload: { name: "Mission fleet", mission: { state: "en_cours", maxAgents: 2, members: [], frameId: api.frame.id } } } as never);
+    const text = '"API" is a mission\'s group: its Manager runs who is in it. Nothing was changed.';
+    await refusedWith("batman", "update_group", { group: "API", add: ["kid"] }, text);
+    await refusedWith("batman", "update_group", { group: "API", remove: ["robin"] }, text);
+    await refusedWith("batman", "update_group", { group: "API", title: "Core", add: ["kid"] }, text);
+    const result = await call("batman", "update_group", { group: "API", title: "Core" });
+    expect(result.isError).toBeUndefined();
+    expect(nameOf(elementOf(api.frame.id))).toBe("Core");
+  });
+
+  it("refuses a group that is not there, that several bear the name of, and a node's id given as a group", async () => {
+    await refusedWith("batman", "update_group", { group: "Nope", title: "Core" }, 'No group of your canvas is named or has the id "Nope"');
+    await refusedWith("batman", "update_group", { group: "dummyplane://group/nope", title: "Core" }, "No group of your canvas");
+    // Another workspace's group is no group of this canvas.
+    await refusedWith("zed", "update_group", { group: api.frame.id, title: "Core" }, "No group of your canvas");
+    // A node's id is no group; nor a drawing's.
+    await refusedWith("batman", "update_group", { group: "robin", title: "Core" }, '"robin" is not a group');
+    await refusedWith("batman", "update_group", { group: "d1", title: "Core" }, '"d1" is not a group');
+    const twin = groupAround("API", [at("terminal", "kid", 6000)], "olympus");
+    scenes.w1 = [...scenes.w1.filter((e) => e.id !== "kid"), ...twin.elements];
+    await refusedWith("batman", "update_group", { group: "API", title: "Core" }, `Several groups are named "API": give one's id (${api.frame.id}, ${twin.frame.id}).`);
+    // By its id it is one.
+    const result = await call("batman", "update_group", { group: twin.frame.id, title: "Core" });
+    expect(result.isError).toBeUndefined();
+    expect(nameOf(elementOf(twin.frame.id))).toBe("Core");
+  });
+
+  it("refuses a caller that is off its canvas, or whose canvas is not loaded", async () => {
+    scenes.w1 = scenes.w1.map((e) => (e.id === "batman" ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e));
+    await refusedWith("batman", "update_group", { group: "API", title: "Core" }, "no longer on the canvas");
+    delete scenes.w1;
+    expect(textOf(await call("robin", "update_group", { group: "API", title: "Core" }))).toContain("not loaded");
+    expect(agentChanged).not.toHaveBeenCalled();
+  });
+
+  it("says in part what an Undo could not put back: a member changed again since keeps its place", async () => {
+    await call("batman", "update_group", { group: "API", add: ["kid"], remove: ["robin"] });
+    scenes.w1 = scenes.w1.map((e) => (e.id === "kid" ? ({ ...e, version: e.version + 1 } as ExcalidrawElement) : e));
+    expect(await lastChange().undo!()).toEqual({ done: false, why: "1 element was changed again since, so it stays as it is" });
+    expect(elementOf("kid").frameId).toBe(api.frame.id);
+    expect(elementOf("robin").frameId).toBe(api.frame.id);
+  });
+
+  it("works the same on the canvas on screen: an add and a take-out are one write through its API, and one Undo", async () => {
+    showCanvas();
+    const stood = rectOf(elementOf("kid"));
+    const result = await call("batman", "update_group", { group: "API", add: ["kid"], remove: ["robin"] });
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toBe('Done: you added Kid to "API" and took Robin out of it. The user was told once and can put it back with Undo.');
+    expect(fakeApi.updateScene).toHaveBeenCalledTimes(1);
+    expect(fakeApi.updateScene.mock.calls[0][0]).toMatchObject({ captureUpdate: "immediately" });
+    expect(elementOf("kid").frameId).toBe(api.frame.id);
+    expect(elementOf("robin").frameId).toBeNull();
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+    expect(lastChange().text).toBe('Batman added Kid to "API" and took Robin out of it');
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(fakeApi.updateScene).toHaveBeenCalledTimes(2);
+    expect(elementOf("kid")).toMatchObject({ frameId: null, ...stood });
+    expect(elementOf("robin").frameId).toBe(api.frame.id);
+  });
+});
+
+describe("arrange_group", () => {
+  let group: ExcalidrawElement;
+  const MEMBERS = ["robin", "ace"];
+  const stood = () => Object.fromEntries(scenes.w1.map((e) => [e.id, rectOf(e)]));
+
+  /** Group "API" in a big frame, Robin and Ace in it far from where the grid would put them; Batman loose, far away. */
+  beforeEach(async () => {
+    await moreAgents();
+    group = createGroupFrame({ x: 0, y: 0, width: 4200, height: 3000 }, "API", { role: "general", pantheon: "dc" }) as unknown as ExcalidrawElement;
+    scenes.w1 = [at("terminal", "batman", -3000), at("fleet", "chef", -3000, 3000), at("terminal", "robin", 500, 400, { frameId: group.id }), at("terminal", "ace", 3000, 2200, { frameId: group.id }), group];
+  });
+
+  it("is in the lists of an agent and of a Fleet, never of a Manager", async () => {
+    expect(await names("batman")).toContain("arrange_group");
+    expect(await names("chef")).toContain("arrange_group");
+    expect(await names("boss")).not.toContain("arrange_group");
+    expect((await call("boss", "arrange_group", { group: "API" })).isError).toBe(true);
+    const spec = (await specOf("batman", "arrange_group"))!.inputSchema as { required: string[]; properties: { layout: { enum: string[] } } };
+    expect(spec.required).toEqual(["group"]);
+    expect(spec.properties.layout.enum).toEqual(["grid", "row", "column", "columns-2", "columns-3", "columns-4", "tree"]);
+  });
+
+  it("arranges the group's members in the layout setting, tells the user once, and its Undo puts the positions back", async () => {
+    const before = scenes.w1;
+    const was = stood();
+    const result = await call("batman", "arrange_group", { group: "API" });
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toBe('Group "API" arranged. The user was told once and can put it back with Undo.');
+    const frame = elementOf(group.id);
+    for (const id of MEMBERS) {
+      expect(rectOf(elementOf(id))).not.toEqual(was[id]);
+      expect(within(elementOf(id), frame)).toBe(true);
+      expect(elementOf(id).frameId).toBe(group.id);
+    }
+    // Two agents of a grid stand in one column.
+    expect(elementOf("robin").x).toBe(elementOf("ace").x);
+    expect(elementOf("robin").y).not.toBe(elementOf("ace").y);
+    // What stands outside is left alone.
+    expect(elementOf("batman")).toBe(before.find((e) => e.id === "batman"));
+    expect(writes).toBe(1);
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: group.id, text: 'Batman arranged "API"' });
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(stood()).toEqual(was);
+    expect(elementOf(group.id).customData).toEqual(group.customData);
+  });
+
+  it("lays the members out in the layout asked for, and says so in the toast and in the answer", async () => {
+    const was = stood();
+    const result = await call("batman", "arrange_group", { group: "api", layout: " ROW " });
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toBe('Group "API" arranged (row). The user was told once and can put it back with Undo.');
+    expect(lastChange().text).toBe('Batman arranged "API" (row)');
+    expect(elementOf("robin").y).toBe(elementOf("ace").y);
+    expect(elementOf("robin").x).not.toBe(elementOf("ace").x);
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(stood()).toEqual(was);
+    // The same group in a column.
+    await call("chef", "arrange_group", { group: group.id, layout: "column" });
+    expect(elementOf("robin").x).toBe(elementOf("ace").x);
+    expect(lastChange()).toMatchObject({ agentId: "chef", text: 'Chef arranged "API" (column)' });
+  });
+
+  it("follows the user's Arrange layout setting when it is given none", async () => {
+    arrangeLayoutStore.setState({ layout: "row" });
+    const result = await call("batman", "arrange_group", { group: "API" });
+    expect(textOf(result)).toBe('Group "API" arranged. The user was told once and can put it back with Undo.');
+    expect(elementOf("robin").y).toBe(elementOf("ace").y);
+    expect(lastChange().text).toBe('Batman arranged "API"');
+  });
+
+  it("says it is arranged already, and tells nobody, when called again", async () => {
+    await call("batman", "arrange_group", { group: "API", layout: "row" });
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+    const arranged = scenes.w1;
+    const writesBefore = writes;
+    const again = await call("batman", "arrange_group", { group: "API", layout: "row" });
+    expect(again.isError).toBeUndefined();
+    expect(textOf(again)).toBe('Group "API" is arranged already: nothing moved.');
+    expect(scenes.w1).toBe(arranged);
+    expect(writes).toBe(writesBefore);
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses a layout it does not know, a layout or a group that is not text, and a group that is none", async () => {
+    await refusedWith("batman", "arrange_group", { group: "API", layout: "zigzag" }, 'Unknown layout "zigzag": give one of grid, row, column, columns-2, columns-3, columns-4, tree.');
+    await refusedWith("batman", "arrange_group", { group: "API", layout: 4 }, "layout is text: give it as a string");
+    await refusedWith("batman", "arrange_group", {}, "Give the group (group)");
+    await refusedWith("batman", "arrange_group", { group: 4 }, "group is text: give it as a string");
+    await refusedWith("batman", "arrange_group", { group: "Nope" }, 'No group of your canvas is named or has the id "Nope"');
+    await refusedWith("batman", "arrange_group", { group: "robin" }, '"robin" is not a group');
+    await refusedWith("zed", "arrange_group", { group: group.id }, "No group of your canvas");
+  });
+
+  it("refuses a caller that is off its canvas, or whose canvas is not loaded", async () => {
+    scenes.w1 = scenes.w1.map((e) => (e.id === "batman" ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e));
+    await refusedWith("batman", "arrange_group", { group: "API" }, "no longer on the canvas");
+    delete scenes.w1;
+    expect(textOf(await call("robin", "arrange_group", { group: "API" }))).toContain("not loaded");
+    expect(agentChanged).not.toHaveBeenCalled();
+  });
+
+  it("says in part what an Undo could not put back: a member moved again since stays where it is", async () => {
+    const was = stood();
+    await call("batman", "arrange_group", { group: "API" });
+    const arranged = rectOf(elementOf("robin"));
+    scenes.w1 = scenes.w1.map((e) => (e.id === "robin" ? ({ ...e, version: e.version + 1 } as ExcalidrawElement) : e));
+    expect(await lastChange().undo!()).toEqual({ done: false, why: "1 element was changed again since, so it stays as it is" });
+    expect(rectOf(elementOf("robin"))).toEqual(arranged);
+    expect(rectOf(elementOf("ace"))).toEqual(was.ace);
+  });
+
+  it("works the same on the canvas on screen: one undoable write through its API, and an Undo through it", async () => {
+    showCanvas();
+    const was = stood();
+    const result = await call("batman", "arrange_group", { group: "API", layout: "row" });
+    expect(result.isError).toBeUndefined();
+    expect(textOf(result)).toBe('Group "API" arranged (row). The user was told once and can put it back with Undo.');
+    expect(fakeApi.updateScene).toHaveBeenCalledTimes(1);
+    expect(fakeApi.updateScene.mock.calls[0][0]).toMatchObject({ captureUpdate: "immediately" });
+    expect(elementOf("robin").y).toBe(elementOf("ace").y);
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: group.id, text: 'Batman arranged "API" (row)' });
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect(fakeApi.updateScene).toHaveBeenCalledTimes(2);
+    expect(stood()).toEqual(was);
+    // Called again once arranged: nothing to write.
+    await call("batman", "arrange_group", { group: "API", layout: "row" });
+    await call("batman", "arrange_group", { group: "API", layout: "row" });
+    expect(fakeApi.updateScene).toHaveBeenCalledTimes(3);
+    expect(agentChanged).toHaveBeenCalledTimes(2);
   });
 });

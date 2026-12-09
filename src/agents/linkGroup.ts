@@ -113,9 +113,10 @@ export function withLinkGroup(elements: readonly ExcalidrawElement[], fromId: st
 /**
  * The first of `moving` whose spawn tree a group of `moving` and `staying` would
  * split: one of its relatives (its spawner, a sub-agent of it…) neither moves
- * with it nor is in that group. Null when none would.
+ * with it nor is in that group. Null when none would. An agent's update_group
+ * (`@/mcp/nodeEdits`) asks it too before an agent joins a group.
  */
-function splitFamily(elements: readonly ExcalidrawElement[], moving: readonly string[], staying: ReadonlySet<string>, parentOf: ParentOf): string | null {
+export function splitFamily(elements: readonly ExcalidrawElement[], moving: readonly string[], staying: ReadonlySet<string>, parentOf: ParentOf): string | null {
   const together = new Set([...moving, ...staying]);
   for (const id of moving) {
     const tree = spawnTreeOf(elements, parentOf, id);
@@ -125,16 +126,17 @@ function splitFamily(elements: readonly ExcalidrawElement[], moving: readonly st
 }
 
 /**
- * `elements` with terminal `joiner` in the group `groupId`: in the first free
+ * `elements` with terminal `joiner` (live, standing in no frame) in the group `groupId`: in the first free
  * cell of its grid, the frame grown if it was full and unfolded (`placeTerminal`,
- * as for a new agent of the group, a folded group's terminals unlocked). The
+ * as for a new agent of the group, a folded group's terminals unlocked), what the
+ * grown frame covers moved out of its way (./groupRoom.ts). The
  * outputs it showed and the boards it opened come with it, each beside it in
- * the group (`placeBeside`).
+ * the group (`placeBeside`), but for the ones the user took out of its frame.
  * The wires of what moved, and of the frame (a Fleet's), are routed again.
- * Null when the frame, grown, would cover a node or a frame it did not cover
- * before: the grid's free cells are counted inside the frame only.
+ * `moving`: the ids that moved with it, the joiner's own included. Null when the group's frame is not in `elements`.
+ * A link (`joined`) and an agent's update_group (./groups.ts `withMemberJoined`) both join this way.
  */
-function joined(elements: readonly ExcalidrawElement[], joiner: ExcalidrawElement, groupId: string): readonly ExcalidrawElement[] | null {
+export function joinedGroup(elements: readonly ExcalidrawElement[], joiner: ExcalidrawElement, groupId: string): { elements: readonly ExcalidrawElement[]; moving: Set<string> } | null {
   const frameBefore = elements.find((e) => e.id === groupId);
   if (!frameBefore) return null;
   const folded = groupInfoOf(frameBefore)?.folded === true;
@@ -154,8 +156,20 @@ function joined(elements: readonly ExcalidrawElement[], joiner: ExcalidrawElemen
       joiner.id,
     );
   }
-  // What stays outside the group, where it stands: the frame, grown, must not cover it.
   const moving = new Set([joiner.id, ...outputs.map((o) => o.id)]);
+  return { elements: rerouteWires(next, new Set([...moving, groupId])), moving };
+}
+
+/**
+ * `joinedGroup` for a link: null when the frame, grown, would cover a node or a frame it did not cover
+ * before: the grid's free cells are counted inside the frame only.
+ */
+function joined(elements: readonly ExcalidrawElement[], joiner: ExcalidrawElement, groupId: string): readonly ExcalidrawElement[] | null {
+  const frameBefore = elements.find((e) => e.id === groupId);
+  const done = joinedGroup(elements, joiner, groupId);
+  if (!frameBefore || !done) return null;
+  const { moving } = done;
+  // What stays outside the group, where it stands: the frame, grown, must not cover it.
   const anchorOf = anchorsOf(elements);
   const inGroup = (id: string) => id === joiner.id || elements.some((e) => e.id === id && e.frameId === groupId);
   const outside = elements.filter((e) => {
@@ -165,7 +179,7 @@ function joined(elements: readonly ExcalidrawElement[], joiner: ExcalidrawElemen
     const attachment = anchorOf(e);
     return !(attachment?.beside === true && inGroup(attachment.anchor));
   });
-  const frameAfter = next.find((e) => e.id === groupId);
+  const frameAfter = done.elements.find((e) => e.id === groupId);
   if (!frameAfter || outside.some((e) => overlap(e, frameAfter) > 0 && overlap(e, frameBefore) === 0)) return null;
-  return rerouteWires(next, new Set([joiner.id, groupId, ...outputs.map((o) => o.id)]));
+  return done.elements;
 }

@@ -4,8 +4,11 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { agentPresetsStore } from "@/agentPresets/store";
 import { readAgentPreset } from "@/agentPresets/types";
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { canvasStore } from "@/canvas/canvasStore";
-import { toStoredKind } from "@/canvas/nodeElement";
+import { createGroupFrame, withGroupFolded } from "@/canvas/groups";
+import { nestFrameAround } from "@/canvas/nests";
+import { createNodeElement, toStoredKind, type NodeKind } from "@/canvas/nodeElement";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { projectsStore, type Project } from "@/store/projects";
@@ -13,8 +16,9 @@ import { workspacesStore } from "@/store/workspaces";
 import { toast } from "sonner";
 import { cachedElements, forgetScene, rememberScene } from "@/canvas/sceneCache";
 import { startUnseen } from "@/nodes/terminal/registry";
-import { addAgentToGroup, closeGroup, closeStoredGroup, launchGroup, leaveGroup, leftGroup, setGroupFolded, setGroupPantheon, setGroupSpeciality, showGroups, ungroup } from "./groups";
-import { PADDING, PADDING_BOTTOM, PADDING_TOP } from "./groupLayout";
+import { addAgentToGroup, closeGroup, closeStoredGroup, launchGroup, leaveGroup, leftGroup, renamedGroup, setGroupFolded, setGroupPantheon, setGroupSpeciality, showGroups, ungroup, withMemberJoined, withMemberLeft } from "./groups";
+import { cellAt, frameAround, PADDING, PADDING_BOTTOM, PADDING_TOP } from "./groupLayout";
+import { withNewNest } from "./nests";
 import { announceArrival, arriveLaunched, quietly } from "./arrivals";
 import { launchFolderStore } from "./launchFolder";
 import { addTerminal, removeFromStoredScene } from "./terminals";
@@ -561,5 +565,236 @@ describe("the repo's Default agent preset", () => {
     canvasStore.setState({ frames: [{ id: "f1", name: "G", ...geometry, group: { role: "general", pantheon: "egyptian" }, memberIds: [] }] as never });
     await addAgentToGroup("f1", "claude");
     expect(vi.mocked(addTerminal).mock.lastCall![1]).toMatchObject({ agent: "claude", presetId: "d1" });
+  });
+});
+
+describe("pure forms", () => {
+  /** A node of `kind` centered on (cx, cy), with the id its record goes by. */
+  const el = (kind: NodeKind, id: string, cx: number, cy = 0, extra: Partial<ExcalidrawElement> = {}) =>
+    ({ ...createNodeElement(kind, { x: cx, y: cy }), id, ...extra }) as unknown as ExcalidrawElement;
+  /** `members` made children of a new group frame named `name`, fitted around them; the frame comes last. */
+  const grouped = (name: string, members: ExcalidrawElement[], pantheon = "dc") => {
+    const frame = createGroupFrame(frameAround(members), name, { role: "general", pantheon }) as unknown as ExcalidrawElement;
+    return { frame, elements: [...members.map((m) => ({ ...m, frameId: frame.id }) as ExcalidrawElement), frame] };
+  };
+  const get = (elements: readonly ExcalidrawElement[], id: string) => elements.find((e) => e.id === id)!;
+  const box = (e: ExcalidrawElement) => ({ x: e.x, y: e.y, width: e.width, height: e.height });
+  const within = (child: ExcalidrawElement, frame: ExcalidrawElement) =>
+    child.x >= frame.x && child.y >= frame.y && child.x + child.width <= frame.x + frame.width && child.y + child.height <= frame.y + frame.height;
+  const output = async (id: string, source: string) => {
+    await nodesStore.getState().create(id, { workspaceId: "w1", kind: "output", payload: { title: id, source, ui: "root = Stack([])", updatedAt: 1 } });
+    return el("output", id, 9000, 3000);
+  };
+  /** A frame the user drew by hand: no group. */
+  const handFrame = () => ({ ...(createGroupFrame({ x: 0, y: 0, width: 900, height: 700 }, "Sketch", { role: "general", pantheon: "dc" }) as unknown as ExcalidrawElement), customData: undefined }) as ExcalidrawElement;
+
+  describe("renamedGroup", () => {
+    it("names the group's frame, trimmed, and leaves every other element as it was", () => {
+      const g = grouped("API", [el("terminal", "t1", 0), el("terminal", "t2", 1000)]);
+      const next = renamedGroup(g.elements, g.frame.id, "  Core ")!;
+      expect(next).not.toBe(g.elements);
+      expect(get(next, g.frame.id)).toMatchObject({ name: "Core", isDeleted: false });
+      for (const e of g.elements) if (e.id !== g.frame.id) expect(get(next, e.id)).toBe(e);
+      // What it was given is untouched.
+      expect(g.frame).toMatchObject({ name: "API" });
+    });
+
+    it("gives nothing to write for a blank name, the name it has, an unknown or deleted group, a frame drawn by hand, or what is no frame", () => {
+      const g = grouped("API", [el("terminal", "t1", 0)]);
+      expect(renamedGroup(g.elements, g.frame.id, "")).toBeNull();
+      expect(renamedGroup(g.elements, g.frame.id, "   ")).toBeNull();
+      expect(renamedGroup(g.elements, g.frame.id, "API")).toBeNull();
+      expect(renamedGroup(g.elements, g.frame.id, "  API  ")).toBeNull();
+      expect(renamedGroup(g.elements, "nowhere", "Core")).toBeNull();
+      expect(renamedGroup(g.elements, "t1", "Core")).toBeNull();
+      expect(renamedGroup(g.elements.map((e) => (e.id === g.frame.id ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e)), g.frame.id, "Core")).toBeNull();
+      const hand = handFrame();
+      expect(renamedGroup([hand], hand.id, "Core")).toBeNull();
+    });
+  });
+
+  describe("withMemberJoined", () => {
+    it("puts a terminal in the group's first free cell, the frame grown to hold it, the members where they stood", () => {
+      const g = grouped("API", [el("terminal", "robin", 1200)]);
+      const kid = el("terminal", "kid", 6000);
+      const next = withMemberJoined([kid, ...g.elements], g.frame.id, "kid")!;
+      const cell = cellAt(g.frame, 0, 1);
+      expect(get(next, "kid")).toMatchObject({ frameId: g.frame.id, x: cell.x, y: cell.y });
+      expect(get(next, g.frame.id)).toMatchObject({ x: g.frame.x, y: g.frame.y, width: g.frame.width, height: cell.y + cell.height + PADDING_BOTTOM - g.frame.y });
+      expect(get(next, "robin")).toBe(g.elements[0]);
+      expect(get(next, g.frame.id).height).toBeGreaterThan(g.frame.height);
+    });
+
+    it("takes the cell a hole leaves before it grows the frame", () => {
+      // Robin and Ace in the cells (0, 0) and (1, 0); one more goes under Robin, and the frame grows by that row.
+      const g = grouped("API", [el("terminal", "robin", 1200), el("terminal", "ace", 1952)]);
+      const next = withMemberJoined([el("terminal", "kid", 6000), ...g.elements], g.frame.id, "kid")!;
+      expect(get(next, "kid")).toMatchObject({ x: cellAt(g.frame, 0, 1).x, y: cellAt(g.frame, 0, 1).y });
+      // A frame of room in it: the new one goes in the hole, the frame stays.
+      const roomy = grouped("Roomy", [el("terminal", "r1", 1200), el("terminal", "r2", 1200, 2000)]);
+      const hole = withMemberJoined([el("terminal", "r3", 6000), ...roomy.elements], roomy.frame.id, "r3")!;
+      expect(within(get(hole, "r3"), get(hole, roomy.frame.id))).toBe(true);
+      expect(box(get(hole, roomy.frame.id))).toEqual(box(roomy.frame));
+    });
+
+    it("unfolds a folded group and unlocks its agents, as a link does", () => {
+      const g = grouped("API", [el("terminal", "robin", 1200, 0, { locked: true })]);
+      const frame = { ...g.frame, customData: withGroupFolded(g.frame.customData, true) } as ExcalidrawElement;
+      const next = withMemberJoined([el("terminal", "kid", 6000), g.elements[0], frame], frame.id, "kid")!;
+      expect((get(next, frame.id).customData?.dummyplane as Record<string, unknown>).folded).toBeUndefined();
+      expect(get(next, "robin").locked).toBe(false);
+      expect(get(next, "kid").frameId).toBe(frame.id);
+    });
+
+    it("brings the outputs the terminal showed along, each beside it in the group", async () => {
+      const g = grouped("API", [el("terminal", "robin", 1200)]);
+      const shown = await output("p-out-kid", "kid");
+      const next = withMemberJoined([el("terminal", "kid", 6000), shown, ...g.elements], g.frame.id, "kid")!;
+      const kid = get(next, "kid");
+      expect(kid.frameId).toBe(g.frame.id);
+      expect(get(next, "p-out-kid")).toMatchObject({ frameId: g.frame.id, x: kid.x + kid.width + 32, y: kid.y });
+      expect(within(get(next, "p-out-kid"), get(next, g.frame.id))).toBe(true);
+    });
+
+    it("puts an output beside its agent when that agent is a member, else beside the group's last agent", async () => {
+      const g = grouped("API", [el("terminal", "robin", 1200), el("terminal", "ace", 1952)]);
+      const ofRobin = await output("p-out-robin", "robin");
+      const ofAce = await output("p-out-ace", "ace");
+      const ofKid = await output("p-out-kid2", "kid");
+      const robin = get(g.elements, "robin");
+      const ace = get(g.elements, "ace");
+      const one = withMemberJoined([ofRobin, ...g.elements], g.frame.id, "p-out-robin")!;
+      expect(get(one, "p-out-robin")).toMatchObject({ frameId: g.frame.id });
+      expect(get(one, "p-out-robin").x).toBeGreaterThanOrEqual(robin.x + robin.width + 32);
+      const two = withMemberJoined([ofAce, ...g.elements], g.frame.id, "p-out-ace")!;
+      expect(get(two, "p-out-ace")).toMatchObject({ frameId: g.frame.id, x: ace.x + ace.width + 32, y: ace.y });
+      // Its agent is no member: beside the last agent of the group, as an item the group takes in.
+      const three = withMemberJoined([ofKid, ...g.elements], g.frame.id, "p-out-kid2")!;
+      expect(get(three, "p-out-kid2")).toMatchObject({ frameId: g.frame.id, x: ace.x + ace.width + 32, y: ace.y });
+      expect(within(get(three, "p-out-kid2"), get(three, g.frame.id))).toBe(true);
+    });
+
+    it("puts an item beside the group's last node when the group holds no agent, and takes a node whose frame was deleted as free", async () => {
+      // A group of items alone (create_group makes one of an output and a file): an item joins beside its last node.
+      const items = grouped("Docs", [await output("p-out-a", "nobody"), el("file", "p-file", 1200)]);
+      const joining = await output("p-out-b", "nobody");
+      const next = withMemberJoined([joining, ...items.elements], items.frame.id, "p-out-b")!;
+      expect(next).not.toBeNull();
+      expect(get(next, "p-out-b").frameId).toBe(items.frame.id);
+      expect(within(get(next, "p-out-b"), get(next, items.frame.id))).toBe(true);
+      // A link left to a frame deleted since (a partial Undo) stands in no frame: it joins as a loose one.
+      const g = grouped("API", [el("terminal", "robin", 1200)]);
+      const deleted = { ...handFrame(), id: "deleted-frame", isDeleted: true } as ExcalidrawElement;
+      const stale = el("terminal", "kid", 6000, 0, { frameId: deleted.id });
+      const joined = withMemberJoined([deleted, stale, ...g.elements], g.frame.id, "kid")!;
+      expect(joined).not.toBeNull();
+      expect(get(joined, "kid").frameId).toBe(g.frame.id);
+    });
+
+    it("takes the mark off an output the user had taken out of its agent's frame: it is put back on purpose", async () => {
+      const g = grouped("API", [el("terminal", "robin", 1200)]);
+      const shown = await output("p-out-kept", "robin");
+      const marked = { ...shown, customData: { ...shown.customData, keptOut: true } } as ExcalidrawElement;
+      const next = withMemberJoined([marked, ...g.elements], g.frame.id, "p-out-kept")!;
+      expect(get(next, "p-out-kept").frameId).toBe(g.frame.id);
+      expect(get(next, "p-out-kept").customData?.keptOut).toBeUndefined();
+    });
+
+    it("gives nothing to write for a Fleet, a quick note, a node already in a frame, a group of groups, a group that is not there, or what is no node", async () => {
+      const g = grouped("API", [el("terminal", "robin", 1200)]);
+      const other = grouped("Web", [el("terminal", "ace", 1200, 1500)], "marvel");
+      const loose = [el("fleet", "chef", 6000), el("note", "n1", 6000, 1500), el("terminal", "kid", 6000, 3000), el("terminal", "gone", 6000, 5000, { isDeleted: true }), { ...el("terminal", "drawn", 0), type: "rectangle", customData: undefined } as ExcalidrawElement];
+      const scene = [...loose, ...g.elements, ...other.elements];
+      const join = (groupId: string, nodeId: string) => withMemberJoined(scene, groupId, nodeId);
+      expect(join(g.frame.id, "chef")).toBeNull();
+      expect(join(g.frame.id, "n1")).toBeNull();
+      // Already a member, or a member of another group.
+      expect(join(g.frame.id, "robin")).toBeNull();
+      expect(join(g.frame.id, "ace")).toBeNull();
+      expect(join(g.frame.id, "gone")).toBeNull();
+      expect(join(g.frame.id, "drawn")).toBeNull();
+      expect(join(g.frame.id, "nowhere")).toBeNull();
+      expect(join("nowhere", "kid")).toBeNull();
+      expect(join("kid", "kid")).toBeNull();
+      // A group of groups takes groups only.
+      const nest = withNewNest(scene, [g.frame.id, other.frame.id], "olympus");
+      expect(withMemberJoined(nest.elements, nest.frame.id, "kid")).toBeNull();
+      // A frame the user drew is no group.
+      const hand = handFrame();
+      expect(withMemberJoined([hand, el("terminal", "kid", 6000)], hand.id, "kid")).toBeNull();
+      // A group with no agent has nothing for an item to stand beside.
+      const empty = { ...g.frame, id: "empty-group" } as ExcalidrawElement;
+      expect(withMemberJoined([empty, await output("p-out-empty", "kid")], empty.id, "p-out-empty")).toBeNull();
+    });
+  });
+
+  describe("withMemberLeft", () => {
+    it("lets an agent leave where it stands, the frame fitted to the one left", () => {
+      const g = grouped("API", [el("terminal", "robin", 1200), el("terminal", "ace", 1952)]);
+      const next = withMemberLeft(g.elements, "robin")!;
+      expect(get(next, "robin")).toMatchObject({ frameId: null, ...box(get(g.elements, "robin")) });
+      expect(get(next, "ace")).toBe(get(g.elements, "ace"));
+      const frame = get(next, g.frame.id);
+      expect(frame.isDeleted).toBe(false);
+      expect(box(frame)).toEqual(frameAround([get(g.elements, "ace")]));
+    });
+
+    it("takes the group away with its last agent, setting the rest of its children free", async () => {
+      const shown = { ...(await output("p-out-last", "robin")), x: 1592, y: -220 } as ExcalidrawElement;
+      const note = { ...el("terminal", "scribble", 0), type: "rectangle", customData: undefined, x: 900, y: 100, width: 50, height: 50 } as ExcalidrawElement;
+      const g = grouped("API", [el("terminal", "robin", 1200), shown, note]);
+      const next = withMemberLeft(g.elements, "robin")!;
+      expect(get(next, g.frame.id).isDeleted).toBe(true);
+      expect(get(next, "robin").frameId).toBeNull();
+      expect(get(next, "p-out-last").frameId).toBeNull();
+      expect(get(next, "scribble").frameId).toBeNull();
+      // An output that leaves with its agent is not one taken out of it.
+      expect(get(next, "p-out-last").customData?.keptOut).toBeUndefined();
+    });
+
+    it("takes an output along with the agent it hangs on, unmarked, the other agents staying", async () => {
+      const shown = { ...(await output("p-out-with", "robin")), x: 1592, y: -220 } as ExcalidrawElement;
+      const g = grouped("API", [el("terminal", "robin", 1200), shown, el("terminal", "ace", 1952, 1500)]);
+      const next = withMemberLeft(g.elements, "robin")!;
+      expect(get(next, "robin").frameId).toBeNull();
+      expect(get(next, "p-out-with").frameId).toBeNull();
+      expect(get(next, "p-out-with").customData?.keptOut).toBeUndefined();
+      expect(get(next, "ace").frameId).toBe(g.frame.id);
+      expect(get(next, g.frame.id).isDeleted).toBe(false);
+    });
+
+    it("marks an output that leaves while its agent stays as kept out, and the frame fits the agent", async () => {
+      const shown = { ...(await output("p-out-kept2", "robin")), x: 1592, y: -220 } as ExcalidrawElement;
+      const g = grouped("API", [el("terminal", "robin", 1200), shown]);
+      const next = withMemberLeft(g.elements, "p-out-kept2")!;
+      expect(get(next, "p-out-kept2")).toMatchObject({ frameId: null, x: 1592, y: -220 });
+      expect(get(next, "p-out-kept2").customData?.keptOut).toBe(true);
+      expect(get(next, "robin").frameId).toBe(g.frame.id);
+      expect(box(get(next, g.frame.id))).toEqual(frameAround([get(g.elements, "robin")]));
+    });
+
+    it("gives nothing to write for a node in no group, one in a frame the user drew, one that is deleted, or unknown", () => {
+      const hand = handFrame();
+      const scene = [el("terminal", "loose", 0), { ...el("terminal", "inHand", 1000), frameId: hand.id } as ExcalidrawElement, el("terminal", "gone", 2000, 0, { isDeleted: true }), hand];
+      for (const id of ["loose", "inHand", "gone", "nowhere"]) expect(withMemberLeft(scene, id)).toBeNull();
+    });
+
+    it("leaves the nest of a group that went with its last agent fitted, or gone when fewer than two groups are left", () => {
+      const one = grouped("API", [el("terminal", "robin", 1200)]);
+      const two = grouped("Web", [el("terminal", "ace", 1200, 1500)], "marvel");
+      const three = grouped("Docs", [el("terminal", "kid", 1200, 3000)], "greek");
+      // Two groups: one is gone, the nest with it.
+      const pair = withNewNest([...one.elements, ...two.elements], [one.frame.id, two.frame.id], "olympus");
+      const goneNest = withMemberLeft(pair.elements, "robin")!;
+      expect(get(goneNest, one.frame.id).isDeleted).toBe(true);
+      expect(get(goneNest, pair.frame.id).isDeleted).toBe(true);
+      expect(get(goneNest, "ace").frameId).toBe(two.frame.id);
+      // Three groups: two are left, the nest fits them.
+      const trio = withNewNest([...one.elements, ...two.elements, ...three.elements], [one.frame.id, two.frame.id, three.frame.id], "olympus");
+      const fitted = withMemberLeft(trio.elements, "robin")!;
+      expect(get(fitted, one.frame.id).isDeleted).toBe(true);
+      expect(get(fitted, trio.frame.id).isDeleted).toBe(false);
+      expect(box(get(fitted, trio.frame.id))).toEqual(nestFrameAround([get(fitted, two.frame.id), get(fitted, three.frame.id)]));
+    });
   });
 });

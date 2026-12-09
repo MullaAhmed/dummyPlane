@@ -19,8 +19,11 @@ export function linkableAgent(nodeId: string): boolean {
   return payload !== undefined && takesCommands(payload.agent);
 }
 
-/** The groups a mission keeps for its team (`Mission.frameId`, `Mission.teamFrame`): closed with the mission. */
-function missionGroups(nodes: Readonly<Record<string, NodeRecord>>): Set<string> {
+/**
+ * The groups a mission keeps for its team (`Mission.frameId`, `Mission.teamFrame`): closed with the mission. No link
+ * nor agent's update_group (`@/mcp/nodeEdits`) puts another agent in one, or takes one of its team out.
+ */
+export function missionGroups(nodes: Readonly<Record<string, NodeRecord>>): Set<string> {
   const ids = new Set<string>();
   for (const record of Object.values(nodes)) {
     const mission = record.kind === "fleet" ? record.payload.mission : undefined;

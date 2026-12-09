@@ -4,7 +4,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { canvasStore } from "@/canvas/canvasStore";
 import { returnKeyboardToCanvas } from "@/canvas/keyboardFocus";
 import { createGroupFrame, foldedAway, groupInfoOf, isGroup, shownAgain, withGroupFolded, withGroupPantheon, withGroupSpeciality } from "@/canvas/groups";
-import { nestLinkOf, nestsOf, withNestLink } from "@/canvas/nests";
+import { heldOf, nestLinkOf, nestsOf, withNestLink } from "@/canvas/nests";
 import { allowRemoval } from "@/canvas/removalGuard";
 import { zoneOffsets } from "@/canvas/canvasFocus";
 import { cameraMotion } from "@/canvas/viewActions";
@@ -24,14 +24,16 @@ import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
 import { announceArrival, arriveLaunched, IN_VIEW, type Arrival } from "./arrivals";
 import { readableTargets } from "./groupView";
-import { anchorsOf } from "./attachments";
+import { anchorsOf, withKeptOutMarked, withoutKeptOut } from "./attachments";
 import { nestedMemberIds, withNestsKept } from "./nests";
 import { clearSpot, frameAround, groupGrid } from "./groupLayout";
 import { fullRect } from "./selectionGroup";
 import { defaultLaunchOptions, type LaunchOptions } from "./launchAgent";
+import { joinedGroup } from "./linkGroup";
 import { nextName } from "./names";
 import { nameForNewAgent, namesInWorkspace, pantheonForNewGroup } from "./naming";
 import { currentWorkArea } from "@/shell/lane";
+import { placeBeside } from "./placeBeside";
 import { viewportCenter } from "./placement";
 import { ROLES, type RoleId } from "./roles";
 import { sceneAccess } from "./sceneAccess";
@@ -351,6 +353,70 @@ export function leaveGroup(nodeId: string) {
   // A group that went with its last agent leaves its nest fitted, or gone, in this step (./nests.ts).
   api.updateScene({ elements: [...withNestsKept(next)], captureUpdate: CaptureUpdateAction.IMMEDIATELY });
   returnKeyboardToCanvas();
+}
+
+/*
+ * Pure forms of the group gestures, `(elements) => elements` with no Excalidraw API nor view: for a scene on screen or
+ * stored alike (`sceneAccess`). An agent's group tools (`@/mcp/nodeEdits`: create_group, update_group, and the ones
+ * after them) write them in one write each, with an Undo (`sceneUndo`). The on-screen gestures above and below keep
+ * their own behaviour (one undoable step of the user's, the keyboard handed back). Making a group is `groupingOf` then
+ * `withNewGroup` (./selectionGroup.ts); a member taken out is `leftGroup`, above, through `withMemberLeft`.
+ */
+
+/**
+ * `elements` with the group `groupId` named `name` (trimmed), as its label's Rename does (`renameGroup`). Null when no
+ * live group frame has that id, or the name is blank or the one it has already: nothing to write.
+ */
+export function renamedGroup(elements: readonly ExcalidrawElement[], groupId: string, name: string): ExcalidrawElement[] | null {
+  const trimmed = name.trim();
+  const frame = elements.find((e) => e.id === groupId && !e.isDeleted && groupInfoOf(e) !== null);
+  if (!frame || frame.type !== "frame" || !trimmed || frame.name === trimmed) return null;
+  return elements.map((e) => (e === frame ? newElementWith(frame, { name: trimmed }) : e));
+}
+
+/**
+ * `elements` with node `nodeId`, live and in no frame (a link left to a frame deleted since counts as none), made a
+ * member of the group `groupId`, as a link or "Add an agent" puts one there:
+ * - a terminal takes the first free cell of the group's grid, the frame grown and unfolded, what it then covers moved
+ *   out of its way; the outputs it showed and the boards it opened come with it (`joinedGroup`, ./linkGroup.ts);
+ * - an item (an output, a board, a file, a git node, a sub-agent's card) goes beside the member it belongs to, else
+ *   beside the group's last agent, else its last node (a group of items alone), the frame grown to hold it
+ *   (./placeBeside.ts); one the user took out of its agent's frame is no longer marked so (`withoutKeptOut`): it was
+ *   put back on purpose.
+ * The wires of what moved are routed again. Null when `groupId` is no live group, or a group of groups (it holds
+ * groups, never a node: ./nests.ts), or when `nodeId` is no live node that a group takes (a Fleet is wired to its
+ * groups, a quick note stays beside its host), or it stands in a frame already, or the group holds no node to stand beside.
+ */
+export function withMemberJoined(elements: readonly ExcalidrawElement[], groupId: string, nodeId: string): readonly ExcalidrawElement[] | null {
+  const live = elements.filter((e) => !e.isDeleted);
+  const frame = live.find((e) => e.id === groupId && groupInfoOf(e) !== null);
+  const node = live.find((e) => e.id === nodeId);
+  const kind = node ? nodeKindOf(node) : null;
+  const inFrame = node?.frameId ? live.some((e) => e.id === node.frameId) : false;
+  if (!frame || heldOf(frame).length > 0 || !node || !kind || kind === "fleet" || kind === "note" || inFrame) return null;
+  if (kind === "terminal") return joinedGroup(elements, node, groupId)?.elements ?? null;
+  const children = live.filter((e) => e.frameId === groupId && nodeKindOf(e) !== null);
+  const agents = children.filter((e) => nodeKindOf(e) === "terminal");
+  const anchor = anchorsOf(elements)(node)?.anchor;
+  const beside = agents.find((agent) => agent.id === anchor) ?? agents[agents.length - 1] ?? children[children.length - 1];
+  if (!beside) return null;
+  return placeBeside(
+    elements.filter((e) => e.id !== nodeId),
+    withoutKeptOut(node),
+    beside.id,
+  );
+}
+
+/**
+ * `elements` once node `nodeId` (a terminal, a Fleet, an output, any child of a group's frame) has left its group, as
+ * "Remove from group" does (`leftGroup`): it stays where it stands with what hangs on it, the frame fits what is left
+ * and goes with its last agent, its other children set free; a group gone leaves its nest fitted, or gone
+ * (./nests.ts). An output or a board that leaves while its agent stays is marked kept out, as when the user drags it
+ * out (`withKeptOutMarked`): no regrouping pulls it back in. Null when it stands in no group.
+ */
+export function withMemberLeft(elements: readonly ExcalidrawElement[], nodeId: string): readonly ExcalidrawElement[] | null {
+  const next = leftGroup(elements, nodeId);
+  return next ? withNestsKept(withKeptOutMarked(elements, next)) : null;
 }
 
 /**

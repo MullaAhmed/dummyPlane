@@ -1,15 +1,25 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { agentChanged, type UndoOutcome } from "@/agents/agentChanges";
+import { missionGroups } from "@/agents/agentLinks";
+import { arrangeWorkspace } from "@/agents/arrangeCanvas";
+import { ARRANGE_LAYOUTS, type ArrangeLayout } from "@/agents/arrangeLayout";
+import { renamedGroup, withMemberJoined, withMemberLeft } from "@/agents/groups";
+import { splitFamily } from "@/agents/linkGroup";
+import { pantheonForNewGroup } from "@/agents/naming";
+import { withNewNest } from "@/agents/nests";
 import { removeNodes, type NodeRemoval } from "@/agents/nodeRemoval";
 import { sceneAccess } from "@/agents/sceneAccess";
+import { sceneUndo } from "@/agents/sceneUndo";
+import { groupingOf, withNewGroup } from "@/agents/selectionGroup";
+import { spawnedBy } from "@/agents/spawnTree";
 import { clip } from "@/agents/taskSummary";
 import { agentDrawings } from "@/canvas/drawings";
-import { framesFromScene, groupMemberIds, isGroup } from "@/canvas/groups";
+import { framesFromScene, groupInfoOf, groupMemberIds, isGroup, type SceneGroup } from "@/canvas/groups";
 import { nodeKindOf, nodeLink, type NodeKind } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
 import { oneLine } from "@/mission/mission";
 import { noteHostsOf } from "@/nodes/note/link";
-import { nodeNameOf, nodesStore } from "@/store/nodes";
+import { isManagerNode, nodeNameOf, nodesStore } from "@/store/nodes";
 import { refused, said, type ToolResult } from "./agentTools";
 import { closeOwnAgent, closeOwnAgentSpec } from "./closeOwnAgent";
 import { fitted, lined, shortened, shortenedKeepingLines } from "./compact";
@@ -20,9 +30,11 @@ import { stateWord } from "./teamState";
 
 /**
  * The tools of an agent, or a Fleet, on the nodes of its own canvas (reach: `./reach.ts`, the caller's workspace and
- * no other). Today list_nodes: what stands on the canvas, one line each, with the ids the other node tools take; and
- * what read_node says of a quick note and of a group, which no link reaches. Each tool that changes a node tells
- * the user once with an Undo (`@/agents/agentChanges`), from its own module.
+ * no other): list_nodes, what stands on the canvas, one line each, with the ids the other node tools take; what
+ * read_node says of a quick note and of a group, which no link reaches; delete_node; the group tools (create_group,
+ * update_group, arrange_group: the pure forms of `@/agents/groups`, on screen or off it alike); close_agent of a
+ * parent's own sub-agents. Each tool that changes a node tells the user once with an Undo (`@/agents/agentChanges`),
+ * from its own module.
  */
 
 const t = () => messages(editMessages).nodes;
@@ -31,7 +43,7 @@ const t = () => messages(editMessages).nodes;
  * The tools' names: the agent's and the Fleet's lists carry them, the Manager's does not (its close_agent is its own,
  * `./fleetTools.ts`; the router sends it there first).
  */
-export const NODE_TOOLS: ReadonlySet<string> = new Set(["list_nodes", "delete_node", "close_agent"]);
+export const NODE_TOOLS: ReadonlySet<string> = new Set(["list_nodes", "delete_node", "create_group", "update_group", "arrange_group", "close_agent"]);
 
 /** What list_nodes lists, in the order it lists them. A board is a Kanban node; a drawing is an agent's, a sketch the user's. */
 export const LIST_KINDS = ["terminal", "fleet", "output", "board", "file", "note", "group", "drawing", "sketch"] as const;
@@ -125,6 +137,7 @@ export function nodeEditTools() {
   return [
     { name: "list_nodes", description: d.description, inputSchema: { type: "object", properties: { kind: { type: "string", enum: [...LIST_KINDS], description: d.kind } } } },
     { name: "delete_node", description: del.description, inputSchema: { type: "object", properties: { node: { type: "string", description: del.node } }, required: ["node"] } },
+    ...groupToolSpecs(),
     closeOwnAgentSpec(),
   ];
 }
@@ -195,6 +208,310 @@ function deleteNode(callerId: string, args: Record<string, unknown>): ToolResult
   return said(answer);
 }
 
+/** The group tools' specs: create_group, update_group, arrange_group. */
+function groupToolSpecs() {
+  const g = t().group;
+  const ids = { type: "array", items: { type: "string" } };
+  return [
+    {
+      name: "create_group",
+      description: g.createDescription,
+      inputSchema: { type: "object", properties: { title: { type: "string", description: g.title }, members: { ...ids, description: g.members } }, required: ["title", "members"] },
+    },
+    {
+      name: "update_group",
+      description: g.updateDescription,
+      inputSchema: {
+        type: "object",
+        properties: { group: { type: "string", description: g.groupArg }, title: { type: "string", description: g.newTitle }, add: { ...ids, description: g.add }, remove: { ...ids, description: g.remove } },
+        required: ["group"],
+      },
+    },
+    {
+      name: "arrange_group",
+      description: g.arrangeDescription,
+      inputSchema: {
+        type: "object",
+        properties: { group: { type: "string", description: g.groupArg }, layout: { type: "string", enum: [...ARRANGE_LAYOUTS], description: g.layout(ARRANGE_LAYOUTS.join(", ")) } },
+        required: ["group"],
+      },
+    },
+  ];
+}
+
+/** A list argument (members, add, remove): its entries trimmed, the blank ones dropped; one text is a list of one; absent, empty. */
+function listArg(raw: unknown, field: string): string[] | ToolResult {
+  if (raw === undefined || raw === null) return [];
+  const items = typeof raw === "string" ? [raw] : raw;
+  if (!Array.isArray(items) || items.some((item) => typeof item !== "string")) return refused(t().group.listNotText(field));
+  return (items as string[]).map((item) => item.trim()).filter(Boolean);
+}
+
+/** Whether `value` is a refusal rather than what was asked for. */
+const isAnswer = (value: unknown): value is ToolResult => typeof value === "object" && value !== null && "content" in value;
+
+/**
+ * The group of the caller's canvas that `raw` names: its id, its link, or its name when no other group bears it (any
+ * case). A nest is a group too.
+ */
+function groupNamed(callerId: string, elements: readonly ExcalidrawElement[], raw: string): SceneGroup | ToolResult {
+  const g = t().group;
+  const groups = framesFromScene(elements).filter(isGroup);
+  const id = idOfNode(raw);
+  const byId = groups.find((group) => group.id === id);
+  if (byId) return byId;
+  const named = groups.filter((group) => group.name.trim().toLowerCase() === raw.toLowerCase());
+  if (named.length === 1) return named[0];
+  if (named.length > 1) return refused(g.ambiguousGroup(raw, named.map((group) => group.id).join(", ")));
+  // Something of the caller's canvas that is no group, or nothing it reaches at all.
+  return reachable(callerId, id) ? refused(g.notGroup(id)) : refused(g.noSuchGroup(raw));
+}
+
+/**
+ * The element ids that `raws` name on the caller's canvas: ids, links, or the names of its agents and Fleets (one of
+ * that name only). The first one out of reach, or a name several bear, is refused.
+ */
+function membersNamed(callerId: string, workspaceId: string, elements: readonly ExcalidrawElement[], raws: readonly string[]): string[] | ToolResult {
+  const nodes = nodesStore.getState().nodes;
+  const ids: string[] = [];
+  for (const raw of raws) {
+    const id = idOfNode(raw);
+    if (reachable(callerId, id)) {
+      ids.push(id);
+      continue;
+    }
+    const wanted = raw.toLowerCase();
+    const named = elements.filter((e) => {
+      const record = nodes[e.id];
+      return !e.isDeleted && record?.workspaceId === workspaceId && (record.kind === "terminal" || record.kind === "fleet") && nodeNameOf(record).toLowerCase() === wanted;
+    });
+    if (named.length > 1) return refused(t().group.ambiguousMember(raw, named.map((e) => e.id).join(", ")));
+    if (named.length === 0) return outOfReach(id);
+    ids.push(named[0].id);
+  }
+  return [...new Set(ids)];
+}
+
+/** A member as the group tools tell it (`groupMember`): an agent or a Fleet by its name, an item by its kind and title. */
+function memberName(element: ExcalidrawElement): string {
+  const m = messages(editMessages).groupMember;
+  const record = nodesStore.getState().nodes[element.id];
+  switch (record?.kind) {
+    case "terminal":
+    case "fleet":
+      return nodeNameOf(record) || element.id;
+    case "output":
+      return m.output(record.payload.title);
+    case "kanban":
+      return m.board(record.payload.title || element.id);
+    case "file":
+      return m.file(record.payload.path.split(/[\\/]/).filter(Boolean).pop() ?? record.payload.path);
+    default: {
+      const kind = nodeKindOf(element);
+      return kind ? m.other(kind, element.id) : m.drawing(element.id);
+    }
+  }
+}
+
+/** The name a group goes by in a text: its own, else its id. */
+const groupTitle = (elements: readonly ExcalidrawElement[], groupId: string) => {
+  const frame = elements.find((e) => e.id === groupId);
+  return (frame?.type === "frame" ? frame.name : null) || groupId;
+};
+
+/**
+ * The scene write of a group tool, told to the user once with an Undo of exactly that write (`sceneUndo`): what the
+ * scene holds right after it is what the Undo compares with.
+ */
+function writeTold(callerId: string, workspaceId: string, nodeId: string, before: readonly ExcalidrawElement[], next: readonly ExcalidrawElement[], text: string) {
+  const scene = sceneAccess(workspaceId);
+  if (!scene) return false;
+  scene.write(next);
+  agentChanged({ agentId: callerId, workspaceId, nodeId, text, undo: sceneUndo(workspaceId, before, scene.elements()) });
+  return true;
+}
+
+/**
+ * create_group: a new group of nodes of the caller's canvas, as the user's "Group" makes one of a selection
+ * (`groupingOf`, then `withNewGroup`), or a group of groups when it names two groups or more and nothing else
+ * (`withNewNest`): nothing moves but the outputs and boards of its agents that join them. One node at least, where
+ * "Group" asks for two: linking two agents makes a group of one too. A member that stands in a group is refused rather
+ * than read as its group (a nest is asked for by the groups' own ids); a Fleet and a quick note are left out, as "Group"
+ * leaves them, and the answer says so. The group takes the next free set of names, and `title` as its name.
+ */
+function createGroup(callerId: string, args: Record<string, unknown>): ToolResult {
+  const g = t().group;
+  if (args.title !== undefined && args.title !== null && typeof args.title !== "string") return refused(g.titleNotText);
+  const title = typeof args.title === "string" ? args.title.trim() : "";
+  if (!title) return refused(g.titleMissing);
+  const raws = listArg(args.members, "members");
+  if (isAnswer(raws)) return raws;
+  if (raws.length === 0) return refused(g.membersMissing);
+  const reach = reachOf(callerId);
+  if (isRefusal(reach)) return reach;
+  const { workspaceId, scene } = reach;
+  const elements = scene.elements();
+  const named = membersNamed(callerId, workspaceId, elements, raws);
+  if (isAnswer(named)) return named;
+  // An agent's drawing is named by its own id, which is its members' Excalidraw group's: they join whole.
+  const drawings = agentDrawings(elements);
+  const ids = named.flatMap((id) => drawings.get(id)?.map((member) => member.id) ?? [id]);
+  const byId = new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
+  const leftOut: string[] = [];
+  const taken: string[] = [];
+  for (const id of ids) {
+    const element = byId.get(id);
+    if (!element) continue;
+    const kind = nodeKindOf(element);
+    if (kind === "fleet") leftOut.push(g.leftOutFleet(memberName(element)));
+    else if (kind === "note") leftOut.push(g.leftOutNote);
+    else taken.push(id);
+    // A member of a group is refused, not read as its group: a group of groups is asked for by the groups' own ids.
+    const home = element.frameId ? byId.get(element.frameId) : undefined;
+    if (kind !== "fleet" && kind !== "note" && home && groupInfoOf(home)) return refused(g.inGroup(memberName(element), groupTitle(elements, home.id)));
+  }
+  if (taken.length === 0) return refused(g.noNode);
+  const grouping = groupingOf(elements, taken);
+  if (grouping.blocked) return refused(g.blocked[grouping.blocked]);
+  if (!grouping.nest && !grouping.members.some((e) => nodeKindOf(e) !== null)) return refused(g.noNode);
+  const pantheon = pantheonForNewGroup(workspaceId, elements);
+  const made = grouping.nest ? withNewNest(elements, grouping.nest, pantheon) : withNewGroup(elements, grouping.members, pantheon);
+  const next = renamedGroup(made.elements, made.frame.id, title) ?? made.elements;
+  // What it holds, as the user is told it: its agents, else its nodes; a nest, its groups.
+  const children = next.filter((e) => !e.isDeleted && e.frameId === made.frame.id);
+  const agents = children.filter((e) => nodeKindOf(e) === "terminal").length;
+  const nodes = children.filter((e) => nodeKindOf(e) !== null).length;
+  const groups = grouping.nest?.length ?? 0;
+  const actor = actorOf(callerId);
+  const change = messages(editMessages).change.groupCreated(actor, title, agents, nodes, groups);
+  if (!writeTold(callerId, workspaceId, made.frame.id, elements, next, change)) return refused(t().reach.noCanvas);
+  const what = groups > 0 ? grouping.nest!.map((id) => `"${groupTitle(elements, id)}"`).join(", ") : children.filter((e) => nodeKindOf(e) !== null).map(memberName).join(", ");
+  return said(g.created(title, made.frame.id, what, leftOut.join(", ")));
+}
+
+/**
+ * update_group: one change to a group of the caller's canvas, whoever made it, written at once (one write, one Undo):
+ * its name (`renamedGroup`), nodes put in it (`withMemberJoined`: an agent in the next free cell, with what it showed),
+ * then members taken out (`withMemberLeft`: they stay where they stand, the group goes with its last agent). Every
+ * node is checked before anything is written, so a refusal changes nothing. An agent joins with its spawn family, as a
+ * link takes one (`splitFamily`); a mission's group, kept for its team and closed with it, neither takes nor loses a
+ * member; a group of groups holds groups, never a node.
+ */
+function updateGroup(callerId: string, args: Record<string, unknown>): ToolResult {
+  const g = t().group;
+  if (args.group !== undefined && args.group !== null && typeof args.group !== "string") return refused(g.groupNotText);
+  const rawGroup = typeof args.group === "string" ? args.group.trim() : "";
+  if (!rawGroup) return refused(g.groupMissing);
+  if (args.title !== undefined && args.title !== null && typeof args.title !== "string") return refused(g.titleNotText);
+  const title = typeof args.title === "string" ? args.title : null;
+  const rawAdd = listArg(args.add, "add");
+  if (isAnswer(rawAdd)) return rawAdd;
+  const rawRemove = listArg(args.remove, "remove");
+  if (isAnswer(rawRemove)) return rawRemove;
+  if (title === null && rawAdd.length === 0 && rawRemove.length === 0) return refused(g.nothing);
+  if (title !== null && !title.trim()) return refused(g.titleBlank);
+  const reach = reachOf(callerId);
+  if (isRefusal(reach)) return reach;
+  const { workspaceId, scene } = reach;
+  const elements = scene.elements();
+  const group = groupNamed(callerId, elements, rawGroup);
+  if (isAnswer(group)) return group;
+  const add = membersNamed(callerId, workspaceId, elements, rawAdd);
+  if (isAnswer(add)) return add;
+  const remove = membersNamed(callerId, workspaceId, elements, rawRemove);
+  if (isAnswer(remove)) return remove;
+  const byId = new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
+  const name = group.name || group.id;
+  // An id that is no element (an agent's drawing) is told as itself.
+  const told = (id: string) => {
+    const element = byId.get(id);
+    return element ? memberName(element) : `"${id}"`;
+  };
+  const both = add.find((id) => remove.includes(id));
+  if (both) return refused(g.both(told(both)));
+  if ((add.length > 0 || remove.length > 0) && group.nest) return refused(g.nestMembers(name));
+  if ((add.length > 0 || remove.length > 0) && missionGroups(nodesStore.getState().nodes).has(group.id)) return refused(g.missionGroup(name));
+
+  const joining: string[] = [];
+  for (const id of add) {
+    const element = byId.get(id);
+    const kind = element ? nodeKindOf(element) : null;
+    if (!element || !kind) return refused(g.notNode(id));
+    if (element.frameId === group.id) continue;
+    if (kind === "fleet") return refused(g.fleet(memberName(element)));
+    if (kind === "note") return refused(g.note);
+    if (isManagerNode(id)) return refused(g.manager(memberName(element)));
+    const home = element.frameId ? byId.get(element.frameId) : undefined;
+    if (home) return refused(groupInfoOf(home) ? g.inGroup(memberName(element), groupTitle(elements, home.id)) : g.inFrame(memberName(element)));
+    joining.push(id);
+  }
+  // An agent's spawn family stays together: in the group, joining it, or neither.
+  const staying = new Set(elements.filter((e) => !e.isDeleted && e.frameId === group.id).map((e) => e.id));
+  const split = splitFamily(
+    elements,
+    joining.filter((id) => nodeKindOf(byId.get(id)!) === "terminal"),
+    staying,
+    spawnedBy,
+  );
+  if (split) return refused(g.family(memberName(byId.get(split)!)));
+  for (const id of remove) if (byId.get(id)?.frameId !== group.id) return refused(g.notMember(told(id), name));
+
+  let next: readonly ExcalidrawElement[] = elements;
+  const renamed = title === null ? null : renamedGroup(next, group.id, title);
+  if (renamed) next = renamed;
+  // Joins first: a group whose agents all leave while others join it is still there for them. Each was checked, yet a
+  // step that cannot be done refuses the whole call: nothing is written, and nothing is told that did not happen.
+  for (const id of joining) {
+    const joined = withMemberJoined(next, group.id, id);
+    if (!joined) return refused(g.cannotJoin(told(id), name));
+    next = joined;
+  }
+  for (const id of remove) {
+    const left = withMemberLeft(next, id);
+    if (!left) return refused(g.notMember(told(id), name));
+    next = left;
+  }
+  if (next === elements) return refused(g.already(name));
+  const now = renamed ? title!.trim() : name;
+  const gone = !next.some((e) => e.id === group.id && !e.isDeleted);
+  const what = messages(editMessages).groupChanges(now, renamed ? name : null, joining.map(told), remove.map(told), gone);
+  if (!writeTold(callerId, workspaceId, group.id, elements, next, messages(editMessages).change.groupUpdated(actorOf(callerId), what))) return refused(t().reach.noCanvas);
+  return said(g.updated(what));
+}
+
+/**
+ * arrange_group: a group of the caller's canvas laid out as its menu's Arrange does (`arrangeWorkspace` with the group
+ * alone), in `layout` or the user's setting; a group of groups lays out its groups. Its Undo puts back what the arrange
+ * moved and was not moved again since. Nothing moved, nothing to tell.
+ */
+function arrangeGroup(callerId: string, args: Record<string, unknown>): ToolResult {
+  const g = t().group;
+  if (args.group !== undefined && args.group !== null && typeof args.group !== "string") return refused(g.groupNotText);
+  const rawGroup = typeof args.group === "string" ? args.group.trim() : "";
+  if (!rawGroup) return refused(g.groupMissing);
+  if (args.layout !== undefined && args.layout !== null && typeof args.layout !== "string") return refused(g.layoutNotText);
+  const asked = typeof args.layout === "string" ? args.layout.trim().toLowerCase() : "";
+  const layout = asked ? ARRANGE_LAYOUTS.find((l) => l === asked) : undefined;
+  if (asked && !layout) return refused(g.unknownLayout(asked, ARRANGE_LAYOUTS.join(", ")));
+  const reach = reachOf(callerId);
+  if (isRefusal(reach)) return reach;
+  const { workspaceId, scene } = reach;
+  const before = scene.elements();
+  const group = groupNamed(callerId, before, rawGroup);
+  if (isAnswer(group)) return group;
+  const name = group.name || group.id;
+  if (!arrangeWorkspace(workspaceId, { only: [group.id], layout: layout as ArrangeLayout | undefined, undoable: true })) return said(g.still(name));
+  const after = sceneAccess(workspaceId)?.elements() ?? before;
+  agentChanged({
+    agentId: callerId,
+    workspaceId,
+    nodeId: group.id,
+    text: messages(editMessages).change.groupArranged(actorOf(callerId), name, layout ?? ""),
+    undo: sceneUndo(workspaceId, before, after),
+  });
+  return said(g.arranged(name, layout ?? ""));
+}
+
 /** list_nodes: the caller's canvas, all of it or one kind. */
 function listNodes(callerId: string, args: Record<string, unknown>): ToolResult {
   const d = t().list;
@@ -222,6 +539,12 @@ export function nodeEditTool(callerId: string, name: string, args: Record<string
       return listNodes(callerId, args);
     case "delete_node":
       return deleteNode(callerId, args);
+    case "create_group":
+      return createGroup(callerId, args);
+    case "update_group":
+      return updateGroup(callerId, args);
+    case "arrange_group":
+      return arrangeGroup(callerId, args);
     case "close_agent":
       return closeOwnAgent(callerId, args);
     default:
