@@ -1149,6 +1149,11 @@ export const agentMessages = defineMessages({
       relaunchPresetGone: (name: string, preset?: string) =>
         `Its preset${preset ? ` "${preset}"` : ""} was deleted since ${name} was made, so it starts again without it: everything installed.`,
       summaryMissing: "Give your summary (summary).",
+      /** `finish` with work left (`unfinishedWork`): the mission is not over. Refused before anything changes. */
+      finishOpen: (titles: readonly string[]) =>
+        `The mission is not over: ${plural(titles.length, "task", "tasks")} still to do or in progress: ${titles.map((title) => `"${title}"`).join(", ")}. ` +
+        "Have them done (a task waiting in the queue starts as a seat frees up; next_task or reassign take one up), or, for one you give up, move its card to Blocked or Done (move_card), then call finish again. " +
+        "If the user wants to stop here, the Fleet's stop_mission ends the mission with work left (a Manager asks the Fleet with message_fleet).",
       ended: "Mission finished. The summary is in the panel; what is not landed yet reaches the user's branch only through land, on their click.",
       remoteOnMissing: "Say whether Remote Control should be on (on: true or false).",
       remoteAgentsMissing: "Name the agents (agents), \"all\" or \"me\".",
@@ -1248,7 +1253,7 @@ export const agentMessages = defineMessages({
       /** A waiting task whose card is Done left the queue: the work was done outside it (`settleQueue`). */
       queueSettled: (titles: readonly string[]) =>
         `${titles.map((title) => `"${title}"`).join(", ")} left the queue: ${titles.length === 1 ? "its card is" : "their cards are"} Done, so the work is over. Nothing to do.`,
-      queueStuck: (waiting: number) => `${plural(waiting, "task waits", "tasks wait")} that no new agent could take: next_task, reassign, or finish.`,
+      queueStuck: (waiting: number) => `${plural(waiting, "task waits", "tasks wait")} that no new agent could take: next_task or reassign them (finish is refused while a task waits).`,
       queueWaits: (found: readonly { title: string; waits: readonly { title: string; state: string }[] }[]) =>
         `Nothing moves: ${found.map(({ title, waits }) => `"${title}" waits for ${waits.map((w) => `"${w.title}" (${w.state})`).join(", ")}`).join("; ")}. ` +
         "Take what they wait for up again (relaunch, reassign, merge), or ask the Fleet to drop the waiting tasks with an amendment; otherwise finish.",

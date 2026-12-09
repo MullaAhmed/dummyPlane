@@ -4,15 +4,15 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { addFleet } from "@/fleet/fleets";
 import { messages } from "@/i18n";
 import { notify } from "@/mission/events";
-import { oneLine, type Member, type SubTask } from "@/mission/mission";
+import { oneLine, type Member, type Mission, type SubTask } from "@/mission/mission";
 import { missionOf } from "@/mission/store";
 import type { KanbanAgentStatus, KanbanPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { moveCardWithGithub } from "./github";
 import { kanbanMessages } from "./messages";
-import { columnOf } from "./board";
+import { columnOf, updateCard } from "./board";
 import { namedDoneColumn } from "./githubSync";
-import { doneTarget, flagCard, linkedTo, linkFleet, planRequest, setCardAgent, startCard, todoColumnOf, withBlockedColumn, withReportedColumn, withTaskCards, type CardTask } from "./missionLink";
+import { doneTarget, flagCard, inProgressColumn, linkedTo, linkFleet, planRequest, setCardAgent, startCard, todoColumnOf, withBlockedColumn, withReportedColumn, withTaskCards, type CardTask } from "./missionLink";
 
 // The Kanban node's fleet wiring: "Plan with the fleet", and its cards following the mission.
 
@@ -146,6 +146,38 @@ export async function flagMissionCard(fleetId: string, plan: readonly SubTask[] 
   const placed = withBlockedColumn(flagged, t().blocked);
   nodesStore.getState().update(found.boardId, { columns: placed.board.columns, cards: placed.board.cards });
   if (columnOf(placed.board, found.card)?.id !== placed.columnId) await moveCardWithGithub(found.boardId, found.card, placed.columnId, undefined, missionFolder(fleetId));
+}
+
+/**
+ * The mission ended, finished or stopped: its agents close, so a card of one of its tasks that stood "In progress"
+ * has nobody on it. It goes to "Blocked" (made before the done column if the board has none), its notes saying why;
+ * a card never started stays in "To do", and one reported or done stays where it is. Cards the user keeps on a
+ * board for other work are none of the mission's: only its tasks' cards, on the boards handed to the fleet and on its own.
+ * The boards change before the first await, GitHub follows after.
+ */
+export async function parkMissionCards(fleetId: string, mission: Pick<Mission, "plan" | "queue">): Promise<void> {
+  const cards = new Set([...(mission.plan ?? []), ...(mission.queue ?? [])].flatMap((task) => (task.card ? [task.card] : [])));
+  if (cards.size === 0) return;
+  const boardIds = new Set(linkedBoards(fleetId).map(({ nodeId }) => nodeId));
+  const own = missionBoard(fleetId);
+  if (own) boardIds.add(own.nodeId);
+  const folder = missionFolder(fleetId);
+  const moving: Promise<void>[] = [];
+  for (const boardId of boardIds) {
+    for (const cardId of cards) {
+      // Read again for each card: the first one may have made the Blocked column.
+      const board = boardOf(boardId);
+      const card = board?.cards[cardId];
+      const inProgress = board ? inProgressColumn(board) : undefined;
+      if (!board || !card || !inProgress || columnOf(board, cardId)?.id !== inProgress.id) continue;
+      const note = t().parked;
+      const noted = card.notes.startsWith(note) ? board : updateCard(board, cardId, { notes: card.notes ? `${note}. ${card.notes}` : note });
+      const placed = withBlockedColumn(noted, t().blocked);
+      nodesStore.getState().update(boardId, { columns: placed.board.columns, cards: placed.board.cards });
+      moving.push(moveCardWithGithub(boardId, cardId, placed.columnId, undefined, folder));
+    }
+  }
+  await Promise.all(moving);
 }
 
 /** `reassign`: the card's chip names the agent it went to; on a board a Manager runs, it is "In progress" again. */

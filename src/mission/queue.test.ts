@@ -505,7 +505,7 @@ describe("who takes what", () => {
     // Out of sight, no new agent can be created there.
     workspacesStore.setState({ activeId: "w2" });
     await afterReport("chef", "batman");
-    expect(lines()).toEqual(["2 tasks wait that no new agent could take: next_task, reassign, or finish."]);
+    expect(lines()).toEqual(["2 tasks wait that no new agent could take: next_task or reassign them (finish is refused while a task waits)."]);
   });
 
   it("creates no agent past Max agents: one new agent for the finished one's seat, the rest waits", async () => {
@@ -731,7 +731,7 @@ describe("what the fleet hears when nobody is left working", () => {
     await setup({ members: [member("batman", "Batman", { report: { ...done, status: "echec" } })] });
     workspacesStore.setState({ activeId: "w2" });
     await afterReport("chef", "batman");
-    expect(lines()).toEqual(["1 task waits that no new agent could take: next_task, reassign, or finish."]);
+    expect(lines()).toEqual(["1 task waits that no new agent could take: next_task or reassign them (finish is refused while a task waits)."]);
   });
 
   it("says nothing while someone still works", async () => {
@@ -999,7 +999,7 @@ describe("Max agents caps the agents at work, not the team", () => {
     await setup({ frameId: "f1", startedAt: 3, members: [member("batman", "Batman", { report: stuck })] });
     await afterReport("chef", "batman");
     expect(missionNow().queue).toEqual([next]);
-    expect(lines()).toEqual(['No new agent could take "API", it stays in the queue — branch exists', "1 task waits that no new agent could take: next_task, reassign, or finish."]);
+    expect(lines()).toEqual(['No new agent could take "API", it stays in the queue — branch exists', "1 task waits that no new agent could take: next_task or reassign them (finish is refused while a task waits)."]);
   });
 
   it("gives the router's model to a new agent", async () => {

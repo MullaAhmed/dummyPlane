@@ -20,7 +20,7 @@ import { readExtensionChoice, type ExtensionChoice } from "@/ipc/claudeExtension
 import { ptySendText, ptyWrite, type AgentId, type Permission } from "@/ipc/pty";
 import { newConversation, newTerminalPayload } from "@/nodes/terminal/launch";
 import { freshText, quietFor, relaunchTerminal, stopTerminal } from "@/nodes/terminal/registry";
-import { addTaskCards, finishMissionCard, linkedBoards, reassignMissionCard, startMissionCards } from "@/kanban/fleetBoards";
+import { addTaskCards, finishMissionCard, linkedBoards, parkMissionCards, reassignMissionCard, startMissionCards } from "@/kanban/fleetBoards";
 import { agentMessages } from "@/mcp/messages";
 import { missionMessages } from "./messages";
 import { isClosedNode } from "@/agents/closedNode";
@@ -486,6 +486,8 @@ export function endMission(fleetId: string, summary: string, ui?: string) {
   // Ended first: the agents stopping now are no events.
   // An amendment the user did not answer goes with it: the waiting tasks it changes are no more.
   setMission(fleetId, { state: "terminee", summary, ...(ui ? { summaryUi: ui } : {}), endedAt: Date.now(), amendment: undefined });
+  // Its agents close below: a card of a task that started has nobody on it, so it goes to Blocked, saying why; the ones never started stay in To do.
+  void parkMissionCards(fleetId, mission).catch(() => undefined);
   // What it kept in memory goes with it: no merge starts in a mission no longer running (`fusionner`, the queue), and
   // what its runner was told is of no next mission. Imported late: the queue imports this module.
   if (mission.worktree) merging.delete(mission.worktree);

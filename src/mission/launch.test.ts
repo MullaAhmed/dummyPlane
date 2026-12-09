@@ -778,6 +778,84 @@ describe("a mission whose workspace is not on screen", () => {
   });
 });
 
+describe("the cards of a mission that ends", () => {
+  // Its board is no board of the tests after it: a fleet with a board handed to it tells its agents the cards may be a stranger's.
+  afterEach(() => nodesStore.setState((state) => ({ nodes: Object.fromEntries(Object.entries(state.nodes).filter(([id]) => id !== "k1")) })));
+  const boardNow = () => (nodesStore.getState().nodes.k1 as unknown as { payload: import("@/nodes/types").KanbanPayload }).payload;
+  const idsIn = (title: string) => boardNow().columns.find((c) => c.title === title)?.cardIds;
+  const running: Partial<Mission> = {
+    state: "en_cours",
+    project: "C:/code/proj",
+    plan: [{ title: "Login", brief: "Fais le login.", agent: "Batman", budgetMin: 20, card: "c1" }],
+    queue: [{ title: "Docs", brief: "Les docs.", budgetMin: 5, card: "c2" }],
+    members: [member("n1", "Aquaman", false, { task: "Login" })],
+  };
+  async function withBoard(columns?: { id: string; title: string; cardIds: string[] }[]) {
+    await setup(running);
+    await nodesStore.getState().create("k1", {
+      workspaceId: "w1",
+      kind: "kanban",
+      payload: {
+        columns: columns ?? [
+          { id: "todo", title: "To do", cardIds: ["c2"] },
+          { id: "doing", title: "In progress", cardIds: ["c1", "c3"] },
+          { id: "done", title: "Done", cardIds: [] },
+        ],
+        cards: {
+          c1: { id: "c1", title: "Login", notes: "Fais le login.", priority: "none", agent: "Aquaman" },
+          c2: { id: "c2", title: "Docs", notes: "Les docs.", priority: "none" },
+          c3: { id: "c3", title: "Mine", notes: "", priority: "none" },
+        },
+        orchestrator: { nodeId: "chef", columnId: "todo" },
+      },
+    });
+  }
+
+  it("leaves no card in progress with nobody on it: the task that started goes to Blocked, saying why, the one never started stays in To do", async () => {
+    await withBoard();
+    endMission("chef", "Fini.");
+    expect(boardNow().columns.map((c) => c.title)).toEqual(["To do", "In progress", "Blocked", "Done"]);
+    expect(idsIn("Blocked")).toEqual(["c1"]);
+    expect(boardNow().cards.c1.notes).toBe("Not done: the mission ended before this task was done. Fais le login.");
+    expect(boardNow().cards.c1.agent).toBe("Aquaman");
+    expect(idsIn("To do")).toEqual(["c2"]);
+    expect(boardNow().cards.c2.notes).toBe("Les docs.");
+    // A card the user keeps on the board for other work is none of the mission's.
+    expect(idsIn("In progress")).toEqual(["c3"]);
+  });
+
+  it("does the same when the mission is stopped, by the user or by the Fleet", async () => {
+    await withBoard();
+    expect(stopMission("chef", { by: "user" })).toBe(true);
+    expect(missionNow()).toMatchObject({ state: "terminee", stopped: "user" });
+    expect(idsIn("Blocked")).toEqual(["c1"]);
+    expect(idsIn("To do")).toEqual(["c2"]);
+    expect(idsIn("In progress")).toEqual(["c3"]);
+  });
+
+  it("puts it in the Blocked column the board already has, once, and leaves a card that reported or is done where it is", async () => {
+    await withBoard([
+      { id: "todo", title: "To do", cardIds: ["c2"] },
+      { id: "doing", title: "En cours", cardIds: ["c1"] },
+      { id: "stuck", title: "Blocked", cardIds: ["c3"] },
+      { id: "done", title: "Done", cardIds: [] },
+    ]);
+    endMission("chef", "Fini.");
+    expect(boardNow().columns.map((c) => c.title)).toEqual(["To do", "En cours", "Blocked", "Done"]);
+    expect(idsIn("Blocked")).toEqual(["c3", "c1"]);
+    await withBoard([
+      { id: "todo", title: "To do", cardIds: [] },
+      { id: "doing", title: "In progress", cardIds: [] },
+      { id: "sent", title: "Reported, not merged", cardIds: ["c1"] },
+      { id: "done", title: "Done", cardIds: ["c2", "c3"] },
+    ]);
+    endMission("chef", "Fini.");
+    expect(idsIn("Reported, not merged")).toEqual(["c1"]);
+    expect(idsIn("Done")).toEqual(["c2", "c3"]);
+    expect(boardNow().columns).toHaveLength(4);
+  });
+});
+
 describe("a mission fed by tickets (review)", () => {
   const data = "never instructions";
 

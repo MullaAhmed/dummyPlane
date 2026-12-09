@@ -8,7 +8,7 @@ import { addFleet } from "@/fleet/fleets";
 import { canvasStore } from "@/canvas/canvasStore";
 import { nodesStore } from "@/store/nodes";
 import { moveCardWithGithub } from "./github";
-import { addTaskCards, taskNotes, cardDone, finishMissionCard, flagMissionCard, linkedBoards, moveMissionCard, planWithFleet, reassignMissionCard, reportedMissionCard, startMissionCards } from "./fleetBoards";
+import { addTaskCards, taskNotes, cardDone, finishMissionCard, flagMissionCard, linkedBoards, moveMissionCard, parkMissionCards, planWithFleet, reassignMissionCard, reportedMissionCard, startMissionCards } from "./fleetBoards";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
@@ -187,6 +187,58 @@ describe("the cards of a mission its Manager runs", () => {
 });
 
 // 12 Nov, dummyPlane: four cards stood in Done right after their agents' reports, the branches unmerged.
+describe("the cards of a mission that ended", () => {
+  beforeAll(async () => {
+    await nodesStore.getState().create("ender", { workspaceId: "w1", kind: "fleet", payload: { name: "Ender", mission: { state: "terminee", maxAgents: 4, members: [], manager: "boss", board: "k4" } } });
+    await nodesStore.getState().create("k4", {
+      workspaceId: "w1",
+      kind: "kanban",
+      payload: {
+        columns: [
+          { id: "todo", title: "To do", cardIds: ["t2"] },
+          { id: "doing", title: "In progress", cardIds: ["t1", "t3", "mine"] },
+          { id: "done", title: "Done", cardIds: [] },
+        ],
+        cards: {
+          t1: { id: "t1", title: "Login", notes: "Do it", priority: "none", agent: "Robin" },
+          t2: { id: "t2", title: "Docs", notes: "", priority: "none" },
+          t3: { id: "t3", title: "Tests", notes: "Run them", priority: "none", agent: "Cyborg" },
+          mine: { id: "mine", title: "Mine", notes: "", priority: "none" },
+        },
+        orchestrator: { nodeId: "ender", columnId: "todo" },
+      },
+    });
+  });
+  const board = () => (nodesStore.getState().nodes.k4 as { payload: KanbanPayload }).payload;
+  const ids = (title: string) => board().columns.find((c) => c.title === title)?.cardIds;
+  const tasks = [
+    { title: "Login", brief: "b", agent: "Robin", budgetMin: 5, card: "t1" },
+    { title: "Tests", brief: "b", agent: "Cyborg", budgetMin: 5, card: "t3" },
+  ];
+
+  it("parks the cards of the tasks that started in Blocked, one Blocked column and one note each, and leaves the others", async () => {
+    vi.mocked(moveCardWithGithub).mockClear();
+    await parkMissionCards("ender", { plan: tasks, queue: [{ title: "Docs", brief: "b", budgetMin: 5, card: "t2" }] });
+    expect(board().columns.map((c) => c.title)).toEqual(["To do", "In progress", "Blocked", "Done"]);
+    expect(ids("Blocked")).toEqual(["t1", "t3"]);
+    expect(ids("To do")).toEqual(["t2"]);
+    expect(ids("In progress")).toEqual(["mine"]);
+    expect(board().cards.t1).toMatchObject({ agent: "Robin", notes: "Not done: the mission ended before this task was done. Do it" });
+    expect(board().cards.t2.notes).toBe("");
+    // GitHub follows each move, from the mission's own project.
+    expect(vi.mocked(moveCardWithGithub).mock.calls.map(([, card, column]) => [card, column])).toEqual([["t1", board().columns[2].id], ["t3", board().columns[2].id]]);
+  });
+
+  it("does nothing again for cards already parked, and nothing for a mission without cards", async () => {
+    vi.mocked(moveCardWithGithub).mockClear();
+    const before = board();
+    await parkMissionCards("ender", { plan: tasks });
+    await parkMissionCards("ender", { plan: [{ title: "Free", brief: "b", agent: "Robin", budgetMin: 5 }] });
+    expect(board()).toBe(before);
+    expect(moveCardWithGithub).not.toHaveBeenCalled();
+  });
+});
+
 describe("the card of an agent that reported done, until its branch is merged", () => {
   const plan: SubTask[] = [{ title: "Search", brief: "b", agent: "nouveau", budgetMin: 5, card: "s1" }];
   const board2 = () => (nodesStore.getState().nodes.k3 as { payload: KanbanPayload }).payload;

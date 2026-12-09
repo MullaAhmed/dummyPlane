@@ -779,10 +779,13 @@ describe("a mission its Manager runs", () => {
     expect(textOf(await call("boss", "need_user", { reason: "A merge conflict\nin auth.ts" }))).toContain("Passed on to Chef");
     expect(lines("babysitter")).toEqual(["Manager needs the user: A merge conflict in auth.ts"]);
     vi.mocked(endMission).mockImplementationOnce((fleetId: string, summary: string) => setMission(fleetId, { summary }));
+    // finish is refused while a task waits in the queue (`fleetFinishOpen.test.ts`): nothing waits for this one.
+    const waiting = missionOf(nodesStore.getState().nodes.babysitter)?.queue;
+    setMission("babysitter", { queue: [] });
     expect(textOf(await call("boss", "finish", { summary: "Login and docs\ndone." }))).toContain("Mission finished");
     expect(endMission).toHaveBeenCalledWith("babysitter", "Login and docs\ndone.");
     expect(lines("babysitter")).toEqual(["Manager needs the user: A merge conflict in auth.ts", "The board is finished: Login and docs done."]);
-    setMission("babysitter", { summary: undefined });
+    setMission("babysitter", { summary: undefined, queue: waiting });
   });
 
   it("adds the Fleet's tasks as cards in the board's to-do column, and tells the Manager", async () => {

@@ -22,6 +22,8 @@ export const kanbanMessages = defineMessages({
   phaseNotes: (phase: string, notes: string) => `Phase: ${phase}. ${notes}`,
   /** The column a mission's card goes to when its agent reports blocked or failed (its chip tells which). */
   blocked: "Blocked",
+  /** First in the notes of a card the mission left in progress when it ended (`parkMissionCards`): its agent is gone, the column says where it stands. */
+  parked: "Not done: the mission ended before this task was done",
   /** The column a mission's card waits in once its agent reported done and its branch is not merged yet: Done is the merge's. */
   reported: "Reported, not merged",
   plan: {

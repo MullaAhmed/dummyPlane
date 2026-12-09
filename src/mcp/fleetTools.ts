@@ -19,15 +19,15 @@ import type { StepState } from "@/nodes/steps";
 import { activeCount, relaunchTakesSeat, seatsOf } from "@/mission/active";
 import { stopMission } from "@/mission/stop";
 import { duplicateWork } from "@/mission/activeWork";
-import { cleanUpFinished } from "@/mission/cleanup";
+import { cleanUpFinished, openTasks } from "@/mission/cleanup";
 import { askLeftovers } from "@/mission/leftovers";
 import { askToLand } from "@/mission/land";
 import { applyAtOnce, changesOf, inFlightTitles, proposedAmendment, titlesOf } from "@/mission/amendment";
 import { amendmentKind, askGate, gateAmendment, GENERIC_PHASES, handedPhases, heldByPhase, notOverText, passGate, phaseHold, phasesLeft, phaseStates, planPhases, planRule, plannedWith, queueRule, runningPhases, withPhases, type PhaseLookup } from "@/mission/phases";
 import { resolvedWaits, startedTitles, waitState } from "@/mission/waits";
 import { giveNext, pumpQueue, settleQueue } from "@/mission/queue";
-import { todoColumnOf } from "@/kanban/missionLink";
-import { moveCard as movedCard } from "@/kanban/board";
+import { blockedColumn, reportedColumn, todoColumnOf } from "@/kanban/missionLink";
+import { columnOf, moveCard as movedCard } from "@/kanban/board";
 import { fleetNameOf, managerNameOf, reopenManager } from "@/mission/manager";
 import { restoreReopened } from "@/mission/restore";
 import { modelRouterStore } from "@/app/modelRouterSetting";
@@ -1217,12 +1217,44 @@ async function reassign(fleetId: string, mission: Mission, args: Record<string, 
   return said(t().fleet.handedTo(from.task, result.name) + (result.keptKit ? ` ${t().fleet.keptKit(result.name, result.keptKit)}` : ""));
 }
 
+/**
+ * What keeps `finish` from ending the mission: the tasks still waiting in the queue and the cards of its tasks still in
+ * To do or In progress (`openTasks`, less those a decision put aside: a card in Blocked, or reported and awaiting its
+ * merge, which the end of the mission shows as it is). Read once the queue is settled, as the cleanup reads it.
+ */
+function unfinishedWork(fleetId: string): string[] {
+  settleQueue(fleetId);
+  const mission = missionOf(nodesStore.getState().nodes[fleetId]);
+  if (!mission) return [];
+  const open = openTasks(fleetId, mission);
+  if (open.length === 0) return open;
+  const boards = linkedBoards(fleetId).map(({ board }) => board);
+  const own = missionBoard(fleetId);
+  if (own) boards.push(own.board);
+  const waiting = new Set((mission.queue ?? []).map((task) => task.title));
+  const aside = new Set<string>();
+  for (const task of mission.plan ?? []) {
+    const card = task.card;
+    const board = card ? boards.find((b) => b.cards[card]) : undefined;
+    const column = board && card ? columnOf(board, card) : undefined;
+    if (column && board && (column.id === blockedColumn(board)?.id || column.id === reportedColumn(board)?.id)) aside.add(task.title);
+  }
+  return open.filter((title) => waiting.has(title) || !aside.has(title));
+}
+
 async function finish(fleetId: string, mission: Mission, args: Record<string, unknown>): Promise<ToolResult> {
   if (mission.state !== "en_cours") return refused(t().fleet.noMission);
   // A phase still to plan or to open (`@/mission/phases`): the mission is not over, unless the night is (finish with
   // what is done). stop_mission, the Fleet's, ends it early.
   const left = phasesLeft(mission);
   if (left && !noNewWork(mission, Date.now())) return refused(t().phases.notOver(notOverText(left)));
+  // Work left (queued tasks, cards to do or in progress): the mission is not over either, unless the night is. Said
+  // before anything changes: a refused finish keeps nothing. stop_mission ends it with work left; its cards are
+  // then parked (`parkMissionCards`).
+  if (!noNewWork(mission, Date.now())) {
+    const open = unfinishedWork(fleetId);
+    if (open.length > 0) return refused(t().fleet.finishOpen(open));
+  }
   const summary = typeof args.bilan === "string" ? args.bilan.trim() : "";
   if (!summary) return refused(t().fleet.summaryMissing);
   // In OpenUI Lang, the panel draws it; its text is what the rest reads. A broken one is refused before anything changes.
