@@ -13,6 +13,7 @@ mod claude;
 mod codex;
 mod cursor;
 mod gemini;
+mod grok;
 mod launch;
 mod ollama;
 mod opencode;
@@ -61,6 +62,7 @@ pub fn adapter(agent: Agent) -> &'static dyn CliAdapter {
         Agent::Gemini => &gemini::Gemini,
         Agent::Qwen => &qwen::Qwen,
         Agent::Cursor => &cursor::Cursor,
+        Agent::Grok => &grok::Grok,
         Agent::Opencode => &opencode::Opencode,
         Agent::Aider => &aider::Aider,
         Agent::Ollama => &ollama::Ollama,

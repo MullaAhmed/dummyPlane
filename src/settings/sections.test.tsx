@@ -119,7 +119,8 @@ describe("Agents", () => {
       "Codex",
       "Gemini · Not installed",
       "Qwen Code · Not installed",
-      "Cursor · Not installed",
+      "Cursor (legacy CLI) · Not installed",
+      "Grok Build · Not installed",
       "OpenCode · Not installed",
       "Aider · Not installed",
     ]);

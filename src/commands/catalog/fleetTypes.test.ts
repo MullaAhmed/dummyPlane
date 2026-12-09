@@ -115,7 +115,7 @@ describe("the Launch lines in the launch lists' order", () => {
 
   it("moves the agents among the slots they had: the first installed leads, the missing follow by name", () => {
     const ordered = withLaunchOrder(AGENT_COMMANDS, agents);
-    expect(launchIds(ordered)).toEqual(["codex", "gemini", "aider", "claude", "cursor", "opencode", "qwen", "ollama", "shell"]);
+    expect(launchIds(ordered)).toEqual(["codex", "gemini", "aider", "claude", "cursor", "grok", "opencode", "qwen", "ollama", "shell"]);
     expect(ordered.map((c) => c.id.startsWith("agent.launch."))).toEqual(AGENT_COMMANDS.map((c) => c.id.startsWith("agent.launch.")));
     expect(ordered).toHaveLength(AGENT_COMMANDS.length);
   });

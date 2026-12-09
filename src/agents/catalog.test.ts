@@ -29,7 +29,7 @@ describe("the order of the launch lists", () => {
 
   it("puts the Default agent first, the other installed CLIs by name, those missing by name, then Ollama, Shell and Custom", () => {
     reset();
-    expect(launchOrder(info("gemini", "codex", "claude"))).toEqual(["claude", "codex", "gemini", "aider", "cursor", "opencode", "qwen", "ollama", "shell", "custom"]);
+    expect(launchOrder(info("gemini", "codex", "claude"))).toEqual(["claude", "codex", "gemini", "aider", "cursor", "grok", "opencode", "qwen", "ollama", "shell", "custom"]);
   });
 
   it("leads with the CLI launched last, or the one fixed in Settings, wherever it stands in the catalog", () => {
@@ -42,17 +42,17 @@ describe("the order of the launch lists", () => {
 
   it("lists no CLI first on a machine with none: by name, Ollama then Shell last", () => {
     reset();
-    expect(launchOrder(info())).toEqual(["aider", "claude", "codex", "cursor", "gemini", "opencode", "qwen", "ollama", "shell", "custom"]);
+    expect(launchOrder(info())).toEqual(["aider", "claude", "codex", "cursor", "gemini", "grok", "opencode", "qwen", "ollama", "shell", "custom"]);
   });
 
   it("orders only the agents a list offers: the ones that start without options", () => {
     reset();
-    expect(launchOrder(info("gemini", "claude"), AGENTS_WITHOUT_OPTIONS)).toEqual(["claude", "gemini", "aider", "codex", "cursor", "opencode", "qwen", "shell"]);
+    expect(launchOrder(info("gemini", "claude"), AGENTS_WITHOUT_OPTIONS)).toEqual(["claude", "gemini", "aider", "codex", "cursor", "grok", "opencode", "qwen", "shell"]);
   });
 });
 
 it("lists the agents that start without options, in catalog order", () => {
-  expect(AGENTS_WITHOUT_OPTIONS).toEqual(["claude", "codex", "gemini", "qwen", "cursor", "opencode", "aider", "shell"]);
+  expect(AGENTS_WITHOUT_OPTIONS).toEqual(["claude", "codex", "gemini", "qwen", "cursor", "grok", "opencode", "aider", "shell"]);
 });
 
 describe("an agent's mark carries it at 3:1 on every ground it sits on, in every palette (WCAG 1.4.11, P2 #21)", () => {

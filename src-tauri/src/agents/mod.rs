@@ -35,12 +35,13 @@ pub struct AgentInfo {
 }
 
 /// Menu order of the catalog.
-pub(crate) const CATALOG: [Agent; 10] = [
+pub(crate) const CATALOG: [Agent; 11] = [
     Agent::Claude,
     Agent::Codex,
     Agent::Gemini,
     Agent::Qwen,
     Agent::Cursor,
+    Agent::Grok,
     Agent::Opencode,
     Agent::Aider,
     Agent::Ollama,
@@ -140,9 +141,10 @@ mod tests {
     #[test]
     fn lists_the_whole_catalog_in_menu_order() {
         let agents = list_agents(&|_| None);
-        assert_eq!(agents.len(), 10);
+        assert_eq!(agents.len(), 11);
         assert_eq!(agents[0].id, Agent::Claude);
-        assert_eq!(agents[9].id, Agent::Custom);
+        assert_eq!(agents[5].id, Agent::Grok);
+        assert_eq!(agents[10].id, Agent::Custom);
     }
 
     #[test]

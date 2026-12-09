@@ -630,6 +630,7 @@ pub fn hooks_for(
         Agent::Gemini => AgentHooks::default(),
         Agent::Qwen => AgentHooks::default(),
         Agent::Cursor => AgentHooks::default(),
+        Agent::Grok => AgentHooks::default(),
         Agent::Opencode => AgentHooks::default(),
         Agent::Aider => AgentHooks::default(),
         Agent::Ollama => AgentHooks::default(),

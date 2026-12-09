@@ -66,7 +66,8 @@ dummyPlane launches the agents you already have installed: an agent counts as av
 | Codex | `codex` | Output, plus its `notify` hook at the end of each turn; it gets dummyPlane's tools through a profile in `$CODEX_HOME`, removed when its terminal closes |
 | Gemini CLI | `gemini` | Output |
 | Qwen Code | `qwen` | Output |
-| Cursor | `cursor-agent` | Output |
+| Cursor (legacy CLI) | `cursor-agent` | Output |
+| Grok Build | `grok` | Output |
 | OpenCode | `opencode` | Output |
 | Aider | `aider` | Output |
 | Ollama | `ollama run <model>` (or Aider on an Ollama model) | Output |

@@ -10,6 +10,7 @@ describe("the install table", () => {
       gemini: "npm install -g @google/gemini-cli",
       qwen: "irm https://qwen-code-assets.oss-cn-hangzhou.aliyuncs.com/installation/install-qwen-standalone.ps1 | iex",
       cursor: "irm 'https://cursor.com/install?win32=true' | iex",
+      grok: "irm https://x.ai/cli/unified/install.ps1 | iex",
       opencode: "npm install -g opencode-ai",
       aider: 'powershell -ExecutionPolicy ByPass -c "irm https://aider.chat/install.ps1 | iex"',
       ollama: "irm https://ollama.com/install.ps1 | iex",

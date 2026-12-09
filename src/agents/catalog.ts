@@ -22,7 +22,8 @@ export const AGENTS: Record<AgentId, AgentMeta> = {
   codex: { label: "Codex", vendor: "OpenAI", tint: "#707de3", binary: "codex", Icon: markFor("codex") },
   gemini: { label: "Gemini", vendor: "Google", tint: "#5c86e0", binary: "gemini", Icon: markFor("gemini") },
   qwen: { label: "Qwen Code", vendor: "Alibaba", tint: "#a57be0", binary: "qwen", Icon: markFor("qwen") },
-  cursor: { label: "Cursor", vendor: "cursor-agent", tint: "#d4d4cc", binary: "cursor-agent", Icon: markFor("cursor") },
+  cursor: { label: "Cursor (legacy CLI)", vendor: "cursor-agent", tint: "#d4d4cc", binary: "cursor-agent", Icon: markFor("cursor") },
+  grok: { label: "Grok Build", vendor: "xAI", tint: "#cfd3da", binary: "grok", Icon: markFor("grok") },
   opencode: { label: "OpenCode", vendor: "sst", tint: "#77b7c0", binary: "opencode", Icon: markFor("opencode") },
   aider: { label: "Aider", vendor: "aider", tint: "#86a174", binary: "aider", Icon: markFor("aider") },
   ollama: {

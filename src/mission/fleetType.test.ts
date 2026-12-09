@@ -358,7 +358,7 @@ describe("the scratch folder a mission grants its Claude sessions", () => {
     });
 
     it("is none for a CLI that takes no `--add-dir`, whatever it was given", async () => {
-      for (const agent of ["gemini", "qwen", "aider", "shell"] as const) {
+      for (const agent of ["cursor", "qwen", "aider", "shell"] as const) {
         expect(grantedFolders("t1", { agent, addDirs: [RESOLVED.scratch] }), agent).toEqual([]);
       }
     });

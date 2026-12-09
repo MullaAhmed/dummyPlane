@@ -272,9 +272,13 @@ describe("the launch block of every CLI", () => {
     // Rust reads both from the launch block: the older block of Codex's holds neither folder nor hint.
     expect(codex.codex).not.toHaveProperty("addDirs");
     expect(codex.codex).toMatchObject({ fleetType: "## Type" });
+    const qwen = buildSpawnSpec(of("qwen"), "new");
+    amendLaunch(qwen, { presetsHint: true, fleetType: "## Type", addDirs: ["C:/scratch"] });
+    expect(qwen.launch).toEqual({ mode: "new", title: "Agent", role: "agent" });
+    // Gemini takes the folders, in its own flag.
     const gemini = buildSpawnSpec(of("gemini"), "new");
     amendLaunch(gemini, { presetsHint: true, fleetType: "## Type", addDirs: ["C:/scratch"] });
-    expect(gemini.launch).toEqual({ mode: "new", title: "Agent", role: "agent" });
+    expect(gemini.launch).toEqual({ mode: "new", title: "Agent", role: "agent", addDirs: ["C:/scratch"] });
   });
 });
 

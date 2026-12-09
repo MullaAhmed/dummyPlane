@@ -128,11 +128,11 @@ describe("the capability table: today's abilities, unchanged by it", () => {
   });
 
   it("lists every agent but Custom under Launch in the palette", () => {
-    expect(paletteAgents()).toEqual(["claude", "codex", "gemini", "qwen", "cursor", "opencode", "aider", "ollama", "shell"]);
+    expect(paletteAgents()).toEqual(["claude", "codex", "gemini", "qwen", "cursor", "grok", "opencode", "aider", "ollama", "shell"]);
   });
 
   it("takes slash commands on every agent CLI, never on a Shell or a Custom terminal", () => {
-    expect(AGENT_IDS.filter(isAgentCli)).toEqual(["claude", "codex", "gemini", "qwen", "cursor", "opencode", "aider", "ollama"]);
+    expect(AGENT_IDS.filter(isAgentCli)).toEqual(["claude", "codex", "gemini", "qwen", "cursor", "grok", "opencode", "aider", "ollama"]);
     expect(AGENT_IDS.filter(takesCommands)).toEqual(AGENT_IDS.filter(isAgentCli));
   });
 

@@ -29,6 +29,7 @@ export const AGENT_INSTALLS: Partial<Record<AgentId, AgentInstall>> = {
     docs: "https://github.com/QwenLM/qwen-code",
   },
   cursor: { command: "irm 'https://cursor.com/install?win32=true' | iex", shell: "powershell", docs: "https://cursor.com/docs/cli/installation" },
+  grok: { command: "irm https://x.ai/cli/unified/install.ps1 | iex", shell: "powershell", docs: "https://docs.grok.com/build/overview" },
   opencode: { command: "npm install -g opencode-ai", shell: "cmd", docs: "https://opencode.ai/docs", needsNode: true },
   aider: {
     command: 'powershell -ExecutionPolicy ByPass -c "irm https://aider.chat/install.ps1 | iex"',

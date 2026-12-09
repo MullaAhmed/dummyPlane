@@ -187,6 +187,15 @@ fn probe(agent: Agent, cell: &str) -> Option<String> {
             spec.launch = Some(serde_json::from_value(launch).expect("a launch block"));
             Some(line(&spec, &hooks))
         }
+        Agent::Grok => {
+            if cell != "model" {
+                return None;
+            }
+            let mut spec = spec(Agent::Grok);
+            spec.launch =
+                Some(serde_json::from_value(json!({ "model": "grok-4" })).expect("a launch block"));
+            Some(line(&spec, &hooks))
+        }
         Agent::Ollama => {
             if cell != "model" {
                 return None;
@@ -227,6 +236,7 @@ fn shows(agent: Agent, cell: &str) -> &'static str {
         (Agent::Gemini, "permission") => "--approval-mode auto_edit",
         (Agent::Gemini, "model") => "-m 'flash'",
         (Agent::Gemini, "addDirs") => "--include-directories '",
+        (Agent::Grok, "model") => "-m 'grok-4'",
         (Agent::Ollama, "model") => "qwen2.5-coder:7b",
         _ => panic!("no probe line for {agent:?} {cell}: add one to `shows`"),
     }

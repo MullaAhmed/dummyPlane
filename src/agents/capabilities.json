@@ -866,6 +866,178 @@
         }
       }
     },
+    "grok": {
+      "kind": "agent",
+      "traits": {
+        "paletteLaunch": true,
+        "presets": false,
+        "deleteWarning": false
+      },
+      "cells": {
+        "tools": {
+          "state": "probe",
+          "how": "grok mcp add keeps a server in its config; a per-session file is not documented",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "role": {
+          "state": "buildable",
+          "how": "--rules <text> is appended to the system prompt",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "activity": {
+          "state": "probe",
+          "how": "hooks in ~/.grok/hooks (Notification, Stop, UserPromptSubmit); a per-session file is not documented",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "waiting": {
+          "state": "probe",
+          "how": "its Notification hook: what it carries is not documented",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "dialogs": {
+          "state": "probe",
+          "how": "screen reader: its question wording is not known",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "ready": {
+          "state": "probe",
+          "how": "prompt read off the screen: its wording is not known",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "trust": {
+          "state": "buildable",
+          "how": "--trust skips the workspace question",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "sessionId": {
+          "state": "buildable",
+          "how": "-s <UUID> names a new session",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "resume": {
+          "state": "buildable",
+          "how": "-r <id>",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "continue": {
+          "state": "buildable",
+          "how": "-c continues the latest session of the folder",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "model": {
+          "state": "built",
+          "how": "-m <model> (unverified: Grok Build is not installed here)",
+          "source": "src-tauri/src/agents/cli/grok.rs",
+          "check": "cli-not-installed"
+        },
+        "modelList": {
+          "state": "buildable",
+          "how": "grok models",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "effort": {
+          "state": "buildable",
+          "how": "--effort <level>: its levels are not documented",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "permission": {
+          "state": "probe",
+          "how": "--always-approve (alias --yolo) for Work; no flag for Edits is documented",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "readOnly": {
+          "state": "probe",
+          "how": "--disallowed-tools and --deny rules: that they hold is not shown",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "addDirs": {
+          "state": "probe",
+          "how": "not in the CLI reference",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "extras": {
+          "state": "probe",
+          "how": "grok inspect lists them; a per-session switch is not documented",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "instructions": {
+          "state": "buildable",
+          "how": "--rules <text>",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "accounts": {
+          "state": "buildable",
+          "how": "GROK_HOME",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "usage": {
+          "state": "probe",
+          "how": "a status-line script gets JSON on stdin; untested on Windows",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "commands": {
+          "state": "buildable",
+          "how": "/compact /clear /model /effort /resume /rename /session-info /context /usage",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "rename": {
+          "state": "buildable",
+          "how": "/rename",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "remote": {
+          "state": "probe",
+          "how": "/remote pairs a phone",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "images": {
+          "state": "probe",
+          "how": "not looked up",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "deleteGuard": {
+          "state": "probe",
+          "how": "a PreToolUse hook is not documented",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "pushGuard": {
+          "state": "probe",
+          "how": "--deny rules",
+          "source": "S40",
+          "check": "cli-not-installed"
+        },
+        "mirrors": {
+          "state": "probe",
+          "how": "not looked up",
+          "source": "S40",
+          "check": "cli-not-installed"
+        }
+      }
+    },
     "opencode": {
       "kind": "agent",
       "traits": {

@@ -54,6 +54,7 @@ pub fn agent_named(name: &str) -> Option<Agent> {
         "gemini" => Agent::Gemini,
         "qwen" => Agent::Qwen,
         "cursor-agent" => Agent::Cursor,
+        "grok" => Agent::Grok,
         "opencode" => Agent::Opencode,
         "aider" => Agent::Aider,
         _ => return None,
@@ -275,6 +276,31 @@ fn quiet(agent: Agent) -> Quiet {
                 "mcp",
                 "ls",
                 "generate-rule",
+            ],
+        },
+        // As its CLI reference lists them (docs.grok.com/build/cli/reference): the subcommands that print or manage something,
+        // and `-p`, its headless run.
+        Agent::Grok => Quiet {
+            flags: &["-p", "-v", "-V", "--version", "-h", "--help"],
+            commands: &[
+                "login",
+                "logout",
+                "inspect",
+                "models",
+                "mcp",
+                "plugin",
+                "sessions",
+                "export",
+                "import",
+                "memory",
+                "worktree",
+                "dashboard",
+                "agent",
+                "wrap",
+                "update",
+                "version",
+                "completions",
+                "setup",
             ],
         },
         Agent::Opencode => Quiet {
@@ -783,6 +809,7 @@ mod tests {
         assert_eq!(agent_named("claude"), Some(Agent::Claude));
         assert_eq!(agent_named("codex"), Some(Agent::Codex));
         assert_eq!(agent_named("cursor-agent"), Some(Agent::Cursor));
+        assert_eq!(agent_named("grok"), Some(Agent::Grok));
         // Ollama needs a model, a shell, a custom command: none is found by a program name.
         assert_eq!(agent_named("ollama"), None);
         assert_eq!(agent_named("powershell"), None);
@@ -858,6 +885,31 @@ mod tests {
             ]
         );
         assert_eq!(words(r#"a "" b"#), vec!["a", "", "b"]);
+    }
+
+    #[test]
+    fn grok_s_conversations_are_not_one_shot_runs_and_its_subcommands_are() {
+        for line in [
+            "grok",
+            "grok -c",
+            "grok --resume",
+            "grok -m grok-4",
+            "grok \"explain this\"",
+        ] {
+            assert!(!one_shot(Agent::Grok, line), "{line}");
+        }
+        for line in [
+            "grok -p \"hi\"",
+            "grok --version",
+            "grok models",
+            "grok mcp list",
+            "grok login",
+            "grok sessions list",
+            "grok update --check",
+            "grok --help",
+        ] {
+            assert!(one_shot(Agent::Grok, line), "{line}");
+        }
     }
 
     #[test]

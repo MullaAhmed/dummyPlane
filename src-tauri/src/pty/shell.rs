@@ -27,6 +27,8 @@ pub enum Agent {
     Gemini,
     Qwen,
     Cursor,
+    /// Grok Build (`grok`), which Cursor became: its successor, beside the legacy `cursor-agent`.
+    Grok,
     Opencode,
     Aider,
     Ollama,
@@ -264,6 +266,7 @@ impl SpawnSpec {
             Agent::Gemini
             | Agent::Qwen
             | Agent::Cursor
+            | Agent::Grok
             | Agent::Opencode
             | Agent::Aider
             | Agent::Ollama
@@ -596,6 +599,7 @@ pub fn binary(agent: Agent) -> &'static str {
         Agent::Gemini => "gemini",
         Agent::Qwen => "qwen",
         Agent::Cursor => "cursor-agent",
+        Agent::Grok => "grok",
         Agent::Opencode => "opencode",
         Agent::Aider => "aider",
         Agent::Ollama => "ollama",

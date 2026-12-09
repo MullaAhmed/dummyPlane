@@ -76,7 +76,7 @@ export interface CodexLaunch {
 }
 
 /** Agents of the launch menu, in menu order. */
-export const AGENT_IDS = ["claude", "codex", "gemini", "qwen", "cursor", "opencode", "aider", "ollama", "shell", "custom"] as const;
+export const AGENT_IDS = ["claude", "codex", "gemini", "qwen", "cursor", "grok", "opencode", "aider", "ollama", "shell", "custom"] as const;
 export type AgentId = (typeof AGENT_IDS)[number];
 
 export type OllamaMode = "chat" | "code";

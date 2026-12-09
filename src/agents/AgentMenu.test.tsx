@@ -104,7 +104,7 @@ it("lists the installed agents and one row, Install another agent…, that opens
   expect(installButtons()).toEqual([]);
   expect(installRow()!.textContent).toContain("Install another agent");
   await openInstalls();
-  expect(installButtons().map((b) => b.dataset.install)).toEqual(["aider", "codex", "cursor", "gemini", "opencode", "qwen", "ollama"]);
+  expect(installButtons().map((b) => b.dataset.install)).toEqual(["aider", "codex", "cursor", "gemini", "grok", "opencode", "qwen", "ollama"]);
   expect(installOf("codex").getAttribute("aria-label")).toBe("Install Codex");
   expect(installOf("codex").disabled).toBe(false);
   // Its Back leaves the agents' list as it was.
@@ -769,9 +769,9 @@ it("lists the Default agent first, then the other installed CLIs by name, with t
   expect(document.body.querySelector("[data-not-installed-heading]")).toBeNull();
   // The row follows the last agent that launches, Custom, and names what it holds.
   expect(installRow()!.previousElementSibling?.querySelector("[data-agent-pick]")?.getAttribute("data-agent-pick")).toBe("custom");
-  expect(installRow()!.textContent).toContain("Aider, Cursor, OpenCode, Qwen Code, Ollama");
+  expect(installRow()!.textContent).toContain("Aider, Cursor (legacy CLI), Grok Build, OpenCode, Qwen Code, Ollama");
   await openInstalls();
-  expect(installButtons().map((b) => b.dataset.install)).toEqual(["aider", "cursor", "opencode", "qwen", "ollama"]);
+  expect(installButtons().map((b) => b.dataset.install)).toEqual(["aider", "cursor", "grok", "opencode", "qwen", "ollama"]);
 });
 
 it("puts the CLI launched last first, wherever it stands in the catalog", async () => {
