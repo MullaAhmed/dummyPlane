@@ -165,6 +165,27 @@ describe("Models by level, inline under the model router", () => {
     expect(field("faible").getAttribute("aria-label")).toBe("Codex model for the low level");
   });
 
+  it("has a column for each installed CLI that takes a model, and none for one that is not on this PC", async () => {
+    await show("agents");
+    const heads = () => [...document.querySelectorAll("[data-model-levels] thead th")].map((th) => th.textContent);
+    expect(heads()).toEqual(["Level", "Claude", "Codex"]);
+    expect(document.querySelector('[data-model-levels] input[data-cli="gemini"]')).toBeNull();
+    // Gemini found on the PATH: its column joins, with a field per level.
+    await act(async () => agentsStore.setState({ agents: AGENT_IDS.map((id) => ({ id, available: id !== "qwen" && id !== "cursor" && id !== "grok" && id !== "opencode" && id !== "aider" && id !== "ollama" })) as never, loaded: true }));
+    expect(heads()).toEqual(["Level", "Claude", "Codex", "Gemini"]);
+    expect(document.querySelectorAll('[data-model-levels] input[data-cli="gemini"]')).toHaveLength(4);
+  });
+
+  it("states the rule of a model name only once a field broke it", async () => {
+    await show("agents");
+    expect(document.querySelector("[data-model-rule]")).toBeNull();
+    await typeAndLeave(field("moyen"), "gpt mid; rm");
+    expect(document.querySelector("[data-model-rule]")?.textContent).toContain("never a Claude model");
+    expect(field("moyen").getAttribute("aria-describedby")).toBe(document.querySelector("[data-model-rule]")!.id);
+    await typeAndLeave(field("moyen"), "gpt-mid");
+    expect(document.querySelector("[data-model-rule]")).toBeNull();
+  });
+
   it("saves a model when its field is left, and refuses one its command line would not take", async () => {
     await show("agents");
     await typeAndLeave(field("eleve"), " gpt-big ");

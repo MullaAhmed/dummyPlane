@@ -1,6 +1,7 @@
 import { useCallback, useId, useState } from "react";
 import { Info, OctagonAlert } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
+import { isAvailable, useAgents } from "@/agents/agentsStore";
 import { setCliLevel, useModelRouter } from "@/app/modelRouterSetting";
 import { Input } from "@/components/ui/input";
 import { useMessages } from "@/i18n";
@@ -13,8 +14,9 @@ const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 
 /**
  * "Models by level", in the Settings page's Agents section: the model each level of the router picks, a row per
- * level. Claude's column is dummyPlane's own table (`@/mission/router` LEVELS); each other CLI dummyPlane passes a
- * model to has a field per level, saved when it loses focus or on Enter. An empty field leaves that level unrouted on
+ * level, a column per installed CLI that takes a model (agents not looked for yet, or none found, show every one). Claude's column
+ * is dummyPlane's own table (`@/mission/router` LEVELS); each other CLI dummyPlane passes a model to has a field per
+ * level, saved when it loses focus or on Enter. An empty field leaves that level unrouted on
  * that CLI; a model its command line would refuse is not kept, and says so as the Notes page's bad name does: its
  * field outlined in danger and marked with the error's octagon, never by its colour alone, and a line under the table
  * in danger, an alert a screen reader speaks. The table reads at the UI step, as the rows above it do.
@@ -24,6 +26,10 @@ export function ModelLevels() {
   const on = useModelRouter((s) => s.on);
   const title = useId();
   const format = useId();
+  // Only the CLIs found on this PC: a column for one that is not there would map a model to nothing.
+  const found = useAgents((s) => (s.loaded && s.agents.length > 0 ? s.agents : null));
+  const columns = MAPPED_CLIS.filter((cli) => found === null || isAvailable(found, cli));
+  const claude = found === null || isAvailable(found, "claude");
   // The fields whose model was not kept ("cli:level"), in the table's order for their lines.
   const [refused, setRefused] = useState<ReadonlySet<string>>(() => new Set());
   const onRefused = useCallback((key: string, no: boolean) => {
@@ -55,10 +61,12 @@ export function ModelLevels() {
               {t.level}
             </th>
             {/* Claude's names are short: its column keeps to them, and the fields take the rest, out to the controls' edge. */}
-            <th scope="col" className="w-28 font-normal">
-              {AGENTS.claude.label}
-            </th>
-            {MAPPED_CLIS.map((cli) => (
+            {claude && (
+              <th scope="col" className="w-28 font-normal">
+                {AGENTS.claude.label}
+              </th>
+            )}
+            {columns.map((cli) => (
               <th key={cli} scope="col" className="font-normal">
                 {AGENTS[cli].label}
               </th>
@@ -71,10 +79,10 @@ export function ModelLevels() {
               <th scope="row" className="text-left font-normal text-dp-text">
                 {t.levels[level]}
               </th>
-              <td className="text-dp-text-2">{LEVELS[level].modelLabel}</td>
-              {MAPPED_CLIS.map((cli) => (
+              {claude && <td className="text-dp-text-2">{LEVELS[level].modelLabel}</td>}
+              {columns.map((cli) => (
                 <td key={cli} className="pr-1">
-                  <ModelField cli={cli} level={level} describedBy={format} onRefused={onRefused} />
+                  <ModelField cli={cli} level={level} describedBy={refused.size > 0 ? format : undefined} onRefused={onRefused} />
                 </td>
               ))}
             </tr>
@@ -82,22 +90,25 @@ export function ModelLevels() {
         </tbody>
       </table>
       {LEVEL_KEYS.flatMap((level) =>
-        MAPPED_CLIS.filter((cli) => refused.has(`${cli}:${level}`)).map((cli) => (
+        columns.filter((cli) => refused.has(`${cli}:${level}`)).map((cli) => (
           <p key={`${cli}:${level}`} role="alert" data-not-kept className="flex items-start gap-1.5 text-(length:--text-ui) leading-5 text-pretty text-dp-danger">
             <OctagonAlert aria-hidden className="size-4 shrink-0" />
             {t.notKept(AGENTS[cli].label, t.levels[level].toLowerCase())}
           </p>
         )),
       )}
-      <p id={format} className="text-(length:--text-ui) leading-5 text-pretty text-dp-text-3">
-        {t.format}
-      </p>
+      {/* The rule of a model name, said once a field has broken it: not before, a line nobody needed. */}
+      {refused.size > 0 && (
+        <p id={format} data-model-rule className="text-(length:--text-ui) leading-5 text-pretty text-dp-text-3">
+          {t.format}
+        </p>
+      )}
     </section>
   );
 }
 
 /** One CLI's model for one level: what Settings holds, edited in place. */
-function ModelField({ cli, level, describedBy, onRefused }: { cli: MappedCli; level: Level; describedBy: string; onRefused: (key: string, no: boolean) => void }) {
+function ModelField({ cli, level, describedBy, onRefused }: { cli: MappedCli; level: Level; describedBy: string | undefined; onRefused: (key: string, no: boolean) => void }) {
   const t = useMessages(shellMessages).modelLevels;
   const stored = useModelRouter((s) => s.levels[cli]?.[level] ?? "");
   const [draft, setDraft] = useState(stored);
