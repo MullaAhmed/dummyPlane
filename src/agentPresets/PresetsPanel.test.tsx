@@ -130,7 +130,6 @@ const show = async (templates?: readonly AgentPresetTemplate[]) => {
   await act(async () => toggle().click());
 };
 const press = (element: Element) => act(async () => void (element as HTMLElement).click());
-const headerNew = () => panel()!.querySelector<HTMLButtonElement>("header button[data-new-preset]")!;
 const bodyNew = () => panel()!.querySelector<HTMLButtonElement>("[data-presets-footer] button[data-new-preset], [data-presets-empty] button[data-new-preset]")!;
 const templateTrigger = () => panel()!.querySelector<HTMLButtonElement>("button[data-template-menu]")!;
 const openTemplates = async () =>
@@ -225,6 +224,10 @@ describe("the panel's list", () => {
     expect(marks("a")).toEqual([["default", "Default"]]);
     expect(marks("b")).toEqual([["subagent", "Sub-agents"]]);
     expect(marks("c")).toEqual([]);
+    // They stand after the facts, on the line under the name: the name keeps its line whole.
+    const mark = rowOf("a").querySelector("[data-mark]")!;
+    expect(mark.parentElement!.parentElement!.firstElementChild?.hasAttribute("data-preset-summary")).toBe(true);
+    expect(rowOf("a").querySelector("[title]")!.contains(mark)).toBe(false);
     expect(rowOf("b").textContent).toContain("2 skills");
     expect(panel()?.textContent).toContain("Click to start an agent, or drag it onto the canvas");
     expect(document.body.querySelector("[data-presets-empty]")).toBeNull();
@@ -242,7 +245,8 @@ describe("the panel's list", () => {
     await act(async () => projectsStore.setState({ activeId: null }));
     expect(panel()?.textContent).toContain("Open a project to see its agent presets");
     expect(rows()).toEqual([]);
-    expect(headerNew().disabled).toBe(true);
+    // Presets are made from the foot: with no project there is none.
+    expect(panel()!.querySelector("button[data-new-preset]")).toBeNull();
   });
 });
 
@@ -503,24 +507,22 @@ describe("under a list", () => {
     expect(panel()).toBeNull();
   });
 
-  it("offers New preset and New from template beside it, and a New preset in its header, before Close", async () => {
+  it("offers New preset and New from template beside it, in its foot only: its header has the one Close", async () => {
     hold([preset("a", "Alpha")]);
     await show();
     const footer = panel()!.querySelector<HTMLElement>("[data-presets-footer]")!;
     expect([...footer.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["New preset", "New from template", "Edit presets"]);
     const header = [...panel()!.querySelectorAll<HTMLButtonElement>("header button")];
-    expect(header.map((b) => b.getAttribute("aria-label"))).toEqual(["New preset", "Close presets"]);
+    expect(header.map((b) => b.getAttribute("aria-label"))).toEqual(["Close presets"]);
+    expect(panel()!.querySelectorAll("button[data-new-preset]")).toHaveLength(1);
   });
 });
 
 describe("New preset", () => {
-  it.each([
-    ["its header's +", () => headerNew()],
-    ["its footer's button", () => bodyNew()],
-  ])("from %s: makes a blank preset under a free name, opens Settings on it ready to type, and goes", async (_name, button) => {
+  it("makes a blank preset under a free name, opens Settings on it ready to type, and goes", async () => {
     hold([preset("a", "New preset")]);
     await show();
-    await press(button());
+    await press(bodyNew());
     await vi.waitFor(() => expect(activeKind()).toBe("settings"));
     expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
     const made = agentPresetsStore.getState().list(PROJECT).find((p) => p.name === "New preset (2)")!;
@@ -534,7 +536,7 @@ describe("New preset", () => {
   it("makes one preset from two quick presses", async () => {
     hold([preset("a", "Alpha")]);
     await show();
-    const plus = headerNew();
+    const plus = bodyNew();
     await act(async () => {
       plus.click();
       plus.click();
@@ -550,7 +552,7 @@ describe("New preset", () => {
       if (cmd === "set_setting") throw new Error("disk full");
       return undefined;
     });
-    await press(headerNew());
+    await press(bodyNew());
     await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith("Could not save the preset", expect.anything()));
     expect(settingsPageStore.getState().open).toBe(false);
     expect(activeKind()).toBe("canvas");

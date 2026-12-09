@@ -229,14 +229,11 @@ function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeav
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      {/* The header of the other panels: icon, title, then the actions, the close last. */}
+      {/* The header of the other panels: icon, title, then the close. Presets are made from the foot, the one way to add. */}
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3">
         <SlidersHorizontal aria-hidden className="size-4 shrink-0 text-dp-text-2" />
         <span className="shrink-0 text-sm font-medium">{p.title}</span>
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          <IconButton label={t.newPreset} data-new-preset disabled={!ready} onClick={() => void newPreset()}>
-            <Plus />
-          </IconButton>
           <IconButton label={p.close} data-close onClick={onClose}>
             <X />
           </IconButton>
@@ -303,13 +300,16 @@ function PanelRow(props: {
         <span className="flex items-center gap-2">
           {/* The CLI the preset runs on, by its mark: the start button says nothing of it otherwise. */}
           <meta.Icon data-preset-agent={preset.agent} aria-hidden tone={installed ? "auto" : "ink"} className="size-3.5 shrink-0" />
+          {/* The name has the first line whole and is cut last, at the edge: the marks are on the line under it. */}
           <span title={preset.name} className={cn("min-w-0 flex-1 truncate text-(length:--text-ui) leading-5", canvas ? "text-dp-text" : "text-dp-text-3")}>
             {preset.name}
           </span>
-          <Marks isDefault={props.isDefault} isSubagentDefault={props.isSubagentDefault} />
         </span>
-        <span data-preset-summary className="block truncate text-xs text-dp-text-3">
-          {installed ? summary : t.panel.notInstalled(meta.label)}
+        <span className="flex items-center gap-1.5 text-xs text-dp-text-3">
+          <span data-preset-summary className="min-w-0 truncate">
+            {installed ? summary : t.panel.notInstalled(meta.label)}
+          </span>
+          <Marks isDefault={props.isDefault} isSubagentDefault={props.isSubagentDefault} />
         </span>
       </button>
       {!installed && (
