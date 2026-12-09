@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { settingsPageStore } from "@/settings/settingsStore";
 import { HomeScreen } from "./HomeScreen";
 
 // Excalidraw does not load under Vitest (roughjs); the search field reaches it through the command registry.
@@ -39,6 +40,29 @@ it("puts the title bar on top and scrolls the projects under it, never into it",
   expect(bar.compareDocumentPosition(scroller!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(scroller!.contains(bar)).toBe(false);
   expect(host.innerHTML).not.toContain("var(--dp-dot)");
+  await act(async () => root.unmount());
+  host.remove();
+});
+
+it("hides the projects while Settings stands over the home screen, so no cut sliver of them shows around the page (audit 3 F-69)", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<HomeScreen />));
+  const scroller = () => {
+    let at = host.querySelector("header")!.parentElement;
+    while (at && !at.className.includes("overflow-auto")) at = at.parentElement;
+    return at!;
+  };
+  expect(scroller().className).not.toContain("invisible");
+  expect(scroller().hasAttribute("inert")).toBe(false);
+  await act(async () => settingsPageStore.setState({ open: true }));
+  expect(scroller().className).toContain("invisible");
+  expect(scroller().hasAttribute("inert")).toBe(true);
+  // The title bar stays: the page opens under it.
+  expect(host.querySelector("[data-tauri-drag-region]")!.textContent).toContain("dummyPlane");
+  await act(async () => settingsPageStore.setState({ open: false }));
+  expect(scroller().className).not.toContain("invisible");
   await act(async () => root.unmount());
   host.remove();
 });

@@ -10,7 +10,7 @@ import { returnFocus, useOpener } from "@/lib/focusReturn";
 import { reviewStore } from "@/review/reviewStore";
 import { IconButton } from "@/shell/buttons";
 import { CrashNotice } from "@/shell/CrashNotice";
-import { FLOAT_INSET, LANE_TOP } from "@/shell/layout";
+import { FLOAT_INSET, LANE_TOP, TITLE_BAR_HEIGHT } from "@/shell/layout";
 import { useWorkWindowPlace } from "@/shell/lane";
 import { shellMessages } from "@/shell/messages";
 import { useKeepToastsOff } from "@/shell/toastLift";
@@ -31,8 +31,10 @@ const SECTION_ROW =
  * Where the floating Settings page lives in the project view, for Settings with no project open, or when the project's
  * tab could not open (`SettingsWorkspace` is the tab): it closes when the project closes or another workspace tab is
  * shown, and it shares the work windows' place with the review panel and the git window: the one opened last stays.
+ * `home`: on the home screen, which has no tab strip nor rail: the page starts under the title bar and spans the window,
+ * and the home screen is hidden beneath it (`HomeScreen`), so no cut sliver of it shows above or beside the page (audit 3 F-69).
  */
-export function SettingsHost() {
+export function SettingsHost({ home = false }: { home?: boolean }) {
   const open = useSettingsPage((s) => s.open);
   useEffect(() => {
     const stops = [
@@ -56,7 +58,7 @@ export function SettingsHost() {
       closeSettings();
     };
   }, []);
-  return open ? <SettingsPage /> : null;
+  return open ? <SettingsPage home={home} /> : null;
 }
 
 /**
@@ -86,7 +88,7 @@ export function SettingsWorkspace() {
  * It stands where the Notes page does, the whole work area under the bars, on the work windows' layer (shell/layout.ts):
  * beside an occupied lane where it fits, under it otherwise. Escape, or Close, gives the keyboard back to what opened it.
  */
-export function SettingsPage() {
+export function SettingsPage({ home = false }: { home?: boolean }) {
   const t = useMessages(settingsMessages);
   const place = useWorkWindowPlace();
   // What opened it (the gear menu's "All settings…", the palette, a link): Escape and Close give the keyboard back to it.
@@ -139,7 +141,7 @@ export function SettingsPage() {
       data-floating
       aria-label={t.title}
       className="dp-glass-strong absolute z-20 flex flex-col overflow-hidden rounded-xl text-dp-text"
-      style={{ top: LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: place.right }}
+      style={{ top: home ? TITLE_BAR_HEIGHT + FLOAT_INSET : LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: home ? FLOAT_INSET : place.right }}
     >
       <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line pr-1.5 pl-3">
         <Settings aria-hidden className="size-4 shrink-0 text-dp-text-2" />

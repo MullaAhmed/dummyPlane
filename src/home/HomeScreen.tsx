@@ -4,11 +4,13 @@ import { Button } from "@/components/ui/button";
 import { agentsStore } from "@/agents/agentsStore";
 import { toastError } from "@/lib/errorToast";
 import { messages, useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
 import { AccentButton } from "@/shell/buttons";
 import { SearchField } from "@/shell/SearchField";
 import { TitleBar } from "@/shell/TitleBar";
 import { showTroubleshooting } from "@/shell/troubleshoot";
 import { UpdateChip } from "@/shell/UpdateDialog";
+import { useSettingsPage } from "@/settings/settingsStore";
 import { projectsStore, useProjects } from "@/store/projects";
 import { addProject } from "./addProject";
 import { GettingStarted, gettingStartedShown, useHasAgent } from "./GettingStarted";
@@ -20,6 +22,7 @@ export function HomeScreen() {
   const t = useMessages(homeMessages);
   const projects = useProjects((s) => s.projects);
   const hasAgent = useHasAgent();
+  const settingsOpen = useSettingsPage((s) => s.open);
   // "Getting started" holds the first steps: the empty list does not say it again under it.
   const guiding = gettingStartedShown(hasAgent, projects.length > 0);
   useEffect(() => {
@@ -34,7 +37,8 @@ export function HomeScreen() {
     <div className="dp-ambient flex h-screen w-screen flex-col">
       <TitleBar leading={<span data-tauri-drag-region="" className="text-(length:--text-ui) font-medium text-dp-text">dummyPlane</span>} center={<SearchField />} trailing={<UpdateChip />} />
       {/* The scroller starts below the title bar: scrolled cards never slide under it. */}
-      <div className="min-h-0 flex-1 overflow-auto">
+      {/* Settings opened from here stands over the page: the page is hidden under it, so no cut sliver of it shows around the card (audit 3 F-69). */}
+      <div className={cn("min-h-0 flex-1 overflow-auto", settingsOpen && "invisible")} inert={settingsOpen}>
         <div className="relative mx-auto max-w-5xl px-8 pb-12 pt-8">
           <header className="mb-6 flex items-center justify-between">
             <h1 className="text-2xl font-medium text-dp-text">{t.title}</h1>

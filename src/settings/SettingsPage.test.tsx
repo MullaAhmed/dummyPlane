@@ -203,7 +203,7 @@ describe("the floating page, with no project open", () => {
     it("stands where the Notes page does, on the work windows' layer, and hides the canvas's floating bars, kept mounted", () => {
       const source = readSource("settings/SettingsPage.tsx");
       expect(source).toContain("absolute z-20");
-      expect(source).toContain("style={{ top: LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: place.right }}");
+      expect(source).toContain("style={{ top: home ? TITLE_BAR_HEIGHT + FLOAT_INSET : LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: home ? FLOAT_INSET : place.right }}");
       const view = readSource("shell/ProjectView.tsx");
       expect(view).toContain("{canvas && !settingsOpen && <ToolRail />}");
       // The command bar keeps a draft being written: hidden, not unmounted, as are the git chip and the zoom.

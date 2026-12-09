@@ -66,7 +66,7 @@ export default function App() {
       {view === "home" && (
         <>
           <HomeScreen />
-          <SettingsHost />
+          <SettingsHost home />
         </>
       )}
       {view === "project" && <ProjectView />}

@@ -252,3 +252,13 @@ describe("Canvas", () => {
     expect(content.querySelectorAll("button:not([role])")).toHaveLength(0);
   });
 });
+
+it("stands under the title bar and spans the window when it opens over the home screen, which has no tab strip nor rail (audit 3 F-69)", async () => {
+  await act(async () => openSettings("appearance"));
+  // In a project it starts under the tab strip, beside the rail.
+  expect(document.querySelector<HTMLElement>("[data-settings-page]")!.style.top).toBe("84px");
+  await act(async () => root.render(<SettingsHost home />));
+  const page = document.querySelector<HTMLElement>("[data-settings-page]")!;
+  expect(page.style.top).toBe("50px");
+  expect(page.style.right).toBe("12px");
+});
