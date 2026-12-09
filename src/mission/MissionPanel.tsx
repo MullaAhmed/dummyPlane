@@ -91,8 +91,8 @@ const MAX_BLOCKED_ASKED = 2;
  * The team's columns: its dot, its name (as wide as the longest, up to 6.5 rem), its task (what is left), its steps, the
  * model when a member has one, the state word (fixed, so it never moves), the time and the diff, each as wide as its widest.
  */
-const TEAM_COLUMNS = "grid-cols-[auto_fit-content(6.5rem)_minmax(0,1fr)_auto_5rem_auto_auto]";
-const TEAM_COLUMNS_MODEL = "grid-cols-[auto_fit-content(6.5rem)_minmax(0,1fr)_auto_auto_5rem_auto_auto]";
+const TEAM_COLUMNS = "grid-cols-[auto_fit-content(6.5rem)_minmax(0,1fr)_auto_6rem_auto_auto]";
+const TEAM_COLUMNS_MODEL = "grid-cols-[auto_fit-content(6.5rem)_minmax(0,1fr)_auto_auto_6rem_auto_auto]";
 
 /** A member's report as its dot reads it: the word at the row's end and the dot say one thing. */
 const DOT_REPORT: Record<Report["status"], TerminalReportStatus> = { termine: "done", bloque: "blocked", echec: "failed" };
@@ -813,7 +813,10 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
             <span className="truncate font-medium text-dp-text">{member.name}</span>
             {/* Its task, and the tasks it finished before this one. */}
             <span className="flex min-w-0 items-center gap-2">
-              <span className="min-w-0 truncate">{member.task}</span>
+              {/* Cut at the column's end, its whole text the native title of what truncates (docs/design-system.md, Hints). */}
+              <span className="min-w-0 truncate" title={member.task}>
+                {member.task}
+              </span>
               {member.done && member.done.length > 0 && (
                 <Hint label={t.finishedBefore(member.done.join(", "))} side="bottom">
                   {/* A tab stop, so the hint reaches the keyboard as well. */}
