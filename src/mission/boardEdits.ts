@@ -22,7 +22,7 @@ import { missionOf, missionRunner } from "./store";
 const t = () => messages(editMessages).manager;
 
 /** What an agent did to a card. */
-export type CardVerb = "added" | "moved" | "edited";
+export type CardVerb = "added" | "moved" | "edited" | "deleted";
 
 export interface CardChange {
   /** The agent or Fleet that did it, and its name. */
@@ -32,11 +32,11 @@ export interface CardChange {
   /** Its title, as it stands now. */
   card: string;
   verb: CardVerb;
-  /** The title of the column it concerns: where the card was added or moved to, or stands for an edit. */
+  /** The title of the column it concerns: where the card was added or moved to, or stands for an edit, or stood when deleted. */
   column: string;
   /** For an edit: what it changed, as `editMessages.field` names them, joined. */
   fields?: string;
-  /** The board as it stood before the write: the card is snapshotted from it (absent for a card just added). */
+  /** The board as it stood before the write: the card is snapshotted from it (absent for a card just added; a deleted card is kept from it). */
   before: KanbanPayload;
 }
 
@@ -110,6 +110,8 @@ function lineOf(change: CardChange): string {
       return t().cardMoved(change.actor, change.card, change.column);
     case "edited":
       return t().cardEdited(change.actor, change.card, change.fields ?? "");
+    case "deleted":
+      return t().cardDeleted(change.actor, change.card);
   }
 }
 
@@ -128,11 +130,18 @@ export function missionCardChanged(boardId: string, change: CardChange): boolean
   const did = lineOf(change);
   // A waiting task whose card now stands in Done leaves the queue at its next move (`settleQueue`); an edit moves nothing.
   const edited = change.verb === "edited";
-  const next = !task
-    ? t().next.none
-    : !task.waiting
-      ? edited ? t().nextEdited.held : t().next.held
-      : edited ? t().nextEdited.waiting : cardDone(fleetId, change.cardId) ? t().next.waitingSettles : t().next.waiting;
+  const next =
+    change.verb === "deleted"
+      ? !task
+        ? t().nextDeleted.none(change.cardId)
+        : task.waiting
+          ? t().nextDeleted.waiting(change.cardId)
+          : t().nextDeleted.held(change.cardId)
+      : !task
+        ? t().next.none
+        : !task.waiting
+          ? edited ? t().nextEdited.held : t().next.held
+          : edited ? t().nextEdited.waiting : cardDone(fleetId, change.cardId) ? t().next.waitingSettles : t().next.waiting;
   const which = !task ? t().task.none : task.waiting ? t().task.waiting(task.title) : t().task.held(task.title, task.holder);
   notify(runner, `${did}${which}${next}`);
   return true;

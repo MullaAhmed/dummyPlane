@@ -10,10 +10,13 @@ import { boardLinksOf, withBoardLink } from "@/agents/wires";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
 import { addCard, columnOf, emptyBoard, moveCard, removeCard, type CardDraft } from "@/kanban/board";
-import { moveCardWithGithub } from "@/kanban/github";
+import { cardCarrier } from "@/kanban/carriedCards";
+import { CLOSED_WITHIN_DAYS, moveCardWithGithub } from "@/kanban/github";
 import { kanbanMessages } from "@/kanban/messages";
+import { removeCardUndoable, type RemovedCard } from "@/kanban/undoable";
 import { missionCardChanged, missionCardUndone, type CardVerb } from "@/mission/boardEdits";
 import { oneLine, sameName } from "@/mission/mission";
+import { kanbanNodeMessages } from "@/nodes/kanban/messages";
 import { KANBAN_PRIORITIES, type KanbanCard, type KanbanColumn, type KanbanPayload, type KanbanPriority } from "@/nodes/types";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
 import { refused, said, type ToolResult } from "./agentTools";
@@ -25,7 +28,8 @@ import { agentMessages } from "./messages";
  * The tools of an agent, or a Fleet, wired to a Kanban board (`@/agents/boardLinks`): read the board's cards, add
  * one, move one. They work the same store as the board's own menu and the Manager's `move_card`: the Kanban node's
  * payload, through `@/kanban/board`, and a move goes through `moveCardWithGithub` so a linked issue follows. They
- * add a card, change one in place (update_board_card) and move one, to a place in its column too. A mission's
+ * add a card, change one in place (update_board_card), move one, to a place in its column too, and delete one
+ * (delete_board_card, through `@/kanban/undoable`, as the board's own menu does). A mission's
  * own board is theirs too: its Manager is told of each change (`@/mission/boardEdits`) and decides what follows. Each
  * change is told to the user once, with an Undo (`@/agents/agentChanges`). And open_board opens a board of the
  * caller's own, beside it and wired to it as "+ Link" wires one, for the work it tracks.
@@ -34,7 +38,7 @@ import { agentMessages } from "./messages";
 const t = () => messages(agentMessages);
 
 /** The tools' names: the agent's and the Fleet's lists carry them, the Manager's does not. */
-export const BOARD_TOOLS: ReadonlySet<string> = new Set(["linked_boards", "add_board_card", "update_board_card", "move_board_card", "open_board"]);
+export const BOARD_TOOLS: ReadonlySet<string> = new Set(["linked_boards", "add_board_card", "update_board_card", "move_board_card", "delete_board_card", "open_board"]);
 
 /** A board's name is a header's: longer ones are clipped. */
 const MAX_BOARD_TITLE = 80;
@@ -91,6 +95,18 @@ export function boardTools() {
           board: { type: "string", description: e.moveBoardCardBoard },
         },
         required: ["card", "column"],
+      },
+    },
+    {
+      name: "delete_board_card",
+      description: e.deleteBoardCard(CLOSED_WITHIN_DAYS),
+      inputSchema: {
+        type: "object",
+        properties: {
+          card: { type: "string", description: d.moveBoardCardCard },
+          board: { type: "string", description: d.boardId },
+        },
+        required: ["card"],
       },
     },
     {
@@ -157,6 +173,9 @@ const boardNow = (boardId: string): KanbanPayload | null => {
   return record?.kind === "kanban" ? record.payload : null;
 };
 
+/** The name the board goes by on screen: its title, else "Kanban". */
+const boardName = (boardId: string) => boardNow(boardId)?.title || messages(kanbanNodeMessages).title;
+
 /** What an Undo did: how it ended, and whether it put anything back (a mission's Manager hears of that). */
 interface Undid {
   outcome: UndoOutcome;
@@ -187,12 +206,18 @@ function changedCard(
   const m = messages(editMessages);
   const actor = nodeNameOf(caller) || m.someone;
   const fields = change.fields ?? "";
-  const text =
-    change.verb === "added"
-      ? m.change.cardAdded(actor, change.card.title, change.column.title)
-      : change.verb === "moved"
-        ? m.change.cardMoved(actor, change.card.title, change.column.title)
-        : m.change.cardEdited(actor, change.card.title, fields);
+  const text = ((): string => {
+    switch (change.verb) {
+      case "added":
+        return m.change.cardAdded(actor, change.card.title, change.column.title);
+      case "moved":
+        return m.change.cardMoved(actor, change.card.title, change.column.title);
+      case "edited":
+        return m.change.cardEdited(actor, change.card.title, fields);
+      case "deleted":
+        return m.change.cardDeleted(actor, change.card.title, boardName(boardId));
+    }
+  })();
   const told = missionCardChanged(boardId, { actorId: nodeId, actor, cardId: change.card.id, card: change.card.title, verb: change.verb, column: change.column.title, fields, before: change.before });
   if (caller) {
     agentChanged({
@@ -446,6 +471,51 @@ function undoMove(callerId: string, boardId: string, card: KanbanCard, to: Kanba
   return { outcome: { done: true }, touched: true };
 }
 
+/**
+ * delete_board_card: the card goes through `@/kanban/undoable`, as the board's own delete does, and nothing else is
+ * touched: a linked GitHub issue stays as it is (no `gh` call; the user's next Sync makes the card again). Anyone
+ * wired to the board may, a mission's own too: its Manager is told and keeps the card, for `restore_board_card`.
+ */
+function deleteBoardCard(nodeId: string, args: Record<string, unknown>): ToolResult {
+  const m = messages(editMessages);
+  const boards = wired(nodeId);
+  if (isRefusal(boards)) return boards;
+  if (boards.length === 0) return refused(t().boards.none);
+  const searched = boardsSearched(boards, args.board);
+  if (isRefusal(searched)) return searched;
+  const found = cardNamed(searched, args.card);
+  if ("content" in found) return found;
+  const boardId = found.board.nodeId;
+  // Read before the delete: a deleted card bears no agent's name.
+  const carrier = cardCarrier(boardId, found.cardId);
+  const removed = removeCardUndoable(boardId, found.cardId);
+  if (!removed) return refused(t().boards.cardUnknown(String(args.card ?? "")));
+  talk(nodeId, boardId);
+  const { card, column } = removed;
+  const told = changedCard(nodeId, boardId, { verb: "deleted", card, column, before: removed.before, undo: () => undoDelete(removed) });
+  const issue = card.github ? m.answer.issueStays(`${card.github.repo}#${card.github.number}`, CLOSED_WITHIN_DAYS) : "";
+  const carried = carrier ? m.answer.carried(carrier.name, card.title) : "";
+  return said([m.answer.cardDeleted(card.title, column.title, boardName(boardId)), issue, carried, told ? m.managerToldDelete : ""].filter(Boolean).join(" "));
+}
+
+/**
+ * The Undo of a delete: the card is back, in its column at its place, with its id (`restore`: a card a Sync made meanwhile
+ * for its issue gives way to it). Back already: nothing to put back. Its column or the board gone: it stays deleted.
+ */
+function undoDelete(removed: RemovedCard): Undid {
+  const m = messages(editMessages).undo;
+  switch (removed.restore()) {
+    case "back":
+      return { outcome: { done: true }, touched: true };
+    case "already":
+      return { outcome: { done: true }, touched: false };
+    case "no-column":
+      return { outcome: { done: false, why: m.columnGoneDeleted(removed.card.title, removed.column.title) }, touched: false };
+    case "no-board":
+      return { outcome: { done: false, why: m.boardGone }, touched: false };
+  }
+}
+
 /** A list argument: an array, or the JSON text of one (some clients send a list as a string); null otherwise. */
 export function listArg(raw: unknown): unknown[] | null {
   if (Array.isArray(raw)) return raw;
@@ -550,6 +620,8 @@ export function boardTool(nodeId: string, name: string, args: Record<string, unk
       return updateBoardCard(nodeId, args);
     case "move_board_card":
       return moveBoardCard(nodeId, args);
+    case "delete_board_card":
+      return deleteBoardCard(nodeId, args);
     case "open_board":
       return openBoard(nodeId, args);
     default:

@@ -14,6 +14,8 @@ export const editMessages = defineMessages({
   managerTold: "A mission's Manager runs this board: it was told of your change in one line, and decides what follows (it moves the card back if it disagrees).",
   /** Added to the answer of a tool that edited a card of a mission's board: its Manager was told. */
   managerToldEdit: "A mission's Manager runs this board: it was told of your edit in one line, and decides what follows (it changes the card back if it disagrees).",
+  /** Added to the answer of a tool that deleted a card of a mission's board: its Manager was told. */
+  managerToldDelete: "A mission's Manager runs this board: it was told of your delete in one line, and decides what follows (it puts the card back if it disagrees).",
   change: {
     cardAdded: (actor: string, card: string, column: string) => `${actor} added "${card}" to ${column}`,
     cardMoved: (actor: string, card: string, column: string) => `${actor} moved "${card}" to ${column}`,
@@ -23,6 +25,7 @@ export const editMessages = defineMessages({
     cardReported: (actor: string, card: string, column: string) => `${actor} reported: "${card}" stands in ${column}`,
     /** `fields`: what it changed, as `field` names them, joined. */
     cardEdited: (actor: string, card: string, fields: string) => `${actor} edited "${card}" (${fields})`,
+    cardDeleted: (actor: string, card: string, board: string) => `${actor} deleted "${card}" from ${board}`,
   },
   /** A card a sub-agent carries (spawn_agent's `card`, `@/kanban/carriedCards`). */
   carry: {
@@ -56,6 +59,10 @@ export const editMessages = defineMessages({
     updateCardAgent: "The agent chip shown on the card, a name; \"\" removes it.",
     boardCardDue: "The card's due date as YYYY-MM-DD; none by default.",
     moveBoardCardPosition: "Where in the column the card lands, counted from 1 (1 = the top); the end of the column by default, or when it is past the end.",
+    deleteBoardCard: (days: number) =>
+      "Delete a card of a Kanban board wired to you. The user is told once, with an Undo that puts the card back where it was. " +
+      `A card linked to a GitHub issue leaves the issue as it is (never closed): the card comes back at the user's next Sync while the issue is open or was closed in the last ${days} days. ` +
+      "When a mission's Manager runs the board, it is told of your delete and decides what follows. Answers what was deleted.",
     moveBoardCardBoard: "The board's id, as linked_boards gives it: only needed when several boards are wired to you and the card is on one of them.",
   },
   /** What a tool refuses, or answers beyond what it did. */
@@ -70,12 +77,20 @@ export const editMessages = defineMessages({
     /** A title edit on a card linked to a GitHub issue. */
     titleSyncs: "This card is linked to a GitHub issue: its next Sync takes the issue's title again, so change the title on GitHub to keep it.",
     cardMovedAt: (card: string, column: string, position: number) => `"${card}" moved to ${column}, at position ${position}.`,
+    cardDeleted: (card: string, column: string, board: string) => `"${card}" deleted from ${column} of ${board}. The user can put it back with Undo.`,
+    /** A card linked to a GitHub issue: no `gh` call is made, and the user's next Sync makes the card again. */
+    issueStays: (issue: string, days: number) =>
+      `It is linked to GitHub issue ${issue}: the issue stays as it is, never closed, so the card comes back at the user's next Sync while the issue is open or was closed in the last ${days} days.`,
+    /** An agent at work carries the card (spawn_agent's `card`): its report moves a card that is gone. */
+    carried: (agent: string, card: string) => `${agent} works on "${card}" as the card it carries: its report will find no card to move.`,
   },
   /** An Undo that could not put back all of what it should: why, as a clause after "Partly undone:". */
   undo: {
     cardChanged: (card: string) => `"${card}" was changed since, so it stays as it is`,
     cardMovedSince: (card: string) => `"${card}" was moved again since, so it stays where it is`,
     cardGone: (card: string) => `"${card}" is gone`,
+    /** The Undo of a delete, the column the card stood in being gone since. */
+    columnGoneDeleted: (card: string, column: string) => `column "${column}" is gone, so "${card}" stays deleted`,
     columnGone: (card: string, column: string) => `column "${column}" is gone, so "${card}" stays where it is`,
     boardGone: "the board is gone",
     /** `kept`: the fields (as `field` names them) that were changed again since. */
@@ -101,6 +116,13 @@ export const editMessages = defineMessages({
     cardMoved: (actor: string, card: string, column: string) => `${actor} moved the card "${card}" to ${column} on your board.`,
     /** `fields`: what it changed, as `field` names them, joined. In words: the Manager lacks the tool that edits a card. */
     cardEdited: (actor: string, card: string, fields: string) => `${actor} edited the card "${card}" on your board (${fields}).`,
+    cardDeleted: (actor: string, card: string) => `${actor} deleted the card "${card}" from your board.`,
+    /** The next steps after a delete: the card and its snapshot are kept, and `restore_board_card` brings it back. */
+    nextDeleted: {
+      held: (id: string) => ` Nothing else changed: let it go on, or stop its agent, finish the task or put it back in the queue; restore_board_card "${id}" brings it back.`,
+      waiting: (id: string) => ` Nothing else changed: the task stays in the queue and starts as usual, without its card; restore_board_card "${id}" brings it back.`,
+      none: (id: string) => ` Nothing to decide, unless the card should come back: restore_board_card "${id}" brings it back.`,
+    },
     /** The next steps after an edit (not a move): the card stays where it was. */
     nextEdited: {
       held: " Nothing else changed: let it go on, change the card back if you disagree, or stop its agent, finish the task or put it back in the queue.",

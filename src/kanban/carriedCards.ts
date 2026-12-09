@@ -39,18 +39,25 @@ const boardNow = (boardId: string): KanbanPayload | null => {
 const folderOf = (nodeId: string) => terminalOf(nodesStore.getState().nodes[nodeId])?.cwd.trim() || undefined;
 
 /**
- * Who holds the card: an agent at work that carries it and whose name the card still bears (the user, or a later spawn,
- * may have given it on), or the agent at work on its task in a running mission.
+ * The agent at work that carries the card (spawn_agent's `card`) and whose name the card still bears: the user, or a
+ * later spawn, may have given it on. Read before a delete: a deleted card bears no name.
  */
-function holderOf(boardId: string, cardId: string): { id: string; name: string } | undefined {
-  const nodes = nodesStore.getState().nodes;
+export function cardCarrier(boardId: string, cardId: string): { id: string; name: string } | undefined {
   const card = boardNow(boardId)?.cards[cardId];
-  for (const [id, record] of Object.entries(nodes)) {
+  for (const [id, record] of Object.entries(nodesStore.getState().nodes)) {
     const carried = terminalOf(record)?.forCard;
     if (carried?.board !== boardId || carried.card !== cardId || !atWork(id)) continue;
     const name = nodeNameOf(record);
     if (card?.agent && sameName(card.agent, name)) return { id, name };
   }
+  return undefined;
+}
+
+/** Who holds the card: the agent that carries it (`cardCarrier`), or the agent at work on its task in a running mission. */
+function holderOf(boardId: string, cardId: string): { id: string; name: string } | undefined {
+  const nodes = nodesStore.getState().nodes;
+  const carrier = cardCarrier(boardId, cardId);
+  if (carrier) return carrier;
   const fleetId = missionFleetOn(boardId);
   const holder = fleetId ? taskOfCard(fleetId, cardId)?.holder : undefined;
   const member = holder ? missionOf(nodes[fleetId!])?.members.find((one) => one.name === holder && !one.handedTo && !one.abandoned) : undefined;

@@ -45,6 +45,7 @@ const TOOLS: Record<string, string> = {
   add_board_card: "add_board_card",
   update_board_card: "update_board_card",
   move_board_card: "move_board_card",
+  delete_board_card: "delete_board_card",
   open_board: "open_board",
   show_output: "show_output",
   output_guide: "output_guide",

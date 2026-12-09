@@ -21,7 +21,7 @@ import { kanbanMessages } from "./messages";
 // The Kanban node's GitHub wiring (issue #29): `gh` runs in the project's folder.
 
 /** Closed issues older than this are left out of a sync. */
-const CLOSED_WITHIN_DAYS = 30;
+export const CLOSED_WITHIN_DAYS = 30;
 
 /** What the last sync learned about each board's Project: its Status options and item ids. */
 const projectContexts = new Map<string, MoveContext>();

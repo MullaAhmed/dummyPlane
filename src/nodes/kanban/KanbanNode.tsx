@@ -27,19 +27,15 @@ import {
   addCard,
   addColumn,
   cardText,
-  columnOf,
   dueOf,
   dueState,
-  removeCard,
-  removeColumn,
   renameColumn,
-  restoreCard,
-  restoreColumn,
   updateCard,
   type CardDraft,
   type DuePreset,
 } from "@/kanban/board";
 import { withBoardWidth } from "@/kanban/place";
+import { removeCardUndoable as removeCardWithUndo, removeColumnUndoable as removeColumnWithUndo } from "@/kanban/undoable";
 import { kanbanWidth } from "@/kanban/width";
 import { useInFoldedGroup } from "@/nodes/foldedGroup";
 import { copyNodeLink } from "@/nodes/copyLink";
@@ -131,42 +127,20 @@ function commit(nodeId: string, change: (board: KanbanPayload) => KanbanPayload)
 }
 
 /**
- * The cards deleted here, this run, whether put back since or not: none is a sync's newcomer, so no Undo removes one
- * as its card's twin. Two deletes undone in turn would otherwise lose the card the first Undo put back.
- */
-const deletedCards = new Set<string>();
-
-/** The cards no sync made, read when Undo is clicked: those on the board at the delete, and those deleted here. */
-const knownCards = (atDelete: KanbanPayload) => new Set([...Object.keys(atDelete.cards), ...deletedCards]);
-
-/**
- * Deletes a column and its cards, or a card, at once, and offers to take it back: a node's payload is outside
- * the canvas's undo history. The undo puts back what was removed, where it was, without undoing what changed since.
+ * Deletes a column and its cards, or a card, at once, and offers to take it back (`@/kanban/undoable`): a node's
+ * payload is outside the canvas's undo history. The undo puts back what was removed, where it was, without undoing
+ * what changed since.
  */
 function removeColumnUndoable(nodeId: string, columnId: string, t: Messages) {
-  const board = currentBoard(nodeId);
-  const index = board?.columns.findIndex((c) => c.id === columnId) ?? -1;
-  if (!board || index < 0) return;
-  const column = board.columns[index];
-  const cards = Object.fromEntries(column.cardIds.flatMap((id) => (board.cards[id] ? [[id, board.cards[id]] as const] : [])));
-  for (const id of Object.keys(cards)) deletedCards.add(id);
-  commit(nodeId, (b) => removeColumn(b, columnId));
-  toast(t.columnRemoved(column.title, Object.keys(cards).length), {
-    action: { label: t.undo, onClick: () => commit(nodeId, (b) => restoreColumn(b, column, cards, index, knownCards(board))) },
-  });
+  const removed = removeColumnWithUndo(nodeId, columnId);
+  if (!removed) return;
+  toast(t.columnRemoved(removed.column.title, Object.keys(removed.cards).length), { action: { label: t.undo, onClick: () => void removed.restore() } });
 }
 
 function removeCardUndoable(nodeId: string, cardId: string, t: Messages) {
-  const board = currentBoard(nodeId);
-  const card = board?.cards[cardId];
-  const column = board && columnOf(board, cardId);
-  if (!card || !column) return;
-  const index = column.cardIds.indexOf(cardId);
-  deletedCards.add(cardId);
-  commit(nodeId, (b) => removeCard(b, cardId));
-  toast(t.cardRemoved(card.title), {
-    action: { label: t.undo, onClick: () => commit(nodeId, (b) => restoreCard(b, card, column.id, index, knownCards(board))) },
-  });
+  const removed = removeCardWithUndo(nodeId, cardId);
+  if (!removed) return;
+  toast(t.cardRemoved(removed.card.title), { action: { label: t.undo, onClick: () => void removed.restore() } });
 }
 
 /**

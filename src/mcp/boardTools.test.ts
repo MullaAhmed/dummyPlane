@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { laneCover } from "@/agents/laneCover";
@@ -11,10 +11,14 @@ import { frameAround, NODE_GAP } from "@/agents/groupLayout";
 import { createGroupFrame } from "@/canvas/groups";
 import { boardLinksOf, withBoardLink } from "@/agents/wires";
 import { agentChanged, type AgentChange } from "@/agents/agentChanges";
+import { carriedCardReported } from "@/kanban/carriedCards";
 import { moveCardWithGithub } from "@/kanban/github";
+import { removeCardUndoable } from "@/kanban/undoable";
+import { cardSnapshot } from "@/mission/boardEdits";
 import { notify } from "@/mission/events";
 import type { Member, Mission, QueuedTask, SubTask } from "@/mission/mission";
 import { nodesStore } from "@/store/nodes";
+import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import type { KanbanPayload } from "@/nodes/types";
 import { MAX_ANSWER_CHARS } from "./compact";
@@ -91,7 +95,7 @@ beforeEach(() => {
 });
 
 const names = async (nodeId: string) => ((await answer({ callId: 1, nodeId, method: "tools/list", params: {} })) as { tools: { name: string }[] }).tools.map((t) => t.name);
-const BOARD_TOOLS = ["linked_boards", "add_board_card", "update_board_card", "move_board_card"];
+const BOARD_TOOLS = ["linked_boards", "add_board_card", "update_board_card", "move_board_card", "delete_board_card"];
 
 describe("the tools of an agent wired to a board", () => {
   it("are listed for an agent and for a Fleet, never for a Manager", async () => {
@@ -104,6 +108,7 @@ describe("the tools of an agent wired to a board", () => {
     expect((await call("boss", "linked_boards")).isError).toBe(true);
     expect(textOf(await call("boss", "move_board_card", { card: "c1", column: "doing" }))).toContain("not the Manager's");
     expect(textOf(await call("boss", "update_board_card", { card: "c1", title: "x" }))).toContain("not the Manager's");
+    expect(textOf(await call("boss", "delete_board_card", { card: "c1" }))).toContain("not the Manager's");
     // And they leave the mission's own tools as they were: a plain agent still cannot call a Manager's or a Fleet's.
     expect(textOf(await call("batman", "move_card", { card: "c1", column: "doing" }))).toBe("This tool is for a mission's Manager.");
     expect(textOf(await call("batman", "board"))).toBe("This tool is for the fleet.");
@@ -119,7 +124,7 @@ describe("the tools of an agent wired to a board", () => {
 
   it("say how to link a board when none is wired, to a read and to a write alike", async () => {
     expect(textOf(await call("batman", "linked_boards"))).toContain("No Kanban board is wired to you");
-    for (const [name, args] of [["add_board_card", { title: "x" }], ["update_board_card", { card: "c1", title: "x" }], ["move_board_card", { card: "c1", column: "done" }]] as const) {
+    for (const [name, args] of [["add_board_card", { title: "x" }], ["update_board_card", { card: "c1", title: "x" }], ["move_board_card", { card: "c1", column: "done" }], ["delete_board_card", { card: "c1" }]] as const) {
       const result = await call("batman", name, args);
       expect(result.isError, name).toBe(true);
       expect(textOf(result), name).toContain("No Kanban board is wired to you");
@@ -552,6 +557,188 @@ describe("the tools of an agent wired to a board", () => {
     });
   });
 
+  describe("delete_board_card", () => {
+    const told = () => vi.mocked(agentChanged).mock.calls[vi.mocked(agentChanged).mock.calls.length - 1][0] as AgentChange;
+    const cardOf = (id: string, board = "b1") => boardOf(board).cards[id];
+    const issue = { repo: "acme/app", number: 7, url: "https://github.com/acme/app/issues/7", state: "open" } as const;
+    const linkedDocs = (): KanbanPayload => {
+      const board = freshBoard();
+      return { ...board, cards: { ...board.cards, c1: { ...board.cards.c1, github: issue } } };
+    };
+
+    beforeEach(() => void wire("batman", "b1"));
+    afterEach(() => void nodesStore.getState().update("b1", { title: undefined }));
+
+    it("is listed with its arguments", async () => {
+      type Spec = { name: string; description: string; inputSchema: { required?: string[]; properties: Record<string, unknown> } };
+      const list = (await answer({ callId: 1, nodeId: "batman", method: "tools/list", params: {} })) as { tools: Spec[] };
+      const tool = list.tools.find((x) => x.name === "delete_board_card")!;
+      expect(tool.inputSchema.required).toEqual(["card"]);
+      expect(Object.keys(tool.inputSchema.properties)).toEqual(["card", "board"]);
+      expect(tool.description).toContain("the last 30 days");
+      expect((await names("chef")).filter((name) => name === "delete_board_card")).toHaveLength(1);
+    });
+
+    it("deletes a card by its id or its title, tells the user once, and the Undo puts it back: same id, column and index", async () => {
+      nodesStore.getState().update("b1", { title: "Sprint" });
+      const result = await call("batman", "delete_board_card", { card: "c1" });
+      expect(result.isError).toBeUndefined();
+      expect(textOf(result)).toBe('"Docs" deleted from To do of Sprint. The user can put it back with Undo.');
+      expect(titles("b1", "todo")).toEqual(["Login"]);
+      expect(cardOf("c1")).toBeUndefined();
+      expect(moveCardWithGithub).not.toHaveBeenCalled();
+      expect(agentChanged).toHaveBeenCalledTimes(1);
+      expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "b1", text: 'batman deleted "Docs" from Sprint' });
+      expect(await told().undo!()).toEqual({ done: true });
+      expect(boardOf("b1")).toEqual({ ...freshBoard(), title: "Sprint" });
+
+      // By title, from the second place: it goes back to the second place.
+      expect(textOf(await call("batman", "delete_board_card", { card: " login " }))).toBe('"Login" deleted from To do of Sprint. The user can put it back with Undo.');
+      expect(titles("b1", "todo")).toEqual(["Docs"]);
+      expect(await told().undo!()).toEqual({ done: true });
+      expect(boardOf("b1")).toEqual({ ...freshBoard(), title: "Sprint" });
+      // A board with no name is the Kanban the user sees.
+      nodesStore.getState().update("b1", { title: undefined });
+      expect(textOf(await call("batman", "delete_board_card", { card: "c2" }))).toContain("of Kanban.");
+      expect(told().text).toBe('batman deleted "Login" from Kanban');
+    });
+
+    it("puts a card back at the index it had, in a column where others came since", async () => {
+      await call("batman", "delete_board_card", { card: "c1" });
+      nodesStore.getState().update("b1", { cards: { ...boardOf("b1").cards, c9: { id: "c9", title: "New", notes: "", priority: "none" } }, columns: boardOf("b1").columns.map((c) => (c.id === "todo" ? { ...c, cardIds: ["c9", "c2"] } : c)) });
+      expect(await told().undo!()).toEqual({ done: true });
+      expect(titles("b1", "todo")).toEqual(["Docs", "New", "Login"]);
+    });
+
+    it("refuses an unknown card, a board not wired and no board at all, and leaves the board as it was", async () => {
+      const unknown = await call("batman", "delete_board_card", { card: "nope" });
+      expect(unknown.isError).toBe(true);
+      expect(textOf(unknown)).toBe('No card "nope" on the boards wired to you (read the ids with linked_boards).');
+      const elsewhere = await call("batman", "delete_board_card", { card: "c1", board: "b9" });
+      expect(elsewhere.isError).toBe(true);
+      expect(textOf(elsewhere)).toBe('"b9" is not wired to you. Wired: b1.');
+      expect((await call("batman", "delete_board_card", {})).isError).toBe(true);
+      expect(boardOf("b1")).toEqual(freshBoard());
+      expect(agentChanged).not.toHaveBeenCalled();
+      // Another agent's board is out of reach.
+      const out = await call("cyborg", "delete_board_card", { card: "c1" });
+      expect(out.isError).toBe(true);
+      expect(textOf(out)).toContain("No Kanban board is wired to you");
+      expect(titles("b1", "todo")).toEqual(["Docs", "Login"]);
+    });
+
+    it("looks on the board named when several are wired", async () => {
+      wire("batman", "b2");
+      // c1 is on both boards: the first takes it, unless the other is named.
+      await call("batman", "delete_board_card", { card: "c1", board: "b2" });
+      expect(titles("b2", "todo")).toEqual(["Login"]);
+      expect(titles("b1", "todo")).toEqual(["Docs", "Login"]);
+      expect(told()).toMatchObject({ nodeId: "b2" });
+    });
+
+    it("leaves a linked GitHub issue as it is: no gh call, and says the card comes back at the next Sync", async () => {
+      const commands: string[] = [];
+      mockIPC((command) => void commands.push(command));
+      try {
+        nodesStore.getState().update("b1", linkedDocs());
+        const result = await call("batman", "delete_board_card", { card: "c1" });
+        expect(result.isError).toBeUndefined();
+        expect(textOf(result)).toContain(
+          "It is linked to GitHub issue acme/app#7: the issue stays as it is, never closed, so the card comes back at the user's next Sync while the issue is open or was closed in the last 30 days.",
+        );
+        expect(cardOf("c1")).toBeUndefined();
+        expect(commands.filter((command) => command.startsWith("github_"))).toEqual([]);
+        expect(moveCardWithGithub).not.toHaveBeenCalled();
+        // A card with no issue says nothing of one.
+        expect(textOf(await call("batman", "delete_board_card", { card: "c2" }))).not.toContain("GitHub");
+      } finally {
+        mockIPC(() => undefined);
+      }
+    });
+
+    it("takes a Sync's twin of the card away with the Undo, and gives the original its id back", async () => {
+      nodesStore.getState().update("b1", linkedDocs());
+      await call("batman", "delete_board_card", { card: "c1" });
+      // The user's Sync: the issue is still open, so a new card is made for it.
+      nodesStore.getState().update("b1", {
+        cards: { ...boardOf("b1").cards, twin: { id: "twin", title: "Docs", notes: "Write the README", priority: "none", github: issue } },
+        columns: boardOf("b1").columns.map((c) => (c.id === "todo" ? { ...c, cardIds: [...c.cardIds, "twin"] } : c)),
+      });
+      expect(await told().undo!()).toEqual({ done: true });
+      expect(Object.keys(boardOf("b1").cards).sort()).toEqual(["c1", "c2"]);
+      expect(titles("b1", "todo")).toEqual(["Docs", "Login"]);
+      expect(cardOf("c1")).toEqual(linkedDocs().cards.c1);
+    });
+
+    it("shares what an Undo knows with the user's own deletes: a card the user deleted and put back is no twin", async () => {
+      nodesStore.getState().update("b1", linkedDocs());
+      await call("batman", "delete_board_card", { card: "c1" });
+      const agentUndo = told().undo!;
+      // The user's Sync made a card for the issue; they delete it from the board's menu, then take that back.
+      nodesStore.getState().update("b1", {
+        cards: { ...boardOf("b1").cards, twin: { id: "twin", title: "Docs", notes: "", priority: "none", github: issue } },
+        columns: boardOf("b1").columns.map((c) => (c.id === "todo" ? { ...c, cardIds: [...c.cardIds, "twin"] } : c)),
+      });
+      const users = removeCardUndoable("b1", "twin")!;
+      expect(users.restore()).toBe("back");
+      expect(await agentUndo()).toEqual({ done: true });
+      expect(Object.keys(boardOf("b1").cards).sort()).toEqual(["c1", "c2", "twin"]);
+    });
+
+    it("deletes a card a sub-agent carries, and says its report will find no card", async () => {
+      nodesStore.getState().update("cyborg", { forCard: { board: "b1", card: "c2" } });
+      nodesStore.getState().update("b1", { cards: { ...boardOf("b1").cards, c2: { ...cardOf("c2"), agent: "cyborg" } } });
+      terminalStatusStore.getState().set("cyborg", { state: "running" });
+      try {
+        const result = await call("batman", "delete_board_card", { card: "c2" });
+        expect(result.isError).toBeUndefined();
+        expect(textOf(result)).toContain('"Login" deleted from To do');
+        expect(textOf(result)).toContain('cyborg works on "Login" as the card it carries: its report will find no card to move.');
+        expect(cardOf("c2")).toBeUndefined();
+        // Its report finds nothing to move, and fails nowhere.
+        expect(carriedCardReported("cyborg", "termine", "Done")).toBe("");
+        expect(cardOf("c2")).toBeUndefined();
+        // Put back, the card is its again.
+        expect(await told().undo!()).toEqual({ done: true });
+        expect(cardOf("c2")).toMatchObject({ title: "Login", agent: "cyborg" });
+      } finally {
+        nodesStore.getState().update("cyborg", { forCard: undefined });
+        terminalStatusStore.getState().remove("cyborg");
+      }
+    });
+
+    it("does not name a carrier for a card nobody carries", async () => {
+      expect(textOf(await call("batman", "delete_board_card", { card: "c1" }))).not.toContain("carries");
+    });
+
+    it("has nothing to put back twice, and says why when it cannot", async () => {
+      await call("batman", "delete_board_card", { card: "c1" });
+      const undo = told().undo!;
+      expect(await undo()).toEqual({ done: true });
+      // Already back: nothing to do, and the card is not doubled.
+      expect(await undo()).toEqual({ done: true });
+      expect(titles("b1", "todo")).toEqual(["Docs", "Login"]);
+
+      // The column it stood in is gone since: it stays deleted.
+      await call("batman", "delete_board_card", { card: "c1" });
+      nodesStore.getState().update("b1", { columns: boardOf("b1").columns.filter((c) => c.id !== "todo"), cards: {} });
+      expect(await told().undo!()).toEqual({ done: false, why: 'column "To do" is gone, so "Docs" stays deleted' });
+      expect(cardOf("c1")).toBeUndefined();
+      expect(boardOf("b1").columns.map((c) => c.id)).toEqual(["doing", "done"]);
+
+      // The board itself is gone.
+      nodesStore.getState().update("b1", freshBoard());
+      await call("batman", "delete_board_card", { card: "c1" });
+      const record = nodesStore.getState().nodes.b1;
+      nodesStore.setState((state) => ({ nodes: Object.fromEntries(Object.entries(state.nodes).filter(([id]) => id !== "b1")) }));
+      try {
+        expect(await told().undo!()).toEqual({ done: false, why: "the board is gone" });
+      } finally {
+        nodesStore.setState((state) => ({ nodes: { ...state.nodes, b1: record } }));
+      }
+    });
+  });
+
   describe("on a mission's board, which its Manager runs", () => {
     const task = (title: string, card: string) => ({ title, brief: "", budgetMin: 10, card });
     /** The mission's plan holds c1 for Cyborg; its queue holds c2; c3 is no task's. */
@@ -730,6 +917,66 @@ describe("the tools of an agent wired to a board", () => {
       expect((await call("batman", "update_board_card", { card: "c1" })).isError).toBe(true);
       expect(heard()).toEqual([]);
       expect(agentChanged).not.toHaveBeenCalled();
+    });
+
+    it("tells the Manager of a deleted task card in one line that ends with the way back, and keeps the card and its task", async () => {
+      const result = await call("batman", "delete_board_card", { card: "c1" });
+      expect(result.isError).toBeUndefined();
+      expect(textOf(result)).toContain('"Docs" deleted from To do of Kanban.');
+      expect(textOf(result)).toContain("it was told of your delete");
+      expect(titles("b2", "todo")).toEqual(["Login"]);
+      expect(heard()).toHaveLength(1);
+      const { who, line } = heard()[0];
+      expect(who).toBe("boss");
+      expect(line).toContain('batman deleted the card "Docs" from your board');
+      expect(line).toContain('the task "Docs task", which Cyborg works on');
+      expect(line.endsWith('restore_board_card "c1" brings it back.')).toBe(true);
+      // Told to the user too, once, with an Undo.
+      expect(agentChanged).toHaveBeenCalledTimes(1);
+      expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "b2", text: 'batman deleted "Docs" from Kanban' });
+      // What a later `restore_board_card` needs: the card as it was, and where it stood.
+      expect(cardSnapshot("c1")).toMatchObject({ fleetId: "chef", boardId: "b2", card: freshBoard().cards.c1, columnId: "todo", index: 0 });
+    });
+
+    it("tells a waiting task's deleted card: the task stays in the queue, and its snapshot survives the card", async () => {
+      await call("batman", "delete_board_card", { card: "c2" });
+      const { line } = heard()[0];
+      expect(line).toContain('batman deleted the card "Login" from your board');
+      expect(line).toContain('the task "Login task", which still waits in the queue');
+      expect(line).toContain("starts as usual, without its card");
+      expect(line.endsWith('restore_board_card "c2" brings it back.')).toBe(true);
+      expect(cardSnapshot("c2")).toMatchObject({ card: freshBoard().cards.c2, columnId: "todo", index: 1, waiting: [{ title: "Login task", card: "c2" }] });
+      expect((boardOf("b2").cards.c2 as unknown)).toBeUndefined();
+    });
+
+    it("tells that no task handles a deleted card nobody planned for", async () => {
+      await call("batman", "add_board_card", { title: "Loose end" });
+      const added = last(boardOf("b2").columns[0].cardIds);
+      vi.mocked(notify).mockClear();
+      await call("batman", "delete_board_card", { card: added });
+      const { line } = heard()[0];
+      expect(line).toContain('deleted the card "Loose end" from your board');
+      expect(line).toContain("No task of the mission handles that card.");
+      expect(line).toContain(`restore_board_card "${added}" brings it back.`);
+    });
+
+    it("takes the delete back with the Undo, and tells the Manager the user undid it", async () => {
+      await call("batman", "delete_board_card", { card: "c1" });
+      vi.mocked(notify).mockClear();
+      expect(await lastChange().undo!()).toEqual({ done: true });
+      expect(titles("b2", "todo")).toEqual(["Docs", "Login"]);
+      expect(heard()).toEqual([{ who: "boss", line: expect.stringContaining('The user undid batman\'s change to the card "Docs" (task "Docs task")') }]);
+      // Back already (the Manager put it back): nothing to tell.
+      vi.mocked(notify).mockClear();
+      expect(await lastChange().undo!()).toEqual({ done: true });
+      expect(heard()).toEqual([]);
+    });
+
+    it("lets a Fleet wired to the mission's board delete a card too, and tells the user once", async () => {
+      const result = await call("chef", "delete_board_card", { card: "c1" });
+      expect(result.isError).toBeUndefined();
+      expect(titles("b2", "todo")).toEqual(["Login"]);
+      expect(agentChanged).toHaveBeenCalledTimes(1);
     });
 
     it("keeps the Manager's own move_card and the Fleet's board as they were: nobody is told", async () => {
