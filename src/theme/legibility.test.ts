@@ -633,3 +633,51 @@ describe("states the opacity hid: each pair measured in every palette, composite
     });
   });
 });
+
+describe("node chrome keeps a rendered floor when the canvas is zoomed out (audit 3 F-40, D-1e)", () => {
+  const index = readSource("index.css");
+  const shared = cssBlock(tokens, ":root");
+  const px = (value: string) => Number(/^([\d.]+)px$/.exec(value)![1]);
+  const floor = px(shared["--dp-chrome-floor"]);
+  const cap = px(shared["--dp-chrome-cap"]);
+  /** The font size the utility computes: clamp(12px, floor / zoom, cap). */
+  const sizeAt = (zoom: number) => Math.min(cap, Math.max(12, floor / zoom));
+
+  it("writes the size as clamp(12px, floor / zoom, cap), a line height of 1.25 and a dot that grows with it", () => {
+    const rule = /@utility dp-chrome-text \{([\s\S]*?)\n\}/.exec(index)![1].replace(/\s+/g, " ");
+    expect(rule).toContain("font-size: clamp(12px, calc(var(--dp-chrome-floor) / var(--dp-zoom, 1)), var(--dp-chrome-cap));");
+    expect(rule).toContain("line-height: 1.25;");
+    expect(rule).toContain("& [data-status] { width: 0.6667em; height: 0.6667em; }");
+  });
+
+  it("renders at the floor or over it at every step from 100 % down to floor / cap, and is 12 px at rest", () => {
+    expect(floor).toBe(10.5);
+    expect(cap).toBe(21);
+    expect(sizeAt(1)).toBe(12);
+    for (let step = 20; step >= 10; step--) {
+      const zoom = step / 20;
+      expect(sizeAt(zoom) * zoom, `rendered at ${zoom}`).toBeGreaterThanOrEqual(floor - 1e-9);
+    }
+    // Where the cap binds (below floor / cap = 0.5) the chrome shrinks with the canvas again: the rows could not hold more.
+    expect(floor / cap).toBe(0.5);
+    expect(sizeAt(0.4)).toBe(cap);
+    expect(sizeAt(0.4) * 0.4).toBeLessThan(floor);
+  });
+
+  it("fits the rows the node keeps: the cap's line (1.25 high) in the foot's 32 px and the header's 36 px", () => {
+    expect(cap * 1.25).toBeLessThanOrEqual(32);
+    expect(readSource("nodes/foot/StatusLine.tsx")).toContain("flex h-8 min-w-0 items-center gap-2 px-3 dp-chrome-text");
+    const header = readSource("nodes/terminal/NodeHeader.tsx");
+    expect(header).toContain("NODE_HEADER_HEIGHT = 36");
+    expect(header).toContain("flex h-9 shrink-0 items-center gap-2 border-b border-dp-line bg-dp-terminal-head px-3 dp-chrome-text");
+    expect(readSource("nodes/terminal/StatusPill.tsx")).toContain("dp-chrome-text text-dp-text-2");
+  });
+
+  it("feeds the zoom to every node in steps of 0.05, held to 0.5-1, from its wrapper", async () => {
+    const { chromeZoom, CHROME_ZOOM_MIN } = await import("@/nodes/chromeZoom");
+    expect(CHROME_ZOOM_MIN).toBe(floor / cap);
+    expect([2, 1, 0.97, 0.72, 0.5, 0.3].map(chromeZoom)).toEqual([1, 1, 0.95, 0.7, 0.5, 0.5]);
+    expect(readSource("nodes/NodeHost.tsx")).toContain('style={{ "--dp-zoom": zoom }');
+    expect(readSource("nodes/NodeHost.tsx")).toContain("useCanvas((s) => chromeZoom(s.view.zoom))");
+  });
+});

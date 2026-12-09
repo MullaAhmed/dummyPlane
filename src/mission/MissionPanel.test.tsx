@@ -711,7 +711,8 @@ describe("the panel's reading levels", () => {
     expect(label.className).toContain("text-(length:--text-ui)");
     expect(label.className).toContain("font-medium");
     expect(label.className).toContain("text-dp-text");
-    expect(host.querySelector("header [data-status-line]")!.className).toContain("text-xs");
+    // The facts stand at the line's own size: 12 px at rest, the chrome's rendered floor when the canvas is zoomed out (dp-chrome-text).
+    expect(host.querySelector("header [data-status-line]")!.className).toContain("dp-chrome-text");
   });
 
   it("reads each question's title at the same step: Land, the changes, the leftovers", async () => {

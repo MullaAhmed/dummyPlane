@@ -9,7 +9,7 @@ import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
 
 /** A status dot and its quiet word: the one look of every status of a node (a header's, a minimized card's, a subagent's). */
-export const STATUS_TEXT = "flex shrink-0 items-center gap-2 text-xs text-dp-text-2 tabular-nums";
+export const STATUS_TEXT = "flex shrink-0 items-center gap-2 dp-chrome-text text-dp-text-2 tabular-nums";
 
 /**
  * Where an agent stands: its status dot and a quiet word,

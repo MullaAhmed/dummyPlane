@@ -1,10 +1,11 @@
-import { memo, useEffect, useRef } from "react";
+import { memo, useEffect, useRef, type CSSProperties } from "react";
 import type { NonDeleted, ExcalidrawEmbeddableElement } from "@excalidraw/excalidraw/element/types";
 import { useCanvas } from "@/canvas/canvasStore";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { keepOutOfTabOrder } from "@/canvas/tabStops";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { CrashNotice } from "@/shell/CrashNotice";
+import { chromeZoom } from "./chromeZoom";
 import { FileNode } from "./file/FileNode";
 import { KanbanNode } from "./kanban/KanbanNode";
 import { NoteNode } from "./note/NoteNode";
@@ -26,8 +27,10 @@ export const NodeHost = memo(function NodeHost({ element }: { element: NonDelete
   // Only the active node is in the Tab order: the others' buttons and fields came ahead of the rails (tabStops.ts).
   const active = useCanvas((s) => s.activeNode === element.id);
   useEffect(() => (box.current && !active ? keepOutOfTabOrder(box.current) : undefined), [active]);
+  // The zoom the chrome counter-scales by (`dp-chrome-text`): the wrapper draws no box, its children inherit the property.
+  const zoom = useCanvas((s) => chromeZoom(s.view.zoom));
   return (
-    <div ref={box} data-node-id={element.id} className="contents">
+    <div ref={box} data-node-id={element.id} className="contents" style={{ "--dp-zoom": zoom } as CSSProperties}>
       <ErrorBoundary scope="node" fallback={(error, retry) => <CrashNotice error={error} retry={retry} compact />}>
         <NodeOfKind element={element} />
       </ErrorBoundary>

@@ -24,6 +24,12 @@
   --dp-ease-out: cubic-bezier(0.22,1,0.36,1);
   --dp-dur-fast: 150ms;
   --dp-dur: 200ms;
+  /* Node chrome at a distance (audit 3 F-40): a node scales with the canvas, so its state words fell to 6-8 px when a
+     team was watched at 50-70 %. The chrome's own text (`dp-chrome-text`, index.css) is written larger by the zoom's
+     inverse, so it renders at the floor down to zoom floor / cap = 0.5, and no larger than the cap, which its rows
+     (36 and 32 px) hold. Below that zoom the chrome shrinks with the canvas again. legibility.test.ts computes it. */
+  --dp-chrome-floor: 10.5px;
+  --dp-chrome-cap: 21px;
   /* Aliases of the habillage tokens: the components reading them are rebuilt
      by milestones R2 and R3, which drop these names.
      @deprecated Use the base token (see the right-hand side). Kept so no name breaks. */

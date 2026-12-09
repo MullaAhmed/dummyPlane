@@ -20,7 +20,7 @@ export function NodeHeader({ className, ...props }: ComponentProps<"header">) {
       // Its buttons take a press whether or not the node is the active one (canvas/liveControls.ts).
       data-node-chrome=""
       {...props}
-      className={cn("@container/head flex h-9 shrink-0 items-center gap-2 border-b border-dp-line bg-dp-terminal-head px-3 text-xs", className)}
+      className={cn("@container/head flex h-9 shrink-0 items-center gap-2 border-b border-dp-line bg-dp-terminal-head px-3 dp-chrome-text", className)}
     />
   );
 }

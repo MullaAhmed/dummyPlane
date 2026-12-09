@@ -179,6 +179,19 @@
   --dp-text-3: var(--dp-text-2);
 }
 
+/* A node's chrome text (its header's name and state, its foot's status line): 12 px, or the floor divided by the
+   canvas's zoom (`--dp-zoom`, set on each node by nodes/NodeHost.tsx, 0.5 to 1 in steps of 0.05) up to the cap,
+   so what is drawn is never under the floor in the held range. The row heights stay the node's own. The status
+   dot inside it grows with the type (8 px at 12 px), so the shape that tells a state stays as big as its word. */
+@utility dp-chrome-text {
+  font-size: clamp(12px, calc(var(--dp-chrome-floor) / var(--dp-zoom, 1)), var(--dp-chrome-cap));
+  line-height: 1.25;
+  & [data-status] {
+    width: 0.6667em;
+    height: 0.6667em;
+  }
+}
+
 @layer components {
   /* Section titles of menus and panels: sentence case, 12 px, the secondary text role. */
   .dp-label {

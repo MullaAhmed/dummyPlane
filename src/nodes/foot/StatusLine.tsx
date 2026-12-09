@@ -23,7 +23,7 @@ export function StatusLine(props: {
   const { dot, label, title, facts = [], end, className, labelClassName } = props;
   const shown = facts.filter((fact) => fact !== null && fact !== undefined && fact !== false && fact !== "");
   return (
-    <div data-status-line className={cn("flex h-8 min-w-0 items-center gap-2 px-3 text-xs", className)}>
+    <div data-status-line className={cn("flex h-8 min-w-0 items-center gap-2 px-3 dp-chrome-text", className)}>
       <StatusDot state={dot} />
       <span className="min-w-0 truncate tabular-nums">
         <span title={title} className={cn("text-dp-text", labelClassName)}>
