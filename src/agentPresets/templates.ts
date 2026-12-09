@@ -59,3 +59,6 @@ export const AGENT_PRESET_TEMPLATES: readonly AgentPresetTemplate[] = [
   docsChecker,
   docsFixer,
 ];
+
+/** The presets a fleet type's roles run on: every template of the registry but the frontend reviewer, which stands alone. */
+export const FLEET_ROLE_TEMPLATE_IDS: ReadonlySet<string> = new Set(AGENT_PRESET_TEMPLATES.filter((template) => template.id !== FRONTEND_REVIEWER_ID).map((template) => template.id));

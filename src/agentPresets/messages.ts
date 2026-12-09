@@ -153,6 +153,37 @@ export const agentPresetsMessages = defineMessages({
     docsChecker: "Compares each claim of a doc with the code and lists what drifted, with the doc's line and the code's line that prove it",
     docsFixer: "Fixes the drift a checker found in one doc, in the doc's own voice, and changes nothing else",
   },
+  /**
+   * The template menu's row: the name, then this, in one line. Keyed by the template's id; the full line
+   * (`templateLines`) is in the dialog a pick opens, and a template without a short one shows its full line, cut.
+   */
+  templateShorts: {
+    "frontend-reviewer": "reviews a page in a headless browser",
+    "harness-engineer": "builds a rendered harness of the app",
+    "skill-scout": "finds and vets missing skills",
+    "capture-engineer": "records user stories for an audit",
+    "auditor-unslop": "audits the captures with this skill only",
+    "auditor-emil-design-eng": "audits the captures with this skill only",
+    "auditor-impeccable": "audits the captures with this skill only",
+    "auditor-frontend-design": "audits the captures with this skill only",
+    "auditor-design-taste-frontend": "audits the captures with this skill only",
+    "ux-auditor": "reports where a person gets stuck",
+    "findings-summariser": "merges reports into one summary",
+    "card-writer": "turns agreed fixes into cards",
+    "bug-triager": "lists the real bugs in a backlog",
+    fixer: "fixes one bug, test first",
+    "fix-verifier": "checks a fix it did not write",
+    "reviewer-correctness": "reviews a change for correctness",
+    "reviewer-security": "reviews a change for security",
+    "reviewer-tests": "reviews a change's tests",
+    "reviewer-copy": "reviews the words a change shows",
+    "reviewer-performance": "reviews a change for performance",
+    "threat-modeller": "maps where the code can be attacked",
+    "docs-checker": "lists where a doc and the code disagree",
+    "docs-fixer": "fixes the drift a checker found",
+  } as Readonly<Record<string, string>>,
+  /** The template menu's two headings: the presets for any repo, and the roles a fleet type names. */
+  templateGroups: { general: "General", roles: "Fleet roles" },
   templates: {
     title: (name: string) => `New preset from ${name}`,
     includes: "What it sets up",

@@ -62,6 +62,14 @@ describe.each(ROLE_TEMPLATES.map((template) => [template.id, template] as const)
     expect(line).not.toMatch(/\.$/);
   });
 
+  it("has a short line for the template menu: a few words, no period, the full line kept for the dialog", () => {
+    const short = agentPresetsMessages.templateShorts[id];
+    expect(short?.trim()).toBeTruthy();
+    expect(short).not.toMatch(/\.$/);
+    expect(short.split(/\s+/).length).toBeLessThanOrEqual(8);
+    expect(short.length).toBeLessThan(template.description(agentPresetsMessages).length);
+  });
+
   it("is Claude on the router's model, with an effort and a permission of its own, and nothing of the machine but its skills", () => {
     expect(preset.agent).toBe("claude");
     expect(preset.model).toBeNull();

@@ -17,7 +17,8 @@ import { endPresetDrag, PRESET_DRAG_MIME } from "./presetDrag";
 import { PresetsButton } from "./PresetsPanel";
 import { presetsIntentStore } from "./presetsIntentStore";
 import { agentPresetsStore } from "./store";
-import type { AgentPresetTemplate } from "./templates";
+import { agentPresetsMessages } from "./messages";
+import { AGENT_PRESET_TEMPLATES, type AgentPresetTemplate } from "./templates";
 import { presetsKey, type AgentPreset } from "./types";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -587,6 +588,30 @@ describe("New from template", () => {
     await show();
     await pickTemplate("playwright");
     expect(presetsIntentStore.getState().intent).toEqual({ kind: "template", projectId: PROJECT, templateId: "playwright" });
+  });
+
+  it("shows one line per row, the name then a few words, under General and Fleet roles, the full line left to the dialog", async () => {
+    hold([preset("a", "Alpha")]);
+    const reviewer = AGENT_PRESET_TEMPLATES[0];
+    const fixer = AGENT_PRESET_TEMPLATES.find((template) => template.id === "fixer")!;
+    await show([reviewer, fixer]);
+    await openTemplates();
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    expect([...menu.querySelectorAll('[data-slot="dropdown-menu-label"]')].map((l) => l.textContent)).toEqual(["General", "Fleet roles"]);
+    const items = [...menu.querySelectorAll<HTMLElement>("[data-template]")];
+    expect(items.map((item) => item.dataset.template)).toEqual([reviewer.id, "fixer"]);
+    // One line: the name and its short line side by side, not stacked, and not the dialog's long one.
+    const fixerRow = items[1];
+    expect(fixerRow.textContent).toBe("Fixerfixes one bug, test first");
+    expect(fixerRow.className).not.toContain("flex-col");
+    expect(fixerRow.textContent).not.toContain(fixer.description(agentPresetsMessages).slice(0, 20));
+  });
+
+  it("shows no heading when every template is of one kind", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    await openTemplates();
+    expect(document.querySelector('[role="menu"] [data-slot="dropdown-menu-label"]')).toBeNull();
   });
 
   it('says "No templates yet", greyed and never picked, while there are none', async () => {
