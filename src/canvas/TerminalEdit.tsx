@@ -41,6 +41,7 @@ import { canInstallPlugin, installPresetPlugin } from "@/agentPresets/installPlu
 import { agentPresetsMessages } from "@/agentPresets/messages";
 import { missingText } from "@/agentPresets/presetLists";
 import { showPreset } from "@/agentPresets/presetsIntentStore";
+import { presetAsExtras } from "@/agentPresets/fingerprint";
 import { presetBaseline, useRepoPresets, useTerminalPreset } from "@/agentPresets/terminalPreset";
 import type { AgentPreset } from "@/agentPresets/types";
 import { useActivity } from "@/store/agentActivity";
@@ -179,7 +180,7 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () =>
                 {claude ? (
                   <ExtensionList nodeId={nodeId} kind={kind} cwd={folder} saved={live ? session.cwd : null} choice={session.extensions} baseline={baseline} lists={lists} onRetry={retry} />
                 ) : (
-                  <CodexExtensionList nodeId={nodeId} kind={kind as (typeof CODEX_KINDS)[number]} listing={codexLists.listing} onRetry={codexLists.retry} />
+                  <CodexExtensionList nodeId={nodeId} kind={kind as (typeof CODEX_KINDS)[number]} listing={codexLists.listing} onRetry={codexLists.retry} base={preset.preset ? presetAsExtras(preset.preset) : undefined} />
                 )}
               </PanelTabsContent>
             ))}

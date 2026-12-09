@@ -271,4 +271,29 @@ describe("a terminal's preset in its edit panel", () => {
     expect(nodesStore.getState().nodes.t1?.payload).toMatchObject({ extensions: { skillsOff: ["impeccable"] } });
     expect(agentPresetsStore.getState().get(PROJECT, "p1")?.skills).toEqual(["impeccable"]);
   });
+
+  it("starts a Codex terminal's lists from its preset: what the preset names is on, the rest off, and a switch is the terminal's own pick on top", async () => {
+    savedPresets = storedWith({ ...preset("p9", "Reviewer"), agent: "codex", skills: ["review"] });
+    mockIPC((cmd, args) => {
+      if (cmd === "get_setting") return (args as { key: string }).key === presetsKey(PROJECT) ? savedPresets : null;
+      if (cmd === "subagent_extras") return { skills: [{ name: "deploy", on: true }, { name: "review", on: false }], mcpServers: [], plugins: [] };
+      if (cmd === "agent_models") return [];
+      return undefined;
+    });
+    await show(terminal({ agent: "codex", presetId: "p9" }));
+    await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Reviewer"));
+    const tab = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === "Skills")!;
+    await act(async () => tab.click());
+    const box = (id: string) => host.querySelector<HTMLElement>(`[data-extension="${id}"] [role="checkbox"]`);
+    await vi.waitFor(() => expect(box("review")).not.toBeNull());
+    // Codex has deploy on and review off; the preset names review alone.
+    expect(box("review")?.getAttribute("aria-checked")).toBe("true");
+    expect(box("deploy")?.getAttribute("aria-checked")).toBe("false");
+    expect(host.textContent).toContain("Set by its preset");
+    // One switch stores the preset's set with that change: the preset's list is never lost to Codex's own defaults.
+    await act(async () => box("deploy")!.click());
+    expect(nodesStore.getState().nodes.t1?.payload).toMatchObject({ extras: { skills: ["deploy", "review"] } });
+    expect(host.textContent).toContain("Chosen for this terminal");
+    expect(agentPresetsStore.getState().get(PROJECT, "p9")?.skills).toEqual(["review"]);
+  });
 });

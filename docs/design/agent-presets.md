@@ -31,8 +31,9 @@ Naming: "Team presets" (`src/presets/`, setting `presets.teams`) already exist a
 - **Settings › Agent presets**, a section of the Settings page (`src/agentPresets/AgentPresetsSection.tsx`, registered in
   `src/settings/sections.tsx`): the repo's presets listed on its left like the Notes page's files, to create (blank or
   from a template), edit, duplicate, delete and mark as Default or Sub-agent default. One preset has these tabs:
-  - General: name, agent (Claude; Codex shown, for later), model (or "the router decides"), effort, permission, and
-    the two marks
+  - General: name, agent (Claude, Codex, Gemini or Grok Build: the Agent select; changing it clears the model and the
+    effort), model (or "the router decides"), effort, permission, and the two marks. A row or a tab shows where the
+    CLI's capability cell is built (`src/agentPresets/parts.ts`); what it lacks is folded under "Not on <CLI>"
   - Skills, Plugins, MCP servers, Subagents: each item on or off (reuses `src/canvas/ExtensionList.tsx`). A name the
     preset holds that this folder lacks is listed missing, with why; a missing plugin offers its install
     (`claude plugin install`, in a terminal on the canvas). The MCP servers tab also lists the servers the
@@ -122,8 +123,13 @@ Change:
    preset; nothing goes in the repo, so presets aren't shared through git. Files in `.dummyplane/presets/` were
    rejected: a cloned repo, or any agent with write access, could author a preset, permission mode and instructions
    included.
-2. **Claude only in the first version.** Codex follows: picks and the launch already handle it, but instructions and
-   the subagents kind need work there.
+2. **Claude first, then the others (AN-41, AN-42).** A preset runs on one CLI (`preset.agent`) and applies to a terminal
+   of that CLI alone. Codex takes the three lists (as a sub-agent's pick, `extras`), model, effort, permission and
+   instructions (in its profile's `developer_instructions`); Gemini takes model, permission and instructions (in the role
+   file its extension hands over, once linked); Grok Build takes model, effort and permission. Subagents and carried
+   servers are Claude's own files. `spawn_agent(preset)`, a Fleet's plan and a fleet type's roster still take Claude's
+   presets alone (`agentPresets/repo.ts`), and the project keeps one Default and one Sub-agent default pointer for all
+   CLIs: a Default is applied to a new terminal of its own CLI only.
 
 ## Not settled by reading the code
 

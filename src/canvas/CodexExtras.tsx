@@ -15,7 +15,9 @@ import { keepCanvasFocus } from "./PanelAction";
  * The skills, plugins and MCP servers a Codex terminal loads, each on or off for it alone, from what Codex finds in its
  * folder (`subagent_extras`, the listing a spawner's pick is checked against). The choice is the terminal's own pick
  * (`extras`), read at each launch as a sub-agent's is: a kind never touched follows Codex's own settings, a kind switched
- * holds the names left on. The panel's kinds are Claude's (`mcp`, not `mcpServers`).
+ * holds the names left on. The panel's kinds are Claude's (`mcp`, not `mcpServers`). A terminal that started from a
+ * preset has the preset's lists under its own (`base`): what the preset names is on, the rest off, until the terminal
+ * picks a kind itself, which then holds the names it left on.
  */
 export type CodexKind = "skills" | "plugins" | "mcp";
 export const CODEX_KINDS: readonly CodexKind[] = ["skills", "plugins", "mcp"];
@@ -54,11 +56,13 @@ export const rowOf = (item: ExtraItem): ExtensionItem => ({
   ...(item.plugin ? { plugin: item.plugin } : {}),
 });
 
-export function CodexExtensionList({ nodeId, kind, listing, onRetry }: { nodeId: string; kind: CodexKind; listing: Listing; onRetry: () => void }) {
+export function CodexExtensionList({ nodeId, kind, listing, onRetry, base }: { nodeId: string; kind: CodexKind; listing: Listing; onRetry: () => void; base?: SubagentExtras }) {
   const t = useMessages(canvasMessages);
   const s = t.selection;
   const extra = EXTRA_OF[kind];
-  const picked = useNodes((state) => sessionOf(state.nodes[nodeId])?.extras?.[extra]);
+  const own = useNodes((state) => sessionOf(state.nodes[nodeId])?.extras?.[extra]);
+  const fromPreset = base?.[extra];
+  const picked = own ?? fromPreset;
   if (listing.state === "loading") return <Note>{t.loading}</Note>;
   if (listing.state === "error") {
     return <InlineProblem place="row" title={s.listFailed} next={s.listNext} error={listing.message} action={{ label: s.retry, onClick: onRetry, onMouseDown: keepCanvasFocus }} />;
@@ -90,10 +94,10 @@ export function CodexExtensionList({ nodeId, kind, listing, onRetry }: { nodeId:
         store(namesOn((entry) => (touched.has(entry.name) ? on : isOn(entry))));
       }}
       onPress={keepCanvasFocus}
-      note={<Note>{picked ? s.cliExtrasPicked : s.cliExtrasOwn}</Note>}
+      note={<Note>{own ? s.cliExtrasPicked : fromPreset ? s.cliExtrasPreset : s.cliExtrasOwn}</Note>}
       after={
         <>
-          {picked && (
+          {own && (
             <Button type="button" variant="ghost" size="xs" className="self-start" onMouseDown={keepCanvasFocus} onClick={() => forget(nodeId, extra)}>
               {s.cliExtrasReset}
             </Button>

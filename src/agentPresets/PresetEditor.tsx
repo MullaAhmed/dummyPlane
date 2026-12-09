@@ -225,7 +225,7 @@ function General(props: Parameters<typeof PresetEditor>[0]) {
         {presetTakes(agent, "effort") && (levels.length > 0 || (listsModels && listed.state === "ready")) && (
           <SettingRow
             label={g.effort}
-            hint={levels.length === 0 ? (preset.model ? g.effortNoLevels : g.effortNeedsModel) : withUltra.includes("ultra") && !levels.includes("ultra") ? g.ultraOff : undefined}
+            hint={levels.length > 0 && withUltra.includes("ultra") && !levels.includes("ultra") ? g.ultraOff : undefined}
             control={({ id, describedBy }) =>
               levels.length === 0 ? (
                 <span id={id} data-effort-none className="text-xs text-dp-text-3">
@@ -261,13 +261,16 @@ function General(props: Parameters<typeof PresetEditor>[0]) {
       </SettingsGroup>
       <SettingsGroup label={g.marks}>
         <ToggleRow label={g.isDefault} hint={t.defaultMarkHint} checked={props.isDefault} onCheckedChange={(on) => props.onMark("default", on)} data-preset-mark="default" />
-        <ToggleRow
-          label={g.isSubagentDefault}
-          hint={t.subagentMarkHint}
-          checked={props.isSubagentDefault}
-          onCheckedChange={(on) => props.onMark("subagent", on)}
-          data-preset-mark="subagent"
-        />
+        {/* spawn_agent hands Claude's presets alone to a sub-agent (`repo.ts`): another CLI's has no use for the mark, unless it holds it from before. */}
+        {(agent === "claude" || props.isSubagentDefault) && (
+          <ToggleRow
+            label={g.isSubagentDefault}
+            hint={t.subagentMarkHint}
+            checked={props.isSubagentDefault}
+            onCheckedChange={(on) => props.onMark("subagent", on)}
+            data-preset-mark="subagent"
+          />
+        )}
       </SettingsGroup>
       <PresetNotOn agent={agent} />
     </div>

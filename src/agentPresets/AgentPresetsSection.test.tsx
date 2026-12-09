@@ -621,6 +621,23 @@ describe("a preset of another CLI", () => {
     ]);
   });
 
+  it("offers the sub-agent default to Claude's presets alone: spawn_agent hands no other CLI's to a sub-agent", async () => {
+    seed([preset("a", "Alpha"), preset("b", "Beta", { agent: "codex" })]);
+    await show();
+    expect(host.querySelector('[data-preset-mark="subagent"]')).not.toBeNull();
+    await press(row("Beta"));
+    expect(host.querySelector('[data-preset-mark="default"]')).not.toBeNull();
+    expect(host.querySelector('[data-preset-mark="subagent"]')).toBeNull();
+  });
+
+  it("says a model takes no choice of effort once, as the Effort row's control and not again as its hint", async () => {
+    codexModels = [{ id: "gpt-6-mini", label: "GPT-6-Mini", efforts: [], defaultEffort: null }];
+    seed([preset("a", "Alpha", { agent: "codex", model: "gpt-6-mini" })]);
+    await show();
+    await vi.waitFor(() => expect(host.querySelector("[data-effort-none]")).not.toBeNull());
+    expect(host.textContent?.split("This model takes no choice of effort")).toHaveLength(2);
+  });
+
   it("takes a typed model on a CLI that lists none, and refuses a name its CLI cannot take", async () => {
     seed([preset("a", "Alpha", { agent: "grok" })]);
     await show();

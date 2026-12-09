@@ -189,6 +189,7 @@ export const canvasMessages = defineMessages(
       cliExtraLocked: "Not switched from here",
       cliExtrasOwn: "Following its CLI's own settings: switch one to choose which are on",
       cliExtrasPicked: "Chosen for this terminal: what is left off stays off",
+      cliExtrasPreset: "Set by its preset: switch one to choose which are on",
       cliExtrasReset: "Back to its CLI's own settings",
       cliExtrasNextLaunch: "Changes apply when the terminal restarts",
       sources: { user: "user", project: "project", local: "local", plugin: "plugin", builtin: "built-in", synced: "claude.ai", app: "dummyPlane" },
