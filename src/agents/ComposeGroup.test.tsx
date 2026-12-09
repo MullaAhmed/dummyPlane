@@ -96,3 +96,15 @@ it("shows at once when a request (the palette, a shortcut) opens it, and grows f
   expect(content()).not.toBeNull();
   expect(content()!.hasAttribute("data-instant")).toBe(false);
 });
+
+it("paints Launch in the accent whatever the role, the role's colour staying on its bar", async () => {
+  const launch = () => [...document.querySelectorAll<HTMLButtonElement>("button")].find((b) => /^Launch \d/.test(b.textContent ?? ""))!;
+  expect(launch().getAttribute("style") ?? "").not.toContain("background");
+  const chip = (name: string) => [...document.querySelectorAll<HTMLButtonElement>('[role="radio"]')].find((b) => b.textContent === name)!;
+  await act(async () => chip("Frontend").click());
+  // The chosen role is the choice's accent tint, and its own colour stays on its mark: no inline fill on the chip or the button.
+  expect(chip("Frontend").getAttribute("style") ?? "").not.toContain("background");
+  expect(chip("Frontend").getAttribute("aria-checked")).toBe("true");
+  expect(launch().getAttribute("style") ?? "").not.toContain("background");
+  expect(launch().className).not.toContain("text-dp-on-role");
+});

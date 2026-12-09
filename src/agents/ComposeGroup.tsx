@@ -3,6 +3,7 @@ import { ChevronDown, Minus, Plus } from "lucide-react";
 import { toastError } from "@/lib/errorToast";
 import { RoleMark } from "@/components/marks";
 import { Button } from "@/components/ui/button";
+import { AccentButton } from "@/shell/buttons";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -191,23 +192,19 @@ export function ComposeGroup({
           spacing={1.5}
           className="flex-wrap"
         >
-          {ROLE_ORDER.map((id) => {
-            const active = id === role;
-            return (
-              <ToggleGroupItem
-                key={id}
-                value={id}
-                variant="choice"
-                size="sm"
-                className="gap-2 border-dp-line px-2.5 data-[state=on]:font-medium data-[state=on]:text-dp-on-role"
-                // The chosen role is filled with its own colour: inline, so it outranks the hover.
-                style={active ? { backgroundColor: ROLES[id].color, borderColor: ROLES[id].color } : undefined}
-              >
-                <RoleMark color={active ? "var(--dp-on-role)" : ROLES[id].color} />
-                {ROLES[id].label}
-              </ToggleGroupItem>
-            );
-          })}
+          {ROLE_ORDER.map((id) => (
+            <ToggleGroupItem
+              key={id}
+              value={id}
+              variant="choice"
+              size="sm"
+              // The chosen role takes the choice's accent tint; its colour stays on its bar, which names it.
+              className="gap-2 border-dp-line px-2.5 data-[state=on]:font-medium"
+            >
+              <RoleMark color={ROLES[id].color} />
+              {ROLES[id].label}
+            </ToggleGroupItem>
+          ))}
         </ToggleGroup>
         <div className="flex items-center justify-between text-xs text-dp-text-2">
           <span>{t.names}</span>
@@ -284,15 +281,10 @@ export function ComposeGroup({
               <Plus className="size-4" />
             </Button>
           </div>
-          {/* Filled with the role's colour (inline, so it outranks the variant's fill); a hover brightens it. */}
-          <Button
-            type="button"
-            onClick={launch}
-            className="rounded-md px-4 text-(length:--text-ui) font-medium text-dp-on-role transition-[filter,scale] hover:brightness-110"
-            style={{ backgroundColor: color }}
-          >
+          {/* The accent, as every primary action: the role's colour is its bar's, not the action's, and a grey one read disabled. */}
+          <AccentButton onClick={launch} className="rounded-md font-medium">
             {t.launch(slots.length)}
-          </Button>
+          </AccentButton>
         </div>
       </PopoverContent>
     </Popover>

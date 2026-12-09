@@ -54,6 +54,9 @@ export const nodesMessages = defineMessages(
       agent: "Agent",
       /** A manager its spawner opened (spawn_agent's role "manager"), in its header and on its Agents row: no mission's Manager. */
       coordinator: "Manager",
+      // The preset a terminal started from, as a quiet fact at the header's end; its hint, with what the launch went without.
+      presetFrom: (name: string) => `Started from the preset ${name}`,
+      presetMissing: (name: string, missing: readonly string[]) => `Started from the preset ${name}, without ${missing.join(", ")}`,
       coordinatorHint: "Opened as a manager: it runs its task with sub-agents of its own, on a board of its own",
       more: "More actions",
       relaunch: "Restart",

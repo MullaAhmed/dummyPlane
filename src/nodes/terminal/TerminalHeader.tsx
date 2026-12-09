@@ -34,11 +34,13 @@ import { nodesStore } from "@/store/nodes";
 import { useRestarting, type TerminalStatus } from "@/store/terminalStatus";
 import { switchedAgent } from "./launch";
 import { leaveShellAgent } from "./shellAgent";
+import { presetApplies } from "@/agentPresets/fingerprint";
 import { EditButton } from "./EditButton";
 import { NameField } from "./NameField";
 import { spawnedTask } from "@/agents/taskSummary";
 import { HeaderButton, HeaderMenu, keepFocusAfterMenu, NodeHeader, NodeHeaderEnd, NodeTitle, WIDE_ONLY } from "./NodeHeader";
 import { resumes } from "./resumes";
+import { PresetChip } from "./PresetChip";
 import { StatusPill } from "./StatusPill";
 import { TerminalOptionsDialog } from "./TerminalOptionsDialog";
 import { useMessages } from "@/i18n";
@@ -278,6 +280,7 @@ export function TerminalHeader(props: {
           />
         )}
         <div className={cn(WIDE_ONLY, "items-center gap-1")}>
+          {presetApplies(payload) && <PresetChip nodeId={nodeId} payload={payload} />}
           {payload.agent === "claude" && <AccountChip accountId={payload.accountId} />}
           {payload.model && <ModelChip nodeId={nodeId} model={payload.model} />}
         </div>
