@@ -313,6 +313,8 @@ export const missionMessages = defineMessages({
       body: (worktrees: number, branches: number) =>
         `${plural(worktrees, "worktree", "worktrees")} and ${plural(branches, "branch", "branches")} of past missions. Nothing is pushed; the running mission's are not touched.`,
       worktreeGoes: "removed",
+      // The finished terminals (an agent that reported or stopped) still in the worktrees that go: the click closes them first.
+      closing: (names: readonly string[]) => `Finished terminals still in them close first: ${names.join(", ")}`,
       wip: (branch: string) => `uncommitted work committed on ${branch} first ("WIP saved at clean-up")`,
       moves: (files: readonly string[], count: number, folder: string) =>
         `${files.join(", ")}${count > files.length ? `, +${count - files.length} more` : ""} moved to ${folder}`,

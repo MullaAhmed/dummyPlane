@@ -1486,6 +1486,8 @@ export const agentMessages = defineMessages({
         `Nothing to clean up: everything past missions left in this project is kept, so the user is not asked (a Clean up would change nothing). Kept, with why: ${kept.join("; ")}. Each stays until its reason goes (its branch landed on the user's branch, the terminal in it closed): tell the user, and do not call clean_up_leftovers again for them before then.`,
       asked: (worktrees: number, going: number, branches: number, deleted: number) =>
         `The user is asked, in the Fleet's panel, whether to clean up ${plural(worktrees, "worktree", "worktrees")} (${going} would go) and ${plural(branches, "branch", "branches")} (${deleted} would be deleted, the others kept as unlanded) of past missions. Only their click acts: do not tell them it is done, and never remove a worktree or delete a branch yourself. The outcome arrives as a [dummyPlane] line.`,
+      /** Added to `asked`: the finished terminals still in the worktrees that go, which the user's click closes first. */
+      askedClosing: (names: readonly string[]) => ` Their click also closes the finished terminals still in those worktrees: ${names.join(", ")}. A terminal at work or waiting is never closed: its worktree stays.`,
       notNow: "The user chose Not now: nothing was touched. Ask again only when they want it.",
       done: (text: string) => `The user clicked Clean up on the leftovers. ${text}`,
       failed: (error: string) => `The leftovers were not cleaned up: ${error}${/[.!?]$/.test(error) ? "" : "."} Tell the user.`,

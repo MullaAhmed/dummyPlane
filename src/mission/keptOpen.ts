@@ -1,9 +1,10 @@
 import { heldByDialog, pendingDialog } from "@/agents/dialogs";
 import { takenOver } from "@/agents/finishedStop";
 import { hasSpawnedAtWork, isLaunching } from "@/agents/spawnFamily";
+import { isManagerNode } from "@/store/nodes";
 import { isRestarting } from "@/store/terminalStatus";
 import { handingOver, moving } from "./active";
-import { agentState } from "./store";
+import { agentState, pillStateOf } from "./store";
 
 /**
  * Why a team terminal stays open when the mission's cleanup, or its Manager's `close_agent`, would close it: what its
@@ -36,4 +37,15 @@ export function keptOpen(nodeId: string): OpenReason | null {
   if (hasSpawnedAtWork(nodeId, busyNow)) return "subAgents";
   if (takenOver(nodeId)) return "user";
   return null;
+}
+
+/**
+ * Whether the terminal `nodeId` is finished: an agent that reported (resting on its last report) or stopped, and that
+ * nothing keeps open (`keptOpen`). Its folder is then held by nothing at work, so the worktree it sits in may go, and
+ * the clean-up of leftovers closes it first (`./leftovers`). Never a plain shell (the user's own), an agent resting
+ * without a report, nor a Manager (its mission's cleanup takes it): those keep their worktree.
+ */
+export function finishedTerminal(nodeId: string): boolean {
+  const state = pillStateOf(nodeId);
+  return (state === "done" || state === "stopped") && !isManagerNode(nodeId) && keptOpen(nodeId) === null;
 }

@@ -2,15 +2,21 @@ import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { createStore, useStore } from "zustand";
 import { isClosedNode } from "@/agents/closedNode";
+import { removeFromStoredScene, removeNodes } from "@/agents/terminals";
+import { canvasStore } from "@/canvas/canvasStore";
 import { messages } from "@/i18n";
 import { missionCleanLeftovers, missionLeftovers, type Cleanup, type HeldOpen, type Leftovers } from "@/ipc/mission";
 import { toastError } from "@/lib/errorToast";
 import { outlasts } from "@/lib/outlasts";
 import { agentMessages } from "@/mcp/messages";
+import { stopTerminal } from "@/nodes/terminal/registry";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
+import { isRunning, waitForExit } from "@/store/terminalStatus";
+import { workspacesStore } from "@/store/workspaces";
 import { CLEANUP_WAIT_MS } from "./cleanup";
 import { notify } from "./events";
 import { missionFolder } from "./folder";
+import { finishedTerminal } from "./keptOpen";
 import { missionMessages } from "./messages";
 import { askInToast, showOutcomeToast, sweepQuestionToasts } from "./missionToasts";
 import { oneLine } from "./mission";
@@ -21,6 +27,8 @@ import { missionOf } from "./store";
  * clean-up, one whose mission was freed since) stay reachable. The panel's button, or the Fleet's clean_up_leftovers,
  * reads them and asks the user, with what becomes of each; only the user's Clean up acts (`answerLeftovers`), by the
  * mission clean-up's own rules, never losing work. "Not now" does nothing. What a live mission holds is never read.
+ * A terminal of a finished agent (reported or stopped) does not keep its worktree: the question lists it and the click
+ * closes it first; one at work, or waiting for the user, keeps its worktree and is never closed.
  */
 
 const t = () => messages(agentMessages).leftovers;
@@ -29,11 +37,20 @@ const errorText = (error: unknown) => (error instanceof Error ? error.message : 
 const toastId = (fleetId: string) => `leftovers-${fleetId}`;
 const plain = (path: string) => path.replace(/\\/g, "/").replace(/\/+$/, "").toLowerCase();
 
+/** A finished terminal (`finishedTerminal`) sitting in a worktree the question removes: the Clean up closes it first. */
+export interface Closing {
+  id: string;
+  name: string;
+  cwd: string;
+}
+
 /** The question shown to the user: what was read, when, and who asked (the Fleet, to tell the outcome). */
 export interface LeftoversRequest {
   at: number;
   project: string;
   leftovers: Leftovers;
+  /** The finished terminals still in the worktrees that go, which the click closes first; none when absent. */
+  closing?: Closing[];
   askedBy?: string;
 }
 
@@ -80,14 +97,66 @@ export function liveSlugs(project: string): string[] | "launching" {
   return slugs;
 }
 
-/** Every terminal's folder on the canvas, whoever it is: a worktree a terminal is open in stays. */
-export function openFolders(): HeldOpen[] {
+/**
+ * The folder of every terminal on the canvas that holds it: a worktree such a terminal is open in stays. When the
+ * question is read, a finished one (an agent that reported or stopped, `finishedTerminal`) holds nothing: it is listed to
+ * close (`finishedIn`). At the click, only the terminals it closed (`closed`) hold nothing: any other, one that finished
+ * since the question included, is still open and holds its folder. One at work, waiting, held by a dialog, a plain shell
+ * and the like keep their worktree, never closed.
+ */
+export function openFolders(closed?: ReadonlySet<string>): HeldOpen[] {
   const nodes = nodesStore.getState().nodes;
   return Object.entries(nodes).flatMap(([id, record]) => {
     const cwd = terminalOf(record)?.cwd;
-    if (!cwd || isClosedNode(id)) return [];
+    if (!cwd || isClosedNode(id) || (closed ? closed.has(id) : finishedTerminal(id))) return [];
     return [{ path: cwd, why: `${nodeNameOf(record) || id} is open there` }];
   });
+}
+
+/** Whether the folder `cwd` is the worktree `root` or inside it, whatever the slashes and the case (Rust's `inside`). */
+const within = (cwd: string, root: string) => plain(cwd) === root || plain(cwd).startsWith(`${root}/`);
+
+/**
+ * The finished terminals (`finishedTerminal`) still in a worktree the question removes: what its Clean up closes first.
+ * A worktree that stays (kept, whatever the reason) or whose folder is gone leaves its terminals as they are. A
+ * worktree's folder is `<project>.worktrees/<name>`, beside the kept folder.
+ */
+export function finishedIn(found: Leftovers): Closing[] {
+  const dir = plain(found.keptFolder).replace(/\/[^/]*$/, "");
+  const roots = found.worktrees.filter((w) => !w.kept && !w.gone).map((w) => `${dir}/${plain(w.name)}`);
+  if (!dir || roots.length === 0) return [];
+  return Object.entries(nodesStore.getState().nodes).flatMap(([id, record]) => {
+    const cwd = terminalOf(record)?.cwd;
+    if (!cwd || isClosedNode(id) || !finishedTerminal(id) || !roots.some((root) => within(cwd, root))) return [];
+    return [{ id, name: nodeNameOf(record) || id, cwd }];
+  });
+}
+
+/**
+ * Closes the terminals listed in the question that are still finished (one at work again since keeps its worktree, as at
+ * every pass): stopped, waited for (a process tree holds its folder, and git keeps a worktree it is in), then off the
+ * canvas of its own workspace. Their stop is no crash to tell of. The ids it closed: what did not stop in time stays, and
+ * holds its folder, for the clean-up to keep its worktree.
+ */
+async function closeFinished(listed: readonly Closing[]): Promise<Set<string>> {
+  const closing = listed.filter(({ id }) => !isClosedNode(id) && finishedTerminal(id));
+  if (closing.length === 0) return new Set();
+  for (const { id } of closing) {
+    nodesStore.getState().update(id, { stoppedFinished: true });
+    stopTerminal(id);
+  }
+  await Promise.all(closing.map(({ id }) => waitForExit(id)));
+  const leaving = new Map<string, string[]>();
+  for (const { id } of closing.filter(({ id }) => !isRunning(id))) {
+    const workspaceId = nodesStore.getState().nodes[id]?.workspaceId;
+    if (workspaceId) leaving.set(workspaceId, [...(leaving.get(workspaceId) ?? []), id]);
+  }
+  const shown = canvasStore.getState().api !== null ? workspacesStore.getState().activeId : undefined;
+  for (const [workspaceId, ids] of leaving) {
+    if (workspaceId === shown) removeNodes(ids);
+    else removeFromStoredScene(workspaceId, new Set(ids));
+  }
+  return new Set([...leaving.values()].flat());
 }
 
 /** Whether nothing would be done: no worktree, no branch, nothing in the trash. */
@@ -141,10 +210,11 @@ export async function askLeftovers(fleetId: string, askedBy?: string, wait = CLE
       }
       return { text };
     }
-    raise(fleetId, { at: Date.now(), project, leftovers: found, ...(askedBy ? { askedBy } : {}) });
+    const closing = finishedIn(found);
+    raise(fleetId, { at: Date.now(), project, leftovers: found, ...(closing.length > 0 ? { closing } : {}), ...(askedBy ? { askedBy } : {}) });
     const going = found.worktrees.filter((w) => !w.kept).length;
     const deleted = found.branches.filter((b) => !b.kept).length;
-    return { text: t().asked(found.worktrees.length, going, found.branches.length, deleted) };
+    return { text: t().asked(found.worktrees.length, going, found.branches.length, deleted) + (closing.length > 0 ? t().askedClosing(closing.map(({ name }) => name)) : "") };
   };
   const asked = ask();
   if (!(await outlasts(asked, wait))) return asked;
@@ -160,9 +230,10 @@ function raise(fleetId: string, request: LeftoversRequest) {
   setAsk(fleetId, request);
   const m = u();
   const { worktrees, branches } = request.leftovers;
+  const closing = request.closing ?? [];
   askInToast(toastId(fleetId), fleetId, () => asking(fleetId, request.at), {
     title: m.title,
-    description: m.body(worktrees.length, branches.length),
+    description: closing.length > 0 ? `${m.body(worktrees.length, branches.length)} ${m.closing(closing.map(({ name }) => name))}.` : m.body(worktrees.length, branches.length),
     icon: Trash2,
     action: { label: m.clean, onClick: () => void answerLeftovers(fleetId, request.at, true) },
     cancel: { label: m.notNow, onClick: () => void answerLeftovers(fleetId, request.at, false) },
@@ -203,7 +274,16 @@ export async function answerLeftovers(fleetId: string, at: number, clean: boolea
   sweeping.add(key);
   let done: Cleanup;
   try {
-    done = await missionCleanLeftovers(ask.project, live, openFolders(), chosenOf(ask.leftovers));
+    // The finished terminals the question listed close first: a terminal in a worktree keeps git from removing it.
+    const closed = await closeFinished(ask.closing ?? []);
+    // Read again: the wait may have been long.
+    const now = liveSlugs(ask.project);
+    if (now === "launching") {
+      toastError(u().failed, { error: u().launching });
+      tell(t().failed(u().launching));
+      return;
+    }
+    done = await missionCleanLeftovers(ask.project, now, openFolders(closed), chosenOf(ask.leftovers));
   } catch (error) {
     toastError(u().failed, { error });
     tell(t().failed(oneLine(errorText(error))));
