@@ -6,6 +6,7 @@ import { declaredSteps, markedSteps, MAX_STEPS } from "@/nodes/steps";
 import { notify } from "@/mission/events";
 import { oneLine, type Member, type Report, type ReportStatus } from "@/mission/mission";
 import { adHocReported } from "@/kanban/adHocCards";
+import { carriedCardReported } from "@/kanban/carriedCards";
 import { flagMissionCard, reportedMissionCard } from "@/kanban/fleetBoards";
 import { deliveryPending } from "@/mission/launch";
 import { afterReport } from "@/mission/queue";
@@ -22,6 +23,7 @@ import { checkAgentNote, NOTE_CHARS, NOTE_LINES, NOTE_WORDS, writeAgentNote } fr
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { splitGenerated } from "@/openui/detect";
+import { editMessages } from "./editMessages";
 import { agentMessages } from "./messages";
 import { outReport, outStep } from "./protocol";
 
@@ -108,6 +110,7 @@ export function spawnAgentSpec(fleet = false, repo?: RepoPresets) {
               step: { type: "string", maxLength: 40, description: d.spawnStep },
               kind: { type: "string", enum: [...WORK_KINDS], description: d.spawnKind },
             }),
+        card: { type: "string", description: messages(editMessages).carry.arg },
       },
       // Every kind of a pick, the spawner's choice for this task (`[]` for none): none is left to the CLI's defaults. Where
       // presets exist a preset gives the kit instead, and the handler asks for the lists of a call that names none.
@@ -224,7 +227,7 @@ function boardNote(parentId: string, status: ReportStatus): string {
  * as a mission report is into its fleet: queued while that one is busy. Null
  * when nobody spawned it.
  */
-function reportToParent(nodeId: string, summary: string, status: ReportStatus): ToolResult | null {
+function reportToParent(nodeId: string, summary: string, status: ReportStatus, cardNote = ""): ToolResult | null {
   const parentId = spawnedByOf(nodeId);
   if (!parentId) return null;
   const nodes = nodesStore.getState().nodes;
@@ -236,7 +239,9 @@ function reportToParent(nodeId: string, summary: string, status: ReportStatus): 
   talk(nodeId, parentId);
   if (!sessionOf(nodes[parentId]) || !isRunning(parentId)) return said(t().agent.unheardParent);
   // Typed, it is watched: a parent that compacted while idle may never take it up (`@/mission/stalls`).
-  notify(parentId, `${t().agent.reported(name, outReport(status), oneLine(summary))}${boardNote(parentId, status)}`, () =>
+  // A card it carried moved by itself: the line says where, not that it is the parent's to move.
+  const note = cardNote ? ` — ${cardNote}` : boardNote(parentId, status);
+  notify(parentId, `${t().agent.reported(name, outReport(status), oneLine(summary))}${note}`, () =>
     trackChildReport(parentId, name, outReport(status), oneLine(summary)),
   );
   return said(t().agent.sentToParent(nodeNameOf(nodes[parentId]) || "your parent agent"));
@@ -278,9 +283,11 @@ export function report(nodeId: string, args: Record<string, unknown>, ui?: strin
   if (status !== "termine" && status !== "bloque" && status !== "echec") return refused(t().agent.unknownStatus(String(status)));
   // An agent its Fleet opened beside the plan has a card on the mission's board: it follows (none for any other agent).
   void adHocReported(nodeId, status).catch(() => undefined);
+  // A card it carries (spawn_agent's `card`) follows: Done, or Blocked, the summary in its notes.
+  const cardNote = carriedCardReported(nodeId, status, summary);
   // A team agent under its Manager reports once, to its mission: its parent is the one that runs it.
   const runner = found ? missionRunner(found.fleetId) : undefined;
-  const toParent = runner !== undefined && spawnedByOf(nodeId) === runner ? null : reportToParent(nodeId, summary, status);
+  const toParent = runner !== undefined && spawnedByOf(nodeId) === runner ? null : reportToParent(nodeId, summary, status, cardNote);
   if (!found) return toParent!;
   // `merge` merges every "done" branch again: a merged one stays so until then (final review H2).
   const check = typeof args.check === "string" ? oneLine(args.check) : "";

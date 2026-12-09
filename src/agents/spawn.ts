@@ -6,6 +6,7 @@ import { signalWire } from "@/canvas/wireActivity";
 import { messages } from "@/i18n";
 import { profileNamed } from "@/accounts/store";
 import { cardAdHocAgent } from "@/kanban/adHocCards";
+import { cardToCarry, takeCard } from "@/kanban/carriedCards";
 import { readExtensionChoice, type ExtensionChoice } from "@/ipc/claudeExtensions";
 import { AppError } from "@/ipc/invoke";
 import { ptySendText, ptyWrite, type AgentId, type Permission } from "@/ipc/pty";
@@ -43,7 +44,7 @@ import { reflowSpawnTree, spawnedBy, spawnLayoutOf } from "./spawnTree";
 import { clip, taskSummary } from "./taskSummary";
 import { addTerminal, placeTerminal, type PlaceTerminal } from "./terminals";
 import { laneCovers } from "./laneCover";
-import { withWire } from "./wires";
+import { withBoardLink, withWire } from "./wires";
 
 /**
  * spawn_agent: an agent, or a Fleet, delegates a task to a sub-agent that
@@ -77,6 +78,8 @@ export interface SpawnArgs {
   kind?: unknown;
   /** The title of one of the spawner's own steps that this sub-agent carries: it follows the sub-agent's report (`./carriedSteps`). */
   step?: unknown;
+  /** A card of a board wired to the spawner that the sub-agent carries: the card follows it (`@/kanban/carriedCards`). */
+  card?: unknown;
   /**
    * The name of one of the repo's agent presets. Read by the tool's handler (`choosePreset`), which hands the preset it
    * chose to `spawnAgent`: nothing here opens a sub-agent from the name alone.
@@ -429,6 +432,9 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   const given = typeof args.title === "string" ? oneLine(args.title) : "";
   const holder = duplicateWork({ title: given, brief: task }, record.workspaceId, [parentId]);
   if (holder) return refuse(t().duplicate(holder));
+  // The card it carries: on a board wired to its spawner, held by no agent at work.
+  const card = cardToCarry(parentId, args.card);
+  if (typeof card === "string") return refuse(card);
   if (spawnDepth(parentId) + 1 > MAX_SPAWN_DEPTH) return refuse(t().tooDeep(MAX_SPAWN_DEPTH));
   // A manager hands its work to sub-agents of its own: it needs a level below it, and none runs another manager.
   if (manager && parent.coordinator) return refuse(t().managerOfManager);
@@ -471,6 +477,7 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   if (manager) payload.coordinator = true;
   const carried = carriedStep(parentId, args.step);
   if (carried) payload.forStep = carried;
+  if (card) payload.forCard = { board: card.board, card: card.card };
   // Named but declared by nobody: the call goes through and says the link was not made.
   const stepNote = !carried && typeof args.step === "string" && args.step.trim() ? t().stepUnknown(args.step.trim()) : "";
   // A model router over the spawner chooses the model from the task's level, and refuses a model with no level (`./spawnModel`).
@@ -488,15 +495,17 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
     const family = familyPantheon ? withFamilyGroup(elements, parentId, spawnedBy, familyOptions(familyPantheon)) : null;
     // Out from under an occupied lane: it arrives without moving the view (agents/laneCover.ts).
     const placed = placeTerminal(family?.elements ?? elements, child, group?.id ?? family?.frameId ?? null, laneCovers(workspaceId));
-    return withWire(placed, parentId, child.id, undefined, true);
+    // Wired to the board of the card it carries, in the same undo step.
+    return withWire(card ? withBoardLink(placed, child.id, card.board) : placed, parentId, child.id, undefined, true);
   };
   // It arrives on its own: the user may be typing, so it neither scrolls the view nor takes the keyboard.
   const childId = await addTerminal(workspaceId, payload, center, group?.id ?? null, quietly("spawn"), place);
   if (!childId) return refuse(t().failed);
   if (carried) markParentStep(parentId, carried, "en_cours");
   markLaunching(childId, true);
-  // Beside a running mission, outside its plan: its board shows it too, its card moving with its reports.
-  cardAdHocAgent(parentId, { nodeId: childId, name, title: payload.title, task });
+  // The card it carries takes its name and goes in progress; beside a running mission, outside its plan, its board shows it too.
+  const cardNote = card ? takeCard(parentId, childId, name, card) : "";
+  cardAdHocAgent(parentId, { nodeId: childId, name, title: payload.title, task }, card?.board);
   // Element, spawnedBy and wire all there: the tree takes its flowchart layout, the wire rerouted. Unless that layout
   // would take it under the occupied lane, where its placement kept it from: it then stays there, pinned.
   if (keptOffLane(workspaceId, childId)) reflowSpawnTree(workspaceId, childId, [childId]);
@@ -514,7 +523,7 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   const after = [loweredNote, note.after, extrasNote(payload.extras), ...presetNotes].filter(Boolean).join(" ") || undefined;
   const runsOn = presetModel ?? routed.model;
   const why = presetModel && preset ? t().presetModel(preset.name) : note.why;
-  return { text: [t().spawned(name, runsOn && modelLabel(runsOn), { ...note, why, after }), stepNote].filter(Boolean).join(" ") };
+  return { text: [t().spawned(name, runsOn && modelLabel(runsOn), { ...note, why, after }), stepNote, cardNote].filter(Boolean).join(" ") };
 }
 
 /**

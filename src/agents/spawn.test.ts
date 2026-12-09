@@ -23,7 +23,8 @@ import { childPayload, listExtras, spawnAgent, spawnerOf } from "./spawn";
 import { isLaunching, markLaunching, markReported, runningSpawned, unmarkReported } from "./spawnFamily";
 import { reflowSpawnTree } from "./spawnTree";
 import { addTerminal, placeTerminal } from "./terminals";
-import { isSpawnWire } from "./wires";
+import { boardLinksOf, isSpawnWire, withBoardLink } from "./wires";
+import { agentChanged } from "./agentChanges";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 
 // newElementWith as Excalidraw's: the version bumped (placing a terminal uses it).
@@ -42,6 +43,7 @@ vi.mock("@/mission/store", async (importOriginal) => ({
 }));
 // The Fleet's workspace folder; its own session started elsewhere.
 vi.mock("@/mission/folder", () => ({ missionFolder: vi.fn(() => "C:/code/project") }));
+vi.mock("./agentChanges", () => ({ agentChanged: vi.fn() }));
 vi.mock("./naming", () => ({ nameForNewAgent: vi.fn(() => Promise.resolve("Robin")), pantheonForNewGroup: vi.fn(() => "norse") }));
 vi.mock("./terminals", async (importOriginal) => ({ ...(await importOriginal<typeof import("./terminals")>()), addTerminal: vi.fn() }));
 vi.mock("./spawnTree", async (importOriginal) => ({ ...(await importOriginal<typeof import("./spawnTree")>()), reflowSpawnTree: vi.fn(() => true) }));
@@ -1253,5 +1255,105 @@ describe("the folders a typed mission grants (--add-dir) reach what its agents d
     const child = childPayload(spawnerOf(record, "typed")!, "typed", "Robin", "Robin");
     expect(child.addDirs).toEqual([scratch]);
     expect(childPayload(child, "robin", "Dick", "Dick").addDirs).toEqual([scratch]);
+  });
+});
+
+describe("spawn_agent's card: the card follows the sub-agent doing its work (A6)", () => {
+  const board = (): KanbanPayload => ({
+    columns: [
+      { id: "todo", title: "To do", cardIds: ["c1", "c2"] },
+      { id: "doing", title: "In progress", cardIds: [] },
+      { id: "done", title: "Done", cardIds: [] },
+    ],
+    cards: {
+      c1: { id: "c1", title: "Login", notes: "", priority: "none" },
+      c2: { id: "c2", title: "Signup", notes: "", priority: "none" },
+    },
+  });
+  const boardNow = () => (nodesStore.getState().nodes.board as { payload: KanbanPayload }).payload;
+  const columnOfCard = (id: string) => boardNow().columns.find((c) => c.cardIds.includes(id))?.title;
+
+  beforeEach(async () => {
+    await nodesStore.getState().create("board", { workspaceId: "w1", kind: "kanban", payload: board() });
+    scene.push({ ...createNodeElement("kanban", { x: 0, y: 900 }), id: "board" } as unknown as ExcalidrawElement);
+    scene = withBoardLink(scene, "batman", "board");
+  });
+
+  it("wires the sub-agent to the card's board, puts its name on the card and moves it to In progress, with an Undo", async () => {
+    const result = await spawnAgent("batman", { task: "Build the login page", card: "Login" });
+    expect(result.error).toBeUndefined();
+    expect(result.text).toContain('It carries the card "Login", now in In progress');
+    expect(terminalOf(nodesStore.getState().nodes.child1)?.forCard).toEqual({ board: "board", card: "c1" });
+    expect(boardLinksOf(scene, "child1")).toEqual(["board"]);
+    expect(boardNow().cards.c1.agent).toBe("Robin");
+    expect(columnOfCard("c1")).toBe("In progress");
+    // Told to the user once, as its spawner's change, with an Undo that puts the card back as it was.
+    expect(agentChanged).toHaveBeenCalledTimes(1);
+    const change = vi.mocked(agentChanged).mock.calls[0][0];
+    expect(change).toMatchObject({ agentId: "batman", nodeId: "board", text: 'Batman gave "Login" to Robin: it stands in In progress' });
+    expect(await change.undo!()).toEqual({ done: true });
+    expect(boardNow().cards.c1.agent).toBeUndefined();
+    expect(columnOfCard("c1")).toBe("To do");
+  });
+
+  it("refuses a card another agent at work holds, naming it, and opens nothing", async () => {
+    expect((await spawnAgent("batman", { task: "Build the login page", card: "c1" })).error).toBeUndefined();
+    const held = await spawnAgent("batman", { task: "Also the login page", card: "Login" });
+    expect(held.error).toBe(true);
+    expect(held.text).toContain('The card "Login" is held by Robin');
+    expect(addTerminal).toHaveBeenCalledTimes(1);
+    // Once it reported, the card is free again.
+    markReported("child1");
+    expect((await spawnAgent("batman", { task: "Fix the login page", card: "Login" })).error).toBeUndefined();
+    expect(terminalOf(nodesStore.getState().nodes.child2)?.forCard).toEqual({ board: "board", card: "c1" });
+    // The carrier itself hands a part of the work down without its card: the part's report would move it.
+    scene = withBoardLink(scene, "child2", "board");
+    const own = await spawnAgent("child2", { task: "Write the login tests", card: "c1" });
+    expect(own.error).toBe(true);
+    expect(own.text).toContain('You carry the card "Login" yourself');
+  });
+
+  describe("on a running mission's board", () => {
+    const mission = (extra: Partial<Mission> = {}): Mission => ({ ...NEW_MISSION, state: "en_cours", board: "board", ...extra });
+    const addFleet = async (m: Mission) => {
+      await nodesStore.getState().create("fleet", { workspaceId: "w1", kind: "fleet", payload: { name: "Fleet", mission: m } });
+      scene.push({ ...createNodeElement("fleet", { x: 0, y: 600 }), id: "fleet" } as unknown as ExcalidrawElement);
+    };
+
+    it("tells the mission's runner in one line, and the user with an Undo", async () => {
+      await addFleet(mission());
+      expect((await spawnAgent("batman", { task: "Build the login page", card: "Login" })).error).toBeUndefined();
+      expect(columnOfCard("c1")).toBe("In progress");
+      expect(vi.mocked(notify).mock.calls.find(([to]) => to === "fleet")?.[1]).toContain('Batman moved the card "Login" to In progress on your board.');
+      expect(agentChanged).toHaveBeenCalledTimes(1);
+    });
+
+    it("refuses a card whose task an agent of the mission works on, naming it", async () => {
+      const member: Member = { nodeId: "flash", name: "Flash", task: "Login", budgetMin: 30, linked: false, branch: "b", worktree: "w", sentAt: 1 };
+      await addFleet(mission({ plan: [{ title: "Login", brief: "Build it", agent: "new", budgetMin: 30, card: "c1" }], members: [member] }));
+      await addNode("flash", terminal("Flash"));
+      running("flash");
+      const held = await spawnAgent("batman", { task: "Build the login page", card: "Login" });
+      expect(held).toMatchObject({ error: true });
+      expect(held.text).toContain('The card "Login" is held by Flash');
+    });
+  });
+
+  it("refuses a card no wired board has, and a title two cards share, before anything opens", async () => {
+    const unknown = await spawnAgent("batman", { task: "Something", card: "Payments" });
+    expect(unknown).toMatchObject({ error: true });
+    expect(unknown.text).toContain('No card "Payments"');
+    nodesStore.getState().update("board", { cards: { ...boardNow().cards, c2: { ...boardNow().cards.c2, title: "Login" } } });
+    const twice = await spawnAgent("batman", { task: "Something", card: "Login" });
+    expect(twice.text).toContain("Several cards are titled");
+    expect(addTerminal).not.toHaveBeenCalled();
+  });
+
+  it("leaves the card where it stands on a board with no In progress column, and says so", async () => {
+    nodesStore.getState().update("board", { columns: boardNow().columns.filter((c) => c.id !== "doing") });
+    const result = await spawnAgent("batman", { task: "Build the login page", card: "Login" });
+    expect(result.text).toContain("the card stays in To do: the board has no In progress column");
+    expect(boardNow().cards.c1.agent).toBe("Robin");
+    expect(columnOfCard("c1")).toBe("To do");
   });
 });

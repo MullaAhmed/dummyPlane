@@ -15,6 +15,26 @@ export const editMessages = defineMessages({
   change: {
     cardAdded: (actor: string, card: string, column: string) => `${actor} added "${card}" to ${column}`,
     cardMoved: (actor: string, card: string, column: string) => `${actor} moved "${card}" to ${column}`,
+    /** A spawner handed a card's work to a sub-agent (spawn_agent's `card`): its name on the card, the card in progress. */
+    cardTaken: (actor: string, card: string, agent: string, column: string) => `${actor} gave "${card}" to ${agent}: it stands in ${column}`,
+    /** A sub-agent's report moved the card it carries. */
+    cardReported: (actor: string, card: string, column: string) => `${actor} reported: "${card}" stands in ${column}`,
+  },
+  /** A card a sub-agent carries (spawn_agent's `card`, `@/kanban/carriedCards`). */
+  carry: {
+    /** spawn_agent's argument. */
+    arg: "Optional: a card of a board wired to you that this sub-agent works on, by its id, or by its title when only one card has it. dummyPlane wires the sub-agent to that board, puts its name on the card and moves the card to In progress; its report moves it to Done (done) or Blocked (blocked, failed) and adds its summary to the card's notes. A card another agent at work holds is refused.",
+    held: (card: string, holder: string) => `The card "${card}" is held by ${holder}, who works on it: one agent per card. Read or message ${holder}, or wait for its report.`,
+    yours: (card: string) => `You carry the card "${card}" yourself: open this sub-agent without card, for a part of the work; your own report moves the card.`,
+    /** What spawn_agent's answer adds. */
+    taken: (card: string, column: string) => `It carries the card "${card}", now in ${column} with its name on it: its report moves it to Done, or to Blocked.`,
+    takenStays: (card: string, column: string) => `It carries the card "${card}", with its name on it; the card stays in ${column}: the board has no In progress column.`,
+    gone: (card: string) => `The card "${card}" was gone by the time it opened: it carries none.`,
+    /** What its parent's report line adds. */
+    moved: (card: string, column: string) => `its card "${card}" now stands in ${column}.`,
+    stays: (card: string, column: string, wanted: string) => `its card "${card}" stays in ${column}: the board has no ${wanted} column.`,
+    /** What a report adds to its card's notes. */
+    notes: (agent: string, status: string, summary: string) => `${agent} reported ${status}: ${summary}`,
   },
   /** An Undo that could not put back all of what it should: why, as a clause after "Partly undone:". */
   undo: {

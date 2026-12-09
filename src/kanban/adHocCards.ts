@@ -34,14 +34,15 @@ const boardOf = (nodeId: string): KanbanPayload | null => {
 /**
  * `child`, a sub-agent `parentId` just opened with spawn_agent, gets its card on its mission's board when it is ad hoc.
  * Nothing when the parent runs beside no mission under way, when the mission has no board, or when the board is gone; never
- * throws, the sub-agent is open whatever happens here.
+ * throws, the sub-agent is open whatever happens here. None for one that carries a card of the mission's board (`carriedOn`,
+ * spawn_agent's `card`): that card follows it.
  */
-export function cardAdHocAgent(parentId: string, child: { nodeId: string; name: string; title: string; task: string }): void {
+export function cardAdHocAgent(parentId: string, child: { nodeId: string; name: string; title: string; task: string }, carriedOn?: string): void {
   try {
     const over = adHocOf(parentId);
     if (!over) return;
     const found = missionBoard(over.fleetId);
-    if (!found) return;
+    if (!found || found.nodeId === carriedOn) return;
     const placed = withInProgressColumn(found.board, t().inProgress);
     const spawner = nodeNameOf(nodesStore.getState().nodes[parentId]) || "an agent";
     const task = oneLine(child.task);

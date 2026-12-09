@@ -61,6 +61,8 @@ export interface TerminalPayload {
   /** Node id of the terminal whose agent spawned this one (spawn_agent). */ spawnedBy?: string;
   /** The title of the step of its spawner's frieze that this sub-agent carries (spawn_agent's `step`): its report settles it. */
   forStep?: string;
+  /** The card it carries (spawn_agent's `card`), on a board it is wired to: its reports move it (`@/kanban/carriedCards`). */
+  forCard?: CarriedCard;
   /**
    * The task its spawner gave it (spawn_agent), its start only: said in a line under its name (`@/agents/taskSummary`).
    * New work its spawner gives it once it reported (message_agent) takes its place (`@/mcp/linkTools`).
@@ -177,6 +179,12 @@ function readLaunchSettings(raw: unknown): LaunchSettings | undefined {
 }
 
 export type TerminalReportStatus = "done" | "blocked" | "failed";
+
+/** A card a sub-agent carries: the Kanban node's id and the card's. */
+export interface CarriedCard {
+  board: string;
+  card: string;
+}
 
 export interface TerminalReport {
   status: TerminalReportStatus;
@@ -403,6 +411,8 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (typeof r.accountId === "string" && r.accountId) payload.accountId = r.accountId;
   if (typeof r.spawnedBy === "string" && r.spawnedBy) payload.spawnedBy = r.spawnedBy;
   if (typeof r.forStep === "string" && r.forStep) payload.forStep = r.forStep;
+  const forCard = r.forCard as Partial<CarriedCard> | undefined;
+  if (typeof forCard?.board === "string" && forCard.board && typeof forCard.card === "string" && forCard.card) payload.forCard = { board: forCard.board, card: forCard.card };
   if (typeof r.task === "string" && r.task.trim()) payload.task = cutWhole(r.task, MAX_STORED_TASK);
   if (r.staleTitle === true) payload.staleTitle = true;
   if (r.coordinator === true) payload.coordinator = true;

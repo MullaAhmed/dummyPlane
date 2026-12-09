@@ -13,6 +13,8 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { fleetSession } from "@/nodes/terminal/launch";
 import { missionRunsBoard, wiredBoardsOf } from "@/agents/boardLinks";
+import { agentChanged } from "@/agents/agentChanges";
+import type { KanbanPayload } from "@/nodes/types";
 import { agentTools, declareSteps, markStep, report, spawnAgentSpec } from "./agentTools";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -20,7 +22,8 @@ vi.mock("@/kanban/fleetBoards", () => ({ reportedMissionCard: vi.fn(() => Promis
 vi.mock("@/mission/queue", () => ({ afterReport: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/mission/launch", () => ({ deliveryPending: vi.fn(() => false) }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
-vi.mock("@/agents/boardLinks", () => ({ wiredBoardsOf: vi.fn(() => null), missionRunsBoard: vi.fn(() => false) }));
+vi.mock("@/agents/boardLinks", () => ({ wiredBoardsOf: vi.fn(() => null), missionRunsBoard: vi.fn(() => false), missionFleetOn: vi.fn(() => null) }));
+vi.mock("@/agents/agentChanges", () => ({ agentChanged: vi.fn() }));
 
 const member: Member = { nodeId: "batman", name: "Batman", task: "t", budgetMin: 10, linked: false, branch: "b", worktree: "w", sentAt: 1 };
 const terminal = (name: string, spawnedBy?: string) => ({
@@ -112,7 +115,7 @@ it("leaves a terminal as it was when its report is refused: no summary, or a sta
 it("offers spawn_agent to every Claude session, its task, skills, MCP servers and plugins required", () => {
   const spawn = agentTools().find((tool) => tool.name === "spawn_agent")!;
   expect(spawn.inputSchema.required).toEqual(["task", "skills", "mcp_servers", "plugins"]);
-  expect(Object.keys(spawn.inputSchema.properties)).toEqual(["task", "title", "model", "level", "skills", "mcp_servers", "plugins", "role", "step", "kind"]);
+  expect(Object.keys(spawn.inputSchema.properties)).toEqual(["task", "title", "model", "level", "skills", "mcp_servers", "plugins", "role", "step", "kind", "card"]);
   // The router's levels, as the agent writes them: low… extreme, read from the router's own table.
   expect((spawn.inputSchema.properties as Record<string, { enum?: string[]; description: string }>).level).toMatchObject({ enum: ["low", "medium", "high", "extreme"] });
   expect((spawn.inputSchema.properties as Record<string, { description: string }>).level.description).toContain("extreme Fable 5.2");
@@ -164,8 +167,8 @@ it("lets an agent's spawn_agent open a manager (role), optional, its one value m
   expect(role.description).not.toMatch(/at most what|the most its own sub-agents can get/);
   expect(spawn.inputSchema.required).not.toContain("role");
   expect(spawn.description).toContain('role "manager"');
-  // A Fleet splits work through its mission; its spawn_agent opens a sub-agent that does the work.
-  expect(Object.keys(spawnAgentSpec(true).inputSchema.properties)).toEqual(["task", "title", "model", "level", "skills", "mcp_servers", "plugins"]);
+  // A Fleet splits work through its mission; its spawn_agent opens a sub-agent that does the work, a card it hands following it.
+  expect(Object.keys(spawnAgentSpec(true).inputSchema.properties)).toEqual(["task", "title", "model", "level", "skills", "mcp_servers", "plugins", "card"]);
   expect(spawnAgentSpec(true).description).not.toContain("role");
 });
 
@@ -368,5 +371,73 @@ describe("the report of a member whose sub-task dummyPlane never typed", () => {
     hold({ handedTo: "Robin" });
     report("batman", { resume: "Done", statut: "termine" });
     expect(memberNow().report).toBeUndefined();
+  });
+});
+
+describe("a card a sub-agent carries follows its report (A6)", () => {
+  const board = (withBlocked = true): KanbanPayload => ({
+    columns: [
+      { id: "todo", title: "To do", cardIds: [] },
+      { id: "doing", title: "In progress", cardIds: ["c1"] },
+      ...(withBlocked ? [{ id: "blocked", title: "Blocked", cardIds: [] }] : []),
+      { id: "done", title: "Done", cardIds: [] },
+    ],
+    cards: { c1: { id: "c1", title: "Login", notes: "Build the login page.", priority: "none", agent: "Robin" } },
+  });
+  const boardNow = () => (nodesStore.getState().nodes.board as { payload: KanbanPayload }).payload;
+  const columnOfCard = () => boardNow().columns.find((c) => c.cardIds.includes("c1"))?.title;
+  const carry = async (withBlocked = true) => {
+    await nodesStore.getState().create("board", { workspaceId: "w1", kind: "kanban", payload: board(withBlocked) });
+    nodesStore.getState().update("robin", { forCard: { board: "board", card: "c1" } });
+    vi.mocked(agentChanged).mockClear();
+  };
+  const parentLine = () => String(vi.mocked(notify).mock.calls.find(([to]) => to === "shazam")?.[1]);
+
+  it("moves it to Done on done, the summary added to its notes, tells the user with an Undo and the parent where it went", async () => {
+    await carry();
+    expect(report("robin", { resume: "Login page built\nand committed", statut: "termine" }).isError).not.toBe(true);
+    expect(columnOfCard()).toBe("Done");
+    expect(boardNow().cards.c1.notes).toBe("Build the login page.\n\nRobin reported done: Login page built and committed");
+    expect(boardNow().cards.c1.agent).toBe("Robin");
+    expect(parentLine()).toContain('its card "Login" now stands in Done.');
+    expect(parentLine()).not.toContain("move_board_card");
+    expect(vi.mocked(agentChanged).mock.calls[0][0]).toMatchObject({ agentId: "robin", nodeId: "board", text: 'Robin reported: "Login" stands in Done' });
+    // Done lets the card go: new work given to Robin later moves it no more.
+    expect(terminalOf(nodesStore.getState().nodes.robin)?.forCard).toBeUndefined();
+    expect(await vi.mocked(agentChanged).mock.calls[0][0].undo!()).toEqual({ done: true });
+    expect(columnOfCard()).toBe("In progress");
+    expect(boardNow().cards.c1.notes).toBe("Build the login page.");
+  });
+
+  it("moves it to Blocked on blocked or failed, its chip on alert, and cuts a long summary", async () => {
+    await carry();
+    report("robin", { resume: "x".repeat(500), statut: "bloque" });
+    expect(columnOfCard()).toBe("Blocked");
+    expect(boardNow().cards.c1.agentStatus).toBe("blocked");
+    const added = boardNow().cards.c1.notes.split("\n\n")[1];
+    expect(added.startsWith("Robin reported blocked: ")).toBe(true);
+    expect(added.length).toBeLessThan("Robin reported blocked: ".length + 301);
+    // Still its card: unblocked later, its next report moves it again.
+    expect(terminalOf(nodesStore.getState().nodes.robin)?.forCard).toEqual({ board: "board", card: "c1" });
+    report("robin", { resume: "Gave up", statut: "echec" });
+    expect(boardNow().cards.c1.agentStatus).toBe("failed");
+    expect(columnOfCard()).toBe("Blocked");
+  });
+
+  it("creates no Blocked column: the card stays in progress and the parent's line says so", async () => {
+    await carry(false);
+    report("robin", { resume: "Needs a key", statut: "echec" });
+    expect(boardNow().columns.map((c) => c.title)).toEqual(["To do", "In progress", "Done"]);
+    expect(columnOfCard()).toBe("In progress");
+    expect(boardNow().cards.c1.agentStatus).toBe("failed");
+    expect(parentLine()).toContain('its card "Login" stays in In progress: the board has no Blocked column.');
+  });
+
+  it("leaves a card that no longer bears its name as it is", async () => {
+    await carry();
+    nodesStore.getState().update("board", { cards: { c1: { ...boardNow().cards.c1, agent: "Flash" } } });
+    report("robin", { resume: "Done", statut: "termine" });
+    expect(columnOfCard()).toBe("In progress");
+    expect(agentChanged).not.toHaveBeenCalled();
   });
 });
