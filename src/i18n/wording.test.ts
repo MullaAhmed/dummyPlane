@@ -174,3 +174,9 @@ describe("one state vocabulary (Working, Waiting, Ready, Blocked, Failed, Exited
     expect(messages(missionMessages).newAgent).toBe("new agent");
   });
 });
+
+it("says who an update stops in a line, singular or plural", () => {
+  const { willStop } = messages(shellMessages).update;
+  expect(willStop(["Batman"])).toBe("Batman stops now and resumes after the restart");
+  expect(willStop(["Batman", "Robin"])).toBe("Batman, Robin stop now and resume after the restart");
+});

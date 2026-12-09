@@ -16,7 +16,7 @@ import { usePlanLimits } from "@/usage/planLimits";
 import { asLimit, threadsTotal, useCodexUsage } from "@/usage/codexUsage";
 import { geminiTokens, useGeminiUsage } from "@/usage/geminiUsage";
 import { useUsage } from "@/usage/usageStore";
-import { HintedButton } from "./buttons";
+import { Hint, HintedButton } from "./buttons";
 import { shellMessages } from "./messages";
 import { TokensView } from "./TokensView";
 
@@ -260,9 +260,12 @@ function UsageDetail({ source, onTokens, tokensLink }: { source: string; onToken
         </Row>
         <div className="flex flex-col gap-0.5">
           <Row label={u.co2}>{sum.co2Grams < 10 ? formatDecimal(sum.co2Grams, 1) : Math.round(sum.co2Grams)} g</Row>
-          <p data-co2-source className="text-xs text-dp-text-3">
-            {u.co2Hint}
-          </p>
+          {/* The source is the hint: what the line says is the caveat a person needs. */}
+          <Hint label={u.co2Source} side="bottom">
+            <p data-co2-source tabIndex={0} className="text-xs text-dp-text-3 focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none">
+              {u.co2Hint}
+            </p>
+          </Hint>
         </div>
       </Section>
       {sum.byModel.length > 0 && (

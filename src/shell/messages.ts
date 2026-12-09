@@ -160,8 +160,7 @@ export const shellMessages = defineMessages(
     /** "Models by level", under the Model router on the Settings page: what each level picks, on Claude and on the CLIs the user maps. */
     modelLevels: {
       title: "Models by level",
-      description:
-        "With the model router on, the level of a sub-agent's or a mission agent's task picks its model. Claude's are dummyPlane's. For another CLI, write a model for each level; a level left empty keeps that CLI's own model.",
+      description: "Empty: the CLI's own model",
       // The global switch, just above, is off: no level picks anything until a node's switch is turned on.
       off: "The model router is off: a level picks a model only under a terminal or a Fleet whose switch is on",
       level: "Level",
@@ -171,7 +170,7 @@ export const shellMessages = defineMessages(
       // Under the table, in danger, for a field whose model was refused: which one, in the field's own name.
       notKept: (cli: string, level: string) => `Could not keep ${cli}'s model for the ${level} level`,
       // Under the fields, once one was refused: what a field may hold; the one outlined in red was not kept.
-      format: "A model is letters, digits and - . _ [ ], 64 characters at most, never a Claude model: one that is not is not kept",
+      format: "Not a model name: letters, digits and - . _ [ ], 64 at most",
     },
     troubleshoot: {
       title: "Troubleshooting",
@@ -230,8 +229,7 @@ export const shellMessages = defineMessages(
     },
     update: {
       chip: (version: string) => `Version ${version} available`,
-      willStop: (names: string[]) =>
-        `These agents will be stopped; their conversations can be resumed after the restart: ${names.join(", ")}`,
+      willStop: (names: string[]) => `${names.join(", ")} ${names.length === 1 ? "stops" : "stop"} now and ${names.length === 1 ? "resumes" : "resume"} after the restart`,
       willClose: "dummyPlane will close during the installation, then restart",
       later: "Later",
       install: "Install and restart",
@@ -307,7 +305,7 @@ export const shellMessages = defineMessages(
       weekFable: "Week (Fable)",
       weekModel: (label: string) => `Week (${label})`,
       notSent: "not provided",
-      notSentHint: "Claude Code does not pass it to status lines; /usage shows it in a Claude terminal",
+      notSentHint: "Not reported by Claude: run /usage",
       /** A Codex plan window by its length: "5 hours", "Week", "30 days", else its own length. */
       windowOf: (minutes: number) =>
         minutes === 10080 ? "Week" : minutes % 1440 === 0 ? `${minutes / 1440} days` : minutes % 60 === 0 ? `${minutes / 60} hours` : `${minutes} min`,
@@ -323,14 +321,16 @@ export const shellMessages = defineMessages(
       wallTime: "Elapsed time",
       code: "Code",
       co2: "CO₂ (estimate)",
-      co2Hint: "Estimate: claude-carbon factors (Jegham et al. 2025), order of magnitude",
+      co2Hint: "Estimate · order of magnitude",
+      /** The estimate's source, in its hint. */
+      co2Source: "claude-carbon factors (Jegham et al. 2025)",
       byModel: "By model",
       tokens: (input: string, output: string) => `${input} in · ${output} out`,
       cache: "Prompt cache",
       cold: "cold",
       warm: (ratioPercent: number | null, until: string | null) =>
         `warm${ratioPercent !== null ? ` · ${ratioPercent}%` : ""}${until ? ` · until ${until}` : ""}`,
-      footnote: "Read from the status line of each Claude session started by dummyPlane; your own status line still shows",
+      footnote: "From each Claude session's status line",
       tokensLink: "Tokens over 30 days",
       tokensBack: "Usage",
       tokensTitle: "Tokens · 30 days",

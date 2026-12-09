@@ -28,6 +28,8 @@ it("names the agents an update will stop, and installs on demand", async () => {
   expect(dialog.textContent).toContain("dummyPlane 1.0.0-beta.2");
   expect(dialog.textContent).toContain("Batman");
   expect(dialog.textContent).not.toContain("Cyborg");
+  // Who stops and what comes back, in one line.
+  expect(dialog.textContent).toContain("Batman stops now and resumes after the restart");
   expect(dialog.textContent).toContain("Things.");
   const install = [...document.querySelectorAll("button")].find((b) => b.textContent === "Install and restart")!;
   await act(async () => install.click());

@@ -188,6 +188,9 @@ describe("Models by level, inline under the model router", () => {
 
   it("saves a model when its field is left, and refuses one its command line would not take", async () => {
     await show("agents");
+    // The rule of a name is said where it was broken, not under every table.
+    expect(document.querySelector("[data-model-levels]")!.textContent).not.toContain("Not a model name");
+    expect(field("eleve").getAttribute("aria-describedby")).toBeNull();
     await typeAndLeave(field("eleve"), " gpt-big ");
     expect(modelRouterStore.getState().levels).toEqual({ codex: { eleve: "gpt-big" } });
     expect(field("eleve").value).toBe("gpt-big");
@@ -201,6 +204,7 @@ describe("Models by level, inline under the model router", () => {
     expect([...document.querySelectorAll("[data-model-levels] [role='alert']")].map((line) => line.textContent)).toEqual([
       "Could not keep Codex's model for the medium level",
     ]);
+    expect(document.querySelector("[data-model-levels]")!.textContent).toContain("Not a model name: letters, digits and - . _ [ ], 64 at most");
     expect(modelRouterStore.getState().levels).toEqual({ codex: { eleve: "gpt-big" } });
     await typeAndLeave(field("moyen"), "gpt-mid");
     expect(field("moyen").hasAttribute("aria-invalid")).toBe(false);
