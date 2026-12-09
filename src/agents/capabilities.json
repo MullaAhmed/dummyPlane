@@ -476,9 +476,9 @@
           "check": "cli-not-installed"
         },
         "usage": {
-          "state": "buildable",
-          "how": "tokens from its session JSONL (no plan windows)",
-          "source": "S11",
+          "state": "built",
+          "how": "tokens from its session file at the end of each turn, no plan windows (read from Gemini CLI 0.73's source, not seen: it does not promise that format, and a read that fails shows nothing)",
+          "source": "src-tauri/src/agents/gemini_usage.rs",
           "check": "cli-not-installed"
         },
         "commands": {

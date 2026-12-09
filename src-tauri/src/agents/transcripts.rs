@@ -75,7 +75,11 @@ pub fn launch_mode(
 /// When the store cannot be read, the mode is kept.
 pub fn saved_session_mode(agent: Agent, mode: ClaudeMode, session: &str) -> ClaudeMode {
     match agent {
-        Agent::Gemini => gemini_launch_mode(mode, session, gemini_dir().as_deref()),
+        Agent::Gemini => gemini_launch_mode(
+            mode,
+            session,
+            crate::agents::gemini_extension::gemini_dir().as_deref(),
+        ),
         Agent::Grok => grok_launch_mode(mode, session, grok_dir().as_deref()),
         _ => mode,
     }
@@ -85,15 +89,6 @@ fn user_home() -> Option<PathBuf> {
     std::env::var_os("USERPROFILE")
         .or_else(|| std::env::var_os("HOME"))
         .map(PathBuf::from)
-}
-
-/// Gemini's folder: `$GEMINI_CLI_HOME/.gemini`, else `~/.gemini`.
-fn gemini_dir() -> Option<PathBuf> {
-    let home = std::env::var_os("GEMINI_CLI_HOME")
-        .filter(|dir| !dir.is_empty())
-        .map(PathBuf::from)
-        .or_else(user_home)?;
-    Some(home.join(".gemini"))
 }
 
 /// Grok Build's folder: `$GROK_HOME`, else `~/.grok`.

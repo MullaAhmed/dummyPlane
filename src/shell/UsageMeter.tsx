@@ -14,6 +14,7 @@ import { sessionOf, useNodes } from "@/store/nodes";
 import { currentLimit, formatTokens, formatUsd, limitTone, liveCacheSessions, totals, type Limit, type Limits } from "@/usage/usage";
 import { usePlanLimits } from "@/usage/planLimits";
 import { asLimit, threadsTotal, useCodexUsage } from "@/usage/codexUsage";
+import { geminiTokens, useGeminiUsage } from "@/usage/geminiUsage";
 import { useUsage } from "@/usage/usageStore";
 import { HintedButton } from "./buttons";
 import { shellMessages } from "./messages";
@@ -70,7 +71,8 @@ export function UsageMeter() {
   const hasSessions = useUsage((s) => Object.keys(s.sessions).length > 0);
   const codexPlan = useCodexUsage((s) => s.plan);
   const hasCodex = useCodexUsage((s) => s.plan !== null || Object.keys(s.threads).length > 0);
-  if (sources.length === 0 || (!hasLimits && !hasSessions && !hasCodex)) return null;
+  const hasGemini = useGeminiUsage((s) => Object.keys(s.sessions).length > 0);
+  if (sources.length === 0 || (!hasLimits && !hasSessions && !hasCodex && !hasGemini)) return null;
   const source = sources.join(" · ");
   const shownLimits = hasLimits || !!codexPlan;
   return (
@@ -196,6 +198,7 @@ function UsageDetail({ source, onTokens, tokensLink }: { source: string; onToken
   const hasLimits = !!(limits?.fiveHour || limits?.sevenDay || limits?.models.length);
   const codexPlan = useCodexUsage((s) => s.plan);
   const codexTokens = useCodexUsage((s) => threadsTotal(s.threads));
+  const geminiTokensUsed = useGeminiUsage((s) => geminiTokens(s.sessions));
   const fable = limits?.models.find((m) => m.label === "Fable");
   const nameOf = (nodeId: string) => {
     const session = sessionOf(nodes[nodeId]);
@@ -240,6 +243,12 @@ function UsageDetail({ source, onTokens, tokensLink }: { source: string; onToken
             <LimitRow key={window.windowMinutes} label={u.windowOf(window.windowMinutes)} limit={asLimit(window)} now={now} />
           ))}
           {codexTokens > 0 && <Row label={u.threadsTokens}>{formatTokens(codexTokens)}</Row>}
+        </Section>
+      )}
+      {/* Gemini shows no plan windows: its tokens alone, so no bar. */}
+      {geminiTokensUsed > 0 && (
+        <Section title={u.cliTokens(AGENTS.gemini.label)}>
+          <Row label={u.threadsTokens}>{formatTokens(geminiTokensUsed)}</Row>
         </Section>
       )}
       <Section title={u.sessionsTitle(sum.sessions)}>

@@ -7,6 +7,7 @@ import { agentsStore } from "@/agents/agentsStore";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { codexUsageStore } from "@/usage/codexUsage";
+import { geminiUsageStore } from "@/usage/geminiUsage";
 import { usageStore } from "@/usage/usageStore";
 import { UsageMeter } from "./UsageMeter";
 import { tabTo } from "@/components/ui/tabTo";
@@ -31,6 +32,7 @@ beforeEach(async () => {
   mockIPC(() => undefined);
   usageStore.setState({ sessions: {}, accountLimits: {}, nodeAccounts: {} });
   codexUsageStore.setState({ plan: null, threads: {} });
+  geminiUsageStore.setState({ sessions: {} });
   terminalStatusStore.setState({ statuses: {} });
   agentsStore.setState({ agents: [{ id: "claude", available: true }], loaded: true });
   await nodesStore.getState().create("batman", {
@@ -63,7 +65,7 @@ it("is not drawn until a Claude session has sent figures, whatever is running or
 it("is not drawn on a PC without a CLI whose usage it reads, figures or not", async () => {
   await act(async () => usageStore.getState().apply({ nodeId: "batman", status: STATUS }, 1_000));
   expect(meter()).not.toBeNull();
-  await act(async () => agentsStore.setState({ agents: [{ id: "claude", available: false }, { id: "gemini", available: true }] }));
+  await act(async () => agentsStore.setState({ agents: [{ id: "claude", available: false }, { id: "opencode", available: true }] }));
   expect(meter()).toBeNull();
   await act(async () => agentsStore.setState({ agents: [], loaded: false }));
   expect(meter()).toBeNull();
@@ -92,6 +94,19 @@ it("draws Codex's plan windows under its own name, where Codex is installed and 
   expect(meter().textContent).toMatch(/Week\s*40\s*%/);
   // Claude's are not there: it is not installed, and sent nothing.
   expect(meter().textContent).not.toMatch(/Claude/);
+});
+
+it("shows what Gemini's conversations used, in tokens and with no bar: it exposes no plan windows", async () => {
+  await act(async () => agentsStore.setState({ agents: [{ id: "claude", available: false }, { id: "gemini", available: true }], loaded: true }));
+  expect(meter()).toBeNull();
+  await act(async () =>
+    geminiUsageStore.getState().apply({ nodeId: "n1", sessionId: "s1", tokens: { input: 900, output: 100, cached: 0, thoughts: 0, tool: 0, total: 1000 }, model: "gemini-3-pro" }, 1_000),
+  );
+  expect(meter().textContent).toBe("Gemini usage");
+  expect(meter().querySelector("[data-tone]")).toBeNull();
+  await act(async () => meter().click());
+  const detail = document.querySelector("[data-usage-detail]")!;
+  expect(detail.textContent).toMatch(/Gemini tokens\s*Tokens this run\s*1[.,\s\u202f]?0{3}|Gemini tokens[\s\S]*Tokens this run/);
 });
 
 it("names its source, in the title bar and in its hint", async () => {

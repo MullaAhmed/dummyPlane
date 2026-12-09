@@ -38,3 +38,15 @@ export interface CodexUsageEvent {
 export function onCodexUsage(handler: (event: CodexUsageEvent) => void): Promise<UnlistenFn> {
   return listen<CodexUsageEvent>("codex-usage", (event) => handler(event.payload));
 }
+
+/** What a Gemini conversation has used, read from its session file at the end of a turn (`agents::gemini_usage`). */
+export interface GeminiUsageEvent {
+  nodeId: string;
+  sessionId: string;
+  tokens: { input: number; output: number; cached: number; thoughts: number; tool: number; total: number };
+  model: string | null;
+}
+
+export function onGeminiUsage(handler: (event: GeminiUsageEvent) => void): Promise<UnlistenFn> {
+  return listen<GeminiUsageEvent>("gemini-usage", (event) => handler(event.payload));
+}

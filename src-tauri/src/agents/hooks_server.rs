@@ -68,6 +68,8 @@ pub trait HookSink: Send + Sync + 'static {
     fn codex_thread(&self, _node_id: &str, _thread: &str) {}
     /// What a Claude session's status line was given: its usage.
     fn status(&self, _node_id: &str, _status: Value) {}
+    /// A Gemini turn ended: the file its conversation is kept in (`transcript_path`), to read what it has used.
+    fn gemini_turn(&self, _node_id: &str, _transcript: Option<&str>, _session: Option<&str>) {}
 }
 
 /// The header that carries the token for callers given it through a curl
@@ -679,6 +681,13 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
         }
         HookSource::Gemini => {
             let event = json["hook_event_name"].as_str().unwrap_or_default();
+            if event == "AfterAgent" {
+                sink.gemini_turn(
+                    &node_id,
+                    json["transcript_path"].as_str(),
+                    json["session_id"].as_str(),
+                );
+            }
             (
                 gemini_activity(event, json["notification_type"].as_str()),
                 false,

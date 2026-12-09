@@ -145,6 +145,11 @@ fn gemini_home() -> Option<PathBuf> {
         .map(PathBuf::from)
 }
 
+/// Gemini's own folder (`.gemini` in its home): where it keeps its conversations and its extensions.
+pub fn gemini_dir() -> Option<PathBuf> {
+    gemini_home().map(|home| home.join(".gemini"))
+}
+
 /// Whether the extension is in Gemini's extensions folder, linked or installed. Read only: dummyPlane never writes
 /// there; that is `gemini extensions link`'s own doing, once the person has agreed.
 pub fn linked() -> bool {

@@ -22,7 +22,7 @@ use crate::agents::subagents::{Emit, Job, SubagentHook, SubagentSnapshot, Subage
 use crate::agents::{
     claude_settings, claude_theme, codex_profile, forked_skills, mcp_files, presets, prompts,
 };
-use crate::agents::{codex_usage, extras, gemini_extension, models};
+use crate::agents::{codex_usage, extras, gemini_extension, gemini_usage, models};
 use crate::error::{AppError, AppResult};
 use crate::pty::shell::{
     Agent, AgentHooks, ClaudeLaunch, CodexLaunch, find_git_bash, usable_add_dir, which_locate,
@@ -108,6 +108,16 @@ struct CodexUsageEvent {
     session_id: String,
     #[serde(flatten)]
     usage: codex_usage::CodexUsage,
+}
+
+/// What a Gemini conversation has used at the end of a turn: its tokens, read from its session file (`gemini_usage`).
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GeminiUsageEvent {
+    node_id: String,
+    session_id: String,
+    #[serde(flatten)]
+    usage: gemini_usage::GeminiUsage,
 }
 
 /// What a Claude session's status line was given.
@@ -319,6 +329,33 @@ impl HookSink for AppSink {
                 }
             });
         }
+    }
+
+    fn gemini_turn(&self, node_id: &str, transcript: Option<&str>, session: Option<&str>) {
+        let (Some(transcript), Some(session)) = (transcript, session) else {
+            return;
+        };
+        // Read in a thread of its own: a conversation is megabytes, and the hook is answered meanwhile.
+        let (app, node_id, transcript, session) = (
+            self.0.clone(),
+            node_id.to_string(),
+            transcript.to_string(),
+            session.to_string(),
+        );
+        std::thread::spawn(move || {
+            let usage = gemini_extension::gemini_dir()
+                .and_then(|dir| gemini_usage::read(&dir, &transcript));
+            if let Some(usage) = usage {
+                let _ = app.emit(
+                    "gemini-usage",
+                    GeminiUsageEvent {
+                        node_id,
+                        session_id: session,
+                        usage,
+                    },
+                );
+            }
+        });
     }
 
     fn status(&self, node_id: &str, status: Value) {

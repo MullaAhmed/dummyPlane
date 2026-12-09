@@ -10,6 +10,7 @@ pub mod extensions;
 pub mod extras;
 pub mod forked_skills;
 pub mod gemini_extension;
+pub mod gemini_usage;
 pub mod hooks_server;
 pub mod mcp;
 pub mod mcp_files;

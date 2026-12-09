@@ -313,6 +313,8 @@ export const shellMessages = defineMessages(
         minutes === 10080 ? "Week" : minutes % 1440 === 0 ? `${minutes / 1440} days` : minutes % 60 === 0 ? `${minutes / 60} hours` : `${minutes} min`,
       /** `source` is the CLI, `plan` its plan's name when it says one. */
       planTitle: (source: string, plan: string | null) => (plan ? `${source} plan limits · ${plan}` : `${source} plan limits`),
+      /** A CLI that shows tokens and no plan windows. */
+      cliTokens: (source: string) => `${source} tokens`,
       threadsTokens: "Tokens this run",
       sessionsTitle: (count: number) => `dummyPlane sessions since it opened · ${count}`,
       closedSession: "Closed session",

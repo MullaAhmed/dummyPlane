@@ -28,6 +28,7 @@ import { agentActivityStore } from "@/store/agentActivity";
 import { subagentsStore } from "@/store/subagents";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { installCodexUsage } from "@/usage/codexUsage";
+import { installGeminiUsage } from "@/usage/geminiUsage";
 import { installUsage } from "@/usage/usageStore";
 import { installCodexSessions } from "@/nodes/terminal/codexSessions";
 import { installShellAgents } from "@/nodes/terminal/shellAgent";
@@ -97,6 +98,7 @@ export function boot(): Promise<void> {
     await installMcp();
     await installUsage();
     await installCodexUsage();
+    await installGeminiUsage();
     // A `/clear` or a `/resume` in a terminal's Claude: its next Resume takes up the conversation it shows.
     installClaudeConversations();
     await installCodexSessions();
