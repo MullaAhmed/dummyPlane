@@ -82,6 +82,8 @@ it("folds on the label's chevron, keeps the counters, and unfolds with a click",
   await act(async () => agentActivityStore.setState({ activities: { a: { activity: "working", since: 0 }, b: { activity: "waiting", since: 0 } } }));
   expect(host.textContent).toContain("2 · 1 waiting · 1 working");
   expect(host.querySelector(".text-dp-wait")?.textContent).toBe("1 waiting");
+  // Mono is for figures: the counts' digits, never the words after them.
+  expect([...host.querySelectorAll(".font-mono")].map((e) => e.textContent)).toEqual(["2", "1", "1"]);
   await act(async () => {
     nodesStore.setState({ nodes: {} });
     terminalStatusStore.setState({ statuses: {} });

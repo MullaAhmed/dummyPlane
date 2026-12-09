@@ -3,6 +3,7 @@ import { ChevronDown, Ellipsis, Layers, Network, Pause, Play, Plus, SquareTermin
 import { useStore } from "zustand";
 import { useCanvas } from "@/canvas/canvasStore";
 import { focusNode } from "@/canvas/focusNode";
+import { Figures } from "@/components/Figures";
 import { RoleMark } from "@/components/marks";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -225,8 +226,8 @@ export function AgentsPanel() {
                   {/* The group's colour as the terminal header draws its role: a bar, the round dot is each agent's below. */}
                   <RoleMark color={section.color ?? "var(--dp-text-3)"} />
                   <span className="truncate font-medium text-dp-text">{section.name}</span>
-                  <span className="ml-auto shrink-0 font-mono text-xs text-dp-text-2 tabular-nums">
-                    {countsText(section)}
+                  <span className="ml-auto shrink-0 text-xs text-dp-text-2">
+                    <Figures text={countsText(section)} />
                   </span>
                 </Button>
                 {section.id === null && <OutsideNamesMenu />}
@@ -252,8 +253,8 @@ export function AgentsPanel() {
                     showAgent={section.mixed}
                     onOpen={() => focusNode(a.id)}
                     trailing={
-                      <span className="w-10 shrink-0 text-right font-mono text-xs text-dp-text-2 tabular-nums">
-                        {a.since !== undefined ? formatDuration(now - a.since) : ""}
+                      <span className="w-12 shrink-0 text-right text-xs whitespace-nowrap text-dp-text-2">
+                        {a.since !== undefined ? <Figures text={formatDuration(now - a.since)} /> : ""}
                       </span>
                     }
                   />

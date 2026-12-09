@@ -105,7 +105,7 @@ export const canvasMessages = defineMessages(
       // No `--permission-mode`: Claude asks as the user's own settings say.
       claudeSettings: "Claude's settings",
       // As a mission words them: files are edits, commands are Bash (and the web, subagents); the rest is refused unasked.
-      permissions: { ask: "Ask first", edits: "Files unasked", work: "Files and commands unasked" },
+      permissions: { ask: "Ask first", edits: "Edit files", work: "Edit and run" },
       // Under the choice; any permission given also blocks git push in the session (not a security boundary).
       permissionHelp: {
         ask: "Asks before each edit and command · git push blocked",

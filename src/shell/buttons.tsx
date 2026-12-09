@@ -110,9 +110,9 @@ export function IconButton({
   );
 }
 
-/** The dismissing action of a dialog (Cancel, Later): ghost and a step quieter than its primary, `lg` like it. */
+/** The dismissing action of a dialog (Cancel, Later): ghost and a step quieter than its primary, `lg` like it, and at its size (13 px): the way out is never larger than the answer. */
 export function QuietButton({ className, ...props }: ComponentProps<typeof Button>) {
-  return <Button type="button" variant="ghost" size="lg" className={cn("text-dp-text-2 hover:text-dp-text", className)} {...props} />;
+  return <Button type="button" variant="ghost" size="lg" className={cn("text-(length:--text-ui) text-dp-text-2 hover:text-dp-text", className)} {...props} />;
 }
 
 /**

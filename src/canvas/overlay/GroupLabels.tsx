@@ -1,5 +1,6 @@
 import { Fragment, memo, useEffect, useRef } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
+import { Figures } from "@/components/Figures";
 import { RoleMark } from "@/components/marks";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -127,11 +128,11 @@ const GroupLabel = memo(function GroupLabel(props: { group: SceneGroup; zoom: nu
         </span>
       )}
       {/* Worst first: who waits for the user stands in the wait tone, ahead of who works. */}
-      <span className="ml-2 font-mono text-dp-text-2">
+      <span className="ml-2 text-dp-text-2">
         {summaryParts({ members: group.memberIds.length, waiting, working, ready }).map((part, i) => (
           <Fragment key={part.text}>
             {i > 0 && " · "}
-            {part.waiting ? <span className="text-dp-wait">{part.text}</span> : part.text}
+            {part.waiting ? <span className="text-dp-wait"><Figures text={part.text} /></span> : <Figures text={part.text} />}
           </Fragment>
         ))}
       </span>

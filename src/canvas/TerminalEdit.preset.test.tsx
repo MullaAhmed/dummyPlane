@@ -192,7 +192,7 @@ describe("a terminal's preset in its edit panel", () => {
     await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Frontend"));
     await vi.waitFor(() => expect(host.textContent).toContain(`${modelLabel("claude-opus-5-5")} · preset`));
     expect(host.textContent).toContain("High, from its preset");
-    expect(host.textContent).toContain("Files unasked · preset");
+    expect(host.textContent).toContain("Edit files · preset");
     expect(host.textContent).not.toContain("Claude's settings");
   });
 

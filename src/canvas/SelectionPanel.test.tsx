@@ -1741,13 +1741,13 @@ it("picks what Claude may do unasked at the next launch, and says what it opens"
   await mountTerminal(started(terminal()));
   // None given: Claude as the user set it up, nothing to say.
   expect(select("Permissions")!.textContent).toBe("Claude's settings");
-  expect(await optionsOf("Permissions")).toEqual(["Claude's settings", "Ask first", "Files unasked", "Files and commands unasked"]);
+  expect(await optionsOf("Permissions")).toEqual(["Claude's settings", "Ask first", "Edit files", "Edit and run"]);
   expect(host.textContent).not.toContain("git push blocked");
-  await pick("Permissions", "Files and commands unasked");
+  await pick("Permissions", "Edit and run");
   expect(payloadOf().permission).toBe("work");
   expect(host.textContent).toContain("Commands, the network and this PC's logged-in accounts are open to it · git push blocked");
   expect(restartNow()).toBeDefined();
-  await pick("Permissions", "Files unasked");
+  await pick("Permissions", "Edit files");
   expect(payloadOf().permission).toBe("edits");
   expect(host.textContent).toContain("Asks before a command · git push blocked");
   // And back: none given again, the push block gone with it, and nothing left to restart.
@@ -1890,7 +1890,7 @@ describe("the Edit panel of a Shell terminal an agent was started in", () => {
     await mountTerminal(started(terminal({ agent: "shell", title: "Shell · api" })));
     await startedByHand("claude");
     expect(restartNow()).toBeUndefined();
-    await pick("Permissions", "Files unasked");
+    await pick("Permissions", "Edit files");
     expect(restartNow()).toBeDefined();
   });
 

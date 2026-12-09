@@ -750,7 +750,7 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
                 </span>
               </Hint>
             )}
-            {member.model && <span className="shrink-0 font-mono text-dp-text-3">{modelLabel(member.model)}</span>}
+            {member.model && <span className="shrink-0 text-dp-text-3">{modelLabel(member.model)}</span>}
             {/* An agent at rest or stopped that reported says its report, once: the report word at the row's end is its state. */}
             <span className="ml-auto shrink-0">{(state === "inactif" || state === "arrêté") && member.report ? null : t.agent[state]}</span>
             {steps.length > 0 && (
@@ -772,7 +772,7 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
                 size="xs"
                 aria-label={t.reviewLabel(member.name)}
                 onClick={() => openReview(member.nodeId)}
-                className="-my-1 shrink-0 px-1.5 font-mono font-normal text-dp-text-2 hover:bg-dp-field"
+                className="-my-1 shrink-0 px-1.5 font-normal text-dp-text-2 hover:bg-dp-field"
               >
                 {t.diff}
               </HintedButton>

@@ -55,3 +55,26 @@ it("writes no size as an em or a fraction, and no weight above 600, in any compo
     expect(text.match(/(?<![\w-])font-(bold|extrabold|black)\b/g) ?? [], `${file}: a weight above 600`).toEqual([]);
   }
 });
+
+it("shows a select's whole value or an ellipsis, sets a dialog's Cancel at the primary's size, and keeps mono for figures (audit 3 F-37)", () => {
+  // A flex value cannot take an ellipsis, and line-clamp does not clamp one: the value is a block that truncates.
+  const trigger = /data-slot="select-trigger"[\s\S]*?className=\{cn\(\s*"([^"]*)"/.exec(readSource("components/ui/select.tsx"))![1].split(/\s+/);
+  expect(trigger).toEqual(expect.arrayContaining(["*:data-[slot=select-value]:block", "*:data-[slot=select-value]:min-w-0", "*:data-[slot=select-value]:truncate"]));
+  expect(trigger).not.toContain("*:data-[slot=select-value]:line-clamp-1");
+  expect(trigger).not.toContain("*:data-[slot=select-value]:flex");
+  // The way out is never larger than the answer: Cancel and the accent button both take the UI step.
+  const buttons = readSource("shell/buttons.tsx");
+  expect(/export function QuietButton[\s\S]*?cn\("([^"]*)"/.exec(buttons)![1]).toContain(UI);
+  expect(/export function AccentButton[\s\S]*?cn\(\s*"([^"]*)"/.exec(buttons)![1]).toContain(UI);
+  // Permissions: three short words, the detail in the hint under them.
+  expect(readSource("canvas/messages.ts")).toContain('permissions: { ask: "Ask first", edits: "Edit files", work: "Edit and run" }');
+  // Mono holds figures: a group's counts and the lane's durations split digits from words, a model name and "diff" are sans.
+  const figures = readSource("components/Figures.tsx");
+  expect(figures).toContain("font-mono tabular-nums");
+  for (const file of ["canvas/overlay/GroupLabels.tsx", "agents/AgentsPanel.tsx"]) expect(readSource(file), file).toContain("<Figures text=");
+  expect(readSource("canvas/overlay/GroupLabels.tsx")).not.toMatch(/font-mono text-dp-text-2">\s*\{summaryParts/);
+  expect(readSource("agents/AgentsPanel.tsx")).toMatch(/w-12 shrink-0 text-right text-xs whitespace-nowrap/);
+  const mission = readSource("mission/MissionPanel.tsx");
+  expect(mission).toContain('<span className="shrink-0 text-dp-text-3">{modelLabel(member.model)}</span>');
+  expect(mission).not.toMatch(/font-mono[^"]*"[^>]*>\s*\{t\.diff\}/);
+});
