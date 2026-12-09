@@ -180,10 +180,10 @@ it("asks about the disk in the same bar, right under the tabs, one question at a
   // In the flow, first under the strip: it stands while the file is edited, and a wrapped bar never covers the code.
   expect(conflict.className.split(/\s+/)).not.toContain("absolute");
   expect(conflict.previousElementSibling!.querySelector("[data-doc-strip]")).not.toBeNull();
-  // The losing answer destructive, the keeping one the accent, as in the unsaved question.
+  // The safe answer first and in the accent; the two that lose something name what and take the danger ink.
   const answers = [...conflict.querySelectorAll<HTMLElement>("button")];
-  expect(answers.map((b) => b.textContent)).toEqual(["Reload (loses my changes)", "Overwrite with my version"]);
-  expect(answers.map((b) => b.dataset.variant)).toEqual(["destructive", "default"]);
+  expect(answers.map((b) => b.textContent)).toEqual(["Compare", "Take the disk's version (loses mine)", "Keep mine (loses the disk's)"]);
+  expect(answers.map((b) => b.dataset.variant)).toEqual(["default", "destructive", "destructive"]);
   // Closing the tab asks over it, in its place: one bar shows, the newer question; Cancel brings the disk's back.
   await click(modal().querySelector('[aria-label="Close main.ts"]'));
   expect(shown()).toHaveLength(1);
@@ -200,8 +200,33 @@ it("warns when a file with unsaved changes moved on the disk, and overwrites onl
   await act(async () => window.dispatchEvent(new Event("focus")));
   await vi.waitFor(() => expect(modal().querySelector('[role="alert"]')?.textContent).toContain("changed on disk"));
   expect(calls.some((c) => c.cmd === "studio_write")).toBe(false);
-  await click([...modal().querySelectorAll("button")].find((b) => b.textContent === "Overwrite with my version")!);
+  await click([...modal().querySelectorAll("button")].find((b) => b.textContent === "Keep mine (loses the disk's)")!);
   await vi.waitFor(() => expect(calls.find((c) => c.cmd === "studio_write")?.args).toMatchObject({ content: "mine", expected: "agent" }));
+});
+
+it("compares the buffer with the disk before anything is lost: what each side has, nothing written or reloaded", async () => {
+  await opened();
+  fileText = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nten\n";
+  await act(async () => editFile("main.ts", "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nmine\n"));
+  disk = "agent";
+  fileText = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\nagent\n";
+  await act(async () => window.dispatchEvent(new Event("focus")));
+  await vi.waitFor(() => expect(modal().querySelector('[role="alert"]')?.textContent).toContain("changed on disk"));
+  expect(modal().querySelector("[data-compare]")).toBeNull();
+  await click([...modal().querySelectorAll("button")].find((b) => b.textContent === "Compare")!);
+  await vi.waitFor(() => expect(modal().querySelector("[data-compare]")).not.toBeNull());
+  const rows = [...modal().querySelectorAll<HTMLElement>("[data-compare] [data-diff-line]")];
+  expect(rows.filter((r) => r.dataset.diffLine === "del").map((r) => r.textContent)).toEqual([expect.stringContaining("agent")]);
+  expect(rows.filter((r) => r.dataset.diffLine === "add").map((r) => r.textContent)).toEqual([expect.stringContaining("mine")]);
+  // Long unchanged runs fold into one row that counts them.
+  expect(rows[0].textContent).toBe("6 unchanged lines");
+  expect(calls.some((c) => c.cmd === "studio_write")).toBe(false);
+  expect(studioStore.getState().tabs[0].session.getState().draft).toContain("mine");
+  // The button turns into its own undo; the bar stays for the choice.
+  const toggle = [...modal().querySelectorAll("button")].find((b) => b.textContent === "Hide the comparison")!;
+  await click(toggle);
+  expect(modal().querySelector("[data-compare]")).toBeNull();
+  expect(modal().querySelector('[role="alert"]')?.textContent).toContain("changed on disk");
 });
 
 it("closes the tab of a file deleted from the disk when asked", async () => {

@@ -178,6 +178,21 @@ describe("the conflict", () => {
     expect(isDirty(store.getState())).toBe(false);
   });
 
+  it("Peek reads the disk's text for a comparison and leaves the buffer, the conflict and the disk as they are", async () => {
+    const { disk, s } = await inConflict();
+    expect(await s().peek()).toBe("agent");
+    expect(s()).toMatchObject({ draft: "my edit", baseline: "mine", disk: { version: "v:agent" } });
+    expect(disk["a.ts"]).toBe("agent");
+  });
+
+  it("Peek that cannot read says so in the tab and keeps the buffer", async () => {
+    const { disk, s } = await inConflict();
+    delete disk["a.ts"];
+    expect(await s().peek()).toBeNull();
+    expect(s()).toMatchObject({ draft: "my edit", failedTo: "reload" });
+    expect(s().error).toContain("absent");
+  });
+
   it("Overwrite writes against the version seen on the disk", async () => {
     const { disk, s } = await inConflict();
     await s().overwrite();

@@ -1,10 +1,13 @@
-import type { ComponentProps, ReactNode } from "react";
+import { useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
+import { useStore } from "zustand";
 import { Button } from "@/components/ui/button";
 import { DialogContent } from "@/components/ui/dialog";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
+import { DiffRow, MAX_LINES } from "@/review/DiffRow";
 import { AccentButton } from "@/shell/buttons";
 import type { FileSession, SessionState } from "./fileSession";
+import { lineDiff } from "./lineDiff";
 import { studioMessages } from "./messages";
 
 /** The dialog's own classes center a small box; a studio fills the window, 16 px from its edges. */
@@ -50,21 +53,51 @@ export function DecisionBar({ question, className, children }: { question: React
 }
 
 /**
- * The disk no longer holds what the buffer knows: only the user decides, in the decision bar. The buttons say what each
- * one costs: the one that drops the buffer is destructive, the one that writes it the accent.
+ * The disk no longer holds what the buffer knows: only the user decides, in the decision bar. Compare comes first
+ * and in the accent: it loses nothing. The two answers that do lose something say what, in the danger ink.
  */
 export function DiskBanner({ session, disk, onDrop, className }: { session: FileSession; disk: NonNullable<SessionState["disk"]>; onDrop?: () => void; className?: string }) {
   const t = useMessages(studioMessages);
-  const { reload, overwrite, dropFile } = session.getState();
+  const { reload, overwrite, dropFile, peek } = session.getState();
+  const draft = useStore(session, (s) => s.draft);
   const gone = disk.version === null;
+  // The disk's text while the comparison is open: read again at each opening, as the disk moves.
+  const [theirs, setTheirs] = useState<string | null>(null);
+  const diff = useMemo(() => (theirs === null ? null : lineDiff(theirs, draft, t.compareFold)), [theirs, draft, t]);
+  // The disk moved again, or the question was answered: the comparison reads what it no longer is.
+  useEffect(() => setTheirs(null), [disk.version]);
+  const toggle = async () => setTheirs(theirs === null ? await peek() : null);
   return (
-    <DecisionBar question={gone ? t.deletedOnDisk : t.changedOnDisk} className={className}>
-      <Button variant="destructive" size="sm" onClick={gone ? (onDrop ?? dropFile) : () => void reload()}>
-        {gone ? t.drop : t.reload}
-      </Button>
-      <AccentButton size="sm" onClick={() => void overwrite()}>
-        {gone ? t.recreate : t.overwrite}
-      </AccentButton>
-    </DecisionBar>
+    <>
+      <DecisionBar question={gone ? t.deletedOnDisk : t.changedOnDisk} className={className}>
+        {gone ? (
+          <>
+            <Button variant="destructive" size="sm" onClick={onDrop ?? dropFile}>
+              {t.drop}
+            </Button>
+            <AccentButton size="sm" onClick={() => void overwrite()}>
+              {t.recreate}
+            </AccentButton>
+          </>
+        ) : (
+          <>
+            <AccentButton size="sm" aria-pressed={theirs !== null} onClick={() => void toggle()}>
+              {theirs === null ? t.compare : t.hideCompare}
+            </AccentButton>
+            <Button variant="destructive" size="sm" onClick={() => void reload()}>
+              {t.takeDisk}
+            </Button>
+            <Button variant="destructive" size="sm" onClick={() => void overwrite()}>
+              {t.keepMine}
+            </Button>
+          </>
+        )}
+      </DecisionBar>
+      {diff && (
+        <div role="region" aria-label={t.compareLabel} data-compare className={cn("max-h-56 shrink-0 overflow-auto border-b border-dp-line bg-dp-field font-mono text-xs leading-5", className)}>
+          {diff.length === 0 ? <p className="px-3 py-2 font-sans text-dp-text-2">{t.compareSame}</p> : diff.slice(0, MAX_LINES).map((line, i) => <DiffRow key={i} line={line} />)}
+        </div>
+      )}
+    </>
   );
 }

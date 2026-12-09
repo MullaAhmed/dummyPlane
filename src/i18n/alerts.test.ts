@@ -156,7 +156,7 @@ const INLINE: [string, string][] = [
   [studio.readFailed("logo.png"), "Could not open logo.png"],
   [studio.readNext, "Open it in another editor, or pick another file"],
   [studio.reloadFailed("src/a.ts"), "Could not read src/a.ts again from the disk"],
-  [studio.reloadNext, "Your version stays in the tab: reload again, or overwrite"],
+  [studio.reloadNext, "Your version stays in the tab: try again, or keep it"],
   [messages(canvasMessages).loadFailed, "Could not load this workspace"],
   [messages(canvasMessages).loadNext, "Try again, or open another workspace"],
   [messages(canvasMessages).selection.listFailed, "Could not read the list"],

@@ -52,6 +52,8 @@ export interface SessionState {
   /** Compares the disk with the buffer. */
   poll: () => Promise<void>;
   reload: () => Promise<void>;
+  /** The disk's text, in LF, read without touching the buffer: what Compare shows. Null when it cannot be read (the tab says so). */
+  peek: () => Promise<string | null>;
   /** Writes the buffer over what the disk was last seen to hold; another change is another conflict. */
   overwrite: () => Promise<void>;
   dropFile: () => void;
@@ -173,6 +175,16 @@ export function createFileSession(io: StudioIo, exits: SessionExits = NO_EXITS) 
       reload: async () => {
         const { file } = get();
         if (file) await load(file, "reload").catch((error: unknown) => set({ error: errorText(error), failedTo: "reload" }));
+      },
+      peek: async () => {
+        const { file } = get();
+        if (!file) return null;
+        try {
+          return toLf((await io.read(file)).text);
+        } catch (error) {
+          set({ error: errorText(error), failedTo: "reload" });
+          return null;
+        }
       },
       overwrite: async () => {
         const { disk } = get();
