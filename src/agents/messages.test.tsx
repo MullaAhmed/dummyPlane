@@ -163,7 +163,7 @@ describe("components in English", () => {
     expect(text).toContain("Shell");
     expect(text).toContain("Fleet");
     expect(text).toContain("commands groups and agents");
-    expect(text).toContain("then click on the canvas to place it");
+    expect(text).toContain("Click the canvas to place it");
     expect(text).toContain("local model");
   });
 

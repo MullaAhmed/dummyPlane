@@ -185,7 +185,7 @@ it("shows the whole command before running it, then installs from the menu", asy
   await act(async () => installOf("codex").click());
   const prompt = document.body.querySelector("[data-install-prompt='codex']")!;
   expect(prompt.querySelector("code")!.textContent).toBe('powershell -ExecutionPolicy ByPass -c "irm https://chatgpt.com/codex/install.ps1 | iex"');
-  expect(prompt.textContent).toContain("(PowerShell)");
+  expect(prompt.textContent).toContain("In PowerShell:");
   expect(installAgent).not.toHaveBeenCalled();
   await act(async () => button("Run in a terminal")!.click());
   expect(installAgent).toHaveBeenCalledWith("codex", undefined);
@@ -198,7 +198,7 @@ it("says that Gemini CLI needs Node.js, in cmd, and links to its page", async ()
   await act(async () => document.body.querySelector<HTMLButtonElement>("[data-install='gemini']")!.click());
   const prompt = document.body.querySelector("[data-install-prompt='gemini']")!;
   expect(prompt.textContent).toContain("Requires Node.js");
-  expect(prompt.textContent).toContain("(Command Prompt)");
+  expect(prompt.textContent).toContain("In Command Prompt:");
   await act(async () => button("Official page")!.click());
   expect(openUrl).toHaveBeenCalledWith("https://github.com/google-gemini/gemini-cli");
 });
@@ -262,7 +262,7 @@ it("speaks English", async () => {
   expect(installOf("codex").textContent).toBe("Install");
   await act(async () => installOf("codex").click());
   const prompt = document.body.querySelector("[data-install-prompt]")!;
-  expect(prompt.textContent).toContain("This official command will run in a terminal on the canvas (PowerShell):");
+  expect(prompt.textContent).toContain("In PowerShell:");
   expect(button("Run in a terminal")).toBeTruthy();
 });
 
@@ -313,7 +313,7 @@ it("keeps the command out of the footer's Options and out of the other agents' l
   expect([...document.body.querySelectorAll("label")].map((l) => l.textContent)).toEqual(["Folder", "Shell", "Title"]);
   expect(field("Command to run")).toBeNull();
   expect(button("Launch the custom command")).toBeUndefined();
-  expect(document.body.textContent).toContain("The next agents you launch from this menu use these");
+  expect(document.body.textContent).toContain("For the next launches");
   await type(field("Title")!, "API");
   await act(async () => button("Launch options")!.click());
   await act(async () => button("Claude")!.click());
@@ -571,7 +571,7 @@ it("keeps the launch folder on top and the place hint with Options at the bottom
   const buttons = [...content.querySelectorAll<HTMLButtonElement>("button")];
   expect(buttons[0].textContent).toBe("Change…");
   expect(buttons[buttons.length - 1].textContent).toBe("Options");
-  expect(content.textContent).toContain("then click on the canvas to place it");
+  expect(content.textContent).toContain("Click the canvas to place it");
 });
 
 it("takes the keyboard on the first usable agent, and Tab follows the sections", async () => {
@@ -628,7 +628,7 @@ describe("Shell, the Terminals section's one row", () => {
     ]);
     // The first shell, the agents' own, has the keyboard: Enter opens it.
     expect(document.activeElement).toBe(shellPicks()[0]);
-    expect(document.body.textContent).toContain("then click on the canvas to place it");
+    expect(document.body.textContent).toContain("Click the canvas to place it");
     await act(async () => shellPicks()[3].click());
     expect(placing()).toMatchObject({ agent: "shell", options: { shell: "wsl", command: "" } });
     expect(document.body.querySelector('[data-slot="popover-content"]')).toBeNull();

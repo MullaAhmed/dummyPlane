@@ -24,7 +24,7 @@ export const homeMessages = defineMessages({
     troubleshoot: "Something wrong? Troubleshooting",
     noAgent: {
       title: "No coding agent found",
-      hint: "dummyPlane launches the agents installed on this PC. Install any one of these, then check again.",
+      hint: "Install one agent to start",
       /** What a CLI gets from dummyPlane, from the capability table (`@/agents/capabilityLine`). */
       features: { fleets: "Fleets", subAgents: "sub-agents", usage: "the usage meter" },
       runs: (features: string[]) => `Runs ${features.length > 1 ? `${features.slice(0, -1).join(", ")} and ${features[features.length - 1]}` : features[0]}`,
@@ -37,10 +37,11 @@ export const homeMessages = defineMessages({
       guideOf: (label: string) => `${label}'s installation guide`,
       install: "Install",
       installAgent: (label: string) => `Install ${label}`,
-      opensIn: (project: string) => `The install terminal opens on the canvas of "${project}"`,
-      asksFolder: "The install terminal opens on a project's canvas: pick its folder first",
+      opensIn: (project: string) => `Installing opens a terminal in "${project}"`,
+      asksFolder: "Installing asks for a project folder first",
       openFailed: "Could not open the project",
       recheck: "Check again",
+      /** The button's own hint, not a line beside it. */
       recheckHint: "Reads Windows' PATH again: no need to restart dummyPlane",
       recheckFailed: "Could not check the agents again",
     },

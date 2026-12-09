@@ -12,6 +12,7 @@ import { InstallPrompt } from "@/agents/InstallPrompt";
 import { useMessages } from "@/i18n";
 import type { AgentId } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
+import { Hint } from "@/shell/buttons";
 import { recentProject, useProjects } from "@/store/projects";
 import { installFromHome } from "./installFromHome";
 import { homeMessages } from "./messages";
@@ -106,10 +107,12 @@ export function NoAgent() {
       )}
       <p className="mt-3 text-(length:--text-ui) leading-5 text-dp-text-2">{project ? t.opensIn(project.name) : t.asksFolder}</p>
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <Button variant="outline" onClick={() => void recheck()} disabled={checking} className="px-4 text-(length:--text-ui) font-normal">
-          <RefreshCw className={checking ? "motion-safe:animate-spin" : undefined} /> {t.recheck}
-        </Button>
-        <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.recheckHint}</p>
+        {/* What it does is its hint, not a line beside it: the button says "Check again", and that is all a person needs. */}
+        <Hint label={t.recheckHint} side="bottom">
+          <Button variant="outline" onClick={() => void recheck()} disabled={checking} className="px-4 text-(length:--text-ui) font-normal">
+            <RefreshCw className={checking ? "motion-safe:animate-spin" : undefined} /> {t.recheck}
+          </Button>
+        </Hint>
       </div>
     </div>
   );

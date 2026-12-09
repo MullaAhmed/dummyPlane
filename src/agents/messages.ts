@@ -173,9 +173,9 @@ export const agentsMessages = defineMessages({
       kanban: "Kanban",
       kanbanHint: "cards to drag onto an agent",
       placedWhereClicked: "launched where you clicked",
-      thenClickCanvas: "then click on the canvas to place it",
+      thenClickCanvas: "Click the canvas to place it",
       options: "Options",
-      optionsHint: "The next agents you launch from this menu use these",
+      optionsHint: "For the next launches",
       launchCustom: "Launch the custom command",
     },
     launchFolder: {
@@ -337,7 +337,7 @@ export const agentsMessages = defineMessages({
     install: {
       button: "Install",
       installAgent: (label: string) => `Install ${label}`,
-      runsIn: (shell: string) => `This official command will run in a terminal on the canvas (${shell}):`,
+      runsIn: (shell: string) => `In ${shell}:`,
       needsNode: "Requires Node.js and npm",
       npmMissing: "npm was not found: install Node.js first, which brings it",
       getNode: "Download Node.js",

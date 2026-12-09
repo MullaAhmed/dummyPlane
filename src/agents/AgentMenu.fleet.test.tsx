@@ -130,7 +130,7 @@ describe("Fleet in the ＋ menu, with fleet types in the repo", () => {
     expect(pick("t-audit").querySelector("svg")).toBeNull();
     // One line a row: a long description is cut, never wrapped.
     expect(pick("t-audit").querySelectorAll("span.truncate")).toHaveLength(2);
-    expect(document.body.textContent).toContain("then click on the canvas to place it");
+    expect(document.body.textContent).toContain("Click the canvas to place it");
   });
 
   it("gives the keyboard to Generic, so Enter alone makes the fleet it always made", async () => {

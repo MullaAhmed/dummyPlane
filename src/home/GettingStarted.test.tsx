@@ -149,20 +149,22 @@ it("closes the prompt without installing", async () => {
 
 it("says where the install terminal will open", async () => {
   await render();
-  expect(host.querySelector("[data-no-agent]")!.textContent).toContain("pick its folder first");
+  expect(host.querySelector("[data-no-agent]")!.textContent).toContain("Installing asks for a project folder first");
   await act(async () => root.unmount());
   projects = [project];
   root = createRoot(host);
   await render();
-  expect(host.querySelector("[data-no-agent]")!.textContent).toContain("on the canvas of \"api\"");
+  expect(host.querySelector("[data-no-agent]")!.textContent).toContain("Installing opens a terminal in \"api\"");
 });
 
 it("words the install in English", async () => {
   await render();
   const card = host.querySelector("[data-no-agent]")!;
   expect(card.querySelector("[data-install='claude']")!.getAttribute("aria-label")).toBe("Install Claude");
-  expect(card.textContent).toContain("The install terminal opens on a project's canvas: pick its folder first");
-  expect(card.textContent).toContain("Install any one of these, then check again");
+  expect(card.textContent).toContain("Installing asks for a project folder first");
+  expect(card.textContent).toContain("Install one agent to start");
+  // What Check again does is its hint, not a line beside it.
+  expect(card.textContent).not.toContain("Reads Windows' PATH again");
 });
 
 it("reads Windows' PATH again before looking for the agents, then shows the steps done", async () => {
