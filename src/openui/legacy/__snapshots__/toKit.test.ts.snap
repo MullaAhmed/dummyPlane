@@ -1,0 +1,221 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-action-syntax 1`] = `"root = Stack([Button("Go", null, "secondary")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-bad-enum 1`] = `"root = Stack([Tag("y"), Stack([TextContent("z")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-cyclic-reference 1`] = `"root = Stack([Stack([])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-extra-arguments 1`] = `"root = Stack([TextContent("a", "small")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-form-from-the-future 1`] = `"root = Stack([])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-image-no-alt 1`] = `"root = Stack([])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-image-no-args 1`] = `"root = Stack([])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-missing-required 1`] = `"root = Stack([])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-orphan-statement 1`] = `"root = Stack([TextContent("x")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-query-statement 1`] = `"root = Stack([TextContent("x")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-root-not-first 1`] = `"root = Stack([TextContent("x")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-state-variable 1`] = `"root = Stack([TextContent("x")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-table-not-array 1`] = `"root = Stack([])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-unknown-component 1`] = `"root = Stack([TextContent("kept")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-unresolved-name 1`] = `"root = Stack([])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-unterminated-bracket 1`] = `"root = Stack([TextContent("a"), TextContent("b")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-unterminated-string 1`] = `"root = Stack([TextContent("open")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > broken-wrong-argument-type 1`] = `"root = Stack([Stack([TextContent("a", "small"), MetricIndicatorInline("")], "column", "xs")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > gallery-comparison 1`] = `"root = Stack([TextContent("Round per line wins", "large"), TextContent("Same totals as the receipt, and **one place** to change in \`totals.ts\`."), Table([Col("Criterion", ["Matches the receipt", "Files touched", "Migration", "Test changes"]), Col("Per line", [Tag("Yes", "success"), 2, Tag("None", "success"), 3]), Col("Per order", [Tag("No", "danger"), 5, Tag("Needed", "warning"), 14])]), Stack([Card([CardHeader("Per line"), MarkDownRenderer("- Rounds each line, then sums\\n- Matches the printed receipt\\n- One helper in \`shared/money.ts\`")]), Card([CardHeader("Per order"), MarkDownRenderer("- Rounds once, at the end\\n- Off by a cent on 2.1% of carts\\n- Touches the invoice export")])], "row", null, null, null, true), InlineHeader("Size of the change, lines"), BarChart(["Per line, changed lines", "Per order, changed lines", "Rewrite the money type"], [Series("Size of the change, lines", [38, 164, 910])]), EntityList([{left: "Branch", right: "fix/rounding", rightVariant: "text"}, {left: "Sampled carts", right: "12480", rightVariant: "number"}, {left: "Off by a cent", right: "262 (2.1%)", rightVariant: "text"}], "default"), Separator(), TextContent("Figures from the last 30 days of orders; refunds left out.", "small"), Stack([Button("Do per line", @ToAssistant("Implement per-line rounding"), "secondary"), Button("Accounting rule", @OpenUrl("https://example.com/rounding"), "tertiary")], "row", null, null, null, true)])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > gallery-dashboard 1`] = `"root = Stack([Stack([Stack([TextContent("Tasks done", "small"), MetricIndicatorInline("9 of 14", "+3 since 10:00")], "column", "xs"), Stack([TextContent("Agents", "small"), MetricIndicatorInline(4)], "column", "xs"), Stack([TextContent("Waiting on you", "small"), MetricIndicatorInline(1, "+1")], "column", "xs"), Stack([TextContent("Spent", "small"), MetricIndicatorInline("$6.40", "+$1.10 this hour")], "column", "xs")], "row", null, null, null, true), Progress(9, 14, "Tasks done", "info"), Progress(88, 100, "Budget used, %", "warning"), InlineHeader("Tasks by state"), SingleStackedBarChart(["Done", "Running", "Waiting", "Failed"], [9, 3, 1, 1]), InlineHeader("Tasks over the morning"), LineChart(["09:00", "10:00", "11:00", "12:00", "13:00"], [Series("Done", [1, 3, 6, 7, 9]), Series("Open", [13, 11, 8, 7, 5])]), Table([Col("Task", ["Wire Apple Pay", "Receipt email", "Round per line", "Stock webhook"]), Col("Agent", ["Batman", "Flash", "Robin", "Cyborg"]), Col("Status", [Tag("Waiting", "warning"), Tag("Running", "info"), Tag("Done", "success"), Tag("Failed", "danger")])]), Stack([Button("Answer Batman", @ToAssistant("Show me what Batman is asking"), "secondary"), Button("Retry the webhook", @ToAssistant("Retry the stock webhook task"), "secondary")], "row", null, null, null, true)])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > gallery-images 1`] = `"root = Stack([Callout("error", "One of four screenshots fails", "The navigation overflows at 375 px in the dark theme."), Table([Col("Size", ["375 px", "768 px"]), Col("Light", [Stack([Image("Home, 375 px, light", "D:/shots/home-375-light.png"), Tag("Pass", "success")], "column", "s"), Stack([Image("Home, 768 px, light", "D:/shots/home-768-light.png"), Tag("Pass", "success")], "column", "s")]), Col("Dark", [Stack([Image("Home, 375 px, dark", "D:/shots/home-375-dark.png", "Nav wraps off screen"), Tag("Fail", "danger")], "column", "s"), Stack([Image("Home, 768 px, dark", "D:/shots/home-768-dark.png"), Tag("Pass", "success")], "column", "s")])]), TextContent("Loose captures", "small-heavy"), Stack([Image("Home, 768 px, wide thumbnail", "D:/shots/home-768-light.png", "At width 300", 300), Image("Home, 1440 px", "D:/shots/home-1440-light.png", "A file that is missing")], "row", null, null, null, true), Button("Fix the navigation", @ToAssistant("Fix the navigation overflow at 375 px in the dark theme"), "secondary")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > gallery-plan 1`] = `"root = Stack([Callout("info", "Plan ready to review", "Four steps, about two hours. Nothing is written until you accept."), Tabs([TabItem("t1", "Steps · 4", [MarkDownRenderer("1. Add a \`Discount\` type and its parser\\n2. Apply it per line in \`totals.ts\`\\n3. Show it on the checkout summary\\n4. Cover SPRING20 below and above its minimum"), Card([CardHeader("Who does what"), EntityList([{left: "Types and totals", right: "Batman", rightVariant: "text"}, {left: "Checkout summary", right: "Robin", rightVariant: "text"}, {left: "Tests", right: "Flash", rightVariant: "text"}], "default")])]), TabItem("t2", "Files · 5", [Table([Col("File", ["src/cart/discount.ts", "src/cart/totals.ts", "src/cart/checkout.ts", "src/cart/totals.test.ts", "docs/discounts.md"]), Col("Change", [Tag("New", "info"), Tag("Edit", "neutral"), Tag("Edit", "neutral"), Tag("Edit", "neutral"), Tag("New", "info")])])]), TabItem("t3", "Code · 1", [CodeBlock("ts", "export function applyDiscount(line: Line, code: Discount): Line {\\n  if (line.net < code.minimum) return line;\\n  const off = round(line.net * code.rate);\\n  return { ...line, net: line.net - off, discount: off };\\n}")]), TabItem("t4", "Risks · 2", [MarkDownRenderer("- Old orders have no \`discount\` field\\n- The receipt template is shared with refunds")])]), Stack([Button("Accept the plan", @ToAssistant("Go ahead with the plan"), "secondary"), Button("Change step 3", @ToAssistant("Change step 3 of the plan"), "secondary")], "row", null, null, null, true)])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > gallery-prose 1`] = `"root = Stack([MarkDownRenderer("## Why the totals drifted\\n\\nThe cart rounded **once per order**, while the receipt rounds **each line**. On most carts both agree. They differ when two lines each end in half a cent, which happens on about 2% of orders.\\n\\n### What I changed\\n\\n- \`totals.ts\` now rounds each line before summing\\n- \`money.ts\` gained \`roundHalfEven\`, used by both the cart and the receipt\\n- The export keeps its old columns, so accounting needs no change\\n\\n### Numbers\\n\\n| Cart | Before | After |\\n|---|---|---|\\n| 2 mugs | 25.01 | 25.00 |\\n| 3 shirts | 59.98 | 59.97 |\\n\\n> Note: orders already invoiced are not recalculated.\\n\\n\`\`\`ts\\nconst total = lines.reduce((sum, line) => sum + roundHalfEven(line.net), 0);\\n\`\`\`\\n\\n### What is left\\n\\n1. Backfill the 262 affected orders, or leave them as invoiced\\n2. Add the same rule to the refunds path\\n3. Tell support: a customer may see a one-cent difference on a reprint\\n\\nI would leave the old orders alone: the invoices are already sent, and a reprint that differs from the paid amount raises more questions than a cent explains. See the [accounting rule](https://example.com/rounding)."), Accordion([AccordionItem("c1", "The full diff", [CodeBlock("ts", "- return round(sum(lines));\\n+ return sum(lines.map(round));")])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > gallery-report 1`] = `"root = Stack([Callout("error", "Not ready to merge", "Three tests fail in the cart: discounts round per order, not per line."), Stack([Stack([TextContent("Passed", "small"), MetricIndicatorInline(409, "+12 since main")], "column", "xs"), Stack([TextContent("Failed", "small"), MetricIndicatorInline(3, "+3 since main")], "column", "xs"), Stack([TextContent("Skipped", "small"), MetricIndicatorInline(4)], "column", "xs"), Stack([TextContent("Duration", "small"), MetricIndicatorInline("48 s", "−6 s")], "column", "xs")], "row", null, null, null, true), Tabs([TabItem("t1", "Failing · 3", [Table([Col("Test", ["applies SPRING20 above 30 EUR", "rounds each line", "totals an empty cart"]), Col("File", ["cart/totals.test.ts", "cart/totals.test.ts", "cart/checkout.test.ts"]), Col("Status", [Tag("Failed", "danger"), Tag("Failed", "danger"), Tag("Failed", "danger")]), Col("Time, ms", [412, 88, 61], "number")])]), TabItem("t2", "Skipped · 4", [Table([Col("Test", ["charges a saved card", "sends the receipt", "syncs stock", "exports orders"]), Col("Reason", ["needs the payment sandbox", "needs SMTP", "flaky since Monday", "feature flag off"])])]), TabItem("t3", "All suites · 11", [Table([Col("Suite", ["cart/totals", "cart/checkout", "catalog/search", "catalog/sku", "orders/api", "orders/mail", "users/auth", "users/roles", "stock/sync", "admin/reports", "shared/money"]), Col("Tests", [12, 18, 41, 9, 77, 23, 64, 31, 52, 48, 41], "number"), Col("Status", [Tag("Failed", "danger"), Tag("Failed", "danger"), Tag("Passed", "success"), Tag("Passed", "success"), Tag("Passed", "success"), Tag("Passed", "success"), Tag("Passed", "success"), Tag("Passed", "success"), Tag("Slow", "warning"), Tag("Passed", "success"), Tag("Passed", "success")]), Col("Time, s", [2.1, 4, 3.2, 0.8, 11.4, 6.3, 8.9, 2.2, 7.7, 5.1, 0.6], "number")])])]), Accordion([AccordionItem("c4", "Slowest files", [InlineHeader("Time per file, s"), BarChart(["orders/api", "users/auth", "stock/sync", "orders/mail", "admin/reports"], [Series("Time per file, s", [11.4, 8.9, 7.7, 6.3, 5.1])])])]), Stack([Button("Fix the three tests", @ToAssistant("Fix the three failing cart tests"), "secondary"), Button("Run the slow files", @ToAssistant("Run the five slowest test files again"), "secondary"), Button("CI run", @OpenUrl("https://ci.example.com/acme-shop/1284"), "tertiary")], "row", null, null, null, true)])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > gallery-warning 1`] = `"root = Stack([Callout("warning", "A secret is about to be committed", "\`.env.local\` is staged. It holds the payment sandbox key."), EntityList([{left: "File", right: ".env.local", rightVariant: "text"}, {left: "Line", right: "3, STRIPE_SECRET_KEY", rightVariant: "text"}, {left: "Since", right: "09:12 today", rightVariant: "text"}], "default"), CodeBlock("bash", "git restore --staged .env.local\\necho \\".env.local\\" >> .gitignore"), TextCallout("info", null, "The key has not left this machine: nothing was pushed."), Button("Rotate the key", @OpenUrl("https://dashboard.example.com/apikeys"), "tertiary"), Button("Unstage it", @ToAssistant("Unstage .env.local and add it to .gitignore"), "secondary")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > guide-bad-1 1`] = `"root = Stack([TextContent("Audit of the output node", "large-heavy"), TextContent("I went through the whole codebase and looked at every module to see how the output node renders its components. Overall the code is in decent shape but there are a number of issues that need attention, which I list below in detail so you can decide what to do about each of them one by one. Some of them are small and some are larger, so I would go through them in order."), MarkDownRenderer("- The table component does not handle very wide content well when the node is narrow, and the last column then overflows the panel\\n- Stats do not have consistent heights when one of them has a delta and the others do not, which makes the row look uneven\\n- The callout uses an icon that is not always aligned with the first line of its text")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > guide-bad-2 1`] = `"root = Stack([TextCallout("danger", null, "Build failed."), TextCallout("warning", null, "Coverage dropped."), TextCallout("success", null, "Lint passed."), Stack([Stack([TextContent("Tests", "small"), MetricIndicatorInline(412)], "column", "xs"), Stack([TextContent("Failed", "small"), MetricIndicatorInline(3)], "column", "xs"), Stack([TextContent("Lint", "small"), MetricIndicatorInline(0)], "column", "xs"), Stack([TextContent("Coverage", "small"), MetricIndicatorInline("71%")], "column", "xs"), Stack([TextContent("Bundle", "small"), MetricIndicatorInline("1.2 MB")], "column", "xs"), Stack([TextContent("Time", "small"), MetricIndicatorInline("48 s")], "column", "xs")], "row", null, null, null, true)])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > guide-bad-3 1`] = `"root = Stack([Card([CardHeader("Tables"), TextContent("Overflow when narrow.")]), Card([CardHeader("Stats"), TextContent("Uneven heights.")]), Card([CardHeader("Callouts"), TextContent("Icon alignment.")]), Card([CardHeader("Size"), InlineHeader("Bundle size, MB"), BarChart(["Bundle"], [Series("Bundle size, MB", [1.2])])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > guide-good-1 1`] = `"root = Stack([Callout("error", "Not ready to merge", "Three tests fail in the output node: a class name changed."), Stack([Stack([TextContent("Passed", "small"), MetricIndicatorInline(409, "+12 since main")], "column", "xs"), Stack([TextContent("Failed", "small"), MetricIndicatorInline(3, "+3 since main")], "column", "xs"), Stack([TextContent("Skipped", "small"), MetricIndicatorInline(4)], "column", "xs"), Stack([TextContent("Duration", "small"), MetricIndicatorInline("48 s", "−6 s")], "column", "xs")], "row", null, null, null, true), Table([Col("Test", ["shows its title", "colours Stat", "splits a Breakdown"]), Col("File", ["OutputNode.test.tsx", "library.test.tsx", "library.test.tsx"]), Col("Status", [Tag("Failed", "danger"), Tag("Failed", "danger"), Tag("Failed", "danger")]), Col("Time, ms", [412, 88, 61], "number")]), Accordion([AccordionItem("c1", "Slowest files", [InlineHeader("Time per file, ms"), BarChart(["legibility", "focus", "motion", "library"], [Series("Time per file, ms", [4210, 2890, 1900, 1240])])])]), Button("Fix the three tests", @ToAssistant("Fix the three failing tests in the output node"), "secondary")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > guide-good-2 1`] = `"root = Stack([Callout("error", "Six tickets checked", "Two tickets break a commitment in code: fix them before the release."), SingleStackedBarChart(["Done", "Partial", "Not started"], [2, 2, 2]), Tabs([TabItem("t1", "Fix first · 2", [Table([Col("Ticket", ["OPE-12", "OPE-31"]), Col("Problem", ["Scans files up to 2 GiB, not 4 GB", "Imports reach the AI search"])])]), TabItem("t2", "Partial · 2", [Table([Col("Ticket", ["OPE-40", "OPE-44"]), Col("Status", [Tag("In progress", "info"), Tag("Todo", "neutral")]), Col("Missing", ["A test that a deleted file stops serving", "The 30-day log window"])])]), TabItem("t3", "Done · 2", [Table([Col("Ticket", ["OPE-7", "OPE-9"]), Col("Proof", [Tag("Tested", "success"), Tag("Needs prod check", "warning")])])])]), Button("Fix the two tickets", @ToAssistant("Fix OPE-12 and OPE-31"), "secondary")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > guide-good-3 1`] = `"root = Stack([Stack([Stack([TextContent("p95 now", "small"), MetricIndicatorInline("98 ms", "−22 ms vs Monday")], "column", "xs"), Stack([TextContent("Error rate", "small"), MetricIndicatorInline("0.4%", "+0.1 pt")], "column", "xs"), Stack([TextContent("Cache hits", "small"), MetricIndicatorInline("81%")], "column", "xs")], "row", null, null, null, true), InlineHeader("Latency this week, ms"), LineChart(["Mon", "Tue", "Wed", "Thu", "Fri"], [Series("p95 ms", [120, 118, 121, 104, 98]), Series("p50 ms", [40, 41, 40, 35, 32])]), EntityList([{left: "Branch", right: "perf/cache-ttl", rightVariant: "text"}, {left: "Deployed", right: "Thu 09:40", rightVariant: "text"}, {left: "Change", right: "TTL from 30 s to 5 min on \`/search\`", rightVariant: "text"}], "default"), Stack([Button("Roll out to EU", @ToAssistant("Roll the cache change out to the EU region"), "secondary"), Button("Dashboard", @OpenUrl("https://grafana.example.com/d/search"), "tertiary")], "row", null, null, null, true)])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > guide-good-4 1`] = `"root = Stack([Callout("error", "One of four screenshots fails", "The navigation overflows at 375 px in the dark theme."), Table([Col("Size", ["375 px", "768 px"]), Col("Light", [Stack([Image("Home, 375 px, light", "D:/shots/home-375-light.png"), Tag("Pass", "success")], "column", "s"), Stack([Image("Home, 768 px, light", "D:/shots/home-768-light.png"), Tag("Pass", "success")], "column", "s")]), Col("Dark", [Stack([Image("Home, 375 px, dark", "D:/shots/home-375-dark.png", "Nav wraps off screen"), Tag("Fail", "danger")], "column", "s"), Stack([Image("Home, 768 px, dark", "D:/shots/home-768-dark.png"), Tag("Pass", "success")], "column", "s")])]), Button("Fix the navigation", @ToAssistant("Fix the navigation overflow at 375 px in the dark theme"), "secondary")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > guide-good-5 1`] = `"root = Stack([Progress(34, 120, "Files migrated", "info"), Table([Col("File", ["api/users.ts", "api/orders.ts", "api/legacy.ts"]), Col("Status", [Tag("Done", "success"), Tag("Running", "info"), Tag("Skipped", "warning")]), Col("Note", ["", "Rewriting 4 queries", "Uses the old ORM"])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > guide-syntax-example 1`] = `"root = Stack([Callout("success", "Ready to merge", "Every check passes on main."), Stack([Stack([TextContent("Tests", "small"), MetricIndicatorInline(412, "+12 since main")], "column", "xs"), Stack([TextContent("Coverage", "small"), MetricIndicatorInline("84%", "+2 pt")], "column", "xs")], "row", null, null, null, true), Table([Col("Check", ["Lint", "Types"]), Col("Status", [Tag("Passed", "success"), Tag("Passed", "success")]), Col("Time, s", [9, 21], "number")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > harness-output-image 1`] = `"root = Stack([TextContent("Checkout at 375 px", "large-heavy"), Image("Checkout, 375 px, light", "C:/Users/demo/acme-shop/shots/checkout-375.png", "The totals row wraps"), Tag("Fail", "danger")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > harness-output-table 1`] = `"root = Stack([TextContent("Test run, acme-shop", "large-heavy"), Table([Col("Suite", ["search", "totals", "checkout"]), Col("Tests", ["8", "12", "1"]), Col("Result", ["pass", "pass", "fail"])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > image-backslash-path 1`] = `"root = Stack([Image("Home", "D:\\new\\tmp.png")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > image-caption-width 1`] = `"root = Stack([Image("Home, 375 px, dark", "D:/shots/a.png", "Nav wraps", 200)])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > image-empty-caption 1`] = `"root = Stack([Image("Home", "D:/shots/a.png", null, 120)])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > image-grid 1`] = `"root = Stack([Table([Col("Size", ["375 px", "768 px"]), Col("Light", [Stack([Image("Home, 375 px, light", "D:/shots/home-375-light.png"), Tag("Pass", "success")], "column", "s"), Stack([Image("Home, 768 px, light", "D:/shots/home-768-light.png"), Tag("Pass", "success")], "column", "s")]), Col("Dark", [Stack([Image("Home, 375 px, dark", "D:/shots/home-375-dark.png", "Nav wraps"), Tag("Fail", "danger")], "column", "s"), Stack([Image("Home, 768 px, dark", "D:/shots/home-768-dark.png"), Tag("Pass", "success")], "column", "s")])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > image-in-card 1`] = `"root = Stack([Card([CardHeader("Home"), Image("Home", "D:/shots/a.png")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > image-one 1`] = `"root = Stack([Image("Home, 375 px, dark", "D:/shots/a.png")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > image-relative-path 1`] = `"root = Stack([Image("Home", "shots/home.png")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > image-row-of-three 1`] = `"root = Stack([Stack([Image("One", "D:/shots/1.png"), Image("Two", "D:/shots/2.png", null, 100), Image("Three", "D:/shots/3.png")], "row", null, null, null, true)])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > image-same-file-twice 1`] = `"root = Stack([Stack([Image("One", "D:/shots/a.png"), Image("Same file", "D:/shots/a.png")], "row", null, null, null, true)])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > image-svg-file 1`] = `"root = Stack([Image("Logo", "D:/shots/logo.svg")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > image-tabs-light-dark 1`] = `"root = Stack([Tabs([TabItem("t1", "Light · 7", [Stack([Image("Shot 0", "D:/s/0.png"), Image("Shot 1", "D:/s/1.png"), Image("Shot 2", "D:/s/2.png"), Image("Shot 3", "D:/s/3.png"), Image("Shot 4", "D:/s/4.png"), Image("Shot 5", "D:/s/5.png"), Image("Shot 6", "D:/s/6.png")], "row", null, null, null, true)]), TabItem("t2", "Dark · 6", [Stack([Image("Shot 7", "D:/s/7.png"), Image("Shot 8", "D:/s/8.png"), Image("Shot 9", "D:/s/9.png"), Image("Shot 10", "D:/s/10.png"), Image("Shot 11", "D:/s/11.png"), Image("Shot 12", "D:/s/12.png")], "row", null, null, null, true)])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > image-thirteen 1`] = `"root = Stack([Image("Shot 0", "D:/s/0.png"), Image("Shot 1", "D:/s/1.png"), Image("Shot 2", "D:/s/2.png"), Image("Shot 3", "D:/s/3.png"), Image("Shot 4", "D:/s/4.png"), Image("Shot 5", "D:/s/5.png"), Image("Shot 6", "D:/s/6.png"), Image("Shot 7", "D:/s/7.png"), Image("Shot 8", "D:/s/8.png"), Image("Shot 9", "D:/s/9.png"), Image("Shot 10", "D:/s/10.png"), Image("Shot 11", "D:/s/11.png"), Image("Shot 12", "D:/s/12.png")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-barchart-columns 1`] = `"root = Stack([InlineHeader("Builds"), BarChart(["Mon", "Tue", "Wed"], [Series("Builds", [12, -3, 24])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-barchart-rows 1`] = `"root = Stack([InlineHeader("Size, kB"), BarChart(["packages/canvas", "packages/terminal", "packages/openui"], [Series("Size, kB", [412, 318, 96])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-breakdown 1`] = `"root = Stack([InlineHeader("Tickets"), SingleStackedBarChart(["Done", "Rest", "Open"], [9, 0, 27])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-breakdown-empty 1`] = `"root = Stack([SingleStackedBarChart(["None"], [0])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-button 1`] = `"root = Stack([Button("Fix them", @ToAssistant("Fix the failing tests"), "secondary")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-card-row-stack 1`] = `"root = Stack([Card([CardHeader("Summary"), Stack([TextContent("left"), TextContent("right")], "row", null, null, null, true), Stack([TextContent("below")], "column", "l")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-cards-collapsed 1`] = `"root = Stack([Stack([Accordion([AccordionItem("c1", "Details", [TextContent("hidden")])]), Card([CardHeader("Open"), TextContent("shown")]), Card([CardHeader("Plain"), TextContent("plain")])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-code 1`] = `"root = Stack([CodeBlock("ts", "const x = 1;")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-headings-text 1`] = `"root = Stack([Stack([TextContent("Big", "large-heavy"), TextContent("Small", "small-heavy"), TextContent("a **bold** word"), TextContent("aside", "small")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-linechart 1`] = `"root = Stack([InlineHeader("Latency"), LineChart(["Mon", "Tue", "Wed"], [Series("p95", [120, 104, 98])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-links 1`] = `"root = Stack([Stack([Button("Docs", @OpenUrl("https://example.com/a"), "tertiary"), TextContent("Bad"), TextContent("File")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-markdown-list 1`] = `"root = Stack([Stack([MarkDownRenderer("## Notes\\n- one\\n- two\\n\\n<b>raw</b>"), MarkDownRenderer("1. x\\n2. y")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-progress-divider-charts 1`] = `"root = Stack([Stack([Progress(30, 60, "Tests"), Separator(), InlineHeader("Bars"), BarChart(["a", "b"], [Series("Bars", [2, 4])]), InlineHeader("Lines"), LineChart(["Mon", "Tue", "Wed"], [Series("p95", [3, 1, 2]), Series("p50", [1, 1, 1])])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-progress-tones 1`] = `"root = Stack([Stack([Progress(92, 100, "Quota", "danger"), Progress(40)])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-row-cluster 1`] = `"root = Stack([Stack([Progress(81, 100, "Cache hits"), Button("Roll out", @ToAssistant("Roll it out"), "secondary"), Button("Docs", @OpenUrl("https://example.com"), "tertiary"), Tag("On", "success")], "row", null, null, null, true)])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-stat-badge-callout 1`] = `"root = Stack([Stack([Stack([TextContent("Passed", "small"), MetricIndicatorInline(412, "+12")], "column", "xs"), Tag("blocked", "danger"), Callout("warning", "Heads up", "Check this")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-stat-deltas 1`] = `"root = Stack([Stack([Stack([TextContent("p95", "small"), MetricIndicatorInline("98 ms", "−22 ms vs Monday")], "column", "xs"), Stack([TextContent("Errors", "small"), MetricIndicatorInline("0.4%", "+0.1 pt")], "column", "xs"), Stack([TextContent("Hits", "small"), MetricIndicatorInline("81%", "steady")], "column", "xs")], "row", null, null, null, true)])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-stat-strip 1`] = `"root = Stack([Stack([Stack([TextContent("Passed", "small"), MetricIndicatorInline(409, "+12 since main")], "column", "xs"), Stack([TextContent("Failed", "small"), MetricIndicatorInline(3, "+3")], "column", "xs"), Stack([TextContent("Skipped", "small"), MetricIndicatorInline(4)], "column", "xs")], "row", null, null, null, true)])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-stat-with-text 1`] = `"root = Stack([Stack([Stack([TextContent("Passed", "small"), MetricIndicatorInline(409)], "column", "xs"), TextContent("beside")], "row", null, null, null, true)])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-tab-loose 1`] = `"root = Stack([Card([CardHeader("Loose · 2"), TextContent("inside")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-table-empty 1`] = `"root = Stack([Table([Col("Name", []), Col("Note", []), Col("Value", [])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-table-keyvalue 1`] = `"root = Stack([Stack([Table([Col("Name", ["a", "b"]), Col("Count", [3, 1200], "number")]), EntityList([{left: "Branch", right: "main", rightVariant: "text"}, {left: "Ahead", right: "2", rightVariant: "number"}], "default")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-table-long 1`] = `"root = Stack([Table([Col("Row", ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8", "r9", "r10", "r11", "r12", "r13", "r14", "r15", "r16", "r17", "r18", "r19", "r20", "r21", "r22", "r23", "r24", "r25", "r26", "r27", "r28"])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-table-one 1`] = `"root = Stack([Table([Col("Name", ["a"]), Col("Count", [3], "number")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-table-sort-blank 1`] = `"root = Stack([Table([Col("Name", ["b", "a", "c", "item 10", "item 9"]), Col("Size", [10, null, 9, 2, 1], "number")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-table-status-badges 1`] = `"root = Stack([Table([Col("Ticket", ["OPE-2", "OPE-1"]), Col("Status", [Tag("Todo", "neutral"), Tag("Done", "success")])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-tabs-counts 1`] = `"root = Stack([Tabs([TabItem("t1", "Failing · 3", [TextContent("three red")]), TabItem("t2", "Passing · 409", [TextContent("all green")])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-tabs-three 1`] = `"root = Stack([Tabs([TabItem("t1", "One", [TextContent("1")]), TabItem("t2", "Two", [TextContent("2")]), TabItem("t3", "Three", [TextContent("3")])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > lib-text-one 1`] = `"root = Stack([TextContent("x")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > mission-night 1`] = `"root = Stack([TextContent("Night", "large-heavy"), Table([Col("Task", ["Login"]), Col("State", ["done"])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > mission-table-only 1`] = `"root = Stack([Table([Col("Task", ["Login"]), Col("State", ["done"])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > mixed-badges-all-tones 1`] = `"root = Stack([Tag("n"), Tag("n2", "neutral"), Tag("i", "info"), Tag("s", "success"), Tag("w", "warning"), Tag("d", "danger")], "row", null, null, null, true)"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > mixed-callouts-all-tones 1`] = `"root = Stack([TextCallout("info", null, "i"), Callout("success", "S", "s"), Callout("warning", "W", "w"), Callout("error", "D", "d")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > mixed-forward-refs 1`] = `"root = Stack([TextContent("third"), TextContent("second"), TextContent("first")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > mixed-markdown-fence 1`] = `"root = Stack([MarkDownRenderer("# Notes\\n\\n| a | b |\\n|---|---|\\n| 1 | 2 |\\n\\n\`\`\`ts\\nconst x = 1;\\n\`\`\`\\n\\n[docs](https://example.com)")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > mixed-nested-deep 1`] = `"root = Stack([Card([CardHeader("A"), Stack([Card([CardHeader("B"), Stack([Card([CardHeader("C"), TextContent("deep")])])])])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > mixed-stat-no-delta-tone 1`] = `"root = Stack([Stack([TextContent("Skipped", "small"), MetricIndicatorInline(4)], "column", "xs"), Stack([TextContent("Time", "small"), MetricIndicatorInline("48 s")], "column", "xs")], "row", null, null, null, true)"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > mixed-unicode 1`] = `"root = Stack([TextContent("Résumé — 日本語 🚀", "large-heavy"), TextContent("quote \\" and backslash \\\\ and tab \\t"), EntityList([{left: "Größe", right: "12 µm", rightVariant: "text"}], "default")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > mixed-with-comment 1`] = `"root = Stack([TextContent("x // not a comment")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > node-test-run 1`] = `"root = Stack([TextContent("Tests", "large-heavy"), Table([Col("Test", ["saves", "reads"]), Col("Result", ["ok", "failed"])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > node-test-run-button 1`] = `"root = Stack([Table([Col("Test", ["saves"]), Col("Result", ["ok"])]), Button("Fix it", @ToAssistant("Fix the failing test"), "secondary")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > plain-breakdown 1`] = `"root = Stack([InlineHeader("Tickets"), SingleStackedBarChart(["Done", "Open"], [1, 3])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > plain-card-collapsed 1`] = `"root = Accordion([AccordionItem("c1", "Details", [TextContent("x")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > plain-code-fence 1`] = `"root = CodeBlock("md", "Run:\\n\`\`\`sh\\nnpm test\\n\`\`\`")"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > plain-code-ticks 1`] = `"root = CodeBlock("text", "a \`\`\`\`\` b")"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > plain-code-ts 1`] = `"root = CodeBlock("ts", "const x = 1;")"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > plain-nested-stack 1`] = `"root = Stack([TextContent("a"), Card([CardHeader("c"), Stack([TextContent("b"), TextContent("c")])])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > plain-progress 1`] = `"root = Progress(30, 60, "Tests")"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > plain-progress-huge 1`] = `"root = Progress(0, 100, "Big")"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > plain-progress-low 1`] = `"root = Progress(0, 100, "Low")"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > plain-root-component 1`] = `"root = Tabs([TabItem("t1", "a", [TextContent("x")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > plain-stack-gap 1`] = `"root = Stack([TextContent("a"), TextContent("b")], "column", "s")"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > plain-streaming 1`] = `"root = Stack([TextContent("first")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > plain-table-badge 1`] = `"root = Table([Col("Ticket", ["OPE-1"]), Col("Status", [Tag("Done", "success")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > plain-tabs 1`] = `"root = Tabs([TabItem("t1", "Failing · 3", [TextContent("red")]), TabItem("t2", "Passing", [TextContent("green")])])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > report-all-done 1`] = `"root = Stack([TextContent("All done")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > report-empty-stack 1`] = `"root = Stack([])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > report-text-hello 1`] = `"root = Stack([TextContent("hello")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > report-text-ok 1`] = `"root = Stack([TextContent("ok")])"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > template-reviewer-cell 1`] = `"root = Stack([Image("Home, 375 px, dark", "D:/shots/home-375-dark.png", "Nav wraps"), Tag("Fail", "danger")], "column", "s")"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > template-reviewer-wide 1`] = `"root = Stack([Image("Home, 768 px, dark", "D:/shots/home-768-dark.png", null, 320), Tag("Pass", "success")], "column", "s")"`;
+
+exports[`the whole corpus > is a snapshot of each program in the kit's words > template-summary 1`] = `"root = Stack([Callout("warning", "Audit summary", "Four reports agree on three changes."), Table([Col("Area", ["Menus", "Output nodes", "Copy"]), Col("Severity", [Tag("High", "danger"), Tag("Medium", "warning"), Tag("Low", "neutral")]), Col("Reports", [4, 3, 2], "number")]), MarkDownRenderer("1. Fix the menus\\n2. Rework the guide\\n3. Trim the copy"), Accordion([AccordionItem("c1", "Decisions for you", [MarkDownRenderer("- **Menus**: hide or reorder?\\n- **Guide**: 1,500 words?")])])])"`;
