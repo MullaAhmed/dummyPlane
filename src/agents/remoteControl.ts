@@ -219,6 +219,12 @@ export function hasRemote(nodeId: string): boolean {
 
 const wanted = (nodeId: string) => sessionOf(nodesStore.getState().nodes[nodeId])?.remoteControl === true;
 
+/** Whether the Claude sessions among `nodeIds` all have Remote Control on or asked for (a group's one checked row); none: false. */
+export function allWantRemote(nodeIds: readonly string[]): boolean {
+  const sessions = nodeIds.filter(hasRemote);
+  return sessions.length > 0 && sessions.every(wanted);
+}
+
 /** One flow at a time per session: two would interleave their keys. */
 const flows = new Map<string, Promise<unknown>>();
 function locked<T>(nodeId: string, flow: () => Promise<T>): Promise<T> {

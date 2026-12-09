@@ -12,11 +12,19 @@ import { arrangeWorkspace } from "./arrangeCanvas";
 import { AGENT_IDS, type AgentInfo } from "@/ipc/pty";
 import { agentsStore } from "./agentsStore";
 import { addAgentToGroup, setGroupFolded } from "./groups";
+import { setRemoteControlAll } from "./remoteControl";
+import { nodesStore, updateSession } from "@/store/nodes";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
-vi.mock("./groups", async (importOriginal) => ({ ...(await importOriginal<typeof import("./groups")>()), setGroupFolded: vi.fn(), addAgentToGroup: vi.fn(() => Promise.resolve()) }));
+vi.mock("./groups", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./groups")>()),
+  setGroupFolded: vi.fn(),
+  addAgentToGroup: vi.fn(() => Promise.resolve()),
+  groupMembers: vi.fn(() => ["c1", "c2", "s1"]),
+}));
+vi.mock("./remoteControl", async (importOriginal) => ({ ...(await importOriginal<typeof import("./remoteControl")>()), setRemoteControlAll: vi.fn(() => Promise.resolve()) }));
 vi.mock("./arrangeCanvas", () => ({ arrangeWorkspace: vi.fn(() => true) }));
-vi.mock("@/ipc/db", () => ({ getSetting: vi.fn(), setSetting: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/ipc/db", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/ipc/db")>()), getSetting: vi.fn(), setSetting: vi.fn(() => Promise.resolve()) }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const frame = (folded: boolean) => ({ id: "g", name: "G", x: 0, y: 0, width: 1, height: 1, group: { role: "general", pantheon: "greek", ...(folded ? { folded } : {}) }, memberIds: [] });
@@ -113,7 +121,7 @@ it("lists the seven layouts under Arrange, and arranges the group once in the on
   document.body.replaceChildren();
 });
 
-it("offers a group of groups its name, its Arrange, Pause, Resume, Ungroup and Close only: nothing that adds to it, links it or folds it", async () => {
+it("offers a group of groups its Arrange, name, Pause, Resume, Ungroup and Close only: nothing that adds to it, links it or folds it", async () => {
   mockIPC(() => []);
   const groupFrame = (id: string, dummyplane: Record<string, unknown>) => ({ id, type: "frame", isDeleted: false, customData: { dummyplane: { kind: "group", role: "general", pantheon: "greek", ...dummyplane } } });
   const elements = [groupFrame("n", { holds: ["a", "b"] }), groupFrame("a", { nest: "n" }), groupFrame("b", { nest: "n" })];
@@ -124,7 +132,7 @@ it("offers a group of groups its name, its Arrange, Pause, Resume, Ungroup and C
   await act(async () => root.render(<GroupMenu groupId="n" />));
   await act(async () => host.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   const items = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((i) => i.textContent?.trim());
-  expect(items).toEqual(["Rename", "Pause all", "Resume all", "Arrange", "Ungroup", "Close the group"]);
+  expect(items).toEqual(["Arrange", "Rename", "Pause all", "Resume all", "Ungroup", "Close the group"]);
   await act(async () => root.unmount());
   document.body.replaceChildren();
   canvasStore.setState({ api: null } as never);
@@ -148,6 +156,72 @@ it("lists under Add an agent the agents this machine has and no more, none greye
   expect(rows().some((i) => i.hasAttribute("data-disabled"))).toBe(false);
   await act(async () => rows()[1].click());
   expect(addAgentToGroup).toHaveBeenCalledWith("g", "aider");
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+});
+
+const openGroupMenu = async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<GroupMenu groupId="g" />));
+  await act(async () => host.querySelector("button")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
+  return { host, root };
+};
+/** The rows, the Pantheon's current name left off its own. */
+const menuRows = () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"], [role="menuitemcheckbox"]')].map((i) => i.textContent?.trim().replace(/^Pantheon.+/, "Pantheon"));
+
+it("puts the frequent rows first, Remote Control in one row, then Fold and Ungroup, and Close the group alone at the end", async () => {
+  mockIPC(() => []);
+  canvasStore.setState({ frames: [frame(false)] as never });
+  agentsStore.setState({ agents: AGENT_IDS.map((id) => ({ id, available: id === "claude" })), loaded: true });
+  const { root } = await openGroupMenu();
+  expect(menuRows()).toEqual([
+    "Add an agent",
+    "Arrange",
+    "Rename",
+    "Link a fleet",
+    "Pause all",
+    "Resume all",
+    "Remote Control",
+    "Notes of the group…",
+    "Speciality",
+    "Pantheon",
+    "Fold the group",
+    "Ungroup",
+    "Close the group",
+  ]);
+  expect(document.body.textContent).not.toContain("Turn on Remote Control");
+  expect(document.body.textContent).not.toContain("Turn off Remote Control");
+  // Two separators: one before the group's own shape (Fold, Ungroup), one before the row that ends it.
+  expect(document.querySelectorAll('[data-slot="dropdown-menu-separator"]')).toHaveLength(2);
+  expect(menuRows()[menuRows().length - 1]).toBe("Close the group");
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+});
+
+it("checks Remote Control when every Claude session of the group has it, and turns it off for all; otherwise it turns it on for all", async () => {
+  mockIPC(() => []);
+  canvasStore.setState({ frames: [frame(false)] as never });
+  const payload = (agent: "claude" | "shell") => ({ title: agent, name: agent, agent, cwd: "C:/code", shell: "default" as const, command: "" });
+  await nodesStore.getState().create("c1", { workspaceId: "w1", kind: "terminal", payload: payload("claude") });
+  await nodesStore.getState().create("c2", { workspaceId: "w1", kind: "terminal", payload: payload("claude") });
+  await nodesStore.getState().create("s1", { workspaceId: "w1", kind: "terminal", payload: payload("shell") });
+  const checkbox = () => document.querySelector<HTMLElement>('[role="menuitemcheckbox"]')!;
+  // One of the two has it: a mixed group reads unchecked, and the choice turns it on for all.
+  updateSession("c1", { remoteControl: true });
+  let { root } = await openGroupMenu();
+  expect(checkbox().getAttribute("aria-checked")).toBe("false");
+  await act(async () => checkbox().click());
+  expect(setRemoteControlAll).toHaveBeenLastCalledWith(["c1", "c2", "s1"], true);
+  await act(async () => root.unmount());
+  document.body.replaceChildren();
+  // Both have it (the shell has none to have): checked, and the choice turns it off for all.
+  updateSession("c2", { remoteControl: true });
+  ({ root } = await openGroupMenu());
+  expect(checkbox().getAttribute("aria-checked")).toBe("true");
+  await act(async () => checkbox().click());
+  expect(setRemoteControlAll).toHaveBeenLastCalledWith(["c1", "c2", "s1"], false);
   await act(async () => root.unmount());
   document.body.replaceChildren();
 });

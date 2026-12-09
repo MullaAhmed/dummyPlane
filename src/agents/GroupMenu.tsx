@@ -28,10 +28,10 @@ import { arrangeAs } from "./arrangeAs";
 import { ARRANGE_LAYOUTS, type ArrangeLayout } from "./arrangeLayout";
 import { agentsMessages } from "./messages";
 import { addAgentToGroup, groupMembers, isNest, requestCloseGroup, setGroupFolded, setGroupPantheon, ungroup } from "./groups";
+import { GroupRemoteItem } from "./GroupRemoteItem";
 import { NamesMenu } from "./NamesMenu";
 import { fleetNeeds, noFleetCli } from "@/fleet/cliNames";
 import { addFleetToGroup } from "@/fleet/fleets";
-import { setRemoteControlAll } from "./remoteControl";
 import { SpecialityMenu } from "./SpecialityMenu";
 
 /** "Arrange" > a layout: the group's members inside its frame, in the shown workspace, in that layout this once; the setting stays. */
@@ -104,17 +104,6 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
           renaming.current = false;
         }}
       >
-        {/* After the menu has closed, so its focus handling leaves the name field alone. */}
-        <DropdownMenuItem
-          onSelect={() => {
-            renaming.current = true;
-            requestAnimationFrame(() => uiStore.getState().setRenamingGroup(groupId));
-          }}
-        >
-          {t.groupMenu.rename}
-        </DropdownMenuItem>
-        {!nest && <SpecialityMenu groupId={groupId} speciality={speciality} onDone={() => setOpen(false)} />}
-        {!nest && <NamesMenu current={pantheon} onPick={(id) => setGroupPantheon(groupId, id)} />}
         {!nest && (
           <DropdownMenuSub>
             <DropdownMenuSubTrigger>{t.groupMenu.addAgent}</DropdownMenuSubTrigger>
@@ -138,6 +127,26 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         )}
+        {/* Its members inside its frame in a layout of the list, this once (the tree: who opened whom, downward, src/agents/arrangeTree.ts); one undo. */}
+        <DropdownMenuSub>
+          <DropdownMenuSubTrigger>{t.groupMenu.arrange}</DropdownMenuSubTrigger>
+          <DropdownMenuSubContent data-arrange-layouts>
+            {ARRANGE_LAYOUTS.map((layout) => (
+              <DropdownMenuItem key={layout} onSelect={() => arrangeGroupAs(groupId, layout)}>
+                {layouts[layout]}
+              </DropdownMenuItem>
+            ))}
+          </DropdownMenuSubContent>
+        </DropdownMenuSub>
+        {/* After the menu has closed, so its focus handling leaves the name field alone. */}
+        <DropdownMenuItem
+          onSelect={() => {
+            renaming.current = true;
+            requestAnimationFrame(() => uiStore.getState().setRenamingGroup(groupId));
+          }}
+        >
+          {t.groupMenu.rename}
+        </DropdownMenuItem>
         {/* A group of groups links no Fleet (./nests.ts): its groups do, each. */}
         {!nest &&
           (noFleet ? (
@@ -168,23 +177,14 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
           ))}
         <DropdownMenuItem onSelect={() => void pauseAll(groupMembers(groupId))}>{t.groupMenu.pauseAll}</DropdownMenuItem>
         <DropdownMenuItem onSelect={() => void resumeAll(groupMembers(groupId))}>{t.groupMenu.resumeAll}</DropdownMenuItem>
-        {!nest && <DropdownMenuItem onSelect={() => void setRemoteControlAll(groupMembers(groupId), true)}>{t.remote.turnOn}</DropdownMenuItem>}
-        {!nest && <DropdownMenuItem onSelect={() => void setRemoteControlAll(groupMembers(groupId), false)}>{t.remote.turnOff}</DropdownMenuItem>}
+        {!nest && <GroupRemoteItem groupId={groupId} />}
         {!nest && <GroupNotesItem groupId={groupId} />}
+        {!nest && <SpecialityMenu groupId={groupId} speciality={speciality} onDone={() => setOpen(false)} />}
+        {!nest && <NamesMenu current={pantheon} onPick={(id) => setGroupPantheon(groupId, id)} />}
         <DropdownMenuSeparator />
-        {/* Its members inside its frame in a layout of the list, this once (the tree: who opened whom, downward, src/agents/arrangeTree.ts); one undo. */}
-        <DropdownMenuSub>
-          <DropdownMenuSubTrigger>{t.groupMenu.arrange}</DropdownMenuSubTrigger>
-          <DropdownMenuSubContent data-arrange-layouts>
-            {ARRANGE_LAYOUTS.map((layout) => (
-              <DropdownMenuItem key={layout} onSelect={() => arrangeGroupAs(groupId, layout)}>
-                {layouts[layout]}
-              </DropdownMenuItem>
-            ))}
-          </DropdownMenuSubContent>
-        </DropdownMenuSub>
         {!nest && <DropdownMenuItem onSelect={() => setGroupFolded(groupId, !folded)}>{folded ? t.groupMenu.unfold : t.groupMenu.fold}</DropdownMenuItem>}
         <DropdownMenuItem onSelect={() => ungroup(groupId)}>{t.groupMenu.ungroup}</DropdownMenuItem>
+        <DropdownMenuSeparator />
         <DropdownMenuItem variant="destructive" onSelect={() => requestCloseGroup(groupId)}>
           {t.groupMenu.close}
         </DropdownMenuItem>
