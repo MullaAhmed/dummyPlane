@@ -85,8 +85,8 @@ async function launchInstalled(agent: AgentId) {
 /** Says the agent is installed, and offers to launch it; Ollama's launch picks a model first, in its menu. */
 function sayInstalled(agent: AgentId, label: string) {
   const t = messages(agentsMessages).install;
-  if (agent === "ollama") toast(t.installed(label));
-  else toast(t.installed(label), { action: { label: t.launch(label), onClick: () => void launchInstalled(agent) }, duration: LAUNCH_OFFER_MS });
+  if (agent === "ollama") toast.success(t.installed(label));
+  else toast.success(t.installed(label), { action: { label: t.launch(label), onClick: () => void launchInstalled(agent) }, duration: LAUNCH_OFFER_MS });
 }
 
 /** Runs the agent's official command in a terminal; the menus follow once it is found, and the toast offers to launch it. */
@@ -105,7 +105,7 @@ export async function pullOllamaModel(model: string, at?: Point): Promise<string
   const nodeId = await openCommandTerminal(`Ollama · ${model}`, ollamaPullCommand(model), "powershell", at);
   if (nodeId) {
     const pulled = async () => (await listOllamaModels()).some((name) => sameOllamaModel(name, model));
-    watchTerminal(nodeId, pulled, () => toast(messages(agentsMessages).ollama.pulled(model)));
+    watchTerminal(nodeId, pulled, () => toast.success(messages(agentsMessages).ollama.pulled(model)));
   }
   return nodeId;
 }

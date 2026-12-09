@@ -70,7 +70,7 @@ export function RemoteButton({ nodeId, wanted, running }: { nodeId: string; want
         {url && (
           <>
             <DropdownMenuSeparator />
-            <DropdownMenuItem onSelect={() => void navigator.clipboard.writeText(url).then(() => toast(t.linkCopied))}>{t.copyLink}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => void navigator.clipboard.writeText(url).then(() => toast.success(t.linkCopied))}>{t.copyLink}</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void openUrl(url)}>{t.openInBrowser}</DropdownMenuItem>
           </>
         )}

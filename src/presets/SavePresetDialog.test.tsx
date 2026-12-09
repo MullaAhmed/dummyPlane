@@ -12,7 +12,7 @@ import { presetsStore } from "./store";
 import type { TeamPreset } from "./model";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), warning: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -71,7 +71,7 @@ it("saves the team on screen under the name typed, on the button and on Enter", 
   const [preset] = presetsStore.getState().presets as TeamPreset[];
   expect(preset).toMatchObject({ name: "Dev HQ", groups: [{ name: "Backend", role: "backend", agents: ["claude"] }] });
   expect(saved[0].key).toBe("presets.teams");
-  expect(toast).toHaveBeenCalledWith("Preset “Dev HQ” saved");
+  expect(toast.success).toHaveBeenCalledWith("Preset “Dev HQ” saved");
   expect(field()).toBeNull();
 });
 

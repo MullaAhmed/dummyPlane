@@ -40,7 +40,7 @@ function DialogOverlay({
     <DialogPrimitive.Overlay
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 duration-(--dp-dur) ease-(--dp-ease-out) data-closed:duration-(--dp-dur-fast) data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
+        "fixed inset-0 isolate z-50 transition-[opacity,scale,translate] duration-(--dp-dur) ease-(--dp-ease-out) data-closed:duration-(--dp-dur-fast) data-open:animate-in data-open:fade-in-0 data-closed:animate-out data-closed:fade-out-0",
         className
       )}
       {...props}
@@ -76,7 +76,7 @@ function DialogContent({
           // Never taller than the window less the title bar: centred, with OVERLAY_TOP (46 px) above and below, so it starts
           // under the title bar. Past that height a dialog with a DialogBody becomes a column whose body scrolls between
           // its header and its footer; one without scrolls whole, so its title and its buttons stay reachable.
-          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-92px)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto p-4 text-sm text-dp-text duration-(--dp-dur) ease-(--dp-ease-out) data-closed:duration-(--dp-dur-fast) outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
+          "fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-92px)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto p-4 text-sm text-dp-text transition-[opacity,scale,translate] duration-(--dp-dur) ease-(--dp-ease-out) data-closed:duration-(--dp-dur-fast) outline-none sm:max-w-sm data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95",
           "has-data-[slot=dialog-body]:flex has-data-[slot=dialog-body]:flex-col",
           className
         )}

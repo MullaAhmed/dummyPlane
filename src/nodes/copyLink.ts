@@ -12,7 +12,7 @@ import { nodesMessages } from "./messages";
 export function copyNodeLink(kind: NodeKind, id: string): Promise<void> {
   const t = messages(nodesMessages).link;
   return navigator.clipboard.writeText(nodeLink(kind, id)).then(
-    () => void toast(t.copied),
+    () => void toast.success(t.copied),
     (error: unknown) => void toastError(t.failed, { error }),
   );
 }

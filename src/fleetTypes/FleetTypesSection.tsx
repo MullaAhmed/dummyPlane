@@ -78,7 +78,7 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
     if (!made) return;
     setChosenId(made.type.id);
     // The presets it made are the repo's from now on, and the user did not ask for them one by one: say so.
-    if (made.createdPresets.length > 0) toast(t.added.withPresets(made.type.name, made.createdPresets.length));
+    if (made.createdPresets.length > 0) toast.success(t.added.withPresets(made.type.name, made.createdPresets.length));
   };
   const duplicate = async (type: FleetType) => {
     const copy = await fleetTypesChange(() => fleetTypesStore.getState().duplicate(projectId, type.id));

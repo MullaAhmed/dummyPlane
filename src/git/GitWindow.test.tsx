@@ -14,7 +14,7 @@ import { GitWindow } from "./GitWindow";
 import { gitWindowStore } from "./gitWindowStore";
 import { tabTo } from "@/components/ui/tabTo";
 
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 // "Open a terminal here" loads the launch when clicked: it brings the canvas, which this test does not load.
 const { launchAt } = vi.hoisted(() => ({ launchAt: vi.fn() }));
 vi.mock("@/agents/quickActions", () => ({ launchAt }));
@@ -52,6 +52,7 @@ beforeEach(() => {
   held = {};
   branches = ["main", "side"];
   vi.mocked(toast).mockClear();
+  vi.mocked(toast.success).mockClear();
   vi.mocked(toast.error).mockClear();
   mockIPC((cmd, args) => {
     calls.push({ cmd, args: args as Record<string, unknown> });
@@ -246,7 +247,7 @@ describe("the commit", () => {
     expect(called("repo_commit")[0].args).toEqual({ path: "C:/code/api", files: [repo.files[0]], message: "fix: something" });
     expect((labelled("Commit message") as HTMLTextAreaElement).value).toBe("");
     expect(called("repo_state").length).toBe(1);
-    expect(toast).toHaveBeenCalledWith("Commit 1234567 created");
+    expect(toast.success).toHaveBeenCalledWith("Commit 1234567 created");
   });
 
   it("keeps the message and the choices through a look at the history", async () => {
@@ -444,7 +445,7 @@ describe("pushing", () => {
     await act(async () => button("Push 2 → origin/main")!.click());
     expect(called("repo_push")).toEqual([{ cmd: "repo_push", args: { path: "C:/code/api", branch: "main", target: "origin/main", head: "abc" } }]);
     expect(called("repo_state").length).toBe(1);
-    expect(toast).toHaveBeenCalledWith("Pushed to origin/main");
+    expect(toast.success).toHaveBeenCalledWith("Pushed to origin/main");
   });
 
   it("offers a branch without upstream", async () => {
@@ -548,7 +549,7 @@ describe("the branch", () => {
     await act(async () => item("side")!.click());
     expect(called("repo_switch")).toEqual([{ cmd: "repo_switch", args: { path: "C:/code/api", branch: "side" } }]);
     expect(called("repo_state").length).toBe(1);
-    expect(toast).toHaveBeenCalledWith("Switched to side");
+    expect(toast.success).toHaveBeenCalledWith("Switched to side");
   });
 
   it("names the whole branch in the app's hint, which the keyboard reaches, never a native title", async () => {
@@ -568,7 +569,7 @@ describe("the branch", () => {
     expect(document.body.querySelector("[role='alert']")!.textContent).toContain("would be overwritten by checkout");
     expect(problem().title).toBe("Could not switch to side: your uncommitted changes would be overwritten");
     expect(problem().next).toBe("Commit or discard them first, then switch");
-    expect(toast).not.toHaveBeenCalledWith("Switched to side");
+    expect(toast.success).not.toHaveBeenCalledWith("Switched to side");
     expect(gitWindowStore.getState().path).toBe("C:/code/api");
     // Git moved nothing, and the window still reads the repo again to show what is there.
     expect(called("repo_switch").length).toBe(1);

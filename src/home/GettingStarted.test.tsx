@@ -15,7 +15,7 @@ import { errorToasts } from "@/lib/errorToast.testkit";
 // Excalidraw does not load under Vitest (roughjs); the search field reaches it through the command registry.
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("./installFromHome", () => ({ installFromHome: vi.fn(() => Promise.resolve()) }));
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;

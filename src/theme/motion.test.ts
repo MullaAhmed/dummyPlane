@@ -42,6 +42,13 @@ describe("overlays: one curve, a quicker exit, popovers from their trigger", () 
     expect(classes).toEqual(expect.arrayContaining(["duration-(--dp-dur)", "ease-(--dp-ease-out)", "data-closed:duration-(--dp-dur-fast)"]));
   });
 
+  it.each([...OVERLAYS, ["components/ui/tooltip.tsx", "tooltip-content"]])("%s %s transitions opacity, scale and translate only: CSS's `all` would slide its zoom origin from the centre to the trigger", (file, slot) => {
+    const classes = slotClasses(file, slot);
+    // The entrance and the exit are tw-animate's keyframes; the list only keeps `all` (the initial value) off the box.
+    expect(classes).toContain("transition-[opacity,scale,translate]");
+    expect(classes.filter((c) => /^transition-(all|\[all\])$/.test(c))).toEqual([]);
+  });
+
   it("scales a popover from its trigger, from 95% and never from nothing, like the menus and selects", () => {
     expect(slotClasses("components/ui/popover.tsx", "popover-content")).toEqual(
       expect.arrayContaining(["origin-(--radix-popover-content-transform-origin)", "data-open:zoom-in-95", "data-closed:zoom-out-95"]),
@@ -87,6 +94,18 @@ describe("reduced motion: gentler, not zero", () => {
     });
     // The opacity is left alone: they still fade.
     expect(reduce![1]).not.toMatch(/opacity/);
+  });
+
+  it("never animates a custom toast's height: the decision and resume toasts move by transform and opacity", () => {
+    expect(readSource("shell/DecisionToast.tsx")).toContain("data-decision-toast");
+    expect(readSource("agents/ResumeAllToast.tsx")).toContain("data-resume-toast");
+    // sonner's custom toasts are its unstyled ones: `data-styled="false"`.
+    expect(readSource("../node_modules/sonner/dist/index.mjs")).toMatch(/"data-styled":\s*!Boolean\(toast\.jsx/);
+    const rule = /\[data-sonner-toaster\] \[data-sonner-toast\]\[data-styled="false"\]:not\(\[data-swiping="true"\]\) \{([^}]*)\}/.exec(index);
+    expect(rule, "index.css's custom-toast rule").not.toBeNull();
+    expect(rule![1].replace(/\s+/g, " ").trim()).toBe("transition-property: transform, opacity;");
+    // The rule it narrows still moves the plain toasts' height, the stack's own collapse.
+    expect(index).toMatch(/\[data-sonner-toaster\] \[data-sonner-toast\]:not\(\[data-swiping="true"\]\) \{\s*transition-property: transform, opacity, height;/);
   });
 
   it("fades toasts where sonner would drop every transition", () => {

@@ -14,7 +14,7 @@ import { errorToasts } from "@/lib/errorToast.testkit";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/canvas/arrive", () => ({ arrive: vi.fn(() => true) }));
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("./launchAgent", async (importOriginal) => ({
   ...(await importOriginal<typeof import("./launchAgent")>()),
   launchAgent: vi.fn(() => Promise.resolve("node-1")),
@@ -32,6 +32,7 @@ beforeEach(() => {
   launch.mockClear();
   launch.mockResolvedValue("node-1");
   vi.mocked(toast).mockClear();
+  vi.mocked(toast.success).mockClear();
   vi.mocked(toast.error).mockClear();
   listOllamaModels.mockReset();
   listOllamaModels.mockResolvedValue([]);
@@ -86,11 +87,11 @@ describe("installAgent", () => {
     await installAgent("codex");
     await tick();
     expect(recheck).toHaveBeenCalledTimes(1);
-    expect(toast).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
     agentsStore.setState({ agents: available("codex", true) });
     await tick();
     expect(recheck).toHaveBeenCalledTimes(2);
-    expect(toast).toHaveBeenCalledWith("Codex is installed", expect.objectContaining({ action: expect.objectContaining({ label: "Launch Codex" }) }));
+    expect(toast.success).toHaveBeenCalledWith("Codex is installed", expect.objectContaining({ action: expect.objectContaining({ label: "Launch Codex" }) }));
     await tick();
     expect(recheck).toHaveBeenCalledTimes(2);
   });
@@ -113,7 +114,7 @@ describe("installAgent", () => {
     expect(launch.mock.calls[0][1].title).toBe("Install · Codex");
     agentsStore.setState({ agents: available("codex", true) });
     await tick();
-    expect(toast).toHaveBeenCalledWith("Codex is installed", expect.objectContaining({ action: expect.objectContaining({ label: "Launch Codex" }) }));
+    expect(toast.success).toHaveBeenCalledWith("Codex is installed", expect.objectContaining({ action: expect.objectContaining({ label: "Launch Codex" }) }));
   });
 
   /** The "installed" toast's options, once the agent shows up. */
@@ -121,7 +122,7 @@ describe("installAgent", () => {
     await installAgent(agent);
     agentsStore.setState({ agents: available(agent, true) });
     await tick();
-    return vi.mocked(toast).mock.lastCall![1] as { action?: { label: string; onClick: () => void }; duration?: number } | undefined;
+    return vi.mocked(toast.success).mock.lastCall![1] as { action?: { label: string; onClick: () => void }; duration?: number } | undefined;
   };
 
   /** The project on screen, on a tab of `kind`. */
@@ -133,7 +134,7 @@ describe("installAgent", () => {
   it("offers to launch the agent just installed, long enough to take it: in the middle of the view, with the keyboard", async () => {
     onTab("canvas");
     const options = await installedToast("claude");
-    expect(vi.mocked(toast).mock.lastCall![0]).toBe("Claude is installed");
+    expect(vi.mocked(toast.success).mock.lastCall![0]).toBe("Claude is installed");
     expect(options?.action?.label).toBe("Launch Claude");
     expect(options?.duration).toBeGreaterThanOrEqual(10_000);
     canvasStore.setState({ view: { ...canvasStore.getState().view, scrollX: 0, scrollY: 0, zoom: 1, width: 800, height: 600 } });
@@ -168,7 +169,7 @@ describe("installAgent", () => {
 
   it("offers no launch for Ollama, which picks a model first", async () => {
     const options = await installedToast("ollama");
-    expect(vi.mocked(toast).mock.lastCall![0]).toBe("Ollama is installed");
+    expect(vi.mocked(toast.success).mock.lastCall![0]).toBe("Ollama is installed");
     expect(options?.action).toBeUndefined();
   });
 });
@@ -251,9 +252,9 @@ describe("pullOllamaModel", () => {
   it("says so once `ollama list` shows the model, tagged or not", async () => {
     await pullOllamaModel("llama3.2");
     await tick();
-    expect(toast).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
     listOllamaModels.mockResolvedValue(["llama3.2:latest"]);
     await tick();
-    expect(toast).toHaveBeenCalledWith("Model ready: llama3.2");
+    expect(toast.success).toHaveBeenCalledWith("Model ready: llama3.2");
   });
 });

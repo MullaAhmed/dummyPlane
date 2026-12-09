@@ -17,7 +17,7 @@ import { fleetTypesKey, GENERIC_SWITCHES, type FleetPhase, type FleetRole, type 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("sonner", async (importOriginal) => {
   const original = await importOriginal<typeof import("sonner")>();
-  return { ...original, toast: Object.assign(vi.fn(), original.toast) };
+  return { ...original, toast: Object.assign(vi.fn(), original.toast, { success: vi.fn() }) };
 });
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -70,6 +70,7 @@ const savedType = (id: string) => saved().types.find((t) => t.id === id)!;
 beforeEach(() => {
   settings = new Map();
   vi.mocked(toast).mockClear();
+  vi.mocked(toast.success).mockClear();
   mockIPC((cmd, args) => {
     const a = (args ?? {}) as Record<string, unknown>;
     switch (cmd) {
@@ -345,7 +346,7 @@ describe("New from template", () => {
     expect(presets.map((p) => p.name)).toEqual([frontend.preset.name]);
     expect(made).toMatchObject({ description: "Audits a UI, page by page", templateId: "ui-audit", playbook: "Capture, then audit", maxActive: 4, switches: { budgets: "targets", planApproval: "phase" } });
     expect(made.roles[0]).toMatchObject({ name: "Reviewer", presetId: presets[0].id, level: "eleve", maxAtOnce: 2, isolation: "shared" });
-    expect(toast).toHaveBeenCalledWith("Added UI audit and 1 agent preset");
+    expect(toast.success).toHaveBeenCalledWith("Added UI audit and 1 agent preset");
   });
 
   it("says nothing of presets when the repo had them all, and takes a free name when its own is taken", async () => {
@@ -359,7 +360,7 @@ describe("New from template", () => {
     await vi.waitFor(() => expect(saved().types).toHaveLength(2));
     expect(saved().types[1].roles[0].presetId).toBe("p1");
     expect((settings.get(presetsKey(PROJECT)) as { presets: AgentPreset[] }).presets).toHaveLength(1);
-    expect(toast).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
   });
 });
 

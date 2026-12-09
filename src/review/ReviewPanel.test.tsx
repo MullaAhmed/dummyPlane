@@ -14,7 +14,7 @@ import { reviewStore } from "./reviewStore";
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/agents/broadcast", () => ({ sendToAgents: vi.fn(() => Promise.resolve({ sent: 1, skipped: [], waiting: [], unsuited: [], starting: [] })) }));
 vi.mock("@/nodes/terminal/registry", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/nodes/terminal/registry")>()), focusTerminal: vi.fn() }));
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { warning: vi.fn(), error: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), warning: vi.fn(), error: vi.fn() }) }));
 // "Open a terminal here" loads the launch when clicked: it brings the canvas, which this test does not load.
 const { launchAt } = vi.hoisted(() => ({ launchAt: vi.fn() }));
 vi.mock("@/agents/quickActions", () => ({ launchAt }));
@@ -322,7 +322,7 @@ it("shows the review's labels", async () => {
   expect(button("Send to Batman")).toBeDefined();
   await act(async () => button("Send to Batman").click());
   // At the app's one toaster place: no position of its own.
-  expect(toast).toHaveBeenCalledWith("Review sent to Batman");
+  expect(toast.success).toHaveBeenCalledWith("Review sent to Batman");
 });
 
 it("keeps the file read and the remark being typed through Refresh and a click on another line (backlog 27 oct)", async () => {

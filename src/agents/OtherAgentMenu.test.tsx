@@ -96,7 +96,8 @@ describe("the list of Other agent…", () => {
     // Its surface, hairline and radius are the shared menu's (set once by the data-slot rules): it adds only its width and padding,
     // and no pixel size, hex colour or one-off shadow of its own.
     expect(content.className.endsWith(" w-60 p-1")).toBe(true);
-    expect(content.className).not.toMatch(/\[\d+px\]|#[0-9a-f]{3,6}|box-shadow|transition/);
+    // The primitive's own transition list (opacity, scale and translate: never `all`) is the shared menu's too.
+    expect(content.className.replace("transition-[opacity,scale,translate] ", "")).not.toMatch(/\[\d+px\]|#[0-9a-f]{3,6}|box-shadow|transition/);
     for (const row of items()) {
       expect(row.getAttribute("data-slot")).toBe("dropdown-menu-radio-item");
       for (const token of POINT_MENU_ROW.split(" ")) expect(row.className, token).toContain(token);

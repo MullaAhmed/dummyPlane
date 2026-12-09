@@ -543,7 +543,7 @@ function Remarks({ nodeId, name }: { nodeId: string; name: string }) {
     if (sent > 0) {
       reviewStore.getState().clear();
       // The app's one toaster, bottom right (AppToaster): a toast never moves to another corner.
-      toast(messages(reviewMessages).sent(name));
+      toast.success(messages(reviewMessages).sent(name));
     } else if (waiting.length > 0) toast.warning(messages(reviewMessages).waiting(name));
     else if (starting.length > 0) toast.warning(messages(reviewMessages).starting(name));
     else if (skipped.length > 0) toast.warning(messages(reviewMessages).stopped(name));

@@ -59,7 +59,7 @@ export async function checkForUpdate({ manual = false } = {}) {
   try {
     const update = await check({ timeout: CHECK_TIMEOUT_MS });
     if (!update) {
-      if (manual) toast(messages(appMessages).upToDate);
+      if (manual) toast.success(messages(appMessages).upToDate);
       return;
     }
     const previous = found;

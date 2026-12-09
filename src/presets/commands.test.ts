@@ -14,7 +14,7 @@ import { deployPreset } from "./deploy";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { NEVER: "n" }, newElementWith: (e: object, patch: object) => ({ ...e, ...patch }) }));
 vi.mock("./deploy", () => ({ deployPreset: vi.fn(async () => ({ groups: 2, agents: 3, fleets: 1, substituted: 1, fleetsSkipped: 0 })) }));
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), warning: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }) }));
 
 const preset = (name: string, id: string): TeamPreset => ({
   id,
@@ -69,7 +69,7 @@ describe("the lines of the palette", () => {
     const [, deploy] = presetCommands([preset("Dev HQ", "1")]);
     runCommand(deploy, project);
     await vi.waitFor(() => expect(deployPreset).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Team “Dev HQ” deployed: 2 groups, 3 agents, 1 fleet"));
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Team “Dev HQ” deployed: 2 groups, 3 agents, 1 fleet"));
     expect(toast.warning).toHaveBeenCalledWith("1 agent not found on this computer replaced by the default agent");
   });
 

@@ -132,7 +132,7 @@ function GitDrawer({ path }: { path: string }) {
     setFailure(null);
     try {
       await repoPush(path, repo.branch, target, repo.head);
-      toast(t.push.done(target));
+      toast.success(t.push.done(target));
     } catch (error) {
       setFailure(failed({ what: "push", target }, error));
     } finally {
@@ -244,7 +244,7 @@ function BranchMenu({ path, branch, onSwitched, onFailure }: { path: string; bra
     onFailure(null);
     try {
       await repoSwitch(path, name);
-      toast(t.switched(name));
+      toast.success(t.switched(name));
     } catch (error) {
       onFailure(failed({ what: "switch", branch: name }, error));
     } finally {
@@ -392,7 +392,7 @@ function ChangesTab(props: {
     onFailure(null);
     try {
       const hash = await repoCommit(path, chosen, message.trim());
-      toast(t.committed(hash));
+      toast.success(t.committed(hash));
       setMessage("");
       onChanged();
     } catch (error) {

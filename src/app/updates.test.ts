@@ -8,7 +8,7 @@ import { guardQuit } from "@/studio/studioStore";
 import { checkForUpdate, CHECK_TIMEOUT_MS, FIRST_CHECK_MS, installUpdate, startUpdateChecks, updatesStore } from "./updates";
 
 vi.mock("@tauri-apps/plugin-updater", () => ({ check: vi.fn() }));
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), warning: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), warning: vi.fn() }) }));
 vi.mock("@/ipc/invoke", () => ({ call: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/lib/flush", () => ({ flushAll: vi.fn(() => Promise.resolve()), onFlushAll: vi.fn() }));
 
@@ -35,6 +35,7 @@ beforeEach(() => {
   updatesStore.setState({ auto: true, available: null, progress: null, step: null, dialogOpen: false });
   vi.mocked(check).mockReset();
   vi.mocked(toast).mockClear();
+  vi.mocked(toast.success).mockClear();
   vi.mocked(toast.error).mockClear();
 });
 afterEach(() => vi.useRealTimers());
@@ -59,7 +60,7 @@ it("keeps a failed automatic check to the log, and tells a manual one", async ()
 it("says so when a manual check finds nothing new", async () => {
   vi.mocked(check).mockResolvedValue(null);
   await checkForUpdate({ manual: true });
-  expect(toast).toHaveBeenCalledWith("dummyPlane is up to date");
+  expect(toast.success).toHaveBeenCalledWith("dummyPlane is up to date");
 });
 
 it("downloads, saves everything, then installs", async () => {

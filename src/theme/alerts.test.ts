@@ -175,6 +175,30 @@ describe("a toast's title, description and buttons take the app's classes (Alert
   });
 });
 
+describe("a completed action's toast takes the success tone, not the plain one (audit 3 F-60)", () => {
+  // A toast with no tone has to be read; the check mark says "done" at a glance (TOAST_TONES).
+  const DONE = [
+    "agents/installAgent.ts",
+    "git/GitWindow.tsx",
+    "home/NoAgent.tsx",
+    "nodes/copyLink.ts",
+    "agents/RemoteButton.tsx",
+    "shell/TroubleshootingDialog.tsx",
+    "presets/commands.ts",
+    "presets/SavePresetDialog.tsx",
+    "review/ReviewPanel.tsx",
+    "fleetTypes/FleetTypesSection.tsx",
+    "app/updates.ts",
+  ];
+
+  it.each(DONE)("%s confirms with toast.success", (file) => {
+    const source = readSource(file);
+    expect(source, file).toMatch(/\btoast\.success\(/);
+    // A plain `toast(` that names a completion: installed, copied, saved, deployed, pushed, committed, switched, sent, added, up to date, pulled.
+    expect(source.match(/(?<![.\w])toast\([^)]*\b(installed|copied|linkCopied|saved|deployed|done|committed|switched|sent|added|upToDate|pulled)\b/g) ?? [], file).toEqual([]);
+  });
+});
+
 describe("the alerts' rules are written down (docs/design-system.md, Alerts)", () => {
   const doc = readSource("../docs/design-system.md");
 

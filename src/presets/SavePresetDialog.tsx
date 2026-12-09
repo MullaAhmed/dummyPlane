@@ -36,7 +36,7 @@ export function SavePresetDialog() {
       return;
     }
     try {
-      if (await presetsStore.getState().save(preset)) toast(text.saved(kept));
+      if (await presetsStore.getState().save(preset)) toast.success(text.saved(kept));
       else toastError(text.full);
     } catch (error) {
       toastError(text.failed, { error });

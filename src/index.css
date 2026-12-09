@@ -283,6 +283,13 @@
   transition-timing-function: var(--dp-ease-out);
 }
 
+/* A custom toast (toast.custom: the decision and the resume offers, `data-styled="false"`) never animates its
+   height: the stack shifts by transform and opacity alone, and a toast that grows or shrinks takes its new size at
+   once instead of pushing the ones around it. One more attribute than the rule above, so it out-ranks it. */
+[data-sonner-toaster] [data-sonner-toast][data-styled="false"]:not([data-swiping="true"]) {
+  transition-property: transform, opacity;
+}
+
 /* A toast removed from behind the front one leaves on sonner's own five-attribute rule (500 ms on ease), which the
    rule above does not out-rank: the toaster and the same five attributes do, and it leaves quicker than it came. */
 [data-sonner-toaster] [data-sonner-toast][data-removed="true"][data-front="false"][data-swipe-out="false"][data-expanded="false"] {

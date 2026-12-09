@@ -32,7 +32,7 @@ function PopoverContent({
         sideOffset={sideOffset}
         collisionPadding={collisionPadding}
         className={cn(
-          "z-50 p-3 text-dp-text outline-none origin-(--radix-popover-content-transform-origin) duration-(--dp-dur) ease-(--dp-ease-out) data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-closed:duration-(--dp-dur-fast)",
+          "z-50 p-3 text-dp-text outline-none origin-(--radix-popover-content-transform-origin) transition-[opacity,scale,translate] duration-(--dp-dur) ease-(--dp-ease-out) data-open:animate-in data-open:fade-in-0 data-open:zoom-in-95 data-closed:animate-out data-closed:fade-out-0 data-closed:zoom-out-95 data-closed:duration-(--dp-dur-fast)",
           POPOVER_BOUNDS,
           className,
         )}
