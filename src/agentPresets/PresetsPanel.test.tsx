@@ -42,6 +42,8 @@ let root: Root;
 let settings: Map<string, unknown>;
 /** What `list_agents` finds on this PC: Claude, by default. */
 let installedAgents: { id: string; available: boolean }[];
+/** What a start from a preset here would go without: the backend's answer to `agent_preset_missing`. */
+let missingHere: unknown[] = [];
 
 const preset = (id: string, name: string, patch: Partial<AgentPreset> = {}): AgentPreset => ({
   id,
@@ -76,6 +78,7 @@ const playwright: AgentPresetTemplate = {
 beforeEach(() => {
   settings = new Map();
   installedAgents = [{ id: "claude", available: true }];
+  missingHere = [];
   agentsStore.setState({ agents: [], shells: [], loaded: false });
   mockIPC((cmd, args) => {
     const a = (args ?? {}) as Record<string, unknown>;
@@ -85,6 +88,7 @@ beforeEach(() => {
       return null;
     }
     // In a project Settings opens as a workspace tab of its own: the backend creates it, as it does for Notes.
+    if (cmd === "agent_preset_missing") return missingHere;
     if (cmd === "list_agents") return installedAgents;
     if (cmd === "list_shells") return [];
     if (cmd === "create_workspace") return { id: "s1", projectId: PROJECT, name: a.name, position: 1, pantheon: null, kind: a.kind, folder: null };
@@ -232,6 +236,21 @@ describe("the panel's list", () => {
     expect(rowOf("b").textContent).toContain("2 skills");
     expect(panel()?.textContent).toContain("Click to start an agent, or drag it onto the canvas");
     expect(document.body.querySelector("[data-presets-empty]")).toBeNull();
+  });
+
+  it("marks a preset a start here would go without a plugin for, and none that is whole", async () => {
+    missingHere = [{ kind: "plugin", name: "figma@claude", reason: "notInstalled" }];
+    hold([preset("a", "Alpha", { plugins: ["figma@claude"] })]);
+    await show();
+    await vi.waitFor(() => expect(rowOf("a").querySelector("[data-preset-missing]")?.textContent).toBe("1 missing"));
+    expect(rowOf("a").querySelector("[data-preset-missing]")?.getAttribute("title")).toBe("figma@claude");
+  });
+
+  it("marks nothing on a preset that is whole", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+    expect(rowOf("a").querySelector("[data-preset-missing]")).toBeNull();
   });
 
   it("reads the project's presets from the database when they are not read yet", async () => {

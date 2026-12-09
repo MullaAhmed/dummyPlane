@@ -10,6 +10,8 @@ import { openSettings } from "@/settings/settingsStore";
 export type PresetsIntent =
   /** A preset just created (blank): chosen in the editor, its name field ready to type. */
   | { kind: "fresh"; projectId: string; presetId: string }
+  /** An existing preset to edit (a terminal's Edit): chosen in the editor, as if picked in the section's own list. */
+  | { kind: "edit"; projectId: string; presetId: string }
   /** A template of the registry picked: its dialog showing, as if picked in the section's own menu. */
   | { kind: "template"; projectId: string; templateId: string };
 
@@ -23,6 +25,9 @@ function ask(intent: PresetsIntent) {
 
 /** Settings on Agent presets with `presetId`, which was just created, chosen and its name field ready to type. */
 export const showFreshPreset = (projectId: string, presetId: string) => ask({ kind: "fresh", projectId, presetId });
+
+/** Settings on Agent presets with `presetId`, an existing preset, chosen in the editor. */
+export const showPreset = (projectId: string, presetId: string) => ask({ kind: "edit", projectId, presetId });
 
 /** Settings on Agent presets with the dialog of the template `templateId` showing: what it sets up, what this PC lacks. */
 export const showTemplate = (projectId: string, templateId: string) => ask({ kind: "template", projectId, templateId });

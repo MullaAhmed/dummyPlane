@@ -3,13 +3,16 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { presetsIntentStore } from "@/agentPresets/presetsIntentStore";
 import { agentPresetsStore } from "@/agentPresets/store";
 import { presetsKey, type AgentPreset, type PresetMissing } from "@/agentPresets/types";
 import { modelLabel } from "@/mission/router";
+import { launchSettingsOf } from "@/nodes/terminal/launch";
 import type { TerminalPayload } from "@/nodes/types";
 import { settingsPageStore, stopWaitingForSettings } from "@/settings/settingsStore";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
+import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { TerminalEdit } from "./TerminalEdit";
 
@@ -85,6 +88,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   nodesStore.setState({ nodes: {} });
+  terminalStatusStore.setState({ statuses: {} });
   clearMocks();
 });
 
@@ -114,37 +118,83 @@ describe("a terminal's preset in its edit panel", () => {
     await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Services"));
   });
 
-  it("has no preset row for a terminal that started from none", async () => {
+  it("offers a terminal that started from none the repo's presets, to start from one", async () => {
+    await show(terminal());
+    await vi.waitFor(() => expect(presetLine()).not.toBeNull());
+    expect(presetLine()?.dataset.preset).toBe("none");
+    expect(presetLine()?.textContent).toBe("No preset");
+    // Nothing to edit while it names none.
+    expect(presetLine()!.parentElement!.textContent).not.toContain("Edit");
+  });
+
+  it("has no preset row for a terminal that started from none in a repo with none", async () => {
+    savedPresets = storedWith();
     await show(terminal());
     await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
     expect(presetLine()).toBeNull();
     expect(host.textContent).not.toContain("Its own settings here act on top of the preset");
   });
 
-  it('says "Preset deleted" when its launch reported its preset gone', async () => {
+  it("has no preset row for a Manager or a sub-agent whose spawner picked its own", async () => {
+    await show(terminal({ role: "manager" }));
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+    expect(presetLine()).toBeNull();
+  });
+
+  it("changes the terminal's preset from the row, drops what its last launch went without, and offers the restart", async () => {
+    await agentPresetsStore.getState().load(PROJECT);
+    const started = terminal({ presetId: "p1", presetMissing: [{ kind: "skill", name: "review", reason: "notInstalled" }] });
+    terminalStatusStore.getState().set("t1", { state: "running" });
+    await show({ ...started, launched: launchSettingsOf(started) });
+    await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Frontend"));
+    expect([...host.querySelectorAll("button")].some((b) => b.textContent === "Restart now")).toBe(false);
+    expect(missingBlock()).not.toBeNull();
+    await act(async () => presetLine()!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" })));
+    const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')].map((o) => o.textContent);
+    expect(options).toEqual(["No preset", "Frontend", "Backend"]);
+    await act(async () => void [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === "Backend")!.click());
+    expect(nodesStore.getState().nodes.t1?.payload).toMatchObject({ presetId: "p2", presetMissing: undefined });
+    await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Backend"));
+    expect(missingBlock()).toBeNull();
+    // A launch setting like the others: the running terminal keeps the old one and offers to restart.
+    expect([...host.querySelectorAll("button")].some((b) => b.textContent === "Restart now")).toBe(true);
+  });
+
+  it("starts the next launch without a preset when None is chosen", async () => {
+    await agentPresetsStore.getState().load(PROJECT);
+    await show(terminal({ presetId: "p1" }));
+    await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Frontend"));
+    await act(async () => presetLine()!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" })));
+    await act(async () => void [...document.querySelectorAll<HTMLElement>('[role="option"]')].find((o) => o.textContent === "No preset")!.click());
+    expect((nodesStore.getState().nodes.t1?.payload as TerminalPayload).presetId).toBeUndefined();
+    await vi.waitFor(() => expect(presetLine()?.textContent).toBe("No preset"));
+  });
+
+  it('offers another preset when its launch reported its preset gone', async () => {
     const gone: PresetMissing[] = [{ kind: "preset", name: "X", reason: "presetDeleted" }];
     await show(terminal({ presetId: "p1", presetMissing: gone }));
     await vi.waitFor(() => expect(presetLine()).not.toBeNull());
     expect(presetLine()?.dataset.preset).toBe("deleted");
-    expect(presetLine()?.textContent).toBe("Preset deleted");
-    // The preset itself is not what a deleted one's row says, and it has nothing to say it acts on top of.
+    // The choice stands open for another, and the row says what the next launch does: nothing acts on top of a gone preset.
+    expect(presetLine()?.textContent).toBe("Choose another…");
+    expect(host.textContent).toContain("Preset deleted: the next launch starts without one");
     expect(host.textContent).not.toContain("Frontend");
     expect(host.textContent).not.toContain("Its own settings here act on top of the preset");
     // The preset's own entry is no missing item of the list below it.
     expect(missingBlock()).toBeNull();
   });
 
-  it('says "Preset deleted" when the project\'s presets are read and lack it', async () => {
+  it('offers another preset when the project\'s presets are read and lack it', async () => {
     await show(terminal({ presetId: "gone" }));
     await vi.waitFor(() => expect(presetLine()?.dataset.preset).toBe("deleted"));
-    expect(presetLine()?.textContent).toBe("Preset deleted");
+    expect(presetLine()?.textContent).toBe("Choose another…");
   });
 
-  it('says "Preset deleted" as soon as the preset is deleted, the terminal still running', async () => {
+  it('offers another preset as soon as the preset is deleted, the terminal still running', async () => {
     await show(terminal({ presetId: "p1" }));
     await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Frontend"));
     await act(async () => void (await agentPresetsStore.getState().delete(PROJECT, "p1")));
-    await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Preset deleted"));
+    await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Choose another…"));
   });
 
   it('counts what its last launch went without, "2 missing", each by name and why', async () => {
@@ -178,12 +228,13 @@ describe("a terminal's preset in its edit panel", () => {
   it("opens Settings on Agent presets from its Edit", async () => {
     await show(terminal({ presetId: "p1" }));
     await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Frontend"));
-    const edit = presetLine()!.parentElement!.querySelector<HTMLButtonElement>("button")!;
-    expect(edit.textContent).toBe("Edit");
+    const edit = [...presetLine()!.parentElement!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Edit")!;
     await act(async () => edit.click());
     const { workspaces, activeId } = workspacesStore.getState();
     expect(workspaces.find((w) => w.id === activeId)?.kind).toBe("settings");
     expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
+    // The preset it names, not the first of the list.
+    expect(presetsIntentStore.getState().intent).toEqual({ kind: "edit", projectId: PROJECT, presetId: "p1" });
   });
 
   it("names the preset's model, effort and permission where the terminal sets none of its own", async () => {

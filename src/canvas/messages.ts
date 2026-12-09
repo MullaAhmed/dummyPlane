@@ -202,8 +202,11 @@ export const canvasMessages = defineMessages(
       missingTag: "missing",
       // General, under Next launch: the agent preset the terminal starts from.
       preset: "Preset",
-      // Its preset was deleted since: it launches without one.
-      presetDeleted: "Preset deleted",
+      // Its preset was deleted since: it launches without one, and the choice stands open for another.
+      presetDeleted: "Preset deleted: the next launch starts without one",
+      presetChooseAnother: "Choose another…",
+      // The choices of the Preset row: the repo's presets, and none.
+      presetNone: "No preset",
       // Under the preset's name: the switches of the other tabs and the fields above act on top of it, for this terminal.
       presetNote: "Its own settings here act on top of the preset",
       // Under the preset: what its last launch went without.

@@ -37,8 +37,8 @@ import type { TerminalPayload } from "@/nodes/types";
 import { canInstallPlugin, installPresetPlugin } from "@/agentPresets/installPlugin";
 import { agentPresetsMessages } from "@/agentPresets/messages";
 import { missingText } from "@/agentPresets/presetLists";
-import { editPresets } from "@/agentPresets/presetsPanelState";
-import { presetBaseline, useTerminalPreset } from "@/agentPresets/terminalPreset";
+import { showPreset } from "@/agentPresets/presetsIntentStore";
+import { presetBaseline, useRepoPresets, useTerminalPreset } from "@/agentPresets/terminalPreset";
 import type { AgentPreset } from "@/agentPresets/types";
 import { useActivity } from "@/store/agentActivity";
 import { nodeNameOf, nodesStore, sessionOf, updateSession, useNodes, type NodeRecord } from "@/store/nodes";
@@ -218,6 +218,8 @@ function General({
   const cli = agent ? AGENTS[agent].label : "";
   /** A row shows where its CLI's cell is built (the capability table): never one it would ignore. */
   const takes = (setting: "model" | "effort" | "permission") => agent !== undefined && takesSetting(agent, setting);
+  // The repo's presets, the choices of the Preset row: read for a Claude terminal a preset may apply to.
+  const repo = useRepoPresets(nodeId, claude && !fleet && !session?.role && !session?.extras);
   const ids = { name: useId(), model: useId(), permission: useId(), account: useId(), shell: useId(), command: useId() };
   const ownModel = useOwnModelLabel(nodeId, session, running);
   // A CLI that lists its models (Codex's catalog) names them here, and its effort levels follow the model chosen.
@@ -325,7 +327,9 @@ function General({
           </p>
           <Rows>
             {/* The agent preset it starts from: its settings first, this panel's on top of them. */}
-            {claude && !fleet && session.presetId && <PresetRow nodeId={nodeId} session={session} />}
+            {claude && !fleet && (session.presetId || (!session.role && !session.extras && repo.presets.length > 0)) && (
+              <PresetRow nodeId={nodeId} session={session} presets={repo.presets} projectId={repo.projectId} onChoose={(presetId) => setLaunch({ presetId, presetMissing: undefined })} />
+            )}
             {agent && takes("model") && (
               <Row label={t.model} htmlFor={ids.model} note={claude ? <RunningModel nodeId={nodeId} running={running} /> : models.state === "error" ? <span data-models-error>{t.modelsFailed(models.message.split(/\r?\n/)[0])}</span> : undefined}>
                 {claude ? (
@@ -405,7 +409,7 @@ function General({
  * longer has it (the launch went without one), with a way to the preset's section. Under it, what its last launch went
  * without, by name and why ("2 missing"). Nothing here edits the preset: the panel's settings act on top of it.
  */
-function PresetRow({ nodeId, session }: { nodeId: string; session: TerminalPayload }) {
+function PresetRow({ nodeId, session, presets, projectId, onChoose }: { nodeId: string; session: TerminalPayload; presets: readonly AgentPreset[]; projectId: string | null; onChoose: (presetId: string | undefined) => void }) {
   const t = useMessages(canvasMessages).selection;
   const words = useMessages(agentPresetsMessages).missing;
   const loading = useMessages(canvasMessages).loading;
@@ -420,7 +424,7 @@ function PresetRow({ nodeId, session }: { nodeId: string; session: TerminalPaylo
       noteId={`${id}-note`}
       note={
         <>
-          {!gone && <span className="block">{t.presetNote}</span>}
+          <span className="block">{gone ? t.presetDeleted : t.presetNote}</span>
           {missing.length > 0 && (
             <span data-preset-missing className="mt-1 flex flex-col gap-0.5">
               <span className="flex items-center gap-1 text-dp-text-2">
@@ -454,12 +458,26 @@ function PresetRow({ nodeId, session }: { nodeId: string; session: TerminalPaylo
       }
     >
       <div className="flex h-7 min-w-0 items-center gap-1">
-        <p data-preset={gone ? "deleted" : (preset?.id ?? session.presetId)} className={cn("min-w-0 flex-1 truncate text-xs", gone ? "text-dp-text-2" : "text-dp-text")}>
-          {gone ? t.presetDeleted : (preset?.name ?? loading)}
-        </p>
-        <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={editPresets} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
-          {t.editPreset}
-        </Button>
+        {/* The repo's presets and none: a change is a launch setting, so the panel offers its restart as for any other. */}
+        <Select value={gone ? "" : (session.presetId ?? NONE)} onValueChange={(next) => next !== (session.presetId ?? NONE) && onChoose(next === NONE ? undefined : next)}>
+          <SelectTrigger id={`${id}-preset`} size="sm" aria-label={t.preset} data-preset={gone ? "deleted" : (session.presetId ?? "none")} className={CHOICE}>
+            <SelectValue placeholder={t.presetChooseAnother}>{!gone && (session.presetId ? (preset?.name ?? loading) : t.presetNone)}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value={NONE}>{t.presetNone}</SelectItem>
+            {presets.map((p) => (
+              <SelectItem key={p.id} value={p.id}>
+                {p.name}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {/* Edit opens the preset this one names, not the first of the list. Nothing to edit once it is gone or none. */}
+        {!gone && session.presetId && projectId && (
+          <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={() => showPreset(projectId, session.presetId!)} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
+            {t.editPreset}
+          </Button>
+        )}
       </div>
     </Row>
   );

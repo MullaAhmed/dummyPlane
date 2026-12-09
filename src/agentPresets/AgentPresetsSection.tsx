@@ -80,6 +80,8 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
     if (note.kind === "fresh") {
       setChosenId(note.presetId);
       setFreshId(note.presetId);
+    } else if (note.kind === "edit") {
+      setChosenId(note.presetId);
     } else {
       setTemplate(templates.find((candidate) => candidate.id === note.templateId) ?? null);
     }

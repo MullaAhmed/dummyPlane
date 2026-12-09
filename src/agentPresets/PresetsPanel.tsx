@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Plus, Settings2, SlidersHorizontal, X } from "lucide-react";
+import { Plus, Settings2, SlidersHorizontal, TriangleAlert, X } from "lucide-react";
 import { agentsStore, isAvailable, useAgents } from "@/agents/agentsStore";
 import { AGENTS } from "@/agents/catalog";
 import { requestUi } from "@/commands/uiRequests";
@@ -14,6 +14,7 @@ import { modelLabel } from "@/mission/router";
 import { IconButton, ToolButton } from "@/shell/buttons";
 import { CrashNotice } from "@/shell/CrashNotice";
 import { useProjects } from "@/store/projects";
+import { useActiveFolder } from "@/store/workspaceFolder";
 import { isCanvas, useWorkspaces } from "@/store/workspaces";
 import { createBlankPreset } from "./createPreset";
 import { launchPresetAt } from "./launchPreset";
@@ -23,6 +24,7 @@ import { presetCounts } from "./presetLists";
 import { endPresetDrag, onPresetDropTaken, startPresetDrag } from "./presetDrag";
 import { editPresets } from "./presetsPanelState";
 import { showFreshPreset, showTemplate } from "./presetsIntentStore";
+import { usePresetMissing } from "./presetMissing";
 import { agentPresetsStore, useAgentPresets } from "./store";
 import { TemplateMenu } from "./TemplateMenu";
 import { AGENT_PRESET_TEMPLATES, type AgentPresetTemplate } from "./templates";
@@ -273,6 +275,8 @@ function PanelRow(props: {
   const installed = useAgents((s) => !s.loaded || isAvailable(s.agents, preset.agent));
   const canvas = props.canvas && installed;
   const summary = [preset.model ? modelLabel(preset.model) : t.routerShort, ...presetCounts(preset, t.counts)].join(" · ");
+  // What a start from it here would go without, as the Settings section reads it: a plugin this PC lacks is marked, not found out after.
+  const missing = usePresetMissing(useActiveFolder().folder, installed ? preset : undefined);
   return (
     <div className="flex items-start gap-1">
       <button
@@ -310,6 +314,12 @@ function PanelRow(props: {
             {installed ? summary : t.panel.notInstalled(meta.label)}
           </span>
           <Marks isDefault={props.isDefault} isSubagentDefault={props.isSubagentDefault} />
+          {missing && missing.length > 0 && (
+            <span data-preset-missing title={missing.map((item) => item.name).join(", ")} className="flex shrink-0 items-center gap-1 text-dp-text-2">
+              <TriangleAlert aria-hidden className="size-3 text-dp-wait" />
+              {t.missing.count(missing.length)}
+            </span>
+          )}
         </span>
       </button>
       {!installed && (
