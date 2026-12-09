@@ -1,3 +1,4 @@
+import { can } from "@/agents/capabilities";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { createGroupFrame, groupInfoOf, insertIntoFrame, type Rect } from "@/canvas/groups";
 import { createNodeElement, NODE_SIZE, nodeKindOf } from "@/canvas/nodeElement";
@@ -94,7 +95,7 @@ export function managerPayload(fleetId: string, mission: Mission, agent: AgentId
   if (mission.permission) payload.permission = mission.permission;
   // A typed mission's scratch folder, read from the store: the go-ahead sets it after the mission it hands here was read.
   const scratch = missionScratch(fleetId);
-  if (scratch && agent === "claude") payload.addDirs = [scratch];
+  if (scratch && can(agent, "addDirs")) payload.addDirs = [scratch];
   return payload;
 }
 

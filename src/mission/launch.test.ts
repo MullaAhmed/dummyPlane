@@ -2642,12 +2642,12 @@ describe("a typed fleet's go-ahead (docs/design/fleets.md, \"How it applies\")",
     expect(relaunchTerminal).toHaveBeenCalledWith("batman", expect.objectContaining({ addDirs: [SCRATCH] }), "new");
   });
 
-  it("gives a Codex team no grant, which has none", async () => {
+  it("gives a Codex team the grant too: it takes --add-dir", async () => {
     await typedSetup();
     nodesStore.getState().update("chef", { session: { ...session, agent: "codex" } });
     await launchMission("chef");
     expect(opened().agent).toBe("codex");
-    expect(opened()).not.toHaveProperty("addDirs");
+    expect(opened().addDirs).toHaveLength(1);
   });
 
   it("types into each agent its role, its folders and its commit rule, after its sub-task", async () => {

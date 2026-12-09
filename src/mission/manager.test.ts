@@ -203,9 +203,10 @@ describe("the Manager's terminal", () => {
       expect(managerPayload("chef", handed, "claude", "Manager")!.addDirs).toEqual([scratch]);
     });
 
-    it("is granted nothing on Codex, which has no such grant, nor on a mission without a scratch folder", async () => {
+    it("is granted the folder on Codex too, and nothing on a CLI that takes none nor on a mission without a scratch folder", async () => {
       await fleet({ folders: { scratch } });
-      expect(managerPayload("chef", missionOf(nodesStore.getState().nodes.chef)!, "codex", "Manager")).not.toHaveProperty("addDirs");
+      expect(managerPayload("chef", missionOf(nodesStore.getState().nodes.chef)!, "codex", "Manager")).toHaveProperty("addDirs", [scratch]);
+      expect(managerPayload("chef", missionOf(nodesStore.getState().nodes.chef)!, "aider", "Manager")).not.toHaveProperty("addDirs");
       nodesStore.setState({ nodes: {} });
       await fleet({ folders: { reports: "docs/audits/auth" } });
       expect(managerPayload("chef", missionOf(nodesStore.getState().nodes.chef)!, "claude", "Manager")).not.toHaveProperty("addDirs");

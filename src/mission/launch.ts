@@ -1,3 +1,4 @@
+import { can } from "@/agents/capabilities";
 import { groupOf } from "@/canvas/groups";
 import { userIsTyping } from "@/canvas/typing";
 import { talk } from "@/agents/talkWires";
@@ -180,7 +181,8 @@ const agentPayload = (agent: AgentId, name: string, cwd: string, model?: string,
   ...(permission ? { permission } : {}),
   ...(kit.extensions && agent === "claude" ? { extensions: kit.extensions } : {}),
   ...(kit.presetId && agent === "claude" ? { presetId: kit.presetId } : {}),
-  ...(kit.addDirs?.length && agent === "claude" ? { addDirs: [...kit.addDirs] } : {}),
+  // The scratch folder goes to every CLI that takes extra folders (`addDirs`): Claude, Codex and Gemini today.
+  ...(kit.addDirs?.length && can(agent, "addDirs") ? { addDirs: [...kit.addDirs] } : {}),
 });
 
 /** Like a linked agent, a group chosen in the plan may be gone at the go-ahead. */

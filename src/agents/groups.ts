@@ -1,3 +1,4 @@
+import { can } from "@/agents/capabilities";
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import { projectOfWorkspace, withDefaultPreset } from "@/agentPresets/launch";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
@@ -71,7 +72,7 @@ const withModel = (payload: TerminalPayload, model: string | undefined): Termina
 const withPermission = (payload: TerminalPayload, permission: Permission | undefined): TerminalPayload => (permission ? { ...payload, permission } : payload);
 const withExtensions = (payload: TerminalPayload, extensions: ExtensionChoice | undefined): TerminalPayload => (extensions && payload.agent === "claude" ? { ...payload, extensions } : payload);
 const withPreset = (payload: TerminalPayload, presetId: string | undefined): TerminalPayload => (presetId && payload.agent === "claude" ? { ...payload, presetId } : payload);
-const withAddDirs = (payload: TerminalPayload, addDirs: readonly string[] | undefined): TerminalPayload => (addDirs?.length && payload.agent === "claude" ? { ...payload, addDirs: [...addDirs] } : payload);
+const withAddDirs = (payload: TerminalPayload, addDirs: readonly string[] | undefined): TerminalPayload => (addDirs?.length && can(payload.agent, "addDirs") ? { ...payload, addDirs: [...addDirs] } : payload);
 
 /** Long enough for a render: a timer, since frames stop while the window is minimized. */
 const MOUNT_MS = 100;
