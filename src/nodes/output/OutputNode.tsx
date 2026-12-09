@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { ParseResult } from "@openuidev/react-lang";
-import { Copy, X } from "lucide-react";
+import { Copy, Maximize2, X } from "lucide-react";
 import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
 import { removeNode } from "@/agents/terminals";
 import { useCanvas } from "@/canvas/canvasStore";
 import { nodeLink } from "@/canvas/nodeElement";
 import { useInFoldedGroup } from "@/nodes/foldedGroup";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
 import { formatClock } from "@/i18n/format";
 import { useMessages } from "@/i18n";
@@ -16,11 +17,13 @@ import { HeaderButton, HeaderMenu, NodeHeader, NodeHeaderEnd, NodeTitle } from "
 import { MissingNode } from "@/nodes/terminal/MissingNode";
 import { frameStyle, NODE_FRAME } from "@/nodes/terminal/frame";
 import { GeneratedText } from "@/openui/GeneratedText";
+import { looksLikeOpenUI } from "@/openui/detect";
 import type { OutputActions } from "@/openui/actions";
 import { sameVerdict, verdictOf, type Verdict } from "@/openui/verdict";
 import { cn } from "@/lib/utils";
 import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
+import { fadeStyle, useEdges, useFitHeight } from "./fitHeight";
 import { outputMessages } from "./messages";
 import { VerdictMark } from "./VerdictMark";
 
@@ -52,7 +55,10 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
   // In its agent's group (@/agents/placeBeside), a folded group hides it with its members.
   const hidden = useInFoldedGroup(nodeId);
   const [source, setSource] = useState(false);
+  const [enlarged, setEnlarged] = useState(false);
   const body = useRef<HTMLDivElement>(null);
+  // What the output is, as tall as it needs: the node follows it (`./fitHeight.ts`), and the body fades where it is cut.
+  const inner = useRef<HTMLDivElement>(null);
   const title = payload?.title || t.untitled;
   /**
    * What the program's first Callout says, read when the kit has parsed it (it loads on demand, so the header is as it was until
@@ -69,6 +75,10 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
     [ui],
   );
   const verdict = read?.ui === ui ? read.verdict : null;
+  // A program of the kit loads on demand, and shows its source until it has: fit the node to the output, not to that.
+  const settled = source || !looksLikeOpenUI(ui) || read?.ui === ui;
+  useFitHeight(nodeId, inner, !hidden && payload?.autoHeight !== undefined && settled);
+  const edges = useEdges(body, inner, payload !== undefined && !hidden);
 
   // The wheel scrolls the output, not the canvas; Ctrl+wheel still zooms (Excalidraw listens below React's root).
   useEffect(() => {
@@ -112,6 +122,9 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
         <VerdictMark tone={verdict?.tone ?? null} />
         <NodeTitle name={<span className="min-w-0 truncate text-(length:--text-ui) font-medium text-dp-text">{title}</span>} line={line} detail={[title, updated].filter(Boolean).join("\n")} />
         <NodeHeaderEnd>
+          <HeaderButton label={t.enlarge} onClick={() => setEnlarged(true)}>
+            <Maximize2 />
+          </HeaderButton>
           <HeaderButton label={t.copy} onClick={() => copy(asText(payload.ui), t.copied, t.copyFailed)}>
             <Copy />
           </HeaderButton>
@@ -126,9 +139,23 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
         </NodeHeaderEnd>
       </NodeHeader>
       {/* A native scroller: on the zoomed canvas, a ScrollArea's thumb drag would misread the pointer. */}
-      <div ref={body} className="min-h-0 flex-1 overflow-auto p-4 select-text">
-        <GeneratedText text={payload.ui} actions={actions} source={source} title={payload.title} onParseResult={onParseResult} />
+      <div ref={body} className="min-h-0 flex-1 overflow-auto p-4 select-text" style={fadeStyle(edges)}>
+        <div ref={inner}>
+          <GeneratedText text={payload.ui} actions={actions} source={source} title={payload.title} onParseResult={onParseResult} />
+        </div>
       </div>
+      {/* The same output, large: the node is as wide as a column, and an answer with a chart and a table is better read at 960. */}
+      <Dialog open={enlarged} onOpenChange={setEnlarged}>
+        <DialogContent className="sm:max-w-[960px]">
+          <DialogHeader>
+            <DialogTitle className="truncate text-sm font-medium">{title}</DialogTitle>
+            <DialogDescription className="sr-only">{from}</DialogDescription>
+          </DialogHeader>
+          <div className="max-h-[calc(100dvh-10rem)] overflow-auto select-text">
+            <GeneratedText text={payload.ui} actions={actions} source={source} title={payload.title} />
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

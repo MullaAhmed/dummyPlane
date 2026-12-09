@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act } from "react";
 import { createRoot } from "react-dom/client";
-import { afterEach, beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { toast } from "sonner";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { removeNode } from "@/agents/terminals";
@@ -12,7 +12,7 @@ import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { OutputNode } from "./OutputNode";
 
-vi.mock("@excalidraw/excalidraw", () => ({}));
+vi.mock("@excalidraw/excalidraw", () => ({ newElementWith: (e: object, patch: object) => ({ ...e, ...patch }), CaptureUpdateAction: { NEVER: "NEVER" } }));
 vi.mock("@/agents/terminals", () => ({ removeNode: vi.fn() }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
@@ -224,4 +224,88 @@ it("takes the verdict back when the output is updated in place to one without, a
   await update('root = Stack([TextContent("no verdict now")])');
   expect(mark(host)).toBeNull();
   expect(host.querySelector("header [data-node-title]")?.textContent).toBe("Test runFrom Batman");
+});
+
+it("enlarges: the same output in a dialog, with its title, drawn again, its Buttons the same Buttons; Escape closes it", async () => {
+  await addProgram("v-big", 'root = Stack([TextContent("Run"), Callout("error", "Failing", "x"), Button("Fix it", @ToAssistant("Fix the failing test"))])');
+  const host = await render("v-big");
+  expect(document.querySelector("[data-slot='dialog-content']")).toBeNull();
+  await act(async () => button(host, "Enlarge").click());
+  await settle();
+  const big = document.querySelector<HTMLElement>("[data-slot='dialog-content']")!;
+  expect(big.className).toContain("sm:max-w-[960px]");
+  expect(big.querySelector("[data-slot='dialog-title']")?.textContent).toBe("Test run");
+  expect(big.textContent).toContain("Failing");
+  const fix = [...big.querySelectorAll("button")].find((b) => b.textContent === "Fix it")!;
+  await act(async () => fix.click());
+  expect(notify).toHaveBeenCalledWith("batman", "The user clicked “Fix it” in your output “Test run”: Fix the failing test");
+  // One output, one Sent: the node's own Button reads it too.
+  const sentIn = (where: ParentNode) => [...where.querySelectorAll("button")].filter((b) => b.textContent === "Sent");
+  expect(sentIn(host)).toHaveLength(1);
+  expect(sentIn(big)).toHaveLength(1);
+  expect([...host.querySelectorAll("button")].some((b) => b.textContent === "Fix it")).toBe(false);
+  await act(async () => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(document.querySelector("[data-slot='dialog-content']")).toBeNull();
+});
+
+describe("its height follows its content", () => {
+  const observers: (() => void)[] = [];
+  const updateScene = vi.fn();
+  let height = 520;
+
+  beforeEach(() => {
+    observers.length = 0;
+    updateScene.mockReset();
+    height = 520;
+    updateScene.mockImplementation((update: { elements: { height: number }[] }) => void (height = update.elements[0].height));
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        constructor(private callback: () => void) {
+          observers.push(() => this.callback());
+        }
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, get: () => 300 });
+    canvasStore.setState({ api: { getSceneElements: () => [{ id: "v-fit", height, isDeleted: false }], getSceneElementsIncludingDeleted: () => [{ id: "v-fit", height, isDeleted: false }], updateScene } as never });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    delete (HTMLElement.prototype as { offsetHeight?: number }).offsetHeight;
+    canvasStore.setState({ api: null });
+  });
+
+  const fire = () => act(async () => void observers.forEach((observe) => observe()));
+  const wait = (ms: number) => act(async () => void (await new Promise((resolve) => setTimeout(resolve, ms))));
+  const add = (autoHeight?: number) =>
+    nodesStore.getState().create("v-fit", { workspaceId: "w1", kind: "output", payload: { title: "Test run", source: "batman", ui: 'root = Stack([TextContent("Run"), Callout("success", "Fine", "x")])', updatedAt: Date.now(), ...(autoHeight === undefined ? {} : { autoHeight }) } });
+
+  it("fits the node to the output once the kit has drawn it, and not before", async () => {
+    await add(520);
+    const host = await render("v-fit");
+    await fire();
+    await wait(200);
+    expect(updateScene).toHaveBeenCalled();
+    expect(height).toBe(36 + 2 + 32 + 300);
+    expect((nodesStore.getState().nodes["v-fit"].payload as { autoHeight?: number }).autoHeight).toBe(height);
+    expect(host.querySelector("[data-output=v-fit]")).not.toBeNull();
+  });
+
+  it("leaves an output from before, with no height of the app's, and a node a person sized, as they are", async () => {
+    await add();
+    await render("v-fit");
+    await fire();
+    await wait(200);
+    expect(updateScene).not.toHaveBeenCalled();
+    unmount?.();
+    unmount = null;
+    nodesStore.getState().update("v-fit", { autoHeight: 400 });
+    await render("v-fit");
+    await fire();
+    await wait(200);
+    expect(updateScene).not.toHaveBeenCalled();
+  });
 });

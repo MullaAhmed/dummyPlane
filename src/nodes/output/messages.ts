@@ -11,6 +11,7 @@ export const outputMessages = defineMessages({
   verdict: { success: "Verdict: success", warning: "Verdict: warning", danger: "Verdict: error", info: "Verdict: note", neutral: "Verdict" },
   fromGone: "From an agent no longer on the canvas",
   updated: (when: string) => `Updated ${when}`,
+  enlarge: "Enlarge",
   copy: "Copy as text",
   more: "More",
   copySource: "Copy source",

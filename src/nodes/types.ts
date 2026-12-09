@@ -248,6 +248,12 @@ export interface OutputPayload {
   ui: string;
   /** When the agent last showed it (ms). */
   updatedAt: number;
+  /**
+   * The height the app last set the node to, to fit what it shows (`./output/fitHeight.ts`). While the node's element is that height,
+   * it follows its content; when a person has sized it, it is another, and the node is left alone. Missing: an output from before,
+   * left as it was made.
+   */
+  autoHeight?: number;
 }
 
 export type NodePayload = TerminalPayload | FleetPayload | KanbanPayload | FilePayload | OutputPayload | NotePayload;
@@ -262,6 +268,7 @@ export function readOutputPayload(raw: unknown): OutputPayload | null {
     source: typeof r.source === "string" ? r.source : "",
     ui: r.ui,
     updatedAt: typeof r.updatedAt === "number" && Number.isFinite(r.updatedAt) ? r.updatedAt : 0,
+    ...(typeof r.autoHeight === "number" && Number.isFinite(r.autoHeight) && r.autoHeight > 0 ? { autoHeight: r.autoHeight } : {}),
   };
 }
 

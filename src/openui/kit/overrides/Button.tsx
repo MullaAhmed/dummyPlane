@@ -2,7 +2,7 @@ import { defineComponent, useIsStreaming } from "@openuidev/react-lang";
 import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
 import { Button as KitButton } from "@openuidev/react-ui/Button";
 import { Check } from "lucide-react";
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { useMessages } from "@/i18n";
 import { GreyedHint } from "@/shell/GreyedHint";
 import { openLink, useOutputActions } from "../../actions";
@@ -39,7 +39,10 @@ export function planOf(action: unknown): { message: string; url: string } {
   return { message: typeof message === "string" ? message.trim() : "", url: typeof url === "string" ? url : "" };
 }
 
-/** The buttons already sent, by output and button: a re-render, even a remount, does not offer them again. A few hundred outputs at most are kept. */
+/**
+ * The buttons already sent, by output and button: a re-render, even a remount, does not offer them again, nor does the same output
+ * drawn twice (the node and its enlarged dialog): every button of it reads Sent at once. A few hundred outputs at most are kept.
+ */
 const SENT = new Map<string, Set<string>>();
 const wasSent = (scope: string | undefined, key: string) => (scope ? SENT.get(scope)?.has(key) === true : false);
 function markSent(scope: string | undefined, key: string) {
@@ -49,7 +52,13 @@ function markSent(scope: string | undefined, key: string) {
   SENT.delete(scope);
   SENT.set(scope, keys);
   if (SENT.size > 300) SENT.delete(SENT.keys().next().value as string);
+  listeners.forEach((listener) => listener());
 }
+const listeners = new Set<() => void>();
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+};
 
 export interface ButtonViewProps {
   label: string;
@@ -65,8 +74,9 @@ export function ButtonView({ label, action, variant, type, size }: ButtonViewPro
   const streaming = useIsStreaming();
   const { message, url } = planOf(action);
   const key = `${label}\u0000${message || url}`;
-  const [sent, setSent] = useState(() => wasSent(scope, key));
-  const done = sent || wasSent(scope, key);
+  // With no scope (an output drawn outside a node) only this button knows; with one, every copy of the output does.
+  const [sent, setSent] = useState(false);
+  const done = useSyncExternalStore(subscribe, () => wasSent(scope, key)) || sent;
   const noAgent = Boolean(message) && !send;
   const click = () => {
     if (url) openLink(url);

@@ -174,7 +174,8 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
   // neighbour, and into its agent's group when it stands in one.
   const element = createNodeElement("output", { x: source.x + source.width + NODE_GAP + width / 2, y: source.y + height / 2 });
   // The node's row comes before its element: a scene save purges the rows of nodes it does not list.
-  await nodesStore.getState().create(element.id, { workspaceId, kind: "output", payload });
+  // It is made at its cell's height and follows its content from there (`./fitHeight.ts`).
+  await nodesStore.getState().create(element.id, { workspaceId, kind: "output", payload: { ...payload, autoHeight: element.height } });
   // Read after the wait: the scene may have changed meanwhile.
   const now = sceneAccess(workspaceId);
   if (!now) return refuse(t().noCanvas);
