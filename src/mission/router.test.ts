@@ -40,7 +40,7 @@ describe("the model router", () => {
     // A level the map leaves empty, an empty map, a CLI dummyPlane passes no model to: nothing.
     expect(levelModel("codex", "moyen", levels)).toBeUndefined();
     expect(levelModel("codex", "faible", {})).toBeUndefined();
-    expect(levelModel("gemini", "faible", levels)).toBeUndefined();
+    expect(levelModel("aider", "faible", levels)).toBeUndefined();
     expect(cliRouted("claude", {})).toBe(true);
     expect(cliRouted("codex", {})).toBe(false);
     expect(cliRouted("codex", levels)).toBe(true);
@@ -50,7 +50,7 @@ describe("the model router", () => {
     expect(readCliModel(" gpt-5.6-luna ")).toBe("gpt-5.6-luna");
     expect(readCliModel("o4[mini]")).toBe("o4[mini]");
     for (const bad of ["", "  ", "-m", "gpt 5", "gpt;rm", "a".repeat(65), "opus", "claude-haiku-5-5", 5]) expect(readCliModel(bad)).toBeUndefined();
-    expect(readCliLevels({ codex: { faible: "gpt-mini", moyen: "bad model", huge: "gpt-x" }, gemini: { faible: "g" } })).toEqual({ codex: { faible: "gpt-mini" } });
+    expect(readCliLevels({ codex: { faible: "gpt-mini", moyen: "bad model", huge: "gpt-x" }, aider: { faible: "g" } })).toEqual({ codex: { faible: "gpt-mini" } });
     expect(readCliLevels(null)).toEqual({});
     expect(readCliLevels({ codex: "gpt" })).toEqual({});
   });

@@ -93,8 +93,9 @@ it("tells, from the capability table, what each card's CLI gets from dummyPlane"
   await render();
   const line = (id: string) => host.querySelector(`[data-agent-card='${id}'] [data-features]`)!.textContent;
   expect(line("claude")).toBe("Runs Fleets, sub-agents and the usage meter");
-  expect(line("codex")).toBe("Runs Fleets and sub-agents");
-  for (const id of ["gemini", "qwen", "cursor", "opencode", "aider", "ollama"]) expect(line(id), id).toBe("Opens as a terminal on the canvas");
+  expect(line("codex")).toBe("Runs Fleets, sub-agents and the usage meter");
+  expect(line("gemini")).toBe("Runs sub-agents");
+  for (const id of ["qwen", "cursor", "opencode", "aider", "ollama"]) expect(line(id), id).toBe("Opens as a terminal on the canvas");
 });
 
 it("names, for launching an agent, only the routes that exist: the canvas's right-click and the palette's Ctrl+Shift+P, never Ctrl+K", async () => {

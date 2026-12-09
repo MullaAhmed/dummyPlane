@@ -66,10 +66,22 @@ export function codexUp(screen: string): boolean {
   return false;
 }
 
+/**
+ * Gemini's prompt is up and idle: its input box shows the placeholder it draws while nothing is typed ("Type your
+ * message or @path/to/file", Gemini CLI 0.73's source), and no "esc to cancel", which its loading line shows during a
+ * turn. Read from its source, not seen on a screen: Gemini is not installed on the build machine.
+ */
+export function geminiUp(screen: string): boolean {
+  const lines = screen.split("\n");
+  if (lines.some((line) => /esc to cancel/i.test(line))) return false;
+  return lines.some((line) => line.includes("Type your message or @path/to/file"));
+}
+
 /** The CLI's prompt is up; a CLI dummyPlane cannot read is taken at its word. */
 export function promptUp(agent: AgentId, screen: string): boolean {
   if (agent === "claude") return claudeUp(screen);
   if (agent === "codex") return codexUp(screen);
+  if (agent === "gemini") return geminiUp(screen);
   return true;
 }
 
@@ -81,6 +93,8 @@ export function promptUp(agent: AgentId, screen: string): boolean {
  * Codex's ("Trust this folder?") lists "Trust and continue" first: Enter on it, Up otherwise.
  */
 export function trustKey(screen: string, agent: AgentId = "claude"): string | null {
+  // Gemini's is skipped by its launch (`--skip-trust`, an agent's) or the person's to answer: no key from here.
+  if (agent === "gemini") return null;
   if (agent === "codex") {
     if (!/trust this folder\?/i.test(screen)) return null;
     const selected = screen.split("\n").find((line) => line.trimStart().startsWith("›"));

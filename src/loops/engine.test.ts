@@ -556,7 +556,10 @@ describe("what a terminal can take", () => {
   it("needs Codex's prompt for a Codex terminal, and leaves the other agents as they were", () => {
     expect(acceptsInstruction("codex", "› Ask Codex to do anything\n\n  gpt-5.6-luna medium · D:\\code\n  ← for agents · ? for shortcuts")).toBe(true);
     expect(acceptsInstruction("codex", "PS C:\\code> ")).toBe(false);
-    expect(acceptsInstruction("gemini", "anything")).toBe(true);
+    // Gemini's prompt is read from its idle input box (its source, unverified); a CLI that is not read is taken at its word.
+    expect(acceptsInstruction("gemini", "  Type your message or @path/to/file")).toBe(true);
+    expect(acceptsInstruction("gemini", "PS C:\\code> ")).toBe(false);
+    expect(acceptsInstruction("grok", "anything")).toBe(true);
     expect(acceptsInstruction(undefined, "")).toBe(true);
   });
 });

@@ -111,11 +111,11 @@ describe("the levels map, read only in part", () => {
   it("says how much of what was saved is not read: nothing, some of its models, or all of them", () => {
     for (const whole of [null, undefined, {}, { codex: { faible: "gpt-mini", eleve: "gpt-big" } }]) expect(levelsLeftOut(whole), JSON.stringify(whole)).toBe("none");
     // A model no command line would take, a level and a CLI nobody knows: dropped, beside what is kept.
-    for (const part of [{ codex: { faible: "gpt-mini", moyen: "bad model" } }, { codex: { faible: "gpt-mini", autre: "gpt-x" } }, { codex: { faible: "gpt-mini" }, gemini: { faible: "g" } }]) {
+    for (const part of [{ codex: { faible: "gpt-mini", moyen: "bad model" } }, { codex: { faible: "gpt-mini", autre: "gpt-x" } }, { codex: { faible: "gpt-mini" }, aider: { faible: "g" } }]) {
       expect(levelsLeftOut(part), JSON.stringify(part)).toBe("some");
     }
     // Nothing of it is read.
-    for (const all of [{ codex: { moyen: "bad model" } }, { gemini: { faible: "g" } }, { codex: "gpt" }, "x", 4, []]) expect(levelsLeftOut(all), JSON.stringify(all)).toBe("all");
+    for (const all of [{ codex: { moyen: "bad model" } }, { aider: { faible: "g" } }, { codex: "gpt" }, "x", 4, []]) expect(levelsLeftOut(all), JSON.stringify(all)).toBe("all");
   });
 
   it("has its text kept aside before any save, whether some of it or all of it was left out", async () => {

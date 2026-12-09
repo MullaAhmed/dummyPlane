@@ -93,8 +93,8 @@ describe("the capability table: today's abilities, unchanged by it", () => {
     expect(ids(FLEET_CAPABLE)).toEqual(["claude", "codex"]);
   });
 
-  it("makes a team agent of the same two", () => {
-    expect(AGENT_IDS.filter(isTeamAgent)).toEqual(["claude", "codex"]);
+  it("makes a team agent of the same two, and of Gemini once its extension gives it tools (AN-23, unverified)", () => {
+    expect(AGENT_IDS.filter(isTeamAgent)).toEqual(["claude", "codex", "gemini"]);
   });
 
   it("shows the step strip, outputs and boards where the tools reach", () => {
@@ -107,10 +107,10 @@ describe("the capability table: today's abilities, unchanged by it", () => {
     expect(ids(PRESET_AGENTS)).toEqual(["claude"]);
   });
 
-  it("routes models on Claude and Codex, and maps levels for Codex alone", () => {
-    expect(routedAgents()).toEqual(["claude", "codex"]);
-    expect(mappedAgents()).toEqual(["codex"]);
-    expect(ids(MAPPED_CLIS)).toEqual(["codex"]);
+  it("routes models on every team agent that takes one, and maps levels for the CLIs but Claude", () => {
+    expect(routedAgents()).toEqual(["claude", "codex", "gemini"]);
+    expect(mappedAgents()).toEqual(["codex", "gemini"]);
+    expect(ids(MAPPED_CLIS)).toEqual(["codex", "gemini"]);
   });
 
   it("reads the questions of Claude and Codex off the screen", () => {

@@ -36,10 +36,10 @@ export const ROUTER_LEVELS = (Object.values(LEVELS) as { label: string; modelLab
 
 /**
  * The CLIs besides Claude that dummyPlane passes a model to, whose levels the user maps in Settings, from the capability
- * table (`agents/capabilities.json`): Codex alone (`-m`). Claude's levels are LEVELS'. Ollama's model is what its terminal launches, never a sub-agent's or a team
+ * table (`agents/capabilities.json`): Codex and Gemini (`-m`). Claude's levels are LEVELS'. Ollama's model is what its terminal launches, never a sub-agent's or a team
  * agent's, and the other CLIs take no model from dummyPlane.
  */
-export type MappedCli = "codex";
+export type MappedCli = "codex" | "gemini";
 export const MAPPED_CLIS: readonly MappedCli[] = mappedAgents() as MappedCli[];
 const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 

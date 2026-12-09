@@ -392,9 +392,9 @@
           "check": "cli-not-installed"
         },
         "ready": {
-          "state": "buildable",
-          "how": "SessionStart hook or -i",
-          "source": "S10",
+          "state": "built",
+          "how": "its input placeholder \"Type your message or @path/to/file\" with no \"esc to cancel\" (read from its 0.73 source, not seen on a screen)",
+          "source": "src/mission/ready.ts",
           "check": "cli-not-installed"
         },
         "trust": {

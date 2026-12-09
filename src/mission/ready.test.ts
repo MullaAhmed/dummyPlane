@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { claudeUp, codexUp, promptUp, TRUST_QUIET_MS, trustKey, whenReady, type ReadyProbe } from "./ready";
+import { claudeUp, codexUp, geminiUp, promptUp, TRUST_QUIET_MS, trustKey, whenReady, type ReadyProbe } from "./ready";
 
 const TRUST = "Accessing workspace:\n\nQuick safety check: Is this a project you created or one you trust?\n\n❯ No, exit\n  Yes, I trust this folder\n\nEnter to confirm · Esc to cancel";
 const TRUST_YES = TRUST.replace("❯ No, exit\n  Yes", "  No, exit\n❯ Yes");
@@ -63,6 +63,24 @@ describe("trustKey", () => {
   });
 });
 
+describe("Gemini's screens (from its source, not seen)", () => {
+  const IDLE = "\n ╭──────────────────────────────╮\n │ >   Type your message or @path/to/file │\n ╰──────────────────────────────╯\n  ~/code (main*)   no sandbox (see /docs)   gemini-2.5-pro (100% context left)";
+  const WORKING = "⠏ Thinking… (esc to cancel, 4s)\n" + IDLE;
+
+  it("is up on its empty input box only: not mid-turn, not on a question, not on a shell", () => {
+    expect(geminiUp(IDLE)).toBe(true);
+    expect(geminiUp(WORKING)).toBe(false);
+    expect(geminiUp("Do you trust the files in this folder?\n1. Trust folder\n2. Don't trust")).toBe(false);
+    expect(geminiUp("PS D:\\code> gemini")).toBe(false);
+    expect(promptUp("gemini", IDLE)).toBe(true);
+    expect(promptUp("gemini", "")).toBe(false);
+  });
+
+  it("presses no key on its trust question: an agent's launch skips it, a person's is theirs", () => {
+    expect(trustKey("Do you trust the files in this folder?\n● 1. Trust folder (code)\n  3. Don't trust", "gemini")).toBeNull();
+  });
+});
+
 describe("Codex's screens", () => {
   it("is up on its idle prompt only: not mid-turn, not with text typed, not on its trust question nor a shell", () => {
     expect(codexUp(CODEX)).toBe(true);
@@ -72,7 +90,8 @@ describe("Codex's screens", () => {
     expect(codexUp("PS D:\\temp\\spike\\repo> codex")).toBe(false);
     expect(promptUp("codex", CODEX)).toBe(true);
     expect(promptUp("claude", CODEX)).toBe(false);
-    expect(promptUp("gemini", "")).toBe(true);
+    // A CLI dummyPlane cannot read is taken at its word.
+    expect(promptUp("grok", "")).toBe(true);
   });
 
   it("confirms only « Trust and continue », and reads Claude's prompt as no question of its own", () => {
