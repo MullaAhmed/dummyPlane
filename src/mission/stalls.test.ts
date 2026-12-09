@@ -7,9 +7,13 @@ import { agentMessages } from "@/mcp/messages";
 import { recordNotification } from "@/notifications/capture";
 import { freshText } from "@/nodes/terminal/registry";
 import { agentActivityStore } from "@/store/agentActivity";
+import { LIMIT_SCREEN, LIMIT_SCREEN_NARROW, SPEND_LIMIT } from "@/usage/limit.fixture";
+import { limitHeld, limitHold } from "@/usage/limit";
+import { usageStore } from "@/usage/usageStore";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { installMissionClock } from "./clock";
+import { pumpQueue } from "./queue";
 import { notify } from "./events";
 import type { MissionFlow } from "./flow";
 import type { Member, Mission } from "./mission";
@@ -24,6 +28,7 @@ vi.mock("@/agents/talkWires", () => ({ talk: vi.fn() }));
 vi.mock("@/nodes/terminal/registry", () => ({ freshText: vi.fn(() => "") }));
 vi.mock("@/notifications/capture", () => ({ recordNotification: vi.fn() }));
 vi.mock("@/shell/waitingAlert", () => ({ alertStuck: vi.fn() }));
+vi.mock("./queue", async (importOriginal) => ({ ...(await importOriginal<typeof import("./queue")>()), pumpQueue: vi.fn(() => Promise.resolve()) }));
 
 const min = 60_000;
 const member = (nodeId: string, name: string): Member => ({ nodeId, name, task: `${name}'s task`, budgetMin: 600, linked: false, branch: `b-${nodeId}`, worktree: "w", sentAt: 0 });
@@ -496,5 +501,225 @@ describe("the open work of a mission with phases", () => {
     const m = done({ flow: flow({ opened: ["Explore", "Build"], planned: ["Explore", "Build"] }), members: [through("Thor", "Scout it")], queue: [{ title: "Make", brief: "b", budgetMin: 10, phase: "Build" }] });
     expect(phasesLeft(m)).toBeNull();
     expect(openWork(m)).toEqual([]);
+  });
+});
+
+describe("an agent that hit its usage limit", () => {
+  // 19 Nov 07:44 IST, a 5-hour limit that resets at 10:20am IST: the hit and the reset of the real session.
+  const hit = Date.parse("2026-11-19T02:14:05.361Z");
+  const reset = 1795063800_000;
+  const AFTER = reset + 2 * min;
+  const screens = (map: Record<string, string>) => vi.mocked(freshText).mockImplementation((id) => map[id] ?? "");
+  const limitLine = (to: string) => lines().filter(([target]) => target === to).map(([, line]) => line as string);
+  let born = 0;
+  const spawn = async (spawnedBy = "parent") => {
+    const id = `lim${++born}`;
+    await nodesStore.getState().create(id, {
+      workspaceId: "w1",
+      kind: "terminal",
+      payload: { title: "Luke", name: "Luke", agent: "claude", cwd: "C:/w", shell: "default", command: "", spawnedBy },
+    });
+    terminalStatusStore.getState().set(id, { state: "running" });
+    act(id, "working", 0);
+    return id;
+  };
+  afterEach(() => {
+    for (let i = 1; i <= born; i++) nodesStore.getState().update(`lim${i}`, { lastReport: { status: "done", summary: "ok" } });
+  });
+
+  it("tells its runner one line, the user once, and holds the queues; its idleness is no stall meanwhile", () => {
+    act("batman", "idle", hit);
+    screens({ batman: LIMIT_SCREEN });
+    checkStalls(hit + 15_000);
+    checkStalls(hit + 30_000);
+    checkStalls(hit + 10 * min);
+    checkStalls(hit + 60 * min);
+    expect(lines()).toEqual([["chef", expect.stringContaining("Batman stopped at the usage limit (the 5-hour limit). It resets at 10:20am (Asia/Kolkata)")]]);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(toast.warning).toHaveBeenCalledWith("Usage limit reached · resets 10:20am (Asia/Kolkata)", expect.objectContaining({ description: expect.stringContaining("Batman stopped at it: missions start no new agent") }));
+    expect(recordNotification).toHaveBeenCalledTimes(1);
+    expect(limitHold()).toEqual({ until: reset, resets: "10:20am (Asia/Kolkata)" });
+  });
+
+  it("is told by a Manager's team agent to the Manager and the Fleet, once the user", () => {
+    act("aquaman", "idle", hit);
+    screens({ aquaman: LIMIT_SCREEN });
+    checkStalls(hit + 15_000);
+    expect(lines().map(([to]) => to).sort()).toEqual(["boss", "sitter"]);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+  });
+
+  it("is told to a sub-agent's parent, who hears no 'idle' line from it for the hours it waits", async () => {
+    const id = await spawn();
+    act(id, "idle", hit);
+    screens({ [id]: LIMIT_SCREEN });
+    checkStalls(hit + 15_000);
+    checkStalls(hit + 2 * 60 * min);
+    expect(lines()).toEqual([["parent", expect.stringContaining("Luke stopped at the usage limit")]]);
+  });
+
+  it("is one notification and one line each for agents that hit it together, the runner told of each", () => {
+    act("batman", "idle", hit);
+    act("aquaman", "idle", hit + 1000);
+    screens({ batman: LIMIT_SCREEN, aquaman: LIMIT_SCREEN });
+    checkStalls(hit + 15_000);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    // A third agent hitting the same limit later is the same one: no second notification.
+    act("boss", "idle", hit + 2000);
+    screens({ batman: LIMIT_SCREEN, aquaman: LIMIT_SCREEN, boss: LIMIT_SCREEN });
+    checkStalls(hit + 30_000);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(limitLine("chef")).toHaveLength(1);
+  });
+
+  it("types nothing into a runner at the limit too: its line would bounce, and end its own wait", () => {
+    act("aquaman", "idle", hit);
+    act("boss", "idle", hit);
+    screens({ aquaman: LIMIT_SCREEN, boss: LIMIT_SCREEN });
+    checkStalls(hit + 15_000);
+    expect(limitLine("boss")).toEqual([]);
+    // Its Fleet hears of both, in one line: the Manager is a team agent's runner and an agent at the limit itself.
+    expect(limitLine("sitter")).toEqual([expect.stringContaining("Aquaman, Boss stopped at the usage limit")]);
+  });
+
+  it("holds until the reset, then tells the runner to resume, the queues move, and nothing is held", async () => {
+    act("batman", "idle", hit);
+    screens({ batman: LIMIT_SCREEN });
+    checkStalls(hit + 15_000);
+    vi.mocked(notify).mockClear();
+    checkStalls(reset - 1000);
+    checkStalls(reset + 30_000);
+    expect(notify).not.toHaveBeenCalled();
+    expect(limitHeld()).toBe(true);
+    checkStalls(AFTER);
+    checkStalls(AFTER + 15_000);
+    expect(lines()).toEqual([["chef", "The usage limit has reset: resume Batman. It stopped at the limit and is still idle: tell it to carry on from where it stopped."]]);
+    expect(limitHeld()).toBe(false);
+    await vi.waitFor(() => expect(pumpQueue).toHaveBeenCalledWith("chef"));
+    // The screen still shows it, long after: not held again, nor "idle for 5 h" at once: that counts from the reset.
+    checkStalls(AFTER + 5 * min);
+    expect(limitHeld()).toBe(false);
+    expect(notify).toHaveBeenCalledTimes(1);
+    checkStalls(AFTER + MEMBER_IDLE_MS);
+    expect(lines()[1]).toEqual(["chef", expect.stringContaining("Batman (Batman's task) has been idle for 10 min without reporting")]);
+  });
+
+  it("says nothing to resume when Claude continued by itself, and lets the queues go", async () => {
+    act("batman", "idle", hit);
+    screens({ batman: LIMIT_SCREEN });
+    checkStalls(hit + 15_000);
+    vi.mocked(notify).mockClear();
+    // At the reset it picks the task up on its own: at work again.
+    act("batman", "working", reset + 1000);
+    checkStalls(AFTER);
+    expect(notify).not.toHaveBeenCalled();
+    expect(limitHeld()).toBe(false);
+    await vi.waitFor(() => expect(pumpQueue).toHaveBeenCalled());
+  });
+
+  it("is let go when the agent went on past it (a /login to another account), its screen answered", () => {
+    act("batman", "idle", hit);
+    screens({ batman: LIMIT_SCREEN });
+    checkStalls(hit + 15_000);
+    expect(limitHeld()).toBe(true);
+    act("batman", "working", hit + 5 * min);
+    screens({ batman: LIMIT_SCREEN + "\n\n● Back on it: reading the file again." });
+    act("batman", "idle", hit + 6 * min);
+    checkStalls(hit + 7 * min);
+    expect(limitHeld()).toBe(false);
+  });
+
+  it("holds on while the agent works at the limit a moment (a line typed in bounced), told once", () => {
+    act("batman", "idle", hit);
+    screens({ batman: LIMIT_SCREEN });
+    checkStalls(hit + 15_000);
+    act("batman", "working", hit + 20_000);
+    checkStalls(hit + 25_000);
+    act("batman", "idle", hit + 30_000);
+    checkStalls(hit + 45_000);
+    expect(limitHeld()).toBe(true);
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(limitLine("chef")).toHaveLength(1);
+  });
+
+  it("is told to resume, with no hold, when its reset passed before dummyPlane looked", () => {
+    act("batman", "idle", hit);
+    screens({ batman: LIMIT_SCREEN_NARROW });
+    checkStalls(AFTER);
+    expect(limitHeld()).toBe(false);
+    expect(toast.warning).not.toHaveBeenCalled();
+    expect(lines()).toEqual([["chef", expect.stringContaining("The usage limit has reset: resume Batman")]]);
+    checkStalls(AFTER + 15_000);
+    expect(notify).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes the reset from the status line when its screen gives a time it cannot read: a weekly limit days away", () => {
+    const week = Date.parse("2026-11-25T13:55:07Z");
+    const weekReset = 1795640400_000 + 3 * 24 * 3_600_000;
+    act("batman", "idle", week);
+    screens({ batman: "  ⎿  You've hit your weekly limit · resets on the 28th (Asia/Kolkata)\n\n❯ " });
+    // Its account's window is not full, or resets in the past: no time to wait for.
+    usageStore.setState({ accountLimits: { "": { models: [], at: week, sevenDay: { usedPercent: 60, resetsAt: weekReset } } }, nodeAccounts: { batman: { account: "", at: week, last: null } } });
+    checkStalls(week + 15_000);
+    expect(limitHeld()).toBe(false);
+    forgetStalls();
+    vi.clearAllMocks();
+    usageStore.setState({ accountLimits: { "": { models: [], at: week, sevenDay: { usedPercent: 100, resetsAt: weekReset } } } });
+    checkStalls(week + 30_000);
+    expect(limitHold()).toEqual({ until: weekReset, resets: expect.any(String) });
+    expect(lines()).toEqual([["chef", expect.stringContaining("Batman stopped at the usage limit (the weekly limit). It resets at")]]);
+    usageStore.setState({ accountLimits: {}, nodeAccounts: {} });
+  });
+
+  it("tells a limit with no reset time to its runner and the user, and holds nothing", () => {
+    act("batman", "idle", hit);
+    screens({ batman: `  ⎿  ${SPEND_LIMIT}\n\n❯ ` });
+    checkStalls(hit + 15_000);
+    expect(limitHeld()).toBe(false);
+    expect(lines()).toEqual([["chef", expect.stringContaining("Its screen gives no reset time, so only the user can lift it")]]);
+    expect(toast.warning).toHaveBeenCalledWith("Usage limit reached", expect.anything());
+  });
+
+  it("is not a quote: a screen that mentions it, or went on past it, tells and holds nothing", () => {
+    act("batman", "idle", hit);
+    screens({ batman: "● Claude said:\n  You've hit your 5-hour limit · resets 10:20am (Asia/Kolkata)\n\n❯ " });
+    checkStalls(hit + 15_000);
+    screens({ batman: LIMIT_SCREEN + "\n● Read(src/a.ts)" });
+    checkStalls(hit + 30_000);
+    expect(notify).not.toHaveBeenCalled();
+    expect(limitHeld()).toBe(false);
+  });
+
+  it("leaves a plain stop to the stall lines as before: idle too long, and stopped with no limit text", async () => {
+    // The plain idle of a team agent: told at 10 min, the screen carrying no limit.
+    act("batman", "idle", hit);
+    screens({ batman: "● Done with the first part.\n\n❯ " });
+    checkStalls(hit + MEMBER_IDLE_MS);
+    expect(lines()).toEqual([["chef", expect.stringContaining("has been idle for 10 min without reporting")]]);
+    // A sub-agent whose agent stopped: A2's "stopped" line, whatever its screen said.
+    vi.mocked(notify).mockClear();
+    const id = await spawn();
+    checkStalls(hit);
+    terminalStatusStore.getState().set(id, { state: "exited", code: 1 });
+    checkStalls(hit + 15_000);
+    expect(lines()).toEqual([["parent", expect.stringContaining("Your sub-agent Luke stopped with no report")]]);
+  });
+
+  it("is watched by the clock itself", () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(hit);
+      // Its budget runs from now: no overrun line from the same look.
+      updateMember("chef", "batman", { sentAt: hit });
+      act("batman", "idle", hit);
+      screens({ batman: LIMIT_SCREEN });
+      const stop = installMissionClock();
+      vi.advanceTimersByTime(30_000);
+      stop();
+      expect(limitHeld()).toBe(true);
+      expect(limitLine("chef")).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

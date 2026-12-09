@@ -480,6 +480,18 @@ export const agentMessages = defineMessages({
       ended: (name: string) =>
         `Your sub-agent ${name} stopped with no report: its agent no longer runs, so a message would not reach it. See what it did with read_agent, then take over its work.`,
       closed: (name: string) => `Your sub-agent ${name} was closed with no report: it can no longer be read or messaged. Take over its work if it is still needed.`,
+      // The usage limit (`@/mission/stalls`): its runner hears it once for each agent that hit it, and again at the reset.
+      limitHit: (names: readonly string[], limit: string, resets: string | null) => {
+        const them = names.length === 1 ? "it" : "them";
+        return (
+          `${names.join(", ")} stopped at the usage limit${limit ? ` (the ${limit} limit)` : ""}. ` +
+          (resets
+            ? `It resets at ${resets}: nothing runs on the account before, so do not message ${them} or start new work meanwhile. dummyPlane starts no new agent of a mission until then, and tells you when to resume ${them}.`
+            : `Its screen gives no reset time, so only the user can lift it: do not message ${them} meanwhile.`)
+        );
+      },
+      limitReset: (names: readonly string[]) =>
+        `The usage limit has reset: resume ${names.join(", ")}. ${names.length === 1 ? "It stopped" : "They stopped"} at the limit and ${names.length === 1 ? "is" : "are"} still idle: tell ${names.length === 1 ? "it" : "them"} to carry on from where ${names.length === 1 ? "it" : "they"} stopped.`,
       /**
        * `caller`: what the one refused can do next. A Fleet with a mission under way, or its Manager, queues the task
        * (add_tasks); a Fleet with none, or a manager sub-agent, has no shell either and waits for a report; an agent
@@ -1253,6 +1265,7 @@ export const agentMessages = defineMessages({
       alreadyLeft: (name: string) => `${name} already left its task to a new agent.`,
       noSeat: (seats: Seats) => seatsFull(seats, ["agent", "agents"], MISSION_LIMIT, "The next task starts as soon as one reports."),
       windingDown: "The end of the night is near: the queue gives out no more tasks.",
+      limitHeld: (resets: string) => `The usage limit holds: no new agent starts before it resets${resets ? ` at ${resets}` : ""}. Call again then, or leave the task in the queue: it starts on its own at the reset.`,
       handover: (name: string, report: string, branch: string) =>
         `Taking over ${name}'s work: ${report}. Its branch ${branch}: merge it into yours to start from its work.`,
       /** reassign to "new" from an agent that stopped before finishing: its successor opens in its worktree. */

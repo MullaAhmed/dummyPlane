@@ -358,6 +358,10 @@ export const missionMessages = defineMessages({
     stuckTitle: (name: string, min: number) => `${name} has been waiting for you for ${min} min`,
     stuckQuestion: (what: string | undefined) => what ?? "A dialog is open in its terminal",
     stuckLogin: "Its login expired: run /login in its terminal",
+    // The usage limit (`./stalls.ts`): one popup and panel entry for the account, not one for each agent that hit it.
+    limitTitle: (resets: string | null) => (resets ? `Usage limit reached · resets ${resets}` : "Usage limit reached"),
+    limitBody: (names: readonly string[], holds: boolean) =>
+      `${names.join(", ")} stopped at it: ` + (holds ? "missions start no new agent until it resets, then their runners are told to resume" : "its screen gives no reset time, only you can lift it"),
     overBudgetTwice: (name: string, budget: number) => `${name} has gone over twice its budget (${budget} min) without reporting`,
     // The toast when the user starts a mission's agent again while the team is full (`./restartWatch.ts`).
     pastMaxAgents: (name: string, mission: string, active: number, max: number) =>

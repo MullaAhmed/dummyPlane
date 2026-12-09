@@ -2,6 +2,7 @@ import { messages } from "@/i18n";
 import { cardDone, startMissionCards } from "@/kanban/fleetBoards";
 import { agentMessages } from "@/mcp/messages";
 import { nodesStore } from "@/store/nodes";
+import { limitHold } from "@/usage/limit";
 import { activeCount, freeSeat, holdSeat, moving, oneAtATime, seatHeld, seatsHeld, seatsOf } from "./active";
 import { duplicateWork } from "./activeWork";
 import { capHold, withinCaps } from "./caps";
@@ -32,6 +33,12 @@ const memberNow = (fleetId: string, nodeId: string) => missionNow(fleetId)?.memb
 
 /** New work may start: the mission runs, its fleet is open, and it is not winding down. */
 const canStart = (fleetId: string, mission: Mission) => mission.state === "en_cours" && !noNewWork(mission, Date.now()) && !isFleetClosed(fleetId);
+
+/**
+ * The account's usage limit holds (`@/usage/limit`, read from the agents' screens by `./stalls`): a new agent would stop
+ * at once, so none starts until the reset. Not in `canStart`: a merge goes on, it needs no agent.
+ */
+const limitHeld = () => limitHold() !== undefined;
 
 /** Fewer than Max agents are at work: one more may start. */
 const seatLeft = (fleetId: string, mission: Mission) => activeCount(fleetId, mission) < mission.maxAgents;
@@ -156,7 +163,7 @@ async function create(fleetId: string, task: QueuedTask): Promise<{ said: string
   // Its turn may come long after it was asked for: all is read again.
   const record = nodesStore.getState().nodes[fleetId];
   const mission = missionOf(record);
-  if (!record || !mission || !canStart(fleetId, mission) || !canvasKnown(fleetId)) return undefined;
+  if (!record || !mission || !canStart(fleetId, mission) || limitHeld() || !canvasKnown(fleetId)) return undefined;
   if (!mission.queue?.some((waiting) => waiting.title === task.title)) return undefined;
   // Read again too: an agent may have taken the task, or its card, while this one waited for its turn.
   if (skipped(fleetId, mission, task)) return undefined;
@@ -214,7 +221,7 @@ async function startNew(fleetId: string, task: QueuedTask): Promise<void> {
 function fill(fleetId: string): Promise<void> {
   settleQueue(fleetId);
   const mission = missionNow(fleetId);
-  if (!mission?.queue?.length || !canStart(fleetId, mission) || !canvasKnown(fleetId)) return Promise.resolve();
+  if (!mission?.queue?.length || !canStart(fleetId, mission) || limitHeld() || !canvasKnown(fleetId)) return Promise.resolve();
   const seats = mission.maxAgents - activeCount(fleetId, mission);
   if (seats <= 0) return Promise.resolve();
   return Promise.all(unclaimed(fleetId, mission).slice(0, seats).map((task) => startNew(fleetId, task))).then(() => undefined);
@@ -259,6 +266,9 @@ function tellIfIdle(fleetId: string) {
   // once it settled, the phases' own news telling what comes next.
   const phase = waiting.length === 0 ? phaseIdleLine(mission) : undefined;
   if (phase === null) return;
+  // A limit holds the queue: it was told to the runner (`./stalls`) and starts on its own at the reset, so not "stuck".
+  // The other lines stay true, and nothing says them again once it lifts.
+  if (limitHeld() && phase === undefined && mission.queue.length > 0 && waiting.length === 0) return;
   // Nobody works, so what a task waits for will not come on its own: say which, not "no new agent could take it".
   const line =
     phase !== undefined
@@ -322,6 +332,8 @@ export async function giveNext(fleetId: string, member: Member): Promise<{ given
   const mission = missionNow(fleetId);
   if (mission && noNewWork(mission, Date.now())) return { refused: t().lines.windingDown };
   if (!mission) return { refused: t().lines.nothingFor(member.name) };
+  const limit = limitHold();
+  if (limit) return { refused: t().lines.limitHeld(limit.resets) };
   if (unclaimed(fleetId, mission, false).length === 0) {
     // Tasks wait, but another agent is on each: say who, the caller reads it here.
     const waiting = (mission.queue ?? []).filter((task) => !seatHeld(fleetId, task.title));

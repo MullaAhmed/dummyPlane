@@ -12,7 +12,10 @@ import { buildSpawnSpec } from "@/nodes/terminal/launch";
 import { relaunchTerminal, stopTerminal } from "@/nodes/terminal/registry";
 import { relaunchSession } from "@/nodes/terminal/session";
 import type { TerminalPayload } from "@/nodes/types";
+import { messages } from "@/i18n";
+import { agentMessages } from "@/mcp/messages";
 import { agentActivityStore } from "@/store/agentActivity";
+import { dropLimit, forgetLimits, holdLimit } from "@/usage/limit";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { isRunning, statusOf, terminalStatusStore } from "@/store/terminalStatus";
 import { toast } from "sonner";
@@ -134,6 +137,56 @@ beforeEach(() => {
     const id = `n${++made}`;
     terminalStatusStore.getState().set(id, { state: "running" });
     return id;
+  });
+});
+
+describe("the usage limit", () => {
+  const limited = { name: "5-hour", resets: "10:20am (Asia/Kolkata)", until: Date.now() + 3_600_000, line: "You've hit your 5-hour limit · resets 10:20am (Asia/Kolkata)", since: Date.now() };
+  afterEach(forgetLimits);
+
+  it("holds the queue: a report merges its branch, no new agent starts and the runner is not told the queue is stuck; at the reset the task starts", async () => {
+    await setup({});
+    holdLimit("aquaman", limited);
+    await afterReport("chef", "batman");
+    expect(missionMerge).toHaveBeenCalled();
+    expect(addTerminal).not.toHaveBeenCalled();
+    expect(missionAddAgent).not.toHaveBeenCalled();
+    expect(missionNow().queue).toEqual([next]);
+    expect(created()).toHaveLength(0);
+    expect(lines()).toEqual([]);
+    await pumpQueue("chef");
+    expect(created()).toHaveLength(0);
+    dropLimit("aquaman");
+    await pumpQueue("chef");
+    expect(created()).toHaveLength(1);
+    expect(missionNow().queue).toEqual([]);
+    expect(addTerminal).toHaveBeenCalledTimes(1);
+  });
+
+  it("refuses next_task while it holds, with the reset time, and starts the agent once it lifts", async () => {
+    await setup({});
+    holdLimit("aquaman", limited);
+    expect(await giveNext("chef", missionNow().members[0])).toEqual({
+      refused: "The usage limit holds: no new agent starts before it resets at 10:20am (Asia/Kolkata). Call again then, or leave the task in the queue: it starts on its own at the reset.",
+    });
+    expect(addTerminal).not.toHaveBeenCalled();
+    forgetLimits();
+    expect(await giveNext("chef", missionNow().members[0])).toEqual({ given: expect.stringContaining("takes \"API\"") });
+    expect(created()).toHaveLength(1);
+  });
+
+  it("holds back only the \"stuck\" line: a mission with all reported and its queue empty is still told to land and finish", async () => {
+    await setup({ queue: [] });
+    holdLimit("aquaman", limited);
+    await afterReport("chef", "batman");
+    expect(lines()).toEqual([messages(agentMessages).lines.queueEmpty(false)]);
+  });
+
+  it("holds nothing for a limit whose screen gave no reset time", async () => {
+    await setup({});
+    holdLimit("aquaman", { ...limited, until: null, resets: null });
+    await afterReport("chef", "batman");
+    expect(created()).toHaveLength(1);
   });
 });
 
