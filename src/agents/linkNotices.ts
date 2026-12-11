@@ -108,3 +108,28 @@ export function tellFleetLinked(fleetId: string, targetId: string, elements: rea
   for (const id of members) tell(id, toAgent(id, name));
   tell(fleetId, t().fleetGotGroup(name, targetId, members.length));
 }
+
+/** The user linked the output, file or git node `itemId` to agent `agentId` (`@/agents/itemLinks`). */
+export function tellItemLinked(agentId: string, itemId: string, outcome: LinkOutcome | null, elements: readonly ExcalidrawElement[]) {
+  const record = nodesStore.getState().nodes[itemId];
+  const l = t();
+  const what = record?.kind === "output" ? l.output(record.payload.title) : record?.kind === "file" ? l.file(record.payload.path) : l.git;
+  tell(agentId, l.item(what, itemId, groupMade(outcome, elements)));
+}
+
+/** The user put the quick note `noteId` beside agent `agentId` (`@/agents/itemLinks`). */
+export function tellNoteLinked(agentId: string, noteId: string) {
+  tell(agentId, t().note(noteId));
+}
+
+/** Most characters of a drawing's first text the line quotes. */
+const DRAWING_TEXT = 60;
+
+/** The user put the drawing `ids` (its elements) into agent `agentId`'s group (`@/agents/itemLinks`). */
+export function tellDrawingLinked(agentId: string, ids: readonly string[], outcome: LinkOutcome | null, elements: readonly ExcalidrawElement[]) {
+  const text = elements
+    .filter((e) => ids.includes(e.id) && e.type === "text")
+    .map((e) => ("text" in e && typeof e.text === "string" ? e.text.replace(/\s+/g, " ").trim() : ""))
+    .find(Boolean);
+  tell(agentId, t().drawing(ids.length, text ? (text.length > DRAWING_TEXT ? `${text.slice(0, DRAWING_TEXT - 1)}…` : text) : null, groupMade(outcome, elements)));
+}

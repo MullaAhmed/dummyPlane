@@ -10,6 +10,7 @@ import { nodesStore } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
 import { linkAgents } from "./agentLinks";
 import { linkAgentToBoard } from "./boardLinks";
+import { linkAgentToItem } from "./itemLinks";
 import { LinkMode } from "./LinkMode";
 import { withBoardLink } from "./wires";
 import { linkFleet } from "@/fleet/fleets";
@@ -22,6 +23,7 @@ vi.mock("@/lib/errorToast", () => ({ toastError: vi.fn() }));
 vi.mock("@/fleet/fleets", () => ({ linkFleet: vi.fn() }));
 vi.mock("./agentLinks", async (importOriginal) => ({ ...(await importOriginal<typeof import("./agentLinks")>()), linkAgents: vi.fn() }));
 vi.mock("./boardLinks", async (importOriginal) => ({ ...(await importOriginal<typeof import("./boardLinks")>()), linkAgentToBoard: vi.fn() }));
+vi.mock("./itemLinks", () => ({ linkAgentToItem: vi.fn() }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -68,7 +70,7 @@ it("runs the other way from an agent's foot: a click on a fleet wires the agent 
     canvasStore.setState({ api: { getSceneElements: () => [atlas, batman] } as never, view: EMPTY_VIEW, frames: [], links: { atlas: { nodeIds: [], groupIds: [] } } });
     uiStore.setState({ linking: "batman" });
   });
-  expect(document.body.textContent).toContain("Click an agent, fleet or board, or pick below");
+  expect(document.body.textContent).toContain("Click an agent, fleet or anything, or pick below");
   const layer = host.ownerDocument.querySelector<HTMLElement>(".cursor-crosshair")!;
   // A click on the agent itself designates nothing from its end: it ends the mode without a wire.
   await act(async () => layer.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: batman.x + 10, clientY: batman.y + 10 })));
@@ -404,7 +406,7 @@ describe("Kanban boards in the link mode", () => {
     const batman = at("terminal", "batman", 400, 400);
     const tasks = board("tasks", 2400, 400);
     await show([batman, tasks], "batman");
-    expect(hint()).toContain("fleet or board, or pick below");
+    expect(hint()).toContain("fleet or anything, or pick below");
     expect(options().map((o) => o.textContent)).toEqual(["Kanban board · 2 cardsBoard"]);
     await click(tasks);
     expect(linkAgentToBoard).toHaveBeenCalledWith("batman", "tasks");
@@ -489,5 +491,75 @@ describe("Kanban boards in the link mode", () => {
     await press(listbox()!, "Enter");
     expect(linkAgentToBoard).not.toHaveBeenCalled();
     expect(uiStore.getState().linking).toBe("tasks");
+  });
+});
+
+describe("anything else an agent takes along", () => {
+  const node = (kind: "output" | "file" | "note", id: string, x: number, y: number) => ({ ...createNodeElement(kind, { x, y }), id }) as unknown as ExcalidrawElement;
+  const shape = (id: string, x: number, y: number, extra: Record<string, unknown> = {}) =>
+    ({ id, type: "rectangle", x, y, width: 200, height: 120, angle: 0, isDeleted: false, locked: false, frameId: null, groupIds: [], customData: undefined, ...extra }) as unknown as ExcalidrawElement;
+  const click = async (x: number, y: number) => {
+    const layer = host.ownerDocument.querySelector<HTMLElement>(".cursor-crosshair")!;
+    await act(async () => layer.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: x, clientY: y })));
+  };
+  const show = async (scene: ExcalidrawElement[], linking: string) => {
+    await act(async () => {
+      uiStore.setState({ linking: null });
+      canvasStore.setState({ api: { getSceneElements: () => scene } as never, view: EMPTY_VIEW, frames: [], links: {} });
+    });
+    await act(async () => uiStore.setState({ linking }));
+  };
+
+  beforeEach(async () => {
+    mockIPC(() => undefined);
+    Object.defineProperty(document, "elementsFromPoint", { value: () => [], configurable: true });
+    vi.mocked(linkAgentToItem).mockReset();
+    vi.mocked(linkAgents).mockClear();
+    vi.mocked(toast).mockClear();
+    await terminal("batman", "claude");
+    await terminal("sh", "shell");
+    await nodesStore.getState().create("o1", { workspaceId: "w1", kind: "output", payload: { title: "Coverage", source: "x", ui: "", updatedAt: 0 } });
+    await nodesStore.getState().create("f1", { workspaceId: "w1", kind: "file", payload: { path: "docs/plan.md" } });
+    await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "note", payload: { text: "Ship it\nthen rest" } });
+  });
+  afterEach(async () => {
+    await act(async () => canvasStore.setState({ api: null, links: {} }));
+  });
+
+  it("lists outputs, files and quick notes beside the agents, and takes one picked along", async () => {
+    await show([at("terminal", "batman", 400, 400), node("output", "o1", 2400, 400), node("file", "f1", 2400, 1400), node("note", "n1", 2400, 2400)], "batman");
+    expect(options().map((o) => o.textContent)).toEqual(["CoverageOutput", "plan.mdFile", "Ship itNote"]);
+    await press(listbox()!, "ArrowDown");
+    await press(listbox()!, "Enter");
+    expect(linkAgentToItem).toHaveBeenCalledWith("batman", "o1");
+    expect(uiStore.getState().linking).toBeNull();
+  });
+
+  it("takes a shape clicked along, and says why when it could not", async () => {
+    vi.mocked(linkAgentToItem).mockReturnValueOnce({ kind: "notGrouped", reason: "frame", agent: "s1" });
+    await show([at("terminal", "batman", 400, 400), shape("s1", 3000, 3000)], "batman");
+    await click(3050, 3050);
+    expect(linkAgentToItem).toHaveBeenCalledWith("batman", "s1");
+    expect(linkAgents).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith("The drawing stays where it is: the drawing stands in a frame drawn by hand");
+    expect(uiStore.getState().linking).toBeNull();
+  });
+
+  it("takes the terminal over a shape for the terminal, and never a locked shape", async () => {
+    const batman = at("terminal", "batman", 400, 400);
+    await show([shape("big", 0, 0, { width: 4000, height: 4000 }), batman, shape("pinned", 3000, 3000, { locked: true })], "batman");
+    // On Batman itself: nothing; on the pinned shape: the big one under it.
+    await click(batman.x + 10, batman.y + 10);
+    expect(linkAgentToItem).not.toHaveBeenCalled();
+    await show([shape("big", 0, 0, { width: 4000, height: 4000 }), batman, shape("pinned", 3000, 3000, { locked: true })], "batman");
+    await click(3050, 3050);
+    expect(linkAgentToItem).toHaveBeenCalledWith("batman", "big");
+  });
+
+  it("gives a plain shell nothing to take along", async () => {
+    await show([at("terminal", "sh", 400, 400), node("output", "o1", 2400, 400), shape("s1", 3000, 3000)], "sh");
+    expect(options()).toEqual([]);
+    await click(3050, 3050);
+    expect(linkAgentToItem).not.toHaveBeenCalled();
   });
 });

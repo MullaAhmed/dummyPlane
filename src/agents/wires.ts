@@ -874,11 +874,14 @@ export function fleetsOf(agentId: string, links: Readonly<Record<string, Links>>
     .map(([fleetId]) => fleetId);
 }
 
-/** What a wire can still join: a fleet, a terminal, a group's frame, an agent's output (show_output) or a Kanban board (a mission's), alive. */
+/**
+ * What a wire can still join: a fleet, a terminal, a group's frame, an agent's output (show_output), a Kanban board (a
+ * mission's), or a file or git node the user linked to an agent (`@/agents/itemLinks`), alive.
+ */
 export function isWireEnd(element: ExcalidrawElement | undefined): boolean {
   if (element === undefined) return false;
   const kind = nodeKindOf(element);
-  return kind === "fleet" || kind === "output" || kind === "kanban" ? !element.isDeleted : isWireTarget(element);
+  return kind === "fleet" || kind === "output" || kind === "kanban" || kind === "file" || kind === "git" ? !element.isDeleted : isWireTarget(element);
 }
 
 /**

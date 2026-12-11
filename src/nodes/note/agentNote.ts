@@ -2,7 +2,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { signalEntrance } from "@/canvas/entranceSignal";
 import { nodesStore } from "@/store/nodes";
-import { notesOf } from "./link";
+import { AGENT_NOTE, notesOf } from "./link";
 
 /**
  * An agent's own quick note (quick_note): a few short lines beside its terminal
@@ -12,8 +12,8 @@ import { notesOf } from "./link";
  * never touched, and a note the user deleted is written anew.
  */
 
-/** The mark on an agent's own note, in its element's `customData`. */
-export const AGENT_NOTE = "agentNote";
+/** The mark on an agent's own note, in its element's `customData`: kept in ./link.ts, which the placement reads without this module's imports. */
+export { AGENT_NOTE };
 
 /** Most words in one sentence: under five. */
 export const NOTE_WORDS = 4;

@@ -65,7 +65,7 @@ const isDrawing = (element: ExcalidrawElement) => joins(element) && nodeKindOf(e
  * (an agent's drawing is one, ./canvas/drawings.ts), a shape's or an arrow's label, a label's shape. Nodes are taken
  * as picked: an Excalidraw group never pulls an agent in.
  */
-function wholeDrawings(live: readonly ExcalidrawElement[], ids: ReadonlySet<string>): Set<string> {
+export function wholeDrawings(live: readonly ExcalidrawElement[], ids: ReadonlySet<string>): Set<string> {
   const byId = new Map(live.map((e) => [e.id, e]));
   const whole = new Set(ids);
   // A label picked alone takes its shape, then the shape its Excalidraw group, then each shape its label.

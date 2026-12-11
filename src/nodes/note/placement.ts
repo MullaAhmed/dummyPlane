@@ -3,7 +3,7 @@ import { stretched } from "@/agents/groupLayout";
 import type { Rect } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { TIMELINE_ROOM } from "@/canvas/overlay/timeline";
-import { changed, hostOf, isNote, isNoteAway, linkFor, liveHosts, nearestFree, NOTE_GAP, notesOf, overlaps, spotBeside, withNoteLink } from "./link";
+import { AGENT_NOTE, changed, hostOf, isNote, isNoteAway, linkFor, liveHosts, nearestFree, NOTE_GAP, notesOf, overlaps, spotBeside, withNoteLink } from "./link";
 
 /**
  * What a new note must not cover: every node and frame, NOTE_GAP around each,
@@ -57,6 +57,22 @@ export function newNoteRect(
     if (clear && near && met.every((box) => clear.x + clear.width + NOTE_GAP <= box.x)) return clear;
   }
   return nearestFree(wanted, size, obstacles) ?? { ...wanted, x: Math.max(wanted.x, ...obstacles.map((o) => o.x + o.width)) };
+}
+
+/**
+ * The scene with the note `noteId` standing beside `hostId` (a live terminal or Fleet) from now on: the user linked it
+ * to that agent. Its link names the new host, and it goes where a new note of that host would (`newNoteRect`), as
+ * "Back beside" puts one; an agent's own quick note (`agentNote`) becomes a plain note there, so neither agent's
+ * quick_note writes over it. Null when the note or the host is not live, or the note is the host's already.
+ */
+export function withNoteRehosted<T extends ExcalidrawElement>(elements: readonly T[], noteId: string, hostId: string, avoid: readonly Rect[] = []): readonly T[] | null {
+  const note = elements.find((e) => e.id === noteId && isNote(e));
+  const host = liveHosts(elements).get(hostId);
+  if (!note || !host || hostOf(note, liveHosts(elements))?.id === hostId) return null;
+  const rest = elements.filter((e) => e.id !== noteId);
+  const rect = newNoteRect(rest, host, { width: note.width, height: note.height }, new Set(), avoid);
+  const { [AGENT_NOTE]: _mark, ...data } = note.customData ?? {};
+  return elements.map((e) => (e.id === noteId ? changed(e, { x: rect.x, y: rect.y, customData: withNoteLink(data, linkFor(host.id, rect, host)) } as Partial<T>) : e));
 }
 
 /**

@@ -275,9 +275,13 @@ export const agentsMessages = defineMessages({
     },
     link: {
       hint: "Click a group, agent or board, or pick below · Esc to finish",
-      agentHint: "Click an agent, fleet or board, or pick below · Esc to cancel",
+      agentHint: "Click an agent, fleet or anything, or pick below · Esc to cancel",
       boardHint: "Click an agent or fleet, or pick below · Esc to cancel",
-      kinds: { agent: "Agent", group: "Group", fleet: "Fleet", board: "Board" },
+      kinds: { agent: "Agent", group: "Group", fleet: "Fleet", board: "Board", output: "Output", file: "File", git: "Git", note: "Note" },
+      /** What a notice calls a drawing the user linked to an agent (./itemLinks.ts). */
+      drawing: "the drawing",
+      /** A drawing an agent could not take along: nothing was written. */
+      notTaken: (why: string) => `The drawing stays where it is: ${why}`,
       boardName: (cards: number, repo?: string) => `Kanban board · ${repo ?? `${cards} ${cards === 1 ? "card" : "cards"}`}`,
       linked: "Linked",
       /** What an agent's click on a Fleet says when the wire does not give the agent what it is for (a Fleet it commands, hand_off). */
@@ -286,7 +290,7 @@ export const agentsMessages = defineMessages({
       fleetNotLinkedNext: "Open its workspace so that its canvas loads, then link again",
       fleetTeam: (agent: string, fleet: string) => `${agent} is linked to ${fleet}, but works for a mission its Manager runs: it reports to its Manager, and has no hand_off to the Fleet until the mission ends`,
       fleetSubagent: (agent: string, fleet: string) => `${agent} is ${fleet}'s own sub-agent: it reports to the Fleet when its work is done, and has no hand_off to it`,
-      /** Two agents, or an agent and a board, linked, each left where it stood: why no group holds them (src/agents/linkGroup.ts). */
+      /** Two agents, or an agent and what it takes along, linked, each left where it stood: why no group holds them (src/agents/linkGroup.ts). */
       notGrouped: (one: string, other: string, why: string) => `${one} and ${other} are linked, but not grouped: ${why}.`,
       whyNotGrouped: {
         otherGroups: (one: string, other: string) => `they stand in two groups, ${one} and ${other}. Move one into the other's group to group them`,

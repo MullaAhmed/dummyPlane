@@ -13,6 +13,9 @@ import { nodesStore, terminalOf, useNodes } from "@/store/nodes";
 import { uiStore, useUi } from "@/store/ui";
 import { linkAgents, linkableAgent } from "./agentLinks";
 import { boardLinkable, linkAgentToBoard } from "./boardLinks";
+import { linkAgentToItem } from "./itemLinks";
+import { drawingAt, LINKABLE_NODES, linkableNodeAt } from "./linkTargets";
+import { noteLinkOf } from "@/nodes/note/link";
 import { AGENTS } from "./catalog";
 import { agentsMessages } from "./messages";
 import type { LinkOutcome } from "./linkGroup";
@@ -21,13 +24,13 @@ import { handOffWithheld } from "./missionTeam";
 import { linkFleet } from "@/fleet/fleets";
 import { clientRectOf, sceneOf } from "./placement";
 import type { Point } from "./terminals";
-import { agentLinksOf, boardAt, boardLinksOf, fleetsOf, linkTargetAt, fleetAt, NO_LINKS, type Links } from "./wires";
+import { agentLinksOf, boardAt, boardLinksOf, fleetsOf, joiningWire, linkTargetAt, fleetAt, NO_LINKS, type Links } from "./wires";
 
 /** What the link mode can wire, as the list under its hint names it. */
 interface Candidate {
   id: string;
   name: string;
-  kind: "agent" | "group" | "fleet" | "board";
+  kind: "agent" | "group" | "fleet" | "board" | "output" | "file" | "git" | "note";
   /** Already wired: picking it again would add nothing. */
   linked: boolean;
   /** Where it is on the scene, to order the list as the canvas reads and to outline the one picked. */
@@ -55,10 +58,36 @@ function linkAgentToFleet(agentId: string, fleetId: string, already: boolean) {
   if (withheld) toast(withheld === "team" ? l.fleetTeam(agentName(agentId), fleet) : l.fleetSubagent(agentName(agentId), fleet));
 }
 
-/** An agent's name, or a board's, as the notices name them. */
-const nodeName = (id: string) => (nodesStore.getState().nodes[id]?.kind === "kanban" ? boardName(id) : agentName(id));
+/** Most characters of a note's first line that names it in the list. */
+const NOTE_NAME = 40;
 
-/** Two agents, or an agent and a board, linked but not grouped (./linkGroup.ts): the notice says why, so the link never looks half done. */
+/** What names an output, a file, a git node or a quick note in the list and the notices. */
+function itemName(id: string): string {
+  const record = nodesStore.getState().nodes[id];
+  const l = messages(agentsMessages).link;
+  if (record?.kind === "output") return record.payload.title || l.kinds.output;
+  if (record?.kind === "file") return record.payload.path.split(/[\\/]/).pop() || record.payload.path;
+  if (record?.kind === "note") {
+    const line = record.payload.text.split("\n")[0].trim();
+    return line ? (line.length > NOTE_NAME ? `${line.slice(0, NOTE_NAME - 1)}…` : line) : l.kinds.note;
+  }
+  return l.kinds.git;
+}
+
+/** What the notices call a node or a drawing: an agent's name, a board's, an item's; "the drawing" for a drawing. */
+function nodeName(id: string): string {
+  const record = nodesStore.getState().nodes[id];
+  if (record?.kind === "kanban") return boardName(id);
+  if (record?.kind === "terminal" || record?.kind === "fleet") return agentName(id);
+  if (record) return itemName(id);
+  const element = canvasStore.getState().api?.getSceneElements().find((e) => e.id === id);
+  return element && nodeKindOf(element) === "git" ? itemName(id) : messages(agentsMessages).link.drawing;
+}
+
+/**
+ * Two agents, or an agent and what it takes along, linked but not grouped (./linkGroup.ts): the notice says why, so the
+ * link never looks half done. A drawing kept apart is not linked at all (no wire joins one): it stays where it is.
+ */
 function tellNotGrouped(fromId: string, toId: string, outcome: LinkOutcome | null) {
   if (outcome?.kind !== "notGrouped") return;
   const l = messages(agentsMessages).link;
@@ -73,7 +102,8 @@ function tellNotGrouped(fromId: string, toId: string, outcome: LinkOutcome | nul
           : outcome.reason === "missionGroup"
             ? why.missionGroup(outcome.group)
             : why[outcome.reason](nodeName(outcome.agent));
-  toast(l.notGrouped(nodeName(fromId), nodeName(toId), text));
+  const drawing = nodesStore.getState().nodes[toId] === undefined && nodeName(toId) === l.drawing;
+  toast(drawing ? l.notTaken(text) : l.notGrouped(nodeName(fromId), nodeName(toId), text));
 }
 
 /** Where the link mode started: an agent's foot, a Fleet's "+ Link", or a Kanban board's menu. */
@@ -126,6 +156,11 @@ function candidatesFor(linking: string, origin: Origin, elements: readonly Excal
       if (kind === "fleet") list.push({ id: e.id, name: fleetName(e.id), kind: "fleet", linked: commanding.includes(e.id), rect: e });
       else if (kind === "terminal" && e.id !== linking && linkableAgent(e.id)) list.push({ id: e.id, name: agentName(e.id), kind: "agent", linked: peers.includes(e.id), rect: e });
       else if (kind === "kanban" && boardLinkable(linking)) list.push({ id: e.id, name: boardName(e.id), kind: "board", linked: boards.includes(e.id), rect: e });
+      // What goes with the agent once linked (./itemLinks.ts): an output, a file, a git node it is wired to, a quick note beside it.
+      else if (kind && LINKABLE_NODES.includes(kind) && !e.locked && linkableAgent(linking)) {
+        const linked = kind === "note" ? noteLinkOf(e)?.of === linking : joiningWire(elements, linking, e.id) !== null;
+        list.push({ id: e.id, name: itemName(e.id), kind: kind as Candidate["kind"], linked, rect: e });
+      }
     }
   }
   // As the canvas reads: top to bottom, then left to right.
@@ -212,8 +247,14 @@ export function LinkMode() {
       const board = boardAt(elements, point);
       if (board) return board;
     }
+    // From an agent, an output, a file, a git node or a quick note goes with it (./itemLinks.ts).
+    const items = origin === "agent" && linkableAgent(linking);
+    const item = items ? linkableNodeAt(elements, point) : null;
+    if (item) return item;
     const terminal = findTerminalAt(elements, point.x, point.y);
-    if (!terminal || terminal.id === linking) return null;
+    // Else a drawing, whole: a text, a shape, an image.
+    if (!terminal) return items ? drawingAt(elements, point) : null;
+    if (terminal.id === linking) return null;
     return (origin === "board" ? boardLinkable(terminal.id) : linkableAgent(terminal.id)) ? terminal.id : null;
   };
   const hovered = pointer ? targetAt(pointer) : null;
@@ -229,9 +270,11 @@ export function LinkMode() {
     if (origin === "board") tellNotGrouped(target, linking, linkAgentToBoard(target, linking));
     else if (kind === "kanban") tellNotGrouped(linking, target, linkAgentToBoard(linking, target));
     else if (origin === "fleet") return linkFleet(linking, target);
-    else if (kind !== "fleet") tellNotGrouped(linking, target, linkAgents(linking, target));
+    else if (kind === "terminal") tellNotGrouped(linking, target, linkAgents(linking, target));
     // A fleet that already commands the agent, through its group too, gets no second wire: and the click says so.
-    else linkAgentToFleet(linking, target, fleetsOf(linking, links, frames).includes(target));
+    else if (kind === "fleet") linkAgentToFleet(linking, target, fleetsOf(linking, links, frames).includes(target));
+    // Anything else goes with the agent: an output, a file, a git node, a quick note, a drawing.
+    else tellNotGrouped(linking, target, linkAgentToItem(linking, target));
     // A fleet keeps linking, one click each; from an agent or a board the mode ends.
     if (origin !== "fleet") uiStore.getState().setLinking(null);
   };

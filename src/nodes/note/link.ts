@@ -27,6 +27,9 @@ export interface NoteLink {
   dy: number;
 }
 
+/** The mark on an agent's own quick note, in its element's `customData` (./agentNote.ts). */
+export const AGENT_NOTE = "agentNote";
+
 /** Air between a host and its notes, and between two notes of a stack. */
 export const NOTE_GAP = 16;
 

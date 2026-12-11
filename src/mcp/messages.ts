@@ -799,6 +799,15 @@ export const agentMessages = defineMessages({
       fleetGotAgent: (agent: string, id: string) => `The user wired the agent ${agent} (${id}) to you: linked_agents lists the agents wired to you. Nothing to answer.`,
       fleetGotGroup: (group: string, id: string, agents: number) =>
         `The user wired the group "${group}" (${id}, ${agents} ${agents === 1 ? "agent" : "agents"}) to you: linked_agents lists the agents wired to you. Nothing to answer.`,
+      /** "+ Link" from an agent to an output, a file or a git node (`@/agents/itemLinks`). */
+      item: (what: string, id: string, group: string | null) =>
+        `The user linked ${what} (${id}) to you${group ? `; it is in your group "${group}"` : ""}: it goes with you on the canvas, and list_nodes gives its link for read_node. Nothing to answer.`,
+      output: (title: string) => `the output "${title}"`,
+      file: (path: string) => `the file ${path}`,
+      git: "a git node",
+      note: (id: string) => `The user put a quick note (${id}) beside you: it goes with you on the canvas, and read_node reads it (list_nodes gives its link). Nothing to answer.`,
+      drawing: (count: number, text: string | null, group: string | null) =>
+        `The user put a drawing (${count} ${count === 1 ? "element" : "elements"}${text ? `: "${text}"` : ""}) ${group ? `into your group "${group}"` : "with you"}: it goes with you on the canvas, and read_drawings reads it. Nothing to answer.`,
       /** linked_agents' second part: the caller's group and the boards wired to it. */
       groupState: "Your group, and the Kanban boards wired to you:",
       more: (left: number) => `${left} more: list_nodes lists them all`,

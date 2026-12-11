@@ -8,7 +8,7 @@ import { notify } from "@/mission/events";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { frameAround } from "./groupLayout";
-import { tellable, tellAgentsLinked, tellBoardLinked, tellFleetLinked, tellSelfLinked } from "./linkNotices";
+import { tellable, tellAgentsLinked, tellBoardLinked, tellDrawingLinked, tellFleetLinked, tellItemLinked, tellNoteLinked, tellSelfLinked } from "./linkNotices";
 import { markLaunching } from "./spawnFamily";
 
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
@@ -32,6 +32,8 @@ beforeAll(async () => {
   await terminal("boss", "Boss", { role: "manager", fleet: "chef" });
   await nodesStore.getState().create("chef", { workspaceId: "w1", kind: "fleet", payload: { name: "Chef" } });
   await nodesStore.getState().create("b1", { workspaceId: "w1", kind: "kanban", payload: { title: "Release", columns: [], cards: {} } });
+  await nodesStore.getState().create("o1", { workspaceId: "w1", kind: "output", payload: { title: "Coverage", source: "cyborg", ui: "", updatedAt: 0 } });
+  await nodesStore.getState().create("f1", { workspaceId: "w1", kind: "file", payload: { path: "docs/plan.md" } });
 });
 beforeEach(() => {
   vi.mocked(notify).mockClear();
@@ -112,4 +114,19 @@ it("tells an agent the Fleet gives no hand_off whom it reports to instead", () =
   } finally {
     nodesStore.getState().update("flash", { spawnedBy: undefined } as never);
   }
+});
+
+it("tells an agent what the user gave it to take along: an output, a file, a quick note, a drawing", () => {
+  const frame = createGroupFrame(frameAround([element("terminal", "batman", 0)]), "Justice League", { role: "general", pantheon: "dc" });
+  tellItemLinked("batman", "o1", { kind: "grouped", groupId: frame.id }, [frame]);
+  tellItemLinked("batman", "f1", { kind: "linked" }, []);
+  tellNoteLinked("batman", "n9");
+  const text = { id: "t1", type: "text", text: "Plan\n  v2", isDeleted: false } as unknown as ExcalidrawElement;
+  tellDrawingLinked("batman", ["t1", "s1"], { kind: "grouped", groupId: frame.id }, [frame, text]);
+  expect(lines()).toEqual([
+    ["batman", expect.stringContaining('The user linked the output "Coverage" (o1) to you; it is in your group "Justice League"')],
+    ["batman", expect.stringContaining("The user linked the file docs/plan.md (f1) to you: it goes with you")],
+    ["batman", expect.stringContaining("The user put a quick note (n9) beside you")],
+    ["batman", expect.stringContaining('The user put a drawing (2 elements: "Plan v2") into your group "Justice League"')],
+  ]);
 });
