@@ -56,13 +56,15 @@ it("writes on the radial dial's glass at 4.5:1 over what may lie behind it, and 
   for (const [palette, selector] of Object.entries(PALETTES)) {
     const t = cssBlock(tokens, selector);
     // Glass: each tint is measured over what its blur may leave behind it. Over the palette's own grounds (the canvas, a
-    // node's surface), every ink the dial writes: at rest the name in the ink and the glyph in text-2, greyed both in
-    // text-3 on the quieter tint, greyed and pointed text-2 on the selection's tint over it, the hub in both.
-    const own: Record<string, string> = { canvas: t["--dp-canvas"], surface: t["--dp-surface"] };
+    // node's surface, a card, a terminal and its head), every ink the dial writes: at rest the name in the ink and the
+    // glyph in text-2 (a level's chevron, an icon, in text-3 at 3:1), greyed both in text-3 on the quieter tint, greyed
+    // and pointed text-2 on the selection's tint over it, the hub the ink and text-2.
+    const own: Record<string, string> = { canvas: t["--dp-canvas"], surface: t["--dp-surface"], card: t["--dp-card"], terminal: t["--dp-terminal"], "terminal head": t["--dp-terminal-head"] };
     for (const [ground, hex] of Object.entries(own)) {
-      for (const ink of ["--dp-text", "--dp-text-2", "--dp-text-3"]) {
+      for (const ink of ["--dp-text", "--dp-text-2"]) {
         for (const bg of ["--dp-dial-wedge", "--dp-dial-hub"]) expect(contrast(t[ink], over(hex, t[bg])), `${palette} ${ink} on ${bg} over the ${ground}`).toBeGreaterThanOrEqual(4.5);
       }
+      expect(contrast(t["--dp-text-3"], over(hex, t["--dp-dial-wedge"])), `${palette} a level's chevron over the ${ground}`).toBeGreaterThanOrEqual(3);
       const off = over(hex, t["--dp-dial-wedge-off"]);
       expect(contrast(t["--dp-text-3"], off), `${palette} text-3 on a greyed wedge over the ${ground}`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(t["--dp-text-2"], over(off, t["--dp-accent-soft"])), `${palette} text-2 on a pointed greyed wedge over the ${ground}`).toBeGreaterThanOrEqual(4.5);

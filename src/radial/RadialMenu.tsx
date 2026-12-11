@@ -397,10 +397,11 @@ function HubText({ pointed, level }: { pointed: RingLine | null; level: string |
     // The full name of the wedge pointed at, and why it cannot run (or its note: the saved layout).
     <span aria-hidden className="flex flex-col items-center gap-1 px-1 text-center">
       <span className={ink}>{pointed.label}</span>
+      {/* The second step of the ink, not the third: the hub is glass, and over a dark terminal in calm the third fades. */}
       {second ? (
-        <span className="line-clamp-2 text-xs text-balance text-dp-text-3">{sentence(second)}</span>
+        <span className="line-clamp-2 text-xs text-balance text-dp-text-2">{sentence(second)}</span>
       ) : level !== null ? (
-        <span className="line-clamp-2 text-xs text-balance text-dp-text-3">{level}</span>
+        <span className="line-clamp-2 text-xs text-balance text-dp-text-2">{level}</span>
       ) : null}
     </span>
   );
