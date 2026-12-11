@@ -11,6 +11,15 @@ export const agentPresetsMessages = defineMessages({
   /** One line under the section's name, and the rail pop-up's empty state: what a preset is. */
   what: "Model, skills, plugins, servers and instructions for one kind of agent",
   noProject: "Open a project to see its agent presets",
+  /** With no project open: what is missing, over that line, and the way to the projects. */
+  noProjectTitle: "No project open",
+  toProjects: "Go to projects",
+  /** The section's tabs: the repo's presets, what they can start from, and what agents proposed (only while there is any). */
+  sectionTabs: { presets: "Presets", templates: "Templates", proposals: "Proposals" },
+  /** The Templates tab's cards, and the way to them from a repo with no preset. */
+  gallery: { add: "Add…", here: "In this repo", browse: "Browse templates" },
+  /** Under "No presets in this repo yet": what one is. */
+  emptyLine: "A preset sets up one kind of agent in advance: its model, skills, plugins and servers",
   reading: "Reading the presets…",
   readFailed: "Could not read the presets",
   readNext: "Try again. Nothing was changed",
@@ -41,7 +50,8 @@ export const agentPresetsMessages = defineMessages({
   saveFailed: "Could not save the preset",
   saveNext: "Try again. What is on screen is what will be saved",
   /** A preset's changes reach the terminals started from it at their next launch, never a running one. */
-  appliesNext: "Running terminals are offered a restart",
+  /** The editor's resting foot: when a change takes effect. Alone, "offered a restart" had no subject (COPY-02). */
+  appliesNext: "Changes save as you go; running terminals are offered a restart",
   /** The same foot for a few seconds after a save, until the next edit. */
   appliesSaved: "Saved. Running terminals offer a restart",
   /** How many of a kind a preset names: a list row's summary, a template's contents. */

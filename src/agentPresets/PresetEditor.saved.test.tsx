@@ -100,7 +100,8 @@ const leave = (input: HTMLInputElement) => act(async () => void input.dispatchEv
 describe("the preset editor's footer", () => {
   it("rests on one short line under the tabs: the same for every tab", async () => {
     await show();
-    expect(footer().textContent).toBe("Running terminals are offered a restart");
+    // What it says at rest has a subject: when a change takes effect (COPY-02).
+    expect(footer().textContent).toBe("Changes save as you go; running terminals are offered a restart");
     // Beside the tabs, not in one of them: a tab's own change says it too.
     expect(footer().parentElement).toBe(host.querySelector("[data-preset-editor]"));
     expect(footer().getAttribute("role")).toBe("status");

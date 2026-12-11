@@ -7,7 +7,7 @@ import { fleetMessages } from "@/fleet/messages";
 import { useMessages } from "@/i18n";
 import type { AgentId } from "@/ipc/pty";
 import { settingsMessages } from "../messages";
-import { SettingRow } from "../parts";
+import { InlinePick, SettingRow } from "../parts";
 
 /**
  * The CLI the Fleet runs on, in Settings > Fleets: a list to choose from, as the Default agent's is (the Settings
@@ -16,7 +16,7 @@ import { SettingRow } from "../parts";
  * CLI that cannot carry a Fleet stays listed, greyed by its ink, saying why in a few words (the question asked before
  * a first Fleet, `FleetAgentDialog`, keeps the whole reason).
  */
-export function FleetAgentRow() {
+export function FleetAgentRow({ inline = false }: { inline?: boolean }) {
   const s = useMessages(settingsMessages);
   const t = useMessages(fleetMessages).agent;
   const agents = useAgents((state) => state.agents);
@@ -28,14 +28,16 @@ export function FleetAgentRow() {
     if (!agentsStore.getState().loaded) void agentsStore.getState().load().catch(() => undefined);
   }, []);
   const installed = (id: AgentId) => !known || agents.some((info) => info.id === id && info.available);
+  // `inline`: in one line beside the section's tabs, its name saying what it is, its hint for a screen reader.
+  const Row = inline ? InlinePick : SettingRow;
   return (
-    <SettingRow
+    <Row
       data-fleet-agent=""
-      label={s.fleetAgent}
+      label={inline ? s.fleetAgentInline : s.fleetAgent}
       hint={s.hints.fleetAgent}
       control={({ id, describedBy }) => (
         <Select value={current} onValueChange={(next) => void setFleetAgent(next as AgentId)}>
-          <SelectTrigger id={id} size="sm" aria-describedby={describedBy} className="w-56">
+          <SelectTrigger id={id} size="sm" aria-describedby={describedBy} className={inline ? "w-44" : "w-56"}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

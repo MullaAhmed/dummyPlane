@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
-import { Plus } from "lucide-react";
+import { FolderOpen, Plus, SlidersHorizontal } from "lucide-react";
 import { useClaudeExtensions, type ExtensionLists } from "@/canvas/ExtensionList";
 import { rowOf, useInstalledExtras } from "@/canvas/CodexExtras";
 import { confirmAction } from "@/components/confirm";
@@ -9,7 +9,9 @@ import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { modelLabel } from "@/mission/router";
-import { ListRow, SIDE_LIST } from "@/settings/parts";
+import { PanelTabsContent } from "@/components/PanelTabs";
+import { EmptyPane, ListRow, SECTION_TAB_PANEL, SectionTabs, SIDE_LIST } from "@/settings/parts";
+import { closeSettings } from "@/settings/settingsStore";
 import { useProjects } from "@/store/projects";
 import { useActiveFolder } from "@/store/workspaceFolder";
 import { createBlankPreset, createPresetFromTemplate } from "./createPreset";
@@ -24,11 +26,13 @@ import { presetsIntentStore, takePresetsIntent } from "./presetsIntentStore";
 import { presetsChange } from "./save";
 import { agentPresetsStore, useAgentPresets } from "./store";
 import { TemplateDialog } from "./TemplateDialog";
-import { TemplateMenu } from "./TemplateMenu";
+import { TemplateGallery } from "./TemplateGallery";
+import { useProposals } from "./proposals";
 import { AGENT_PRESET_TEMPLATES, type AgentPresetTemplate } from "./templates";
 import type { AgentPreset } from "./types";
 
 const NO_PRESETS: readonly AgentPreset[] = [];
+type SectionTab = "presets" | "templates" | "proposals";
 
 /** What Codex finds in the folder, as the editor's lists take it (its kinds are Claude's: `mcp`, and no subagents). */
 function codexListsOf({ listing, retry }: ReturnType<typeof useInstalledExtras>): { lists: ExtensionLists; retry: () => void } {
@@ -42,20 +46,31 @@ function codexListsOf({ listing, retry }: ReturnType<typeof useInstalledExtras>)
  * listed down its left like the Notes page's files, the chosen one edited on its right in tabs. A "full" section of
  * the registry (`src/settings/sections.tsx`): under the page's head, which names it, it lays out the whole right side
  * and scrolls its parts.
- * `templates`: what "New from template" offers, the registry's (`templates.ts`) unless a test gives its own.
+ * Its tabs (`SectionTabs`): the repo's presets, the templates they can start from, and what agents proposed, while
+ * there is any; the repo's two defaults stand in the tabs' row.
+ * `templates`: what the Templates tab offers, the registry's (`templates.ts`) unless a test gives its own.
  */
 export default function AgentPresetsSection({ templates = AGENT_PRESET_TEMPLATES }: { templates?: readonly AgentPresetTemplate[] }) {
   const t = useMessages(agentPresetsMessages);
   const projectId = useProjects((s) => s.activeId);
   return (
     <div data-agent-presets className="flex min-h-0 flex-1 flex-col">
-      {/* The repo's two defaults, first under the page's head (which names the section: DS-01), a hairline under them; nothing in a repo with no preset. */}
-      {projectId && (
-        <div className="shrink-0 border-dp-line px-6 has-[[data-default-pickers]]:border-b has-[[data-default-pickers]]:py-2">
-          <DefaultPresetPickers key={projectId} projectId={projectId} className="max-w-2xl" />
-        </div>
+      {projectId ? (
+        <ProjectPresets key={projectId} projectId={projectId} templates={templates} />
+      ) : (
+        // Presets are a repo's: with none open, say so and lead to the projects, which stand under this page.
+        <EmptyPane
+          icon={FolderOpen}
+          title={t.noProjectTitle}
+          actions={
+            <Button type="button" variant="outline" size="sm" onClick={closeSettings}>
+              {t.toProjects}
+            </Button>
+          }
+        >
+          {t.noProject}
+        </EmptyPane>
       )}
-      {projectId ? <ProjectPresets key={projectId} projectId={projectId} templates={templates} /> : <EmptyState>{t.noProject}</EmptyState>}
     </div>
   );
 }
@@ -70,6 +85,11 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
   const [template, setTemplate] = useState<AgentPresetTemplate | null>(null);
+  // The section's tabs: the repo's presets, the templates, and the agents' proposals while there is any.
+  const proposals = useProposals(projectId);
+  const [askedTab, setTab] = useState<SectionTab>("presets");
+  // The last proposal answered: its tab goes, and the presets show.
+  const tab = askedTab === "proposals" && proposals.length === 0 ? "presets" : askedTab;
   // The proposal the toast's Review asked for: its card brought into view once.
   const [proposalId, setProposalId] = useState<string | null>(null);
   const proposalShown = useCallback(() => setProposalId(null), []);
@@ -95,11 +115,14 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
     const note = takePresetsIntent();
     if (!note || note.projectId !== projectId) return;
     if (note.kind === "fresh") {
+      setTab("presets");
       setChosenId(note.presetId);
       setFreshId(note.presetId);
     } else if (note.kind === "edit") {
+      setTab("presets");
       setChosenId(note.presetId);
     } else if (note.kind === "proposal") {
+      setTab("proposals");
       setProposalId(note.proposalId);
     } else {
       setTemplate(templates.find((candidate) => candidate.id === note.templateId) ?? null);
@@ -121,15 +144,12 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
     setTemplate(null);
     const preset = await presetsChange(() => createPresetFromTemplate(projectId, from));
     if (preset) {
+      // Added from the Templates tab: it is one of the repo's presets now, shown among them, chosen.
+      setTab("presets");
       setChosenId(preset.id);
       setFocusId(preset.id);
     } else adding.current = false;
   };
-  useEffect(() => {
-    if (!focusId) return;
-    document.querySelector<HTMLElement>(`[data-agent-presets] button[data-preset="${focusId}"]`)?.focus();
-    setFocusId(null);
-  }, [focusId]);
   const duplicate = async (preset: AgentPreset) => {
     const copy = await presetsChange(() => agentPresetsStore.getState().duplicate(projectId, preset.id));
     if (copy) setChosenId(copy.id);
@@ -180,37 +200,56 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
       }}
     />
   );
-  // None yet: one message in the middle, the two ways to make one under it, as the Presets pop-up says it. No empty
-  // list beside a blank editor, the line 500 px from the buttons that answer it.
+  // None yet: what is missing, what a preset is, and the two ways to make one: a blank one, or one of the templates,
+  // a tab away. No empty list beside a blank editor, the line 500 px from the buttons that answer it.
   const body =
     presets.length === 0 ? (
-      <div data-presets-empty className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
-        <p className="text-xs text-dp-text-2">{t.empty}</p>
-        <div className="flex flex-wrap items-center justify-center gap-1">
-          <Button type="button" variant="outline" size="sm" onClick={() => void create()}>
-            <Plus data-icon="inline-start" />
-            {t.newPreset}
-          </Button>
-          <TemplateMenu templates={templates} onPick={setTemplate} />
-        </div>
-      </div>
+      <EmptyPane
+        data-presets-empty=""
+        icon={SlidersHorizontal}
+        title={t.empty}
+        actions={
+          <>
+            <Button type="button" variant="outline" size="sm" onClick={() => void create()}>
+              <Plus data-icon="inline-start" />
+              {t.newPreset}
+            </Button>
+            {templates.length > 0 && (
+              <Button type="button" variant="ghost" size="sm" data-browse-templates onClick={() => setTab("templates")} className="text-dp-text-2 hover:text-dp-text">
+                {t.gallery.browse}
+              </Button>
+            )}
+          </>
+        }
+      >
+        {t.emptyLine}
+      </EmptyPane>
     ) : (
       // A size container: the list gives way on a narrow section (a 960 px window, 176 px for it), so the editor's six
       // tabs, which must fit (PanelTabsList's line look never scrolls), keep their room beside it.
       <div className="@container flex min-h-0 flex-1">
         <div className={SIDE_LIST}>
-          {/* The two ways to make one, stacked as wide as the list: side by side they wrap in its 256 px anyway. */}
-          <div className="flex shrink-0 flex-col items-stretch gap-1 p-2">
+          {/* A blank one from here; one from a template in the Templates tab, where each can be read first. */}
+          <div className="flex shrink-0 flex-col items-stretch p-2">
             <Button type="button" variant="outline" size="sm" onClick={() => void create()} className="justify-start">
               <Plus data-icon="inline-start" />
               {t.newPreset}
             </Button>
-            <TemplateMenu templates={templates} onPick={setTemplate} className="justify-start" />
           </div>
           <ul aria-label={t.list} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
             {presets.map((preset) => (
               <li key={preset.id}>
-                <PresetRow preset={preset} chosen={preset.id === chosen?.id} isDefault={preset.id === defaultId} isSubagentDefault={preset.id === subagentDefaultId} onPick={() => setChosenId(preset.id)} />
+                <PresetRow
+                  preset={preset}
+                  chosen={preset.id === chosen?.id}
+                  isDefault={preset.id === defaultId}
+                  isSubagentDefault={preset.id === subagentDefaultId}
+                  onPick={() => setChosenId(preset.id)}
+                  // The row takes the keyboard itself, once it is drawn: added from the Templates tab, it is drawn a render
+                  // after the Presets tab is shown, too late for a look from here.
+                  focus={preset.id === focusId}
+                  onFocused={() => setFocusId(null)}
+                />
               </li>
             ))}
           </ul>
@@ -240,8 +279,27 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
 
   return (
     <>
-      <PresetProposals projectId={projectId} focusId={proposalId} onFocused={proposalShown} />
-      {body}
+      <SectionTabs
+        value={tab}
+        onValueChange={setTab}
+        tabs={[
+          { value: "presets", label: t.sectionTabs.presets, count: presets.length },
+          ...(templates.length > 0 ? [{ value: "templates" as const, label: t.sectionTabs.templates, count: templates.length }] : []),
+          ...(proposals.length > 0 ? [{ value: "proposals" as const, label: t.sectionTabs.proposals, count: proposals.length }] : []),
+        ]}
+        // The repo's two defaults, in the tabs' row: at the top of the section, in reach from every tab.
+        aside={<DefaultPresetPickers inline projectId={projectId} selectClassName="w-40" />}
+      >
+        <PanelTabsContent value="presets" className={SECTION_TAB_PANEL}>
+          {body}
+        </PanelTabsContent>
+        <PanelTabsContent value="templates" className={SECTION_TAB_PANEL}>
+          <TemplateGallery templates={templates} presets={presets} onPick={setTemplate} />
+        </PanelTabsContent>
+        <PanelTabsContent value="proposals" className={SECTION_TAB_PANEL}>
+          <PresetProposals projectId={projectId} focusId={proposalId} onFocused={proposalShown} />
+        </PanelTabsContent>
+      </SectionTabs>
       {dialog}
     </>
   );
@@ -253,12 +311,20 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
  * on the line under it, after the facts, as in the Presets pop-up: beside the name, in a list this narrow, they took its
  * room ("Frontend r…").
  */
-function PresetRow(props: { preset: AgentPreset; chosen: boolean; isDefault: boolean; isSubagentDefault: boolean; onPick: () => void }) {
-  const { preset, chosen } = props;
+function PresetRow(props: { preset: AgentPreset; chosen: boolean; isDefault: boolean; isSubagentDefault: boolean; onPick: () => void; focus: boolean; onFocused: () => void }) {
+  const { preset, chosen, focus, onFocused } = props;
   const t = useMessages(agentPresetsMessages);
+  const row = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    row.current?.focus();
+    onFocused();
+    // Once, when the row is owed the keyboard: `onFocused` is the parent's own, new at each of its renders.
+  }, [focus]);
   const summary = [preset.model ? modelLabel(preset.model) : t.routerShort, ...presetCounts(preset, t.counts)].join(" · ");
   return (
     <ListRow
+      ref={row}
       data-preset={preset.id}
       aria-current={chosen}
       chosen={chosen}

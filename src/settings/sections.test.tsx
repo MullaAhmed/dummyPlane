@@ -109,7 +109,8 @@ describe("Agents", () => {
     await show("fleets");
     const row = () => document.querySelector<HTMLElement>('[data-section-content="fleets"] [data-fleet-agent]')!;
     await vi.waitFor(() => expect(row()).not.toBeNull());
-    expect(row().textContent).toContain("Fleet agent");
+    // In one line beside the section's tabs, named for what it is.
+    expect(row().textContent).toContain("Fleets run on");
     const trigger = row().querySelector<HTMLElement>('[role="combobox"]')!;
     expect(trigger.textContent).toBe("Claude");
     await act(async () => void trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));

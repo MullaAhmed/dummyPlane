@@ -138,10 +138,10 @@ async function typeAndLeave(input: HTMLInputElement, text: string) {
   });
 }
 
-/** Opens the "New from template" menu as a click does. */
-async function openTemplateMenu() {
-  const trigger = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.includes("New from template"))!;
-  await act(async () => void trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" })));
+const sectionTab = (value: string) => host.querySelector<HTMLButtonElement>(`[data-section-tab="${value}"]`);
+/** Shows the section's Templates tab, as a click on it does. */
+async function openTemplates() {
+  await act(async () => void sectionTab("templates")!.click());
 }
 
 describe("the list", () => {
@@ -170,10 +170,15 @@ describe("the list", () => {
     expect(names()).toEqual([]);
     expect(host.textContent).toContain("No presets in this repo yet");
     expect(host.querySelector("[data-preset-editor]")).toBeNull();
-    // One message with its two ways to make one under it: no empty list beside a blank editor.
+    // What is missing, what a preset is, and the two ways to make one under it: no empty list beside a blank editor.
     const empty = host.querySelector<HTMLElement>("[data-presets-empty]")!;
-    expect([...empty.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["New preset", "New from template"]);
+    expect(empty.textContent).toContain("A preset sets up one kind of agent in advance");
+    expect([...empty.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["New preset", "Browse templates"]);
     expect(host.querySelector('ul[aria-label="Presets of this repo"]')).toBeNull();
+    // "Browse templates" leads to the Templates tab.
+    await press(empty.querySelector<HTMLElement>("[data-browse-templates]")!);
+    expect(sectionTab("templates")!.getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector("[data-template-gallery]")).not.toBeNull();
   });
 
   it("edits the preset picked", async () => {
@@ -351,33 +356,36 @@ describe("New from template", () => {
 
   const dialog = () => document.querySelector<HTMLElement>("[data-template-dialog]");
   const dialogButton = (text: string) => [...dialog()!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === text)!;
+  /** Picks a template in the Templates tab: its card's "Add…", which shows what it sets up before anything is added. */
   async function pick(id: string) {
-    await openTemplateMenu();
-    await act(async () => void document.querySelector<HTMLElement>(`[data-template="${id}"]`)!.click());
+    await openTemplates();
+    await act(async () => void host.querySelector<HTMLElement>(`[data-template="${id}"] [data-template-add]`)!.click());
   }
 
-  it('offers "No templates yet", greyed and never picked, while there are none', async () => {
+  it("has no Templates tab while there are none: no tab that leads nowhere", async () => {
     seed([preset("a", "Alpha")]);
     // None given, whatever the registry holds.
     await show([]);
-    await openTemplateMenu();
-    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "No templates yet")!;
-    expect(item).toBeDefined();
-    expect(item.hasAttribute("data-disabled")).toBe(true);
-    expect(item.getAttribute("aria-disabled")).toBe("true");
-    expect(document.querySelector("[data-template]")).toBeNull();
-    await act(async () => void item.click());
-    expect(dialog()).toBeNull();
+    expect([...host.querySelectorAll("[data-section-tab]")].map((tab) => tab.textContent)).toEqual(["Presets1"]);
+    expect(sectionTab("templates")).toBeNull();
     expect(names()).toEqual(["Alpha"]);
   });
 
-  it("lists its templates, each with its line", async () => {
-    await show([playwright]);
-    await openTemplateMenu();
-    const item = document.querySelector<HTMLElement>('[data-template="playwright"]')!;
-    expect(item.textContent).toContain("Playwright");
-    expect(item.textContent).toContain("Drives a browser to check a page");
-    expect(document.body.textContent).not.toContain("No templates yet");
+  it("shows its templates in a tab of their own, a card each: its name, its line, what it sets up, and whether the repo has it", async () => {
+    seed([preset("a", "Alpha"), preset("b", "playwright")]);
+    await show([playwright, { id: "plain", description: () => "Nothing set", preset: { name: "Plain" } }]);
+    // The tab says how many there are, beside the repo's own presets.
+    expect([...host.querySelectorAll("[data-section-tab]")].map((tab) => tab.textContent)).toEqual(["Presets2", "Templates2"]);
+    await openTemplates();
+    const card = host.querySelector<HTMLElement>('[data-template-gallery] [data-template="playwright"]')!;
+    expect(card.textContent).toContain("Playwright");
+    expect(card.textContent).toContain("Drives a browser to check a page");
+    expect(card.textContent).toContain("Router · 1 MCP server");
+    // A preset of that name is in the repo already, whatever the case: the card says so.
+    expect(card.querySelector("[data-template-here]")?.textContent).toBe("In this repo");
+    expect(host.querySelector('[data-template="plain"] [data-template-here]')).toBeNull();
+    // No drop-down of templates is left beside "New preset".
+    expect([...host.querySelectorAll("button")].some((b) => b.textContent?.includes("New from template"))).toBe(false);
   });
 
   it("opens a dialog on what it sets up and what this PC lacks of it, adding nothing yet", async () => {
@@ -401,7 +409,7 @@ describe("New from template", () => {
     // Nothing is made by looking.
     expect(agentPresetsStore.getState().list(PROJECT)).toHaveLength(1);
     expect(settings.get(KEY)).toBe(before);
-    expect(names()).toEqual(["Alpha"]);
+    expect(sectionTab("presets")!.textContent).toBe("Presets1");
   });
 
   it("says everything is here when nothing is missing", async () => {
@@ -419,7 +427,7 @@ describe("New from template", () => {
     await pick("playwright");
     await act(async () => void dialogButton("Cancel").click());
     await vi.waitFor(() => expect(dialog()).toBeNull());
-    expect(names()).toEqual(["Alpha"]);
+    expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Alpha"]);
     expect(settings.get(KEY)).toBe(before);
   });
 

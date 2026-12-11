@@ -45,6 +45,8 @@ export const settingsMessages = defineMessages({
   /** Under the version: whether a newer one was found by the last check. */
   versionState: (available: string | null) => (available ? `Version ${available} is available` : "No newer version found yet"),
   fleetAgent: "Fleet agent",
+  /** The same choice in one line, beside the Fleets section's tabs. */
+  fleetAgentInline: "Fleets run on",
   defaultAgent: "Default agent",
   /** The first choice, and the one a fresh install has: no CLI is fixed. */
   defaultLast: "The one you launched last",

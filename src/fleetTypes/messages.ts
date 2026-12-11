@@ -40,6 +40,12 @@ export const fleetTypesMessages = defineMessages({
   /** One line under the section's name: what a fleet type is. */
   what: "Playbook, roles and defaults for one kind of mission, in this repo",
   noProject: "Open a project to see its fleet types",
+  noProjectTitle: "No project open",
+  toProjects: "Go to projects",
+  /** The section's tabs: the repo's types, and what they can start from. */
+  sectionTabs: { types: "Fleet types", templates: "Templates" },
+  /** The Templates tab's cards, and the way to them from a repo with no type. */
+  gallery: { add: "Add", here: "In this repo", browse: "Browse templates" },
   reading: "Reading the fleet types…",
   readFailed: "Could not read the fleet types",
   readNext: "Try again. Nothing was changed",

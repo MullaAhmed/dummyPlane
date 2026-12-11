@@ -174,10 +174,15 @@ async function pick(scope: string, option: string) {
   }
 }
 
-/** Opens the "New from template" menu as a click does. */
-async function openTemplateMenu() {
-  const trigger = host.querySelector<HTMLButtonElement>("[data-template-menu]")!;
-  await act(async () => void trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" })));
+const sectionTab = (value: string) => host.querySelector<HTMLButtonElement>(`[data-section-tab="${value}"]`);
+/** Shows the section's Templates tab, as a click on it does. */
+async function openTemplates() {
+  await act(async () => void sectionTab("templates")!.click());
+}
+/** Adds a template from its card in the Templates tab. */
+async function addTemplate(id: string) {
+  await openTemplates();
+  await act(async () => void host.querySelector<HTMLElement>(`[data-template="${id}"] [data-template-add]`)!.click());
 }
 
 describe("the list", () => {
@@ -323,24 +328,39 @@ describe("New from template", () => {
     },
   };
 
-  it("has no menu while there are no templates, not even a greyed item", async () => {
+  it("has no Templates tab while there are no templates: no tab that leads nowhere", async () => {
     await show([]);
-    expect(host.querySelector("[data-template-menu]")).toBeNull();
+    expect([...host.querySelectorAll("[data-section-tab]")].map((tab) => tab.textContent)).toEqual(["Fleet types0"]);
     expect([...host.querySelectorAll("button")].some((b) => b.textContent?.includes("New from template"))).toBe(false);
   });
 
-  it("lists its templates, each with its line", async () => {
+  it("shows its templates in a tab of their own, a card each: its name, its line, what it brings, and whether the repo has it", async () => {
+    seed([type("a", "ui audit")]);
     await show([template]);
-    await openTemplateMenu();
-    const item = document.querySelector<HTMLElement>('[data-template="ui-audit"]')!;
-    expect(item.textContent).toContain("UI audit");
-    expect(item.textContent).toContain("Audits a UI, page by page");
+    expect([...host.querySelectorAll("[data-section-tab]")].map((tab) => tab.textContent)).toEqual(["Fleet types1", "Templates1"]);
+    await openTemplates();
+    const card = host.querySelector<HTMLElement>('[data-template-gallery] [data-template="ui-audit"]')!;
+    expect(card.textContent).toContain("UI audit");
+    expect(card.textContent).toContain("Audits a UI, page by page");
+    expect(card.textContent).toContain("1 role · 1 phase");
+    // A type of that name is in the repo already, whatever the case: the card says so.
+    expect(card.querySelector("[data-template-here]")?.textContent).toBe("In this repo");
+    // No drop-down of templates is left beside "New fleet type".
+    expect(host.querySelector("[data-template-menu]")).toBeNull();
+  });
+
+  it("leads from a repo with no type to the templates, and to a blank one", async () => {
+    await show([template]);
+    const empty = host.querySelector<HTMLElement>("[data-fleet-types-empty]")!;
+    expect(empty.textContent).toContain("No fleet types in this repo yet");
+    expect([...empty.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["New fleet type", "Browse templates"]);
+    await press(empty.querySelector<HTMLElement>("[data-browse-templates]")!);
+    expect(sectionTab("templates")!.getAttribute("aria-selected")).toBe("true");
   });
 
   it("adds it as an ordinary type, chosen, and says it made the agent preset its role needed", async () => {
     await show([template]);
-    await openTemplateMenu();
-    await act(async () => void document.querySelector<HTMLElement>('[data-template="ui-audit"]')!.click());
+    await addTemplate("ui-audit");
     await vi.waitFor(() => expect(names()).toEqual(["Generic", "UI audit"]));
     expect(rowName(chosen()!)).toBe("UI audit");
     expect(editor()?.dataset.fleetTypeEditor).toBe(chosen()?.dataset.fleetType);
@@ -357,8 +377,7 @@ describe("New from template", () => {
     seedPresets([preset("p1", frontend.preset.name.toLowerCase())]);
     seed([type("a", "ui audit")]);
     await show([template]);
-    await openTemplateMenu();
-    await act(async () => void document.querySelector<HTMLElement>('[data-template="ui-audit"]')!.click());
+    await addTemplate("ui-audit");
     await vi.waitFor(() => expect(names()).toEqual(["Generic", "ui audit", "UI audit (2)"]));
     expect(rowName(chosen()!)).toBe("UI audit (2)");
     await vi.waitFor(() => expect(saved().types).toHaveLength(2));

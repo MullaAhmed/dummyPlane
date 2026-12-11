@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Plus } from "lucide-react";
+import { FolderOpen, Plus } from "lucide-react";
 import { toast } from "sonner";
 import { MARK } from "@/agentPresets/Marks";
 import { agentPresetsStore, useAgentPresets } from "@/agentPresets/store";
@@ -10,10 +10,12 @@ import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { ListRow, SIDE_LIST } from "@/settings/parts";
+import { PanelTabsContent } from "@/components/PanelTabs";
+import { EmptyPane, ListRow, SECTION_TAB_PANEL, SectionTabs, SIDE_LIST } from "@/settings/parts";
+import { closeSettings } from "@/settings/settingsStore";
 import { FleetAgentRow } from "@/settings/sections/FleetAgentRow";
 import { useProjects } from "@/store/projects";
-import { FleetTemplateMenu } from "./FleetTemplateMenu";
+import { FleetTemplateGallery } from "./FleetTemplateGallery";
 import { FleetTypeEditor } from "./FleetTypeEditor";
 import { createFromTemplate } from "./fromTemplate";
 import { fleetTypesMessages } from "./messages";
@@ -24,6 +26,7 @@ import { FLEET_TYPE_TEMPLATES } from "./templates";
 import type { FleetType, FleetTypeTemplate } from "./types";
 
 const NO_TYPES: readonly FleetType[] = [];
+type SectionTab = "types" | "templates";
 const NO_PRESETS: readonly AgentPreset[] = [];
 /** The list's first row, Generic: today's Fleet, which is no stored type. */
 const GENERIC_ROW = "generic";
@@ -39,14 +42,28 @@ export default function FleetTypesSection({ templates = FLEET_TYPE_TEMPLATES }: 
   const projectId = useProjects((s) => s.activeId);
   return (
     <div data-fleet-types className="flex min-h-0 flex-1 flex-col">
-      {/* The CLI every Fleet runs on, first under the page's head as the presets' defaults are: the app's, not a repo's, so
-          it shows with no project open too. */}
-      <div className="shrink-0 border-b border-dp-line px-6 py-2">
-        <div className="max-w-2xl">
-          <FleetAgentRow />
-        </div>
-      </div>
-      {projectId ? <ProjectFleetTypes key={projectId} projectId={projectId} templates={templates} /> : <EmptyState>{t.noProject}</EmptyState>}
+      {projectId ? (
+        <ProjectFleetTypes key={projectId} projectId={projectId} templates={templates} />
+      ) : (
+        <>
+          {/* The CLI every Fleet runs on is the app's, not a repo's: in reach with no project open too, where the tabs would be. */}
+          <div className="flex shrink-0 justify-end border-b border-dp-line px-6 py-1.5">
+            <FleetAgentRow inline />
+          </div>
+          {/* Fleet types are a repo's: with none open, say so and lead to the projects, which stand under this page. */}
+          <EmptyPane
+            icon={FolderOpen}
+            title={t.noProjectTitle}
+            actions={
+              <Button type="button" variant="outline" size="sm" onClick={closeSettings}>
+                {t.toProjects}
+              </Button>
+            }
+          >
+            {t.noProject}
+          </EmptyPane>
+        </>
+      )}
     </div>
   );
 }
@@ -60,6 +77,7 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
   const [attempt, setAttempt] = useState(0);
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
+  const [tab, setTab] = useState<SectionTab>("types");
   // Generic only when asked for, or when the repo has no type of its own; else the first type.
   const chosen = chosenId === GENERIC_ROW ? undefined : (types.find((type) => type.id === chosenId) ?? types[0]);
 
@@ -78,6 +96,8 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
   const addTemplate = async (from: FleetTypeTemplate) => {
     const made = await fleetTypesChange(() => createFromTemplate(projectId, from));
     if (!made) return;
+    // Added from the Templates tab: it is one of the repo's types now, shown among them, chosen.
+    setTab("types");
     setChosenId(made.type.id);
     // The presets it made are the repo's from now on, and the user did not ask for them one by one: say so.
     if (made.createdPresets.length > 0) toast.success(t.added.withPresets(made.type.name, made.createdPresets.length));
@@ -107,17 +127,28 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
   if (status !== "ready") return <EmptyState grace>{t.reading}</EmptyState>;
 
   return (
-    // A size container: the list gives way on a narrow section (a 960 px window, 176 px for it), so the editor's four
-    // tabs, which must fit (PanelTabsList's line look never scrolls), keep their room beside it.
+    <SectionTabs
+      value={tab}
+      onValueChange={setTab}
+      tabs={[
+        { value: "types", label: t.sectionTabs.types, count: types.length },
+        // With no template there is no tab: nothing to offer, and no empty one that leads nowhere.
+        ...(templates.length > 0 ? [{ value: "templates" as const, label: t.sectionTabs.templates, count: templates.length }] : []),
+      ]}
+      // The CLI every Fleet runs on, in the tabs' row: at the top of the section, in reach from every tab.
+      aside={<FleetAgentRow inline />}
+    >
+      <PanelTabsContent value="types" className={SECTION_TAB_PANEL}>
+    {/* A size container: the list gives way on a narrow section (a 960 px window, 176 px for it), so the editor's four
+        tabs, which must fit (PanelTabsList's line look never scrolls), keep their room beside it. */}
     <div className="@container flex min-h-0 flex-1">
       <div className={SIDE_LIST}>
-        {/* The two ways to make one, stacked as wide as the list: side by side they wrap in its 256 px anyway. */}
-        <div className="flex shrink-0 flex-col items-stretch gap-1 p-2">
+        {/* A blank one from here; one from a template in the Templates tab, where each can be read first. */}
+        <div className="flex shrink-0 flex-col items-stretch p-2">
           <Button type="button" variant="outline" size="sm" data-new-fleet-type onClick={() => void create()} className="justify-start">
             <Plus data-icon="inline-start" />
             {t.newType}
           </Button>
-          <FleetTemplateMenu templates={templates} onPick={(from) => void addTemplate(from)} className="justify-start" />
         </div>
         <ul aria-label={t.list} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
           <li>
@@ -149,9 +180,14 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
           onDelete={() => void remove(chosen)}
         />
       ) : (
-        <GenericPane hasTypes={types.length > 0} />
+        <GenericPane hasTypes={types.length > 0} onNew={() => void create()} onBrowse={templates.length > 0 ? () => setTab("templates") : undefined} />
       )}
     </div>
+      </PanelTabsContent>
+      <PanelTabsContent value="templates" className={SECTION_TAB_PANEL}>
+        <FleetTemplateGallery templates={templates} types={types} onPick={(from) => void addTemplate(from)} />
+      </PanelTabsContent>
+    </SectionTabs>
   );
 }
 
@@ -177,14 +213,30 @@ function TypeRow(props: { id: string; name: string; summary: string; mark?: stri
 }
 
 /** Generic, shown where an editor would be: it is today's Fleet, built in, and has nothing to edit. */
-function GenericPane({ hasTypes }: { hasTypes: boolean }) {
+function GenericPane({ hasTypes, onNew, onBrowse }: { hasTypes: boolean; onNew: () => void; onBrowse?: () => void }) {
   const t = useMessages(fleetTypesMessages);
   return (
     <section aria-label={t.generic.name} data-fleet-type-generic className="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4">
       <h4 className="text-sm font-medium text-dp-text">{t.generic.name}</h4>
       <p className="max-w-2xl text-(length:--text-ui) text-pretty text-dp-text">{t.generic.description}</p>
       <p className="max-w-2xl text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.generic.readOnly}</p>
-      {!hasTypes && <p className="max-w-2xl text-xs text-pretty text-dp-text-2">{t.empty}</p>}
+      {/* A repo with no type of its own: say so in the reading size, with the two ways to make the first one under it. */}
+      {!hasTypes && (
+        <div data-fleet-types-empty className="mt-2 flex max-w-2xl flex-col gap-3 rounded-lg border border-dp-line p-3">
+          <p className="text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.empty}</p>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={onNew}>
+              <Plus data-icon="inline-start" />
+              {t.newType}
+            </Button>
+            {onBrowse && (
+              <Button type="button" variant="ghost" size="sm" data-browse-templates onClick={onBrowse} className="text-dp-text-2 hover:text-dp-text">
+                {t.gallery.browse}
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

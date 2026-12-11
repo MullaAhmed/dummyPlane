@@ -157,11 +157,12 @@ const marksOf = (name: string) => {
 };
 
 describe("the default pickers", () => {
-  it("sit under the section's title, each with its None, the marks kept in the list", async () => {
+  it("sit at the top of the section, in its tabs' row, each with its None, the marks kept in the list", async () => {
     seed([preset("a", "Alpha"), preset("b", "Beta"), preset("c", "Codexy", { agent: "codex" })], "a", "b");
     await show();
     expect(pickers()).not.toBeNull();
-    // Under the title and its line, before the list.
+    // In the row of the section's tabs, over the list: in reach from every tab.
+    expect(pickers()!.closest("[data-section-tabs]")).not.toBeNull();
     expect(pickers()!.compareDocumentPosition(host.querySelector('ul[aria-label="Presets of this repo"]')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(valueOf("Default")).toBe("Alpha");
     expect(valueOf("Sub-agents")).toBe("Beta");
@@ -195,6 +196,8 @@ describe("the default pickers", () => {
 describe("an agent's proposal", () => {
   beforeEach(() => resetProposals());
   const cards = () => [...host.querySelectorAll<HTMLElement>("[data-proposal]")];
+  /** The proposals have a tab of their own, shown while there is any: the whole pane, not a strip over the editor. */
+  const openProposals = () => press(host.querySelector<HTMLElement>('[data-section-tab="proposals"]')!);
   const row = (field: string) => host.querySelector<HTMLElement>(`[data-proposal-row="${field}"]`);
 
   it("shows a change field by field against the preset as it is, with the reason and sources; Apply saves it", async () => {
@@ -214,7 +217,12 @@ describe("an agent's proposal", () => {
         sources: ["https://example.com/playwright"],
       });
     });
+    // A tab appears for it, with its count; nothing is squeezed over the editor.
+    expect(host.querySelector('[data-section-tab="proposals"]')?.textContent).toBe("Proposals1");
+    expect(cards()).toHaveLength(0);
+    await openProposals();
     expect(cards()).toHaveLength(1);
+    expect(cards()[0].closest("[data-preset-proposals]")!.className).not.toContain("max-h");
     expect(cards()[0].textContent).toContain("Rowan proposes changes to Alpha");
     expect(row("model")?.textContent).toContain("opus");
     expect(row("permission")?.querySelector("[data-proposal-looser]")).not.toBeNull();
@@ -232,6 +240,9 @@ describe("an agent's proposal", () => {
     await vi.waitFor(() => expect(saved().presets[0]).toMatchObject({ model: "opus", permission: "work", skills: ["pdf", "impeccable"] }));
     await vi.waitFor(() => expect(cards()).toHaveLength(0));
     expect(presetProposalsStore.getState().proposals).toEqual([]);
+    // The last one answered: its tab goes, and the presets show again.
+    expect(host.querySelector('[data-section-tab="proposals"]')).toBeNull();
+    expect(host.querySelector('ul[aria-label="Presets of this repo"]')).not.toBeNull();
   });
 
   it("re-diffs when the preset changes, and Decline drops it with nothing saved", async () => {
@@ -239,6 +250,7 @@ describe("an agent's proposal", () => {
     await show();
     await agentPresetsStore.getState().load(PROJECT);
     await act(async () => void propose({ projectId: PROJECT, agentId: "rowan", agentName: "Rowan", kind: "update", presetId: "a", presetName: "Alpha", change: { model: "opus" }, reason: "Harder work.", sources: [] }));
+    await openProposals();
     expect(row("model")).not.toBeNull();
     // The user sets the model themselves: the proposal has nothing left to change.
     await act(async () => void (await agentPresetsStore.getState().update(PROJECT, "a", { model: "opus" })));
@@ -253,6 +265,7 @@ describe("an agent's proposal", () => {
     await show();
     await agentPresetsStore.getState().load(PROJECT);
     await act(async () => void propose({ projectId: PROJECT, agentId: "rowan", agentName: "Rowan", kind: "create", presetName: "Tester", change: { name: "Tester", effort: "low", instructions: "Run the tests." }, reason: "Tests run often.", sources: [] }));
+    await openProposals();
     expect(cards()[0].textContent).toContain("Rowan proposes a new preset: Tester");
     expect(row("name")?.textContent).toBe("Tester");
     expect(row("agent")?.textContent).toBe("Claude");
@@ -262,6 +275,7 @@ describe("an agent's proposal", () => {
 
     const id = saved().presets[0].id;
     await act(async () => void propose({ projectId: PROJECT, agentId: "rowan", agentName: "Rowan", kind: "update", presetId: id, presetName: "Tester", change: { effort: "high" }, reason: "More care.", sources: [] }));
+    await openProposals();
     await act(async () => void (await agentPresetsStore.getState().delete(PROJECT, id)));
     expect(cards()[0].querySelector("[data-proposal-problem]")?.textContent).toContain("deleted");
     expect(cards()[0].querySelector<HTMLButtonElement>("[data-proposal-apply]")!.disabled).toBe(true);
