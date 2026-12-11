@@ -44,8 +44,9 @@ export const canvasMessages = defineMessages(
       lastReport: "Last report",
       tokens: (count: string) => `${count} tokens`,
       context: (percent: number) => `${percent} % context`,
-      // Over the settings read when the terminal next starts: said once, here.
-      nextLaunch: "Next launch",
+      // Over the settings its agent runs with: a running terminal restarts on a change of them by itself where that
+      // loses nothing (canvas/launchRestart.ts), so they are not "the next launch's".
+      runsWith: "Runs with",
       folder: "Folder",
       // Under the folder, while the agent runs in another one (started by hand after a `cd`): the lists show that folder's.
       runningFolder: (cli: string, folder: string) => `${cli} is running in ${folder}`,
@@ -100,13 +101,17 @@ export const canvasMessages = defineMessages(
       ultraOff: "No Ultra here: its own sub-agents are off",
       // Under the model chosen, while the session runs: what its status line says it uses now, maybe after /model.
       runningModel: (model: string) => `Running ${model}`,
-      // `--effort`, Claude Code's levels on a slider; Auto gives no flag.
+      // `--effort`, Claude Code's levels on a slider; its first stop, Auto, gives no flag. With no level chosen here the
+      // thumb rests on the level in force, and the line under it says where that one comes from.
       effort: "Effort",
       effortAuto: "Auto",
       efforts: { low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Max", ultra: "Ultra" },
-      // Under Auto, before the status line reports a level: where Claude's own level comes from.
+      // Under Auto, when the level in force cannot be told (not running, and its settings name none).
       effortAutoHint: "Your settings, else the model's default",
-      // Under the effort, while the session runs: the level its status line reports, maybe after /effort.
+      // Under a level not chosen here: the one its running session reports, or the one its CLI's settings give its model.
+      effortOwn: (cli: string) => `${cli}'s own level`,
+      effortFromSettings: (cli: string) => `From your ${cli} settings`,
+      // Under the effort, while the session runs at another level than the one shown (after /effort, or until it restarts).
       runningEffort: (effort: string) => `Running at ${effort}`,
       permission: "Permissions",
       // No `--permission-mode`, `-s` or `--approval-mode`: the CLI asks as the user's own settings say.
@@ -140,6 +145,8 @@ export const canvasMessages = defineMessages(
       restartSoon: "Restarts with the new settings in a moment",
       restartOnFold: "Restarts with the new settings when this panel closes",
       restartWhenDone: "Restarts with the new settings when it finishes",
+      // Its agent started a moment ago: a restart by itself lets it finish starting first.
+      restartAfterStart: "Restarts with the new settings once it has started",
       // The restart would not take up its conversation (another account, none it can resume): only the click does it.
       restartStartsAnew: "A restart starts a new conversation",
       // Toasts of that restart: when it happens, and when it waits for the agent's work.
@@ -215,13 +222,17 @@ export const canvasMessages = defineMessages(
       leftOutByPreset: "Not in its preset",
       // Where a row's source would be: a name a preset holds that this folder lacks.
       missingTag: "missing",
-      // General, under Next launch: the agent preset the terminal starts from.
+      // General, under Runs with: the agent preset the terminal starts from.
       preset: "Preset",
       // Its preset was deleted since: it launches without one, and the choice stands open for another.
-      presetDeleted: "Preset deleted: the next launch starts without one",
+      presetDeleted: "Preset deleted: it starts without one",
       presetChooseAnother: "Choose another…",
       // The choices of the Preset row: the repo's presets, and none.
       presetNone: "No preset",
+      // Under the choice while its repo has no preset, and the button beside it that makes one (Settings, Agent presets).
+      presetNoneYet: (cli: string) => `No ${cli} presets in this repo yet`,
+      presetNew: "New",
+      presetNewLabel: "New preset",
       // Under the preset's name: the switches of the other tabs and the fields above act on top of it, for this terminal.
       presetNote: "Its own settings here act on top of the preset",
       // Under the preset: what its last launch went without.
@@ -230,10 +241,10 @@ export const canvasMessages = defineMessages(
       editPreset: "Edit",
       // A launch setting the terminal leaves to its preset: the preset's value, named as such.
       fromPreset: (value: string) => `${value} · preset`,
-      // The effort slider's first stop under a preset that names a level, and the line under it.
+      // The effort slider's first stop under a preset that names a level, and the line under that level.
       effortPreset: "Preset",
-      presetEffortHint: (level: string) => `${level}, from its preset`,
-      // A sub-agent's row under Next launch: the skills, MCP servers and plugins its spawner picked with spawn_agent.
+      effortFromPreset: "From its preset",
+      // A sub-agent's row under Runs with: the skills, MCP servers and plugins its spawner picked with spawn_agent.
       extras: "Picked",
       extrasKinds: { skills: "Skills", mcpServers: "MCP servers", plugins: "Plugins" },
       extrasNone: "none",

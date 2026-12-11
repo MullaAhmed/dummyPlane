@@ -21,6 +21,7 @@ import {
   QUIET_MS,
   resetLaunchRestarts,
   restartNow,
+  SETTLE_MS,
   startsAnew,
   useAutoRestart,
   type AutoRestart,
@@ -117,6 +118,117 @@ it("restarts an idle agent once the panel has been quiet, and says so", () => {
   expect(toast.info).toHaveBeenCalledWith("Restarting Batman with the new settings", expect.objectContaining(WAITING_TOAST));
   // Nothing waits any more: no second restart later.
   vi.advanceTimersByTime(10_000);
+  expect(restartTerminal).toHaveBeenCalledTimes(1);
+});
+
+/** What a restart leaves in the app (here `restartTerminal` is a mock): a new process, started now with what is stored. */
+function restarted(id = "t1") {
+  updateSession(id, { launched: launchSettingsOf(payloadOf(id)) });
+  usageStore.setState((s) => ({ launchedAt: { ...s.launchedAt, [id]: Date.now() } }));
+}
+
+it("leaves a Claude that started a moment ago to finish starting, then makes one restart of what changed meanwhile", () => {
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  let seen: AutoRestart | undefined;
+  function Probe() {
+    seen = useAutoRestart("t1");
+    return null;
+  }
+  act(() => root.render(createElement(Probe)));
+  run(claude());
+  usageStore.setState({ launchedAt: { t1: Date.now() } });
+  activity("idle");
+  // Five seconds into its start, its model changes: the quiet passes, and it is still starting.
+  vi.advanceTimersByTime(5000);
+  act(() => edit({ model: "claude-haiku-5-5" }));
+  act(() => void vi.advanceTimersByTime(QUIET_MS));
+  expect(restartTerminal).not.toHaveBeenCalled();
+  expect(seen).toBe("afterStart");
+  // Said in its panel's line only: no toast, nothing to wait on but a few seconds.
+  expect(toast.info).not.toHaveBeenCalled();
+  // Another change meanwhile goes with the same restart.
+  act(() => edit({ permission: "edits" }));
+  expect(seen).toBe("afterStart");
+  act(() => void vi.advanceTimersByTime(SETTLE_MS - 5000 - QUIET_MS - 1));
+  expect(restartTerminal).not.toHaveBeenCalled();
+  act(() => void vi.advanceTimersByTime(1));
+  expect(restartTerminal).toHaveBeenCalledTimes(1);
+  expect(seen).toBeUndefined();
+  act(() => void vi.advanceTimersByTime(60_000));
+  expect(restartTerminal).toHaveBeenCalledTimes(1);
+  act(() => root.unmount());
+});
+
+it("still gives a change made at the end of the start its quiet moment", () => {
+  run(claude());
+  usageStore.setState({ launchedAt: { t1: Date.now() } });
+  activity("idle");
+  edit({ model: "claude-haiku-5-5" });
+  vi.advanceTimersByTime(SETTLE_MS - 500);
+  expect(restartTerminal).not.toHaveBeenCalled();
+  // Half a second before it has started: the restart waits for the quiet after this change, not for the start alone.
+  edit({ permission: "edits" });
+  vi.advanceTimersByTime(QUIET_MS - 1);
+  expect(restartTerminal).not.toHaveBeenCalled();
+  vi.advanceTimersByTime(1);
+  expect(restartTerminal).toHaveBeenCalledTimes(1);
+});
+
+it("restarts nothing when a setting changed during the start is put back before it has started", () => {
+  run(claude());
+  usageStore.setState({ launchedAt: { t1: Date.now() } });
+  activity("idle");
+  edit({ model: "claude-haiku-5-5" });
+  vi.advanceTimersByTime(QUIET_MS + 3000);
+  edit({ model: undefined });
+  vi.advanceTimersByTime(60_000);
+  expect(restartTerminal).not.toHaveBeenCalled();
+});
+
+it("does not stop the session its own restart just started: the next change waits for that one's start", () => {
+  // The three restarts in sixteen seconds of 2026-12-11: a model picked, then another, then the first again.
+  run(claude());
+  activity("idle");
+  edit({ model: "claude-fable-5-2" });
+  vi.advanceTimersByTime(QUIET_MS);
+  expect(restartTerminal).toHaveBeenCalledTimes(1);
+  restarted();
+  vi.advanceTimersByTime(8000);
+  edit({ model: "claude-opus-5-5" });
+  vi.advanceTimersByTime(QUIET_MS);
+  expect(restartTerminal).toHaveBeenCalledTimes(1);
+  // Back to the model it runs on before it has started: nothing left to restart for.
+  vi.advanceTimersByTime(4000);
+  edit({ model: "claude-fable-5-2" });
+  vi.advanceTimersByTime(60_000);
+  expect(restartTerminal).toHaveBeenCalledTimes(1);
+});
+
+it("counts the start from its own restart for a CLI whose launch nobody dates", () => {
+  run(claude({ agent: "codex", sessionId: THREAD }));
+  activity("idle");
+  edit({ model: "gpt-5.6-luna" });
+  vi.advanceTimersByTime(QUIET_MS);
+  expect(restartTerminal).toHaveBeenCalledTimes(1);
+  updateSession("t1", { launched: launchSettingsOf(payloadOf()) });
+  edit({ model: "gpt-5.6-sol" });
+  vi.advanceTimersByTime(QUIET_MS);
+  expect(restartTerminal).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(SETTLE_MS);
+  expect(restartTerminal).toHaveBeenCalledTimes(2);
+});
+
+it("restarts at once on 'Restart now' whatever its start: the click is the user's", () => {
+  run(claude());
+  usageStore.setState({ launchedAt: { t1: Date.now() } });
+  activity("idle");
+  edit({ model: "claude-haiku-5-5" });
+  vi.advanceTimersByTime(QUIET_MS);
+  expect(restartTerminal).not.toHaveBeenCalled();
+  restartNow("t1");
+  expect(restartTerminal).toHaveBeenCalledTimes(1);
+  vi.advanceTimersByTime(60_000);
   expect(restartTerminal).toHaveBeenCalledTimes(1);
 });
 

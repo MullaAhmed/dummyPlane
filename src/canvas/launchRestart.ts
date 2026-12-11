@@ -9,6 +9,7 @@ import type { TerminalPayload } from "@/nodes/types";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodeNameOf, nodesStore, sessionOf, updateSession, useNodes } from "@/store/nodes";
 import { isRestarting, isRunning, terminalStatusStore } from "@/store/terminalStatus";
+import { usageStore } from "@/usage/usageStore";
 import { liveRun, restartTerminal } from "./folderMove";
 import { canvasMessages } from "./messages";
 import { startedChoiceDiffers } from "./startedChoice";
@@ -23,6 +24,9 @@ import { startedChoiceDiffers } from "./startedChoice";
  * - while its agent is at work (`agentActivityStore`, the app's own reading), it waits until the agent is no longer
  *   working, and so it does while its prompt holds text the user typed and has not sent (`hasUnsentInput`): a restart
  *   would lose it. An idle agent, or one waiting for an answer, restarts at once;
+ * - an agent that started a moment ago is left to finish starting first (`SETTLE_MS`): Claude Code counts a session
+ *   killed that early as a start that failed, starts the next one on its classic renderer and, after a few, turns its
+ *   fullscreen one off for good. Changes made meanwhile make one restart, when it has started;
  * - a change undone back to what it runs with, a stop, or a restart made otherwise drops it;
  * - only a restart that loses nothing goes by itself: a plain shell or a one-shot command starts with the setting next
  *   time, a folder move keeps its own offer (the Folder row's), and an agent whose restart would start a new
@@ -34,12 +38,20 @@ import { startedChoiceDiffers } from "./startedChoice";
 export const QUIET_MS = 2000;
 /** While a restart waits: how often unsent text, which no store holds, is read again. */
 const RECHECK_MS = 3000;
+/**
+ * How long an agent is left to start before a restart by itself may stop it. Seen in the app on Claude Code 2.1.345:
+ * one stopped 10 s after its start was counted a failed start (the next one opened on the classic renderer), one
+ * stopped after 13 s was not.
+ */
+export const SETTLE_MS = 20_000;
 
-/** What a restart waits for: the panel's quiet (`soon`), its fold (a list's change), or its agent's work. */
-export type AutoRestart = "soon" | "fold" | "afterWork";
+/** What a restart waits for: the panel's quiet (`soon`), its fold (a list's change), its agent's start, or its agent's work. */
+export type AutoRestart = "soon" | "fold" | "afterStart" | "afterWork";
 
 const restartsStore = createStore<Record<string, AutoRestart>>()(() => ({}));
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+/** When this rule last restarted each terminal: the start of the session it runs, for a CLI that reports none. */
+const fired = new Map<string, number>();
 const rechecks = new Map<string, ReturnType<typeof setInterval>>();
 const watches = new Map<string, () => void>();
 
@@ -114,6 +126,16 @@ function busy(nodeId: string): boolean {
   return (activity?.activity === "working" && !activity.left) || hasUnsentInput(nodeId);
 }
 
+/**
+ * How long the terminal's agent still has to finish starting, 0 once it has: counted from its last start, which
+ * Claude's launch dates (`markLaunch`) and this rule's own restart does for any CLI. A session whose start nobody
+ * dated (it ran before the app's window loaded) started long ago.
+ */
+function settling(nodeId: string): number {
+  const started = Math.max(usageStore.getState().launchedAt[nodeId] ?? 0, fired.get(nodeId) ?? 0);
+  return Math.max(0, started + SETTLE_MS - Date.now());
+}
+
 function setState(nodeId: string, state: AutoRestart) {
   if (restartsStore.getState()[nodeId] !== state) restartsStore.setState({ [nodeId]: state });
 }
@@ -171,6 +193,12 @@ function due(nodeId: string) {
   if (isRestarting(nodeId)) return startQuiet(nodeId);
   const session = stillDue(nodeId);
   if (!session) return cancelLaunchRestart(nodeId);
+  // Still starting: it is asked again once it has, and what changed meanwhile goes with that one restart.
+  const wait = settling(nodeId);
+  if (wait > 0) {
+    timers.set(nodeId, setTimeout(() => due(nodeId), wait));
+    return setState(nodeId, "afterStart");
+  }
   if (!busy(nodeId)) return fire(nodeId, session);
   setState(nodeId, "afterWork");
   if (!rechecks.has(nodeId)) rechecks.set(nodeId, setInterval(() => changed(nodeId), RECHECK_MS));
@@ -188,6 +216,7 @@ function nameOf(nodeId: string, session: TerminalPayload): string {
 function fire(nodeId: string, session: TerminalPayload) {
   // Its toast, if it waited, is replaced under the same id rather than dismissed: the new one is the only word left.
   drop(nodeId);
+  fired.set(nodeId, Date.now());
   toast.info(messages(canvasMessages).selection.restartingWith(nameOf(nodeId, session)), { id: toastId(nodeId) });
   restartTerminal(nodeId);
 }
@@ -203,6 +232,14 @@ export function launchEdited(nodeId: string, by: "row" | "list" = "row") {
   const state = restartsStore.getState()[nodeId];
   // Waiting for its agent already: this change goes with that restart.
   if (state === "afterWork") return;
+  // Waiting for its agent's start: with that restart too, which still leaves a row's change its quiet moment.
+  if (state === "afterStart") {
+    if (by === "row") {
+      clearTimer(nodeId);
+      timers.set(nodeId, setTimeout(() => due(nodeId), Math.max(settling(nodeId), QUIET_MS)));
+    }
+    return;
+  }
   if (by === "list") {
     if (state === undefined) setState(nodeId, "fold");
     return;
@@ -240,6 +277,7 @@ export function useRestartLine(nodeId: string, fallback: string): string {
   });
   if (auto === "soon") return t.restartSoon;
   if (auto === "fold") return t.restartOnFold;
+  if (auto === "afterStart") return t.restartAfterStart;
   if (auto === "afterWork") return t.restartWhenDone;
   return fresh ? t.restartStartsAnew : fallback;
 }
@@ -248,4 +286,5 @@ export function useRestartLine(nodeId: string, fallback: string): string {
 export function resetLaunchRestarts() {
   for (const nodeId of [...Object.keys(restartsStore.getState()), ...timers.keys(), ...watches.keys(), ...rechecks.keys()]) cancelLaunchRestart(nodeId);
   restartsStore.setState({}, true);
+  fired.clear();
 }

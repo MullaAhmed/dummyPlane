@@ -1,4 +1,4 @@
-import { useEffect, useId, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
 import { Check, ChevronUp, ClipboardCopy, RotateCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
@@ -22,6 +22,7 @@ import { remoteErrorText, useRemoteLink, type RemoteLink } from "@/agents/remote
 import { switchRemote } from "@/agents/RemoteButton";
 import { renameFleet } from "@/fleet/fleets";
 import { claudeLaunchDefaults, type ClaudeLaunchDefaults } from "@/ipc/claudeExtensions";
+import { createBlankPreset } from "@/agentPresets/createPreset";
 import type { ModelChoice } from "@/ipc/agentModels";
 import type { Permission, ShellKind } from "@/ipc/pty";
 import { EXTRA_KINDS, type SubagentExtras } from "@/ipc/subagentExtras";
@@ -37,7 +38,7 @@ import type { TerminalPayload } from "@/nodes/types";
 import { canInstallPlugin, installPresetPlugin } from "@/agentPresets/installPlugin";
 import { agentPresetsMessages } from "@/agentPresets/messages";
 import { missingText } from "@/agentPresets/presetLists";
-import { showPreset } from "@/agentPresets/presetsIntentStore";
+import { showFreshPreset, showPreset } from "@/agentPresets/presetsIntentStore";
 import { presetAsExtras } from "@/agentPresets/fingerprint";
 import { presetBaseline, useRepoPresets, useTerminalPreset } from "@/agentPresets/terminalPreset";
 import type { AgentPreset } from "@/agentPresets/types";
@@ -98,13 +99,14 @@ const latestSession = (nodeId: string) => sessionOf(nodesStore.getState().nodes[
 
 /**
  * What a selected terminal, or a selected Fleet, lets you do without opening its
- * menu. General, from what is true now to what its next launch reads: where it
+ * menu. General, from what is true now to what it runs with: where it
  * stands (its status, step, last report and spending), its name, with a copy
  * (a duplicate beside it; not a Fleet) and a delete (its header's X, with the
- * same confirmation), Remote Control (applied at once), then under "Next
- * launch" its model, effort and permissions where its CLI takes them (the
- * capability table), its account (Claude's), folder, shell, or for a custom
- * command the command, with an offer to restart a running one. A Claude
+ * same confirmation), Remote Control (applied at once), then under "Runs
+ * with" its preset, model, effort and permissions where its CLI takes them
+ * (the capability table), its account (Claude's), folder, shell, or for a
+ * custom command the command: a running one restarts on a change by itself
+ * where that loses nothing (`launchRestart`), else is offered it. A Claude
  * terminal, and a Fleet, also gets its skills, plugins, MCP servers and
  * subagents, each on or off for it alone. The panel ends with a fold of what its
  * CLI does not do. A Fleet is edited through its agent session (`session`, nested
@@ -202,8 +204,8 @@ const SCROLLS = "-m-1 min-h-0 overflow-y-auto p-1";
 
 /**
  * The General page, in three groups: where the agent stands now, who it is
- * (its name, Remote Control), and what its next launch reads. Each setting is
- * one row, its label beside it.
+ * (its name, Remote Control), and what it runs with. Each setting is one row,
+ * its label beside it.
  */
 function General({
   nodeId,
@@ -239,7 +241,9 @@ function General({
   // A preset runs on one CLI: this terminal's choices are the ones of its own.
   const presetChoices = repo.presets.filter((p) => p.agent === agent);
   const ids = { name: useId(), model: useId(), permission: useId(), account: useId(), shell: useId(), command: useId() };
-  const ownModel = useOwnModelLabel(nodeId, session, running);
+  // What Claude's settings give a launch that names neither: the model's label and the effort's level read them.
+  const defaults = useLaunchDefaults(claude ? session?.cwd : undefined, session?.accountId, running);
+  const ownModel = useOwnModelLabel(nodeId, session, running, defaults);
   // A CLI that lists its models (Codex's catalog) names them here, and its effort levels follow the model chosen.
   const listsModels = agent !== undefined && !claude && takes("model") && can(agent, "modelList");
   const models = useAgentModels(agent ?? "claude", session?.cwd ?? "", listsModels);
@@ -343,11 +347,11 @@ function General({
       {session && (
         <div role="group" aria-labelledby={`${ids.model}-heading`} className="grid grid-cols-1 gap-2">
           <p id={`${ids.model}-heading`} className="dp-label">
-            {t.nextLaunch}
+            {t.runsWith}
           </p>
           <Rows>
-            {/* The agent preset it starts from: its settings first, this panel's on top of them. */}
-            {takesPresets && !fleet && (session.presetId || (!session.role && !session.extras && presetChoices.length > 0)) && (
+            {/* The agent preset it starts from: its settings first, this panel's on top of them. There before its repo has one: the row is where one is made. */}
+            {takesPresets && !fleet && (session.presetId || (!session.role && !session.extras)) && (
               <PresetRow nodeId={nodeId} session={session} presets={presetChoices} projectId={repo.projectId} onChoose={(presetId) => setLaunch({ presetId, presetMissing: undefined })} />
             )}
             {agent && takes("model") && (
@@ -363,7 +367,9 @@ function General({
                 )}
               </Row>
             )}
-            {agent && takes("effort") && <EffortRow nodeId={nodeId} session={session} running={running} preset={preset} models={listsModels ? models : null} onChange={(effort) => setLaunch({ effort })} />}
+            {agent && takes("effort") && (
+              <EffortRow nodeId={nodeId} session={session} running={running} pending={restartPending} preset={preset} defaults={defaults} models={listsModels ? models : null} onChange={(effort) => setLaunch({ effort })} />
+            )}
             {agent && takes("permission") && !fleet && (
               <Row label={t.permission} htmlFor={ids.permission} note={(session.permission ?? preset?.permission) && permissionHelp[(session.permission ?? preset?.permission)!]}>
                 {/* None given: the CLI as the user set it up. A mission's agent keeps its mission's choice, and its push block. */}
@@ -438,13 +444,32 @@ function PresetRow({ nodeId, session, presets, projectId, onChoose }: { nodeId: 
   const gone = deleted || reported.some((item) => item.kind === "preset");
   const missing = reported.filter((item) => item.kind !== "preset");
   const id = useId();
+  // What stands under the choice: what a preset chosen does here, that the one it named is gone, or that its repo has none yet.
+  const about = gone ? t.presetDeleted : session.presetId ? t.presetNote : presets.length === 0 ? t.presetNoneYet(AGENTS[session.agent].label) : null;
+  /**
+   * "New": a blank preset of the repo for this terminal's CLI, opened in Settings with its name ready to type (the
+   * Presets pop-up's own way). The terminal is not given it: an empty preset would switch everything off; it is chosen
+   * here once it holds something.
+   */
+  const creating = useRef(false);
+  const createPreset = async () => {
+    if (!projectId || creating.current) return;
+    creating.current = true;
+    try {
+      const made = await createBlankPreset(projectId, session.agent);
+      if (made) showFreshPreset(projectId, made.id);
+    } finally {
+      creating.current = false;
+    }
+  };
   return (
     <Row
       label={t.preset}
       noteId={`${id}-note`}
       note={
+        (about || missing.length > 0) && (
         <>
-          <span className="block">{gone ? t.presetDeleted : t.presetNote}</span>
+          {about && <span className="block">{about}</span>}
           {missing.length > 0 && (
             <span data-preset-missing className="mt-1 flex flex-col gap-0.5">
               <span className="flex items-center gap-1 text-dp-text-2">
@@ -475,6 +500,7 @@ function PresetRow({ nodeId, session, presets, projectId, onChoose }: { nodeId: 
             </span>
           )}
         </>
+        )
       }
     >
       <div className="flex h-7 min-w-0 items-center gap-1">
@@ -497,6 +523,14 @@ function PresetRow({ nodeId, session, presets, projectId, onChoose }: { nodeId: 
           <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={() => showPreset(projectId, session.presetId!)} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
             {t.editPreset}
           </Button>
+        )}
+        {/* None chosen: the way to make one, in Settings. A terminal whose project is not found has nowhere to keep it. */}
+        {(gone || !session.presetId) && projectId && (
+          <Hint label={t.presetNewLabel}>
+            <Button type="button" variant="secondary" size="sm" aria-label={t.presetNewLabel} onMouseDown={keepCanvasFocus} onClick={() => void createPreset()} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
+              {t.presetNew}
+            </Button>
+          </Hint>
         )}
       </div>
     </Row>
@@ -602,8 +636,8 @@ function useLaunchDefaults(cwd: string | undefined, accountId: string | undefine
   const accountsLoaded = useAccounts((s) => s.loaded);
   const configDir = useAccounts((s) => (accountId ? s.profiles.find((p) => p.id === accountId)?.configDir : undefined));
   const ready = Boolean(cwd) && (!accountId || accountsLoaded);
-  const token = `${cwd}\n${configDir ?? ""}\n${running}`;
-  const [result, setResult] = useState<{ token: string; defaults: ClaudeLaunchDefaults } | null>(null);
+  const place = `${cwd}\n${configDir ?? ""}`;
+  const [result, setResult] = useState<{ place: string; defaults: ClaudeLaunchDefaults } | null>(null);
   useEffect(() => {
     if (cwd && !ready) void loadAccounts();
   }, [cwd, ready]);
@@ -611,13 +645,15 @@ function useLaunchDefaults(cwd: string | undefined, accountId: string | undefine
     if (!ready || !cwd) return;
     let live = true;
     // Nothing read (no Claude folder, a refused profile): Claude's default is all that can be said.
-    const settle = (defaults: ClaudeLaunchDefaults) => live && setResult({ token, defaults });
+    const settle = (defaults: ClaudeLaunchDefaults) => live && setResult({ place, defaults });
     claudeLaunchDefaults(cwd, configDir).then(settle, () => settle({}));
     return () => {
       live = false;
     };
-  }, [ready, token, cwd, configDir]);
-  return result?.token === token ? result.defaults : undefined;
+  }, [ready, place, cwd, configDir, running]);
+  // Read again at each start: until that answer, what the last read of the same folder and profile said stands,
+  // so a restart never blanks the model's name and the effort's level for a moment.
+  return result?.place === place ? result.defaults : undefined;
 }
 
 /**
@@ -625,10 +661,9 @@ function useLaunchDefaults(cwd: string | undefined, accountId: string | undefine
  * runs on Claude's own pick, the model its status line reports; otherwise the `model` its settings give,
  * else the plan's default.
  */
-function useOwnModelLabel(nodeId: string, session: TerminalPayload | undefined, running: boolean): string {
+function useOwnModelLabel(nodeId: string, session: TerminalPayload | undefined, running: boolean, defaults: ClaudeLaunchDefaults | undefined): string {
   const t = useMessages(canvasMessages).selection;
   const claude = session?.agent === "claude";
-  const defaults = useLaunchDefaults(claude ? session?.cwd : undefined, session?.accountId, running);
   const usage = useNodeSession(nodeId);
   const started = useStartedLaunch(nodeId, session);
   const fromSettings = defaults?.model;
@@ -654,36 +689,71 @@ const effortName = (efforts: Record<EffortLevel, string>, level: string) => {
   return known ? efforts[known] : level;
 };
 
-/**
- * Under the effort: while Claude runs, the level its status line reports (after /effort, maybe another than
- * the one chosen); otherwise, on Claude's own level, where that level comes from.
- */
-function EffortNote({ nodeId, running, chosen, fromPreset }: { nodeId: string; running: boolean; chosen: EffortLevel | undefined; fromPreset?: EffortLevel }) {
-  const t = useMessages(canvasMessages).selection;
-  const usage = useNodeSession(nodeId);
-  if (running && usage?.effort) return <span data-running-effort>{t.runningEffort(effortName(t.efforts, usage.effort))}</span>;
-  if (chosen) return null;
-  // No level of its own: its preset's, else Claude's.
-  return <span>{fromPreset ? t.presetEffortHint(t.efforts[fromPreset]) : t.effortAutoHint}</span>;
+/** A Claude model id's version, to tell the newer of two of one family: `claude-fable-5-2` is 5 then 2. */
+const versionOf = (model: string): [number, number] => {
+  const id = /-(\d+)-(\d+)$/.exec(model);
+  return id ? [Number(id[1]), Number(id[2])] : [0, 0];
+};
+
+/** A model as Claude's settings name it, as the id its own settings are kept under: an id as it is, an alias ("opus", "opus[1m]") as its family's newest model. */
+function settingsModelId(name: string): string {
+  const bare = name.replace(/\[[^\]]*\]$/, "");
+  if (bare.startsWith("claude-")) return bare;
+  const family = MODEL_CHOICES.map((choice) => choice.model).filter((model) => model.startsWith(`claude-${bare.toLowerCase()}-`));
+  const newest = family.reduce<string | undefined>((best, model) => {
+    if (!best) return model;
+    const [a, b] = [versionOf(best), versionOf(model)];
+    return b[0] > a[0] || (b[0] === a[0] && b[1] > a[1]) ? model : best;
+  }, undefined);
+  return newest ?? bare;
+}
+
+/** The level Claude's settings give a session on `model` (none named: the model they give): that model's own, else the one for every model. */
+function settingsEffort(defaults: ClaudeLaunchDefaults | undefined, model: string | undefined): EffortLevel | undefined {
+  const name = model ?? defaults?.model;
+  const own = name ? (defaults?.modelEfforts?.[name] ?? defaults?.modelEfforts?.[settingsModelId(name)]) : undefined;
+  return readEffort(own ?? defaults?.effort);
+}
+
+/** The level in force where the terminal names none, and where it comes from: its preset, what its session reports, or its CLI's settings. */
+interface OwnEffort {
+  level: EffortLevel;
+  from: "preset" | "running" | "settings";
 }
 
 /**
- * The effort of the next launch, on a slider of `levels`: Auto (no flag: the CLI's settings or the model's
- * default), then the levels, lightest first. The thumb follows a drag at once; the level is stored when the drag
- * or the key ends, once.
+ * The level a terminal that names none runs at, when it can be told: its preset's, else the one its running session
+ * reports in its status line (not while a change waits for its restart: that level is the old process's), else the
+ * one Claude's settings give its model. Only ever shown: nothing of it is stored, so it changes no launch.
  */
-function EffortSlider({ levels, value, fromPreset = false, onChange }: { levels: readonly EffortLevel[]; value: EffortLevel | undefined; fromPreset?: boolean; onChange: (effort: EffortLevel | undefined) => void }) {
+function ownEffortOf(session: TerminalPayload, preset: AgentPreset | undefined, reported: EffortLevel | undefined, pending: boolean, defaults: ClaudeLaunchDefaults | undefined): OwnEffort | undefined {
+  if (preset?.effort) return { level: preset.effort, from: "preset" };
+  if (reported && !pending) return { level: reported, from: "running" };
+  const settings = session.agent === "claude" ? settingsEffort(defaults, session.model ?? preset?.model ?? undefined) : undefined;
+  return settings ? { level: settings, from: "settings" } : undefined;
+}
+
+/**
+ * The effort, on a slider of `levels`, lightest first, after a first stop that names none (Auto: no flag, the level
+ * is the CLI's). The thumb rests on the level chosen here, filled; with none chosen, on the level in force (`own`),
+ * hollow, and on Auto only when that level cannot be told. Dropped on Auto, a chosen level is handed back: the thumb
+ * goes to the level in force. It follows a drag at once; the level is stored when the drag or the key ends, once.
+ */
+function EffortSlider({ levels, value, own, fromPreset = false, onChange }: { levels: readonly EffortLevel[]; value: EffortLevel | undefined; own?: EffortLevel; fromPreset?: boolean; onChange: (effort: EffortLevel | undefined) => void }) {
   const t = useMessages(canvasMessages).selection;
-  const stored = value ? levels.indexOf(value) + 1 : 0;
-  // Where a drag has the thumb. Radix reports a key's step after committing it, so a step leaves one behind:
-  // any change of the stored stop (that step stored, an undo) drops it, and the thumb shows the store again.
+  const stopOf = (level: EffortLevel | undefined) => (level ? levels.indexOf(level) + 1 : 0);
+  const rest = stopOf(value) || stopOf(own);
+  // Where a drag has the thumb, until it ends. Radix says nothing at the end of a drag that comes back to the stop it
+  // left, so the pointer's release ends it too, and so does any change of where the thumb rests (an undo, another
+  // model, a new report): the thumb never stays where a drag left it.
   const [moving, setMoving] = useState<number | null>(null);
-  const [seen, setSeen] = useState(stored);
-  if (seen !== stored) {
-    setSeen(stored);
+  const [seen, setSeen] = useState(rest);
+  if (seen !== rest) {
+    setSeen(rest);
     setMoving(null);
   }
-  const shown = moving ?? stored;
+  const endDrag = () => queueMicrotask(() => setMoving(null));
+  const shown = moving ?? rest;
   const levelAt = (stop: number): EffortLevel | undefined => (stop > 0 ? levels[stop - 1] : undefined);
   const nameAt = (stop: number) => {
     const level = levelAt(stop);
@@ -696,12 +766,18 @@ function EffortSlider({ levels, value, fromPreset = false, onChange }: { levels:
         min={0}
         max={levels.length}
         step={1}
+        notched
         value={[shown]}
         thumbLabel={t.effort}
         valueText={nameAt(shown)}
+        data-effort-set={value ? "here" : "own"}
+        thumbClassName={value ? "bg-dp-text-2" : undefined}
         onValueChange={([stop]) => setMoving(stop)}
+        onPointerUp={endDrag}
+        onPointerCancel={endDrag}
         onValueCommit={([stop]) => {
-          setMoving(null);
+          // Radix reports a key's step after committing it: the drag is over once both have been heard.
+          endDrag();
           const next = levelAt(stop);
           if (next !== value) onChange(next);
         }}
@@ -742,29 +818,38 @@ function modelChange(current: TerminalPayload | undefined, model: string | undef
 /**
  * The effort row: Claude's slider over its five levels; for a CLI that lists its models, a slider over the levels its
  * model takes (none to choose while the list is on its way, a model takes none, or none is chosen and no level suits every
- * model), and no row where the list could not be read or came back empty.
+ * model), and no row where the list could not be read or came back empty. Under it: where the level comes from when the
+ * terminal names none, and the level its running session reports whenever that is another than the one shown (after
+ * /effort, or while a change waits for its restart).
  */
 function EffortRow({
   nodeId,
   session,
   running,
+  pending,
   preset,
+  defaults,
   models,
   onChange,
 }: {
   nodeId: string;
   session: TerminalPayload;
   running: boolean;
+  /** A launch setting changed since its process started: what it reports is the old process's until it restarts. */
+  pending: boolean;
   preset: AgentPreset | undefined;
+  /** What Claude's settings give a launch that names no effort; undefined for another CLI, or before they are read. */
+  defaults: ClaudeLaunchDefaults | undefined;
   /** The model list of a CLI that has one; null for a CLI whose levels are fixed (Claude's). */
   models: ModelsRead | null;
   onChange: (effort: EffortLevel | undefined) => void;
 }) {
   const t = useMessages(canvasMessages).selection;
-  // Levels that belong to a model nobody could list: nothing to set.
-  if (models?.state === "error" || models?.state === "none") return null;
+  const usage = useNodeSession(nodeId);
   // Where Codex's own sub-agents are off (a Fleet's and a Manager's, and every session's while sub-agents open as terminals), Ultra hands the work to them: never on its slider.
   const terminals = useSubagentSettings((state) => state.terminals);
+  // Levels that belong to a model nobody could list: nothing to set.
+  if (models?.state === "error" || models?.state === "none") return null;
   const noUltra = ownAgentsOff(session, terminals);
   const levels = effortLevelsShown(models, session.model, !noUltra);
   if (levels.length === 0) {
@@ -777,18 +862,30 @@ function EffortRow({
       </Row>
     );
   }
+  const cli = AGENTS[session.agent].label;
+  // What its session says it runs at now, as it words it: a level of another version is still said, never placed.
+  const reported = running ? (usage?.effort ?? undefined) : undefined;
+  const known = ownEffortOf(session, preset, readEffort(reported), pending, defaults);
+  // A level its slider has no stop for is not one the thumb can rest on.
+  const own = !session.effort && known && levels.includes(known.level) ? known : undefined;
+  const rests = session.effort ?? own?.level;
   return (
     <Row
       label={t.effort}
       note={
         <>
-          <EffortNote nodeId={nodeId} running={running} chosen={session.effort} fromPreset={preset?.effort ?? undefined} />
+          {!session.effort && <span data-effort-own={own?.from ?? "unknown"}>{own ? (own.from === "preset" ? t.effortFromPreset : own.from === "running" ? t.effortOwn(cli) : t.effortFromSettings(cli)) : t.effortAutoHint}</span>}
+          {reported && reported !== rests && (
+            <span data-running-effort className="block">
+              {t.runningEffort(effortName(t.efforts, reported))}
+            </span>
+          )}
           {noUltra && effortLevelsShown(models, session.model).includes("ultra") && <span data-ultra-off className="block">{t.ultraOff}</span>}
         </>
       }
     >
       {/* One per node: a drag under way never carries over to the next terminal selected. */}
-      <EffortSlider key={nodeId} levels={levels} value={session.effort} fromPreset={Boolean(preset?.effort)} onChange={onChange} />
+      <EffortSlider key={nodeId} levels={levels} value={session.effort} own={own?.level} fromPreset={Boolean(preset?.effort)} onChange={onChange} />
     </Row>
   );
 }

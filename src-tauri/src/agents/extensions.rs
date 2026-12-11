@@ -190,23 +190,46 @@ impl Places {
 /// What a Claude terminal starts on when its launch names none: the `model`
 /// its settings give, the project's local file winning over the project's,
 /// the project's over the user's. None: Claude's default for the account.
+/// Its effort the same way: the `effortLevel` of its settings, and each
+/// model's own (`modelSettings.<model>.effortLevel`, where `/effort` keeps a
+/// level per model; checked against Claude Code 2.1.345), by the model's name
+/// as written.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LaunchDefaults {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effort: Option<String>,
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub model_efforts: BTreeMap<String, String>,
 }
 
 pub fn launch_defaults(places: &Places) -> LaunchDefaults {
-    let model = places
-        .scoped_settings()
-        .into_iter()
-        .rev()
-        .find_map(|(_, file)| {
-            let model = file.get("model")?.as_str()?.trim();
-            (!model.is_empty()).then(|| model.to_string())
-        });
-    LaunchDefaults { model }
+    /// A setting's text, trimmed: a blank or non-text value names nothing.
+    fn named(file: &Value, key: &str) -> Option<String> {
+        let value = file.get(key)?.as_str()?.trim();
+        (!value.is_empty()).then(|| value.to_string())
+    }
+    let scoped = places.scoped_settings();
+    let first = |key: &str| scoped.iter().rev().find_map(|(_, file)| named(file, key));
+    // The user's file first: a narrower scope's level for a model replaces it.
+    let mut model_efforts = BTreeMap::new();
+    for (_, file) in &scoped {
+        let Some(models) = file.get("modelSettings").and_then(Value::as_object) else {
+            continue;
+        };
+        for (model, settings) in models {
+            if let Some(effort) = named(settings, "effortLevel") {
+                model_efforts.insert(model.clone(), effort);
+            }
+        }
+    }
+    LaunchDefaults {
+        model: first("model"),
+        effort: first("effortLevel"),
+        model_efforts,
+    }
 }
 
 fn read_json(file: &Path) -> Option<Value> {
@@ -2014,7 +2037,7 @@ mod tests {
     fn reads_the_model_claude_starts_on_local_settings_first() {
         let f = fixture();
         let p = &f.places;
-        assert_eq!(launch_defaults(p), LaunchDefaults { model: None });
+        assert_eq!(launch_defaults(p), LaunchDefaults::default());
         put_json(&p.config.join("settings.json"), json!({ "model": "opus" }));
         assert_eq!(launch_defaults(p).model.as_deref(), Some("opus"));
         put_json(
@@ -2037,6 +2060,58 @@ mod tests {
         );
         put_json(&p.cwd.join(".claude/settings.json"), json!({ "model": 4 }));
         assert_eq!(launch_defaults(p).model.as_deref(), Some("opus"));
+    }
+
+    #[test]
+    fn reads_the_effort_claude_starts_at_for_all_models_and_for_each() {
+        let f = fixture();
+        let p = &f.places;
+        put_json(
+            &p.config.join("settings.json"),
+            json!({
+                "effortLevel": "high",
+                "modelSettings": {
+                    "claude-opus-5-5": { "effortLevel": "xhigh", "autoCompactWindow": 600000 },
+                    "claude-fable-5-2": { "effortLevel": "max" },
+                    // No level of its own, a blank one, a setting of another shape: none named.
+                    "claude-haiku-5-5": { "autoCompactWindow": 1000000 },
+                    "claude-sonnet-5-5": { "effortLevel": " " },
+                    "claude-sonnet-5": 4
+                }
+            }),
+        );
+        let read = launch_defaults(p);
+        assert_eq!(read.effort.as_deref(), Some("high"));
+        assert_eq!(
+            read.model_efforts,
+            BTreeMap::from([
+                ("claude-fable-5-2".to_string(), "max".to_string()),
+                ("claude-opus-5-5".to_string(), "xhigh".to_string()),
+            ])
+        );
+        // The project's files win, one model at a time: the others keep the user's.
+        put_json(
+            &p.cwd.join(".claude/settings.local.json"),
+            json!({ "effortLevel": "low", "modelSettings": { "claude-opus-5-5": { "effortLevel": "medium" } } }),
+        );
+        let read = launch_defaults(p);
+        assert_eq!(read.effort.as_deref(), Some("low"));
+        assert_eq!(
+            read.model_efforts
+                .get("claude-opus-5-5")
+                .map(String::as_str),
+            Some("medium")
+        );
+        assert_eq!(
+            read.model_efforts
+                .get("claude-fable-5-2")
+                .map(String::as_str),
+            Some("max")
+        );
+        assert_eq!(
+            serde_json::to_value(&read).unwrap()["modelEfforts"]["claude-fable-5-2"],
+            json!("max")
+        );
     }
 
     #[test]

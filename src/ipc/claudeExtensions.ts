@@ -74,13 +74,28 @@ export const claudeExtensions = (cwd: string, configDir?: string) =>
 export interface ClaudeLaunchDefaults {
   /** The `model` its settings give (local, then project, then user), as written: an alias or a full name. */
   model?: string;
+  /** The `effortLevel` its settings give for every model, as written. */
+  effort?: string;
+  /** Each model's own level (`modelSettings.<model>.effortLevel`), by the model's name as written: it wins for that model. */
+  modelEfforts?: Record<string, string>;
 }
+
+const named = (raw: unknown): string | undefined => (typeof raw === "string" && raw.trim() ? raw.trim() : undefined);
 
 /** The launch defaults of a Claude terminal in `cwd`, with this profile folder; an answer of another shape names nothing. */
 export const claudeLaunchDefaults = (cwd: string, configDir?: string): Promise<ClaudeLaunchDefaults> =>
   call<unknown>("claude_launch_defaults", { cwd, configDir: configDir ?? null }).then((raw) => {
-    const model = (raw as { model?: unknown } | null | undefined)?.model;
-    return typeof model === "string" && model.trim() ? { model: model.trim() } : {};
+    const read = (typeof raw === "object" && raw !== null ? raw : {}) as { model?: unknown; effort?: unknown; modelEfforts?: unknown };
+    const defaults: ClaudeLaunchDefaults = {};
+    const model = named(read.model);
+    if (model) defaults.model = model;
+    const effort = named(read.effort);
+    if (effort) defaults.effort = effort;
+    if (typeof read.modelEfforts === "object" && read.modelEfforts !== null) {
+      const levels = Object.entries(read.modelEfforts).flatMap(([name, level]) => (named(level) ? [[name, named(level)!] as const] : []));
+      if (levels.length) defaults.modelEfforts = Object.fromEntries(levels);
+    }
+    return defaults;
   });
 
 /** The lists with dummyPlane's own MCP server as its one fixed row: any other entry of that name is dropped. */

@@ -579,8 +579,8 @@ it("shows the folder as a path, whole on hover, its end in view, and copies it",
   // Cut from the start; the path itself stays left to right, its leading "/" included.
   expect(folder.style.direction).toBe("rtl");
   expect(folder.querySelector("bdi")).not.toBeNull();
-  // The folder waits for the next launch: its group says so, once, and no note repeats it.
-  expect(host.querySelector("[role='group'] > .dp-label")?.textContent).toBe("Next launch");
+  // The folder is one of the settings it runs with: their group is named once, and no note repeats it.
+  expect(host.querySelector("[role='group'] > .dp-label")?.textContent).toBe("Runs with");
   expect(host.textContent).not.toContain("apply at the next launch");
   const writeText = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue(undefined);
   await act(async () => button("Copy the path")!.click());
@@ -630,7 +630,7 @@ it("picks the model of the next launch, Claude's own pick included, and keeps a 
 
 /** Answers `claude_launch_defaults` with these settings (the other commands, a node's save, get nothing). */
 let defaultsCalls: unknown[] = [];
-function serveLaunchDefaults(answer: { model?: string }) {
+function serveLaunchDefaults(answer: { model?: string; effort?: string; modelEfforts?: Record<string, string> }) {
   defaultsCalls = [];
   mockIPC((cmd, args) => {
     if (cmd !== "claude_launch_defaults") return undefined;
@@ -682,11 +682,18 @@ it("says which model and effort the running session really uses, from its status
   // Its status line names the conversation it was started on: a restart takes it up.
   await act(async () => usageStore.setState({ sessions: { s1: reported({ sessionId: CONVERSATION, model: { id: "claude-opus-5-5", name: "Opus 5.5" }, effort: "high" }) } }));
   expect(host.querySelector("[data-running-model]")?.textContent).toBe("Running Opus 5.5");
-  expect(host.querySelector("[data-running-effort]")?.textContent).toBe("Running at High");
+  // No level chosen here: the thumb rests on the one it runs at, said to be Claude's own, and nothing is stored.
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("High");
+  expect(host.querySelector("[data-effort-own]")?.textContent).toBe("Claude's own level");
+  expect(host.querySelector("[data-running-effort]")).toBeNull();
+  expect(payloadOf().effort).toBeUndefined();
   expect(restartNow()).toBeUndefined();
   await pick("Model", "Haiku 5.5");
   // Its conversation resumes on the new model: the change restarts it by itself after a quiet moment (launchRestart.test.ts).
   expect(host.textContent).toContain("Restarts with the new settings in a moment");
+  // Until then what it reports is the old process's: no longer where the thumb rests, said as what runs.
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Auto");
+  expect(host.querySelector("[data-running-effort]")?.textContent).toBe("Running at High");
   // Not running: what it last reported is no longer what it uses.
   await act(async () => terminalStatusStore.getState().set("t1", { state: "stopped" }));
   expect(host.querySelector("[data-running-model]")).toBeNull();
@@ -702,7 +709,90 @@ async function pressOnEffort(key: string) {
   });
 }
 
-it("sets the effort of the next launch on a slider of Claude's levels, Auto giving none", async () => {
+it("rests the effort thumb on the level in force when none is chosen here, and never stores it", async () => {
+  // Claude's settings: a level for every model, and Opus's own, as /effort keeps them.
+  serveLaunchDefaults({ model: "opus", effort: "medium", modelEfforts: { "claude-opus-5-5": "xhigh" } });
+  await mountTerminal(terminal());
+  await answered();
+  // No model chosen: the settings' model, an alias, is its family's current one.
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Extra high");
+  expect(host.querySelector("[data-effort]")?.textContent).toBe("Extra high");
+  expect(host.querySelector("[data-effort-own]")?.textContent).toBe("From your Claude settings");
+  expect(host.querySelector("[data-effort-set]")?.getAttribute("data-effort-set")).toBe("own");
+  expect(payloadOf().effort).toBeUndefined();
+  // Auto is where it already is: nothing changes, and the thumb stays on the level in force.
+  await pressOnEffort("Home");
+  expect(payloadOf().effort).toBeUndefined();
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Extra high");
+  // A step from there chooses a level, counted from the one in force.
+  await pressOnEffort("ArrowLeft");
+  expect(payloadOf().effort).toBe("high");
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("High");
+  expect(host.querySelector("[data-effort-set]")?.getAttribute("data-effort-set")).toBe("here");
+  expect(host.querySelector("[data-effort-own]")).toBeNull();
+  // Handed back on Auto: the thumb returns to the settings' level.
+  await pressOnEffort("Home");
+  expect(payloadOf().effort).toBeUndefined();
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Extra high");
+  // A model with no level of its own takes the one for every model.
+  await pick("Model", "Haiku 5.5");
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Medium");
+  // What the running session reports wins over its settings: /effort may have changed it.
+  await act(async () => {
+    terminalStatusStore.getState().set("t1", { state: "running" });
+    usageStore.setState({ sessions: { s1: reported({ effort: "max" }) } });
+  });
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Max");
+  expect(host.querySelector("[data-effort-own]")?.textContent).toBe("Claude's own level");
+});
+
+it("reads an alias in Claude's settings as its family's newest model", async () => {
+  serveLaunchDefaults({ model: "fable[1m]", modelEfforts: { "claude-fable-5-1": "low", "claude-fable-5-2": "max" } });
+  await mountTerminal(terminal());
+  await answered();
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Max");
+});
+
+it("lets the effort thumb go when a drag ends on the stop it left: the level in force still moves it", async () => {
+  serveLaunchDefaults({ model: "opus", modelEfforts: { "claude-opus-5-5": "xhigh", "claude-haiku-5-5": "low" } });
+  await mountTerminal(terminal());
+  await answered();
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Extra high");
+  // Six stops on 100 px, one every 20; the pointer is held as a browser holds it.
+  const slider = host.querySelector<HTMLElement>("[data-slot='slider']")!;
+  slider.getBoundingClientRect = () => ({ left: 0, top: 0, width: 100, height: 10, right: 100, bottom: 10, x: 0, y: 0, toJSON: () => ({}) });
+  const track = slider.querySelector<HTMLElement>("[data-slot='slider-track']")!;
+  const held = new Set<number>();
+  track.setPointerCapture = (id) => void held.add(id);
+  track.hasPointerCapture = (id) => held.has(id);
+  track.releasePointerCapture = (id) => void held.delete(id);
+  const pointer = (type: string, clientX: number) => act(async () => void track.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX })));
+  await pointer("pointerdown", 80);
+  await pointer("pointermove", 40);
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Medium");
+  await pointer("pointermove", 80);
+  await pointer("pointerup", 80);
+  // Back where it began: nothing was chosen, nothing is stored.
+  expect(payloadOf().effort).toBeUndefined();
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Extra high");
+  // Another model: the thumb goes to its level, not where the drag left it.
+  await pick("Model", "Haiku 5.5");
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Low");
+});
+
+it("says the level a session runs at when it is another than the one chosen here", async () => {
+  terminalStatusStore.getState().set("t1", { state: "running" });
+  usageStore.setState({ sessions: { s1: reported({ effort: "high" }) } });
+  await mountTerminal(started(terminal({ effort: "high" })));
+  // The same level: nothing to add.
+  expect(host.querySelector("[data-running-effort]")).toBeNull();
+  // After /effort in its prompt: the level chosen here stays, the one it runs at is said.
+  await act(async () => usageStore.setState({ sessions: { s1: reported({ effort: "low" }) } }));
+  expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("High");
+  expect(host.querySelector("[data-running-effort]")?.textContent).toBe("Running at Low");
+});
+
+it("sets the effort on a slider of Claude's levels, Auto giving none", async () => {
   await mountTerminal(terminal());
   expect(effortThumb()!.getAttribute("aria-valuetext")).toBe("Auto");
   expect(host.querySelector("[data-effort]")?.textContent).toBe("Auto");
@@ -1137,7 +1227,7 @@ it("turns a skill off for this terminal alone, and a plugin the user's settings 
   expect(restartNow()).toBeUndefined();
 });
 
-it("shows a sub-agent's pick under Next launch, on Codex as on Claude, and nothing for a terminal without one", async () => {
+it("shows a sub-agent's pick under Runs with, on Codex as on Claude, and nothing for a terminal without one", async () => {
   serveExtensions();
   await mountTerminal(terminal({ agent: "codex", extras: { skills: ["deploy", "review"], mcpServers: [] } }));
   const picked = host.querySelector("[data-extras]")!;
@@ -1431,7 +1521,7 @@ it("gives a Fleet its header's Edit, named after it, and opens its panel from th
   expect(select("Permissions")).toBeNull();
   expect(button("Close the fleet")).not.toBeNull();
   expect(button("Duplicate")).toBeNull();
-  expect(host.textContent).toContain("Next launch");
+  expect(host.textContent).toContain("Runs with");
   // Said in the fleet's words, never the code's.
   expect(host.textContent?.toLowerCase()).not.toContain("orchestrator");
   expect(tabs().map((b) => b.textContent)).toEqual(["General", "Skills", "Plugins", "MCP", "Subagents"]);
@@ -1556,7 +1646,7 @@ it("renames and deletes a fleet that has no session yet, with nothing else to ed
   expect(host.textContent).not.toContain("Skills, plugins and MCP servers can be chosen");
   await typeInto(field("Name")!, "Atlas");
   expect(fleetOf().name).toBe("Atlas");
-  expect(host.textContent).not.toContain("Next launch");
+  expect(host.textContent).not.toContain("Runs with");
   await act(async () => button("Close the fleet")!.click());
   expect(requestCloseFleet).toHaveBeenCalledWith("f1");
   await settle();

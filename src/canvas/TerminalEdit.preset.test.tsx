@@ -127,12 +127,39 @@ describe("a terminal's preset in its edit panel", () => {
     expect(presetLine()!.parentElement!.textContent).not.toContain("Edit");
   });
 
-  it("has no preset row for a terminal that started from none in a repo with none", async () => {
+  it("keeps the preset row in a repo with none, where New makes one in Settings and leaves the terminal without", async () => {
     savedPresets = storedWith();
     await show(terminal());
-    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
-    expect(presetLine()).toBeNull();
+    await vi.waitFor(() => expect(presetLine()).not.toBeNull());
+    expect(presetLine()?.textContent).toBe("No preset");
+    await vi.waitFor(() => expect(host.textContent).toContain("No Claude presets in this repo yet"));
     expect(host.textContent).not.toContain("Its own settings here act on top of the preset");
+    const create = [...presetLine()!.parentElement!.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "New")!;
+    expect(create.getAttribute("aria-label")).toBe("New preset");
+    await act(async () => create.click());
+    // A blank preset of the repo, opened in Settings with its name ready to type.
+    await vi.waitFor(() => expect(presetsIntentStore.getState().intent).toMatchObject({ kind: "fresh", projectId: PROJECT }));
+    const made = agentPresetsStore.getState().list(PROJECT);
+    expect(made).toHaveLength(1);
+    // For the CLI this terminal runs: the one whose presets its row offers.
+    expect(made[0].agent).toBe("claude");
+    expect(presetsIntentStore.getState().intent).toMatchObject({ presetId: made[0].id });
+    expect(settingsPageStore.getState()).toMatchObject({ section: "agent-presets" });
+    // The terminal is not given the empty preset: it would switch everything off at its next start.
+    expect(nodesStore.getState().nodes.t1?.payload).not.toHaveProperty("presetId");
+  });
+
+  it("offers New beside the choice only while the terminal names no preset", async () => {
+    await show(terminal());
+    await vi.waitFor(() => expect(presetLine()?.textContent).toBe("No preset"));
+    const buttons = () => [...presetLine()!.parentElement!.querySelectorAll<HTMLButtonElement>("button")].map((b) => b.textContent);
+    await vi.waitFor(() => expect(buttons()).toContain("New"));
+    // Its repo has presets: nothing to say under the choice.
+    expect(host.textContent).not.toContain("presets in this repo yet");
+    await show(terminal({ presetId: "p1" }));
+    await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Frontend"));
+    expect(buttons()).toContain("Edit");
+    expect(buttons()).not.toContain("New");
   });
 
   it("has no preset row for a Manager or a sub-agent whose spawner picked its own", async () => {
@@ -175,9 +202,9 @@ describe("a terminal's preset in its edit panel", () => {
     await show(terminal({ presetId: "p1", presetMissing: gone }));
     await vi.waitFor(() => expect(presetLine()).not.toBeNull());
     expect(presetLine()?.dataset.preset).toBe("deleted");
-    // The choice stands open for another, and the row says what the next launch does: nothing acts on top of a gone preset.
+    // The choice stands open for another, and the row says what it does meanwhile: nothing acts on top of a gone preset.
     expect(presetLine()?.textContent).toBe("Choose another…");
-    expect(host.textContent).toContain("Preset deleted: the next launch starts without one");
+    expect(host.textContent).toContain("Preset deleted: it starts without one");
     expect(host.textContent).not.toContain("Frontend");
     expect(host.textContent).not.toContain("Its own settings here act on top of the preset");
     // The preset's own entry is no missing item of the list below it.
@@ -242,7 +269,9 @@ describe("a terminal's preset in its edit panel", () => {
     await show(terminal({ presetId: "p1" }));
     await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Frontend"));
     await vi.waitFor(() => expect(host.textContent).toContain(`${modelLabel("claude-opus-5-5")} · preset`));
-    expect(host.textContent).toContain("High, from its preset");
+    // Its effort is the preset's: the thumb rests on it, and the line under it says where it comes from.
+    expect(host.querySelector("[role='slider'][aria-label='Effort']")?.getAttribute("aria-valuetext")).toBe("High");
+    expect(host.querySelector("[data-effort-own]")?.textContent).toBe("From its preset");
     expect(host.textContent).toContain("Edit files · preset");
     expect(host.textContent).not.toContain("Claude's settings");
   });
