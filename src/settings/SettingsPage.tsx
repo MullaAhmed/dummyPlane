@@ -7,6 +7,7 @@ import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { gitWindowStore } from "@/git/gitWindowStore";
 import { useMessages } from "@/i18n";
 import { returnFocus, useOpener } from "@/lib/focusReturn";
+import { cn } from "@/lib/utils";
 import { reviewStore } from "@/review/reviewStore";
 import { IconButton } from "@/shell/buttons";
 import { CrashNotice } from "@/shell/CrashNotice";
@@ -16,7 +17,7 @@ import { shellMessages } from "@/shell/messages";
 import { useKeepToastsOff } from "@/shell/toastLift";
 import { workspacesStore } from "@/store/workspaces";
 import { settingsMessages } from "./messages";
-import { ListRow, SectionHeader } from "./parts";
+import { GROUP_COLUMNS, ListRow, SectionHeader } from "./parts";
 import { SETTINGS_SECTIONS, settingsSection, type SettingsSection } from "./sections";
 import { closeSettings, enterSettings, settingsPageStore, showSettingsSection, useSettingsPage } from "./settingsStore";
 
@@ -211,12 +212,12 @@ function SectionBody({ section }: { section: SettingsSection }) {
       </>
     );
   }
-  // A form: the section's groups in a column, scrolling under the head.
+  // A form: the section's groups in as many columns as the pane holds, scrolling under the head.
   return (
     <>
       {header}
       <div className="min-h-0 flex-1 overflow-y-auto">
-        <div className="flex max-w-2xl flex-col gap-6 px-6 pt-5 pb-8">{content}</div>
+        <div className={cn(GROUP_COLUMNS, "px-6 pt-5 pb-2")}>{content}</div>
       </div>
     </>
   );

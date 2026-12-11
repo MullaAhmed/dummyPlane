@@ -16,7 +16,7 @@ import { shellMessages } from "@/shell/messages";
 import { settingsMessages } from "../messages";
 import { openSettings } from "../settingsStore";
 import { ModelLevels } from "../ModelLevels";
-import { SETTING_HINT, SettingRow, SettingsGroup, ToggleRow } from "../parts";
+import { GroupBlock, SETTING_HINT, SettingRow, SettingsGroup, ToggleRow } from "../parts";
 
 /** Agents: the CLI the Fleet runs on, how sub-agents run, and the model router with its models by level. */
 export function AgentsSection() {
@@ -46,6 +46,8 @@ export function AgentsSection() {
   return (
     <>
       <SettingsGroup label={s.groups.launch}>
+        {/* One part of the card: the Default agent and, under it with no rule between, where the default preset is set. */}
+        <div>
         <SettingRow
           data-setting="default-agent"
           label={s.defaultAgent}
@@ -72,7 +74,7 @@ export function AgentsSection() {
           )}
         />
         {/* Where people look first for "what does a new terminal start with" (NAV-02): the repo's presets answer it too. */}
-        <p data-setting="default-preset-pointer" className={`${SETTING_HINT} pb-1.5`}>
+        <p data-setting="default-preset-pointer" className={`${SETTING_HINT} px-3 pb-2`}>
           {s.presetsPointer}{" "}
           <button
             type="button"
@@ -82,6 +84,7 @@ export function AgentsSection() {
             {s.presetsPointerLink}
           </button>
         </p>
+        </div>
         {geminiHere && (
           <SettingRow
             data-setting="gemini-extension"
@@ -152,7 +155,9 @@ export function AgentsSection() {
       <SettingsGroup label={s.groups.modelRouter}>
         {/* On, every agent routes by level unless a terminal's or a Fleet's switch is set off; its levels' models under it. */}
         <ToggleRow data-setting="model-router" label={t.modelRouter} hint={s.hints.modelRouter} checked={modelRouter} onCheckedChange={(on) => void setModelRouterOn(on)} />
-        <ModelLevels />
+        <GroupBlock>
+          <ModelLevels />
+        </GroupBlock>
       </SettingsGroup>
     </>
   );

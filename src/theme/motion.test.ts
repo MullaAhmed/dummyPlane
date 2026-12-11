@@ -168,7 +168,7 @@ describe("nothing the keyboard sets off, nor what the pointer sweeps, is animate
       ["shell/SettingsMenu.tsx", /const CHOICE =\s*"[^"]*"/],
       // The Settings page's section list, swept by the arrows, and its on/off rows, swept by the pointer.
       ["settings/parts.tsx", /"flex w-full min-w-0 items-center gap-2 rounded-md px-2 text-left[^"]*"/],
-      ["settings/parts.tsx", /"group\/row -mx-2 flex min-h-10[^"]*"/],
+      ["settings/parts.tsx", /"group\/row flex min-h-10 items-center gap-3 hover:bg-dp-hover"/],
     ];
     for (const [file, row] of rows) {
       const classes = row.exec(readSource(file));

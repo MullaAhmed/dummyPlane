@@ -1,14 +1,32 @@
-import { forwardRef, useId, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { createContext, forwardRef, useContext, useId, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import type { LucideIcon } from "lucide-react";
 import { HOVERED_BOX, QUIET_BOX } from "@/canvas/ExtensionList";
 import { Checkbox } from "@/components/ui/checkbox";
 import { cn } from "@/lib/utils";
 
 /*
- * The parts a "form" section of the Settings page is written with (`sections.tsx`): its groups and its rows. A row
- * reads as the edit panel's switches do (`ExtensionList`): the name in the UI step, what it does under it in
- * `text-xs`, the control at the right, and for an on/off setting the quiet box, the whole row its label.
+ * The parts a "form" section of the Settings page is written with (`sections.tsx`): its groups and its rows. A group
+ * is a heading over a card, its rows parted by hairlines (the Settings audit of 2026-12-11, VIS-01 and VIS-02): the
+ * heading is the strongest line of the group, and a rule leads the eye from a row's name to its control. A row reads
+ * as the edit panel's switches do (`ExtensionList`): the name in the UI step, what it does under it, the control at
+ * the right, and for an on/off setting the quiet box, the whole row its label.
  */
+
+/** Whether a row stands in a group's card (`SettingsGroup`), which pads it and rules it; alone, it keeps its own edge. */
+const InGroup = createContext(false);
+
+/**
+ * A group's heading: the UI step in the first ink at 600, a step over its rows' names (400) and two over their hints.
+ * Not `.dp-label`, the quiet label of a panel's part, which must not be resized where it is used.
+ */
+export const GROUP_HEADING = "text-(length:--text-ui) leading-5 font-semibold text-dp-text";
+
+/**
+ * The groups of a form, side by side where the pane has room: columns of 24rem at least, as many as fit (one in a
+ * 960 px window, two at 1,440, three at 1,920), each group whole in its column. The pane's width is used by the
+ * groups, not left blank beside one long column (VIS-02).
+ */
+export const GROUP_COLUMNS = "columns-[24rem] gap-x-6 *:mb-6";
 
 /**
  * A section's name, over its groups: what the list's row says, as a heading. It leads the section at the dialog
@@ -97,18 +115,36 @@ export const ListRow = forwardRef<
   );
 });
 
-/** A group of rows under a label (`.dp-label`), which names the group for a screen reader too. Unlabelled, it only sets the rows apart. */
+/**
+ * A group of rows: its heading (`GROUP_HEADING`), which names the group for a screen reader too, over a card whose
+ * rows are parted by hairlines. Unlabelled, the card alone sets the rows apart. Never broken across two columns.
+ */
 export function SettingsGroup({ label, children }: { label?: string; children: ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={label ? id : undefined} className="flex flex-col gap-1">
+    <section data-settings-group aria-labelledby={label ? id : undefined} className="flex break-inside-avoid flex-col gap-2">
       {label && (
-        <h4 id={id} className="dp-label">
+        <h4 id={id} className={GROUP_HEADING}>
           {label}
         </h4>
       )}
-      <div className="flex flex-col">{children}</div>
+      <InGroup.Provider value>
+        <div className="flex flex-col divide-y divide-dp-line overflow-hidden rounded-lg border border-dp-line">{children}</div>
+      </InGroup.Provider>
     </section>
+  );
+}
+
+/**
+ * What stands in a group's card and is no row: a line of text over a choice, a table. It takes the card's padding
+ * once, for all it holds: a row inside it keeps its own edge.
+ */
+export function GroupBlock({ children, className }: { children: ReactNode; className?: string }) {
+  const inGroup = useContext(InGroup);
+  return (
+    <div className={cn(inGroup && "px-3 py-2.5", className)}>
+      <InGroup.Provider value={false}>{children}</InGroup.Provider>
+    </div>
   );
 }
 
@@ -151,8 +187,9 @@ export function ToggleRow({
 } & { [key: `data-${string}`]: string | undefined }) {
   const id = useId();
   const hintId = useId();
+  const inGroup = useContext(InGroup);
   return (
-    <div {...data} className="group/row -mx-2 flex min-h-10 items-center gap-3 rounded-md px-2 py-1.5 hover:bg-dp-hover">
+    <div {...data} className={cn("group/row flex min-h-10 items-center gap-3 hover:bg-dp-hover", inGroup ? "px-3 py-2" : "-mx-2 rounded-md px-2 py-1.5")}>
       <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
         <RowText label={label} hint={hint} hintId={hintId} />
       </label>
@@ -188,8 +225,9 @@ export function SettingRow({
 } & { [key: `data-${string}`]: string | undefined }) {
   const id = useId();
   const hintId = useId();
+  const inGroup = useContext(InGroup);
   return (
-    <div {...data} className="flex min-h-10 items-center gap-3 py-1.5">
+    <div {...data} className={cn("flex min-h-10 items-center gap-3", inGroup ? "px-3 py-2" : "py-1.5")}>
       <div className="min-w-0 flex-1">
         <RowText label={label} hint={hint} hintId={hintId} htmlFor={labels ? id : undefined} />
       </div>
@@ -200,5 +238,6 @@ export function SettingRow({
 
 /** Actions side by side, the app's outline buttons, wrapping when the column is narrow. */
 export function ButtonRow({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-2 py-1.5">{children}</div>;
+  const inGroup = useContext(InGroup);
+  return <div className={cn("flex flex-wrap items-center gap-2", inGroup ? "px-3 py-2.5" : "py-1.5")}>{children}</div>;
 }

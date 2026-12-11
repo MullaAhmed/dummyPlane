@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils";
 import { PALETTES, readThemeChoice, setThemeChoice, usePalette, type ThemeChoice } from "@/app/theme";
 import { shellMessages } from "@/shell/messages";
 import { settingsMessages } from "../messages";
-import { SETTING_HINT, SettingsGroup } from "../parts";
+import { GroupBlock, SETTING_HINT, SettingsGroup } from "../parts";
 
 /**
  * A palette in a small frame: its ground, and its ink as two lines of text would stand on it. Lines, not a dot: the
@@ -28,6 +28,7 @@ export function AppearanceSection() {
   const choice = usePalette();
   return (
     <SettingsGroup label={t.theme}>
+      <GroupBlock>
       <p className={cn("pb-2", SETTING_HINT)}>{hints.theme}</p>
       <ToggleGroup
         type="single"
@@ -56,6 +57,7 @@ export function AppearanceSection() {
           </ToggleGroupItem>
         ))}
       </ToggleGroup>
+      </GroupBlock>
     </SettingsGroup>
   );
 }
