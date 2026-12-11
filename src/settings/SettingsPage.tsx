@@ -167,13 +167,10 @@ function SettingsSections() {
         ))}
       </TabsPrimitive.List>
       {SETTINGS_SECTIONS.map((section) => (
-        // Radix gives the panel a tab stop: from the list, Tab reaches it, and its ring shows inside the page.
-        <TabsPrimitive.Content
-          key={section.id}
-          value={section.id}
-          data-section-content={section.id}
-          className="flex min-w-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-dp-accent/70"
-        >
+        // No tab stop of its own (Radix gives a panel one, for a panel with nothing to focus in it): every section holds
+        // controls, so from the list Tab goes to the first of them, not to a ring round half the window that does
+        // nothing (the Settings audit of 2026-12-11, A11Y-01).
+        <TabsPrimitive.Content key={section.id} value={section.id} data-section-content={section.id} tabIndex={-1} className="flex min-w-0 flex-1 flex-col outline-none">
           <SectionBody section={section} />
         </TabsPrimitive.Content>
       ))}

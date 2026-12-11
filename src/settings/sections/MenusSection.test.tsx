@@ -277,3 +277,12 @@ describe("Settings > Menus, the rings", () => {
     expect(text).toBe("Terminal ring is back to its default");
   });
 });
+
+it("says a chip's ring word only where its name does not already end on it (COPY-03)", async () => {
+  await pick("ring.canvas");
+  const words = [...host.querySelectorAll("[data-menu-row] [data-ring-word]")].map((word) => word.textContent);
+  // "Other agent… Other agent" and "New terminal in folder… In folder" said the name twice.
+  expect(words).not.toContain("Other agent");
+  expect(words).not.toContain("In folder");
+  expect(words).not.toContain("Console");
+});

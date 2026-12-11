@@ -46,7 +46,8 @@ export function SectionHeader({ title, description }: { title: string; descripti
   return (
     <header data-section-header className="shrink-0 border-b border-dp-line px-6 pt-5 pb-4">
       <SectionTitle>{title}</SectionTitle>
-      {description && <p className={cn("mt-1 max-w-2xl", SETTING_HINT)}>{description}</p>}
+      {/* Not in a window too short to spare its line (600 px, the smallest): the name alone, the rows keep the room (PLAT-01). */}
+      {description && <p className={cn("mt-1 max-w-2xl [@media(max-height:640px)]:hidden", SETTING_HINT)}>{description}</p>}
     </header>
   );
 }

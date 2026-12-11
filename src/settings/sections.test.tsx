@@ -362,3 +362,9 @@ it("stands under the title bar and spans the window when it opens over the home 
   expect(page.style.top).toBe("50px");
   expect(page.style.right).toBe("12px");
 });
+
+it("gives a section's panel no tab stop of its own: Tab goes from the list to its first control (A11Y-01)", async () => {
+  const content = await show("general");
+  expect(content.getAttribute("tabindex")).toBe("-1");
+  expect(content.className).not.toContain("focus-visible:ring");
+});

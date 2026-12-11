@@ -37,7 +37,7 @@ export function FleetAgentRow({ inline = false }: { inline?: boolean }) {
       hint={s.hints.fleetAgent}
       control={({ id, describedBy }) => (
         <Select value={current} onValueChange={(next) => void setFleetAgent(next as AgentId)}>
-          <SelectTrigger id={id} size="sm" aria-describedby={describedBy} className={inline ? "w-44" : "w-56"}>
+          <SelectTrigger id={id} size="sm" aria-describedby={describedBy} className={inline ? "w-40" : "w-56"}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

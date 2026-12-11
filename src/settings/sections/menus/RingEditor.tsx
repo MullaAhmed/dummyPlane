@@ -22,6 +22,9 @@ const SAMPLE: CommandContext = { project: true, workspaceId: null, terminalCount
 
 type Where = "ring" | "more" | "hidden";
 
+/** Whether a chip's full name already ends on its ring word ("Other agent…" and "Other agent", "New console" and "Console"): said again beside it, the word told nothing (COPY-03). */
+const saysTheWord = (name: string, word: string): boolean => name.replace(/…$/, "").trim().toLowerCase().endsWith(word.trim().toLowerCase());
+
 /** One chip of a ring: its name, its ring word or the rule it follows, and what can be done to it. A component of its own: a row defined inside the editor would be built anew each render and lose the keyboard's place. */
 function RingRow({ menu, kind, ring, k, where, apply }: { menu: MenuId; kind: RingKind; ring: ResolvedRing; k: string; where: Where; apply: (step: RingStep) => void }) {
   const t = useMessages(menusMessages);
@@ -42,7 +45,7 @@ function RingRow({ menu, kind, ring, k, where, apply }: { menu: MenuId; kind: Ri
       <span className="min-w-0 flex-1">
         <span className="flex items-baseline gap-2">
           <span className={cn("truncate text-(length:--text-ui) leading-5", where === "hidden" ? "text-dp-text-3" : "text-dp-text")}>{name}</span>
-          {word && word !== name && !rule && (
+          {word && !saysTheWord(name, word) && !rule && (
             <span data-ring-word className="shrink-0 text-xs text-dp-text-2">
               {word}
             </span>

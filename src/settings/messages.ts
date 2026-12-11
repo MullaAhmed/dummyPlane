@@ -60,7 +60,7 @@ export const settingsMessages = defineMessages({
     theme: "The canvas, the panels and the terminals follow it",
     fleetAgent: "Every agent the Fleet starts runs on it too",
     subagentTerminals: "Sub-agents open as terminals you can type into. Off: read-only mirrors",
-    maxSpawned: "Sub-agents opened with spawn_agent that may run at once, all trees together",
+    maxSpawned: "How many sub-agents run at once, across all agents",
     stopFinished: "A finished sub-agent stops after a minute; its screen is kept",
     modelRouter: "Each task's level picks its model",
     nativeNotifications: "When an agent asks or finishes while dummyPlane is in the background",
