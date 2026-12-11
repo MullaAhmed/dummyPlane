@@ -177,8 +177,8 @@ describe("what a take-in does around the group", () => {
     expect(get(canvas, "oc").frameId).toBe("h");
   });
 
-  it("takes nothing into a group whose spawn tree reaches out of its frame (it is not laid out)", () => {
-    const elements = [...base(), terminal("child", 5000, 5000), made("output", "o", 900, 60, "a")];
+  it("takes nothing into a group whose spawn tree reaches into another frame (it is not laid out)", () => {
+    const elements = [...base(), terminal("child", 5100, 5100, { frameId: "h" }), group("h", 5000, 5000, 1000, 1000), made("output", "o", 900, 60, "a")];
     const result = arrangedElements(input(elements, { only: ["g"], parentOf: (id) => (id === "child" ? "a" : null) }));
     expect(get(result ?? { elements }, "o").frameId).toBeNull();
   });

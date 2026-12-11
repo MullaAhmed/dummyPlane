@@ -7,8 +7,9 @@ import { boxOf, containerOf, endsOf, followedArrow } from "./arrangeDrawings";
 import { columnHeightsOf, DEFAULT_ARRANGE_LAYOUT, perRowOf, type ArrangeLayout } from "./arrangeLayout";
 import { roomMade, type Body } from "./arrangeRoom";
 import { treesLaidBack, treesLaidDown, treesOf, wireParents } from "./arrangeTree";
-import { strandedItems, type Attachment } from "./attachments";
-import { COLUMN_GAP, freeSpot, GROUP_GAP, MAX_ROWS, NODE_GAP, PADDING, PADDING_BOTTOM, PADDING_TOP, ROW_GAP } from "./groupLayout";
+import { isKeptOut, strandedItems, type Attachment } from "./attachments";
+import { gatheredForArrange } from "./groupGather";
+import { COLUMN_GAP, freeSpot, GROUP_GAP, MAX_ROWS, NODE_GAP, overlap, PADDING, PADDING_BOTTOM, PADDING_TOP, ROW_GAP } from "./groupLayout";
 import { isDownTree, isPinned, type ParentOf } from "./spawnLayout";
 import type { Point } from "./terminals";
 import { isWire } from "./wires";
@@ -272,6 +273,9 @@ function liveParentOf(nodeId: string, parentOf: ParentOf, live: ReadonlySet<stri
   return null;
 }
 
+/** A node the user took out of its group (./attachments.ts `isKeptOut`), standing in no frame. */
+const outOfGroup = (e: ExcalidrawElement | undefined) => e !== undefined && e.frameId === null && isKeptOut(e);
+
 const within = (a: Rect, b: Rect) => a.x >= b.x - 0.5 && a.y >= b.y - 0.5 && a.x + a.width <= b.x + b.width + 0.5 && a.y + a.height <= b.y + b.height + 0.5;
 
 /**
@@ -290,13 +294,17 @@ function hostsOf(frames: readonly ExcalidrawElement[]): Map<string, string> {
   return hosts;
 }
 
-/** Whether a group's `kept` members (its frame's children but the wires) can be laid out: it holds something to move, and none of its spawn trees reaches out of its frame. */
-function layable(kept: readonly ExcalidrawElement[], nodeIds: ReadonlySet<string>, liveParent: (nodeId: string) => string | null): boolean {
+/**
+ * Whether a group's `kept` members (its frame's children but the wires) can be laid out: it holds something to move, and
+ * none of its spawn trees reaches out of its frame, but for a sub-agent or a spawner the user took out of the group
+ * (`isOut`: "Remove from group"), which the layout moves out from under the frame (`tidyGroup`).
+ */
+function layable(kept: readonly ExcalidrawElement[], nodeIds: ReadonlySet<string>, liveParent: (nodeId: string) => string | null, isOut: (nodeId: string) => boolean = () => false): boolean {
   if (kept.length === 0) return false;
   const inGroup = new Set(kept.map((m) => m.id));
   for (const id of nodeIds) {
     const parent = liveParent(id);
-    if (parent && inGroup.has(id) !== inGroup.has(parent)) return false;
+    if (parent && inGroup.has(id) !== inGroup.has(parent) && !isOut(inGroup.has(id) ? parent : id)) return false;
   }
   return true;
 }
@@ -318,7 +326,7 @@ function strandedTakenIn(elements: readonly ExcalidrawElement[], reading: SceneR
     const info = groupInfoOf(frame);
     if (!info || info.folded) continue;
     const kept = live.filter((e) => e.id !== frame.id && groupFrameOf(e) === frame.id && !isWire(e));
-    if (!layable(kept, nodeIds, liveParent)) continue;
+    if (!layable(kept, nodeIds, liveParent, (id) => outOfGroup(byId.get(id)))) continue;
     for (const m of kept) if (m.frameId === frame.id && nodeKindOf(m) === "terminal") homeOf.set(m.id, frame.id);
   }
   if (homeOf.size === 0) return null;
@@ -417,7 +425,7 @@ function tidyGroup(
   const anchorOf = (e: ExcalidrawElement) => attachmentOf(e)?.anchor ?? null;
   // Wires are routed again between their ends once these stand where they go.
   const kept = members.filter((m) => !isWire(m));
-  if (!layable(kept, nodeIds, liveParent)) return null;
+  if (!layable(kept, nodeIds, liveParent, (id) => outOfGroup(byId.get(id)))) return null;
   const inGroup = new Set(kept.map((m) => m.id));
   // Outside the frame, kept beside a member: laid out with it, the grid making room for it, still no member of the frame.
   const besides = scene.live.filter((e) => {
@@ -583,11 +591,20 @@ function tidyGroup(
   targets.set(frame.id, fitted);
 
   // Attached to a member but outside the frame (not kept beside it): it stays outside, moved with the side of the frame it stands by.
+  // One the frame now covers (the user took it out, "Remove from group", or the frame grew over it) goes out from under
+  // it, right of it, where it stood across: under the frame, it read as one of the group.
+  const relativeOut = (e: ExcalidrawElement) => nodeIds.has(e.id) && outOfGroup(e) && [...inGroup].some((m) => liveParent(m) === e.id || liveParent(e.id) === m);
   for (const e of scene.live) {
     if (ownIds.has(e.id) || e.id === frame.id || e.type === "frame" || !scene.loose(e)) continue;
     const anchor = anchorOf(e);
-    if (!anchor || !inGroup.has(anchor)) continue;
+    const own = (anchor !== null && inGroup.has(anchor)) || relativeOut(e);
+    if (!own) continue;
     const box = boxOf(e);
+    if (overlap(box, fitted) > 0 && (nodeIds.has(e.id) && attachmentOf(e)?.beside !== true)) {
+      targets.set(e.id, { ...rectOf(e), x: e.x + fitted.x + fitted.width + GROUP_GAP - box.x });
+      continue;
+    }
+    if (!anchor || !inGroup.has(anchor)) continue;
     const dx = box.x >= frame.x + frame.width ? fitted.width - frame.width : 0;
     const dy = box.y >= frame.y + frame.height ? fitted.height - frame.height : 0;
     if (dx !== 0 || dy !== 0) targets.set(e.id, { ...rectOf(e), x: e.x + dx, y: e.y + dy });
@@ -696,11 +713,13 @@ export function arrangedElements(input: ArrangeInput): { elements: ExcalidrawEle
  * room, an output or a board came in), with the blocks a grown frame now covers moved out of its way, right or down,
  * whole, as a group's Arrange makes room for the frame it grows (./arrangeRoom.ts): unrelated agents, other groups,
  * never left under it. Only what the growth reached moves; a folded group's frame pushes nothing. Null when nothing is
- * in its way.
+ * in its way. `back`: the frames grew up and left (./frameFit.ts, a member dragged across their top or left edge), and
+ * what they reached moves up or left, whole, the same way mirrored.
  */
 export function roomForGroups(
   before: readonly ExcalidrawElement[],
   input: Pick<ArrangeInput, "elements" | "parentOf" | "isMinimized" | "attachedTo">,
+  back = false,
 ): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {
   const stood = new Map(before.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
   // A new frame stood nowhere: whatever it covers, it grew into.
@@ -720,7 +739,7 @@ export function roomForGroups(
     return then ? boxOf(then) : e.type === "frame" ? { x: e.x, y: e.y, width: 0, height: 0 } : boxOf(e);
   };
   const targets = new Map<string, Rect>();
-  makeRoom(reading, input.isMinimized, scope, targets, was);
+  makeRoom(reading, input.isMinimized, scope, targets, was, back);
   nestsFitted(reading, targets);
   return targets.size === 0 ? null : written(input.elements, reading, targets, new Set(), new Map());
 }
@@ -858,12 +877,24 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
 
   // The outputs and boards of their agents that stand outside them (shown before the agent was grouped, or left behind) are
   // members of the groups first, each beside its agent: the layout below then lays them out with it and fits the frame.
+  // Before them, what belongs to the groups and stands outside or under them comes in (./groupGather.ts): their agents'
+  // loose sub-agents and spawners (a spawn tree reaching out of its frame would leave the whole group as it is), the
+  // outputs and boards under the frame, and the quick notes left apart, back beside their agent.
   if (!treesLaid && !taken) {
-    const adopted = strandedTakenIn(elements, reading, tidyFrames);
-    if (adopted) {
-      const inner = arrange({ ...input, elements: adopted.elements }, false, laidDown, true);
-      if (!inner) return { elements: adopted.elements, movedNodeIds: adopted.taken };
-      for (const id of adopted.taken) inner.movedNodeIds.add(id);
+    const gathered = gatheredForArrange(
+      elements,
+      tidyFrames.map((f) => f.id),
+      parentOf,
+      attachmentOf,
+    );
+    const base = gathered?.elements ?? elements;
+    const adopted = strandedTakenIn(base, gathered ? readScene({ ...input, elements: base }) : reading, tidyFrames);
+    if (gathered || adopted) {
+      const next = adopted?.elements ?? base;
+      const changedIds = new Set([...(gathered?.changed ?? []), ...(adopted?.taken ?? [])]);
+      const inner = arrange({ ...input, elements: next }, false, laidDown, true);
+      if (!inner) return { elements: [...next], movedNodeIds: changedIds };
+      for (const id of changedIds) inner.movedNodeIds.add(id);
       return inner;
     }
   }
@@ -1177,11 +1208,25 @@ function standingOf(reading: SceneReading, isMinimized: (nodeId: string) => bool
  * the rest; a group's frame a new member grew), over the blocks left out: those move out of its way, right or down,
  * whole (./arrangeRoom.ts), their moves added to `targets`. `was`: an element's box before (an arrange's, where it stands).
  */
-function makeRoom(reading: SceneReading, isMinimized: (nodeId: string) => boolean, scope: ReadonlySet<string>, targets: Map<string, Rect>, was: (e: ExcalidrawElement) => Rect) {
+function makeRoom(
+  reading: SceneReading,
+  isMinimized: (nodeId: string) => boolean,
+  scope: ReadonlySet<string>,
+  targets: Map<string, Rect>,
+  was: (e: ExcalidrawElement) => Rect,
+  back = false,
+) {
   const { byId, unitMembers, groupFrameOf, inFrame, unitOf } = reading;
   const others = [...unitMembers.keys()].filter((unit) => !scope.has(unit));
   if (others.length === 0) return;
-  const { rectNow, boxNow, blockOf } = standingOf(reading, isMinimized, targets);
+  const { rectNow, boxNow: boxStanding, blockOf: blockStanding } = standingOf(reading, isMinimized, targets);
+  // Mirrored through the origin when the room is made up and left: the pushes right and down are then up and left.
+  const flip = (r: Rect): Rect => (back ? { x: -(r.x + r.width), y: -(r.y + r.height), width: r.width, height: r.height } : r);
+  const boxNow = (e: ExcalidrawElement) => flip(boxStanding(e));
+  const blockOf = (unit: string): Block => {
+    const block = blockStanding(unit);
+    return { ...block, rect: flip(block.rect) };
+  };
   // A block's boxes: its frames, and what of it stands outside them (a frame covers what it holds).
   const outline = (unit: string) =>
     (unitMembers.get(unit) ?? []).filter((m) => {
@@ -1190,13 +1235,14 @@ function makeRoom(reading: SceneReading, isMinimized: (nodeId: string) => boolea
     });
   const standing = (unit: string): Block & Body => {
     const boxes = outline(unit);
-    return { ...blockOf(unit), was: boxes.map(was), now: boxes.map(boxNow), fixed: scope.has(unit) };
+    return { ...blockOf(unit), was: boxes.map((b) => flip(was(b))), now: boxes.map(boxNow), fixed: scope.has(unit) };
   };
   const arranged = readingOrder([...scope].map(standing), (b) => b.rect);
   const bodies = [...arranged, ...readingOrder(others.map(standing), (b) => b.rect)];
   const shifts = roomMade(bodies, hGap, (above, below) => vGap([above], [below]));
   bodies.forEach((body, i) => {
-    const { x: dx, y: dy } = shifts[i];
+    const dx = back ? -shifts[i].x : shifts[i].x;
+    const dy = back ? -shifts[i].y : shifts[i].y;
     if (Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) return;
     for (const id of body.ids) {
       const e = byId.get(id);

@@ -242,12 +242,27 @@ describe("Arrange inside a group", () => {
     boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(overlap(a, b)).toBe(0)));
   });
 
-  it("leaves a group alone when its spawn tree reaches out of its frame", () => {
+  it("takes into the group a sub-agent of its agent that stands in no frame, and lays the family out in it", () => {
     const g = group("g", 0, 0, 3000, 3000);
     const parents: Record<string, string> = { out: "root" };
     const elements = [node("root", "terminal", 400, 400, { frameId: "g" }), rect("s", 2000, 2000, 50, 50, { frameId: "g" }), g, node("out", "terminal", 3200, 400)];
-    const result = arrangedElements(input(elements, { parentOf: (id) => parents[id] ?? null }));
-    // One block on the canvas (the tree joins them), nothing laid out again inside.
+    const result = arrangedElements(input(elements, { only: ["g"], parentOf: (id) => parents[id] ?? null }));
+    // Before, a spawn tree out of its frame left the whole group as it was: its Arrange did nothing at all.
+    expect(result).not.toBeNull();
+    expect(result!.elements.find((e) => e.id === "out")!.frameId).toBe("g");
+    const frame = result!.elements.find((e) => e.id === "g")!;
+    const out = result!.elements.find((e) => e.id === "out")!;
+    expect(out.x + out.width).toBeLessThanOrEqual(frame.x + frame.width);
+    expect(out.y + out.height).toBeLessThanOrEqual(frame.y + frame.height);
+  });
+
+  it("leaves a group alone when its spawn tree reaches into another frame", () => {
+    const g = group("g", 0, 0, 3000, 3000);
+    const h = group("h", 4000, 0, 1000, 1000);
+    const parents: Record<string, string> = { out: "root" };
+    const elements = [node("root", "terminal", 400, 400, { frameId: "g" }), rect("s", 2000, 2000, 50, 50, { frameId: "g" }), g, node("out", "terminal", 4100, 100, { frameId: "h" }), h];
+    const result = arrangedElements(input(elements, { only: ["g"], parentOf: (id) => parents[id] ?? null }));
+    // Nothing laid out again inside: the flowchart wins.
     expect(result).toBeNull();
   });
 

@@ -1,13 +1,14 @@
-import type { ExcalidrawArrowElement, ExcalidrawElement, FixedPointBinding } from "@excalidraw/excalidraw/element/types";
-import type { Rect } from "@/canvas/groups";
-import { nestLinkOf } from "@/canvas/nests";
+import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { groupInfoOf, type Rect } from "@/canvas/groups";
+import { heldOf, nestLinkOf } from "@/canvas/nests";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { footprint, notesByHost, settleNotes } from "@/nodes/note/link";
 import { flowLayout, type Size } from "./flowLayout";
-import { COLUMN_GAP, PADDING, PADDING_BOTTOM, ROW_GAP } from "./groupLayout";
+import { frameHolding } from "./frameFit";
+import { COLUMN_GAP, ROW_GAP } from "./groupLayout";
 import type { Point } from "./terminals";
 import { downLayout } from "./treeLayout";
-import { elbowForm, isWire, sameFlags, withWireFlags, wireFlagsOf, type ElbowForm, type TreeRoute, type WireFlags } from "./wires";
+import { elbowForm, isWire, sameFlags, withWireFlags, withWireForms, wireFlagsOf, type TreeRoute, type WireFlags } from "./wires";
 
 /** Who spawned a node (its `spawnedBy`), deleted nodes included; null or undefined for none. */
 export type ParentOf = (nodeId: string) => string | null | undefined;
@@ -131,8 +132,11 @@ export type IsDownRoot = (nodeId: string) => boolean;
  * their places, moved down or right as one block when they would cover a node
  * or a frame outside the tree (but those of `yielding`: in a group, what makes
  * room for its frame, ./groupRoom.ts); a pinned node stays too and lays out its own
- * subtree. A group frame holding the root grows to hold its descendants in it,
- * and the wires of whatever moved are routed again. A node's quick notes stand
+ * subtree. A group frame holding the root grows to hold its descendants in it
+ * (on any side, ./frameFit.ts), and a node it lays out that stood in no frame
+ * joins that group: beside its spawner, over the frame, it would else stand
+ * there as no member. The wires of the tree and of whatever moved are laid out
+ * again with the scene's wires (./wires.ts `wireForms`). A node's quick notes stand
  * beside it: the layout makes room for them, and they follow (src/nodes/note).
  *
  * A tree is a flowchart read left to right (`flowLayout`), unless `isDownRoot`
@@ -174,7 +178,14 @@ export function layoutSpawnTree(
   };
 
   // A pinned node, or a down root inside the tree, starts a layout of its own; its siblings close up without it.
-  const subRoots = [tree.rootId, ...[...tree.ids].filter((id) => id !== tree.rootId && (isPinned(node(id)) || downRoots.has(id)))];
+  // A sub-agent the user took out of its spawner's group (`isKeptOut`, in no frame) stays where it stands too, while its
+  // spawner is in a group: laid out beside it, it would stand under the group's frame again. Once the spawner is in none
+  // (the group ungrouped, the spawner taken out too), the mark means nothing here: the flowchart lays it out again.
+  const keptOut = (id: string) => {
+    const parent = liveParent(id, parentOf, live);
+    return node(id).frameId === null && node(id).customData?.keptOut === true && parent !== null && live.get(parent)?.frameId != null;
+  };
+  const subRoots = [tree.rootId, ...[...tree.ids].filter((id) => id !== tree.rootId && (isPinned(node(id)) || downRoots.has(id) || keptOut(id)))];
   const isSubRoot = new Set(subRoots);
   const unpinned = Object.fromEntries(Object.entries(tree.children).map(([id, kids]) => [id, kids.filter((kid) => !isSubRoot.has(kid))]));
   // Each node with its notes: the box the layout places, and where the node sits in it. A node in a
@@ -208,6 +219,8 @@ export function layoutSpawnTree(
   const placed: Rect[] = subRoots.map((id) => printOf(id).rect);
 
   const targets = new Map<string, Point>();
+  /** The node whose layout placed each node: the root, a pinned node or a down root. */
+  const laidFrom = new Map<string, string>();
   /** The row each node laid out downward sits in under its parent. */
   const rows = new Map<string, number>();
   for (const subRoot of subRoots) {
@@ -225,20 +238,34 @@ export function layoutSpawnTree(
     const dx = spot.x - block.x;
     const dy = spot.y - block.y;
     // The node at its place in its box.
-    for (const [id, p] of positions) targets.set(id, { x: p.x + dx + printOf(id).offset.x, y: p.y + dy + printOf(id).offset.y });
+    for (const [id, p] of positions) {
+      targets.set(id, { x: p.x + dx + printOf(id).offset.x, y: p.y + dy + printOf(id).offset.y });
+      laidFrom.set(id, subRoot);
+    }
     placed.push({ ...block, x: spot.x, y: spot.y });
   }
 
+  // What the flowchart lays out from an agent in a group joins that group: laid out beside its spawner, over its frame,
+  // it would else stand there as no member (a sub-agent the selection's "Group" left out, or dragged out).
+  const group = rootFrame && groupInfoOf(rootFrame) !== null && heldOf(rootFrame).length === 0 ? rootFrame : undefined;
+  // Only what a member of the group lays out: a sub-agent the user dragged out lays its own out where it stands.
+  const joining = new Set(
+    group ? [...targets.keys()].filter((id) => node(id).frameId === null && nodeKindOf(node(id)) === "terminal" && node(laidFrom.get(id) ?? id).frameId === group.id) : [],
+  );
   const moved = new Map<string, ExcalidrawElement>();
   for (const [id, p] of targets) {
     const e = node(id);
-    if (Math.abs(e.x - p.x) > 0.5 || Math.abs(e.y - p.y) > 0.5) moved.set(id, changed(e, { x: p.x, y: p.y }));
+    const join = joining.has(id) ? { frameId: group!.id } : {};
+    if (Math.abs(e.x - p.x) > 0.5 || Math.abs(e.y - p.y) > 0.5 || joining.has(id)) moved.set(id, changed(e, { x: p.x, y: p.y, ...join }));
   }
-  // The group grows around its members of the tree, where they now stand; it never shrinks.
+  // The group grows around its members of the tree, where they now stand, the grid's padding inside it (./frameFit.ts):
+  // right and down, where the layout puts them, and what it then covers makes room right or down (`spawnLayoutOf`). A
+  // member across its top or left edge is the drag watch's to fit: what is above or left of the frame moves up or left.
   if (rootFrame) {
-    const members = [...tree.ids].filter((id) => node(id).frameId === rootFrame.id).map((id) => moved.get(id) ?? node(id));
-    const width = Math.max(rootFrame.width, ...members.map((m) => m.x + m.width + PADDING - rootFrame.x));
-    const height = Math.max(rootFrame.height, ...members.map((m) => m.y + m.height + PADDING_BOTTOM - rootFrame.y));
+    const members = [...tree.ids].map((id) => moved.get(id) ?? node(id)).filter((m) => m.frameId === rootFrame.id);
+    const held = frameHolding(rootFrame, members, true);
+    const width = Math.max(rootFrame.width, held.x + held.width - rootFrame.x);
+    const height = Math.max(rootFrame.height, held.y + held.height - rootFrame.y);
     if (width > rootFrame.width || height > rootFrame.height) moved.set(rootFrame.id, changed(rootFrame, { width, height }));
   }
 
@@ -249,8 +276,8 @@ export function layoutSpawnTree(
   };
   const current = (e: ExcalidrawElement) => moved.get(e.id) ?? e;
   const byId = new Map(elements.map((e) => [e.id, current(e)]));
-  let rewired = false;
-  const laidOut = elements.map((e) => {
+  let reflagged = false;
+  const flagged = elements.map((e) => {
     if (moved.has(e.id)) return moved.get(e.id)!;
     if (e.isDeleted || e.type !== "arrow" || !(e as ExcalidrawArrowElement).elbowed) return e;
     const arrow = e as ExcalidrawArrowElement;
@@ -259,49 +286,36 @@ export function layoutSpawnTree(
     const from = byId.get(startBinding.elementId);
     const to = byId.get(endBinding.elementId);
     if (!from || !to || from.isDeleted || to.isDeleted) return e;
-    const endMoved = moved.has(from.id) || moved.has(to.id);
-    const route = isWire(e) ? treeRouteOf(from.id, to.id) : null;
-    if (!route) return endMoved ? rerouted(arrow, from, to, isWire(e) ? wireFlagsOf(e) : {}) : e;
+    // A drawn elbow arrow follows its ends; a wire is laid out with the others below.
+    if (!isWire(e)) return moved.has(from.id) || moved.has(to.id) ? rerouted(arrow, from, to, {}) : e;
+    const route = treeRouteOf(from.id, to.id);
+    if (!route) return e;
     const before = wireFlagsOf(e);
     const flags: WireFlags = { ...before, down: route.down, riser: route.riser };
-    const reflagged = !sameFlags(flags, before);
-    if (!reflagged && !endMoved && !(flags.down && !sameRoute(arrow, elbowForm(from, to, flags)))) return e;
-    rewired = true;
-    return rerouted(arrow, from, to, flags, reflagged);
+    if (sameFlags(flags, before)) return e;
+    reflagged = true;
+    return changed(e, { customData: withWireFlags(e, flags) });
   });
-  if (moved.size === 0 && !rewired) return null;
+  // The wires of the tree and of what moved, as the scene's wire layout draws them (./wires.ts `wireForms`).
+  const touched = new Set([...tree.ids, ...moved.keys()]);
+  const routed = withWireForms(flagged, (wire) => touched.has(wire.startBinding?.elementId ?? "") || touched.has(wire.endBinding?.elementId ?? ""));
+  if (moved.size === 0 && !reflagged && routed === flagged) return null;
+  // A sub-agent that joined the group goes right under its frame: Excalidraw keeps a frame above its children.
+  const ordered = joining.size > 0 ? underFrame(routed, joining, group!.id) : routed;
   // The quick notes join their nodes where they now stand.
-  return [...settleNotes(laidOut)];
+  return [...settleNotes(ordered)];
 }
 
-const near = (a: number, b: number) => Math.abs(a - b) <= 0.5;
-
-/** Whether an arrow's binding is `b`: the same element, the same fixed point on it. */
-function sameBinding(a: ExcalidrawArrowElement["startBinding"], b: FixedPointBinding): boolean {
-  const point = (a as FixedPointBinding | null)?.fixedPoint;
-  return a?.elementId === b.elementId && point != null && Math.abs(point[0] - b.fixedPoint[0]) < 1e-6 && Math.abs(point[1] - b.fixedPoint[1]) < 1e-6;
+/** `elements` with `ids` moved right under the frame `frameId` in the order. */
+function underFrame(elements: readonly ExcalidrawElement[], ids: ReadonlySet<string>, frameId: string): ExcalidrawElement[] {
+  const going = elements.filter((e) => ids.has(e.id));
+  return elements.filter((e) => !ids.has(e.id)).flatMap((e) => (e.id === frameId ? [...going, e] : [e]));
 }
 
-/** Whether `wire` already takes the route `form` gives it. */
-function sameRoute(wire: ExcalidrawArrowElement, form: ElbowForm): boolean {
-  return (
-    near(wire.x, form.x) &&
-    near(wire.y, form.y) &&
-    wire.points.length === form.points.length &&
-    wire.points.every(([x, y], i) => near(x, form.points[i][0]) && near(y, form.points[i][1])) &&
-    sameBinding(wire.startBinding, form.startBinding!) &&
-    sameBinding(wire.endBinding, form.endBinding!)
-  );
-}
-
-/**
- * An elbow wire routed again between its two ends as they now stand, as its
- * `flags` say: same id, color, stroke and marks; `reflag` writes the flags in
- * its mark.
- */
-function rerouted(wire: ExcalidrawArrowElement, from: ExcalidrawElement, to: ExcalidrawElement, flags: WireFlags, reflag = false): ExcalidrawElement {
+/** A drawn elbow arrow routed again between its two ends as they now stand: same id, color, stroke and marks. */
+function rerouted(arrow: ExcalidrawArrowElement, from: ExcalidrawElement, to: ExcalidrawElement, flags: WireFlags): ExcalidrawElement {
   const route = elbowForm(from, to, flags);
-  return changed(wire, {
+  return changed(arrow, {
     x: route.x,
     y: route.y,
     width: route.width,
@@ -313,6 +327,5 @@ function rerouted(wire: ExcalidrawArrowElement, from: ExcalidrawElement, to: Exc
     fixedSegments: route.fixedSegments,
     startIsSpecial: route.startIsSpecial,
     endIsSpecial: route.endIsSpecial,
-    ...(reflag ? { customData: withWireFlags(wire, flags) } : {}),
   } as Partial<ExcalidrawArrowElement>);
 }

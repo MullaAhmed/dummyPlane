@@ -7,7 +7,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { createNodeElement, NODE_SIZE } from "@/canvas/nodeElement";
 import { cachedElements, editStoredScene } from "@/canvas/sceneCache";
 import { onFinish, type FinishSignal } from "@/agents/finishes";
-import { createWire } from "@/agents/wires";
+import { createWire, withWireForms } from "@/agents/wires";
 import { ptySendText } from "@/ipc/pty";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
@@ -235,8 +235,8 @@ describe("resizedScene", () => {
   const chef = createNodeElement("fleet", { x: 0, y: 0 }) as unknown as ExcalidrawElement;
   const batman = { ...createNodeElement("terminal", { x: 1500, y: 0 }), id: "batman" } as unknown as ExcalidrawElement;
   const shazam = createNodeElement("terminal", { x: 1500, y: 1200 }) as unknown as ExcalidrawElement;
-  const wire = createWire(chef, batman);
-  const toShazam = createWire(chef, shazam);
+  // The wires as the upkeep lays them out on a scene (each side's wires in their own slots, `withWireForms`).
+  const [wire, toShazam] = withWireForms([chef, batman, shazam, createWire(chef, batman), createWire(chef, shazam)]).slice(3) as ExcalidrawArrowElement[];
 
   it("routes the wires bound to the node again, and leaves the rest as it was", () => {
     const elements = [chef, batman, shazam, wire, toShazam];

@@ -6,6 +6,7 @@ import { sameInputs, sceneStamp, type SceneStamp } from "@/canvas/sceneChanges";
 import { nodesStore, terminalOf, type NodeRecord } from "@/store/nodes";
 import {
   faceWires,
+  framedWires,
   isWire,
   misfacedWires,
   missingSpawnWires,
@@ -73,9 +74,12 @@ let clean: ScanInputs | null = null;
  * another palette's color take the current palette's accent; a deleted wire leaves its ends' lists and a revived one is listed
  * again; then each sub-agent whose spawner is in the scene gets its spawn wire
  * back when none joins them (`missingSpawnWires`), a wire just deleted as
- * orphaned included: a fresh one, bound to both; and each wire whose ends no
- * longer face each other, a node having been dragged past its neighbour, drawn
- * again between the sides that do (`faceWires`), once the user lets go.
+ * orphaned included: a fresh one, bound to both; a wire a frame took in (a
+ * resize of the frame) is taken out of it, so the frame never clips it
+ * (`framedWires`); and each wire not drawn as the scene's wire layout says (a
+ * node dragged past its neighbour, a wire Excalidraw routed again through what
+ * stands between, a wire added beside it) drawn again as it says (`faceWires`),
+ * once the user lets go.
  * Outside the undo history, a
  * frame after the change: changing the scene from inside `onChange` would
  * re-enter it. One upkeep at a time, each reading the scene (and the palette)
@@ -95,6 +99,7 @@ export function scheduleWireUpkeep(api: ExcalidrawImperativeAPI, elements: reado
   const nothingToDo =
     (inputs.busy || misfacedWires(elements).length === 0) &&
     unmarkedWires(elements).length === 0 &&
+    framedWires(elements).length === 0 &&
     orphanWires(elements).length === 0 &&
     revivableWires(elements).length === 0 &&
     outdatedWires(elements, inputs.palette).length === 0 &&
@@ -112,6 +117,8 @@ export function scheduleWireUpkeep(api: ExcalidrawImperativeAPI, elements: reado
     const revived = new Set(revivableWires(current));
     const palette = currentPalette();
     const outdated = new Set(outdatedWires(current, palette));
+    // A wire is no frame's child: a frame would clip it at its edge (`framedWires`).
+    const framed = new Set(framedWires(current));
     // Evidence in the log file (app/log.ts) when a wire goes: which one, which end failed, and what the canvas was doing.
     if (orphans.size > 0) {
       const byId = new Map(current.map((e) => [e.id, e]));
@@ -132,7 +139,8 @@ export function scheduleWireUpkeep(api: ExcalidrawImperativeAPI, elements: reado
       if (orphans.has(e.id)) return newElementWith(e, { isDeleted: true, customData: { ...e.customData, dummyplane: { ...wireMark(e), orphaned: true } } });
       if (revived.has(e.id)) return newElementWith(e, { isDeleted: false, customData: { ...e.customData, dummyplane: wireMark(e) } });
       if (marked.has(e.id)) return newElementWith(e, { customData: { ...e.customData, dummyplane: { kind: "wire" } } });
-      if (outdated.has(e.id)) return newElementWith(e, { strokeColor: wireColor(palette) });
+      if (outdated.has(e.id)) return newElementWith(e, { strokeColor: wireColor(palette), ...(framed.has(e.id) ? { frameId: null } : {}) });
+      if (framed.has(e.id)) return newElementWith(e, { frameId: null });
       return e.isDeleted || e.type === "arrow" ? e : relisted(e, gone, back.get(e.id) ?? []);
     });
     // After the orphans went: one of them that joined an agent to its sub-agent gives way to a fresh wire.

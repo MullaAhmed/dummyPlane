@@ -17,6 +17,7 @@ import { PANTHEONS } from "./names";
 import { withNewNest } from "./nests";
 import { placeBeside } from "./placeBeside";
 import { screenRectOf } from "./placement";
+import { spawnTreeOf } from "./spawnLayout";
 import { isWire } from "./wires";
 
 /** Why a selection cannot be grouped: see `groupingOf`. */
@@ -98,6 +99,26 @@ export function fullRect(terminal: ExcalidrawElement): Rect {
   return { x: terminal.x, y: terminal.y, width, height };
 }
 
+/** Who spawned a terminal, as its node keeps it. */
+function spawnerOf(nodeId: string): string | null {
+  const record = nodesStore.getState().nodes[nodeId];
+  return record?.kind === "terminal" ? (record.payload.spawnedBy ?? null) : null;
+}
+
+/**
+ * The live terminals in no frame of the spawn families of the terminals of `selected`: "Group" takes them in with
+ * them, as a link takes a family whole (./linkGroup.ts `splitFamily`). Left out, a sub-agent stood outside its family's
+ * group, or under its frame as no member, and the group's Arrange did nothing (./arrange.ts `layable`).
+ */
+function looseFamilyOf(live: readonly ExcalidrawElement[], selected: readonly ExcalidrawElement[]): string[] {
+  const family = new Set<string>();
+  for (const terminal of selected) {
+    if (nodeKindOf(terminal) !== "terminal" || family.has(terminal.id)) continue;
+    for (const id of spawnTreeOf(live, spawnerOf, terminal.id)?.ids ?? []) family.add(id);
+  }
+  return live.filter((e) => family.has(e.id) && e.frameId === null && nodeKindOf(e) === "terminal").map((e) => e.id);
+}
+
 /**
  * What "Group" does with a selection: its terminals and its items join the
  * group, children of its frame, moving, folding and arranging with it (`joins`):
@@ -132,7 +153,8 @@ export function groupingOf(elements: readonly ExcalidrawElement[], ids: readonly
   const terminals = selected.filter((e) => nodeKindOf(e) === "terminal");
   const nesting = nestingOf(live, selected);
   if (nesting) return { terminals, members: [], ...nesting };
-  const picked = wholeDrawings(live, new Set(selected.filter(joins).map((e) => e.id)));
+  // A group holds a family (./spawnGroup.ts): a selected agent's sub-agents and spawner in no frame come with it.
+  const picked = wholeDrawings(live, new Set([...selected.filter(joins).map((e) => e.id), ...looseFamilyOf(live, selected)]));
   const chosenMembers = live.filter((e) => picked.has(e.id));
   if (selected.some((e) => e.type === "frame")) return { terminals, members: chosenMembers, blocked: "groupSelected" };
   if (chosenMembers.some((e) => e.frameId)) return { terminals, members: chosenMembers, blocked: "alreadyGrouped" };

@@ -126,6 +126,16 @@ function bumped<T extends ExcalidrawElement>(element: T, fields: Partial<T>): T 
   return { ...element, ...fields, version: element.version + 1, versionNonce: Math.floor(Math.random() * 2 ** 31), updated: Date.now() };
 }
 
+/**
+ * `element` marked as kept out of its group (itself when it is): the user took it out ("Remove from group", an agent's
+ * update_group), and it may still stand under the frame, which fits what is left: no rule that takes in what stands in a
+ * frame pulls it back (./groupGather.ts). A drop in the frame, an add or a new group take the mark off.
+ */
+export function withKeptOut<T extends ExcalidrawElement>(element: T): T {
+  if (isKeptOut(element)) return element;
+  return bumped(element, { customData: { ...element.customData, [KEPT_OUT]: true } } as unknown as Partial<T>);
+}
+
 /** `element` no longer marked as kept out (itself when it is not): it joins a group because the frame covers it, or the user picked it. */
 export function withoutKeptOut<T extends ExcalidrawElement>(element: T): T {
   if (!isKeptOut(element)) return element;

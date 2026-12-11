@@ -214,3 +214,48 @@ describe("clearRegion", () => {
     expect(overlap({ ...region, ...spot }, { x: 50 - COLUMN_GAP, y: 50 - ROW_GAP, width: 100 + 2 * COLUMN_GAP, height: 20 + 2 * ROW_GAP })).toBe(false);
   });
 });
+
+describe("layoutSpawnTree in a group (the user's Throne of Glass)", () => {
+  it("puts the sub-agent it lays out beside a member of a group into that group, right under its frame, the frame grown round it", () => {
+    const frame = { ...(createGroupFrame({ x: -PADDING, y: -48, width: W + 2 * PADDING, height: H + 48 + PADDING_BOTTOM }, "Throne of Glass", { role: "general", pantheon: "throne-of-glass" }) as unknown as ExcalidrawElement), id: "g" };
+    const root = terminal("root", 0, 0, { frameId: "g" });
+    const out = layoutSpawnTree([root, frame, terminal("kid")], parents({ kid: "root" }), "kid")!;
+    const kid = at(out, "kid");
+    expect(kid.frameId).toBe("g");
+    expect(out.findIndex((e) => e.id === "kid")).toBeLessThan(out.findIndex((e) => e.id === "g"));
+    const grown = at(out, "g");
+    expect(kid.x + kid.width + PADDING).toBeLessThanOrEqual(grown.x + grown.width + 0.5);
+    expect(kid.y + kid.height + PADDING_BOTTOM).toBeLessThanOrEqual(grown.y + grown.height + 0.5);
+  });
+
+  it("never puts into the group what a sub-agent dragged out of it lays out, far from the frame", () => {
+    const frame = { ...(createGroupFrame({ x: -PADDING, y: -48, width: W + 2 * PADDING, height: H + 48 + PADDING_BOTTOM }, "Throne of Glass", { role: "general", pantheon: "throne-of-glass" }) as unknown as ExcalidrawElement), id: "g" };
+    const root = terminal("root", 0, 0, { frameId: "g" });
+    const pinned = terminal("kid", 9000, 9000, { customData: { kind: "terminal", pinned: true } });
+    const out = layoutSpawnTree([root, frame, pinned, terminal("grandkid")], parents({ kid: "root", grandkid: "kid" }), "grandkid")!;
+    expect(at(out, "grandkid").frameId).toBeNull();
+    expect(at(out, "g").width).toBe(frame.width);
+  });
+
+  it("leaves a sub-agent taken out of the group where it stands, in no frame", () => {
+    const frame = { ...(createGroupFrame({ x: -PADDING, y: -48, width: W + 2 * PADDING, height: H + 48 + PADDING_BOTTOM }, "Throne of Glass", { role: "general", pantheon: "throne-of-glass" }) as unknown as ExcalidrawElement), id: "g" };
+    const root = terminal("root", 0, 0, { frameId: "g" });
+    const out = layoutSpawnTree([root, frame, terminal("kid", 4000, 4000, { customData: { kind: "terminal", keptOut: true } })], parents({ kid: "root" }), "kid");
+    expect(out === null || (at(out, "kid").frameId === null && at(out, "kid").x === 4000)).toBe(true);
+  });
+
+  it("lays a sub-agent taken out of a group out again once its spawner is in none (the group ungrouped)", () => {
+    const root = terminal("root", 0, 0);
+    const out = layoutSpawnTree([root, terminal("kid", 4000, 4000, { customData: { kind: "terminal", keptOut: true } })], parents({ kid: "root" }), "kid")!;
+    expect(out).not.toBeNull();
+    expect(at(out, "kid").x).toBeLessThan(4000);
+  });
+
+  it("leaves a pinned sub-agent where the user put it, in no frame", () => {
+    const frame = { ...(createGroupFrame({ x: -PADDING, y: -48, width: W + 2 * PADDING, height: H + 48 + PADDING_BOTTOM }, "Throne of Glass", { role: "general", pantheon: "throne-of-glass" }) as unknown as ExcalidrawElement), id: "g" };
+    const root = terminal("root", 0, 0, { frameId: "g" });
+    const pinned = terminal("kid", 9000, 9000, { customData: { kind: "terminal", pinned: true } });
+    const out = layoutSpawnTree([root, frame, pinned], parents({ kid: "root" }), "kid");
+    expect(out === null || at(out, "kid").frameId === null).toBe(true);
+  });
+});

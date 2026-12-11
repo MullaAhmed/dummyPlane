@@ -562,8 +562,10 @@ describe("misfacedWires and faceWires (a node dragged past its neighbour: its wi
 
   it("keeps a vertical tree's wire out of the bottom and into the top while the child is below, and lets it go once it is not", () => {
     const tree = createWire(fleet, lone, undefined, { spawn: true, down: true });
-    // Still below, even off to the side: the tree's route.
-    expect(misfacedWires([fleet, moved({ x: 4000, y: 900 }), tree])).toEqual([]);
+    // Still below, even off to the side: the tree's route, drawn again to where the child now stands.
+    const off = faceWires([fleet, moved({ x: 4000, y: 900 }), tree]);
+    expect(sidesOfWire(off[2])).toEqual(["bottom", "top"]);
+    expect(misfacedWires(off)).toEqual([]);
     const above = faceWires([fleet, moved({ x: 0, y: -2000 }), tree]);
     expect(sidesOfWire(above[2])).toEqual(["top", "bottom"]);
     expect(above[2]).toMatchObject({ customData: { dummyplane: { kind: "wire", spawn: true, down: true } } });
@@ -609,7 +611,8 @@ describe("rerouteWires (a node the app resizes: Excalidraw reroutes only what th
   });
 
   it("returns the scene itself when no live wire joins the nodes to a live end", () => {
-    const elements = [fleet, frame, shrunk, lone, plain, wire];
+    // Every wire already drawn as the layout says: nothing to route again.
+    const elements = [fleet, frame, member, lone, plain, wire];
     expect(rerouteWires(elements, new Set([plain.id]))).toBe(elements);
     expect(rerouteWires(base, new Set([member.id]))).toBe(base);
     const left = [fleet, shrunk, { ...wire, isDeleted: true } as ExcalidrawElement, handDrawn(fleet, member)];

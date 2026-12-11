@@ -25,7 +25,7 @@ import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
 import { announceArrival, arriveLaunched, IN_VIEW, type Arrival } from "./arrivals";
 import { readableTargets } from "./groupView";
-import { anchorsOf, withKeptOutMarked, withoutKeptOut } from "./attachments";
+import { anchorsOf, withKeptOut, withKeptOutMarked, withoutKeptOut } from "./attachments";
 import { nestedMemberIds, withNestsKept } from "./nests";
 import { clearSpot, frameAround, groupGrid } from "./groupLayout";
 import { fullRect } from "./selectionGroup";
@@ -341,6 +341,9 @@ export function leftGroup(elements: readonly ExcalidrawElement[], nodeId: string
   const empty = !staying.some((e) => nodeKindOf(e) === "terminal");
   const fit = empty ? null : frameAround(staying.map(fullRect));
   const next = elements.map((e) => {
+    // The node taken out of a group that stays is marked kept out: it may still stand under the frame, which nothing then
+    // takes back in. What hangs on it leaves with it, unmarked (its agent left too).
+    if (e.id === nodeId && !empty) return withKeptOut(released(e, folded));
     if (leaving.has(e.id) || (empty && !e.isDeleted && e.frameId === frame.id)) return released(e, folded);
     if (e.id === frame.id) return newElementWith(e, fit ?? { isDeleted: true });
     return e;

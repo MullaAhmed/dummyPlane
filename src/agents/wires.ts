@@ -220,27 +220,18 @@ const runsDown = (from: Box, to: Box, tree: TreeRoute): boolean => tree.down ===
 /** The sides a wire joins: a tree's run down, else the ones that face each other. */
 const sidesOf = (from: Box, to: Box, down: boolean): [Side, Side] => (down ? ["bottom", "top"] : wireSides(from, to));
 
-/** The side of its box a fixed point stands on; null for a point inside the box, which names none. */
-function sideOfFixedPoint([ratioX, ratioY]: FixedPoint): Side | null {
-  if (ratioX <= 0) return "left";
-  if (ratioX >= 1) return "right";
-  if (ratioY <= 0) return "top";
-  if (ratioY >= 1) return "bottom";
-  return null;
-}
-
-/** Excalidraw's fixed point for the middle of a side, GAP out: ratios of the box's width and height. */
-function fixedPointOf(box: Box, side: Side): FixedPoint {
+/** Excalidraw's fixed point `ratio` along a side (its middle by default), GAP out: ratios of the box's width and height. */
+function fixedPointOf(box: Box, side: Side, ratio = MIDDLE): FixedPoint {
   const out = (size: number) => GAP / (size || 1);
   switch (side) {
     case "left":
-      return [-out(box.width), MIDDLE];
+      return [-out(box.width), ratio];
     case "right":
-      return [1 + out(box.width), MIDDLE];
+      return [1 + out(box.width), ratio];
     case "top":
-      return [MIDDLE, -out(box.height)];
+      return [ratio, -out(box.height)];
     case "bottom":
-      return [MIDDLE, 1 + out(box.height)];
+      return [ratio, 1 + out(box.height)];
   }
 }
 
@@ -336,6 +327,11 @@ export function elbowForm(from: ExcalidrawElement, to: ExcalidrawElement, tree: 
   const start = scenePoint(from, startPoint);
   const end = scenePoint(to, endPoint);
   const points = (down ? treeRoute(from, to, tree, start, end) : null) ?? route(start, sides, end);
+  return formOf(from.id, to.id, startPoint, endPoint, start, points);
+}
+
+/** An elbow arrow's form from its route (`points`, relative to `start`) and the fixed points it is bound by. */
+function formOf(fromId: string, toId: string, startPoint: FixedPoint, endPoint: FixedPoint, start: Point, points: [number, number][]): ElbowForm {
   const xs = points.map(([x]) => x);
   const ys = points.map(([, y]) => y);
   // Focus and gap as Excalidraw's bindLinearElement writes them for an elbow arrow: the fixed point says it all.
@@ -352,13 +348,381 @@ export function elbowForm(from: ExcalidrawElement, to: ExcalidrawElement, tree: 
     // Excalidraw draws an elbow arrow's corners round whatever this says, and sets it to null.
     roundness: null,
     roughness: 0,
-    startBinding: binding(from.id, startPoint),
-    endBinding: binding(to.id, endPoint),
+    startBinding: binding(fromId, startPoint),
+    endBinding: binding(toId, endPoint),
     fixedSegments: null,
     startIsSpecial: false,
     endIsSpecial: false,
   };
 }
+
+/*
+ * The wires of a scene laid out together (`wireForms`), so that who is wired to whom reads at a glance:
+ * - each side of a node spreads the wires it holds (`slotsOf`), SLOT apart about its middle, in the order of their far
+ *   ends along that side, so two wires never leave by one point and never cross at their node; a side with one wire
+ *   keeps its middle, as before;
+ * - a route goes round the nodes between its ends (`bestChannel`): its middle run takes the channel nearest the
+ *   middle that crosses none, and when the facing sides cannot get by (a node right between two terminals of one
+ *   column), the wire leaves and comes in by the same side, round the column's edge (`bestSides`);
+ * - two runs that would lie on one another in one channel are drawn LANE apart, in the order that crosses neither
+ *   (`lanesSpread`);
+ * - a vertical tree's wires (`down`) keep their trunk out of the middle of the parent's bottom, round the layout's channels.
+ * Read from the nodes alone, so laying the wires out again changes nothing. Excalidraw routes a wire again from its fixed
+ * points while the user drags one of its ends: once they let go, the upkeep lays it out again (./wireUpkeep.ts).
+ */
+
+/** Air between two wires on one side of a node. */
+const SLOT = 24;
+/** The part of a side its wires spread over, about its middle: clear of a terminal's header and of its corners. */
+const SLOT_SPAN = 0.6;
+/** Air a route keeps off a node it goes round. */
+const CLEARANCE = 12;
+/** Air between two runs that share a channel. */
+const LANE = 10;
+
+/** Whether a wire leaves (or comes in by) this side across the x axis. */
+const acrossX = (side: Side) => side === "left" || side === "right";
+
+/** Whether the straight run from `a` to `b` goes through `box`: one that only runs along its edge does not. */
+function runCrosses(a: Point, b: Point, box: Box): boolean {
+  return Math.min(a.x, b.x) < box.x + box.width && Math.max(a.x, b.x) > box.x && Math.min(a.y, b.y) < box.y + box.height && Math.max(a.y, b.y) > box.y;
+}
+
+/** How many of `obstacles` the route through `corners` goes through. */
+function crossings(corners: readonly Point[], obstacles: readonly Box[]): number {
+  return obstacles.filter((box) => corners.some((corner, i) => i > 0 && runCrosses(corners[i - 1], corner, box))).length;
+}
+
+/**
+ * A route's corners (scene points), from `start` leaving by `sides[0]` to `end` coming in by `sides[1]`, its middle run
+ * in `channel` (an x when it leaves across x, else a y); straight when its ends are level.
+ */
+function cornersThrough(start: Point, [startSide, endSide]: [Side, Side], end: Point, channel: number): Point[] {
+  // Level ends (within STRAIGHT): one straight run, as `route` draws it.
+  if (acrossX(startSide)) {
+    if (startSide !== endSide && Math.abs(end.y - start.y) < STRAIGHT) return [start, { x: end.x, y: start.y }];
+    return [start, { x: channel, y: start.y }, { x: channel, y: end.y }, end];
+  }
+  if (startSide !== endSide && Math.abs(end.x - start.x) < STRAIGHT) return [start, { x: start.x, y: end.y }];
+  return [start, { x: start.x, y: channel }, { x: end.x, y: channel }, end];
+}
+
+/** The channel `route` takes: half way across, or DETOUR past the farther end when both are on one side. */
+function middleChannel(start: Point, [startSide, endSide]: [Side, Side], end: Point): number {
+  const [a, b] = acrossX(startSide) ? [start.x, end.x] : [start.y, end.y];
+  if (startSide !== endSide) return (a + b) / 2;
+  return startSide === "right" || startSide === "bottom" ? Math.max(a, b) + DETOUR : Math.min(a, b) - DETOUR;
+}
+
+/**
+ * The channel nearest the middle one whose route crosses the fewest of `obstacles`: the middle, or CLEARANCE off the
+ * edge of a node in the way, between the two ends (past the farther one when both are on one side).
+ */
+function bestChannel(start: Point, sides: [Side, Side], end: Point, obstacles: readonly Box[]): { channel: number; crossed: number } {
+  const middle = middleChannel(start, sides, end);
+  const x = acrossX(sides[0]);
+  const [a, b] = x ? [start.x, end.x] : [start.y, end.y];
+  const same = sides[0] === sides[1];
+  const far = sides[0] === "right" || sides[0] === "bottom";
+  const allowed = (c: number) => (same ? (far ? c >= Math.max(a, b) + CLEARANCE : c <= Math.min(a, b) - CLEARANCE) : c > Math.min(a, b) && c < Math.max(a, b));
+  const edges = obstacles.flatMap((o) => (x ? [o.x - CLEARANCE, o.x + o.width + CLEARANCE] : [o.y - CLEARANCE, o.y + o.height + CLEARANCE]));
+  const candidates = [middle, ...(same ? [far ? Math.max(a, b) + CLEARANCE : Math.min(a, b) - CLEARANCE] : []), ...edges.filter(allowed)];
+  let best = { channel: middle, crossed: crossings(cornersThrough(start, sides, end, middle), obstacles) };
+  for (const channel of candidates) {
+    const crossed = crossings(cornersThrough(start, sides, end, channel), obstacles);
+    const nearer = Math.abs(channel - middle) < Math.abs(best.channel - middle) || (Math.abs(channel - middle) === Math.abs(best.channel - middle) && channel < best.channel);
+    if (crossed < best.crossed || (crossed === best.crossed && nearer)) best = { channel, crossed };
+  }
+  return best;
+}
+
+/**
+ * The sides a wire joins, clear of `obstacles` when it can be: the sides that face each other (`wireSides`), unless the
+ * two nodes stand one above the other (or side by side), every route between them crosses a node, and one round the edge
+ * of their column (their right or left sides; of their row, the top or bottom) crosses fewer.
+ */
+function bestSides(from: Box, to: Box, obstacles: readonly Box[]): [Side, Side] {
+  const facing = wireSides(from, to);
+  const crossedBy = (sides: [Side, Side]) => {
+    const start = scenePoint(from, fixedPointOf(from, sides[0]));
+    const end = scenePoint(to, fixedPointOf(to, sides[1]));
+    return bestChannel(start, sides, end, obstacles).crossed;
+  };
+  let best = { sides: facing, crossed: crossedBy(facing) };
+  if (best.crossed === 0 || facing[0] === facing[1]) return facing;
+  // Only for two nodes one above the other (or side by side): round the edge of their column (or row). Further apart, a
+  // route round the outside of both would circle whole groups: the facing sides take their best channel.
+  const stacked = acrossX(facing[0]) ? Math.min(from.y + from.height, to.y + to.height) > Math.max(from.y, to.y) : Math.min(from.x + from.width, to.x + to.width) > Math.max(from.x, to.x);
+  if (!stacked) return facing;
+  const others: [Side, Side][] = acrossX(facing[0])
+    ? [
+        ["top", "top"],
+        ["bottom", "bottom"],
+      ]
+    : [
+        ["right", "right"],
+        ["left", "left"],
+      ];
+  for (const sides of others) {
+    const crossed = crossedBy(sides);
+    if (crossed < best.crossed) best = { sides, crossed };
+  }
+  return best.sides;
+}
+
+/** A wire of the scene being laid out: its ends, its flags, the sides it joins and where on them. */
+interface Planned {
+  wire: ExcalidrawArrowElement;
+  from: ExcalidrawElement;
+  to: ExcalidrawElement;
+  flags: WireFlags;
+  down: boolean;
+  sides: [Side, Side];
+  ratios: [number, number];
+}
+
+/**
+ * Where each wire meets each side it is on: `SLOT` apart about the side's middle (closer on a short side, within
+ * SLOT_SPAN of it), in the order of the far ends along the side, so the wires fan out without crossing; one alone keeps
+ * the middle. A vertical tree's trunk keeps the middle of its parent's bottom and of its child's top.
+ */
+function slotsOf(planned: Planned[]) {
+  const sides = new Map<string, { plan: Planned; end: 0 | 1 }[]>();
+  for (const plan of planned) {
+    if (plan.down) continue;
+    plan.sides.forEach((side, end) => {
+      const node = end === 0 ? plan.from : plan.to;
+      const key = `${node.id} ${side}`;
+      sides.set(key, [...(sides.get(key) ?? []), { plan, end: end as 0 | 1 }]);
+    });
+  }
+  for (const holders of sides.values()) {
+    if (holders.length < 2) continue;
+    const { plan, end } = holders[0];
+    const node = end === 0 ? plan.from : plan.to;
+    const along = acrossX(plan.sides[end]) ? (b: Box) => b.y + b.height / 2 : (b: Box) => b.x + b.width / 2;
+    const across = acrossX(plan.sides[end]) ? (b: Box) => b.x + b.width / 2 : (b: Box) => b.y + b.height / 2;
+    const farOf = (h: { plan: Planned; end: 0 | 1 }) => (h.end === 0 ? h.plan.to : h.plan.from);
+    holders.sort((a, b) => along(farOf(a)) - along(farOf(b)) || across(farOf(a)) - across(farOf(b)) || (a.plan.wire.id < b.plan.wire.id ? -1 : 1));
+    const length = acrossX(plan.sides[end]) ? node.height : node.width;
+    const step = Math.min(SLOT, (SLOT_SPAN * length) / (holders.length - 1)) / (length || 1);
+    holders.forEach((h, i) => {
+      const ratio = 0.5 + (i - (holders.length - 1) / 2) * step;
+      h.plan.ratios[h.end] = Math.abs(ratio - 0.5) < 1e-9 ? MIDDLE : ratio;
+    });
+  }
+}
+
+/** A route's middle run: the wire, its channel and the span it runs over, as `lanesSpread` reads them. */
+interface Run {
+  id: string;
+  corners: Point[];
+  /** Its channel runs along y (an x) when the wire leaves across x. */
+  vertical: boolean;
+  channel: number;
+  /** Where it comes into the channel and where it leaves it, along the channel. */
+  enter: number;
+  leave: number;
+  /** Which way it goes across the channel: +1 to higher x (or y). */
+  way: 1 | -1;
+  /** Both its ends on one side: out to the channel and back. */
+  around: boolean;
+}
+
+/**
+ * The runs that would lie on one another in one channel drawn LANE apart, about where they were: ordered so that none
+ * crosses another (across the channel's way, the run that turns up first and the one that turns down last stand
+ * nearest its start; out and back by one side, the shorter span inside).
+ */
+function lanesSpread(runs: Run[]) {
+  const span = (r: Run) => [Math.min(r.enter, r.leave), Math.max(r.enter, r.leave)];
+  const shares = (a: Run, b: Run) => {
+    const [a1, a2] = span(a);
+    const [b1, b2] = span(b);
+    return a.vertical === b.vertical && Math.abs(a.channel - b.channel) < LANE && Math.min(a2, b2) - Math.max(a1, b1) > STRAIGHT;
+  };
+  const seen = new Set<Run>();
+  for (const run of runs) {
+    if (seen.has(run)) continue;
+    const cluster = [run];
+    seen.add(run);
+    for (let i = 0; i < cluster.length; i++) {
+      for (const other of runs) {
+        if (!seen.has(other) && shares(cluster[i], other)) {
+          seen.add(other);
+          cluster.push(other);
+        }
+      }
+    }
+    if (cluster.length < 2) continue;
+    // Its order across the channel, from the side the wires come from.
+    const key = (r: Run): [number, number] => {
+      if (r.around) return [0, Math.abs(r.leave - r.enter)];
+      if (r.leave < r.enter) return [0, r.enter];
+      if (r.leave > r.enter) return [2, -r.enter];
+      return [1, r.enter];
+    };
+    const sorted = [...cluster].sort((a, b) => {
+      const [ka, va] = key(a);
+      const [kb, vb] = key(b);
+      return ka - kb || va - vb || (a.id < b.id ? -1 : 1);
+    });
+    const way = cluster[0].way;
+    const middle = cluster.reduce((sum, r) => sum + r.channel, 0) / cluster.length;
+    sorted.forEach((r, i) => {
+      const offset = (i - (sorted.length - 1) / 2) * LANE * (r.around ? (way === 1 ? 1 : -1) : way);
+      r.channel = middle + offset;
+      if (r.vertical) {
+        r.corners[1] = { ...r.corners[1], x: r.channel };
+        r.corners[2] = { ...r.corners[2], x: r.channel };
+      } else {
+        r.corners[1] = { ...r.corners[1], y: r.channel };
+        r.corners[2] = { ...r.corners[2], y: r.channel };
+      }
+    });
+  }
+}
+
+/** Corners as an elbow arrow's points, relative to the first, without a step shorter than STRAIGHT nor a corner on a straight line. */
+function pointsFrom(corners: readonly Point[]): [number, number][] {
+  const kept: Point[] = [];
+  for (const corner of corners) {
+    const last = kept[kept.length - 1];
+    if (last && Math.abs(last.x - corner.x) < STRAIGHT && Math.abs(last.y - corner.y) < STRAIGHT) continue;
+    const before = kept[kept.length - 2];
+    if (before && last && ((Math.abs(before.x - last.x) < STRAIGHT && Math.abs(last.x - corner.x) < STRAIGHT) || (Math.abs(before.y - last.y) < STRAIGHT && Math.abs(last.y - corner.y) < STRAIGHT))) kept.pop();
+    kept.push(corner);
+  }
+  const [first] = kept;
+  return kept.map((p) => [p.x - first.x, p.y - first.y]);
+}
+
+/** The wires of `elements` with both ends live, their ends and flags. */
+function wiresWithEnds(elements: readonly ExcalidrawElement[]) {
+  const byId = new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
+  return elements.flatMap((element) => {
+    if (element.isDeleted || element.type !== "arrow" || !isWire(element)) return [];
+    const wire = element as ExcalidrawArrowElement;
+    const from = wire.startBinding && byId.get(wire.startBinding.elementId);
+    const to = wire.endBinding && byId.get(wire.endBinding.elementId);
+    return from && to && from.id !== to.id ? [{ wire, from, to }] : [];
+  });
+}
+
+/**
+ * The form every wire of `elements` with both ends live takes, by its id: laid out together (see above), from the nodes
+ * alone. The scene's other nodes are what a route goes round; the frames are not (a wire crosses into its group).
+ */
+export function wireForms(elements: readonly ExcalidrawElement[]): Map<string, ElbowForm> {
+  const nodes = elements.filter((e) => !e.isDeleted && nodeKindOf(e) !== null);
+  const obstaclesOf = (a: string, b: string) => nodes.filter((n) => n.id !== a && n.id !== b);
+  const planned: Planned[] = wiresWithEnds(elements).map(({ wire, from, to }) => {
+    const flags = wireFlagsOf(wire);
+    const down = runsDown(from, to, flags);
+    const sides = down ? sidesOf(from, to, true) : bestSides(from, to, obstaclesOf(from.id, to.id));
+    return { wire, from, to, flags, down, sides, ratios: [MIDDLE, MIDDLE] };
+  });
+  slotsOf(planned);
+  const runs: Run[] = [];
+  const ends = new Map<string, { plan: Planned; startPoint: FixedPoint; endPoint: FixedPoint; corners: Point[] }>();
+  for (const plan of planned) {
+    const { from, to, sides, ratios } = plan;
+    const startPoint = fixedPointOf(from, sides[0], ratios[0]);
+    const endPoint = fixedPointOf(to, sides[1], ratios[1]);
+    const start = scenePoint(from, startPoint);
+    const end = scenePoint(to, endPoint);
+    const tree = plan.down ? treeRoute(from, to, plan.flags, start, end) : null;
+    const corners = tree
+      ? tree.map(([x, y]) => ({ x: start.x + x, y: start.y + y }))
+      : cornersThrough(start, sides, end, bestChannel(start, sides, end, obstaclesOf(from.id, to.id)).channel);
+    ends.set(plan.wire.id, { plan, startPoint, endPoint, corners });
+    if (tree || corners.length !== 4) continue;
+    const vertical = acrossX(sides[0]);
+    runs.push({
+      id: plan.wire.id,
+      corners,
+      vertical,
+      channel: vertical ? corners[1].x : corners[1].y,
+      enter: vertical ? start.y : start.x,
+      leave: vertical ? end.y : end.x,
+      way: (vertical ? corners[1].x >= start.x : corners[1].y >= start.y) ? 1 : -1,
+      around: sides[0] === sides[1],
+    });
+  }
+  lanesSpread(runs);
+  const forms = new Map<string, ElbowForm>();
+  for (const [id, { plan, startPoint, endPoint, corners }] of ends) forms.set(id, formOf(plan.from.id, plan.to.id, startPoint, endPoint, corners[0], pointsFrom(corners)));
+  return forms;
+}
+
+const near = (a: number, b: number, tolerance = 0.5) => Math.abs(a - b) <= tolerance;
+
+/** Whether an arrow's binding is `b`'s: the same element, the same fixed point on it. */
+function sameBinding(a: ExcalidrawArrowElement["startBinding"], b: FixedPointBinding | null): boolean {
+  const point = (a as FixedPointBinding | null)?.fixedPoint;
+  return b !== null && a?.elementId === b.elementId && point != null && near(point[0], b.fixedPoint[0], 1e-4) && near(point[1], b.fixedPoint[1], 1e-4);
+}
+
+/** Whether `wire` is drawn as `form` says: where it starts, its points, its fixed points. */
+export function hasForm(wire: ExcalidrawArrowElement, form: ElbowForm): boolean {
+  return (
+    wire.elbowed === true &&
+    near(wire.x, form.x) &&
+    near(wire.y, form.y) &&
+    wire.points.length === form.points.length &&
+    wire.points.every(([x, y], i) => near(x, form.points[i][0]) && near(y, form.points[i][1])) &&
+    sameBinding(wire.startBinding, form.startBinding) &&
+    sameBinding(wire.endBinding, form.endBinding)
+  );
+}
+
+/**
+ * `elements` with the wires `pick` names drawn as the scene's layout says (`wireForms`), when they are not: same id,
+ * mark, color and stroke. The scene itself when none changes.
+ */
+export function withWireForms<T extends ExcalidrawElement>(elements: readonly T[], pick: (wire: ExcalidrawArrowElement) => boolean = () => true): readonly T[] {
+  const forms = wireForms(elements);
+  let changed = false;
+  const next = elements.map((element) => {
+    const form = forms.get(element.id);
+    if (!form) return element;
+    const wire = element as unknown as ExcalidrawArrowElement;
+    if (!pick(wire) || hasForm(wire, form)) return element;
+    changed = true;
+    return { ...element, ...form, version: element.version + 1, versionNonce: random(), updated: Date.now() } as T;
+  });
+  return changed ? next : elements;
+}
+
+/**
+ * The live wires that are a frame's children: Excalidraw's resize of a frame takes into it every arrow wholly inside,
+ * and a frame clips its children (frameRendering.clip), so a wire from a member to a node outside its group would stop at
+ * the frame's edge. A wire belongs to no frame: the upkeep takes it out (./wireUpkeep.ts).
+ */
+export function framedWires(elements: readonly ExcalidrawElement[]): string[] {
+  return elements.filter((e) => !e.isDeleted && e.type === "arrow" && isWire(e) && e.frameId !== null).map((e) => e.id);
+}
+
+/**
+ * Whether the user shaped `wire` by hand: dragged one of its segments (Excalidraw keeps them in `fixedSegments`; the
+ * layout's forms have none). It keeps that shape until the app moves one of its ends (`rerouteWires`); the upkeep leaves it.
+ */
+export function shapedByHand(wire: ExcalidrawElement): boolean {
+  return ((wire as ExcalidrawElbowArrowElement).fixedSegments?.length ?? 0) > 0;
+}
+
+/**
+ * The ids of the wires that are not drawn as the scene's layout says (`wireForms`): a node moved, a wire added or gone
+ * beside them. Not one the user shaped by hand (`shapedByHand`).
+ */
+export function unformedWires(elements: readonly ExcalidrawElement[]): string[] {
+  const forms = wireForms(elements);
+  return elements.flatMap((element) => {
+    const form = forms.get(element.id);
+    return form && !shapedByHand(element) && !hasForm(element as ExcalidrawArrowElement, form) ? [element.id] : [];
+  });
+}
+
 
 /**
  * A complete elbow arrow from the side of `fleet` facing `target` to the
@@ -411,101 +775,58 @@ export function createWire(
  * is gone is left to `orphanWires`. The scene itself when nothing changes.
  */
 export function elbowWires(elements: readonly ExcalidrawElement[], palette: ThemeChoice = currentPalette()): readonly ExcalidrawElement[] {
+  const unelbowed = (e: ExcalidrawElement) => e.type === "arrow" && isWire(e) && !(e as ExcalidrawArrowElement).elbowed;
+  if (!elements.some(unelbowed)) return elements;
+  const forms = wireForms(elements);
   const byId = new Map(elements.map((e) => [e.id, e]));
-  let changed = false;
-  const next = elements.map((element) => {
-    if (element.type !== "arrow" || !isWire(element)) return element;
-    const wire = element as ExcalidrawArrowElement;
-    if (wire.elbowed) return element;
+  // A deleted wire (an undo may bring it back) is elbowed between its ends alone: it takes no slot.
+  const alone = (wire: ExcalidrawArrowElement) => {
     const from = wire.startBinding && byId.get(wire.startBinding.elementId);
     const to = wire.endBinding && byId.get(wire.endBinding.elementId);
-    if (!from || !to) return element;
+    return from && to ? elbowForm(from, to, wireFlagsOf(wire)) : undefined;
+  };
+  let changed = false;
+  const next = elements.map((element) => {
+    const form = unelbowed(element) ? (forms.get(element.id) ?? alone(element as ExcalidrawArrowElement)) : undefined;
+    if (!form) return element;
     changed = true;
+    const wire = element as ExcalidrawArrowElement;
     const strokeColor = wire.strokeColor.toLowerCase() === FORMER_WIRE_COLOR ? wireColor(palette) : wire.strokeColor;
-    const elbow: ExcalidrawElbowArrowElement = {
-      ...wire,
-      ...elbowForm(from, to, wireFlagsOf(wire)),
-      strokeColor,
-      version: wire.version + 1,
-      versionNonce: random(),
-      updated: Date.now(),
-    };
+    const elbow: ExcalidrawElbowArrowElement = { ...wire, ...form, strokeColor, version: wire.version + 1, versionNonce: random(), updated: Date.now() };
     return elbow;
   });
   return changed ? next : elements;
 }
 
 /**
- * The wires bound to one of `nodeIds` routed again between their ends as they
- * stand: Excalidraw only reroutes an elbow when the user moves or resizes an
- * end, not when the app changes its size. A wire keeps its mark (a vertical
- * tree's routed by its flags, as its layout routed it), its color and its
- * stroke. The scene itself when no wire moves.
+ * The wires of the scene drawn as its layout says (`wireForms`) between their ends as they stand, once `nodeIds` moved
+ * or changed size: Excalidraw only reroutes an elbow when the user moves or resizes an end, not when the app does. Not
+ * only theirs: a moved node moves the slots of the wires beside its own, the lanes of a channel they share, and stands
+ * in, or leaves, other routes. A wire keeps its mark (a vertical tree's routed by its flags, as its layout routed it),
+ * its color and its stroke. The scene itself when no wire moves.
  */
 export function rerouteWires(elements: readonly ExcalidrawElement[], nodeIds: ReadonlySet<string>): readonly ExcalidrawElement[] {
-  const byId = new Map(elements.map((e) => [e.id, e]));
-  let changed = false;
-  const next = elements.map((element) => {
-    if (element.isDeleted || element.type !== "arrow" || !isWire(element)) return element;
-    const wire = element as ExcalidrawArrowElement;
-    const start = wire.startBinding?.elementId;
-    const end = wire.endBinding?.elementId;
-    if (!start || !end || (!nodeIds.has(start) && !nodeIds.has(end))) return element;
-    const from = byId.get(start);
-    const to = byId.get(end);
-    if (!from || !to || from.isDeleted || to.isDeleted) return element;
-    changed = true;
-    const elbow: ExcalidrawElbowArrowElement = { ...wire, ...elbowForm(from, to, wireFlagsOf(wire)), version: wire.version + 1, versionNonce: random(), updated: Date.now() };
-    return elbow;
-  });
-  return changed ? next : elements;
-}
-
-/** A live wire with the two live elements it joins, and whether it still leaves and enters them by the sides that face. */
-function facingOf(element: ExcalidrawElement, byId: ReadonlyMap<string, ExcalidrawElement>): { wire: ExcalidrawArrowElement; from: ExcalidrawElement; to: ExcalidrawElement; facing: boolean } | null {
-  if (element.isDeleted || element.type !== "arrow" || !isWire(element)) return null;
-  const wire = element as ExcalidrawArrowElement;
-  const start = wire.startBinding;
-  const end = wire.endBinding;
-  const from = start && byId.get(start.elementId);
-  const to = end && byId.get(end.elementId);
-  if (!start || !end || !from || !to || from.isDeleted || to.isDeleted) return null;
-  const wanted = sidesOf(from, to, runsDown(from, to, wireFlagsOf(wire)));
-  const stands = [start, end].map((binding) => ("fixedPoint" in binding && binding.fixedPoint ? sideOfFixedPoint(binding.fixedPoint as FixedPoint) : null));
-  // A side it cannot read is left as it is: the wire is not guessed at, and never rewritten over and over.
-  const facing = stands.every((side, i) => side === null || side === wanted[i]);
-  return { wire, from, to, facing };
+  if (nodeIds.size === 0) return elements;
+  // A wire the user shaped by hand keeps its shape, unless one of its ends moved.
+  const ends = (wire: ExcalidrawArrowElement) => nodeIds.has(wire.startBinding?.elementId ?? "") || nodeIds.has(wire.endBinding?.elementId ?? "");
+  return withWireForms(elements, (wire) => !shapedByHand(wire) || ends(wire));
 }
 
 /**
- * The wires that no longer join the sides that face each other: a node dragged past its neighbour leaves
- * its wire coming in by a side that is now behind it, since Excalidraw routes a moved end from the sides
- * it was bound by.
+ * The wires not drawn as the scene's layout says (`wireForms`): a node dragged past its neighbour leaves its wire
+ * coming in by a side that is now behind it, since Excalidraw routes a moved end from the sides it was bound by, and
+ * by its own route, through what stands between; a wire added beside them moved their slots.
  */
 export function misfacedWires(elements: readonly ExcalidrawElement[]): string[] {
-  const byId = new Map(elements.map((e) => [e.id, e]));
-  return elements.flatMap((element) => {
-    const found = facingOf(element, byId);
-    return found && !found.facing ? [element.id] : [];
-  });
+  return unformedWires(elements);
 }
 
 /**
- * The wires of `misfacedWires` drawn again between the sides that face each other, as a new wire is: their
- * mark, color and stroke kept. The scene itself when every wire faces.
+ * The wires of `misfacedWires` drawn again as the scene's layout says, as a new wire is: their mark, color and stroke
+ * kept; not one the user shaped by hand (`shapedByHand`). The scene itself when every wire is.
  */
 export function faceWires(elements: readonly ExcalidrawElement[]): readonly ExcalidrawElement[] {
-  const byId = new Map(elements.map((e) => [e.id, e]));
-  let changed = false;
-  const next = elements.map((element) => {
-    const found = facingOf(element, byId);
-    if (!found || found.facing) return element;
-    changed = true;
-    const { wire, from, to } = found;
-    const elbow: ExcalidrawElbowArrowElement = { ...wire, ...elbowForm(from, to, wireFlagsOf(wire)), version: wire.version + 1, versionNonce: random(), updated: Date.now() };
-    return elbow;
-  });
-  return changed ? next : elements;
+  return withWireForms(elements, (wire) => !shapedByHand(wire));
 }
 
 /** `elements` with a new wire from `from` to `to`, recorded on both ends. */
@@ -518,7 +839,9 @@ function addWire(elements: readonly ExcalidrawElement[], from: ExcalidrawElement
     versionNonce: Math.floor(Math.random() * 2 ** 31),
     updated: Date.now(),
   });
-  return [...elements.map((e) => (e.id === from.id || e.id === to.id ? bind(e) : e)), wire];
+  const next = [...elements.map((e) => (e.id === from.id || e.id === to.id ? bind(e) : e)), wire];
+  // Laid out with the other wires: it takes its slot on each end, and they make room for it.
+  return [...withWireForms(next, (wire) => !shapedByHand(wire))];
 }
 
 /**
