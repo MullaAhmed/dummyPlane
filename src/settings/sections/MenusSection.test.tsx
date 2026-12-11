@@ -72,8 +72,9 @@ describe("Settings > Menus", () => {
   });
 
   it("lists the five rings and the five list menus, in two groups, and shows the terminal's ⋯ rows in the default order", () => {
-    expect([...host.querySelectorAll("[data-menu-pick]")].map((b) => b.textContent)).toEqual(["Canvas", "Terminal", "Group", "Fleet", "Selection", "Terminal ⋯", "Fleet ⋯", "Group menu", "Add to canvas ＋", "Gear"]);
-    expect([...host.querySelectorAll("nav h4")].map((h) => h.textContent)).toEqual(["Rings", "Menus"]);
+    expect([...host.querySelectorAll("[data-menu-pick]")].map((b) => b.textContent)).toEqual(["Canvas ring", "Terminal ring", "Group ring", "Fleet ring", "Selection ring", "Terminal ⋯ menu", "Fleet ⋯ menu", "Group menu", "Add to canvas ＋ menu", "Gear menu"]);
+    // Neither group is "Menus" again under the section's own name, and no row is a bare "Canvas" or "Fleet" (NAV-05).
+    expect([...host.querySelectorAll("nav h4")].map((h) => h.textContent)).toEqual(["Rings", "Lists"]);
     expect(names()).toEqual(["terminal.review", "terminal.minimize", "terminal.duplicate", "terminal.note", "terminal.copyLink", "terminal.leaveGroup", "terminal.restart", "router.follow", "terminal.model", "terminal.stop"]);
     expect(row("terminal.review").textContent).toContain("Review changes");
   });
@@ -108,6 +109,10 @@ describe("Settings > Menus", () => {
   });
 
   it("resets one menu at once with an Undo, and asks before resetting them all", async () => {
+    // Nothing changed yet: neither reset has anything to do, and neither is offered (STATE-04).
+    const resetAll = () => host.querySelector<HTMLButtonElement>("[data-reset-all]")!;
+    expect(resetAll().disabled).toBe(true);
+    expect(resetAll().className).not.toContain("text-dp-danger");
     await opensMenu("terminal.note");
     await choose("Hide");
     const reset = [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent === "Reset this menu")!;
@@ -115,7 +120,8 @@ describe("Settings > Menus", () => {
     expect(names()).toContain("terminal.note");
     expect(menuLayoutStore.getState().layouts).toEqual({});
     const [text, options] = vi.mocked(toast).mock.calls[0] as [string, { action: { label: string; onClick: () => void } }];
-    expect(text).toBe("Terminal ⋯ is back to its default");
+    expect(text).toBe("Terminal ⋯ menu is back to its default");
+    expect(resetAll().disabled).toBe(true);
     await act(async () => options.action.onClick());
     expect(menuLayoutStore.getState().layouts["menu.terminal"]).toBeDefined();
     // Reset all asks first: No keeps everything, Yes clears.
@@ -268,6 +274,6 @@ describe("Settings > Menus, the rings", () => {
     expect(preview()).toEqual(["Review", "Paste", "Rename", "Restart", "Close", "Note", "Pause", "More"]);
     expect(menuLayoutStore.getState().layouts).toEqual({});
     const [text] = vi.mocked(toast).mock.calls[0] as [string];
-    expect(text).toBe("Terminal is back to its default");
+    expect(text).toBe("Terminal ring is back to its default");
   });
 });

@@ -12,7 +12,7 @@ import { IconButton } from "@/shell/buttons";
 import { MARK } from "@/agentPresets/Marks";
 import { LIST_GROUP_LABEL, ListRow, SIDE_LIST } from "../parts";
 import { RingEditor } from "./menus/RingEditor";
-import { Group, nameOfKey, ResetBar } from "./menus/shared";
+import { EDITOR_COLUMN, Group, nameOfKey, ResetBar } from "./menus/shared";
 
 /** One row of a menu: its name, why it is locked when it is, and what can be done to it. */
 function Row({ def, menu, k, where }: { def: MenuDef; menu: MenuId; k: string; where: "pinned" | "menu" | "hidden" }) {
@@ -84,7 +84,8 @@ function MenuEditor({ menu }: { menu: MenuId }) {
   // The sections that hold a row: an emptied one draws no hairline, as in the menu.
   const shown = list.sections.filter((section) => section.keys.length > 0);
   return (
-    <div data-menu-editor={menu} className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+    <div data-menu-editor={menu} className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-4">
+      <div className={EDITOR_COLUMN}>
       {list.pinned.length > 0 && (
         <Group label={t.groups.pinned}>
           {list.pinned.map((k) => (
@@ -116,6 +117,7 @@ function MenuEditor({ menu }: { menu: MenuId }) {
         </Group>
       )}
       <ResetBar menu={menu} />
+      </div>
     </div>
   );
 }

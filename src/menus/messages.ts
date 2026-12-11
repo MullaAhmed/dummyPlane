@@ -10,16 +10,17 @@ export const menusMessages = defineMessages({
   },
   /** The menus, in the list at the left. */
   menus: {
-    "ring.canvas": "Canvas",
-    "ring.terminal": "Terminal",
-    "ring.group": "Group",
-    "ring.fleet": "Fleet",
-    "ring.selection": "Selection",
-    "menu.terminal": "Terminal ⋯",
-    "menu.fleet": "Fleet ⋯",
+    // Each says what it is: beside the page's own "Canvas" and "Fleets", a bare "Canvas" or "Fleet" read as a section (NAV-05).
+    "ring.canvas": "Canvas ring",
+    "ring.terminal": "Terminal ring",
+    "ring.group": "Group ring",
+    "ring.fleet": "Fleet ring",
+    "ring.selection": "Selection ring",
+    "menu.terminal": "Terminal ⋯ menu",
+    "menu.fleet": "Fleet ⋯ menu",
     "menu.group": "Group menu",
-    "menu.add": "Add to canvas ＋",
-    "menu.gear": "Gear",
+    "menu.add": "Add to canvas ＋ menu",
+    "menu.gear": "Gear menu",
   },
   /** The blocks of a menu that are no command of the palette: their names in the editor. */
   keys: {
@@ -46,7 +47,7 @@ export const menusMessages = defineMessages({
   } as Record<string, string>,
   title: "Menus",
   /** The two groups at the left. */
-  navGroups: { rings: "Rings", menus: "Menus" },
+  navGroups: { rings: "Rings", menus: "Lists" },
   ring: {
     /** The first level, with the places it takes (More takes one when it holds anything). */
     onRing: (places: number) => `On the ring (${places} of 8)`,

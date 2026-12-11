@@ -16,7 +16,7 @@ import { RingPreview } from "@/radial/RingPreview";
 import { kindOfMenu, slotByKey } from "@/radial/ringSlots";
 import { openSettings } from "../../settingsStore";
 import { IconButton } from "@/shell/buttons";
-import { Group, nameOfKey, ResetBar } from "./shared";
+import { EDITOR_COLUMN, Group, nameOfKey, ResetBar } from "./shared";
 
 const SAMPLE: CommandContext = { project: true, workspaceId: null, terminalCount: 1, terminalId: "sample", groupId: "sample", fleetId: "sample" };
 
@@ -127,7 +127,11 @@ export function RingEditor({ menu }: { menu: MenuId }) {
   const row = (k: string, where: Where) => <RingRow key={k} menu={menu} kind={kind} ring={ring} k={k} where={where} apply={(step) => apply(step, k)} />;
 
   return (
-    <div data-menu-editor={menu} className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+    // Its own size container: where the editor is wide (a 1,440 px window), the preview stands beside the rows and stays
+    // in view while they scroll, instead of over them with blank space on both sides (VIS-03); narrow, it leads them.
+    <div data-menu-editor={menu} className="@container/editor min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-4">
+      <div className="flex flex-col gap-5 @3xl/editor:flex-row-reverse @3xl/editor:items-start @3xl/editor:justify-end @3xl/editor:gap-8">
+      <div data-ring-preview-pane className="flex shrink-0 flex-col items-center gap-2 @3xl/editor:sticky @3xl/editor:top-0">
       <RingPreview kind={kind} />
       {moved && (
         <p role="status" data-ring-moved className="flex items-center justify-center gap-2 text-(length:--text-ui) leading-5 text-dp-text">
@@ -137,6 +141,8 @@ export function RingEditor({ menu }: { menu: MenuId }) {
           </Button>
         </p>
       )}
+      </div>
+      <div className={EDITOR_COLUMN}>
       <Group label={t.ring.onRing(places)}>
         {ring.ring.length === 0 ? <li className="px-2 text-xs text-dp-text-3">{t.none}</li> : ring.ring.map((k) => row(k, "ring"))}
       </Group>
@@ -156,6 +162,8 @@ export function RingEditor({ menu }: { menu: MenuId }) {
         </Group>
       )}
       <ResetBar menu={menu} />
+      </div>
+      </div>
     </div>
   );
 }
