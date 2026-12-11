@@ -11,7 +11,7 @@ import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
 import { nodesStore } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
-import { CHIP_H, CHIP_W, DIAL_RADIUS, HIT_RADIUS, slotPosition } from "./gesture";
+import { DIAL_RADIUS, HIT_RADIUS, LABEL_H, slotPosition } from "./gesture";
 import { RINGS } from "./rings";
 import { openArc } from "./arc";
 import { reviewStore } from "@/review/reviewStore";
@@ -81,8 +81,13 @@ const open = () =>
 const buttons = () => [...document.querySelectorAll<HTMLButtonElement>("[data-radial-slot]")];
 const hub = () => document.querySelector<HTMLButtonElement>("[data-radial-hub]")!;
 const hit = () => document.querySelector<HTMLElement>("[data-radial-hit]")!;
-/** Where a chip's center is, from the ring's center: its box is placed by `left` and `top` from the dial's center. */
-const centreOf = (button: HTMLButtonElement) => ({ x: parseFloat(button.style.left) + CHIP_W / 2, y: parseFloat(button.style.top) + CHIP_H / 2 });
+/** Where a wedge's glyph and name are centered, from the ring's center: the wedge covers the dial's box, its label placed in it. */
+const centreOf = (button: HTMLButtonElement) => {
+  const label = button.querySelector<HTMLElement>("[data-radial-label]")!;
+  return { x: parseFloat(label.style.left) + parseFloat(label.style.width) / 2 - DIAL_RADIUS, y: parseFloat(label.style.top) + LABEL_H / 2 - DIAL_RADIUS };
+};
+/** The edge a wedge draws along its outline. */
+const edgeOf = (button: HTMLButtonElement) => button.querySelector("[data-radial-edge] path")!.getAttribute("class")!.split(/\s+/);
 const pointer = (target: Element, type: string, x: number, y: number) =>
   act(async () => {
     target.dispatchEvent(new PointerEvent(type, { clientX: x, clientY: y, button: 0, bubbles: true, cancelable: true }));
@@ -92,7 +97,9 @@ it("draws the wheel around the click, a wedge per command clockwise from the top
   await open();
   expect(buttons().map((b) => b.getAttribute("aria-label"))).toEqual(["Review changes", "Paste", "Rename", "Restart", "Close", "Quick note", "Pause", "More"]);
   expect(buttons().map((b, slot) => JSON.stringify(centreOf(b)) === JSON.stringify(slotPosition(slot, 8)))).toEqual(Array(8).fill(true));
-  expect(buttons().every((b) => b.style.width === `${CHIP_W}px` && b.style.height === `${CHIP_H}px`)).toBe(true);
+  // Each wedge covers the dial's box and clips itself to its wedge.
+  expect(buttons().every((b) => b.style.width === `${2 * DIAL_RADIUS}px` && b.style.left === `${-DIAL_RADIUS}px`)).toBe(true);
+  expect(buttons().every((b) => b.querySelector("[data-radial-edge] path")!.getAttribute("d")!.startsWith("M"))).toBe(true);
   expect(document.querySelector<HTMLElement>("[data-radial]")!.style.left).toBe("300px");
 });
 
@@ -280,7 +287,7 @@ describe("the More level", () => {
     expect(level()!.getAttribute("aria-label")).toBe("More");
   });
 
-  it("draws its entries as chips in the ring's places, evenly round the same dial", async () => {
+  it("draws its entries as wedges in the ring's places, evenly round the same dial", async () => {
     await open();
     await pointer(hit(), "click", MORE.x, MORE.y);
     expect(items().map((b, i) => JSON.stringify(centreOf(b)) === JSON.stringify(slotPosition(i, 5)))).toEqual(Array(5).fill(true));
@@ -601,43 +608,47 @@ describe("a paged level", () => {
   });
 });
 
-describe("the dial and its chips", () => {
+describe("the dial and its wedges", () => {
   const states = (button: HTMLButtonElement) => button.className.split(/\s+/);
 
-  it("draws one round dial behind the chips, translucent and the size of its disc", async () => {
+  it("draws the wedges in one dial at the ring's center, each over the dial's box, its edge along its outline; the hub its own step", async () => {
     await open();
     const dial = document.querySelector<HTMLElement>("[data-radial-dial]")!;
-    expect([dial.style.width, dial.style.height, dial.style.left]).toEqual([`${2 * DIAL_RADIUS}px`, `${2 * DIAL_RADIUS}px`, `${-DIAL_RADIUS}px`]);
     expect(dial.className).toContain("dp-dial");
-    expect(dial.className).toContain("rounded-full");
-    expect(dial.className).toContain("pointer-events-none");
+    expect(dial.querySelectorAll("[data-radial-slot]")).toHaveLength(8);
+    expect([buttons()[0].style.width, buttons()[0].style.height, buttons()[0].style.top]).toEqual([`${2 * DIAL_RADIUS}px`, `${2 * DIAL_RADIUS}px`, `${-DIAL_RADIUS}px`]);
+    expect(buttons().every((b) => b.className.includes("pointer-events-none"))).toBe(true);
+    expect(edgeOf(buttons()[0])).toEqual(expect.arrayContaining(["stroke-dp-dial-edge", "stroke-2"]));
     expect(hub().className).toContain("dp-dial-hub");
+    expect(hub().className).toContain("bg-dp-dial-hub");
   });
 
-  it("lights the chip pointed at in the accent, the one that ends something in the danger fill, each with its hairline in the ink written on it", async () => {
+  it("lights the wedge pointed at in the accent, the one that ends something in the danger fill, moved out and grown from the hub", async () => {
     await open();
     await act(async () => updateRadial({ hovered: 1 }));
-    expect(states(buttons()[1])).toEqual(expect.arrayContaining(["bg-dp-accent", "border-dp-on-accent", "text-dp-on-accent"]));
-    expect(states(buttons()[0])).toEqual(expect.arrayContaining(["bg-dp-card", "border-dp-line", "text-dp-text"]));
+    expect(states(buttons()[1])).toEqual(expect.arrayContaining(["bg-dp-accent", "text-dp-on-accent", "scale-[1.025]"]));
+    expect(edgeOf(buttons()[1])).toContain("stroke-transparent");
+    expect(states(buttons()[0])).toEqual(expect.arrayContaining(["bg-dp-dial-wedge", "text-dp-text"]));
     // « Close »: danger.
     await act(async () => updateRadial({ hovered: 4 }));
-    expect(states(buttons()[4])).toEqual(expect.arrayContaining(["bg-dp-danger", "border-dp-on-accent", "text-dp-on-accent"]));
+    expect(states(buttons()[4])).toEqual(expect.arrayContaining(["bg-dp-danger", "text-dp-on-accent"]));
     expect(buttons()[4].style.translate).toBe("0px 4px");
   });
 
-  it("greys a chip that cannot run in the third text step, never opacity, and pointed it takes a surface step, not the accent", async () => {
+  it("greys a wedge that cannot run in the quieter fill and the third text step, never opacity, and pointed it takes the selection's tint, not the accent", async () => {
     await open();
     await act(async () => openArc({ from: { slot: 7 } }));
     const copy = items()[0];
-    expect(states(copy)).toContain("text-dp-text-3");
+    expect(states(copy)).toEqual(expect.arrayContaining(["bg-dp-dial-wedge-off", "text-dp-text-3"]));
     expect(copy.className).not.toMatch(/opacity/);
     await act(async () => updateRadial({ item: 0 }));
-    expect(states(copy)).toEqual(expect.arrayContaining(["border-dp-line-strong", "text-dp-text-2"]));
+    expect(states(copy)).toContain("text-dp-text-2");
+    expect(edgeOf(copy)).toContain("stroke-dp-line-strong");
     expect(states(copy)).not.toContain("bg-dp-accent");
     expect(copy.style.translate).toBe("");
   });
 
-  it("draws an agent's mark in the ink, never its colour, on a lit chip: the chip that runs the default agent", async () => {
+  it("draws an agent's mark in the ink, never its colour, on a lit wedge: the wedge that runs the default agent", async () => {
     agentsStore.setState({ agents: [{ id: "claude", available: true }, { id: "codex", available: true }], loaded: true } as never);
     await act(async () =>
       openRadial({ kind: "canvas", client: { x: 300, y: 300 }, center: { x: 300, y: 300 }, context: { project: true, workspaceId: "w1", terminalCount: 1, terminalId: null, at: { x: 40, y: 60 } }, pressed: false, sliding: false, hovered: null }),
@@ -649,7 +660,7 @@ describe("the dial and its chips", () => {
     expect(["brand", "ink"]).toContain(rest);
   });
 
-  it("puts a chevron by the glyph of a chip that opens a level, and none on More (its ⋯ is its mark) or a chip that runs", async () => {
+  it("puts a chevron by the glyph of a wedge that opens a level, and none on More (its ⋯ is its mark) or a wedge that runs", async () => {
     agentsStore.setState({ agents: [{ id: "claude", available: true }, { id: "codex", available: true }], loaded: true } as never);
     await act(async () =>
       openRadial({ kind: "canvas", client: { x: 300, y: 300 }, center: { x: 300, y: 300 }, context: { project: true, workspaceId: "w1", terminalCount: 1, terminalId: null, at: { x: 40, y: 60 } }, pressed: false, sliding: false, hovered: null }),
@@ -665,7 +676,7 @@ describe("the dial and its chips", () => {
     expect(more().getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("puts no chevron on a greyed chip that would open a level: the selection's Arrange for drawings alone", async () => {
+  it("puts no chevron on a greyed wedge that would open a level: the selection's Arrange for drawings alone", async () => {
     vi.spyOn(RINGS.selection[6]! as unknown as { reason: (ctx: unknown) => string | null }, "reason").mockReturnValue("drawings stay where they are");
     await act(async () =>
       openRadial({ kind: "selection", client: { x: 300, y: 300 }, center: { x: 300, y: 300 }, context: { project: true, workspaceId: "w1", terminalCount: 0, terminalId: null, selectionIds: [], at: { x: 40, y: 60 } }, pressed: false, sliding: false, hovered: null }),
@@ -677,22 +688,23 @@ describe("the dial and its chips", () => {
     vi.restoreAllMocks();
   });
 
-  it("marks the saved layout with an accent ring and a tick at the chip's corner", async () => {
+  it("marks the saved layout with an accent edge and a tick by its glyph", async () => {
     arrangeLayoutStore.setState({ layout: "tree" });
     await act(async () =>
       openRadial({ kind: "canvas", client: { x: 300, y: 300 }, center: { x: 300, y: 300 }, context: { project: true, workspaceId: "w1", terminalCount: 1, terminalId: null, at: { x: 40, y: 60 } }, pressed: false, sliding: false, hovered: null }),
     );
     const arrange = placeOf(5, 8);
     await pointer(hit(), "click", arrange.x, arrange.y);
-    expect(states(items()[6]).some((c) => c.startsWith("shadow-[inset_0_0_0_1px_var(--dp-accent)"))).toBe(true);
-    expect(items()[6].querySelector("[data-radial-marked]")!.getAttribute("class")).toContain("top-1");
+    expect(edgeOf(items()[6])).toEqual(expect.arrayContaining(["stroke-dp-accent", "stroke-[4]"]));
+    expect(edgeOf(items()[0])).not.toContain("stroke-dp-accent");
+    expect(items()[6].querySelector("[data-radial-marked]")!.getAttribute("class")).toContain("-top-1");
     expect(items()[0].querySelector("[data-radial-marked]")).toBeNull();
     arrangeLayoutStore.setState({ layout: "grid" });
   });
 
   it("keeps a name on one line, ending in an ellipsis rather than wrapping", async () => {
     await open();
-    const name = buttons()[0].querySelector<HTMLElement>(":scope > span:last-child")!;
+    const name = buttons()[0].querySelector<HTMLElement>("[data-radial-label] > span:last-child")!;
     expect(name.className).toContain("truncate");
     expect(name.className).toContain("max-w-full");
   });

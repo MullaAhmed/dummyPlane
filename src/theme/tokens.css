@@ -89,6 +89,12 @@
   --dp-tab-on: #F7F2E8;
   --dp-shadow: 0 8px 24px rgba(0,0,0,0.06);
   --dp-float-shadow: 0 8px 24px rgba(0,0,0,0.06);
+  /* The radial dial (src/radial), after Open Tangerine's wheel: wedges the lightest step, the hub a step under them,
+     a greyed wedge the quieter step, each edged with the ink at a low alpha. */
+  --dp-dial-wedge: #FBF8F1;
+  --dp-dial-wedge-off: #F2EBDB;
+  --dp-dial-hub: #F2EBDB;
+  --dp-dial-edge: rgba(23,63,50,0.14);
   --dp-draw: #173F32;
   /* Dialog and sheet veil: tinted with the ink, so it reads as light, not grey. */
   --dp-scrim: rgba(15,41,33,0.25);
@@ -131,6 +137,11 @@
   /* Dark: depth is surface steps and hairlines, no shadow. */
   --dp-shadow: 0 0 #0000;
   --dp-float-shadow: 0 0 #0000;
+  /* The radial dial: the blue deepened for the wedges, a step toward the canvas for the hub and a greyed wedge. */
+  --dp-dial-wedge: #1C2ECC;
+  --dp-dial-wedge-off: #2236E4;
+  --dp-dial-hub: #2034DE;
+  --dp-dial-edge: rgba(244,244,241,0.22);
   --dp-draw: #F4F4F1;
   /* Dialog and sheet veil: the deep blue of the canvas, darker than the default. */
   --dp-scrim: rgba(0,0,20,0.3);
@@ -174,6 +185,11 @@
   /* Dark: depth is surface steps and hairlines, no shadow. */
   --dp-shadow: 0 0 #0000;
   --dp-float-shadow: 0 0 #0000;
+  /* The radial dial: the wedges two steps over the canvas, the hub and a greyed wedge one. */
+  --dp-dial-wedge: #26262A;
+  --dp-dial-wedge-off: #1A1A1E;
+  --dp-dial-hub: #1E1E21;
+  --dp-dial-edge: rgba(244,244,241,0.14);
   --dp-draw: #F4F4F1;
   /* Dialog and sheet veil (the former hard-coded rgb(0 0 0 / .25)). */
   --dp-scrim: rgba(0,0,0,0.25);

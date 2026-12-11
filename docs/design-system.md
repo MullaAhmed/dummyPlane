@@ -34,7 +34,7 @@ Surfaces, from back to front:
 - `--dp-tab-on`: fill of the active tab.
 - `--dp-selection`: selected text (`::selection`), under the ink: 28% ink in `calm` and `expressive`, 16% in `electric`, so the text keeps 4.5:1 on every ground. xterm, the code editor and Excalidraw draw their own.
 
-Every surface is opaque, one excepted: the radial menu's dial is the surface at 92% (`.dp-dial`, one constant), so what lies behind it shows faintly; its chips and its hub are opaque, and nothing is ever blurred. There is no glass, no blur and no transparency setting. `.dp-glass` and `.dp-glass-strong` survive as class names for the rails and bars that already use them, and both draw the same raised surface: the `--dp-surface` fill, a `--dp-line` hairline and `--dp-float-shadow`.
+Every surface is opaque. The radial menu's dial, drawn after Open Tangerine's wheel, is a ring of opaque wedges round an opaque hub: what lies behind shows only through the 4 px gaps between the wedges and round the hub, never through a surface, and nothing is ever blurred. Its colours are its own tokens, a quiet step of each palette's two colours: `--dp-dial-wedge` (a wedge at rest), `--dp-dial-wedge-off` (a greyed wedge, nearer the canvas), `--dp-dial-hub` and `--dp-dial-edge` (the ink at a low alpha along each wedge). There is no glass, no blur and no transparency setting. `.dp-glass` and `.dp-glass-strong` survive as class names for the rails and bars that already use them, and both draw the same raised surface: the `--dp-surface` fill, a `--dp-line` hairline and `--dp-float-shadow`.
 
 Lines and shadows:
 
@@ -159,7 +159,7 @@ Rules:
 - List transitioned properties. Never use `transition-all`.
 - Under `prefers-reduced-motion`, drop movement. Keep colour and opacity cues.
 - Exits are quicker than entries: overlays enter in `--dp-dur` and leave with `data-closed:duration-(--dp-dur-fast)`.
-- What the keyboard opens appears at once. A menu or popover a request opened (the palette, a shortcut) carries `data-instant`, which runs no animation; the radial ring opens with none; its chips stop easing while the arrows turn it (`data-keyboard`). A level of the ring, opened by the pointer, brings its chips in with a fade and a scale from 0.95 over `--dp-dur-fast` on the one curve (a fade alone under reduced motion); the chips it replaces go at once, and from the keyboard it is there at once (`data-instant`).
+- What the keyboard opens appears at once. A menu or popover a request opened (the palette, a shortcut) carries `data-instant`, which runs no animation; the radial ring opens with none; its wedges stop easing while the arrows turn it (`data-keyboard`). A level of the ring, opened by the pointer, brings its wedges in with a fade and a scale from 0.95 over `--dp-dur-fast` on the one curve (a fade alone under reduced motion); the wedges it replaces go at once, and from the keyboard it is there at once (`data-instant`). The wedge pointed at takes the accent (the danger fill for one that ends something), moves 4 px out and grows 2.5% from the hub over `--dp-dur-fast`; under reduced motion it only changes colour.
 - The camera follows what asked for the move (`cameraMotion`, `src/canvas/viewActions.ts`). A move the keyboard asked for (a shortcut, the palette) is instant. One the pointer asked for (the rail, the radial ring) or the app (a node added out of sight) glides for `CAMERA_MS` (300ms), never Excalidraw's 500ms. Under reduced motion every camera move is instant.
 - A dialog a command opened (the palette, a shortcut) takes `instant` on `DialogContent`: `data-instant` on its content and its scrim, so it shows and leaves at once. A dialog a click can open too passes it only when a command asked (the loops and troubleshooting dialogs, the Fleet agent choice). The update dialog and the confirms that close an agent, a group or a fleet do not take it yet: they ease in.
 - Rows the pointer sweeps (file lists, diff lines, the tree) and selections the arrows move (the palette) snap: no transition on them.
@@ -301,25 +301,28 @@ Ten menus can be arranged by the person (Settings > Menus): the five rings (canv
 - **Locked** entries can be moved but never hidden, each with a reason of twelve words or fewer, written where the person sees it: *Stop the process* (terminal ⋯), *Close the group* (group menu), *Install another agent…* (＋ menu), *All settings…* (gear).
 - A row that depends on the moment (Leave the group outside a group) keeps its place and is greyed with its reason; one a CLI cannot do is not drawn.
 
-- **A ring's editor** (Settings > Menus, the five rings listed first): a static preview drawn by the live ring's own dial and chips, scaled to 0.7 and redrawn at once on every change, then three groups: "On the ring (n of 8)" (More takes one place when it holds anything), "In More" and "Hidden" (the pool's entries too, so adding one is Show). A row says its name, its ring word, and, for a chip whose command is the one of the moment (the default agent, Pause or Resume, Group or Ungroup), the rule it follows. A step past 7 and More is refused in words: "The ring holds 7 and More. Move one to More first." A step that sends a chip to More by itself (Show on a full ring) says which, in a line under the preview ("Kanban moved to More"), with Undo.
+- **A ring's editor** (Settings > Menus, the five rings listed first): a static preview drawn by the live ring's own dial and wedges, scaled to 0.8 and redrawn at once on every change, then three groups: "On the ring (n of 8)" (More takes one place when it holds anything), "In More" and "Hidden" (the pool's entries too, so adding one is Show). A row says its name, its ring word, and, for a chip whose command is the one of the moment (the default agent, Pause or Resume, Group or Ungroup), the rule it follows. A step past 7 and More is refused in words: "The ring holds 7 and More. Move one to More first." A step that sends a chip to More by itself (Show on a full ring) says which, in a line under the preview ("Kanban moved to More"), with Undo.
 
-### The ring: a dial of chips
+### The ring: a dial of wedges
 
-A ring is one round dial: a translucent disc (`DIAL_RADIUS` 192, the surface at 92%, never blurred, the float shadow in calm, `--dp-line-strong` for its edge in the dark palettes, as a menu has), an opaque hub of 56 and up to 8 separate chips of 84 × 56, `--radius-lg`, centred on a circle of 132 (`src/radial/gesture.ts`). A ring of fewer chips spreads them evenly round the dial; chips never touch (8 px clear). The pointer points by angle and distance, never by the element under it: each chip owns its share of the circle from the hub to `HIT_RADIUS` (208), gaps included, and past it a click closes the ring. The pointed chip moves 4 px out.
+A ring is Open Tangerine's wheel (its `RadialView.swift`, 2026-12-11): up to 8 rounded wedges round a hub, each its own button (`src/radial/gesture.ts`, `src/radial/wedge.ts`). The wedges fill the band from `INNER_RADIUS` 64 to `DIAL_RADIUS` 150, a 4 px gap between each and round the hub, their four corners rounded 14 px (less on a wedge too narrow for it). The hub, 60, fills the hole. There is no disc behind: what lies behind shows through the gaps. The dial floats under the float shadow in calm, which follows the wedges' outline, and under none in the dark palettes. A ring of fewer wedges spreads them evenly round the dial. The pointer points by angle and distance, never by the element under it: each wedge owns its share of the circle from the hub to `HIT_RADIUS` (166), gaps included, and past it a click closes the ring. The ring stands at least `REACH` (158) from the window's edges, 8 px more.
 
-A chip is the glyph (16 px) over one line of its short name (12 px, 500), a name that outgrows it ending in an ellipsis, the hub telling it whole. A chip that opens a level carries a 12 px chevron (`opensLevel`) by its glyph; More's own "⋯" is its mark. States, by token:
+A wedge covers the dial's box and clips itself to its outline; an SVG draws its edge along the same path, 1 px of a 2 px stroke left inside. Its glyph (16 px) sits over one line of its short name (12 px, 600), the two centred on a circle of 108 (`LABEL_RADIUS`), the name as wide as its wedge's chord there less 6 px and never wider than the band less 8 (76 on a ring of 8, 78 on a smaller one). A name that outgrows it ends in an ellipsis, the hub telling it whole. A wedge that opens a level carries a 12 px chevron (`opensLevel`) by its glyph; More's own "⋯" is its mark. An empty place of a paged level keeps a dashed outline, so the ring stays whole. States, by token:
 
-| State | Fill | Edge | Ink |
-|---|---|---|---|
-| Rest | `--dp-card` | `--dp-line` | label `--dp-text`, glyph `--dp-text-2` (`--dp-danger` for a danger chip) |
-| Pointed, runs | `--dp-accent` | `--dp-on-accent` hairline | `--dp-on-accent` |
-| Pointed, danger | `--dp-danger` | `--dp-on-accent` hairline | `--dp-on-accent` |
-| Greyed | `--dp-card` | `--dp-line` | `--dp-text-3`, never opacity |
-| Greyed, pointed | `--dp-accent-soft` over `--dp-card` | `--dp-line-strong` | `--dp-text-2` |
-| Marked (saved layout, default agent) | rest | 1 px inset `--dp-accent` ring | a 12 px Check at the top right |
+| State | Fill | Edge | Ink | Motion |
+|---|---|---|---|---|
+| Rest | `--dp-dial-wedge` | `--dp-dial-edge` | label `--dp-text`, glyph `--dp-text-2` (`--dp-danger` for a danger wedge) | |
+| Pointed, runs | `--dp-accent` | none | `--dp-on-accent` | 4 px out, 2.5% larger from the hub |
+| Pointed, danger | `--dp-danger` | none | `--dp-on-accent` | 4 px out, 2.5% larger from the hub |
+| Pressed | as pointed | | | 0.97 from the hub |
+| Greyed | `--dp-dial-wedge-off` | `--dp-dial-edge` | `--dp-text-3`, never opacity | |
+| Greyed, pointed | `--dp-accent-soft` over `--dp-dial-wedge-off` | `--dp-line-strong` | `--dp-text-2` | |
+| Marked (saved layout, default agent) | rest | 2 px `--dp-accent` | a 12 px Check by the glyph | |
 
-- **A choice among items is a level of the dial**, never a list and never an outer arc: its entries take the ring's places, the hub reads "‹ <level>" and goes back (with a chip pointed, its full name and its reason, else its note, else the level's name). A choice that needs typing (a custom command, a model) keeps its popover or dialog.
-- **One entry is no choice**: a chip whose level would hold exactly one entry runs it (or is greyed with that entry's reason), so its chevron is absent.
+The hub is `--dp-dial-hub`, a step under the wedges, with no edge: a × at rest, "‹ <level>" in a level, the full name (13 px, 600) and its reason or note under a wedge pointed at. `legibility.test.ts` holds every ink on the dial's fills at 4.5:1.
+
+- **A choice among items is a level of the dial**, never a list and never an outer arc: its entries take the ring's places, the hub reads "‹ <level>" and goes back (with a wedge pointed, its full name and its reason, else its note, else the level's name). A choice that needs typing (a custom command, a model) keeps its popover or dialog.
+- **One entry is no choice**: a wedge whose level would hold exactly one entry runs it (or is greyed with that entry's reason), so its chevron is absent.
 - **A level of more than 8 entries pages**: the ring's 8 places on every page, the entries in the first seven and "More (n)" in the last (n the entries on the page it leads to, the pages cycling). A short last page leaves its other places empty: they point at nothing, a click there does nothing, the arrows skip them.
 
 ## Alerts

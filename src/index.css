@@ -27,6 +27,10 @@
   --color-dp-surface: var(--dp-surface);
   --color-dp-surface-2: var(--dp-surface-2);
   --color-dp-card: var(--dp-card);
+  --color-dp-dial-wedge: var(--dp-dial-wedge);
+  --color-dp-dial-wedge-off: var(--dp-dial-wedge-off);
+  --color-dp-dial-hub: var(--dp-dial-hub);
+  --color-dp-dial-edge: var(--dp-dial-edge);
   --color-dp-command: var(--dp-command);
   --color-dp-line: var(--dp-line);
   --color-dp-line-strong: var(--dp-line-strong);
@@ -411,19 +415,11 @@
   }
 }
 
-/* The radial menu's dial: a round disc, translucent (the surface at 92%, never blurred: the one surface of the app that
-   lets what is behind it show) with opaque chips and an opaque hub on it. It floats as one, under the float shadow
-   (none in the dark palettes), and takes the dark palettes' stronger edge, as a menu does. */
+/* The radial menu's dial, after Open Tangerine's wheel: a ring of opaque wedges round an opaque hub, the gaps between
+   them and the hole round the hub showing what lies behind (nothing blurred). It floats as one, under the float
+   shadow (none in the dark palettes), which follows the wedges' outline. Its colours are the --dp-dial-* tokens. */
 .dp-radial {
   filter: drop-shadow(var(--dp-float-shadow));
-}
-
-.dp-dial {
-  background: color-mix(in oklab, var(--dp-surface) var(--dp-dial-fill, 92%), transparent);
-}
-
-:root[data-theme="dark"] :is(.dp-dial, .dp-dial-hub) {
-  border-color: var(--dp-line-strong);
 }
 
 /* A message on a wire (WireActivity): a light runs along it the way the message goes, then fades.

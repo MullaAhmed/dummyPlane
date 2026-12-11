@@ -2,24 +2,40 @@ import type { Point } from "@/agents/terminals";
 import { TITLE_BAR_HEIGHT } from "@/shell/layout";
 
 /**
- * The dial: a round, translucent disc with a hub in the middle and up to 8 places round it, each a separate rounded chip.
- * A choice among items (More, Arrange, Other agent) takes the same dial: its items take the ring's places (a level), the
- * hub going back. Every size is from the center, in CSS pixels.
+ * The dial, after Open Tangerine's wheel: a ring of rounded wedges round a hub, up to 8 of them, a gap between each and
+ * the hole round the hub showing what lies behind. A choice among items (More, Arrange, Other agent) takes the same dial:
+ * its items take the ring's places (a level), the hub going back. Every size is from the center, in CSS pixels.
  */
-export const HUB_RADIUS = 56;
+/** Where the wedges start, and where they end: Tangerine's 64 and 150. */
+export const INNER_RADIUS = 64;
+export const DIAL_RADIUS = 150;
+/** The see-through gap between two wedges, and between the wedges and the hub. */
+export const WEDGE_GAP = 4;
+/** The round of a wedge's four corners, smaller where a narrow wedge cannot take it (./wedge.ts). */
+export const WEDGE_CORNER = 14;
+/** The hub fills the hole, the wedges' gap round it. */
+export const HUB_RADIUS = INNER_RADIUS - WEDGE_GAP;
 /**
- * A chip: room for a 16 px glyph, a 4 px gap and one line of 12/500 text up to 74 px: the longest short names measure
- * 71 ("Leave group"), 69 ("One column") in Inter, headless Chrome (the plan's 60 was short, and a 76 px chip cut them).
+ * The circle the glyph and name of a wedge are centered on: the band's middle and a little out (Tangerine's 56% is 112),
+ * so that a name written across a wedge at the side, along the band, keeps clear of both its ends.
  */
-export const CHIP_W = 84;
-export const CHIP_H = 56;
-/** The radius the chips' centers lie on: the top chip and its diagonal neighbours clear each other by 8 px (0.707 R >= 84 + 8). */
-export const CHIP_RING = 132;
-/** The dial's disc: the farthest chip corner (182 from the center, the pop included) and 10 px more. */
-export const DIAL_RADIUS = 192;
-/** How far the chip pointed at moves out, along its direction. */
+export const LABEL_RADIUS = 108;
+/** A wedge's glyph over its name: a 16 px glyph, a 4 px gap and one line of 12/600 text, and air round them. */
+export const LABEL_H = 40;
+/** A name is never wider than the band less 8 px: written across a wedge at the side, it runs along the band. */
+const LABEL_MAX = DIAL_RADIUS - INNER_RADIUS - 8;
+/**
+ * The width a wedge's name has: the chord of its wedge on the label circle, less 6 px (Tangerine's), up to LABEL_MAX.
+ * 76 on a ring of 8, where the longest short names measure 71 ("Leave group") and 69 ("One column") in Inter.
+ */
+export function labelWidth(count: number): number {
+  if (count < 2) return LABEL_MAX;
+  return Math.min(LABEL_MAX, Math.floor(2 * LABEL_RADIUS * Math.sin(Math.PI / count) - 6));
+}
+/** How far the wedge pointed at moves out, along its direction; it also grows by LIFT_SCALE, from the hub. */
 export const POP = 4;
-/** Past the dial, the pointer still points at the chip in its direction, up to this far; farther, a click closes the ring. */
+export const LIFT_SCALE = 1.025;
+/** Past the dial, the pointer still points at the wedge in its direction, up to this far; farther, a click closes the ring. */
 export const HOVER_SLACK = 16;
 /** The circle that catches the pointer: the dial and the slack around it. */
 export const HIT_RADIUS = DIAL_RADIUS + HOVER_SLACK;
@@ -30,8 +46,8 @@ export const PRESS_DEAD_ZONE = 24;
 /** Farther from the press, the right button slides rather than clicks. */
 export const SLIDE_THRESHOLD = 6;
 const MARGIN = 8;
-/** The dial's reach from its center. */
-const REACH = DIAL_RADIUS;
+/** The dial's reach from its center: the wedge pointed at, moved out and grown, included. */
+export const REACH = Math.ceil(DIAL_RADIUS * LIFT_SCALE + POP);
 
 /** The places of a full ring. */
 export const FULL_RING = 8;
@@ -41,14 +57,14 @@ function slotAngle(slot: number, count: number): number {
   return ((slot * (360 / count) - 90) * Math.PI) / 180;
 }
 
-/** Where chip `slot`'s center is from the dial's center, at `radius` (CHIP_RING by default). */
-export function slotPosition(slot: number, count: number = FULL_RING, radius: number = CHIP_RING): Point {
+/** Where the glyph and name of wedge `slot` are centered, from the dial's center, at `radius` (LABEL_RADIUS by default). */
+export function slotPosition(slot: number, count: number = FULL_RING, radius: number = LABEL_RADIUS): Point {
   const angle = slotAngle(slot, count);
   // `+ 0` turns -0 into 0.
   return { x: Math.round(radius * Math.cos(angle)) + 0, y: Math.round(radius * Math.sin(angle)) + 0 };
 }
 
-/** The pointed chip's move outward, along its direction. */
+/** The pointed wedge's move outward, along its direction. */
 export function popOffset(slot: number, count: number = FULL_RING): Point {
   const angle = slotAngle(slot, count);
   return { x: +(POP * Math.cos(angle)).toFixed(2) + 0, y: +(POP * Math.sin(angle)).toFixed(2) + 0 };
@@ -56,9 +72,9 @@ export function popOffset(slot: number, count: number = FULL_RING): Point {
 
 /**
  * The slot the pointer points at, from its distance and direction to the
- * center, never from the element under it: the chip pointed at moves out, and
+ * center, never from the element under it: the wedge pointed at moves out, and
  * its edge would flicker. Nothing on the hub, nothing past the slack around the
- * dial; each chip owns its share of the circle, the gaps between chips included.
+ * dial; each wedge owns its share of the circle, the gaps between wedges included.
  */
 export function slotAt(center: Point, pointer: Point, count: number = FULL_RING): number | null {
   const dx = pointer.x - center.x;
@@ -73,7 +89,7 @@ export function slotAt(center: Point, pointer: Point, count: number = FULL_RING)
 /**
  * The slot a slide points at; nothing within the dead zone of the press too,
  * for a ring moved off an edge sits away from it: a jitter there would point
- * at a chip.
+ * at a wedge.
  */
 export function slideSlot(center: Point, press: Point, pointer: Point, count: number = FULL_RING): number | null {
   if (Math.hypot(pointer.x - press.x, pointer.y - press.y) < PRESS_DEAD_ZONE) return null;
