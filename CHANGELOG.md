@@ -8,6 +8,247 @@ dummyPlane's first release will be 0.1.0; until then, its changes are listed und
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-11
+
+### Added
+
+- **agents:** a Gemini Fleet or Manager has a read-only rail, an admin policy that denies every tool but the ones that read and dummyPlane's own, built from Gemini's documentation and not yet run on it, so Gemini stays off Fleets and the Fleet dialog says why (audit 3 AN-22 rail, AN-24 open)
+- **presets:** a preset runs on Claude, Codex, Gemini or Grok Build: the editor's Agent select, rows and tabs follow what its CLI takes, the rest is under "Not on <CLI>", and the launch applies it (audit 3 AN-41, AN-42)
+- **settings:** Settings > Menus edits the five rings too: a live preview drawn by the real dial, then the chips on the ring, in More and hidden, with the capacity refused in words (audit 3 PM-17, F-52)
+- **menus:** the rings follow the layout the person saved: a hidden chip is gone and the others spread again, More comes and goes, a pinned entry or an installed agent's launch sits on the ring (audit 3 PM-13, F-52)
+- **menus:** Add agent, Fleet and Link fleet on a ring open a level of the agents or of Generic and the fleet types, never a list at the pointer; one choice starts at once (audit 3 PM-8, D-17)
+- **menus:** every ring is a round translucent dial of separate rounded chips round a hub, the chosen one lit, a chevron on the chips that open a level (audit 3 PM-7)
+- **agents:** a Grok Build terminal takes its effort and its permission (Ask, Edits, Work) through its mode flag, with deny rules that keep a push out of every one, from its open docs and unverified (audit 3 AN-31 follow-up)
+- **canvas:** a Codex terminal's Edit panel has Skills, Plugins and MCP tabs listing what Codex finds in its folder, each on or off for it alone and kept as its own pick, with a way back to Codex's own settings (audit 3 AN-35b)
+- **usage:** the meter shows the tokens a Gemini conversation used, read from its session file at the end of each turn, with no bar (Gemini exposes no plan windows); read from its source, unverified (audit 3 AN-46)
+- **mcp:** run_command types /compact and /clear in the sub-agent's own CLI words (Codex's, Gemini's /compress) once its prompt is read, and answer_dialog answers the dialogs of every CLI whose screen is read, naming the CLI it refuses (audit 3 AN-38)
+- **settings:** Models by level has a column for each installed CLI that takes a model, and the model-name rule shows only once a field broke it (audit 3 F-29, AN-40)
+- **agents:** the / list offers each command in its CLI's own words and marks one only some of the addressed CLIs take ("Claude only · 1 of 4"), and a send names who was left out (audit 3 F-30, AN-39)
+- **agents:** a Gemini or Grok Build terminal's questions are read off its screen (a tool's permission, its folder and its sign-in), so a parent can answer them and a first-run question holds the session, read from the CLIs' sources and unverified (audit 3 AN-37)
+- **menus:** a level of more than eight entries pages: seven in the ring's places and More (n) in the last, a short page leaves empty places, and repeated clicks on More walk the pages (audit 3 PM-6b)
+- **menus:** a choice among items (More, Arrange, Other agent) opens as a level in the same dial, the hub goes back, and hovering never opens one (audit 3 PM-6)
+- **outputs:** an output node's height follows its content between 200 and 640 px, then scrolls under a 12 px fade; an Enlarge action opens it at 960; a size the person gave is kept, and every copy of a Button reads Sent (audit 3 F-54)
+- **outputs:** an output's verdict reaches its node's header: the first Callout's tone as a mark (check, triangle, octagon, info) and its words over who showed it (audit 3 F-59)
+- **canvas:** a Codex, Gemini or Grok Build terminal's ⋯ menu offers Resume the session and New session on the conversation it holds, and Latest in the folder where its CLI has it (audit 3 AN-36)
+- **canvas:** a Codex, Gemini or Grok Build terminal's Edit panel shows the model, effort and permissions its CLI takes, and one fold, Not on <CLI>, says what it does not do and why (audit 3 AN-35a)
+- **mission:** a typed mission's scratch folder goes to every team agent and Manager whose CLI takes extra folders, Codex and Gemini beside Claude (audit 3 AN-44a)
+- **agents:** a Gemini terminal's idle prompt is read off its screen, so a task can be handed to it, and Settings maps models by level for Gemini beside Codex; read from its source, unverified (audit 3 AN-37, AN-40)
+- **usage:** the meter shows a Codex plan's windows and the tokens its threads used, read from the rollout at the end of each turn (audit 3 AN-28)
+- **agents:** a Gemini terminal gets dummyPlane's tools, its role and its activity once the person says yes, asked once, to one extension that Gemini links itself; built from its documentation, unverified (audit 3 AN-23)
+- **agents:** the route Codex's turn end comes to also reads its own hook events, so a permission prompt is known as a question with what it asks before the screen draws it; the trust check and the ConPTY probe are in the AN-26 note (audit 3 AN-26, AN-27)
+- **agents:** Codex's own models and reasoning levels are read from its catalog, and a Gemini that an agent opened skips its trust question (audit 3 modelList, AN-22)
+- **agents:** one conversation id for every CLI: Gemini and Grok Build start on an id dummyPlane gives them and relaunch, resume and continue on it, and a node saved with Claude's or Codex's own field reads into it (audit 3 AN-3b)
+- **settings:** Settings > Menus, after Canvas, edits the five list menus: pin, hide, move and reset each, locked rows say why, and the palette has Customise menus… (audit 3 F-52)
+- **menus:** the gear menu's switches and theme are rows of the layout: each can be hidden or moved, All settings… stays last (audit 3 F-52)
+- **menus:** the terminal's ⋯, the Fleet's ⋯, the group menu and the ＋ menu draw their rows in the person's layout: pinned rows first, hidden ones gone, locked ones kept (audit 3 F-52)
+- **menus:** every menu has a definition by key and a layout store (hidden, pinned and moved entries, locks, merged with later defaults), read at boot (audit 3 F-52)
+- **prompts:** agents and Fleets are told the node tools: list_nodes, delete_node, close_agent for their own finished sub-agents (never the user's, never a fleet, a Manager or a mission's team agent), the group tools (create_group, update_group, arrange_group, ungroup, delete_group), and that the project's notes are written and deleted (write_project_note, delete_project_note: a delete is from disk, its Undo lasts the session); the drawing rule is any agent's drawing redrawn (it stays theirs) and any drawing or a user's sketch erased, a sketch erased then drawn; every change shows the user an Undo; the Manager is told none of them; the Card writer leaves the fixes to the Fleet to put on the mission's board (A10.8)
+- **agents:** Grok Build joins the agents with its mark and its install line, Cursor reads as the legacy CLI; it starts by its name and its model flag, built from its documentation, unverified (audit 3 AN-31)
+- **agents:** a Gemini terminal starts with the permission, model and folders it is given, each in its own flag; built from its documentation, unverified (audit 3 AN-22)
+- **agents:** a Codex terminal starts at the effort chosen, with the folders it is granted, and without its own sub-agents while sub-agents open as terminals; a Fleet's now go for real on Codex 0.175 (audit 3 AN-25)
+- **mcp:** ungroup and delete_group take apart or close any group of the caller's canvas, on screen or off it: ungroup frees what the group held where it stands, open (a group of groups goes alone); delete_group closes its agents only when close_agent would close every one (closeBlock: the caller's own sub-agents that reported or stopped), else names each agent and Fleet it would not close and suggests ungroup, before anything is stopped or written; its outputs, boards and files are freed, not deleted; the group is worked out again after its agents stop, so one dragged in meanwhile is never closed unchecked; never a mission's group; the user is told once with an Undo (delete's brings the group back, its agents stopped, their wires listed again and rows saved); pure forms ungrouped and closedGroup in groups.ts (A10.6)
+- **mcp:** create_group, update_group and arrange_group change any group of the caller's canvas, on screen or off it: a group made of nodes where they stand (or of two groups' ids, a group of groups), renamed, joined in its next free cell with the outputs an agent showed and its spawn family, left where a member stands, laid out in a layout; refused in words, never half-written; nothing in or out of a mission's group; the user is told once with an Undo of exactly that write; pure forms renamedGroup, withMemberJoined and withMemberLeft in groups.ts (A10.4)
+- **notes:** write_project_note and delete_project_note: an agent or a Fleet creates or replaces a note of its own project's notes and deletes one from the disk, each refused over what changed on the disk meanwhile, the user told once with an Undo that lasts for this session (the note is back, or the new one gone, only where the disk still holds the agent's); never the Manager's (A10.7)
+- **prompts:** agents and Fleets are told the board tools they have (update_board_card, delete_board_card, the three column tools, rename_board, delete_board, due and position) and to use the wired board: open_board only when none is wired, never by a Fleet on a mission; the board is the source of truth, so cards get notes and moves unprompted. The Manager hears of an agent's change to its board and has requeue_task, drop_task and restore_board_card, and leaves the user's own cards alone; the Fleet types name add_board_card (A5.8)
+- **missions:** the Manager decides on its board: requeue_task puts a task back in the queue, first in line (its agent stopped and abandoned, its card back if an agent deleted it and at the top of To do, chip cleared), drop_task takes a task out (waiting: left the queue; held: its agent stopped, its card stays, finish no longer counts it), restore_board_card puts back a card an agent deleted with its id (in its column, or at the end of To do when that is gone); each a notice with no Undo. An abandoned agent holds no seat, and a re-queued task is neither settled for its phase nor left (A5.7)
+- **agents:** close_agent for parents: an agent or a Fleet closes the terminals of its own sub-agents (and theirs) once they reported or stopped, with the finished ones below; never the user's agents, a Fleet, a Manager or a mission's team agent; the user is told once with an Undo that brings them back stopped, and the parent hears no 'closed with no report' for its own close (A10.5)
+- **mcp:** show_output updates any output of the caller's workspace (its source stays) and, with delete_node for outputs, quick notes and file nodes, tells the user once with an Undo; a note an agent's tool removed gets no second toast (A10.2)
+- **boards:** rename_board and delete_board work on any board of the caller's canvas (delete refused on a running mission's board, its Undo brings back the node, its wires and its row), and open_board is refused while a board is wired or handed, its Undo deleting the board it made (A5.6)
+- **drawings:** draw redraws any agent's drawing of the workspace (it stays that agent's, where it stands) and erase_drawing also erases a user's sketch (the Excalidraw group that holds the element, else the element), each told to the user once with an Undo through sceneUndo; a sketch is erased then drawn, never redrawn (A10.3)
+- **fleets:** the go-ahead asks which board the mission runs on, the wired board first (audit 3, with Run 1's A8)
+- **fleets:** a mission's end clears the Fleet's link on its boards, a board it made ranks last, and the cards the mission added follow its tasks on a wired board (A8b)
+- **boards:** add_board_column, update_board_column and delete_board_column change the columns of a wired board, each told once with an Undo; delete can move the cards to another column first (a linked issue following), the last column stays, and on a running mission's board a change is made on a copy first and refused when the to-do, in-progress, blocked, reported or Done lookup would answer differently, other column changes sending its Manager one line (A5.5)
+- **mcp:** list_nodes lists the nodes, groups, drawings and sketches of the caller's own canvas; read_node reads a quick note and a group; reach and scene undo for the node tools (board and node tools A10.1)
+- **agents:** a parent and its sub-agents are always framed as a tree: the family's group moves what stands where it goes out of its way, right or down, whole (never what the user drags, pins or locks, never into another group), and a Fleet's ad-hoc sub-agents are framed with the Fleet, its mission left out to settle under them (B3)
+- **boards:** delete_board_card removes a card of a wired board through the new src/kanban/undoable.ts (the board's own delete shares it), told once with an Undo that puts it back with its id, column and place; a linked GitHub issue is left as it is, a running mission's Manager hears of it and keeps the card, and a card a sub-agent carries is deleted with a word on its report (A5.4)
+- **boards:** a Fleet runs its mission on the board wired to it instead of making its own; at the go-ahead the user picks the board (the wired one by default, or a new one), an overnight run takes the wired one, the board's cards stay and the mission's follow its first column (A8)
+- **agents:** a Default agent: the CLI the person launched last, else the first installed one, or one fixed in Settings > Agents; it is what New console, the ring's first wedge and Compose start, and no CLI leads by its place in the catalog (audit 3 F-28, D-6)
+- **mcp:** a Fleet can list, message and read the agents wired to it (linked_agents, message_agent, read_agent), with Fleet wording; an unwired agent and its mission's team are refused, link_agent stays an agent's (A9)
+- **boards:** update_board_card changes a card in place (title, notes or append_notes, priority, due, agent), a due date on add_board_card and a position on move_board_card; each edit is told once with a field-by-field Undo, and a running mission's Manager hears which fields changed (A5.3)
+- **boards:** a card follows the sub-agent doing its work: spawn_agent's card wires the sub-agent to the card's board, puts its name on the card and moves it to In progress, and its report moves it to Done or Blocked with its summary in the notes, each move told once with an Undo; agents read their wired boards first and pass the card (A6)
+- **mission:** a usage limit shown on an agent's screen is told to its runner and the user once, holds every mission's queue until the reset on the screen, and the runner is told to resume at the reset
+- **boards:** a running mission's board is writable by any agent wired to it: add and move tell the user once with an Undo, and the Manager in one line, with snapshots for the queue and a delete (A5.2)
+- **agents:** an agent's change is told once: one toast per agent with an Undo, and a panel entry kept for the session with the same Undo
+- **agents:** the parent of a sub-agent outside a mission is told when it sits idle 10 min with no report, stops or is closed, once per event
+- **agents:** told it is the manager, an agent spawns one sub-agent per item at once and does none of the work itself; Codex's form keeps the rule
+- **fleets:** the Fleet and its mission panel reworked: every question in the foot in one shape, its answers at the right end out of the waiting notice's corner; the status line from the decision the panel waits on (Land, leftovers), Not launched with its reason above Launch, Stopped for a stopped mission; no double Land ask at 960x600; the keyboard kept in the panel after an answer; Clean up leftovers and Rename in the menu, Pause all greyed with no agent linked; Remote Control on a Claude Fleet only; a machine with no Fleet CLI told so; the palette's Fleet agent opens the choice (card 8)
+- **canvas:** Group on two groups or more makes a group of groups around them, each keeping its frame, name, agents and layout
+- **fleets:** the Fleet and its mission panel show a typed mission: the type on the header, each task's role, phase and preset, what holds a waiting task, the roles against their caps, the phases and a gate the user opens, the shared worktrees, the scratch folder and budgets as targets (card 8a)
+- **canvas:** Group takes the texts, drawings and other items selected with the agents into the group, where they move, arrange, fold and ungroup with it
+- **fleets:** phases, gates and plan approval by phase hold a typed mission's tasks until their phase opens, and budgets as targets on a day mission
+- **fleets:** shared worktrees, one per role and phase, committed and merged by dummyPlane once its last agent reported (card 7b)
+- **fleets:** a fleet type reaches its mission: roles in plans bring their preset, level and cap, caps hold the queue and the go-ahead, the type's block and briefs, and its scratch folder granted to every Claude session
+- **fleets:** a Claude session takes --add-dir per granted folder, a Fleet's and a Manager's prompt end with their fleet type's block, and the scratch folder is resolved and made by Rust
+- **fleets:** a fleet type names a scratch folder outside the repo, {tmp} and {mission} in it, checked in Settings › Fleets; Design audit's is {tmp}/design-audit/{mission}
+- **fleets:** an agent on a preset gets only the project skills and subagents its preset turns on in its worktree, not the whole .claude folder
+- **fleets:** choose a fleet's type when you make one, from the ＋ menu, Link a fleet and the palette, and the fleet remembers it
+- **mission:** copy the project's own skills, agents and commands into each mission worktree, deleted with it when untouched
+- **fleets:** per-repo fleet types in storage, and Settings › Fleets to edit them
+- **fleets:** the five fleet type templates and the role presets they run on
+- **fleets:** a Fleet's plan names an agent preset per sub-task, and its new agent launches with it
+
+### Fixed
+
+- **ci:** write the lockfile's packageExtensionsChecksum in pnpm 10's form, so CI's frozen install with pnpm 10.12.1 accepts it
+- **studio:** while the disk's question stands in the save-conflict view, Compare is the one primary and Save takes the outline (audit 3 F-67)
+- **settings:** Settings opened from Home starts under the title bar and hides the home page beneath it, so no cut sliver of Home shows above or beside it (audit 3 F-69)
+- **canvas:** the go-ahead's board and Manager come into view together and clear of the Agents lane, a Fleet's Quick note stands clear of it, and a node taller than the window keeps its header under the tab strip (audit 3 F-20)
+- **home:** a project card says what its live agents do in the state words (2 working · 1 waiting), not that a process runs (audit 3 F-64)
+- **agents:** the lane counts Stopped apart: three stopped terminals read Stopped 3, not Ready 3, and the Stopped chip is there only while an agent is stopped (audit 3 F-64)
+- **copy:** the Gemini consent dialog, the leftovers question and the empty notifications say what the person decides on in fewer words, the guarantee about files put aside kept in the details (audit 3 F-41)
+- **type:** the missing-tool install line, the empty canvas's second line and the launch menu's footer sentence read at 13 px (audit 3 F-39)
+- **fleets:** the mission panel's question to the person and its plan summary read at 13 px like their title (audit 3 F-34)
+- **rings:** a greyed chip that is not available here says why in the hub, pointed at or reached by the arrows (Pause and Stop: not running; Leave the group: not in a group; else not available here) (audit 3 F-50)
+- **nodes:** zoomed out, a node header's name, its chips and the Resume card hold the same 10.5 px floor as its state word and foot line (audit 3 F-40)
+- **canvas:** an output or quick note an agent makes comes in once, and what it made out of view leads its notice with Show beside its Undo (audit 3 F-56)
+- **fleets:** the team's state word keeps its place between looks: it stands right after the name, and what grows with a figure stands right of the task (audit 3 F-17)
+- **fleets:** a running or waiting row of a typed mission no longer repeats its preset, the plan said it: role, then the shared worktree or the hold (audit 3 F-15)
+- **fleets:** a Fleet's Pause all and Resume all are greyed with a reason whenever nothing would act: no agent working, no agent paused (audit 3 R-5)
+- **fleets:** Settings > Fleets' worktree hint and Generic's line each end as a whole sentence of 12 words or fewer (audit 3 R-4)
+- **fleets:** the Fleet-type picker keeps its list inside the popover and wraps a description to two lines, never a hard clip at the edge (audit 3 R-3)
+- **menus:** a Fleet's ⋯ menu is as wide as its longest row, so "Remote Control for the team" reads in full (audit 3 R-2)
+- **outputs:** a chart cut at the node's edge fades over 28 px, the copy-code button has its own gutter, a table's head stays while its rows scroll, and the header keeps a verdict's first clause with who showed it always whole (audit 3 F-54, F-55)
+- **presets:** a preset in Settings > Agent presets keeps its name whole on line one, with Default and Sub-agents after its facts on the line under it (audit 3 F-49)
+- **edit-panel:** a Fleet's Edit panel no longer repeats the model router: it is the same switch as the mission panel's labelled row, so it is shown once (audit 3 D-3)
+- **edit-panel:** the Edit panel's buttons beside the Name read Duplicate and Close with the copy-plus and × the ring and menus show, drawn from the command registry so they cannot drift (audit 3 F-51)
+- **edit-panel:** a launch setting changed in a running terminal's Edit panel restarts it by itself on its resumed conversation (one restart after a 2 s quiet, a list's switches at the fold, after the agent's work), keeps the offer where a restart would start a new conversation or move its folder, gives Codex's lists their restart, keeps the conversation through an account change undone, and records the start of a terminal that had none (b5)
+- **outputs:** an output node that fits itself to new content stays the active node, so the next click on its tabs, headers and rows reaches it instead of the canvas (audit 3 F-54)
+- **presets:** a Codex terminal's lists start from its preset instead of Codex's defaults, the sub-agent default is offered to Claude's presets alone, and the Effort row says a model's missing levels once (audit 3 AN-42 follow-up)
+- **settings:** when a step in a ring's editor sends a chip to More to make room, a line under the preview says which chip, with Undo (audit 3 PM-17, F-52)
+- **menus:** a right-button release that never came no longer leaves the ring pressed: a lost pointer capture or a mouse move with the button up ends the press, as a cancel or a blur does (audit 3 PM-6, F7)
+- **presets:** the preset editor's foot says "Saved. Running terminals offer a restart" for a few seconds after a save, then its resting line or at the next edit (audit 3 copy row 59)
+- **mission:** a Fleet with no goal has a goal field at the head of its panel: Enter sends it to the Fleet's terminal, Start too, and the line reads Ready for a goal (audit 3 D-16, A26, copy row 84)
+- **menus:** a first click on Fleet while the repo's fleet types are still being read starts Generic when none turn up, instead of doing nothing (audit 3 PM-8)
+- **agents:** a Codex session whose own sub-agents are off (a Fleet, a Manager, or sub-agents opening as terminals) is never offered nor sent the Ultra effort, which hands work to them; the launch refuses it with a plain reason (audit 3 AN-25 safety)
+- **copy:** after the rebase over lane N4's settings and permission lines: the model rule keeps "never a Claude model", the permission tests and the CLI-name allowances follow the shorter lines (audit 3 F-41)
+- **studio:** the comparison draws no row for the empty piece after a file's final newline (audit 3 F-67, seen in the headless render)
+- **copy:** the mission panel's router tooltip, stop question, Run by line and status hint, and its caps, gate and conflict hints say what the person gets in a few words (audit 3 F-41: copy rows 2, 25, 32, 84)
+- **copy:** hints are twelve words or fewer, held by a ratchet in the wording test: the link modes, Settings' hints, the fleet types' and the Home project line (audit 3 F-41, D-1d)
+- **copy:** the Fleet's router and folder lines, the Loops intro and the link-copied toast say what the person gets, without tool names (audit 3 F-41: copy rows 1, 33, 43, 57)
+- **copy:** Settings, the usage popover, the Claude accounts intro and the update dialog say what the person gets in a few words; a model's rule shows only where one was refused (audit 3 F-41: copy rows 69-79, 81, 82)
+- **copy:** the presets' texts say what the person gets in a few words: what a preset is, its delete and restart lines, the model and name hints, the permission lines, the Plugins note (audit 3 F-41: copy rows 58-64)
+- **copy:** the first screen, the install popover and the launch menu say what the person gets in a few words, and Check again's explanation is its hint (audit 3 F-41: copy rows 30, 44-46, 48, 49)
+- **fleet:** Settings > Fleets hints say what the person gets in a few words, and each role card is titled by its role's name, the name's use said once as its field's placeholder (audit 3 F-13)
+- **outputs:** a Progress sets its figures in mono and tabular, its label in the UI sans (audit 3 F-37)
+- **outputs:** the enlarged output opens with the keyboard on the dialog, not a focus ring on the output's first control (audit 3 F-54)
+- **agents:** a sub-agent runs on its parent's CLI where that one can run sub-agents (Gemini too), else on the Default agent, else spawn_agent refuses naming both (audit 3 AN-43)
+- **agents:** resuming a Gemini or Grok Build conversation that never got a message starts a new one under the same id, as Claude's does, and Grok never names a session it already holds (audit 3 AN-3b follow-up)
+- **agents:** Codex takes its ultra level, an effort goes on only while the Effort row shows it, and a permission line says git push is blocked only where its CLI guards (audit 3 AN-35a follow-ups)
+- **mission:** the team's state column has room for done · merged, and a task cut at its column keeps its whole text as its title (audit 3 F-17)
+- **mission:** a budget within its limits takes no status colour, one past it a mark and the word over, and an agent's clock is paused while a dialog only the user answers holds it (audit 3 F-18)
+- **mission:** the leftovers' question says what it will do in the future and as counts, its paths behind Show details, and the clean-up toasts give counts and reasons, not ten names (audit 3 F-11)
+- **mcp:** a quick note an agent writes and a link it makes are told once with an Undo, like its outputs, drawings and cards (audit 3 F-56)
+- **mission:** at the go-ahead the new board and Manager land clear of the Agents lane, the board, Manager and team come in once with a short staggered entrance, and Show pans to what arrived at the person's zoom (audit 3 F-20)
+- **outputs:** the person is told when an output reads badly: the notice of a shown or updated output carries the first note's gist and how many more, and that the agent was told (audit 3 F-58)
+- **fleet:** the Fleet-type picker gives each type a mark of its own, its first letter, and a one-line description, Generic's and the ready-made types' cut to what the type is for (audit 3 F-12)
+- **git:** a refused push keeps its problem and offers Pull and push again as the main way on, run in a terminal in plain sight; Push steps back to the outline meanwhile (audit 3 X UX-28, D-13)
+- **shell:** a failure screen leads with what to do and its actions, and the error's own words come last, below them: the start failure, a broken part, a broken interface (audit 3 C9, D-12)
+- **agents:** the first question an agent opens on is explained in the app's words (which choice to make, which is under the cursor), and it clears the moment its answer redraws the screen; unit-tested only, the real app must confirm (audit 3 F-70)
+- **menus:** the workspace tab's menu has no sentence in it: the Folder… row shows the folder in force, Use the project folder appears once one is picked, and the files say workspace in the menu and the palette alike (audit 3 F-44)
+- **menus:** every greyed row and button outside the menus lane's says why in the app's hint: the workspace tab's Move and Delete, a card's Move, a project whose folder is gone, Download while the server is down, Commit (audit 3 F-50)
+- **notifications:** a notification and a corner widget row say the agent and its one state word, then the question itself and the place; a question wears a question mark, a Ready agent the resting ring, and a filter of nothing is gone (audit 3 F-45)
+- **home:** a project card shows its facts on one line in the text face, the end of its path, and a mark of its own (its first letter) in place of the folder every card shared (audit 3 F-36)
+- **agents:** an install is a task, not an agent: named for what it does, no pantheon name, no row, no count, no @ target, and closed without a question once it prints no more (audit 3 F-46)
+- **agents:** Compose a group launches in the accent whatever the role, and a terminal started from a preset names it in its header, with a warning when the launch went without something (audit 3 F-65)
+- **settings:** Settings opens from Home (Ctrl+, and the palette), and Install and Presets launches from Settings bring the last canvas back and run there instead of refusing (audit 3 F-69)
+- **presets:** a running terminal's Preset row is a choice of the repo's presets and none, offers the restart, says "Choose another…" after a delete, Edit opens the preset it names, and the Presets pop-up marks a preset missing a plugin (audit 3 F-68)
+- **flow:** after Commit the keyboard goes to Push, a launch refused for an earlier mission's folder points at Clean up leftovers…, Getting started adds the project before the install (audit 3 F-63)
+- **presets:** New from template is one line a row, a name and a few words, under General and Fleet roles; the full line stays in the dialog (audit 3 F-42)
+- **agents:** coming back asks "Resume 2 conversations?" and counts only the terminals that have one; a stopped card says Resume or Restart and "Click or type" (audit 3 F-43)
+- **studio:** a save conflict opens on Compare, the choice that loses nothing, and the two that do name what they lose (audit 3 F-67)
+- **mission:** a Codex team's rows name their model ('Codex default' when none is mapped), and the router that routes nothing is greyed with a way to map Codex models in Settings (audit 3 F-9)
+- **mission:** the team's rows stand in fixed columns, the state word never moves, and steps and time are counted, named and spaced (audit 3 F-17)
+- **mission:** a typed task says its role, phase and preset once: the phase it waits on is a heading over its tasks, the row keeps the reason and the role, the board card a role tag (audit 3 F-15)
+- **mission:** the morning report leads with the night's figures and one next step, the status says Morning report, and an agent the Manager took off its task is not listed as running (audit 3 F-16)
+- **fleet:** a blocked agent's question shows in the Fleet's panel as a decision and counts as Waiting, once, in the lane, the badge, the notice and Notifications (audit 3 F-66)
+- **menus:** every row of the group menu and the Fleet's ⋯ carries a glyph, the submenus and Remote Control included, so the labels line up (audit 3 F-51)
+- **menus:** menu hints and template descriptions read at 13 px (audit 3 F-39)
+- **menus:** the Fleet's ⋯ leads with the mission's own actions (Overnight run…, Board, Manager, Stop the mission, Loops…) above its chores, and it and the group menu draw their rows from the registry's commands, Remote Control one checked row on each (audit 3 F-19, F-51)
+- **nodes:** zoomed out to watch a team, a node's header name, state word and foot status line render at 10.5 px or more down to 50% zoom, their dot growing with them (audit 3 F-40, D-1e)
+- **type:** reading text (descriptions, hints, questions, errors' next steps, notes) is 13 px, rows and meta stay 12, lists, tabs, inputs and selects are 13 in every window, and the design system writes the roles down (audit 3 F-39, D-1a, D-1b)
+- **canvas:** a group inside a group of groups keeps its label under the nest's top edge instead of over the nest's own, and the nest counts its groups' agents, not 0 (audit 3 F-38)
+- **type:** a select ends in an ellipsis instead of cutting a word and the Permissions choices read Ask first, Edit files, Edit and run; Cancel is at the primary's size; mono is for figures only (group counts, the lane's time column, model names, diff) (audit 3 F-37)
+- **type:** inline code is 12 px, bold is 600 and the notes graph's labels are 12 px, all on the scale (audit 3 F-35)
+- **words:** Running is gone (a busy console and a sub-agent's card read Working), Exited and Stopped draw a hollow square against Ready's ring, and a Fleet's foot says Ready for a task while the queue says Queued (audit 3 F-64)
+- **ui:** a line tab draws half its underline under the pointer, the Edit panel's two boxes and every field answer the pointer, and toggle-group items keep their house ring (audit 3 F-62)
+- **motion:** menus, popovers, selects, tooltips and dialogs transition opacity, scale and translate only, a custom toast no longer animates its height, and confirmations (installed, copied, saved, pushed...) are success toasts with the check mark (audit 3 F-60)
+- **theme:** a destructive button's word is the lifted danger tone at rest too, 4.5:1 or more on its fill in every palette, not 4.26:1 (audit 3 F-61)
+- **theme:** a node's controls take the house 2 px focus ring, and "Click to interact" is a themed toast, not a bold black pill (audit 3 F-33)
+- **theme:** every canvas node's text is set in Inter, not in Excalidraw's Assistant; the font test reads the cascade, not the string (audit 3 F-32)
+- **outputs:** a bar of states keeps its tones, so Failed reads as danger and parts with none take the categorical palette; a headline figure is large again, in mono at weight 500 (audit 3 F-55)
+- **outputs:** headings in an output's Markdown step down from large and have room above them, instead of all reading as bold body text (audit 3 F-55)
+- **outputs:** an Accordion in an output starts folded: the kit opened its first section on mount, as a chat does, so the details an answer does not need took the first screen (audit 3 F-55)
+- **fleets:** the Design audit and Code review templates say the card writer's cards are for the mission's board, not a fixes board the Fleet opens (open_board is refused while a board is wired)
+- **outputs:** output nodes, report summaries and agents' answers are drawn with OpenUI's own components in the app's palette, and every agent is taught them: Tags, Accordions, a short list of components and a new guide (audit 3 F-53, F-55, F-57, F-58)
+- **menus:** the terminal's ⋯ rows are the registry's commands, each with the glyph the ring shows, its full name, its registered key and, when it cannot run, its reason in the app's hint; Resume the session, New session, Latest in the folder and Default model join the palette (audit 3 F-51, F-49, F-50)
+- **agents:** Arrange takes in the outputs and boards of a group's agents that stand outside its frame, each beside its agent, unless the user took it out (keptOut), in the group's Arrange and the canvas's alike (B4b)
+- **missions:** Clean up still finds a mission's task cards on the boards handed to its Fleet after the end cleared their link: the end records them (Mission.handedBoards) and openTasks and cardDone read them with the mission's own board (A8c)
+- **agents:** every output and board an agent made is a member of its agent's group and moves with it: Group, a link and the family's group take in the ones the frame does not reach, each placed beside its agent, the frame grown to hold it; an agent dropped into a frame brings its own; one the user drags out of the frame is marked and stays out (B4)
+- **commands:** one glyph per meaning (the Tree layout is a tree, the Grid layout a grid, Play is only Resume) and one name per action everywhere: Leave the group, Link a Fleet, Quick note, with the ring word sharing its verb (audit 3 F-51, D-1f)
+- **fleets:** a Fleet with an open mission counts as working while the mission works, a Fleet that cannot start has nothing to set up, and the Go to row and the Edit panel show the mission's word (audit 3 F-10, follow-up)
+- **boards:** on a running mission's board, renaming the column titled Done is refused even while it is last: a done report and the queue look for that title itself (A5.5 follow-up)
+- **presets:** the Presets pop-up has one way to add, New preset in its foot, and a preset row keeps its name on the first line, its marks after the facts on the second (audit 3 F-49)
+- **agents:** the group menu leads with Add an agent, Arrange and Rename, folds Turn on and Turn off into one checked Remote Control row, and ends with Fold, Ungroup and, alone, Close the group (audit 3 F-48)
+- **agents:** the ＋ menu lists the installed agents, then Custom, with one row, Install another agent…, that opens the others with their Install; the line on unguarded deletes becomes the agent's hint (audit 3 F-47)
+- **radial:** Tab closes the open ring instead of leaving it for the rail behind, the wedges leave the Tab order, and a terminal's ring leads with Review, Copy first in its More (audit 3 F-49)
+- **radial:** the Fleet ring's third chip reads Close with a cross, in danger ink, and the palette and the Edit panel say Close the fleet, as the header does (audit 3 F-4)
+- **fleets:** one Fleet, one state: while its mission is open the header pill and the Agents row read the mission's word, and a Fleet that cannot start says the header's word in its foot instead of asking for a task (audit 3 F-10)
+- **fleets:** the mission panel's status line and questions read at 13 px medium in the plain ink, and a plan under review stands under its "Plan" heading above the rows that set the team up (audit 3 F-34)
+- **fleets:** the leftovers question names the finished terminals Clean up will close (audit 3, with Run 1's A4)
+- **fleets:** at 960x600 the risen foot stands where the mission panel body ends, no row shows under or below it, and a mission at work opens at the end of its body (audit 3 F-14)
+- **fleets:** the overnight dialog's widest option wears the warning triangle with a plain line, the push guard is one line with its bypass behind a hint, and the other lines are cut (audit 3 F-6)
+- **agents:** every launch list (the ＋ menu, the ring's Other agent, the palette's Launch lines, Compose, a group's Add an agent, Home's install cards) starts with the Default agent, then the other CLIs by name, those not installed under their own heading, and Ollama and the Shell last (audit 3 F-28)
+- **missions:** a mission that ends leaves no card in progress with nobody on it, and finish is refused while a task waits or a card is in To do or In progress
+- **agents:** every agent shows its CLI's own logo, in the vendor's colour where that reads on the palette and in the ink where it does not, and Codex no longer wears the icon of "New console"; the trademark line is in docs/features.md (audit 3 F-26, D-4: AN-14 and AN-14b)
+- **presets:** a preset starts its own CLI after checking it is installed, its row shows that CLI's mark and, when it is missing, reads "Claude not installed" with an Install, and the editor states its agent instead of "Codex · later" (audit 3 F-23)
+- **fleets:** the Fleet entries of the ring, palette, ＋ menu and group menu are greyed with "Needs a CLI that runs Fleets: Claude or Codex" when none is installed, Pause all and Resume all say why they are greyed, and the Fleet agent dialog ticks nothing while two CLIs can carry one (audit 3 F-8, F-7)
+- **copy:** where any agent is meant the words say "agent" or its CLI's own name, the team-preset toast names the CLIs that run a Fleet from the table, and Claude accounts are offered only where Claude is installed (audit 3 F-27)
+- **agents:** a lane row names its CLI only in a group that mixes CLIs, and always in its hint, which gives the name its room (audit 3 F-25)
+- **home:** the no-agent screen shows one card per CLI, all of the same weight and none recommended, each saying what dummyPlane does with it from the capability table (audit 3 F-21)
+- **usage:** the title bar's usage meter is named for its source ("Claude usage"), is not drawn on a PC without Claude nor before it has figures, and its empty plan limits are one line (audit 3 F-22)
+- **leftovers:** a finished terminal no longer keeps its worktree: the question lists the reported or stopped terminals still in the worktrees that go, and the Clean up click closes them first; one at work or waiting keeps its worktree and is never closed
+- **menus:** the model router is one labelled row in the Fleet panel: no header icon and no checked row in the Fleet's or a terminal's ⋯ menu, where only "Follow Settings" stays while a switch is set (audit 3 F-5)
+- **fleets:** a refused Land stays in the Fleet panel's foot with why, the files and "Land again", its status line reads "Not landed", and no toast says it twice (audit 3 F-2)
+- **fleets:** "Try again" on a Fleet that cannot start acts on the first press (audit 3 F-3)
+- **fleets:** the waiting notice and "joined the mission" toasts stay off a Fleet panel that is in view, so the question there reads whole (audit 3 F-1)
+- **follow-waiting:** the view holds while the terminal you are in has an unsent line, up to a minute after you last changed it
+- **counts:** one Working count: the top right shows it at 0 too, the tab badge and Go to count the agents at work, and Home says running
+- closing the carried-server form no longer crashes Settings > Agent presets (an effect returned scrollIntoView's Promise as its cleanup)
+- **fleets:** under a risen foot every body gets room at its end, its height held so the panel and the terminal keep theirs, and its scroll kept through each measure: a body that just fits (a stopped mission's queue, the plan after a small pan) shows its last rows too (card 8)
+- **fleets:** the body's room under a risen foot measured at every render; an empty foot between missions counted where its lift puts it, so leftovers are asked once at 960x600; a slow answer that settles no longer pulls the keyboard back after a click elsewhere; the status line shows the focus ring it takes; Fleet agent… back in Help, where it does not rank between Fleet and its types (card 8)
+- **fleets:** under a risen foot a body that scrolls gets room at its end, so the plan's last task and a stopped mission's queue scroll up above it at 960x600 (card 8)
+- **canvas:** a nest of three groups or more takes back each group an undo brings back, and Go to and Close count its groups' agents
+- **canvas:** a group of groups counts and reaches its groups' agents: its label, @ its name and the command bar; Link mode offers its groups, not it
+- **canvas:** a group of groups dissolved by a Delete comes back with the group an undo brings back, and two of its groups dragged together leave the third where it is
+- **canvas:** an agent asked into a group of groups opens free beside it, a point in its padding stands in no group, and its label has no fold
+- **canvas:** a drawing a folded group hid shows again however its group stops being folded, and a group's close takes its sub-agents' cards with its agents
+- **fleets:** a finished mission's next plan reads its type's phases again, a phase that settles again tells the next once more, a closed fleet's phases wait, and the Fleet asks the audit's spike gate
+- **fleets:** an agent joining a shared worktree installs nothing there, only its first agent is told what to install (card 7b)
+- **fleets:** a blocked or failed shared agent holds its group until decided, its sub-agents never commit, and merge counts a merged group's agents (card 7b)
+- **fleets:** a typed block overrules a playbook's shared worktrees until card 7, its roster lines are shorter, and mission names the resolved folders
+- **fleets:** the scratch folder's call names its arguments in an object literal, as the IPC contract reads them
+- **fleets:** an agent a mission without a Manager starts in a new group gets the typed mission's scratch folder too
+- **fleets:** relaunch reads a deleted preset once its agent started, never between its checks and its start
+- **fleets:** the Fleet's add_tasks arguments keep their wording, preset after them
+- **fleets:** Linear tickets by day, the verifier on a squashed fix, the fixes board moved once the board is finished
+
+### Changed
+
+- **agents:** one launch block for every CLI, role, mode, session, model, permission and the rest, with the older claude and codex blocks still read and a CLI that cannot carry a Fleet refusing one by its name (audit 3 AN-3a)
+- **agents:** one adapter per CLI behind the launch line, the Fleet check, the sub-agent pick, the interrupt key and the launch hooks, held to the capability table by a parity test (audit 3 AN-2)
+- **agents:** one capability table says what each CLI can do, and the eight hand-kept lists of agent names read it; nothing changes on screen (audit 3 AN-1)
+
+### Documentation
+
+- **design-system:** a goal-less Fleet reads Ready for a goal (audit 3 D-16)
+- **design:** accounts for every CLI and Grok Build's one-time link, designed from what each CLI's folders and documentation give, not built (audit 3 AN-34, AN-31)
+- **agents:** Grok Build's cells are settled from its open documentation: tools, state hooks and role have a one-time static route with the launch's values in the environment, its read-only rail is its sandbox on Linux and macOS alone, and its lists have no per-launch switch (audit 3 AN-31)
+- **fleets:** card 7's rules for phases, gates, plan approval by phase, budget targets and shared worktrees, and a task's phase
+- **fleets:** a type's scratch folder, granted to its agents with --add-dir
+- **fleets:** agents of a shared worktree write, dummyPlane commits once
+- **fleets:** the user's answers on what is rigid; roles get an isolation, templates their shape
+- **fleets:** the Fleets spec and the fleet type's data model
+
 ## [0.6.0] - 2026-11-30
 
 ### Added
