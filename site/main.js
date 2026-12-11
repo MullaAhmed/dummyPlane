@@ -6,6 +6,15 @@
   const $$ = (s, r = document) => [...r.querySelectorAll(s)];
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
+  // The hero's command is the one-line install for this computer: PowerShell's by default, Terminal's on a Mac.
+  const onMac = /mac/i.test((navigator.userAgentData && navigator.userAgentData.platform) || navigator.platform || '');
+  const heroCmd = $('#cmd-hero');
+  const macCmd = $('#cmd-sh');
+  if (onMac && heroCmd && macCmd) {
+    heroCmd.textContent = macCmd.textContent;
+    heroCmd.previousElementSibling.textContent = '$';
+  }
+
   // Copy buttons: the glyph turns to a check for 1.6 s, and a status line says it for screen readers.
   const status = $('#copy-status');
   const copyText = async (text) => {

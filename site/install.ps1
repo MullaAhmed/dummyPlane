@@ -5,7 +5,7 @@
 # What it does: asks GitHub for the latest dummyPlane release, downloads its Windows
 # setup (dummyPlane_<version>_x64-setup.exe) to a temporary folder, compares its SHA-256
 # with the checksum GitHub records for that file, and stops if they differ. Then it runs
-# the setup. It checks that checksum only; `npx dummyplane` also checks the update signature.
+# the setup.
 #
 # Optional, set before running:
 #   $env:DUMMYPLANE_SILENT = 1    run the setup without showing it, then open dummyPlane (refuses when dummyPlane is running)

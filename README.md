@@ -43,12 +43,11 @@ Claude Code, Codex, Gemini CLI, Qwen Code, Cursor, OpenCode, Aider, Ollama, any 
 One line installs the latest release and opens it:
 
 ```bash
-npx dummyplane                                                    # any computer with Node.js 18 or newer
 irm https://mullaahmed.github.io/dummyPlane/install.ps1 | iex     # Windows, in PowerShell
 curl -fsSL https://mullaahmed.github.io/dummyPlane/install.sh | sh # macOS (Apple Silicon), in Terminal
 ```
 
-`npx dummyplane` checks the download's signature against dummyPlane's update key before it runs anything. The two scripts need no Node.js and check the SHA-256 GitHub records for the file. Both are short: read [install.ps1](site/install.ps1) and [install.sh](site/install.sh), or the [installer's README](installer/README.md) for its options (`--dry-run`, `--version`, `--silent`). The website is at [mullaahmed.github.io/dummyPlane](https://mullaahmed.github.io/dummyPlane/).
+Each script downloads the latest release from GitHub and checks it against the SHA-256 GitHub records for the file before it installs anything. Both are short: read [install.ps1](site/install.ps1) and [install.sh](site/install.sh), with their options at the top (`DUMMYPLANE_DRY_RUN=1` downloads and checks only). The website is at [mullaahmed.github.io/dummyPlane](https://mullaahmed.github.io/dummyPlane/).
 
 Or download `dummyPlane_<version>_x64-setup.exe` from the [latest release](https://github.com/MullaAhmed/dummyPlane/releases/latest) and run it. It installs for your user only and needs no administrator rights. You also need at least one agent CLI, for example [Claude Code](https://docs.claude.com/en/docs/claude-code/overview), and [Git](https://git-scm.com/): Git Bash provides the `bash` that the usage meter needs.
 

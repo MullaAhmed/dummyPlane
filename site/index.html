@@ -96,13 +96,13 @@
         <p class="hero__lead">dummyPlane runs Claude Code, Codex, Gemini CLI and more in real terminals, side by side. Brief a team in one line, see who waits for you, review what they changed.</p>
         <div class="hero__actions">
           <div class="cmd cmd--hero">
-            <span class="cmd__prompt" aria-hidden="true">$</span>
-            <code class="cmd__text" id="cmd-hero">npx dummyplane</code>
-            <button class="copy" type="button" data-copy="cmd-hero" aria-label="Copy the command npx dummyplane"><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button>
+            <span class="cmd__prompt" aria-hidden="true">&gt;</span>
+            <code class="cmd__text" id="cmd-hero">irm https://mullaahmed.github.io/dummyPlane/install.ps1 | iex</code>
+            <button class="copy" type="button" data-copy="cmd-hero" aria-label="Copy the install command"><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button>
           </div>
           <a class="btn btn--primary" href="#download">Download dummyPlane</a>
         </div>
-        <p class="hero__facts">Free and MIT licensed, source on <a class="link" href="https://github.com/MullaAhmed/dummyPlane">GitHub</a> · Built and tested on Windows 10/11 · npx needs Node.js 18+</p>
+        <p class="hero__facts">Free and MIT licensed, source on <a class="link" href="https://github.com/MullaAhmed/dummyPlane">GitHub</a> · Built and tested on Windows 10/11</p>
         <div class="hero__frame frame">
           <div class="hero__window">
             <video class="hero__video" muted playsinline preload="none" width="1920" height="1080" poster="assets/demo/fleet-kanban-poster.webp" aria-label="A 27-second screen recording of dummyPlane: the Fleet plans a task, a Manager hands its cards to three agents, and their work merges into the mission branch">
@@ -357,16 +357,8 @@
         </ul>
       </div>
       <div class="shell" data-ui="terminal">
-        <div class="shell__head"><span class="shell__dot"></span><span class="shell__dot"></span><span class="shell__dot"></span><span class="shell__title">Three ways in</span></div>
+        <div class="shell__head"><span class="shell__dot"></span><span class="shell__dot"></span><span class="shell__dot"></span><span class="shell__title">Two ways in</span></div>
         <div class="shell__body">
-          <div class="way">
-            <p class="way__note"><b>With Node.js 18 or later</b> on Windows or macOS. It checks the download’s signature against dummyPlane’s update key.</p>
-            <div class="cmd">
-              <span class="cmd__prompt" aria-hidden="true">$</span>
-              <code class="cmd__text" id="cmd-npx">npx dummyplane</code>
-              <button class="copy" type="button" data-copy="cmd-npx" aria-label="Copy the npx command"><svg width="16" height="16" aria-hidden="true"><use href="#i-copy"/></svg></button>
-            </div>
-          </div>
           <div class="way">
             <p class="way__note"><b>Windows, in PowerShell.</b> It checks the download against the SHA-256 that GitHub records. <a class="link" href="install.ps1">Read install.ps1</a></p>
             <div class="cmd">

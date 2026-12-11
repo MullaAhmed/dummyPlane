@@ -7,8 +7,7 @@
 # dummyPlane_<version>_aarch64.app.tar.gz to a temporary folder, compares its SHA-256
 # with the checksum GitHub records for that file, and stops if they differ. Then it puts
 # dummyPlane.app in /Applications (or ~/Applications when that is not writable), removes
-# the quarantine mark and opens it. It checks that checksum only; `npx dummyplane` also
-# checks the update signature.
+# the quarantine mark and opens it.
 #
 # Optional, set before running:
 #   DUMMYPLANE_DRY_RUN=1                   download and check only; install nothing

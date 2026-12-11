@@ -263,7 +263,7 @@ main > .hero { height: 100vh; height: 100svh; min-height: 0; padding: calc(var(-
 @media (min-width: 1024px) { .hero h1 { max-width: none; } }
 .hero__lead { font-size: var(--t-lead); line-height: 1.5; color: var(--ink-2); max-width: 64ch; text-wrap: balance; }
 .hero__actions { display: flex; align-items: center; justify-content: center; gap: var(--s-3); margin-top: var(--s-5); flex-wrap: wrap; }
-.cmd--hero { width: 260px; }
+.cmd--hero { width: min(100%, 560px); }
 .hero__facts { margin-top: var(--s-3); font-size: var(--t-small); line-height: 1.5; color: var(--ink-2); }
 /* the frame is the canvas ground; the window rises from it and is cut by the frame's fading foot */
 .hero__frame {
