@@ -55,6 +55,8 @@ function PhaseCard(props: { type: FleetType; phase: FleetPhase; index: number; s
     <ListCard
       data-phase={phase.title}
       label={t.phase(phase.title)}
+      // Titled as a role's card is by its name: the two tabs' cards are one card (DS-04).
+      title={phase.title}
       index={index}
       count={type.phases.length}
       moveUp={t.moveUp(phase.title)}

@@ -5,7 +5,7 @@ import type { AgentPreset } from "@/agentPresets/types";
 import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
 import { Textarea } from "@/components/ui/textarea";
 import { useMessages } from "@/i18n";
-import { SettingRow, SettingsGroup } from "@/settings/parts";
+import { GROUP_COLUMNS, SettingRow, SettingsGroup } from "@/settings/parts";
 import { IconButton } from "@/shell/buttons";
 import { useProjects } from "@/store/projects";
 import { CommitField } from "./fields";
@@ -104,20 +104,25 @@ function General({ projectId, type, fresh, onFreshDone }: Parameters<typeof Flee
     return refusal ? Promise.resolve(fleetTypeErrorText(new FleetTypeError(refusal, scratchFolder))) : refusedText({ scratchFolder }, SCRATCH_REFUSALS);
   };
   return (
-    <div className="flex max-w-2xl flex-col gap-6">
+    // The form's columns (`GROUP_COLUMNS`): two groups side by side where the editor is wide.
+    <div className={GROUP_COLUMNS}>
       <SettingsGroup label={g.identity}>
+        {/* Both under their names, as wide as the card: a line of text, which a 224 px field at the right cut (FORM-01). */}
         <SettingRow
+          stacked
           label={g.name}
           hint={g.nameHint}
           data-fleet-type-name=""
           control={({ id, describedBy }) => (
-            <CommitField id={id} describedBy={describedBy} className={CONTROL} value={type.name} fresh={fresh} onSettled={onFreshDone} onCommit={(name) => refusedText({ name }, NAME_REFUSALS)} />
+            <CommitField id={id} describedBy={describedBy} className="w-full" value={type.name} fresh={fresh} onSettled={onFreshDone} onCommit={(name) => refusedText({ name }, NAME_REFUSALS)} />
           )}
         />
         <SettingRow
+          stacked
           label={g.description}
           hint={g.descriptionHint}
-          control={({ id, describedBy }) => <CommitField id={id} describedBy={describedBy} className={CONTROL} value={type.description} onCommit={(description) => void save({ description })} />}
+          data-fleet-type-description=""
+          control={({ id, describedBy }) => <CommitField id={id} describedBy={describedBy} className="w-full" value={type.description} onCommit={(description) => void save({ description })} />}
         />
       </SettingsGroup>
       <SettingsGroup label={g.mission}>

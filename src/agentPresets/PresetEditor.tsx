@@ -17,7 +17,7 @@ import type { Permission } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
 import { MODEL_CHOICES, MODEL_ID, modelLabel, type EffortLevel } from "@/mission/router";
 import { permissionHelpFor } from "@/canvas/permissionHelp";
-import { SettingRow, SettingsGroup, ToggleRow } from "@/settings/parts";
+import { GROUP_COLUMNS, SettingRow, SettingsGroup, ToggleRow } from "@/settings/parts";
 import { IconButton } from "@/shell/buttons";
 import { CarriedServers } from "./CarriedServers";
 import { canInstallPlugin, installPresetPlugin } from "./installPlugin";
@@ -164,9 +164,12 @@ function General(props: Parameters<typeof PresetEditor>[0]) {
   const levels = effortLevelsShown(listsModels ? listed : null, preset.model ?? undefined, !ownAgentsOff({ agent, role: undefined }, terminals));
   const withUltra = effortLevelsShown(listsModels ? listed : null, preset.model ?? undefined);
   return (
-    <div className="flex max-w-2xl flex-col gap-6">
+    // The form's columns (`GROUP_COLUMNS`): two groups side by side where the editor is wide, so the three fit a screen.
+    <div className={GROUP_COLUMNS}>
       <SettingsGroup label={g.identity}>
         <SettingRow
+          // Under its name, as wide as the card: a 224 px field at the right cut a long name (FORM-01).
+          stacked
           label={g.name}
           hint={nameError ? <span role="alert" className="text-dp-danger">{nameError}</span> : g.nameHint}
           data-preset-name=""
@@ -192,7 +195,7 @@ function General(props: Parameters<typeof PresetEditor>[0]) {
                 }
                 if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur();
               }}
-              className={cn(CONTROL, "h-8")}
+              className="h-8 w-full"
             />
           )}
         />
