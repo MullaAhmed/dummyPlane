@@ -21,7 +21,7 @@ import { AGENTS, INDIGO } from "@/agents/catalog";
 import { remoteErrorText, useRemoteLink, type RemoteLink } from "@/agents/remoteControl";
 import { switchRemote } from "@/agents/RemoteButton";
 import { renameFleet } from "@/fleet/fleets";
-import { claudeLaunchDefaults, type ClaudeLaunchDefaults } from "@/ipc/claudeExtensions";
+import { claudeLaunchDefaults, skillStyle, skillStylePlugin, type ClaudeLaunchDefaults, type ExtensionChoice } from "@/ipc/claudeExtensions";
 import { createBlankPreset } from "@/agentPresets/createPreset";
 import type { ModelChoice } from "@/ipc/agentModels";
 import type { Permission, ShellKind } from "@/ipc/pty";
@@ -372,9 +372,13 @@ function General({
             )}
             {/* How Claude answers: its output style, for an agent's session (a Fleet's and a Manager's roles say how they answer). */}
             {!fleet && takesOutputStyle(session) && (
-              <Row label={t.outputStyle} htmlFor={ids.outputStyle} note={styleNote(session.outputStyle, defaults)}>
-                <OutputStyleSelect id={ids.outputStyle} value={session.outputStyle} defaults={defaults} onChange={(outputStyle) => setLaunch({ outputStyle })} />
-              </Row>
+              <OutputStyleRow
+                id={ids.outputStyle}
+                value={session.outputStyle}
+                defaults={defaults}
+                pluginsOn={{ choice: session.extensions, picked: (session.extras ?? (preset ? presetAsExtras(preset) : undefined))?.plugins }}
+                onChange={(outputStyle) => setLaunch({ outputStyle })}
+              />
             )}
             {agent && takes("permission") && !fleet && (
               <Row label={t.permission} htmlFor={ids.permission} note={(session.permission ?? preset?.permission) && permissionHelp[(session.permission ?? preset?.permission)!]}>
@@ -958,26 +962,80 @@ const BUILT_IN_STYLES: readonly string[] = ["Concise", "Explanatory", "Learning"
 /** The name of Claude's standard style: chosen here, it puts it back over a style its settings give. */
 const DEFAULT_STYLE = "default";
 
-/** Under the output style: what a style of its folders says of itself, when that is the one chosen. */
+/** Under the output style: what the one chosen says of itself, a style of its folders or a plugin offered as one. */
 function styleNote(value: string | undefined, defaults: ClaudeLaunchDefaults | undefined): string | undefined {
-  return value ? defaults?.outputStyles?.find((style) => style.name === value)?.description : undefined;
+  if (!value) return undefined;
+  const plugin = skillStylePlugin(value);
+  if (plugin) return defaults?.answerStyles?.find((style) => style.plugin === plugin)?.description;
+  return defaults?.outputStyles?.find((style) => style.name === value)?.description;
+}
+
+/** Which plugins are on for a terminal: its own choice, over its spawner's pick or its preset's, over the user's settings. */
+interface PluginsOn {
+  choice: ExtensionChoice | undefined;
+  picked: readonly string[] | undefined;
+}
+
+/** Whether `plugin` is on for the terminal, given what the user's settings say of it. */
+const pluginIsOn = (on: PluginsOn, plugin: string, bySettings: boolean | undefined): boolean => on.choice?.plugins?.[plugin] ?? (on.picked ? on.picked.includes(plugin) : bySettings === true);
+
+/**
+ * The output style row. Under the choice: what the style chosen says of itself, and each answer-style plugin that is
+ * also switched on as a plugin for this terminal: its own hooks then answer its way whatever is chosen here, so the
+ * row says it rather than read "Default" over a session that talks like a caveman.
+ */
+function OutputStyleRow(props: { id: string; value: string | undefined; defaults: ClaudeLaunchDefaults | undefined; pluginsOn: PluginsOn; onChange: (outputStyle: string | undefined) => void }) {
+  const t = useMessages(canvasMessages).selection;
+  const { id, value, defaults, pluginsOn } = props;
+  const said = styleNote(value, defaults);
+  const alsoOn = (defaults?.answerStyles ?? []).filter((style) => pluginIsOn(pluginsOn, style.plugin, style.pluginOn));
+  return (
+    <Row
+      label={t.outputStyle}
+      htmlFor={id}
+      note={
+        (said || alsoOn.length > 0) && (
+          <>
+            {said && <span className="block">{said}</span>}
+            {alsoOn.map((style) => (
+              <span key={style.plugin} data-style-plugin-on={style.plugin} className="block">
+                {t.outputStylePluginOn(style.name)}
+              </span>
+            ))}
+          </>
+        )
+      }
+    >
+      <OutputStyleSelect {...props} />
+    </Row>
+  );
 }
 
 /**
  * Claude's output style: none (its own settings', named when they give one, else its standard one), Claude Code's
- * own styles, then those of the terminal's folders. The standard style by name is offered where its settings give
- * another, which it then overrides; a stored style off the list stays offered.
+ * own styles, those of the terminal's folders, those of the plugins that are on for it (Claude has a plugin's style
+ * only then), and the installed plugins that are a style by themselves, whose rules its launch then tells the
+ * session. The standard style by name is offered where its settings give another, which it then overrides; a stored
+ * style off the list stays offered.
  */
-function OutputStyleSelect({ id, value, defaults, onChange }: { id: string; value: string | undefined; defaults: ClaudeLaunchDefaults | undefined; onChange: (outputStyle: string | undefined) => void }) {
+function OutputStyleSelect({ id, value, defaults, pluginsOn, onChange }: { id: string; value: string | undefined; defaults: ClaudeLaunchDefaults | undefined; pluginsOn: PluginsOn; onChange: (outputStyle: string | undefined) => void }) {
   const t = useMessages(canvasMessages).selection;
   const own = defaults?.outputStyle && defaults.outputStyle !== DEFAULT_STYLE ? defaults.outputStyle : undefined;
-  const custom = (defaults?.outputStyles ?? []).map((style) => style.name).filter((name) => name !== DEFAULT_STYLE && !BUILT_IN_STYLES.includes(name));
-  const listed = [...BUILT_IN_STYLES, ...custom];
+  const pluginOn = (plugin: string | undefined, bySettings: boolean | undefined) => plugin === undefined || pluginIsOn(pluginsOn, plugin, bySettings);
+  const custom = (defaults?.outputStyles ?? [])
+    .filter((style) => style.name !== DEFAULT_STYLE && !BUILT_IN_STYLES.includes(style.name) && pluginOn(style.plugin, style.pluginOn))
+    .map((style) => style.name);
+  const answers = (defaults?.answerStyles ?? []).map((style) => ({ value: skillStyle(style.plugin), label: t.outputStylePlugin(style.name) }));
+  const listed = [...BUILT_IN_STYLES, ...custom, ...answers.map((style) => style.value)];
+  // A stored style off the list, as it is named: a plugin's ruleset by its plugin's name.
+  const storedPlugin = skillStylePlugin(value);
+  const stored = value && value !== DEFAULT_STYLE && !listed.includes(value) ? [{ value, label: storedPlugin ? t.outputStylePlugin(storedPlugin.split("@")[0]) : value }] : [];
   const options = [
     { value: NONE, label: own ? t.outputStyleOwn(own) : t.outputStyleDefault },
     ...(own || value === DEFAULT_STYLE ? [{ value: DEFAULT_STYLE, label: t.outputStyleDefaultOver }] : []),
-    ...(value && value !== DEFAULT_STYLE && !listed.includes(value) ? [{ value, label: value }] : []),
-    ...listed.map((name) => ({ value: name, label: name })),
+    ...stored,
+    ...[...BUILT_IN_STYLES, ...custom].map((name) => ({ value: name, label: name })),
+    ...answers,
   ];
   return <Choice id={id} label={t.outputStyle} value={value ?? NONE} options={options} onChange={(next) => onChange(next === NONE ? undefined : next)} />;
 }

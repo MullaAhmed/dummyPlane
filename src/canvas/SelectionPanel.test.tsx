@@ -630,7 +630,14 @@ it("picks the model of the next launch, Claude's own pick included, and keeps a 
 
 /** Answers `claude_launch_defaults` with these settings (the other commands, a node's save, get nothing). */
 let defaultsCalls: unknown[] = [];
-function serveLaunchDefaults(answer: { model?: string; effort?: string; modelEfforts?: Record<string, string>; outputStyle?: string; outputStyles?: { name: string; description?: string; source: "project" | "user" }[] }) {
+function serveLaunchDefaults(answer: {
+  model?: string;
+  effort?: string;
+  modelEfforts?: Record<string, string>;
+  outputStyle?: string;
+  outputStyles?: { name: string; description?: string; source: "project" | "user" | "plugin"; plugin?: string; pluginOn?: boolean }[];
+  answerStyles?: { plugin: string; name: string; description?: string; pluginOn?: boolean }[];
+}) {
   defaultsCalls = [];
   mockIPC((cmd, args) => {
     if (cmd !== "claude_launch_defaults") return undefined;
@@ -1877,6 +1884,74 @@ it("names the style Claude's settings give, and offers its standard one over it"
   await answered();
   expect(select("Output style")!.textContent).toBe("Gone");
   expect(await optionsOf("Output style")).toEqual(["Default", "Gone", "Concise", "Explanatory", "Learning", "Proactive"]);
+});
+
+it("offers the installed answer-style plugins beside Claude's styles, and stores the one picked as that plugin's ruleset", async () => {
+  serveLaunchDefaults({
+    answerStyles: [
+      { plugin: "caveman@caveman", name: "caveman", description: "Ultra-compressed communication mode" },
+      { plugin: "i-have-adhd@i-have-adhd", name: "i-have-adhd" },
+    ],
+  });
+  terminalStatusStore.getState().set("t1", { state: "running" });
+  await mountTerminal(started(terminal()));
+  await answered();
+  expect(await optionsOf("Output style")).toEqual(["Default", "Concise", "Explanatory", "Learning", "Proactive", "caveman · plugin", "i-have-adhd · plugin"]);
+  await pick("Output style", "caveman · plugin");
+  expect(payloadOf().outputStyle).toBe("skill:caveman@caveman");
+  // Nothing of the plugin is switched for it: its rules are told to this session at its launch.
+  expect(payloadOf().extensions).toBeUndefined();
+  expect(select("Output style")!.textContent).toBe("caveman · plugin");
+  expect(host.textContent).toContain("Ultra-compressed communication mode");
+  // A launch setting like any style: the running session restarts on it.
+  expect(restartNow()).toBeDefined();
+  await pick("Output style", "i-have-adhd · plugin");
+  expect(payloadOf().outputStyle).toBe("skill:i-have-adhd@i-have-adhd");
+  expect(host.textContent).not.toContain("Ultra-compressed communication mode");
+  // A plugin uninstalled since stays named, off the list.
+  serveLaunchDefaults({});
+  await mountTerminal(terminal({ cwd: "D:/work/web", outputStyle: "skill:caveman@caveman" }));
+  await answered();
+  expect(select("Output style")!.textContent).toBe("caveman · plugin");
+  expect(await optionsOf("Output style")).toEqual(["Default", "caveman · plugin", "Concise", "Explanatory", "Learning", "Proactive"]);
+});
+
+it("says when an answer-style plugin is also switched on as a plugin: its own hooks apply whatever is chosen", async () => {
+  const note = () => host.querySelector("[data-style-plugin-on]")?.textContent;
+  // Its project's settings turn caveman on: "Default" here would not stop it, so the row says it.
+  serveLaunchDefaults({ answerStyles: [{ plugin: "caveman@caveman", name: "caveman", pluginOn: true }, { plugin: "i-have-adhd@i-have-adhd", name: "i-have-adhd" }] });
+  await mountTerminal(terminal());
+  await answered();
+  expect(select("Output style")!.textContent).toBe("Default");
+  expect(note()).toBe("The caveman plugin is also on here: its own hooks apply whatever is chosen. Switch it in Plugins");
+  // Switched off for this terminal in its Plugins tab: nothing left to say.
+  await act(async () => nodesStore.getState().update("t1", { extensions: { plugins: { "caveman@caveman": false } } }));
+  expect(note()).toBeUndefined();
+  // Switched on for this terminal alone: said the same way.
+  await act(async () => nodesStore.getState().update("t1", { extensions: { plugins: { "i-have-adhd@i-have-adhd": true, "caveman@caveman": false } } }));
+  expect(note()).toBe("The i-have-adhd plugin is also on here: its own hooks apply whatever is chosen. Switch it in Plugins");
+});
+
+it("offers a plugin's own output styles only while that plugin is on for the terminal", async () => {
+  const style = { name: "styleplug:Fancy Pants", description: "Speaks fancily", source: "plugin" as const, plugin: "styleplug@market", pluginOn: false };
+  serveLaunchDefaults({ outputStyles: [style] });
+  await mountTerminal(terminal());
+  await answered();
+  expect(await optionsOf("Output style")).not.toContain("styleplug:Fancy Pants");
+  // Turned on for this terminal alone, in its Plugins tab: Claude then has the style, under its plugin's name.
+  await act(async () => nodesStore.getState().update("t1", { extensions: { plugins: { "styleplug@market": true } } }));
+  expect(await optionsOf("Output style")).toContain("styleplug:Fancy Pants");
+  await pick("Output style", "styleplug:Fancy Pants");
+  expect(payloadOf().outputStyle).toBe("styleplug:Fancy Pants");
+  expect(host.textContent).toContain("Speaks fancily");
+  // On by the user's settings but off for this terminal: not offered there.
+  serveLaunchDefaults({ outputStyles: [{ ...style, pluginOn: true }] });
+  await mountTerminal(terminal({ cwd: "D:/work/web", extensions: { plugins: { "styleplug@market": false } } }));
+  await answered();
+  expect(await optionsOf("Output style")).not.toContain("styleplug:Fancy Pants");
+  await mountTerminal(terminal({ cwd: "D:/work/app" }));
+  await answered();
+  expect(await optionsOf("Output style")).toContain("styleplug:Fancy Pants");
 });
 
 it("has no output style row for a Fleet, a Manager or another CLI: their launch takes none", async () => {

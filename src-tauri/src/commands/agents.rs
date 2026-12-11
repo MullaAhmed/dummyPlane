@@ -561,11 +561,15 @@ pub fn hooks_for(
                     None => extensions = Some(patch.clone()),
                 }
             }
-            // The output style its edit panel chose, an agent's only: named in its settings file, over Claude's own.
-            let extensions = claude_settings::with_output_style(
-                extensions,
+            // The output style its edit panel chose, an agent's only. A style of Claude's is named in its settings
+            // file, over Claude's own. A plugin's ruleset (`skill:<id>`) is read from the plugin and told after its
+            // role's prompt, over Claude's standard style so that no style of its settings answers beside it; a
+            // plugin gone since leaves the launch as if none were chosen.
+            let style = extensions::applied_style(
+                places.as_ref(),
                 claude.and_then(ClaudeLaunch::applied_output_style),
             );
+            let extensions = claude_settings::with_output_style(extensions, style.named.as_deref());
             // A fleet or a Manager reads no MCP configuration but its own file (`--strict-mcp-config`):
             // the servers its MCP tab leaves on go into that file. So does a sub-agent with an MCP pick.
             let strict_mcp = picked.servers.is_some();
@@ -609,17 +613,20 @@ pub fn hooks_for(
                 &server.mcp_url(),
                 &token,
                 &servers,
-                &presets::prompt(
-                    &prompts::with_fleet_type(
-                        &prompts::with_presets_hint(
-                            prompts::for_role(role),
+                &extensions::with_answer_style(
+                    &presets::prompt(
+                        &prompts::with_fleet_type(
+                            &prompts::with_presets_hint(
+                                prompts::for_role(role),
+                                role,
+                                claude.is_some_and(|c| c.presets_hint),
+                            ),
                             role,
-                            claude.is_some_and(|c| c.presets_hint),
+                            claude.and_then(|c| c.fleet_type.as_deref()),
                         ),
-                        role,
-                        claude.and_then(|c| c.fleet_type.as_deref()),
+                        preset,
                     ),
-                    preset,
+                    style.rules.as_deref(),
                 ),
                 linear,
             )

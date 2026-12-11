@@ -52,7 +52,10 @@ export interface TerminalPayload {
   router?: boolean;
   /** Claude's effort level (`--effort`), chosen in the edit panel; absent: Claude's own (its settings, the model's default). */
   effort?: EffortLevel;
-  /** Claude's output style, chosen in the edit panel and named in its settings file at each launch; absent: Claude's own. An agent's only. */
+  /**
+   * Claude's output style, chosen in the edit panel; absent: Claude's own. A style of Claude's is named in its settings
+   * file at each launch; `skill:<plugin id>` is a plugin's ruleset, told to the session instead. An agent's only.
+   */
   outputStyle?: string;
   /** What its mission lets it do unasked; on a fleet's session, its night. */
   permission?: Permission;

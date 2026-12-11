@@ -206,14 +206,17 @@ pub struct LaunchDefaults {
     /// The `outputStyle` its settings give, the same way; none: Claude's standard style.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub output_style: Option<String>,
-    /// The output styles of its folders, beside Claude Code's own (which nothing on disk names).
+    /// The output styles of its folders and of its plugins, beside Claude Code's own (which nothing on disk names).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub output_styles: Vec<OutputStyle>,
+    /// The installed plugins that shape how Claude answers with a ruleset of their own (`ANSWER_STYLE_PLUGINS`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub answer_styles: Vec<AnswerStyle>,
 }
 
-/// An output style a terminal can be given: a Markdown file of its project's `.claude/output-styles` or of its
-/// Claude folder's `output-styles`, under the name Claude knows it by, its front matter's `name`, else its file's
-/// (checked against Claude Code 2.1.345). A plugin's styles are not listed.
+/// An output style a terminal can be given: a Markdown file of its project's `.claude/output-styles`, of its
+/// Claude folder's `output-styles` or of a plugin's, under the name Claude knows it by: its front matter's `name`,
+/// else its file's, and for a plugin's `<plugin>:<name>` (checked against Claude Code 2.1.345).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OutputStyle {
@@ -221,19 +224,35 @@ pub struct OutputStyle {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub description: Option<String>,
     pub source: Source,
+    /// A plugin's style: the plugin (`name@marketplace`) it comes with. Claude has it only while that plugin is on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugin: Option<String>,
+    /// A plugin's style: whether the user's settings turn its plugin on (a terminal's own choice may say otherwise).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plugin_on: Option<bool>,
 }
 
-/// The output styles of a terminal's folders, sorted by name; the project's wins over the user's of the same name.
-fn output_styles(places: &Places) -> Vec<OutputStyle> {
+/// The output styles of a terminal's folders and plugins, sorted by name; the project's wins over the user's of
+/// the same name, and a plugin's carries its plugin's name, so it shares none.
+fn output_styles(places: &Places, plugins: &[Plugin]) -> Vec<OutputStyle> {
     let mut seen = BTreeSet::new();
     let mut styles = Vec::new();
-    for (dir, source) in [
+    let mut folders: Vec<(PathBuf, Source, Option<&Plugin>)> = vec![
         (
             places.cwd.join(".claude").join("output-styles"),
             Source::Project,
+            None,
         ),
-        (places.config.join("output-styles"), Source::User),
-    ] {
+        (places.config.join("output-styles"), Source::User, None),
+    ];
+    folders.extend(plugins.iter().filter_map(|p| {
+        Some((
+            p.root.as_ref()?.join("output-styles"),
+            Source::Plugin,
+            Some(p),
+        ))
+    }));
+    for (dir, source, plugin) in folders {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             continue;
         };
@@ -255,6 +274,10 @@ fn output_styles(places: &Places) -> Vec<OutputStyle> {
                 .map(|name| name.trim().to_string())
                 .filter(|name| !name.is_empty())
                 .unwrap_or(stem);
+            let name = match plugin {
+                Some(plugin) => format!("{}:{name}", plugin.name),
+                None => name,
+            };
             if !valid_name(&name) || !seen.insert(name.clone()) {
                 continue;
             }
@@ -262,11 +285,181 @@ fn output_styles(places: &Places) -> Vec<OutputStyle> {
                 name,
                 description: front.get("description").map(|d| short(d)),
                 source,
+                plugin: plugin.map(|p| p.id.clone()),
+                plugin_on: plugin.map(|p| p.enabled),
             });
         }
     }
     styles.sort_by_key(|style| style.name.to_lowercase());
     styles
+}
+
+/// The plugins dummyPlane offers as answer styles beside Claude's output styles: ones that shape how Claude answers
+/// with a ruleset of their own, their skill `skills/<name>/SKILL.md`. Their own session hooks give Claude that same
+/// text, but not for one terminal: caveman's keeps its state in the Claude folder, i-have-adhd's waits for a flag
+/// file there. Nothing in a plugin's files says it is one, hence the names.
+const ANSWER_STYLE_PLUGINS: [&str; 2] = ["caveman", "i-have-adhd"];
+
+/// What an output style starts with when it is a plugin's ruleset, before the plugin's id: `skill:caveman@caveman`.
+const SKILL_STYLE: &str = "skill:";
+
+/// A ruleset longer than this is not told to a session: a prompt is no place for a book.
+const RULES_MAX: usize = 64 * 1024;
+
+/// A plugin offered as an answer style: its id (`name@marketplace`), its name, what it says of itself, and whether
+/// the terminal's settings also turn the plugin itself on: its own hooks then answer beside whatever is chosen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnswerStyle {
+    pub plugin: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub plugin_on: bool,
+}
+
+/// What a launch makes of the output style a terminal chose (`ClaudeLaunch::applied_output_style`).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct AppliedStyle {
+    /// The `outputStyle` its settings file names, over Claude's own settings; none: Claude's own decide.
+    pub named: Option<String>,
+    /// A plugin's ruleset, told after its role's prompt.
+    pub rules: Option<String>,
+}
+
+/// A style of Claude's is named as it is. A plugin's ruleset (`skill:<id>`) is read from the plugin and told to the
+/// session, over Claude's standard style so that no style of its settings answers beside it. A plugin gone since
+/// (or a session with no Claude folder to read it from) leaves the launch as if no style were chosen.
+pub fn applied_style(places: Option<&Places>, style: Option<&str>) -> AppliedStyle {
+    let Some(style) = style else {
+        return AppliedStyle::default();
+    };
+    let Some(plugin) = answer_style_plugin(style) else {
+        return AppliedStyle {
+            named: Some(style.to_string()),
+            rules: None,
+        };
+    };
+    match places.and_then(|places| answer_style_rules(places, plugin)) {
+        Some(rules) => AppliedStyle {
+            named: Some("default".to_string()),
+            rules: Some(rules),
+        },
+        None => AppliedStyle::default(),
+    }
+}
+
+/// The plugin an output style names when it is a plugin's ruleset (`skill:<id>`); none for a style of Claude's.
+pub fn answer_style_plugin(style: &str) -> Option<&str> {
+    style
+        .strip_prefix(SKILL_STYLE)
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+}
+
+/// Where an installed plugin's files are, whatever project it was installed for: the install that applies to this
+/// folder, else the last one recorded. Its ruleset is only read, so which plugins the folder loads does not matter.
+fn plugin_root_anywhere(places: &Places, id: &str) -> Option<PathBuf> {
+    let installed = read_json(&places.plugins.join("installed_plugins.json"))?;
+    let record = installed.get("plugins")?.get(id)?;
+    let installs: Vec<&Value> = match record {
+        Value::Array(list) => list.iter().collect(),
+        other => vec![other],
+    };
+    let install = installs
+        .iter()
+        .find(|install| applies(install, &places.cwd))
+        .or(installs.last())?;
+    install
+        .get("installPath")
+        .and_then(Value::as_str)
+        .map(PathBuf::from)
+}
+
+/// An answer-style plugin's name, its folder and its ruleset as written; none for any other plugin, or one whose
+/// ruleset cannot be read.
+fn answer_style_file(places: &Places, id: &str) -> Option<(String, PathBuf, String)> {
+    let name = id.split('@').next()?;
+    if !ANSWER_STYLE_PLUGINS.contains(&name) {
+        return None;
+    }
+    let root = plugin_root_anywhere(places, id)?;
+    let text = std::fs::read_to_string(root.join("skills").join(name).join("SKILL.md")).ok()?;
+    Some((name.to_string(), root, text))
+}
+
+/// A Markdown file's text after its front matter, if it has one.
+fn without_front_matter(text: &str) -> &str {
+    let text = text.trim_start_matches('\u{feff}');
+    let Some(rest) = text.strip_prefix("---") else {
+        return text;
+    };
+    let mut at = text.len() - rest.len();
+    for line in rest.split_inclusive('\n') {
+        at += line.len();
+        // The opening line is the rest of `---`; the next line that is `---` alone closes the block.
+        if at > 3 + line.len() && line.trim_end() == "---" {
+            return &text[at..];
+        }
+    }
+    text
+}
+
+/// The installed answer-style plugins, by name: what the Output style choice offers beside Claude's styles.
+/// `plugins`: the ones this terminal's folder loads, to say which of them its settings turn on.
+fn answer_styles(places: &Places, plugins: &[Plugin]) -> Vec<AnswerStyle> {
+    let installed = read_json(&places.plugins.join("installed_plugins.json"));
+    let records = installed
+        .as_ref()
+        .and_then(|i| i.get("plugins"))
+        .and_then(Value::as_object);
+    let mut styles: Vec<AnswerStyle> = records
+        .into_iter()
+        .flatten()
+        .filter_map(|(id, _)| {
+            let (name, root, text) = answer_style_file(places, id)?;
+            // What the plugin says of itself, else what its ruleset does.
+            let manifest = read_json(&root.join(".claude-plugin").join("plugin.json"));
+            let description = manifest
+                .as_ref()
+                .and_then(|m| m.get("description")?.as_str().map(short))
+                .filter(|said| !said.is_empty())
+                .or_else(|| front_matter(&text).get("description").map(|d| short(d)))
+                .filter(|said| !said.is_empty());
+            Some(AnswerStyle {
+                plugin: id.clone(),
+                name,
+                description,
+                plugin_on: plugins.iter().any(|p| &p.id == id && p.enabled),
+            })
+        })
+        .collect();
+    styles.sort_by_key(|style| style.name.to_lowercase());
+    styles
+}
+
+/// What a session that chose this plugin's ruleset is told after its role's prompt: the rules as the plugin wrote
+/// them, for this session alone (nothing of the plugin is switched on, nothing is written in the Claude folder).
+/// None when the plugin is gone, is no answer style, or its ruleset is empty or too long.
+pub fn answer_style_rules(places: &Places, id: &str) -> Option<String> {
+    let (name, _, text) = answer_style_file(places, id)?;
+    let rules = without_front_matter(&text).trim();
+    if rules.is_empty() || rules.len() > RULES_MAX {
+        return None;
+    }
+    Some(format!(
+        "The \"{name}\" answer style is on for this session: it was chosen for this terminal in dummyPlane. \
+         Its rules below apply to every response.\n\n{rules}\n"
+    ))
+}
+
+/// A session's prompt with its answer style's rules after it.
+pub fn with_answer_style(prompt: &str, rules: Option<&str>) -> String {
+    match rules {
+        Some(rules) => format!("{}\n\n{rules}", prompt.trim_end()),
+        None => prompt.to_string(),
+    }
 }
 
 pub fn launch_defaults(places: &Places) -> LaunchDefaults {
@@ -276,6 +469,7 @@ pub fn launch_defaults(places: &Places) -> LaunchDefaults {
         (!value.is_empty()).then(|| value.to_string())
     }
     let scoped = places.scoped_settings();
+    let plugins = installed_plugins(places, &scoped);
     let first = |key: &str| scoped.iter().rev().find_map(|(_, file)| named(file, key));
     // The user's file first: a narrower scope's level for a model replaces it.
     let mut model_efforts = BTreeMap::new();
@@ -294,7 +488,8 @@ pub fn launch_defaults(places: &Places) -> LaunchDefaults {
         effort: first("effortLevel"),
         model_efforts,
         output_style: first("outputStyle"),
-        output_styles: output_styles(places),
+        output_styles: output_styles(places, &plugins),
+        answer_styles: answer_styles(places, &plugins),
     }
 }
 
@@ -2243,6 +2438,213 @@ mod tests {
         assert_eq!(
             sent["outputStyles"][2],
             json!({ "name": "terse", "description": "Few words", "source": "user" })
+        );
+    }
+
+    /// Installs `id` for another project, with this ruleset as its own-named skill and this manifest description.
+    fn install_style_plugin(p: &Places, id: &str, description: &str, skill: &str) -> PathBuf {
+        let name = id.split('@').next().unwrap();
+        let root = p.plugins.join("cache").join(name).join("1.0.0");
+        put_json(
+            &root.join(".claude-plugin/plugin.json"),
+            json!({ "name": name, "description": description }),
+        );
+        put(&root.join("skills").join(name).join("SKILL.md"), skill);
+        let file = p.plugins.join("installed_plugins.json");
+        let mut installed =
+            read_json(&file).unwrap_or_else(|| json!({ "version": 2, "plugins": {} }));
+        installed["plugins"][id] = json!([{
+            "scope": "project",
+            "projectPath": "D:/elsewhere",
+            "installPath": root.to_string_lossy(),
+        }]);
+        put_json(&file, installed);
+        root
+    }
+
+    #[test]
+    fn offers_the_installed_answer_style_plugins_and_tells_a_session_their_rules() {
+        let f = fixture();
+        let p = &f.places;
+        assert!(launch_defaults(p).answer_styles.is_empty());
+        let skill = "---\nname: caveman\ndescription: Terse caveman voice\n---\n\n# caveman\n\nRespond terse.\n";
+        // Installed for another project only: its ruleset is read all the same, nothing of it is loaded.
+        install_style_plugin(
+            p,
+            "caveman@caveman",
+            "Ultra-compressed communication mode",
+            skill,
+        );
+        install_style_plugin(
+            p,
+            "i-have-adhd@i-have-adhd",
+            "",
+            "# i-have-adhd\n\nLead with the next action.\n",
+        );
+        // Any other plugin is no answer style, whatever skill it has.
+        install_style_plugin(p, "stripe@official", "Stripe", "# stripe\n\nPay.\n");
+        let listed: Vec<(String, String, Option<String>)> = launch_defaults(p)
+            .answer_styles
+            .into_iter()
+            .map(|s| (s.plugin, s.name, s.description))
+            .collect();
+        assert_eq!(
+            listed,
+            vec![
+                (
+                    "caveman@caveman".to_string(),
+                    "caveman".to_string(),
+                    Some("Ultra-compressed communication mode".to_string())
+                ),
+                (
+                    "i-have-adhd@i-have-adhd".to_string(),
+                    "i-have-adhd".to_string(),
+                    None
+                ),
+            ]
+        );
+        // A style names it as `skill:<id>`; a style of Claude's names no plugin.
+        assert_eq!(
+            answer_style_plugin("skill:caveman@caveman"),
+            Some("caveman@caveman")
+        );
+        assert_eq!(answer_style_plugin("Concise"), None);
+        assert_eq!(answer_style_plugin("styleplug:Fancy Pants"), None);
+        assert_eq!(answer_style_plugin("skill: "), None);
+        // The session is told the rules, without the file's front matter, after its role's prompt.
+        let rules = answer_style_rules(p, "caveman@caveman").unwrap();
+        assert!(rules.starts_with("The \"caveman\" answer style is on for this session"));
+        assert!(rules.ends_with("# caveman\n\nRespond terse.\n"));
+        assert!(!rules.contains("description: Terse"));
+        assert_eq!(
+            with_answer_style("You are an agent.\n", Some(&rules)),
+            format!("You are an agent.\n\n{rules}")
+        );
+        assert_eq!(
+            with_answer_style("You are an agent.\n", None),
+            "You are an agent.\n"
+        );
+        // No front matter: the whole file is the rules.
+        assert!(
+            answer_style_rules(p, "i-have-adhd@i-have-adhd")
+                .unwrap()
+                .ends_with("# i-have-adhd\n\nLead with the next action.\n")
+        );
+        // What a launch makes of each choice: a style of Claude's is named; a plugin's ruleset is told over the
+        // standard style; a plugin gone since, or no Claude folder to read it from, is as if none were chosen.
+        assert_eq!(applied_style(Some(p), None), AppliedStyle::default());
+        assert_eq!(
+            applied_style(Some(p), Some("Pirate Talk")),
+            AppliedStyle {
+                named: Some("Pirate Talk".to_string()),
+                rules: None
+            }
+        );
+        assert_eq!(
+            applied_style(Some(p), Some("skill:caveman@caveman")),
+            AppliedStyle {
+                named: Some("default".to_string()),
+                rules: Some(rules.clone())
+            }
+        );
+        assert_eq!(
+            applied_style(Some(p), Some("skill:caveman@gone")),
+            AppliedStyle::default()
+        );
+        assert_eq!(
+            applied_style(None, Some("skill:caveman@caveman")),
+            AppliedStyle::default()
+        );
+        assert_eq!(
+            applied_style(None, Some("Concise")).named.as_deref(),
+            Some("Concise")
+        );
+        // A plugin the folder's settings also turn on is said so: its own hooks answer beside the choice.
+        assert!(
+            launch_defaults(p)
+                .answer_styles
+                .iter()
+                .all(|s| !s.plugin_on)
+        );
+        put_json(
+            &p.cwd.join(".claude/settings.json"),
+            json!({ "enabledPlugins": { "caveman@caveman": true } }),
+        );
+        let on: Vec<(String, bool)> = launch_defaults(p)
+            .answer_styles
+            .into_iter()
+            .map(|s| (s.name, s.plugin_on))
+            .collect();
+        assert_eq!(
+            on,
+            vec![
+                ("caveman".to_string(), true),
+                ("i-have-adhd".to_string(), false)
+            ]
+        );
+        // Not an answer style, not installed, or a ruleset that is empty: nothing is told.
+        assert_eq!(answer_style_rules(p, "stripe@official"), None);
+        assert_eq!(answer_style_rules(p, "caveman@gone"), None);
+        install_style_plugin(p, "caveman@empty", "", "---\nname: caveman\n---\n");
+        assert_eq!(answer_style_rules(p, "caveman@empty"), None);
+    }
+
+    #[test]
+    fn lists_a_plugin_s_output_styles_under_its_name_with_whether_its_plugin_is_on() {
+        let f = fixture();
+        let p = &f.places;
+        let root = p.plugins.join("cache/styleplug/1.0.0");
+        put_json(
+            &root.join(".claude-plugin/plugin.json"),
+            json!({ "name": "styleplug" }),
+        );
+        put(
+            &root.join("output-styles/fancy.md"),
+            "---\nname: Fancy Pants\ndescription: Speaks fancily\n---\nSpeak fancily.\n",
+        );
+        put(
+            &root.join("output-styles/bare-file.md"),
+            "No front matter.\n",
+        );
+        put_json(
+            &p.plugins.join("installed_plugins.json"),
+            json!({ "version": 2, "plugins": { "styleplug@market": [{ "scope": "user", "installPath": root.to_string_lossy() }] } }),
+        );
+        let listed = |p: &Places| -> Vec<(String, Option<String>, Option<bool>)> {
+            launch_defaults(p)
+                .output_styles
+                .into_iter()
+                .map(|s| (s.name, s.plugin, s.plugin_on))
+                .collect()
+        };
+        let plugin = Some("styleplug@market".to_string());
+        assert_eq!(
+            listed(p),
+            vec![
+                (
+                    "styleplug:bare-file".to_string(),
+                    plugin.clone(),
+                    Some(false)
+                ),
+                (
+                    "styleplug:Fancy Pants".to_string(),
+                    plugin.clone(),
+                    Some(false)
+                ),
+            ]
+        );
+        put_json(
+            &p.config.join("settings.json"),
+            json!({ "enabledPlugins": { "styleplug@market": true } }),
+        );
+        assert_eq!(
+            listed(p)[1],
+            ("styleplug:Fancy Pants".to_string(), plugin, Some(true))
+        );
+        let sent = serde_json::to_value(launch_defaults(p)).unwrap();
+        assert_eq!(
+            sent["outputStyles"][1],
+            json!({ "name": "styleplug:Fancy Pants", "description": "Speaks fancily", "source": "plugin", "plugin": "styleplug@market", "pluginOn": true })
         );
     }
 

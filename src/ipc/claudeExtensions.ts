@@ -80,23 +80,52 @@ export interface ClaudeLaunchDefaults {
   modelEfforts?: Record<string, string>;
   /** The `outputStyle` its settings give, as written; none: Claude's standard style. */
   outputStyle?: string;
-  /** The output styles of its project's and its Claude folder's `output-styles`, by the name Claude knows each under. */
+  /** The output styles of its project's, its Claude folder's and its plugins' `output-styles`, by the name Claude knows each under. */
   outputStyles?: ClaudeOutputStyle[];
+  /** The installed plugins that shape how Claude answers with a ruleset of their own (Rust's `ANSWER_STYLE_PLUGINS`). */
+  answerStyles?: ClaudeAnswerStyle[];
 }
 
-/** An output style of a terminal's folders. Mirrors Rust's `OutputStyle`. */
+/** An output style of a terminal's folders or plugins. Mirrors Rust's `OutputStyle`. */
 export interface ClaudeOutputStyle {
   name: string;
   description?: string;
-  source: "project" | "user";
+  source: "project" | "user" | "plugin";
+  /** A plugin's style: the plugin (`name@marketplace`) it comes with; Claude has it only while that plugin is on. */
+  plugin?: string;
+  /** A plugin's style: whether the user's settings turn its plugin on (a terminal's own choice may say otherwise). */
+  pluginOn?: boolean;
 }
+
+/** A plugin offered as an answer style. Mirrors Rust's `AnswerStyle`. */
+export interface ClaudeAnswerStyle {
+  /** `name@marketplace`. */
+  plugin: string;
+  name: string;
+  description?: string;
+  /** The user's settings also turn the plugin itself on (a terminal's own choice may say otherwise): its hooks answer beside the style chosen. */
+  pluginOn?: boolean;
+}
+
+/**
+ * What a terminal's output style starts with when it is a plugin's ruleset, before the plugin's id
+ * (`skill:caveman@caveman`): its launch then tells the session that plugin's rules instead of naming a style of
+ * Claude's (Rust's `answer_style_plugin`).
+ */
+const SKILL_STYLE = "skill:";
+
+/** The output style that is this plugin's ruleset. */
+export const skillStyle = (plugin: string): string => `${SKILL_STYLE}${plugin}`;
+
+/** The plugin an output style names when it is a plugin's ruleset; undefined for a style of Claude's. */
+export const skillStylePlugin = (style: string | undefined): string | undefined => (style?.startsWith(SKILL_STYLE) ? style.slice(SKILL_STYLE.length).trim() || undefined : undefined);
 
 const named = (raw: unknown): string | undefined => (typeof raw === "string" && raw.trim() ? raw.trim() : undefined);
 
 /** The launch defaults of a Claude terminal in `cwd`, with this profile folder; an answer of another shape names nothing. */
 export const claudeLaunchDefaults = (cwd: string, configDir?: string): Promise<ClaudeLaunchDefaults> =>
   call<unknown>("claude_launch_defaults", { cwd, configDir: configDir ?? null }).then((raw) => {
-    const read = (typeof raw === "object" && raw !== null ? raw : {}) as { model?: unknown; effort?: unknown; modelEfforts?: unknown; outputStyle?: unknown; outputStyles?: unknown };
+    const read = (typeof raw === "object" && raw !== null ? raw : {}) as { model?: unknown; effort?: unknown; modelEfforts?: unknown; outputStyle?: unknown; outputStyles?: unknown; answerStyles?: unknown };
     const defaults: ClaudeLaunchDefaults = {};
     const model = named(read.model);
     if (model) defaults.model = model;
@@ -110,13 +139,29 @@ export const claudeLaunchDefaults = (cwd: string, configDir?: string): Promise<C
     if (outputStyle) defaults.outputStyle = outputStyle;
     if (Array.isArray(read.outputStyles)) {
       const styles = read.outputStyles.flatMap((item): ClaudeOutputStyle[] => {
-        const style = (typeof item === "object" && item !== null ? item : {}) as { name?: unknown; description?: unknown; source?: unknown };
+        const style = (typeof item === "object" && item !== null ? item : {}) as { name?: unknown; description?: unknown; source?: unknown; plugin?: unknown; pluginOn?: unknown };
         const name = named(style.name);
         if (!name) return [];
         const description = named(style.description);
-        return [{ name, source: style.source === "project" ? "project" : "user", ...(description ? { description } : {}) }];
+        const said = description ? { description } : {};
+        // A plugin's style without its plugin could never be told on from off: not listed.
+        if (style.source === "plugin") {
+          const plugin = named(style.plugin);
+          return plugin ? [{ name, source: "plugin", plugin, pluginOn: style.pluginOn === true, ...said }] : [];
+        }
+        return [{ name, source: style.source === "project" ? "project" : "user", ...said }];
       });
       if (styles.length) defaults.outputStyles = styles;
+    }
+    if (Array.isArray(read.answerStyles)) {
+      const styles = read.answerStyles.flatMap((item): ClaudeAnswerStyle[] => {
+        const style = (typeof item === "object" && item !== null ? item : {}) as { plugin?: unknown; name?: unknown; description?: unknown; pluginOn?: unknown };
+        const plugin = named(style.plugin);
+        const name = named(style.name);
+        const description = named(style.description);
+        return plugin && name ? [{ plugin, name, ...(description ? { description } : {}), ...(style.pluginOn === true ? { pluginOn: true } : {}) }] : [];
+      });
+      if (styles.length) defaults.answerStyles = styles;
     }
     return defaults;
   });

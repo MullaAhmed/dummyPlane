@@ -119,6 +119,10 @@ export const canvasMessages = defineMessages(
       outputStyleDefault: "Default",
       outputStyleOwn: (style: string) => `${style} · your settings`,
       outputStyleDefaultOver: "Default · over your settings",
+      // An installed plugin that is a style by itself (caveman, i-have-adhd): its rules are told to this terminal alone.
+      outputStylePlugin: (plugin: string) => `${plugin} · plugin`,
+      // Under the choice, when such a plugin is also switched on as a plugin for this terminal (its settings, its Plugins tab).
+      outputStylePluginOn: (plugin: string) => `The ${plugin} plugin is also on here: its own hooks apply whatever is chosen. Switch it in Plugins`,
       permission: "Permissions",
       // No `--permission-mode`, `-s` or `--approval-mode`: the CLI asks as the user's own settings say.
       ownSettings: (cli: string) => `${cli}'s settings`,

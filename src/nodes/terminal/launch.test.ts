@@ -185,6 +185,8 @@ describe("buildSpawnSpec", () => {
     expect(spec.claude?.outputStyle).toBe("Pirate Talk");
     expect(spec.launch?.outputStyle).toBe("Pirate Talk");
     expect(launchSettingsOf(payload).outputStyle).toBe("Pirate Talk");
+    // A plugin's ruleset travels as the style it is stored as: Rust reads the plugin from it.
+    expect(buildSpawnSpec({ ...payload, outputStyle: "skill:caveman@caveman" }, "new").launch?.outputStyle).toBe("skill:caveman@caveman");
     // None chosen: no key at all, so a start noted before output styles reads as the same launch.
     const plain = { ...payload, outputStyle: undefined };
     expect(buildSpawnSpec(plain, "new").claude).not.toHaveProperty("outputStyle");
