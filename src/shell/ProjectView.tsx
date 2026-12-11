@@ -29,6 +29,7 @@ import { TitleBar } from "./TitleBar";
 import { ToolRail } from "./ToolRail";
 import { UpdateChip } from "./UpdateDialog";
 import { UsageMeter } from "./UsageMeter";
+import { WaitingElsewhere } from "./WaitingElsewhere";
 import { WaitingNotice } from "./WaitingNotice";
 import { WorkingCount } from "./WorkingCount";
 import { WorkspaceTabs } from "./WorkspaceTabs";
@@ -178,7 +179,13 @@ export function ProjectView() {
       )}
       <div className="absolute inset-x-0 top-0 z-30">
         <TitleBar
-          leading={<ProjectPicker />}
+          leading={
+            <>
+              <ProjectPicker />
+              {/* The agents waiting in the other projects: a question asked where the user is not. */}
+              <WaitingElsewhere />
+            </>
+          }
           center={<SearchField />}
           trailing={
             <>

@@ -33,6 +33,16 @@ export const shellMessages = defineMessages(
       },
       others: (count: number) => `+ ${plural(count, "more", "more")}`,
     },
+    /** The title bar's chip of the agents waiting in projects not on screen (`./WaitingElsewhere`); its rows say as the notice's do. */
+    waitingElsewhere: {
+      // Its name says its number first, as the chip shows it (WCAG 2.5.3 label in name).
+      name: (count: number) => `${count} waiting elsewhere`,
+      word: "waiting elsewhere",
+      hint: "Agents in other projects waiting for your answer",
+      heading: "Waiting in other projects",
+      /** A project Rust has not named yet. */
+      unknownProject: "Another project",
+    },
     /**
      * Every Windows notification (`./waitingAlert`, `./finishAlert`): the agent and its state in the title, one line in
      * the body. Windows already names dummyPlane, with its icon, above them; the in-window finish toast reads the same.

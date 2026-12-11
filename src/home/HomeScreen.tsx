@@ -10,6 +10,7 @@ import { SearchField } from "@/shell/SearchField";
 import { TitleBar } from "@/shell/TitleBar";
 import { showTroubleshooting } from "@/shell/troubleshoot";
 import { UpdateChip } from "@/shell/UpdateDialog";
+import { WaitingElsewhere } from "@/shell/WaitingElsewhere";
 import { useSettingsPage } from "@/settings/settingsStore";
 import { projectsStore, useProjects } from "@/store/projects";
 import { addProject } from "./addProject";
@@ -35,7 +36,7 @@ export function HomeScreen() {
 
   return (
     <div className="dp-ambient flex h-screen w-screen flex-col">
-      <TitleBar leading={<span data-tauri-drag-region="" className="text-(length:--text-ui) font-medium text-dp-text">dummyPlane</span>} center={<SearchField />} trailing={<UpdateChip />} />
+      <TitleBar leading={<><span data-tauri-drag-region="" className="text-(length:--text-ui) font-medium text-dp-text">dummyPlane</span><WaitingElsewhere /></>} center={<SearchField />} trailing={<UpdateChip />} />
       {/* The scroller starts below the title bar: scrolled cards never slide under it. */}
       {/* Settings opened from here stands over the page: the page is hidden under it, so no cut sliver of it shows around the card (audit 3 F-69). */}
       <div className={cn("min-h-0 flex-1 overflow-auto", settingsOpen && "invisible")} inert={settingsOpen}>
