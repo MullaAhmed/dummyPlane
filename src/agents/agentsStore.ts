@@ -18,7 +18,8 @@ export const agentsStore = createStore<AgentsState>()((set, get) => ({
   loaded: false,
   load: async () => {
     const [agents, shells] = await Promise.all([listAgents(), listShells()]);
-    set({ agents, shells, loaded: true });
+    // An answer that is no list (a backend that answers nothing) is no agent found, never a list every reader must guard.
+    set({ agents: Array.isArray(agents) ? agents : [], shells: Array.isArray(shells) ? shells : [], loaded: true });
   },
   recheck: async () => {
     await refreshPath();

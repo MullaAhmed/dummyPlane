@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { ListRow, SIDE_LIST } from "@/settings/parts";
+import { FleetAgentRow } from "@/settings/sections/FleetAgentRow";
 import { useProjects } from "@/store/projects";
 import { FleetTemplateMenu } from "./FleetTemplateMenu";
 import { FleetTypeEditor } from "./FleetTypeEditor";
@@ -38,6 +39,13 @@ export default function FleetTypesSection({ templates = FLEET_TYPE_TEMPLATES }: 
   const projectId = useProjects((s) => s.activeId);
   return (
     <div data-fleet-types className="flex min-h-0 flex-1 flex-col">
+      {/* The CLI every Fleet runs on, first under the page's head as the presets' defaults are: the app's, not a repo's, so
+          it shows with no project open too. */}
+      <div className="shrink-0 border-b border-dp-line px-6 py-2">
+        <div className="max-w-2xl">
+          <FleetAgentRow />
+        </div>
+      </div>
       {projectId ? <ProjectFleetTypes key={projectId} projectId={projectId} templates={templates} /> : <EmptyState>{t.noProject}</EmptyState>}
     </div>
   );

@@ -148,6 +148,8 @@ describe("the floating page, with no project open", () => {
 
     it("leaves an Escape a field used alone", async () => {
       await act(async () => openSettings("agents"));
+      // A CLI whose models are typed: its ladder holds the fields.
+      await act(async () => document.querySelector<HTMLElement>('[data-model-levels] [data-ladder-cli="gemini"]')!.click());
       const field = document.querySelector<HTMLInputElement>("[data-model-levels] input")!;
       field.focus();
       await act(async () => void field.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));

@@ -55,6 +55,8 @@ beforeEach(async () => {
     const a = (args ?? {}) as Record<string, unknown>;
     if (cmd === "get_setting") return settings.get(a.key as string) ?? null;
     if (cmd === "set_setting") return void settings.set(a.key as string, structuredClone(a.value));
+    // The section's Fleet agent row asks which CLIs are on this PC.
+    if (cmd === "list_agents" || cmd === "list_shells") return [];
     return undefined;
   });
   projectsStore.setState({

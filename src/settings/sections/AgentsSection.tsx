@@ -8,8 +8,6 @@ import { setModelRouterOn, useModelRouter } from "@/app/modelRouterSetting";
 import { MAX_SPAWNED_CHOICES, setMaxSpawned, setStopFinished, setSubagentTerminalsSetting, useSubagentSettings } from "@/app/subagentSettings";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { chooseFleetAgent, fleetAgent, useFleetAgent } from "@/fleet/fleetAgent";
-import { fleetMessages } from "@/fleet/messages";
 import { useMessages } from "@/i18n";
 import { AGENT_IDS } from "@/ipc/pty";
 import { shellMessages } from "@/shell/messages";
@@ -18,13 +16,13 @@ import { openSettings } from "../settingsStore";
 import { ModelLevels } from "../ModelLevels";
 import { GroupBlock, SETTING_HINT, SettingRow, SettingsGroup, ToggleRow } from "../parts";
 
-/** Agents: the CLI the Fleet runs on, how sub-agents run, and the model router with its models by level. */
+/**
+ * Agents: what a launch starts, how sub-agents run, and the model router with its models by level. The CLI the Fleet
+ * runs on is with the Fleets (`FleetAgentRow`, Settings > Fleets).
+ */
 export function AgentsSection() {
   const t = useMessages(shellMessages).settings;
   const s = useMessages(settingsMessages);
-  const fleetT = useMessages(fleetMessages).agent;
-  // The CLI the Fleet runs on: the choice, Claude until one can carry it.
-  const fleetCli = useFleetAgent(() => fleetAgent());
   const subagentTerminals = useSubagentSettings((state) => state.terminals);
   const maxSpawned = useSubagentSettings((state) => state.maxSpawned);
   const stopFinished = useSubagentSettings((state) => state.stopFinished);
@@ -101,26 +99,6 @@ export function AgentsSection() {
             }
           />
         )}
-      </SettingsGroup>
-      <SettingsGroup label={s.groups.fleet}>
-        <SettingRow
-          data-fleet-agent=""
-          label={s.fleetAgent}
-          hint={s.hints.fleetAgent}
-          labels={false}
-          control={({ describedBy }) => (
-            <span className="flex items-center gap-3">
-              <span aria-hidden className="text-(length:--text-ui) text-dp-text">
-                {AGENTS[fleetCli].label}
-              </span>
-              {/* The question the gear menu asked: the CLIs listed, installed or not, and why one cannot carry a Fleet.
-                  Named as the gear's row was: "Fleet agent: <CLI>…". */}
-              <Button variant="outline" size="sm" aria-label={fleetT.menu(AGENTS[fleetCli].label)} aria-describedby={describedBy} onClick={() => void chooseFleetAgent()}>
-                {s.hints.change}
-              </Button>
-            </span>
-          )}
-        />
       </SettingsGroup>
       <SettingsGroup label={s.groups.subagents}>
         <ToggleRow

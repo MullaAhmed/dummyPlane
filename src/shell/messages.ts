@@ -170,7 +170,20 @@ export const shellMessages = defineMessages(
     /** "Models by level", under the Model router on the Settings page: what each level picks, on Claude and on the CLIs the user maps. */
     modelLevels: {
       title: "Models by level",
-      description: "Empty: the CLI's own model",
+      /** Over the rows of a CLI whose models the person sets. */
+      description: "Its own default leaves that level to the CLI",
+      /** Over Claude's rows: shown, not set. Alone when no other CLI that takes a model is installed. */
+      fixed: (cli: string) => `${cli}'s models are dummyPlane's own; another agent's are set here`,
+      /** `others`: the CLIs whose models are set here, from the capability table ("Codex and Gemini"). */
+      fixedAlone: (cli: string, others: string) => `${cli}'s models are dummyPlane's own; the models of ${others} are set here once installed`,
+      /** Between two names in a line. */
+      and: " and ",
+      /** The switch between the agents' ladders, for a screen reader. */
+      agent: "Agent",
+      /** First in a CLI's list of models: that level is left to the CLI. */
+      ownDefault: "Its own default",
+      /** Under a level's name: the work an agent rates at that level. */
+      levelHints: { faible: "Lookups and mechanical changes", moyen: "Most work", eleve: "Hard design and debugging", extreme: "Only the hardest problems" },
       // The global switch, just above, is off: no level picks anything until a node's switch is turned on.
       off: "The model router is off: a level picks a model only under a terminal or a Fleet whose switch is on",
       level: "Level",

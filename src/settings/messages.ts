@@ -31,9 +31,9 @@ export const settingsMessages = defineMessages({
   sectionScope: (section: string) => `the ${section} settings`,
   groups: {
     launch: "Launch",
-    fleet: "Fleet",
     subagents: "Sub-agents",
-    modelRouter: "Model router",
+    /** Not "Model router" again over the switch of that name. */
+    modelRouter: "Models",
     /** General's groups: each was a section of its own. */
     alerts: "Alerts",
     canvas: "Canvas",
@@ -57,7 +57,6 @@ export const settingsMessages = defineMessages({
     defaultAgent: "Used by New console, the ring, the ＋ menu and Compose",
     theme: "The canvas, the panels and the terminals follow it",
     fleetAgent: "Every agent the Fleet starts runs on it too",
-    change: "Change…",
     subagentTerminals: "Sub-agents open as terminals you can type into. Off: read-only mirrors",
     maxSpawned: "Sub-agents opened with spawn_agent that may run at once, all trees together",
     stopFinished: "A finished sub-agent stops after a minute; its screen is kept",

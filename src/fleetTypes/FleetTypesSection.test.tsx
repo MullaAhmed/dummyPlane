@@ -79,6 +79,10 @@ beforeEach(() => {
       case "set_setting":
         settings.set(a.key as string, structuredClone(a.value));
         return null;
+      // The section's Fleet agent row asks which CLIs are on this PC.
+      case "list_agents":
+      case "list_shells":
+        return [];
       default:
         return null;
     }
