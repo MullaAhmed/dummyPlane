@@ -1251,7 +1251,10 @@ mod tests {
             }
         }
         // Nothing Claude-only crept into the Codex form.
-        assert!(!codex.contains("Claude") && !codex.contains("mcp__"), "{codex}");
+        assert!(
+            !codex.contains("Claude") && !codex.contains("mcp__"),
+            "{codex}"
+        );
         // The Manager has its own close_agent, for its team, and none of the rest.
         assert!(MANAGER_EN.contains("close_agent (agent)"));
         assert!(!MANAGER_EN.contains("close_agent closes a sub-agent"));
@@ -1516,7 +1519,9 @@ mod tests {
         assert!(FLEET_EN.contains("the board its go-ahead brings (the one wired to you when there is one, else a new one): never open one for it"));
         assert!(FLEET_EN.contains("runs the mission on a Kanban board: the one wired to you when there is one (the user may pick a new one instead), else a new one beside you"));
         // The cards the board holds stay as they are: the plan's go after them.
-        assert!(FLEET_EN.contains("one card per sub-task after any cards the board already holds, which stay as they are"));
+        assert!(FLEET_EN.contains(
+            "one card per sub-task after any cards the board already holds, which stay as they are"
+        ));
         assert!(!FLEET_EN.contains("puts a Kanban board beside you"));
     }
 
@@ -1649,7 +1654,11 @@ mod tests {
         assert!(p.contains("move the card of a task you give up to Blocked or Done"));
         assert!(p.contains("the fleet ends the mission: ask it with message_fleet"));
         // Said once: the rule is not repeated at the other finish lines.
-        assert_eq!(p.matches("only when no card of the board is still in To do or In progress").count(), 1);
+        assert_eq!(
+            p.matches("only when no card of the board is still in To do or In progress")
+                .count(),
+            1
+        );
     }
 
     #[test]
