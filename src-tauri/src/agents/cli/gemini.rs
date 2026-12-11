@@ -360,7 +360,7 @@ mod tests {
 
     #[test]
     fn a_fleet_is_not_started_on_gemini_while_its_rail_is_unverified_and_says_why() {
-        assert!(RAIL_UNVERIFIED);
+        const { assert!(RAIL_UNVERIFIED) };
         let cause = Gemini.fleet_ready(&rail_hooks(), true).unwrap_err();
         assert!(
             cause.starts_with("Gemini cannot run a Fleet or a Manager: "),

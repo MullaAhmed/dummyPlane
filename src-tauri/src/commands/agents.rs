@@ -471,6 +471,7 @@ pub fn hook_urls(server: &HookServer, node_id: &str) -> HookUrls {
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn hooks_for(
     app: &AppHandle,
     node_id: &str,

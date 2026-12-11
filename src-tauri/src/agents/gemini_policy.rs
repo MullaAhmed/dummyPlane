@@ -320,8 +320,8 @@ mod tests {
 
     #[test]
     fn the_priorities_stay_inside_what_a_rule_may_hold_and_order_the_three_levels() {
-        assert!(DENY_PRIORITY < READ_PRIORITY && READ_PRIORITY < SERVER_PRIORITY);
-        assert!(SERVER_PRIORITY <= 999);
+        const { assert!(DENY_PRIORITY < READ_PRIORITY && READ_PRIORITY < SERVER_PRIORITY) };
+        const { assert!(SERVER_PRIORITY <= 999) };
         for role in [Role::Fleet, Role::Manager] {
             assert!(rules(role).iter().all(|rule| rule.priority <= 999));
         }
