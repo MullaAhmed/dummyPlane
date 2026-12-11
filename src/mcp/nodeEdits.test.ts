@@ -543,16 +543,25 @@ describe("create_group", () => {
     await refusedWith("batman", "create_group", { title: "Core", members: ["chef", "n1"] }, "A group holds one node at least");
   });
 
-  it("gives the new group the next set of names: not the pantheon of a group the canvas has", async () => {
+  it("gives the new group its agents' set of names, the one their own names come from, even when another group of the canvas has it", async () => {
     const existing = groupAround("API", [elementOf("kid"), elementOf("ace")], "dc");
     scenes.w1 = [...scenes.w1.filter((e) => e.id !== "kid" && e.id !== "ace"), ...existing.elements];
+    // Batman and Robin: DC's names. The agents who join "Core" later are named from DC too, as its title says.
     await call("batman", "create_group", { title: "Core", members: ["batman", "robin"] });
     const made = liveFrames().find((f) => nameOf(f) === "Core")!;
-    expect(typeof dummyplaneOf(made).pantheon).toBe("string");
-    expect(dummyplaneOf(made).pantheon).not.toBe("dc");
+    expect(dummyplaneOf(made).pantheon).toBe("dc");
     expect(dummyplaneOf(elementOf(existing.frame.id)).pantheon).toBe("dc");
     // The other group is as it was.
     expect(elementOf("kid").frameId).toBe(existing.frame.id);
+  });
+
+  it("gives a group of agents whose names no set holds the next set of names: not the pantheon of a group the canvas has", async () => {
+    const existing = groupAround("API", [elementOf("batman"), elementOf("robin")], "dc");
+    scenes.w1 = [...scenes.w1.filter((e) => e.id !== "batman" && e.id !== "robin"), ...existing.elements];
+    await call("batman", "create_group", { title: "Core", members: ["kid", "ace"] });
+    const made = liveFrames().find((f) => nameOf(f) === "Core")!;
+    expect(typeof dummyplaneOf(made).pantheon).toBe("string");
+    expect(dummyplaneOf(made).pantheon).not.toBe("dc");
   });
 
   it("makes a group of groups of two group ids, and tells it so", async () => {

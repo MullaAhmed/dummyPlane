@@ -488,8 +488,9 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   // A Fleet is no member the frames list (terminals only): its group is the one whose frame holds it.
   const frames = framesFromScene(scene.elements());
   const group = groupOf(frames, parentId) ?? frames.find((f): f is SceneGroup => isGroup(f) && f.id === element.frameId) ?? null;
-  // A parent in no group gathers its family in a group of its own (./spawnGroup.ts), whose pantheon names them; else beside it, from the workspace's.
-  const familyPantheon = !group && withFamilyGroup(scene.elements(), parentId, spawnedBy, familyOptions(workspaceId, "")) ? pantheonForNewGroup(workspaceId) : undefined;
+  // A parent in no group gathers its family in a group of its own (./spawnGroup.ts), whose pantheon names them: its own
+  // name's set, so Thor's sub-agents are Hulk and Loki; else beside it, from the workspace's.
+  const familyPantheon = !group && withFamilyGroup(scene.elements(), parentId, spawnedBy, familyOptions(workspaceId, "")) ? pantheonForNewGroup(workspaceId, undefined, [parentId]) : undefined;
   const name = await nameForNewAgent(workspaceId, group?.group.pantheon ?? familyPantheon);
   // The last moment to refuse: past it, its caller has been told it did not open.
   if (left() <= 0) return refuse(t().queuedTooLong);

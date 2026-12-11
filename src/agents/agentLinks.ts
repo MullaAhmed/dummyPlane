@@ -38,7 +38,7 @@ export function missionGroups(nodes: Readonly<Record<string, NodeRecord>>): Set<
 /** What a link of the user's in `workspaceId` needs to group what it joins (./linkGroup.ts). */
 export function linkGroupOptions(workspaceId: string): LinkGroupOptions {
   return {
-    pantheon: () => pantheonForNewGroup(workspaceId),
+    pantheon: (memberIds) => pantheonForNewGroup(workspaceId, undefined, memberIds),
     parentOf: (id) => terminalOf(nodesStore.getState().nodes[id])?.spawnedBy,
     isManager: isManagerNode,
     missionGroups: missionGroups(nodesStore.getState().nodes),

@@ -384,7 +384,12 @@ function createGroup(callerId: string, args: Record<string, unknown>): ToolResul
   const grouping = groupingOf(elements, taken);
   if (grouping.blocked) return refused(g.blocked[grouping.blocked]);
   if (!grouping.nest && !grouping.members.some((e) => nodeKindOf(e) !== null)) return refused(g.noNode);
-  const pantheon = pantheonForNewGroup(workspaceId, elements);
+  // A group of agents is named from their names' set; a group of groups holds no agent, and takes a set no group uses.
+  const pantheon = pantheonForNewGroup(
+    workspaceId,
+    elements,
+    grouping.nest ? [] : grouping.members.map((e) => e.id),
+  );
   const made = grouping.nest ? withNewNest(elements, grouping.nest, pantheon) : withNewGroup(elements, grouping.members, pantheon);
   const next = renamedGroup(made.elements, made.frame.id, title) ?? made.elements;
   // What it holds, as the user is told it: its agents, else its nodes; a nest, its groups.

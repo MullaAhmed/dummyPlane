@@ -90,6 +90,28 @@ export function nextPantheon(used: readonly (string | null | undefined)[]): Pant
  */
 const stem = (name: string) => name.replace(/\s+\d+$/, "").toLowerCase();
 
+/** The set a name comes from, by its first word ("Thor 2" is Marvel's); null for a name no set holds (one the user gave). */
+export function pantheonOfName(name: string): PantheonId | null {
+  const word = stem(name.trim());
+  return PANTHEONS.find((p) => p.names.some((n) => n.toLowerCase() === word))?.id ?? null;
+}
+
+/**
+ * The set most of `names` come from, in their order the first one's on a tie: what a group made round agents that
+ * already have names is named after, so that its title and their names agree. Null when none of them comes from a set.
+ */
+export function pantheonOfNames(names: readonly string[]): PantheonId | null {
+  const counts = new Map<PantheonId, number>();
+  for (const name of names) {
+    const id = pantheonOfName(name);
+    if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  // A Map keeps the order its keys came in: on a tie, the set of the first name stays.
+  let best: PantheonId | null = null;
+  for (const [id, count] of counts) if (best === null || count > counts.get(best)!) best = id;
+  return best;
+}
+
 /**
  * The first name of the set that nobody has (`taken`: the agents alive or on the canvas in the project, and the
  * members of its running missions). Once the whole set is in use, the first free name of another set, in order, so

@@ -5,7 +5,7 @@ import { nodeKindOf } from "@/canvas/nodeElement";
 import { cachedElements } from "@/canvas/sceneCache";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
-import { nextName, nextPantheon, pantheonById } from "./names";
+import { nextName, nextPantheon, pantheonById, pantheonOfNames } from "./names";
 
 /**
  * Names a new agent of `workspaceId` must not take: those of the terminals of every workspace of its project, and of
@@ -49,11 +49,21 @@ export async function nameForNewAgent(workspaceId: string, groupPantheon?: strin
 }
 
 /**
- * The pantheon of a new group: the first one neither the groups nor the agents outside them use. The groups are those on
- * screen, or those of `elements` when given: the scene of a workspace that may not be the one on screen (an agent's
- * create_group, `@/mcp/nodeEdits`).
+ * The pantheon of a new group. Made round agents that already have names (`memberIds`: a selection, a link, an agent's
+ * create_group, a spawner's family), the set most of their names come from, the first one's on a tie: the group is
+ * titled after it and the agents who join it later are named from it, so a group of Thor and Hulk is "Marvel", never
+ * another set's name. Otherwise (new agents, or none of them named from a set), the first set neither the groups nor
+ * the agents outside them use. The groups are those on screen, or those of `elements` when given: the scene of a
+ * workspace that may not be the one on screen (an agent's create_group, `@/mcp/nodeEdits`).
  */
-export function pantheonForNewGroup(workspaceId: string, elements?: readonly ExcalidrawElement[]): string {
+export function pantheonForNewGroup(workspaceId: string, elements?: readonly ExcalidrawElement[], memberIds: readonly string[] = []): string {
+  const nodes = nodesStore.getState().nodes;
+  const names = memberIds.flatMap((id) => {
+    const node = nodes[id];
+    return node?.kind === "terminal" && node.payload.name ? [node.payload.name] : [];
+  });
+  const theirs = pantheonOfNames(names);
+  if (theirs) return theirs;
   const workspace = workspacesStore.getState().workspaces.find((w) => w.id === workspaceId);
   return nextPantheon([workspace?.pantheon, ...groupPantheons(elements ? framesFromScene(elements) : canvasStore.getState().frames)]);
 }

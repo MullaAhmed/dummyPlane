@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { nextName, nextPantheon, PANTHEONS, pantheonById } from "./names";
+import { nextName, nextPantheon, PANTHEONS, pantheonById, pantheonOfName, pantheonOfNames } from "./names";
 
 describe("pantheons", () => {
   it("has 5 pantheons of 16 distinct names", () => {
@@ -86,5 +86,23 @@ describe("nextName", () => {
 
   it("draws from the pantheon an old mythology reads as", () => {
     expect(nextName("greek", [])).toBe("Thor");
+  });
+});
+
+describe("the set a group of named agents is named after", () => {
+  it("finds a name's set by its first word, in any case, and none for a name no set holds", () => {
+    expect(pantheonOfName("Thor")).toBe("marvel");
+    expect(pantheonOfName("thor 2")).toBe("marvel");
+    expect(pantheonOfName("Celaena")).toBe("throne-of-glass");
+    expect(pantheonOfName("Builder")).toBeNull();
+  });
+
+  it("takes the set most names come from, the first one's on a tie, and none when no name is a set's", () => {
+    expect(pantheonOfNames(["Flash", "Cyborg", "Aquaman", "Rowan"])).toBe("dc");
+    expect(pantheonOfNames(["Rowan", "Thor", "Hulk"])).toBe("marvel");
+    expect(pantheonOfNames(["Rowan", "Thor"])).toBe("throne-of-glass");
+    expect(pantheonOfNames(["Builder", "Thor"])).toBe("marvel");
+    expect(pantheonOfNames(["Builder"])).toBeNull();
+    expect(pantheonOfNames([])).toBeNull();
   });
 });

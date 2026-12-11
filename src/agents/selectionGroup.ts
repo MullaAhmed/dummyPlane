@@ -326,9 +326,10 @@ function labelShows(frame: Rect, view: CanvasView): boolean {
  * beside its agent (./placeBeside.ts), which grows the frame and makes room for it.
  */
 export function withNewGroup(elements: readonly ExcalidrawElement[], members: readonly ExcalidrawElement[], pantheon: string): { elements: ExcalidrawElement[]; frame: ExcalidrawElement } {
-  // The pantheon is unused by the other groups, so its label is a name no other group has; the agents keep theirs.
-  const name = PANTHEONS.find((p) => p.id === pantheon)?.label ?? pantheon;
+  // Its set's name: the set its agents' names come from (`pantheonForNewGroup`), so the title and their names agree.
+  // Another group may have that name already: this one is numbered ("Marvel 2"), as two groups are told apart by it.
   const live = elements.filter((e) => !e.isDeleted);
+  const name = freeGroupName(live, PANTHEONS.find((p) => p.id === pantheon)?.label ?? pantheon);
   const { box, outputs, enclosed } = groupBox(live, members);
   const frame = createGroupFrame(frameAround([box]), name, { role: "general", pantheon });
   const children = new Set([...members.map((t) => t.id), ...outputs, ...enclosed]);
@@ -351,6 +352,13 @@ export function withNewGroup(elements: readonly ExcalidrawElement[], members: re
   return { elements: [...next], frame: next.find((e) => e.id === frame.id) ?? frame };
 }
 
+/** `label`, else `label 2`, `label 3`…: the first no group of `live` is named. */
+function freeGroupName(live: readonly ExcalidrawElement[], label: string): string {
+  const taken = new Set(live.flatMap((e) => (e.type === "frame" && groupInfoOf(e) ? [e.name ?? ""] : [])));
+  if (!taken.has(label)) return label;
+  for (let n = 2; ; n++) if (!taken.has(`${label} ${n}`)) return `${label} ${n}`;
+}
+
 /**
  * Wraps the selected terminals and items in a new group (`withNewGroup`) and starts naming
  * it: the frame and the members' `frameId` are one scene update, so one undo
@@ -368,7 +376,17 @@ export function groupSelection(ids: readonly string[], input: CameraInput): stri
   if (grouping.blocked || !canGroup(grouping)) return null;
   // Two groups or more: a nest around them (src/agents/nests.ts).
   const made = grouping.nest ? withNewNest(elements, grouping.nest, pantheonForNewGroup(workspaceId)) : null;
-  const { elements: next, frame } = made ?? withNewGroup(elements, grouping.members, pantheonForNewGroup(workspaceId));
+  const { elements: next, frame } =
+    made ??
+    withNewGroup(
+      elements,
+      grouping.members,
+      pantheonForNewGroup(
+        workspaceId,
+        undefined,
+        grouping.members.map((m) => m.id),
+      ),
+    );
   api.updateScene({
     elements: next,
     appState: { selectedElementIds: { [frame.id]: true }, selectedGroupIds: {}, activeEmbeddable: null },

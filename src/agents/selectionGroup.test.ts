@@ -284,6 +284,27 @@ describe("grouping the selection", () => {
     expect(second.name).toBe(PANTHEONS[1].label);
   });
 
+  it("names a group of agents that already have names after their names' set, numbered when another group has that name (Thor and Hulk: Marvel, then Marvel 2)", () => {
+    const before = nodesStore.getState().nodes;
+    const named = (id: string, name: string) => ({ id, workspaceId: "w1", kind: "terminal", payload: { name } });
+    nodesStore.setState({ nodes: { a: named("a", "Thor"), b: named("b", "Hulk"), c: named("c", "Loki"), d: named("d", "Celaena") } } as never);
+    try {
+      scene = [terminal("a", 0, 0), terminal("b", 800, 0), terminal("c", 0, 2000), terminal("d", 800, 2000)];
+      const firstId = groupSelection(["a", "b"], "keyboard");
+      const first = scene.find((e) => e.id === firstId)! as ExcalidrawElement & { name: string };
+      expect(groupInfoOf(first)).toMatchObject({ role: "general", pantheon: "marvel" });
+      expect(first.name).toBe("Marvel");
+      // Loki and Celaena: one each, the first one's set; Marvel is taken by the first group, so this one is numbered.
+      canvasStore.setState({ frames: framesFromScene(scene) });
+      const secondId = groupSelection(["c", "d"], "keyboard");
+      const second = scene.find((e) => e.id === secondId)! as ExcalidrawElement & { name: string };
+      expect(groupInfoOf(second)).toMatchObject({ pantheon: "marvel" });
+      expect(second.name).toBe("Marvel 2");
+    } finally {
+      nodesStore.setState({ nodes: before });
+    }
+  });
+
   it("puts the terminals and the drawing selected with them in the group and nothing else: the scene knows its members, the others are untouched", () => {
     const outside = terminal("out", 5000, 0);
     scene = [terminal("a", 0, 0), rectangle("r"), terminal("b", 800, 0), outside];

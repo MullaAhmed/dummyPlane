@@ -93,6 +93,13 @@ it("never links a plain shell", () => {
 });
 
 describe("makes the two agents a group", () => {
+  it("names the new group after the set the two agents' names come from (Batman and Cyborg: DC), never another set's", () => {
+    linkAgents("batman", "cyborg");
+    const [frame] = frames();
+    expect(groupInfoOf(frame)).toMatchObject({ pantheon: "dc" });
+    expect((frame as ExcalidrawElement & { name: string }).name).toBe("DC");
+  });
+
   it("wraps two agents in no group in a new one where they stand, with the wire, in one undo step", () => {
     const before = [rect(live("batman")), rect(live("cyborg"))];
     expect(linkAgents("batman", "cyborg")).toMatchObject({ kind: "grouped" });

@@ -50,8 +50,8 @@ export type NotGrouped =
 export type LinkOutcome = { kind: "grouped"; groupId: string } | { kind: "linked" } | ({ kind: "notGrouped" } & NotGrouped);
 
 export interface LinkGroupOptions {
-  /** The set the names of a new group's agents come from: one no group uses. */
-  pantheon: () => string;
+  /** The set the names of a new group's agents come from: that of its agents' names (`memberIds`), else one no group uses. */
+  pantheon: (memberIds: readonly string[]) => string;
   /** Who spawned a node (`spawnedBy`). */
   parentOf: ParentOf;
   /** A mission's Manager: it keeps its mission's group. */
@@ -104,7 +104,7 @@ export function withLinkGroup(elements: readonly ExcalidrawElement[], fromId: st
   const split = splitFamily(elements, [fromId, toId], new Set(), options.parentOf);
   if (split) return kept({ reason: "family", agent: split });
   if (!groupingOf(elements, [fromId, toId]).blocked) {
-    const made = withNewGroup(elements, [from, to], options.pantheon());
+    const made = withNewGroup(elements, [from, to], options.pantheon([from.id, to.id]));
     return { elements: made.elements, outcome: { kind: "grouped", groupId: made.frame.id } };
   }
   for (const [first, other] of [
@@ -112,7 +112,7 @@ export function withLinkGroup(elements: readonly ExcalidrawElement[], fromId: st
     [to, from],
   ]) {
     if (groupingOf(elements, [first.id]).blocked) continue;
-    const made = withNewGroup(elements, [first], options.pantheon());
+    const made = withNewGroup(elements, [first], options.pantheon([first.id, other.id]));
     const next = joined(made.elements, other, made.frame.id);
     if (next) return { elements: next, outcome: { kind: "grouped", groupId: made.frame.id } };
   }
@@ -229,11 +229,11 @@ function withAgentAndItem(
   if (split) return kept({ reason: "family", agent: split });
   const together = groupingOf(elements, [agentId, ...itemIds]);
   if (!together.blocked && itemIds.every((id) => together.members.some((m) => m.id === id))) {
-    const made = withNewGroup(elements, together.members, options.pantheon());
+    const made = withNewGroup(elements, together.members, options.pantheon(together.members.map((m) => m.id)));
     return { elements: made.elements, outcome: { kind: "grouped", groupId: made.frame.id } };
   }
   if (groupingOf(elements, [agentId]).blocked) return kept({ reason: "inTheWay" });
-  const made = withNewGroup(elements, [agent], options.pantheon());
+  const made = withNewGroup(elements, [agent], options.pantheon([agent.id]));
   // The item may have come in with its agent already (a board it opened: `strandedItems`; a drawing the frame covers).
   const inFrame = itemIds.every((id) => made.elements.find((e) => e.id === id)?.frameId === made.frame.id);
   return { elements: inFrame ? made.elements : place(made.elements), outcome: { kind: "grouped", groupId: made.frame.id } };

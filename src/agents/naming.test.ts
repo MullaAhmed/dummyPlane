@@ -85,6 +85,22 @@ it("gives a new group the first pantheon nobody in the workspace uses", async ()
   expect(pantheonForNewGroup("w1")).toBe("throne-of-glass");
 });
 
+it("gives a group made round named agents their names' set, used or not: most of them, the first one's on a tie", () => {
+  nodesStore.getState().update("a", { name: "Thor" });
+  nodesStore.getState().update("c", { name: "Hulk" });
+  canvasStore.getState().setFrames([groupFrame("g", "marvel")]); // another group uses Marvel already
+  expect(pantheonForNewGroup("w1", undefined, ["a", "c"])).toBe("marvel");
+  expect(pantheonForNewGroup("w1", undefined, ["b", "a", "c"])).toBe("marvel"); // Batman, Thor, Hulk
+  expect(pantheonForNewGroup("w1", undefined, ["b", "a"])).toBe("dc"); // one each: Batman's
+});
+
+it("gives a group whose agents carry no set's name the first set nobody uses, as a group of new agents", () => {
+  nodesStore.getState().update("a", { name: "Builder" });
+  canvasStore.getState().setFrames([groupFrame("g", "dc")]);
+  expect(pantheonForNewGroup("w1", undefined, ["a", "c", "gone"])).toBe(pantheonForNewGroup("w1"));
+  expect(pantheonForNewGroup("w1", undefined, ["a"])).toBe("marvel");
+});
+
 it("counts the old mythology a saved group has as the pantheon it reads as", async () => {
   await nameForNewAgent("w1"); // "dc"
   canvasStore.getState().setFrames([groupFrame("g", "greek")]); // reads as "marvel"
