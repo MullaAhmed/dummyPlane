@@ -47,7 +47,7 @@ it("toggles the agents panel and shows how many agents wait", async () => {
   host.remove();
 });
 
-it("opens the notes in their workspace tab, and shows when they are on screen", async () => {
+it("opens the memory, which holds the notes, in its workspace tab, and shows when it is on screen", async () => {
   projectsStore.setState({ activeId: "p1" });
   const openNotes = vi.fn(async () => "n1");
   workspacesStore.setState({ openNotes, activeId: "w1", workspaces: [{ id: "n1", projectId: "p1", name: "Notes", position: 1, pantheon: null, kind: "notes", folder: null }] } as never);
@@ -55,7 +55,7 @@ it("opens the notes in their workspace tab, and shows when they are on screen", 
   document.body.append(host);
   const root = createRoot(host);
   await act(async () => root.render(<ActivityRail />));
-  const notes = host.querySelector<HTMLButtonElement>('[aria-label="Notes"]')!;
+  const notes = host.querySelector<HTMLButtonElement>('[aria-label="Memory"]')!;
   // A workspace it goes to, not a toggle: it says where the user is (aria-current), never "not pressed" (P2-7).
   expect(notes.hasAttribute("aria-pressed")).toBe(false);
   expect(notes.hasAttribute("aria-current")).toBe(false);
@@ -68,7 +68,7 @@ it("opens the notes in their workspace tab, and shows when they are on screen", 
   host.remove();
 });
 
-it("shows when the Settings tab is on screen: the gear says where the user is, as the Notes button does", async () => {
+it("shows when the Settings tab is on screen: the gear says where the user is, as the Memory button does", async () => {
   projectsStore.setState({ activeId: "p1" });
   workspacesStore.setState({
     activeId: "w1",
@@ -88,11 +88,11 @@ it("shows when the Settings tab is on screen: the gear says where the user is, a
   await act(async () => workspacesStore.setState({ activeId: "s1" }));
   expect(gear.getAttribute("aria-current")).toBe("page");
   expect(gear.hasAttribute("aria-pressed")).toBe(false);
-  // Only the Settings tab lights it, and the Notes button stays unlit then.
-  expect(host.querySelector('[aria-label="Notes"]')!.hasAttribute("aria-current")).toBe(false);
+  // Only the Settings tab lights it, and the Memory button stays unlit then.
+  expect(host.querySelector('[aria-label="Memory"]')!.hasAttribute("aria-current")).toBe(false);
   await act(async () => workspacesStore.setState({ activeId: "n1" }));
   expect(gear.hasAttribute("aria-current")).toBe(false);
-  expect(host.querySelector('[aria-label="Notes"]')!.getAttribute("aria-current")).toBe("page");
+  expect(host.querySelector('[aria-label="Memory"]')!.getAttribute("aria-current")).toBe("page");
   await act(async () => workspacesStore.setState({ activeId: "w1" }));
   expect(gear.hasAttribute("aria-current")).toBe(false);
   projectsStore.setState({ activeId: null });

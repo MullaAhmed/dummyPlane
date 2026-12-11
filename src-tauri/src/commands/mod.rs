@@ -4,6 +4,7 @@ pub mod app;
 pub mod fleet_types;
 pub mod git;
 pub mod github;
+pub mod memory;
 pub mod mission;
 pub mod notes;
 pub mod output_image;

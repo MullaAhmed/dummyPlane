@@ -159,7 +159,7 @@ describe("the layer zones", () => {
     for (const file of ["agents/AgentsPanel.tsx", "shell/ProjectView.tsx"]) {
       expect(readSource(file), file).toContain("LANE_RIGHT");
     }
-    for (const file of ["git/GitWindow.tsx", "review/ReviewPanel.tsx", "studio/CodeWorkspace.tsx", "notes/NotesWorkspace.tsx", "shell/PanelSkeleton.tsx"]) {
+    for (const file of ["git/GitWindow.tsx", "review/ReviewPanel.tsx", "studio/CodeWorkspace.tsx", "memory/MemoryWorkspace.tsx", "shell/PanelSkeleton.tsx"]) {
       expect(readSource(file), file).toContain("useWorkWindowPlace()");
       expect(readSource(file), file).not.toMatch(/pr-18|right-18/);
     }

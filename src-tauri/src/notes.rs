@@ -60,17 +60,17 @@ pub fn is_valid_name(name: &str) -> bool {
         && !name.contains(char::is_control)
 }
 
-fn note_file(name: &str) -> Result<String, String> {
+pub(crate) fn note_file(name: &str) -> Result<String, String> {
     if !is_valid_name(name) {
         return Err(format!("note name refused: {name}"));
     }
     Ok(format!("{name}{EXTENSION}"))
 }
 
-/// The notes folder, which may not exist yet, and never outside the project:
-/// a `.dummyplane` or `notes` link that leaves it is refused.
-fn notes_root(project: &Path, create: bool) -> Result<PathBuf, String> {
-    let root = studio::resolve(project, NOTES_FOLDER)?;
+/// A folder of the project that holds Markdown files, which may not exist yet, and never
+/// outside the project: a link on its way that leaves it is refused.
+pub(crate) fn folder_root(project: &Path, folder: &str, create: bool) -> Result<PathBuf, String> {
+    let root = studio::resolve(project, folder)?;
     if !create {
         return Ok(root);
     }
@@ -79,13 +79,18 @@ fn notes_root(project: &Path, create: bool) -> Result<PathBuf, String> {
     let real = std::fs::canonicalize(&root).map_err(|err| err.to_string())?;
     let base = std::fs::canonicalize(project).map_err(|err| err.to_string())?;
     if !real.starts_with(&base) {
-        return Err(format!("path refused: {NOTES_FOLDER}"));
+        return Err(format!("path refused: {folder}"));
     }
     Ok(real)
 }
 
-/// Names of the folder's notes, in the list's order, and how many cannot be notes.
-fn candidates(root: &Path) -> Result<(Vec<String>, u32), String> {
+/// The notes folder: `.dummyplane` or `notes` may be a link, and one that leaves the project is refused.
+fn notes_root(project: &Path, create: bool) -> Result<PathBuf, String> {
+    folder_root(project, NOTES_FOLDER, create)
+}
+
+/// Names of the folder's files that can be notes, in the list's order, and how many cannot be.
+pub(crate) fn names_in(root: &Path) -> Result<(Vec<String>, u32), String> {
     let entries = match std::fs::read_dir(root) {
         Ok(entries) => entries,
         Err(err) if err.kind() == ErrorKind::NotFound => return Ok((Vec::new(), 0)),
@@ -114,7 +119,7 @@ fn candidates(root: &Path) -> Result<(Vec<String>, u32), String> {
 
 fn all_within(project: &Path, max_notes: usize, max_bytes: u64) -> Result<NoteList, String> {
     let root = notes_root(project, false)?;
-    let (names, mut skipped) = candidates(&root)?;
+    let (names, mut skipped) = names_in(&root)?;
     let mut notes = Vec::new();
     let mut total = 0;
     for (index, name) in names.iter().enumerate() {
@@ -193,8 +198,19 @@ pub enum RemoveOutcome {
 /// so that the removal can be undone: a note that cannot be read (binary, too big, not UTF-8) is
 /// not removed here.
 pub fn remove(project: &Path, name: &str, expected: Option<&str>) -> Result<RemoveOutcome, String> {
-    let file = note_file(name)?;
+    // The name first: a refused one never reaches the disk.
+    note_file(name)?;
     let root = notes_root(project, false)?;
+    remove_in(&root, name, expected)
+}
+
+/// `remove`, once the folder is known: the memory's facts go the same way.
+pub(crate) fn remove_in(
+    root: &Path,
+    name: &str,
+    expected: Option<&str>,
+) -> Result<RemoveOutcome, String> {
+    let file = note_file(name)?;
     let gone = Ok(RemoveOutcome::Conflict { disk: None });
     if !root.is_dir() {
         return gone;
@@ -206,14 +222,14 @@ pub fn remove(project: &Path, name: &str, expected: Option<&str>) -> Result<Remo
         Err(err) if err.kind() == ErrorKind::NotFound => return gone,
         Err(err) => return Err(err.to_string()),
     }
-    let OpenedFile { text, version } = studio::read(&root, &file)?;
+    let OpenedFile { text, version } = studio::read(root, &file)?;
     if expected != Some(version.as_str()) {
         return Ok(RemoveOutcome::Conflict {
             disk: Some(version),
         });
     }
     // Checked again as late as it can be: a change in between is a conflict, not a loss.
-    let disk = studio::version(&root, &file)?;
+    let disk = studio::version(root, &file)?;
     if disk.as_deref() != Some(version.as_str()) {
         return Ok(RemoveOutcome::Conflict { disk });
     }
@@ -286,10 +302,10 @@ pub fn attached_of_node(conn: &Connection, node_id: &str) -> AppResult<Vec<Strin
 pub fn for_agent(project: &Path, attached: &[String]) -> Result<Vec<AgentNote>, String> {
     let root = notes_root(project, false)?;
     let wanted: BTreeSet<String> = attached.iter().map(|name| name.to_lowercase()).collect();
-    let (names, _) = candidates(&root)?;
+    let (names, _) = names_in(&root)?;
     Ok(names
         .into_iter()
-        // A link is no note: `candidates` leaves it for a read to refuse, and there is none here.
+        // A link is no note: `names_in` leaves it for a read to refuse, and there is none here.
         .filter(|name| {
             root.join(format!("{name}{EXTENSION}"))
                 .symlink_metadata()

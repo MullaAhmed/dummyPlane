@@ -9,6 +9,7 @@ import { gitMessages } from "@/git/messages";
 import { homeMessages } from "@/home/messages";
 import { kanbanMessages } from "@/kanban/messages";
 import { loopsMessages } from "@/loops/messages";
+import { memoryMessages } from "@/memory/messages";
 import { missionMessages } from "@/mission/messages";
 import { nodesMessages } from "@/nodes/messages";
 import { noteMessages } from "@/nodes/note/messages";
@@ -82,7 +83,7 @@ const TITLES: [string, string][] = [
   [messages(nodesMessages).terminal.duplicateFailed, "Could not duplicate the terminal"],
   [messages(noteMessages).addFailed, "Could not add the note"],
   [messages(outputMessages).copyFailed, "Could not copy to the clipboard"],
-  [messages(notesMessages).openFailed, "Could not open the notes"],
+  [messages(memoryMessages).openFailed, "Could not open the memory"],
   [messages(presetsMessages).toast.failed, "Could not change the presets"],
   [messages(storeMessages).saveFailed, "Could not save your last change"],
   [messages(studioMessages).saveFailed("src/a.ts"), "Could not save src/a.ts"],

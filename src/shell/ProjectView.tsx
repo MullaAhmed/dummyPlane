@@ -40,7 +40,7 @@ import { errorDetail } from "@/lib/errorToast";
 
 // CodeMirror and its languages load with the first opening, not with the application.
 const CodeWorkspace = lazy(() => import("@/studio/CodeWorkspace").then((m) => ({ default: m.CodeWorkspace })));
-const NotesWorkspace = lazy(() => import("@/notes/NotesWorkspace"));
+const MemoryWorkspace = lazy(() => import("@/memory/MemoryWorkspace"));
 
 const useActiveWorkspace = () => useWorkspaces((s) => s.activeId);
 
@@ -117,7 +117,7 @@ export function ProjectView() {
             ) : kind === "notes" ? (
               projectId && (
                 <Suspense fallback={<PanelSkeleton label={t.loading} />}>
-                  <NotesWorkspace projectId={projectId} />
+                  <MemoryWorkspace projectId={projectId} />
                 </Suspense>
               )
             ) : kind === "settings" ? (

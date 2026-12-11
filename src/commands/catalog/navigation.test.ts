@@ -130,7 +130,7 @@ describe("Navigation", () => {
       "Zoom 100%",
       "Write an instruction",
       "Hide the Agents panel",
-      "Notes",
+      "Memory",
       "Git window",
       "Home",
       "Close the project",
@@ -176,11 +176,12 @@ describe("Navigation", () => {
   });
 });
 
-describe("Notes", () => {
+describe("Memory", () => {
   it("opens from the palette, in a project only", () => {
     const notes = find(NAVIGATION, "notes.open");
-    expect(labelOf(notes, busy)).toBe("Notes");
-    expect(notes.keywords).toContain("memory");
+    // The tab holds the notes: "notes" still finds it.
+    expect(labelOf(notes, busy)).toBe("Memory");
+    expect(notes.keywords).toEqual(expect.arrayContaining(["notes", "instructions", "learned"]));
     expect(notes.available(home)).toBe(false);
     expect(notes.available(busy)).toBe(true);
     // In a workspace tab of their own, as the code is.

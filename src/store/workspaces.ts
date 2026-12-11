@@ -64,13 +64,21 @@ export interface WorkspacesState {
 type SingleKind = Exclude<WorkspaceKind, "canvas">;
 
 /** The names the project's single tabs are created with; its keys are the single kinds, read here and by `isCanvas` alike. */
-const SINGLE_NAMES: Record<SingleKind, string> = { code: "Code", notes: "Notes", settings: "Settings" };
+/** The notes tab is the Memory tab (`@/memory/MemoryWorkspace`): its kind stays `notes`, as saved, and its name is the tab's. */
+const SINGLE_NAMES: Record<SingleKind, string> = { code: "Code", notes: "Memory", settings: "Settings" };
+/** What the notes tab was created as before it held the whole memory: a tab still under that name reads under the new one. */
+const FORMER_NOTES_NAME = "Notes";
 
 const SINGLE_KINDS: readonly string[] = Object.keys(SINGLE_NAMES);
 const isSingleKind = (kind: string | undefined): kind is SingleKind => kind !== undefined && SINGLE_KINDS.includes(kind);
 
 /** Older rows (and an unknown kind) read as a canvas; one without a folder, as the project's own. */
-const withKind = (w: Workspace): Workspace => ({ ...w, kind: isSingleKind(w.kind) ? w.kind : "canvas", folder: w.folder ?? null });
+const withKind = (w: Workspace): Workspace => ({
+  ...w,
+  kind: isSingleKind(w.kind) ? w.kind : "canvas",
+  name: w.kind === "notes" && w.name === FORMER_NOTES_NAME ? SINGLE_NAMES.notes : w.name,
+  folder: w.folder ?? null,
+});
 
 export const isCode = (w: Workspace | undefined) => w?.kind === "code";
 export const isNotes = (w: Workspace | undefined) => w?.kind === "notes";

@@ -23,7 +23,9 @@ use crate::agents::{
     claude_settings, claude_theme, codex_profile, forked_skills, mcp_files, presets, prompts,
 };
 use crate::agents::{codex_usage, extras, gemini_extension, gemini_policy, gemini_usage, models};
+use crate::db::Db;
 use crate::error::{AppError, AppResult};
+use crate::memory;
 use crate::pty::shell::{
     Agent, AgentHooks, ClaudeLaunch, CodexLaunch, find_git_bash, usable_add_dir, which_locate,
 };
@@ -471,6 +473,27 @@ pub fn hook_urls(server: &HookServer, node_id: &str) -> HookUrls {
     }
 }
 
+/// The project's memory as a new session reads it (`crate::memory`): the user's instructions, every project's then
+/// this one's, and the newest facts its agents saved, told after its role. None when there is nothing to say; what
+/// cannot be read is left out and logged: a launch is never refused for it. A session outside any project still
+/// reads the instructions for every project.
+fn memory_block(app: &AppHandle, node_id: &str, cwd: &std::path::Path) -> Option<String> {
+    let db = app.try_state::<Db>()?;
+    let (project, global) = db
+        .with(|conn| {
+            Ok((
+                memory::project_for_launch(conn, node_id, cwd),
+                memory::global_instructions(conn),
+            ))
+        })
+        .inspect_err(|err| log::warn!("memory of {node_id} left out of its launch: {err}"))
+        .ok()?;
+    match project {
+        Some(project) => memory::block_of(&project, &global),
+        None => memory::launch_block(&global, "", &[]),
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn hooks_for(
     app: &AppHandle,
@@ -491,6 +514,11 @@ pub fn hooks_for(
         return AgentHooks::default();
     };
     let urls = hook_urls(server, node_id);
+    // Read once, for whichever CLI starts: the block that follows its role and its preset's instructions.
+    let memory = match agent {
+        Agent::Claude | Agent::Codex | Agent::Gemini => memory_block(app, node_id, cwd),
+        _ => None,
+    };
     match agent {
         Agent::Claude => {
             // The user's own status line goes on showing, after dummyPlane has read the usage.
@@ -613,18 +641,22 @@ pub fn hooks_for(
                 &server.mcp_url(),
                 &token,
                 &servers,
+                // The memory after the role and the preset's instructions; the answer's style last, over all of it.
                 &extensions::with_answer_style(
-                    &presets::prompt(
-                        &prompts::with_fleet_type(
-                            &prompts::with_presets_hint(
-                                prompts::for_role(role),
+                    &memory::with_block(
+                        &presets::prompt(
+                            &prompts::with_fleet_type(
+                                &prompts::with_presets_hint(
+                                    prompts::for_role(role),
+                                    role,
+                                    claude.is_some_and(|c| c.presets_hint),
+                                ),
                                 role,
-                                claude.is_some_and(|c| c.presets_hint),
+                                claude.and_then(|c| c.fleet_type.as_deref()),
                             ),
-                            role,
-                            claude.and_then(|c| c.fleet_type.as_deref()),
+                            preset,
                         ),
-                        preset,
+                        memory.as_deref(),
                     ),
                     style.rules.as_deref(),
                 ),
@@ -656,7 +688,7 @@ pub fn hooks_for(
                 return hooks;
             };
             let role = launch.role;
-            let prompt = codex_prompt(launch);
+            let prompt = memory::with_block(&codex_prompt(launch), memory.as_deref());
             let profile = codex_profile::Profile {
                 mcp_url: &server.mcp_url(),
                 prompt: &prompt,
@@ -705,7 +737,7 @@ pub fn hooks_for(
             hooks
         }
         // Every CLI is named: a new one does not compile until its arm says what dummyPlane gives it (`agents::cli`).
-        Agent::Gemini => gemini_hooks(&state, server, node_id, launch),
+        Agent::Gemini => gemini_hooks(&state, server, node_id, launch, memory.as_deref()),
         Agent::Qwen => AgentHooks::default(),
         Agent::Cursor => AgentHooks::default(),
         Agent::Grok => AgentHooks::default(),
@@ -748,19 +780,21 @@ fn gemini_prompt(launch: Option<&AgentLaunch>) -> String {
     )
 }
 
-/// What a Gemini launch gets once the person has linked the `dummyplane` extension (AN-23): the role in a file the
-/// extension's hook reads, and the values it needs in the terminal's environment (`gemini_extension::session_env`).
+/// What a Gemini launch gets once the person has linked the `dummyplane` extension (AN-23): the role, and the project's
+/// memory after it, in a file the extension's hook reads, and the values it needs in the terminal's environment
+/// (`gemini_extension::session_env`).
 /// Nothing without the extension: Gemini then runs on its flags alone, and nothing is written for it.
 fn gemini_hooks(
     state: &AgentState,
     server: &hooks_server::HookServer,
     node_id: &str,
     launch: Option<&AgentLaunch>,
+    memory: Option<&str>,
 ) -> AgentHooks {
     if !gemini_extension::linked() || !hooks_server::valid_node_id(node_id) {
         return AgentHooks::default();
     }
-    let prompt = gemini_prompt(launch);
+    let prompt = memory::with_block(&gemini_prompt(launch), memory);
     let role_file = state.mcp_dir.join(format!("{node_id}.md"));
     let written = std::fs::create_dir_all(&state.mcp_dir)
         .and_then(|()| std::fs::write(&role_file, prompt))

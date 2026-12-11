@@ -6,7 +6,6 @@ export const notesMessages = defineMessages({
   saving: "Saving…",
   modified: "Unsaved changes",
   refresh: "Refresh",
-  openFailed: "Could not open the notes",
   tabEdit: "Edit",
   tabRead: "Read",
   tabGraph: "Graph",
@@ -48,7 +47,7 @@ export const notesMessages = defineMessages({
     cancel: "Cancel",
   },
   tool: {
-    description: "The project's Markdown notes, its memory (.dummyplane/notes/). Without arguments: the list, with those attached to your group. With name: the text of a note. Read-only.",
+    description: "The project's Markdown notes (.dummyplane/notes/), a part of its memory. Without arguments: the list, with those attached to your group. With name: the text of a note. Read-only.",
     name: "Name of a note from the list, without extension.",
     noName: "name must be a text.",
     none: "No notes in this project.",

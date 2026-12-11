@@ -15,7 +15,9 @@ import { subagentSettingsStore } from "@/app/subagentSettings";
 import { themeStore } from "@/app/theme";
 import { updatesStore } from "@/app/updates";
 import { fleetAgentStore } from "@/fleet/fleetAgent";
+import { memoryStore } from "@/memory/memoryStore";
 import { projectsStore } from "@/store/projects";
+import { workspacesStore } from "@/store/workspaces";
 import { SettingsHost } from "./SettingsPage";
 import { openSettings, settingsPageStore } from "./settingsStore";
 import type { SettingsSectionId } from "./sections";
@@ -109,7 +111,8 @@ describe("Agents", () => {
     // No choice saved: the list still shows the CLI in use, never a value its own question would not tick.
     await show("fleets");
     const row = () => document.querySelector<HTMLElement>('[data-section-content="fleets"] [data-fleet-agent]')!;
-    await vi.waitFor(() => expect(row()).not.toBeNull());
+    // The Fleets section loads on demand: its first load, on a cold cache or a busy machine, takes more than waitFor's second.
+    await vi.waitFor(() => expect(row()).not.toBeNull(), { timeout: 15_000 });
     // In one line beside the section's tabs, named for what it is.
     expect(row().textContent).toContain("Fleets run on");
     const trigger = row().querySelector<HTMLElement>('[role="combobox"]')!;
@@ -122,7 +125,7 @@ describe("Agents", () => {
     expect(fleetAgentStore.getState().agent).toBe("codex");
     expect(saved).toContainEqual({ key: "fleet.agent", value: "codex" });
     fleetAgentStore.setState({ agent: null });
-  });
+  }, 30_000);
 
   it("points from the Default agent to the repo's default presets, in Agent presets (NAV-02)", async () => {
     const content = await show("agents");
@@ -141,6 +144,26 @@ describe("Agents", () => {
     await act(async () => box.click());
     expect(modelRouterStore.getState().on).toBe(false);
     expect(saved).toEqual([{ key: "agents.modelRouter", value: false }]);
+  });
+
+  it("points from the models to where routing is steered in words: the Memory tab's instructions, in a project", async () => {
+    // With no project open there is no Memory tab: the row says so, and its button rests.
+    const { view, activeId } = projectsStore.getState();
+    projectsStore.setState({ view: "home", activeId: null });
+    const row = () => document.querySelector<HTMLElement>('[data-section-content="agents"] [data-setting="routing-guidance"]')!;
+    await show("agents");
+    expect(row().textContent).toContain("Guidance in words");
+    expect(row().textContent).toContain("Open a project to write it");
+    expect(row().querySelector("button")!.disabled).toBe(true);
+    const openNotes = vi.fn(async () => "n1");
+    workspacesStore.setState({ openNotes } as never);
+    memoryStore.setState({ view: "notes" });
+    await act(async () => projectsStore.setState({ view: "project", activeId: "p1" }));
+    expect(row().textContent).toContain("agents read it before they hand work out");
+    await act(async () => row().querySelector("button")!.click());
+    expect(memoryStore.getState().view).toBe("instructions");
+    expect(openNotes).toHaveBeenCalled();
+    projectsStore.setState({ view, activeId });
   });
 
   it("opens with the Default agent, \"the one you launched last\" until a CLI is fixed, and lists the CLIs with the missing ones greyed and saying why", async () => {

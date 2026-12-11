@@ -1,0 +1,86 @@
+import { defineMessages, plural } from "@/i18n";
+
+const count = (value: number) => value.toLocaleString("en-US");
+
+export const memoryMessages = defineMessages({
+  title: "Memory",
+  openFailed: "Could not open the memory",
+  views: { instructions: "Instructions", learned: "Learned", notes: "Notes" },
+  viewsLabel: "What the memory holds",
+  instructions: {
+    intro: "What every agent of this project follows. A session reads them when it starts; one already running reads a change the next time it looks at the memory.",
+    project: {
+      title: "This project",
+      where: "Kept in .dummyplane/memory/instructions.md: commit it to share it with the repo",
+      label: "Instructions for this project",
+      placeholder: "Never touch the release workflow\nAsk before a migration\nSearches go to the cheapest model, design to the strongest",
+    },
+    global: {
+      title: "Every project",
+      where: "Kept on this PC by dummyPlane, for all your projects",
+      label: "Instructions for every project",
+      placeholder: "Answer in short sentences\nNever push without asking",
+    },
+    reading: "Reading the instructions…",
+    saving: "Saving…",
+    saved: "Saved",
+    unsaved: "Unsaved changes",
+    save: "Save",
+    /** `used`: the characters of both fields together; `cap`: how many a new session reads. */
+    budget: (used: number, cap: number) => `${count(used)} of ${count(cap)} characters read at launch`,
+    over: (used: number, cap: number) => `${count(used)} characters: a session reads the first ${count(cap)} at launch, every project's first, and the rest when it looks at the memory`,
+    readFailed: "Could not read the instructions",
+    readNext: "Check that .dummyplane/memory can be read, then open the tab again",
+    saveFailed: "Could not save the instructions",
+    saveNext: "Check that .dummyplane/memory can be written, then save again",
+    globalSaveNext: "Your text is still in the field: save again",
+    changedOnDisk: "instructions.md changed on the disk since you opened it",
+    changedNext: "Nothing was saved. Load the disk's text, or keep yours over it",
+    loadDisk: "Load the disk's",
+    keepMine: "Keep mine",
+  },
+  learned: {
+    searchLabel: "Search what agents learned",
+    searchPlaceholder: (facts: number) => `Search ${plural(facts, "fact", "facts")}…`,
+    refresh: "Refresh",
+    reading: "Reading what agents learned…",
+    readFailed: "Could not read what agents learned",
+    readNext: "Check that .dummyplane/memory/learned can be read, then refresh",
+    emptyTitle: "Nothing learned yet",
+    empty: "Agents save here what the next one would have to find again: a broken tool and the way round it, what ran faster, a trap in the tests. Each new agent starts with the newest.",
+    toInstructions: "Write instructions",
+    noResult: "No fact matches",
+    /** Who saved a fact, and the day. */
+    by: (by: string, day: string) => (by && day ? `${by} · ${day}` : by || day),
+    byHand: "Written by hand",
+    /** After the day, in the quieter ink: a fact this old may no longer be true. */
+    old: (days: number) => `${days} days old`,
+    fresh: "New since you last looked",
+    edit: (name: string) => `Edit the fact ${name}`,
+    remove: (name: string) => `Delete the fact ${name}`,
+    textLabel: "The fact",
+    aboutLabel: "About",
+    aboutPlaceholder: "tooling, tests, routing…",
+    save: "Save",
+    cancel: "Cancel",
+    emptyText: "A fact needs its text",
+    tooLong: (length: number, max: number) => `${count(length)} characters: a fact holds ${count(max)} at most`,
+    saveFailed: "Could not save the fact",
+    changedSince: "This fact changed on the disk meanwhile: the list was read again, nothing was saved",
+    removed: "Fact deleted",
+    undo: "Undo",
+    removeFailed: "Could not delete the fact",
+    undoFailed: "Could not put the fact back",
+    /** The files that are no facts, under the list. */
+    skipped: (files: number) => `${plural(files, "file not shown", "files not shown")}: binary, too big or past the limit`,
+    total: (facts: number, max: number) => `${count(facts)} of ${count(max)} facts`,
+    where: "Kept in .dummyplane/memory/learned, one file a fact",
+  },
+  /** Settings > Agents, under the models: where routing is steered in words. */
+  pointer: {
+    label: "Guidance in words",
+    line: "Say which model or agent to use for what, as an instruction: agents read it before they hand work out",
+    noProject: "Open a project to write it: instructions are kept in its Memory tab",
+    open: "Open Memory",
+  },
+});

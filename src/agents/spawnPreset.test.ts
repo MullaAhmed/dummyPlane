@@ -579,6 +579,8 @@ describe("spawn_agent's description", () => {
       "skills, mcp_servers and plugins are all required: choose each for this sub-agent's task, only what the task needs, among what installed_extras lists for its CLI in your folder, and give [] for a kind it needs none of; a call that leaves one out is refused, and none is left to the CLI's defaults. Call installed_extras before your first spawn_agent to see the names. A plugin's own skills and MCP servers come with it; the dummyplane server is always kept.",
     );
     expect(tool.description.endsWith("the dummyplane server is always kept.")).toBe(true);
+    // Where the user steers routing in words: the memory, read before a level or a model is chosen.
+    expect(tool.description).toContain("Before you choose its level or its model, read the project's memory (the memory tool)");
     expect(tool.inputSchema.properties).not.toHaveProperty("preset");
     expect(tool.inputSchema.required).toEqual(["task", "skills", "mcp_servers", "plugins"]);
     expect(tool.inputSchema.properties.skills.description.startsWith("Required: the skills the sub-agent gets")).toBe(true);

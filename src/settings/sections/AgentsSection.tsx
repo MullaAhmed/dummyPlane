@@ -10,15 +10,19 @@ import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMessages } from "@/i18n";
 import { AGENT_IDS } from "@/ipc/pty";
+import { openMemory } from "@/memory/memoryStore";
+import { memoryMessages } from "@/memory/messages";
 import { shellMessages } from "@/shell/messages";
+import { useProjects } from "@/store/projects";
 import { settingsMessages } from "../messages";
 import { openSettings } from "../settingsStore";
 import { ModelLevels } from "../ModelLevels";
 import { GroupBlock, SETTING_HINT, SettingRow, SettingsGroup, ToggleRow } from "../parts";
 
 /**
- * Agents: what a launch starts, how sub-agents run, and the model router with its models by level. The CLI the Fleet
- * runs on is with the Fleets (`FleetAgentRow`, Settings > Fleets).
+ * Agents: what a launch starts, how sub-agents run, and the model router with its models by level, and the way to where
+ * routing is steered in words (the Memory tab's instructions). The CLI the Fleet runs on is with the Fleets
+ * (`FleetAgentRow`, Settings > Fleets).
  */
 export function AgentsSection() {
   const t = useMessages(shellMessages).settings;
@@ -27,6 +31,9 @@ export function AgentsSection() {
   const maxSpawned = useSubagentSettings((state) => state.maxSpawned);
   const stopFinished = useSubagentSettings((state) => state.stopFinished);
   const modelRouter = useModelRouter((state) => state.on);
+  const guidance = useMessages(memoryMessages).pointer;
+  // The instructions are written in a project's Memory tab: with none open, the row says so and its button rests.
+  const inProject = useProjects((state) => state.view === "project" && state.activeId !== null);
   const defaultChoice = useDefaultAgent((state) => state.choice);
   const agents = useAgents((state) => state.agents);
   const agentsKnown = useAgents((state) => state.loaded);
@@ -136,6 +143,18 @@ export function AgentsSection() {
         <GroupBlock>
           <ModelLevels />
         </GroupBlock>
+        {/* What no list can say ("searches to the cheapest, design to the strongest") is an instruction: agents read it before they hand work out. */}
+        <SettingRow
+          data-setting="routing-guidance"
+          label={guidance.label}
+          hint={inProject ? guidance.line : guidance.noProject}
+          labels={false}
+          control={({ describedBy }) => (
+            <Button type="button" variant="outline" size="sm" aria-describedby={describedBy} disabled={!inProject} onClick={() => openMemory("instructions")}>
+              {guidance.open}
+            </Button>
+          )}
+        />
       </SettingsGroup>
     </>
   );

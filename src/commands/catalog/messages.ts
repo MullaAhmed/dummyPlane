@@ -82,7 +82,7 @@ export const catalogMessages = defineMessages({
       "canvas.zoom100": e("Zoom 100%", "zoom", "size", "actual"),
       "commandBar.focus": e("Write an instruction", "instruction", "prompt", "command", "bar"),
       "agentsPanel.toggle": e("Agents panel", "agents", "panel"),
-      "notes.open": e("Notes", "memory", "markdown", "wiki", "graph", "documentation"),
+      "notes.open": e("Memory", "notes", "instructions", "learned", "facts", "markdown", "wiki", "graph", "documentation"),
       "git.window": e("Git window", "git", "branch", "changes", "commit", "push", "history", "diff"),
       "project.home": e("Home", "projects", "home"),
       "project.close": e("Close the project", "close", "project"),

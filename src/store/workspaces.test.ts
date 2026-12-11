@@ -332,7 +332,8 @@ describe("workspaces store", () => {
     await state().load("p1");
     const notes = await state().openNotes();
     expect(state().activeId).toBe(notes);
-    expect(state().workspaces.find((w) => w.id === notes)).toMatchObject({ kind: "notes", name: "Notes" });
+    // The notes tab is the Memory tab: its kind stays as saved, its name is the tab's.
+    expect(state().workspaces.find((w) => w.id === notes)).toMatchObject({ kind: "notes", name: "Memory" });
     state().select("w1");
     expect(await state().openNotes()).toBe(notes);
     expect(db.workspaces.filter((w) => w.kind === "notes")).toHaveLength(1);
@@ -353,6 +354,11 @@ describe("workspaces store", () => {
     db.workspaces = [{ id: "n1", projectId: "p1", name: "Notes", position: 0, pantheon: null, kind: "notes", folder: null }];
     await state().load("p1");
     expect(state().workspaces.map((w) => w.kind)).toEqual(["canvas", "notes"]);
+    // A tab created as "Notes", before it held the whole memory, reads under its new name; one the user renamed keeps theirs.
+    expect(state().workspaces.find((w) => w.kind === "notes")?.name).toBe("Memory");
+    db.workspaces = [{ id: "n1", projectId: "p1", name: "Wiki", position: 0, pantheon: null, kind: "notes", folder: null }];
+    await state().load("p1");
+    expect(state().workspaces.find((w) => w.kind === "notes")?.name).toBe("Wiki");
   });
 
   it("opens the settings in a tab of their own, created once and selected", async () => {

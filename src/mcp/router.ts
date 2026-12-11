@@ -2,6 +2,7 @@ import { listedPresetsOf } from "@/agents/spawnPreset";
 import { messages } from "@/i18n";
 import { mcpReply, onMcpCall, type McpCall } from "@/ipc/mcp";
 import { NOTE_WRITE_TOOLS, noteWriteTool, noteWriteTools, notesTool, notesToolSpec } from "@/notes/agentTool";
+import { MEMORY_WRITE_TOOLS, memoryTool, memoryToolSpec, memoryWriteTool, memoryWriteTools } from "@/memory/agentTool";
 import { missionOf } from "@/mission/store";
 import { isManagerRecord, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import {
@@ -54,14 +55,14 @@ export async function answer(call: McpCall): Promise<unknown> {
     // spawn_agent's handler at once, and listed in the next session's description.
     const repo = fleet || !manager ? await listedPresetsOf(call.nodeId) : undefined;
     const own = fleet
-      ? [...fleetTools({ legacy: runsTheOldWay(missionOf(record)), claude }), spawnAgentSpec(true, repo), installedExtrasSpec(repo), ...fleetLinkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools()]
+      ? [...fleetTools({ legacy: runsTheOldWay(missionOf(record)), claude }), spawnAgentSpec(true, repo), installedExtrasSpec(repo), ...fleetLinkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...memoryWriteTools()]
       : manager
         ? [...managerTools(), outputGuideSpec()]
         : // quick_note: a top agent's only, the user's own (a sub-agent's task is its parent's to show).
-          [...agentTools(repo), ...(keepsQuickNote(call.nodeId) ? [quickNoteSpec()] : []), ...linkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...presetTools()];
+          [...agentTools(repo), ...(keepsQuickNote(call.nodeId) ? [quickNoteSpec()] : []), ...linkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...presetTools(), ...memoryWriteTools()];
     // hand_off: every ordinary agent has it, wired to a Fleet yet or not (never a Fleet, a Manager or a mission's team).
     // run_command and answer_dialog: every role acts on its own sub-agents (a Manager on its team, a Fleet also on its Manager).
-    return { tools: [...own, ...subAgentTools(), ...handOffTools(call.nodeId), readNodeSpec(), notesToolSpec()] };
+    return { tools: [...own, ...subAgentTools(), ...handOffTools(call.nodeId), readNodeSpec(), notesToolSpec(), memoryToolSpec()] };
   }
   const asked = String(call.params.name ?? "");
   const { name, args } = internalCall(asked, (call.params.arguments ?? {}) as Record<string, unknown>);
@@ -69,6 +70,8 @@ export async function answer(call: McpCall): Promise<unknown> {
   if (!name) return refused(Object.prototype.hasOwnProperty.call(RENAMED, asked) ? t().renamed(RENAMED[asked]) : t().unknown(asked));
   // Read-only and for all: the caller's project comes from the base, it may not be the one on screen.
   if (name === "notes") return notesTool(call.nodeId, fleet, args);
+  // The project's memory, read by every role: the user's instructions, what agents learned, the notes' names.
+  if (name === "memory") return memoryTool(call.nodeId, fleet, args);
   // A link the user pasted is theirs to hand over: any agent, any fleet reads it, with no wire.
   if (name === "read_node") return readNodeTool(args, call.nodeId);
   // A fleet writes its summary in OpenUI Lang too (finish): the guide is for all.
@@ -91,6 +94,8 @@ export async function answer(call: McpCall): Promise<unknown> {
   if (fleet && NODE_TOOLS.has(name)) return nodeEditTool(call.nodeId, name, args) ?? refused(t().unknown(asked));
   // The project's notes, written and deleted in the project of its own node, as an agent does. A Manager has none.
   if (fleet && NOTE_WRITE_TOOLS.has(name)) return noteWriteTool(call.nodeId, name, args) ?? refused(t().unknown(asked));
+  // What agents learned, saved and deleted as an agent does. A Manager reads the memory and writes none of it.
+  if (fleet && MEMORY_WRITE_TOOLS.has(name)) return memoryWriteTool(call.nodeId, name, args) ?? refused(t().unknown(asked));
   if (fleet) return AGENT_ONLY.has(name) ? refused(t().agentsOnly) : fleetTool(call.nodeId, name, args);
   // Before any agent's tool: a Manager neither reports nor spawns, its team's agents start from the queue.
   if (manager) return managerTool(call.nodeId, name, args);
@@ -115,7 +120,7 @@ export async function answer(call: McpCall): Promise<unknown> {
     case "show_output":
       return showOutputTool(call.nodeId, args);
     default:
-      return linkTool(call.nodeId, name, args) ?? boardTool(call.nodeId, name, args) ?? drawTool(call.nodeId, name, args) ?? nodeEditTool(call.nodeId, name, args) ?? noteWriteTool(call.nodeId, name, args) ?? presetTool(call.nodeId, name, args) ?? refused(t().unknown(asked));
+      return linkTool(call.nodeId, name, args) ?? boardTool(call.nodeId, name, args) ?? drawTool(call.nodeId, name, args) ?? nodeEditTool(call.nodeId, name, args) ?? noteWriteTool(call.nodeId, name, args) ?? presetTool(call.nodeId, name, args) ?? memoryWriteTool(call.nodeId, name, args) ?? refused(t().unknown(asked));
   }
 }
 

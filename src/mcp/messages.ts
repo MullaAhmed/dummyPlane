@@ -108,6 +108,7 @@ export const agentMessages = defineMessages({
         "To give a sub-agent that reported new work, message it with message_agent and pass a title for that work: without one, its terminal still bears the title of the task it finished. " +
         "Give level on every call, the difficulty of this task: the model router, on unless the user turned it off (in Settings, or with the switch on your terminal or on the Fleet or the agent you work under), picks the sub-agent's model from it, and the answer names the model it picked, or why none. While it is on, a Claude model named with no level is refused. " +
         "Spend high and extreme on thinking, not typing: planning, design, hard debugging and the final review stay at a costly level; writing files from a settled plan, mechanical edits, test runs, lint and verification passes go at low or medium, with kind write or verify (which opens at medium at most). " +
+        "Before you choose its level or its model, read the project's memory (the memory tool): the user's instructions there say what to use for what, and are yours to follow. " +
         `A sub-agent can spawn its own, ${depth} levels below a top agent at most; the number running at once is capped by a setting. ` +
         "While the Fleet's mission runs, an agent that is one of its ad-hoc sub-agents, or opened under one, opens its own at level low or medium only (no Opus or Fable named by hand either): a costlier task is told to its parent, who puts it into the mission or asks the user. " +
         'For a large task with several parts, role "manager" opens a sub-agent that runs it with sub-agents of its own instead of doing it. ' +
@@ -119,6 +120,7 @@ export const agentMessages = defineMessages({
         "Use it instead of built-in sub-agents. It returns at once: do not wait or poll. " +
         "When the sub-agent is done it calls report, and its summary is typed into your terminal as \"[dummyPlane] <name> reported (<status>): <summary>\"; it is not on your team: no merge, reassign or next_task for it. " +
         "Give level on every call, the difficulty of this task: with your model router on (mission: router; on unless the user turned it off), it picks the sub-agent's model as a sub-task's level does, the answer naming it, and a Claude model named with no level is refused. " +
+        "Before you choose its level or its model, read the project's memory (the memory tool): the user's instructions there say what to use for what, and are yours to follow. " +
         `A sub-agent can spawn its own, ${depth} levels below you at most; the number running at once is capped by a setting. ` +
         (presets ? EXTRAS_HINT_PRESETS : EXTRAS_HINT),
       /**

@@ -9,7 +9,7 @@ import { gitWindowStore, openGitWindow } from "@/git/gitWindowStore";
 import { currentWaitingAgents } from "@/agents/waitingAgents";
 import { focusCommandBar } from "@/shell/commandBarFocus";
 import { projectsStore } from "@/store/projects";
-import { openNotes } from "@/notes/notesStore";
+import { openMemory } from "@/memory/memoryStore";
 import { inCodeWorkspace, openGoToLine } from "@/studio/GoToLine";
 import { inputOf, type Command, type CommandContext } from "../command";
 import { goToNextWaiting } from "../goToRun";
@@ -55,7 +55,8 @@ export const NAVIGATION: readonly Command[] = [
     available: inProject,
     run: () => setAgentsPanel(!agentsPanelStore.getState().open),
   }),
-  command("notes.open", { section: nav, available: inProject, run: () => openNotes() }),
+  // The Memory tab, which holds the notes: its id is from when it held them alone.
+  command("notes.open", { section: nav, available: inProject, run: () => openMemory() }),
   // The branch chip's window, from the keyboard: offered where the chip is, in a repository.
   command("git.window", {
     section: nav,

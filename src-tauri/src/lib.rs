@@ -6,6 +6,7 @@ mod error;
 mod git;
 mod github;
 mod logging;
+mod memory;
 mod mission;
 mod notes;
 mod power;
@@ -216,6 +217,13 @@ pub fn run() {
             commands::notes::notes_agent_write,
             commands::notes::notes_agent_delete,
             commands::notes::notes_remove,
+            commands::memory::memory_instructions,
+            commands::memory::memory_instructions_version,
+            commands::memory::memory_write_instructions,
+            commands::memory::memory_learned,
+            commands::memory::memory_write_fact,
+            commands::memory::memory_remove_fact,
+            commands::memory::memory_agent,
             commands::agents::agent_activity_snapshot,
             commands::agents::subagent_snapshot,
             commands::agents::mcp_reply,

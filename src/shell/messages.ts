@@ -12,7 +12,7 @@ export const shellMessages = defineMessages(
     /** The name of an agent that has none, in a list of names. */
     fallbackAgent: "Agent",
     percent: (n: number) => `${n}%`,
-    activityRail: { agents: "Agents", agentsWaiting: (count: number) => `Agents, ${count} waiting`, notes: "Notes", settings: "Settings" },
+    activityRail: { agents: "Agents", agentsWaiting: (count: number) => `Agents, ${count} waiting`, memory: "Memory", settings: "Settings" },
     workingCount: {
       hint: "Agents working",
       // A count's name says its number first, as the count shows it (WCAG 2.5.3 label in name).

@@ -11,7 +11,7 @@ use crate::notes::{self, AgentNote, NoteList, RemoveOutcome};
 use crate::studio::{OpenedFile, WriteOutcome};
 
 /// The project's folder, read here: the interface never names a root.
-fn project_root(db: &Db, project_id: &str) -> AppResult<PathBuf> {
+pub(crate) fn project_root(db: &Db, project_id: &str) -> AppResult<PathBuf> {
     let project = db.with(|conn| projects::get(conn, project_id))?;
     Ok(PathBuf::from(project.path))
 }
@@ -23,7 +23,7 @@ fn node_root(db: &Db, node_id: &str) -> AppResult<PathBuf> {
 }
 
 /// The disk off the async runtime, and off the database's lock; errors are readable text.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     work: impl FnOnce() -> Result<T, String> + Send + 'static,
 ) -> AppResult<T> {
     tauri::async_runtime::spawn_blocking(work)

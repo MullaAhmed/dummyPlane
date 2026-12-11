@@ -5,7 +5,7 @@ import { Separator } from "@/components/ui/separator";
 import { useWorkspaceAgentCounts } from "@/agents/agentCounts";
 import { setAgentsPanel, useAgentsPanel } from "@/agents/agentsPanelState";
 import { useMessages } from "@/i18n";
-import { openNotes } from "@/notes/notesStore";
+import { openMemory } from "@/memory/memoryStore";
 import { NotificationsButton } from "@/notifications/NotificationPanel";
 import { useSettingsTabOnScreen } from "@/settings/settingsStore";
 import { useProjects } from "@/store/projects";
@@ -56,7 +56,7 @@ export function ActivityRail() {
       >
         <Code2 />
       </RailButton>
-      <RailButton label={t.notes} active={notesOnScreen} aria-current={notesOnScreen ? "page" : undefined} disabled={!inProject} onClick={openNotes}>
+      <RailButton label={t.memory} active={notesOnScreen} aria-current={notesOnScreen ? "page" : undefined} disabled={!inProject} onClick={() => openMemory()}>
         <BookOpen />
       </RailButton>
       <NotificationsButton />
