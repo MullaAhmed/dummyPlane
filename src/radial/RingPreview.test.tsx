@@ -7,6 +7,7 @@ import { agentsStore } from "@/agents/agentsStore";
 import { menuLayoutStore } from "@/menus/menuLayout";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
+import { DIAL_RADIUS } from "./gesture";
 import { openRadial, radialStore } from "./radialState";
 import { RadialMenu } from "./RadialMenu";
 import { RingPreview } from "./RingPreview";
@@ -77,6 +78,9 @@ describe("a ring's preview", () => {
     expect(host.querySelector("[data-radial-hit]")).toBeNull();
     expect(host.querySelector("[data-radial-arc]")).toBeNull();
     expect(host.querySelector("[data-preview-hub] svg")).not.toBeNull();
+    // Drawn at the live ring's size, never scaled down: scaled, its 12 px labels read under the system's floor (DS-07).
+    expect(box.style.width).toBe(`${2 * DIAL_RADIUS}px`);
+    expect(box.querySelector<HTMLElement>("[style*='scale']")).toBeNull();
     // Every chip as it stands at rest: none lit, none greyed.
     for (const chip of host.querySelectorAll<HTMLElement>("[data-preview-chip]")) {
       expect(chip.getAttribute("aria-disabled")).toBe("false");

@@ -10,13 +10,12 @@ import { ringSlotsOf } from "./ringSlots";
 /** A ring is drawn for a node of its own kind: the context its slots are read in, for the preview. */
 const SAMPLE: CommandContext = { project: true, workspaceId: null, terminalCount: 1, terminalId: "sample", groupId: "sample", fleetId: "sample" };
 
-/** How much smaller than the live ring the preview is drawn: the dial is 300 px across, a column of Settings is narrower. */
-const SCALE = 0.8;
-
 /**
  * A ring as the person has arranged it, drawn by the same dial and chips the live ring uses, static: no gesture, no motion,
  * the hub at rest, every chip as it stands at rest (a command that cannot run in a sample is not greyed here). It redraws at
- * once when the layout changes. Hidden from assistive technology: the rows beside it say the same, in words.
+ * once when the layout changes. Hidden from assistive technology: the rows beside it say the same, in words. Drawn at the
+ * live ring's own size, 300 px across, never scaled: at 0.8 its 12 px labels read under 10 px, below the system's floor
+ * (Settings audit DS-07).
  */
 export function RingPreview({ kind }: { kind: RingKind }) {
   // Read again when the layout, or the agents found on this machine, change.
@@ -26,10 +25,10 @@ export function RingPreview({ kind }: { kind: RingKind }) {
     const line = lineOf(slot, SAMPLE);
     return line && { ...line, enabled: true };
   });
-  const side = 2 * DIAL_RADIUS * SCALE;
+  const side = 2 * DIAL_RADIUS;
   return (
     <div data-ring-preview={kind} aria-hidden className="dp-radial relative mx-auto shrink-0" style={{ width: side, height: side }}>
-      <div className="absolute" style={{ left: "50%", top: "50%", transform: `scale(${SCALE})`, transformOrigin: "0 0" }}>
+      <div className="absolute" style={{ left: "50%", top: "50%" }}>
         <RingDrawing lines={lines} pointed={null} chipData={(place) => ({ "data-preview-chip": place })} />
         <div data-preview-hub className="dp-dial-hub dp-dial-glass absolute grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-full bg-dp-dial-hub text-dp-text-2" style={{ left: 0, top: 0, width: 2 * HUB_RADIUS, height: 2 * HUB_RADIUS }}>
           <X className="size-4" />
