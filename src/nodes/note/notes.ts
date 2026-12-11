@@ -16,7 +16,7 @@ import { messages } from "@/i18n";
 import { nodesStore } from "@/store/nodes";
 import { emptyNotesOf, linkFor, NOTE_HOSTS, noteChanges, notesByHost, notesClearOfNodes, relinkNotes, settleNotes, withNoteLink, type NoteLink } from "./link";
 import { noteMessages } from "./messages";
-import { newNoteRect } from "./placement";
+import { newNoteRect, withNoteBackBeside } from "./placement";
 
 /** The text of a note, "" for any other node or one missing. */
 export function noteText(nodeId: string): string {
@@ -134,6 +134,21 @@ export function deleteNote(noteId: string) {
   });
 }
 
+/** A note's "Back beside": next to its host again, in one undo step (`withNoteBackBeside`). */
+export function noteBackBeside(noteId: string) {
+  const api = canvasStore.getState().api;
+  const workspaceId = nodesStore.getState().nodes[noteId]?.workspaceId;
+  if (!api || !workspaceId) return;
+  const next = withNoteBackBeside(api.getSceneElementsIncludingDeleted(), noteId, laneCovers(workspaceId));
+  if (next) api.updateScene({ elements: next, ...keptActive(api.getAppState(), next), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+}
+
+/** Excalidraw knows its active node by the element object: a note being typed in stays active once `next` replaces it. */
+function keptActive({ activeEmbeddable: active }: Pick<AppState, "activeEmbeddable">, next: readonly ExcalidrawElement[]) {
+  const replaced = active ? next.find((e) => e.id === active.element.id) : undefined;
+  return active && replaced && replaced !== active.element ? { appState: { activeEmbeddable: { ...active, element: replaced as typeof active.element } } } : {};
+}
+
 /** Deleted notes back where they were, in one undo step: the toast's Undo. Their rows are saved again as they come back. */
 export function restoreNotes(workspaceId: string, ids: readonly string[]) {
   const scene = sceneAccess(workspaceId);
@@ -213,11 +228,7 @@ export function createNoteWatch() {
     const next = withFoldedDrawingsShown(notesClearOfNodes(settleNotes(relinkNotes(current, pending))));
     pending.clear();
     if (next === current) return;
-    // Excalidraw knows its active node by the element object: a note being typed in stays active.
-    const active = appState.activeEmbeddable;
-    const replaced = active ? next.find((e) => e.id === active.element.id) : undefined;
-    const keepActive = active && replaced && replaced !== active.element ? { activeEmbeddable: { ...active, element: replaced as typeof active.element } } : null;
-    api.updateScene({ elements: next, ...(keepActive ? { appState: keepActive } : {}), captureUpdate: CaptureUpdateAction.NEVER });
+    api.updateScene({ elements: next, ...keptActive(appState, next), captureUpdate: CaptureUpdateAction.NEVER });
   };
 
   return (elements: readonly ExcalidrawElement[], appState: Gesture, version: number) => {

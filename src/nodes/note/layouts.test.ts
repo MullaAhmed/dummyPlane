@@ -6,8 +6,8 @@ import { GROUP_GAP } from "@/agents/groupLayout";
 import { layoutSpawnTree, type ParentOf } from "@/agents/spawnLayout";
 import { createGroupFrame, type Rect } from "@/canvas/groups";
 import { createNodeElement, NODE_SIZE } from "@/canvas/nodeElement";
-import { linkFor, NOTE_GAP, notesClearOfNodes, withNoteLink } from "./link";
-import { newNoteRect } from "./placement";
+import { isNoteAway, linkFor, NOTE_GAP, notesClearOfNodes, withNoteLink } from "./link";
+import { newNoteRect, withNoteBackBeside } from "./placement";
 
 /**
  * The layouts keep a host's quick notes beside it and make room for them:
@@ -81,6 +81,46 @@ describe("a new note's place", () => {
     expect(overlap(rect, frame)).toBe(false);
     expect(rect.y).toBe(48);
     expect(rect.x).toBe(frame.x + frame.width + NOTE_GAP);
+  });
+});
+
+describe("a note back beside its host", () => {
+  const host = terminal("batman", 0, 0);
+
+  it("comes back from far away to the spot right of its host, linked there", () => {
+    const far = noteBeside("n1", host, 3000, 1500);
+    const out = withNoteBackBeside([host, far], "n1")!;
+    expect(pos(out, "n1")).toEqual({ x: W + NOTE_GAP, y: 0 });
+    expect(at(out, "n1").customData?.note).toEqual({ of: "batman", x: "right", dx: NOTE_GAP, y: "top", dy: 0 });
+    expect(at(out, "n1").version).toBe(far.version + 1);
+    // Already there: nothing to do.
+    expect(withNoteBackBeside(out, "n1")).toBeNull();
+  });
+
+  it("stacks under the note already there", () => {
+    const first = noteBeside("n1", host, W + NOTE_GAP, 0);
+    const out = withNoteBackBeside([host, first, noteBeside("n2", host, -3000, 0)], "n2")!;
+    expect(pos(out, "n2")).toEqual({ x: W + NOTE_GAP, y: NOTE.height + NOTE_GAP });
+  });
+
+  it("brings the last of a long stack back beside its host, not into a second column", () => {
+    const stack = [0, 1, 2].map((i) => noteBeside(`s${i}`, host, W + NOTE_GAP, i * (NOTE.height + NOTE_GAP)));
+    const out = withNoteBackBeside([host, ...stack, noteBeside("n1", host, 3000, 0)], "n1")!;
+    const note = at(out, "n1");
+    expect(isNoteAway(note, host)).toBe(false);
+    expect([host, ...stack].some((e) => overlap(note, e))).toBe(false);
+  });
+
+  it("comes beside a host deep in a group, over the frame, where a new note would go outside it", () => {
+    const frame = createGroupFrame({ x: 0, y: 0, width: 4000, height: 3000 }, "Olympus", { role: "general", pantheon: "greek" }) as ExcalidrawElement;
+    const deep = terminal("batman", 1600, 1200, { frameId: frame.id });
+    const out = withNoteBackBeside([frame, deep, noteBeside("n1", deep, 6000, 0)], "n1")!;
+    expect(pos(out, "n1")).toEqual({ x: 1600 + W + NOTE_GAP, y: 1200 });
+  });
+
+  it("does nothing for a note whose host is gone", () => {
+    const gone = terminal("gone", 0, 0, { isDeleted: true });
+    expect(withNoteBackBeside([gone, noteBeside("n1", gone, 3000, 0)], "n1")).toBeNull();
   });
 });
 

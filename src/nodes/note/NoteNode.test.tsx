@@ -7,9 +7,9 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { forgetEntrances, signalEntrance } from "@/canvas/entranceSignal";
 import { nodesStore } from "@/store/nodes";
 import { NoteNode } from "./NoteNode";
-import { deleteNote } from "./notes";
+import { deleteNote, noteBackBeside } from "./notes";
 
-vi.mock("./notes", () => ({ deleteNote: vi.fn() }));
+vi.mock("./notes", () => ({ deleteNote: vi.fn(), noteBackBeside: vi.fn() }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -26,7 +26,7 @@ afterEach(() => {
   vi.clearAllMocks();
   clearMocks();
   document.body.innerHTML = "";
-  canvasStore.setState({ noteHosts: {}, frames: [] });
+  canvasStore.setState({ noteHosts: {}, frames: [], nodeRects: {} });
 });
 
 async function mount() {
@@ -58,6 +58,21 @@ it("deletes itself from its ✕", async () => {
   const view = await mount();
   await act(async () => view.host.querySelector<HTMLButtonElement>('button[aria-label="Delete the note"]')!.click());
   expect(deleteNote).toHaveBeenCalledWith("n1");
+  await view.unmount();
+});
+
+it("offers to go back beside its terminal only while it stands away from it", async () => {
+  const batman = { x: 0, y: 0, width: 720, height: 440 };
+  const rects = (x: number) => ({ batman, n1: { x, y: 0, width: 280, height: 200 } });
+  canvasStore.setState({ nodeRects: rects(736) });
+  const view = await mount();
+  const back = () => view.host.querySelector<HTMLButtonElement>('button[aria-label="Back beside Batman"]');
+  expect(back()).toBeNull();
+  await act(async () => canvasStore.setState({ nodeRects: rects(2000) }));
+  await act(async () => back()!.click());
+  expect(noteBackBeside).toHaveBeenCalledWith("n1");
+  await act(async () => canvasStore.setState({ nodeRects: rects(736) }));
+  expect(back()).toBeNull();
   await view.unmount();
 });
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import { cn } from "@/lib/utils";
-import { StickyNote, X } from "lucide-react";
+import { LocateFixed, StickyNote, X } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
 import { canvasStore, useCanvas } from "@/canvas/canvasStore";
 import { useEntrance } from "@/canvas/entranceSignal";
@@ -12,8 +12,9 @@ import { nodesStore, useNodes, type NodeRecord } from "@/store/nodes";
 import { frameStyle } from "../terminal/frame";
 import { MissingNode } from "../terminal/MissingNode";
 import { HeaderButton } from "../terminal/NodeHeader";
+import { standsApart } from "./link";
 import { noteMessages } from "./messages";
-import { deleteNote } from "./notes";
+import { deleteNote, noteBackBeside } from "./notes";
 
 /** What a note's title calls its host: an agent's name (its agent's when it has none), a Fleet's. */
 function hostName(record: NodeRecord | undefined): string {
@@ -40,6 +41,14 @@ export function NoteNode({ nodeId }: { nodeId: string }) {
   const entering = useEntrance(nodeId);
   // Its host's group folded: the note goes off the screen with it, as the group's terminals do.
   const hidden = useCanvas((s) => hostId !== undefined && s.frames.some((f) => f.group?.folded && f.memberIds.includes(hostId)));
+  // Left far from its host and from the host's other notes (dragged there, or its host laid out elsewhere): it offers to go back.
+  const away = useCanvas((s) => {
+    const note = s.nodeRects[nodeId];
+    const hostRect = hostId ? s.nodeRects[hostId] : undefined;
+    if (!note || !hostRect) return false;
+    const siblings = Object.keys(s.noteHosts).flatMap((id) => (id !== nodeId && s.noteHosts[id] === hostId && s.nodeRects[id] ? [s.nodeRects[id]] : []));
+    return standsApart(note, hostRect, siblings);
+  });
   const field = useRef<HTMLTextAreaElement>(null);
 
   // Its keys are its own, as a name being edited keeps its (useNativeKeyDown): Excalidraw would take Delete or
@@ -83,6 +92,11 @@ export function NoteNode({ nodeId }: { nodeId: string }) {
           </Hint>
         )}
         <div className="ml-auto flex shrink-0 items-center">
+          {away && (
+            <HeaderButton label={t.backBeside(host)} onClick={() => noteBackBeside(nodeId)}>
+              <LocateFixed />
+            </HeaderButton>
+          )}
           <HeaderButton label={t.delete} onClick={() => deleteNote(nodeId)}>
             <X />
           </HeaderButton>

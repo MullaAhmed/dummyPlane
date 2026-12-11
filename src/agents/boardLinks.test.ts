@@ -1,17 +1,26 @@
 // @vitest-environment happy-dom
-import { beforeAll, beforeEach, expect, it, vi } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { canvasStore } from "@/canvas/canvasStore";
+import { createGroupFrame, type Rect } from "@/canvas/groups";
 import { createNodeElement, type NodeKind } from "@/canvas/nodeElement";
 import type { Mission } from "@/mission/mission";
 import { setFleetClosed } from "@/mission/store";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { boardLinkable, linkAgentToBoard, missionRunsBoard, wiredBoardsOf } from "./boardLinks";
-import { boardLinksOf, isWire } from "./wires";
+import { frameAround, overlap } from "./groupLayout";
+import { tellBoardLinked } from "./linkNotices";
+import { boardLinksOf, isWire, orphanWires } from "./wires";
 
-vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately" } }));
+// The line the agent is told (./linkNotices.ts): its own tests cover its words and who hears one.
+vi.mock("./linkNotices", async (importOriginal) => ({ ...(await importOriginal<typeof import("./linkNotices")>()), tellBoardLinked: vi.fn() }));
+
+vi.mock("@excalidraw/excalidraw", () => ({
+  CaptureUpdateAction: { IMMEDIATELY: "immediately" },
+  newElementWith: (e: object, patch: object) => ({ ...e, ...patch }),
+}));
 
 const element = (kind: NodeKind, id: string, x: number) => ({ ...createNodeElement(kind, { x, y: 0 }), id }) as unknown as ExcalidrawElement;
 let scene: readonly ExcalidrawElement[] = [];
@@ -51,6 +60,16 @@ it("wires an agent, or a Fleet, to a board in one undo step, then reads the link
   expect(wiredBoardsOf("cyborg")).toEqual([]);
   linkAgentToBoard("chef", "b2");
   expect(wiredBoardsOf("chef")?.map((b) => b.nodeId)).toEqual(["b2"]);
+});
+
+it("tells the agent, or the Fleet, of the board once wired, and nobody of a wire already there", () => {
+  vi.mocked(tellBoardLinked).mockClear();
+  const outcome = linkAgentToBoard("batman", "b1");
+  expect(tellBoardLinked).toHaveBeenCalledWith("batman", "b1", outcome, scene);
+  linkAgentToBoard("chef", "b2");
+  expect(tellBoardLinked).toHaveBeenLastCalledWith("chef", "b2", { kind: "linked" }, scene);
+  linkAgentToBoard("batman", "b1");
+  expect(tellBoardLinked).toHaveBeenCalledTimes(2);
 });
 
 it("writes nothing for a pair already linked", () => {
@@ -124,4 +143,84 @@ it("frees the board of a Fleet deleted from the canvas, its mission kept for an 
     setFleetClosed("chef", false);
     nodesStore.getState().update("chef", { mission: undefined });
   }
+});
+
+describe("groups the agent and the board, as two linked agents", () => {
+  const live = (id: string) => scene.find((e) => e.id === id && !e.isDeleted)!;
+  const frames = () => scene.filter((e) => !e.isDeleted && e.type === "frame");
+  const rect = ({ x, y, width, height }: Rect): Rect => ({ x, y, width, height });
+  const holds = (frame: Rect, e: Rect) => e.x >= frame.x && e.y >= frame.y && e.x + e.width <= frame.x + frame.width && e.y + e.height <= frame.y + frame.height;
+  /** `ids` in a group of their own, its frame fitted around them, as Group makes it. */
+  function group(name: string, ...ids: string[]): string {
+    const frame = createGroupFrame(frameAround(scene.filter((e) => ids.includes(e.id)).map(rect)), name, { role: "general", pantheon: "dc" });
+    scene = [...scene.map((e) => (ids.includes(e.id) ? ({ ...e, frameId: frame.id } as ExcalidrawElement) : e)), frame];
+    return frame.id;
+  }
+
+  it("wraps an agent and a board side by side in a new group where they stand, with the wire, in one undo step", () => {
+    scene = [element("terminal", "batman", 0), element("kanban", "b1", 800)];
+    const before = [rect(live("batman")), rect(live("b1"))];
+    expect(linkAgentToBoard("batman", "b1")).toMatchObject({ kind: "grouped" });
+    expect(updateScene).toHaveBeenCalledTimes(1);
+    const [frame] = frames();
+    expect(live("batman").frameId).toBe(frame.id);
+    expect(live("b1").frameId).toBe(frame.id);
+    expect([rect(live("batman")), rect(live("b1"))]).toEqual(before);
+    expect(wires()).toHaveLength(1);
+  });
+
+  it("puts the board beside the agent, in a group around the agent, when others stand between them", () => {
+    expect(linkAgentToBoard("batman", "b1")).toMatchObject({ kind: "grouped" });
+    const [frame] = frames();
+    expect(live("batman").frameId).toBe(frame.id);
+    expect(live("b1").frameId).toBe(frame.id);
+    expect(holds(frame, live("b1"))).toBe(true);
+    expect(live("b1").x).toBeGreaterThan(live("batman").x + live("batman").width);
+    expect(overlap(rect(live("b1")), rect(live("batman")))).toBe(0);
+    expect(overlap(rect(live("cyborg")), rect(frame))).toBe(0);
+    expect(orphanWires(scene)).toEqual([]);
+  });
+
+  it("takes the board into the agent's group, beside it", () => {
+    const frameId = group("Justice League", "batman");
+    expect(linkAgentToBoard("batman", "b1")).toEqual({ kind: "grouped", groupId: frameId });
+    expect(frames()).toHaveLength(1);
+    expect(live("b1").frameId).toBe(frameId);
+    expect(holds(live(frameId), live("b1"))).toBe(true);
+  });
+
+  it("takes the agent into the board's group, from the board's menu too", () => {
+    const frameId = group("War room", "b2");
+    expect(linkAgentToBoard("cyborg", "b2")).toEqual({ kind: "grouped", groupId: frameId });
+    expect(live("cyborg").frameId).toBe(frameId);
+    expect(holds(live(frameId), live("cyborg"))).toBe(true);
+    expect(overlap(rect(live("cyborg")), rect(live("b2")))).toBe(0);
+  });
+
+  it("never merges two groups, nor takes a mission's board from beside its Fleet: linked, and says why", () => {
+    group("Justice League", "batman");
+    group("War room", "b1");
+    expect(linkAgentToBoard("batman", "b1")).toEqual({ kind: "notGrouped", reason: "otherGroups", groups: ["Justice League", "War room"] });
+    expect(boardLinksOf(scene, "batman")).toEqual(["b1"]);
+    nodesStore.getState().update("chef", { mission: mission("terminee", "b2") });
+    try {
+      expect(linkAgentToBoard("cyborg", "b2")).toEqual({ kind: "notGrouped", reason: "missionBoard", board: "b2" });
+      expect(live("b2").frameId).toBeNull();
+      expect(boardLinksOf(scene, "cyborg")).toEqual(["b2"]);
+    } finally {
+      nodesStore.getState().update("chef", { mission: undefined });
+    }
+  });
+
+  it("never puts a Fleet in a group with its board", () => {
+    expect(linkAgentToBoard("chef", "b2")).toEqual({ kind: "linked" });
+    expect(frames()).toEqual([]);
+    expect(boardLinksOf(scene, "chef")).toEqual(["b2"]);
+  });
+
+  it("does nothing more for an agent and a board of one group", () => {
+    const frameId = group("Justice League", "batman", "b1");
+    expect(linkAgentToBoard("batman", "b1")).toEqual({ kind: "linked" });
+    expect(live("b1").frameId).toBe(frameId);
+  });
 });

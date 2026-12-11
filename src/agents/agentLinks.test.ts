@@ -9,7 +9,11 @@ import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { linkAgents, linkedAgentsOf } from "./agentLinks";
 import { frameAround, overlap } from "./groupLayout";
+import { tellAgentsLinked } from "./linkNotices";
 import { fleetTargets, isWire, orphanWires, withWire } from "./wires";
+
+// The lines the two are told (./linkNotices.ts): its own tests cover their words and who hears one.
+vi.mock("./linkNotices", async (importOriginal) => ({ ...(await importOriginal<typeof import("./linkNotices")>()), tellAgentsLinked: vi.fn() }));
 
 vi.mock("@excalidraw/excalidraw", () => ({
   CaptureUpdateAction: { IMMEDIATELY: "immediately" },
@@ -69,6 +73,16 @@ it("writes nothing for a pair already linked, either way round, nor for an agent
   linkAgents("batman", "batman");
   expect(updateScene).toHaveBeenCalledTimes(1);
   expect(wires()).toHaveLength(1);
+});
+
+it("tells both agents of the link, and of the group it made, once written", () => {
+  vi.mocked(tellAgentsLinked).mockClear();
+  const outcome = linkAgents("batman", "cyborg");
+  expect(tellAgentsLinked).toHaveBeenCalledTimes(1);
+  expect(tellAgentsLinked).toHaveBeenCalledWith("batman", "cyborg", outcome, scene);
+  // Already linked: nothing written, nobody told.
+  linkAgents("cyborg", "batman");
+  expect(tellAgentsLinked).toHaveBeenCalledTimes(1);
 });
 
 it("never links a plain shell", () => {

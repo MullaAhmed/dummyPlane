@@ -20,6 +20,7 @@ import { clearSpot, fleetSpot } from "@/agents/groupLayout";
 import { defaultLaunchOptions } from "@/agents/launchAgent";
 import type { Point } from "@/agents/terminals";
 import { withWire } from "@/agents/wires";
+import { tellFleetLinked } from "@/agents/linkNotices";
 import { fleetCliNames } from "./cliNames";
 import { ensureFleetAgent, FLEET_CAPABLE, fleetAgent } from "./fleetAgent";
 import { fleetMessages } from "./messages";
@@ -101,6 +102,8 @@ export function linkFleet(fleetId: string, targetId: string): boolean {
   // Already wired, or an end gone: no empty undo step.
   if (after.length === before.length && after.every((e, i) => e === before[i])) return false;
   scene.write(after);
+  // The agents it commands now, and the Fleet, are told in a line (src/agents/linkNotices.ts).
+  tellFleetLinked(fleetId, targetId, after);
   return true;
 }
 

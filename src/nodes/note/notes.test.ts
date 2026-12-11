@@ -10,7 +10,7 @@ import { createNodeElement, NODE_SIZE } from "@/canvas/nodeElement";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { linkFor, noteLinkOf, NOTE_GAP, withNoteLink } from "./link";
-import { addNote, createNoteWatch, deleteNote, focusNote, onNodesGone } from "./notes";
+import { addNote, createNoteWatch, deleteNote, focusNote, noteBackBeside, onNodesGone } from "./notes";
 import { revealNode } from "@/canvas/arrive";
 
 const last = <T,>(items: readonly T[]): T | undefined => items[items.length - 1];
@@ -142,6 +142,25 @@ it("focusNote keeps offering the keyboard while something else takes it back (a 
   focusNote("n1");
   for (let i = 0; i < 4; i++) await frame();
   expect(document.activeElement).toBe(field);
+});
+
+describe("noteBackBeside", () => {
+  it("brings a note back beside its terminal in one undo step, still active, and changes nothing once the terminal is gone", async () => {
+    await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "note", payload: { text: "x" } });
+    const host = terminal("batman");
+    const far = noteBeside("n1", host, 3000, 1500);
+    const canvas = fakeCanvas([host, far]);
+    canvas.setAppState({ activeEmbeddable: { element: far, state: "active" } });
+    noteBackBeside("n1");
+    const note = canvas.elements()[1];
+    expect({ x: note.x, y: note.y }).toEqual({ x: W + NOTE_GAP, y: 0 });
+    expect(canvas.updates).toHaveLength(1);
+    expect(canvas.updates[0].captureUpdate).toBe("IMMEDIATELY");
+    expect((canvas.updates[0].appState?.activeEmbeddable as { element: unknown }).element).toBe(note);
+    canvas.set([{ ...host, isDeleted: true } as ExcalidrawElement, note]);
+    noteBackBeside("n1");
+    expect(canvas.updates).toHaveLength(1);
+  });
 });
 
 describe("deleting, and closing a terminal", () => {

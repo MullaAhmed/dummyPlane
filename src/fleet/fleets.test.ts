@@ -11,12 +11,15 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { uiStore } from "@/store/ui";
 import { agentsStore } from "@/agents/agentsStore";
 import { fleetAgentStore } from "./fleetAgent";
-import { addFleet, addFleetToGroup, requestCloseFleet } from "./fleets";
+import { addFleet, addFleetToGroup, linkFleet, requestCloseFleet } from "./fleets";
+import { tellFleetLinked } from "@/agents/linkNotices";
 import { adoptCopies } from "@/agents/terminals";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "i", NEVER: "n" }, newElementWith: (e: object, patch: object) => ({ ...e, ...patch }) }));
 vi.mock("@/nodes/terminal/registry", () => ({ markForAutostart: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
+// The lines its agents and the Fleet are told (src/agents/linkNotices.ts): its own tests cover them.
+vi.mock("@/agents/linkNotices", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/agents/linkNotices")>()), tellFleetLinked: vi.fn() }));
 
 let scene: { id: string; isDeleted?: boolean; link?: string; customData?: object; type?: string; frameId?: string | null }[] = [];
 beforeEach(() => {
@@ -192,4 +195,19 @@ it("tells which fleet it posed, and null when Claude Code is missing (plan prese
   agentsStore.setState({ agents: [{ id: "claude", available: false }], shells: [], loaded: true });
   expect(await addFleetToGroup("g1")).toBeNull();
   expect(await addFleetToGroup("nope")).toBeNull();
+});
+
+it("tells the agents it links a Fleet to, and the Fleet, once the wire is written", async () => {
+  const { createNodeElement } = await import("@/canvas/nodeElement");
+  const { workspacesStore } = await import("@/store/workspaces");
+  workspacesStore.setState({ activeId: "w1" });
+  await nodesStore.getState().create("atlas", { workspaceId: "w1", kind: "fleet", payload: { name: "Atlas" } });
+  await nodesStore.getState().create("robin", { workspaceId: "w1", kind: "terminal", payload: { title: "", name: "Robin", agent: "claude", cwd: "C:/code", shell: "default", command: "" } });
+  scene = [{ ...createNodeElement("fleet", { x: 0, y: 0 }), id: "atlas" }, { ...createNodeElement("terminal", { x: 2000, y: 0 }), id: "robin" }] as never;
+  expect(linkFleet("atlas", "robin")).toBe(true);
+  expect(tellFleetLinked).toHaveBeenCalledWith("atlas", "robin", scene);
+  // Wired already: nothing written, nobody told.
+  expect(linkFleet("atlas", "robin")).toBe(false);
+  expect(tellFleetLinked).toHaveBeenCalledTimes(1);
+  workspacesStore.setState({ activeId: null });
 });

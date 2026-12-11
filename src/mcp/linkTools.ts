@@ -1,6 +1,6 @@
 import { talk } from "@/agents/talkWires";
 import { AGENTS } from "@/agents/catalog";
-import { linkedAgentsOf, type LinkedAgent } from "@/agents/agentLinks";
+import { groupMatesOf, linkedAgentsOf, type LinkedAgent } from "@/agents/agentLinks";
 import { wakeable, wakeFinished, wakingUp } from "@/agents/finishedStop";
 import { fullCap, whoWaits } from "@/agents/seats";
 import { MAX_TITLE } from "@/agents/spawn";
@@ -22,6 +22,7 @@ import { fleetNamed, fleetPeers, messageFleet } from "./handOff";
 import { linkAgentTool } from "./linkAgent";
 import { agentMessages } from "./messages";
 import { outAgentState } from "./protocol";
+import { groupStateOf } from "./groupState";
 
 /**
  * The tools of two agents linked by a wire (`@/agents/agentLinks`): list, message
@@ -92,24 +93,29 @@ const nameOf = (nodeId: string) => {
   return payload ? payload.name || AGENTS[payload.agent].label : "An agent";
 };
 
-/** How a linked agent stands to the caller: the one that spawned it, one it spawned, or a plain link. */
-function relationOf(nodeId: string, peerId: string): string {
-  if (spawnedByOf(nodeId) === peerId) return "parent";
-  if (spawnedByOf(peerId) === nodeId) return "sub-agent";
-  return "linked";
+/**
+ * How a linked agent stands to the caller: the one that spawned it, one it spawned, a plain link, or an agent of its
+ * group no wire joins it to yet (`group`).
+ */
+function relationOf(nodeId: string, peer: LinkedAgent): string {
+  if (spawnedByOf(nodeId) === peer.nodeId) return "parent";
+  if (spawnedByOf(peer.nodeId) === nodeId) return "sub-agent";
+  return peer.group ? "group" : "linked";
 }
 
 /**
- * The agents `nodeId` reaches: those wired to it, and, in a mission its Manager runs, its Manager and its
- * teammates with no wire yet (`missionPeers`): the first message draws one. Null when its canvas was never
- * read and it has no teammate.
+ * The agents `nodeId` reaches: those wired to it; the other agents of its group with no wire yet (`groupMatesOf`); and,
+ * in a mission its Manager runs, its Manager and its teammates with no wire yet (`missionPeers`). The first message to
+ * one with no wire draws one. Null when its canvas was never read and it has no teammate.
  */
 function reachable(nodeId: string): LinkedAgent[] | null {
   if (isFleet(nodeId)) return wiredTo(nodeId);
   const linked = linkedAgentsOf(nodeId);
-  const peers = missionPeers(nodeId).filter((id) => id !== nodeId && !linked?.some((a) => a.nodeId === id) && terminalOf(nodesStore.getState().nodes[id]));
+  const mates = (groupMatesOf(nodeId) ?? []).filter((mate) => !linked?.some((a) => a.nodeId === mate.nodeId));
+  const known = [...(linked ?? []), ...mates];
+  const peers = missionPeers(nodeId).filter((id) => id !== nodeId && !known.some((a) => a.nodeId === id) && terminalOf(nodesStore.getState().nodes[id]));
   if (linked === null && peers.length === 0) return null;
-  return [...(linked ?? []), ...peers.map((id) => ({ nodeId: id, name: nameOf(id), outgoing: false }))];
+  return [...known, ...peers.map((id) => ({ nodeId: id, name: nameOf(id), outgoing: false }))];
 }
 
 /**
@@ -147,15 +153,20 @@ function listLinked(nodeId: string): ToolResult {
   if (linked === null) return refused(t().links.noCanvas);
   // The Fleet the user wired it to is listed too, relation "fleet": message_agent reaches it, hand_off hands it a task.
   const fleets = fleetPeers(nodeId);
-  if (linked.length === 0 && fleets.length === 0) return said(isFleet(nodeId) ? t().links.noneFleet : t().links.none);
-  return said(
-    JSON.stringify(
-      [
-        ...linked.map((a) => ({ name: a.name, id: a.nodeId, state: outAgentState(agentState(a.nodeId)), relation: relationOf(nodeId, a.nodeId) })),
-        ...fleets.map(({ name, id, state, relation }) => ({ name, id, state, relation })),
-      ],
-      null,
-      2,
+  // Its group and the boards wired to it, a part of their own: the first part stays the list it always was.
+  const group = isFleet(nodeId) ? null : groupStateOf(nodeId);
+  const withGroup = (answer: ToolResult): ToolResult => (group ? { ...answer, content: [...answer.content, { type: "text", text: group }] } : answer);
+  if (linked.length === 0 && fleets.length === 0) return withGroup(said(isFleet(nodeId) ? t().links.noneFleet : t().links.none));
+  return withGroup(
+    said(
+      JSON.stringify(
+        [
+          ...linked.map((a) => ({ name: a.name, id: a.nodeId, state: outAgentState(agentState(a.nodeId)), relation: relationOf(nodeId, a) })),
+          ...fleets.map(({ name, id, state, relation }) => ({ name, id, state, relation })),
+        ],
+        null,
+        2,
+      ),
     ),
   );
 }

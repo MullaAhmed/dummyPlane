@@ -30,6 +30,34 @@ export interface NoteLink {
 /** Air between a host and its notes, and between two notes of a stack. */
 export const NOTE_GAP = 16;
 
+/** How much air between a note and its host still reads as the two standing together; more, and the note is away from it. */
+export const AWAY_GAP = 120;
+
+/** Whether more than AWAY_GAP of air parts `note` from `host`, across or down: it no longer stands with it. */
+export function isNoteAway(note: Rect, host: Rect): boolean {
+  const across = Math.max(note.x - (host.x + host.width), host.x - (note.x + note.width), 0);
+  const down = Math.max(note.y - (host.y + host.height), host.y - (note.y + note.height), 0);
+  return Math.max(across, down) > AWAY_GAP;
+}
+
+/**
+ * Whether `note` stands apart from its host: away from it (`isNoteAway`) and from every other note of that host
+ * standing with it, step by step (`siblings`, their rects). A stack beside a terminal shrunk to a card, or a long
+ * column, reads as one with its host: only a note left elsewhere stands apart, and offers to go back beside it.
+ */
+export function standsApart(note: Rect, host: Rect, siblings: readonly Rect[]): boolean {
+  if (!isNoteAway(note, host)) return false;
+  const withHost = siblings.filter((s) => !isNoteAway(s, host));
+  let waiting = siblings.filter((s) => isNoteAway(s, host));
+  for (let grew = true; grew; ) {
+    const reached = waiting.filter((s) => withHost.some((w) => !isNoteAway(s, w)));
+    grew = reached.length > 0;
+    withHost.push(...reached);
+    waiting = waiting.filter((s) => !reached.includes(s));
+  }
+  return withHost.every((w) => isNoteAway(note, w));
+}
+
 export function isNote(element: ExcalidrawElement): boolean {
   return !element.isDeleted && nodeKindOf(element) === "note";
 }
@@ -154,7 +182,7 @@ export function footprint(host: Rect, notes: readonly ExcalidrawElement[]): { re
 const random = () => Math.floor(Math.random() * 2 ** 31);
 
 /** `element` with `fields`, its version bumped as Excalidraw's newElementWith does. */
-function changed<T extends ExcalidrawElement>(element: T, fields: Partial<T>): T {
+export function changed<T extends ExcalidrawElement>(element: T, fields: Partial<T>): T {
   return { ...element, ...fields, version: element.version + 1, versionNonce: random(), updated: Date.now() };
 }
 
@@ -252,15 +280,21 @@ export function emptyNotesOf(elements: readonly ExcalidrawElement[], hostIds: It
  * The scene with no attached note covering another node: one that a terminal
  * landed on (a group's new column, a sub-agent's place) or that was dropped on
  * one moves right of that node, level where it was, and keeps that place from
- * then on. A note may stand over its own host, over a group's frame (Arrange
- * makes room for it in the group's grid), and over another note. The scene
- * itself when no note covers a node.
+ * then on. When that would take it away from its own host (`isNoteAway`), it
+ * goes to the nearest free spot beside the host instead (`spotBeside`): a note
+ * pushed past one agent never ends up beside another. A note may stand over its
+ * own host, over a group's frame (Arrange makes room for it in the group's
+ * grid), and over another note. The scene itself when no note covers a node.
  */
 export function notesClearOfNodes<T extends ExcalidrawElement>(elements: readonly T[]): readonly T[] {
   const hosts = liveHosts(elements);
   const nodes = elements.filter((e) => !e.isDeleted && nodeKindOf(e) !== null && nodeKindOf(e) !== "note");
   if (nodes.length === 0) return elements;
-  const out = new Map<string, { x: number; link: NoteLink }>();
+  const spots = new Map<string, Rect>();
+  /** Where each host's notes stand once decided: one brought home stacks with them, never exactly on one. */
+  const stacks = new Map<string, Rect[]>();
+  const stack = (hostId: string, rect: Rect) => stacks.set(hostId, [...(stacks.get(hostId) ?? []), rect]);
+  const strayed: { note: T; host: ExcalidrawElement; others: Rect[] }[] = [];
   for (const note of elements) {
     if (!isNote(note)) continue;
     const host = hostOf(note, hosts);
@@ -269,19 +303,67 @@ export function notesClearOfNodes<T extends ExcalidrawElement>(elements: readonl
     const others = nodes.filter((n) => n.id !== host.id).map(rectOf);
     // Past one node, the note may land on the next: as many passes as there are nodes.
     for (let pass = 0; pass < others.length; pass++) {
-      const under = others.find((o) => overlapsRect(rect, o));
+      const under = others.find((o) => overlaps(rect, o));
       if (!under) break;
       rect.x = under.x + under.width + NOTE_GAP;
     }
-    if (rect.x !== note.x) out.set(note.id, { x: rect.x, link: linkFor(host.id, rect, host) });
+    if (rect.x !== note.x && isNoteAway(rect, host)) {
+      strayed.push({ note, host, others });
+      continue;
+    }
+    if (rect.x !== note.x) spots.set(note.id, rect);
+    stack(host.id, rect);
   }
-  if (out.size === 0) return elements;
+  // Last, once the notes that keep their rows are placed.
+  for (const { note, host, others } of strayed) {
+    const spot = spotBeside(rectOf(note), host, [...others, ...(stacks.get(host.id) ?? [])]);
+    if (!spot) continue;
+    spots.set(note.id, spot);
+    stack(host.id, spot);
+  }
+  if (spots.size === 0) return elements;
   return elements.map((e) => {
-    const moved = out.get(e.id);
-    return moved ? changed(e, { x: moved.x, customData: withNoteLink(e.customData, moved.link) } as Partial<T>) : e;
+    const spot = spots.get(e.id);
+    const host = spot ? hostOf(e, hosts) : null;
+    if (!spot || !host) return e;
+    return changed(e, { x: spot.x, y: spot.y, customData: withNoteLink(e.customData, linkFor(host.id, spot, host)) } as Partial<T>);
   });
 }
 
-function overlapsRect(a: Rect, b: Rect): boolean {
+export function overlaps(a: Rect, b: Rect): boolean {
   return Math.min(a.x + a.width, b.x + b.width) > Math.max(a.x, b.x) && Math.min(a.y + a.height, b.y + b.height) > Math.max(a.y, b.y);
+}
+
+/**
+ * `wanted` if it covers none of `obstacles`, else the nearest spot that covers
+ * none: right of or under an edge, left costing double and above `up` times.
+ * Only a spot that `accept` takes counts.
+ */
+export function nearestFree(wanted: Rect, size: { width: number; height: number }, obstacles: readonly Rect[], up = 2, accept: (spot: Rect) => boolean = () => true): Rect | undefined {
+  const isFree = (r: Rect) => accept(r) && obstacles.every((o) => !overlaps(r, o));
+  if (isFree(wanted)) return wanted;
+  const xs = [wanted.x, ...obstacles.flatMap((o) => [o.x + o.width, o.x - size.width])];
+  const ys = [wanted.y, ...obstacles.flatMap((o) => [o.y + o.height, o.y - size.height])];
+  const cost = (r: Rect) => {
+    const dx = r.x - wanted.x;
+    const dy = r.y - wanted.y;
+    return Math.hypot(dx < 0 ? 2 * dx : dx, dy < 0 ? up * dy : dy);
+  };
+  const candidates = xs.flatMap((x) => ys.map((y) => ({ ...wanted, x, y }))).sort((a, b) => cost(a) - cost(b));
+  return candidates.find(isFree);
+}
+
+const padded = (r: Rect): Rect => ({ x: r.x - NOTE_GAP, y: r.y - NOTE_GAP, width: r.width + 2 * NOTE_GAP, height: r.height + 2 * NOTE_GAP });
+
+/**
+ * The free spot nearest to a note's home beside `host` (right of it, tops
+ * level), NOTE_GAP clear of each of `others`, and not away from the host:
+ * clear of the host too when there is room, else over its own host (a packed
+ * group). Away from it only when neither has a spot.
+ */
+export function spotBeside(size: { width: number; height: number }, host: Rect, others: readonly Rect[]): Rect | undefined {
+  const home: Rect = { x: host.x + host.width + NOTE_GAP, y: host.y, width: size.width, height: size.height };
+  const inTheWay = others.map(padded);
+  const beside = (spot: Rect) => !isNoteAway(spot, host);
+  return nearestFree(home, size, [...inTheWay, padded(host)], 2, beside) ?? nearestFree(home, size, inTheWay, 2, beside) ?? nearestFree(home, size, inTheWay);
 }

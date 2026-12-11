@@ -5,7 +5,9 @@ import { AGENTS } from "@/agents/catalog";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { sceneUndo } from "@/agents/sceneUndo";
 import { joinWithTalkWire } from "@/agents/talkWires";
+import { tellSelfLinked } from "@/agents/linkNotices";
 import { joiningWire } from "@/agents/wires";
+import { framesFromScene, groupMemberIds, isGroup, type SceneGroup } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
 import { sameName } from "@/mission/mission";
@@ -22,7 +24,9 @@ import { parseNodeLink } from "./nodeTools";
  * link_agent: an agent wires itself to another agent it talks with, at once, so that message_agent and read_agent
  * (`./linkTools.ts`) reach it, and it reaches the caller. The wire is the dashed talk wire a message draws between two
  * agents no wire joins (`@/agents/talkWires`): the user's terminals are neither regrouped nor moved, and the wire is
- * no undo step of theirs; deleting it unlinks. Not "+ Link" (`linkAgents`), which groups the two.
+ * no undo step of theirs; deleting it unlinks. Not "+ Link" (`linkAgents`), which groups the two. The agent it links
+ * to is told so in a line (`@/agents/linkNotices`), and nothing else: no approval is asked. Named by a group, it links
+ * the caller to each agent of that group (a group of groups: of its groups).
  */
 
 const t = () => messages(agentMessages).linkAgent;
@@ -118,7 +122,13 @@ export function linkAgentTool(callerId: string, args: Record<string, unknown>): 
   const raw = typeof args.agent === "string" ? args.agent.trim() : "";
   if (!raw) return refused(l.whom(linkable(callerId, workspaceId, elements, live)));
   const found = nodesNamed(raw, workspaceId, live);
-  if (found.length === 0) return refused(l.unknown(raw, linkable(callerId, workspaceId, elements, live)));
+  if (found.length === 0) {
+    // No agent by that name: a group, by its name or id.
+    const groups = groupsNamed(raw, elements);
+    if (groups.length > 1) return refused(l.ambiguousGroup(raw, groups.map((g) => g.id).join(", ")));
+    if (groups.length === 1) return linkToGroup(callerId, workspaceId, elements, live, groups[0]);
+    return refused(l.unknown(raw, linkable(callerId, workspaceId, elements, live)));
+  }
   if (found.length > 1) return refused(l.ambiguous(raw, found.map((id) => `${called(id)}: ${id}`).join(", ")));
   const [peerId] = found;
   const record = nodes[peerId];
@@ -141,7 +151,42 @@ export function linkAgentTool(callerId: string, args: Record<string, unknown>): 
     text: messages(editMessages).change.agentLinked(nodeNameOf(nodes[callerId]) || messages(editMessages).someone, name),
     undo: sceneUndo(workspaceId, elements, scene.elements()),
   });
-  return said(l.linked(name));
+  return said(l.linked(name, tellSelfLinked(callerId, peerId)));
+}
+
+/** The groups of the caller's canvas `raw` names: by id, else by name. */
+function groupsNamed(raw: string, elements: readonly ExcalidrawElement[]): SceneGroup[] {
+  const groups = framesFromScene(elements).filter(isGroup);
+  const byId = groups.filter((g) => g.id === raw);
+  return byId.length > 0 ? byId : groups.filter((g) => g.name !== "" && sameName(g.name, raw));
+}
+
+/**
+ * link_agent naming a group: the caller linked to each agent of it that takes instructions, on its canvas, but itself;
+ * a talk wire drawn to each it is not linked to yet, and each of those told. One change of the user's to undo.
+ */
+function linkToGroup(callerId: string, workspaceId: string, elements: readonly ExcalidrawElement[], live: ReadonlySet<string>, group: SceneGroup): ToolResult {
+  const l = t();
+  const nodes = nodesStore.getState().nodes;
+  const name = group.name || group.id;
+  const peers = groupMemberIds(group, framesFromScene(elements)).filter((id) => id !== callerId && live.has(id) && nodes[id]?.workspaceId === workspaceId && linkableAgent(id));
+  if (peers.length === 0) return refused(l.groupEmpty(name));
+  const already = peers.filter((id) => joiningWire(elements, callerId, id) !== null);
+  const fresh = peers.filter((id) => !already.includes(id));
+  const drawn = fresh.filter((id) => joinWithTalkWire(callerId, id) !== null);
+  if (fresh.length > 0 && drawn.length === 0) return refused(l.groupNotDrawn(name));
+  if (drawn.length > 0) {
+    const scene = sceneAccess(workspaceId);
+    agentChanged({
+      agentId: callerId,
+      workspaceId,
+      nodeId: callerId,
+      text: messages(editMessages).change.agentLinked(nodeNameOf(nodes[callerId]) || messages(editMessages).someone, drawn.map(called).join(", ")),
+      undo: scene ? sceneUndo(workspaceId, elements, scene.elements()) : undefined,
+    });
+    for (const id of drawn) tellSelfLinked(callerId, id);
+  }
+  return said(l.groupLinked(name, drawn.map(called).join(", "), already.map(called).join(", ")));
 }
 
 /** A node's name in a refusal: a terminal's or a Fleet's, else its id. */

@@ -5,6 +5,8 @@ import { createNodeElement, NODE_SIZE } from "@/canvas/nodeElement";
 import {
   emptyNotesOf,
   footprint,
+  isNoteAway,
+  standsApart,
   linkFor,
   noteChanges,
   noteHostsOf,
@@ -15,6 +17,7 @@ import {
   remapCopiedNotes,
   settleNotes,
   withNoteLink,
+  AWAY_GAP,
   NOTE_GAP,
 } from "./link";
 
@@ -156,6 +159,72 @@ describe("the room a host takes with its notes", () => {
   });
 });
 
+describe("isNoteAway: a note no longer standing with its host", () => {
+  const host = { x: 0, y: 0, width: 720, height: 440 };
+  const note = (x: number, y: number) => ({ x, y, width: 280, height: 200 });
+
+  it("is not away over its host, beside it, or up to AWAY_GAP from it", () => {
+    for (const [x, y] of [[100, 100], [736, 0], [720 + AWAY_GAP, 0], [-280 - AWAY_GAP, 0], [0, 440 + AWAY_GAP], [0, -200 - AWAY_GAP], [840, 560]]) {
+      expect(isNoteAway(note(x, y), host), `${x},${y}`).toBe(false);
+    }
+  });
+
+  it("is away past AWAY_GAP, across or down", () => {
+    for (const [x, y] of [[721 + AWAY_GAP, 0], [-281 - AWAY_GAP, 0], [0, 441 + AWAY_GAP], [0, -201 - AWAY_GAP], [736, 700]]) {
+      expect(isNoteAway(note(x, y), host), `${x},${y}`).toBe(true);
+    }
+  });
+});
+
+describe("notesClearOfNodes: a note stays with its own host", () => {
+  const host = node("terminal", "a", { x: 32, y: 48 });
+  const others = (...spots: [number, number][]) => spots.map(([x, y], i) => node("terminal", `t${i}`, { x, y }));
+  const overlap = (a: Rect, b: Rect) => Math.min(a.x + a.width, b.x + b.width) > Math.max(a.x, b.x) && Math.min(a.y + a.height, b.y + b.height) > Math.max(a.y, b.y);
+  const get = (elements: readonly ExcalidrawElement[], id: string) => elements.find((e) => e.id === id)!;
+
+  it("stays beside agent A when a terminal lands on its note, rather than moving right of agent B", () => {
+    const b = node("terminal", "b", { x: 784, y: 48 });
+    const out = notesClearOfNodes([host, b, noteOf("n1", host, { x: 768, y: 48 })]);
+    const note = get(out, "n1");
+    expect(isNoteAway(note, host)).toBe(false);
+    expect([overlap(note, host), overlap(note, b)]).toEqual([false, false]);
+    expect(noteLinkOf(note)).toEqual(linkFor("a", note, host));
+    expect(settleNotes(out)).toBe(out);
+    expect(notesClearOfNodes(out)).toBe(out);
+  });
+
+  it("still moves right of a node when that keeps it with its host", () => {
+    const card = node("terminal", "card", { x: -528, y: 48, width: 280, height: 68 });
+    const out = notesClearOfNodes([host, card, noteOf("n1", host, { x: -264, y: 48 })]);
+    expect(at(out, "n1")).toEqual({ x: -232, y: 48 });
+  });
+
+  it("brings two notes of a host home to two places, not one on the other", () => {
+    const b = node("terminal", "b", { x: 784, y: 48 });
+    const out = notesClearOfNodes([host, b, noteOf("n1", host, { x: 768, y: 48 }), noteOf("n2", host, { x: 768, y: 264 })]);
+    const [first, second] = [get(out, "n1"), get(out, "n2")];
+    expect(overlap(first, second)).toBe(false);
+    expect([isNoteAway(first, host), isNoteAway(second, host)]).toEqual([false, false]);
+    expect(notesClearOfNodes(out)).toBe(out);
+  });
+
+  it("goes to the host's other side before covering it", () => {
+    const around = others([784, -424], [784, 48], [784, 520], [32, -424], [32, 520]);
+    const out = notesClearOfNodes([host, ...around, noteOf("n1", host, { x: 768, y: 48 })]);
+    expect(at(out, "n1")).toEqual({ x: 32 - NOTE_GAP - 280, y: 48 });
+  });
+
+  it("stands over its own host when a packed group leaves no room beside it", () => {
+    const around = others([-720, -424], [-720, 48], [-720, 520], [784, -424], [784, 48], [784, 520], [32, -424], [32, 520]);
+    const out = notesClearOfNodes([host, ...around, noteOf("n1", host, { x: 768, y: 48 })]);
+    const note = get(out, "n1");
+    expect(isNoteAway(note, host)).toBe(false);
+    expect(around.some((t) => overlap(note, t))).toBe(false);
+    expect(overlap(note, host)).toBe(true);
+    expect(notesClearOfNodes(out)).toBe(out);
+  });
+});
+
 describe("copies, closing and groups", () => {
   it("puts a note copied with its terminal beside the terminal's copy", () => {
     const host = node("terminal", "batman", { x: 0, y: 0 });
@@ -175,7 +244,7 @@ describe("copies, closing and groups", () => {
     expect(emptyNotesOf([host, empty, written, other], ["batman"], (id) => id !== "n2")).toEqual(["n1"]);
   });
 
-  it("moves a note a terminal landed on right of that terminal, and keeps it there; a group's frame is no obstacle", () => {
+  it("moves a note a terminal landed on back beside its own host, and keeps it there; a group's frame is no obstacle", () => {
     const host = { ...node("terminal", "batman", { x: 32, y: 48 }), frameId: "g1" } as ExcalidrawElement;
     const frame = createGroupFrame({ x: 0, y: 0, width: 784, height: 544 }, "Olympus", { role: "general", pantheon: "greek" }) as ExcalidrawElement;
     const note = noteOf("n1", host, { x: 768, y: 48 });
@@ -184,8 +253,30 @@ describe("copies, closing and groups", () => {
     const grown = { ...frame, width: 1536 } as ExcalidrawElement;
     const newcomer = { ...node("terminal", "cyborg", { x: 784, y: 48 }), frameId: "g1" } as ExcalidrawElement;
     const out = notesClearOfNodes([host, grown, newcomer, note]);
-    expect(at(out, "n1")).toEqual({ x: 784 + 720 + NOTE_GAP, y: 48 });
+    // Over the host's column: right of the newcomer would leave the host behind.
+    expect(at(out, "n1")).toEqual({ x: 768, y: -168 });
     expect(settleNotes(out)).toBe(out);
     expect(notesClearOfNodes(out)).toBe(out);
+  });
+});
+
+describe("standsApart: a note left elsewhere, not one of its host's stack", () => {
+  const card = { x: 0, y: 0, width: 720, height: 60 };
+  const note = (x: number, y: number) => ({ x, y, width: 280, height: 200 });
+
+  it("keeps a stack beside a terminal shrunk to a card with its host, step by step", () => {
+    const first = note(736, 0);
+    const second = note(736, 216);
+    const third = note(736, 432);
+    expect(isNoteAway(third, card)).toBe(true);
+    expect(standsApart(second, card, [first, third])).toBe(false);
+    expect(standsApart(third, card, [first, second])).toBe(false);
+  });
+
+  it("stands apart far from its host and from its host's other notes", () => {
+    expect(standsApart(note(3000, 0), card, [note(736, 0)])).toBe(true);
+    // Two notes dragged off together read as no stack of the host's.
+    expect(standsApart(note(3000, 0), card, [note(3000, 216)])).toBe(true);
+    expect(standsApart(note(736, 0), card, [])).toBe(false);
   });
 });

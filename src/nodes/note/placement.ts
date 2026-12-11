@@ -3,11 +3,7 @@ import { stretched } from "@/agents/groupLayout";
 import type { Rect } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { TIMELINE_ROOM } from "@/canvas/overlay/timeline";
-import { NOTE_GAP, notesOf } from "./link";
-
-function overlaps(a: Rect, b: Rect): boolean {
-  return Math.min(a.x + a.width, b.x + b.width) > Math.max(a.x, b.x) && Math.min(a.y + a.height, b.y + b.height) > Math.max(a.y, b.y);
-}
+import { changed, hostOf, isNote, isNoteAway, linkFor, liveHosts, nearestFree, NOTE_GAP, notesOf, overlaps, spotBeside, withNoteLink } from "./link";
 
 /**
  * What a new note must not cover: every node and frame, NOTE_GAP around each,
@@ -63,17 +59,23 @@ export function newNoteRect(
   return nearestFree(wanted, size, obstacles) ?? { ...wanted, x: Math.max(wanted.x, ...obstacles.map((o) => o.x + o.width)) };
 }
 
-/** `wanted` if it covers none of `obstacles`, else the nearest spot that covers none: right of or under an edge, left costing double and above `up` times. */
-function nearestFree(wanted: Rect, size: { width: number; height: number }, obstacles: readonly Rect[], up = 2): Rect | undefined {
-  const isFree = (r: Rect) => obstacles.every((o) => !overlaps(r, o));
-  if (isFree(wanted)) return wanted;
-  const xs = [wanted.x, ...obstacles.flatMap((o) => [o.x + o.width, o.x - size.width])];
-  const ys = [wanted.y, ...obstacles.flatMap((o) => [o.y + o.height, o.y - size.height])];
-  const cost = (r: Rect) => {
-    const dx = r.x - wanted.x;
-    const dy = r.y - wanted.y;
-    return Math.hypot(dx < 0 ? 2 * dx : dx, dy < 0 ? up * dy : dy);
-  };
-  const candidates = xs.flatMap((x) => ys.map((y) => ({ ...wanted, x, y }))).sort((a, b) => cost(a) - cost(b));
-  return candidates.find(isFree);
+/**
+ * The scene with the note `noteId` back beside its host: where a new note of
+ * its size would go (`newNoteRect`), or, when even that is away from the host
+ * (inside a group, behind a long column), the free spot nearest the host. Its
+ * link is kept from there. Null when it has no live host, or already stands there.
+ */
+export function withNoteBackBeside<T extends ExcalidrawElement>(elements: readonly T[], noteId: string, avoid: readonly Rect[] = []): readonly T[] | null {
+  const note = elements.find((e) => e.id === noteId && isNote(e));
+  const host = note && hostOf(note, liveHosts(elements));
+  if (!note || !host) return null;
+  const rest = elements.filter((e) => e.id !== noteId);
+  let rect = newNoteRect(rest, host, { width: note.width, height: note.height }, new Set(), avoid);
+  if (isNoteAway(rect, host)) {
+    const others = rest.filter((e) => !e.isDeleted && e.id !== host.id && nodeKindOf(e) !== null);
+    rect = spotBeside(note, host, [...others, ...avoid]) ?? rect;
+  }
+  if (Math.abs(rect.x - note.x) <= 0.5 && Math.abs(rect.y - note.y) <= 0.5) return null;
+  const link = linkFor(host.id, rect, host);
+  return elements.map((e) => (e.id === noteId ? changed(e, { x: rect.x, y: rect.y, customData: withNoteLink(e.customData, link) } as Partial<T>) : e));
 }

@@ -149,7 +149,11 @@ describe("hand_off for the agents of a group the Fleet is wired to", () => {
     scene = wiredGroup("robin", "cyborg");
     expect(await toolNames("robin")).toContain("hand_off");
     expect(await toolNames("cyborg")).toContain("hand_off");
-    expect(JSON.parse(textOf(await call("robin", "linked_agents")))).toMatchObject([{ name: "Chef", relation: "fleet" }]);
+    // Cyborg, its group's other agent, with no wire between them: relation "group".
+    expect(JSON.parse(textOf(await call("robin", "linked_agents")))).toMatchObject([
+      { name: "Cyborg", relation: "group" },
+      { name: "Chef", relation: "fleet" },
+    ]);
     expect(textOf(await call("robin", "hand_off", { title: "One", brief: "b" }))).toContain("Queued");
   });
 

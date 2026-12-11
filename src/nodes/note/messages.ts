@@ -11,6 +11,8 @@ export const noteMessages = defineMessages({
   field: (host: string) => (host ? `Note on ${host}` : "Note"),
   placeholder: "Write a note…",
   delete: "Delete the note",
+  /** Shown on a note that stands away from its host. */
+  backBeside: (host: string) => `Back beside ${host}`,
   /** Its host closed: it stays on the canvas, alone. */
   alone: "Its terminal was closed: this note stays here on its own",
   deleted: (count: number) => (count === 1 ? "Note deleted" : `${count} notes deleted`),

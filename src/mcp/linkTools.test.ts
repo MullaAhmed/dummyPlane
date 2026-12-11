@@ -5,6 +5,8 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { canvasStore } from "@/canvas/canvasStore";
 import { cachedElements, forgetScene, rememberScene } from "@/canvas/sceneCache";
 import { createNodeElement } from "@/canvas/nodeElement";
+import { createGroupFrame } from "@/canvas/groups";
+import { frameAround } from "@/agents/groupLayout";
 import { subagentSettingsStore } from "@/app/subagentSettings";
 import { wireActivityStore } from "@/canvas/wireActivity";
 import { wakeFinished, wakingUp } from "@/agents/finishedStop";
@@ -630,9 +632,16 @@ describe("link_agent: an agent links itself to the one it talks with", () => {
     // On screen it is written outside the user's undo history, as a message's talk wire is.
     expect(updateScene).toHaveBeenCalledTimes(1);
     expect(updateScene.mock.calls[0][0]).toMatchObject({ captureUpdate: "never" });
-    // No message passed: nothing typed to Zorro, and no light along the new wire.
-    expect(notify).not.toHaveBeenCalled();
+    // No message passed: Zorro is only told, in one line, that Batman linked itself to it; no light along the new wire.
+    expect(notify).toHaveBeenCalledTimes(1);
+    expect(notify).toHaveBeenCalledWith(ZED, expect.stringContaining("Batman (batman) linked itself to you"));
     expect(wireActivityStore.getState().pulses).toEqual({});
+  });
+
+  it("says nothing was sent to an agent not at work now, and sends nothing", async () => {
+    const result = await call("batman", "link_agent", { agent: "twin1" });
+    expect(textOf(result)).toContain("Nothing was sent to it: it is not at work now");
+    expect(notify).not.toHaveBeenCalled();
   });
 
   it("tells the user once, with an Undo that takes the wire away while it stands as the agent drew it (audit 3 F-56)", async () => {
@@ -901,5 +910,70 @@ describe("link_agent: an agent links itself to the one it talks with", () => {
   it("is refused to a Fleet, which is no agent", async () => {
     expect(textOf(await call("chef", "link_agent", { agent: "Batman" }))).toBe("This tool is for agents.");
     expect(updateScene).not.toHaveBeenCalled();
+  });
+});
+
+describe("a group: its agents reach each other, and link_agent takes it", () => {
+  const frame = createGroupFrame(frameAround(nodes.slice(0, 4)), "Justice League", { role: "general", pantheon: "dc" });
+  /** Batman, Cyborg, Aquaman and a plain shell in one group, no wire between them. */
+  const grouped = [...nodes.map((e) => (["batman", "cyborg", "aquaman", "sh"].includes(e.id) ? ({ ...e, frameId: frame.id } as ExcalidrawElement) : e)), frame];
+  const talkWires = () => scene.filter((e) => !e.isDeleted && isTalkWire(e)) as ExcalidrawArrowElement[];
+  const joins = (wire: ExcalidrawArrowElement) => [wire.startBinding?.elementId, wire.endBinding?.elementId].sort();
+
+  it("lists the other agents of the caller's group, relation group, and gives the group in a second part", async () => {
+    scene = grouped;
+    const result = await call("batman", "linked_agents");
+    // Not the plain shell, which takes no instructions, nor the caller.
+    expect(JSON.parse(textOf(result))).toEqual([
+      { name: "Cyborg", id: "cyborg", state: "idle", relation: "group" },
+      { name: "Aquaman", id: "aquaman", state: expect.any(String), relation: "group" },
+    ]);
+    const state = result.content[1].text;
+    expect(state).toContain("Your group");
+    const group = JSON.parse(state.slice(state.indexOf("{"))).group;
+    expect(group).toMatchObject({ name: "Justice League", id: frame.id });
+    expect(group.members.map((m: { id: string }) => m.id)).toEqual(["batman", "cyborg", "aquaman", "sh"]);
+    expect(group.members[0]).toMatchObject({ kind: "terminal", name: "Batman", you: true });
+  });
+
+  it("leaves the answer as it was for an agent in no group with no board", async () => {
+    const result = await call("batman", "linked_agents");
+    expect(result.content).toHaveLength(1);
+  });
+
+  it("reaches a group's agent with message_agent, the first message drawing the talk wire", async () => {
+    scene = grouped;
+    const result = await call("batman", "message_agent", { agent: "Cyborg", text: "hello" });
+    expect(result.isError).toBeUndefined();
+    expect(notify).toHaveBeenCalledWith("cyborg", expect.stringContaining("hello"));
+    expect(talkWires().map(joins)).toEqual([["batman", "cyborg"]]);
+  });
+
+  it("links the caller to each agent of a group named by its name or id, and tells each new one", async () => {
+    scene = withAgentLink(grouped, "batman", "cyborg");
+    terminalStatusStore.getState().set("aquaman", { state: "running" });
+    try {
+      const result = await call("batman", "link_agent", { agent: "justice league" });
+      expect(result.isError).toBeUndefined();
+      expect(textOf(result)).toContain('Linked to the agents of the group "Justice League": Aquaman; already linked: Cyborg');
+      expect(talkWires().map(joins)).toEqual([["aquaman", "batman"]]);
+      expect(notify).toHaveBeenCalledTimes(1);
+      expect(notify).toHaveBeenCalledWith("aquaman", expect.stringContaining("Batman (batman) linked itself to you"));
+      // By its id too; everyone linked already: nothing more is drawn.
+      vi.mocked(notify).mockClear();
+      expect(textOf(await call("batman", "link_agent", { agent: frame.id }))).toContain("already linked: Cyborg, Aquaman");
+      expect(talkWires()).toHaveLength(1);
+      expect(notify).not.toHaveBeenCalled();
+    } finally {
+      terminalStatusStore.getState().set("aquaman", { state: "stopped" });
+    }
+  });
+
+  it("refuses a group with no other agent that takes instructions", async () => {
+    const alone = createGroupFrame(frameAround([nodes[3]]), "Shells", { role: "general", pantheon: "dc" });
+    scene = [...nodes.map((e) => (e.id === "sh" ? ({ ...e, frameId: alone.id } as ExcalidrawElement) : e)), alone];
+    const result = await call("batman", "link_agent", { agent: "Shells" });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toContain("holds no other agent");
   });
 });

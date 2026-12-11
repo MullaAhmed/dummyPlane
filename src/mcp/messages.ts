@@ -177,13 +177,15 @@ export const agentMessages = defineMessages({
         "The skills, MCP servers and plugins a sub-agent of yours could be given with spawn_agent's skills, mcp_servers and plugins ([] for none): what its CLI loads in your folder, each described, with whether it is on by default, and why one cannot be picked. " +
         "This repo has presets: with spawn_agent's preset you need none of this, the preset is the kit. Call it only when no preset fits and you pick the lists yourself, and pick for that sub-agent only what its task needs.",
       linkedAgents:
-        "The agents linked to yours by a wire on the canvas (the user draws one with \"+ Link\" under a terminal; spawn_agent's wire to a sub-agent counts too) and, in a mission its Manager runs, your Manager and your teammates, and the Fleet the user linked you to (relation \"fleet\": message_agent reaches it, hand_off hands it a task, read_agent does not read it): name, id, state and relation. Only these can be messaged or read; the first message to one with no wire draws one. An agent you talk with that is not listed: link_agent links you to it.",
+        "The agents linked to yours by a wire on the canvas (the user draws one with \"+ Link\" under a terminal; spawn_agent's wire to a sub-agent counts too), the other agents of your group (relation \"group\"), and, in a mission its Manager runs, your Manager and your teammates, and the Fleet the user linked you to (relation \"fleet\": message_agent reaches it, hand_off hands it a task, read_agent does not read it): name, id, state and relation. Only these can be messaged or read; the first message to one with no wire draws one. " +
+        "When you are in a group, or a Kanban board is wired to you, a second part gives your group (name, id, speciality, and each member: kind, name or title, id, an agent's state) and the boards wired to you. An agent you talk with that is not listed: link_agent links you to it.",
       linkAgent:
-        "Link yourself to another agent on your canvas that you talk with (through Claude Code's own SendMessage, or because the user told you about it), so that message_agent and read_agent reach it, and it reaches you the same way. " +
-        "One call, at once: no approval, and nothing is sent to it. Name it by its name or title (the name linked_agents and its terminal show, and that Claude's other sessions see), by its dummyplane:// link, by its id, or by its session id. " +
+        "Link yourself to another agent on your canvas that you talk with (through Claude Code's own SendMessage, or because the user told you about it), or to every agent of a group, so that message_agent and read_agent reach it, and it reaches you the same way. " +
+        "One call, at once: no approval; dummyPlane only tells the agent, in one line, that you linked yourself to it. Name it by its name or title (the name linked_agents and its terminal show, and that Claude's other sessions see), by its dummyplane:// link, by its id, or by its session id; a group by its name or its id (list_nodes gives them). " +
         "It must be an agent that takes instructions (not a plain shell), on your own canvas (workspace), and not a Fleet or a board. A wrong or ambiguous name is refused with the agents you can link to. " +
         "The link is a dashed wire on the canvas, the same one a message between two agents draws; the user deletes it to unlink.",
-      linkAgentWhom: "The agent to link yourself to: its name or title, its dummyplane:// link (the user copies it from its terminal's menu), its id, or its Claude or Codex session id.",
+      linkAgentWhom:
+        "The agent to link yourself to: its name or title, its dummyplane:// link (the user copies it from its terminal's menu), its id, or its Claude or Codex session id. Or a group, by its name or id: you are linked to each agent in it.",
       messageAgent:
         "Send a message to a linked agent (an agent not linked to you yet: link_agent first): it is typed into its terminal and submitted, as \"[dummyPlane] Message from <your name> …: <text>\". " +
         "An answer, if any, arrives in your terminal the same way: do not wait or poll for it. " +
@@ -761,9 +763,45 @@ export const agentMessages = defineMessages({
         `${name} is on another canvas${workspace ? ` (the workspace "${workspace}")` : ""}: a wire joins two agents of the same canvas only, so you cannot link to it. Only the user can bring you onto one canvas.`,
       notInstructable: (name: string) => `${name} is a plain terminal, not an agent that takes instructions: it would run a message as a command. link_agent links agents only.`,
       already: (name: string) => `Already linked to ${name}: message_agent and read_agent reach it. Nothing was changed.`,
-      linked: (name: string) =>
-        `Linked to ${name}: a dashed wire joins you on the canvas, and message_agent and read_agent reach it now (it reaches you the same way). Nothing was sent to it. The user deletes the wire to unlink you.`,
+      linked: (name: string, told: boolean) =>
+        `Linked to ${name}: a dashed wire joins you on the canvas, and message_agent and read_agent reach it now (it reaches you the same way). ${
+          told ? "dummyPlane told it so in one line; nothing else was sent." : "Nothing was sent to it: it is not at work now (stopped, finished, starting or minimized), and linked_agents shows it the link."
+        } The user deletes the wire to unlink you.`,
       notDrawn: (name: string) => `The wire to ${name} could not be drawn: it is not on your canvas.`,
+      /** link_agent naming a group (`./linkAgent.ts`): the caller linked to each agent in it. */
+      groupEmpty: (group: string) => `The group "${group}" holds no other agent that takes instructions: nobody to link you to.`,
+      groupLinked: (group: string, linked: string, already: string) =>
+        `Linked to the agents of the group "${group}"${linked ? `: ${linked}` : ""}${already ? `${linked ? "; " : ": "}already linked: ${already}` : ""}. A dashed wire joins you to each one you were not linked to, and message_agent and read_agent reach them all (they reach you the same way). dummyPlane told each new one at work so in one line; nothing else was sent. The user deletes a wire to unlink you.`,
+      groupNotDrawn: (group: string) => `The wires to the agents of the group "${group}" could not be drawn: they are not on your canvas.`,
+      ambiguousGroup: (name: string, ids: string) => `Several groups are named "${name}": give one's id instead (${ids}).`,
+    },
+    /**
+     * The line an agent gets when a wire is made to it (`@/agents/linkNotices`), by the user or by another agent:
+     * typed into its terminal after "[dummyPlane] ".
+     */
+    linked: {
+      boardFallback: "Kanban board",
+      unnamedGroup: "unnamed group",
+      byUser: (peer: string, id: string, group: string | null) =>
+        `The user linked you to ${peer} (${id})${group ? ` and put you both in the group "${group}"` : ""}: message_agent and read_agent reach it, and it reaches you. linked_agents lists your links and your group. Nothing to answer.`,
+      byAgent: (peer: string, id: string) =>
+        `${peer} (${id}) linked itself to you: message_agent and read_agent reach it, and it reaches you. linked_agents lists your links and your group. Nothing to answer.`,
+      boardWired: (board: string, id: string, group: string | null) =>
+        `The user wired the Kanban board "${board}" (${id}) to you${group ? `; it is in your group "${group}"` : ""}: linked_boards reads its cards and the board tools change them. linked_agents shows your group. Nothing to answer.`,
+      boardToFleet: (board: string, id: string) => `The user wired the Kanban board "${board}" (${id}) to you: linked_boards reads its cards. Nothing to answer.`,
+      toFleet: (fleet: string, id: string, group: string | null) =>
+        `The user linked ${group ? `your group "${group}"` : "you"} to the Fleet "${fleet}" (${id}): linked_agents lists it (relation "fleet"), message_agent reaches it and hand_off hands it a task. Nothing to answer.`,
+      /** Linked to a Fleet whose hand_off it does not get (`handOffWithheld`). */
+      toFleetWithheld: (fleet: string, id: string, group: string | null, why: "team" | "subagent") =>
+        `The user linked ${group ? `your group "${group}"` : "you"} to the Fleet "${fleet}" (${id}). ${
+          why === "team" ? "You work for a mission its Manager runs: you report to your Manager, and have no hand_off to the Fleet until the mission ends." : "You are this Fleet's own sub-agent: your report reaches it when your work is done; you have no hand_off to it."
+        } Nothing to answer.`,
+      fleetGotAgent: (agent: string, id: string) => `The user wired the agent ${agent} (${id}) to you: linked_agents lists the agents wired to you. Nothing to answer.`,
+      fleetGotGroup: (group: string, id: string, agents: number) =>
+        `The user wired the group "${group}" (${id}, ${agents} ${agents === 1 ? "agent" : "agents"}) to you: linked_agents lists the agents wired to you. Nothing to answer.`,
+      /** linked_agents' second part: the caller's group and the boards wired to it. */
+      groupState: "Your group, and the Kanban boards wired to you:",
+      more: (left: number) => `${left} more: list_nodes lists them all`,
     },
     /** show_output and output_guide (`@/nodes/output/show`). */
     boards: {

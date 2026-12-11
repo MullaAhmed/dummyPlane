@@ -286,7 +286,7 @@ export const agentsMessages = defineMessages({
       fleetNotLinkedNext: "Open its workspace so that its canvas loads, then link again",
       fleetTeam: (agent: string, fleet: string) => `${agent} is linked to ${fleet}, but works for a mission its Manager runs: it reports to its Manager, and has no hand_off to the Fleet until the mission ends`,
       fleetSubagent: (agent: string, fleet: string) => `${agent} is ${fleet}'s own sub-agent: it reports to the Fleet when its work is done, and has no hand_off to it`,
-      /** Two agents linked, each left where it stood: why no group holds them (src/agents/linkGroup.ts). */
+      /** Two agents, or an agent and a board, linked, each left where it stood: why no group holds them (src/agents/linkGroup.ts). */
       notGrouped: (one: string, other: string, why: string) => `${one} and ${other} are linked, but not grouped: ${why}.`,
       whyNotGrouped: {
         otherGroups: (one: string, other: string) => `they stand in two groups, ${one} and ${other}. Move one into the other's group to group them`,
@@ -294,6 +294,8 @@ export const agentsMessages = defineMessages({
         family: (agent: string) => `${agent} would be parted from its sub-agents or from the agent that opened it`,
         mission: (agent: string) => `${agent} works for a mission, whose group keeps to its team`,
         frame: (agent: string) => `${agent} stands in a frame drawn by hand`,
+        missionBoard: (board: string) => `${board} is a mission's board, which stays beside its Fleet`,
+        missionGroup: (group: string) => `${group} is a mission's group, which keeps to its team`,
       },
     },
     /** The ＋ menu's "Shell": which shell the terminal opens. */

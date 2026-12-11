@@ -55,14 +55,25 @@ function linkAgentToFleet(agentId: string, fleetId: string, already: boolean) {
   if (withheld) toast(withheld === "team" ? l.fleetTeam(agentName(agentId), fleet) : l.fleetSubagent(agentName(agentId), fleet));
 }
 
-/** Two agents linked but not grouped (./linkGroup.ts): the notice says why, so the link never looks half done. */
+/** An agent's name, or a board's, as the notices name them. */
+const nodeName = (id: string) => (nodesStore.getState().nodes[id]?.kind === "kanban" ? boardName(id) : agentName(id));
+
+/** Two agents, or an agent and a board, linked but not grouped (./linkGroup.ts): the notice says why, so the link never looks half done. */
 function tellNotGrouped(fromId: string, toId: string, outcome: LinkOutcome | null) {
   if (outcome?.kind !== "notGrouped") return;
   const l = messages(agentsMessages).link;
   const why = l.whyNotGrouped;
   const text =
-    outcome.reason === "otherGroups" ? why.otherGroups(...outcome.groups) : outcome.reason === "inTheWay" ? why.inTheWay : why[outcome.reason](agentName(outcome.agent));
-  toast(l.notGrouped(agentName(fromId), agentName(toId), text));
+    outcome.reason === "otherGroups"
+      ? why.otherGroups(...outcome.groups)
+      : outcome.reason === "inTheWay"
+        ? why.inTheWay
+        : outcome.reason === "missionBoard"
+          ? why.missionBoard(nodeName(outcome.board))
+          : outcome.reason === "missionGroup"
+            ? why.missionGroup(outcome.group)
+            : why[outcome.reason](nodeName(outcome.agent));
+  toast(l.notGrouped(nodeName(fromId), nodeName(toId), text));
 }
 
 /** Where the link mode started: an agent's foot, a Fleet's "+ Link", or a Kanban board's menu. */
@@ -214,9 +225,9 @@ export function LinkMode() {
   const link = (target: string) => {
     const element = elements.find((e) => e.id === target);
     const kind = element ? nodeKindOf(element) : null;
-    // From a board, a click wires the agent or the Fleet clicked to it.
-    if (origin === "board") linkAgentToBoard(target, linking);
-    else if (kind === "kanban") linkAgentToBoard(linking, target);
+    // From a board, a click wires the agent or the Fleet clicked to it; an agent and a board make a group, as two agents do.
+    if (origin === "board") tellNotGrouped(target, linking, linkAgentToBoard(target, linking));
+    else if (kind === "kanban") tellNotGrouped(linking, target, linkAgentToBoard(linking, target));
     else if (origin === "fleet") return linkFleet(linking, target);
     else if (kind !== "fleet") tellNotGrouped(linking, target, linkAgents(linking, target));
     // A fleet that already commands the agent, through its group too, gets no second wire: and the click says so.

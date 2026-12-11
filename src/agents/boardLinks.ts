@@ -2,7 +2,9 @@ import type { KanbanPayload } from "@/nodes/types";
 import { isFleetClosed, missionOf } from "@/mission/store";
 import { isManagerNode, nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
-import { linkableAgent } from "./agentLinks";
+import { linkableAgent, linkGroupOptions } from "./agentLinks";
+import { withBoardLinkGroup, type LinkOutcome } from "./linkGroup";
+import { tellBoardLinked } from "./linkNotices";
 import { sceneAccess } from "./sceneAccess";
 import { boardLinksOf, withBoardLink } from "./wires";
 
@@ -21,16 +23,36 @@ export function boardLinkable(nodeId: string): boolean {
   return record?.kind === "terminal" && linkableAgent(nodeId) && !isManagerNode(nodeId);
 }
 
-/** "+ Link" from an agent's end, a Fleet's or a board's, then a click on the other: a wire between them, in one undo step. */
-export function linkAgentToBoard(agentId: string, boardId: string) {
-  if (!boardLinkable(agentId) || nodesStore.getState().nodes[boardId]?.kind !== "kanban") return;
-  const workspaceId = nodesStore.getState().nodes[agentId]?.workspaceId ?? workspacesStore.getState().activeId;
+/** Whether `boardId` is a Fleet's mission's board, kept beside its Fleet (`@/agents/attachments` missionAnchor), whatever the mission's state. */
+export function isMissionBoard(boardId: string): boolean {
+  return Object.values(nodesStore.getState().nodes).some((record) => record.kind === "fleet" && record.payload.mission?.board === boardId);
+}
+
+/**
+ * "+ Link" from an agent's end, a Fleet's or a board's, then a click on the other: a wire between them, and an agent
+ * and the board made one group (`withBoardLinkGroup`; a Fleet is never a group's member), in one undo step; the agent,
+ * or the Fleet, is told so in a line (./linkNotices.ts). Returns what it did besides the wire, for the caller to tell
+ * the user when the two were not grouped; null when nothing was written (already linked, or not what a link joins).
+ */
+export function linkAgentToBoard(agentId: string, boardId: string): LinkOutcome | null {
+  const nodes = nodesStore.getState().nodes;
+  if (!boardLinkable(agentId) || nodes[boardId]?.kind !== "kanban") return null;
+  const workspaceId = nodes[agentId]?.workspaceId ?? workspacesStore.getState().activeId;
   const scene = workspaceId ? sceneAccess(workspaceId) : null;
-  if (!scene) return;
+  if (!scene || !workspaceId) return null;
   const before = scene.elements();
-  const after = withBoardLink(before, agentId, boardId);
-  // Already linked: no second wire, and no empty undo step.
-  if (after.length !== before.length || after.some((e, i) => e !== before[i])) scene.write(after);
+  const wired = withBoardLink(before, agentId, boardId);
+  // Already linked: no second wire, no group, and no empty undo step.
+  if (wired.length === before.length && wired.every((e, i) => e === before[i])) return null;
+  const grouped =
+    nodes[agentId]?.kind === "terminal"
+      ? withBoardLinkGroup(before, agentId, boardId, { ...linkGroupOptions(workspaceId), isMissionBoard })
+      : { elements: before, outcome: { kind: "linked" } as LinkOutcome };
+  // The wire last: it runs between the two where the group put them.
+  const after = grouped.elements === before ? wired : withBoardLink(grouped.elements, agentId, boardId);
+  scene.write(after);
+  tellBoardLinked(agentId, boardId, grouped.outcome, after);
+  return grouped.outcome;
 }
 
 /** A board wired to a caller, as the tools read it. */

@@ -3,7 +3,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { groupInfoOf } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { placeBeside } from "./placeBeside";
-import { anchorsOf, isGroupItem, isKeptOut } from "./attachments";
+import { anchorsOf, isGroupItem, isKeptOut, withoutKeptOut } from "./attachments";
 import { overlap } from "./groupLayout";
 import { groupingOf, withNewGroup } from "./selectionGroup";
 import { spawnTreeOf, type ParentOf } from "./spawnLayout";
@@ -29,13 +29,21 @@ import { rerouteWires } from "./wires";
  * leaves a group whose tree reaches out of its frame as it stands), a mission's
  * Manager, an agent into a mission's group (it would close with the mission), nor
  * one out of a frame drawn by hand: linked all the same, the user is told why.
+ *
+ * A Kanban board the user wires to an agent groups with it the same way
+ * (`withBoardLinkGroup`): it works with that agent as a linked agent does.
  */
 
-/** Why two linked agents were not made a group, with what the notice names (node ids for agents, names for groups). */
+/**
+ * Why two linked agents, or an agent and the board wired to it, were not made a group, with what the notice names
+ * (node ids for agents and boards, names for groups).
+ */
 export type NotGrouped =
   | { reason: "otherGroups"; groups: [string, string] }
   | { reason: "inTheWay" }
-  | { reason: "family" | "mission" | "frame"; agent: string };
+  | { reason: "family" | "mission" | "frame"; agent: string }
+  | { reason: "missionBoard"; board: string }
+  | { reason: "missionGroup"; group: string };
 
 /** What a link did besides the wire: made or grew a group, nothing more (same group), or nothing, and why. */
 export type LinkOutcome = { kind: "grouped"; groupId: string } | { kind: "linked" } | ({ kind: "notGrouped" } & NotGrouped);
@@ -108,6 +116,90 @@ export function withLinkGroup(elements: readonly ExcalidrawElement[], fromId: st
     if (next) return { elements: next, outcome: { kind: "grouped", groupId: made.frame.id } };
   }
   return kept({ reason: "inTheWay" });
+}
+
+/** What a board's link needs besides an agents' link: whether the board is a Fleet's mission's, kept beside its Fleet (`missionAnchor`). */
+export interface BoardLinkGroupOptions extends LinkGroupOptions {
+  isMissionBoard: (boardId: string) => boolean;
+}
+
+/**
+ * `elements` with agent `agentId` (a live terminal) and the Kanban board `boardId` the user wires to it in one group,
+ * and what was done: a board wired to an agent works with it, as two linked agents do (`withLinkGroup`), and the same
+ * rules hold, the board in the place of the second agent:
+ * - the agent in a group: the board joins it, beside the agent, the frame grown to hold it and what it then covers
+ *   moved out of its way (`placeBeside`, as for a board the agent opened itself); one the user took out of the frame
+ *   is no longer marked so: they put it back on purpose;
+ * - the board in a group: the agent joins it, in the first free cell of its grid (`joined`);
+ * - both in no group: a new one around them where they stand, else around the agent, the board joining it;
+ * - both in the same group: nothing more; in two groups, or either in a frame drawn by hand: never moved.
+ * Nor is a Fleet's mission board taken from beside its Fleet, a mission's Manager or group regrouped, nor an agent
+ * parted from its spawn tree. The wire is the caller's, drawn after, between where they stand at the end.
+ */
+export function withBoardLinkGroup(
+  elements: readonly ExcalidrawElement[],
+  agentId: string,
+  boardId: string,
+  options: BoardLinkGroupOptions,
+): { elements: readonly ExcalidrawElement[]; outcome: LinkOutcome } {
+  const byId = new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
+  const agent = byId.get(agentId);
+  const board = byId.get(boardId);
+  const kept = (why: NotGrouped) => ({ elements, outcome: notGrouped(why) });
+  if (!agent || !board || nodeKindOf(agent) !== "terminal" || nodeKindOf(board) !== "kanban") return { elements, outcome: { kind: "linked" } };
+  const groupOf = (e: ExcalidrawElement) => {
+    const frame = e.frameId ? byId.get(e.frameId) : undefined;
+    return frame && groupInfoOf(frame) ? frame : undefined;
+  };
+  const nameOf = (frame: ExcalidrawElement) => (frame.type === "frame" ? (frame.name ?? "") : "");
+  const agentGroup = groupOf(agent);
+  const boardGroup = groupOf(board);
+  if (agentGroup && boardGroup) {
+    return agentGroup.id === boardGroup.id ? { elements, outcome: { kind: "linked" } } : kept({ reason: "otherGroups", groups: [nameOf(agentGroup), nameOf(boardGroup)] });
+  }
+  for (const node of [agent, board]) if (node.frameId && !groupOf(node)) return kept({ reason: "frame", agent: node.id });
+  if (options.isMissionBoard(boardId)) return kept({ reason: "missionBoard", board: boardId });
+  if (options.isManager(agentId)) return kept({ reason: "mission", agent: agentId });
+
+  // The agent in a group: the board joins it, beside the agent.
+  if (agentGroup) {
+    if (options.missionGroups.has(agentGroup.id)) return kept({ reason: "mission", agent: agentId });
+    return { elements: besideAgent(elements, board, agentId), outcome: { kind: "grouped", groupId: agentGroup.id } };
+  }
+
+  // The board in a group: the agent joins it.
+  if (boardGroup) {
+    if (options.missionGroups.has(boardGroup.id)) return kept({ reason: "missionGroup", group: nameOf(boardGroup) });
+    const stay = new Set(elements.filter((e) => !e.isDeleted && e.frameId === boardGroup.id).map((e) => e.id));
+    const split = splitFamily(elements, [agentId], stay, options.parentOf);
+    if (split) return kept({ reason: "family", agent: split });
+    const next = joined(elements, agent, boardGroup.id);
+    return next ? { elements: next, outcome: { kind: "grouped", groupId: boardGroup.id } } : kept({ reason: "inTheWay" });
+  }
+
+  // Both in no group: a new one where they stand when nothing is in its way, else around the agent, the board beside it.
+  const split = splitFamily(elements, [agentId], new Set(), options.parentOf);
+  if (split) return kept({ reason: "family", agent: split });
+  if (!groupingOf(elements, [agentId, boardId]).blocked) {
+    const made = withNewGroup(elements, [agent, board], options.pantheon());
+    return { elements: made.elements, outcome: { kind: "grouped", groupId: made.frame.id } };
+  }
+  if (groupingOf(elements, [agentId]).blocked) return kept({ reason: "inTheWay" });
+  const made = withNewGroup(elements, [agent], options.pantheon());
+  // The board may have come in with its agent already (one it opened: `strandedItems`).
+  const boardNow = made.elements.find((e) => e.id === boardId);
+  const next = boardNow && boardNow.frameId !== made.frame.id ? besideAgent(made.elements, boardNow, agentId) : made.elements;
+  return { elements: next, outcome: { kind: "grouped", groupId: made.frame.id } };
+}
+
+/** `elements` with `item` moved beside the agent `agentId`, into its group's frame (`placeBeside`), no longer marked kept out; its wires routed again. */
+function besideAgent(elements: readonly ExcalidrawElement[], item: ExcalidrawElement, agentId: string): readonly ExcalidrawElement[] {
+  const placed = placeBeside(
+    elements.filter((e) => e.id !== item.id),
+    withoutKeptOut(item),
+    agentId,
+  );
+  return rerouteWires(placed, new Set([item.id]));
 }
 
 /**
