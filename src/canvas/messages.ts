@@ -113,6 +113,12 @@ export const canvasMessages = defineMessages(
       effortFromSettings: (cli: string) => `From your ${cli} settings`,
       // Under the effort, while the session runs at another level than the one shown (after /effort, or until it restarts).
       runningEffort: (effort: string) => `Running at ${effort}`,
+      // Claude's output style (`outputStyle` of its settings), for this terminal alone. None chosen: Claude's own
+      // settings', named when they give one, else its standard style. The standard one by name overrides them.
+      outputStyle: "Output style",
+      outputStyleDefault: "Default",
+      outputStyleOwn: (style: string) => `${style} · your settings`,
+      outputStyleDefaultOver: "Default · over your settings",
       permission: "Permissions",
       // No `--permission-mode`, `-s` or `--approval-mode`: the CLI asks as the user's own settings say.
       ownSettings: (cli: string) => `${cli}'s settings`,

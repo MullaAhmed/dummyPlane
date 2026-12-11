@@ -264,6 +264,19 @@ pub struct Grants {
     pub linear: bool,
 }
 
+/// A terminal's own settings (`extensions::settings_patch`, a sub-agent's pick) with its output style added:
+/// `outputStyle`, which this file gives Claude over its local, project and user settings (checked against
+/// Claude Code 2.1.345: a `--settings` file naming Explanatory wins over a `settings.local.json` naming Concise,
+/// and `default` puts Claude's standard style back). None named: the patch as it was.
+pub fn with_output_style(patch: Option<Value>, style: Option<&str>) -> Option<Value> {
+    let Some(style) = style else {
+        return patch;
+    };
+    let mut patch = patch.unwrap_or_else(|| json!({}));
+    patch["outputStyle"] = json!(style);
+    Some(patch)
+}
+
 /// `<dir>/<nodeId>.json`, rewritten at each launch (port and token change
 /// with each run of the app), with the terminal's own choice of skills,
 /// plugins, MCP servers and subagents (`extensions::settings_patch`) added
@@ -443,6 +456,39 @@ mod tests {
         assert_eq!(read(themed.unwrap())["theme"], "custom:dummyplane");
         let plain = write_with(dir.path(), "n2", URL, Role::Agent, None, grants, None, None);
         assert!(read(plain.unwrap()).get("theme").is_none());
+    }
+
+    #[test]
+    fn writes_a_terminal_s_output_style_beside_its_other_choices() {
+        let dir = tempfile::tempdir().unwrap();
+        let read = |path: PathBuf| -> Value {
+            serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+        };
+        let write = |node: &str, patch: Option<Value>| {
+            let grants = Grants::default();
+            let written = write_with(
+                dir.path(),
+                node,
+                URL,
+                Role::Agent,
+                None,
+                grants,
+                patch.as_ref(),
+                None,
+            );
+            read(written.unwrap())
+        };
+        // None chosen: the file names none, and Claude's own settings decide.
+        assert_eq!(with_output_style(None, None), None);
+        assert!(write("n1", None).get("outputStyle").is_none());
+        // Chosen alone, and beside a choice of skills: the style is named, the rest stays.
+        let alone = write("n2", with_output_style(None, Some("Explanatory")));
+        assert_eq!(alone["outputStyle"], "Explanatory");
+        assert!(alone["hooks"].is_object());
+        let choice = json!({ "skillOverrides": { "commit": "off" } });
+        let both = write("n3", with_output_style(Some(choice), Some("Pirate Talk")));
+        assert_eq!(both["outputStyle"], "Pirate Talk");
+        assert_eq!(both["skillOverrides"]["commit"], "off");
     }
 
     #[test]

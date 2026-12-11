@@ -99,11 +99,25 @@ export const launchSettingsOf = (payload: TerminalPayload): LaunchSettings => {
   };
   const preset = presetLaunchKey(payload);
   if (preset) settings.preset = preset;
+  // Only when one is named: a start noted before output styles reads the same as one that names none.
+  const outputStyle = outputStyleOf(payload);
+  if (outputStyle) settings.outputStyle = outputStyle;
   return settings;
 };
 
 /** Whether two launches read the same settings. */
-export const sameLaunch = (a: LaunchSettings, b: LaunchSettings): boolean => LAUNCH_SETTING_KEYS.every((key) => a[key] === b[key]) && samePresetKey(a.preset, b.preset);
+export const sameLaunch = (a: LaunchSettings, b: LaunchSettings): boolean =>
+  LAUNCH_SETTING_KEYS.every((key) => a[key] === b[key]) && samePresetKey(a.preset, b.preset) && (a.outputStyle ?? "") === (b.outputStyle ?? "");
+
+/**
+ * Whether a launch of `payload` takes an output style: a Claude agent's. A Fleet's session and a Manager answer as
+ * their roles say. The one rule its edit panel's row, its launch settings and its spawn spec all follow, so that
+ * no change restarts a terminal for a style its launch would leave out.
+ */
+export const takesOutputStyle = (payload: TerminalPayload): boolean => payload.agent === "claude" && !payload.role;
+
+/** The output style a launch of `payload` names, if any. */
+export const outputStyleOf = (payload: TerminalPayload): string | undefined => (takesOutputStyle(payload) ? payload.outputStyle || undefined : undefined);
 
 /**
  * A fresh conversation of `agent`'s CLI: an id of its own for one that is started on an id (Claude, Gemini, Grok Build),
@@ -128,7 +142,7 @@ export const relaunchMode = (payload: TerminalPayload): LaunchMode => (canResume
  * the old one (another CLI's flag would carry a model name it does not know), and its preset, which is the old CLI's.
  */
 export function switchedAgent(payload: TerminalPayload, agent: AgentId): Partial<TerminalPayload> {
-  const left = { agent, steps: undefined, lastReport: undefined, oneShot: undefined, fromShell: undefined, extras: undefined, presetMissing: undefined, model: undefined, effort: undefined };
+  const left = { agent, steps: undefined, lastReport: undefined, oneShot: undefined, fromShell: undefined, extras: undefined, presetMissing: undefined, model: undefined, effort: undefined, outputStyle: undefined };
   if (agent === payload.agent) return left;
   // A preset runs on one CLI: the old one's is not the new one's.
   return { ...left, presetId: undefined, sessionId: startsWithOwnId(agent) ? crypto.randomUUID() : undefined };
@@ -157,6 +171,8 @@ export function buildSpawnSpec(payload: TerminalPayload, mode: LaunchMode, prese
     if (payload.linear) spec.claude.linear = true;
     const extensions = readExtensionChoice(payload.extensions);
     if (extensions) spec.claude.extensions = extensions;
+    const outputStyle = outputStyleOf(payload);
+    if (outputStyle) spec.claude.outputStyle = outputStyle;
     const extras = readSubagentExtras(payload.extras);
     if (extras) spec.claude.extras = extras;
     // The profile's folder if it still exists, else the default account.
@@ -208,6 +224,8 @@ function launchBlock(payload: TerminalPayload, mode: LaunchMode, preset: AgentPr
     if (applied) launch.preset = presetLaunchOf(applied);
     const extensions = readExtensionChoice(payload.extensions);
     if (extensions) launch.extensions = extensions;
+    const outputStyle = outputStyleOf(payload);
+    if (outputStyle) launch.outputStyle = outputStyle;
     const profile = profileNamed(payload.accountId);
     if (profile) launch.configHome = profile.configDir;
   } else {

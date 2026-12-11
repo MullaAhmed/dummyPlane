@@ -25,6 +25,18 @@ describe("the one session id (AN-3b): a node saved with each CLI's own field rea
     expect(readTerminalPayload({ ...stored, agent: "claude", sessionId: "" })).not.toHaveProperty("sessionId");
   });
 
+  it("reads the output style a terminal names, and the one its process started with", () => {
+    const launched = { cwd: "C:/api", shell: "default", command: "", model: "", effort: "", permission: "", accountId: "" };
+    const read = readTerminalPayload({ ...stored, agent: "claude", outputStyle: " Pirate Talk ", launched: { ...launched, outputStyle: "Concise" } });
+    expect(read?.outputStyle).toBe("Pirate Talk");
+    expect(read?.launched?.outputStyle).toBe("Concise");
+    // None, or not a name: none read, and a start noted before output styles still reads whole.
+    const plain = readTerminalPayload({ ...stored, agent: "claude", outputStyle: "  ", launched });
+    expect(plain).not.toHaveProperty("outputStyle");
+    expect(plain?.launched).toEqual(launched);
+    expect(readTerminalPayload({ ...stored, agent: "claude", outputStyle: 4 })).not.toHaveProperty("outputStyle");
+  });
+
   it("reads the conversation kept aside in the launched settings from either name", () => {
     const launched = { cwd: "C:/api", shell: "default", command: "", model: "", effort: "", permission: "", accountId: "" };
     expect(readTerminalPayload({ ...stored, agent: "claude", launched: { ...launched, claudeSessionId: "old" } })?.launched?.sessionId).toBe("old");

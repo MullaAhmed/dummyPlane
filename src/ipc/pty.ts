@@ -48,6 +48,8 @@ export interface ClaudeLaunch {
   configDir?: string;
   /** The skills, plugins, MCP servers and subagents this terminal turns off or on. */
   extensions?: ExtensionChoice;
+  /** The output style the edit panel chose: `outputStyle` of its settings file, over Claude's own settings. An agent's only. */
+  outputStyle?: string;
   /** A sub-agent's: the skills, MCP servers and plugins its spawner picked for it. */
   extras?: SubagentExtras;
   /** The agent preset it starts from (`@/agentPresets`): its fixed sets, the servers it carries, its instructions. An agent's only. */
@@ -105,6 +107,8 @@ export interface AgentLaunch {
   /** The account's folder: the CLI's own config home for this terminal (`CLAUDE_CONFIG_DIR` for Claude). */
   configHome?: string;
   extensions?: ExtensionChoice;
+  /** Claude's output style, chosen in the edit panel; an agent's only. */
+  outputStyle?: string;
   extras?: SubagentExtras;
   preset?: PresetLaunch;
   presetsHint?: boolean;

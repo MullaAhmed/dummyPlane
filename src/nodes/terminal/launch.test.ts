@@ -5,7 +5,7 @@ import type { AgentPreset } from "@/agentPresets/types";
 import { readTerminalPayload, type TerminalPayload } from "@/nodes/types";
 import { MANAGER_ROLE, STORED_FLEET_ROLE } from "@/ipc/pty";
 import { noteModels } from "@/agents/modelEfforts";
-import { amendLaunch, buildSpawnSpec, canResume, defaultTitle, launchSettingsOf, newConversation, newTerminalPayload, fleetSession, relaunchMode, shellsFor, switchedAgent, takesSetting } from "./launch";
+import { amendLaunch, buildSpawnSpec, canResume, defaultTitle, launchSettingsOf, newConversation, newTerminalPayload, fleetSession, relaunchMode, sameLaunch, shellsFor, switchedAgent, takesSetting } from "./launch";
 
 const base = { title: "", cwd: "C:\\code\\dummyplane", agent: "shell" as const, command: "", shell: "default" as const };
 
@@ -176,6 +176,35 @@ describe("buildSpawnSpec", () => {
     expect(buildSpawnSpec({ ...payload, effort: undefined }, "new").claude).not.toHaveProperty("effort");
     // Claude's levels mean nothing to Codex.
     expect(buildSpawnSpec({ ...payload, agent: "codex" }, "new").codex).not.toHaveProperty("effort");
+  });
+
+  it("names the output style the edit panel chose in both shapes of a Claude agent's launch, and in no other", () => {
+    const payload = { ...newTerminalPayload({ ...base, agent: "claude", title: "Agent" }), outputStyle: "Pirate Talk" };
+    const spec = buildSpawnSpec(payload, "new");
+    // Rust reads the launch block when both come: the style is in both, or it would be dropped without a word.
+    expect(spec.claude?.outputStyle).toBe("Pirate Talk");
+    expect(spec.launch?.outputStyle).toBe("Pirate Talk");
+    expect(launchSettingsOf(payload).outputStyle).toBe("Pirate Talk");
+    // None chosen: no key at all, so a start noted before output styles reads as the same launch.
+    const plain = { ...payload, outputStyle: undefined };
+    expect(buildSpawnSpec(plain, "new").claude).not.toHaveProperty("outputStyle");
+    expect(buildSpawnSpec(plain, "new").launch).not.toHaveProperty("outputStyle");
+    expect(launchSettingsOf(plain)).not.toHaveProperty("outputStyle");
+    expect(sameLaunch(launchSettingsOf(plain), launchSettingsOf(plain))).toBe(true);
+    // Another style is another launch: its running terminal restarts on it.
+    expect(sameLaunch(launchSettingsOf(plain), launchSettingsOf(payload))).toBe(false);
+    expect(sameLaunch(launchSettingsOf(payload), launchSettingsOf({ ...payload, outputStyle: "Concise" }))).toBe(false);
+    // A Fleet's session and a Manager answer as their roles say: nothing is sent, and nothing restarts for a style left out.
+    for (const role of [STORED_FLEET_ROLE, MANAGER_ROLE] as const) {
+      const led: TerminalPayload = { ...payload, role, fleet: "chef" };
+      expect(buildSpawnSpec(led, "new").claude, role).not.toHaveProperty("outputStyle");
+      expect(buildSpawnSpec(led, "new").launch, role).not.toHaveProperty("outputStyle");
+      expect(launchSettingsOf(led), role).not.toHaveProperty("outputStyle");
+    }
+    // Another CLI has no such setting, and an agent switched to one leaves the style behind.
+    expect(buildSpawnSpec({ ...payload, agent: "codex", sessionId: undefined }, "new").launch).not.toHaveProperty("outputStyle");
+    expect(launchSettingsOf({ ...payload, agent: "codex" })).not.toHaveProperty("outputStyle");
+    expect(switchedAgent(payload, "codex")).toHaveProperty("outputStyle", undefined);
   });
 
   it("passes Ollama options", () => {

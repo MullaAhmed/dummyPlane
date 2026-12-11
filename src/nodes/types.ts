@@ -52,6 +52,8 @@ export interface TerminalPayload {
   router?: boolean;
   /** Claude's effort level (`--effort`), chosen in the edit panel; absent: Claude's own (its settings, the model's default). */
   effort?: EffortLevel;
+  /** Claude's output style, chosen in the edit panel and named in its settings file at each launch; absent: Claude's own. An agent's only. */
+  outputStyle?: string;
   /** What its mission lets it do unasked; on a fleet's session, its night. */
   permission?: Permission;
   /** A fleet's session that reads its night's tickets in Linear, through Linear's own server. */
@@ -165,6 +167,8 @@ export interface LaunchSettings {
    * reads, so that editing the preset offers its running terminals a restart. Absent: no preset.
    */
   preset?: string;
+  /** Claude's output style as the launch named it; absent: none named, Claude's own. A launch from before it has none. */
+  outputStyle?: string;
 }
 
 export const LAUNCH_SETTING_KEYS = ["cwd", "shell", "command", "model", "effort", "permission", "accountId"] as const satisfies readonly (keyof LaunchSettings)[];
@@ -179,6 +183,7 @@ function readLaunchSettings(raw: unknown): LaunchSettings | undefined {
   const aside = typeof r.sessionId === "string" ? r.sessionId : r.claudeSessionId;
   if (typeof aside === "string") settings.sessionId = aside;
   if (typeof r.preset === "string" && r.preset) settings.preset = r.preset;
+  if (typeof r.outputStyle === "string" && r.outputStyle) settings.outputStyle = r.outputStyle;
   return settings;
 }
 
@@ -435,6 +440,7 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (typeof r.router === "boolean") payload.router = r.router;
   const effort = readEffort(r.effort);
   if (effort) payload.effort = effort;
+  if (typeof r.outputStyle === "string" && r.outputStyle.trim()) payload.outputStyle = r.outputStyle.trim();
   if (r.permission === "ask" || r.permission === "edits" || r.permission === "work") payload.permission = r.permission;
   if (r.linear === true) payload.linear = true;
   if (r.oneShot === true) payload.oneShot = true;

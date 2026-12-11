@@ -78,6 +78,17 @@ export interface ClaudeLaunchDefaults {
   effort?: string;
   /** Each model's own level (`modelSettings.<model>.effortLevel`), by the model's name as written: it wins for that model. */
   modelEfforts?: Record<string, string>;
+  /** The `outputStyle` its settings give, as written; none: Claude's standard style. */
+  outputStyle?: string;
+  /** The output styles of its project's and its Claude folder's `output-styles`, by the name Claude knows each under. */
+  outputStyles?: ClaudeOutputStyle[];
+}
+
+/** An output style of a terminal's folders. Mirrors Rust's `OutputStyle`. */
+export interface ClaudeOutputStyle {
+  name: string;
+  description?: string;
+  source: "project" | "user";
 }
 
 const named = (raw: unknown): string | undefined => (typeof raw === "string" && raw.trim() ? raw.trim() : undefined);
@@ -85,7 +96,7 @@ const named = (raw: unknown): string | undefined => (typeof raw === "string" && 
 /** The launch defaults of a Claude terminal in `cwd`, with this profile folder; an answer of another shape names nothing. */
 export const claudeLaunchDefaults = (cwd: string, configDir?: string): Promise<ClaudeLaunchDefaults> =>
   call<unknown>("claude_launch_defaults", { cwd, configDir: configDir ?? null }).then((raw) => {
-    const read = (typeof raw === "object" && raw !== null ? raw : {}) as { model?: unknown; effort?: unknown; modelEfforts?: unknown };
+    const read = (typeof raw === "object" && raw !== null ? raw : {}) as { model?: unknown; effort?: unknown; modelEfforts?: unknown; outputStyle?: unknown; outputStyles?: unknown };
     const defaults: ClaudeLaunchDefaults = {};
     const model = named(read.model);
     if (model) defaults.model = model;
@@ -94,6 +105,18 @@ export const claudeLaunchDefaults = (cwd: string, configDir?: string): Promise<C
     if (typeof read.modelEfforts === "object" && read.modelEfforts !== null) {
       const levels = Object.entries(read.modelEfforts).flatMap(([name, level]) => (named(level) ? [[name, named(level)!] as const] : []));
       if (levels.length) defaults.modelEfforts = Object.fromEntries(levels);
+    }
+    const outputStyle = named(read.outputStyle);
+    if (outputStyle) defaults.outputStyle = outputStyle;
+    if (Array.isArray(read.outputStyles)) {
+      const styles = read.outputStyles.flatMap((item): ClaudeOutputStyle[] => {
+        const style = (typeof item === "object" && item !== null ? item : {}) as { name?: unknown; description?: unknown; source?: unknown };
+        const name = named(style.name);
+        if (!name) return [];
+        const description = named(style.description);
+        return [{ name, source: style.source === "project" ? "project" : "user", ...(description ? { description } : {}) }];
+      });
+      if (styles.length) defaults.outputStyles = styles;
     }
     return defaults;
   });

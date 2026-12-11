@@ -589,6 +589,7 @@ mod tests {
             linear: false,
             config_dir: None,
             extensions: None,
+            output_style: None,
             extras: None,
             preset: None,
             presets_hint: false,

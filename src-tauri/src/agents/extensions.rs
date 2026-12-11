@@ -203,6 +203,70 @@ pub struct LaunchDefaults {
     pub effort: Option<String>,
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub model_efforts: BTreeMap<String, String>,
+    /// The `outputStyle` its settings give, the same way; none: Claude's standard style.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub output_style: Option<String>,
+    /// The output styles of its folders, beside Claude Code's own (which nothing on disk names).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub output_styles: Vec<OutputStyle>,
+}
+
+/// An output style a terminal can be given: a Markdown file of its project's `.claude/output-styles` or of its
+/// Claude folder's `output-styles`, under the name Claude knows it by, its front matter's `name`, else its file's
+/// (checked against Claude Code 2.1.345). A plugin's styles are not listed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OutputStyle {
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    pub source: Source,
+}
+
+/// The output styles of a terminal's folders, sorted by name; the project's wins over the user's of the same name.
+fn output_styles(places: &Places) -> Vec<OutputStyle> {
+    let mut seen = BTreeSet::new();
+    let mut styles = Vec::new();
+    for (dir, source) in [
+        (
+            places.cwd.join(".claude").join("output-styles"),
+            Source::Project,
+        ),
+        (places.config.join("output-styles"), Source::User),
+    ] {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let file = entry.path();
+            if file.extension().is_none_or(|ext| ext != "md") {
+                continue;
+            }
+            let Ok(text) = std::fs::read_to_string(&file) else {
+                continue;
+            };
+            let front = front_matter(&text);
+            let stem = file
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let name = front
+                .get("name")
+                .map(|name| name.trim().to_string())
+                .filter(|name| !name.is_empty())
+                .unwrap_or(stem);
+            if !valid_name(&name) || !seen.insert(name.clone()) {
+                continue;
+            }
+            styles.push(OutputStyle {
+                name,
+                description: front.get("description").map(|d| short(d)),
+                source,
+            });
+        }
+    }
+    styles.sort_by_key(|style| style.name.to_lowercase());
+    styles
 }
 
 pub fn launch_defaults(places: &Places) -> LaunchDefaults {
@@ -229,6 +293,8 @@ pub fn launch_defaults(places: &Places) -> LaunchDefaults {
         model: first("model"),
         effort: first("effortLevel"),
         model_efforts,
+        output_style: first("outputStyle"),
+        output_styles: output_styles(places),
     }
 }
 
@@ -2111,6 +2177,72 @@ mod tests {
         assert_eq!(
             serde_json::to_value(&read).unwrap()["modelEfforts"]["claude-fable-5-2"],
             json!("max")
+        );
+    }
+
+    #[test]
+    fn reads_the_output_style_claude_starts_with_and_lists_the_styles_of_its_folders() {
+        let f = fixture();
+        let p = &f.places;
+        assert_eq!(launch_defaults(p).output_style, None);
+        assert!(launch_defaults(p).output_styles.is_empty());
+        put_json(
+            &p.config.join("settings.json"),
+            json!({ "outputStyle": "Explanatory" }),
+        );
+        put_json(
+            &p.cwd.join(".claude/settings.local.json"),
+            json!({ "outputStyle": "Concise" }),
+        );
+        let style = |dir: &Path, file: &str, text: &str| {
+            std::fs::create_dir_all(dir).unwrap();
+            std::fs::write(dir.join(file), text).unwrap();
+        };
+        let project = p.cwd.join(".claude/output-styles");
+        let user = p.config.join("output-styles");
+        // Named in its front matter, spaces and all; without one, by its file.
+        style(
+            &project,
+            "my-file.md",
+            "---\nname: Pirate Talk\ndescription: Answers like a pirate\n---\nArr.\n",
+        );
+        style(&project, "plain.md", "No front matter here.\n");
+        style(&project, "notes.txt", "not a style");
+        // The user's of the same name gives way to the project's; its others are listed too.
+        style(
+            &user,
+            "pirate.md",
+            "---\nname: Pirate Talk\n---\nThe user's.\n",
+        );
+        style(
+            &user,
+            "terse.md",
+            "---\ndescription: Few words\n---\nBe terse.\n",
+        );
+        let read = launch_defaults(p);
+        assert_eq!(read.output_style.as_deref(), Some("Concise"));
+        let listed: Vec<(&str, Option<&str>, Source)> = read
+            .output_styles
+            .iter()
+            .map(|s| (s.name.as_str(), s.description.as_deref(), s.source))
+            .collect();
+        assert_eq!(
+            listed,
+            vec![
+                (
+                    "Pirate Talk",
+                    Some("Answers like a pirate"),
+                    Source::Project
+                ),
+                ("plain", None, Source::Project),
+                ("terse", Some("Few words"), Source::User),
+            ]
+        );
+        let sent = serde_json::to_value(&read).unwrap();
+        assert_eq!(sent["outputStyle"], json!("Concise"));
+        assert_eq!(
+            sent["outputStyles"][2],
+            json!({ "name": "terse", "description": "Few words", "source": "user" })
         );
     }
 

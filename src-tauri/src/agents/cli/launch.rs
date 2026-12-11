@@ -46,6 +46,9 @@ pub struct AgentLaunch {
     /// The skills, plugins, MCP servers and subagents it turns off or on.
     #[serde(default)]
     pub extensions: Option<crate::agents::extensions::ExtensionChoice>,
+    /// Claude's output style, chosen in the edit panel; none: its own.
+    #[serde(default)]
+    pub output_style: Option<String>,
     /// A sub-agent's: the skills, MCP servers and plugins its spawner picked for it.
     #[serde(default)]
     pub extras: Option<crate::agents::extras::Pick>,
@@ -91,6 +94,7 @@ impl AgentLaunch {
             linear: self.linear,
             config_dir: self.config_home.clone(),
             extensions: self.extensions.clone(),
+            output_style: self.output_style.clone(),
             extras: self.extras.clone(),
             preset: self.preset.clone(),
             presets_hint: self.presets_hint,
@@ -177,6 +181,39 @@ mod tests {
             new.claude.as_ref().unwrap().config_dir
         );
         assert_eq!(new.permission(), Some(Permission::Edits));
+    }
+
+    #[test]
+    fn an_output_style_reads_in_either_shape_and_applies_to_an_agent_only() {
+        let block = |role: &str, style: &str| json!({ "mode": "new", "sessionId": SESSION, "title": "Agent", "role": role, "outputStyle": style });
+        let style_of = |spec: SpawnSpec| {
+            let launch = spec.resolved().unwrap().claude.unwrap();
+            launch.applied_output_style().map(str::to_string)
+        };
+        let old = spec(with(
+            "claude",
+            json!({ "claude": block("agent", "Explanatory") }),
+        ));
+        let new = spec(with(
+            "claude",
+            json!({ "launch": block("agent", "Pirate Talk") }),
+        ));
+        assert_eq!(style_of(old).as_deref(), Some("Explanatory"));
+        // A custom style's name is its front matter's: spaces and all.
+        assert_eq!(style_of(new).as_deref(), Some("Pirate Talk"));
+        // Both blocks sent, as the interface does: the launch block is the one read.
+        let both = spec(with(
+            "claude",
+            json!({ "claude": block("agent", "Concise"), "launch": block("agent", "Learning") }),
+        ));
+        assert_eq!(style_of(both).as_deref(), Some("Learning"));
+        // A Fleet and a Manager keep their roles' own way of answering; a blank name is none.
+        for role in ["orchestrator", "manager"] {
+            let fleet = spec(with("claude", json!({ "launch": block(role, "Concise") })));
+            assert_eq!(style_of(fleet), None);
+        }
+        let blank = spec(with("claude", json!({ "launch": block("agent", "  ") })));
+        assert_eq!(style_of(blank), None);
     }
 
     #[test]

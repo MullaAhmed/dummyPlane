@@ -561,6 +561,11 @@ pub fn hooks_for(
                     None => extensions = Some(patch.clone()),
                 }
             }
+            // The output style its edit panel chose, an agent's only: named in its settings file, over Claude's own.
+            let extensions = claude_settings::with_output_style(
+                extensions,
+                claude.and_then(ClaudeLaunch::applied_output_style),
+            );
             // A fleet or a Manager reads no MCP configuration but its own file (`--strict-mcp-config`):
             // the servers its MCP tab leaves on go into that file. So does a sub-agent with an MCP pick.
             let strict_mcp = picked.servers.is_some();

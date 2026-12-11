@@ -630,7 +630,7 @@ it("picks the model of the next launch, Claude's own pick included, and keeps a 
 
 /** Answers `claude_launch_defaults` with these settings (the other commands, a node's save, get nothing). */
 let defaultsCalls: unknown[] = [];
-function serveLaunchDefaults(answer: { model?: string; effort?: string; modelEfforts?: Record<string, string> }) {
+function serveLaunchDefaults(answer: { model?: string; effort?: string; modelEfforts?: Record<string, string>; outputStyle?: string; outputStyles?: { name: string; description?: string; source: "project" | "user" }[] }) {
   defaultsCalls = [];
   mockIPC((cmd, args) => {
     if (cmd !== "claude_launch_defaults") return undefined;
@@ -1838,6 +1838,55 @@ it("counts the steps done once none is under way, and shows no spending for a st
   expect(statusGroup().textContent).toContain("Stopped");
   expect(statusGroup().textContent).not.toContain("tokens");
   expect(host.querySelector("[data-report-summary]")).toBeNull();
+});
+
+it("picks Claude's output style for this terminal alone, among Claude Code's own and its folders', and restarts a running one", async () => {
+  serveLaunchDefaults({ outputStyles: [{ name: "Pirate Talk", description: "Answers like a pirate", source: "project" }] });
+  terminalStatusStore.getState().set("t1", { state: "running" });
+  await mountTerminal(started(terminal()));
+  await answered();
+  // None chosen, and its settings name none: Claude's standard style.
+  expect(select("Output style")!.textContent).toBe("Default");
+  expect(await optionsOf("Output style")).toEqual(["Default", "Concise", "Explanatory", "Learning", "Proactive", "Pirate Talk"]);
+  expect(restartNow()).toBeUndefined();
+  await pick("Output style", "Pirate Talk");
+  expect(payloadOf().outputStyle).toBe("Pirate Talk");
+  // A style of its folders says what it is, under the choice.
+  expect(host.textContent).toContain("Answers like a pirate");
+  // A launch setting like its model: the running session restarts on it.
+  expect(restartNow()).toBeDefined();
+  await pick("Output style", "Explanatory");
+  expect(payloadOf().outputStyle).toBe("Explanatory");
+  expect(host.textContent).not.toContain("Answers like a pirate");
+  await pick("Output style", "Default");
+  expect(payloadOf().outputStyle).toBeUndefined();
+  expect(restartNow()).toBeUndefined();
+});
+
+it("names the style Claude's settings give, and offers its standard one over it", async () => {
+  serveLaunchDefaults({ outputStyle: "Concise" });
+  await mountTerminal(terminal());
+  await answered();
+  expect(select("Output style")!.textContent).toBe("Concise · your settings");
+  expect(await optionsOf("Output style")).toEqual(["Concise · your settings", "Default · over your settings", "Concise", "Explanatory", "Learning", "Proactive"]);
+  await pick("Output style", "Default · over your settings");
+  expect(payloadOf().outputStyle).toBe("default");
+  // A stored style its folders no longer hold stays offered, as it is named.
+  serveLaunchDefaults({});
+  await mountTerminal(terminal({ cwd: "D:/work/web", outputStyle: "Gone" }));
+  await answered();
+  expect(select("Output style")!.textContent).toBe("Gone");
+  expect(await optionsOf("Output style")).toEqual(["Default", "Gone", "Concise", "Explanatory", "Learning", "Proactive"]);
+});
+
+it("has no output style row for a Fleet, a Manager or another CLI: their launch takes none", async () => {
+  await mountTerminal(terminal({ agent: "codex" }));
+  expect(select("Output style")).toBeNull();
+  await mountTerminal(terminal({ role: "manager", fleet: "f1" }));
+  expect(select("Output style")).toBeNull();
+  await mountFleet();
+  expect(select("Model")).not.toBeNull();
+  expect(select("Output style")).toBeNull();
 });
 
 it("picks what Claude may do unasked at the next launch, and says what it opens", async () => {

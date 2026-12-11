@@ -146,6 +146,9 @@ pub struct ClaudeLaunch {
     /// The skills, plugins, MCP servers and subagents it turns off or on (`agents::extensions`).
     #[serde(default)]
     pub extensions: Option<crate::agents::extensions::ExtensionChoice>,
+    /// The output style the edit panel chose for it (`outputStyle` of its settings file); none: Claude's own.
+    #[serde(default)]
+    pub output_style: Option<String>,
     /// A sub-agent's: the skills, MCP servers and plugins its spawner picked for it (`agents::extras`).
     #[serde(default)]
     pub extras: Option<crate::agents::extras::Pick>,
@@ -166,6 +169,14 @@ pub struct ClaudeLaunch {
 }
 
 impl ClaudeLaunch {
+    /// Its output style, when it applies: a name a settings file can hold, and an agent's only. A fleet and a
+    /// Manager answer as their roles say, whatever style a terminal's panel once chose.
+    pub fn applied_output_style(&self) -> Option<&str> {
+        let style = self.output_style.as_deref()?.trim();
+        let named = !style.is_empty() && style.len() <= 200 && !style.chars().any(char::is_control);
+        (named && self.role == Role::Agent).then_some(style)
+    }
+
     /// Its preset, when it applies: an agent's, not a fleet's nor a Manager's, whose role setups stay their own.
     pub fn applied_preset(&self) -> Option<&crate::agents::presets::PresetLaunch> {
         self.preset.as_ref().filter(|_| self.role == Role::Agent)
@@ -1247,6 +1258,7 @@ mod tests {
             linear: false,
             config_dir: None,
             extensions: None,
+            output_style: None,
             extras: None,
             preset: None,
             presets_hint: false,
@@ -1401,6 +1413,7 @@ mod tests {
             linear: false,
             config_dir: None,
             extensions: None,
+            output_style: None,
             extras: None,
             preset: None,
             presets_hint: false,
@@ -1438,6 +1451,7 @@ mod tests {
             linear: false,
             config_dir: None,
             extensions: None,
+            output_style: None,
             extras: None,
             preset: None,
             presets_hint: false,

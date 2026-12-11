@@ -31,7 +31,7 @@ import { effortLevelsShown, levelsOf, ownAgentsOff } from "@/agents/modelEfforts
 import { useSubagentSettings } from "@/app/subagentSettings";
 import { permissionHelpFor } from "./permissionHelp";
 import { folderChange, folderLockOf, sameFolder, type FolderLock } from "@/nodes/terminal/folder";
-import { SHELL_LABELS, shellsFor, takesSetting } from "@/nodes/terminal/launch";
+import { SHELL_LABELS, shellsFor, takesOutputStyle, takesSetting } from "@/nodes/terminal/launch";
 import { FleetStatusPill } from "@/nodes/fleet/FleetStatusPill";
 import { StatusPill } from "@/nodes/terminal/StatusPill";
 import type { TerminalPayload } from "@/nodes/types";
@@ -103,7 +103,7 @@ const latestSession = (nodeId: string) => sessionOf(nodesStore.getState().nodes[
  * stands (its status, step, last report and spending), its name, with a copy
  * (a duplicate beside it; not a Fleet) and a delete (its header's X, with the
  * same confirmation), Remote Control (applied at once), then under "Runs
- * with" its preset, model, effort and permissions where its CLI takes them
+ * with" its preset, model, effort, output style and permissions where its CLI takes them
  * (the capability table), its account (Claude's), folder, shell, or for a
  * custom command the command: a running one restarts on a change by itself
  * where that loses nothing (`launchRestart`), else is offered it. A Claude
@@ -240,7 +240,7 @@ function General({
   const repo = useRepoPresets(nodeId, takesPresets && !fleet && !session?.role && !session?.extras);
   // A preset runs on one CLI: this terminal's choices are the ones of its own.
   const presetChoices = repo.presets.filter((p) => p.agent === agent);
-  const ids = { name: useId(), model: useId(), permission: useId(), account: useId(), shell: useId(), command: useId() };
+  const ids = { name: useId(), model: useId(), outputStyle: useId(), permission: useId(), account: useId(), shell: useId(), command: useId() };
   // What Claude's settings give a launch that names neither: the model's label and the effort's level read them.
   const defaults = useLaunchDefaults(claude ? session?.cwd : undefined, session?.accountId, running);
   const ownModel = useOwnModelLabel(nodeId, session, running, defaults);
@@ -369,6 +369,12 @@ function General({
             )}
             {agent && takes("effort") && (
               <EffortRow nodeId={nodeId} session={session} running={running} pending={restartPending} preset={preset} defaults={defaults} models={listsModels ? models : null} onChange={(effort) => setLaunch({ effort })} />
+            )}
+            {/* How Claude answers: its output style, for an agent's session (a Fleet's and a Manager's roles say how they answer). */}
+            {!fleet && takesOutputStyle(session) && (
+              <Row label={t.outputStyle} htmlFor={ids.outputStyle} note={styleNote(session.outputStyle, defaults)}>
+                <OutputStyleSelect id={ids.outputStyle} value={session.outputStyle} defaults={defaults} onChange={(outputStyle) => setLaunch({ outputStyle })} />
+              </Row>
             )}
             {agent && takes("permission") && !fleet && (
               <Row label={t.permission} htmlFor={ids.permission} note={(session.permission ?? preset?.permission) && permissionHelp[(session.permission ?? preset?.permission)!]}>
@@ -945,6 +951,35 @@ function ModelSelect({ id, value, own, onChange }: { id: string; value: string |
   const models = known ? MODEL_CHOICES : [{ model: value, modelLabel: modelLabel(value) }, ...MODEL_CHOICES];
   const options = [{ value: NONE, label: own }, ...models.map((m) => ({ value: m.model, label: m.modelLabel }))];
   return <Choice id={id} label={t.model} value={value ?? NONE} options={options} onChange={(next) => onChange(next === NONE ? undefined : next)} />;
+}
+
+/** Claude Code's own output styles, as its settings name them (what Claude Code 2.1.345 lists beside `default`). */
+const BUILT_IN_STYLES: readonly string[] = ["Concise", "Explanatory", "Learning", "Proactive"];
+/** The name of Claude's standard style: chosen here, it puts it back over a style its settings give. */
+const DEFAULT_STYLE = "default";
+
+/** Under the output style: what a style of its folders says of itself, when that is the one chosen. */
+function styleNote(value: string | undefined, defaults: ClaudeLaunchDefaults | undefined): string | undefined {
+  return value ? defaults?.outputStyles?.find((style) => style.name === value)?.description : undefined;
+}
+
+/**
+ * Claude's output style: none (its own settings', named when they give one, else its standard one), Claude Code's
+ * own styles, then those of the terminal's folders. The standard style by name is offered where its settings give
+ * another, which it then overrides; a stored style off the list stays offered.
+ */
+function OutputStyleSelect({ id, value, defaults, onChange }: { id: string; value: string | undefined; defaults: ClaudeLaunchDefaults | undefined; onChange: (outputStyle: string | undefined) => void }) {
+  const t = useMessages(canvasMessages).selection;
+  const own = defaults?.outputStyle && defaults.outputStyle !== DEFAULT_STYLE ? defaults.outputStyle : undefined;
+  const custom = (defaults?.outputStyles ?? []).map((style) => style.name).filter((name) => name !== DEFAULT_STYLE && !BUILT_IN_STYLES.includes(name));
+  const listed = [...BUILT_IN_STYLES, ...custom];
+  const options = [
+    { value: NONE, label: own ? t.outputStyleOwn(own) : t.outputStyleDefault },
+    ...(own || value === DEFAULT_STYLE ? [{ value: DEFAULT_STYLE, label: t.outputStyleDefaultOver }] : []),
+    ...(value && value !== DEFAULT_STYLE && !listed.includes(value) ? [{ value, label: value }] : []),
+    ...listed.map((name) => ({ value: name, label: name })),
+  ];
+  return <Choice id={id} label={t.outputStyle} value={value ?? NONE} options={options} onChange={(next) => onChange(next === NONE ? undefined : next)} />;
 }
 
 /** The Claude profile of the next launch, or the default account. */
