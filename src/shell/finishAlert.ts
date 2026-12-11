@@ -70,6 +70,8 @@ function isMainAgent(nodeId: string): boolean {
   if (record?.kind !== "terminal" || record.payload.agent === "shell") return false;
   // A mission's Manager works for its Fleet: the mission's end alerts once, on the Fleet.
   if (isManagerRecord(record)) return false;
+  // A Decider's turns are its answers, each told already (`@/autonomy`).
+  if (record.payload.decider) return false;
   // A running mission's team agent is the Fleet's to hear: the mission's end alerts once.
   return !record.payload.spawnedBy && memberOf(nodeId) === null;
 }

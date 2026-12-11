@@ -1,8 +1,9 @@
 import { toast } from "sonner";
 import { logInfo } from "@/app/log";
+import { agentChanged } from "@/agents/agentChanges";
 import { answersDialogs, canRunCommand } from "@/agents/capabilities";
 import { AGENTS } from "@/agents/catalog";
-import { dialogOf } from "@/agents/dialogScreen";
+import { dialogOf, type ScreenDialog } from "@/agents/dialogScreen";
 import { heldByDialog, pendingDialog } from "@/agents/dialogs";
 import { agentsMessages } from "@/agents/messages";
 import { optionIndex, parentCommand, parentMayPick, pickOption, readDialog, type DialogContext, type ReadDialog } from "@/agents/parentControl";
@@ -69,7 +70,7 @@ export function subAgentTools() {
 /** Within this of the user's last key, paste or click in a terminal, they may be answering its dialog themselves. */
 export const USER_AT_IT_MS = 10_000;
 
-interface SubAgent {
+export interface SubAgent {
   nodeId: string;
   name: string;
   /** A linked agent the user lent to the mission: its conversation was theirs before it. */
@@ -138,7 +139,7 @@ const cliOf = (nodeId: string): AgentId | undefined => sessionOf(nodesStore.getS
  * starting, a dialog waits, it works (a command typed then waits in its queue and runs later, into other work), its
  * prompt is not up, the user writes in it, or lines dummyPlane holds for it would go first.
  */
-function notAtPrompt(agent: SubAgent, cli: AgentId): string | null {
+export function notAtPrompt(agent: SubAgent, cli: AgentId): string | null {
   const p = t().parent;
   const id = agent.nodeId;
   const activity = agentActivityStore.getState().activities[id];
@@ -208,9 +209,23 @@ function described(agent: SubAgent, read: ReadDialog, context: DialogContext): T
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
 async function answerDialog(callerId: string, args: Record<string, unknown>): Promise<ToolResult> {
-  const p = t().parent;
   const agent = subAgentNamed(callerId, args.agent);
   if (typeof agent === "string") return refused(agent);
+  return answerDialogOf(callerId, agent, args);
+}
+
+/** What a Decider's answer_dialog adds (`./deciderTools`): what it picked is told, once the keys are sent. */
+export interface DeciderPick {
+  picked(choice: string, dialog: ScreenDialog): void;
+}
+
+/**
+ * answer_dialog on `agent`, one the caller may act on: its sub-agent, or for a Decider (`decider`) an autonomous agent
+ * of its workspace (`./deciderTools`). A Decider's answer is held to the Decider's policy (`parentMayPick`), draws no
+ * wire (it answers for the user, it does not talk with the agent), and goes to the notification panel too.
+ */
+export async function answerDialogOf(callerId: string, agent: SubAgent, args: Record<string, unknown>, decider?: DeciderPick): Promise<ToolResult> {
+  const p = t().parent;
   const id = agent.nodeId;
   const cli = cliOf(id);
   // Only the dialogs of a CLI whose screen is read (`@/agents/dialogScreen`: the capability table's `dialogs`).
@@ -223,7 +238,7 @@ async function answerDialog(callerId: string, args: Record<string, unknown>): Pr
   if (!read) return refused(p.unread(agent.name));
   const option = typeof args.option === "number" ? String(args.option) : typeof args.option === "string" ? args.option.trim() : "";
   // Held from opening, it asks about its CLI's own setup, no task's request (`parentMayPick`).
-  const context: DialogContext = { guard: read.guard, held: heldByDialog(id), mission: missionRole(callerId) };
+  const context: DialogContext = { guard: read.guard, held: heldByDialog(id), mission: missionRole(callerId), ...(decider ? { decider: { lines: read.lines } } : {}) };
   if (!option) return described(agent, read, context);
   if (args.dialog !== read.id) return refused(typeof args.dialog === "string" && args.dialog ? p.changed : p.readFirst(agent.name));
   const index = optionIndex(read.dialog.options, option);
@@ -237,8 +252,16 @@ async function answerDialog(callerId: string, args: Record<string, unknown>): Pr
   // Read again right before each key: the same dialog, its cursor where it should be, or nothing is sent.
   const failed = await pickOption({ read: () => readDialog(freshText(id, 50), cli), press: (keys) => ptyWrite(id, keys), wait: sleep }, read.id, index);
   if (failed) return refused(failed);
-  talk(callerId, agent.nodeId);
-  shown(messages(agentsMessages).parentControl.answered(nameOf(callerId), agent.name, read.dialog.question ?? read.dialog.title, choice), true);
+  const line = messages(agentsMessages).parentControl.answered(nameOf(callerId), agent.name, read.dialog.question ?? read.dialog.title, choice);
+  if (decider) {
+    decider.picked(choice, read.dialog);
+    logInfo(`sub-agent control: ${line}`);
+    // Its toast and its entry in the notification panel, which keeps what was answered for the user.
+    agentChanged({ agentId: callerId, workspaceId: nodesStore.getState().nodes[callerId]?.workspaceId ?? "", nodeId: id, text: line });
+  } else {
+    talk(callerId, agent.nodeId);
+    shown(line, true);
+  }
   return said(p.answered(agent.name, choice));
 }
 

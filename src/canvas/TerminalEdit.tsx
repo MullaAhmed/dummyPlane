@@ -47,6 +47,7 @@ import { nodeNameOf, nodesStore, sessionOf, updateSession, useNodes, type NodeRe
 import { isRunning, useTerminalStatus } from "@/store/terminalStatus";
 import { formatTokens } from "@/usage/usage";
 import { useNodeSession } from "@/usage/usageStore";
+import { AutonomousRow, offersAutonomy } from "@/autonomy/AutonomousRow";
 import { Hint } from "@/shell/buttons";
 import { CommandIconButton } from "@/menus/CommandIconButton";
 import type { CommandContext } from "@/commands/command";
@@ -342,6 +343,7 @@ function General({
           </div>
         </Row>
         {claude && <RemoteRow nodeId={nodeId} wanted={session.remoteControl === true} running={running} />}
+        {!fleet && session && offersAutonomy(session) && <AutonomousRow nodeId={nodeId} on={session.autonomous === true} />}
         {/* The model router is not here: a Fleet's is its mission panel's labelled row, a terminal's is in its foot, beside Link. */}
       </Rows>
       {session && (

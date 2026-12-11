@@ -20,6 +20,9 @@ export function cloneTerminalPayload(source: TerminalPayload, name: string): Ter
   delete copy.forCard;
   delete copy.task;
   delete copy.coordinator;
+  // Autonomy is the user's switch for one agent; a copy of the Decider is no second Decider.
+  delete copy.autonomous;
+  delete copy.decider;
   // A copy of a mission's Manager is a plain agent: the mission has its own Manager.
   delete copy.role;
   delete copy.fleet;

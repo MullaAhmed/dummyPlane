@@ -6,7 +6,7 @@ import { workspacesStore } from "@/store/workspaces";
 import { agentsMessages } from "./messages";
 
 /** What brings a terminal nobody asked for onto the canvas: it words the notice. */
-export type ArrivalSource = "mission" | "spawn";
+export type ArrivalSource = "mission" | "spawn" | "decider";
 
 /**
  * How a new terminal reaches the canvas. One the user asked for (a launch, a

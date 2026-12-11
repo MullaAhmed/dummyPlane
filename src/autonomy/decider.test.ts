@@ -1,0 +1,232 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import { toast } from "sonner";
+import { isClosedNode } from "@/agents/closedNode";
+import { CLAUDE, PERMISSION } from "@/agents/dialogFixtures";
+import { addTerminal } from "@/agents/terminals";
+import { ptySendText } from "@/ipc/pty";
+import { whenReady } from "@/mission/ready";
+import { freshText } from "@/nodes/terminal/registry";
+import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
+import { nodesStore, terminalOf } from "@/store/nodes";
+import { terminalStatusStore } from "@/store/terminalStatus";
+import { workspacesStore } from "@/store/workspaces";
+import { autonomousOf, handOver, heldLines, isAutonomous, resetDeciders, RETRY_MS } from "./decider";
+
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { warning: vi.fn() }) }));
+vi.mock("@/agents/terminals", () => ({ addTerminal: vi.fn() }));
+vi.mock("@/agents/finishedStop", () => ({ wakeFinished: vi.fn(() => Promise.resolve(true)) }));
+vi.mock("@/agents/sceneAccess", () => ({ sceneAccess: vi.fn(() => null) }));
+vi.mock("@/agents/closedNode", () => ({ isClosedNode: vi.fn(() => false) }));
+vi.mock("@/mission/ready", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/mission/ready")>()), whenReady: vi.fn() }));
+vi.mock("@/ipc/pty", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/ipc/pty")>()),
+  ptySendText: vi.fn(() => Promise.resolve()),
+  ptyWrite: vi.fn(() => Promise.resolve()),
+}));
+vi.mock("@/nodes/terminal/registry", () => ({
+  freshText: vi.fn(() => ""),
+  terminalText: vi.fn(() => ""),
+  quietFor: vi.fn(() => Infinity),
+  typedAgo: vi.fn(() => Infinity),
+  touchedAgo: vi.fn(() => Infinity),
+  relaunchTerminal: vi.fn(() => Promise.resolve()),
+  isLiveInRust: vi.fn(() => false),
+}));
+vi.mock("@excalidraw/excalidraw", () => ({}));
+
+const create = (id: string, extra: Record<string, unknown> = {}, workspaceId = "w1") =>
+  nodesStore.getState().create(id, {
+    workspaceId,
+    kind: "terminal",
+    payload: { title: id, name: id, agent: "claude", cwd: `C:/${workspaceId}`, shell: "default", command: "", ...extra },
+  } as never);
+
+const activity = (id: string, state: AgentActivity["activity"]) =>
+  agentActivityStore.setState((s) => ({ activities: { ...s.activities, [id]: { activity: state, since: 1 } } }));
+
+/** The Deciders' sessions open: their processes run, as `whenReady` finds them. */
+function open() {
+  for (const [id, record] of Object.entries(nodesStore.getState().nodes)) {
+    if (terminalOf(record)?.decider) terminalStatusStore.getState().set(id, { state: "running" });
+  }
+  return true;
+}
+
+const flush = () => vi.advanceTimersByTimeAsync(0);
+const stands = () => true;
+const typed = () => vi.mocked(ptySendText).mock.calls;
+let made = 0;
+
+beforeAll(() => {
+  mockIPC(() => undefined);
+  workspacesStore.setState({ activeId: "w1" });
+});
+
+beforeEach(async () => {
+  vi.useFakeTimers();
+  resetDeciders();
+  nodesStore.setState({ nodes: {} });
+  agentActivityStore.setState({ activities: {}, under: {} });
+  terminalStatusStore.setState({ statuses: {}, restarts: {} });
+  made = 0;
+  vi.mocked(addTerminal)
+    .mockReset()
+    .mockImplementation(async (workspaceId, payload) => {
+      const id = `decider-${++made}`;
+      await nodesStore.getState().create(id, { workspaceId, kind: "terminal", payload });
+      return id;
+    });
+  vi.mocked(whenReady)
+    .mockReset()
+    .mockImplementation(async () => open());
+  vi.mocked(freshText).mockReset().mockReturnValue(CLAUDE);
+  vi.mocked(isClosedNode).mockReset().mockReturnValue(false);
+  vi.mocked(ptySendText).mockClear();
+  vi.mocked(toast.warning).mockClear();
+  await create("thor", { autonomous: true, accountId: "work" });
+  await create("odin", { autonomous: true });
+  await create("loki", { autonomous: true }, "w2");
+});
+
+afterEach(() => {
+  vi.clearAllTimers();
+  vi.useRealTimers();
+});
+
+/** A Decider already on the canvas, running, at its prompt. */
+async function existing(id = "old", workspaceId = "w1") {
+  await create(id, { decider: true }, workspaceId);
+  terminalStatusStore.getState().set(id, { state: "running" });
+  activity(id, "idle");
+}
+
+describe("opening the Decider", () => {
+  it("opens one Decider for two waits of a workspace, briefs it, then types both lines", async () => {
+    handOver("thor", "Thor waits", stands);
+    handOver("odin", "Odin waits", stands);
+    await flush();
+
+    expect(addTerminal).toHaveBeenCalledTimes(1);
+    const [workspaceId, payload] = vi.mocked(addTerminal).mock.calls[0];
+    expect(workspaceId).toBe("w1");
+    expect(payload).toMatchObject({ decider: true, model: "claude-fable-5-2", effort: "max", permission: "ask", agent: "claude", cwd: "C:/w1", accountId: "work" });
+    expect(typed()).toEqual([
+      ["decider-1", expect.stringContaining("You are the Decider")],
+      ["decider-1", "[dummyPlane] Thor waits"],
+      ["decider-1", "[dummyPlane] Odin waits"],
+    ]);
+    expect(heldLines("w1")).toEqual([]);
+  });
+
+  it("opens a Decider of its own for each workspace", async () => {
+    handOver("thor", "Thor waits", stands);
+    handOver("loki", "Loki waits", stands);
+    await flush();
+
+    expect(vi.mocked(addTerminal).mock.calls.map(([workspaceId, payload]) => [workspaceId, payload.cwd])).toEqual([
+      ["w1", "C:/w1"],
+      ["w2", "C:/w2"],
+    ]);
+    expect(typed()).toContainEqual(["decider-1", "[dummyPlane] Thor waits"]);
+    expect(typed()).toContainEqual(["decider-2", "[dummyPlane] Loki waits"]);
+    expect(typed()).toHaveLength(4);
+  });
+
+  it("reuses the Decider on the canvas, without briefing it again", async () => {
+    await existing();
+    handOver("thor", "Thor waits", stands);
+    await flush();
+
+    expect(addTerminal).not.toHaveBeenCalled();
+    expect(typed()).toEqual([["old", "[dummyPlane] Thor waits"]]);
+  });
+
+  it("does not reuse a Decider the user closed", async () => {
+    await existing();
+    vi.mocked(isClosedNode).mockImplementation((id) => id === "old");
+    handOver("thor", "Thor waits", stands);
+    await flush();
+
+    expect(addTerminal).toHaveBeenCalledTimes(1);
+    expect(typed()).toContainEqual(["decider-1", "[dummyPlane] Thor waits"]);
+    expect(typed().map(([id]) => id)).not.toContain("old");
+  });
+
+  it("drops the lines and warns when it cannot be opened", async () => {
+    vi.mocked(addTerminal).mockResolvedValue(null);
+    handOver("thor", "Thor waits", stands);
+    handOver("odin", "Odin waits", stands);
+    await flush();
+
+    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(heldLines("w1")).toEqual([]);
+    expect(typed()).toEqual([]);
+  });
+});
+
+describe("delivering lines", () => {
+  it("never types a line whose wait ended while the Decider was opening", async () => {
+    let ready = () => {};
+    vi.mocked(whenReady).mockImplementation(
+      () =>
+        new Promise<boolean>((resolve) => {
+          ready = () => resolve(open());
+        }),
+    );
+    let waiting = true;
+    handOver("thor", "Thor waits", () => waiting);
+    handOver("odin", "Odin waits", stands);
+    await flush();
+    expect(typed()).toEqual([]);
+
+    waiting = false;
+    ready();
+    await flush();
+    expect(typed()).toEqual([
+      ["decider-1", expect.stringContaining("You are the Decider")],
+      ["decider-1", "[dummyPlane] Odin waits"],
+    ]);
+  });
+
+  it("holds lines while the Decider waits on a dialog of its own, then types them", async () => {
+    await existing();
+    activity("old", "waiting");
+    vi.mocked(freshText).mockReturnValue(`${PERMISSION}\n${CLAUDE}`);
+    handOver("thor", "Thor waits", stands);
+    handOver("odin", "Odin waits", stands);
+    await vi.advanceTimersByTimeAsync(RETRY_MS * 3);
+    expect(typed()).toEqual([]);
+    expect(heldLines("w1")).toEqual(["Thor waits", "Odin waits"]);
+
+    activity("old", "idle");
+    vi.mocked(freshText).mockReturnValue(CLAUDE);
+    await vi.advanceTimersByTimeAsync(RETRY_MS);
+    expect(typed()).toEqual([
+      ["old", "[dummyPlane] Thor waits"],
+      ["old", "[dummyPlane] Odin waits"],
+    ]);
+    expect(heldLines("w1")).toEqual([]);
+  });
+});
+
+describe("who is autonomous", () => {
+  it("is an agent switched on, never a shell, a Decider nor a mission's Manager", async () => {
+    await create("sif", { autonomous: true, agent: "codex" });
+    await create("shell", { autonomous: true, agent: "shell" });
+    await create("decider", { autonomous: true, decider: true });
+    await create("boss", { autonomous: true, role: "manager", fleet: "chef" });
+    await create("hela");
+
+    expect(["thor", "sif"].filter(isAutonomous)).toEqual(["thor", "sif"]);
+    expect(["shell", "decider", "boss", "hela", "nobody"].filter(isAutonomous)).toEqual([]);
+  });
+
+  it("gives a Decider the autonomous agents of its own workspace only", async () => {
+    await existing();
+    await create("hela");
+    expect(autonomousOf("old").map((a) => a.nodeId)).toEqual(["thor", "odin"]);
+    expect(autonomousOf("thor")).toEqual([]);
+  });
+});

@@ -30,6 +30,7 @@ import { internalCall, RENAMED } from "./protocol";
 import { handOffTool, handOffTools } from "./handOff";
 import { SUB_AGENT_TOOLS, subAgentTool, subAgentTools } from "./subAgentTools";
 import { presetTool, presetTools } from "./presetTools";
+import { deciderAnswer } from "./deciderTools";
 
 const t = () => messages(agentMessages).router;
 
@@ -41,6 +42,8 @@ export async function answer(call: McpCall): Promise<unknown> {
   const record = nodesStore.getState().nodes[call.nodeId];
   const fleet = record?.kind === "fleet";
   const manager = isManagerRecord(record);
+  // A Decider answers for the user with its own few tools (`./deciderTools`), never an agent's.
+  if (terminalOf(record)?.decider) return deciderAnswer(call);
   if (call.method === "tools/list") {
     // Remote Control is Claude's: a fleet on another CLI is not offered it. spawn_agent is every session's but the
     // Manager's (its team starts from the queue), as listed once per session. The team's tools are a Fleet's only

@@ -368,6 +368,8 @@ export const agentsMessages = defineMessages({
       show: "Show",
       mission: (names: readonly string[], where?: string) => `${whoJoined(names)} joined the mission${where ? ` in ${where}` : ""}`,
       spawn: (names: readonly string[], where?: string) => `${whoJoined(names)} joined as ${names.length === 1 ? "a sub-agent" : "sub-agents"}${where ? ` in ${where}` : ""}`,
+      /** The Decider, opened the first time an autonomous agent needs a decision (`@/autonomy/decider`). */
+      decider: (names: readonly string[], where?: string) => `${whoJoined(names)} opened to answer for the autonomous agents${where ? ` in ${where}` : ""}`,
       /** The group an agent in no group gathers its sub-agents in (./spawnGroup.ts), named after it. */
       familyGroup: (parent: string) => (parent ? `${parent}'s sub-agents` : "Sub-agents"),
     },

@@ -1,6 +1,8 @@
 import { messages } from "@/i18n";
 import type { AgentId, Permission } from "@/ipc/pty";
 import { agentMessages } from "@/mcp/messages";
+import { deciderMessages } from "@/mcp/deciderMessages";
+import { cutShort, outwardCommand } from "@/autonomy/outward";
 import { dialogBody, dialogOf, guardedDialog, type ScreenDialog } from "./dialogScreen";
 
 /**
@@ -89,6 +91,12 @@ export interface DialogContext {
    * daytime mission, the user's usual Ask). Unset for an ordinary parent (an agent and the sub-agents it opened).
    */
   mission?: { mode?: Permission };
+  /**
+   * The answer is a Decider's, for the user (`@/autonomy`): `lines` are the dialog's, as `readDialog` read them. A
+   * guard's prompt is then the user's even for No, and a Yes to an outward-facing command, or to one cut on the screen,
+   * is refused.
+   */
+  decider?: { lines: readonly string[] };
 }
 
 /**
@@ -104,10 +112,14 @@ export interface DialogContext {
  * - a login: the user's alone; trust: dummyPlane answers it itself;
  * - a question (Claude's AskUserQuestion, a plan to approve): any choice but one that grants more than once or
  *   changes the permission mode, opens a text box, or ticks among several.
+ * A Decider answering for the user (`decider`) is held to all of that, and more: a guard's prompt is the user's even
+ * for No, and its Yes to a permission request is refused when the command reaches outside the machine or cannot be
+ * taken back (`@/autonomy/outward`), or is cut on the screen.
  */
-export function parentMayPick(dialog: ScreenDialog, option: string, { guard = false, held = false, mission }: DialogContext = {}): string | null {
+export function parentMayPick(dialog: ScreenDialog, option: string, { guard = false, held = false, mission, decider }: DialogContext = {}): string | null {
   const p = t();
   const words = optionWords(option);
+  if (guard && decider) return messages(deciderMessages).policy.guard;
   if (guard) return NO.test(words) ? null : p.guardNoOnly;
   switch (dialog.kind) {
     case "login":
@@ -120,6 +132,11 @@ export function parentMayPick(dialog: ScreenDialog, option: string, { guard = fa
       if (held) return p.beforeSession;
       if (NO.test(words)) return null;
       if (!YES_ONCE.test(words)) return p.onceOnly;
+      if (decider) {
+        const outward = outwardCommand([dialog.title, dialog.detail, dialog.question, ...decider.lines]);
+        if (outward) return messages(deciderMessages).policy.outward(outward);
+        if (cutShort(decider.lines)) return messages(deciderMessages).policy.cut;
+      }
       return mission && mission.mode !== "work" ? p.notWork(p.modes[mission.mode ?? "ask"]) : null;
     case "question":
       if (held) return p.beforeSession;

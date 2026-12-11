@@ -42,6 +42,7 @@ import { HeaderButton, HeaderMenu, keepFocusAfterMenu, NodeHeader, NodeHeaderEnd
 import { resumes } from "./resumes";
 import { PresetChip } from "./PresetChip";
 import { StatusPill } from "./StatusPill";
+import { AutonomyMark } from "@/autonomy/AutonomyMark";
 import { TerminalOptionsDialog } from "./TerminalOptionsDialog";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
@@ -268,6 +269,8 @@ export function TerminalHeader(props: {
       {/* At any width, beside the name: the name truncates first. */}
       {payload.coordinator && !editing && <ManagerBadge />}
       <NodeHeaderEnd>
+        {/* Which agents will not wait for the user ("Auto"), and the one that answers for them ("Decider"). */}
+        <AutonomyMark payload={payload} />
         {showStatus && (
           <StatusPill
             status={status}

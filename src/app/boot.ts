@@ -22,6 +22,7 @@ import { installFinishedStops } from "@/agents/finishedStop";
 import { installFollowWaiting } from "@/agents/followWaiting";
 import { installPanelFold } from "@/agents/panelFold";
 import { installWaitingAlerts } from "@/shell/waitingAlert";
+import { installAutonomy } from "@/autonomy/dispatch";
 import { installFinishAlerts } from "@/shell/finishAlert";
 import { installBoardDoneAlerts } from "@/shell/boardDoneAlert";
 import { agentActivityStore } from "@/store/agentActivity";
@@ -116,6 +117,8 @@ export function boot(): Promise<void> {
     // Before the alerts: a Fleet's decision is a wait (a plan's go-ahead, Land, Clean up), and one already standing is no news.
     installFleetDecisions();
     installWaitingAlerts();
+    // Beside the alerts, which still tell the user: an autonomous agent's waits go to its workspace's Decider too.
+    installAutonomy();
     installFollowWaiting();
     // The panel folds while the review, the git window, Code Studio or Notes is open (the saved panel setting is read above).
     installPanelFold();

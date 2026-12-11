@@ -86,6 +86,13 @@ export interface TerminalPayload {
    */
   coordinator?: true;
   /**
+   * Autonomous mode, switched in its Edit tab (`@/autonomy`): its waits go to its workspace's Decider, who answers what
+   * the dialog policy lets an agent answer. The user's switch alone; absent, off.
+   */
+  autonomous?: true;
+  /** Its workspace's Decider (`@/autonomy/decider`): it answers for the autonomous agents, recognised by this mark, not its name. */
+  decider?: true;
+  /**
    * Its agent was started by hand in this Shell terminal (`./terminal/shellAgent`): the process it runs is the shell,
    * which dummyPlane started, and the agent in it is the user's own, with none of the terminal's settings, hooks or
    * tools. Its next launch starts the agent with them, on this conversation when it is known. Read only to follow
@@ -462,6 +469,8 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (typeof r.expandedWidth === "number" && Number.isFinite(r.expandedWidth) && r.expandedWidth > 0) payload.expandedWidth = r.expandedWidth;
   if (lastReport) payload.lastReport = lastReport;
   if (r.stoppedFinished === true) payload.stoppedFinished = true;
+  if (r.autonomous === true) payload.autonomous = true;
+  if (r.decider === true) payload.decider = true;
   const extensions = readExtensionChoice(r.extensions);
   if (extensions) payload.extensions = extensions;
   const extras = readSubagentExtras(r.extras);

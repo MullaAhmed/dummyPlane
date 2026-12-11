@@ -621,6 +621,21 @@ describe("a manager sub-agent's badge", () => {
   });
 });
 
+describe("autonomous mode's marks", () => {
+  it("says Auto on an autonomous agent and Decider on the Decider, and nothing on a plain agent or a shell", async () => {
+    const mark = async (payload: TerminalPayload) => {
+      const view = await mount(<TerminalHeader nodeId="batman" payload={payload} status={{ state: "running" }} />);
+      const text = view.host.querySelector("[data-autonomy]")?.textContent ?? null;
+      await view.unmount();
+      return text;
+    };
+    expect(await mark({ ...claude, autonomous: true })).toBe("Auto");
+    expect(await mark({ ...claude, name: "Decider", decider: true })).toBe("Decider");
+    expect(await mark(claude)).toBeNull();
+    expect(await mark({ ...claude, agent: "shell", autonomous: true })).toBeNull();
+  });
+});
+
 it("follows the person's layout: a hidden row is gone, a pinned one comes first, a locked one stays", async () => {
   await seed(claude, "running");
   menuLayoutStore.setState({ layouts: { "menu.terminal": { pinned: ["terminal.copyLink"], order: [], hidden: ["terminal.review", "terminal.stop", "terminal.note"] } } });

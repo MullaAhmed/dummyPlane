@@ -1,0 +1,136 @@
+# Autonomous mode
+
+*Card bbc3e5a3, 2026-12-11. The user's ask: "autonomous mode, off by default; when it is on, the agent does not ask the
+user for input, and the smartest model available decides."*
+
+## The user's choices
+
+| Question | Answer |
+|---|---|
+| Who decides | A **visible Decider agent**: one Claude terminal on the canvas, on the smartest model (Fable 5.2 today). An autonomous agent that waits is handed to it; it picks the dialog's option or types the answer. Its reasoning stays readable in its terminal. |
+| What it may answer | **Everything dummyPlane's dialog policy lets an agent answer**: questions, plan approvals, permission requests (Yes *this once* only), a Fleet's decisions where an action exists. Guarded deletes and logins stay the user's: `parentMayPick` never lets an agent approve those. |
+| Where it switches on | **Per agent**: a switch in the agent's Edit tab. Off by default. |
+
+## What exists and is reused
+
+- **Waits**: an agent's activity becomes `waiting` from its CLI's hooks (`src-tauri/src/agents/activity.rs`); the dialog
+  it waits on is read from its screen (`src/agents/dialogs.ts` `pendingDialog`, `src/agents/dialogScreen.ts`).
+- **A parent answers its sub-agent's dialogs**: `answer_dialog` (`src/mcp/subAgentTools.ts`) reads the dialog, says
+  which options it may pick, and picks one by keys, never by typing. The one policy is `parentMayPick`
+  (`src/agents/parentControl.ts`): guard prompts No only, logins the user's, permission Yes once or No, never what
+  approves beyond once, no free-text or tick-box choice.
+- **A parent hears that its sub-agent waits**: the line "[dummyPlane] <name> is waiting for the user (<the dialog>)"
+  (`src/mcp/messages.ts`, sent from `src/mission/events.ts`).
+- **A turn that ends**: `src/agents/finishes.ts` (`onFinish`) and `src/agents/summaryLine.ts` read what an agent said
+  last (the finish alert uses it).
+- **Opening an agent**: `src/agents/spawn.ts` (spawn_agent's own path) and the terminal launch in
+  `src/nodes/terminal/launch.ts`.
+
+## Design
+
+### 1. The switch, per agent
+
+- `TerminalPayload.autonomous?: boolean` (`src/nodes/types.ts`), read and written like the payload's other optional
+  flags, absent = off. A small hunk: the file is held by another worker (rebase after it lands).
+- **Edit tab** (`src/canvas/TerminalEdit.tsx`, a small hunk, same caveat): a switch row "Autonomous", note under it:
+  "It does not ask you: the Decider (Fable 5.2) answers for you. Deletes the guard stops and logins still wait for
+  you." It applies at once, no restart: nothing is passed at launch.
+- Shown where the agent is: a small "Auto" mark in the terminal's header beside its status pill, so the person sees
+  at a glance which agents will not wait for them. Not on a plain shell, never on the Decider itself.
+- Fleets: v1 covers terminals. A Fleet's decisions (plan go-ahead, Land, Clean up, gate) join only if an action API
+  for them already exists that a tool can call (`src/mission/decisions.ts` and the Fleet panel's handlers); if not,
+  say so in the report and leave them to the user.
+
+### 2. The Decider
+
+- One per workspace, opened on demand the first time an autonomous agent of that workspace needs a decision, placed
+  beside that agent; reused after. A node of the workspace like any agent (named "Decider", the user may rename it),
+  recognised by a payload mark (`TerminalPayload.decider?: true` or a role), never by its name.
+- Claude, on **the smartest model**: one constant in `src/autonomy/` (`claude-fable-5-2`, "Fable 5.2"), not read
+  from the level router (the router is being removed on another branch). Its effort at its highest.
+- It must not edit files: its brief says so, and it runs in the Ask permission mode so an edit would wait for the
+  user rather than happen.
+- Its brief (its first task): the user is away and trusts it to decide as they would; for each agent handed to it,
+  read the dialog (`answer_dialog` without an option), read enough of the agent's work (its screen via `read_agent`,
+  the repo read-only) to decide, pick the option that keeps the work moving and is safe and reversible, and write one
+  line per decision: who, what was asked, what it chose, why. It refuses (No) anything outward-facing or
+  irreversible: `git push`, publishing or releasing, deploying, sending messages or mail, deleting outside the
+  agent's folder, paying; it tells the agent to leave that for the user.
+
+### 3. Handing a wait to the Decider (`src/autonomy/dispatch.ts`)
+
+Installed at boot beside `installWaitingAlerts`. It hears activity changes and finishes:
+
+- **A dialog**: an autonomous agent starts waiting and a dialog is pending. Guard prompts and logins are not handed
+  over: they stay the user's, in the usual waiting notice. Anything else: the Decider of its workspace is opened if
+  needed, and it gets the line "[dummyPlane] <name> is waiting (<kind>: <question or title>): answer_dialog reads it
+  and picks for the user." Delivered like other dummyPlane lines (queued until its session opens, never typed over
+  the user's input).
+- **A question at the end of a turn**: an autonomous agent's turn ends and its last message asks the user something
+  (its last paragraph ends with a question mark, or offers choices). The Decider gets "[dummyPlane] <name> ended its
+  turn asking: <the last lines, cut short>. Answer it with reply_agent." Untrusted text, quoted as data.
+- Once per wait: the same dialog (`since`) or the same finish is never handed over twice; a wait that ends before the
+  Decider answers (the user answered it) is dropped.
+- The waiting notice, the waiting chip and the notifications still show the wait while the Decider works on it: the
+  user may answer first. The row may say "Decider on it" (optional).
+
+### 4. The Decider's tools (`src/mcp`)
+
+- `answer_dialog` and `read_agent` accept, for a Decider caller, every autonomous agent of its workspace, as a parent
+  accepts its sub-agents (`subAgentsOf` grows a Decider branch; the parent's own rules are unchanged). The policy is
+  `parentMayPick` as an ordinary parent's (Yes once allowed), plus one hard check for a Decider: a permission request
+  whose command is outward-facing (`git push`, `gh release`, `npm publish` and the like, a deploy) is No only.
+- `reply_agent(agent, text)`, Decider only: types one answer into an autonomous agent that is at its prompt (the
+  checks `notAtPrompt` makes for `run_command`: not working, no dialog, the user not typing), as a dummyPlane line
+  ("[dummyPlane] The Decider answers for the user: …"). Refused for an agent that is not autonomous.
+- Every answer is shown to the user (`shown(…, true)`, a toast) and recorded in the notification panel, as a parent's
+  answer is.
+- No tool for a Decider to change permission modes, run commands in an agent, or switch autonomy.
+
+### 5. Safety, in one place
+
+- Off by default, per agent; the switch is the user's alone (no MCP tool sets it).
+- `parentMayPick` is the floor: a Decider never picks what a parent may not.
+- Outward-facing commands are No only for a Decider; logins and guarded deletes are never handed over.
+- The Decider edits nothing; its decisions are on screen and in the notification panel.
+
+## Tests
+
+- `parentMayPick` with the Decider's context: the outward-facing check (push refused, a plain `npm test` allowed once).
+- `dispatch`: hands a dialog of an autonomous agent once; never a guard or a login; never a non-autonomous agent's; a
+  turn ending on a question is handed over, one ending on a statement is not; opens the Decider once per workspace.
+- The tools: a Decider reaches its workspace's autonomous agents and no other; `reply_agent` refused for a working
+  agent and a non-autonomous one.
+- The Edit tab's switch writes the payload flag; the header mark shows for an autonomous agent only.
+
+## As built (v1), where it differs
+
+- **The Decider's tools are its own** (`src/mcp/deciderTools.ts`, one early branch in `src/mcp/router.ts`): answer_dialog,
+  read_agent, reply_agent and notes, nothing else. It cannot spawn, message, run a command in an agent, edit a board or
+  a node. `subAgentsOf` did not grow a Decider branch: run_command resolves its agents through it. answer_dialog runs the
+  parent's code (`answerDialogOf`) with the Decider's context.
+- **No wire** is drawn between the Decider and the agents it answers: a talk wire would make them linked agents, and
+  message_agent would carry free text both ways past reply_agent's checks.
+- **Stricter policy for a Decider** (`parentMayPick`'s `decider` context): a guard's prompt is the user's even for No;
+  Yes is refused for an outward-facing command (`src/autonomy/outward.ts`) and for a command cut on the screen.
+- **reply_agent** answers only a rest handed over, once, while the agent still rests on it: a turn that ended on a
+  question, or the stop a Decider's No to a permission request brought (Claude Code stops the turn on a No and waits for
+  what to do instead; that rest is handed back within 15 minutes, whatever the screen says).
+- **The turn-end question is read from the agent's screen** (`src/autonomy/turnQuestion.ts`): nothing else says what an
+  agent said last (`onFinish` hears reports only). Read once an idle lasted 5 s; a courtesy question ("anything else?")
+  is no question; at most 5 per agent in 30 minutes; a sub-agent's or a mission member's is its parent's or Manager's.
+- **Lines to the Decider do not go through `notify`**: their own queue (`src/autonomy/decider.ts`) types them only while
+  Claude's prompt box is on its screen (never into its shell), and holds them while it waits on a dialog of its own or the
+  user types in it. A Decider that stopped is started again on its conversation; one started anew is briefed again.
+- The Decider's header says "Decider"; its turns raise no finish alert; a duplicate is neither autonomous nor a Decider.
+- Its answers are recorded in the notification panel as an agent's change (`agentChanged`: toast and entry). No "Decider
+  on it" row in the waiting notice.
+- **Fleets**: not covered. No action API a tool can call for the user: the Fleet's `land` tool only asks, and "only their
+  click there lands" by design; a plan's go-ahead, Clean up and a gate are the Fleet panel's buttons.
+
+## Out of scope (v1)
+
+- Codex, Gemini and other CLIs: their dialogs go to the Decider only where `answersDialogs(cli)` already reads them;
+  the turn-end question works for any CLI whose finish is heard.
+- A Fleet's decisions, unless an action API already exists (see 1).
+- A global or per-project switch.
