@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { agentsPanelStore } from "@/agents/agentsPanelState";
 import { agentsStore } from "@/agents/agentsStore";
 import { pauseAll, resumeAll } from "@/agents/broadcast";
 import { clientOf } from "@/agents/placement";
@@ -52,7 +51,6 @@ describe("Agents", () => {
       "New terminal in folder…",
       "Fleet",
       "Kanban",
-      "Compose a group…",
       "Pause all",
       "Resume all",
     ]);
@@ -147,11 +145,9 @@ describe("Agents", () => {
     expect(newTerminalInFolder).toHaveBeenLastCalledWith({ x: 5, y: 6 });
   });
 
-  it("composes a group from the agents panel, opened if needed", async () => {
-    agentsPanelStore.setState({ open: false });
-    await find("group.compose").run(busy);
-    expect(agentsPanelStore.getState().open).toBe(true);
-    expect(pendingUiRequest()).toEqual({ kind: "composeGroup" });
+  it("has no Compose a group: a team is a Fleet's, found by the words that found it", () => {
+    expect(AGENT_COMMANDS.some((c) => c.id === "group.compose")).toBe(false);
+    expect(find("agent.fleet").keywords).toEqual(expect.arrayContaining(["team", "group", "compose"]));
   });
 
   it("greys the Fleet lines with what they need while no installed CLI can run one", () => {

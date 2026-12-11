@@ -19,7 +19,6 @@ export type UiRequest =
    * agent follows the pointer until a click on the canvas places it.
    */
   | { kind: "otherAgentMenu"; at: Point; place?: Point }
-  | { kind: "composeGroup" }
   | { kind: "savePreset" }
   /** `instant`: a command asked (the palette), the dialog shows at once; the indicator's click lets it fade in. */
   | { kind: "loops"; instant?: boolean }

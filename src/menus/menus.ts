@@ -79,11 +79,11 @@ function ringDef(id: MenuId): MenuDef {
 }
 
 /**
- * What a ring may also hold: the commands the person can put on it (Console, Compose, Overview, Copy link, Minimize), and
+ * What a ring may also hold: the commands the person can put on it (Console, Overview, Copy link, Minimize), and
  * on the canvas ring the launch of each agent found on this machine (a Codex person puts Codex and Claude both on it).
  */
 function ringPool(id: MenuId): readonly { key: string }[] {
-  if (id === "ring.canvas") return [{ key: "agent.console" }, { key: "group.compose" }, { key: "canvas.overview" }, ...installedLaunches().map((key) => ({ key }))];
+  if (id === "ring.canvas") return [{ key: "agent.console" }, { key: "canvas.overview" }, ...installedLaunches().map((key) => ({ key }))];
   if (id === "ring.terminal") return [{ key: "terminal.copyLink" }, { key: "terminal.minimize" }];
   return [];
 }

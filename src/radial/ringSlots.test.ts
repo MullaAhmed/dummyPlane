@@ -88,10 +88,10 @@ describe("a ring follows the layout the person saved", () => {
     expect(lineOf(slots[1]!, ctx)!.label).toMatch(/Codex/);
   });
 
-  it("gives Console, Compose, Overview, Copy link and Minimize a ring word and a glyph", () => {
+  it("gives Console, Overview, Copy link and Minimize a ring word and a glyph", () => {
     // A saved layout names what it hides: a default it does not mention comes back where the default puts it.
-    layout("ring.canvas", ["agent.console", "group.compose", "canvas.overview"], [], ["launch.default", "launch.second", "agent.inFolder", "agent.fleet", "drawing.paste", "scene.arrange", "agent.other", "studio.kanban"]);
-    expect(ringSlotsOf("canvas", ctx).map((slot) => lineOf(slot, ctx)!.short)).toEqual(["Console", "Compose", "Overview"]);
+    layout("ring.canvas", ["agent.console", "canvas.overview"], [], ["launch.default", "launch.second", "agent.inFolder", "agent.fleet", "drawing.paste", "scene.arrange", "agent.other", "studio.kanban"]);
+    expect(ringSlotsOf("canvas", ctx).map((slot) => lineOf(slot, ctx)!.short)).toEqual(["Console", "Overview"]);
     layout("ring.terminal", ["terminal.copyLink", "terminal.minimize"], [], [...TERMINAL, ...TERMINAL_MORE]);
     expect(ringSlotsOf("terminal", ctx).map((slot) => lineOf(slot, ctx)!.short)).toEqual(["Copy link", "Minimize"]);
   });

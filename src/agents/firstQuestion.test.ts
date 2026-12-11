@@ -153,8 +153,8 @@ describe("the other launches the user makes", () => {
     expect(Object.keys(agentActivityStore.getState().activities)).toEqual(["batman"]);
   });
 
-  it("run it at their own call: Add an agent to a group, Duplicate, Compose a group, a team preset; never a route that reads its agents' screens itself", () => {
-    for (const path of ["agents/groups.ts", "agents/terminals.ts", "agents/ComposeGroup.tsx", "presets/live.ts"]) expect(readSource(path), path).toContain("watchLaunched(");
+  it("run it at their own call: Add an agent to a group, Duplicate, a team preset; never a route that reads its agents' screens itself", () => {
+    for (const path of ["agents/groups.ts", "agents/terminals.ts", "presets/live.ts"]) expect(readSource(path), path).toContain("watchLaunched(");
     // spawn_agent, a mission's team and a wake type a task once the prompt is up (`whenReady`): a second probe on the same
     // node would let go of the other's hold. `launchGroup` and `addTerminal` form a mission's team too: never inside them.
     for (const path of ["agents/spawn.ts", "mission/launch.ts", "mission/manager.ts", "agents/finishedStop.ts", "mission/events.ts"]) {

@@ -39,7 +39,7 @@ export function lastTerminalOf(workspaceId: string): string | null {
 }
 
 /**
- * After an action of ours (Ungroup, Compose a group…), Excalidraw's shortcuts
+ * After an action of ours (Ungroup, a group launched…), Excalidraw's shortcuts
  * (Ctrl+Z first) answer only inside its container: the keyboard goes back
  * there once the menu or popover has handed it to its trigger. A
  * terminal or a text field that has it keeps it.

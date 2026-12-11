@@ -19,7 +19,7 @@ export const menuOfRing = (kind: RingKind): MenuId => MENUS[kind];
 const LAUNCH = "agent.launch.";
 
 /**
- * A slot for something a ring may also hold (its pool: Console, Compose, Overview, Copy link, Minimize, an installed agent's
+ * A slot for something a ring may also hold (its pool: Console, Overview, Copy link, Minimize, an installed agent's
  * launch), built from its command's look: a ring word and a glyph. The agent's own mark stands for its launch, as it does on
  * the canvas ring's first places. Null for a key the ring has no look for.
  */
@@ -33,8 +33,6 @@ function poolSlot(key: string): RingSlot | null {
   switch (key) {
     case "agent.console":
       return { command: key, short: "console", icon: ICONS.console };
-    case "group.compose":
-      return { command: key, short: "compose", icon: ICONS.compose };
     case "canvas.overview":
       return { command: key, short: "overview", icon: ICONS.overview };
     case "terminal.copyLink":

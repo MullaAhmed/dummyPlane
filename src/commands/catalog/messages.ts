@@ -100,9 +100,9 @@ export const catalogMessages = defineMessages({
       "agent.accounts": e("Claude accounts…", "account", "profile", "login", "log in", "use", "claude"),
       "agent.console": e("New console", "console", "terminal"),
       "agent.inFolder": e("New terminal in folder…", "folder", "directory", "path", "cwd", "open", "terminal", "console"),
-      "agent.fleet": e("Fleet", "fleet", "orchestrator", "lead"),
+      // "group", "team", "compose": what "Compose a group" was found by, which a Fleet took over.
+      "agent.fleet": e("Fleet", "fleet", "orchestrator", "lead", "team", "group", "compose"),
       "studio.kanban": e("Kanban", "kanban", "board", "tasks", "cards", "columns"),
-      "group.compose": e("Compose a group…", "group", "compose", "role"),
       "agents.pauseAll": e("Pause all", "pause", "interrupt", "all"),
       "agents.resumeAll": e("Resume all", "resume", "continue", "all"),
 

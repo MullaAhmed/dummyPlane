@@ -53,7 +53,6 @@ import {
   CircleStop,
   Trash2,
   UnfoldVertical,
-  Users,
   Ungroup,
   Undo2,
   UserCog,
@@ -115,8 +114,7 @@ export const ICONS = {
   // What is placed on the canvas
   console: Terminal,
   inFolder: FolderOpen,
-  /** Compose a group of roles; the canvas seen whole. */
-  compose: Users,
+  /** The canvas seen whole. */
   overview: Scan,
   addAgent: UserPlus,
   otherAgent: Plus,

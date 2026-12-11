@@ -547,7 +547,7 @@ describe("when it does not go", () => {
   });
 
   it("waits for a panel that a command just asked for to open", () => {
-    requestUi({ kind: "composeGroup" });
+    requestUi({ kind: "savePreset" });
     wait("a");
     expect(goToAgent).not.toHaveBeenCalled();
     pass(2000 + RETRY_MS);

@@ -67,7 +67,7 @@ export function watchFirstQuestion(nodeId: string, agent: AgentId): void {
 
 /**
  * `watchFirstQuestion` for the terminals the user launched by another route than `launchAgent` (a group's Add an agent,
- * Duplicate, Compose a group, a team preset deployed): each one's agent read from its payload.
+ * Duplicate, a team preset deployed): each one's agent read from its payload.
  */
 export function watchLaunched(nodeIds: readonly (string | null | undefined)[]): void {
   for (const nodeId of nodeIds) {

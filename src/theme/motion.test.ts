@@ -286,7 +286,7 @@ describe("motion follows the input, wherever it is written", () => {
     const instant = /<PointMenu\b|data-instant=|<DialogContent instant\b/;
     // The rename requests edit a name where it is written: no overlay opens.
     const answered = Object.entries(sourceFiles()).filter(([, text]) => /useUiRequest\(\s*"(?!rename)/.test(text));
-    expect(answered.map(([file]) => file)).toEqual(expect.arrayContaining(["agents/ComposeGroup.tsx", "agents/ArrangeLayoutMenu.tsx", "loops/LoopsDialog.tsx"]));
+    expect(answered.map(([file]) => file)).toEqual(expect.arrayContaining(["agents/ArrangeLayoutMenu.tsx", "loops/LoopsDialog.tsx"]));
     for (const [file, text] of answered) {
       expect(overlay.test(text), `${file} opens an overlay`).toBe(true);
       expect(instant.test(text), `${file}: data-instant when a request opened it`).toBe(true);

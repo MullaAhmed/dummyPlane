@@ -56,7 +56,7 @@ export const settingsMessages = defineMessages({
   presetsPointer: "The preset new terminals start from is set per repo in",
   presetsPointerLink: "Agent presets",
   hints: {
-    defaultAgent: "Used by New console, the ring, the ＋ menu and Compose",
+    defaultAgent: "Used by New console, the ring and the ＋ menu",
     theme: "The canvas, the panels and the terminals follow it",
     fleetAgent: "Every agent the Fleet starts runs on it too",
     subagentTerminals: "Sub-agents open as terminals you can type into. Off: read-only mirrors",

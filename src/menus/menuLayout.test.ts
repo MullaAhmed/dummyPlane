@@ -139,6 +139,16 @@ describe("the saved layouts", () => {
     expect(readLayouts(null)).toEqual({});
   });
 
+  it("drop Compose a group from a canvas ring saved while it was offered: the ring keeps its other places, with no hole", () => {
+    const real = menuDef("ring.canvas");
+    const saved = { version: 1, menus: { "ring.canvas": { ring: [real.ring[0], "group.compose", real.ring[1]], more: ["group.compose"], hidden: [] } } };
+    const layouts = readLayouts(saved);
+    expect(layouts["ring.canvas"]).toEqual({ ring: [real.ring[0], real.ring[1]], more: [], hidden: [] });
+    const ring = ringOf("ring.canvas", layouts);
+    expect([...ring.ring, ...ring.more, ...ring.hidden]).not.toContain("group.compose");
+    expect(ring.ring.slice(0, 2)).toEqual([real.ring[0], real.ring[1]]);
+  });
+
   it("are saved by menu, read back at boot, and reset by one menu or all", async () => {
     const id = "ring.canvas";
     const first = menuDef(id).ring[0]!;

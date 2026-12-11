@@ -136,7 +136,7 @@ describe("components in English", () => {
     canvasStore.setState({ frames: [] });
     await act(async () => root.render(<AgentsPanel />));
     const byLabel = (label: string) => host.querySelector(`[aria-label="${label}"]`);
-    for (const label of ["Add to canvas", "New console", "Compose a group", "Pause all", "Resume all", "More actions", "Close the panel"]) {
+    for (const label of ["Add to canvas", "New console", "New fleet", "Pause all", "Resume all", "More actions", "Close the panel"]) {
       expect(byLabel(label), label).not.toBeNull();
     }
     const filters = [...host.querySelectorAll<HTMLButtonElement>("[data-filter]")];

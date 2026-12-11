@@ -20,7 +20,7 @@
  * Not read (outside the card's named scope: the rings, the terminal's and the Fleet's ⋯, the ＋ menu, the group menu, and
  * the lists the registry opens), though most could be, with the render setup of their own tests: the ＋ menu's Shell, Fleet
  * type and Ollama views, the workspace tabs' menu, the project card's and the project picker's, the pen and shapes menus,
- * the Kanban plan menu, the Output node's ⋯, the Remote Control, model-chip, template and Compose-a-group menus, the agents
+ * the Kanban plan menu, the Output node's ⋯, the Remote Control, model-chip, template and New fleet menus, the agents
  * panel's rows. Settings > Menus is not built yet. The model router's switch of an agent is a control of its foot and of the
  * mission panel, not a menu row; the settings menu's own (`Model router`) is locked here, and "Follow Settings" of the ⋯.
  * A menu read here is one more entry of REACT_MENUS below and one more list in inventory.expected.ts.

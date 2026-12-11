@@ -16,7 +16,7 @@ import { terminalStatusStore, type TerminalStatus } from "@/store/terminalStatus
 import { requestUi } from "@/commands/uiRequests";
 import { agentsPanelStore } from "./agentsPanelState";
 import { AgentsPanel } from "./AgentsPanel";
-import { newConsole } from "./quickActions";
+import { newConsole, placeFleet } from "./quickActions";
 
 // Excalidraw does not load under Vitest (roughjs); the panel only reaches it through menu actions.
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -29,7 +29,6 @@ let host: HTMLDivElement;
 let root: Root;
 
 beforeEach(async () => {
-  // The composer loads the agents and shells when it opens.
   mockIPC((cmd) => (cmd.startsWith("list_") ? [] : undefined));
   agentsPanelStore.setState({ open: true, filter: "all" });
   await nodesStore.getState().create("ada", {
@@ -58,7 +57,7 @@ it("stands in the right lane, under the tabs, down to the lane's foot at most, w
   expect([panel.style.right, panel.style.top]).toEqual([`${LANE_RIGHT}px`, `${LANE_TOP}px`]);
   expect(panel.className).toContain("w-84");
   expect(panel.style.maxHeight).toBe(`calc(100% - ${LANE_TOP + LANE_BOTTOM}px)`);
-  for (const label of ["Add to canvas", "New console", "Compose a group", "Pause all", "Resume all", "More actions", "Close the panel"]) {
+  for (const label of ["Add to canvas", "New console", "New fleet", "Pause all", "Resume all", "More actions", "Close the panel"]) {
     expect(byLabel(label), label).not.toBeNull();
   }
 });
@@ -66,6 +65,12 @@ it("stands in the right lane, under the tabs, down to the lane's foot at most, w
 it("starts New console at the center of the view, the click not taken for a point", async () => {
   await act(async () => byLabel("New console")!.click());
   expect(newConsole).toHaveBeenCalledWith();
+});
+
+it("starts a team with a Fleet, where Compose a group was: New fleet places one at the center of the view", async () => {
+  expect(byLabel("Compose a group")).toBeNull();
+  await act(async () => byLabel("New fleet")!.click());
+  expect(placeFleet).toHaveBeenCalledWith();
 });
 
 it("filters on the store's filter: All, Waiting, Working, Ready and, while an agent is stopped, Stopped, in that order, no Active", async () => {
@@ -219,10 +224,7 @@ it("gives Close's keyboard back to what opened the panel, else to the rail's Age
   terminal.remove();
 });
 
-it("opens Compose a group on request, and leaves a group's Add an agent to its own list (GroupAgentMenu), which a group the panel does not list needs too", async () => {
-  await act(async () => requestUi({ kind: "composeGroup" }));
-  expect(document.querySelector('[data-slot="popover-content"]')).not.toBeNull();
-  await act(async () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+it("leaves a group's Add an agent to its own list (GroupAgentMenu), which a group the panel does not list needs too", async () => {
   await act(async () =>
     canvasStore.setState({
       frames: [{ id: "g1", name: "Backend", x: 0, y: 0, width: 10, height: 10, group: { role: "general", pantheon: "egypt" }, memberIds: ["ada"] }],

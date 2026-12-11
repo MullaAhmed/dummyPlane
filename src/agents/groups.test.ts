@@ -449,7 +449,7 @@ describe("the folder agents of a group start in", () => {
     expect(folderOf(made!.nodeIds[0])).toBe("D:\\code\\api");
   });
 
-  it("is the one it is given, as the Compose window gives the launch folder", async () => {
+  it("is the one it is given, as its caller gives the launch folder", async () => {
     await openProject();
     const made = await launchGroup(plan, { cwd: "D:\\work\\lib", shell: "default", title: "", command: "" }, { x: 0, y: 0 });
     expect(folderOf(made!.nodeIds[0])).toBe("D:\\work\\lib");

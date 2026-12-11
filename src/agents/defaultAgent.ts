@@ -5,7 +5,7 @@ import { errorText } from "@/lib/format";
 import { isAgentCli } from "./capabilities";
 
 /**
- * The Default agent: the CLI "New console", the ring's first wedge, the ＋ menu's tick and Compose's slots start. Either
+ * The Default agent: the CLI "New console", the ring's first wedge and the ＋ menu's tick start. Either
  * "last" (the default value: the CLI the person launched last, else the first installed one) or one CLI fixed in Settings.
  */
 export type DefaultChoice = "last" | AgentId;
@@ -44,7 +44,7 @@ export async function setDefaultChoice(choice: DefaultChoice) {
 }
 
 /**
- * The person launched `agent`: from the canvas ring, the ＋ menu, the palette, Compose, New console, a preset, a group's
+ * The person launched `agent`: from the canvas ring, the ＋ menu, the palette, New console, a preset, a group's
  * "Add an agent" or the header's agent switch. Never `spawn_agent`, a mission's team, a Fleet's session, a restore, a
  * relaunch, a clone or an agent adopted from a Shell: those do not call it.
  */

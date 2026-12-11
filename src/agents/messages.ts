@@ -202,7 +202,7 @@ export const agentsMessages = defineMessages({
       title: "Agents",
       launchAgent: "Add to canvas",
       newConsole: "New console",
-      composeGroup: "Compose a group",
+      newFleet: "New fleet",
       pauseAll: "Pause all",
       resumeAll: "Resume all",
       /** The two buttons, greyed while no agent could be paused or resumed. */
@@ -236,17 +236,6 @@ export const agentsMessages = defineMessages({
       noAgents: "No agent in this target",
       // Beside their keycaps, while the field is empty: what @, / and ↑ do.
       keys: { target: "target", command: "command", history: "history" },
-    },
-    compose: {
-      title: "Compose a group",
-      groupName: "Group name",
-      role: "Role",
-      names: "Pantheon",
-      fillWith: "Fill all with",
-      fillAllWith: (label: string) => `Fill all with ${label}`,
-      fewer: "One agent fewer",
-      more: "One agent more",
-      launch: (count: number) => `Launch ${count}`,
     },
     /** The list of layouts an "Arrange as…" opens (./ArrangeLayoutMenu.tsx); the layouts' names are the Settings'. */
     arrangeMenu: { label: "Arrange as" },

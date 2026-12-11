@@ -236,13 +236,13 @@ describe("Settings > Menus, the rings", () => {
     expect(host.querySelector("[data-ring-moved]")).toBeNull();
     const before = menuLayoutStore.getState().layouts["ring.canvas"];
     expect(before).toBeDefined();
-    await opensMenu("group.compose");
+    await opensMenu("canvas.overview");
     await choose("Show");
     expect(host.querySelector("[data-ring-moved]")).not.toBeNull();
     expect(menuLayoutStore.getState().layouts["ring.canvas"]).not.toEqual(before);
     await act(async () => [...host.querySelectorAll<HTMLButtonElement>("[data-ring-moved] button")].find((b) => b.textContent === "Undo")!.click());
     expect(menuLayoutStore.getState().layouts["ring.canvas"]).toEqual(before);
-    expect(groupOf("group.compose")).toBe("Hidden");
+    expect(groupOf("canvas.overview")).toBe("Hidden");
   });
 
   it("says the rule of a chip whose command is the one of the moment, with where to change the default agent", async () => {

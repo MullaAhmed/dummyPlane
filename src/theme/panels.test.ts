@@ -11,7 +11,6 @@ const OTHER_TASKS = new Set([
   "agents/launchAgent.ts",
   "agents/quickActions.ts",
   "agents/groups.ts",
-  "agents/ComposeGroup.tsx",
   "agents/groupLayout.ts",
   "agents/flowLayout.ts",
   "agents/spawnLayout.ts",

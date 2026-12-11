@@ -1,5 +1,4 @@
 import { openAccounts } from "@/accounts/store";
-import { setAgentsPanel } from "@/agents/agentsPanelState";
 import { agentsStore, isAvailable } from "@/agents/agentsStore";
 import { paletteAgents } from "@/agents/capabilities";
 import { pauseAll, resumeAll, workspaceTerminalIds } from "@/agents/broadcast";
@@ -93,15 +92,6 @@ export const AGENT_COMMANDS: readonly Command[] = [
   command("agent.inFolder", { section, available: inProject, run: (ctx) => newTerminalInFolder(ctx.at) }),
   command("agent.fleet", { section, available: inProject, disabled: fleetBlockedReason, run: (ctx) => placeFleet(ctx.at) }),
   command("studio.kanban", { section, available: inProject, run: (ctx) => placeKanban(ctx.at) }),
-  command("group.compose", {
-    section,
-    available: inProject,
-    // Its window is anchored in the agents panel.
-    run: () => {
-      setAgentsPanel(true);
-      requestUi({ kind: "composeGroup" });
-    },
-  }),
   command("agents.pauseAll", {
     section,
     available: inProject,

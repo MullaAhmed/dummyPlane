@@ -33,19 +33,19 @@ it("lets the right component answer a request, once, even one made before it mou
   await act(async () => requestUi({ kind: "renameWorkspace", id: "w1" }));
   expect(seen).toEqual(["w2", "w1"]);
   // A request nobody answers stays pending, never mistaken for another kind.
-  await act(async () => requestUi({ kind: "composeGroup" }));
-  expect(pendingUiRequest()).toEqual({ kind: "composeGroup" });
+  await act(async () => requestUi({ kind: "savePreset" }));
+  expect(pendingUiRequest()).toEqual({ kind: "savePreset" });
   await act(async () => root.unmount());
 });
 
 it("lets an unanswered request expire: it must not fire at a later mount", async () => {
   vi.useFakeTimers();
-  requestUi({ kind: "composeGroup" });
-  expect(pendingUiRequest()).toEqual({ kind: "composeGroup" });
+  requestUi({ kind: "savePreset" });
+  expect(pendingUiRequest()).toEqual({ kind: "savePreset" });
   vi.advanceTimersByTime(2000);
   expect(pendingUiRequest()).toBeNull();
   // A newer request is not dropped by the older one's timer.
-  requestUi({ kind: "composeGroup" });
+  requestUi({ kind: "savePreset" });
   vi.advanceTimersByTime(1500);
   requestUi({ kind: "groupAgentMenu", id: "g", at: { x: 1, y: 2 } });
   vi.advanceTimersByTime(1500);

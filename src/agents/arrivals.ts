@@ -10,7 +10,7 @@ export type ArrivalSource = "mission" | "spawn" | "decider";
 
 /**
  * How a new terminal reaches the canvas. One the user asked for (a launch, a
- * placed terminal, a composed group) comes into view, as it always did. One
+ * placed terminal, a launched group) comes into view, as it always did. One
  * nobody asked for (a mission's agent, a sub-agent) neither moves the view nor
  * takes the keyboard: it starts where it is, and a notice says so. `alongside` (a mission's Manager, with its board):
  * nodes that came with the terminal and stand beside it: the view shows them together, so none runs under an occupied lane.
@@ -24,7 +24,7 @@ export const IN_VIEW: Arrival = { reveal: true };
 export const quietly = (source: ArrivalSource): Arrival => ({ reveal: false, source });
 
 /**
- * A launch the user asked for (the ring, the palette, the Agents panel and its menu, Compose a group, a group's
+ * A launch the user asked for (the ring, the palette, the Agents panel and its menu, a group's
  * Add an agent): its terminal takes the keyboard, so its first question (Claude's trust prompt) is answered by typing.
  * The view stays as the launch showed it; nothing when the launch placed nothing.
  */

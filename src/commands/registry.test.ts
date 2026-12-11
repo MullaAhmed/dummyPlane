@@ -164,7 +164,7 @@ describe("what each context lists", () => {
         "Help",
       ]
     `);
-    expect(idsOf(empty).filter((id) => id.startsWith("terminal.") || id.startsWith("group.") || id.startsWith("fleet."))).toEqual(["group.compose"]);
+    expect(idsOf(empty).filter((id) => id.startsWith("terminal.") || id.startsWith("group.") || id.startsWith("fleet."))).toEqual([]);
   });
 
   it("on a terminal: the lines of the terminal section", () => {

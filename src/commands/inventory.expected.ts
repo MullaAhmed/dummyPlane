@@ -113,7 +113,6 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "group.arrangeAs",
     "group.arrangeTree",
     "group.close",
-    "group.compose",
     "group.fold",
     "group.frame",
     "group.linkFleet",

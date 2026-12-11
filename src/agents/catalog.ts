@@ -76,7 +76,7 @@ export const INDIGO = "#707de3";
 /** Agents that start without options: Ollama needs a model, Custom a command. */
 export const AGENTS_WITHOUT_OPTIONS = AGENT_ORDER.filter((id) => id !== "ollama" && id !== "custom");
 
-/** The Default agent, which "New console", the ring's first wedge and Compose's slots start: see `./defaultAgent`. */
+/** The Default agent, which "New console" and the ring's first wedge start: see `./defaultAgent`. */
 export function defaultAgent(agents: readonly AgentInfo[]): AgentId {
   return resolveDefaultAgent(agents);
 }
@@ -85,7 +85,7 @@ export function defaultAgent(agents: readonly AgentInfo[]): AgentId {
 const LIST_END: readonly AgentId[] = ["ollama", "shell", "custom"];
 
 /**
- * The order of the launch lists (the ＋ menu, the ring's "Other agent", the palette's "Launch …", Compose, a group's "Add
+ * The order of the launch lists (the ＋ menu, the ring's "Other agent", the palette's "Launch …", a group's "Add
  * an agent"): the Default agent first, then the other installed CLIs by name, then those not installed by name, then
  * Ollama, Shell and Custom as always. No CLI leads by its place in the catalog (D-6). `ids`: the agents the list offers.
  */

@@ -84,7 +84,7 @@ describe("the ten menus", () => {
     agentsStore.setState({ agents: [{ id: "claude", available: true }, { id: "codex", available: true }, { id: "shell", available: true }] } as never);
     const pool = menuDef("ring.canvas").pool.map((p) => p.key);
     // The launch of each agent found on this machine, but the Shell's: a Codex person puts Codex and Claude both on the ring.
-    expect(pool).toEqual(["agent.console", "group.compose", "canvas.overview", "agent.launch.claude", "agent.launch.codex"]);
+    expect(pool).toEqual(["agent.console", "canvas.overview", "agent.launch.claude", "agent.launch.codex"]);
     for (const key of pool) expect(known.has(key), key).toBe(true);
     // A launch pinned in a saved layout is read back whether or not its agent is found now.
     expect(keysOf(menuDef("ring.canvas"))).toContain("agent.launch.gemini");

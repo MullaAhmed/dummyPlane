@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { ChevronDown, Ellipsis, Layers, Network, Pause, Play, Plus, SquareTerminal, Users, X } from "lucide-react";
+import { ChevronDown, Ellipsis, Network, Pause, Play, Plus, SquareTerminal, Users, X } from "lucide-react";
 import { useStore } from "zustand";
 import { useCanvas } from "@/canvas/canvasStore";
 import { focusNode } from "@/canvas/focusNode";
@@ -27,13 +27,13 @@ import { AgentRow } from "./AgentRow";
 import { setAgentsFilter, setAgentsPanel, useAgentsPanel } from "./agentsPanelState";
 import { canPause, canResume, pauseAll, resumeAll, workspaceTerminalIds } from "./broadcast";
 import { AGENTS, INDIGO } from "./catalog";
-import { ComposeGroup } from "./ComposeGroup";
 import { isAgentNode, missionWorks } from "./agentState";
 import { PANEL_FILTERS, filterCounts, inFilter, panelSections, panelStateOf, type PanelAgent, type PanelFilter } from "./agentsView";
 import { GroupMenu } from "./GroupMenu";
 import { countsText } from "./groupSummary";
 import { agentsMessages } from "./messages";
 import { OutsideNamesMenu } from "./NamesMenu";
+import { NewFleetButton } from "./NewFleetButton";
 import { newConsole } from "./quickActions";
 import { resumeOfferRoom, resumeOfferStore } from "./ResumeAllToast";
 
@@ -139,15 +139,8 @@ export function AgentsPanel() {
           <IconButton label={t.newConsole} onClick={() => newConsole()}>
             <SquareTerminal />
           </IconButton>
-          <ComposeGroup
-            side="left"
-            answersRequests
-            trigger={
-              <IconButton label={t.composeGroup}>
-                <Layers />
-              </IconButton>
-            }
-          />
+          {/* A team is a Fleet's: the place "Compose a group" had. */}
+          <NewFleetButton />
           {/* Greyed, with why, while there is nothing to act on: a click would only toast "Nothing to pause". */}
           <GreyedHint label={canPauseAny ? null : t.nothingToPause} side="bottom" className="cursor-not-allowed">
             <IconButton label={t.pauseAll} disabled={!canPauseAny} onClick={() => void pauseAll(workspaceTerminalIds())}>
