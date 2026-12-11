@@ -1,4 +1,4 @@
-import { useState, type KeyboardEvent } from "react";
+import { Fragment, useState, type KeyboardEvent } from "react";
 import { ArrowDown, ArrowUp, Ellipsis, Lock } from "lucide-react";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useMessages } from "@/i18n";
@@ -81,6 +81,8 @@ function MenuEditor({ menu }: { menu: MenuId }) {
   const def = menuDef(menu);
   const list = useMenuEntries(menu);
   const gear = menu === "menu.gear";
+  // The sections that hold a row: an emptied one draws no hairline, as in the menu.
+  const shown = list.sections.filter((section) => section.keys.length > 0);
   return (
     <div data-menu-editor={menu} className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
       {list.pinned.length > 0 && (
@@ -90,11 +92,22 @@ function MenuEditor({ menu }: { menu: MenuId }) {
           ))}
         </Group>
       )}
-      {list.sections.map((section) => (
-        <Group key={section.id} label={gear ? t.groups.inGear : t.groups.inMenu}>
-          {section.keys.length === 0 ? <li className="px-2 text-xs text-dp-text-3">{t.none}</li> : section.keys.map((k) => <Row key={k} def={def} menu={menu} k={k} where="menu" />)}
-        </Group>
-      ))}
+      {/* One group for what the menu holds, a hairline where the menu draws one between its sections: a heading per section,
+          all four reading "In the menu", told nothing and hid where the hairlines fall (the Settings audit of 2026-12-11, COPY-01). */}
+      <Group label={gear ? t.groups.inGear : t.groups.inMenu}>
+        {shown.length === 0 ? (
+          <li className="px-2 text-xs text-dp-text-3">{t.none}</li>
+        ) : (
+          shown.map((section, at) => (
+            <Fragment key={section.id}>
+              {at > 0 && <li role="separator" data-menu-rule className="mx-2 my-1 border-t border-dp-line" />}
+              {section.keys.map((k) => (
+                <Row key={k} def={def} menu={menu} k={k} where="menu" />
+              ))}
+            </Fragment>
+          ))
+        )}
+      </Group>
       {list.hidden.length > 0 && (
         <Group label={gear ? t.groups.notInGear : t.groups.hidden}>
           {list.hidden.map((k) => (

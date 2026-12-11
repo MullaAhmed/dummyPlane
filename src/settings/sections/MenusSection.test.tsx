@@ -61,6 +61,16 @@ const opensMenu = (key: string) =>
 const choose = (text: string) => act(async () => [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === text)!.click());
 
 describe("Settings > Menus", () => {
+  it("heads what a list menu holds once, a hairline where the menu draws one between its sections (COPY-01)", async () => {
+    const headings = () => [...host.querySelectorAll("[data-menu-editor] h4")].map((h) => h.textContent);
+    // The terminal's ⋯ has four sections: one heading, three hairlines, never "In the menu" four times.
+    expect(headings()).toEqual(["In the menu"]);
+    expect(host.querySelectorAll("[data-menu-editor] [data-menu-rule]")).toHaveLength(3);
+    await pick("menu.gear");
+    expect(headings()).toEqual(["In the gear menu"]);
+    expect(host.querySelectorAll("[data-menu-editor] [data-menu-rule]")).toHaveLength(2);
+  });
+
   it("lists the five rings and the five list menus, in two groups, and shows the terminal's ⋯ rows in the default order", () => {
     expect([...host.querySelectorAll("[data-menu-pick]")].map((b) => b.textContent)).toEqual(["Canvas", "Terminal", "Group", "Fleet", "Selection", "Terminal ⋯", "Fleet ⋯", "Group menu", "Add to canvas ＋", "Gear"]);
     expect([...host.querySelectorAll("nav h4")].map((h) => h.textContent)).toEqual(["Rings", "Menus"]);
