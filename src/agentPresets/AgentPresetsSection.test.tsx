@@ -275,9 +275,8 @@ describe("the marks", () => {
     expect(marksOf("Beta")).toEqual([["default", "Default"]]);
     expect(marksOf("Alpha")).toEqual([]);
     // The name has its line to itself (audit 3 F-49: beside two marks in a list this narrow it read "Frontend r…").
-    const nameSpan = row("Beta").querySelector("span[title]")!;
-    expect(nameSpan.parentElement).toBe(row("Beta"));
-    expect(nameSpan.className).toContain("block");
+    const nameSpan = row("Beta").querySelector("[data-row-name]")!;
+    expect(nameSpan.parentElement!.querySelector("[data-mark]")).toBeNull();
     expect(row("Beta").querySelector("[data-mark]")!.closest("span.flex")!.contains(nameSpan)).toBe(false);
 
     await press(row("Gamma"));

@@ -8,10 +8,8 @@ import { EmptyState } from "@/components/EmptyState";
 import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
-import { cn } from "@/lib/utils";
 import { modelLabel } from "@/mission/router";
-import { settingsMessages } from "@/settings/messages";
-import { SectionTitle } from "@/settings/parts";
+import { ListRow, SIDE_LIST } from "@/settings/parts";
 import { useProjects } from "@/store/projects";
 import { useActiveFolder } from "@/store/workspaceFolder";
 import { createBlankPreset, createPresetFromTemplate } from "./createPreset";
@@ -42,21 +40,21 @@ function codexListsOf({ listing, retry }: ReturnType<typeof useInstalledExtras>)
 /**
  * The Settings page's "Agent presets" section (docs/design/agent-presets.md): the presets of the repo on screen,
  * listed down its left like the Notes page's files, the chosen one edited on its right in tabs. A "full" section of
- * the registry (`src/settings/sections.tsx`): it lays out the whole right side, names itself, and scrolls its parts.
+ * the registry (`src/settings/sections.tsx`): under the page's head, which names it, it lays out the whole right side
+ * and scrolls its parts.
  * `templates`: what "New from template" offers, the registry's (`templates.ts`) unless a test gives its own.
  */
 export default function AgentPresetsSection({ templates = AGENT_PRESET_TEMPLATES }: { templates?: readonly AgentPresetTemplate[] }) {
   const t = useMessages(agentPresetsMessages);
-  const label = useMessages(settingsMessages).sections.agentPresets;
   const projectId = useProjects((s) => s.activeId);
   return (
     <div data-agent-presets className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 px-6 pt-5 pb-4">
-        <SectionTitle>{label}</SectionTitle>
-        <p className="mt-1 max-w-2xl text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.what}</p>
-        {/* The repo's two defaults, under the section's name: a page-wide header may host them later (DS-01). */}
-        {projectId && <DefaultPresetPickers key={projectId} projectId={projectId} className="mt-3 max-w-2xl" />}
-      </div>
+      {/* The repo's two defaults, first under the page's head (which names the section: DS-01), a hairline under them; nothing in a repo with no preset. */}
+      {projectId && (
+        <div className="shrink-0 border-dp-line px-6 has-[[data-default-pickers]]:border-b has-[[data-default-pickers]]:py-2">
+          <DefaultPresetPickers key={projectId} projectId={projectId} className="max-w-2xl" />
+        </div>
+      )}
       {projectId ? <ProjectPresets key={projectId} projectId={projectId} templates={templates} /> : <EmptyState>{t.noProject}</EmptyState>}
     </div>
   );
@@ -161,7 +159,7 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
 
   if (status === "error") {
     return (
-      <div className="border-t border-dp-line p-4">
+      <div className="p-4">
         <InlineProblem place="pane" title={t.readFailed} next={t.readNext} action={{ label: t.retry, onClick: () => setAttempt((n) => n + 1) }} />
       </div>
     );
@@ -186,7 +184,7 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
   // list beside a blank editor, the line 500 px from the buttons that answer it.
   const body =
     presets.length === 0 ? (
-      <div data-presets-empty className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 border-t border-dp-line p-6 text-center">
+      <div data-presets-empty className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="text-xs text-dp-text-2">{t.empty}</p>
         <div className="flex flex-wrap items-center justify-center gap-1">
           <Button type="button" variant="outline" size="sm" onClick={() => void create()}>
@@ -199,8 +197,8 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
     ) : (
       // A size container: the list gives way on a narrow section (a 960 px window, 176 px for it), so the editor's six
       // tabs, which must fit (PanelTabsList's line look never scrolls), keep their room beside it.
-      <div className="@container flex min-h-0 flex-1 border-t border-dp-line">
-        <div className="flex w-44 shrink-0 flex-col border-r border-dp-line @3xl:w-64">
+      <div className="@container flex min-h-0 flex-1">
+        <div className={SIDE_LIST}>
           {/* The two ways to make one, stacked as wide as the list: side by side they wrap in its 256 px anyway. */}
           <div className="flex shrink-0 flex-col items-stretch gap-1 p-2">
             <Button type="button" variant="outline" size="sm" onClick={() => void create()} className="justify-start">
@@ -250,34 +248,24 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
 }
 
 /**
- * A preset in the list: its name, then what it sets up in a quiet line with its marks after it. A row of the list, not a
- * control: the chosen one wears the selection's tint, and the fill snaps under the pointer (docs/design-system.md, Motion).
+ * A preset in the list: its name, then what it sets up in a quiet line with its marks after it. The page's list row
+ * (`ListRow`, `src/settings/parts.tsx`): the name has the first line whole and is cut last, at the edge; the marks are
+ * on the line under it, after the facts, as in the Presets pop-up: beside the name, in a list this narrow, they took its
+ * room ("Frontend r…").
  */
 function PresetRow(props: { preset: AgentPreset; chosen: boolean; isDefault: boolean; isSubagentDefault: boolean; onPick: () => void }) {
   const { preset, chosen } = props;
   const t = useMessages(agentPresetsMessages);
   const summary = [preset.model ? modelLabel(preset.model) : t.routerShort, ...presetCounts(preset, t.counts)].join(" · ");
   return (
-    <button
-      type="button"
+    <ListRow
       data-preset={preset.id}
       aria-current={chosen}
+      chosen={chosen}
       onClick={props.onPick}
-      className={cn(
-        "block w-full rounded-md px-2 py-1.5 text-left hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none focus-visible:ring-inset",
-        chosen && "bg-dp-accent-soft hover:bg-dp-accent-soft dp-on-soft",
-      )}
-    >
-      {/* The name has the first line whole and is cut last, at the edge (its whole name in a native title: docs/design-system.md,
-          Interaction: Hints). The marks are on the line under it, after the facts, as in the Presets pop-up: beside it, in a list
-          this narrow, they took its room ("Frontend r…"). */}
-      <span title={preset.name} className="block min-w-0 truncate text-(length:--text-ui) leading-5 text-dp-text">
-        {preset.name}
-      </span>
-      <span className="flex items-center gap-1.5 text-xs text-dp-text-3">
-        <span className="min-w-0 truncate">{summary}</span>
-        <Marks isDefault={props.isDefault} isSubagentDefault={props.isSubagentDefault} />
-      </span>
-    </button>
+      name={preset.name}
+      summary={summary}
+      summaryAside={<Marks isDefault={props.isDefault} isSubagentDefault={props.isSubagentDefault} />}
+    />
   );
 }

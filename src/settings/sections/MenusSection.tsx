@@ -1,6 +1,5 @@
 import { useState, type KeyboardEvent } from "react";
 import { ArrowDown, ArrowUp, Ellipsis, Lock } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
@@ -10,7 +9,8 @@ import { LIST_MENUS, menuDef, RING_MENUS, type MenuDef, type MenuId } from "@/me
 import { menusMessages } from "@/menus/messages";
 import { useMenuEntries } from "@/menus/useMenuEntries";
 import { IconButton } from "@/shell/buttons";
-import { SectionTitle } from "../parts";
+import { MARK } from "@/agentPresets/Marks";
+import { LIST_GROUP_LABEL, ListRow, SIDE_LIST } from "../parts";
 import { RingEditor } from "./menus/RingEditor";
 import { Group, nameOfKey, ResetBar } from "./menus/shared";
 
@@ -82,10 +82,7 @@ function MenuEditor({ menu }: { menu: MenuId }) {
   const list = useMenuEntries(menu);
   const gear = menu === "menu.gear";
   return (
-    <div data-menu-editor={menu} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-      <p className="text-(length:--text-ui) leading-5 text-dp-text-2">
-        {t.intro} <kbd className="font-mono text-xs text-dp-text-3">{t.paletteKey}</kbd>
-      </p>
+    <div data-menu-editor={menu} className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
       {list.pinned.length > 0 && (
         <Group label={t.groups.pinned}>
           {list.pinned.map((k) => (
@@ -111,35 +108,32 @@ function MenuEditor({ menu }: { menu: MenuId }) {
 }
 
 /**
- * Settings > Menus: the ten menus at the left, in two groups (the five rings, the five lists), the chosen one at the right.
+ * Settings > Menus: the ten menus down the left, in two groups (the five rings, the five lists), the chosen one at the right.
  * A ring: its live preview, then its chips on the ring, in More and hidden. A list: pinned rows, its sections, what is
- * hidden. Every step is a button, a row's ⋯, or Alt+Up and Alt+Down on a row.
+ * hidden. Every step is a button, a row's ⋯, or Alt+Up and Alt+Down on a row. A "full" section as Agent presets is:
+ * under the page's head, which names it and says what it does, the same list at the left (`SIDE_LIST`, `ListRow`).
  */
 export default function MenusSection() {
   const t = useMessages(menusMessages);
   const layouts = useMenuLayouts();
   const [menu, setMenu] = useState<MenuId>("ring.canvas");
   const pick = (id: MenuId) => (
-    <Button
+    <ListRow
       key={id}
-      type="button"
-      variant="ghost"
       data-menu-pick={id}
       aria-current={menu === id ? "true" : undefined}
+      chosen={menu === id}
       onClick={() => setMenu(id)}
-      className={cn("h-8 justify-start gap-2 px-2 font-normal", menu === id && "bg-dp-hover")}
-    >
-      <span className="min-w-0 flex-1 truncate text-left">{t.menus[id as keyof typeof t.menus]}</span>
-      {id in layouts && <span className="rounded-sm border border-dp-line px-1.5 text-xs leading-5 text-dp-text-2">{t.changed}</span>}
-    </Button>
+      name={t.menus[id as keyof typeof t.menus]}
+      nameAside={id in layouts && <span className={cn("shrink-0", MARK)}>{t.changed}</span>}
+    />
   );
   return (
-    <div className="flex min-h-0 flex-1">
-      <nav aria-label={t.title} className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-dp-line p-2">
-        <SectionTitle className="px-2 pb-2">{t.title}</SectionTitle>
-        <h4 className="dp-label px-2 pt-1">{t.navGroups.rings}</h4>
+    <div className="@container flex min-h-0 flex-1">
+      <nav aria-label={t.title} className={cn(SIDE_LIST, "gap-0.5 overflow-y-auto p-2")}>
+        <h4 className={LIST_GROUP_LABEL}>{t.navGroups.rings}</h4>
         {RING_MENUS.map(pick)}
-        <h4 className="dp-label px-2 pt-3">{t.navGroups.menus}</h4>
+        <h4 className={LIST_GROUP_LABEL}>{t.navGroups.menus}</h4>
         {LIST_MENUS.map(pick)}
       </nav>
       {RING_MENUS.includes(menu) ? <RingEditor key={menu} menu={menu} /> : <MenuEditor key={menu} menu={menu} />}

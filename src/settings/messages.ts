@@ -22,6 +22,13 @@ export const settingsMessages = defineMessages({
     updates: "Updates",
     help: "Help",
   },
+  /** Under a section's name, in the page's header: what the section holds. */
+  descriptions: {
+    agentPresets: "Model, skills, plugins, servers and instructions for one kind of agent",
+    fleets: "Playbook, roles and defaults for one kind of mission, in this repo",
+    /** `key`: the function palette's own shortcut, as the app registers it. */
+    menus: (key: string) => `Pin, hide and move what each ring and menu shows; what you hide stays in the function palette (${key})`,
+  },
   /** A section's error, in the crash notice's words: what failed. */
   sectionScope: (section: string) => `the ${section} settings`,
   groups: {

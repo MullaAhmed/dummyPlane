@@ -114,8 +114,8 @@ async function show(templates?: readonly FleetTypeTemplate[]) {
 }
 
 const rows = () => [...host.querySelectorAll<HTMLButtonElement>("button[data-fleet-type]")];
-/** A row's name: the first span inside a span of the button, before its mark and its summary. */
-const rowName = (row: Element) => row.querySelector("span > span")?.textContent;
+/** A row's name: its own span of the page's list row, before its mark and its summary. */
+const rowName = (row: Element) => row.querySelector("[data-row-name]")?.textContent;
 const names = () => rows().map(rowName);
 const chosen = () => host.querySelector<HTMLButtonElement>('button[data-fleet-type][aria-current="true"]');
 const editor = () => host.querySelector<HTMLElement>("[data-fleet-type-editor]");

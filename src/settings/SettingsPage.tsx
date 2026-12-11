@@ -16,16 +16,9 @@ import { shellMessages } from "@/shell/messages";
 import { useKeepToastsOff } from "@/shell/toastLift";
 import { workspacesStore } from "@/store/workspaces";
 import { settingsMessages } from "./messages";
-import { SectionTitle } from "./parts";
+import { ListRow, SectionHeader } from "./parts";
 import { SETTINGS_SECTIONS, settingsSection, type SettingsSection } from "./sections";
 import { closeSettings, enterSettings, settingsPageStore, showSettingsSection, useSettingsPage } from "./settingsStore";
-
-/**
- * A row of the section list: the menu's row (32 px, the UI step, an 8 px gap after a 16 px icon). The chosen one wears
- * the selection's tint; the fill snaps under the pointer and the arrows, as every row they sweep (docs/design-system.md, Motion).
- */
-const SECTION_ROW =
-  "flex h-8 w-full items-center gap-2 rounded-md px-2 text-left text-(length:--text-ui) text-dp-text-2 outline-none hover:bg-dp-hover hover:text-dp-text focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-dp-accent/70 data-[state=active]:bg-dp-accent-soft data-[state=active]:text-dp-text data-[state=active]:dp-on-soft [&_svg]:size-4 [&_svg]:shrink-0";
 
 /**
  * Where the floating Settings page lives in the project view, for Settings with no project open, or when the project's
@@ -66,6 +59,8 @@ export function SettingsHost({ home = false }: { home?: boolean }) {
  * project and selected after (`openSettings`). It stands as the Notes page does, under the bars, left of the activity
  * rail or of an occupied lane where it fits (shell/layout.ts). It closes from the tab strip, as every tab does. Opened,
  * it takes the keyboard (`openSettings` waits for it to be drawn); shown from the tab strip, it leaves it there.
+ * No bar of its own over the sections: the tab already says "Settings", and the bar held nothing else (the Settings
+ * audit of 2026-12-11, NAV-04); the floating page keeps one, for its Close.
  */
 export function SettingsWorkspace() {
   const t = useMessages(settingsMessages);
@@ -73,10 +68,6 @@ export function SettingsWorkspace() {
   return (
     <div data-settings-workspace className="absolute inset-0 flex pb-3 pl-3 text-dp-text" style={{ paddingTop: LANE_TOP, paddingRight: place.right }}>
       <section data-settings-page aria-label={t.title} className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
-        <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3">
-          <Settings aria-hidden className="size-4 shrink-0 text-dp-text-2" />
-          <h2 className="min-w-0 flex-1 truncate text-sm font-medium">{t.title}</h2>
-        </header>
         <SettingsSections />
       </section>
     </div>
@@ -168,9 +159,9 @@ function SettingsSections() {
     >
       <TabsPrimitive.List aria-label={t.sectionList} className="flex w-52 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-dp-line p-2">
         {SETTINGS_SECTIONS.map((section) => (
-          <TabsPrimitive.Trigger key={section.id} value={section.id} data-section={section.id} className={SECTION_ROW}>
-            <section.icon aria-hidden />
-            <span className="min-w-0 truncate">{section.label(t)}</span>
+          // The list's row is the one every list of the page uses (`ListRow`); Radix makes it a tab.
+          <TabsPrimitive.Trigger key={section.id} value={section.id} asChild>
+            <ListRow data-section={section.id} chosen={section.id === current.id} icon={section.icon} name={section.label(t)} />
           </TabsPrimitive.Trigger>
         ))}
       </TabsPrimitive.List>
@@ -189,7 +180,7 @@ function SettingsSections() {
   );
 }
 
-/** A section's content, laid out as its registry entry says; an error stays inside it, the list and the other sections usable. */
+/** A section: its head, then its content laid out as its registry entry says; an error stays inside it, the list and the other sections usable. */
 function SectionBody({ section }: { section: SettingsSection }) {
   const t = useMessages(settingsMessages);
   const loading = useMessages(shellMessages).loading;
@@ -210,14 +201,23 @@ function SectionBody({ section }: { section: SettingsSection }) {
       </Suspense>
     </ErrorBoundary>
   );
-  if (section.layout === "full") return content;
-  // A form: the section's groups in a column under its name, the whole scrolling.
-  return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="flex max-w-2xl flex-col gap-6 px-6 pt-5 pb-8">
-        <SectionTitle>{label}</SectionTitle>
+  // The head is the page's, the same for every section: its name and its line, over whatever the section lays out.
+  const header = <SectionHeader title={label} description={section.description?.(t)} />;
+  if (section.layout === "full") {
+    return (
+      <>
+        {header}
         {content}
+      </>
+    );
+  }
+  // A form: the section's groups in a column, scrolling under the head.
+  return (
+    <>
+      {header}
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="flex max-w-2xl flex-col gap-6 px-6 pt-5 pb-8">{content}</div>
       </div>
-    </div>
+    </>
   );
 }

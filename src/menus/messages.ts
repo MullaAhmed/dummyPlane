@@ -47,8 +47,6 @@ export const menusMessages = defineMessages({
   title: "Menus",
   /** The two groups at the left. */
   navGroups: { rings: "Rings", menus: "Menus" },
-  /** One line under the title of a ring's editor. */
-  introRing: "Pin, hide and move the chips of each ring. A chip hidden here is still in the function palette.",
   ring: {
     /** The first level, with the places it takes (More takes one when it holds anything). */
     onRing: (places: number) => `On the ring (${places} of 8)`,
@@ -69,9 +67,6 @@ export const menusMessages = defineMessages({
     } as Record<string, (agent: string) => string>,
     changeDefault: "Change in Settings > Agents",
   },
-  /** One line under the title: what changes and what stays. */
-  intro: "Hide, pin and move the rows of each menu. A row hidden here is still in the function palette.",
-  paletteKey: "Ctrl+Shift+P",
   groups: { pinned: "Pinned to the top", inMenu: "In the menu", inGear: "In the gear menu", hidden: "Hidden", notInGear: "Not in the gear menu" },
   changed: "Changed",
   none: "Nothing here",

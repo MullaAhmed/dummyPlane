@@ -127,10 +127,7 @@ export function RingEditor({ menu }: { menu: MenuId }) {
   const row = (k: string, where: Where) => <RingRow key={k} menu={menu} kind={kind} ring={ring} k={k} where={where} apply={(step) => apply(step, k)} />;
 
   return (
-    <div data-menu-editor={menu} className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-      <p className="text-(length:--text-ui) leading-5 text-dp-text-2">
-        {t.introRing} <kbd className="font-mono text-xs text-dp-text-3">{t.paletteKey}</kbd>
-      </p>
+    <div data-menu-editor={menu} className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
       <RingPreview kind={kind} />
       {moved && (
         <p role="status" data-ring-moved className="flex items-center justify-center gap-2 text-(length:--text-ui) leading-5 text-dp-text">

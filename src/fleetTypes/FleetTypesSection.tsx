@@ -10,8 +10,7 @@ import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { settingsMessages } from "@/settings/messages";
-import { SectionTitle } from "@/settings/parts";
+import { ListRow, SIDE_LIST } from "@/settings/parts";
 import { useProjects } from "@/store/projects";
 import { FleetTemplateMenu } from "./FleetTemplateMenu";
 import { FleetTypeEditor } from "./FleetTypeEditor";
@@ -31,19 +30,14 @@ const GENERIC_ROW = "generic";
 /**
  * The Settings page's "Fleets" section (docs/design/fleets.md): the repo's fleet types, listed down its left like the
  * agent presets (Generic first, read-only: it is today's Fleet), the chosen one edited on its right in tabs. A "full"
- * section of the registry (`src/settings/sections.tsx`): it lays out the whole right side, names itself, and scrolls its
- * parts. `templates`: what "New from template" offers, the registry's unless a test gives its own.
+ * section of the registry (`src/settings/sections.tsx`): under the page's head, which names it, it lays out the whole
+ * right side and scrolls its parts. `templates`: what "New from template" offers, the registry's unless a test gives its own.
  */
 export default function FleetTypesSection({ templates = FLEET_TYPE_TEMPLATES }: { templates?: readonly FleetTypeTemplate[] }) {
   const t = useMessages(fleetTypesMessages);
-  const label = useMessages(settingsMessages).sections.fleets;
   const projectId = useProjects((s) => s.activeId);
   return (
     <div data-fleet-types className="flex min-h-0 flex-1 flex-col">
-      <div className="shrink-0 px-6 pt-5 pb-4">
-        <SectionTitle>{label}</SectionTitle>
-        <p className="mt-1 max-w-2xl text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.what}</p>
-      </div>
       {projectId ? <ProjectFleetTypes key={projectId} projectId={projectId} templates={templates} /> : <EmptyState>{t.noProject}</EmptyState>}
     </div>
   );
@@ -97,7 +91,7 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
 
   if (status === "error") {
     return (
-      <div className="border-t border-dp-line p-4">
+      <div className="p-4">
         <InlineProblem place="pane" title={t.readFailed} next={t.readNext} action={{ label: t.retry, onClick: () => setAttempt((n) => n + 1) }} />
       </div>
     );
@@ -107,8 +101,8 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
   return (
     // A size container: the list gives way on a narrow section (a 960 px window, 176 px for it), so the editor's four
     // tabs, which must fit (PanelTabsList's line look never scrolls), keep their room beside it.
-    <div className="@container flex min-h-0 flex-1 border-t border-dp-line">
-      <div className="flex w-44 shrink-0 flex-col border-r border-dp-line @3xl:w-64">
+    <div className="@container flex min-h-0 flex-1">
+      <div className={SIDE_LIST}>
         {/* The two ways to make one, stacked as wide as the list: side by side they wrap in its 256 px anyway. */}
         <div className="flex shrink-0 flex-col items-stretch gap-1 p-2">
           <Button type="button" variant="outline" size="sm" data-new-fleet-type onClick={() => void create()} className="justify-start">
@@ -153,37 +147,24 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
   );
 }
 
-/**
- * A type in the list: its name (and a mark), then what it holds in a quiet line. A row of the list, not a control: the
- * chosen one wears the selection's tint, and the fill snaps under the pointer (docs/design-system.md, Motion).
- */
+/** A type in the list: its name (and a mark beside it), then what it holds in a quiet line. The page's list row (`ListRow`, `src/settings/parts.tsx`). */
 function TypeRow(props: { id: string; name: string; summary: string; mark?: string; chosen: boolean; onPick: () => void }) {
   return (
-    <button
-      type="button"
+    <ListRow
       data-fleet-type={props.id}
       aria-current={props.chosen}
+      chosen={props.chosen}
       onClick={props.onPick}
-      className={cn(
-        "block w-full rounded-md px-2 py-1.5 text-left hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none focus-visible:ring-inset",
-        props.chosen && "bg-dp-accent-soft hover:bg-dp-accent-soft dp-on-soft",
-      )}
-    >
-      <span className="flex items-center gap-2">
-        {/* Cut to its width, its whole name in a native title (docs/design-system.md, Interaction: Hints). */}
-        <span title={props.name} className="min-w-0 flex-1 truncate text-(length:--text-ui) leading-5 text-dp-text">
-          {props.name}
-        </span>
-        {props.mark && (
+      name={props.name}
+      nameAside={
+        props.mark && (
           <span data-mark="built-in" className={cn("shrink-0", MARK)}>
             {props.mark}
           </span>
-        )}
-      </span>
-      <span title={props.summary} className="block truncate text-xs text-dp-text-3">
-        {props.summary}
-      </span>
-    </button>
+        )
+      }
+      summary={props.summary}
+    />
   );
 }
 
