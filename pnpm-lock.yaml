@@ -10,7 +10,7 @@ overrides:
   lodash-es@<4.18.0: 4.18.1
   katex@<0.18.2: 0.18.11
 
-packageExtensionsChecksum: 71d89e7730511161b073ea73f8c9c1a9
+packageExtensionsChecksum: sha256-+1+lZq507y3vjQ7oZwgzRUfvEw0gB+oO/xkHFY4NIro=
 
 importers:
 
