@@ -153,12 +153,15 @@ describe("design tokens", () => {
     expect(tokens).not.toMatch(/Argile|Ivoire/);
   });
 
-  it("keeps every surface opaque in each palette: no glass tokens, no blur, no transparency fallback", () => {
+  it("keeps every surface opaque in each palette: no glass tokens, no blur but the radial dial's, no transparency fallback", () => {
     for (const palette of Object.keys(PALETTE_SELECTORS) as PaletteId[]) {
       const t = cssBlock(tokens, PALETTE_SELECTORS[palette]);
       for (const name of SURFACES) expect(t[name], `${palette} ${name}`).toMatch(/^#[0-9A-Fa-f]{6}$/);
     }
-    expect(tokens).not.toMatch(/--dp-glass|--dp-blur|--dp-head\b|data-transparency|prefers-reduced-transparency|blur\(/);
+    // The one blur, the user's choice: the radial dial's glass, shared by the three palettes.
+    const dialGlass = /--dp-dial-glass: blur\(\d+px\) saturate\([\d.]+\);/;
+    expect(cssBlock(tokens, ":root")["--dp-dial-glass"]).toMatch(/^blur\(\d+px\) saturate\([\d.]+\)$/);
+    expect(tokens.replace(dialGlass, "")).not.toMatch(/--dp-glass|--dp-blur|--dp-head\b|data-transparency|prefers-reduced-transparency|blur\(/);
   });
 
   it("offers raised surfaces built on these tokens: the opaque surface, a hairline and the float shadow, nothing blurred", () => {

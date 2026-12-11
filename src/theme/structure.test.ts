@@ -23,11 +23,19 @@ it("puts menus, popovers, lists, dialogs and toasts on opaque raised surfaces", 
   expect(index).toMatch(/\[data-slot="dialog-overlay"\] \{\s*background: var\(--dp-scrim\);\s*\}/);
 });
 
-it("blurs nothing and has no transparency switch: every surface of the app is opaque", () => {
-  const files = { ...sourceFiles(), "../public/first-paint.js": readSource("../public/first-paint.js") };
+/** The one blur of the app, the user's choice: the radial dial's glass (src/radial), its own rule in index.css. */
+const DIAL_GLASS = /\.dp-dial-glass \{\s*-webkit-backdrop-filter: var\(--dp-dial-glass\);\s*backdrop-filter: var\(--dp-dial-glass\);\s*\}/;
+
+it("blurs nothing but the radial dial's glass and has no transparency switch: every other surface of the app is opaque", () => {
+  const files: Record<string, string> = { ...sourceFiles(), "../public/first-paint.js": readSource("../public/first-paint.js") };
+  expect(files["index.css"]).toMatch(DIAL_GLASS);
   for (const [file, text] of Object.entries(files)) {
-    expect(text, file).not.toMatch(/backdrop-filter|backdrop-blur|data-transparency|prefers-reduced-transparency|--dp-blur|--dp-glass|--dp-head\b|setTransparency/);
+    const rest = file === "index.css" ? text.replace(DIAL_GLASS, "") : text;
+    expect(rest, file).not.toMatch(/backdrop-filter|backdrop-blur|data-transparency|prefers-reduced-transparency|--dp-blur|--dp-glass|--dp-head\b|setTransparency/);
   }
+  // Only the dial's wedges and hub wear it.
+  const wearers = Object.entries(files).filter(([file, text]) => file !== "index.css" && /(?<![-\w])dp-dial-glass\b/.test(text)).map(([file]) => file);
+  expect(wearers.sort()).toEqual(["radial/RadialMenu.tsx", "radial/RingPreview.tsx"]);
 });
 
 it("keeps no rule for Excalidraw's left menu: SelectionPanel replaces its properties panel, and nothing renders the old one", () => {

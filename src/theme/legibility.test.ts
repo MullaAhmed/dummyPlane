@@ -52,17 +52,27 @@ it("writes on the danger fill at 4.5:1: the radial dial's chip that ends somethi
   }
 });
 
-it("writes on the radial dial's wedges and hub at 4.5:1, and a greyed wedge's fill stands quieter on the canvas than one that runs", () => {
+it("writes on the radial dial's glass at 4.5:1 over what may lie behind it, and a greyed wedge's tint stands quieter on the canvas than one that runs", () => {
   for (const [palette, selector] of Object.entries(PALETTES)) {
     const t = cssBlock(tokens, selector);
-    // At rest: the name in the ink, the glyph in text-2; greyed: both in text-3, on the quieter fill; the hub writes in both.
-    for (const ink of ["--dp-text", "--dp-text-2", "--dp-text-3"]) {
-      for (const bg of ["--dp-dial-wedge", "--dp-dial-hub"]) expect(contrast(t[ink], t[bg]), `${palette} ${ink} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    // Glass: each tint is measured over what its blur may leave behind it. Over the palette's own grounds (the canvas, a
+    // node's surface), every ink the dial writes: at rest the name in the ink and the glyph in text-2, greyed both in
+    // text-3 on the quieter tint, greyed and pointed text-2 on the selection's tint over it, the hub in both.
+    const own: Record<string, string> = { canvas: t["--dp-canvas"], surface: t["--dp-surface"] };
+    for (const [ground, hex] of Object.entries(own)) {
+      for (const ink of ["--dp-text", "--dp-text-2", "--dp-text-3"]) {
+        for (const bg of ["--dp-dial-wedge", "--dp-dial-hub"]) expect(contrast(t[ink], over(hex, t[bg])), `${palette} ${ink} on ${bg} over the ${ground}`).toBeGreaterThanOrEqual(4.5);
+      }
+      const off = over(hex, t["--dp-dial-wedge-off"]);
+      expect(contrast(t["--dp-text-3"], off), `${palette} text-3 on a greyed wedge over the ${ground}`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(t["--dp-text-2"], over(off, t["--dp-accent-soft"])), `${palette} text-2 on a pointed greyed wedge over the ${ground}`).toBeGreaterThanOrEqual(4.5);
     }
-    expect(contrast(t["--dp-text-3"], t["--dp-dial-wedge-off"]), `${palette} text-3 on a greyed wedge`).toBeGreaterThanOrEqual(4.5);
-    // Greyed and pointed: text-2 on the selection's tint over the quieter fill.
-    expect(contrast(t["--dp-text-2"], over(t["--dp-dial-wedge-off"], t["--dp-accent-soft"])), `${palette} text-2 on a pointed greyed wedge`).toBeGreaterThanOrEqual(4.5);
-    expect(contrast(t["--dp-dial-wedge-off"], t["--dp-canvas"]), `${palette} greyed wedge quieter than a running one`).toBeLessThan(contrast(t["--dp-dial-wedge"], t["--dp-canvas"]));
+    // Over anything else, black, white or a block of the ink itself: the names, in the ink, on the wedges and the hub.
+    for (const [ground, hex] of Object.entries({ black: "#000000", white: "#ffffff", ink: t["--dp-text"] })) {
+      for (const bg of ["--dp-dial-wedge", "--dp-dial-hub"]) expect(contrast(t["--dp-text"], over(hex, t[bg])), `${palette} the ink on ${bg} over ${ground}`).toBeGreaterThanOrEqual(4.5);
+    }
+    const canvas = t["--dp-canvas"];
+    expect(contrast(over(canvas, t["--dp-dial-wedge-off"]), canvas), `${palette} greyed wedge quieter than a running one`).toBeLessThan(contrast(over(canvas, t["--dp-dial-wedge"]), canvas));
   }
 });
 

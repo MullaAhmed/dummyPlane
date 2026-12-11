@@ -210,8 +210,9 @@
   }
 
   /* Raised surfaces (spec identité §4.2): the opaque surface color, a hairline
-     and, in the light palette only, a small neutral shadow. No glass and no blur:
-     the two names are kept for the rails and bars that use them, and draw the same. */
+     and, in the light palette only, a small neutral shadow. No glass and no blur (the
+     radial dial's glass, .dp-dial-glass below, is the one exception): the two names
+     are kept for the rails and bars that use them, and draw the same. */
   .dp-glass,
   .dp-glass-strong {
     background: var(--dp-surface);
@@ -415,11 +416,15 @@
   }
 }
 
-/* The radial menu's dial, after Open Tangerine's wheel: a ring of opaque wedges round an opaque hub, the gaps between
-   them and the hole round the hub showing what lies behind (nothing blurred). It floats as one, under the float
-   shadow (none in the dark palettes), which follows the wedges' outline. Its colours are the --dp-dial-* tokens. */
-.dp-radial {
-  filter: drop-shadow(var(--dp-float-shadow));
+/* The radial menu's dial, after Open Tangerine's wheel, in glass (the one glass surface of the app, the user's choice):
+   each wedge and the hub blur what lies behind them (--dp-dial-glass) under a translucent tint of the palette
+   (--dp-dial-*), the gaps and the hole round the hub showing it plain. A wedge clips its blur to its own path. Nothing
+   above them may carry a filter, an opacity under 1, a mask or a clip: it would become the blur's backdrop root, and the
+   wedges would blur nothing. So the dial's shadow is a layer beside them (RingDrawing), and a level's entrance scales
+   without fading its group. */
+.dp-dial-glass {
+  -webkit-backdrop-filter: var(--dp-dial-glass);
+  backdrop-filter: var(--dp-dial-glass);
 }
 
 /* A message on a wire (WireActivity): a light runs along it the way the message goes, then fades.

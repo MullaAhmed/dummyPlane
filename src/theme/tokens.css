@@ -11,7 +11,10 @@
    stand outside the two.
    No glows, no colored shadows: depth is surface steps and hairlines, plus one
    small neutral shadow under floating things in the light palette. Every
-   surface is opaque: no glass, no blur, no transparency switch.
+   surface is opaque: no glass, no transparency switch. One exception, the
+   user's choice: the radial dial (src/radial) is glass, its wedges and hub
+   translucent tints of the palette over a blur of what lies behind
+   (--dp-dial-*).
    src/app/theme.ts writes the palette on <html data-palette> and its scheme on
    <html data-theme>. */
 
@@ -24,6 +27,8 @@
   --dp-ease-out: cubic-bezier(0.22,1,0.36,1);
   --dp-dur-fast: 150ms;
   --dp-dur: 200ms;
+  /* The radial dial's glass: what lies behind its wedges and hub, blurred and a little more saturated. */
+  --dp-dial-glass: blur(16px) saturate(1.5);
   /* Node chrome at a distance (audit 3 F-40): a node scales with the canvas, so its state words fell to 6-8 px when a
      team was watched at 50-70 %. The chrome's own text (`dp-chrome-text`, index.css) is written larger by the zoom's
      inverse, so it renders at the floor down to zoom floor / cap = 0.5, and no larger than the cap, which its rows
@@ -89,12 +94,15 @@
   --dp-tab-on: #F7F2E8;
   --dp-shadow: 0 8px 24px rgba(0,0,0,0.06);
   --dp-float-shadow: 0 8px 24px rgba(0,0,0,0.06);
-  /* The radial dial (src/radial), after Open Tangerine's wheel: wedges the lightest step, the hub a step under them,
-     a greyed wedge the quieter step, each edged with the ink at a low alpha. */
-  --dp-dial-wedge: #FBF8F1;
-  --dp-dial-wedge-off: #F2EBDB;
-  --dp-dial-hub: #F2EBDB;
+  /* The radial dial (src/radial), after Open Tangerine's wheel, in glass: wedges the lightest step, the hub a step
+     under them, a greyed wedge the quieter step, each a translucent tint over the blur (--dp-dial-glass) and edged with
+     the ink at a low alpha; under it, the float shadow's colour, outside the wedges only. legibility.test.ts measures
+     the ink on each tint over the canvas, a surface, black, white and the ink. */
+  --dp-dial-wedge: rgba(251,248,241,0.72);
+  --dp-dial-wedge-off: rgba(242,235,219,0.62);
+  --dp-dial-hub: rgba(242,235,219,0.78);
   --dp-dial-edge: rgba(23,63,50,0.14);
+  --dp-dial-shadow: rgba(0,0,0,0.08);
   --dp-draw: #173F32;
   /* Dialog and sheet veil: tinted with the ink, so it reads as light, not grey. */
   --dp-scrim: rgba(15,41,33,0.25);
@@ -137,11 +145,13 @@
   /* Dark: depth is surface steps and hairlines, no shadow. */
   --dp-shadow: 0 0 #0000;
   --dp-float-shadow: 0 0 #0000;
-  /* The radial dial: the blue deepened for the wedges, a step toward the canvas for the hub and a greyed wedge. */
-  --dp-dial-wedge: #1C2ECC;
-  --dp-dial-wedge-off: #2236E4;
-  --dp-dial-hub: #2034DE;
+  /* The radial dial, glass: the blue deepened for the wedges, a step toward the canvas for the hub and a greyed wedge,
+     each a translucent tint over the blur; no shadow. */
+  --dp-dial-wedge: rgba(28,46,204,0.78);
+  --dp-dial-wedge-off: rgba(34,54,228,0.62);
+  --dp-dial-hub: rgba(32,52,222,0.8);
   --dp-dial-edge: rgba(244,244,241,0.22);
+  --dp-dial-shadow: transparent;
   --dp-draw: #F4F4F1;
   /* Dialog and sheet veil: the deep blue of the canvas, darker than the default. */
   --dp-scrim: rgba(0,0,20,0.3);
@@ -185,11 +195,13 @@
   /* Dark: depth is surface steps and hairlines, no shadow. */
   --dp-shadow: 0 0 #0000;
   --dp-float-shadow: 0 0 #0000;
-  /* The radial dial: the wedges two steps over the canvas, the hub and a greyed wedge one. */
-  --dp-dial-wedge: #26262A;
-  --dp-dial-wedge-off: #1A1A1E;
-  --dp-dial-hub: #1E1E21;
+  /* The radial dial, glass: the wedges two steps over the canvas, the hub and a greyed wedge one, each a translucent
+     tint over the blur; no shadow. */
+  --dp-dial-wedge: rgba(38,38,42,0.72);
+  --dp-dial-wedge-off: rgba(26,26,30,0.64);
+  --dp-dial-hub: rgba(30,30,33,0.76);
   --dp-dial-edge: rgba(244,244,241,0.14);
+  --dp-dial-shadow: transparent;
   --dp-draw: #F4F4F1;
   /* Dialog and sheet veil (the former hard-coded rgb(0 0 0 / .25)). */
   --dp-scrim: rgba(0,0,0,0.25);

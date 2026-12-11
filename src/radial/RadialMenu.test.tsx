@@ -11,10 +11,11 @@ import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
 import { nodesStore } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
-import { DIAL_RADIUS, HIT_RADIUS, LABEL_H, slotPosition } from "./gesture";
+import { DIAL_RADIUS, HIT_RADIUS, HUB_RADIUS, LABEL_H, slotPosition } from "./gesture";
 import { RINGS } from "./rings";
 import { openArc } from "./arc";
 import { reviewStore } from "@/review/reviewStore";
+import { readSource } from "@/theme/cssBlocks";
 import { openRadial, radialStore, updateRadial } from "./radialState";
 import { RadialMenu } from "./RadialMenu";
 
@@ -380,7 +381,10 @@ describe("the More level", () => {
     await open();
     await pointer(hit(), "click", MORE.x, MORE.y);
     expect(level()!.className).toContain("motion-reduce:[--tw-enter-scale:1]");
-    expect(level()!.className).toContain("fade-in-0");
+    // The group scales and never fades (a fade above them would stop their glass): each wedge fades in on its own.
+    expect(level()!.className).toContain("zoom-in-95");
+    expect(level()!.className).not.toContain("fade-in-0");
+    for (const wedge of items()) expect(wedge.className).toContain("fade-in-0");
     expect(level()!.hasAttribute("data-instant")).toBe(false);
     await act(async () => items()[3].focus());
     expect([radialStore.getState().ring!.item, radialStore.getState().ring!.keyboard]).toEqual([3, true]);
@@ -621,6 +625,30 @@ describe("the dial and its wedges", () => {
     expect(edgeOf(buttons()[0])).toEqual(expect.arrayContaining(["stroke-dp-dial-edge", "stroke-2"]));
     expect(hub().className).toContain("dp-dial-hub");
     expect(hub().className).toContain("bg-dp-dial-hub");
+  });
+
+  it("draws the wedges and the hub in glass, a blur under their tint, and the dial's shadow as a layer beside them, outside their outlines", async () => {
+    await open();
+    expect(buttons().every((b) => states(b).includes("dp-dial-glass"))).toBe(true);
+    expect(hub().className).toContain("dp-dial-glass");
+    const shadow = document.querySelector("[data-radial-dial] > [data-radial-shadow]")!;
+    expect(shadow).not.toBeNull();
+    // One outline per wedge and the hub's circle, filtered into a shadow that leaves their insides alone.
+    expect(shadow.querySelectorAll("g > path")).toHaveLength(8);
+    expect(shadow.querySelector("g > circle")!.getAttribute("r")).toBe(String(HUB_RADIUS));
+    expect(shadow.querySelector("feComposite[operator='out']")).not.toBeNull();
+    expect(shadow.querySelector("g")!.getAttribute("filter")).toBe(`url(#${shadow.querySelector("filter")!.id})`);
+    // Lit, the accent fills it whole: no glass under it.
+    await act(async () => updateRadial({ hovered: 1 }));
+    expect(states(buttons()[1])).not.toContain("dp-dial-glass");
+    expect(states(buttons()[0])).toContain("dp-dial-glass");
+  });
+
+  it("puts nothing above the glass that would stop its blur: no filter on the wheel, no fade on a level's group", async () => {
+    const css = readSource("index.css");
+    const rule = /\.dp-radial\s*\{([^}]*)\}/.exec(css);
+    expect(rule?.[1] ?? "").not.toMatch(/filter|opacity|mask|clip-path/);
+    expect(css).toMatch(/\.dp-dial-glass\s*\{[^}]*backdrop-filter:\s*var\(--dp-dial-glass\)/);
   });
 
   it("lights the wedge pointed at in the accent, the one that ends something in the danger fill, moved out and grown from the hub", async () => {
