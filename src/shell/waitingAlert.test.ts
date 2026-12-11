@@ -94,9 +94,9 @@ describe("the notification panel", () => {
     expect(questions()).toHaveLength(1);
     apply("batman", "working");
     expect(questions()).toEqual([{ ...asked, read: true }]);
-    // Asked again: news again.
+    // Asked again: news again, in the place of the question it answered (one row per agent).
     apply("batman", "waiting");
-    expect(questions().map((q) => q.read)).toEqual([false, true]);
+    expect(questions().map((q) => q.read)).toEqual([false]);
   });
 
   it("reads it when the agent's process ends while it waits: it leaves the list", async () => {

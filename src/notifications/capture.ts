@@ -38,6 +38,8 @@ export interface Recorded {
   at: number;
   /** The caller's own handle on it (a change's Undo is kept under it): the panel's entry carries it. */
   key?: string;
+  /** News of its own, not its agent's state: it replaces no row of that agent and none replaces it (`./store`). */
+  standalone?: boolean;
 }
 
 /** What a call site records. */
@@ -49,6 +51,7 @@ export interface NewNotification {
   context?: PlaneContext | null;
   read?: boolean;
   key?: string;
+  standalone?: boolean;
 }
 
 /** The longest title and description kept, in characters: a notification is a sentence, not a log. */
@@ -88,7 +91,7 @@ export function onRecord(next: Listener): () => void {
  * Records a notification in the panel, where it happened: never a popup, which shows by itself. Never throws:
  * a failed record must not stop the alert that calls it. One with no words has nothing to list.
  */
-export function recordNotification({ type, kind, title, description, context = null, read = false, key }: NewNotification): void {
+export function recordNotification({ type, kind, title, description, context = null, read = false, key, standalone }: NewNotification): void {
   try {
     const words = clip(flat(title), MAX_TITLE);
     if (words === "") return;
@@ -102,6 +105,7 @@ export function recordNotification({ type, kind, title, description, context = n
       read,
       at: Date.now(),
       ...(key !== undefined ? { key } : {}),
+      ...(standalone ? { standalone: true } : {}),
     };
     if (listener) listener(notification);
     else waiting = [...waiting, notification].slice(-WAITING_MAX);

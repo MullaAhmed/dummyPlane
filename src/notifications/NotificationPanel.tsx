@@ -16,9 +16,9 @@ import { useWorkspaces } from "@/store/workspaces";
 import type { ToastKind } from "./capture";
 import { openNotification } from "./go";
 import { notificationsMessages } from "./messages";
-import { planeLabel, planeText } from "./plane";
+import { planeLabel } from "./plane";
 import { notificationsStore, unreadCount, useNotifications, type NotificationEntry } from "./store";
-import { filterCounts, filterNotifications, NOTIFICATION_FILTERS, type NotificationFilter } from "./view";
+import { filterCounts, filterNotifications, NOTIFICATION_FILTERS, sectionsByProject, spansWorkspaces, type NotificationFilter } from "./view";
 
 /** Each kind's own icon shape in its status colour, the popups' own (`TOAST_TONES`): never the colour alone. */
 const KIND_ICONS: Record<ToastKind, { Icon: LucideIcon; tone: string }> = {
@@ -86,19 +86,23 @@ function UndoSlot({ entry, focusable }: { entry: NotificationEntry; focusable: b
   );
 }
 
-/** One notification: its tone, what it told, its type, where it was about and when. A click goes there. */
+/**
+ * One notification: its tone, what it told, its type and when. A click goes there. Its project is its section's
+ * heading; `where` is its workspace, said only when the section's rows are about more than one.
+ */
 function Row(props: {
   entry: NotificationEntry;
   index: number;
   focusable: boolean;
   now: number;
-  where: string;
+  where: string | null;
   onGo: (entry: NotificationEntry) => void;
 }) {
   const { entry, index, focusable, now, where, onGo } = props;
   const t = useMessages(notificationsMessages);
-  // The state is in the title ("Superman · Waiting", "Flash · Ready"): the type's word only names what a title does not.
-  const typeWord = entry.type === "question" || entry.type === "finished" ? null : t.types[entry.type];
+  // The state is in the title ("Superman · Waiting", "Flash · Ready", "Board done: …"): the type's word only names what a
+  // title does not, a change ("Batman moved a card").
+  const typeWord = entry.type === "change" ? t.types.change : null;
   return (
     <li className="flex items-start gap-1">
       <Button
@@ -126,17 +130,18 @@ function Row(props: {
             </time>
           </span>
           {entry.description && <span className="mt-0.5 line-clamp-2 block text-(length:--text-ui) leading-5 break-words text-dp-text-2">{entry.description}</span>}
-          <span className="mt-0.5 block truncate text-xs text-dp-text-3">
-            {typeWord && (
-              <>
+          {/* A row with neither says nothing under its title: "Flash · Ready" is one line. */}
+          {(typeWord || where) && (
+            <span data-where className="mt-0.5 block truncate text-xs text-dp-text-3">
+              {typeWord && (
                 <span data-type={entry.type} className="text-dp-text-2">
                   {typeWord}
                 </span>
-                {" · "}
-              </>
-            )}
-            {where}
-          </span>
+              )}
+              {typeWord && where && " · "}
+              {where}
+            </span>
+          )}
         </span>
       </Button>
       <UndoSlot entry={entry} focusable={focusable} />
@@ -148,7 +153,6 @@ function Row(props: {
 function Panel({ onGo, onClose }: { onGo: (entry: NotificationEntry) => void; onClose: () => void }) {
   const t = useMessages(notificationsMessages);
   const entries = useNotifications((s) => s.entries);
-  const activeId = useWorkspaces((s) => s.activeId);
   const workspaces = useWorkspaces((s) => s.workspaces);
   const openProjectId = useWorkspaces((s) => s.projectId);
   const projects = useProjects((s) => s.projects);
@@ -157,8 +161,10 @@ function Panel({ onGo, onClose }: { onGo: (entry: NotificationEntry) => void; on
   const [current, setCurrent] = useState(0);
   const root = useRef<HTMLDivElement>(null);
 
-  const shown = useMemo(() => filterNotifications(entries, filter, activeId), [entries, filter, activeId]);
-  const counts = useMemo(() => filterCounts(entries, activeId), [entries, activeId]);
+  // By project, the open one first: the rows are numbered in the order they show, which the arrows follow.
+  const sections = useMemo(() => sectionsByProject(filterNotifications(entries, filter), openProjectId), [entries, filter, openProjectId]);
+  const shown = useMemo(() => sections.flatMap((section) => section.entries), [sections]);
+  const counts = useMemo(() => filterCounts(entries), [entries]);
   const unread = unreadCount(entries);
   // One row is in the tab order; the arrows move it. A shorter list keeps it on the last row.
   const focusable = Math.min(current, Math.max(0, shown.length - 1));
@@ -169,7 +175,7 @@ function Panel({ onGo, onClose }: { onGo: (entry: NotificationEntry) => void; on
     setCurrent(row);
     root.current?.querySelector<HTMLElement>(`[data-row="${row}"]`)?.focus();
   };
-  const onKeyDown = (event: KeyboardEvent<HTMLUListElement>) => {
+  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
     // From the row's own button, or its Undo beside it.
     const from = Number((event.target as HTMLElement).closest("li")?.querySelector<HTMLElement>("[data-row]")?.dataset.row ?? focusable);
     const to = { ArrowDown: from + 1, ArrowUp: from - 1, Home: 0, End: shown.length - 1 }[event.key];
@@ -241,21 +247,40 @@ function Panel({ onGo, onClose }: { onGo: (entry: NotificationEntry) => void; on
       {/* A native scroller, like the agents panel's: the panel has only a max-height. */}
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {shown.length === 0 ? (
-          <p className="py-4 text-center text-xs text-dp-text-2">{entries.length === 0 ? t.empty : t.noneInFilter}</p>
+          <p className="py-4 text-center text-xs text-dp-text-2">{entries.length === 0 ? t.empty : filter === "all" && counts.changes > 0 ? t.onlyChanges : t.noneInFilter}</p>
         ) : (
-          <ul aria-label={t.list} onKeyDown={onKeyDown} className="flex flex-col gap-0.5">
-            {shown.map((entry, index) => (
-              <Row
-                key={entry.id}
-                entry={entry}
-                index={index}
-                focusable={index === focusable}
-                now={now}
-                where={planeText(planeLabel(entry.plane, sources, t.closed), t.noProject)}
-                onGo={onGo}
-              />
-            ))}
-          </ul>
+          <div role="group" aria-label={t.list} onKeyDown={onKeyDown} className="flex flex-col gap-2">
+            {sections.map((section, at) => {
+              const first = sections.slice(0, at).reduce((sum, before) => sum + before.entries.length, 0);
+              const name = section.projectId === null ? t.noProject : (planeLabel(section.entries[0]!.plane, sources, t.closed).project ?? t.closed);
+              // Everything is about the open project: its name is in the title bar, a heading would only repeat it.
+              const headed = sections.length > 1 || section.projectId !== openProjectId;
+              const manyWorkspaces = spansWorkspaces(section);
+              return (
+                <section key={section.projectId ?? ""} data-section={section.projectId ?? ""} aria-label={section.unread > 0 ? t.sectionUnread(name, section.unread) : name}>
+                  {headed && (
+                    <h3 aria-hidden className="dp-label flex items-baseline gap-2 px-2 pt-1 pb-1">
+                      <span className="min-w-0 truncate">{name}</span>
+                      {section.unread > 0 && <span className="font-mono tabular-nums text-dp-text">{section.unread}</span>}
+                    </h3>
+                  )}
+                  <ul className="flex flex-col gap-0.5">
+                    {section.entries.map((entry, i) => (
+                      <Row
+                        key={entry.id}
+                        entry={entry}
+                        index={first + i}
+                        focusable={first + i === focusable}
+                        now={now}
+                        where={manyWorkspaces ? planeLabel(entry.plane, sources, t.closed).workspace : null}
+                        onGo={onGo}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              );
+            })}
+          </div>
         )}
       </div>
     </div>
@@ -263,9 +288,11 @@ function Panel({ onGo, onClose }: { onGo: (entry: NotificationEntry) => void; on
 }
 
 /**
- * The bell of the right rail and the panel it opens: four kinds of news, newest first, with the project and
- * workspace each was about: an agent that finished, a board whose cards are all done, a question an agent asks, a
- * change an agent made, with its Undo (`./capture`). Popups are not kept. A click on one goes there and reads it. The bell's pip counts the unread ones.
+ * The bell of the right rail and the panel it opens: what agents and boards told, by project (the open one first),
+ * newest first in each: an agent that finished, a question an agent asks, a board whose cards are all done, one row
+ * per agent and per board (its latest word, `./store`); and, under their own filter, the changes agents made, each
+ * with its Undo (`./capture`). Popups are not kept. A click on one goes there and reads it; what the user has seen is
+ * read by itself (`./seen`). The bell's pip counts the unread ones.
  */
 export function NotificationsButton() {
   const t = useMessages(notificationsMessages);

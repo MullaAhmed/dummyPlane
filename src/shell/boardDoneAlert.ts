@@ -1,11 +1,13 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { toast } from "sonner";
 import { missionRunsBoard } from "@/agents/boardLinks";
+import { nodeInSight } from "@/canvas/arrive";
 import { goToNode } from "@/commands/goToRun";
 import { messages } from "@/i18n";
 import { namedDoneColumn } from "@/kanban/githubSync";
 import type { KanbanPayload } from "@/nodes/types";
 import { recordNotification } from "@/notifications/capture";
+import { notificationsStore } from "@/notifications/store";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
@@ -29,7 +31,8 @@ export function doneCards(board: KanbanPayload): number | null {
 }
 
 /**
- * The board is done: the panel keeps it, unread, and a toast with Show tells it while the window is focused.
+ * The board is done: the panel keeps it, unread unless the board is in view in the focused window, and a toast
+ * with Show tells it while the window is focused.
  * No Windows notification: a board's cards are the user's own to move, or agents' the user wired to it.
  */
 function alertDone(boardId: string, record: Extract<NodeRecord, { kind: "kanban" }>, count: number) {
@@ -44,6 +47,8 @@ function alertDone(boardId: string, record: Extract<NodeRecord, { kind: "kanban"
     .isFocused()
     .then((focused) => {
       if (!focused) return;
+      // The board is in view, in the focused window: the user sees it done, and the toast says so.
+      if (projectsStore.getState().view === "project" && workspacesStore.getState().activeId === workspaceId && nodeInSight(boardId)) notificationsStore.getState().markBoardRead(boardId);
       const name = record.payload.title || t.board;
       toast.success(title, canShow() ? { action: { label: t.show, onClick: () => canShow() && goToNode(workspaceId, boardId, name) } } : undefined);
     })

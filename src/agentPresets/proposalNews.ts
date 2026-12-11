@@ -31,7 +31,7 @@ export function toldProposed(proposal: PresetProposal, _replaced: boolean): void
     const t = messages(agentPresetsMessages).proposals;
     const text = proposal.kind === "create" ? t.toldCreate(proposal.agentName, proposal.presetName) : t.toldUpdate(proposal.agentName, proposal.presetName);
     const workspaceId = nodesStore.getState().nodes[proposal.agentId]?.workspaceId;
-    recordNotification({ type: "question", kind: "info", title: text, description: t.toldNext, context: workspaceId ? { nodeId: proposal.agentId, workspaceId } : null });
+    recordNotification({ type: "question", kind: "info", title: text, description: t.toldNext, context: workspaceId ? { nodeId: proposal.agentId, workspaceId } : null, standalone: true });
     toast(text, {
       id: toastId(proposal.agentId),
       description: t.toldNext,

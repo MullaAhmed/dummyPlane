@@ -65,6 +65,7 @@ const content = () => document.body.querySelector<HTMLElement>('[data-slot="popo
 const rows = () => [...document.body.querySelectorAll<HTMLButtonElement>("[data-row]")];
 const rowTitles = () => rows().map((r) => r.textContent ?? "");
 const bell = () => host.querySelector<HTMLButtonElement>("button")!;
+const headings = () => [...document.body.querySelectorAll<HTMLElement>("[data-section] h3")].map((h) => h.textContent ?? "");
 const press = (element: Element, key: string) => act(async () => void element.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true })));
 const open = async () => {
   await render();
@@ -125,20 +126,22 @@ describe("the panel", () => {
       "Board done: all 3 cards finished",
       "Robin · Waiting",
     ]);
-    // The title says the state of a finish and of a question ("Batman · Failed", "Robin · Waiting"): the row does not say it a
-    // second time. Only a type whose title does not (a board, a change) names it, before the plane.
-    expect(rows().map((r) => r.querySelector("[data-type]")?.textContent)).toEqual([undefined, "Board", undefined]);
+    // The title says the state of a finish, of a question and of a board ("Batman · Failed", "Robin · Waiting", "Board
+    // done: …"): the row does not say it a second time. Only a change, whose title does not, names its type.
+    expect(rows().map((r) => r.querySelector("[data-type]")?.textContent)).toEqual([undefined, undefined, undefined]);
     expect(rows()[0].textContent).not.toMatch(/Finished|Question/);
     expect(rows()[2].textContent).not.toMatch(/Finished|Question/);
     const first = rows()[0].textContent ?? "";
     expect(first).not.toContain("Error:");
     expect(first).toContain("Tests red");
     expect(first).toContain("5 min ago");
-    // The plane: the project and the workspace, by their current names.
-    expect(first).toContain("Alpha › Second");
-    expect(rows()[1].textContent).toContain("Alpha › Main");
+    // The plane: the project is the section's heading, with its unread count; a row names its workspace, by its
+    // current name, as the project's rows are about more than one.
+    expect(headings()).toEqual(["Alpha2", "No project open"]);
+    expect(rows()[0].querySelector("[data-where]")?.textContent).toBe("Second");
+    expect(rows()[1].querySelector("[data-where]")?.textContent).toBe("Main");
     expect(rows()[1].textContent).toContain("1 h ago");
-    expect(rows()[2].textContent).toContain("No project open");
+    expect(rows()[2].querySelector("[data-where]")).toBeNull();
     expect(rows()[2].textContent).toContain("3 d ago");
   });
 
@@ -166,8 +169,8 @@ describe("the panel", () => {
   it("shows a renamed workspace by its new name, and a closed one as (closed)", async () => {
     seed(note("a", "info", "About w2", "w2", { plane: { projectId: "p1", workspaceId: "w2", nodeId: null, projectName: "Alpha", workspaceName: "Old name" } }), note("b", "info", "About a closed one", "w7"));
     await open();
-    expect(rows()[0].textContent).toContain("Alpha › Second");
-    expect(rows()[1].textContent).toContain("Alpha › (closed)");
+    expect(rows()[0].querySelector("[data-where]")?.textContent).toBe("Second");
+    expect(rows()[1].querySelector("[data-where]")?.textContent).toBe("(closed)");
   });
 
   it("marks what is unread by its weight and ink, never a dot (the agent's mark), and for a screen reader by its words", async () => {
@@ -201,6 +204,58 @@ describe("the panel", () => {
   });
 });
 
+describe("the sections", () => {
+  const about = (id: string, title: string, projectId: string, projectName: string, workspaceId: string, over: Partial<NotificationEntry> = {}) =>
+    note(id, "plain", title, workspaceId, { type: "finished", plane: { projectId, workspaceId, nodeId: null, projectName, workspaceName: "Canvas" }, ...over });
+
+  it("group the rows by project, the open one first, then the others by their newest row, each under its name and unread count", async () => {
+    projectsStore.setState({ projects: [project("p1", "Alpha"), project("p2", "Beta"), project("p3", "Gamma")] });
+    seed(
+      about("g", "Thor · Ready", "p3", "Gamma", "wg"),
+      about("b", "Batman · Ready", "p2", "Beta", "wb", { read: true }),
+      about("a2", "Batman · Ready", "p1", "Alpha", "w1"),
+      about("a1", "Flash · Ready", "p1", "Alpha", "w1"),
+    );
+    await open();
+    expect(headings()).toEqual(["Alpha2", "Gamma1", "Beta"]);
+    expect([...document.body.querySelectorAll<HTMLElement>("[data-section]")].map((section) => section.getAttribute("aria-label"))).toEqual(["Alpha, 2 unread", "Gamma, 1 unread", "Beta"]);
+    // The same first name in two projects: each row sits under its own project.
+    const section = (id: string) => [...document.body.querySelectorAll<HTMLElement>(`[data-section="${id}"] [data-row]`)].map((r) => r.textContent?.replace(/^Unread\. /, "").replace(/1 min ago$/, ""));
+    expect(section("p1")).toEqual(["Batman · Ready", "Flash · Ready"]);
+    expect(section("p2")).toEqual(["Batman · Ready"]);
+    // One workspace in each project: no row repeats it, a Ready row is one line.
+    expect(document.body.querySelector("[data-where]")).toBeNull();
+  });
+
+  it("have no heading when every row is about the open project: its name is in the title bar", async () => {
+    seed(note("a", "info", "One", "w1"), note("b", "info", "Two", "w1"));
+    await open();
+    expect(headings()).toEqual([]);
+    expect(document.body.querySelectorAll("[data-section]")).toHaveLength(1);
+  });
+
+  it("head a lone section of another project, or of none", async () => {
+    projectsStore.setState({ projects: [project("p1", "Alpha"), project("p2", "Beta")] });
+    seed(about("b", "Batman · Ready", "p2", "Beta", "wb"));
+    await open();
+    expect(headings()).toEqual(["Beta1"]);
+  });
+
+  it("let the arrows move through the rows across the sections, in the order they show", async () => {
+    projectsStore.setState({ projects: [project("p1", "Alpha"), project("p2", "Beta")] });
+    seed(about("b", "In Beta", "p2", "Beta", "wb"), about("a", "In Alpha", "p1", "Alpha", "w1"));
+    await open();
+    // The open project's row is first, though Beta's is newer.
+    expect(rowTitles().map((t) => /In (Alpha|Beta)/.exec(t)?.[0])).toEqual(["In Alpha", "In Beta"]);
+    expect(document.activeElement).toBe(rows()[0]);
+    await press(rows()[0], "ArrowDown");
+    expect(document.activeElement).toBe(rows()[1]);
+    expect(rows().map((r) => r.tabIndex)).toEqual([-1, 0]);
+    await press(rows()[1], "Home");
+    expect(document.activeElement).toBe(rows()[0]);
+  });
+});
+
 describe("the filters", () => {
   const history = () =>
     seed(
@@ -213,25 +268,24 @@ describe("the filters", () => {
   const filter = (id: string) => document.body.querySelector<HTMLElement>(`[data-filter="${id}"]`)!;
   const filters = () => [...document.body.querySelectorAll<HTMLElement>("[data-filter]")];
 
-  it("are All, This workspace, Questions, Finished, Boards and Changes, each with its count, those with none left out, and no Errors", async () => {
+  it("are All, Questions, Finished, Boards and Changes, each with its count, those with none left out, and no Errors nor This workspace", async () => {
     history();
     await open();
     expect(rows()).toHaveLength(5);
     // Changes holds none: no filter of nothing, no "Changes 0" wrapping onto a line of its own.
-    expect(filters().map((f) => f.textContent)).toEqual(["All5", "This workspace2", "Questions1", "Finished3", "Boards1"]);
+    expect(filters().map((f) => f.textContent)).toEqual(["All5", "Questions1", "Finished3", "Boards1"]);
     expect(document.body.querySelector('[data-filter="errors"]')).toBeNull();
+    expect(document.body.querySelector('[data-filter="workspace"]')).toBeNull();
     expect(document.body.querySelector('[data-filter="changes"]')).toBeNull();
   });
 
-  it("This workspace keeps what is about the workspace on screen", async () => {
-    history();
+  it("All leaves the changes agents made to their own filter: a busy agent's log never buries a question", async () => {
+    seed(note("c2", "plain", "Batman moved a card", "w1", { type: "change", read: true }), note("q", "info", "A question", "w1"), note("c1", "plain", "Batman added a card", "w1", { type: "change", read: true }));
     await open();
-    await act(async () => filter("workspace").click());
-    expect(rowTitles().map((t) => /(Failed|Done) in w1/.exec(t)?.[0])).toEqual(["Failed in w1", "Done in w1"]);
-    workspacesStore.setState({ activeId: "w2" });
-    await act(async () => undefined);
-    expect(rows()).toHaveLength(3);
-    expect(rowTitles().join(" ")).toContain("Question in w2");
+    expect(filters().map((f) => f.textContent)).toEqual(["All1", "Questions1", "Changes2"]);
+    expect(rowTitles().join(" ")).not.toMatch(/moved a card|added a card/);
+    await act(async () => filter("changes").click());
+    expect(rows()).toHaveLength(2);
   });
 
   it("Questions, Finished and Boards keep their own type, of every workspace", async () => {
@@ -322,6 +376,11 @@ describe("a change an agent made", () => {
   });
   const undoButtons = () => [...document.body.querySelectorAll<HTMLButtonElement>("[data-undo]")];
   const results = () => [...document.body.querySelectorAll("[data-undo-result]")].map((r) => r.textContent);
+  /** The panel, on Changes: the changes are listed under their own filter. */
+  const openChanges = async () => {
+    await open();
+    await act(async () => document.body.querySelector<HTMLElement>('[data-filter="changes"]')!.click());
+  };
 
   beforeEach(() => {
     undo.mockReset();
@@ -333,7 +392,7 @@ describe("a change an agent made", () => {
 
   it("has its Undo beside the row, not inside it and not a row of its own, named for its change", async () => {
     agentChanged(change());
-    await open();
+    await openChanges();
     expect(rows()).toHaveLength(1);
     expect(rows()[0].querySelector("[data-undo]")).toBeNull();
     expect(undoButtons()).toHaveLength(1);
@@ -348,7 +407,7 @@ describe("a change an agent made", () => {
 
   it("runs the Undo once on a click, then the row says Undone and the button is gone", async () => {
     agentChanged(change());
-    await open();
+    await openChanges();
     await act(async () => undoButtons()[0].click());
     expect(undo).toHaveBeenCalledTimes(1);
     expect(undoButtons()).toHaveLength(0);
@@ -361,7 +420,7 @@ describe("a change an agent made", () => {
   it("says why when it could only put part of it back", async () => {
     undo.mockReturnValue({ done: false, why: "Robin moved it since" });
     agentChanged(change());
-    await open();
+    await openChanges();
     await act(async () => undoButtons()[0].click());
     expect(results()).toEqual(["Robin moved it since"]);
     expect(undoButtons()).toHaveLength(0);
@@ -369,7 +428,7 @@ describe("a change an agent made", () => {
 
   it("reads Undone when the toast's Undo was the one pressed: they share one handle", async () => {
     agentChanged(change());
-    await open();
+    await openChanges();
     // Made in another workspace: the toast leads with "Show", and keeps its Undo beside it.
     const toasted = toast.getToasts().find((t) => t.id === "agent-change:ag-panel") as unknown as { action: { label: string }; cancel: { onClick: (event: unknown) => void } };
     expect(toasted.action.label).toBe("Show");
@@ -385,14 +444,14 @@ describe("a change an agent made", () => {
       note("old", "plain", "A change from last session", "w2", { type: "change", read: true, key: "change-before-restart" }),
       ...notificationsStore.getState().entries,
     );
-    await open();
+    await openChanges();
     expect(rows()).toHaveLength(2);
     expect(undoButtons()).toHaveLength(0);
   });
 
   it("still goes to what it is about when the row is clicked", async () => {
     agentChanged(change());
-    await open();
+    await openChanges();
     await act(async () => rows()[0].click());
     expect(select).toHaveBeenCalledWith("w2");
     completeArrival("w2");
@@ -404,7 +463,7 @@ describe("a change an agent made", () => {
   it("keeps one Undo in the tab order, the focused row's, and the arrows move through the rows from it", async () => {
     agentChanged(change({ agentId: "ag-one", text: "Older move" }));
     agentChanged(change({ agentId: "ag-two", text: "Latest move" }));
-    await open();
+    await openChanges();
     expect(rows().map((r) => r.textContent?.includes("Latest move"))).toEqual([true, false]);
     expect(undoButtons().map((b) => b.tabIndex)).toEqual([0, -1]);
     await press(undoButtons()[0], "ArrowDown");
@@ -417,6 +476,9 @@ describe("a change an agent made", () => {
     seed(...notificationsStore.getState().entries, note("a", "info", "A question", "w1"));
     await open();
     expect(document.body.querySelector('[data-filter="changes"]')?.textContent).toBe("Changes1");
+    // All holds the question alone.
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain("A question");
     await act(async () => document.body.querySelector<HTMLElement>('[data-filter="changes"]')!.click());
     expect(rows()).toHaveLength(1);
     expect(rows()[0].textContent).toContain('Batman moved "Login" to Done');

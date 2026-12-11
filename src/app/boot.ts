@@ -7,6 +7,7 @@ import { agentActivitySnapshot, onAgentActivity } from "@/ipc/activity";
 import { onAgentSubagents } from "@/ipc/mcp";
 import { onPtyExit, ptyList } from "@/ipc/pty";
 import { installMcp } from "@/mcp/router";
+import { installSeenNotifications } from "@/notifications/seen";
 import { connectNotifications, loadNotifications } from "@/notifications/store";
 import { installMissionClock } from "@/mission/clock";
 import { installFleetDecisions } from "@/mission/decisions";
@@ -125,6 +126,8 @@ export function boot(): Promise<void> {
     installFinishAlerts();
     // A board whose cards are all done, from here on: those already done say nothing.
     installBoardDoneAlerts();
+    // What the user has seen is read: an agent they went back to, a board whose workspace is on screen.
+    installSeenNotifications();
     // The corner widget, shown while the window is minimized, is handed what waits and what is unread from here on.
     installWidgetSync();
     const live = await ptyList();

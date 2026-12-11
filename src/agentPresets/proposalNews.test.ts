@@ -76,7 +76,7 @@ describe("toldProposed", () => {
     toldProposed(proposal, false);
     const text = said().toldCreate("Rowan", "Backend");
 
-    expect(recordNotification).toHaveBeenCalledExactlyOnceWith({ type: "question", kind: "info", title: text, description: said().toldNext, context: { nodeId: "a1", workspaceId: "w1" } });
+    expect(recordNotification).toHaveBeenCalledExactlyOnceWith({ type: "question", kind: "info", title: text, description: said().toldNext, context: { nodeId: "a1", workspaceId: "w1" }, standalone: true });
     expect(toast).toHaveBeenCalledExactlyOnceWith(text, { id: "preset-proposal:a1", description: said().toldNext, action: { label: said().review, onClick: expect.any(Function) } });
 
     expect(openSettings).not.toHaveBeenCalled();

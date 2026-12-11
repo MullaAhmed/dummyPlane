@@ -44,6 +44,8 @@ export interface NotificationEntry {
   plane: Plane;
   /** The caller's handle on it, in this session only: a change's Undo is kept under it. */
   key?: string;
+  /** News of its own, not its agent's state (a preset an agent proposes): it replaces no row and none replaces it. */
+  standalone?: boolean;
 }
 
 export interface NotificationsState {
@@ -55,6 +57,13 @@ export interface NotificationsState {
   markRead: (id: string) => void;
   /** The questions of an agent that no longer waits: they are answered, or no longer asked. */
   markQuestionsRead: (nodeId: string) => void;
+  /**
+   * The finishes of an agent the user came to: seen. `readyOnly`: the agent works again, so a bare "Ready" is no
+   * longer its state and is read; what it reported (Done, Blocked, Failed) stays unread until the user comes to it.
+   */
+  markFinishesRead: (nodeId: string, readyOnly?: boolean) => void;
+  /** A board done that the user has in view: seen. */
+  markBoardRead: (nodeId: string) => void;
   markAllRead: () => void;
   clear: () => void;
 }
@@ -93,6 +102,7 @@ function readEntry(raw: unknown): NotificationEntry | null {
   };
   const description = text(row.description);
   if (description) entry.description = description;
+  if (row.standalone === true) entry.standalone = true;
   return entry;
 }
 
@@ -112,7 +122,33 @@ function capped(entries: NotificationEntry[]): NotificationEntry[] {
   return entries.filter((entry) => (entry.type === "change" ? ++changes <= MAX_CHANGES : ++others <= MAX_NOTIFICATIONS));
 }
 
-/** Newest first, no id twice, within the caps (`capped`). */
+/**
+ * What an entry is the latest word of, if anything: an agent's state (it finished, it asks: one says where it stands
+ * now, so the newer one is the only one that still holds) or a board's (done). Null for news that stands by itself: a
+ * change (each one has its own Undo), one about no node, one recorded `standalone`.
+ */
+function subjectOf(entry: Pick<NotificationEntry, "type" | "plane" | "standalone">): string | null {
+  const { nodeId } = entry.plane;
+  if (!nodeId || entry.standalone || entry.type === "change") return null;
+  return `${entry.type === "board" ? "board" : "agent"}:${nodeId}`;
+}
+
+/**
+ * One row per agent and per board, the newest: six turns of one agent are not six rows saying "Ready", and a question
+ * it asked before it finished is no longer what it says. The entries are newest first; the others keep their place.
+ */
+function latestPerSubject(entries: NotificationEntry[]): NotificationEntry[] {
+  const told = new Set<string>();
+  return entries.filter((entry) => {
+    const subject = subjectOf(entry);
+    if (subject === null) return true;
+    if (told.has(subject)) return false;
+    told.add(subject);
+    return true;
+  });
+}
+
+/** Newest first, no id twice, one row per agent and per board (`latestPerSubject`), within the caps (`capped`). */
 function newest(entries: NotificationEntry[]): NotificationEntry[] {
   const ids = new Set<string>();
   const distinct = entries.filter((entry) => {
@@ -120,7 +156,7 @@ function newest(entries: NotificationEntry[]): NotificationEntry[] {
     ids.add(entry.id);
     return true;
   });
-  return capped(distinct.sort((a, b) => b.at - a.at));
+  return capped(latestPerSubject(distinct.sort((a, b) => b.at - a.at)));
 }
 
 /** What is written: the entries as they are, but the changes, which are this session's only. */
@@ -181,8 +217,10 @@ export function createNotificationsStore() {
           plane: planeOf(notification.context),
           ...(notification.description !== undefined ? { description: notification.description } : {}),
           ...(notification.key !== undefined ? { key: notification.key } : {}),
+          ...(notification.standalone ? { standalone: true } : {}),
         };
-        return { entries: capped([entry, ...s.entries]) };
+        // It is its agent's (or its board's) latest word: the row that said where it stood before goes.
+        return { entries: capped(latestPerSubject([entry, ...s.entries])) };
       }),
 
     markRead: (id) =>
@@ -192,6 +230,18 @@ export function createNotificationsStore() {
       set((s) => {
         const asked = (e: NotificationEntry) => !e.read && e.type === "question" && e.plane.nodeId === nodeId;
         return s.entries.some(asked) ? { entries: s.entries.map((e) => (asked(e) ? { ...e, read: true } : e)) } : s;
+      }),
+
+    markFinishesRead: (nodeId, readyOnly = false) =>
+      set((s) => {
+        const told = (e: NotificationEntry) => !e.read && e.type === "finished" && e.plane.nodeId === nodeId && (!readyOnly || e.kind === "plain");
+        return s.entries.some(told) ? { entries: s.entries.map((e) => (told(e) ? { ...e, read: true } : e)) } : s;
+      }),
+
+    markBoardRead: (nodeId) =>
+      set((s) => {
+        const done = (e: NotificationEntry) => !e.read && e.type === "board" && e.plane.nodeId === nodeId;
+        return s.entries.some(done) ? { entries: s.entries.map((e) => (done(e) ? { ...e, read: true } : e)) } : s;
       }),
 
     markAllRead: () => set((s) => (s.entries.some((e) => !e.read) ? { entries: s.entries.map((e) => (e.read ? e : { ...e, read: true })) } : s)),

@@ -5,15 +5,18 @@ import { goToNode } from "@/commands/goToRun";
 import { NEW_MISSION } from "@/mission/mission";
 import type { KanbanPayload } from "@/nodes/types";
 import { onRecord, type Recorded } from "@/notifications/capture";
+import { notificationsStore, type NotificationEntry } from "@/notifications/store";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
+import { nodeInSight } from "@/canvas/arrive";
 import { doneCards, installBoardDoneAlerts } from "./boardDoneAlert";
 
 const win = vi.hoisted(() => ({ isFocused: vi.fn(() => Promise.resolve(true)) }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => win }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn() }) }));
 vi.mock("@/commands/goToRun", () => ({ goToNode: vi.fn() }));
+vi.mock("@/canvas/arrive", () => ({ nodeInSight: vi.fn(() => true) }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
 
 /** A board of To do, In progress and Done, its cards placed as `place` says. */
@@ -125,6 +128,32 @@ describe("the alert", () => {
     await settled();
     expect(recorded).toHaveLength(1);
     expect(toast.success).not.toHaveBeenCalled();
+  });
+
+  it("keeps it read in the panel when the board is in view in the focused window, unread when it is not, another workspace is on screen or the window is away", async () => {
+    const kept = (): NotificationEntry => ({ id: "kept", at: 1, type: "board", kind: "success", title: "Board done", read: false, plane: { projectId: "p1", workspaceId: "w1", nodeId: "b1", projectName: null, workspaceName: null } });
+    const done = async () => {
+      notificationsStore.setState({ entries: [kept()] });
+      setBoard("b1", board({ a: "done", b: "doing" }));
+      setBoard("b1", board({ a: "done", b: "done" }));
+      await settled();
+      return notificationsStore.getState().entries[0]!.read;
+    };
+    // Another workspace is on screen: the user did not see it.
+    workspacesStore.setState({ activeId: "w2" });
+    expect(await done()).toBe(false);
+    // The window is away.
+    workspacesStore.setState({ activeId: "w1" });
+    win.isFocused.mockResolvedValue(false);
+    expect(await done()).toBe(false);
+    // Its workspace on screen, the window in front, but the board out of view on the canvas: still news.
+    win.isFocused.mockResolvedValue(true);
+    vi.mocked(nodeInSight).mockReturnValue(false);
+    expect(await done()).toBe(false);
+    // In view: seen, with its toast.
+    vi.mocked(nodeInSight).mockReturnValue(true);
+    expect(await done()).toBe(true);
+    notificationsStore.setState({ entries: [] });
   });
 
   it("offers no Show for a board of another project, which the panel's row reaches, nor goes once the project changed", async () => {

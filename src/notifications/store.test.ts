@@ -189,16 +189,60 @@ describe("unread", () => {
     nodesStore.setState({ nodes: { batman: { workspaceId: "w1", kind: "terminal", payload: { name: "Batman" } }, robin: { workspaceId: "w1", kind: "terminal", payload: { name: "Robin" } } } as never });
     add({ type: "question", kind: "info", title: "Batman · Waiting", context: { nodeId: "batman" } });
     add({ type: "question", kind: "info", title: "Robin · Waiting", context: { nodeId: "robin" } });
-    add({ type: "finished", title: "Batman · Done", context: { nodeId: "batman" } });
+    add({ type: "finished", title: "A turn about no agent" });
     notificationsStore.getState().markQuestionsRead("batman");
     expect(entries().map((e) => [e.title, e.read])).toEqual([
-      ["Batman · Done", false],
+      ["A turn about no agent", false],
       ["Robin · Waiting", false],
       ["Batman · Waiting", true],
     ]);
     const before = entries();
     notificationsStore.getState().markQuestionsRead("batman");
     expect(entries()).toBe(before);
+  });
+
+  it("reads an agent's finish once the user came to it, and a board done once it is in view, each by its node", () => {
+    nodesStore.setState({
+      nodes: {
+        batman: { workspaceId: "w1", kind: "terminal", payload: { name: "Batman" } },
+        robin: { workspaceId: "w1", kind: "terminal", payload: { name: "Robin" } },
+        board1: { workspaceId: "w1", kind: "kanban", payload: {} },
+        board2: { workspaceId: "w2", kind: "kanban", payload: {} },
+      } as never,
+    });
+    add({ type: "finished", kind: "plain", title: "Batman · Ready", context: { nodeId: "batman" } });
+    add({ type: "question", kind: "info", title: "Robin · Waiting", context: { nodeId: "robin" } });
+    add({ type: "board", title: "Board done in w1", context: { nodeId: "board1", workspaceId: "w1" } });
+    add({ type: "board", title: "Board done in w2", context: { nodeId: "board2", workspaceId: "w2" } });
+    const read = () => Object.fromEntries(entries().map((e) => [e.title, e.read]));
+    // A question is not a finish: it stays unread until its agent no longer waits.
+    notificationsStore.getState().markFinishesRead("robin");
+    expect(unreadCount(entries())).toBe(4);
+    notificationsStore.getState().markFinishesRead("batman");
+    expect(read()).toEqual({ "Batman · Ready": true, "Robin · Waiting": false, "Board done in w1": false, "Board done in w2": false });
+    notificationsStore.getState().markBoardRead("board1");
+    expect(read()).toEqual({ "Batman · Ready": true, "Robin · Waiting": false, "Board done in w1": true, "Board done in w2": false });
+    // Nothing left to read: the list is not written again.
+    const before = entries();
+    notificationsStore.getState().markFinishesRead("batman");
+    notificationsStore.getState().markBoardRead("board1");
+    expect(entries()).toBe(before);
+  });
+
+  it("reads only a bare Ready when its agent works again: what it reported stays unread until the user comes to it", () => {
+    nodesStore.setState({
+      nodes: { batman: { workspaceId: "w1", kind: "terminal", payload: { name: "Batman" } }, robin: { workspaceId: "w1", kind: "terminal", payload: { name: "Robin" } } } as never,
+    });
+    add({ type: "finished", kind: "plain", title: "Batman · Ready", context: { nodeId: "batman" } });
+    add({ type: "finished", kind: "success", title: "Robin · Done", context: { nodeId: "robin" } });
+    notificationsStore.getState().markFinishesRead("batman", true);
+    notificationsStore.getState().markFinishesRead("robin", true);
+    expect(entries().map((e) => [e.title, e.read])).toEqual([
+      ["Robin · Done", false],
+      ["Batman · Ready", true],
+    ]);
+    notificationsStore.getState().markFinishesRead("robin");
+    expect(unreadCount(entries())).toBe(0);
   });
 
   it("marks all read, leaving the entries", () => {
@@ -363,5 +407,68 @@ describe("what is saved", () => {
     await vi.advanceTimersByTimeAsync(1100);
     expect(warn).toHaveBeenCalledWith("notifications not saved", expect.anything());
     expect(entries()).toHaveLength(before + 1);
+  });
+});
+
+describe("one row per agent and per board", () => {
+  const agents = () =>
+    nodesStore.setState({
+      nodes: {
+        batman: { workspaceId: "w1", kind: "terminal", payload: { name: "Batman" } },
+        robin: { workspaceId: "w1", kind: "terminal", payload: { name: "Robin" } },
+        board1: { workspaceId: "w1", kind: "kanban", payload: {} },
+      } as never,
+    });
+  const titles = () => entries().map((e) => e.title);
+
+  it("keeps an agent's latest word: its newer finish replaces the older, and the question it asked before", () => {
+    showProject();
+    agents();
+    add({ type: "finished", kind: "plain", title: "Batman · Ready (1)", context: { nodeId: "batman" } });
+    add({ type: "finished", kind: "plain", title: "Robin · Ready", context: { nodeId: "robin" } });
+    add({ type: "question", kind: "info", title: "Batman · Waiting", context: { nodeId: "batman" } });
+    expect(titles()).toEqual(["Batman · Waiting", "Robin · Ready"]);
+    add({ type: "finished", kind: "plain", title: "Batman · Ready (2)", context: { nodeId: "batman" } });
+    expect(titles()).toEqual(["Batman · Ready (2)", "Robin · Ready"]);
+    add({ type: "finished", kind: "success", title: "Batman · Done", context: { nodeId: "batman" } });
+    expect(titles()).toEqual(["Batman · Done", "Robin · Ready"]);
+  });
+
+  it("keeps a board's latest done, apart from the agents'", () => {
+    showProject();
+    agents();
+    add({ type: "board", title: "Board done: all 3 cards finished", context: { nodeId: "board1" } });
+    add({ type: "finished", kind: "plain", title: "Batman · Ready", context: { nodeId: "batman" } });
+    add({ type: "board", title: "Board done: all 4 cards finished", context: { nodeId: "board1" } });
+    expect(titles()).toEqual(["Board done: all 4 cards finished", "Batman · Ready"]);
+  });
+
+  it("never replaces a change (each has its Undo), news about no node, nor news recorded standalone", () => {
+    showProject();
+    agents();
+    add({ type: "change", kind: "plain", title: "Batman moved a card", context: { nodeId: "batman" }, read: true, key: "c1" });
+    add({ type: "change", kind: "plain", title: "Batman moved another", context: { nodeId: "batman" }, read: true, key: "c2" });
+    add({ type: "question", kind: "info", title: "Batman proposes a preset", context: { nodeId: "batman" }, standalone: true });
+    add({ type: "finished", title: "A finish about no node" });
+    add({ type: "finished", title: "Another about no node" });
+    add({ type: "finished", kind: "plain", title: "Batman · Ready", context: { nodeId: "batman" } });
+    expect(titles()).toEqual(["Batman · Ready", "Another about no node", "A finish about no node", "Batman proposes a preset", "Batman moved another", "Batman moved a card"]);
+    // The proposal is not the agent's state: a later finish leaves it, and it is saved as what it is.
+    expect(entries().find((e) => e.title === "Batman proposes a preset")?.standalone).toBe(true);
+  });
+
+  it("reads a history kept from before as one row per agent: the newest of each", () => {
+    const row = (id: string, at: number, title: string, nodeId: string | null, type = "finished") => ({ id, at, type, kind: "plain", title, read: false, plane: { ...plane, nodeId } });
+    const read = readNotifications([
+      row("1", 10, "Batman · Ready (old)", "batman"),
+      row("2", 20, "Robin · Ready", "robin"),
+      row("3", 30, "Batman · Waiting", "batman", "question"),
+      row("4", 40, "Batman · Ready (new)", "batman"),
+      row("5", 50, "No node", null),
+      row("6", 60, "No node again", null),
+      { ...row("7", 5, "Batman proposes a preset", "batman", "question"), standalone: true },
+    ]);
+    expect(read.map((e) => e.title)).toEqual(["No node again", "No node", "Batman · Ready (new)", "Robin · Ready", "Batman proposes a preset"]);
+    expect(read[4]!.standalone).toBe(true);
   });
 });

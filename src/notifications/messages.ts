@@ -8,15 +8,19 @@ export const notificationsMessages = defineMessages({
   bellUnread: (count: number) => `Notifications, ${count} unread`,
   close: "Close notifications",
   filters: "Show",
-  filter: { all: "All", workspace: "This workspace", question: "Questions", finished: "Finished", board: "Boards", changes: "Changes" },
+  filter: { all: "All", question: "Questions", finished: "Finished", board: "Boards", changes: "Changes" },
   list: "Notifications, newest first",
   markAllRead: "Mark all read",
   clear: "Clear",
   empty: "Nothing yet. Questions, finished work, boards and changes appear here",
   noneInFilter: "Nothing here",
+  /** All holds the news only: said when there is none but agents made changes, which are under their own filter. */
+  onlyChanges: "No news. What agents changed is under Changes",
   /** What a notification tells, shown on its row. */
   types: { finished: "Finished", board: "Board", question: "Question", change: "Change" },
   unread: "Unread",
+  /** A project's heading in the list, for a screen reader: its name, and how many of its rows are unread. */
+  sectionUnread: (project: string, count: number) => `${project}, ${count} unread`,
   /** Where a notification was about when its workspace or project is gone. */
   closed: "(closed)",
   /** A notification that came with no project open (the home screen). */
