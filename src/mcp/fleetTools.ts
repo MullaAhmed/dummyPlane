@@ -10,7 +10,8 @@ import { hasUnsentInput } from "@/nodes/terminal/draft";
 import { missionFolder } from "@/mission/folder";
 import { closeTerminals, deliveryPending, endMission, launchMission, mergeMission, reassignTask } from "@/mission/launch";
 import { missionMessages } from "@/mission/messages";
-import { levelsRequired, subTaskModel, teamAgent } from "@/mission/teamModel";
+import { routerLevels } from "@/agents/spawnModel";
+import { levelsRequired, subTaskModel, teamAgent, teamRoute } from "@/mission/teamModel";
 import { BUDGET_WARN_AT, budgetOf, conflictPending, memberTime, NEW_AGENT, nightMin, noNewWork, oneLine, proposedPlan, proposedTasks, reassignable, remainingGlobal, sameName, spentMin, subTasksNamedBy, withRoleLevel, type Member, type Mission, type PlanPreset, type PresetLookup, type QueuedTask, type RoleLookup, type SubTask } from "@/mission/mission";
 import { planPresets, presetLabel, presetModelOf } from "@/mission/presets";
 import { capHold } from "@/mission/caps";
@@ -30,8 +31,7 @@ import { blockedColumn, reportedColumn, todoColumnOf } from "@/kanban/missionLin
 import { columnOf, moveCard as movedCard } from "@/kanban/board";
 import { fleetNameOf, managerNameOf, reopenManager } from "@/mission/manager";
 import { restoreReopened } from "@/mission/restore";
-import { modelRouterStore } from "@/app/modelRouterSetting";
-import { levelModel, modelLabel, type Level } from "@/mission/router";
+import { modelLabel, type Level } from "@/mission/router";
 import { missionRouterOn } from "@/mission/routerState";
 import { readTickets } from "@/mission/tickets";
 import { addTaskCards, linkedBoards, missionBoard, moveMissionCard, plannableCards } from "@/kanban/fleetBoards";
@@ -84,7 +84,7 @@ function missionToolSpecs(manager: boolean) {
                 agent: { type: "string", description: d.planAgent },
                 group: { type: "string", description: d.planGroup },
                 budget_min: { type: "integer", minimum: 1 },
-                level: { type: "string", enum: ["low", "medium", "high", "extreme"], description: d.planLevel },
+                level: { type: "string", enum: ["low", "medium", "high", "extreme"], description: d.planLevel(routerLevels()) },
                 card: { type: "string", description: d.planCard },
                 waits_for: { type: "array", items: { type: "string" }, description: d.planWaitsFor },
                 preset: { type: "string", description: d.planPreset },
@@ -115,7 +115,7 @@ function missionToolSpecs(manager: boolean) {
                 title: { type: "string", maxLength: 60 },
                 brief: { type: "string" },
                 budget_min: { type: "integer", minimum: 1 },
-                level: { type: "string", enum: ["low", "medium", "high", "extreme"], description: d.queueLevel },
+                level: { type: "string", enum: ["low", "medium", "high", "extreme"], description: d.queueLevel(routerLevels()) },
                 group: { type: "string", description: d.taskGroup },
                 card: { type: "string", description: d.taskCard },
                 waits_for: { type: "array", items: { type: "string" }, description: d.taskWaitsFor },
@@ -671,7 +671,7 @@ async function addTasks(fleetId: string, given: Mission, asked: Record<string, u
     } else talk(caller, latest.board);
   }
   void pumpQueue(fleetId);
-  const medium = levelModel(teamAgent(fleetId), "moyen", modelRouterStore.getState().levels);
+  const medium = teamRoute(teamAgent(fleetId), "moyen").model;
   return said(t().fleet.queued(tasks.length, queue.length) + (defaulted ? t().fleet.defaultedLevels(defaulted, medium && modelLabel(medium)) : ""));
 }
 

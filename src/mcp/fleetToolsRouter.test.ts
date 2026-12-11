@@ -5,6 +5,7 @@ import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { fleetTool } from "./fleetTools";
 import { modelRouterStore } from "@/app/modelRouterSetting";
+import { readLadders } from "@/mission/router";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/mission/launch", () => ({ endMission: vi.fn(), mergeMission: vi.fn(), reassignTask: vi.fn(), deliveryPending: vi.fn(() => false) }));
@@ -105,7 +106,7 @@ describe("with Settings' model router on", () => {
   it("plans a Codex team with nothing mapped as before, levels optional, and maps them once Settings has models", async () => {
     nodesStore.getState().update("chef", { session: { ...claude, name: "Chef", role: "orchestrator", agent: "codex" } });
     expect((await fleetTool("chef", "proposer_plan", plan(sub("Login")))).isError).toBeUndefined();
-    modelRouterStore.setState({ levels: { codex: { eleve: "gpt-big" } } });
+    modelRouterStore.setState({ levels: readLadders({ codex: { eleve: "gpt-big" } }) });
     expect((await fleetTool("chef", "proposer_plan", plan(sub("Login")))).isError).toBe(true);
     expect((await fleetTool("chef", "proposer_plan", plan(sub("Login", { niveau: "eleve" })))).isError).toBeUndefined();
     expect((await view()).plan?.[0].model).toBe("gpt-big");

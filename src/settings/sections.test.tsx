@@ -10,6 +10,7 @@ import { AGENT_IDS } from "@/ipc/pty";
 import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
 import { finishAlertsStore } from "@/app/finishAlertsSetting";
 import { modelRouterStore } from "@/app/modelRouterSetting";
+import { readLadders } from "@/mission/router";
 import { subagentSettingsStore } from "@/app/subagentSettings";
 import { themeStore } from "@/app/theme";
 import { updatesStore } from "@/app/updates";
@@ -195,7 +196,7 @@ describe("Models by level, inline under the model router", () => {
     });
   }
 
-  it("shows one agent's ladder at a time, a row per level saying what work it is: Claude's first, shown and not set", async () => {
+  it("shows one agent's ladder at a time, a row per level saying what work it is: Claude's first, at its defaults", async () => {
     await show("agents");
     const rows = [...document.querySelectorAll<HTMLElement>("[data-model-levels] [data-level]")].map((row) => row.textContent);
     expect(rows).toEqual([
@@ -204,12 +205,12 @@ describe("Models by level, inline under the model router", () => {
       "HighHard design and debuggingOpus 5.5",
       "ExtremeOnly the hardest problemsFable 5.2",
     ]);
-    // No table, and nothing to type on Claude: its models are the router's own.
+    // No table, and nothing to type on Claude: its models are listed.
     expect(document.querySelector("[data-model-levels] table")).toBeNull();
     expect(document.querySelector("[data-model-levels] input")).toBeNull();
-    expect(note()).toBe("Claude's models are dummyPlane's own; another agent's are set here");
+    expect(note()).toBe("A level may open another agent; the defaults are Haiku, Sonnet, Opus, Fable");
     await pickCli("codex");
-    expect(note()).toBe("Its own default leaves that level to the CLI");
+    expect(note()).toBe("A level may open another agent; its own default leaves it to the CLI");
     expect(field("faible").value).toBe("");
     expect(field("faible").placeholder).toBe("Its own");
     expect(field("faible").getAttribute("aria-label")).toBe("Codex model for the low level");
@@ -221,11 +222,14 @@ describe("Models by level, inline under the model router", () => {
     // Gemini found on the PATH: its ladder joins.
     await act(async () => agentsStore.setState({ agents: AGENT_IDS.map((id) => ({ id, available: id !== "qwen" && id !== "cursor" && id !== "grok" && id !== "opencode" && id !== "aider" && id !== "ollama" })) as never, loaded: true }));
     expect(offered()).toEqual(["Claude", "Codex", "Gemini"]);
-    // Claude alone: nothing to switch, and the line says where the others' models would be set, not "leave a field empty".
+    // Claude alone: nothing to switch, nothing to type, and its rows list Claude's models only.
     await act(async () => agentsStore.setState({ agents: AGENT_IDS.map((id) => ({ id, available: id === "claude" })) as never, loaded: true }));
     expect(offered()).toEqual([]);
-    expect(note()).toBe("Claude's models are dummyPlane's own; the models of Codex and Gemini are set here once installed");
+    expect(note()).toBe("A level may open another agent; the defaults are Haiku, Sonnet, Opus, Fable");
     expect(document.querySelector("[data-model-levels] input")).toBeNull();
+    const pick = document.querySelector<HTMLElement>('[data-model-levels] [data-level="faible"] [role="combobox"]')!;
+    await act(async () => void pick.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    expect([...document.querySelectorAll<HTMLElement>('[role="option"]')].map((option) => option.textContent)).toEqual(["Haiku 5.5", "Sonnet 5.5", "Opus 5.5", "Fable 5.2"]);
   });
 
   it("lists a CLI's own models where it reads them, its own default first, and saves the one picked", async () => {
@@ -242,13 +246,16 @@ describe("Models by level, inline under the model router", () => {
       await pickCli("codex");
       const pick = () => document.querySelector<HTMLElement>('[data-model-levels] [data-level="eleve"] [role="combobox"][data-cli="codex"]');
       await vi.waitFor(() => expect(pick()).not.toBeNull());
+      await vi.waitFor(() => expect(document.querySelector('[data-model-levels] [data-level="eleve"] input')).toBeNull());
       expect(pick()!.textContent).toBe("Its own default");
-      expect(pick()!.getAttribute("aria-label")).toBe("Codex model for the high level");
+      expect(pick()!.getAttribute("aria-label")).toBe("Agent and model for Codex's high level");
       await act(async () => void pick()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+      // Every installed agent's models, by agent: Claude's four, then Codex's own default and its list.
+      expect([...document.querySelectorAll<HTMLElement>('[data-slot="select-label"]')].map((label) => label.textContent)).toEqual(["Claude", "Codex"]);
       const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
-      expect(options.map((option) => option.textContent)).toEqual(["Its own default", "GPT-6-Sol"]);
-      await act(async () => options[1].click());
-      expect(modelRouterStore.getState().levels).toEqual({ codex: { eleve: "gpt-6-sol" } });
+      expect(options.map((option) => option.textContent)).toEqual(["Haiku 5.5", "Sonnet 5.5", "Opus 5.5", "Fable 5.2", "Its own default", "GPT-6-Sol"]);
+      await act(async () => options[5].click());
+      expect(modelRouterStore.getState().levels).toEqual({ codex: { eleve: { agent: "codex", model: "gpt-6-sol" } } });
       expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { codex: { eleve: "gpt-6-sol" } } });
       expect(pick()!.textContent).toBe("GPT-6-Sol");
     } finally {
@@ -274,7 +281,7 @@ describe("Models by level, inline under the model router", () => {
     expect(document.querySelector("[data-model-levels]")!.textContent).not.toContain("Not a model name");
     expect(field("eleve").getAttribute("aria-describedby")).toBeNull();
     await typeAndLeave(field("eleve"), " gpt-big ");
-    expect(modelRouterStore.getState().levels).toEqual({ codex: { eleve: "gpt-big" } });
+    expect(modelRouterStore.getState().levels).toEqual({ codex: { eleve: { agent: "codex", model: "gpt-big" } } });
     expect(field("eleve").value).toBe("gpt-big");
     expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { codex: { eleve: "gpt-big" } } });
     await typeAndLeave(field("moyen"), "gpt mid; rm");
@@ -287,7 +294,7 @@ describe("Models by level, inline under the model router", () => {
       "Could not keep Codex's model for the medium level",
     ]);
     expect(document.querySelector("[data-model-levels]")!.textContent).toContain("Not a model name: letters, digits and - . _ [ ], 64 at most");
-    expect(modelRouterStore.getState().levels).toEqual({ codex: { eleve: "gpt-big" } });
+    expect(modelRouterStore.getState().levels).toEqual({ codex: { eleve: { agent: "codex", model: "gpt-big" } } });
     await typeAndLeave(field("moyen"), "gpt-mid");
     expect(field("moyen").hasAttribute("aria-invalid")).toBe(false);
     expect(field("moyen").parentElement?.querySelector("[data-refused]")).toBeNull();
@@ -295,6 +302,88 @@ describe("Models by level, inline under the model router", () => {
     await typeAndLeave(field("moyen"), "");
     await typeAndLeave(field("eleve"), "");
     expect(modelRouterStore.getState().levels).toEqual({});
+  });
+
+  /** Opens a level's list and clicks the option whose words are `text`, in the group of `agent` when given. */
+  async function choose(level: string, text: string, agent?: string) {
+    const pick = document.querySelector<HTMLElement>(`[data-model-levels] [data-level="${level}"] [role="combobox"]`)!;
+    await act(async () => void pick.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+    const scope = agent ? document.querySelector(`[data-slot="select-group"][data-agent="${agent}"]`)! : document;
+    const option = [...scope.querySelectorAll<HTMLElement>('[role="option"]')].find((item) => item.textContent === text)!;
+    await act(async () => option.click());
+  }
+  const shown = (level: string) => document.querySelector<HTMLElement>(`[data-model-levels] [data-level="${level}"] [role="combobox"]`)!.textContent;
+
+  it("sets Claude's own ladder: a model of its own is saved, its default stores nothing", async () => {
+    await show("agents");
+    await choose("faible", "Sonnet 5.5");
+    expect(modelRouterStore.getState().levels).toEqual({ claude: { faible: { agent: "claude", model: "claude-sonnet-5-5" } } });
+    expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { claude: { faible: "claude-sonnet-5-5" } } });
+    expect(shown("faible")).toBe("Sonnet 5.5");
+    await choose("faible", "Haiku 5.5");
+    expect(modelRouterStore.getState().levels).toEqual({});
+    expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: {} });
+  });
+
+  it("sends a level to another agent: Claude's extreme to Codex's model, then to Gemini with its model typed", async () => {
+    mockIPC((cmd, args) => {
+      if (cmd === "set_setting") saved.push(args as { key: string; value: unknown });
+      if (cmd === "list_agents") return AGENT_IDS.map((id) => ({ id, available: id === "claude" || id === "codex" || id === "gemini" }));
+      if (cmd === "agent_models") return (args as { agent: string }).agent === "codex" ? [{ id: "gpt-6-sol", label: "GPT-6-Sol", efforts: [], defaultEffort: null }] : [];
+      return cmd === "get_setting" ? null : cmd === "list_shells" ? [] : undefined;
+    });
+    projectsStore.setState({ projects: [{ id: "p1", name: "Repo", path: "D:/repo", position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 }], activeId: "p1" });
+    try {
+      await show("agents");
+      await act(async () => agentsStore.setState({ agents: AGENT_IDS.map((id) => ({ id, available: id === "claude" || id === "codex" || id === "gemini" })) as never, loaded: true }));
+      await vi.waitFor(async () => {
+        await act(async () => void document.querySelector<HTMLElement>('[data-model-levels] [data-level="extreme"] [role="combobox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+        expect([...document.querySelectorAll<HTMLElement>('[role="option"]')].map((option) => option.textContent)).toContain("GPT-6-Sol");
+      });
+      await act(async () => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+      await choose("extreme", "GPT-6-Sol", "codex");
+      expect(modelRouterStore.getState().levels).toEqual({ claude: { extreme: { agent: "codex", model: "gpt-6-sol" } } });
+      expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { claude: { extreme: { agent: "codex", model: "gpt-6-sol" } } } });
+      expect(shown("extreme")).toBe("Codex · GPT-6-Sol");
+      // Gemini lists none: picked by its name, its model typed under the list.
+      await choose("extreme", "Its own default", "gemini");
+      expect(modelRouterStore.getState().levels).toEqual({ claude: { extreme: { agent: "gemini" } } });
+      expect(shown("extreme")).toBe("Gemini · Its own default");
+      const gemini = document.querySelector<HTMLInputElement>('[data-model-levels] [data-level="extreme"] input[data-cli="gemini"]')!;
+      expect(gemini.getAttribute("aria-label")).toBe("Gemini model for the extreme level");
+      await typeAndLeave(gemini, "gemini-x");
+      expect(saved[saved.length - 1]).toEqual({ key: "agents.modelRouterLevels", value: { claude: { extreme: { agent: "gemini", model: "gemini-x" } } } });
+      expect(shown("extreme")).toBe("Gemini · gemini-x");
+      // A Claude name is never another CLI's model.
+      await typeAndLeave(gemini, "opus");
+      expect(gemini.getAttribute("aria-invalid")).toBe("true");
+      expect([...document.querySelectorAll("[data-model-levels] [role='alert']")].map((line) => line.textContent)).toEqual(["Could not keep Gemini's model for the extreme level"]);
+    } finally {
+      projectsStore.setState({ projects: [], activeId: null });
+    }
+  });
+
+  it("keeps a choice that is no longer available in view, marked: an agent not installed, a model no longer listed", async () => {
+    mockIPC((cmd, args) => {
+      if (cmd === "set_setting") saved.push(args as { key: string; value: unknown });
+      if (cmd === "list_agents") return agentsFound;
+      if (cmd === "agent_models") return [{ id: "gpt-6-sol", label: "GPT-6-Sol", efforts: [], defaultEffort: null }];
+      return cmd === "get_setting" ? null : cmd === "list_shells" ? [] : undefined;
+    });
+    projectsStore.setState({ projects: [{ id: "p1", name: "Repo", path: "D:/repo", position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 }], activeId: "p1" });
+    modelRouterStore.setState({ levels: readLadders({ claude: { eleve: { agent: "gemini", model: "gemini-x" }, extreme: { agent: "codex", model: "gpt-old" } } }) });
+    try {
+      await show("agents");
+      await act(async () => agentsStore.setState({ agents: agentsFound as never, loaded: true }));
+      // Gemini is not on this PC: its group stays while a level names it, marked.
+      expect(shown("eleve")).toBe("Gemini · gemini-x");
+      await vi.waitFor(() => expect(shown("extreme")).toBe("Codex · gpt-old"));
+      await act(async () => void document.querySelector<HTMLElement>('[data-model-levels] [data-level="extreme"] [role="combobox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
+      await vi.waitFor(() => expect([...document.querySelectorAll<HTMLElement>('[role="option"]')].map((option) => option.textContent)).toContain("gpt-old, no longer listed"));
+      expect([...document.querySelectorAll<HTMLElement>('[data-slot="select-label"]')].map((label) => label.textContent)).toEqual(["Claude", "Codex", "Gemini, not installed"]);
+    } finally {
+      projectsStore.setState({ projects: [], activeId: null });
+    }
   });
 
   it("says so while the global router is off", async () => {

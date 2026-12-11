@@ -5,7 +5,7 @@ import type { AgentId } from "@/ipc/pty";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { NEW_AGENT, sameName, type Mission } from "./mission";
-import { cliRouted, levelModel, type Level } from "./router";
+import { cliRouted, routeLevel, type Level, type Routed } from "./router";
 import { missionRouterOn, routerAt } from "./routerState";
 import { linkedTeamAgents } from "./store";
 
@@ -41,7 +41,7 @@ export function routesLinked(mission: Mission, linked: TerminalPayload): boolean
  * The router's model for a task, on the CLI of the agent that takes it: a linked agent's own, a new agent's the
  * team's. Whether a linked agent is routed is read as its switch shows it (`linkedRouted`); a new agent follows the
  * mission's router (the Fleet's switch, else Settings). Routed, the task's level picks the model on that CLI
- * (`@/mission/router` levelModel: Claude's levels, Settings' map for another), and a linked agent keeps the model it
+ * (`teamRoute`: its CLI's ladder in Settings, Claude's defaults LEVELS'), and a linked agent keeps the model it
  * has when the task names no level or its CLI has no model for it. Not routed, for whatever reason (its own switch
  * off, its Fleet's, a spawner's, Settings'), dummyPlane picks no model, so it wipes none either: a linked agent keeps
  * the one it has, and only a new agent starts on its CLI's own.
@@ -49,7 +49,18 @@ export function routesLinked(mission: Mission, linked: TerminalPayload): boolean
 export function teamModel(fleetId: string, mission: Mission, task: { level?: Level }, linked?: TerminalPayload): string | undefined {
   if (!(linked ? linkedRouted(mission, linked) : missionRouterOn(mission))) return linked?.model;
   const cli = linked?.agent ?? teamAgent(fleetId);
-  return (task.level ? levelModel(cli, task.level, modelRouterStore.getState().levels) : undefined) ?? linked?.model;
+  return (task.level ? teamRoute(cli, task.level).model : undefined) ?? linked?.model;
+}
+
+/**
+ * The model router's choice for work of a Fleet's mission on `cli` (`@/mission/router` routeLevel, the resolver
+ * spawn_agent reads too): the level's rung on `cli`'s ladder, kept on `cli`, since a team agent and a linked agent keep
+ * their CLI (the Fleet's worktrees, kit and presets are that CLI's). A rung that sends the level to another agent falls
+ * back to `cli`'s default for it, and `fell` says so. Whether `cli` still lists the model is not read here, unlike
+ * spawn_agent's, which reads the list first: from a list kept for a while, the panel and the go-ahead could disagree.
+ */
+export function teamRoute(cli: AgentId, level: Level): Routed {
+  return routeLevel(cli, level, modelRouterStore.getState().levels, { fixed: true });
 }
 
 /**

@@ -170,18 +170,22 @@ export const shellMessages = defineMessages(
     /** "Models by level", under the Model router on the Settings page: what each level picks, on Claude and on the CLIs the user maps. */
     modelLevels: {
       title: "Models by level",
-      /** Over the rows of a CLI whose models the person sets. */
-      description: "Its own default leaves that level to the CLI",
-      /** Over Claude's rows: shown, not set. Alone when no other CLI that takes a model is installed. */
-      fixed: (cli: string) => `${cli}'s models are dummyPlane's own; another agent's are set here`,
-      /** `others`: the CLIs whose models are set here, from the capability table ("Codex and Gemini"). */
-      fixedAlone: (cli: string, others: string) => `${cli}'s models are dummyPlane's own; the models of ${others} are set here once installed`,
-      /** Between two names in a line. */
-      and: " and ",
+      /** Over the rows of another CLI's ladder: a level may open another agent, and its own default leaves it to the CLI. */
+      description: "A level may open another agent; its own default leaves it to the CLI",
+      /** Over Claude's rows: its defaults, and that a level may open another agent. */
+      claudeNote: "A level may open another agent; the defaults are Haiku, Sonnet, Opus, Fable",
       /** The switch between the agents' ladders, for a screen reader. */
       agent: "Agent",
       /** First in a CLI's list of models: that level is left to the CLI. */
       ownDefault: "Its own default",
+      /** A level's list, for a screen reader: the ladder's agent and the level. */
+      levelPick: (cli: string, level: string) => `Agent and model for ${cli}'s ${level} level`,
+      /** What a level's list shows when it opens another agent than the ladder's: "Codex · GPT-6-Sol". */
+      across: (cli: string, model: string) => `${cli} · ${model}`,
+      /** A group of the list for an agent no longer found on this PC, kept while a level names it: the router falls back meanwhile. */
+      notInstalled: (cli: string) => `${cli}, not installed`,
+      /** A model saved for a level that its CLI no longer lists: kept, to be seen; the router falls back meanwhile. */
+      unlisted: (model: string) => `${model}, no longer listed`,
       /** Under a level's name: the work an agent rates at that level. */
       levelHints: { faible: "Lookups and mechanical changes", moyen: "Most work", eleve: "Hard design and debugging", extreme: "Only the hardest problems" },
       // The global switch, just above, is off: no level picks anything until a node's switch is turned on.

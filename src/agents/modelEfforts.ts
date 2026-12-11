@@ -43,7 +43,7 @@ export const ownAgentsOff = (payload: Pick<TerminalPayload, "agent" | "role">, t
 const KEPT_MS = 10 * 60 * 1000;
 const seen = new Map<string, { at: number; read: ModelsRead }>();
 /** A CLI that names its models from a list it reads (Codex's catalog): Claude's are built in, and its levels are fixed. */
-const listsModels = (agent: AgentId): boolean => agent !== "claude" && can(agent, "modelList");
+export const listsModels = (agent: AgentId): boolean => agent !== "claude" && can(agent, "modelList");
 const keyOf = (agent: AgentId, cwd: string) => `${agent}\n${cwd}`;
 
 /** A read that has settled (the panel's, or a launch's): the launch tells from it which level the row shows. */
@@ -58,6 +58,32 @@ const modelsSeen = (agent: AgentId, cwd: string): ModelsRead | undefined => {
 
 const refusal = (error: unknown): string =>
   typeof error === "object" && error !== null && "message" in error ? String((error as { message: unknown }).message) : errorText(error);
+
+/**
+ * Whether `agent` still lists `model` in `cwd`, from the list last read there (`noteModels`): false only when a list was
+ * read and leaves it out; undefined when none was, or the CLI lists none (Claude's are built in). The model router
+ * reads it (`@/mission/router` routeLevel listed), so a level whose model the CLI dropped falls back, and says so.
+ */
+export function listedNow(agent: AgentId, cwd: string, model: string): boolean | undefined {
+  if (!listsModels(agent)) return undefined;
+  const read = modelsSeen(agent, cwd);
+  return read?.state === "ready" ? read.models.some((choice) => choice.id === model) : undefined;
+}
+
+/**
+ * Reads the models of `agent` in `cwd` when no list was read there lately, within `ms`: what `listedNow` then answers.
+ * A read that takes longer goes on and is kept when it comes; the caller goes on meanwhile, the model taken on trust.
+ */
+export async function warmModels(agent: AgentId, cwd: string, ms: number): Promise<void> {
+  if (!listsModels(agent) || modelsSeen(agent, cwd) || ms <= 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const read = agentModels(agent, cwd).then(
+    (models): ModelsRead => (Array.isArray(models) && models.length > 0 ? { state: "ready", models } : { state: "none" }),
+    (error: unknown): ModelsRead => ({ state: "error", message: refusal(error) }),
+  );
+  const kept = read.then((settled) => noteModels(agent, cwd, settled));
+  await Promise.race([kept, new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)))]).finally(() => clearTimeout(timer));
+}
 
 /** Reads the models of a terminal's CLI before a launch that carries an effort, so that `effortTaken` has what the row would show. */
 export async function readModelsForLaunch(payload: TerminalPayload): Promise<void> {

@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { modelRouterStore } from "@/app/modelRouterSetting";
+import { readLadders } from "./router";
 import { fleetSession } from "@/nodes/terminal/launch";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
@@ -52,7 +53,7 @@ describe("a mission's team under the model router", () => {
   it("gives a Codex team the models Settings maps for Codex, and none where the map is empty", () => {
     fleet("codex");
     expect(teamModel("fleet", mission(), { level: "faible" })).toBeUndefined();
-    modelRouterStore.setState({ levels: { codex: { faible: "gpt-mini" } } });
+    modelRouterStore.setState({ levels: readLadders({ codex: { faible: "gpt-mini" } }) });
     expect(teamModel("fleet", mission(), { level: "faible" })).toBe("gpt-mini");
     expect(teamModel("fleet", mission(), { level: "moyen" })).toBeUndefined();
     // A linked agent is routed on its own CLI: a Claude one on a Codex Fleet takes Claude's level.
@@ -69,7 +70,7 @@ describe("a mission's team under the model router", () => {
     modelRouterStore.setState({ on: true });
     fleet("codex");
     expect(levelsRequired("fleet", mission())).toBe(false);
-    modelRouterStore.setState({ levels: { codex: { eleve: "gpt-big" } } });
+    modelRouterStore.setState({ levels: readLadders({ codex: { eleve: "gpt-big" } }) });
     expect(levelsRequired("fleet", mission())).toBe(true);
   });
 });

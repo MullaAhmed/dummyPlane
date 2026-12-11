@@ -3,10 +3,11 @@ import { messages } from "@/i18n";
 import type { AgentId } from "@/ipc/pty";
 import { agentMessages } from "@/mcp/messages";
 import { outLevel } from "@/mcp/protocol";
-import { levelModel, type Level } from "@/mission/router";
+import { ladderDefault, LADDER_CLIS, LEVEL_KEYS, modelLabel, routeLevel, type Ladders, type LadderCli, type Level, type Routed, type RouteOptions } from "@/mission/router";
 import { routerAt } from "@/mission/routerState";
 import { nodeNameOf, nodesStore } from "@/store/nodes";
 import { AGENTS } from "./catalog";
+import { listedNow, warmModels } from "./modelEfforts";
 
 /**
  * The model of a sub-agent spawn_agent opens, the model router's say included. spawn_agent once knew only a model
@@ -63,39 +64,115 @@ export function unroutedText(why: Unrouted, level: Level, callerId: string): str
 
 /** What the sub-agent starts on, and what its spawner should hear about it. */
 export interface SpawnModel {
+  /** The CLI it opens on: its spawner's sub-agents' (`@/agents/spawn` childAgentFor), or another agent its level sends it to. */
+  agent: AgentId;
   /** Its model; none: its CLI's own default. */
   model?: string;
   /** The level that chose the model, when a router did. */
   level?: Level;
   /** The router took medium for want of a level. */
   defaulted?: true;
-  /** A model named beside a level, which the router set aside. */
+  /** A model named beside a level, which the router set aside (and always one named for a sub-agent the level sent to another CLI). */
   dropped?: string;
   /** A level (given, or medium for want of one) that chose nothing, and why. */
   unused?: { level: Level; why: Unrouted };
+  /** The rung its level names, not taken, and why (`@/mission/router` routeLevel): it opened on its spawner's CLI instead. */
+  fell?: NonNullable<Routed["fell"]> & { level: Level };
   /** Refused: a model named with no level while a router is on, for a Claude sub-agent. Nothing opens. */
   needsLevel?: string;
 }
 
 /**
  * Under a router (`@/mission/routerState` routerAt: the nearest switch set at the spawner or above it, else
- * Settings), the level chooses the model on the sub-agent's CLI, as a mission's router does
- * (`@/mission/launch` teamModel): Claude's levels, Settings' map for another CLI; over a model named beside it;
- * medium with neither, as hand_off's task (`@/mcp/handOff`). For a Claude sub-agent, a model named with no level is
- * refused: letting it stand keeps every sub-agent on the model its spawner is used to naming, which is what the
- * router is there to end, and dropping it for medium would open a terminal on a model nobody chose. The four
- * levels reach the four models, so nothing needs forcing; the way around the router is the user's switch. Another
- * CLI keeps a model named with no level, and one named beside a level its map leaves empty. With no router: the
- * model named, else none.
+ * Settings), the level chooses the sub-agent's agent and model from the ladder of `child`, the CLI its spawner's
+ * sub-agents run (`@/mission/router` routeLevel, the one resolver a mission's team reads too): a level may send it to
+ * another agent the user set in Settings, unless `options` keeps it on `child` (a preset's kit is Claude's) or that agent
+ * cannot run it here. The level wins over a model named beside it; medium with neither, as hand_off's task. A model named
+ * is never carried to another CLI: a Claude name never reaches Codex. For a Claude sub-agent, a model named with no level
+ * is refused: letting it stand keeps every sub-agent on the model its spawner is used to naming, which is what the
+ * router is there to end, and dropping it for medium would open a terminal on a model nobody chose. Which models the
+ * levels reach is the user's ladder; the way around it is the user's switch. Another CLI keeps a model named with no
+ * level, and one named beside a level its ladder leaves to its own default. With no router: the model named, else none.
  */
-export function spawnModel(parentId: string, child: AgentId, asked: { model?: string; level?: Level }): SpawnModel {
+export function spawnModel(parentId: string, child: AgentId, asked: { model?: string; level?: Level }, options: RouteOptions = {}): SpawnModel {
   const named = asked.model || undefined;
   const router = routerAt(nodesStore.getState().nodes, parentId);
-  if (!router.on) return { model: named, ...(asked.level ? { unused: { level: asked.level, why: { off: true, at: router.at } } } : {}) };
-  if (!asked.level && named) return child === "claude" ? { needsLevel: named } : { model: named };
+  if (!router.on) return { agent: child, model: named, ...(asked.level ? { unused: { level: asked.level, why: { off: true, at: router.at } } } : {}) };
+  if (!asked.level && named) return child === "claude" ? { agent: child, needsLevel: named } : { agent: child, model: named };
   const level = asked.level ?? "moyen";
   const defaulted = asked.level ? {} : { defaulted: true as const };
-  const model = levelModel(child, level, modelRouterStore.getState().levels);
-  if (!model) return { model: named, ...defaulted, unused: { level, why: { cli: child } } };
-  return { model, level, ...defaulted, ...(named ? { dropped: named } : {}) };
+  const routed = routeLevel(child, level, modelRouterStore.getState().levels, options);
+  const fell = routed.fell ? { fell: { ...routed.fell, level } } : {};
+  if (routed.agent !== child) return { agent: routed.agent, model: routed.model, level, ...defaulted, ...(named ? { dropped: named } : {}) };
+  // Fallen back to a CLI with no model of its own for the level: the rung's fall says it, not "no model for that level".
+  if (!routed.model) return { agent: child, model: named, ...defaulted, ...(routed.fell ? fell : { unused: { level, why: { cli: child } } }) };
+  return { agent: child, model: routed.model, level, ...defaulted, ...fell, ...(named ? { dropped: named } : {}) };
+}
+
+/**
+ * Before `spawnModel`, for a spawn about to open in `cwd`: the list of models of the agent the level's rung names is
+ * read, when not read lately and while the router is on, so a model that CLI no longer lists falls back
+ * (`listedNow`). Within `ms`; past it, the model is taken on trust.
+ */
+export async function warmRoute(parentId: string, child: AgentId, level: Level | undefined, cwd: string, ms: number): Promise<void> {
+  if (!routerAt(nodesStore.getState().nodes, parentId).on) return;
+  const rung = (modelRouterStore.getState().levels as Ladders)[child as LadderCli]?.[level ?? "moyen"];
+  if (rung) await warmModels(rung.agent, cwd, ms);
+}
+
+/** `routeLevel`'s `listed`, for work in `cwd`: from the lists read there (`listedNow`). */
+export const listedIn =
+  (cwd: string) =>
+  (agent: AgentId, model: string): boolean | undefined =>
+    listedNow(agent, cwd, model);
+
+const r = () => messages(agentMessages).ladders;
+
+/** What a model is called in a ladder's text: its label, or that agent's own default. */
+const runsText = (agent: AgentId, model: string | undefined) => (model ? modelLabel(model) : messages(agentMessages).spawn.runsDefault(AGENTS[agent].label));
+
+/**
+ * A ladder as a sentence's tail, from the live setting: "low Haiku 5.5, medium Sonnet 5.5, high Opus 5.5, extreme
+ * gpt-5.6-sol on Codex". Built each time it is read, never once at load: the user edits the ladders.
+ */
+export function ladderText(cli: LadderCli, ladders: Ladders = modelRouterStore.getState().levels): string {
+  return LEVEL_KEYS.map((level) => {
+    const rung = ladders[cli]?.[level];
+    const agent = rung?.agent ?? cli;
+    const model = rung?.model ?? ladderDefault(agent, level);
+    if (agent === cli) return `${outLevel(level)} ${model ? modelLabel(model) : r().ownDefault}`;
+    return `${outLevel(level)} ${model ? r().onAgent(modelLabel(model), AGENTS[agent].label) : r().agentDefault(AGENTS[agent].label)}`;
+  }).join(", ");
+}
+
+/**
+ * What the tools say a level does, from the live setting: Claude's ladder, every other ladder the user set, and the
+ * other CLIs' own default. Read when the tools are listed and when a refusal is written.
+ */
+export function routerLevels(ladders: Ladders = modelRouterStore.getState().levels): string {
+  const set = LADDER_CLIS.filter((cli) => cli === "claude" || ladders[cli] !== undefined);
+  return [...set.map((cli) => r().ladder(AGENTS[cli].label, ladderText(cli, ladders))), r().otherCli].join("; ");
+}
+
+/**
+ * Why a level's rung was not taken, in an answer: the rung's agent and model, why, and what the work runs instead.
+ * `from`: the CLI it stays on; `model`: the model it runs there (none: that CLI's own); `team`: a mission's team agent
+ * (it keeps its Fleet's CLI), else a sub-agent (a preset's keeps Claude).
+ */
+export function fellText(fell: NonNullable<Routed["fell"]>, level: Level, from: AgentId, model: string | undefined, team = false): string {
+  const to = AGENTS[fell.rung.agent].label;
+  const runs = runsText(from, model);
+  if (fell.why === "fixed") return r().fixed(outLevel(level), to, AGENTS[from].label, runs, team);
+  if (fell.why === "missing") return r().missing(outLevel(level), to, AGENTS[from].label, runs);
+  return r().unlisted(outLevel(level), fell.rung.model ?? "", to, fell.rung.agent === from ? undefined : AGENTS[from].label, runs);
+}
+
+/**
+ * The levels of `cli`'s ladder that open on another agent, live, as "extreme on Codex": what installed_extras says, since
+ * a pick made for `cli` is checked against that agent's list instead. None with the router off at `parentId`.
+ */
+export function levelsAcross(parentId: string, cli: AgentId): string[] {
+  if (!routerAt(nodesStore.getState().nodes, parentId).on) return [];
+  const rungs = (modelRouterStore.getState().levels as Ladders)[cli as LadderCli] ?? {};
+  return LEVEL_KEYS.filter((level) => rungs[level] && rungs[level]!.agent !== cli).map((level) => r().across(outLevel(level), AGENTS[rungs[level]!.agent].label));
 }

@@ -10,6 +10,7 @@ import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { cleanMission, launchMission } from "./launch";
 import { NEW_MISSION, type Mission } from "./mission";
+import { readLadders } from "./router";
 import { MissionPanel } from "./MissionPanel";
 import { missionOf, setMission } from "./store";
 import { stopMission } from "./stop";
@@ -993,7 +994,7 @@ it("greys the model router of a Codex team with no model mapped, 'Map Codex mode
   await act(async () => root.unmount());
   host.remove();
   nodesStore.setState({ nodes: {} });
-  modelRouterStore.setState({ on: true, levels: { codex: { faible: "gpt-5.5-mini" } } as never });
+  modelRouterStore.setState({ on: true, levels: readLadders({ codex: { faible: "gpt-5.5-mini" } }) });
   await show({ state: "redaction" }, "codex");
   expect(host.querySelector("[data-router-unmapped]")).toBeNull();
   expect(routerSwitch()!.hasAttribute("disabled")).toBe(false);

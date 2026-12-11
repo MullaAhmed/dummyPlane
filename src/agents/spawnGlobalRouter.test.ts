@@ -5,6 +5,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 import { subagentSettingsStore } from "@/app/subagentSettings";
 import { createNodeElement } from "@/canvas/nodeElement";
+import { readLadders } from "@/mission/router";
 import { NEW_MISSION, type Mission } from "@/mission/mission";
 import { followRouter, routerAt, setRouter } from "@/mission/routerState";
 import { fleetSession } from "@/nodes/terminal/launch";
@@ -182,7 +183,7 @@ describe("a switch set off", () => {
 
 describe("a Codex sub-agent", () => {
   it("takes the model Settings maps for its level, and the answer names it", async () => {
-    modelRouterStore.setState({ levels: { codex: { faible: "gpt-mini", eleve: "gpt-big" } } });
+    modelRouterStore.setState({ levels: readLadders({ codex: { faible: "gpt-mini", eleve: "gpt-big" } }) });
     await addFleet(undefined, "codex");
     const result = await spawnAgent("fleet", { task: "Rename a label", niveau: "faible" });
     expect(lastPayload().agent).toBe("codex");
@@ -195,7 +196,7 @@ describe("a Codex sub-agent", () => {
   });
 
   it("keeps its CLI's own model for a level the map leaves empty, and the answer says Codex has none for it", async () => {
-    modelRouterStore.setState({ levels: { codex: { faible: "gpt-mini" } } });
+    modelRouterStore.setState({ levels: readLadders({ codex: { faible: "gpt-mini" } }) });
     await addFleet(undefined, "codex");
     const result = await spawnAgent("fleet", { task: "Fix the bug", niveau: "moyen" });
     expect(lastModel()).toBeUndefined();

@@ -10,10 +10,9 @@ import { notify } from "@/mission/events";
 import { fleetNameOf } from "@/mission/manager";
 import { nightMin, oneLine, sameName, type Mission } from "@/mission/mission";
 import { pumpQueue } from "@/mission/queue";
-import { modelRouterStore } from "@/app/modelRouterSetting";
-import { unroutedText, type Unrouted } from "@/agents/spawnModel";
-import { levelsRequired, teamAgent } from "@/mission/teamModel";
-import { levelModel, modelLabel, readLevel, type Level } from "@/mission/router";
+import { fellText, routerLevels, unroutedText, type Unrouted } from "@/agents/spawnModel";
+import { levelsRequired, teamAgent, teamRoute } from "@/mission/teamModel";
+import { modelLabel, readLevel, type Level } from "@/mission/router";
 import { missionRouterOn } from "@/mission/routerState";
 import { agentState, isFleetClosed, missionOf } from "@/mission/store";
 import { nodesStore, sessionOf, terminalOf } from "@/store/nodes";
@@ -75,7 +74,7 @@ export function handOffTools(nodeId: string) {
           title: { type: "string", maxLength: MAX_TITLE },
           brief: { type: "string", description: d.handOffBrief },
           budget_min: { type: "integer", minimum: 1, description: d.handOffBudget },
-          level: { type: "string", enum: ["low", "medium", "high", "extreme"], description: d.handOffLevel },
+          level: { type: "string", enum: ["low", "medium", "high", "extreme"], description: d.handOffLevel(routerLevels()) },
           fleet: { type: "string", description: d.handOffFleet },
         },
         required: ["title", "brief"],
@@ -149,8 +148,12 @@ function queuedModelNote(nodeId: string, fleetId: string, mission: Mission, leve
   const h = t().handOff;
   const cli = teamAgent(fleetId);
   const on = missionRouterOn(mission);
-  const model = on ? levelModel(cli, level, modelRouterStore.getState().levels) : undefined;
-  if (model) return h.queuedModel(modelLabel(model), given ? t().spawn.byLevel(outLevel(level)) : t().spawn.byDefault);
+  const routed = on ? teamRoute(cli, level) : undefined;
+  const model = routed?.model;
+  // A rung that sends the level to another agent: the team keeps its CLI, and the caller hears it.
+  const fell = routed?.fell ? ` ${fellText(routed.fell, level, cli, model, true)}` : "";
+  if (model) return h.queuedModel(modelLabel(model), given ? t().spawn.byLevel(outLevel(level)) : t().spawn.byDefault) + fell;
+  if (fell) return fell;
   // The mission's router is its Fleet's switch when set, else Settings'.
   const reason: Unrouted = on ? { cli } : { off: true, at: mission.router === false ? fleetId : undefined };
   return h.queuedUnrouted(outLevel(level), unroutedText(reason, level, nodeId), AGENTS[cli].label);

@@ -2,18 +2,18 @@ import { toastError } from "@/lib/errorToast";
 import { createStore, useStore } from "zustand";
 import { messages } from "@/i18n";
 import { getSetting, keepSettingAside, setSetting } from "@/ipc/db";
-import { readCliLevels, readCliModel, type CliLevels, type Level, type MappedCli } from "@/mission/router";
+import { readLadders, readModelFor, withRung, writtenLadders, type Ladders, type LadderCli, type Level, type MappedCli, type Rung } from "@/mission/router";
 import { appMessages } from "./messages";
 
 const ON_KEY = "agents.modelRouter";
 const LEVELS_KEY = "agents.modelRouterLevels";
 
 /**
- * The models a non-Claude CLI starts with for each level until the user writes others. Empty: the only Codex id
- * this codebase names (`gpt-5.6-luna`, in tests) is what Codex showed on its own screen, its default, never a level's
- * choice; prefilling it would pin every Codex sub-agent to it and route nothing.
+ * The ladders until the user sets a rung: Claude's levels are LEVELS' (`@/mission/router` ladderDefault), another CLI's
+ * its own model. Empty: the only Codex id this codebase names (`gpt-5.6-luna`, in tests) is what Codex showed on its own
+ * screen, its default, never a level's choice; prefilling it would pin every Codex sub-agent to it and route nothing.
  */
-export const DEFAULT_CLI_LEVELS: CliLevels = {};
+export const DEFAULT_CLI_LEVELS: Ladders = {};
 
 interface ModelRouterSetting {
   /**
@@ -22,8 +22,8 @@ interface ModelRouterSetting {
    * all it spawns (`@/mission/routerState`). Off, only a switch set on routes, as before the setting existed.
    */
   on: boolean;
-  /** The models each level picks on CLIs other than Claude, whose own are fixed (`@/mission/router` LEVELS). */
-  levels: CliLevels;
+  /** Each CLI's ladder: the agent and model each level picks for work on that CLI (`@/mission/router` routeLevel). */
+  levels: Ladders;
 }
 
 export const modelRouterStore = createStore<ModelRouterSetting>()(() => ({ on: true, levels: DEFAULT_CLI_LEVELS }));
@@ -32,19 +32,20 @@ export const useModelRouter = <T,>(selector: (s: ModelRouterSetting) => T) => us
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /**
- * How much of a saved map `readCliLevels` leaves out: nothing, some of its models (one no command line would take, a
- * level or a CLI nobody knows), or all of them. What it leaves out is lost at the next save, unless its text is kept.
+ * How much of a saved map `readLadders` leaves out: nothing, some of its rungs (a model no command line would take, an
+ * agent, a level or a CLI nobody knows), or all of them. What it leaves out is lost at the next save, unless its text
+ * is kept. A map v0.7.0 saved (`{ codex: { faible: "gpt-mini" } }`) is read whole.
  */
 export function levelsLeftOut(raw: unknown): "none" | "some" | "all" {
   if (raw === null || raw === undefined) return "none";
   if (typeof raw !== "object" || Array.isArray(raw)) return "all";
   const isMap = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
   const held = Object.values(raw).reduce<number>((n, stored) => n + (isMap(stored) ? Object.keys(stored).length : 1), 0);
-  const kept = Object.values(readCliLevels(raw)).reduce((n, models) => n + Object.keys(models ?? {}).length, 0);
+  const kept = Object.values(readLadders(raw)).reduce((n, rungs) => n + Object.keys(rungs ?? {}).length, 0);
   return kept === held ? "none" : kept === 0 ? "all" : "some";
 }
 
-/** At boot. An unreadable setting keeps the defaults: on, no other CLI mapped. */
+/** At boot. An unreadable setting keeps the defaults: on, every ladder at its defaults. */
 export async function loadModelRouter() {
   try {
     const [on, levels] = await Promise.all([getSetting<unknown>(ON_KEY), getSetting<unknown>(LEVELS_KEY)]);
@@ -53,7 +54,7 @@ export async function loadModelRouter() {
     // the read of the map, as a failed read does: the defaults stay.
     const leftOut = levelsLeftOut(levels);
     if (leftOut !== "none") await keepSettingAside(LEVELS_KEY, leftOut === "some");
-    modelRouterStore.setState({ levels: levels === null || levels === undefined ? DEFAULT_CLI_LEVELS : readCliLevels(levels) });
+    modelRouterStore.setState({ levels: levels === null || levels === undefined ? DEFAULT_CLI_LEVELS : readLadders(levels) });
   } catch (error) {
     console.warn(`model router settings: ${message(error)}`);
   }
@@ -67,20 +68,28 @@ export async function setModelRouterOn(on: boolean) {
   await saved(ON_KEY, on);
 }
 
+/** Saves `ladders` as the setting's text (`@/mission/router` writtenLadders: the v0.7.0 form where it holds). */
+async function saveLadders(levels: Ladders) {
+  modelRouterStore.setState({ levels });
+  await saved(LEVELS_KEY, writtenLadders(levels));
+}
+
 /**
- * The model `level` picks on `cli`: empty clears it (that level is not routed on that CLI). A model its command line
- * would refuse is not kept: false, and nothing changes.
+ * The rung of `level` on `ladder`: the agent the level sends work to and its model (none: that agent's default). None,
+ * or a rung that only says the default, clears it. A model the agent's command line would refuse is not kept: false,
+ * and nothing changes.
+ */
+export async function setRung(ladder: LadderCli, level: Level, rung: Rung | undefined): Promise<boolean> {
+  const model = rung?.model === undefined ? undefined : readModelFor(rung.agent, rung.model);
+  if (rung?.model !== undefined && rung.model.trim() !== "" && !model) return false;
+  await saveLadders(withRung(modelRouterStore.getState().levels, ladder, level, rung && { agent: rung.agent, ...(model ? { model } : {}) }));
+  return true;
+}
+
+/**
+ * The model `level` picks on `cli`, as typed for that CLI on its own ladder: empty clears it (that level is not routed on
+ * that CLI). A model its command line would refuse is not kept: false, and nothing changes.
  */
 export async function setCliLevel(cli: MappedCli, level: Level, raw: string): Promise<boolean> {
-  const model = readCliModel(raw);
-  if (raw.trim() && !model) return false;
-  const current = modelRouterStore.getState().levels;
-  const models = { ...current[cli] };
-  if (model) models[level] = model;
-  else delete models[level];
-  const levels: CliLevels = { ...current, [cli]: models };
-  if (!Object.keys(models).length) delete levels[cli];
-  modelRouterStore.setState({ levels });
-  await saved(LEVELS_KEY, levels);
-  return true;
+  return setRung(cli, level, { agent: cli, model: raw });
 }

@@ -25,7 +25,7 @@ import { MAX_STORED_TASK, type TerminalPayload } from "@/nodes/types";
 import { isManagerNode, nodeNameOf, nodesStore, terminalOf, type NodeRecord } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { quietly } from "./arrivals";
-import { agentsStore } from "./agentsStore";
+import { agentsStore, isAvailable, loadedAgents } from "./agentsStore";
 import { can, isTeamAgent } from "./capabilities";
 import { AGENTS, defaultAgent } from "./catalog";
 import { geminiExtensionStore } from "./geminiExtension";
@@ -37,7 +37,7 @@ import { nameForNewAgent, pantheonForNewGroup } from "./naming";
 import { sceneAccess } from "./sceneAccess";
 import { adHocLimit, costlyModel, fullCap, whoWaits } from "./seats";
 import { fullRect } from "./selectionGroup";
-import { COSTLY_LEVELS, readWorkKind, routineLevel, spawnModel, unroutedText, type SpawnModel } from "./spawnModel";
+import { COSTLY_LEVELS, fellText, ladderText, levelsAcross, listedIn, readWorkKind, routineLevel, spawnModel, unroutedText, warmRoute, type SpawnModel } from "./spawnModel";
 import { MAX_SPAWN_DEPTH, markLaunching, spawnDepth } from "./spawnFamily";
 import { groupItemAnchors } from "./attachments";
 import { missionBlockOf } from "./missionLayout";
@@ -185,10 +185,11 @@ export const childAgentOf = (parent: TerminalPayload): AgentId => {
 /**
  * The sub-agent's terminal: its parent's folder, shell, account, skills and plugins (its Edit panel's choice, and the
  * kinds its own spawner picked for it) and mission permissions, its own conversation. `permission`: what the parent runs
- * under (`effectivePermission`), which its raw field is not when its preset sets it.
+ * under (`effectivePermission`), which its raw field is not when its preset sets it. `agent`: the CLI it runs, its
+ * parent's sub-agents' unless a level sent it to another (`./spawnModel`): what is Claude's (its account, the Edit
+ * panel's switches, the mission's folders) or the parent's own CLI's (its picks) is not carried to another CLI.
  */
-export function childPayload(parent: TerminalPayload, parentId: string, name: string, title: string, model?: string, task?: string, permission?: Permission): TerminalPayload {
-  const agent = childAgentOf(parent);
+export function childPayload(parent: TerminalPayload, parentId: string, name: string, title: string, model?: string, task?: string, permission?: Permission, agent: AgentId = childAgentOf(parent)): TerminalPayload {
   const payload = newTerminalPayload({ title, cwd: parent.cwd, agent, command: "", shell: parent.shell, accountId: parent.accountId }, name);
   if (model) payload.model = model;
   // What the parent turned off (skills, plugins, MCP servers, subagents) stays off for what it delegates, as at its own launch.
@@ -296,10 +297,9 @@ const configDirOf = (parent: TerminalPayload, agent: AgentId) => (agent === "cla
  * terminal opens (`check_subagent_extras`), each name as the CLI writes it; the refusal's text when the pick is
  * refused or could not be checked. Nothing to check when no kind is picked.
  */
-async function checkedExtras(parent: TerminalPayload, asked: SubagentExtras, budget: number): Promise<SubagentExtras | string> {
+async function checkedExtras(parent: TerminalPayload, asked: SubagentExtras, budget: number, agent: AgentId = childAgentOf(parent)): Promise<SubagentExtras | string> {
   const kinds = EXTRA_KINDS.filter((kind) => asked[kind] !== undefined);
   if (kinds.length === 0) return {};
-  const agent = childAgentOf(parent);
   try {
     const checked = await inTime(checkSubagentExtras(agent, parent.cwd, configDirOf(parent, agent), asked), budget);
     if (checked === LATE) return t().extrasSlow(AGENTS[agent].label);
@@ -309,6 +309,50 @@ async function checkedExtras(parent: TerminalPayload, asked: SubagentExtras, bud
     return t().extrasUnchecked(error instanceof Error ? error.message : String(error));
   }
 }
+
+/** A listed item a picked name stands for, as Rust matches it (`extras::check_listed`): the same name, else the one name equal to it, case aside. */
+function itemNamed(items: readonly ExtraItem[], name: string): ExtraItem | undefined {
+  const same = items.filter((item) => item.name.toLowerCase() === name.toLowerCase());
+  return items.find((item) => item.name === name) ?? (same.length === 1 ? same[0] : undefined);
+}
+
+/**
+ * The picks of a sub-agent a level sent to another CLI than the one its spawner picked them for (`installed_extras` lists
+ * the spawner's sub-agents' CLI): each name that CLI has, and may be given, is kept under its own spelling; the others
+ * are left out and named in the answer, rather than the call refused, since its spawner could not have known the level
+ * goes there. A CLI that takes none from dummyPlane gets none: its picks are all left out, and it starts with its own.
+ * Then Rust checks what is kept, as for any pick. The refusal's text when that CLI's list cannot be read in time.
+ */
+async function extrasAcross(parent: TerminalPayload, agent: AgentId, asked: SubagentExtras, level: string, budget: number): Promise<{ picked: SubagentExtras; note?: string } | string> {
+  const kinds = EXTRA_KINDS.filter((kind) => asked[kind] !== undefined);
+  const label = { skills: "skills", mcpServers: "MCP servers", plugins: "plugins" } as const;
+  const named = kinds.filter((kind) => asked[kind]!.length > 0);
+  if (!can(agent, "extras")) return { picked: {}, note: named.length ? t().extrasNoneThere(AGENTS[agent].label) : undefined };
+  if (kinds.length === 0) return { picked: {} };
+  let installed;
+  try {
+    const listed = await inTime(subagentExtras(agent, parent.cwd, configDirOf(parent, agent)), budget);
+    if (listed === LATE) return t().extrasSlowAcross(AGENTS[agent].label, level);
+    installed = listed;
+  } catch (error) {
+    return t().extrasUnchecked(error instanceof Error ? error.message : String(error));
+  }
+  const kept: SubagentExtras = {};
+  const left: string[] = [];
+  for (const kind of kinds) {
+    const items = installed[kind] ?? [];
+    const found = asked[kind]!.map((name) => ({ name, item: itemNamed(items, name) }));
+    kept[kind] = found.filter(({ item }) => item && !item.locked).map(({ item }) => item!.name);
+    const missing = found.filter(({ item }) => !item || item.locked).map(({ name }) => name);
+    if (missing.length) left.push(t().extrasKind(label[kind], missing));
+  }
+  const checked = await checkedExtras(parent, kept, budget, agent);
+  if (typeof checked === "string") return checked;
+  return { picked: checked, note: left.length ? t().extrasLeft(AGENTS[agent].label, left) : undefined };
+}
+
+/** Whether a sub-agent a level sends to `agent` can run there: the CLI is installed and has dummyPlane's tools (`runsSubAgents`). */
+const canRunHere = (agent: AgentId) => isAvailable(agentsStore.getState().agents, agent) && runsSubAgents(agent, true);
 
 /** The sub-agent's payload with the kinds picked: each replaces what it inherited of that kind, its parent's pick and Edit panel's switches. */
 export function withExtras(payload: TerminalPayload, picked: SubagentExtras): TerminalPayload {
@@ -369,7 +413,9 @@ export async function listExtras(parentId: string): Promise<SpawnResult> {
     const items = installed[kind] ?? [];
     return [`${x.kinds[kind]}:`, ...(items.length ? items.map(line) : [x.none])].join("\n");
   });
-  return { text: [x.head(AGENTS[agent].label, parent.cwd), ...sections].join("\n\n") };
+  // Levels the user sends to another agent: a pick made from this list is checked against that agent's there.
+  const across = levelsAcross(parentId, agent);
+  return { text: [x.head(AGENTS[agent].label, parent.cwd), ...sections, ...(across.length ? [x.across(across)] : [])].join("\n\n") };
 }
 
 /**
@@ -394,12 +440,26 @@ function familyOptions(workspaceId: string, pantheon: string): FamilyOptions {
  * sub-agent's CLI) and what it runs instead.
  */
 function modelNote(parentId: string, child: AgentId, routed: SpawnModel): { why?: string; after?: string } {
-  const why = routed.level && (routed.defaulted ? t().byDefault : t().byLevel(outLevel(routed.level)));
-  if (routed.dropped) return { why, after: t().modelDropped(routed.dropped) };
+  const byLevel = routed.level && (routed.defaulted ? t().byDefault : t().byLevel(outLevel(routed.level)));
+  // Its level sent it to another agent than its spawner's: the brackets say whose choice that was.
+  const why = byLevel && routed.agent !== child ? `${byLevel}, ${t().crossed(AGENTS[routed.agent].label)}` : byLevel;
+  // Its level's rung was not taken: why, and what it runs instead.
+  const fell = routed.fell && fellText(routed.fell, routed.fell.level, child, routed.model);
+  if (routed.dropped) return { why, after: [t().modelDropped(routed.dropped), fell].filter(Boolean).join(" ") };
+  if (fell) return { why, after: fell };
   if (!routed.unused) return { why };
   const { level, why: reason } = routed.unused;
   const runs = routed.model ? t().runsNamed : t().runsDefault(AGENTS[child].label);
   return { after: t().levelUnused(outLevel(level), unroutedText(reason, level, parentId), runs) };
+}
+
+/** How long a spawn waits for the list of models of the agent a level names (`warmRoute`): past it, the model is taken on trust. */
+const MODELS_BUDGET_MS = 5_000;
+
+/** What a sub-agent its level sent to another agent runs, for the answer: "Codex gpt-5.6-sol", or that agent's own default. */
+function runsAcross(routed: SpawnModel): string {
+  const cli = AGENTS[routed.agent].label;
+  return routed.model ? t().onAgent(cli, modelLabel(routed.model)) : t().runsDefault(cli);
 }
 
 /**
@@ -473,8 +533,22 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   if (manager && spawnDepth(parentId) + 2 > MAX_SPAWN_DEPTH) return refuse(t().managerTooDeep(MAX_SPAWN_DEPTH));
   const full = fullCap();
   if (full) return refuse(t().tooMany(full, whoWaits(parentId)));
-  // Its skills, MCP servers and plugins, as picked: checked before the scene is read, nothing opens on a refusal.
-  const picked = await checkedExtras(parent, extras, left());
+  // A model router over the spawner chooses the model from the task's level, and refuses a model with no level (`./spawnModel`);
+  // the level may send it to another agent the user set in Settings (`@/mission/router` routeLevel). A preset that names a
+  // model wins over the router, whatever level or model its spawner gave; one left to the router (no model) takes the level
+  // as given, as before presets, on Claude: a preset's kit is Claude's. Its model is the preset's own: payload.model stays unset.
+  const presetModel = preset?.model || undefined;
+  // Whether the agent a level names is installed is read from the agents' list: looked for first if it never was.
+  if (!presetModel && !agentsStore.getState().loaded) await inTime(loadedAgents(), Math.min(MODELS_BUDGET_MS, left()));
+  if (!presetModel) await warmRoute(parentId, child.agent, level, parent.cwd, Math.min(MODELS_BUDGET_MS, left()));
+  const routed: SpawnModel = presetModel ? { agent: child.agent } : spawnModel(parentId, child.agent, { model, level }, { fixed: Boolean(preset), canRun: canRunHere, listed: listedIn(parent.cwd) });
+  if (routed.needsLevel) return refuse(t().levelNotModel(routed.needsLevel, ladderText("claude")));
+  const across = routed.agent !== child.agent;
+  // Its skills, MCP servers and plugins, as picked: checked before the scene is read, nothing opens on a refusal. Picked for
+  // its spawner's sub-agents' CLI: on another, what that one lacks is left out (`extrasAcross`).
+  const crossed = across ? await extrasAcross(parent, routed.agent, extras, outLevel(routed.level ?? "moyen"), left()) : undefined;
+  if (typeof crossed === "string") return refuse(crossed);
+  const picked = crossed ? crossed.picked : await checkedExtras(parent, extras, left());
   if (typeof picked === "string") return refuse(picked);
   const inherited = await effectivePermission(parentId, parent);
   if (left() <= 0) return refuse(t().queuedTooLong);
@@ -496,7 +570,7 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   if (left() <= 0) return refuse(t().queuedTooLong);
   // Right of the parent, NODE_GAP apart; addTerminal then moves it clear of any neighbour.
   const center = { x: element.x + element.width * 1.5 + NODE_GAP, y: element.y + element.height / 2 };
-  const payload = withExtras(childPayload(parent, parentId, name, titleOf(args.title, task), undefined, task, inherited), picked);
+  const payload = withExtras(childPayload(parent, parentId, name, titleOf(args.title, task), undefined, task, inherited, routed.agent), picked);
   // A preset is the whole kit: what its spawner picked or switched off in its Edit panel (inherited above) is dropped, as the
   // launch would prefer it per kind to the preset's own. The launch applies the preset (`launchPresetOf`).
   if (preset) {
@@ -515,12 +589,6 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   if (card) payload.forCard = { board: card.board, card: card.card };
   // Named but declared by nobody: the call goes through and says the link was not made.
   const stepNote = !carried && typeof args.step === "string" && args.step.trim() ? t().stepUnknown(args.step.trim()) : "";
-  // A model router over the spawner chooses the model from the task's level, and refuses a model with no level (`./spawnModel`).
-  // A preset that names a model wins over the router, whatever level or model its spawner gave; one left to the router
-  // (no model) takes the level as given, as before presets. Its model is the preset's own: payload.model stays unset.
-  const presetModel = preset?.model || undefined;
-  const routed: SpawnModel = presetModel ? {} : spawnModel(parentId, payload.agent, { model, level });
-  if (routed.needsLevel) return refuse(t().levelNotModel(routed.needsLevel));
   if (routed.model) payload.model = routed.model;
   // One write, one undo step: a Ctrl+Z takes the sub-agent, its spawn wire and the group made for its family back
   // together, its parent loose again. The family's group is made from the scene as it is once the sub-agent's node
@@ -550,15 +618,16 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   const spawner = parent.name || "your parent agent";
   const lead = manager ? t().managerBrief(spawner, Boolean(chosen?.repo)) : costlyBrief(parentId, routed);
   void deliver(parentId, childId, name, t().brief(spawner, `${lead}${task}`));
-  const note = modelNote(parentId, payload.agent, routed);
+  const note = modelNote(parentId, child.agent, routed);
   const loweredNote = lowered && kind ? t().levelLowered(outLevel(lowered), outLevel(level!), kind) : undefined;
   // What its spawner gave that the preset's own model made moot: a level, a model named by hand.
   const unused = [rated ? `your level (${outLevel(rated)})` : "", model ? `the model you named (${model})` : ""].filter(Boolean).join(" and ");
   const presetNotes = preset ? [t().presetGets(preset.name, Boolean(chosen?.fromDefault)), presetModel && unused ? t().presetModelWins(unused) : ""] : [];
-  const after = [loweredNote, note.after, extrasNote(payload.extras), ...presetNotes].filter(Boolean).join(" ") || undefined;
-  const runsOn = presetModel ?? routed.model;
+  const after = [loweredNote, note.after, crossed?.note, extrasNote(payload.extras), ...presetNotes].filter(Boolean).join(" ") || undefined;
+  // On another agent than its spawner's, the answer says which: "on Codex gpt-5.6-sol", or "on Codex's own default model".
+  const runsOn = presetModel ? modelLabel(presetModel) : across ? runsAcross(routed) : routed.model && modelLabel(routed.model);
   const why = presetModel && preset ? t().presetModel(preset.name) : note.why;
-  return { text: [t().spawned(name, runsOn && modelLabel(runsOn), { ...note, why, after }), stepNote, cardNote].filter(Boolean).join(" ") };
+  return { text: [t().spawned(name, runsOn, { ...note, why, after }, AGENTS[payload.agent].label), stepNote, cardNote].filter(Boolean).join(" ") };
 }
 
 /**

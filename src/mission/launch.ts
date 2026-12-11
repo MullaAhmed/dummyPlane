@@ -42,9 +42,8 @@ import { newWorktreeLine } from "./setup";
 import { conflictPending, NEW_AGENT, NEW_MISSION, oneLine, pastTask, queuedTask, reassignable, sameName, squashMessage, worktreeOwners, type Member, type Mission, type SubTask } from "./mission";
 import { whenReady } from "./ready";
 import { unreported } from "./unreported";
-import { modelRouterStore } from "@/app/modelRouterSetting";
-import { levelModel, modelLabel } from "./router";
-import { levelsRequired, routesLinked, teamAgent, teamModel } from "./teamModel";
+import { modelLabel } from "./router";
+import { levelsRequired, routesLinked, teamAgent, teamModel, teamRoute } from "./teamModel";
 import { copyArgs, presetGone, teamPreset, type TeamPreset } from "./presets";
 import { startsAtGoAhead } from "./caps";
 import { goAheadFlow, heldAtGoAhead, phaseHold } from "./phases";
@@ -422,7 +421,7 @@ export async function launchMission(fleetId: string): Promise<void> {
   const levelless = required ? (mission.queue ?? []).filter((task) => !task.level) : [];
   setMission(fleetId, { state: "lancement", error: undefined, ...(levelless.length > 0 ? { queue: (mission.queue ?? []).map((task) => (task.level ? task : { ...task, level: "moyen" as const })) } : {}) });
   if (levelless.length > 0) {
-    const medium = levelModel(teamAgent(fleetId), "moyen", modelRouterStore.getState().levels);
+    const medium = teamRoute(teamAgent(fleetId), "moyen").model;
     notify(fleetId, t().lines.queuedMedium(levelless.map((task) => task.title), medium && modelLabel(medium)));
   }
   // A typed fleet's scratch folder that Rust will not make (not absolute, inside the repo) refuses the go-ahead before

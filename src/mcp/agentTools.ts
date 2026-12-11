@@ -20,7 +20,7 @@ import { EXTRA_ARGS, listExtras, missingExtras, REQUIRED_EXTRA_KINDS, spawnAgent
 import { choosePreset, presetLines, type RepoPresets } from "@/agents/spawnPreset";
 import { followChildReport } from "@/agents/carriedSteps";
 import { markReported, MAX_SPAWN_DEPTH, spawnedByOf } from "@/agents/spawnFamily";
-import { WORK_KINDS } from "@/agents/spawnModel";
+import { routerLevels, WORK_KINDS } from "@/agents/spawnModel";
 import { onAgentReported } from "@/nodes/terminal/minimize";
 import { agentNoteOf, checkAgentNote, NOTE_CHARS, NOTE_LINES, NOTE_WORDS, writeAgentNote } from "@/nodes/note/agentNote";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
@@ -99,7 +99,7 @@ export function spawnAgentSpec(fleet = false, repo?: RepoPresets) {
         task: { type: "string", description: d.spawnTask },
         title: { type: "string", maxLength: 60, description: d.spawnTitle },
         model: { type: "string", description: d.spawnModel },
-        level: { type: "string", enum: Object.values(LEVELS).map((l) => l.label), description: d.spawnLevel },
+        level: { type: "string", enum: Object.values(LEVELS).map((l) => l.label), description: d.spawnLevel(routerLevels()) },
         skills: { type: "array", items: { type: "string" }, description: presets ? d.spawnSkillsPresets : d.spawnSkills },
         mcp_servers: { type: "array", items: { type: "string" }, description: presets ? d.spawnMcpServersPresets : d.spawnMcpServers },
         plugins: { type: "array", items: { type: "string" }, description: presets ? d.spawnPluginsPresets : d.spawnPlugins },
