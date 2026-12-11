@@ -22,6 +22,8 @@ import { workspacesStore } from "@/store/workspaces";
 import { agentActivityStore } from "@/store/agentActivity";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { modelRouterStore } from "@/app/modelRouterSetting";
+import { messages } from "@/i18n";
+import { presetMessages } from "./presetMessages";
 
 vi.mock("@/ipc/pty", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/ipc/pty")>()), ptySendText: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/nodes/terminal/registry", () => ({ terminalText: vi.fn(() => "ligne 1\nligne 2"), relaunchTerminal: vi.fn(() => Promise.resolve()), isLiveInRust: vi.fn(() => false) }));
@@ -85,7 +87,7 @@ describe("the notes tool", () => {
 describe("the agent's tools", () => {
   it("lists them for any Claude session", async () => {
     const list = (await answer({ callId: 1, nodeId: "batman", method: "tools/list", params: {} })) as { tools: { name: string; inputSchema: object }[] };
-    expect(list.tools.map((t) => t.name)).toEqual(["declare_steps", "step", "report", "spawn_agent", "installed_extras", "quick_note", "linked_agents", "message_agent", "read_agent", "link_agent", "linked_boards", "add_board_card", "update_board_card", "move_board_card", "delete_board_card", "add_board_column", "update_board_column", "delete_board_column", "rename_board", "delete_board", "open_board", "show_output", "output_guide", "draw", "read_drawings", "erase_drawing", "list_nodes", "delete_node", "create_group", "update_group", "arrange_group", "ungroup", "delete_group", "close_agent", "write_project_note", "delete_project_note", "run_command", "answer_dialog", "hand_off", "read_node", "notes"]);
+    expect(list.tools.map((t) => t.name)).toEqual(["declare_steps", "step", "report", "spawn_agent", "installed_extras", "quick_note", "linked_agents", "message_agent", "read_agent", "link_agent", "linked_boards", "add_board_card", "update_board_card", "move_board_card", "delete_board_card", "add_board_column", "update_board_column", "delete_board_column", "rename_board", "delete_board", "open_board", "show_output", "output_guide", "draw", "read_drawings", "erase_drawing", "list_nodes", "delete_node", "create_group", "update_group", "arrange_group", "ungroup", "delete_group", "close_agent", "write_project_note", "delete_project_note", "list_presets", "create_preset", "update_preset", "preset_guide", "run_command", "answer_dialog", "hand_off", "read_node", "notes"]);
     expect(list.tools.every((t) => typeof t.inputSchema === "object")).toBe(true);
   });
 
@@ -101,6 +103,32 @@ describe("the agent's tools", () => {
     for (const name of ["spawn_agent", "open_board", "move_board_card", "message_agent", "link_agent", "report"]) expect(list.tools.map((t) => t.name)).toContain(name);
     expect(list.tools.find((t) => t.name === "spawn_agent")!.inputSchema.properties).toHaveProperty("role");
     nodesStore.getState().close("robin");
+  });
+
+  it("lists the preset tools to an agent alone, never to a Fleet or a mission's Manager, and routes them", async () => {
+    const PRESET = ["list_presets", "create_preset", "update_preset", "preset_guide"];
+    const names = async (nodeId: string) => ((await answer({ callId: 1, nodeId, method: "tools/list", params: {} })) as { tools: { name: string }[] }).tools.map((t) => t.name);
+    await nodesStore.getState().create("boss", {
+      workspaceId: "w1",
+      kind: "terminal",
+      payload: { title: "", name: "Boss", agent: "claude", cwd: "C:/code", shell: "default", command: "", role: "manager", fleet: "chef" },
+    });
+    try {
+      expect(await names("batman")).toEqual(expect.arrayContaining(PRESET));
+      for (const nodeId of ["chef", "boss"]) {
+        const listed = await names(nodeId);
+        for (const name of PRESET) expect(listed, `${nodeId} ${name}`).not.toContain(name);
+        // The guide needs no project: it would answer if their call reached the preset tools.
+        expect(await call(nodeId, "preset_guide", {}), nodeId).toMatchObject({ isError: true });
+      }
+    } finally {
+      nodesStore.getState().close("boss");
+    }
+    const guide = await call("batman", "preset_guide", {});
+    expect(guide).not.toHaveProperty("isError");
+    expect(textOf(guide)).toContain("# Choosing a preset");
+    // This file gives batman's workspace no project: the tool itself answers that, not the router's "unknown".
+    expect(textOf(await call("batman", "list_presets", {}))).toBe(messages(presetMessages).refused.noProject);
   });
 
   it("routes spawn_agent to the agent's sub-agent, a task required", async () => {

@@ -43,6 +43,10 @@ Naming: "Team presets" (`src/presets/`, setting `presets.teams`) already exist a
   themselves. Picking one shows what it sets up and what this PC lacks, then adds it as an ordinary preset. After
   the Frontend reviewer come the presets the fleet type templates' roles run on (docs/design/fleets.md), one per
   kit: Claude on the router's model, their role's skill alone or none, and the role's know-how as instructions.
+- **The two defaults as pickers** (`src/agentPresets/DefaultPresetPickers.tsx`, 2026-12-11, NAV-02 of the Settings
+  audit): "Default" and "Sub-agents", each a select with a None row, under the section's title and over the Presets
+  pop-up's list (the same component, in the settings' own rows). Sub-agents lists Claude's presets alone. The list keeps
+  its Default and Sub-agents tags, and Settings › Agents points from its Default agent row to them.
 - **Nothing is saved from a terminal.** The terminal's edit panel stays for one-off tweaks and shows which preset the
   terminal started from ("Preset deleted" when it is gone), what its last launch went without ("2 missing", with the
   names and why), and the preset's model, effort and permission wherever the terminal sets none of its own.
@@ -116,6 +120,24 @@ Change:
 - Prompts (`prompts.rs`): drop "A sub-agent gets at most what you have yourself…" in both places, and the manager's
   "the skills, mcp_servers and plugins you give it are the most its sub-agents can get".
 - Tests that check the limit are rewritten to check that it's gone.
+
+## Agents and presets (2026-12-11)
+
+- **Guides**, shipped as the output guide is: a SKILL.md bundled with the app (`src/agentPresets/skills/choose`,
+  `…/research`) and answered by the MCP tool `preset_guide` (topic `choose` or `research`, `src/agentPresets/guide.ts`),
+  never installed in `~/.claude` or a repo's `.claude`. `choose` says which preset a sub-task takes in spawn_agent, when
+  the Sub-agent default applies and when to give the three lists; `research` says how to research better skills,
+  plugins, MCP servers and models for a preset on the web, vet them, and propose them.
+- **Tools** (`src/mcp/presetTools.ts`, an ordinary agent's only): `list_presets` reads the repo's presets (env values of a
+  carried server never shown); `create_preset` and `update_preset` **propose**, they never write. Only the user writes a
+  preset (Decided 1): a preset's permission wins over its parent's and a carried server is a command run at launch, so a
+  write of an agent's would let it start a sub-agent with more than it has. A proposal waits in memory
+  (`src/agentPresets/proposals.ts`, one per agent and preset, 20 a project at most), checked as the write will be; the user
+  is told by a toast with Review and a bell entry, and answers on its card at the top of Settings › Agent presets
+  (`ProposalCard.tsx`): each field now and proposed against the preset as it stands, the whole instructions, each carried
+  server's command line and env, a looser permission flagged, the agent's reason and sources as text. Apply saves it
+  (with an Undo while the preset is unchanged since), Decline drops it, and the agent hears either in its terminal. The
+  Presets pop-up says when proposals wait. No tool sets the Default or the Sub-agent default.
 
 ## Decided
 

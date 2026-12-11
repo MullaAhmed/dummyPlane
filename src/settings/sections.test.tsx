@@ -97,6 +97,16 @@ describe("Agents", () => {
     expect(content.querySelector('[data-fleet-agent] button')?.getAttribute("aria-label")).toBe("Fleet agent: Claude…");
   });
 
+  it("points from the Default agent to the repo's default presets, in Agent presets (NAV-02)", async () => {
+    const content = await show("agents");
+    const pointer = content.querySelector<HTMLElement>('[data-setting="default-preset-pointer"]')!;
+    expect(pointer.textContent).toBe("The preset new terminals start from is set per repo in Agent presets");
+    // Under the Default agent's row.
+    expect(content.querySelector('[data-setting="default-agent"]')!.nextElementSibling).toBe(pointer);
+    await act(async () => pointer.querySelector("button")!.click());
+    await vi.waitFor(() => expect(settingsPageStore.getState().section).toBe("agent-presets"));
+  });
+
   it("turns the model router off from its row, saved", async () => {
     const content = await show("agents");
     const box = content.querySelector<HTMLElement>('[data-setting="model-router"] [role="checkbox"]')!;

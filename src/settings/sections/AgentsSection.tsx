@@ -14,8 +14,9 @@ import { useMessages } from "@/i18n";
 import { AGENT_IDS } from "@/ipc/pty";
 import { shellMessages } from "@/shell/messages";
 import { settingsMessages } from "../messages";
+import { openSettings } from "../settingsStore";
 import { ModelLevels } from "../ModelLevels";
-import { SettingRow, SettingsGroup, ToggleRow } from "../parts";
+import { SETTING_HINT, SettingRow, SettingsGroup, ToggleRow } from "../parts";
 
 /** Agents: the CLI the Fleet runs on, how sub-agents run, and the model router with its models by level. */
 export function AgentsSection() {
@@ -70,6 +71,17 @@ export function AgentsSection() {
             </Select>
           )}
         />
+        {/* Where people look first for "what does a new terminal start with" (NAV-02): the repo's presets answer it too. */}
+        <p data-setting="default-preset-pointer" className={`${SETTING_HINT} pb-1.5`}>
+          {s.presetsPointer}{" "}
+          <button
+            type="button"
+            onClick={() => void openSettings("agent-presets")}
+            className="rounded-sm text-dp-accent-ink underline underline-offset-2 hover:text-dp-text focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none"
+          >
+            {s.presetsPointerLink}
+          </button>
+        </p>
         {geminiHere && (
           <SettingRow
             data-setting="gemini-extension"

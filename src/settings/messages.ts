@@ -37,6 +37,9 @@ export const settingsMessages = defineMessages({
   defaultLast: "The one you launched last",
   /** On the row of a CLI that is not on this PC: greyed, and why. */
   defaultNotInstalled: "Not installed",
+  /** Under Default agent: the preset a new terminal starts from is the repo's, set with its own picker. */
+  presetsPointer: "The preset new terminals start from is set per repo in",
+  presetsPointerLink: "Agent presets",
   hints: {
     defaultAgent: "Used by New console, the ring, the ＋ menu and Compose",
     theme: "The canvas, the panels and the terminals follow it",

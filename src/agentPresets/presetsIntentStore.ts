@@ -13,7 +13,9 @@ export type PresetsIntent =
   /** An existing preset to edit (a terminal's Edit): chosen in the editor, as if picked in the section's own list. */
   | { kind: "edit"; projectId: string; presetId: string }
   /** A template of the registry picked: its dialog showing, as if picked in the section's own menu. */
-  | { kind: "template"; projectId: string; templateId: string };
+  | { kind: "template"; projectId: string; templateId: string }
+  /** An agent's proposal waiting for the user (`./proposals.ts`): its card brought into view and focused. */
+  | { kind: "proposal"; projectId: string; proposalId: string };
 
 export const presetsIntentStore = createStore<{ intent: PresetsIntent | null }>()(() => ({ intent: null }));
 
@@ -31,6 +33,9 @@ export const showPreset = (projectId: string, presetId: string) => ask({ kind: "
 
 /** Settings on Agent presets with the dialog of the template `templateId` showing: what it sets up, what this PC lacks. */
 export const showTemplate = (projectId: string, templateId: string) => ask({ kind: "template", projectId, templateId });
+
+/** Settings on Agent presets with the card of the proposal `proposalId` in view: the toast's Review. */
+export const showProposal = (projectId: string, proposalId: string) => ask({ kind: "proposal", projectId, proposalId });
 
 /** The note, left unread and cleared in one go: null when there is none. */
 export function takePresetsIntent(): PresetsIntent | null {

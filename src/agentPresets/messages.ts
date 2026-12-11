@@ -216,10 +216,76 @@ export const agentPresetsMessages = defineMessages({
     missingHere: (n: number) => `${n} missing here: it still works, without them`,
     add: "Add to this repo",
   },
+  /** The repo's two defaults as plain pickers (`DefaultPresetPickers`): over the section's list and the pop-up's. */
+  pickers: {
+    label: "Defaults of this repo",
+    default: "Default",
+    subagents: "Sub-agents",
+    none: "None",
+    /** A preset of another CLI than Claude, in a picker: which one it runs. */
+    onCli: (name: string, cli: string) => `${name} (${cli})`,
+  },
+  /**
+   * An agent's proposal (create_preset, update_preset: `./proposals.ts`): the toast and bell entry that tell of it, its
+   * card in the section, and what Apply and its Undo say. The agent's reason and sources are its words, shown as data.
+   */
+  proposals: {
+    toldCreate: (agent: string, name: string) => `${agent} proposes a new preset, ${name}`,
+    toldUpdate: (agent: string, name: string) => `${agent} proposes changes to ${name}`,
+    toldNext: "Nothing changes until you apply it",
+    review: "Review",
+    region: "Proposals from agents",
+    titleCreate: (agent: string, name: string) => `${agent} proposes a new preset: ${name}`,
+    titleUpdate: (agent: string, name: string) => `${agent} proposes changes to ${name}`,
+    why: (agent: string) => `${agent}'s reason`,
+    sources: "Sources",
+    apply: "Apply",
+    decline: "Decline",
+    applying: "Applying…",
+    /** Under the buttons: nothing is installed, only the preset is saved. */
+    nothingInstalled: "Applying saves the preset only. Nothing is installed",
+    gone: "This preset was deleted since. Decline the proposal to clear it",
+    nothingLeft: "The preset already matches this proposal",
+    field: {
+      name: "Name",
+      agent: "Agent",
+      model: "Model",
+      effort: "Effort",
+      permission: "Permission",
+      skills: "Skills",
+      plugins: "Plugins",
+      mcpServers: "MCP servers",
+      subagents: "Subagents",
+      carried: "Carried MCP servers",
+      instructions: "Instructions",
+    },
+    now: "Now",
+    proposed: "Proposed",
+    none: "None",
+    router: "The router decides",
+    cliOwn: "The CLI's own",
+    inherits: "None, inherits its parent's",
+    added: "Added",
+    removed: "Removed",
+    /** A carried server's row: what it runs, word for word. */
+    runs: "Runs",
+    env: "Env",
+    /** Beside a permission the proposal loosens. */
+    looser: "Looser: it asks you less",
+    permissionWord: { ask: "Ask", edits: "Edit files", work: "Edit files and run commands" } as Readonly<Record<string, string>>,
+    applied: (agent: string, name: string) => `Applied ${agent}'s proposal to ${name}`,
+    appliedCreate: (agent: string, name: string) => `Added ${agent}'s preset ${name}`,
+    applyFailed: "Could not apply the proposal",
+    undoGone: "the preset is gone",
+    undoChangedSince: "the preset was changed since",
+    undoMarked: "the preset is a default now",
+  },
   panel: {
     title: "Presets",
     close: "Close presets",
     edit: "Edit presets",
+    /** Over the list while agents' proposals wait (`./proposals.ts`): Review opens the first in Settings. */
+    proposals: (n: number) => (n === 1 ? "An agent proposes a preset change" : `Agents propose ${n} preset changes`),
     start: (name: string) => `Start an agent from ${name}`,
     dragHint: "Click to start an agent, or drag it onto the canvas",
     noCanvas: "Open a canvas to start an agent from a preset",

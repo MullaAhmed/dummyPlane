@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useStore } from "zustand";
 import { Plus } from "lucide-react";
 import { useClaudeExtensions, type ExtensionLists } from "@/canvas/ExtensionList";
@@ -15,9 +15,11 @@ import { SectionTitle } from "@/settings/parts";
 import { useProjects } from "@/store/projects";
 import { useActiveFolder } from "@/store/workspaceFolder";
 import { createBlankPreset, createPresetFromTemplate } from "./createPreset";
+import { DefaultPresetPickers } from "./DefaultPresetPickers";
 import { agentPresetsMessages } from "./messages";
 import { Marks } from "./Marks";
 import { PresetEditor } from "./PresetEditor";
+import { PresetProposals } from "./ProposalCard";
 import { presetCounts } from "./presetLists";
 import { usePresetMissing } from "./presetMissing";
 import { presetsIntentStore, takePresetsIntent } from "./presetsIntentStore";
@@ -52,6 +54,8 @@ export default function AgentPresetsSection({ templates = AGENT_PRESET_TEMPLATES
       <div className="shrink-0 px-6 pt-5 pb-4">
         <SectionTitle>{label}</SectionTitle>
         <p className="mt-1 max-w-2xl text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.what}</p>
+        {/* The repo's two defaults, under the section's name: a page-wide header may host them later (DS-01). */}
+        {projectId && <DefaultPresetPickers key={projectId} projectId={projectId} className="mt-3 max-w-2xl" />}
       </div>
       {projectId ? <ProjectPresets key={projectId} projectId={projectId} templates={templates} /> : <EmptyState>{t.noProject}</EmptyState>}
     </div>
@@ -68,6 +72,9 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
   const [chosenId, setChosenId] = useState<string | null>(null);
   const [freshId, setFreshId] = useState<string | null>(null);
   const [template, setTemplate] = useState<AgentPresetTemplate | null>(null);
+  // The proposal the toast's Review asked for: its card brought into view once.
+  const [proposalId, setProposalId] = useState<string | null>(null);
+  const proposalShown = useCallback(() => setProposalId(null), []);
   // Where a terminal started from a preset would launch: its lists, and what it would go without, are read there.
   const cwd = useActiveFolder().folder;
   const chosen = presets.find((p) => p.id === chosenId) ?? presets[0];
@@ -94,6 +101,8 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
       setFreshId(note.presetId);
     } else if (note.kind === "edit") {
       setChosenId(note.presetId);
+    } else if (note.kind === "proposal") {
+      setProposalId(note.proposalId);
     } else {
       setTemplate(templates.find((candidate) => candidate.id === note.templateId) ?? null);
     }
@@ -233,6 +242,7 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
 
   return (
     <>
+      <PresetProposals projectId={projectId} focusId={proposalId} onFocused={proposalShown} />
       {body}
       {dialog}
     </>

@@ -16,6 +16,7 @@ import { launchPresetAt } from "./launchPreset";
 import { endPresetDrag, PRESET_DRAG_MIME } from "./presetDrag";
 import { PresetsButton } from "./PresetsPanel";
 import { presetsIntentStore } from "./presetsIntentStore";
+import { propose, resetProposals } from "./proposals";
 import { agentPresetsStore } from "./store";
 import { agentPresetsMessages } from "./messages";
 import { AGENT_PRESET_TEMPLATES, type AgentPresetTemplate } from "./templates";
@@ -669,5 +670,44 @@ describe("New from template", () => {
     expect(presetsIntentStore.getState().intent).toBeNull();
     expect(settingsPageStore.getState().open).toBe(false);
     expect(activeKind()).toBe("canvas");
+  });
+});
+
+describe("the panel's defaults and proposals", () => {
+  beforeEach(() => resetProposals());
+  const pickerOf = (which: "default" | "subagent") => panel()!.querySelector<HTMLElement>(`[data-default-picker="${which}"] [role="combobox"], [data-default-picker="${which}"] button`)!;
+
+  it("shows the section's two pickers over the list, each with the default it holds", async () => {
+    hold([preset("a", "Alpha"), preset("b", "Beta")], "a", null);
+    await show();
+    const pickers = panel()!.querySelector<HTMLElement>("[data-default-pickers]")!;
+    expect(pickers).not.toBeNull();
+    expect(pickers.compareDocumentPosition(rowOf("a")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pickerOf("default").textContent).toBe("Alpha");
+    expect(pickerOf("subagent").textContent).toBe("None");
+    // The keyboard still starts on the first preset.
+    expect(document.activeElement).toBe(rowOf("a"));
+  });
+
+  it("has no pickers with no presets", async () => {
+    hold([]);
+    await show();
+    expect(panel()!.querySelector("[data-default-pickers]")).toBeNull();
+  });
+
+  it("says when agents' proposals wait, and Review opens Settings on the first", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    expect(panel()!.querySelector("[data-presets-proposals]")).toBeNull();
+    let id = "";
+    await act(async () => {
+      const made = propose({ projectId: PROJECT, agentId: "rowan", agentName: "Rowan", kind: "update", presetId: "a", presetName: "Alpha", change: { effort: "high" }, reason: "More care.", sources: [] });
+      if ("proposal" in made) id = made.proposal.id;
+    });
+    const line = panel()!.querySelector<HTMLElement>("[data-presets-proposals]")!;
+    expect(line.textContent).toContain("An agent proposes a preset change");
+    await press(line.querySelector("button")!);
+    expect(presetsIntentStore.getState().intent).toEqual({ kind: "proposal", projectId: PROJECT, proposalId: id });
+    expect(settingsPageStore.getState()).toMatchObject({ section: "agent-presets" });
   });
 });

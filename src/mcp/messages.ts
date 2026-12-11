@@ -134,6 +134,7 @@ export const agentMessages = defineMessages({
           ? `Give neither a preset nor the lists, and the sub-agent gets the Sub-agent default, ${defaultName}. `
           : "Give neither a preset nor the lists, and the call is refused. ") +
         "When no preset fits, pick skills, mcp_servers and plugins yourself, as installed_extras lists them. " +
+        "preset_guide says which to name for a sub-task, and when the Sub-agent default or the three lists fit. " +
         (manager ? 'role "manager" takes no preset, only the three lists. ' : "") +
         `Presets (name, model, kit):\n${lines.join("\n")}`,
       spawnPreset: (manager: boolean) =>

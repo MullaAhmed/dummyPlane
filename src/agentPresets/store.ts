@@ -55,10 +55,27 @@ export interface AgentPresetsState {
   setSubagentDefault: (projectId: string, id: string | null) => Promise<void>;
 }
 
+/** What a preset made from a name alone holds: nothing on, the router decides, the CLI as the user set it up. */
+export const BLANK_PRESET: Omit<AgentPreset, "id" | "name"> = {
+  agent: "claude",
+  model: null,
+  effort: null,
+  permission: null,
+  skills: [],
+  plugins: [],
+  mcpServers: [],
+  subagents: [],
+  carriedMcpServers: [],
+  instructions: "",
+};
+
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** A preset as the store keeps it: read back through `readAgentPreset`, after the checks only a write makes. */
-function checked(preset: AgentPreset, others: readonly AgentPreset[]): AgentPreset {
+/**
+ * A preset as the store keeps it: read back through `readAgentPreset`, after the checks only a write makes. Exported for
+ * an agent's proposal (`./proposals.ts`), checked when it is made as the write that applies it will check it.
+ */
+export function checkPreset(preset: AgentPreset, others: readonly AgentPreset[]): AgentPreset {
   const name = preset.name.trim();
   if (!name) throw new PresetError("blankName");
   if (others.some((other) => other.id !== preset.id && sameName(other.name, name))) throw new PresetError("nameTaken", name);
@@ -149,18 +166,9 @@ export function createAgentPresetsStore() {
       create: async (projectId, input) => {
         await loaded(projectId);
         const current = of(projectId);
-        const preset = checked(
+        const preset = checkPreset(
           {
-            agent: "claude",
-            model: null,
-            effort: null,
-            permission: null,
-            skills: [],
-            plugins: [],
-            mcpServers: [],
-            subagents: [],
-            carriedMcpServers: [],
-            instructions: "",
+            ...BLANK_PRESET,
             ...input,
             id: crypto.randomUUID(),
           },
@@ -173,7 +181,7 @@ export function createAgentPresetsStore() {
       update: async (projectId, id, patch) => {
         await loaded(projectId);
         const current = of(projectId);
-        const preset = checked({ ...find(current, id), ...patch, id }, current.presets);
+        const preset = checkPreset({ ...find(current, id), ...patch, id }, current.presets);
         await commit(projectId, { ...current, presets: current.presets.map((p) => (p.id === id ? preset : p)) });
         return preset;
       },
@@ -182,7 +190,7 @@ export function createAgentPresetsStore() {
         await loaded(projectId);
         const current = of(projectId);
         const source = find(current, id);
-        const copy = checked({ ...source, id: crypto.randomUUID(), name: freeCopyName(source.name, current.presets) }, current.presets);
+        const copy = checkPreset({ ...source, id: crypto.randomUUID(), name: freeCopyName(source.name, current.presets) }, current.presets);
         const at = current.presets.indexOf(source) + 1;
         await commit(projectId, { ...current, presets: [...current.presets.slice(0, at), copy, ...current.presets.slice(at)] });
         return copy;

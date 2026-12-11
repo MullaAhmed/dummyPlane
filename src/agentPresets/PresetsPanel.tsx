@@ -17,13 +17,15 @@ import { useProjects } from "@/store/projects";
 import { useActiveFolder } from "@/store/workspaceFolder";
 import { isCanvas, useWorkspaces } from "@/store/workspaces";
 import { createBlankPreset } from "./createPreset";
+import { DefaultPresetPickers } from "./DefaultPresetPickers";
 import { launchPresetAt } from "./launchPreset";
 import { agentPresetsMessages } from "./messages";
 import { Marks } from "./Marks";
 import { presetCounts } from "./presetLists";
 import { endPresetDrag, onPresetDropTaken, startPresetDrag } from "./presetDrag";
 import { editPresets } from "./presetsPanelState";
-import { showFreshPreset, showTemplate } from "./presetsIntentStore";
+import { showFreshPreset, showProposal, showTemplate } from "./presetsIntentStore";
+import { useProposals } from "./proposals";
 import { usePresetMissing } from "./presetMissing";
 import { agentPresetsStore, useAgentPresets } from "./store";
 import { TemplateMenu } from "./TemplateMenu";
@@ -141,6 +143,7 @@ function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeav
   const canvas = useWorkspaces((s) => isCanvas(s.workspaces.find((w) => w.id === s.activeId)));
   const hasCanvas = useWorkspaces((s) => s.workspaces.some(isCanvas));
   const ready = projectId !== null && status === "ready";
+  const proposals = useProposals(projectId);
   // A second press while the first still makes its preset would make another.
   const creating = useRef(false);
 
@@ -244,6 +247,25 @@ function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeav
           </IconButton>
         </div>
       </header>
+      {/* Agents' proposals wait for the user's answer in Settings: one line, and Review opens the first. */}
+      {projectId && proposals.length > 0 && (
+        <div data-presets-proposals className="flex shrink-0 items-center gap-2 border-b border-dp-line px-3 py-2">
+          <span className="min-w-0 flex-1 text-(length:--text-ui) leading-5 text-dp-text">{p.proposals(proposals.length)}</span>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              onLeave();
+              showProposal(projectId, proposals[0].id);
+            }}
+          >
+            {t.proposals.review}
+          </Button>
+        </div>
+      )}
+      {/* The repo's two defaults, the section's own pickers, over the list. */}
+      {ready && <DefaultPresetPickers projectId={projectId} className="shrink-0 border-b border-dp-line px-3 py-1" selectClassName="w-40" />}
       {/* A native scroller: the pop-up has only a max-height. */}
       <div className="min-h-0 flex-1 overflow-y-auto p-2">{body}</div>
       {/* The ways to make and edit presets: under the list, or in the empty state, which says what presets are. */}
