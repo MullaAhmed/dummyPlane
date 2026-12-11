@@ -124,7 +124,6 @@ const marksOf = (name: string) => [...row(name).querySelectorAll<HTMLElement>("[
 const press = (element: Element) => act(async () => void (element as HTMLElement).click());
 const byLabel = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
 const newPresetButton = () => [...host.querySelectorAll<HTMLButtonElement>("button")].find((b) => b.textContent?.trim() === "New preset" && !b.hasAttribute("data-preset"))!;
-const markBox = (which: "default" | "subagent") => host.querySelector<HTMLElement>(`[data-preset-mark="${which}"] [role="checkbox"]`)!;
 
 /** Types `text` into a field as React reads it, then leaves the field: what saves it. */
 async function typeAndLeave(input: HTMLInputElement, text: string) {
@@ -267,50 +266,36 @@ describe("making and removing presets", () => {
 });
 
 describe("the marks", () => {
-  it("leaves exactly one Default: switching it on for another preset takes it off the first", async () => {
-    seed([preset("a", "Alpha"), preset("b", "Beta"), preset("c", "Gamma")], "a");
+  it("says which preset is the Default and which the sub-agents' by a tag, in the list and over the editor, and sets neither in the editor", async () => {
+    seed([preset("a", "Alpha"), preset("b", "Beta"), preset("c", "Gamma")], "a", "b");
     await show();
-    expect(markBox("default").getAttribute("aria-checked")).toBe("true");
-
-    await press(row("Beta"));
-    expect(markBox("default").getAttribute("aria-checked")).toBe("false");
-    await press(markBox("default"));
-    await vi.waitFor(() => expect(agentPresetsStore.getState().byProject[PROJECT].defaultId).toBe("b"));
-    expect(host.querySelectorAll('ul [data-mark="default"]')).toHaveLength(1);
-    expect(marksOf("Beta")).toEqual([["default", "Default"]]);
-    expect(marksOf("Alpha")).toEqual([]);
+    expect(marksOf("Alpha")).toEqual([["default", "Default"]]);
+    expect(marksOf("Beta")).toEqual([["subagent", "Sub-agents"]]);
+    // The editor says it over its tabs, and holds no box for it: the pickers beside the section's tabs are the one place.
+    expect([...editor()!.querySelectorAll("header [data-mark]")].map((mark) => mark.textContent)).toEqual(["Default"]);
+    expect(host.querySelector("[data-preset-mark]")).toBeNull();
+    expect(editor()!.querySelector('[role="checkbox"]')).toBeNull();
+    expect(editor()!.textContent).not.toContain("Default for new terminals");
+    expect(host.querySelector("[data-default-pickers]")).not.toBeNull();
     // The name has its line to itself (audit 3 F-49: beside two marks in a list this narrow it read "Frontend r…").
-    const nameSpan = row("Beta").querySelector("[data-row-name]")!;
+    const nameSpan = row("Alpha").querySelector("[data-row-name]")!;
     expect(nameSpan.parentElement!.querySelector("[data-mark]")).toBeNull();
-    expect(row("Beta").querySelector("[data-mark]")!.closest("span.flex")!.contains(nameSpan)).toBe(false);
-
-    await press(row("Gamma"));
-    await press(markBox("default"));
-    await vi.waitFor(() => expect(agentPresetsStore.getState().byProject[PROJECT].defaultId).toBe("c"));
-    expect(host.querySelectorAll('ul [data-mark="default"]')).toHaveLength(1);
-    expect(marksOf("Gamma")).toEqual([["default", "Default"]]);
-    await vi.waitFor(() => expect(saved().defaultId).toBe("c"));
-
-    // Off again: none.
-    await press(markBox("default"));
-    await vi.waitFor(() => expect(agentPresetsStore.getState().byProject[PROJECT].defaultId).toBeNull());
-    expect(host.querySelectorAll('ul [data-mark="default"]')).toHaveLength(0);
+    expect(row("Alpha").querySelector("[data-mark]")!.closest("span.flex")!.contains(nameSpan)).toBe(false);
   });
 
-  it("leaves exactly one Sub-agent default, apart from the Default", async () => {
+  it("follows the repo's defaults as they move: each mark on one preset at most", async () => {
     seed([preset("a", "Alpha"), preset("b", "Beta"), preset("c", "Gamma")], "a");
     await show();
-    await press(row("Beta"));
-    await press(markBox("subagent"));
-    await vi.waitFor(() => expect(agentPresetsStore.getState().byProject[PROJECT].subagentDefaultId).toBe("b"));
-    await press(row("Gamma"));
-    await press(markBox("subagent"));
-    await vi.waitFor(() => expect(agentPresetsStore.getState().byProject[PROJECT].subagentDefaultId).toBe("c"));
-    expect(host.querySelectorAll('ul [data-mark="subagent"]')).toHaveLength(1);
-    expect(marksOf("Gamma")).toEqual([["subagent", "Sub-agents"]]);
-    // The Default is where it was.
-    expect(agentPresetsStore.getState().byProject[PROJECT].defaultId).toBe("a");
-    await vi.waitFor(() => expect(saved()).toMatchObject({ defaultId: "a", subagentDefaultId: "c" }));
+    await act(async () => void (await agentPresetsStore.getState().setDefault(PROJECT, "c")));
+    expect(host.querySelectorAll('ul [data-mark="default"]')).toHaveLength(1);
+    expect(marksOf("Gamma")).toEqual([["default", "Default"]]);
+    expect(marksOf("Alpha")).toEqual([]);
+    await act(async () => void (await agentPresetsStore.getState().setSubagentDefault(PROJECT, "b")));
+    expect(marksOf("Beta")).toEqual([["subagent", "Sub-agents"]]);
+    // The Default is where it was; none again clears it.
+    expect(agentPresetsStore.getState().byProject[PROJECT].defaultId).toBe("c");
+    await act(async () => void (await agentPresetsStore.getState().setDefault(PROJECT, null)));
+    expect(host.querySelectorAll('ul [data-mark="default"]')).toHaveLength(0);
   });
 });
 
@@ -631,15 +616,6 @@ describe("a preset of another CLI", () => {
       "Subagents: Gemini has none of its own",
       "Servers it carries: Gemini has none of its own",
     ]);
-  });
-
-  it("offers the sub-agent default to Claude's presets alone: spawn_agent hands no other CLI's to a sub-agent", async () => {
-    seed([preset("a", "Alpha"), preset("b", "Beta", { agent: "codex" })]);
-    await show();
-    expect(host.querySelector('[data-preset-mark="subagent"]')).not.toBeNull();
-    await press(row("Beta"));
-    expect(host.querySelector('[data-preset-mark="default"]')).not.toBeNull();
-    expect(host.querySelector('[data-preset-mark="subagent"]')).toBeNull();
   });
 
   it("says a model takes no choice of effort once, as the Effort row's control and not again as its hint", async () => {

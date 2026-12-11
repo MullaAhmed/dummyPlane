@@ -89,9 +89,6 @@ export const agentPresetsMessages = defineMessages({
     ultraOff: "No Ultra here: its own sub-agents are off",
     permission: "Permissions",
     permissionOwn: "The agent's settings",
-    marks: "Defaults",
-    isDefault: "Default for new terminals",
-    isSubagentDefault: "Default for sub-agents",
   },
   /** The editor's last line: what a preset of this CLI cannot hold, folded (the Edit panel's "Not on <CLI>"). */
   notOn: {

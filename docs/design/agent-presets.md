@@ -30,7 +30,7 @@ Naming: "Team presets" (`src/presets/`, setting `presets.teams`) already exist a
   no lane and folds nothing (`src/agentPresets/PresetsPanel.tsx`).
 - **Settings › Agent presets**, a section of the Settings page (`src/agentPresets/AgentPresetsSection.tsx`, registered in
   `src/settings/sections.tsx`): the repo's presets listed on its left like the Notes page's files, to create (blank or
-  from a template), edit, duplicate, delete and mark as Default or Sub-agent default. One preset has these tabs:
+  from a template), edit, duplicate and delete; the Default and the Sub-agent default are set by the pickers, below. One preset has these tabs:
   - General: name, agent (Claude, Codex, Gemini or Grok Build: the Agent select; changing it clears the model and the
     effort), model (or "the router decides"), effort, permission, and the two marks. A row or a tab shows where the
     CLI's capability cell is built (`src/agentPresets/parts.ts`); what it lacks is folded under "Not on <CLI>"
@@ -46,7 +46,10 @@ Naming: "Team presets" (`src/presets/`, setting `presets.teams`) already exist a
 - **The two defaults as pickers** (`src/agentPresets/DefaultPresetPickers.tsx`, 2026-12-11, NAV-02 of the Settings
   audit): "Default" and "Sub-agents", each a select with a None row, under the section's title and over the Presets
   pop-up's list (the same component, in the settings' own rows). Sub-agents lists Claude's presets alone. The list keeps
-  its Default and Sub-agents tags, and Settings › Agents points from its Default agent row to them.
+  its Default and Sub-agents tags, and Settings › Agents points from its Default agent row to them. The pickers are the
+  one place the two are set: the editor's own "Default for new terminals" and "Default for sub-agents" boxes are gone
+  (the user, 2026-12-11: they set the same thing twice on one screen), and the editor says which preset holds a mark by
+  the tag over its tabs. In Settings the pickers stand in one line beside the section's tabs (`inline`).
 - **Nothing is saved from a terminal.** The terminal's edit panel stays for one-off tweaks and shows which preset the
   terminal started from ("Preset deleted" when it is gone), what its last launch went without ("2 missing", with the
   names and why), and the preset's model, effort and permission wherever the terminal sets none of its own.

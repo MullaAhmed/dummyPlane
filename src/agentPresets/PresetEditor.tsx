@@ -17,7 +17,7 @@ import type { Permission } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
 import { MODEL_CHOICES, MODEL_ID, modelLabel, type EffortLevel } from "@/mission/router";
 import { permissionHelpFor } from "@/canvas/permissionHelp";
-import { GROUP_COLUMNS, SettingRow, SettingsGroup, ToggleRow } from "@/settings/parts";
+import { GROUP_COLUMNS, SettingRow, SettingsGroup } from "@/settings/parts";
 import { IconButton } from "@/shell/buttons";
 import { CarriedServers } from "./CarriedServers";
 import { canInstallPlugin, installPresetPlugin } from "./installPlugin";
@@ -66,7 +66,6 @@ export function PresetEditor(props: {
   onFreshDone: () => void;
   onDuplicate: () => void;
   onDelete: () => void;
-  onMark: (mark: "default" | "subagent", on: boolean) => void;
 }) {
   const { preset } = props;
   const t = useMessages(agentPresetsMessages);
@@ -262,19 +261,9 @@ function General(props: Parameters<typeof PresetEditor>[0]) {
           />
         )}
       </SettingsGroup>
-      <SettingsGroup label={g.marks}>
-        <ToggleRow label={g.isDefault} hint={t.defaultMarkHint} checked={props.isDefault} onCheckedChange={(on) => props.onMark("default", on)} data-preset-mark="default" />
-        {/* spawn_agent hands Claude's presets alone to a sub-agent (`repo.ts`): another CLI's has no use for the mark, unless it holds it from before. */}
-        {(agent === "claude" || props.isSubagentDefault) && (
-          <ToggleRow
-            label={g.isSubagentDefault}
-            hint={t.subagentMarkHint}
-            checked={props.isSubagentDefault}
-            onCheckedChange={(on) => props.onMark("subagent", on)}
-            data-preset-mark="subagent"
-          />
-        )}
-      </SettingsGroup>
+      {/* Which preset is the repo's Default, or its sub-agents', is set in one place, the pickers beside the section's tabs
+          (`DefaultPresetPickers`); the editor only says so, by the tags over its tabs. The two boxes that stood here set the
+          same thing a second time on the same screen (the user, 2026-12-11). */}
       <PresetNotOn agent={agent} />
     </div>
   );

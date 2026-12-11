@@ -171,11 +171,6 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
     await presetsChange(() => agentPresetsStore.getState().delete(projectId, preset.id));
     setChosenId(next?.id ?? null);
   };
-  const mark = (preset: AgentPreset, which: "default" | "subagent", on: boolean) => {
-    const store = agentPresetsStore.getState();
-    // Each mark is on one preset at most: setting it here takes it off the one that had it.
-    void presetsChange(() => (which === "default" ? store.setDefault(projectId, on ? preset.id : null) : store.setSubagentDefault(projectId, on ? preset.id : null)));
-  };
 
   if (status === "error") {
     return (
@@ -269,7 +264,6 @@ function ProjectPresets({ projectId, templates }: { projectId: string; templates
             onFreshDone={() => setFreshId(null)}
             onDuplicate={() => void duplicate(chosen)}
             onDelete={() => void remove(chosen)}
-            onMark={(which, on) => mark(chosen, which, on)}
           />
         ) : (
           <EmptyState>{t.pickOne}</EmptyState>
