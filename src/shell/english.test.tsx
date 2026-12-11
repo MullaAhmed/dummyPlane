@@ -53,7 +53,8 @@ it("the project picker menu speaks English", async () => {
   await act(async () => root.render(<ProjectPicker />));
   expect(host.querySelector("button")!.textContent).toBe("Project");
   await open(host.querySelector("button")!);
-  expect(menuItems().map((i) => i.textContent)).toEqual(["All projects…", "Close the project"]);
+  // No project open: nothing to close, the home screen is the one row.
+  expect(menuItems().map((i) => i.textContent)).toEqual(["All projects…"]);
 });
 
 it("the home screen speaks English", async () => {
