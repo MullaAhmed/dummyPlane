@@ -43,7 +43,7 @@ import { isPinned, spawnTreeOf, type ParentOf } from "./spawnLayout";
 export interface FamilyOptions {
   /** The frame's name, from the tree's root: "Batman's sub-agents". */
   label: (rootId: string) => string;
-  /** The set the family's new agents are named from: one no group uses. */
+  /** The set the family's new agents are named from: its root's name's set (`pantheonForNewGroup`), else one no group uses. */
   pantheon: string;
   /**
    * A mission's Manager: its team keeps the vertical tree it lays out, in the mission's own group

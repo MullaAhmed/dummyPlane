@@ -20,7 +20,7 @@ import { isManagerRecord, nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { quietly } from "./arrivals";
 import { overlap } from "./groupLayout";
-import { nameForNewAgent } from "./naming";
+import { nameForNewAgent, pantheonForNewGroup } from "./naming";
 import { childPayload, listExtras, spawnAgent, spawnerOf } from "./spawn";
 import { isLaunching, markLaunching, markReported, runningSpawned, unmarkReported } from "./spawnFamily";
 import { reflowSpawnTree } from "./spawnTree";
@@ -514,7 +514,8 @@ describe("a sub-agent's group", () => {
     // The parent is in it: the flowchart grows only its root's frame, and a group's Arrange keeps a tree whole only inside one frame.
     expect(frameOf("batman")).toBe(family.id);
     expect(frameOf("child1")).toBe(family.id);
-    // Its sub-agents are named from the group's own pantheon.
+    // Its sub-agents are named from the group's own pantheon: the one its parent's name comes from (Batman's sub-agents are DC).
+    expect(pantheonForNewGroup).toHaveBeenLastCalledWith("w1", undefined, ["batman"]);
     expect(nameForNewAgent).toHaveBeenLastCalledWith("w1", "norse");
     await spawnAgent("batman", { task: "Two" });
     expect(frames()).toHaveLength(1);
