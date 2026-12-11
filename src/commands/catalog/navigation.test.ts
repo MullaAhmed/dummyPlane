@@ -312,30 +312,30 @@ describe("Settings", () => {
   });
 
   it("opens the tab on the section it showed last", async () => {
-    settingsPageStore.setState({ open: false, section: "alerts" });
+    settingsPageStore.setState({ open: false, section: "agents" });
     await find(APP, "app.settings").run(busy);
     expect(kindOnScreen()).toBe("settings");
-    expect(settingsPageStore.getState()).toEqual({ open: false, section: "alerts" });
+    expect(settingsPageStore.getState()).toEqual({ open: false, section: "agents" });
   });
 
   it("gives the Settings tab, on screen already, the keyboard instead of opening it again", async () => {
     document.body.innerHTML = '<div data-settings-workspace><section data-settings-page><button role="tab" data-state="active"></button></section></div>';
     workspacesStore.setState({ workspaces: [w1, w2, settingsTab] as never, activeId: "s1" });
-    settingsPageStore.setState({ open: false, section: "canvas" });
+    settingsPageStore.setState({ open: false, section: "general" });
     await find(APP, "app.settings").run(busy);
     expect(document.activeElement).toBe(document.querySelector('[role="tab"]'));
     expect(created).toEqual([]);
     expect(kindOnScreen()).toBe("settings");
-    expect(settingsPageStore.getState()).toEqual({ open: false, section: "canvas" });
+    expect(settingsPageStore.getState()).toEqual({ open: false, section: "general" });
   });
 
   it("gives an open floating page the keyboard instead of opening it again", async () => {
     document.body.innerHTML = '<section data-settings-page data-floating><button role="tab" data-state="active"></button></section>';
-    settingsPageStore.setState({ open: true, section: "canvas" });
+    settingsPageStore.setState({ open: true, section: "general" });
     await find(APP, "app.settings").run(busy);
     expect(document.activeElement).toBe(document.querySelector('[role="tab"]'));
     expect(created).toEqual([]);
-    expect(settingsPageStore.getState()).toEqual({ open: true, section: "canvas" });
+    expect(settingsPageStore.getState()).toEqual({ open: true, section: "general" });
   });
 
   it("app.settings.modelLevels goes straight to the Agents section, in the Settings tab, in a project only", async () => {
@@ -345,7 +345,7 @@ describe("Settings", () => {
     expect(link.keywords).toEqual(["model", "router", "level", "codex", "settings"]);
     expect(link.available(home)).toBe(false);
     expect(link.available(busy)).toBe(true);
-    settingsPageStore.setState({ open: false, section: "canvas" });
+    settingsPageStore.setState({ open: false, section: "general" });
     await link.run(busy);
     expect(created).toEqual([{ projectId: "p1", name: "Settings", kind: "settings" }]);
     expect(kindOnScreen()).toBe("settings");
@@ -367,12 +367,12 @@ describe("Settings", () => {
     });
 
     it("asks the choice at once, as a command did, and leaves Settings where it was", async () => {
-      settingsPageStore.setState({ open: false, section: "canvas" });
+      settingsPageStore.setState({ open: false, section: "general" });
       await find(APP, "app.settings.fleetAgent").run(busy);
       expect(fleetAgentStore.getState().asking).not.toBeNull();
       expect(fleetAgentStore.getState().instant).toBe(true);
       expect(created).toEqual([]);
-      expect(settingsPageStore.getState()).toEqual({ open: false, section: "canvas" });
+      expect(settingsPageStore.getState()).toEqual({ open: false, section: "general" });
     });
   });
 

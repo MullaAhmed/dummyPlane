@@ -12,18 +12,16 @@ export const settingsMessages = defineMessages({
   /** The gear menu's way to the page. */
   allSettings: "All settings…",
   sections: {
-    appearance: "Appearance",
+    general: "General",
     agents: "Agents",
     agentPresets: "Agent presets",
     fleets: "Fleets",
-    alerts: "Alerts",
-    canvas: "Canvas",
     menus: "Menus",
-    updates: "Updates",
-    help: "Help",
   },
   /** Under a section's name, in the page's header: what the section holds. */
   descriptions: {
+    general: "The theme, alerts, the canvas's layout, updates and help",
+    agents: "How agents launch, how sub-agents run and which model a task gets",
     agentPresets: "Model, skills, plugins, servers and instructions for one kind of agent",
     fleets: "Playbook, roles and defaults for one kind of mission, in this repo",
     /** `key`: the function palette's own shortcut, as the app registers it. */
@@ -36,8 +34,16 @@ export const settingsMessages = defineMessages({
     fleet: "Fleet",
     subagents: "Sub-agents",
     modelRouter: "Model router",
-    layout: "Layout",
+    /** General's groups: each was a section of its own. */
+    alerts: "Alerts",
+    canvas: "Canvas",
+    updates: "Updates",
+    help: "Help",
   },
+  /** The app's name and version, over "Check now": what a person checking for updates has. Unknown, the name alone. */
+  version: (version: string | null) => (version ? `dummyPlane ${version}` : "dummyPlane"),
+  /** Under the version: whether a newer one was found by the last check. */
+  versionState: (available: string | null) => (available ? `Version ${available} is available` : "No newer version found yet"),
   fleetAgent: "Fleet agent",
   defaultAgent: "Default agent",
   /** The first choice, and the one a fresh install has: no CLI is fixed. */

@@ -12,6 +12,7 @@ import { finishAlertsStore } from "@/app/finishAlertsSetting";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 import { subagentSettingsStore } from "@/app/subagentSettings";
 import { themeStore } from "@/app/theme";
+import { updatesStore } from "@/app/updates";
 import { fleetAgentStore } from "@/fleet/fleetAgent";
 import { SettingsHost } from "./SettingsPage";
 import { openSettings, settingsPageStore } from "./settingsStore";
@@ -63,12 +64,22 @@ const names = (content: HTMLElement) => [...content.querySelectorAll("label span
 
 it("holds every setting the gear menu offered, each in its section", async () => {
   const expected: Record<string, string[]> = {
-    appearance: ["Calm and Playful", "Electric and Energetic", "Dark and Expressive"],
+    // General holds what five sections held: the theme, the alerts, the canvas's layout, the updates and help.
+    general: [
+      "Calm and Playful",
+      "Electric and Energetic",
+      "Dark and Expressive",
+      "Windows notifications",
+      "Go to agents that ask",
+      "Alert when an agent finishes",
+      "Auto-arrange",
+      "Arrange layout",
+      "Check automatically",
+      "Check now",
+      "Troubleshooting…",
+      "Open the logs folder",
+    ],
     agents: ["Change…", "Sub-agents as terminals", "Stop finished agents", "Model router"],
-    alerts: ["Windows notifications", "Go to agents that ask", "Alert when an agent finishes"],
-    canvas: ["Auto-arrange", "Arrange layout"],
-    updates: ["Check automatically", "Check now"],
-    help: ["Troubleshooting…", "Open the logs folder"],
   };
   for (const [section, wanted] of Object.entries(expected)) {
     const text = (await show(section as SettingsSectionId)).textContent ?? "";
@@ -76,13 +87,13 @@ it("holds every setting the gear menu offered, each in its section", async () =>
   }
   // A list to choose from, not a submenu: Sub-agents at once and Arrange layout.
   expect((await show("agents")).querySelector('[data-setting="max-spawned"] [role="combobox"]')?.textContent).toBe("6");
-  expect((await show("canvas")).querySelector('[data-setting="arrange-layout"] [role="combobox"]')?.textContent).toBe("Grid");
+  expect((await show("general")).querySelector('[data-setting="arrange-layout"] [role="combobox"]')?.textContent).toBe("Grid");
 });
 
 describe("Appearance", () => {
   it("offers the three palettes as one choice, the current one marked", async () => {
     themeStore.setState({ choice: "electric" });
-    const content = await show("appearance");
+    const content = await show("general");
     const options = [...content.querySelectorAll<HTMLElement>("[data-palette-choice]")];
     expect(options.map((option) => option.getAttribute("aria-label"))).toEqual(["Calm and Playful", "Electric and Energetic", "Dark and Expressive"]);
     expect(options.map((option) => option.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
@@ -234,9 +245,24 @@ describe("Models by level, inline under the model router", () => {
   });
 });
 
+describe("Updates", () => {
+  it("says which version this is, beside Check now, where a person looks for updates (STATE-03)", async () => {
+    mockIPC((cmd) => (cmd === "plugin:app|version" ? "0.7.0" : cmd === "get_setting" ? null : cmd === "list_agents" || cmd === "list_shells" ? [] : undefined));
+    const content = await show("general");
+    const row = () => content.querySelector<HTMLElement>('[data-setting="app-version"]')!;
+    await vi.waitFor(() => expect(row().textContent).toContain("dummyPlane 0.7.0"));
+    expect(row().querySelector("button")?.textContent).toContain("Check now");
+    // A newer version found by the last check is said under it.
+    expect(row().textContent).toContain("No newer version found yet");
+    await act(async () => updatesStore.setState({ available: { version: "0.8.0", notes: "" } }));
+    expect(row().textContent).toContain("Version 0.8.0 is available");
+    await act(async () => updatesStore.setState({ available: null }));
+  });
+});
+
 describe("Alerts", () => {
   it("turns an alert off from its row: the whole row is the box's label", async () => {
-    const content = await show("alerts");
+    const content = await show("general");
     const label = content.querySelector<HTMLElement>('[data-setting="finish-alerts"] label')!;
     await act(async () => label.click());
     expect(finishAlertsStore.getState().enabled).toBe(false);
@@ -245,7 +271,7 @@ describe("Alerts", () => {
 
 describe("Canvas", () => {
   it("lists every Arrange layout, the current one chosen, and takes the one picked", async () => {
-    const content = await show("canvas");
+    const content = await show("general");
     const trigger = content.querySelector<HTMLElement>('[data-setting="arrange-layout"] [role="combobox"]')!;
     await act(async () => void trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true })));
     const options = [...document.querySelectorAll<HTMLElement>('[role="option"]')];
@@ -257,14 +283,17 @@ describe("Canvas", () => {
   });
 
   it("holds no scene files: they act on one canvas, which may not be on screen under Settings", async () => {
-    const content = await show("canvas");
+    const content = await show("general");
     expect(content.textContent).not.toMatch(/Export the workspace|Import a workspace|Export as image/);
-    expect(content.querySelectorAll("button:not([role])")).toHaveLength(0);
+    // The Canvas group holds settings alone: no button that acts.
+    const group = content.querySelector('[data-setting="auto-arrange"]')!.closest("[data-settings-group]")!;
+    expect(group.querySelector("h4")?.textContent).toBe("Canvas");
+    expect(group.querySelectorAll("button:not([role])")).toHaveLength(0);
   });
 });
 
 it("stands under the title bar and spans the window when it opens over the home screen, which has no tab strip nor rail (audit 3 F-69)", async () => {
-  await act(async () => openSettings("appearance"));
+  await act(async () => openSettings("general"));
   // In a project it starts under the tab strip, beside the rail.
   expect(document.querySelector<HTMLElement>("[data-settings-page]")!.style.top).toBe("84px");
   await act(async () => root.render(<SettingsHost home />));

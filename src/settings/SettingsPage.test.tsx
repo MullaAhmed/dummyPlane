@@ -66,14 +66,14 @@ describe("the section registry", () => {
   it("lists each section once, by an id, a name and a component, Agent presets among them", () => {
     const ids = SETTINGS_SECTIONS.map((section) => section.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual(["appearance", "agents", "agent-presets", "fleets", "alerts", "canvas", "menus", "updates", "help"]);
+    expect(ids).toEqual(["general", "agents", "agent-presets", "fleets", "menus"]);
     expect(settingsSection("agent-presets").layout).toBe("full");
     expect(settingsSection("fleets").layout).toBe("full");
   });
 
   it("reads an unknown section as the first", () => {
-    expect(settingsSection(null).id).toBe("appearance");
-    expect(settingsSection("gone" as never).id).toBe("appearance");
+    expect(settingsSection(null).id).toBe("general");
+    expect(settingsSection("gone" as never).id).toBe("general");
   });
 });
 
@@ -88,10 +88,10 @@ describe("the floating page, with no project open", () => {
       await act(async () => openSettings());
       expect(page()).not.toBeNull();
       expect(page()!.hasAttribute("data-floating")).toBe(true);
-      expect(rows().map((row) => row.textContent)).toEqual(["Appearance", "Agents", "Agent presets", "Fleets", "Alerts", "Canvas", "Menus", "Updates", "Help"]);
-      expect(chosen()?.dataset.section).toBe("appearance");
+      expect(rows().map((row) => row.textContent)).toEqual(["General", "Agents", "Agent presets", "Fleets", "Menus"]);
+      expect(chosen()?.dataset.section).toBe("general");
       expect(document.activeElement).toBe(chosen());
-      expect(page()!.querySelector("h3")?.textContent).toBe("Appearance");
+      expect(page()!.querySelector("h3")?.textContent).toBe("General");
     });
 
     it("opens on the section asked for, a full one laid out by itself", async () => {
@@ -107,15 +107,15 @@ describe("the floating page, with no project open", () => {
     });
 
     it("opens again on the section shown last", async () => {
-      await act(async () => openSettings("alerts"));
+      await act(async () => openSettings("agents"));
       await act(async () => closeSettings());
       expect(page()).toBeNull();
       await act(async () => openSettings());
-      expect(chosen()?.dataset.section).toBe("alerts");
+      expect(chosen()?.dataset.section).toBe("agents");
     });
 
     it("moves through the sections with the arrows, each shown as it is reached", async () => {
-      await act(async () => openSettings("appearance"));
+      await act(async () => openSettings("general"));
       /** A key on the row that has the keyboard; Radix moves the focus on the next task. */
       const press = async (key: string) => {
         await act(async () => {
@@ -128,9 +128,9 @@ describe("the floating page, with no project open", () => {
       expect(document.activeElement).toBe(chosen());
       expect(document.querySelector('[data-section-content="agents"]')).not.toBeNull();
       await press("End");
-      expect(chosen()?.dataset.section).toBe("help");
+      expect(chosen()?.dataset.section).toBe("menus");
       await press("ArrowUp");
-      expect(chosen()?.dataset.section).toBe("updates");
+      expect(chosen()?.dataset.section).toBe("fleets");
     });
 
     it("closes on Escape, the keyboard back on what opened it", async () => {
@@ -304,14 +304,14 @@ describe("the project's Settings tab", () => {
     expect(page()).not.toBeNull();
     expect(page()!.closest("[data-settings-workspace]")).not.toBeNull();
     expect(page()!.hasAttribute("data-floating")).toBe(false);
-    expect(rows().map((row) => row.textContent)).toEqual(["Appearance", "Agents", "Agent presets", "Fleets", "Alerts", "Canvas", "Menus", "Updates", "Help"]);
+    expect(rows().map((row) => row.textContent)).toEqual(["General", "Agents", "Agent presets", "Fleets", "Menus"]);
   });
 
   it("gives the chosen section's row the keyboard once it is drawn", async () => {
     await inProject();
-    await act(async () => openSettings("alerts"));
+    await act(async () => openSettings("agents"));
     await drawn(() => expect(document.activeElement).toBe(chosen()));
-    expect(chosen()?.dataset.section).toBe("alerts");
+    expect(chosen()?.dataset.section).toBe("agents");
   });
 
   it("takes the keyboard from what opened it, the gear or the menu's item", async () => {
@@ -329,21 +329,21 @@ describe("the project's Settings tab", () => {
     await act(async () => openSettings());
     await act(async () => workspacesStore.getState().select("c1"));
     expect(page()).toBeNull();
-    await act(async () => openSettings("alerts"));
+    await act(async () => openSettings("agents"));
     expect(created).toHaveLength(1);
     expect(workspacesStore.getState().workspaces.filter((w) => w.kind === "settings")).toHaveLength(1);
     expect(workspacesStore.getState().activeId).toBe("s1");
-    expect(chosen()?.dataset.section).toBe("alerts");
+    expect(chosen()?.dataset.section).toBe("agents");
     expect(settingsPageStore.getState().open).toBe(false);
     await drawn(() => expect(document.activeElement).toBe(chosen()));
   });
 
   it("opens on the section shown last", async () => {
     await inProject();
-    await act(async () => openSettings("alerts"));
+    await act(async () => openSettings("agents"));
     await act(async () => workspacesStore.getState().select("c1"));
     await act(async () => openSettings());
-    expect(chosen()?.dataset.section).toBe("alerts");
+    expect(chosen()?.dataset.section).toBe("agents");
   });
 
   it("leaves the keyboard where it was when it is shown from the tab strip", async () => {
@@ -467,12 +467,12 @@ describe("the project's Settings tab", () => {
         throw { kind: "db", message: "database is locked" };
       };
       const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-      await act(async () => openSettings("alerts"));
+      await act(async () => openSettings("agents"));
       expect(created).toHaveLength(1);
       expect(settingsPageStore.getState().open).toBe(true);
       expect(page()!.hasAttribute("data-floating")).toBe(true);
       expect(page()!.closest("[data-settings-workspace]")).toBeNull();
-      expect(chosen()?.dataset.section).toBe("alerts");
+      expect(chosen()?.dataset.section).toBe("agents");
       expect(workspacesStore.getState().workspaces.map((w) => w.kind)).toEqual(["canvas"]);
       expect(active()?.kind).toBe("canvas");
       // The failure is told in the log, not thrown at whoever asked: nothing is left unhandled.

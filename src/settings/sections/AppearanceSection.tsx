@@ -11,12 +11,15 @@ import { GroupBlock, SETTING_HINT, SettingsGroup } from "../parts";
  * A palette in a small frame: its ground, and its ink as two lines of text would stand on it. Lines, not a dot: the
  * round dot is an agent's mark (docs/design-system.md, Marks).
  */
-function Preview({ palette }: { palette: ThemeChoice }) {
+function Preview({ palette, chosen }: { palette: ThemeChoice; chosen: boolean }) {
   const { canvas, accent } = PALETTES[palette];
   return (
-    <span aria-hidden className="flex h-14 flex-col justify-center gap-1.5 rounded-md px-3 ring-1 ring-dp-line ring-inset" style={{ backgroundColor: canvas }}>
+    <span aria-hidden className="relative flex h-14 flex-col justify-center gap-1.5 rounded-md px-3 ring-1 ring-dp-line ring-inset" style={{ backgroundColor: canvas }}>
       <span className="h-1.5 w-3/5 rounded-xs" style={{ backgroundColor: accent }} />
       <span className="h-1.5 w-2/5 rounded-xs" style={{ backgroundColor: accent }} />
+      {/* The chosen one says so by a mark, not by its tint and border alone: on the frame, in the palette's own ink, so the
+          name under it keeps its line whole whichever is chosen. */}
+      {chosen && <Check data-chosen-mark className="absolute top-2 right-2 size-4" style={{ color: accent }} />}
     </span>
   );
 }
@@ -48,12 +51,9 @@ export function AppearanceSection() {
             // The keyboard's ring stands 2 px off the card, so it never reads as the chosen one's border.
             className="h-auto w-full flex-col items-stretch gap-2 rounded-lg p-2 text-left focus-visible:ring-offset-2 focus-visible:ring-offset-dp-surface"
           >
-            <Preview palette={palette} />
-            <span className="flex min-w-0 items-center gap-2 text-(length:--text-ui)">
-              <span className="min-w-0 flex-1 truncate">{t.palettes[palette]}</span>
-              {/* The chosen one says so by a mark, not by its tint and border alone. */}
-              {palette === choice && <Check aria-hidden className="size-4 shrink-0 text-dp-accent-ink" />}
-            </span>
+            <Preview palette={palette} chosen={palette === choice} />
+            {/* Whole, on two lines in a narrow column: three names cut to "Dark and Express…" told nothing apart. */}
+            <span className="min-w-0 text-(length:--text-ui) leading-4 text-pretty whitespace-normal">{t.palettes[palette]}</span>
           </ToggleGroupItem>
         ))}
       </ToggleGroup>

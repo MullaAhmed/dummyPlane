@@ -10,13 +10,13 @@ import { SettingsGroup, ToggleRow } from "../parts";
 /** Alerts: what tells you an agent asks or finishes. */
 export function AlertsSection() {
   const t = useMessages(shellMessages).settings;
-  const hints = useMessages(settingsMessages).hints;
+  const { hints, groups } = useMessages(settingsMessages);
   const nativeNotifications = useNativeNotifications();
   const followWaiting = useFollowWaiting();
   const finishAlerts = useFinishAlerts();
   const cornerWidget = useCornerWidget();
   return (
-    <SettingsGroup>
+    <SettingsGroup label={groups.alerts}>
       <ToggleRow
         data-setting="native-notifications"
         label={t.nativeNotifications}

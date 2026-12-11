@@ -1,14 +1,10 @@
 import { lazy, type ComponentType } from "react";
-import { Bell, Bot, LayoutGrid, LifeBuoy, Menu, Network, Palette, RefreshCw, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Bot, Menu, Network, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { FUNCTIONS_SHORTCUT } from "@/commands/shortcuts";
 import { keyLabel } from "@/i18n/format";
 import type { settingsMessages } from "./messages";
 import { AgentsSection } from "./sections/AgentsSection";
-import { AlertsSection } from "./sections/AlertsSection";
-import { AppearanceSection } from "./sections/AppearanceSection";
-import { CanvasSection } from "./sections/CanvasSection";
-import { HelpSection } from "./sections/HelpSection";
-import { UpdatesSection } from "./sections/UpdatesSection";
+import { GeneralSection } from "./sections/GeneralSection";
 
 /*
  * The Settings page's sections, in the order of its list: the one place a section is registered. The page
@@ -45,15 +41,11 @@ const FleetTypesSection = lazy(() => import("@/fleetTypes/FleetTypesSection"));
 const MenusSection = lazy(() => import("./sections/MenusSection"));
 
 export const SETTINGS_SECTIONS = [
-  { id: "appearance", label: (t) => t.sections.appearance, icon: Palette, component: AppearanceSection, layout: "form" },
-  { id: "agents", label: (t) => t.sections.agents, icon: Bot, component: AgentsSection, layout: "form" },
+  { id: "general", label: (t) => t.sections.general, icon: Settings, description: (t) => t.descriptions.general, component: GeneralSection, layout: "form" },
+  { id: "agents", label: (t) => t.sections.agents, icon: Bot, description: (t) => t.descriptions.agents, component: AgentsSection, layout: "form" },
   { id: "agent-presets", label: (t) => t.sections.agentPresets, icon: SlidersHorizontal, description: (t) => t.descriptions.agentPresets, component: AgentPresetsSection, layout: "full" },
   { id: "fleets", label: (t) => t.sections.fleets, icon: Network, description: (t) => t.descriptions.fleets, component: FleetTypesSection, layout: "full" },
-  { id: "alerts", label: (t) => t.sections.alerts, icon: Bell, component: AlertsSection, layout: "form" },
-  { id: "canvas", label: (t) => t.sections.canvas, icon: LayoutGrid, component: CanvasSection, layout: "form" },
   { id: "menus", label: (t) => t.sections.menus, icon: Menu, description: (t) => t.descriptions.menus(keyLabel(FUNCTIONS_SHORTCUT)), component: MenusSection, layout: "full" },
-  { id: "updates", label: (t) => t.sections.updates, icon: RefreshCw, component: UpdatesSection, layout: "form" },
-  { id: "help", label: (t) => t.sections.help, icon: LifeBuoy, component: HelpSection, layout: "form" },
 ] as const satisfies readonly SettingsSection[];
 
 export type SettingsSectionId = (typeof SETTINGS_SECTIONS)[number]["id"];

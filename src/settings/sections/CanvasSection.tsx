@@ -18,7 +18,7 @@ export function CanvasSection() {
   const autoArrange = useAutoArrange();
   const arrangeLayout = useArrangeLayout();
   return (
-    <SettingsGroup label={s.groups.layout}>
+    <SettingsGroup label={s.groups.canvas}>
       <ToggleRow data-setting="auto-arrange" label={t.autoArrange} hint={s.hints.autoArrange} checked={autoArrange} onCheckedChange={(on) => void setAutoArrange(on, arrangeShown)} />
       {/* The shape Arrange, a group's Arrange and Auto-arrange give the canvas. */}
       <SettingRow

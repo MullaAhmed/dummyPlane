@@ -10,9 +10,9 @@ import { ButtonRow, GroupBlock, SETTING_HINT, SettingsGroup } from "../parts";
 /** Help: what dummyPlane sees on this PC, and its logs. */
 export function HelpSection() {
   const t = useMessages(shellMessages).settings;
-  const hints = useMessages(settingsMessages).hints;
+  const { hints, groups } = useMessages(settingsMessages);
   return (
-    <SettingsGroup>
+    <SettingsGroup label={groups.help}>
       <GroupBlock>
       <p className={SETTING_HINT}>{hints.help}</p>
       <ButtonRow>
