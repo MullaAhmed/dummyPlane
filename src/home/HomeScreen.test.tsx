@@ -66,3 +66,21 @@ it("hides the projects while Settings stands over the home screen, so no cut sli
   await act(async () => root.unmount());
   host.remove();
 });
+
+it("opens Settings from a gear in its title bar, and closes it from there: Home has no rail (Settings audit NAV-01)", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<HomeScreen />));
+  const gear = host.querySelector<HTMLButtonElement>("[data-settings-toggle]")!;
+  expect(gear.getAttribute("aria-label")).toBe("Settings");
+  expect(gear.getAttribute("aria-expanded")).toBe("false");
+  await act(async () => gear.click());
+  expect(settingsPageStore.getState().open).toBe(true);
+  expect(gear.getAttribute("aria-expanded")).toBe("true");
+  // The page stands under the title bar: the gear stays in reach, and closes it.
+  await act(async () => gear.click());
+  expect(settingsPageStore.getState().open).toBe(false);
+  await act(async () => root.unmount());
+  host.remove();
+});

@@ -1,17 +1,18 @@
 import { useEffect } from "react";
-import { FolderPlus, LifeBuoy } from "lucide-react";
+import { FolderPlus, LifeBuoy, Settings } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { agentsStore } from "@/agents/agentsStore";
 import { toastError } from "@/lib/errorToast";
 import { messages, useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { AccentButton } from "@/shell/buttons";
+import { AccentButton, IconButton } from "@/shell/buttons";
+import { shellMessages } from "@/shell/messages";
 import { SearchField } from "@/shell/SearchField";
 import { TitleBar } from "@/shell/TitleBar";
 import { showTroubleshooting } from "@/shell/troubleshoot";
 import { UpdateChip } from "@/shell/UpdateDialog";
 import { WaitingElsewhere } from "@/shell/WaitingElsewhere";
-import { useSettingsPage } from "@/settings/settingsStore";
+import { closeSettings, openSettings, useSettingsPage } from "@/settings/settingsStore";
 import { projectsStore, useProjects } from "@/store/projects";
 import { addProject } from "./addProject";
 import { GettingStarted, gettingStartedShown, useHasAgent } from "./GettingStarted";
@@ -21,6 +22,7 @@ import { ProjectCard } from "./ProjectCard";
 /** Projects as glass cards under the title bar; a click opens one on its last workspace. */
 export function HomeScreen() {
   const t = useMessages(homeMessages);
+  const shell = useMessages(shellMessages);
   const projects = useProjects((s) => s.projects);
   const hasAgent = useHasAgent();
   const settingsOpen = useSettingsPage((s) => s.open);
@@ -36,7 +38,24 @@ export function HomeScreen() {
 
   return (
     <div className="dp-ambient flex h-screen w-screen flex-col">
-      <TitleBar leading={<><span data-tauri-drag-region="" className="text-(length:--text-ui) font-medium text-dp-text">dummyPlane</span><WaitingElsewhere /></>} center={<SearchField />} trailing={<UpdateChip />} />
+      <TitleBar leading={<><span data-tauri-drag-region="" className="text-(length:--text-ui) font-medium text-dp-text">dummyPlane</span><WaitingElsewhere /></>} center={<SearchField />} trailing={
+          <>
+            <UpdateChip />
+            {/* The way into Settings by the pointer: Home has no rail, and Ctrl+, was the only way in (the Settings audit of
+                2026-12-11, NAV-01). The gear of the rail, here in the title bar: it opens the floating page, closes it when it
+                is open, and is where the page gives the keyboard back. */}
+            <IconButton
+              data-settings-toggle
+              label={shell.activityRail.settings}
+              aria-expanded={settingsOpen}
+              onClick={() => (settingsOpen ? closeSettings() : void openSettings())}
+              className={cn(settingsOpen && "bg-dp-hover text-dp-text")}
+            >
+              <Settings />
+            </IconButton>
+          </>
+        }
+      />
       {/* The scroller starts below the title bar: scrolled cards never slide under it. */}
       {/* Settings opened from here stands over the page: the page is hidden under it, so no cut sliver of it shows around the card (audit 3 F-69). */}
       <div className={cn("min-h-0 flex-1 overflow-auto", settingsOpen && "invisible")} inert={settingsOpen}>
