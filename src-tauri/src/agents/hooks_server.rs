@@ -42,6 +42,9 @@ const GUARD_MAX_COMMAND: usize = 256 * 1024;
 /// that matter (names, a mode, a folder, a message) are far shorter.
 const SALVAGED_TEXT: usize = 4 * 1024;
 
+/// How much of a submitted prompt `HookHit::prompt` keeps: its first words are all the quick note shows.
+const PROMPT_START: usize = 400;
+
 /// A hook event that changes a terminal's activity.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HookHit {
@@ -52,6 +55,26 @@ pub struct HookHit {
     pub session_ended: bool,
     /// What a waiting agent says it waits for, cleaned.
     pub message: Option<String>,
+    /// The user sent the agent a prompt (Claude's and Codex's `UserPromptSubmit`, Gemini's
+    /// `BeforeAgent`): its start, `PROMPT_START` characters at most, empty when the body gave none.
+    pub prompt: Option<String>,
+}
+
+/// The prompt a hook says was submitted, its start only; None for any other event.
+fn submitted_prompt(source: HookSource, json: &Value) -> Option<String> {
+    let event = json["hook_event_name"].as_str().unwrap_or_default();
+    let submitted = match source {
+        HookSource::Claude | HookSource::Codex => event == "UserPromptSubmit",
+        HookSource::Gemini => event == "BeforeAgent",
+    };
+    submitted.then(|| {
+        json["prompt"]
+            .as_str()
+            .unwrap_or_default()
+            .chars()
+            .take(PROMPT_START)
+            .collect()
+    })
 }
 
 /// What the server reports, and the questions it forwards.
@@ -701,12 +724,14 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
                 _ => json["message"].as_str().and_then(clean_message),
             })
             .flatten();
+        let prompt = submitted_prompt(source, &json);
         sink.hit(HookHit {
             node_id,
             source,
             activity,
             session_ended,
             message,
+            prompt,
         });
     }
     (204, None)
@@ -949,7 +974,7 @@ mod tests {
                 server.port,
                 "POST",
                 path,
-                br#"{"hook_event_name":"UserPromptSubmit"}"#
+                br#"{"hook_event_name":"UserPromptSubmit","prompt":"Fix the login redirect"}"#
             ),
             204
         );
@@ -961,7 +986,15 @@ mod tests {
                 activity: Activity::Working,
                 session_ended: false,
                 message: None,
+                prompt: Some("Fix the login redirect".into()),
             }
+        );
+        // A tool that ran is work too, but no prompt.
+        let ran = br#"{"hook_event_name":"PostToolUse","prompt":"not one"}"#;
+        assert_eq!(send(server.port, "POST", path, ran), 204);
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(5)).unwrap().prompt,
+            None
         );
         let waiting =
             br#"{"hook_event_name":"Notification","notification_type":"permission_prompt"}"#;
@@ -1023,7 +1056,18 @@ mod tests {
                 activity: Activity::Idle,
                 session_ended: false,
                 message: None,
+                prompt: None,
             }
+        );
+        let asked = br#"{"hook_event_name":"UserPromptSubmit","session_id":"x"}"#;
+        assert_eq!(send(server.port, "POST", codex_path, asked), 204);
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(5))
+                .unwrap()
+                .prompt
+                .as_deref(),
+            Some(""),
+            "a prompt the body does not give is still a prompt"
         );
     }
 
@@ -1041,8 +1085,8 @@ mod tests {
         );
         let hit = next();
         assert_eq!(
-            (hit.source, hit.activity),
-            (HookSource::Gemini, Activity::Working)
+            (hit.source, hit.activity, hit.prompt.as_deref()),
+            (HookSource::Gemini, Activity::Working, Some("hi"))
         );
         let ask = br#"{"hook_event_name":"Notification","notification_type":"ToolPermission","message":"Run ls?"}"#;
         assert_eq!(post(ask), 204);

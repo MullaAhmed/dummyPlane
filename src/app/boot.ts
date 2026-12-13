@@ -7,6 +7,7 @@ import { agentActivitySnapshot, onAgentActivity } from "@/ipc/activity";
 import { onAgentSubagents } from "@/ipc/mcp";
 import { onPtyExit, ptyList } from "@/ipc/pty";
 import { installMcp } from "@/mcp/router";
+import { forgetPrompted, installQuickNoteSeed } from "@/mcp/quickNoteSeed";
 import { installSeenNotifications } from "@/notifications/seen";
 import { connectNotifications, loadNotifications } from "@/notifications/store";
 import { installMissionClock } from "@/mission/clock";
@@ -87,9 +88,12 @@ export function boot(): Promise<void> {
       forgetLivePty(nodeId);
       terminalStatusStore.getState().set(nodeId, { state: "exited", code: exitCode });
       agentActivityStore.getState().remove(nodeId);
+      forgetPrompted(nodeId);
     });
     // Listened to before the snapshot: no change can fall between the two.
     await onAgentActivity((event) => agentActivityStore.getState().apply(event));
+    // The user's first prompt to an agent: its quick note stands beside it at once.
+    await installQuickNoteSeed();
     await onAgentSubagents(({ nodeId, running }) => subagentsStore.getState().set(nodeId, running));
     const activity = await agentActivitySnapshot();
     agentActivityStore.getState().load(activity.activities);

@@ -6,7 +6,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { agentChanged } from "@/agents/agentChanges";
 import { canvasStore } from "@/canvas/canvasStore";
 import { createNodeElement } from "@/canvas/nodeElement";
-import { agentNoteOf } from "@/nodes/note/agentNote";
+import { agentNoteOf, seedAgentNote } from "@/nodes/note/agentNote";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { quickNoteTool } from "./agentTools";
@@ -82,5 +82,27 @@ describe("quick_note tells the user (audit 3 F-56)", () => {
     await quickNoteTool("batman", { text: "Read the whole auth module first" });
     await quickNoteTool("batman", { text: "  " });
     expect(agentChanged).not.toHaveBeenCalled();
+  });
+});
+
+describe("quick_note after the note seeded from the first prompt", () => {
+  it("makes the note the agent's own: told and undone as a note made, the agent told it wrote one", async () => {
+    await seedAgentNote("batman", "Fix the login redirect");
+    const id = noteId();
+    expect(agentChanged).not.toHaveBeenCalled();
+    expect(await quickNoteTool("batman", { text: "Fix login redirect" })).toMatchObject({ content: [{ text: "Quick note written beside your terminal." }] });
+    expect(noteId()).toBe(id);
+    expect(told()).toMatchObject({ text: "Batman made a quick note", nodeId: id });
+    expect(await told().undo?.()).toEqual({ done: true });
+    expect(agentNoteOf(elements.filter((e) => !e.isDeleted), "batman")).toBeNull();
+  });
+
+  it("rewrites the agent's note as before once its seed was replaced", async () => {
+    await seedAgentNote("batman", "Fix the login redirect");
+    await quickNoteTool("batman", { text: "Fix login redirect" });
+    await quickNoteTool("batman", { text: "Run the tests" });
+    expect(told()).toMatchObject({ text: "Batman updated its quick note" });
+    expect(await told().undo?.()).toEqual({ done: true });
+    expect(noteText(noteId())).toBe("Fix login redirect");
   });
 });

@@ -26,3 +26,14 @@ export const agentActivitySnapshot = () => call<ActivitySnapshot>("agent_activit
 export function onAgentActivity(handler: (event: ActivityEvent) => void): Promise<UnlistenFn> {
   return listen<ActivityEvent>("agent-activity", (event) => handler(event.payload));
 }
+
+/** Mirrors Rust's `PromptEvent`: the user sent the agent a prompt, of which `prompt` is the start (empty when its hook gave none). */
+export interface PromptEvent {
+  nodeId: string;
+  /** Untrusted: the user's own words, or what was pasted. */
+  prompt: string;
+}
+
+export function onAgentPrompt(handler: (event: PromptEvent) => void): Promise<UnlistenFn> {
+  return listen<PromptEvent>("agent-prompt", (event) => handler(event.payload));
+}

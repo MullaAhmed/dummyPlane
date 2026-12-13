@@ -22,8 +22,8 @@ import { followChildReport } from "@/agents/carriedSteps";
 import { markReported, MAX_SPAWN_DEPTH, spawnedByOf } from "@/agents/spawnFamily";
 import { routerLevels, WORK_KINDS } from "@/agents/spawnModel";
 import { onAgentReported } from "@/nodes/terminal/minimize";
-import { agentNoteOf, checkAgentNote, NOTE_CHARS, NOTE_LINES, NOTE_WORDS, writeAgentNote } from "@/nodes/note/agentNote";
-import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
+import { agentNoteOf, checkAgentNote, NOTE_CHARS, NOTE_LINES, NOTE_WORDS, takeSeed, writeAgentNote } from "@/nodes/note/agentNote";
+import { isManagerRecord, nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { splitGenerated } from "@/openui/detect";
 import { editMessages } from "./editMessages";
@@ -141,6 +141,12 @@ export const AGENT_ONLY = new Set(["declarer_etapes", "etape", "rendre_compte", 
  */
 export const keepsQuickNote = (nodeId: string) => !spawnedByOf(nodeId) && !memberOf(nodeId, { evenUnsent: true });
 
+/** Whether `./router` lists quick_note to the node: an agent's terminal, neither a Manager nor a Decider, that keeps a note. */
+export function offersQuickNote(nodeId: string): boolean {
+  const record = nodesStore.getState().nodes[nodeId];
+  return record?.kind === "terminal" && !isManagerRecord(record) && !terminalOf(record)?.decider && keepsQuickNote(nodeId);
+}
+
 /** quick_note: listed to a top agent only (`keepsQuickNote`). */
 export function quickNoteSpec() {
   const d = t().tools;
@@ -165,10 +171,13 @@ export async function quickNoteTool(nodeId: string, args: Record<string, unknown
   }
   // What the note said before, to put back (an Undo that never undoes a later change).
   const found = noteOfAgent(nodeId);
+  // The note dummyPlane seeded from the user's first prompt becomes the agent's own: told, and undone, as new.
+  const seeded = takeSeed(nodeId, found?.before);
   const written = await writeAgentNote(nodeId, check.text);
   if (!written) return refused(n.noCanvas);
-  told(nodeId, written === "created", check.text, found?.before);
-  return said(written === "created" ? n.created : n.updated);
+  const created = written === "created" || seeded;
+  told(nodeId, created, check.text, found?.before);
+  return said(created ? n.created : n.updated);
 }
 
 /** The agent's own quick note now (its node id), and the text it holds. */

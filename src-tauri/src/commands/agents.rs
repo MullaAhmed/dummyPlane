@@ -447,6 +447,24 @@ fn on_hook(app: &AppHandle, hit: HookHit) {
     if let Some(change) = change {
         emit(app, &change);
     }
+    // After the activity: the frontend seeds the agent's quick note from it (`@/mcp/quickNoteSeed`).
+    if let Some(prompt) = hit.prompt {
+        let _ = app.emit(
+            "agent-prompt",
+            PromptEvent {
+                node_id: hit.node_id,
+                prompt,
+            },
+        );
+    }
+}
+
+/// The user sent an agent a prompt: its start (`HookHit::prompt`).
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct PromptEvent {
+    node_id: String,
+    prompt: String,
 }
 
 /// True when the local server runs: hooks, status line and MCP tools need it.

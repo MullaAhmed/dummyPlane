@@ -9,7 +9,7 @@ import { createNodeElement, NODE_SIZE } from "@/canvas/nodeElement";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { entranceStore, forgetEntrances } from "@/canvas/entranceSignal";
-import { agentNoteOf, checkAgentNote, sentencesOf, writeAgentNote } from "./agentNote";
+import { agentNoteOf, checkAgentNote, seedAgentNote, seedNoteText, sentencesOf, takeSeed, writeAgentNote } from "./agentNote";
 import { linkFor, NOTE_GAP, noteLinkOf, withNoteLink } from "./link";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { NEVER: "NEVER", IMMEDIATELY: "IMMEDIATELY" } }));
@@ -146,5 +146,82 @@ describe("writeAgentNote", () => {
     const before = Object.keys(nodesStore.getState().nodes).length;
     expect(await writeAgentNote("batman", "Plan the work")).toBeNull();
     expect(Object.keys(nodesStore.getState().nodes)).toHaveLength(before);
+  });
+});
+
+describe("seedNoteText", () => {
+  it("quotes the prompt's first words, its first letter raised, and marks a cut", () => {
+    expect(seedNoteText("fix the login redirect")).toBe("Fix the login redirect");
+    expect(seedNoteText("another bug the note should show up right after the 1st message")).toBe("Another bug the note should show…");
+    expect(seedNoteText("  is all\nthe local stuff on local main")).toBe("Is all the local stuff on…");
+    expect(seedNoteText("ok. ship it")).toBe("Ok. ship it");
+  });
+
+  it("stops before forty characters, and cuts a first word longer than that", () => {
+    expect(seedNoteText("internationalization localization accessibility")).toBe("Internationalization localization…");
+    expect(seedNoteText("d:\\Projects\\opensession\\BOS-Mono\\backend\\app\\routes.py is broken")).toHaveLength(40);
+  });
+
+  it("leaves out pasted images and markup, names a link by its site", () => {
+    expect(seedNoteText("[Image #1] this ui is wrong")).toBe("This ui is wrong");
+    expect(seedNoteText('<pasted_content id="7f2e">Plan the release</pasted_content>')).toBe("Plan the release");
+    expect(seedNoteText("https://github.com/open-session/BOS-Frontend/pull/982 review")).toBe("github.com review");
+    expect(seedNoteText("look at https://www.example.org/a?b=c")).toBe("Look at example.org");
+  });
+
+  it("is null when no word is left", () => {
+    expect(seedNoteText("")).toBeNull();
+    expect(seedNoteText("[Image #1] [Image #2] -> ...")).toBeNull();
+  });
+});
+
+describe("seedAgentNote", () => {
+  it("writes the agent's note when it has none, marked as the agent's, and seen arriving", async () => {
+    const canvas = fakeCanvas([terminal("batman", 100, 50)]);
+    forgetEntrances();
+    expect(await seedAgentNote("batman", "Fix the login redirect")).toBe("written");
+    const id = agentNoteOf(canvas.elements(), "batman")!;
+    expect(textOf(id)).toBe("Fix the login redirect");
+    expect(Object.keys(entranceStore.getState().entering)).toEqual([id]);
+    expect(revealNode).not.toHaveBeenCalled();
+    takeSeed("batman", undefined);
+  });
+
+  it("leaves a note the agent already has, as a resumed agent's", async () => {
+    const canvas = fakeCanvas([terminal("batman")]);
+    await writeAgentNote("batman", "Review the PR");
+    expect(await seedAgentNote("batman", "Look again")).toBe("hasNote");
+    expect(textOf(agentNoteOf(canvas.elements(), "batman")!)).toBe("Review the PR");
+    expect(takeSeed("batman", "Review the PR")).toBe(false);
+  });
+
+  it("is replaced, never doubled, by a quick_note that comes at once", async () => {
+    const canvas = fakeCanvas([terminal("batman")]);
+    const [seeded, written] = await Promise.all([seedAgentNote("batman", "Fix the login redirect"), writeAgentNote("batman", "Fix login redirect")]);
+    expect([seeded, written]).toEqual(["written", "updated"]);
+    const notes = canvas.elements().filter((e) => e.id !== "batman");
+    expect(notes).toHaveLength(1);
+    expect(textOf(notes[0].id)).toBe("Fix login redirect");
+    takeSeed("batman", undefined);
+  });
+
+  it("writes nothing for a terminal on no loaded canvas", async () => {
+    fakeCanvas([]);
+    expect(await seedAgentNote("batman", "Fix the login redirect")).toBe("noCanvas");
+  });
+});
+
+describe("takeSeed", () => {
+  it("says the note still shows its seed once, and forgets it", async () => {
+    fakeCanvas([terminal("batman")]);
+    await seedAgentNote("batman", "Fix the login redirect");
+    expect(takeSeed("batman", "Fix the login redirect")).toBe(true);
+    expect(takeSeed("batman", "Fix the login redirect")).toBe(false);
+  });
+
+  it("says no once the user rewrote the seed", async () => {
+    fakeCanvas([terminal("batman")]);
+    await seedAgentNote("batman", "Fix the login redirect");
+    expect(takeSeed("batman", "My own words")).toBe(false);
   });
 });

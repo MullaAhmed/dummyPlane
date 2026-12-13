@@ -19,4 +19,6 @@ export const noteMessages = defineMessages({
   undo: "Undo",
   notFound: "Note not found",
   addFailed: "Could not add the note",
+  /** An agent's note from the user's first prompt, when that prompt has no words (an image alone): the agent's own replaces it. */
+  seedFallback: "New task",
 });
