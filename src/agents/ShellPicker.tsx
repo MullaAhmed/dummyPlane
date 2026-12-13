@@ -1,15 +1,12 @@
-import { ArrowLeft, Check, GitBranch, SquareChevronRight, SquareTerminal, Terminal, type LucideIcon } from "lucide-react";
+import { Check, GitBranch, SquareChevronRight, SquareTerminal, Terminal, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import type { ShellKind } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
 import { SHELL_LABELS } from "@/nodes/terminal/launch";
 import { AGENTS } from "./catalog";
-import { BACK } from "./InstallPrompt";
 import { agentsMessages } from "./messages";
-
-/** A shell of the list: a full-width row, so no press scale. */
-const ROW = "h-auto w-full justify-start gap-2.5 rounded-md border-0 px-2 py-1.5 text-left font-normal whitespace-normal active:scale-100";
+import { brandTile, FOOT, MenuBack, NAME, ROW, SUB, TILE } from "./menuRows";
 
 /** What each shell is drawn with: PowerShell's prompt, cmd's window, Git's branch, a plain prompt for the Unix ones. */
 const SHELL_ICONS: Record<ShellKind, LucideIcon> = {
@@ -24,13 +21,9 @@ const SHELL_ICONS: Record<ShellKind, LucideIcon> = {
 /** A shell's icon, in the Shell agent's chip: the same as its row in the ＋ menu. */
 export function ShellIcon({ shell, className }: { shell: ShellKind; className?: string }) {
   const Icon = SHELL_ICONS[shell];
-  const tint = AGENTS.shell.tint;
   return (
-    <span
-      className={cn("grid size-7 shrink-0 place-items-center rounded-md", className)}
-      style={{ backgroundColor: `color-mix(in srgb, ${tint} 18%, transparent)` }}
-    >
-      <Icon className="size-4" />
+    <span className={cn(TILE, className)} style={brandTile(AGENTS.shell.tint)}>
+      <Icon />
     </span>
   );
 }
@@ -43,11 +36,9 @@ export function ShellPicker(props: { shells: readonly ShellKind[]; chosen: Shell
   const { shells, chosen, hint, onBack, onPick } = props;
   const t = useMessages(agentsMessages).shellPicker;
   return (
-    <div className="grid gap-2 p-1">
-      <Button type="button" variant="ghost" size="xs" onClick={onBack} className={BACK}>
-        <ArrowLeft className="size-3.5" /> {t.title}
-      </Button>
-      <div role="group" aria-label={t.title} className="grid gap-0.5">
+    <div className="flex flex-col">
+      <MenuBack onClick={onBack}>{t.title}</MenuBack>
+      <div role="group" aria-label={t.title} className="mt-1 flex flex-col">
         {shells.map((shell) => (
           <Button
             key={shell}
@@ -61,14 +52,14 @@ export function ShellPicker(props: { shells: readonly ShellKind[]; chosen: Shell
           >
             <ShellIcon shell={shell} />
             <span className="min-w-0 flex-1">
-              <span className="block text-(length:--text-ui) font-medium text-dp-text">{SHELL_LABELS[shell]}</span>
-              <span className="block text-(length:--text-ui) leading-5 text-dp-text-2">{t.hints[shell]}</span>
+              <span className={NAME}>{SHELL_LABELS[shell]}</span>
+              <span className={SUB}>{t.hints[shell]}</span>
             </span>
-            {shell === chosen && <Check className="size-3.5 text-dp-accent-ink" />}
+            <span className="grid size-3.5 shrink-0 place-items-center">{shell === chosen && <Check className="size-3.5 text-dp-accent-ink" />}</span>
           </Button>
         ))}
       </div>
-      <p className="border-t border-dp-line px-2 pt-2 text-(length:--text-ui) leading-5 text-dp-text-2">{hint}</p>
+      <p className={FOOT}>{hint}</p>
     </div>
   );
 }

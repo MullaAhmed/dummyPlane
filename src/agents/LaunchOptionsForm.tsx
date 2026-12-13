@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { ArrowLeft, FolderOpen } from "lucide-react";
+import { FolderOpen } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
@@ -11,6 +11,7 @@ import { SHELL_LABELS } from "@/nodes/terminal/launch";
 import type { LaunchOptions } from "./launchAgent";
 import { pickFolder } from "./launchFolder";
 import { agentsMessages } from "./messages";
+import { FIELD, MenuBack, NOTE } from "./menuRows";
 
 // A field's name: a native label in the section label's style (shadcn's Label would resize it, and .dp-label is never resized), as in the loops dialog.
 const LABEL = "dp-label";
@@ -34,6 +35,10 @@ export function LaunchOptionsForm(props: {
   const t = useMessages(agentsMessages).options;
   const id = useId();
   const set = (patch: Partial<LaunchOptions>) => onChange({ ...value, ...patch });
+  // In the ＋ menu (a view with its Back), labels and notes sit on the menu's text column, the fields' boxes 8 px further
+  // out, as the rows' fills are; in a dialog they keep the dialog's one edge with its title.
+  const label = cn(LABEL, onBack && "px-2");
+  const note = cn(NOTE, !onBack && "px-0");
   const browse = async () => {
     const picked = await pickFolder(value.cwd);
     if (picked) set({ cwd: picked });
@@ -41,15 +46,11 @@ export function LaunchOptionsForm(props: {
 
   return (
     <div className={cn("grid gap-3", className)}>
-      {onBack && (
-        <Button type="button" variant="ghost" size="xs" onClick={onBack} className="-ml-2 justify-self-start text-dp-text-2 hover:text-dp-text">
-          <ArrowLeft className="size-3.5" /> {title ?? t.title}
-        </Button>
-      )}
+      {onBack && <MenuBack onClick={onBack}>{title ?? t.title}</MenuBack>}
       {/* What a Custom terminal is for comes first; the rest only says where and how it runs. */}
       {showCommand && (
-        <div className="grid gap-1.5">
-          <label htmlFor={`${id}-command`} className={LABEL}>
+        <div className="grid gap-1">
+          <label htmlFor={`${id}-command`} className={label}>
             {t.command}
           </label>
           <Input
@@ -61,18 +62,18 @@ export function LaunchOptionsForm(props: {
             spellCheck={false}
             autoComplete="off"
             aria-describedby={`${id}-command-hint`}
-            className="h-8 font-mono text-xs"
+            className={cn(FIELD, "font-mono text-xs md:text-xs")}
           />
-          <p id={`${id}-command-hint`} className="text-xs text-dp-text-2">
+          <p id={`${id}-command-hint`} className={note}>
             {t.commandHint}
           </p>
         </div>
       )}
-      <div className="grid gap-1.5">
-        <label htmlFor={`${id}-folder`} className={LABEL}>
+      <div className="grid gap-1">
+        <label htmlFor={`${id}-folder`} className={label}>
           {t.folder}
         </label>
-        <div className="flex gap-1.5">
+        <div className="flex gap-1">
           {/* Read-only, not disabled: the path stays focusable and selectable to copy it. */}
           <Input
             id={`${id}-folder`}
@@ -82,28 +83,28 @@ export function LaunchOptionsForm(props: {
             spellCheck={false}
             autoComplete="off"
             aria-describedby={folderLocked !== undefined ? `${id}-folder-hint` : undefined}
-            className={cn("h-8 font-mono text-xs", folderLocked !== undefined && "text-dp-text-2")}
+            className={cn(FIELD, "font-mono text-xs md:text-xs", folderLocked !== undefined && "text-dp-text-2")}
           />
           {folderLocked === undefined && (
             <Hint label={t.browse}>
-              <Button type="button" variant="outline" size="icon" aria-label={t.browse} onClick={() => void browse()}>
+              <Button type="button" variant="outline" size="icon" aria-label={t.browse} onClick={() => void browse()} className="border-dp-line bg-dp-field text-dp-text-2 hover:border-dp-line-strong hover:bg-dp-field hover:text-dp-text">
                 <FolderOpen />
               </Button>
             </Hint>
           )}
         </div>
         {folderLocked !== undefined && (
-          <p id={`${id}-folder-hint`} className="text-xs text-dp-text-2">
+          <p id={`${id}-folder-hint`} className={note}>
             {folderLocked}
           </p>
         )}
       </div>
-      <div className="grid gap-1.5">
-        <label htmlFor={`${id}-shell`} className={LABEL}>
+      <div className="grid gap-1">
+        <label htmlFor={`${id}-shell`} className={label}>
           {t.shell}
         </label>
         <Select value={value.shell} onValueChange={(shell) => set({ shell: shell as ShellKind })}>
-          <SelectTrigger id={`${id}-shell`} className="h-8 w-full">
+          <SelectTrigger id={`${id}-shell`} className={cn(FIELD, "w-full pr-2")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -115,11 +116,11 @@ export function LaunchOptionsForm(props: {
           </SelectContent>
         </Select>
       </div>
-      <div className="grid gap-1.5">
-        <label htmlFor={`${id}-title`} className={LABEL}>
+      <div className="grid gap-1">
+        <label htmlFor={`${id}-title`} className={label}>
           {t.titleField}
         </label>
-        <Input id={`${id}-title`} value={value.title} onChange={(e) => set({ title: e.target.value })} placeholder={t.automatic} autoComplete="off" className="h-8" />
+        <Input id={`${id}-title`} value={value.title} onChange={(e) => set({ title: e.target.value })} placeholder={t.automatic} autoComplete="off" className={FIELD} />
       </div>
       {footer}
     </div>

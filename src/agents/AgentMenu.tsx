@@ -5,7 +5,6 @@ import { useMenuEntries } from "@/menus/useMenuEntries";
 import { useUiRequest } from "@/commands/uiRequests";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { Separator } from "@/components/ui/separator";
 import { useFleetTypeChoices } from "@/fleetTypes/choice";
 import { GreyedHint } from "@/shell/GreyedHint";
 import { placeKanban } from "@/kanban/place";
@@ -29,6 +28,7 @@ import { folderSaveFailed, launchFolderStore, sameFolder, useLaunchFolder } from
 import { LaunchFolderBar } from "./LaunchFolderBar";
 import { agentsMessages } from "./messages";
 import { LaunchOptionsForm } from "./LaunchOptionsForm";
+import { brandTile, FOOT, NAME, NEUTRAL_TILE, NOTE, ROW, SUB, TILE } from "./menuRows";
 import { OllamaPicker } from "./OllamaPicker";
 import { placeFleet } from "./quickActions";
 import { ShellIcon, ShellPicker } from "./ShellPicker";
@@ -46,15 +46,15 @@ type View = "agents" | "options" | "launch" | "ollama" | "shell" | "fleet" | "in
 /** What takes the keyboard in a view that has none yet: its first control, Back in every sub-view. */
 const FIRST_CONTROL = "button:not(:disabled), input:not(:disabled), [tabindex]:not([tabindex='-1'])";
 
-/** One entry of the menu: an icon, a name, sometimes a line under it. */
-const ROW = "h-auto w-full justify-start gap-2.5 rounded-md border-0 px-2 py-1.5 text-left font-normal whitespace-normal";
+/** The right end of a row: the Default agent's check or a chevron, in one 14 px column so what sits left of it lines up. */
+const END = "grid size-3.5 shrink-0 place-items-center text-dp-text-2";
 
-/** One section of the ＋ menu: a small heading and its rows, a group a screen reader names by it. */
+/** One section of the ＋ menu: a small heading and its rows, a group a screen reader names by it. Spacing parts the sections, not a line. */
 function Section({ name, title, children }: { name: string; title: string; children: ReactNode }) {
   const heading = useId();
   return (
-    <div role="group" aria-labelledby={heading} className="flex flex-col">
-      <p id={heading} data-section={name} className="dp-label px-2 pb-1 pt-1">
+    <div role="group" aria-labelledby={heading} className="flex flex-col pt-3 first:pt-0">
+      <p id={heading} data-section={name} className="dp-label px-2 pb-1">
         {title}
       </p>
       {children}
@@ -255,17 +255,13 @@ export function AgentMenu({
             onClick={() => pick(id)}
             className={cn(ROW, "disabled:opacity-100")}
           >
-            <span
-              className="grid size-7 place-items-center rounded-md group-disabled/button:opacity-50"
-              style={{ backgroundColor: `color-mix(in srgb, ${meta.tint} 18%, transparent)` }}
-            >
-              <meta.Icon className="size-4" />
+            <span className={cn(TILE, "group-disabled/button:opacity-50")} style={brandTile(meta.tint)}>
+              <meta.Icon />
             </span>
-            <span className="min-w-0 flex-1">
-              <span className="block text-(length:--text-ui) font-medium text-dp-text group-disabled/button:text-dp-text-3">{meta.label}</span>
-              <span className="block text-xs text-dp-text-2 group-disabled/button:text-dp-text-3">{meta.vendor}</span>
-            </span>
-            {id === fallback && <Check className="size-3.5 text-dp-accent-ink" />}
+            {/* One line: the name, its maker quiet at the right, then the Default agent's check in its own column. */}
+            <span className="min-w-0 flex-1 truncate text-(length:--text-ui) leading-4 font-medium text-dp-text group-disabled/button:text-dp-text-3">{meta.label}</span>
+            <span className="shrink-0 text-xs leading-4 text-dp-text-2 group-disabled/button:text-dp-text-3">{meta.vendor}</span>
+            <span className={END}>{id === fallback && <Check className="size-3.5 text-dp-accent-ink" />}</span>
           </Button>
         </GreyedHint>
       </div>
@@ -286,14 +282,14 @@ export function AgentMenu({
   };
   const installRow = () => (
           <Button type="button" variant="ghost" data-install-list onClick={() => showView("installs", "[data-install-list]")} className={ROW}>
-            <span className="grid size-7 place-items-center rounded-md bg-dp-field text-dp-text-2">
-              <Download className="size-4" />
+            <span className={NEUTRAL_TILE}>
+              <Download />
             </span>
             <span className="min-w-0 flex-1">
-              <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.agentMenu.installAnother}</span>
-              <span className="block truncate text-xs text-dp-text-2">{t.agentMenu.installAnotherHint(toInstall.map((id) => AGENTS[id].label))}</span>
+              <span className={NAME}>{t.agentMenu.installAnother}</span>
+              <span className={SUB}>{t.agentMenu.installAnotherHint(toInstall.map((id) => AGENTS[id].label))}</span>
             </span>
-            <ChevronRight className="size-3.5 text-dp-text-2" />
+            <ChevronRight className={END} />
           </Button>
   );
   const shellRow = () => (
@@ -302,12 +298,10 @@ export function AgentMenu({
         <Button type="button" variant="ghost" data-agent-pick="shell" onClick={() => pick("shell")} className={ROW}>
           <ShellIcon shell="default" />
           <span className="min-w-0 flex-1">
-            <span className="block text-(length:--text-ui) font-medium text-dp-text">{AGENTS.shell.label}</span>
-            <span className="block truncate text-xs text-dp-text-2">
-              {shellChoices.length ? t.agentMenu.shellChoices(shellChoices.map((shell) => SHELL_LABELS[shell])) : t.agentMenu.plainShell}
-            </span>
+            <span className={NAME}>{AGENTS.shell.label}</span>
+            <span className={SUB}>{shellChoices.length ? t.agentMenu.shellChoices(shellChoices.map((shell) => SHELL_LABELS[shell])) : t.agentMenu.plainShell}</span>
           </span>
-          {shellChoices.length > 1 && <ChevronRight className="size-3.5 text-dp-text-2" />}
+          {shellChoices.length > 1 && <ChevronRight className={END} />}
         </Button>
     </>
   );
@@ -323,16 +317,17 @@ export function AgentMenu({
           onClick={() => (fleetTypes.length > 0 ? showView("fleet", "[data-fleet-pick]") : placeFleetOf())}
           className={cn(ROW, "disabled:opacity-100")}
         >
-          <span className="grid size-7 place-items-center rounded-md bg-dp-accent-soft text-dp-accent-ink group-disabled/button:opacity-50">
-            <Network className="size-4" />
+          <span className={cn(NEUTRAL_TILE, "group-disabled/button:opacity-50")}>
+            <Network />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-(length:--text-ui) font-medium text-dp-text group-disabled/button:text-dp-text-3">{t.agentMenu.fleet}</span>
-            <span data-fleet-needs={noFleet || undefined} className="block text-(length:--text-ui) leading-5 text-dp-text-2 group-disabled/button:text-dp-text-3">
+            <span className="block truncate text-(length:--text-ui) leading-4 font-medium text-dp-text group-disabled/button:text-dp-text-3">{t.agentMenu.fleet}</span>
+            {/* What it needs wraps rather than lose its words; the hint is one line. */}
+            <span data-fleet-needs={noFleet || undefined} className={cn("block text-xs leading-4 text-dp-text-2 group-disabled/button:text-dp-text-3", !noFleet && "truncate")}>
               {noFleet ? fleetNeeds() : t.agentMenu.fleetHint}
             </span>
           </span>
-          {fleetTypes.length > 0 && !noFleet && <ChevronRight className="size-3.5 text-dp-text-2" />}
+          {fleetTypes.length > 0 && !noFleet && <ChevronRight className={END} />}
         </Button>
     </>
   );
@@ -347,12 +342,12 @@ export function AgentMenu({
           }}
           className={ROW}
         >
-          <span className="grid size-7 place-items-center rounded-md bg-dp-field text-dp-text-2">
-            <Kanban className="size-4" />
+          <span className={NEUTRAL_TILE}>
+            <Kanban />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.agentMenu.kanban}</span>
-            <span className="block text-(length:--text-ui) leading-5 text-dp-text-2">{t.agentMenu.kanbanHint}</span>
+            <span className={NAME}>{t.agentMenu.kanban}</span>
+            <span className={SUB}>{t.agentMenu.kanbanHint}</span>
           </span>
         </Button>
     </>
@@ -370,12 +365,12 @@ export function AgentMenu({
           }}
           className={ROW}
         >
-          <span className="grid size-7 place-items-center rounded-md bg-dp-field text-dp-text-2">
-            <FileText className="size-4" />
+          <span className={NEUTRAL_TILE}>
+            <FileText />
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block text-(length:--text-ui) font-medium text-dp-text">{t.agentMenu.markdown}</span>
-            <span className="block text-(length:--text-ui) leading-5 text-dp-text-2">{t.agentMenu.markdownHint}</span>
+            <span className={NAME}>{t.agentMenu.markdown}</span>
+            <span className={SUB}>{t.agentMenu.markdownHint}</span>
           </span>
         </Button>
     </>
@@ -406,7 +401,7 @@ export function AgentMenu({
         align="start"
         data-instant={instant ? "" : undefined}
         // A column: capped at the room under the title bar, its rows scroll and the folder bar and the Options footer stay.
-        className="flex w-72 flex-col p-2"
+        className="flex w-72 flex-col p-1"
         onOpenAutoFocus={(event) => {
           // The launch folder's Change… comes first, but the first thing to reach is an agent: Enter launches it, not the picker.
           const first = agentRows.current?.querySelector<HTMLButtonElement>("button:not(:disabled)");
@@ -423,36 +418,29 @@ export function AgentMenu({
         {view === "agents" && (
           <>
             <LaunchFolderBar />
-            <Separator className="my-1.5" />
-            {/* 2 px of room for the rows' focus ring, which the scroll would clip. */}
-            <div ref={agentRows} data-agent-rows className="-m-0.5 flex min-h-0 flex-col overflow-y-auto p-0.5">
+            {/* 2 px of room for the rows' focus ring, which the scroll would clip; 12 px under the folder's line to the first heading. */}
+            <div ref={agentRows} data-agent-rows className="-mx-0.5 -mb-0.5 flex min-h-0 flex-col overflow-y-auto px-0.5 pt-3 pb-0.5">
               {entries.pinned.some(shows) && (
-                <>
-                  <Section name="pinned" title={t.agentMenu.sections.pinned}>
-                    {entries.pinned.filter(shows).map((key) => <Fragment key={key}>{row(key)}</Fragment>)}
-                  </Section>
-                  <Separator className="my-1" />
-                </>
+                <Section name="pinned" title={t.agentMenu.sections.pinned}>
+                  {entries.pinned.filter(shows).map((key) => <Fragment key={key}>{row(key)}</Fragment>)}
+                </Section>
               )}
               {entries.sections
                 .filter((section) => section.keys.some(shows))
-                .map((section, i) => (
-                  <Fragment key={section.id}>
-                    {i > 0 && <Separator className="my-1" />}
-                    <Section name={section.id} title={sectionTitle(section.id)}>
-                      {section.keys.filter(shows).map((key) => <Fragment key={key}>{row(key)}</Fragment>)}
-                    </Section>
-                  </Fragment>
+                .map((section) => (
+                  <Section key={section.id} name={section.id} title={sectionTitle(section.id)}>
+                    {section.keys.filter(shows).map((key) => <Fragment key={key}>{row(key)}</Fragment>)}
+                  </Section>
                 ))}
             </div>
-            <div className="mt-1 flex items-center justify-between border-t border-dp-line px-2 pt-2 text-(length:--text-ui) text-dp-text-2">
-              <span>{placeAt ? t.agentMenu.placedWhereClicked : t.agentMenu.thenClickCanvas}</span>
+            <div className={FOOT}>
+              <span className="min-w-0 truncate">{placeAt ? t.agentMenu.placedWhereClicked : t.agentMenu.thenClickCanvas}</span>
               <Button
                 type="button"
-                variant="link"
+                variant="ghost"
                 size="xs"
                 data-launch-options
-                className="h-auto px-1 text-xs font-normal text-dp-accent-ink"
+                className="-mr-2 shrink-0 px-2 text-(length:--text-ui) font-normal text-dp-text-2 hover:text-dp-text"
                 onClick={() => showView("launch", "[data-launch-options]")}
               >
                 {t.agentMenu.options}
@@ -470,7 +458,6 @@ export function AgentMenu({
               showCommand
               title={t.options.customTitle}
               onBack={leaveForm}
-              className="p-1"
               footer={
                 <Button type="submit" disabled={!current.command.trim()} className="w-full">
                   {t.agentMenu.launchCustom}
@@ -486,8 +473,7 @@ export function AgentMenu({
             onChange={changeOptions}
             showCommand={false}
             onBack={leaveForm}
-            className="p-1"
-            footer={<p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.agentMenu.optionsHint}</p>}
+            footer={<p className={NOTE}>{t.agentMenu.optionsHint}</p>}
           />
         )}
         {view === "shell" && (

@@ -16,5 +16,7 @@ it("sets the sentences a person must read at the UI step, not at 12 px", () => {
   expect(readSource("canvas/ExtensionList.tsx")).toMatch(/<span id=\{reason\} className="block text-\(length:--text-ui\) text-dp-text-2">\s*\{missing\}/);
   // The empty canvas's second line, and the launch menu's footer sentence.
   expect(readSource("canvas/EmptyCanvas.tsx")).toContain(`<p className="${UI} text-dp-text-3">{t.palette(`);
-  expect(readSource("agents/AgentMenu.tsx")).toContain(`border-t border-dp-line px-2 pt-2 ${UI} text-dp-text-2">`);
+  // The menu's foot is one constant shared by its views (the agents, Shell, Fleet type): its sentence at the UI step.
+  expect(readSource("agents/menuRows.tsx")).toMatch(new RegExp(`export const FOOT = "[^"]*border-t border-dp-line [^"]*${UI.replace(/[()]/g, "\\$&")} text-dp-text-3";`));
+  expect(readSource("agents/AgentMenu.tsx")).toContain("<div className={FOOT}>");
 });

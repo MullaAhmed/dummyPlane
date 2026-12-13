@@ -1,10 +1,9 @@
-import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import type { AgentId } from "@/ipc/pty";
 import { AGENTS, DELETES_NOT_BLOCKED } from "./catalog";
-import { BACK } from "./InstallPrompt";
 import { agentsMessages } from "./messages";
+import { brandTile, MenuBack, META, NAME, SUB, TILE } from "./menuRows";
 
 /**
  * The ＋ menu's "Install another agent…": the agents known not to be on this PC, each with its Install, which opens the
@@ -13,26 +12,25 @@ import { agentsMessages } from "./messages";
 export function InstallAgentList({ ids, onBack, onInstall }: { ids: readonly AgentId[]; onBack: () => void; onInstall: (agent: AgentId) => void }) {
   const t = useMessages(agentsMessages);
   return (
-    <div className="grid gap-2 p-1">
-      <Button type="button" variant="ghost" size="xs" onClick={onBack} className={BACK}>
-        <ArrowLeft className="size-3.5" /> {t.installList.title}
-      </Button>
+    <div className="flex flex-col">
+      <MenuBack onClick={onBack}>{t.installList.title}</MenuBack>
       {ids.length === 0 ? (
-        <p className="px-2 text-(length:--text-ui) leading-5 text-dp-text-2">{t.installList.none}</p>
+        <p className={`${META} py-2`}>{t.installList.none}</p>
       ) : (
-        <div role="group" aria-label={t.installList.title} data-install-rows className="grid gap-0.5">
+        <div role="group" aria-label={t.installList.title} data-install-rows className="mt-1 flex flex-col">
           {ids.map((id) => {
             const meta = AGENTS[id];
             return (
-              <div key={id} data-install-row={id} className="flex items-center gap-2.5 rounded-md px-2 py-1.5">
-                <span className="grid size-7 shrink-0 place-items-center rounded-md" style={{ backgroundColor: `color-mix(in srgb, ${meta.tint} 18%, transparent)` }}>
-                  <meta.Icon className="size-4" />
+              // The same row as the menu's: the tile, the name and its maker, then its Install where a row has its chevron.
+              <div key={id} data-install-row={id} className="flex min-h-10 items-center gap-2 rounded-md px-2 py-1">
+                <span className={TILE} style={brandTile(meta.tint)}>
+                  <meta.Icon />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block text-(length:--text-ui) font-medium text-dp-text">{meta.label}</span>
-                  <span className="block text-xs text-dp-text-2">{meta.vendor}</span>
+                  <span className={NAME}>{meta.label}</span>
+                  <span className={SUB}>{meta.vendor}</span>
                   {DELETES_NOT_BLOCKED.has(id) && (
-                    <span data-deletes-not-blocked={id} className="block text-(length:--text-ui) leading-5 text-dp-text-2">
+                    <span data-deletes-not-blocked={id} className="mt-0.5 block text-(length:--text-ui) leading-5 text-dp-text-2">
                       {t.agentMenu.deletesNotBlocked}
                     </span>
                   )}
@@ -43,7 +41,8 @@ export function InstallAgentList({ ids, onBack, onInstall }: { ids: readonly Age
                   data-install={id}
                   aria-label={t.install.installAgent(meta.label)}
                   onClick={() => onInstall(id)}
-                  className="h-auto border-0 bg-dp-accent-soft px-2 py-0.5 text-xs font-medium text-dp-accent-ink hover:bg-dp-accent/25"
+                  variant="outline"
+                  className="shrink-0 rounded-sm bg-transparent px-2 text-(length:--text-ui) font-medium text-dp-text active:scale-100"
                 >
                   {t.install.button}
                 </Button>
