@@ -1,11 +1,10 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { open } from "@tauri-apps/plugin-dialog";
-import { Check, ChevronUp, ClipboardCopy, RotateCw, TriangleAlert } from "lucide-react";
+import { Check, ChevronUp, ClipboardCopy, Folder, RotateCw, TriangleAlert } from "lucide-react";
 import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
 import { PanelTabs, PanelTabsContent, PanelTabsList, PanelTabsTrigger } from "@/components/PanelTabs";
 import { Button } from "@/components/ui/button";
-import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Slider } from "@/components/ui/slider";
@@ -52,12 +51,13 @@ import { Hint } from "@/shell/buttons";
 import { CommandIconButton } from "@/menus/CommandIconButton";
 import type { CommandContext } from "@/commands/command";
 import { CODEX_KINDS, CodexExtensionList, useInstalledExtras } from "./CodexExtras";
-import { ExtensionList, folderName, HOVERED_BOX, QUIET_BOX, useClaudeExtensions, useClaudeFolder, type ExtensionKind } from "./ExtensionList";
+import { ExtensionList, folderName, useClaudeExtensions, useClaudeFolder, type ExtensionKind } from "./ExtensionList";
 import { adoptLiveFolder, announceFolderMove, restartTerminal } from "./folderMove";
 import { accountChange, flushLaunchRestart, keepStartedLaunch, launchEdited, restartNow, useRestartLine } from "./launchRestart";
 import { canvasMessages } from "./messages";
 import { NotOnFold } from "./NotOnFold";
 import { keepCanvasFocus } from "./PanelAction";
+import { SwitchRow } from "./SwitchRow";
 import { useFolderMove, useLaunchRestartPending, useStartedLaunch, type FolderMove } from "./startedLaunch";
 import { useAgentModels, type ModelsRead } from "./useAgentModels";
 
@@ -67,10 +67,18 @@ export function selectedEditId(selectedIds: readonly string[], nodes: Record<str
   return kind === "terminal" || kind === "fleet" ? selectedIds[0] : null;
 }
 
-/** The panel's fields: as small as its actions (Input's own `md:text-sm` would win over a bare `text-xs`). */
-const FIELD = "h-7 rounded-md text-xs md:text-xs";
-/** A select of the panel: as tall and as small as its fields. */
-const CHOICE = "w-full rounded-md text-xs";
+/**
+ * The panel's one field look, for its inputs, its selects and its folder: a fill one step off the panel and a
+ * hairline, not the control's 3:1 boundary eight times over; the pointer brings that boundary back (FIELD_HOVER). The
+ * value stays at the primitives' UI step (13 px), 28 px tall; the focus ring is the primitives' own.
+ */
+const FIELD_LOOK = "border-dp-line bg-dp-field";
+const FIELD_HOVER = "hover:border-dp-line-strong hover:bg-dp-field";
+const FIELD = cn("h-7 rounded-md px-2", FIELD_LOOK, FIELD_HOVER);
+/** A select of the panel: as tall as its fields, the same look. */
+const CHOICE = cn("w-full rounded-md pl-2", FIELD_LOOK, FIELD_HOVER);
+/** A button beside a field (Edit, New, Change…, Restart now): as tall, its word at the meta step (12 px), quiet until pointed at. */
+const SIDE_BUTTON = "text-xs font-normal text-dp-text-2 hover:text-dp-text";
 
 type Tab = "general" | ExtensionKind;
 const KINDS: readonly ExtensionKind[] = ["skills", "plugins", "mcp", "agents"];
@@ -159,7 +167,7 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () =>
             onMouseDown={keepCanvasFocus}
             onClick={onFold}
             // Ghost buttons tint while aria-expanded (a menu's trigger); this one is expanded whenever the panel is open.
-            // Its centre sits on the checkboxes' column (-mr-1).
+            // Its glyph stands 4 px from the panel's edge, over the switches' column (-mr-1).
             className="-mr-1 text-dp-text-3 hover:text-dp-text aria-expanded:bg-transparent aria-expanded:text-dp-text-3 aria-expanded:hover:bg-dp-hover aria-expanded:hover:text-dp-text"
           >
             <ChevronUp className="size-3.5" />
@@ -200,8 +208,11 @@ export function TerminalEdit({ nodeId, onFold }: { nodeId: string; onFold: () =>
   );
 }
 
-/** A page of the panel that scrolls when the canvas is short; its fields keep their focus rings (4 px of room). */
-const SCROLLS = "-m-1 min-h-0 overflow-y-auto p-1";
+/**
+ * A page of the panel that scrolls when the canvas is short; its fields keep their focus rings (4 px of room above and
+ * under), and its switch rows their hover fill and their switches' hit area, 8 px past the text at each side.
+ */
+const SCROLLS = "-mx-2 -my-1 min-h-0 overflow-y-auto px-2 py-1";
 
 /**
  * The General page, in three groups: where the agent stands now, who it is
@@ -271,7 +282,7 @@ function General({
             size="sm"
             onMouseDown={keepCanvasFocus}
             onClick={() => adoptLiveFolder(nodeId, otherFolder)}
-            className="mt-1 h-auto min-h-7 max-w-full justify-start py-1 text-left text-xs font-normal whitespace-normal text-dp-text-2 hover:text-dp-text"
+            className={cn("mt-1 h-auto min-h-7 max-w-full justify-start py-1 text-left whitespace-normal", SIDE_BUTTON)}
           >
             {t.adoptFolder(folderName(otherFolder))}
           </Button>
@@ -323,8 +334,9 @@ function General({
   const account = session?.accountId && profiles.some((p) => p.id === session.accountId) ? session.accountId : NONE;
 
   // A field starts from the stored value again whenever the stored value changes (a rename from the header, an undo).
+  // The three groups stand 20 px apart, each row of a group 8 px from the next.
   return (
-    <div className="grid grid-cols-1 gap-4">
+    <div className="grid grid-cols-1 gap-5">
       {session && <LiveStatus nodeId={nodeId} session={session} />}
       <Rows>
         <Row label={t.name} htmlFor={ids.name}>
@@ -347,8 +359,9 @@ function General({
         {/* The model router is not here: a Fleet's is its mission panel's labelled row, a terminal's is in its foot, beside Link. */}
       </Rows>
       {session && (
-        <div role="group" aria-labelledby={`${ids.model}-heading`} className="grid grid-cols-1 gap-2">
-          <p id={`${ids.model}-heading`} className="dp-label">
+        <div role="group" aria-labelledby={`${ids.model}-heading`} className="grid grid-cols-1 gap-3">
+          {/* A heading, not one more label: the section label's step and weight, in the primary ink, where the rows' labels are the second. */}
+          <p id={`${ids.model}-heading`} className="dp-label text-dp-text">
             {t.runsWith}
           </p>
           <Rows>
@@ -428,9 +441,9 @@ function General({
       )}
       {/* The other launch settings' offer; a move's is the Folder row's, which restarts with them all. */}
       {restartPending && !folderMove && (
-        <div className="flex items-center justify-between gap-3 border-t border-dp-line pt-2">
+        <div className="flex items-center justify-between gap-3 border-t border-dp-line pt-3">
           <p data-restart-line className="min-w-0 py-1.5 text-xs leading-4 break-words text-dp-text">{restartLine}</p>
-          <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={() => restartNow(nodeId)} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
+          <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={() => restartNow(nodeId)} className={SIDE_BUTTON}>
             <RotateCw className="size-3.5" />
             {t.restartNow}
           </Button>
@@ -501,7 +514,7 @@ function PresetRow({ nodeId, session, presets, projectId, onChoose }: { nodeId: 
                         aria-label={words.installPluginLabel(item.name)}
                         onMouseDown={keepCanvasFocus}
                         onClick={() => void installPresetPlugin(item.name)}
-                        className="mt-0.5 flex text-xs font-normal text-dp-text-2 hover:text-dp-text"
+                        className={cn("mt-0.5 flex", SIDE_BUTTON)}
                       >
                         {words.installPlugin}
                       </Button>
@@ -532,14 +545,14 @@ function PresetRow({ nodeId, session, presets, projectId, onChoose }: { nodeId: 
         </Select>
         {/* Edit opens the preset this one names, not the first of the list. Nothing to edit once it is gone or none. */}
         {!gone && session.presetId && projectId && (
-          <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={() => showPreset(projectId, session.presetId!)} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
+          <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={() => showPreset(projectId, session.presetId!)} className={SIDE_BUTTON}>
             {t.editPreset}
           </Button>
         )}
         {/* None chosen: the way to make one, in Settings. A terminal whose project is not found has nowhere to keep it. */}
         {(gone || !session.presetId) && projectId && (
           <Hint label={t.presetNewLabel}>
-            <Button type="button" variant="secondary" size="sm" aria-label={t.presetNewLabel} onMouseDown={keepCanvasFocus} onClick={() => void createPreset()} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
+            <Button type="button" variant="secondary" size="sm" aria-label={t.presetNewLabel} onMouseDown={keepCanvasFocus} onClick={() => void createPreset()} className={SIDE_BUTTON}>
               {t.presetNew}
             </Button>
           </Hint>
@@ -549,10 +562,6 @@ function PresetRow({ nodeId, session, presets, projectId, onChoose }: { nodeId: 
   );
 }
 
-/**
- * Rows of a label and its control: one column of labels, the controls lined up beside it. The labels' column
- * (96 px) holds the longest, "Remote Control", whole at 12 px; the controls keep about 200 px of the panel's 312.
- */
 /** A sub-agent's skills, MCP servers and plugins, as its spawner picked them with spawn_agent: one line per kind picked. */
 function PickedRow({ extras }: { extras: SubagentExtras }) {
   const t = useMessages(canvasMessages).selection;
@@ -571,33 +580,43 @@ function PickedRow({ extras }: { extras: SubagentExtras }) {
   );
 }
 
+/** The rows of a group, 8 px apart: each row a block of its own, so a note stays with its row. */
 function Rows({ children }: { children: ReactNode }) {
-  return <div className="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-x-3 gap-y-2">{children}</div>;
+  return <div className="flex flex-col gap-2">{children}</div>;
 }
 
-/** One setting: its label, its control, and under the control a quiet line when there is something to know (`noteId`: what the control is described by). */
+/**
+ * One setting: its label in a column of labels (72 px, the longest of them, "Output style" and "Permissions", whole at
+ * 12 px), its control beside it, and under both, the panel's whole width, a quiet line when there is something to know
+ * (`noteId`: what the control is described by). Whole width, a note keeps to a line or two: the rows keep one rhythm.
+ */
 function Row({ label, htmlFor, note, noteId, children }: { label: string; htmlFor?: string; note?: ReactNode; noteId?: string; children: ReactNode }) {
   return (
-    <>
+    <div className="grid grid-cols-[4.5rem_minmax(0,1fr)] items-start gap-x-2 gap-y-1">
       <label htmlFor={htmlFor} className="truncate text-xs leading-7 text-dp-text-2">
         {label}
       </label>
-      <div className="grid min-w-0 grid-cols-1 gap-1">
-        {children}
-        {note && (
-          <p id={noteId} className="text-xs leading-4 text-dp-text-3">
-            {note}
-          </p>
-        )}
-      </div>
-    </>
+      <div className="grid min-w-0 grid-cols-1 gap-1">{children}</div>
+      {note && (
+        <p id={noteId} className="col-span-2 text-xs leading-4 text-dp-text-3">
+          {note}
+        </p>
+      )}
+    </div>
   );
 }
 
 /**
- * Where the agent stands now: its dot and word, the same as its header's or
- * its foot's (the tooltip says for how long), and while Claude runs, what its
- * status line last said it spent. Then the step under way and its last report.
+ * A step's segment in the status card: what is done in the muted ink, what is under way half drawn in the primary
+ * one, what is to come an empty slot, what failed in the danger colour. Read as the sentence beside it, never alone.
+ */
+const SEGMENT: Partial<Record<string, string>> = { fait: "bg-dp-text-3", echec: "bg-dp-danger" };
+
+/**
+ * Where the agent stands now, in one quiet card at the top of General: its dot and word, the same as its header's or
+ * its foot's (the tooltip says for how long), and while Claude runs, what its status line last said it spent. Then
+ * the step under way, as a thin bar of one segment a step, and its last report, in the second ink: what it said,
+ * never louder than the settings under it.
  */
 function LiveStatus({ nodeId, session }: { nodeId: string; session: TerminalPayload }) {
   const t = useMessages(canvasMessages).selection;
@@ -608,13 +627,14 @@ function LiveStatus({ nodeId, session }: { nodeId: string; session: TerminalPayl
   const running = status.state === "running";
   const steps = session.steps ?? [];
   const current = steps.findIndex((step) => step.state === "en_cours");
-  const stepLine =
-    current >= 0 ? t.step(current + 1, steps.length, steps[current].title) : steps.length > 0 ? t.stepsDone(steps.filter((step) => step.state === "fait").length, steps.length) : null;
+  const done = steps.filter((step) => step.state === "fait").length;
+  // The sentence a screen reader hears; the eye gets the step's title, its place ("2 of 3") and the bar.
+  const stepLine = current >= 0 ? t.step(current + 1, steps.length, steps[current].title) : steps.length > 0 ? t.stepsDone(done, steps.length) : null;
   const report = session.lastReport;
   const facts = running && usage ? [t.tokens(formatTokens(usage.inputTokens + usage.outputTokens)), usage.contextPercent !== null && t.context(Math.round(usage.contextPercent))].filter(Boolean).join(" · ") : "";
   return (
-    <div role="group" aria-label={t.status} className="grid grid-cols-1 gap-1">
-      <div className="flex h-7 items-center justify-between gap-3">
+    <div role="group" aria-label={t.status} className="grid grid-cols-1 gap-3 rounded-lg border border-dp-line bg-dp-field p-3">
+      <div className="flex h-5 items-center justify-between gap-3">
         {fleet ? (
           <FleetStatusPill nodeId={nodeId} status={status} activity={activity} indigo={AGENTS[session.agent].tint === INDIGO} />
         ) : (
@@ -623,16 +643,30 @@ function LiveStatus({ nodeId, session }: { nodeId: string; session: TerminalPayl
         {facts && <span className="min-w-0 truncate text-xs text-dp-text-3 tabular-nums">{facts}</span>}
       </div>
       {stepLine && (
-        <p data-step className="truncate text-xs text-dp-text-2">
-          {stepLine}
-        </p>
+        <div className="grid gap-1.5">
+          <p data-step className="sr-only">
+            {stepLine}
+          </p>
+          <div aria-hidden className="flex items-baseline justify-between gap-3 text-xs leading-4">
+            <span className="min-w-0 truncate text-dp-text-2">{current >= 0 ? steps[current].title : stepLine}</span>
+            {current >= 0 && <span className="shrink-0 text-dp-text-3 tabular-nums">{t.stepOf(current + 1, steps.length)}</span>}
+          </div>
+          <div aria-hidden data-step-bar className="flex gap-1">
+            {steps.map((step, index) => (
+              <span key={index} className={cn("relative h-1 min-w-0 flex-1 overflow-hidden rounded-sm", SEGMENT[step.state] ?? "bg-dp-line-strong/40")}>
+                {step.state === "en_cours" && <span className="absolute inset-y-0 left-0 w-1/2 bg-dp-text" />}
+              </span>
+            ))}
+          </div>
+        </div>
       )}
       {report && (
         <div data-report-summary className="flex flex-col gap-1">
           <span className="text-xs text-dp-text-3">{t.lastReport}</span>
-          {/* The agent's own words, drawn (Markdown or OpenUI Lang), in a native scroller that stops the panel from growing. */}
-          <div className="max-h-48 overflow-y-auto">
-            <GeneratedText text={report.ui ?? report.summary} compact />
+          {/* The agent's own words, drawn (Markdown or OpenUI Lang), in a native scroller that stops the panel from growing.
+              In the second ink: the renderer's block sets the primary one, so its own box is reached (`[&>div]`). */}
+          <div className="max-h-32 overflow-y-auto">
+            <GeneratedText text={report.ui ?? report.summary} compact className="[&>div]:text-dp-text-2" />
           </div>
         </div>
       )}
@@ -746,6 +780,17 @@ function ownEffortOf(session: TerminalPayload, preset: AgentPreset | undefined, 
 }
 
 /**
+ * The effort slider's track, drawn here rather than in the shared slider: a 2 px line in the field's hairline, the part
+ * up to the thumb in the second ink, and each stop a short tick across the line, where the shared slider cuts its 4 px
+ * track into blocks that read as broken.
+ */
+const EFFORT_TRACK = cn(
+  "[&_[data-slot=slider-track]]:h-0.5 [&_[data-slot=slider-track]]:overflow-visible [&_[data-slot=slider-track]]:bg-dp-line-strong",
+  "[&_[data-slot=slider-range]]:bg-dp-text-2",
+  "[&_[data-slot=slider-notch]]:-top-0.5 [&_[data-slot=slider-notch]]:h-1.5 [&_[data-slot=slider-notch]]:w-px [&_[data-slot=slider-notch]]:bg-dp-text-3",
+);
+
+/**
  * The effort, on a slider of `levels`, lightest first, after a first stop that names none (Auto: no flag, the level
  * is the CLI's). The thumb rests on the level chosen here, filled; with none chosen, on the level in force (`own`),
  * hollow, and on Auto only when that level cannot be told. Dropped on Auto, a chosen level is handed back: the thumb
@@ -783,7 +828,7 @@ function EffortSlider({ levels, value, own, fromPreset = false, onChange }: { le
         thumbLabel={t.effort}
         valueText={nameAt(shown)}
         data-effort-set={value ? "here" : "own"}
-        thumbClassName={value ? "bg-dp-text-2" : undefined}
+        thumbClassName={cn("size-3.5", value && "border-dp-text bg-dp-text")}
         onValueChange={([stop]) => setMoving(stop)}
         onPointerUp={endDrag}
         onPointerCancel={endDrag}
@@ -793,9 +838,10 @@ function EffortSlider({ levels, value, own, fromPreset = false, onChange }: { le
           const next = levelAt(stop);
           if (next !== value) onChange(next);
         }}
-        className="min-w-0 flex-1"
+        className={cn("min-w-0 flex-1", EFFORT_TRACK)}
       />
-      <span data-effort aria-hidden className="w-16 shrink-0 truncate text-xs text-dp-text">
+      {/* A slot as wide as the longest level ("Extra high"), so the track never moves as the name changes. */}
+      <span data-effort aria-hidden className="w-18 shrink-0 truncate text-(length:--text-ui) text-dp-text">
         {nameAt(shown)}
       </span>
     </div>
@@ -1068,22 +1114,23 @@ function remoteState(link: RemoteLink | undefined, wanted: boolean, running: boo
   return null;
 }
 
-/** Remote Control of the Claude session, the same switch as its header's phone: it applies to a running session at once. */
+/**
+ * Remote Control of the Claude session, the same switch as its header's phone: it applies to a running session at once.
+ * Under its name, where it stands (an error in the danger colour); nothing while it is simply off.
+ */
 function RemoteRow({ nodeId, wanted, running }: { nodeId: string; wanted: boolean; running: boolean }) {
   const t = useMessages(canvasMessages).selection;
   const link = useRemoteLink(nodeId);
-  const id = useId();
   const state = remoteState(link, wanted, running, t.remoteStates);
   return (
-    <>
-      <label htmlFor={id} className="truncate text-xs leading-7 text-dp-text-2">
-        {t.remoteControl}
-      </label>
-      <div className="group/row flex min-h-7 min-w-0 items-center gap-2">
-        <Checkbox id={id} aria-label={t.remoteControl} checked={wanted} onCheckedChange={(checked) => switchRemote(nodeId, checked === true)} onMouseDown={keepCanvasFocus} className={cn(QUIET_BOX, HOVERED_BOX)} />
-        {state && <span className={cn("min-w-0 py-1 text-xs leading-4 break-words", link?.state === "error" ? "text-dp-danger" : "text-dp-text-2")}>{state}</span>}
-      </div>
-    </>
+    <SwitchRow
+      label={t.remoteControl}
+      note={state}
+      noteClassName={cn("break-words", link?.state === "error" ? "text-dp-danger" : "text-dp-text-2")}
+      checked={wanted}
+      onCheckedChange={(on) => switchRemote(nodeId, on)}
+      data-remote-control=""
+    />
   );
 }
 
@@ -1138,6 +1185,9 @@ function FolderField({ nodeId, session, lock }: { nodeId: string; session: Termi
   return <FolderPath cwd={session.cwd} onChange={lock ? undefined : () => void change()} />;
 }
 
+/** A path up to its last name, its separator included: "D:/work/" of "D:/work/api". The whole path when it has one name. */
+const parentOf = (path: string) => /^(.*[\\/])[^\\/]+[\\/]?$/.exec(path)?.[1] ?? "";
+
 /**
  * The terminal's folder, where its sessions live. Cut from the start, so the
  * end of the path, the part that tells folders apart, stays in view; the whole
@@ -1159,26 +1209,34 @@ function FolderPath({ cwd, onChange }: { cwd: string; onChange?: () => void }) {
 
   return (
     <div className="flex h-7 items-center gap-1">
-      {/* rtl cuts the start; bdi keeps the path itself left to right, a leading "/" or "~" included. */}
-      <p data-folder title={cwd} className="min-w-0 flex-1 truncate font-mono text-xs text-dp-text-2" style={{ direction: "rtl", textAlign: "left" }}>
-        <bdi>{cwd}</bdi>
-      </p>
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <Button type="button" variant="ghost" size="icon-xs" aria-label={t.copyPath} onMouseDown={keepCanvasFocus} onClick={copyPath} className="text-dp-text-2 hover:text-dp-text">
-            {copied ? <Check className="size-3.5" /> : <ClipboardCopy className="size-3.5" />}
-          </Button>
-        </TooltipTrigger>
-        {/* The whole path under its name: the keyboard reaches it here, never the path's own native title. */}
-        <TooltipContent side="bottom" sideOffset={6} className="max-w-xs flex-col items-start gap-0.5">
-          <span>{copied ? t.pathCopied : t.copyPath}</span>
-          <span data-folder-hint className="font-mono break-all">
-            {cwd}
-          </span>
-        </TooltipContent>
-      </Tooltip>
+      {/* A field like the others, read only: the folder's glyph, its path and, inside, its copy. Never typed into. */}
+      <div className={cn("flex h-7 min-w-0 flex-1 items-center gap-1 rounded-md border pr-px pl-1.5", FIELD_LOOK)}>
+        <Folder aria-hidden className="size-3.5 shrink-0 text-dp-text-3" />
+        {/* rtl cuts the start; bdi keeps the path itself left to right, a leading "/" or "~" included. The folder's own
+            name in the value's ink, where it leads to in the muted one: the name is what tells folders apart. */}
+        <p data-folder title={cwd} className="min-w-0 flex-1 truncate text-(length:--text-ui) text-dp-text-3" style={{ direction: "rtl", textAlign: "left" }}>
+          <bdi>
+            {parentOf(cwd)}
+            <span className="text-dp-text">{cwd.slice(parentOf(cwd).length)}</span>
+          </bdi>
+        </p>
+        <Tooltip>
+          <TooltipTrigger asChild>
+            <Button type="button" variant="ghost" size="icon-xs" aria-label={t.copyPath} onMouseDown={keepCanvasFocus} onClick={copyPath} className="size-5 text-dp-text-3 hover:text-dp-text">
+              {copied ? <Check className="size-3.5" /> : <ClipboardCopy className="size-3.5" />}
+            </Button>
+          </TooltipTrigger>
+          {/* The whole path under its name: the keyboard reaches it here, never the path's own native title. */}
+          <TooltipContent side="bottom" sideOffset={6} className="max-w-xs flex-col items-start gap-0.5">
+            <span>{copied ? t.pathCopied : t.copyPath}</span>
+            <span data-folder-hint className="font-mono break-all">
+              {cwd}
+            </span>
+          </TooltipContent>
+        </Tooltip>
+      </div>
       {onChange && (
-        <Button type="button" variant="secondary" size="sm" aria-label={t.changeFolderLabel} onMouseDown={keepCanvasFocus} onClick={onChange} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
+        <Button type="button" variant="secondary" size="sm" aria-label={t.changeFolderLabel} onMouseDown={keepCanvasFocus} onClick={onChange} className={cn("px-2", SIDE_BUTTON)}>
           {t.changeFolder}
         </Button>
       )}

@@ -80,6 +80,7 @@ export function CodexExtensionList({ nodeId, kind, listing, onRetry, base }: { n
   const namesOn = (change: (item: ExtraItem) => boolean) => listed.filter((item) => switchable(item) && change(item)).map((item) => item.name);
   return (
     <ExtensionListView
+      look="panel"
       kind={kind}
       items={listed.map(rowOf)}
       stateOf={(item) => {
@@ -139,9 +140,16 @@ function ExtrasRestartLine({ nodeId }: { nodeId: string }) {
   const extras = useNodes((state) => sessionOf(state.nodes[nodeId])?.extras);
   const pending = useExtrasRestartPending(nodeId, extras);
   const line = useRestartLine(nodeId, s.runningOldChoice);
-  if (!pending) return <p className="py-1 text-xs leading-4 text-dp-text-2">{s.cliExtrasNextLaunch}</p>;
+  // On the same hairline as a Claude terminal's line (RestartLine), 8 px under the list.
+  if (!pending) {
+    return (
+      <div className="shrink-0 border-t border-dp-line pt-2">
+        <p className="py-1.5 text-xs leading-4 text-dp-text-2">{s.cliExtrasNextLaunch}</p>
+      </div>
+    );
+  }
   return (
-    <div className="flex items-center justify-between gap-3">
+    <div className="flex shrink-0 items-center justify-between gap-3 border-t border-dp-line pt-2">
       <p className="min-w-0 py-1.5 text-xs leading-4 break-words text-dp-text">{line}</p>
       <Button type="button" variant="secondary" size="sm" onMouseDown={keepCanvasFocus} onClick={() => restartNow(nodeId)} className="text-xs font-normal text-dp-text-2 hover:text-dp-text">
         <RotateCw className="size-3.5" />

@@ -134,7 +134,7 @@ describe("a Codex terminal's skills, plugins and MCP servers", () => {
     await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
   };
   const rowsOf = () => [...host.querySelectorAll("[data-extension]")].map((row) => row.getAttribute("data-extension"));
-  const box = (name: string) => host.querySelector<HTMLElement>(`[data-extension="${name}"] [role="checkbox"]`)!;
+  const box = (name: string) => host.querySelector<HTMLElement>(`[data-extension="${name}"] [role="switch"]`)!;
 
   it("has tabs for them and none for subagents, which are Claude's", async () => {
     await show(terminal("codex"));

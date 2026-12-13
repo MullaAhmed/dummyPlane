@@ -288,13 +288,17 @@ describe("a terminal's preset in its edit panel", () => {
     await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Frontend"));
     const tab = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === "Skills")!;
     await act(async () => tab.click());
-    const box = (id: string) => host.querySelector<HTMLElement>(`[data-extension="${id}"] [role="checkbox"]`);
+    const box = (id: string) => host.querySelector<HTMLElement>(`[data-extension="${id}"] [role="switch"]`);
     await vi.waitFor(() => expect(box("impeccable")).not.toBeNull());
     expect(host.textContent).toContain("Set by its preset: what the preset leaves out is off");
     expect(box("impeccable")?.getAttribute("aria-checked")).toBe("true");
     expect(box("frontend-design")?.getAttribute("aria-checked")).toBe("false");
     expect(box("frontend-design")?.hasAttribute("disabled")).toBe(true);
     expect(host.querySelector('[data-extension="frontend-design"]')?.textContent).toContain("Not in its preset");
+    // Said once to the eye, by the note over the list: the row's own reason is its switch's description, for a screen reader.
+    const reason = document.getElementById(box("frontend-design")!.getAttribute("aria-describedby")!);
+    expect(reason?.textContent).toBe("Not in its preset");
+    expect(reason?.className).toBe("sr-only");
     // The terminal's own switch turns off what its preset gives, for it alone: the preset is untouched.
     await act(async () => box("impeccable")!.click());
     expect(nodesStore.getState().nodes.t1?.payload).toMatchObject({ extensions: { skillsOff: ["impeccable"] } });
@@ -313,7 +317,7 @@ describe("a terminal's preset in its edit panel", () => {
     await vi.waitFor(() => expect(presetLine()?.textContent).toBe("Reviewer"));
     const tab = [...host.querySelectorAll<HTMLElement>('[role="tab"]')].find((t) => t.textContent === "Skills")!;
     await act(async () => tab.click());
-    const box = (id: string) => host.querySelector<HTMLElement>(`[data-extension="${id}"] [role="checkbox"]`);
+    const box = (id: string) => host.querySelector<HTMLElement>(`[data-extension="${id}"] [role="switch"]`);
     await vi.waitFor(() => expect(box("review")).not.toBeNull());
     // Codex has deploy on and review off; the preset names review alone.
     expect(box("review")?.getAttribute("aria-checked")).toBe("true");

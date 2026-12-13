@@ -76,11 +76,12 @@ export function SelectionPanel() {
     <div
       ref={panelRef}
       className={cn(
-        "dp-glass-strong absolute rounded-lg p-3",
+        "dp-glass-strong absolute",
         // A terminal's panel (PANEL_WIDTH) keeps its title and tabs in place and scrolls the page under them;
         // a drawing's is one native scroller. Either way bounded by a max-height only, which a ScrollArea's viewport cannot follow.
         // Both stand on the canvas's layer (canvas furniture, shell/layout.ts): the terminal's beside its node, a drawing's at the left edge.
-        terminalId ? "z-10 flex w-84 flex-col overflow-hidden" : "z-10 w-56 overflow-y-auto",
+        // The terminal's is a panel (16 px corners and padding, as the Agents panel); a drawing's stays the small card it is.
+        terminalId ? "z-10 flex w-84 flex-col overflow-hidden rounded-xl p-4" : "z-10 w-56 overflow-y-auto rounded-lg p-3",
         // Opened from its header's Edit, beside its node: it eases in (opacity and a 4 px slide); folding is instant.
         terminalId && "animate-in fade-in-0 slide-in-from-left-1 duration-(--dp-dur) ease-(--dp-ease-out) motion-reduce:animate-none",
         !beside && "left-[70px] top-1/2 max-h-[calc(100%-120px)] -translate-y-1/2",

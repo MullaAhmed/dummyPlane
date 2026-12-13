@@ -977,7 +977,7 @@ function serveExtensions(answer: () => ClaudeExtensions = () => EXTENSIONS) {
 
 const tabs = () => [...host.querySelectorAll<HTMLButtonElement>("[role='tab']")];
 const tab = (name: string) => tabs().find((b) => b.textContent === name);
-const checkbox = (name: string) => host.querySelector<HTMLButtonElement>(`button[role='checkbox'][aria-label="${name}"]`);
+const checkbox = (name: string) => host.querySelector<HTMLButtonElement>(`button[role='switch'][aria-label="${name}"]`);
 const restartNow = () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Restart now");
 /** Lets the answer of a command arrive. */
 const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
@@ -1358,8 +1358,9 @@ it("turns every skill off, then on, in one change each, leaving one the user's s
   // Everything a choice can turn on is on: nothing to select.
   expect(buttonText("Select all")!.disabled).toBe(true);
   expect(buttonText("Unselect all")!.disabled).toBe(false);
-  // Its icon is drawn, not read: the button's name is its text.
-  expect(buttonText("Unselect all")!.querySelector("svg")?.getAttribute("aria-hidden")).toBe("true");
+  // The button's name is its text: in the panel's toolbar it is its word alone, no icon beside it.
+  expect(buttonText("Unselect all")!.textContent).toBe("Unselect all");
+  expect(buttonText("Unselect all")!.querySelector("svg")).toBeNull();
 
   const { stored, stop } = watchStores();
   await act(async () => buttonText("Unselect all")!.click());
@@ -2031,7 +2032,7 @@ it("says nothing of what an earlier run reported once the terminal starts Claude
 
 it("turns Remote Control on and off from its box, the same switch as the header's phone", async () => {
   await mountTerminal(terminal());
-  const box = () => host.querySelector<HTMLButtonElement>("button[role='checkbox'][aria-label='Remote Control']")!;
+  const box = () => host.querySelector<HTMLButtonElement>("button[role='switch'][aria-label='Remote Control']")!;
   expect(box().getAttribute("aria-checked")).toBe("false");
   await act(async () => box().click());
   expect(setRemoteControl).toHaveBeenCalledWith("t1", true);

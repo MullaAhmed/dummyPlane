@@ -33,8 +33,7 @@ user for input, and the smartest model available decides."*
 - `TerminalPayload.autonomous?: boolean` (`src/nodes/types.ts`), read and written like the payload's other optional
   flags, absent = off. A small hunk: the file is held by another worker (rebase after it lands).
 - **Edit tab** (`src/canvas/TerminalEdit.tsx`, a small hunk, same caveat): a switch row "Autonomous", note under it:
-  "It does not ask you: the Decider (Fable 5.2) answers for you. Deletes the guard stops and logins still wait for
-  you." It applies at once, no restart: nothing is passed at launch.
+  "The Decider (Fable 5.2) answers for you. Guarded deletes and logins still wait for you." It applies at once, no restart: nothing is passed at launch.
 - Shown where the agent is: a small "Auto" mark in the terminal's header beside its status pill, so the person sees
   at a glance which agents will not wait for them. Not on a plain shell, never on the Decider itself.
 - Fleets: v1 covers terminals. A Fleet's decisions (plan go-ahead, Land, Clean up, gate) join only if an action API

@@ -42,7 +42,7 @@ function Row() {
 }
 
 describe("the Edit tab's Autonomous row", () => {
-  const box = () => host.querySelector<HTMLButtonElement>('[role="checkbox"][aria-label="Autonomous"]')!;
+  const box = () => host.querySelector<HTMLButtonElement>('[role="switch"][aria-label="Autonomous"]')!;
   const click = () => act(async () => box().click());
   const written = () => terminalOf(nodesStore.getState().nodes.loki)?.autonomous;
 

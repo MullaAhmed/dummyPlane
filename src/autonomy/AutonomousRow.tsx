@@ -1,10 +1,6 @@
-import { useId } from "react";
 import { isAgentCli } from "@/agents/capabilities";
-import { HOVERED_BOX, QUIET_BOX } from "@/canvas/ExtensionList";
-import { keepCanvasFocus } from "@/canvas/PanelAction";
-import { Checkbox } from "@/components/ui/checkbox";
+import { SwitchRow } from "@/canvas/SwitchRow";
 import { useMessages } from "@/i18n";
-import { cn } from "@/lib/utils";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { DECIDER_MODEL } from "./decider";
@@ -22,34 +18,10 @@ export function switchAutonomy(nodeId: string, on: boolean) {
 }
 
 /**
- * The Edit tab's "Autonomous" row, among what applies at once (its name, Remote Control): its box, and under it what
- * it means. The row is two cells of the panel's grid, as each of its rows.
+ * The Edit tab's "Autonomous" row, among what applies at once (its name, Remote Control): a switch row of the panel,
+ * and under it, the panel's whole width, what it means.
  */
 export function AutonomousRow({ nodeId, on }: { nodeId: string; on: boolean }) {
   const t = useMessages(autonomyMessages).row;
-  const id = useId();
-  return (
-    <>
-      <label htmlFor={id} className="truncate text-xs leading-7 text-dp-text-2">
-        {t.label}
-      </label>
-      <div className="grid min-w-0 grid-cols-1 gap-1">
-        <div className="group/row flex min-h-7 min-w-0 items-center">
-          <Checkbox
-            id={id}
-            data-autonomous
-            aria-label={t.label}
-            aria-describedby={`${id}-note`}
-            checked={on}
-            onCheckedChange={(checked) => switchAutonomy(nodeId, checked === true)}
-            onMouseDown={keepCanvasFocus}
-            className={cn(QUIET_BOX, HOVERED_BOX)}
-          />
-        </div>
-        <p id={`${id}-note`} className="text-xs leading-4 text-dp-text-3">
-          {t.note(DECIDER_MODEL.label)}
-        </p>
-      </div>
-    </>
-  );
+  return <SwitchRow label={t.label} note={t.note(DECIDER_MODEL.label)} checked={on} onCheckedChange={(next) => switchAutonomy(nodeId, next)} data-autonomous="" />;
 }

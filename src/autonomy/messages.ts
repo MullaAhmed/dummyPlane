@@ -5,7 +5,8 @@ export const autonomyMessages = defineMessages({
   /** The switch in an agent's Edit tab (`./AutonomousRow`), applied at once. */
   row: {
     label: "Autonomous",
-    note: (model: string) => `It does not ask you: the Decider (${model}) answers for you. Deletes the guard stops and logins still wait for you.`,
+    // Two lines at most under the switch, the panel's whole width: it answers instead of asking, and what still waits.
+    note: (model: string) => `The Decider (${model}) answers for you. Guarded deletes and logins still wait for you.`,
   },
   /** Beside the status pill of an autonomous agent (`./AutonomyMark`). */
   mark: {

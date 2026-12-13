@@ -41,6 +41,8 @@ export const canvasMessages = defineMessages(
       status: "Status",
       step: (index: number, total: number, title: string) => `Step ${index} of ${total}: ${title}`,
       stepsDone: (done: number, total: number) => `${done} of ${total} steps done`,
+      // Beside the step's title, over its bar: its place among the steps.
+      stepOf: (index: number, total: number) => `${index} of ${total}`,
       lastReport: "Last report",
       tokens: (count: string) => `${count} tokens`,
       context: (percent: number) => `${percent} % context`,

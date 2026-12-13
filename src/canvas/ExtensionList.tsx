@@ -5,6 +5,7 @@ import { InlineProblem } from "@/components/InlineProblem";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { loadAccounts, useAccounts } from "@/accounts/store";
 import { useMessages } from "@/i18n";
 import {
@@ -30,6 +31,7 @@ import { useNodeFolder } from "@/usage/usageStore";
 import { canvasMessages } from "./messages";
 import { keepCanvasFocus } from "./PanelAction";
 import { launchEdited, restartNow, useRestartLine } from "./launchRestart";
+import { PANEL_SWITCH } from "./SwitchRow";
 import { noteChoiceChange, useRestartPending } from "./startedChoice";
 
 /*
@@ -219,10 +221,12 @@ export function ExtensionList(props: {
 
   return (
     <ExtensionListView
+      look="panel"
       kind={kind}
       items={items}
       // Plugins turn on as well as off; the others only turn off what the user's settings (or the pick, or the preset) leave on.
-      stateOf={(item) => ({ on: onFor(item, props.choice), locked: !switchable(item), why: whyOff(item) })}
+      // A row the pick or the preset leaves out is said once, by the list's note over it (`byNote`), not on each row.
+      stateOf={(item) => ({ on: onFor(item, props.choice), locked: !switchable(item), why: whyOff(item), byNote: leftOut(item) })}
       onToggle={toggle}
       onSwitchAll={switchAll}
       onPress={keepCanvasFocus}
@@ -243,6 +247,11 @@ export interface ExtensionRowState {
   locked: boolean;
   /** Under a locked row's name: why it can't be switched. */
   why?: string;
+  /**
+   * The list's note over it already says `why` (a row its spawner's pick or its preset leaves out): in the panel's look
+   * the row is dimmed and shows its description, and `why` is read to a screen reader only.
+   */
+  byNote?: boolean;
   /** A name the list holds that this folder lacks: why it is missing, shown in the row's second line. */
   missing?: string;
   /** What the source's word says, where the list is not Claude's (the stock hints name Claude's folder). */
@@ -257,6 +266,11 @@ export interface ExtensionRowState {
  * each row stands and stores the switches; `onPress` runs on every press (the edit panel keeps the canvas's focus).
  */
 export function ExtensionListView(props: {
+  /**
+   * The edit panel's look: a switch per row, the name at the UI step and medium, its description muted, its source a
+   * quiet word at the row's end, a toolbar of words. Without it, the look Settings' preset editor keeps (a checkbox per row).
+   */
+  look?: "panel";
   kind: ExtensionKind;
   items: readonly ExtensionItem[];
   stateOf: (item: ExtensionItem) => ExtensionRowState;
@@ -282,7 +296,7 @@ export function ExtensionListView(props: {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       {props.note}
-      {searchable && <SearchField label={s.search(s.kinds[kind])} value={query} onChange={setQuery} />}
+      {searchable && <SearchField label={s.search(s.kinds[kind])} value={query} onChange={setQuery} panel={props.look === "panel"} />}
       {shown.length > 0 && (
         <ListToolbar
           // While a search narrows the list, it counts the items shown: the ones its buttons switch.
@@ -293,6 +307,7 @@ export function ExtensionListView(props: {
           onPress={onPress}
           // Under a scrollbar's stable gutter, the checkboxes' column sits 8 px further in.
           gutter={searchable}
+          words={props.look === "panel"}
         />
       )}
       {shown.length === 0 ? (
@@ -302,7 +317,7 @@ export function ExtensionListView(props: {
         // A long list keeps its scrollbar's room: narrowing the search doesn't shift the checkboxes.
         <ul ref={keepListWheel} aria-label={s.tabs[kind]} className={cn("-mx-2 min-h-0 flex-1 overflow-y-auto", searchable && "[scrollbar-gutter:stable]")}>
           {shown.map((item) => (
-            <ExtensionRow key={item.id} item={item} state={stateAt(item)} onPress={onPress} onToggle={(on) => props.onToggle(item, on)} />
+            <ExtensionRow key={item.id} item={item} state={stateAt(item)} panel={props.look === "panel"} onPress={onPress} onToggle={(on) => props.onToggle(item, on)} />
           ))}
         </ul>
       )}
@@ -325,7 +340,7 @@ export function Note({ children }: { children: React.ReactNode }) {
  * reach the canvas, where it deletes the selected terminal. Escape clears the
  * search, then leaves the field.
  */
-function SearchField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
+function SearchField({ label, value, onChange, panel = false }: { label: string; value: string; onChange: (value: string) => void; panel?: boolean }) {
   const placeholder = useMessages(canvasMessages).selection.searchPlaceholder;
   const field = useRef<HTMLInputElement>(null);
   useNativeKeyDown(field, (event) => {
@@ -344,7 +359,8 @@ function SearchField({ label, value, onChange }: { label: string; value: string;
         value={value}
         onChange={(event) => onChange(event.currentTarget.value)}
         spellCheck={false}
-        className="h-7 rounded-md pl-7 text-xs md:text-xs"
+        // The panel's look: its fields' fill and hairline, the boundary under the pointer, its value at the UI step.
+        className={panel ? "h-7 rounded-md border-dp-line bg-dp-field pl-7 hover:border-dp-line-strong hover:bg-dp-field" : "h-7 rounded-md pl-7 text-xs md:text-xs"}
       />
     </div>
   );
@@ -367,6 +383,8 @@ function ListToolbar(props: {
   onSwitchAll: (on: boolean) => void;
   onPress?: (event: React.MouseEvent) => void;
   gutter: boolean;
+  /** The panel's look: the two buttons are their words alone, as quiet as the count. */
+  words?: boolean;
 }) {
   const t = useMessages(canvasMessages).selection;
   return (
@@ -377,11 +395,11 @@ function ListToolbar(props: {
       </p>
       <div className="flex shrink-0 items-center gap-1">
         <Button type="button" variant="ghost" size="xs" disabled={!props.canSelect} onMouseDown={props.onPress} onClick={() => props.onSwitchAll(true)} className={QUIET_BUTTON}>
-          <ListChecks aria-hidden data-icon="inline-start" className="size-3.5" />
+          {!props.words && <ListChecks aria-hidden data-icon="inline-start" className="size-3.5" />}
           {t.selectAll}
         </Button>
         <Button type="button" variant="ghost" size="xs" disabled={!props.canUnselect} onMouseDown={props.onPress} onClick={() => props.onSwitchAll(false)} className={QUIET_BUTTON}>
-          <ListX aria-hidden data-icon="inline-start" className="size-3.5" />
+          {!props.words && <ListX aria-hidden data-icon="inline-start" className="size-3.5" />}
           {t.unselectAll}
         </Button>
       </div>
@@ -400,25 +418,28 @@ export const QUIET_BOX =
 export const HOVERED_BOX = "group-hover/row:border-dp-text-2 data-checked:group-hover/row:border-dp-text-2";
 
 /**
- * One item: its name, where it is set up (quiet mono text) and a one-line
- * description, whole on hover. The row is the checkbox's label. An item the
- * user's own settings (or its plugin) turn off stays off here, and an item
- * that is fixed (a plugin's skill, dummyPlane's own server) stays as it is:
- * each says why on its second line, where the description would be.
- */
-/**
  * A row's second line, cut to one line; its whole text was only in a native title, which the keyboard never shows.
  * With the keyboard on the row's checkbox, it unfolds to four lines at most: a long description stays bounded.
  */
 const REVEAL = "group-has-[:focus-visible]/row:line-clamp-4 group-has-[:focus-visible]/row:whitespace-normal";
 
-function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; onPress?: (event: React.MouseEvent) => void; onToggle: (on: boolean) => void }) {
-  const { item, onToggle } = props;
+/**
+ * One item: its name, where it is set up and a one-line description, whole on hover. The row is its control's label. An
+ * item the user's own settings (or its plugin) turn off stays off here, and an item that is fixed (a plugin's skill,
+ * dummyPlane's own server) stays as it is: each says why on its second line, where the description would be.
+ * The panel's look (`panel`): the name at the UI step and medium, the description muted, the source a quiet word at the
+ * row's end rather than a mono tag after the name, a switch rather than a box; a row its list's note speaks for
+ * (`byNote`) is dimmed and keeps its description, its reason read to a screen reader only.
+ */
+function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; panel?: boolean; onPress?: (event: React.MouseEvent) => void; onToggle: (on: boolean) => void }) {
+  const { item, onToggle, panel = false } = props;
   const { on, locked, missing } = props.state;
   const t = useMessages(canvasMessages).selection;
   const id = useId();
   const described = useId();
   const reason = useId();
+  const quietReason = panel && locked && !missing && props.state.byNote === true;
+  const sourceHint = props.state.sourceHint ?? t.sourceHints[item.source];
   // Fixed, it says what it follows; off, why (the caller's words): a plugin's server or subagent is off because its
   // plugin is, not because of a setting of its own.
   return (
@@ -432,12 +453,12 @@ function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; on
     >
       <label htmlFor={id} onMouseDown={props.onPress} className={cn("min-w-0 flex-1", locked ? "cursor-not-allowed" : "cursor-pointer")}>
         <span className="flex items-baseline gap-2">
-          <span className={cn("min-w-0 truncate text-(length:--text-ui) leading-5", locked ? "text-dp-text-3" : "text-dp-text")}>{item.name}</span>
+          <span className={cn("min-w-0 truncate text-(length:--text-ui) leading-5", panel && "font-medium", locked ? "text-dp-text-3" : "text-dp-text")}>{item.name}</span>
           {/* A name this folder lacks says so by its word, where the source would be: never by a colour alone. */}
           {missing ? (
-            <span className="shrink-0 font-mono text-xs text-dp-wait">{t.missingTag}</span>
+            <span className={cn("shrink-0 text-xs text-dp-wait", panel ? "ml-auto" : "font-mono")}>{t.missingTag}</span>
           ) : (
-            <span className="shrink-0 font-mono text-xs text-dp-text-3" title={props.state.sourceHint ?? t.sourceHints[item.source]}>
+            <span className={cn("shrink-0 text-xs text-dp-text-3", panel ? "ml-auto" : "font-mono")} title={sourceHint}>
               {t.sources[item.source]}
             </span>
           )}
@@ -449,13 +470,24 @@ function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; on
           <span id={reason} className="block text-(length:--text-ui) text-dp-text-2">
             {missing}
           </span>
+        ) : quietReason ? (
+          <>
+            {item.description && (
+              <span aria-hidden className="block truncate text-xs text-dp-text-3" title={item.description}>
+                {item.description}
+              </span>
+            )}
+            <span id={reason} className="sr-only">
+              {props.state.why}
+            </span>
+          </>
         ) : locked ? (
           <span id={reason} className="block text-xs text-dp-text-3">
             {props.state.why}
           </span>
         ) : (
           item.description && (
-            <span id={described} className={cn("block truncate text-xs text-dp-text-2", REVEAL)} title={item.description}>
+            <span id={described} className={cn("block truncate text-xs", panel ? "text-dp-text-3" : "text-dp-text-2", REVEAL)} title={item.description}>
               {item.description}
             </span>
           )
@@ -476,16 +508,29 @@ function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; on
           </Button>
         </Hint>
       )}
-      <Checkbox
-        id={id}
-        aria-label={item.name}
-        aria-describedby={locked || missing ? reason : item.description ? described : undefined}
-        checked={on}
-        disabled={locked}
-        onCheckedChange={(checked) => onToggle(checked === true)}
-        onMouseDown={props.onPress}
-        className={cn(QUIET_BOX, !locked && HOVERED_BOX)}
-      />
+      {panel ? (
+        <Switch
+          id={id}
+          aria-label={item.name}
+          aria-describedby={locked || missing ? reason : item.description ? described : undefined}
+          checked={on}
+          disabled={locked}
+          onCheckedChange={onToggle}
+          onMouseDown={props.onPress}
+          className={PANEL_SWITCH}
+        />
+      ) : (
+        <Checkbox
+          id={id}
+          aria-label={item.name}
+          aria-describedby={locked || missing ? reason : item.description ? described : undefined}
+          checked={on}
+          disabled={locked}
+          onCheckedChange={(checked) => onToggle(checked === true)}
+          onMouseDown={props.onPress}
+          className={cn(QUIET_BOX, !locked && HOVERED_BOX)}
+        />
+      )}
     </li>
   );
 }
