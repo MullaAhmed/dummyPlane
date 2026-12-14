@@ -330,7 +330,7 @@ export const CURRENT: readonly Command[] = [
     // The list of the agents found on this machine (src/agents/GroupAgentMenu.tsx), at the ring's press, else the middle of the canvas; the one picked starts in the group.
     run: (ctx) => {
       const group = groupOfCurrent(ctx);
-      if (group) requestUi({ kind: "groupAgentMenu", id: group.id, at: windowPointOf(ctx) });
+      if (group) requestUi({ kind: "groupAgentMenu", id: group.id, at: windowPointOf(ctx), place: ctx.at });
     },
   }),
   command("group.linkFleet", {

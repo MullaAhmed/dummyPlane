@@ -15,6 +15,7 @@ import { toastError } from "@/lib/errorToast";
 import { placeFleet } from "@/agents/quickActions";
 import { launchOtherAgent, noAgentFound, otherAgentsOf } from "@/agents/otherAgents";
 import type { AgentId } from "@/ipc/pty";
+import type { Point } from "@/agents/terminals";
 import { messages } from "@/i18n";
 import { shellMessages } from "@/shell/messages";
 import { radialMessages } from "./messages";
@@ -105,12 +106,15 @@ export function agentPetals(): RingSlot[] {
   return [none, ...petals];
 }
 
-/** Adds `agent` to the group of the ring: the list's own routine (src/agents/GroupAgentMenu.tsx), the default agent noted as it notes it. */
-function addToGroup(groupId: string | null | undefined, agent: AgentId) {
+/**
+ * Adds `agent` to the group of the ring, in its free cell nearest `at`, where the ring was opened: the list's own routine
+ * (src/agents/GroupAgentMenu.tsx), the default agent noted as it notes it.
+ */
+function addToGroup(groupId: string | null | undefined, agent: AgentId, at?: Point) {
   if (!groupId) return;
   const text = messages(agentsMessages);
   noteLaunched(agent);
-  void addAgentToGroup(groupId, agent).catch((error: unknown) => toastError(text.launchFailed, { error, next: text.launchNext }));
+  void addAgentToGroup(groupId, agent, at).catch((error: unknown) => toastError(text.launchFailed, { error, next: text.launchNext }));
 }
 
 /**
@@ -125,7 +129,7 @@ export function groupAgentPetals(): RingSlot[] {
   const text = messages(agentsMessages);
   const petals = listed.map(
     (id): RingSlot => ({
-      command: petal(`radial.addAgent.${id}`, AGENTS[id].label, (ctx) => addToGroup(ctx.groupId, id)),
+      command: petal(`radial.addAgent.${id}`, AGENTS[id].label, (ctx) => addToGroup(ctx.groupId, id, ctx.at)),
       short: () => AGENTS[id].label.split(" ")[0],
       icon: AGENTS[id].Icon,
       marked: () => id === fallback,

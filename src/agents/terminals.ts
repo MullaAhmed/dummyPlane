@@ -51,17 +51,19 @@ export type PlaceTerminal = (elements: readonly ExcalidrawElement[], element: Ex
 /**
  * `elements` with `element` in the first free cell of the group `groupId` (grown if it was full, what the frame then
  * covers moved out of its way: ./groupRoom.ts), or, in none, at the nearest spot clear of the nodes and group frames,
- * and of `avoid` (an occupied lane, `laneCovers`): where a new terminal goes.
+ * and of `avoid` (an occupied lane, `laneCovers`): where a new terminal goes. `near`, the scene point the user asked
+ * for it at (a right click, the placement ghost): in a group, the free cell nearest it rather than the first one.
  */
 export function placeTerminal(
   elements: readonly ExcalidrawElement[],
   element: ExcalidrawElement,
   groupId: string | null,
   avoid: readonly Rect[] = [],
+  near?: Point,
 ): ExcalidrawElement[] {
   // A group of groups takes no agent of its own (./nests.ts): one asked into it opens free, clear of its frame.
   const frame = groupId ? elements.find((e) => e.id === groupId && !e.isDeleted && groupInfoOf(e) && heldOf(e).length === 0) : undefined;
-  return frame ? withRoomForGroups(elements, joinGroup(elements, element, frame, avoid)) : [...elements, placeFree(elements, element, avoid)];
+  return frame ? withRoomForGroups(elements, joinGroup(elements, element, frame, avoid, near)) : [...elements, placeFree(elements, element, avoid)];
 }
 
 /**
@@ -113,10 +115,13 @@ function placeFree(elements: readonly ExcalidrawElement[], element: ExcalidrawEl
   return spot.x === element.x && spot.y === element.y ? element : newElementWith(element, { x: spot.x, y: spot.y });
 }
 
-/** `elements` with `element` in the first free cell of `frame`, grown if it was full, left of `avoid` (an occupied lane) when it can. */
-function joinGroup(elements: readonly ExcalidrawElement[], element: ExcalidrawElement, frame: ExcalidrawElement, avoid: readonly Rect[] = []) {
+/**
+ * `elements` with `element` in the first free cell of `frame` (the one nearest `near`, when given), grown if it was full,
+ * left of `avoid` (an occupied lane) when it can.
+ */
+function joinGroup(elements: readonly ExcalidrawElement[], element: ExcalidrawElement, frame: ExcalidrawElement, avoid: readonly Rect[] = [], near?: Point) {
   const members = elements.filter((e) => !e.isDeleted && e.frameId === frame.id);
-  const placed = freeCellClear(frame, members, avoid);
+  const placed = freeCellClear(frame, members, avoid, near);
   // Joining unfolds the group: its drawings show again with it.
   return [
     ...withFoldedDrawingsShown(

@@ -9,7 +9,8 @@ import { agentsStore } from "./agentsStore";
 import { noteLaunched } from "./defaultAgent";
 import { watchFirstQuestion } from "./firstQuestion";
 import { nameForNewAgent } from "./naming";
-import { addTerminal, type Point } from "./terminals";
+import { IN_VIEW } from "./arrivals";
+import { addTerminal, placeTerminal, type Point } from "./terminals";
 
 /** What the "Options" of the agent menu set for the next launches. */
 export interface LaunchOptions {
@@ -33,7 +34,7 @@ export function defaultLaunchOptions(workspaceId?: string | null): LaunchOptions
 
 /**
  * Creates and starts an agent of the active workspace at `center` (scene
- * coordinates). Inside a group it takes the group's next free cell and a name
+ * coordinates). Inside a group it takes the group's free cell nearest `center` and a name
  * from the group's pantheon. A Claude agent starts from `presetId`, an agent preset of the project the user chose
  * (the Presets panel), else from the project's Default preset, if it has one.
  */
@@ -45,7 +46,9 @@ export async function launchAgent(agent: AgentId, options: LaunchOptions, center
   // which the next agent keeps.
   const name = options.oneShot && options.title.trim() ? options.title.trim() : await nameForNewAgent(workspaceId, group?.group.pantheon);
   const payload = await withDefaultPreset(newTerminalPayload({ ...options, agent }, name), projectOfWorkspace(workspaceId), presetId);
-  const nodeId = await addTerminal(workspaceId, payload, center, group?.id ?? null);
+  // In a group, the free cell nearest `center`: where the user right-clicked or placed it, else the middle of the view.
+  const groupId = group?.id ?? null;
+  const nodeId = await addTerminal(workspaceId, payload, center, groupId, IN_VIEW, (elements, element) => placeTerminal(elements, element, groupId, [], center));
   // A launch of the person's: it becomes the Default agent while no CLI is fixed (an install's one-shot terminal is Custom).
   if (nodeId && !options.oneShot) noteLaunched(agent);
   // Its first question (trust this folder?) is the user's, and waits as any question does.

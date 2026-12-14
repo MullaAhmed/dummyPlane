@@ -9,7 +9,7 @@ import { uiStore, useUi, type Placement } from "@/store/ui";
 import { workspacesStore } from "@/store/workspaces";
 import { agentsMessages } from "./messages";
 import { arriveLaunched } from "./arrivals";
-import { freeCell } from "./groupLayout";
+import { freeCellNear } from "./groupLayout";
 import { launchAgent } from "./launchAgent";
 import { addFleet } from "@/fleet/fleets";
 import { forwardWheel } from "./linkOverlay";
@@ -91,10 +91,11 @@ export function PlacementGhost() {
   // Over a group the ghost shows the cell the agent will take.
   const fleet = "fleet" in placing;
   const at = pointer ?? canvasMiddle(view, workArea(occupied));
-  // A fleet is placed freely; an agent over a group takes the group's next cell.
-  const group = at && !fleet ? groupAt(frames, sceneOf(at, view)) : null;
+  // A fleet is placed freely; an agent over a group takes the group's free cell nearest the pointer, as launchAgent places it.
+  const scenePoint = at ? sceneOf(at, view) : null;
+  const group = scenePoint && !fleet ? groupAt(frames, scenePoint) : null;
   const members = group ? (canvasStore.getState().api?.getSceneElements().filter((e) => e.frameId === group.id) ?? []) : [];
-  const rect = group ? clientRectOf(freeCell(group, members).cell, view) : at ? ghostRect(at, view.zoom, fleet ? "fleet" : "terminal") : null;
+  const rect = group && scenePoint ? clientRectOf(freeCellNear(group, members, scenePoint).cell, view) : at ? ghostRect(at, view.zoom, fleet ? "fleet" : "terminal") : null;
 
   return (
     <div

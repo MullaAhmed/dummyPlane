@@ -173,21 +173,23 @@ export async function launchGroup(
 }
 
 /**
- * "Add an agent" of a group (its ring's wedge, the palette, its menu): the group's first free cell, in the folder the user
+ * "Add an agent" of a group (its ring's wedge, the palette, its menu): the group's first free cell, or, asked for at `at`
+ * (the scene point the group ring was opened at), the free cell nearest it; in the folder the user
  * chose for launches (a group has none of its own, the workspace's is its folder). The agent, the unfolding of a folded
  * group (a hidden agent would never start) and the cell it takes go into the scene in one write: one undo. The user asked
  * for it: it takes the keyboard.
  */
-export async function addAgentToGroup(groupId: string, agent: AgentId) {
+export async function addAgentToGroup(groupId: string, agent: AgentId, at?: Point) {
   const workspaceId = workspacesStore.getState().activeId;
   const group = canvasStore.getState().frames.find((f) => f.id === groupId);
   if (!workspaceId || !group || !isGroup(group)) return;
   const name = await nameForNewAgent(workspaceId, group.group.pantheon);
-  const center = { x: group.x + group.width / 2, y: group.y + group.height / 2 };
+  // A group of groups takes no agent: one asked into it opens free, around this point.
+  const center = at ?? { x: group.x + group.width / 2, y: group.y + group.height / 2 };
   // A new agent of the user's starts from its repo's Default preset, if it has one.
   const payload = await withDefaultPreset(newTerminalPayload({ ...defaultLaunchOptions(), agent }, name), projectOfWorkspace(workspaceId));
   const nodeId = await addTerminal(workspaceId, payload, center, groupId, IN_VIEW, (elements, element) =>
-    placeTerminal(isFolded(elements, groupId) ? withFolded(elements, groupId, false) : elements, element, groupId),
+    placeTerminal(isFolded(elements, groupId) ? withFolded(elements, groupId, false) : elements, element, groupId, [], at),
   );
   arriveLaunched(nodeId);
   watchLaunched([nodeId]);

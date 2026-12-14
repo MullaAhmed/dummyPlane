@@ -21,6 +21,7 @@ import { cellAt, frameAround, PADDING, PADDING_BOTTOM, PADDING_TOP } from "./gro
 import { withNewNest } from "./nests";
 import { announceArrival, arriveLaunched, quietly } from "./arrivals";
 import { launchFolderStore } from "./launchFolder";
+import { defaultLaunchOptions, launchAgent } from "./launchAgent";
 import { addTerminal, removeFromStoredScene } from "./terminals";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "i" }, newElementWith: (e: object, patch: object) => ({ ...e, ...patch }) }));
@@ -387,6 +388,28 @@ it("adds an agent to an unfolded group where it stands: its members are left as 
   const after = place(scene as never, added as never) as unknown as (Element & { locked?: boolean })[];
   expect(after.find((e) => e.id === "t1")).toBe(scene.find((e) => e.id === "t1"));
   expect(after.find((e) => e.id === "n1")).toMatchObject({ frameId: "f1" });
+});
+
+it("adds an agent at the ring's press point to the group's free cell nearest it, and with no point to the first one", async () => {
+  // Three cells side by side, all free: the alignment rule takes the left one, a press over the right one takes that one.
+  const geometry = { x: 0, y: 0, width: 2 * 32 + 3 * 720 + 2 * 32, height: 48 + 440 + 56 };
+  scene = [{ id: "f1", type: "frame", ...geometry, customData: { dummyplane: { kind: "group", role: "general", pantheon: "egyptian" } } }] as never;
+  canvasStore.setState({ frames: [{ id: "f1", name: "G", ...geometry, group: { role: "general", pantheon: "egyptian" }, memberIds: [] }] as never });
+  workspacesStore.setState({ activeId: "w1" });
+  const added = { id: "n1", type: "embeddable", customData: { kind: "terminal" }, x: 0, y: 0, width: 720, height: 440 };
+  const placedAt = () => {
+    const place = vi.mocked(addTerminal).mock.lastCall![5]!;
+    return (place(scene as never, added as never) as unknown as (Element & { x: number; y: number })[]).find((e) => e.id === "n1")!;
+  };
+  await addAgentToGroup("f1", "shell", { x: 1900, y: 300 });
+  expect(vi.mocked(addTerminal).mock.lastCall![2]).toEqual({ x: 1900, y: 300 });
+  expect(placedAt()).toMatchObject({ frameId: "f1", x: 32 + 2 * (720 + 32), y: 48 });
+  await addAgentToGroup("f1", "shell");
+  expect(placedAt()).toMatchObject({ frameId: "f1", x: 32, y: 48 });
+  // A launch at a point inside the group (the canvas ring's, the placement ghost's) lands the same way.
+  await launchAgent("shell", defaultLaunchOptions(), { x: 1900, y: 300 });
+  expect(vi.mocked(addTerminal).mock.lastCall![3]).toBe("f1");
+  expect(placedAt()).toMatchObject({ frameId: "f1", x: 32 + 2 * (720 + 32), y: 48 });
 });
 
 it("gives the agent added to a group the keyboard: the user asked for it", async () => {

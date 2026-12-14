@@ -118,8 +118,7 @@ function grownTo(frame: Rect, cell: Rect): Rect {
  * terminal lands in the first cell of this grid that is clear of them.
  */
 export function freeCell(frame: Rect, members: readonly Rect[]): { cell: Rect; frame: Rect } {
-  const columns = Math.max(1, Math.floor((frame.width - 2 * PADDING + COLUMN_GAP) / (CELL.width + COLUMN_GAP)));
-  const rows = Math.max(1, Math.floor((frame.height - PADDING_TOP - PADDING_BOTTOM + ROW_GAP) / (CELL.height + ROW_GAP)));
+  const { columns, rows } = gridOf(frame);
   const free = (col: number, row: number) => {
     const cell = cellAt(frame, col, row);
     return isTaken(cell, members) ? null : { cell, frame: grownTo(frame, cell) };
@@ -141,6 +140,50 @@ export function freeCell(frame: Rect, members: readonly Rect[]): { cell: Rect; f
       if (found) return found;
     }
   }
+}
+
+/** The columns and rows of the grid `frame` holds as it stands, one of each at least. */
+function gridOf(frame: Rect): { columns: number; rows: number } {
+  return {
+    columns: Math.max(1, Math.floor((frame.width - 2 * PADDING + COLUMN_GAP) / (CELL.width + COLUMN_GAP))),
+    rows: Math.max(1, Math.floor((frame.height - PADDING_TOP - PADDING_BOTTOM + ROW_GAP) / (CELL.height + ROW_GAP))),
+  };
+}
+
+/**
+ * How much further from the point asked for a grid cell may be than the free spot under it, and still be taken: its
+ * alignment is worth that much. More than half a cell's diagonal: a point anywhere on a free cell takes that cell.
+ */
+const GRID_SLACK = CELL.height;
+
+/**
+ * Where an agent asked for at `near` (a scene point: where the user right-clicked, or where the placement ghost is) goes
+ * in `frame`: under the point, not in the first hole of the alignment rule, screens away in a large group. A free cell of
+ * the grid near it is taken, a hole or one the frame grows by (its rows down to MAX_ROWS, one column more), when its
+ * middle is within GRID_SLACK as near as the free spot under the point: the agent then stands in line. Else (members
+ * arranged off this grid, or dragged, leave room the grid cannot see) that spot itself: a cell centred on the point,
+ * moved by `freeSpot` clear of the members and kept inside the frame's padding on its left and top, off the grid, an
+ * exception to the alignment rule for a point asked. The frame grows to hold what it takes.
+ */
+export function freeCellNear(frame: Rect, members: readonly Rect[], near: Point): { cell: Rect; frame: Rect } {
+  const distance = (rect: Rect) => Math.hypot(rect.x + rect.width / 2 - near.x, rect.y + rect.height / 2 - near.y);
+  // Walls left of and above the padding: a spot keeps to the frame's side of them (freeSpot grows obstacles by the gaps).
+  const walls = [
+    { x: frame.x + PADDING - NODE_GAP - FAR, y: frame.y - FAR, width: FAR, height: 2 * FAR },
+    { x: frame.x - FAR, y: frame.y + PADDING_TOP - ROW_GAP - FAR, width: 2 * FAR, height: FAR },
+  ];
+  const spot = freeSpot(rectAround(near, CELL), [...members, ...walls]);
+  const { columns, rows } = gridOf(frame);
+  const depth = Math.max(rows, MAX_ROWS);
+  let best: Rect | null = null;
+  for (let col = 0; col <= columns; col++) {
+    for (let row = 0; row < depth; row++) {
+      const cell = cellAt(frame, col, row);
+      if (!isTaken(cell, members) && (best === null || distance(cell) < distance(best))) best = cell;
+    }
+  }
+  const taken = best && distance(best) <= distance(spot) + GRID_SLACK ? best : spot;
+  return { cell: taken, frame: grownTo(frame, taken) };
 }
 
 /** `count` new terminals placed one after the other in `frame`. */
@@ -237,15 +280,15 @@ export function stretched(box: Rect): Rect {
  * agents/laneCover.ts): then the first free cell in a column that keeps left of that box, the grid's holes first, then
  * the column grown down (past MAX_ROWS, by MAX_ROWS at most), so a terminal that arrives on its own lands left of the
  * lane, out of view below rather than under the Agents panel. Where no column keeps left of it, `freeCell`'s.
+ * `near`, a point the agent was asked for at: the free cell nearest it (`freeCellNear`) instead of `freeCell`'s.
  */
-export function freeCellClear(frame: Rect, members: readonly Rect[], avoid: readonly Rect[]): { cell: Rect; frame: Rect } {
-  const normal = freeCell(frame, members);
+export function freeCellClear(frame: Rect, members: readonly Rect[], avoid: readonly Rect[], near?: Point): { cell: Rect; frame: Rect } {
+  const normal = near ? freeCellNear(frame, members, near) : freeCell(frame, members);
   const met = avoid.filter((box) => overlap(normal.cell, box) > 0);
   if (met.length === 0) return normal;
   const bands = met.map(stretched);
   const clearOf = (cell: Rect) => bands.every((band) => overlap(cell, band) === 0);
-  const columns = Math.max(1, Math.floor((frame.width - 2 * PADDING + COLUMN_GAP) / (CELL.width + COLUMN_GAP)));
-  const rows = Math.max(1, Math.floor((frame.height - PADDING_TOP - PADDING_BOTTOM + ROW_GAP) / (CELL.height + ROW_GAP)));
+  const { columns, rows } = gridOf(frame);
   // A column meets the stretched box whole or not at all: the columns left of it, in order.
   const kept: number[] = [];
   for (let col = 0; col < columns && clearOf(cellAt(frame, col, 0)); col++) kept.push(col);

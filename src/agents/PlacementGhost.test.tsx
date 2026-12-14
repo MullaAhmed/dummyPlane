@@ -127,6 +127,19 @@ it("places with Enter where the ghost is once the pointer has moved over the can
   workspacesStore.setState({ activeId: null });
 });
 
+it("over a group, outlines the free cell nearest the pointer, where launchAgent lands it, not the group's first one", async () => {
+  // Three cells side by side at the scene's origin, all free.
+  const geometry = { x: 0, y: 0, width: 2 * 32 + 3 * 720 + 2 * 32, height: 48 + 440 + 56 };
+  canvasStore.setState({ frames: [{ id: "f1", name: "G", ...geometry, group: { role: "general", pantheon: "egyptian" }, memberIds: [] }] as never });
+  await place({ agent: "claude", options: OPTIONS } as never);
+  const layer = host.querySelector<HTMLElement>(".cursor-crosshair")!;
+  // (2000, 390) in the window is the scene's (1900, 300): over the third cell.
+  await act(async () => layer.dispatchEvent(new PointerEvent("pointermove", { clientX: 2000, clientY: 390, bubbles: true })));
+  const ghost = host.querySelector<HTMLElement>("[data-ghost]")!;
+  // The third cell, (32 + 2 × 752, 48) in the scene, in the window: + (100, 50) of scroll, + 40 of offset at the top.
+  expect([ghost.style.left, ghost.style.top]).toEqual([`${32 + 2 * 752 + 100}px`, `${48 + 50 + 40}px`]);
+});
+
 it("places a fleet of the type picked, by a click as by Enter", async () => {
   workspacesStore.setState({ activeId: "w1" });
   await place({ fleet: true, fleetTypeId: "t-audit" });

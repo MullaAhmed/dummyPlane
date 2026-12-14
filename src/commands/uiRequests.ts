@@ -24,9 +24,9 @@ export type UiRequest =
   | { kind: "loops"; instant?: boolean }
   /**
    * The list of agents of a group's "Add an agent" (src/agents/GroupAgentMenu.tsx), at `at`, a point of the window: the agent
-   * picked starts in the group `id`.
+   * picked starts in the group `id`, in its free cell nearest `place` (a scene point) when one is given.
    */
-  | { kind: "groupAgentMenu"; id: string; at: Point }
+  | { kind: "groupAgentMenu"; id: string; at: Point; place?: Point }
   /** The list of layouts of an "Arrange as…", at `at`, a point of the window. */
   | { kind: "arrangeMenu"; workspaceId: string; target: ArrangeTarget; at: Point };
 

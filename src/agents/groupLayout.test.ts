@@ -10,6 +10,8 @@ import {
   clearSpot,
   COLUMN_GAP,
   freeCell,
+  freeCellClear,
+  freeCellNear,
   freeSpot,
   GROUP_GAP,
   groupGrid,
@@ -139,6 +141,61 @@ describe("freeCell", () => {
   it("uses the first cell of a frame smaller than a terminal and grows it", () => {
     const small = at(0, 0, { width: 300, height: 200 });
     expect(freeCell(small, [])).toEqual({ cell: cellAt({ x: 0, y: 0 }, 0, 0), frame: at(0, 0, groupGrid(1)) });
+  });
+});
+
+describe("freeCellNear", () => {
+  const origin = { x: 100, y: 200 };
+  const full = (n: number) => groupGrid(n).cells.map((c) => ({ ...c, x: c.x + origin.x, y: c.y + origin.y }));
+  const frameOf = (n: number) => at(origin.x, origin.y, groupGrid(n));
+  const middleOf = (cell: Rect): Point => ({ x: cell.x + cell.width / 2, y: cell.y + cell.height / 2 });
+
+  it("takes the free cell under the point asked for, not the first one, in a wide empty group", () => {
+    const wide = at(origin.x, origin.y, { width: 2 * PADDING + 3 * CELL.width + 2 * COLUMN_GAP, height: groupGrid(1).height });
+    const under = cellAt(origin, 2, 0);
+    expect(freeCellNear(wide, [], middleOf(under))).toEqual({ cell: under, frame: wide });
+    expect(freeCell(wide, []).cell).toEqual(cellAt(origin, 0, 0));
+  });
+
+  it("takes the hole nearest the point among several", () => {
+    // Two holes: the first column's top and the second column's bottom. A point by the second is that one.
+    const members = full(8).filter((_, i) => i !== 0 && i !== 7);
+    const near = middleOf(cellAt(origin, 1, 3));
+    expect(freeCellNear(frameOf(8), members, { x: near.x + 100, y: near.y + 300 }).cell).toEqual(cellAt(origin, 1, 3));
+    expect(freeCell(frameOf(8), members).cell).toEqual(cellAt(origin, 0, 0));
+  });
+
+  it("grows a full group in line, by the cell nearest the point", () => {
+    // A full column of four, the point on its second member: the new column's second cell, not its first.
+    const placed = freeCellNear(frameOf(4), full(4), middleOf(cellAt(origin, 0, 1)));
+    expect(placed).toEqual({ cell: cellAt(origin, 1, 1), frame: frameOf(5) });
+    expect(freeCell(frameOf(4), full(4)).cell).toEqual(cellAt(origin, 1, 0));
+  });
+
+  it("lands under the point where members stand off the grid and leave room it cannot see", () => {
+    // "Thor's sub-agents" as saved on 2026-12-13: three members 816 apart on a 752 grid, the only free cell far left.
+    const frame = { x: 8535, y: -1383, width: 2416, height: 1040 };
+    const members = [at(8567, -1335, CELL), at(9383, -1335, CELL), at(9383, -839, CELL)];
+    expect(freeCell(frame, members).cell).toMatchObject({ x: 8567, y: -839 });
+    const near = { x: 10500, y: -1100 };
+    const placed = freeCellNear(frame, members, near);
+    expect(placed).toEqual({ cell: rectAround(near, CELL), frame });
+  });
+
+  it("keeps a spot off the grid inside the frame's padding, clear of the members", () => {
+    const frame = { x: 8535, y: -1383, width: 2416, height: 1040 };
+    const members = [at(8567, -1335, CELL), at(9383, -1335, CELL), at(9383, -839, CELL)];
+    // Past the top right corner: the spot keeps below the label's padding.
+    const { cell } = freeCellNear(frame, members, { x: 10600, y: -1500 });
+    expect(cell.y).toBeGreaterThanOrEqual(frame.y + PADDING_TOP);
+    expect(members.every((m) => cell.x >= m.x + m.width + NODE_GAP || cell.y >= m.y + m.height + ROW_GAP)).toBe(true);
+  });
+
+  it("is what freeCellClear gives with a point and no lane to keep clear of", () => {
+    const members = full(8).filter((_, i) => i !== 0 && i !== 7);
+    const near = middleOf(cellAt(origin, 1, 3));
+    expect(freeCellClear(frameOf(8), members, [], near)).toEqual(freeCellNear(frameOf(8), members, near));
+    expect(freeCellClear(frameOf(8), members, [])).toEqual(freeCell(frameOf(8), members));
   });
 });
 

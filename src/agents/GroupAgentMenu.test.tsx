@@ -106,7 +106,8 @@ describe("the list of Add agent of a group", () => {
     await key(document.activeElement!, "ArrowDown");
     await key(document.activeElement!, "Enter");
     expect(addAgentToGroup).toHaveBeenCalledTimes(1);
-    expect(addAgentToGroup).toHaveBeenCalledWith("g1", "codex");
+    // Asked with no scene point (the palette's): the group's first free cell.
+    expect(addAgentToGroup).toHaveBeenCalledWith("g1", "codex", undefined);
     expect(menu()).toBeNull();
   });
 
@@ -115,8 +116,14 @@ describe("the list of Add agent of a group", () => {
     await key(document.activeElement!, "Escape");
     await ask("g2");
     await act(async () => void items()[2].click());
-    expect(addAgentToGroup).toHaveBeenCalledWith("g2", "shell");
+    expect(addAgentToGroup).toHaveBeenCalledWith("g2", "shell", undefined);
     expect(menu()).toBeNull();
+  });
+
+  it("starts the agent picked at the scene point the request carried", async () => {
+    await act(async () => requestUi({ kind: "groupAgentMenu", id: "g1", at, place: { x: 900, y: 400 } }));
+    await act(async () => void items()[2].click());
+    expect(addAgentToGroup).toHaveBeenCalledWith("g1", "shell", { x: 900, y: 400 });
   });
 
   it("closes on Escape and starts nothing", async () => {

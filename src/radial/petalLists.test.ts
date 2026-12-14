@@ -63,7 +63,8 @@ describe("the group ring's Add agent opens a level of the agents", () => {
     chooseSlot(1, { keyboard: true });
     expect(radialStore.getState().ring).toBeNull();
     await new Promise((resolve) => requestAnimationFrame(resolve));
-    expect(addAgentToGroup).toHaveBeenCalledWith("g1", "codex");
+    // At the ring's press point: the agent takes the group's free cell nearest it.
+    expect(addAgentToGroup).toHaveBeenCalledWith("g1", "codex", { x: 40, y: 60 });
   });
 
   it("says no agent was found first, greyed with where to install one", () => {

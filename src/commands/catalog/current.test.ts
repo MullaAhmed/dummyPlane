@@ -226,7 +226,8 @@ describe("Terminal · <prénom> and Groupe · <nom>", () => {
     expect(pendingUiRequest()).toEqual({ kind: "groupAgentMenu", id: "g1", at: { x: 0, y: 0 } });
     // From the group's ring: at the press, for the group the ring points at (no terminal of the moment needed).
     await find("group.addAgent").run({ ...ctx(null), groupId: "g1", at: { x: 10, y: 20 } });
-    expect(pendingUiRequest()).toEqual({ kind: "groupAgentMenu", id: "g1", at: { x: 10, y: 20 } });
+    // The scene point too: the agent picked takes the group's free cell nearest the press.
+    expect(pendingUiRequest()).toEqual({ kind: "groupAgentMenu", id: "g1", at: { x: 10, y: 20 }, place: { x: 10, y: 20 } });
     await find("group.rename").run(ctx("batman"));
     // From the palette: the keyboard asked, the view lands at once.
     expect(focusGroup).toHaveBeenCalledWith("g1", "keyboard");

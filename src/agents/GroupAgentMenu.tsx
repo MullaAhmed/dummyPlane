@@ -18,6 +18,8 @@ interface Asked {
   id: string;
   /** The point of the window the list hangs from. */
   at: Point;
+  /** The scene point the agent was asked for at: it takes the group's free cell nearest it. */
+  place?: Point;
 }
 
 /**
@@ -25,8 +27,8 @@ interface Asked {
  * for, in the same menu as "Other agent…" (./OtherAgentMenu.tsx) and the layouts of "Arrange as…" (./PointMenu.tsx): the
  * agents found on this machine, the Shell with them, and no more (an agent that is not installed is not listed; a Custom
  * command and Ollama, which need a command or a model first, are the ＋ menu's). The default agent, the one of "New console",
- * is ticked and under the keyboard first. Up and Down move, Enter or a click starts the agent in the group's next free cell
- * (./groups.ts addAgentToGroup), Escape closes and starts nothing. It answers by itself, mounted once in the app: the group
+ * is ticked and under the keyboard first. Up and Down move, Enter or a click starts the agent in the group's next free cell,
+ * or the one nearest the request's `place` when it carries one (./groups.ts addAgentToGroup), Escape closes and starts nothing. It answers by itself, mounted once in the app: the group
  * need not be listed in the Agents panel, nor the panel open.
  */
 export function GroupAgentMenu() {
@@ -35,7 +37,7 @@ export function GroupAgentMenu() {
   const [asked, setAsked] = useState<Asked | null>(null);
 
   useUiRequest("groupAgentMenu", (request) => {
-    const ask = () => setAsked({ id: request.id, at: request.at });
+    const ask = () => setAsked({ id: request.id, at: request.at, place: request.place });
     if (agentsStore.getState().loaded) {
       ask();
       // An agent installed since the last look shows up: the list follows the store.
@@ -51,9 +53,10 @@ export function GroupAgentMenu() {
 
   const pick = (agent: AgentId) => {
     const group = asked?.id;
+    const place = asked?.place;
     setAsked(null);
     if (group) noteLaunched(agent);
-    if (group) void addAgentToGroup(group, agent).catch((error: unknown) => toastError(text.launchFailed, { error, next: text.launchNext }));
+    if (group) void addAgentToGroup(group, agent, place).catch((error: unknown) => toastError(text.launchFailed, { error, next: text.launchNext }));
   };
 
   // No agent of a program was found: all there is to add is a Shell, with nothing to say where to get the others.
