@@ -3,7 +3,7 @@ import { Maximize2 } from "lucide-react";
 import { AGENTS, INDIGO } from "@/agents/catalog";
 import { spawnedTask } from "@/agents/taskSummary";
 import { memberOf } from "@/mission/store";
-import type { TerminalPayload } from "@/nodes/types";
+import { isAsleep, type TerminalPayload } from "@/nodes/types";
 import type { AgentActivity } from "@/store/agentActivity";
 import { useNodes } from "@/store/nodes";
 import type { TerminalStatus } from "@/store/terminalStatus";
@@ -80,7 +80,7 @@ export function MinimizedCard(props: { nodeId: string; payload: TerminalPayload;
         </span>
         <div className="ml-auto flex shrink-0 items-center gap-1">
           {/* Its report while it rests; Working again as soon as it is. */}
-          <StatusPill status={status} activity={activity} indigo={meta.tint === INDIGO} report={report?.status} asleep={payload.stoppedFinished === true} shell={payload.agent === "shell"} />
+          <StatusPill status={status} activity={activity} indigo={meta.tint === INDIGO} report={report?.status} asleep={isAsleep(payload)} shell={payload.agent === "shell"} />
           <HeaderButton label={t.expand} onClick={() => expandTerminal(nodeId)}>
             <Maximize2 />
           </HeaderButton>

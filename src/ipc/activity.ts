@@ -19,6 +19,21 @@ export interface ActivitySnapshot {
   activities: ActivityEvent[];
   /** The sessions running subagents when the page loaded. */
   subagents: { nodeId: string; running: number }[];
+  /** What the Claude sessions' last turns left running when the page loaded (`BackgroundEvent`). */
+  background?: BackgroundEvent[];
+}
+
+/**
+ * Mirrors Rust's `BackgroundEvent`: what a Claude session's last turn left running behind it, its background tasks
+ * (shells, agents) and crons, from its `Stop` hook. Null once its session or process ended: nothing is known again.
+ */
+export interface BackgroundEvent {
+  nodeId: string;
+  running: number | null;
+}
+
+export function onAgentBackground(handler: (event: BackgroundEvent) => void): Promise<UnlistenFn> {
+  return listen<BackgroundEvent>("agent-background", (event) => handler(event.payload));
 }
 
 export const agentActivitySnapshot = () => call<ActivitySnapshot>("agent_activity_snapshot");

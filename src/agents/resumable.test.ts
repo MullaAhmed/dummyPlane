@@ -68,6 +68,12 @@ describe("after a restart, finished sub-agents stay stopped", () => {
   };
   const all = new Set(Object.keys(nodes));
 
+  it("leaves an agent asleep stopped, a top agent that slept once idle included", () => {
+    const asleep = { ...nodes, idleTop: terminal({ name: "Shazam", stoppedIdle: true }) };
+    expect(isFinishedSubAgent(asleep, "idleTop")).toBe(true);
+    expect(workspaceResumeOffer(asleep, {}, "w1", new Set(), new Set(["idleTop"]))).toEqual({ resume: [], stayStopped: ["idleTop"] });
+  });
+
   it("tells a finished sub-agent from a working one, a top agent and a mission's team", () => {
     expect(isFinishedSubAgent(nodes, "done")).toBe(true);
     expect(isFinishedSubAgent(nodes, "fleetChild")).toBe(true);

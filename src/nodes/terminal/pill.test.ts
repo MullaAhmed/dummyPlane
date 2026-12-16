@@ -10,6 +10,9 @@ describe("pillOf", () => {
     expect(pillOf({ state: "exited", code: 2 })).toEqual({ label: "Exited · 2", tone: "failed" });
     expect(pillOf({ state: "exited", code: null })).toEqual({ label: "Exited", tone: "stopped" });
     expect(pillOf({ state: "error", message: "x" })).toEqual({ label: "Error", tone: "failed" });
+    // Stopped by dummyPlane to free its memory: with no report to read (`@/agents/idleStop`), it says it sleeps.
+    expect(pillOf({ state: "exited", code: null }, undefined, false, undefined, true)).toEqual({ label: "Asleep", tone: "stopped" });
+    expect(pillOf({ state: "stopped" }, undefined, false, "done", true)).toEqual({ label: "Done", tone: "done", report: "done" });
   });
 });
 

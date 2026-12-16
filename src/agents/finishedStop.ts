@@ -6,7 +6,7 @@ import { whenReady } from "@/mission/ready";
 import { missionOf } from "@/mission/store";
 import { canResume, relaunchMode } from "@/nodes/terminal/launch";
 import { freshText, hasFocus, isLiveInRust, quietFor, relaunchTerminal, stopTerminal, touchedAgo, xtermOf } from "@/nodes/terminal/registry";
-import type { TerminalPayload, TerminalReport } from "@/nodes/types";
+import { isAsleep, type TerminalPayload, type TerminalReport } from "@/nodes/types";
 import { agentActivityStore } from "@/store/agentActivity";
 import { isManagerRecord, nodesStore, terminalOf, type NodeRecord } from "@/store/nodes";
 import { isRestarting, isRunning, terminalStatusStore, waitForExit } from "@/store/terminalStatus";
@@ -214,15 +214,16 @@ export function wakingUp(nodeId: string): Promise<boolean> | undefined {
 }
 
 /**
- * A stopped finished agent that new work starts again on its conversation: one this feature stopped
- * (`stoppedFinished`), or, for its parent `parentId`, a sub-agent of its that reported and stopped since (an app
- * restart leaves finished sub-agents stopped: `@/agents/resumable`). Never one alive in Rust, not attached yet, nor
- * one the user closed: its record stays for Ctrl+Z, and starting it would bring back the memory it freed.
+ * A stopped agent that new work starts again on its conversation: one asleep (`isAsleep`: dummyPlane stopped it to
+ * free its memory once it had finished, here, or rested idle, `./idleStop`), or, for its parent `parentId`, a
+ * sub-agent of its that reported and stopped since (an app restart leaves finished sub-agents stopped:
+ * `@/agents/resumable`). Never one the user stopped by hand, one alive in Rust, not attached yet, nor one the user
+ * closed: its record stays for Ctrl+Z, and starting it would bring back the memory it freed.
  */
 export function wakeable(nodeId: string, parentId?: string): boolean {
   const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
   if (!payload || !canResume(payload)) return false;
-  const finishedOne = wakes.has(nodeId) || payload.stoppedFinished === true || (parentId !== undefined && payload.spawnedBy === parentId && payload.lastReport !== undefined);
+  const finishedOne = wakes.has(nodeId) || isAsleep(payload) || (parentId !== undefined && payload.spawnedBy === parentId && payload.lastReport !== undefined);
   return finishedOne && !alive(nodeId) && !closed(nodeId);
 }
 

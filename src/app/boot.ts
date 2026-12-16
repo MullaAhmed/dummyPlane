@@ -3,7 +3,7 @@ import { appMessages } from "./messages";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { toast } from "sonner";
 import { loadAgentsPanel } from "@/agents/agentsPanelState";
-import { agentActivitySnapshot, onAgentActivity } from "@/ipc/activity";
+import { agentActivitySnapshot, onAgentActivity, onAgentBackground } from "@/ipc/activity";
 import { onAgentSubagents } from "@/ipc/mcp";
 import { onPtyExit, ptyList } from "@/ipc/pty";
 import { installMcp } from "@/mcp/router";
@@ -21,6 +21,7 @@ import { installMissionRestore } from "@/mission/restore";
 import { installSubagentNodes } from "@/nodes/subagent/sync";
 import { forgetLivePty, setLivePtys } from "@/nodes/terminal/registry";
 import { installFinishedStops } from "@/agents/finishedStop";
+import { installIdleStops } from "@/agents/idleStop";
 import { installFollowWaiting } from "@/agents/followWaiting";
 import { installPanelFold } from "@/agents/panelFold";
 import { installWaitingAlerts } from "@/shell/waitingAlert";
@@ -28,6 +29,7 @@ import { installAutonomy } from "@/autonomy/dispatch";
 import { installFinishAlerts } from "@/shell/finishAlert";
 import { installBoardDoneAlerts } from "@/shell/boardDoneAlert";
 import { agentActivityStore } from "@/store/agentActivity";
+import { backgroundTasksStore } from "@/store/backgroundTasks";
 import { subagentsStore } from "@/store/subagents";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { installCodexUsage } from "@/usage/codexUsage";
@@ -95,10 +97,13 @@ export function boot(): Promise<void> {
     // The user's first prompt to an agent: its quick note stands beside it at once.
     await installQuickNoteSeed();
     await onAgentSubagents(({ nodeId, running }) => subagentsStore.getState().set(nodeId, running));
+    // What each Claude turn left running behind it: an idle agent with a shell or a cron still going is not stopped.
+    await onAgentBackground(({ nodeId, running }) => backgroundTasksStore.getState().set(nodeId, running));
     const activity = await agentActivitySnapshot();
     agentActivityStore.getState().load(activity.activities);
     // What the sessions ran before this page loaded: the count is not lost on a reload.
     for (const { nodeId, running } of activity.subagents ?? []) subagentsStore.getState().set(nodeId, running);
+    for (const { nodeId, running } of activity.background ?? []) backgroundTasksStore.getState().set(nodeId, running);
     await installSubagentNodes();
     if (!activity.hooksAvailable) toast.warning(messages(appMessages).hooksDown);
     await installMcp();
@@ -138,6 +143,8 @@ export function boot(): Promise<void> {
     setLivePtys(live);
     // Once the sessions alive in Rust are known: a finished agent still running after a webview reload stops too.
     installFinishedStops();
+    // And an agent idle past its time, with nothing running behind it, stops to free its memory; a message wakes it.
+    installIdleStops();
     // Likewise: a mission dummyPlane's restart stopped starts again with its Fleet or its Manager (a reload stops none).
     installMissionRestore(live);
     await getCurrentWindow().onCloseRequested(saveBeforeClose);

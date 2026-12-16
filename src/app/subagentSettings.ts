@@ -8,6 +8,7 @@ import { appMessages } from "./messages";
 const TERMINALS_KEY = "agents.subagentTerminals";
 const MAX_KEY = "agents.maxSpawned";
 const STOP_FINISHED_KEY = "agents.stopFinished";
+const STOP_IDLE_KEY = "agents.stopIdle";
 
 /** Sub-agents opened with spawn_agent that may run at once, all trees together. */
 export const DEFAULT_MAX_SPAWNED = 6;
@@ -28,9 +29,15 @@ interface SubagentSettings {
    * its screen and conversation kept (`@/agents/finishedStop`). Off, finished agents run on until closed.
    */
   stopFinished: boolean;
+  /**
+   * "Stop idle agents": a Claude agent idle for ten minutes, with no background task, cron or sub-agent running,
+   * stops its process, its screen and conversation kept (`@/agents/idleStop`); a message or an expand wakes it.
+   * Off, idle agents run on.
+   */
+  stopIdle: boolean;
 }
 
-export const subagentSettingsStore = createStore<SubagentSettings>()(() => ({ terminals: true, maxSpawned: DEFAULT_MAX_SPAWNED, stopFinished: true }));
+export const subagentSettingsStore = createStore<SubagentSettings>()(() => ({ terminals: true, maxSpawned: DEFAULT_MAX_SPAWNED, stopFinished: true, stopIdle: true }));
 export const useSubagentSettings = <T,>(selector: (s: SubagentSettings) => T) => useStore(subagentSettingsStore, selector);
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -48,8 +55,13 @@ function pushToHooks(on: boolean) {
 /** At boot. An unreadable setting keeps the defaults. */
 export async function loadSubagentSettings() {
   try {
-    const [terminals, max, stopFinished] = await Promise.all([getSetting<unknown>(TERMINALS_KEY), getSetting<unknown>(MAX_KEY), getSetting<unknown>(STOP_FINISHED_KEY)]);
-    subagentSettingsStore.setState({ terminals: terminals !== false, maxSpawned: readMaxSpawned(max), stopFinished: stopFinished !== false });
+    const [terminals, max, stopFinished, stopIdle] = await Promise.all([
+      getSetting<unknown>(TERMINALS_KEY),
+      getSetting<unknown>(MAX_KEY),
+      getSetting<unknown>(STOP_FINISHED_KEY),
+      getSetting<unknown>(STOP_IDLE_KEY),
+    ]);
+    subagentSettingsStore.setState({ terminals: terminals !== false, maxSpawned: readMaxSpawned(max), stopFinished: stopFinished !== false, stopIdle: stopIdle !== false });
   } catch (error) {
     console.warn(`sub-agent settings: ${message(error)}`);
   }
@@ -72,4 +84,9 @@ export async function setMaxSpawned(maxSpawned: number) {
 export async function setStopFinished(stopFinished: boolean) {
   subagentSettingsStore.setState({ stopFinished });
   await saved(STOP_FINISHED_KEY, stopFinished);
+}
+
+export async function setStopIdle(stopIdle: boolean) {
+  subagentSettingsStore.setState({ stopIdle });
+  await saved(STOP_IDLE_KEY, stopIdle);
 }

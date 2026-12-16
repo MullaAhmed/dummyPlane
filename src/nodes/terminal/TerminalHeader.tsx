@@ -28,7 +28,7 @@ import { ROLES } from "@/agents/roles";
 import type { AgentId } from "@/ipc/pty";
 import { RouterFollowItem, routerInertText } from "@/mission/RouterToggle";
 import { cn } from "@/lib/utils";
-import type { TerminalPayload } from "@/nodes/types";
+import { isAsleep, type TerminalPayload } from "@/nodes/types";
 import type { AgentActivity } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { useRestarting, type TerminalStatus } from "@/store/terminalStatus";
@@ -277,7 +277,7 @@ export function TerminalHeader(props: {
             activity={activity}
             indigo={meta.tint === INDIGO}
             report={payload.lastReport?.status}
-            asleep={payload.stoppedFinished === true}
+            asleep={isAsleep(payload)}
             labelClassName="@max-xs/head:sr-only"
             shell={payload.agent === "shell"}
           />

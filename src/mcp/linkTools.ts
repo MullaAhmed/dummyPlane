@@ -148,6 +148,9 @@ function linkedNamed(nodeId: string, raw: unknown): LinkedAgent | string {
   return found[0] ?? (fleet ? l.notLinkedFleet(name, names) : l.notLinked(name, names));
 }
 
+/** A linked agent stopped that a message from `callerId` starts again (`wakeable`), not one starting already. */
+const asleepFor = (peerId: string, callerId: string) => !isRunning(peerId) && wakingUp(peerId) === undefined && wakeable(peerId, callerId);
+
 function listLinked(nodeId: string): ToolResult {
   const linked = reachable(nodeId);
   if (linked === null) return refused(t().links.noCanvas);
@@ -161,7 +164,8 @@ function listLinked(nodeId: string): ToolResult {
     said(
       JSON.stringify(
         [
-          ...linked.map((a) => ({ name: a.name, id: a.nodeId, state: outAgentState(agentState(a.nodeId)), relation: relationOf(nodeId, a) })),
+          // One dummyPlane put to sleep reads "asleep": a message wakes it, where "stopped" refuses one.
+          ...linked.map((a) => ({ name: a.name, id: a.nodeId, state: asleepFor(a.nodeId, nodeId) ? "asleep" : outAgentState(agentState(a.nodeId)), relation: relationOf(nodeId, a) })),
           ...fleets.map(({ name, id, state, relation }) => ({ name, id, state, relation })),
         ],
         null,

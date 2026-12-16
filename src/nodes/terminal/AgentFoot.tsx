@@ -12,7 +12,7 @@ import { FootRouterToggle, routerInertText } from "@/mission/RouterToggle";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { useNow } from "@/lib/useNow";
 import { Hint } from "@/shell/buttons";
-import type { TerminalPayload } from "@/nodes/types";
+import { isAsleep, type TerminalPayload } from "@/nodes/types";
 import type { AgentActivity } from "@/store/agentActivity";
 import { useNodes } from "@/store/nodes";
 import type { TerminalStatus } from "@/store/terminalStatus";
@@ -72,7 +72,7 @@ function AgentStatus(props: { nodeId: string; payload: TerminalPayload; status: 
   const running = status.state === "running";
   // The worktree it works in now: where its Claude says it is, else its process's folder.
   const worktree = useWorktree(agentFolder(payload, useNodeCwd(nodeId), running));
-  const pill = pillOf(status, pillActivity(status, activity, payload.agent === "shell"), AGENTS[payload.agent].tint === INDIGO, payload.lastReport?.status, payload.stoppedFinished === true);
+  const pill = pillOf(status, pillActivity(status, activity, payload.agent === "shell"), AGENTS[payload.agent].tint === INDIGO, payload.lastReport?.status, isAsleep(payload));
   // How long only when the activity store dates it: a process's start or stop is not dated.
   const since = running && activity ? formatDuration(now - activity.since) : null;
   return (

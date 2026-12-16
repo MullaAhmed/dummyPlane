@@ -58,6 +58,38 @@ pub struct HookHit {
     /// The user sent the agent a prompt (Claude's and Codex's `UserPromptSubmit`, Gemini's
     /// `BeforeAgent`): its start, `PROMPT_START` characters at most, empty when the body gave none.
     pub prompt: Option<String>,
+    /// What a Claude turn that ended (`Stop`) leaves running behind it: its background tasks
+    /// (shells, agents) still running and its session's crons (`claude_background`). None when the
+    /// hook says nothing of them: another event, another CLI, a body cut short, a Claude too old.
+    pub background: Option<u32>,
+}
+
+/// A background task's statuses that say it ended: any other (running, pending, one unknown) is still running.
+const ENDED_TASK: [&str; 7] = [
+    "completed",
+    "failed",
+    "killed",
+    "stopped",
+    "cancelled",
+    "done",
+    "error",
+];
+
+/// What a Claude `Stop` hook leaves running: its `background_tasks` not ended, and each of its
+/// `session_crons` (a cron or a loop would end with the session). None when the body has no
+/// `background_tasks` list: nothing is known, which is never "none".
+pub fn claude_background(json: &Value) -> Option<u32> {
+    let tasks = json["background_tasks"].as_array()?;
+    let running = tasks
+        .iter()
+        .filter(|task| {
+            task["status"]
+                .as_str()
+                .is_none_or(|status| !ENDED_TASK.contains(&status))
+        })
+        .count();
+    let crons = json["session_crons"].as_array().map_or(0, Vec::len);
+    Some(u32::try_from(running + crons).unwrap_or(u32::MAX))
 }
 
 /// The prompt a hook says was submitted, its start only; None for any other event.
@@ -649,6 +681,11 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
             "hook of {node_id} is past {HOOK_MAX_BODY} bytes: only its short fields were read"
         );
     }
+    // Only a Claude turn's end says what it leaves running; a body cut short may have lost the list.
+    let background =
+        (source == HookSource::Claude && !cut && json["hook_event_name"].as_str() == Some("Stop"))
+            .then(|| claude_background(&json))
+            .flatten();
     let (activity, session_ended) = match source {
         HookSource::Claude => {
             if let Some(hook) = SubagentHook::parse(&json) {
@@ -732,6 +769,7 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
             session_ended,
             message,
             prompt,
+            background,
         });
     }
     (204, None)
@@ -987,6 +1025,7 @@ mod tests {
                 session_ended: false,
                 message: None,
                 prompt: Some("Fix the login redirect".into()),
+                background: None,
             }
         );
         // A tool that ran is work too, but no prompt.
@@ -1022,8 +1061,26 @@ mod tests {
         );
         let idle = br#"{"hook_event_name":"Notification","notification_type":"idle_prompt","message":"Waiting for your input"}"#;
         assert_eq!(send(server.port, "POST", path, idle), 204);
+        let hit = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        // Only a turn's end says what runs behind it.
+        assert_eq!((hit.message, hit.background), (None, None));
+        // A turn that ends with a shell running behind it (Claude 2.1.348's own `Stop` body).
+        let stop = br#"{"session_id":"9d6a","hook_event_name":"Stop","stop_hook_active":false,"last_assistant_message":"done","background_tasks":[{"id":"bl816j190","type":"shell","status":"running","description":"Sleep","command":"sleep 25"}],"session_crons":[]}"#;
+        assert_eq!(send(server.port, "POST", path, stop), 204);
+        let hit = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!((hit.activity, hit.background), (Activity::Idle, Some(1)));
+        // And with nothing behind it: none, said.
+        let stop = br#"{"hook_event_name":"Stop","background_tasks":[],"session_crons":[]}"#;
+        assert_eq!(send(server.port, "POST", path, stop), 204);
         assert_eq!(
-            rx.recv_timeout(Duration::from_secs(5)).unwrap().message,
+            rx.recv_timeout(Duration::from_secs(5)).unwrap().background,
+            Some(0)
+        );
+        // A Claude whose `Stop` has no list says nothing.
+        let stop = br#"{"hook_event_name":"Stop"}"#;
+        assert_eq!(send(server.port, "POST", path, stop), 204);
+        assert_eq!(
+            rx.recv_timeout(Duration::from_secs(5)).unwrap().background,
             None
         );
         let ended = br#"{"hook_event_name":"SessionEnd","reason":"prompt_input_exit"}"#;
@@ -1057,6 +1114,7 @@ mod tests {
                 session_ended: false,
                 message: None,
                 prompt: None,
+                background: None,
             }
         );
         let asked = br#"{"hook_event_name":"UserPromptSubmit","session_id":"x"}"#;
@@ -1708,6 +1766,34 @@ mod tests {
         );
     }
 
+    /// What a turn leaves running: tasks not ended, of any kind, and each cron; nothing known without the list.
+    #[test]
+    fn a_turns_end_counts_what_it_leaves_running() {
+        let body = json!({
+            "background_tasks": [
+                { "type": "shell", "status": "running" },
+                { "type": "agent", "status": "pending" },
+                { "type": "shell", "status": "completed" },
+                { "type": "shell", "status": "killed" },
+                { "type": "monitor" },
+            ],
+            "session_crons": [{ "id": "c1" }],
+        });
+        assert_eq!(claude_background(&body), Some(4));
+        assert_eq!(
+            claude_background(&json!({ "background_tasks": [] })),
+            Some(0)
+        );
+        assert_eq!(
+            claude_background(&json!({ "session_crons": [{ "id": "c1" }] })),
+            None
+        );
+        assert_eq!(
+            claude_background(&json!({ "background_tasks": "none" })),
+            None
+        );
+    }
+
     /// Past the hard cap the event is still answered and recorded, from the short fields the body
     /// opens with, rather than dropped.
     #[test]
@@ -1720,13 +1806,11 @@ mod tests {
         assert_eq!(send(server.port, "POST", &path, &body), 204);
         let hit = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert_eq!(hit.activity, Activity::Working);
-        // A cut `Stop` still ends the turn.
+        // A cut `Stop` still ends the turn, but says nothing of what it left running: it may have lost the list.
         let stop = edit_body("Stop", HOOK_MAX_BODY / 2);
         assert_eq!(send(server.port, "POST", &path, &stop), 204);
-        assert_eq!(
-            rx.recv_timeout(Duration::from_secs(5)).unwrap().activity,
-            Activity::Idle
-        );
+        let hit = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+        assert_eq!((hit.activity, hit.background), (Activity::Idle, None));
         // The server goes on serving.
         assert_eq!(
             send(

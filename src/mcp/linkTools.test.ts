@@ -323,7 +323,7 @@ describe("new work for a sub-agent that reported", () => {
     it("starts it again on its conversation, and types the message once its session is ready", async () => {
       const result = await call("batman", "message_agent", { agent: "Aquaman", text: NEW_WORK, title: "007 mint.py tests" });
       expect(result.isError).toBeUndefined();
-      expect(textOf(result)).toContain("Aquaman had finished, and dummyPlane stopped its session to free memory");
+      expect(textOf(result)).toContain("Aquaman was asleep (its session stopped to free memory)");
       expect(wakeFinished).toHaveBeenCalledExactlyOnceWith("aquaman", expect.any(Function));
       // Its new work is its own at once; nothing is typed while its session opens: it would land in its shell.
       expect(payloadOf("aquaman")).toMatchObject({ title: "007 mint.py tests", task: NEW_WORK });
@@ -392,6 +392,30 @@ describe("new work for a sub-agent that reported", () => {
       } finally {
         subagentSettingsStore.setState({ maxSpawned: cap });
         nodesStore.getState().update("cyborg", { spawnedBy: undefined });
+      }
+    });
+
+    it("wakes an agent asleep since it rested idle for any agent wired to it, lists it asleep, and leaves one the user stopped refused", async () => {
+      // Batman, a top agent, slept after ten idle minutes (`@/agents/idleStop`): Aquaman, wired to it, wakes it.
+      nodesStore.getState().update("batman", { sessionId: "s-batman", stoppedIdle: true });
+      terminalStatusStore.getState().set("batman", { state: "exited", code: null });
+      try {
+        expect(JSON.parse(textOf(await call("aquaman", "linked_agents")))).toEqual([expect.objectContaining({ name: "Batman", state: "asleep" })]);
+        const result = await call("aquaman", "message_agent", { agent: "Batman", text: "The 007 tests pass." });
+        expect(result.isError).toBeUndefined();
+        expect(textOf(result)).toContain("Batman was asleep (its session stopped to free memory): it starts again on its own conversation");
+        expect(wakeFinished).toHaveBeenCalledWith("batman", expect.any(Function));
+        // Stopped by the user's hand, it is theirs: refused, and listed stopped.
+        vi.mocked(wakeFinished).mockClear();
+        starting = undefined;
+        nodesStore.getState().update("batman", { stoppedIdle: undefined });
+        terminalStatusStore.getState().set("batman", { state: "stopped" });
+        expect(JSON.parse(textOf(await call("aquaman", "linked_agents")))).toEqual([expect.objectContaining({ name: "Batman", state: "stopped" })]);
+        expect((await call("aquaman", "message_agent", { agent: "Batman", text: "The 007 tests pass." })).isError).toBe(true);
+        expect(wakeFinished).not.toHaveBeenCalled();
+      } finally {
+        nodesStore.getState().update("batman", { sessionId: undefined, stoppedIdle: undefined });
+        terminalStatusStore.getState().set("batman", { state: "running" });
       }
     });
 

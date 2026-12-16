@@ -20,6 +20,8 @@ export const nodesMessages = defineMessages(
       blocked: stateWords.blocked,
       failed: stateWords.failed,
       stopped: "Stopped",
+      // An agent dummyPlane stopped once it rested idle with nothing running behind it (`@/agents/idleStop`).
+      asleepWord: "Asleep",
       exited: stateWords.exited,
       exitedWith: (code: number) => `${stateWords.exited} · ${code}`,
       // Claude exited and its terminal is back at the shell, which still runs.
@@ -29,8 +31,8 @@ export const nodesMessages = defineMessages(
       // A sub-agent whose spawner's pick of skills, MCP servers and plugins could not be set: it did not start.
       pickRefused: "Pick not set",
       since: (label: string, duration: string) => `${label} for ${duration}`,
-      // A finished agent whose process dummyPlane stopped (`@/agents/finishedStop`): an expand or new work starts it again.
-      asleep: (label: string) => `${label} · stopped to free memory, expand to resume`,
+      // An agent whose process dummyPlane stopped, finished or idle (`@/agents/finishedStop`, `@/agents/idleStop`): new work, an expand or a click starts it again.
+      asleep: (label: string) => `${label} · stopped to free memory, a message or a click resumes it`,
     },
     resumeCard: {
       // An agent with a conversation resumes it; a shell, or an agent with none, restarts. The question says which.

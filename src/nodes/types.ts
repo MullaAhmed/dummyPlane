@@ -113,6 +113,12 @@ export interface TerminalPayload {
    * conversation. Cleared once its process runs again.
    */
   stoppedFinished?: true;
+  /**
+   * An agent whose process dummyPlane stopped once it had rested idle, with nothing running behind it
+   * (`@/agents/idleStop`): asleep as a finished one (`isAsleep`), "Resume all" leaves it stopped, and a message, an
+   * expand or a click starts it again on its own conversation. Cleared once its process runs again.
+   */
+  stoppedIdle?: true;
   /** Its message bar, folded unless the user opened it (an agent's foot). */
   inputOpen?: boolean;
   /** Claude only: the skills, plugins, MCP servers and subagents it turns off or on, read at its next launch. */
@@ -413,6 +419,14 @@ export function storedSessionId(r: Record<string, unknown>, agent: AgentId): str
  * Reads a stored terminal payload, including those saved before agents and names
  * existed (`preset` instead of `agent`, no `name`). Null when it cannot be launched.
  */
+/**
+ * Asleep: its process dummyPlane stopped to free its memory, once finished (`stoppedFinished`) or idle
+ * (`stoppedIdle`). Its screen and conversation are kept, and new work starts it again on its own conversation.
+ */
+export function isAsleep(payload: Pick<TerminalPayload, "stoppedFinished" | "stoppedIdle"> | undefined): boolean {
+  return payload?.stoppedFinished === true || payload?.stoppedIdle === true;
+}
+
 export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (typeof raw !== "object" || raw === null) return null;
   const r = raw as Record<string, unknown>;
@@ -469,6 +483,7 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (typeof r.expandedWidth === "number" && Number.isFinite(r.expandedWidth) && r.expandedWidth > 0) payload.expandedWidth = r.expandedWidth;
   if (lastReport) payload.lastReport = lastReport;
   if (r.stoppedFinished === true) payload.stoppedFinished = true;
+  if (r.stoppedIdle === true) payload.stoppedIdle = true;
   if (r.autonomous === true) payload.autonomous = true;
   if (r.decider === true) payload.decider = true;
   const extensions = readExtensionChoice(r.extensions);

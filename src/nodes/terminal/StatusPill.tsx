@@ -40,7 +40,7 @@ export function StatusPill(props: {
     ? labelClassName
       ? word.label
       : undefined
-    : asleep && !running && pill.report
+    : asleep && !running
       ? t.asleep(pill.label)
       : status.state === "error"
         ? status.message

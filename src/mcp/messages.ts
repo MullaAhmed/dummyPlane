@@ -180,6 +180,7 @@ export const agentMessages = defineMessages({
         "This repo has presets: with spawn_agent's preset you need none of this, the preset is the kit. Call it only when no preset fits and you pick the lists yourself, and pick for that sub-agent only what its task needs.",
       linkedAgents:
         "The agents linked to yours by a wire on the canvas (the user draws one with \"+ Link\" under a terminal; spawn_agent's wire to a sub-agent counts too), the other agents of your group (relation \"group\"), and, in a mission its Manager runs, your Manager and your teammates, and the Fleet the user linked you to (relation \"fleet\": message_agent reaches it, hand_off hands it a task, read_agent does not read it): name, id, state and relation. Only these can be messaged or read; the first message to one with no wire draws one. " +
+        "State \"asleep\": dummyPlane stopped the agent's session to free memory, once it had finished or rested idle; message_agent wakes it. \"stopped\": stopped by the user, a message is refused. " +
         "When you are in a group, or a Kanban board is wired to you, a second part gives your group (name, id, speciality, and each member: kind, name or title, id, an agent's state) and the boards wired to you. An agent you talk with that is not listed: link_agent links you to it.",
       linkAgent:
         "Link yourself to another agent on your canvas that you talk with (through Claude Code's own SendMessage, or because the user told you about it), or to every agent of a group, so that message_agent and read_agent reach it, and it reaches you the same way. " +
@@ -192,7 +193,7 @@ export const agentMessages = defineMessages({
         "Send a message to a linked agent (an agent not linked to you yet: link_agent first): it is typed into its terminal and submitted, as \"[dummyPlane] Message from <your name> …: <text>\". " +
         "An answer, if any, arrives in your terminal the same way: do not wait or poll for it. " +
         "To give new work to a sub-agent of yours that has reported, pass a title for that work: its terminal then shows the new task, not the one it finished. " +
-        "A finished agent whose session dummyPlane stopped to free memory starts again on its own conversation, and gets the message once its session is ready. " +
+        "An asleep agent (dummyPlane stopped its session to free memory, once it had finished or rested idle) wakes: it starts again on its own conversation, and gets the message once its session is ready. " +
         "A message to a sub-agent that has reported, yours or another's, is new work for it and takes a seat again: while the cap on sub-agents running at once is full, that message is refused, and you are told who holds the seats; a message to an agent still at work, or that only answers one, always goes through.",
       /** A Fleet's linked_agents, message_agent and read_agent: the agents the user wired to it (`./linkTools.ts`). */
       linkedAgentsFleet:
@@ -202,7 +203,7 @@ export const agentMessages = defineMessages({
         "Send a message to an agent wired to you (linked_agents lists them): it is typed into its terminal and submitted, as \"[dummyPlane] Message from <your name> …: <text>\". " +
         "Use it to hand that agent a task, or to ask it something; work for your mission's team goes in the plan (propose_plan, add_tasks). " +
         "An answer, if any, arrives in your terminal the same way: do not wait or poll for it. " +
-        "A finished agent whose session dummyPlane stopped to free memory starts again on its own conversation, and gets the message once its session is ready. An agent not wired to you is refused.",
+        "An asleep agent (dummyPlane stopped its session to free memory, once it had finished or rested idle) wakes: it starts again on its own conversation, and gets the message once its session is ready. An agent not wired to you is refused.",
       readAgentFleet: "The end of the terminal of an agent wired to you, as plain text.",
       linkedAgent: "The linked agent's name (or its id), as linked_agents gives it.",
       messageText: "The message, on one line.",
@@ -773,9 +774,9 @@ export const agentMessages = defineMessages({
       fromFleet: (from: string, text: string) => `Message from ${from} (the Fleet you are wired to; answer with message_agent only if it calls for an answer): ${text}`,
       sent: (name: string) => `Sent to ${name}. An answer, if any, will be typed into your terminal: carry on, do not wait for it.`,
       held: (name: string) => `${name} is waiting for the user's answer to a dialog: your message is typed as soon as it is answered.`,
-      // A finished agent dummyPlane stopped to free memory (`@/agents/finishedStop`): started again for the message.
+      // An agent asleep, stopped by dummyPlane to free memory (`@/agents/finishedStop`, `@/agents/idleStop`): woken for the message.
       waking: (name: string) =>
-        `${name} had finished, and dummyPlane stopped its session to free memory: it starts again on its own conversation, and your message is typed once its session is ready. An answer, if any, will be typed into your terminal: carry on, do not wait for it.`,
+        `${name} was asleep (its session stopped to free memory): it starts again on its own conversation, and your message is typed once its session is ready. An answer, if any, will be typed into your terminal: carry on, do not wait for it.`,
       notWoken: (name: string) => `${name} did not start again, or its session did not open: your message was not sent.`,
       wakeSlow: (name: string) =>
         `${name}'s session has not opened after a minute: a question may be waiting for the user in its terminal (answer_dialog reads it if it is your sub-agent; else only the user answers it). dummyPlane types your message as soon as it opens: do not send it again.`,

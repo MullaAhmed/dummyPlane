@@ -1,4 +1,4 @@
-import type { TerminalReportStatus } from "@/nodes/types";
+import { isAsleep, type TerminalReportStatus } from "@/nodes/types";
 import { useActivity } from "@/store/agentActivity";
 import { terminalOf, useNodes } from "@/store/nodes";
 import { useTerminalStatus } from "@/store/terminalStatus";
@@ -17,6 +17,6 @@ export function AgentDot({ nodeId, report }: { nodeId: string; report?: Terminal
   const activity = useActivity(nodeId);
   const payload = useNodes((s) => terminalOf(s.nodes[nodeId]));
   const said = report ?? payload?.lastReport?.status;
-  const pill = pillOf(status, pillActivity(status, activity, payload?.agent === "shell"), false, said, payload?.stoppedFinished === true);
+  const pill = pillOf(status, pillActivity(status, activity, payload?.agent === "shell"), false, said, isAsleep(payload));
   return <StatusDot state={DOT_OF_TONE[pill.tone]} />;
 }

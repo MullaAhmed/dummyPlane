@@ -5,7 +5,7 @@ import { geminiExtensionMessages } from "@/agents/geminiExtensionMessages";
 import { linkGemini, refreshGeminiExtension, useGeminiExtension } from "@/agents/geminiExtension";
 import { setDefaultChoice, takesDefault, useDefaultAgent, type DefaultChoice } from "@/agents/defaultAgent";
 import { setModelRouterOn, useModelRouter } from "@/app/modelRouterSetting";
-import { MAX_SPAWNED_CHOICES, setMaxSpawned, setStopFinished, setSubagentTerminalsSetting, useSubagentSettings } from "@/app/subagentSettings";
+import { MAX_SPAWNED_CHOICES, setMaxSpawned, setStopFinished, setStopIdle, setSubagentTerminalsSetting, useSubagentSettings } from "@/app/subagentSettings";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { useMessages } from "@/i18n";
@@ -30,6 +30,7 @@ export function AgentsSection() {
   const subagentTerminals = useSubagentSettings((state) => state.terminals);
   const maxSpawned = useSubagentSettings((state) => state.maxSpawned);
   const stopFinished = useSubagentSettings((state) => state.stopFinished);
+  const stopIdle = useSubagentSettings((state) => state.stopIdle);
   const modelRouter = useModelRouter((state) => state.on);
   const guidance = useMessages(memoryMessages).pointer;
   // The instructions are written in a project's Memory tab: with none open, the row says so and its button rests.
@@ -136,6 +137,8 @@ export function AgentsSection() {
         />
         {/* On, a sub-agent that reported done and shrank to its card stops its process a minute later, its screen and conversation kept. */}
         <ToggleRow data-setting="stop-finished" label={t.stopFinished} hint={s.hints.stopFinished} checked={stopFinished} onCheckedChange={(on) => void setStopFinished(on)} />
+        {/* On, a Claude agent idle ten minutes with nothing running behind it stops, its screen and conversation kept; a message wakes it. */}
+        <ToggleRow data-setting="stop-idle" label={t.stopIdle} hint={s.hints.stopIdle} checked={stopIdle} onCheckedChange={(on) => void setStopIdle(on)} />
       </SettingsGroup>
       <SettingsGroup label={s.groups.modelRouter}>
         {/* On, every agent routes by level unless a terminal's or a Fleet's switch is set off; its levels' models under it. */}

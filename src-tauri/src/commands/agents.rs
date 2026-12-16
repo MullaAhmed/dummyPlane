@@ -53,6 +53,9 @@ pub struct AgentState {
     mcp_tokens: Tokens,
     mcp_calls: Pending,
     subagents: Mutex<Subagents>,
+    /// What each Claude session's last turn left running behind it (`HookHit::background`): its
+    /// background tasks and crons. A session missing here has said nothing of them.
+    background: Mutex<HashMap<String, u32>>,
     /// The `.claude.json` each Claude terminal's account is read from: its profile's, else the default one.
     claude_json: Mutex<HashMap<String, PathBuf>>,
     accounts: AccountCache,
@@ -85,6 +88,15 @@ struct McpCallEvent {
 struct SubagentsEvent {
     node_id: String,
     running: u32,
+}
+
+/// What a Claude session's last turn left running (`HookHit::background`); None once its session or
+/// its process ended, or for a page that reloads, a session that has said nothing of it.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct BackgroundEvent {
+    node_id: String,
+    running: Option<u32>,
 }
 
 /// A session's subagents went with it: their nodes go.
@@ -153,6 +165,8 @@ pub struct ActivitySnapshot {
     activities: Vec<ActivityEvent>,
     /// The sessions running subagents, for a page that reloads.
     subagents: Vec<SubagentsEvent>,
+    /// What the Claude sessions' last turns left running, for a page that reloads.
+    background: Vec<BackgroundEvent>,
 }
 
 /// Wall-clock milliseconds of `at`, given `now` and the wall clock at `now`:
@@ -230,6 +244,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         mcp_tokens: Tokens::default(),
         mcp_calls: Pending::default(),
         subagents: Mutex::new(Subagents::default()),
+        background: Mutex::new(HashMap::new()),
         claude_json: Mutex::new(HashMap::new()),
         accounts: AccountCache::default(),
     });
@@ -401,6 +416,20 @@ impl HookSink for AppSink {
     }
 }
 
+/// A session or its process ended: what its turns left running went with it, and nothing is known
+/// of the next one until its first turn ends.
+fn clear_background(app: &AppHandle, state: &AgentState, node_id: &str) {
+    if lock(&state.background).remove(node_id).is_some() {
+        let _ = app.emit(
+            "agent-background",
+            BackgroundEvent {
+                node_id: node_id.into(),
+                running: None,
+            },
+        );
+    }
+}
+
 /// A session or its process ended: its subagents went with it.
 fn clear_subagents(app: &AppHandle, state: &AgentState, node_id: &str) {
     let mut subagents = lock(&state.subagents);
@@ -443,6 +472,18 @@ fn on_hook(app: &AppHandle, hit: HookHit) {
     drop(tracker);
     if hit.session_ended {
         clear_subagents(app, &state, &hit.node_id);
+        clear_background(app, &state, &hit.node_id);
+    }
+    // Each turn's end, whatever the activity did: a task that ended may end a turn that changes nothing.
+    if let Some(running) = hit.background {
+        lock(&state.background).insert(hit.node_id.clone(), running);
+        let _ = app.emit(
+            "agent-background",
+            BackgroundEvent {
+                node_id: hit.node_id.clone(),
+                running: Some(running),
+            },
+        );
     }
     if let Some(change) = change {
         emit(app, &change);
@@ -962,6 +1003,7 @@ pub fn ended(app: &AppHandle, node_id: &str) {
         codex_profile::remove(&home, node_id);
     }
     clear_subagents(app, &state, node_id);
+    clear_background(app, &state, node_id);
 }
 
 /// The interface's answer to an MCP call.
@@ -979,10 +1021,18 @@ pub async fn agent_activity_snapshot(state: State<'_, AgentState>) -> AppResult<
         .into_iter()
         .map(|(node_id, running)| SubagentsEvent { node_id, running })
         .collect();
+    let background = lock(&state.background)
+        .iter()
+        .map(|(node_id, running)| BackgroundEvent {
+            node_id: node_id.clone(),
+            running: Some(*running),
+        })
+        .collect();
     Ok(ActivitySnapshot {
         hooks_available: state.hooks.is_some(),
         activities,
         subagents,
+        background,
     })
 }
 

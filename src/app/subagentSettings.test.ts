@@ -9,6 +9,7 @@ import {
   readMaxSpawned,
   setMaxSpawned,
   setStopFinished,
+  setStopIdle,
   setSubagentTerminalsSetting,
   subagentSettingsStore,
 } from "./subagentSettings";
@@ -39,19 +40,20 @@ afterEach(() => {
 });
 
 describe("the sub-agent settings", () => {
-  it("open sub-agents as terminals, six at once at most, and stop finished ones, until changed", () => {
+  it("open sub-agents as terminals, six at once at most, and stop finished and idle ones, until changed", () => {
     expect(DEFAULT_MAX_SPAWNED).toBe(6);
-    expect(subagentSettingsStore.getInitialState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true });
+    expect(subagentSettingsStore.getInitialState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true });
   });
 
   it("read the saved choices at boot and tell the hooks whether to deny the built-in sub-agents", async () => {
-    backend({ "agents.subagentTerminals": false, "agents.maxSpawned": 4, "agents.stopFinished": false });
+    backend({ "agents.subagentTerminals": false, "agents.maxSpawned": 4, "agents.stopFinished": false, "agents.stopIdle": false });
     await loadSubagentSettings();
-    expect(subagentSettingsStore.getState()).toEqual({ terminals: false, maxSpawned: 4, stopFinished: false });
+    expect(subagentSettingsStore.getState()).toEqual({ terminals: false, maxSpawned: 4, stopFinished: false, stopIdle: false });
     expect(calls.filter(([cmd]) => cmd === "get_setting").map(([, args]) => args)).toEqual([
       { key: "agents.subagentTerminals" },
       { key: "agents.maxSpawned" },
       { key: "agents.stopFinished" },
+      { key: "agents.stopIdle" },
     ]);
     expect(pushed()).toEqual([{ on: false }]);
     // Told once the settings are read, so the hooks follow what was saved.
@@ -61,15 +63,16 @@ describe("the sub-agent settings", () => {
   it("keep the defaults when nothing was saved, and push them too", async () => {
     backend();
     await loadSubagentSettings();
-    expect(subagentSettingsStore.getState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true });
+    expect(subagentSettingsStore.getState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true });
     expect(pushed()).toEqual([{ on: true }]);
   });
 
   it("take only a saved false for off", async () => {
-    backend({ "agents.subagentTerminals": "off", "agents.stopFinished": 0 });
+    backend({ "agents.subagentTerminals": "off", "agents.stopFinished": 0, "agents.stopIdle": "no" });
     await loadSubagentSettings();
     expect(subagentSettingsStore.getState().terminals).toBe(true);
     expect(subagentSettingsStore.getState().stopFinished).toBe(true);
+    expect(subagentSettingsStore.getState().stopIdle).toBe(true);
     expect(pushed()).toEqual([{ on: true }]);
   });
 
@@ -83,10 +86,10 @@ describe("the sub-agent settings", () => {
 
   it("keep the defaults when the settings cannot be read, and still push them", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
-    subagentSettingsStore.setState({ terminals: true, maxSpawned: 6, stopFinished: true });
+    subagentSettingsStore.setState({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true });
     backend({}, ["get_setting"]);
     await expect(loadSubagentSettings()).resolves.toBeUndefined();
-    expect(subagentSettingsStore.getState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true });
+    expect(subagentSettingsStore.getState()).toEqual({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true });
     expect(pushed()).toEqual([{ on: true }]);
     expect(warn).toHaveBeenCalledWith(expect.stringContaining("sub-agent settings"));
   });
@@ -142,6 +145,16 @@ describe("changing them", () => {
     await setStopFinished(true);
     expect(subagentSettingsStore.getState().stopFinished).toBe(true);
     expect(savedSettings()[1]).toEqual({ key: "agents.stopFinished", value: true });
+    expect(pushed()).toEqual([]);
+  });
+
+  it("turning the stop of idle agents off applies at once and saves the choice, never told to the hooks", async () => {
+    backend();
+    await setStopIdle(false);
+    expect(subagentSettingsStore.getState().stopIdle).toBe(false);
+    expect(savedSettings()).toEqual([{ key: "agents.stopIdle", value: false }]);
+    await setStopIdle(true);
+    expect(subagentSettingsStore.getState().stopIdle).toBe(true);
     expect(pushed()).toEqual([]);
   });
 

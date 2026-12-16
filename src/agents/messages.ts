@@ -375,7 +375,7 @@ export const agentsMessages = defineMessages({
     resumeAll: {
       title: (count: number) => `Resume ${plural(count, "conversation", "conversations")}?`,
       /** Sub-agents that reported: "Resume all" leaves them on their saved screen; their own node still restarts them. */
-      stayStopped: (count: number) => `${plural(count, "finished sub-agent stays", "finished sub-agents stay")} stopped`,
+      stayStopped: (count: number) => `${plural(count, "finished or asleep agent stays", "finished or asleep agents stay")} stopped`,
       yes: "Resume",
       no: "Not now",
     },

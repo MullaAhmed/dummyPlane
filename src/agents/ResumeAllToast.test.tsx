@@ -105,7 +105,7 @@ it("says what it leaves out, and the agents panel keeps a line more for it", asy
   const id = restored();
   offerResumeAll(id);
   await showOffer();
-  expect(host.textContent).toContain("1 finished sub-agent stays stopped");
+  expect(host.textContent).toContain("1 finished or asleep agent stays stopped");
   expect(resumeOfferStore.getState()).toEqual({ open: true, leftOut: true });
   expect(resumeOfferRoom(resumeOfferStore.getState())).toBe(RESUME_OFFER_ROOM + RESUME_OFFER_LINE);
 });
