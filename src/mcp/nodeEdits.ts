@@ -25,7 +25,7 @@ import { missionMessages } from "@/mission/messages";
 import { closedByParent } from "@/mission/stalls";
 import { stopTerminal } from "@/nodes/terminal/registry";
 import { oneLine } from "@/mission/mission";
-import { noteHostsOf } from "@/nodes/note/link";
+import { isNote, noteHostsOf, noteLinkOf } from "@/nodes/note/link";
 import { isManagerNode, nodeNameOf, nodesStore } from "@/store/nodes";
 import { isRunning, waitForExit } from "@/store/terminalStatus";
 import { refused, said, type ToolResult } from "./agentTools";
@@ -588,7 +588,9 @@ function undoGroupDelete(workspaceId: string, before: readonly ExcalidrawElement
     if (!scene) return outcome;
     const live = new Set(scene.elements().filter((e) => !e.isDeleted).map((e) => e.id));
     const back = terminals.filter((id) => live.has(id) && nodesStore.getState().isClosed(id));
-    for (const id of back) void nodesStore.getState().persist(id).catch((error: unknown) => toastError(messages(canvasMessages).saveFailed, { error }));
+    // Their notes that left with them (`removeFromStoredScene`, off screen) are back with the Undo above, and need their rows too.
+    const notes = scene.elements().filter((e) => isNote(e) && terminals.includes(noteLinkOf(e)?.of ?? "") && nodesStore.getState().isClosed(e.id)).map((e) => e.id);
+    for (const id of [...back, ...notes]) void nodesStore.getState().persist(id).catch((error: unknown) => toastError(messages(canvasMessages).saveFailed, { error }));
     if (back.length > 0 && !scene.shown) reflowSpawnTreesOf(workspaceId, back);
     return outcome;
   };
@@ -651,7 +653,7 @@ async function deleteGroup(callerId: string, args: Record<string, unknown>): Pro
   allowRemoval(closed.going);
   now.scene.write(closed.elements);
   // Their rows closed, so that no late change saves one again (on screen the canvas closes them too); off screen no
-  // canvas frees their terminals nor takes their empty notes along (it does nothing on screen).
+  // canvas frees their terminals nor takes their notes along (it does nothing on screen).
   for (const id of closingIds) nodesStore.getState().close(id);
   removeFromStoredScene(workspaceId, new Set(closingIds));
   const after = sceneAccess(workspaceId)?.elements() ?? closed.elements;

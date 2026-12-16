@@ -7,8 +7,10 @@ import { nodeKindOf, type NodeKind } from "@/canvas/nodeElement";
  * or a Fleet), and keeps its place there: its element's `customData.note` says
  * which host and where, from the host's nearer edges. The note follows when the
  * host moves, is laid out, shrinks to a card or grows back; moved by hand, it
- * keeps its new place from then on. A note whose host has left the canvas stays
- * where it is, unattached, until an undo brings the host back.
+ * keeps its new place from then on. A note goes with its host: when the host
+ * leaves the canvas (closed, deleted, a group closed with it) every note of it
+ * leaves too, written or empty, marked `LEFT_WITH_HOST`; an undo that brings the
+ * host back brings those notes back, where they stood, their text intact.
  *
  * Pure: the scene goes in, the scene comes out (tests cannot load Excalidraw).
  */
@@ -29,6 +31,13 @@ export interface NoteLink {
 
 /** The mark on an agent's own quick note, in its element's `customData` (./agentNote.ts). */
 export const AGENT_NOTE = "agentNote";
+
+/**
+ * The mark on a note that left with its host, in its element's `customData` (beside `note` and `agentNote`): the note is
+ * deleted outside the undo history, as an orphaned wire is, and `withNotesRevived` brings it back once its host stands
+ * again. A note deleted on its own never has it, so it is never brought back that way.
+ */
+export const LEFT_WITH_HOST = "leftWithHost";
 
 /** Air between a host and its notes, and between two notes of a stack. */
 export const NOTE_GAP = 16;
@@ -128,7 +137,7 @@ export function notesOf(elements: readonly ExcalidrawElement[], hostId: string):
   return elements.filter((e) => isNote(e) && noteLinkOf(e)?.of === hostId);
 }
 
-/** The live host a note stands beside; null when it stands alone (its host closed). */
+/** The live host a note stands beside; null when it has none (its host just closed: the note leaves with it a frame later, `withNotesLeft`). */
 export function hostOf(note: ExcalidrawElement, hosts: ReadonlyMap<string, ExcalidrawElement>): ExcalidrawElement | null {
   const link = noteLinkOf(note);
   return (link && hosts.get(link.of)) ?? null;
@@ -192,7 +201,7 @@ export function changed<T extends ExcalidrawElement>(element: T, fields: Partial
 /**
  * The scene with every attached note at its place beside its host, and in no
  * frame: a frame would clip it and count it as one of its terminals. A note
- * whose host is gone stays where it is. The scene itself when nothing moves;
+ * whose host is gone (about to leave with it) stays where it is. The scene itself when nothing moves;
  * calling it again changes nothing.
  */
 export function settleNotes<T extends ExcalidrawElement>(elements: readonly T[]): readonly T[] {
@@ -273,10 +282,60 @@ export function remapCopiedNotes<T extends ExcalidrawElement>(elements: readonly
   return relinkNotes(elements, links);
 }
 
-/** The live notes of `hostIds` that `isEmpty` says hold no text: they leave with their host. */
-export function emptyNotesOf(elements: readonly ExcalidrawElement[], hostIds: Iterable<string>, isEmpty: (noteId: string) => boolean): string[] {
+/** The live notes of `hostIds`, all of them, written or empty, the agent's own and the user's: they leave with their host. */
+export function notesLeavingWith(elements: readonly ExcalidrawElement[], hostIds: Iterable<string>): string[] {
   const hosts = new Set(hostIds);
-  return elements.filter((e) => isNote(e) && hosts.has(noteLinkOf(e)?.of ?? "") && isEmpty(e.id)).map((e) => e.id);
+  return elements.filter((e) => isNote(e) && hosts.has(noteLinkOf(e)?.of ?? "")).map((e) => e.id);
+}
+
+/** Whether `element` is a note that left with its host (`withNotesLeft`) and is still deleted. */
+export const leftWithHost = (element: ExcalidrawElement): boolean => element.isDeleted && nodeKindOf(element) === "note" && element.customData?.[LEFT_WITH_HOST] === true;
+
+/** `elements` with the notes `ids` deleted, marked as gone with their host, so that their host's undo brings them back (`withNotesRevived`). The array itself when none stands live. */
+export function withNotesLeft<T extends ExcalidrawElement>(elements: readonly T[], ids: ReadonlySet<string>): readonly T[] {
+  let marked = false;
+  const next = elements.map((e) => {
+    if (!ids.has(e.id) || e.isDeleted) return e;
+    marked = true;
+    const customData: Record<string, unknown> = { ...e.customData, [LEFT_WITH_HOST]: true };
+    return changed(e, { isDeleted: true, customData } as Partial<T>);
+  });
+  return marked ? next : elements;
+}
+
+/**
+ * The notes that left with a host (`leftWithHost`) whose host stands live again: a host brought back by an undo has its
+ * notes back with it. An agent's own note is not brought back beside a host that has one already (the agent wrote a new
+ * one meanwhile): it would be a second.
+ */
+export function revivableNotes(elements: readonly ExcalidrawElement[]): ExcalidrawElement[] {
+  const hosts = liveHosts(elements);
+  const agentOwned = new Set(elements.filter((e) => isNote(e) && e.customData?.[AGENT_NOTE] === true).map((e) => noteLinkOf(e)?.of ?? ""));
+  return elements.filter((e) => {
+    if (!leftWithHost(e)) return false;
+    const of = noteLinkOf(e)?.of;
+    if (!of || !hosts.has(of)) return false;
+    return !(e.customData?.[AGENT_NOTE] === true && agentOwned.has(of));
+  });
+}
+
+/**
+ * `elements` with the notes that left with a host brought back now that it stands again (`revivableNotes`): live, beside
+ * the host where their link puts them, the mark gone. The array itself when none is to come back; a second call changes
+ * nothing, so a note comes back once.
+ */
+export function withNotesRevived<T extends ExcalidrawElement>(elements: readonly T[]): readonly T[] {
+  const back = new Set(revivableNotes(elements).map((e) => e.id));
+  if (back.size === 0) return elements;
+  const hosts = liveHosts(elements);
+  return elements.map((e) => {
+    if (!back.has(e.id)) return e;
+    const link = noteLinkOf(e)!;
+    const spot = noteSpotFor(link, hosts.get(link.of)!);
+    const customData: Record<string, unknown> = { ...e.customData };
+    delete customData[LEFT_WITH_HOST];
+    return changed(e, { isDeleted: false, x: spot.x, y: spot.y, customData } as Partial<T>);
+  });
 }
 
 /**

@@ -3,20 +3,25 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { createGroupFrame, type Rect } from "@/canvas/groups";
 import { createNodeElement, NODE_SIZE } from "@/canvas/nodeElement";
 import {
-  emptyNotesOf,
+  AGENT_NOTE,
   footprint,
   isNoteAway,
   standsApart,
   linkFor,
+  LEFT_WITH_HOST,
   noteChanges,
   noteHostsOf,
   noteLinkOf,
   notesClearOfNodes,
+  notesLeavingWith,
   noteSpotFor,
   relinkNotes,
   remapCopiedNotes,
+  revivableNotes,
   settleNotes,
   withNoteLink,
+  withNotesLeft,
+  withNotesRevived,
   AWAY_GAP,
   NOTE_GAP,
 } from "./link";
@@ -236,12 +241,69 @@ describe("copies, closing and groups", () => {
     expect(remapCopiedNotes([host, copy], new Map(), new Set(["n1-copy"]))[1]).toBe(copy);
   });
 
-  it("names the empty notes of closing hosts: they go with them", () => {
+  it("names every live note of the closing hosts, written or empty, and no other: they go with them", () => {
     const host = node("terminal", "batman");
-    const empty = noteOf("n1", host, { x: 736 });
-    const written = noteOf("n2", host, { x: 736, y: 216 });
+    const first = noteOf("n1", host, { x: 736 });
+    const second = noteOf("n2", host, { x: 736, y: 216 });
     const other = noteOf("n3", node("terminal", "cyborg"), { x: 0 });
-    expect(emptyNotesOf([host, empty, written, other], ["batman"], (id) => id !== "n2")).toEqual(["n1"]);
+    expect(notesLeavingWith([host, first, second, other], ["batman"])).toEqual(["n1", "n2"]);
+    // One the user deleted already is not named: it is no part of the closing.
+    expect(notesLeavingWith([host, { ...first, isDeleted: true }, second, other], ["batman"])).toEqual(["n2"]);
+  });
+
+  describe("a note that left with its host", () => {
+    const host = node("terminal", "batman", { x: 100, y: 50 });
+    const own = { ...noteOf("n1", host, { x: 836, y: 50 }), customData: { ...noteOf("n1", host, { x: 836, y: 50 }).customData, [AGENT_NOTE]: true } } as ExcalidrawElement;
+    const user = noteOf("n2", host, { x: 836, y: 266 });
+    const scene = [host, own, user];
+    const left = withNotesLeft(scene, new Set(["n1", "n2"]));
+    const closed = [{ ...host, isDeleted: true } as ExcalidrawElement, ...left.slice(1)];
+
+    it("is deleted with a mark, its link and its agent's mark kept; the scene itself when none is named", () => {
+      expect(left.slice(1).map((e) => [e.isDeleted, e.customData?.[LEFT_WITH_HOST]])).toEqual([[true, true], [true, true]]);
+      expect(left[0]).toBe(host);
+      expect(noteLinkOf(left[1])).toEqual(noteLinkOf(own));
+      expect(left[1].customData?.[AGENT_NOTE]).toBe(true);
+      expect(left[1].version).toBe(own.version + 1);
+      expect(withNotesLeft(scene, new Set())).toBe(scene);
+      // Marked once: a note already deleted keeps what it has.
+      expect(withNotesLeft(left, new Set(["n1"]))).toBe(left);
+    });
+
+    it("stays gone while its host is gone", () => {
+      expect(revivableNotes(closed)).toEqual([]);
+      expect(withNotesRevived(closed)).toBe(closed);
+    });
+
+    it("comes back once its host stands again, beside it where its link puts it, the mark gone, its agent's mark kept", () => {
+      const moved = { ...host, x: 500, y: 300 } as ExcalidrawElement;
+      const back = withNotesRevived([moved, ...closed.slice(1)]);
+      expect(back.slice(1).map((e) => e.isDeleted)).toEqual([false, false]);
+      expect(at(back, "n1")).toEqual(noteSpotFor(noteLinkOf(own)!, moved));
+      expect(at(back, "n1")).not.toEqual(at([own], "n1"));
+      expect(back[1].customData?.[LEFT_WITH_HOST]).toBeUndefined();
+      expect(back[1].customData?.[AGENT_NOTE]).toBe(true);
+      expect(noteLinkOf(back[2])).toEqual(noteLinkOf(user));
+      // Once: nothing left to bring back, the same array.
+      expect(revivableNotes(back)).toEqual([]);
+      expect(withNotesRevived(back)).toBe(back);
+    });
+
+    it("is never brought back when it was deleted on its own, whatever happens to its host", () => {
+      const alone = [host, { ...user, isDeleted: true } as ExcalidrawElement];
+      expect(revivableNotes(alone)).toEqual([]);
+      expect(withNotesRevived(alone)).toBe(alone);
+      // Marked by the host's close only: a note deleted before the close was never named, so it carries no mark.
+      expect(withNotesLeft([host, ...alone.slice(1)], new Set(notesLeavingWith(alone, ["batman"])))[1].customData?.[LEFT_WITH_HOST]).toBeUndefined();
+    });
+
+    it("leaves the agent's own note gone when its host has a new one by now", () => {
+      const fresh = noteOf("n9", host, { x: 836, y: 50 });
+      const second = { ...fresh, customData: { ...fresh.customData, [AGENT_NOTE]: true } } as ExcalidrawElement;
+      const back = withNotesRevived([host, ...closed.slice(1), second]);
+      expect(back.find((e) => e.id === "n1")?.isDeleted).toBe(true);
+      expect(back.find((e) => e.id === "n2")?.isDeleted).toBe(false);
+    });
   });
 
   it("moves a note a terminal landed on back beside its own host, and keeps it there; a group's frame is no obstacle", () => {

@@ -11,10 +11,28 @@ import { revealNode } from "@/canvas/arrive";
 import { canvasStore } from "@/canvas/canvasStore";
 import { withFoldedDrawingsShown, type Rect } from "@/canvas/groups";
 import { createNodeElement, nodeKindOf } from "@/canvas/nodeElement";
+import { canvasMessages } from "@/canvas/messages";
 import { allowRemoval } from "@/canvas/removalGuard";
 import { messages } from "@/i18n";
+import { toastError } from "@/lib/errorToast";
 import { nodesStore } from "@/store/nodes";
-import { emptyNotesOf, linkFor, NOTE_HOSTS, noteChanges, notesByHost, notesClearOfNodes, relinkNotes, settleNotes, withNoteLink, type NoteLink } from "./link";
+import {
+  leftWithHost,
+  linkFor,
+  NOTE_HOSTS,
+  noteChanges,
+  noteLinkOf,
+  notesByHost,
+  notesClearOfNodes,
+  notesLeavingWith,
+  relinkNotes,
+  revivableNotes,
+  settleNotes,
+  withNoteLink,
+  withNotesLeft,
+  withNotesRevived,
+  type NoteLink,
+} from "./link";
 import { noteMessages } from "./messages";
 import { newNoteRect, withNoteBackBeside } from "./placement";
 
@@ -161,15 +179,14 @@ export function restoreNotes(workspaceId: string, ids: readonly string[]) {
   if (!scene.shown) back.forEach((id) => void nodesStore.getState().persist(id));
 }
 
-/** Whether a note holds no text (a node without a record counts as empty): it leaves with its host. */
-export const isEmptyNote = (noteId: string) => !hasText(noteId);
-
 /**
- * Nodes that left the canvas on screen (deleted, closed, undone): a note with
- * text is never lost unasked, so a toast offers the ones that went back; the
- * empty notes of a terminal or a Fleet that closed go with it, a frame later
- * and outside the undo history. A note with text stays where it was, alone
- * (an undo of the close brings its host back beside it).
+ * Nodes that left the canvas on screen (deleted, closed, undone). A note with text the user deleted is never lost
+ * unasked, so a toast offers it back; a note that left with its host is no such loss and has none: the host's undo brings
+ * it back. A terminal or a Fleet that closed takes every note of it with it, written or empty, the agent's own and the
+ * user's, a frame later and outside the undo history, each marked as gone with its host (`withNotesLeft`, as an orphaned
+ * wire is marked): the undo of the close brings the host back, and the note watch (`createNoteWatch`) its notes, once
+ * each, text intact (a note's text lives in its record, which stays in memory). A host that only stopped is still on the
+ * canvas, and keeps its notes.
  */
 export function onNodesGone(workspaceId: string, ids: readonly string[]) {
   const nodes = nodesStore.getState().nodes;
@@ -177,8 +194,16 @@ export function onNodesGone(workspaceId: string, ids: readonly string[]) {
   const quiet = new Set(ids.filter((id) => quietlyRemoved.delete(id)));
   const written = ids.filter((id) => !quiet.has(id) && nodes[id]?.kind === "note" && hasText(id));
   if (written.length > 0) {
-    const t = messages(noteMessages);
-    toast(t.deleted(written.length), { action: { label: t.undo, onClick: () => restoreNotes(workspaceId, written) } });
+    // Left with its host: marked so, or its host went in the same step (the host's undo is the note's).
+    const elements = new Map((canvasStore.getState().api?.getSceneElementsIncludingDeleted() ?? []).map((e) => [e.id, e]));
+    const alone = written.filter((id) => {
+      const note = elements.get(id);
+      return !note || !(leftWithHost(note) || ids.includes(noteLinkOf(note)?.of ?? ""));
+    });
+    if (alone.length > 0) {
+      const t = messages(noteMessages);
+      toast(t.deleted(alone.length), { action: { label: t.undo, onClick: () => restoreNotes(workspaceId, alone) } });
+    }
   }
   const hosts = ids.filter((id) => canHaveNotes(id));
   if (hosts.length === 0) return;
@@ -188,13 +213,12 @@ export function onNodesGone(workspaceId: string, ids: readonly string[]) {
     const elements = api?.getSceneElementsIncludingDeleted() ?? [];
     // A host brought back meanwhile (an undo) keeps its notes.
     const gone = hosts.filter((id) => !elements.some((e) => e.id === id && !e.isDeleted));
-    const empty = new Set(emptyNotesOf(elements, gone, isEmptyNote));
-    if (!api || empty.size === 0) return;
-    allowRemoval(empty);
-    api.updateScene({
-      elements: elements.map((e) => (empty.has(e.id) ? { ...e, isDeleted: true, version: e.version + 1, versionNonce: random(), updated: Date.now() } : e)),
-      captureUpdate: CaptureUpdateAction.NEVER,
-    });
+    const leaving = new Set(notesLeavingWith(elements, gone));
+    if (!api || leaving.size === 0) return;
+    allowRemoval(leaving);
+    // Their rows closed, so that no late save of a note's text writes one again once the scene's save has purged it (the host's undo saves it).
+    for (const id of leaving) nodesStore.getState().close(id);
+    api.updateScene({ elements: withNotesLeft(elements, leaving), captureUpdate: CaptureUpdateAction.NEVER });
   });
 }
 
@@ -209,6 +233,7 @@ const busy = (appState: Gesture) => appState.selectedElementsAreBeingDragged || 
  * keeps its new place. Decided between gestures only (during a drag the note
  * waits, then joins its host), applied a frame later outside the undo history:
  * an undo of the host's move takes the host back, and its notes follow again.
+ * An undo of the host's close brings back the notes that left with it (`withNotesRevived`).
  */
 export function createNoteWatch() {
   const seen = new Map<string, Rect>();
@@ -224,11 +249,15 @@ export function createNoteWatch() {
     // A gesture began meanwhile: the change that ends it decides again.
     if (busy(appState)) return;
     const current = api.getSceneElementsIncludingDeleted();
+    // The notes that left with a host that stands again come back first (relinking skips what is deleted), outside the undo history.
+    const back = revivableNotes(current).map((e) => e.id);
     // And a drawing a fold hid shown again once its group is no longer folded, whatever unfolded or removed it (@/canvas/groups).
-    const next = withFoldedDrawingsShown(notesClearOfNodes(settleNotes(relinkNotes(current, pending))));
+    const next = withFoldedDrawingsShown(notesClearOfNodes(settleNotes(relinkNotes(withNotesRevived(current), pending))));
     pending.clear();
     if (next === current) return;
     api.updateScene({ elements: next, ...keptActive(appState, next), captureUpdate: CaptureUpdateAction.NEVER });
+    // Their rows saved again (the canvas's own sync does too: the same row twice). Their text never left the record.
+    for (const id of back) void nodesStore.getState().persist(id).catch((error: unknown) => toastError(messages(canvasMessages).saveFailed, { error }));
   };
 
   return (elements: readonly ExcalidrawElement[], appState: Gesture, version: number) => {
@@ -240,7 +269,7 @@ export function createNoteWatch() {
     if (version === lastVersion) return;
     lastVersion = version;
     for (const [id, link] of noteChanges(elements, seen)) pending.set(id, link);
-    if (pending.size === 0 && withFoldedDrawingsShown(notesClearOfNodes(settleNotes(elements))) === elements) return;
+    if (pending.size === 0 && revivableNotes(elements).length === 0 && withFoldedDrawingsShown(notesClearOfNodes(settleNotes(elements))) === elements) return;
     frame ??= requestAnimationFrame(apply);
   };
 }

@@ -280,7 +280,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
       const verdict = guardRemovals(elements, removedNow.current);
       removedNow.current = [];
       settleRemovals(verdict);
-      // A note with text that left is offered back; a closed terminal's empty notes go with it.
+      // A note with text the user deleted is offered back; a closed terminal's or Fleet's notes all go with it, and come back with it (an undo).
       onNodesGone(workspaceId, verdict.dispose);
       // A closed spawned agent's tree closes up (flowchart layout).
       reflowSpawnTreesOf(workspaceId, verdict.dispose);

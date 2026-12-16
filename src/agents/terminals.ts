@@ -8,8 +8,7 @@ import { createNodeElement, nodeKindOf, nodeLink } from "@/canvas/nodeElement";
 import { fleetTypeIdFor } from "@/fleetTypes/choice";
 import { expandedSize } from "@/nodes/terminal/minimize";
 import { disposeTerminal, markForAutostart, startUnseen } from "@/nodes/terminal/registry";
-import { emptyNotesOf, remapCopiedNotes } from "@/nodes/note/link";
-import { isEmptyNote } from "@/nodes/note/notes";
+import { notesLeavingWith, remapCopiedNotes, withNotesLeft } from "@/nodes/note/link";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
@@ -271,15 +270,20 @@ export function removeNodes(ids: readonly string[], release: readonly string[] =
   });
 }
 
-/** Removes `ids` from a scene not on screen: no canvas will free their terminals. */
+/**
+ * Removes `ids` from a scene not on screen: no canvas will free their terminals, nor take their notes along. Every note of
+ * a host that goes, written or empty, goes with it, marked as gone with it, so that an undo that brings the host back
+ * brings the note back (`withNotesLeft`, `withNotesRevived`: src/nodes/note); on screen `onNodesGone` does the same.
+ */
 export function removeFromStoredScene(workspaceId: string, ids: ReadonlySet<string>) {
   const scene = sceneAccess(workspaceId);
   if (!scene || scene.shown) return;
   const elements = scene.elements();
   const terminals = elements.filter((e) => ids.has(e.id) && nodeKindOf(e) === "terminal").map((e) => e.id);
-  // Their empty notes go with them; a note with text stays, alone (src/nodes/note).
-  const gone = new Set([...ids, ...emptyNotesOf(elements, ids, isEmptyNote)]);
-  scene.write(elements.map((e) => (gone.has(e.id) && !e.isDeleted ? newElementWith(e, { isDeleted: true }) : e)));
+  const leaving = new Set(notesLeavingWith(elements, ids));
+  scene.write(withNotesLeft(elements, leaving).map((e) => (ids.has(e.id) && !e.isDeleted ? newElementWith(e, { isDeleted: true }) : e)));
+  // Their rows closed, as a closed terminal's: no late save of a note's text writes one again once the scene's save has purged it.
+  for (const id of leaving) nodesStore.getState().close(id);
   for (const id of terminals) disposeTerminal(id);
   reflowSpawnTreesOf(workspaceId, terminals);
 }

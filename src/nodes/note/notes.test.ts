@@ -10,7 +10,7 @@ import { createNodeElement, NODE_SIZE } from "@/canvas/nodeElement";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { linkFor, noteLinkOf, NOTE_GAP, withNoteLink } from "./link";
-import { addNote, createNoteWatch, deleteNote, focusNote, noteBackBeside, onNodesGone } from "./notes";
+import { addNote, createNoteWatch, deleteNote, focusNote, noteBackBeside, noteText, onNodesGone } from "./notes";
 import { revealNode } from "@/canvas/arrive";
 
 const last = <T,>(items: readonly T[]): T | undefined => items[items.length - 1];
@@ -54,6 +54,7 @@ function noteBeside(id: string, host: ExcalidrawElement, x: number, y: number, f
   return { ...note, customData: withNoteLink(note.customData, linkFor(host.id, note, host)) } as ExcalidrawElement;
 }
 
+const idle = { selectedElementsAreBeingDragged: false, isResizing: false, isRotating: false };
 const frame = () => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined)));
 const claude = { title: "Batman", name: "Batman", agent: "claude", cwd: "C:/code", shell: "default", command: "" } as const;
 
@@ -215,27 +216,149 @@ describe("deleting, and closing a terminal", () => {
     expect(toast).toHaveBeenCalledOnce();
   });
 
-  it("takes a closed terminal's empty notes with it and keeps the written ones, alone", async () => {
+  it("takes every note of a closed terminal with it, written or empty, the agent's own too, outside the undo history, with no toast", async () => {
     const host = terminal("batman");
     await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "note", payload: { text: "" } });
-    await nodesStore.getState().create("n2", { workspaceId: "w1", kind: "note", payload: { text: "keep me" } });
-    const canvas = fakeCanvas([{ ...host, isDeleted: true }, noteBeside("n1", host, W + NOTE_GAP, 0), noteBeside("n2", host, W + NOTE_GAP, 216)]);
+    await nodesStore.getState().create("n2", { workspaceId: "w1", kind: "note", payload: { text: "ask about the schema" } });
+    await nodesStore.getState().create("n3", { workspaceId: "w1", kind: "note", payload: { text: "Fix login\nRead the guard" } });
+    const own = noteBeside("n3", host, W + NOTE_GAP, 432);
+    const canvas = fakeCanvas([
+      { ...host, isDeleted: true },
+      noteBeside("n1", host, W + NOTE_GAP, 0),
+      noteBeside("n2", host, W + NOTE_GAP, 216),
+      { ...own, customData: { ...own.customData, agentNote: true } } as ExcalidrawElement,
+      noteBeside("other", terminal("cyborg"), 5000, 0),
+    ]);
     onNodesGone("w1", ["batman"]);
     expect(toast).not.toHaveBeenCalled();
     await frame();
     const byId = (id: string) => canvas.elements().find((e) => e.id === id)!;
-    expect([byId("n1").isDeleted, byId("n2").isDeleted]).toEqual([true, false]);
-    // Out of the undo history: an undo of the close brings the terminal back, beside its written note.
+    expect(["n1", "n2", "n3", "other"].map((id) => byId(id).isDeleted)).toEqual([true, true, true, false]);
+    // Marked as gone with their host, and out of the undo history: an undo of the close brings the terminal back, and them with it.
+    expect(["n1", "n2", "n3"].map((id) => byId(id).customData?.leftWithHost)).toEqual([true, true, true]);
     expect(last(canvas.updates)?.captureUpdate).toBe("NEVER");
-    expect(noteLinkOf(byId("n2"))?.of).toBe("batman");
+    // Their text waits in the records, their rows closed.
+    expect(noteText("n2")).toBe("ask about the schema");
+    expect(["n1", "n2", "n3"].map((id) => nodesStore.getState().isClosed(id))).toEqual([true, true, true]);
+    // The canvas tells of the notes' own removal on its next change: no toast, written or not, for notes that left with their host.
+    onNodesGone("w1", ["n1", "n2", "n3"]);
+    expect(toast).not.toHaveBeenCalled();
   });
 
-  it("keeps the empty notes of a terminal an undo brought back meanwhile", async () => {
+  it("takes the notes of a closed Fleet with it, and brings them back with it", async () => {
+    await nodesStore.getState().create("chef", { workspaceId: "w1", kind: "fleet", payload: { name: "Chef" } });
+    await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "note", payload: { text: "ship on Friday" } });
+    const fleet = { ...createNodeElement("fleet", { x: 0, y: 0 }), id: "chef" } as ExcalidrawElement;
+    const canvas = fakeCanvas([{ ...fleet, isDeleted: true }, noteBeside("n1", fleet, fleet.x + fleet.width + NOTE_GAP, fleet.y)]);
+    const watch = createNoteWatch();
+    onNodesGone("w1", ["chef"]);
+    await frame();
+    expect(canvas.elements().find((e) => e.id === "n1")).toMatchObject({ isDeleted: true, customData: { leftWithHost: true } });
+    expect(toast).not.toHaveBeenCalled();
+    canvas.set(canvas.elements().map((e) => (e.id === "chef" ? { ...e, isDeleted: false, version: e.version + 1 } : e)));
+    watch(canvas.elements(), idle, 5);
+    await frame();
+    expect(canvas.elements().find((e) => e.id === "n1")).toMatchObject({ isDeleted: false, x: fleet.x + fleet.width + NOTE_GAP });
+    expect(noteText("n1")).toBe("ship on Friday");
+  });
+
+  it("shows no toast for a written note deleted in the very step that closed its host", async () => {
     const host = terminal("batman");
-    await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "note", payload: { text: "" } });
-    const canvas = fakeCanvas([{ ...host, isDeleted: true }, noteBeside("n1", host, W + NOTE_GAP, 0)]);
+    await nodesStore.getState().create("n2", { workspaceId: "w1", kind: "note", payload: { text: "ask about the schema" } });
+    fakeCanvas([{ ...host, isDeleted: true }, noteBeside("n2", host, W + NOTE_GAP, 216, { isDeleted: true })]);
+    onNodesGone("w1", ["batman", "n2"]);
+    expect(toast).not.toHaveBeenCalled();
+  });
+
+  it("brings the terminal and its notes back with one undo, once each, text intact and saved again, and again after a redo", async () => {
+    const saved: unknown[] = [];
+    mockIPC((cmd, args) => {
+      if (cmd === "save_node") saved.push((args as { id: unknown }).id);
+      return undefined;
+    });
+    const host = terminal("batman", 100, 50);
+    await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "note", payload: { text: "ask about the schema" } });
+    await nodesStore.getState().create("n2", { workspaceId: "w1", kind: "note", payload: { text: "" } });
+    const canvas = fakeCanvas([host, noteBeside("n1", host, 100 + W + NOTE_GAP, 50), noteBeside("n2", host, 100 + W + NOTE_GAP, 266)]);
+    const watch = createNoteWatch();
+    let version = 1;
+    const look = async () => {
+      watch(canvas.elements(), idle, ++version);
+      await frame();
+    };
+    const hostIs = (isDeleted: boolean) => canvas.set(canvas.elements().map((e) => (e.id === "batman" ? { ...e, isDeleted, version: e.version + 1 } : e)));
+    const notes = () => canvas.elements().filter((e) => e.id === "n1" || e.id === "n2");
+    await look();
+    saved.length = 0;
+
+    for (const round of [1, 2]) {
+      // Close, as Excalidraw's delete or the header's Close does (one undo step), then the notes go with it.
+      hostIs(true);
+      onNodesGone("w1", ["batman"]);
+      await frame();
+      await look();
+      expect(notes().map((e) => e.isDeleted)).toEqual([true, true]);
+      const updates = canvas.updates.length;
+      // Ctrl+Z: Excalidraw brings the terminal back, and nothing else.
+      hostIs(false);
+      await look();
+      expect(canvas.updates.length).toBe(updates + 1);
+      expect(last(canvas.updates)?.captureUpdate).toBe("NEVER");
+      // Each note once, where it stood, its mark gone, its text in its record, its row saved again.
+      expect(canvas.elements().filter((e) => e.id === "n1")).toHaveLength(1);
+      expect(canvas.elements().filter((e) => e.id === "n2")).toHaveLength(1);
+      expect(notes().map((e) => [e.isDeleted, e.x, e.y, e.customData?.leftWithHost])).toEqual([
+        [false, 100 + W + NOTE_GAP, 50, undefined],
+        [false, 100 + W + NOTE_GAP, 266, undefined],
+      ]);
+      expect(noteText("n1")).toBe("ask about the schema");
+      expect(saved.filter((id) => id === "n1")).toHaveLength(round);
+      expect(nodesStore.getState().isClosed("n1")).toBe(false);
+      // The same scene looked at again changes nothing: they came back once.
+      const settled = canvas.updates.length;
+      await look();
+      expect(canvas.updates.length).toBe(settled);
+      // The undo of the close was one step; the round after it is the redo of that close.
+    }
+  });
+
+  it("does not bring back a note the user deleted on its own, whatever happens to its host after", async () => {
+    const host = terminal("batman");
+    await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "note", payload: { text: "ask about the schema" } });
+    await nodesStore.getState().create("n2", { workspaceId: "w1", kind: "note", payload: { text: "keep me" } });
+    const canvas = fakeCanvas([host, noteBeside("n1", host, W + NOTE_GAP, 0), noteBeside("n2", host, W + NOTE_GAP, 216)]);
+    const watch = createNoteWatch();
+    deleteNote("n1");
+    // Its own toast offers it back, as before.
+    onNodesGone("w1", ["n1"]);
+    expect(toast).toHaveBeenCalledOnce();
+    canvas.set(canvas.elements().map((e) => (e.id === "batman" ? { ...e, isDeleted: true } : e)));
     onNodesGone("w1", ["batman"]);
-    canvas.set([host, ...canvas.elements().slice(1)]);
+    await frame();
+    // Gone before the close: not named by it, never marked.
+    expect(canvas.elements().find((e) => e.id === "n1")?.customData?.leftWithHost).toBeUndefined();
+    expect(canvas.elements().find((e) => e.id === "n2")?.customData?.leftWithHost).toBe(true);
+    canvas.set(canvas.elements().map((e) => (e.id === "batman" ? { ...e, isDeleted: false, version: e.version + 1 } : e)));
+    watch(canvas.elements(), idle, 10);
+    await frame();
+    expect(canvas.elements().map((e) => [e.id, e.isDeleted])).toEqual([["batman", false], ["n1", true], ["n2", false]]);
+  });
+
+  it("keeps the notes of an agent that only stopped: it stands on the canvas, so nothing leaves", async () => {
+    const host = terminal("batman");
+    await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "note", payload: { text: "ask about the schema" } });
+    const canvas = fakeCanvas([host, noteBeside("n1", host, W + NOTE_GAP, 0)]);
+    const watch = createNoteWatch();
+    watch(canvas.elements(), idle, 1);
+    // Its process ended (stopped, finished): its terminal is no node removed.
+    nodesStore.getState().update("batman", { stoppedFinished: true });
+    onNodesGone("w1", []);
+    watch(canvas.elements(), idle, 2);
+    await frame();
+    expect(canvas.updates).toEqual([]);
+    expect(canvas.elements().find((e) => e.id === "n1")?.isDeleted).toBe(false);
+    // A close that an undo undid before the frame came keeps the notes too.
+    onNodesGone("w1", ["batman"]);
     await frame();
     expect(canvas.updates).toEqual([]);
   });
@@ -247,7 +370,6 @@ describe("the follow watch", () => {
     const note = noteBeside("n1", host, W + NOTE_GAP, 0);
     const canvas = fakeCanvas([host, note]);
     const watch = createNoteWatch();
-    const idle = { selectedElementsAreBeingDragged: false, isResizing: false, isRotating: false };
     watch(canvas.elements(), idle, 1);
     // Dragged: nothing moves under the pointer.
     canvas.set([{ ...host, x: 300, y: 100, version: 2 }, note]);
@@ -266,7 +388,6 @@ describe("the follow watch", () => {
     const note = noteBeside("n1", host, W + NOTE_GAP, 0);
     const canvas = fakeCanvas([host, note]);
     const watch = createNoteWatch();
-    const idle = { selectedElementsAreBeingDragged: false, isResizing: false, isRotating: false };
     watch(canvas.elements(), idle, 1);
     canvas.set([host, { ...note, x: W + 100, y: 300, version: 2 }]);
     watch(canvas.elements(), idle, 2);
@@ -284,7 +405,6 @@ describe("the follow watch", () => {
     const canvas = fakeCanvas([host, note]);
     canvas.setAppState({ activeEmbeddable: { element: note, state: "active" } });
     const watch = createNoteWatch();
-    const idle = { selectedElementsAreBeingDragged: false, isResizing: false, isRotating: false };
     watch(canvas.elements(), idle, 1);
     canvas.set([{ ...host, x: 50, version: 2 }, note]);
     watch(canvas.elements(), idle, 2);

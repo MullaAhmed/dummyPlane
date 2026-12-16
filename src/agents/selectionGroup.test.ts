@@ -166,7 +166,7 @@ describe("grouping terminals that carry quick notes", () => {
     const far = terminal("far", 0, 3000);
     // Another terminal's note, moved by hand between the two: a drag of the group would leave it behind.
     expect(groupingOf([a, b, far, noteAt("n", far, 736, 0)], ["a", "b"])).toMatchObject({ blocked: "inTheWay" });
-    // Its host closed: the note stays where it is, no terminal's any more.
+    // Its host closed (the note leaves with it a frame later): no terminal's any more, it stays where it is until then.
     const gone = terminal("gone", 0, 3000, { isDeleted: true });
     expect(groupingOf([a, b, gone, noteAt("n", gone, 736, 0)], ["a", "b"])).toMatchObject({ blocked: "inTheWay" });
   });

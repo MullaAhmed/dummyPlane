@@ -4,7 +4,8 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { canvasStore } from "@/canvas/canvasStore";
 import { createNodeElement, type NodeKind } from "@/canvas/nodeElement";
-import { cachedElements, forgetScene, rememberScene } from "@/canvas/sceneCache";
+import { cachedElements, editStoredScene, forgetScene, rememberScene } from "@/canvas/sceneCache";
+import { linkFor, withNoteLink, withNotesLeft } from "@/nodes/note/link";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
 import { quietlyRemoved, removeNodes } from "./nodeRemoval";
@@ -150,6 +151,27 @@ describe("removeNodes, on a stored canvas", () => {
     expect(wireOf(cachedElements("w2")!).isDeleted).toBe(false);
     await vi.waitFor(() => expect(savedNodes()).toContain("board"));
     expect(nodesStore.getState().isClosed("board")).toBe(false);
+  });
+
+  it("brings back the notes that left with an agent off screen, with their rows, which no note watch does there", async () => {
+    const host = element("terminal", "host", 0);
+    const note = element("note", "gone-note", 800);
+    const linked = { ...note, customData: withNoteLink(note.customData, linkFor("host", note, host)) } as ExcalidrawElement;
+    await nodesStore.getState().create("host", { workspaceId: "w2", kind: "terminal", payload: { title: "", name: "Robin", agent: "claude", cwd: "C:/code", shell: "default", command: "" } });
+    await nodesStore.getState().create("gone-note", { workspaceId: "w2", kind: "note", payload: { text: "ask about the schema" } });
+    rememberScene("w2", [host, linked], {} as never, {}, []);
+    const removal = removeNodes("w2", ["host"])!;
+    // What removeFromStoredScene does next: every note of the agent leaves with it, marked.
+    editStoredScene("w2", withNotesLeft(cachedElements("w2")!, new Set(["gone-note"])));
+    expect(find(cachedElements("w2")!, "gone-note")).toMatchObject({ isDeleted: true, customData: { leftWithHost: true } });
+    saved = [];
+
+    expect(removal.restore()).toBe("back");
+    const stored = cachedElements("w2")!;
+    expect(find(stored, "host").isDeleted).toBe(false);
+    expect(find(stored, "gone-note")).toMatchObject({ isDeleted: false, x: note.x, y: note.y });
+    expect(find(stored, "gone-note").customData?.leftWithHost).toBeUndefined();
+    await vi.waitFor(() => expect(savedNodes()).toEqual(expect.arrayContaining(["host", "gone-note"])));
   });
 
   it("says the canvas is not loaded when it was forgotten between the removal and its restore, and does nothing when it never was loaded", () => {

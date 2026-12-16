@@ -1460,6 +1460,29 @@ describe("delete_group", () => {
     expect(elementOf("kid")).toMatchObject({ isDeleted: false, frameId: team.frame.id });
   });
 
+  it("takes the notes of its agents with them, written or empty, and its Undo brings them back with their rows saved", async () => {
+    const savedRows: unknown[] = [];
+    mockIPC((cmd, args) => {
+      if (cmd === "save_node") savedRows.push((args as { id: unknown }).id);
+      return undefined;
+    });
+    await nodesStore.getState().create("kidNote", { workspaceId: "w1", kind: "note", payload: { text: "check the guard" } });
+    await nodesStore.getState().create("aceNote", { workspaceId: "w1", kind: "note", payload: { text: "" } });
+    const noteBeside = (id: string, host: string) => node("note", id, 0, { customData: { kind: "note", ...withNoteLink(undefined, { of: host, x: "right", dx: 16, y: "top", dy: 0 }) } });
+    scenes.w1 = [...scenes.w1, noteBeside("kidNote", "kid"), noteBeside("aceNote", "ace"), noteBeside("batNote", "batman")];
+    const result = await call("batman", "delete_group", { group: "Team" });
+    expect(result.isError, textOf(result)).toBeUndefined();
+    expect([elementOf("kidNote").isDeleted, elementOf("aceNote").isDeleted]).toEqual([true, true]);
+    expect(elementOf("kidNote").customData?.leftWithHost).toBe(true);
+    // Batman stays, and so does its note.
+    expect(elementOf("batNote").isDeleted).toBe(false);
+    savedRows.length = 0;
+    expect(await lastChange().undo!()).toEqual({ done: true });
+    expect([elementOf("kid").isDeleted, elementOf("kidNote").isDeleted, elementOf("aceNote").isDeleted]).toEqual([false, false, false]);
+    expect(elementOf("kidNote").customData?.leftWithHost).toBeUndefined();
+    await vi.waitFor(() => expect(savedRows).toEqual(expect.arrayContaining(["kid", "ace", "kidNote", "aceNote"])));
+  });
+
   it("works the same on the canvas on screen: one write through its API, and an Undo through it", async () => {
     showCanvas();
     const result = await call("batman", "delete_group", { group: "Team" });

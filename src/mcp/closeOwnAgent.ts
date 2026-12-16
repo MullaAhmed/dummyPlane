@@ -160,7 +160,7 @@ export async function closeOwnAgent(callerId: string, args: Record<string, unkno
   closedByParent(removing);
   const removal = removeNodes(workspaceId, removing);
   if (!removal) return refused(m.gone(name));
-  // Off screen no canvas frees their terminals, nor takes their empty notes along, as the mission's own cleanups do (it does nothing on screen).
+  // Off screen no canvas frees their terminals, nor takes their notes along, as the mission's own cleanups do (it does nothing on screen).
   removeFromStoredScene(workspaceId, new Set(removal.ids));
   const subAgents = removal.ids.filter((closed) => closed !== id).length;
   const actor = nodeNameOf(nodes()[callerId]) || messages(editMessages).someone;

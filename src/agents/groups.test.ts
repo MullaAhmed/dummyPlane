@@ -15,6 +15,7 @@ import { projectsStore, type Project } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { toast } from "sonner";
 import { cachedElements, forgetScene, rememberScene } from "@/canvas/sceneCache";
+import { linkFor, withNoteLink, withNotesRevived } from "@/nodes/note/link";
 import { startUnseen } from "@/nodes/terminal/registry";
 import { addAgentToGroup, closedGroup, closeGroup, closeStoredGroup, launchGroup, leaveGroup, leftGroup, renamedGroup, setGroupFolded, setGroupPantheon, setGroupSpeciality, showGroups, ungroup, ungrouped, withMemberJoined, withMemberLeft } from "./groups";
 import { cellAt, frameAround, PADDING, PADDING_BOTTOM, PADDING_TOP } from "./groupLayout";
@@ -273,6 +274,25 @@ describe("a scene not on screen", () => {
     expect(disposeTerminal).toHaveBeenCalledWith("t1");
     expect(disposeTerminal).not.toHaveBeenCalledWith("f1");
     await vi.waitFor(() => expect(saved()?.nodeIds).toEqual(["kept"]));
+    forgetScene("w1");
+  });
+
+  it("takes every note of a terminal removed there with it, written or empty, marked so that an undo brings them back; another terminal's note stays", () => {
+    const at = (kind: NodeKind, id: string, x: number) => ({ ...createNodeElement(kind, { x, y: 0 }), id }) as unknown as ExcalidrawElement;
+    const noteOf = (id: string, host: ExcalidrawElement, x: number) =>
+      ({ ...at("note", id, x), customData: withNoteLink(at("note", id, x).customData, linkFor(host.id, at("note", id, x), host)) }) as unknown as ExcalidrawElement;
+    const host = at("terminal", "t1", 0);
+    const other = at("terminal", "t2", 3000);
+    rememberScene("w1", [host, other, noteOf("empty", host, 800), noteOf("written", host, 1100), noteOf("theirs", other, 3800)], {} as never, {}, []);
+    removeFromStoredScene("w1", new Set(["t1"]));
+    const stored = cachedElements("w1")!;
+    const byId = (id: string) => stored.find((e) => e.id === id)!;
+    expect(["t1", "empty", "written", "t2", "theirs"].map((id) => byId(id).isDeleted)).toEqual([true, true, true, false, false]);
+    expect(["empty", "written"].map((id) => byId(id).customData?.leftWithHost)).toEqual([true, true]);
+    expect(nodesStore.getState().isClosed("written")).toBe(true);
+    // Brought back with the terminal (an Undo of the close), the notes come back beside it, once.
+    const back = withNotesRevived(stored.map((e) => (e.id === "t1" ? { ...e, isDeleted: false } : e)));
+    expect(back.map((e) => [e.id, e.isDeleted])).toEqual([["t1", false], ["t2", false], ["empty", false], ["written", false], ["theirs", false]]);
     forgetScene("w1");
   });
 

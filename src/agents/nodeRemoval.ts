@@ -1,6 +1,7 @@
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { canvasMessages } from "@/canvas/messages";
 import { allowRemoval } from "@/canvas/removalGuard";
+import { revivableNotes, withNotesRevived } from "@/nodes/note/link";
 import { messages } from "@/i18n";
 import { toastError } from "@/lib/errorToast";
 import { nodesStore } from "@/store/nodes";
@@ -19,7 +20,8 @@ import { isWire } from "./wires";
  * The quick notes `removeNodes` took off: `onNodesGone` (`@/nodes/note/notes`) offers a note with text back in a
  * toast of its own, which an agent's change, already told once with an Undo, must not double. Whoever skips an id
  * deletes it from the set. Only notes are listed: no other node has such a toast, and only on screen: a stored canvas
- * has no `onNodesGone` to consume an id.
+ * has no `onNodesGone` to consume an id. The notes of a host that went (`removeNodes` of an agent) are not listed: they
+ * leave with it, marked (`withNotesLeft`), and `restore` brings them back off screen, the note watch on screen.
  */
 export const quietlyRemoved = new Set<string>();
 
@@ -106,9 +108,13 @@ export function removeNodes(workspaceId: string, ids: readonly string[]): NodeRe
       return wire !== undefined && wire.isDeleted && endsOf(wire).length === 2 && endsOf(wire).every(stands);
     });
     const restored = new Set([...back, ...wiresBack]);
-    now.write([...withWiresListed(current.map((e) => (restored.has(e.id) ? withDeleted(e, false) : e)), wiresBack)]);
+    const brought = withWiresListed(current.map((e) => (restored.has(e.id) ? withDeleted(e, false) : e)), wiresBack);
+    // The notes that left with a host (`removeFromStoredScene`, off screen) come back with it: no note watch runs there. On screen the
+    // watch brings them back outside the undo history, as it does the user's own Undo.
+    const notes = now.shown ? [] : revivableNotes(brought).map((e) => e.id);
+    now.write([...(now.shown ? brought : withNotesRevived(brought))]);
     // Off screen, no canvas brings their rows back; on screen it does, and the second save is the same row.
-    for (const id of back) void nodesStore.getState().persist(id).catch((error: unknown) => toastError(messages(canvasMessages).saveFailed, { error }));
+    for (const id of [...back, ...notes]) void nodesStore.getState().persist(id).catch((error: unknown) => toastError(messages(canvasMessages).saveFailed, { error }));
     return "back";
   };
 
