@@ -1,5 +1,6 @@
 import { logInfo } from "@/app/log";
 import { agentChanged } from "@/agents/agentChanges";
+import { pulseWire } from "@/agents/talkWires";
 import { autonomousOf } from "@/autonomy/decider";
 import type { ScreenDialog } from "@/agents/dialogScreen";
 import { optionWords } from "@/agents/parentControl";
@@ -91,6 +92,7 @@ async function replyAgent(callerId: string, args: Record<string, unknown>): Prom
   if (busy) return refused(busy);
   answerQuestion(agent.nodeId);
   await ptySendText(agent.nodeId, `[dummyPlane] ${t().reply(text)}`);
+  pulseWire(callerId, agent.nodeId);
   const line = messages(autonomyMessages).replied(nodeNameOf(nodesStore.getState().nodes[callerId]) || "Decider", agent.name, text);
   logInfo(`autonomy: ${line}`);
   agentChanged({ agentId: callerId, workspaceId: nodesStore.getState().nodes[callerId]?.workspaceId ?? "", nodeId: agent.nodeId, text: line });
@@ -106,6 +108,8 @@ export function deciderTool(callerId: string, name: string, args: Record<string,
       // A No to a request stops Claude's turn, which then waits for what to do instead: its rest is handed back (`noticeRefusal`).
       const picked = (choice: string, dialog: ScreenDialog) => {
         if (dialog.kind === "permission" && /^no\b/i.test(optionWords(choice))) noticeRefusal(agent.nodeId);
+        // Its answer goes to the agent along its wire (`@/autonomy/decider`): a light, never a talk wire.
+        pulseWire(callerId, agent.nodeId);
       };
       return answerDialogOf(callerId, agent, args, { picked });
     }

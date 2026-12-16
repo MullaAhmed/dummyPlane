@@ -1,5 +1,5 @@
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { isSpawnWire, isTalker, isTalkWire, isWire, wireReading } from "@/agents/wires";
+import { isDeciderWire, isSpawnWire, isTalker, isTalkWire, isWire, wireReading } from "@/agents/wires";
 import type { Point } from "@/agents/terminals";
 import type { WireDirection, WirePulse } from "../wireActivity";
 import { nodeKindOf } from "../nodeElement";
@@ -14,7 +14,7 @@ export interface WirePath {
   targetId: string;
   /** Scene coordinates, the fleet's end first. */
   points: Point[];
-  /** A talk wire (`isTalkWire`): only a message between its two ends lights it. */
+  /** A talk wire (`isTalkWire`) or a Decider's (`isDeciderWire`): only a message between its two ends lights it. */
   talk?: true;
 }
 
@@ -40,7 +40,8 @@ export function wirePaths(elements: readonly ExcalidrawElement[]): WirePath[] {
     const points = arrow.points.map(([x, y]) => ({ x: arrow.x + x, y: arrow.y + y }));
     // A wire drawn by hand from the target to the fleet reads the other way.
     const { from, to, reversed } = wireReading(start, end, (id) => fleets.has(id));
-    paths.push({ id: arrow.id, fleetId: from, targetId: to, points: reversed ? points.reverse() : points, ...(isTalkWire(arrow) ? { talk: true as const } : {}) });
+    const talk = isTalkWire(arrow) || isDeciderWire(arrow);
+    paths.push({ id: arrow.id, fleetId: from, targetId: to, points: reversed ? points.reverse() : points, ...(talk ? { talk: true as const } : {}) });
   }
   return paths;
 }

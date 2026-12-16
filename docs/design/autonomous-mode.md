@@ -108,8 +108,14 @@ Installed at boot beside `installWaitingAlerts`. It hears activity changes and f
   read_agent, reply_agent and notes, nothing else. It cannot spawn, message, run a command in an agent, edit a board or
   a node. `subAgentsOf` did not grow a Decider branch: run_command resolves its agents through it. answer_dialog runs the
   parent's code (`answerDialogOf`) with the Decider's context.
-- **No wire** is drawn between the Decider and the agents it answers: a talk wire would make them linked agents, and
-  message_agent would carry free text both ways past reply_agent's checks.
+- **A Decider's wire, no link** (2026-12-16, the user: "the Decider doesn't connect with the agent it decides for"): a
+  dotted wire runs from the Decider to each autonomous agent of its canvas (`withDeciderWires`, `isDeciderWire` in
+  `src/agents/wires.ts`), drawn from the nodes (`syncDeciderWires`, `installDeciderWires` in `src/autonomy/decider.ts`,
+  and the canvas's wire upkeep): at once when an agent is switched on or the Decider opens, gone when it is switched
+  off, with a closed end's orphan wire back on Ctrl+Z. It lights when a wait goes to the Decider and when its answer
+  goes back (`pulseWire`, which never draws a talk wire). It is no agent link (`isAgentLink`), and a Decider is never
+  linkable nor anyone's link, group-mate or Fleet agent (`linkableAgent`, `linkedAgentsOf`, `groupMatesOf`,
+  `linkedTeamAgents`): message_agent would carry free text into it past reply_agent's checks.
 - **Stricter policy for a Decider** (`parentMayPick`'s `decider` context): a guard's prompt is the user's even for No;
   Yes is refused for an outward-facing command (`src/autonomy/outward.ts`) and for a command cut on the screen.
 - **reply_agent** answers only a rest handed over, once, while the agent still rests on it: a turn that ended on a

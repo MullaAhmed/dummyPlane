@@ -1,7 +1,7 @@
+import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { toast } from "sonner";
 import { logInfo } from "@/app/log";
 import { quietly } from "@/agents/arrivals";
-import { isAgentCli } from "@/agents/capabilities";
 import { isClosedNode } from "@/agents/closedNode";
 import { holdFor } from "@/agents/dialogs";
 import { wakeFinished } from "@/agents/finishedStop";
@@ -9,7 +9,10 @@ import { NODE_GAP } from "@/agents/groupLayout";
 import { remoteBusy } from "@/agents/remoteControl";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { markLaunching } from "@/agents/spawnFamily";
+import { pulseWire } from "@/agents/talkWires";
 import { addTerminal } from "@/agents/terminals";
+import { withDeciderWires } from "@/agents/wires";
+import { canvasStore } from "@/canvas/canvasStore";
 import { messages } from "@/i18n";
 import { ptySendText, ptyWrite } from "@/ipc/pty";
 import { deciderMessages } from "@/mcp/deciderMessages";
@@ -22,13 +25,16 @@ import { agentActivityStore } from "@/store/agentActivity";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { autonomyMessages } from "./messages";
+import { deciderWiring, isAutonomousRecord, isDeciderRecord } from "./roles";
 
 /**
  * The Decider: one Claude terminal per workspace that answers for the user the waits of the workspace's autonomous
  * agents (`./dispatch` hands them over, `@/mcp/deciderTools` are its tools). Opened beside the first autonomous agent
  * that needs it, then reused; a node like any agent, which the user may rename, watch, type into or close, recognised
  * by its payload's mark. It runs on the smartest model at its highest effort, in the Ask permission mode: an edit or a
- * command of its own would wait for the user rather than happen.
+ * command of its own would wait for the user rather than happen. A dotted wire joins it to each autonomous agent it
+ * answers for (`syncDeciderWires`), and lights when a wait goes to it or its answer goes back: no agent link, so
+ * neither end may message the other over it.
  */
 
 /** The smartest model, written here rather than read from the level router: the Decider does not follow its levels. */
@@ -46,15 +52,57 @@ export const RETRY_MS = 2000;
 const nodes = () => nodesStore.getState().nodes;
 
 /** Whether `nodeId` is a Decider. */
-export const isDecider = (nodeId: string): boolean => terminalOf(nodes()[nodeId])?.decider === true;
+export const isDecider = (nodeId: string): boolean => isDeciderRecord(nodes()[nodeId]);
 
 /**
  * Whether `nodeId` is an autonomous agent: switched on in its Edit tab, an agent's CLI (no plain shell nor command),
  * neither a Decider nor a mission's Manager, which its Fleet answers for.
  */
-export function isAutonomous(nodeId: string): boolean {
-  const payload = terminalOf(nodes()[nodeId]);
-  return payload?.autonomous === true && !payload.decider && !payload.role && isAgentCli(payload.agent);
+export const isAutonomous = (nodeId: string): boolean => isAutonomousRecord(nodes()[nodeId]);
+
+/**
+ * Draws the wires of `workspaceId`'s Decider as its nodes stand: one to each autonomous agent of its canvas, none left
+ * to an agent switched off or from a Decider closed. On screen or stored; outside the user's undo history, as a
+ * message's wire is. Nothing when its scene was never read: the canvas's wire upkeep draws them once it is shown.
+ */
+export function syncDeciderWires(workspaceId: string) {
+  const scene = sceneAccess(workspaceId);
+  if (!scene) return;
+  const elements = scene.elements();
+  const { deciderId, agentIds } = deciderWiring(elements, nodes());
+  const next = withDeciderWires(elements, deciderId, agentIds);
+  if (next === elements) return;
+  if (scene.shown) canvasStore.getState().api?.updateScene({ elements: next, captureUpdate: CaptureUpdateAction.NEVER });
+  else scene.write(next);
+}
+
+/** What a workspace's Decider wires follow, as one line per workspace: its Deciders and its autonomous agents. */
+function wiringKeys(): Map<string, string> {
+  const keys = new Map<string, string>();
+  for (const [id, record] of Object.entries(nodes())) {
+    const decider = isDeciderRecord(record);
+    if (!decider && !isAutonomousRecord(record)) continue;
+    keys.set(record.workspaceId, `${keys.get(record.workspaceId) ?? ""} ${id}:${decider ? "d" : "a"}`);
+  }
+  return keys;
+}
+
+/**
+ * Keeps the Decider's wires as the nodes say, in every workspace: drawn at once when an agent is switched to Autonomous
+ * or a Decider opens, gone when it is switched off. A closed end is the canvas's: its wire upkeep takes the wire away
+ * with it, and brings it back with Ctrl+Z.
+ */
+export function installDeciderWires(): () => void {
+  let last = wiringKeys();
+  for (const workspaceId of last.keys()) syncDeciderWires(workspaceId);
+  return nodesStore.subscribe((state, previous) => {
+    if (state.nodes === previous.nodes) return;
+    const now = wiringKeys();
+    for (const workspaceId of new Set([...last.keys(), ...now.keys()])) {
+      if (last.get(workspaceId) !== now.get(workspaceId)) syncDeciderWires(workspaceId);
+    }
+    last = now;
+  });
 }
 
 /** The Decider of `workspaceId` on its canvas, if one is: a closed one waits for Ctrl+Z, and is none. */
@@ -141,6 +189,8 @@ async function open(workspaceId: string, besideId: string): Promise<string | nul
   // It arrives on its own: the user may be typing elsewhere, so the view and the keyboard stay where they are.
   const id = await addTerminal(workspaceId, payload, center, null, quietly("decider"));
   if (!id) return null;
+  // Joined at once to the agents it answers for, while it starts.
+  syncDeciderWires(workspaceId);
   starting.add(id);
   markLaunching(id, true);
   try {
@@ -228,9 +278,12 @@ async function deliver(workspaceId: string) {
     return;
   }
   queues.delete(workspaceId);
+  syncDeciderWires(workspaceId);
   // In order, one write after the other (`ptySendText` queues a node's writes): Claude queues what comes while it works.
   for (const entry of live) {
     void ptySendText(id, `[dummyPlane] ${entry.line}`).catch((error: unknown) => console.warn("line to the Decider not typed", error));
+    // The wait goes to the Decider along its wire to the agent.
+    pulseWire(entry.agentId, id);
   }
 }
 

@@ -5,7 +5,7 @@ import type { Size } from "./flowLayout";
 import { isDownTree, isPinned, layoutSpawnTree, spawnTreeOf, type ParentOf, type SpawnTree } from "./spawnLayout";
 import type { Point } from "./terminals";
 import { downLayout } from "./treeLayout";
-import { isSpawnWire, isTalkWire, isWire, wireReading } from "./wires";
+import { isDeciderWire, isSpawnWire, isTalkWire, isWire, wireReading } from "./wires";
 
 /**
  * Arrange's `tree` layout (./arrange.ts, ./arrangeLayout.ts): who opened
@@ -163,7 +163,7 @@ export function wireParents<T>(
   };
   const inArrange = new Set(items);
   for (const e of elements) {
-    if (e.isDeleted || !isWire(e) || isTalkWire(e) || isSpawnWire(e)) continue;
+    if (e.isDeleted || !isWire(e) || isTalkWire(e) || isSpawnWire(e) || isDeciderWire(e)) continue;
     const { startBinding, endBinding } = e as ExcalidrawArrowElement;
     if (!startBinding || !endBinding || !byId.has(startBinding.elementId) || !byId.has(endBinding.elementId)) continue;
     const { from, to } = wireReading(startBinding.elementId, endBinding.elementId, isFleet);

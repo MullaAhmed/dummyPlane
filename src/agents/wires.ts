@@ -99,19 +99,32 @@ export function isTalkWire(element: ExcalidrawElement): boolean {
   return data?.kind === "wire" && data.talk === true;
 }
 
+/**
+ * A wire from a workspace's Decider to an autonomous agent it answers for (`@/autonomy/deciderWires`): dotted, drawn
+ * from a fact the nodes keep (the agent's Autonomous switch, the Decider on the canvas) and taken away with it. It shows
+ * who answers for whom and lights when a wait or an answer passes; it is no agent link: neither end may message or
+ * read the other over it (`isAgentLink`), the Decider's own tools are its only reach.
+ */
+export function isDeciderWire(element: ExcalidrawElement): boolean {
+  const data = element.customData?.dummyplane as { kind?: unknown; decider?: unknown } | undefined;
+  return data?.kind === "wire" && data.decider === true;
+}
+
 /** What a wire's mark says besides that it is one: why it was drawn, and how it is routed. */
 export interface WireFlags {
   /** From an agent, or a Fleet, to the sub-agent it opened (`isSpawnWire`). */
   spawn?: boolean;
   /** Drawn because a message passed (`isTalkWire`). */
   talk?: boolean;
+  /** From a Decider to an autonomous agent it answers for (`isDeciderWire`). */
+  decider?: boolean;
   /** A vertical tree's wire from a parent to a child it laid out under it: out of the parent's bottom, into the child's top (./treeLayout.ts). */
   down?: boolean;
   /** A `down` wire to a child in a later row: round the riser left of the parent's children. */
   riser?: boolean;
 }
 
-const FLAG_NAMES = ["spawn", "talk", "down", "riser"] as const;
+const FLAG_NAMES = ["spawn", "talk", "decider", "down", "riser"] as const;
 
 /** The flags `element`'s wire mark carries. */
 export function wireFlagsOf(element: ExcalidrawElement): WireFlags {
@@ -747,7 +760,7 @@ export function createWire(
     fillStyle: "solid",
     strokeWidth: 2,
     // Told apart by its stroke, in the wire's colour.
-    strokeStyle: flags.talk ? "dashed" : "solid",
+    strokeStyle: flags.talk ? "dashed" : flags.decider ? "dotted" : "solid",
     opacity: 100,
     seed: random(),
     version: 1,
@@ -964,10 +977,10 @@ const isLiveTerminal = (element: ExcalidrawElement | undefined): element is Exca
  * an agent's "+ Link" or by spawn_agent (`isSpawnWire`). No mark tells it apart,
  * so the orphan upkeep and its undo keep it as they keep any wire; and it is
  * never a fleet's link: `fleetTargets` only follows arrows bound
- * to a fleet.
+ * to a fleet. Never a Decider's wire (`isDeciderWire`): it links nobody.
  */
 export function isAgentLink(element: ExcalidrawElement, byId: ReadonlyMap<string, ExcalidrawElement>): boolean {
-  if (element.isDeleted || element.type !== "arrow" || !isWire(element)) return false;
+  if (element.isDeleted || element.type !== "arrow" || !isWire(element) || isDeciderWire(element)) return false;
   const { startBinding, endBinding } = element as ExcalidrawArrowElement;
   if (!startBinding || !endBinding) return false;
   return isLiveTerminal(byId.get(startBinding.elementId)) && isLiveTerminal(byId.get(endBinding.elementId));
@@ -1116,6 +1129,41 @@ export function withSpawnWires(
 }
 
 /**
+ * `elements` with a Decider's wires as the nodes say they stand (`isDeciderWire`): one from `deciderId` to each of
+ * `agentIds` that no live wire joins it to yet, and every other live Decider's wire gone (an agent switched off, a
+ * Decider closed or replaced), taken off its ends' lists. `deciderId` null: none stays. The scene itself when nothing
+ * changes.
+ */
+export function withDeciderWires(
+  elements: readonly ExcalidrawElement[],
+  deciderId: string | null,
+  agentIds: readonly string[],
+  palette: ThemeChoice = currentPalette(),
+): readonly ExcalidrawElement[] {
+  const wanted = new Set(deciderId ? agentIds.filter((id) => id !== deciderId) : []);
+  const stays = (wire: ExcalidrawElement) => {
+    const ends = boundEnds(wire);
+    return ends !== null && deciderId !== null && ends[0] === deciderId && wanted.has(ends[1]);
+  };
+  const stale = new Set(elements.filter((e) => !e.isDeleted && e.type === "arrow" && isDeciderWire(e) && !stays(e)).map((e) => e.id));
+  const bump = { versionNonce: random(), updated: Date.now() };
+  let next: readonly ExcalidrawElement[] =
+    stale.size === 0
+      ? elements
+      : elements.map((e) => {
+          if (stale.has(e.id)) return { ...e, isDeleted: true, version: e.version + 1, ...bump } as ExcalidrawElement;
+          if (e.type === "arrow" || !e.boundElements?.some((b) => stale.has(b.id))) return e;
+          return { ...e, boundElements: e.boundElements.filter((b) => !stale.has(b.id)), version: e.version + 1, ...bump } as ExcalidrawElement;
+        });
+  for (const agentId of wanted) {
+    if (joiningWire(next, deciderId!, agentId)) continue;
+    const after = withJoin(next, deciderId!, agentId, palette, { decider: true });
+    if (after.length !== next.length) next = after;
+  }
+  return next;
+}
+
+/**
  * Live elements (not arrows: a wire binds to nodes and frames) that still list
  * a deleted wire as bound to them: the upkeep deletes a wire without touching
  * its ends (Excalidraw's own delete would take it off their lists).
@@ -1235,14 +1283,14 @@ export interface Rejoin {
  * binding went, not the link, as a user who pulls a wire's end off a node takes it off that node's list too (17 Nov,
  * a Fleet's wires to its boards lost their start this way, and its board tools found no board). A link, or a
  * Fleet's wire, joins those two ends again: a fresh wire in its place. A spawn wire comes back from the fact its
- * nodes keep (`withSpawnWires`); a talk wire was only a message's trace.
+ * nodes keep (`withSpawnWires`), a Decider's wire likewise (`withDeciderWires`); a talk wire was only a message's trace.
  */
 export function rejoinableWires(elements: readonly ExcalidrawElement[]): Rejoin[] {
   const byId = new Map(elements.map((e) => [e.id, e]));
   const rejoins: Rejoin[] = [];
   for (const wireId of orphanWires(elements)) {
     const wire = byId.get(wireId);
-    if (!wire || isSpawnWire(wire) || isTalkWire(wire)) continue;
+    if (!wire || isSpawnWire(wire) || isTalkWire(wire) || isDeciderWire(wire)) continue;
     const { startBinding, endBinding } = wire as ExcalidrawArrowElement;
     const held = (binding: { elementId: string } | null) => (binding && isWireEnd(byId.get(binding.elementId)) ? binding.elementId : null);
     const start = held(startBinding);
@@ -1257,12 +1305,16 @@ export function rejoinableWires(elements: readonly ExcalidrawElement[]): Rejoin[
   return rejoins;
 }
 
-/** What a wire joins: an agent to the sub-agent it spawned, two ends a message passed between, a fleet to what it commands, or two agents linked by hand. */
-export type WireKind = "spawn" | "talk" | "fleet" | "link";
+/**
+ * What a wire joins: an agent to the sub-agent it spawned, two ends a message passed between, a Decider to an agent it
+ * answers for, a fleet to what it commands, or two agents linked by hand.
+ */
+export type WireKind = "spawn" | "talk" | "decider" | "fleet" | "link";
 
 export function wireKindOf(wire: ExcalidrawElement, byId: ReadonlyMap<string, ExcalidrawElement>): WireKind {
   if (isSpawnWire(wire)) return "spawn";
   if (isTalkWire(wire)) return "talk";
+  if (isDeciderWire(wire)) return "decider";
   const { startBinding, endBinding } = wire as ExcalidrawArrowElement;
   const atFleet = [startBinding, endBinding].some((b) => {
     const end = b ? byId.get(b.elementId) : undefined;

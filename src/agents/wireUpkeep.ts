@@ -2,6 +2,7 @@ import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { currentPalette, type ThemeChoice } from "@/app/theme";
+import { deciderWiring } from "@/autonomy/roles";
 import { sameInputs, sceneStamp, type SceneStamp } from "@/canvas/sceneChanges";
 import { nodesStore, terminalOf, type NodeRecord } from "@/store/nodes";
 import {
@@ -20,6 +21,7 @@ import {
   wireColor,
   wireFlagsOf,
   wireMark as markWith,
+  withDeciderWires,
   withSpawnWires,
   withWireBetween,
   type SpawnerOf,
@@ -44,6 +46,12 @@ function relisted(element: ExcalidrawElement, gone: ReadonlySet<string>, back: r
   return newElementWith(element, { boundElements: [...kept, ...added] });
 }
 
+/** Whether the Decider's wires in `elements` are as `nodes` say (`withDeciderWires` would change nothing). */
+function deciderWiresAsSaid(elements: readonly ExcalidrawElement[], nodes: Readonly<Record<string, NodeRecord>>): boolean {
+  const { deciderId, agentIds } = deciderWiring(elements, nodes);
+  return withDeciderWires(elements, deciderId, agentIds) === elements;
+}
+
 /** An upkeep is already programmed for the next frame: further changes wait for it, not queue behind it. */
 let pending = false;
 
@@ -52,7 +60,7 @@ type Gesture = Pick<AppState, "selectedElementsAreBeingDragged" | "isResizing" |
 const busy = ({ selectedElementsAreBeingDragged, isResizing, isRotating, newElement, editingFrame }: Gesture) =>
   Boolean(selectedElementsAreBeingDragged || isResizing || isRotating || newElement || editingFrame);
 
-/** Everything the scans read: the scene, the gesture, the palette and who spawned whom (the nodes the default spawnerOf reads). */
+/** Everything the scans read: the scene, the gesture, the palette, and who spawned whom and who is autonomous (the nodes). */
 interface ScanInputs extends SceneStamp {
   api: ExcalidrawImperativeAPI;
   busy: boolean;
@@ -74,7 +82,9 @@ let clean: ScanInputs | null = null;
  * another palette's color take the current palette's accent; a deleted wire leaves its ends' lists and a revived one is listed
  * again; then each sub-agent whose spawner is in the scene gets its spawn wire
  * back when none joins them (`missingSpawnWires`), a wire just deleted as
- * orphaned included: a fresh one, bound to both; a wire a frame took in (a
+ * orphaned included: a fresh one, bound to both; the Decider's wires are as
+ * the nodes say (`withDeciderWires`: one to each autonomous agent, none to an
+ * agent switched off); a wire a frame took in (a
  * resize of the frame) is taken out of it, so the frame never clips it
  * (`framedWires`); and each wire not drawn as the scene's wire layout says (a
  * node dragged past its neighbour, a wire Excalidraw routed again through what
@@ -104,7 +114,8 @@ export function scheduleWireUpkeep(api: ExcalidrawImperativeAPI, elements: reado
     revivableWires(elements).length === 0 &&
     outdatedWires(elements, inputs.palette).length === 0 &&
     staleWireBindings(elements).length === 0 &&
-    missingSpawnWires(elements, spawnerOf).length === 0;
+    missingSpawnWires(elements, spawnerOf).length === 0 &&
+    deciderWiresAsSaid(elements, inputs.nodes);
   clean = nothingToDo ? inputs : null;
   if (nothingToDo) return;
   pending = true;
@@ -147,8 +158,11 @@ export function scheduleWireUpkeep(api: ExcalidrawImperativeAPI, elements: reado
     const healed = withSpawnWires(kept, spawnerOf, palette);
     // The trigger that leaves a spawn wire without an end is still unknown: each one re-created is logged.
     for (const { parentId, childId } of healed.added) console.warn(`spawn wire re-created: child ${childId}, parent ${parentId}`);
+    // The Decider's wires as the nodes say: a closed end's went with the orphans, and comes back with Ctrl+Z.
+    const wiring = deciderWiring(healed.elements, nodesStore.getState().nodes);
+    const decided = withDeciderWires(healed.elements, wiring.deciderId, wiring.agentIds, palette);
     // A link whose end lost its binding, the node there still listing it, joins its two ends again (`rejoinableWires`).
-    let joined = healed.elements;
+    let joined = decided;
     for (const { wireId, fromId, toId } of rejoins) {
       const after = withWireBetween(joined, fromId, toId, palette);
       if (after.length === joined.length) continue;
@@ -157,7 +171,7 @@ export function scheduleWireUpkeep(api: ExcalidrawImperativeAPI, elements: reado
     }
     // A node moved past its neighbour: its wires leave and enter by the sides that now face each other.
     const faced = busy(api.getAppState()) ? joined : faceWires(joined);
-    if (healed.added.length === 0 && joined === healed.elements && faced === joined && kept.every((e, i) => e === current[i])) return;
+    if (healed.added.length === 0 && decided === healed.elements && joined === decided && faced === joined && kept.every((e, i) => e === current[i])) return;
     api.updateScene({ elements: faced, captureUpdate: CaptureUpdateAction.NEVER });
   });
 }

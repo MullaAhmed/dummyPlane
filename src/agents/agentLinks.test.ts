@@ -7,10 +7,10 @@ import { createGroupFrame, groupInfoOf, type Rect } from "@/canvas/groups";
 import { createNodeElement, nodeKindOf } from "@/canvas/nodeElement";
 import { nodesStore } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
-import { linkAgents, linkedAgentsOf } from "./agentLinks";
+import { groupMatesOf, linkableAgent, linkAgents, linkedAgentsOf } from "./agentLinks";
 import { frameAround, overlap } from "./groupLayout";
 import { tellAgentsLinked } from "./linkNotices";
-import { fleetTargets, isWire, orphanWires, withWire } from "./wires";
+import { fleetTargets, isWire, orphanWires, withAgentLink, withWire } from "./wires";
 
 // The lines the two are told (./linkNotices.ts): its own tests cover their words and who hears one.
 vi.mock("./linkNotices", async (importOriginal) => ({ ...(await importOriginal<typeof import("./linkNotices")>()), tellAgentsLinked: vi.fn() }));
@@ -50,6 +50,8 @@ beforeAll(async () => {
   await terminal("robin", "claude", { spawnedBy: "cyborg" });
   // A mission's Manager.
   await terminal("boss", "claude", { role: "manager", fleet: "chef" });
+  // The workspace's Decider (`@/autonomy/decider`).
+  await terminal("judge", "claude", { decider: true });
   await nodesStore.getState().create("o", { workspaceId: "w1", kind: "output", payload: { title: "", source: "cyborg", ui: "", updatedAt: 0 } });
 });
 beforeEach(() => {
@@ -90,6 +92,19 @@ it("never links a plain shell", () => {
   linkAgents("sh", "batman");
   expect(updateScene).not.toHaveBeenCalled();
   expect(linkedAgentsOf("batman")).toEqual([]);
+});
+
+it("never links a Decider, nor lets an agent reach one over a wire drawn before or through a group", () => {
+  scene = [...scene, element("judge", 4800)];
+  expect(linkableAgent("judge")).toBe(false);
+  linkAgents("batman", "judge");
+  linkAgents("judge", "batman");
+  expect(updateScene).not.toHaveBeenCalled();
+  // A wire an earlier version drew between them, and a group they share: still nobody reaches it.
+  scene = withAgentLink(scene, "batman", "judge");
+  group("Court", "batman", "judge", "flash");
+  expect(linkedAgentsOf("batman")).toEqual([]);
+  expect(groupMatesOf("batman")?.map((a) => a.nodeId)).toEqual(["flash"]);
 });
 
 describe("makes the two agents a group", () => {

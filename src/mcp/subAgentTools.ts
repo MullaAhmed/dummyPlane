@@ -222,7 +222,8 @@ export interface DeciderPick {
 /**
  * answer_dialog on `agent`, one the caller may act on: its sub-agent, or for a Decider (`decider`) an autonomous agent
  * of its workspace (`./deciderTools`). A Decider's answer is held to the Decider's policy (`parentMayPick`), draws no
- * wire (it answers for the user, it does not talk with the agent), and goes to the notification panel too.
+ * talk wire (it answers for the user, it does not talk with the agent: its own wire lights, `decider.picked`), and goes
+ * to the notification panel too.
  */
 export async function answerDialogOf(callerId: string, agent: SubAgent, args: Record<string, unknown>, decider?: DeciderPick): Promise<ToolResult> {
   const p = t().parent;

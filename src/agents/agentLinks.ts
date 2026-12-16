@@ -16,10 +16,14 @@ import { agentLinksOf, withAgentLink } from "./wires";
  * The wire on the scene is the link; deleting it unlinks them.
  */
 
-/** A terminal whose agent takes instructions: a plain shell would run a linked agent's message as a command. */
+/**
+ * A terminal whose agent takes instructions: a plain shell would run a linked agent's message as a command. Never a
+ * Decider (`@/autonomy/decider`): it answers waits with its own tools, and a link would let an agent type free text
+ * into it; its dotted wires to the agents it answers for are no link.
+ */
 export function linkableAgent(nodeId: string): boolean {
   const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
-  return payload !== undefined && takesCommands(payload.agent);
+  return payload !== undefined && !payload.decider && takesCommands(payload.agent);
 }
 
 /**
@@ -88,7 +92,8 @@ export function linkedAgentsOf(nodeId: string): LinkedAgent[] | null {
   if (!scene) return null;
   return agentLinksOf(scene.elements(), nodeId).flatMap(({ peerId, outgoing }) => {
     const payload = terminalOf(nodes[peerId]);
-    if (!payload || !takesCommands(payload.agent)) return [];
+    // A Decider is reached by nobody, whatever wire a former version drew to it (`linkableAgent`).
+    if (!payload || payload.decider || !takesCommands(payload.agent)) return [];
     return [{ nodeId: peerId, name: payload.name || AGENTS[payload.agent].label, outgoing }];
   });
 }
@@ -111,7 +116,8 @@ export function groupMatesOf(nodeId: string): LinkedAgent[] | null {
   return elements.flatMap((e) => {
     if (e.isDeleted || e.id === nodeId || e.frameId !== frame.id || nodeKindOf(e) !== "terminal") return [];
     const payload = terminalOf(nodes[e.id]);
-    if (!payload || !takesCommands(payload.agent)) return [];
+    // A Decider in the group is no mate: nobody messages it (`linkableAgent`).
+    if (!payload || payload.decider || !takesCommands(payload.agent)) return [];
     return [{ nodeId: e.id, name: payload.name || AGENTS[payload.agent].label, outgoing: false, group: true as const }];
   });
 }

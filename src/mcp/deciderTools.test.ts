@@ -4,7 +4,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import { agentChanged } from "@/agents/agentChanges";
 import { CLAUDE, GUARDED, PERMISSION, WORKING } from "@/agents/dialogFixtures";
-import { talk } from "@/agents/talkWires";
+import { pulseWire, talk } from "@/agents/talkWires";
 import { answerQuestion, askedQuestion, noticeRefusal } from "@/autonomy/dispatch";
 import { ptySendText, ptyWrite } from "@/ipc/pty";
 import { freshText, terminalText, touchedAgo, typedAgo } from "@/nodes/terminal/registry";
@@ -33,7 +33,7 @@ vi.mock("@/nodes/terminal/registry", () => ({
 vi.mock("@/mission/launch", () => ({ deliveryPending: vi.fn(() => false) }));
 vi.mock("@/mission/events", () => ({ pendingEvents: vi.fn(() => []), TYPING_PAUSE_MS: 4000, notify: vi.fn() }));
 vi.mock("@/agents/remoteControl", () => ({ remoteBusy: vi.fn(() => false) }));
-vi.mock("@/agents/talkWires", () => ({ talk: vi.fn() }));
+vi.mock("@/agents/talkWires", () => ({ talk: vi.fn(), pulseWire: vi.fn() }));
 vi.mock("@/agents/agentChanges", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/agents/agentChanges")>()), agentChanged: vi.fn() }));
 // Which question was handed over is the dispatcher's to say: here each case says it.
 vi.mock("@/autonomy/dispatch", async (importOriginal) => ({
@@ -106,6 +106,7 @@ beforeEach(() => {
   vi.mocked(noticeRefusal).mockClear();
   vi.mocked(agentChanged).mockClear();
   vi.mocked(talk).mockClear();
+  vi.mocked(pulseWire).mockClear();
   vi.mocked(toast).mockClear();
 });
 
@@ -160,7 +161,7 @@ describe("a Decider's answer_dialog", () => {
     expect(agentChanged).not.toHaveBeenCalled();
   });
 
-  it("picks Yes for npm test, tells the user once, and draws no talk wire", async () => {
+  it("picks Yes for npm test, tells the user once, and lights its own wire, no talk wire", async () => {
     waitsOn(permissionFor("npm test"));
     const read = await readDialogOfLoki();
     expect(read.options).toEqual([{ option: "1. Yes", may_pick: true }, { option: "2. No", may_pick: true }]);
@@ -170,6 +171,7 @@ describe("a Decider's answer_dialog", () => {
     expect(agentChanged).toHaveBeenCalledTimes(1);
     expect(agentChanged).toHaveBeenCalledWith({ agentId: "decider", workspaceId: "w1", nodeId: "loki", text: 'Decider answered Loki\'s dialog "Do you want to proceed?": 1. Yes' });
     expect(talk).not.toHaveBeenCalled();
+    expect(pulseWire).toHaveBeenCalledWith("decider", "loki");
     expect(toast).not.toHaveBeenCalled();
   });
 
@@ -244,6 +246,8 @@ describe("reply_agent", () => {
     expect(answerQuestion).toHaveBeenCalledWith("loki");
     expect(agentChanged).toHaveBeenCalledTimes(1);
     expect(agentChanged).toHaveBeenCalledWith({ agentId: "decider", workspaceId: "w1", nodeId: "loki", text: "Decider answered Loki: Use SQLite." });
+    expect(pulseWire).toHaveBeenCalledWith("decider", "loki");
+    expect(talk).not.toHaveBeenCalled();
   });
 
   it("types an answer of several lines as one line", async () => {

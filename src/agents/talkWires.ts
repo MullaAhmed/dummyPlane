@@ -66,6 +66,21 @@ export function joinWithTalkWire(fromId: string, toId: string): ExcalidrawArrowE
 }
 
 /**
+ * A message passed from `fromId` to `toId` over the wire that joins them, if one does: it lights, and none is drawn
+ * when none does. For a Decider's wires (`@/autonomy/decider`), which are no talk: a talk wire would link the two.
+ */
+export function pulseWire(fromId: string, toId: string): void {
+  if (fromId === toId) return;
+  const nodes = nodesStore.getState().nodes;
+  const workspaceId = nodes[fromId]?.workspaceId;
+  const scene = workspaceId && nodes[toId]?.workspaceId === workspaceId ? sceneAccess(workspaceId) : null;
+  if (!scene) return;
+  const elements = scene.elements();
+  const wire = joiningWire(elements, fromId, toId);
+  if (wire) pulse(elements, wire, fromId, toId);
+}
+
+/**
  * Lights `wire` for a message from `fromId` to `toId`, read the way the wire's
  * light runs (`wireReading`): a pulse on the wire's far end naming its near
  * one, toward the far end when the message leaves the near one, else back.

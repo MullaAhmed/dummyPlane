@@ -2,9 +2,14 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
+import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { isClosedNode } from "@/agents/closedNode";
 import { CLAUDE, PERMISSION } from "@/agents/dialogFixtures";
+import { sceneAccess } from "@/agents/sceneAccess";
+import { pulseWire } from "@/agents/talkWires";
 import { addTerminal } from "@/agents/terminals";
+import { isDeciderWire } from "@/agents/wires";
+import { createNodeElement } from "@/canvas/nodeElement";
 import { ptySendText } from "@/ipc/pty";
 import { whenReady } from "@/mission/ready";
 import { freshText } from "@/nodes/terminal/registry";
@@ -12,13 +17,14 @@ import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
-import { autonomousOf, handOver, heldLines, isAutonomous, resetDeciders, RETRY_MS } from "./decider";
+import { autonomousOf, handOver, heldLines, installDeciderWires, isAutonomous, resetDeciders, RETRY_MS, syncDeciderWires } from "./decider";
 
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { warning: vi.fn() }) }));
 vi.mock("@/agents/terminals", () => ({ addTerminal: vi.fn() }));
 vi.mock("@/agents/finishedStop", () => ({ wakeFinished: vi.fn(() => Promise.resolve(true)) }));
 vi.mock("@/agents/sceneAccess", () => ({ sceneAccess: vi.fn(() => null) }));
 vi.mock("@/agents/closedNode", () => ({ isClosedNode: vi.fn(() => false) }));
+vi.mock("@/agents/talkWires", () => ({ pulseWire: vi.fn() }));
 vi.mock("@/mission/ready", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/mission/ready")>()), whenReady: vi.fn() }));
 vi.mock("@/ipc/pty", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/ipc/pty")>()),
@@ -228,5 +234,75 @@ describe("who is autonomous", () => {
     await create("hela");
     expect(autonomousOf("old").map((a) => a.nodeId)).toEqual(["thor", "odin"]);
     expect(autonomousOf("thor")).toEqual([]);
+  });
+});
+
+describe("the Decider's wires", () => {
+  /** w1's scene, stored (not on screen): what the wires are drawn in. */
+  let scene: readonly ExcalidrawElement[] = [];
+  const write = vi.fn((elements: readonly ExcalidrawElement[]) => void (scene = elements));
+  const terminal = (id: string, x: number) => ({ ...createNodeElement("terminal", { x, y: 0 }), id }) as unknown as ExcalidrawElement;
+  /** Each live Decider's wire, as [its start, its end]. */
+  const wires = () =>
+    scene
+      .filter((e) => !e.isDeleted && isDeciderWire(e))
+      .map((e) => [(e as ExcalidrawArrowElement).startBinding?.elementId, (e as ExcalidrawArrowElement).endBinding?.elementId]);
+
+  beforeEach(() => {
+    scene = [terminal("old", 1200), terminal("thor", 0), terminal("odin", 2400)];
+    write.mockClear();
+    vi.mocked(pulseWire).mockClear();
+    vi.mocked(sceneAccess).mockImplementation((workspaceId) => (workspaceId === "w1" ? { shown: false, elements: () => scene, write } : null));
+  });
+
+  afterEach(() => {
+    vi.mocked(sceneAccess).mockReset().mockReturnValue(null);
+  });
+
+  it("joins the Decider to each autonomous agent of its canvas, once", async () => {
+    await existing();
+    syncDeciderWires("w1");
+    expect(wires()).toEqual([
+      ["old", "thor"],
+      ["old", "odin"],
+    ]);
+    syncDeciderWires("w1");
+    expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("draws none before a Decider is on the canvas", () => {
+    syncDeciderWires("w1");
+    expect(write).not.toHaveBeenCalled();
+  });
+
+  it("follows the Autonomous switch at once: a wire for an agent switched on, none left for one switched off", async () => {
+    await existing();
+    nodesStore.getState().update("odin", { autonomous: false });
+    const off = installDeciderWires();
+    try {
+      expect(wires()).toEqual([["old", "thor"]]);
+      nodesStore.getState().update("odin", { autonomous: true });
+      expect(wires()).toEqual([
+        ["old", "thor"],
+        ["old", "odin"],
+      ]);
+      nodesStore.getState().update("thor", { autonomous: false });
+      expect(wires()).toEqual([["old", "odin"]]);
+      // A change that moves neither switch writes nothing.
+      write.mockClear();
+      nodesStore.getState().update("thor", { title: "Thor 2" });
+      expect(write).not.toHaveBeenCalled();
+    } finally {
+      off();
+    }
+  });
+
+  it("lights the wire of each agent whose wait it types into the Decider", async () => {
+    await existing();
+    handOver("thor", "Thor waits", stands);
+    await flush();
+    expect(typed()).toEqual([["old", "[dummyPlane] Thor waits"]]);
+    expect(pulseWire).toHaveBeenCalledWith("thor", "old");
+    expect(wires()).toContainEqual(["old", "thor"]);
   });
 });

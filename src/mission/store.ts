@@ -186,6 +186,8 @@ export function linkedTeamAgents(fleetId: string): { nodeId: string; name: strin
     // A mission's Manager runs a board: it is never a plan's agent.
     if (isManagerNode(nodeId)) return [];
     const payload = terminalOf(nodes[nodeId]);
+    // A Decider answers waits for the user (`@/autonomy/decider`): never a plan's agent, nor one a Fleet messages.
+    if (payload?.decider) return [];
     return payload && FLEET_CAPABLE.includes(payload.agent) ? [{ nodeId, name: payload.name || AGENTS[payload.agent].label }] : [];
   });
 }

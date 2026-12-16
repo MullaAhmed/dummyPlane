@@ -10,7 +10,7 @@ import { freshText } from "@/nodes/terminal/registry";
 import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
-import { handOver, isAutonomous } from "./decider";
+import { handOver, installDeciderWires, isAutonomous } from "./decider";
 import { askedAtTurnEnd } from "./turnQuestion";
 
 /**
@@ -154,9 +154,11 @@ const lookAtTurn = (nodeId: string, since: number) => schedule(`turn:${nodeId}:$
 
 /**
  * Starts handing over: the waits standing now (dummyPlane started while autonomous agents waited), each wait that
- * begins from now on, and an agent switched on while it waits or rests on a question, which applies at once.
+ * begins from now on, and an agent switched on while it waits or rests on a question, which applies at once. The
+ * Decider's wires to its agents are kept from then on too (`installDeciderWires`).
  */
 export function installAutonomy(): () => void {
+  const offWires = installDeciderWires();
   for (const [nodeId, now] of Object.entries(agentActivityStore.getState().activities)) {
     if (now.activity === "waiting" && isAutonomous(nodeId)) lookAtWait(nodeId, now.since);
   }
@@ -179,6 +181,7 @@ export function installAutonomy(): () => void {
     }
   });
   return () => {
+    offWires();
     offActivity();
     offNodes();
     for (const timer of timers.values()) clearTimeout(timer);
