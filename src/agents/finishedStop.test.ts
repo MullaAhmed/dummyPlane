@@ -13,7 +13,7 @@ import type { TerminalPayload, TerminalReportStatus } from "@/nodes/types";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
-import { FINISHED_STOP_DELAY_MS, installFinishedStops, wakeable, wakeFinished, wakingUp } from "./finishedStop";
+import { FINISHED_STOP_DELAY_MS, installFinishedStops, onceAwake, wakeable, wakeFinished, wakingUp } from "./finishedStop";
 import { atWork, spawnedAtWork } from "./spawnFamily";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -314,6 +314,25 @@ describe("a stopped finished agent", () => {
     await wait(500);
     expect(ready).toBe(true);
     expect(wakingUp("cyborg")).toBeUndefined();
+  });
+
+  it("hears a line once awake: at once while it runs, once its prompt is up while it sleeps, never when the user stopped it", async () => {
+    const heard = vi.fn();
+    const missed = vi.fn();
+    expect(onceAwake("batman", heard)).toBe(true);
+    expect(heard).toHaveBeenCalledTimes(1);
+    await stopped();
+    starts();
+    expect(onceAwake("cyborg", heard, missed)).toBe(true);
+    expect(relaunchTerminal).toHaveBeenCalledExactlyOnceWith("cyborg", expect.anything(), "resume");
+    expect(heard).toHaveBeenCalledTimes(1);
+    await wait(500);
+    expect(heard).toHaveBeenCalledTimes(2);
+    expect(missed).not.toHaveBeenCalled();
+    // Stopped by the user's hand: theirs, nothing starts it and nothing is said.
+    terminalStatusStore.getState().set("batman", { state: "stopped" });
+    expect(onceAwake("batman", heard, missed)).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(2);
   });
 
   it("says so when it does not start again", async () => {

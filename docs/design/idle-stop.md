@@ -8,6 +8,8 @@ A Claude agent stops its process (`src/agents/idleStop.ts`) once all of these ho
 
 - It has been idle at its prompt for 10 minutes. The clock starts at its last turn's end: the later of its activity's `since` and its last `Stop` hook. A turn run when a background task ends may leave the activity idle the whole time.
 - Its last turn left nothing running behind it. Claude's `Stop` hook lists `background_tasks` (with a `status`) and `session_crons`. This was checked on Claude 2.1.348 with a probe that ran `sleep 25` in the background. Rust counts the tasks that have not ended plus the crons (`claude_background`), keeps the count per session and sends `agent-background`. An agent with no count, or one whose `Stop` body was cut short, never sleeps: unknown is never "none".
+  - A new turn clears the count (`background_change`): a turn that ends with no `Stop` (an Esc, an API error, a lost hook) leaves the count unknown rather than the previous turn's. A shell started since would belie that count.
+  - An interval `/loop` shows in `session_crons` (probed: `/loop 5m …` listed its `*/5` cron), so it keeps its agent awake. A self-paced `/loop` (`ScheduleWakeup`) could not be triggered in print mode: whether its pending wakeup is listed is unverified.
 - No subagent is running: neither Claude's own (`subagentsStore`) nor one it opened with spawn_agent that is still at work (`hasSpawnedAtWork`, which counts a child that is alive and has not reported, even when that child is idle).
 - Nobody is at it:
   - its keyboard does not have focus;
@@ -49,6 +51,10 @@ Stopped is not closed: its notes, wires and group stay.
 - `message_agent`;
 - a Fleet's write.
 
-Before this, only the agent's parent could do so, or a peer of an agent stopped once it had finished. `linked_agents` lists the agent as `asleep`.
+Before this, only the agent's parent could do so, or a peer of an agent stopped once it had finished. `linked_agents` and `list_nodes` list the agent as `asleep` (an agent with a report still reads that report).
+
+A sub-agent's report, and its "waiting for the user" notice, wake a parent that slept (`onceAwake`). The line is typed once the parent's prompt is up, never into its shell. The parent can sleep once its sub-agents reported, and the user may then give a sub-agent more work.
+
+No listener reads a sleep as a crash: the mission's "stopped" news skips an asleep agent, and mission members never sleep anyway.
 
 A message to an agent the user stopped by hand, or closed, is still refused. That agent is the user's.

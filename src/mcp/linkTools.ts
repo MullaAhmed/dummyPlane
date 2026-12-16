@@ -148,8 +148,12 @@ function linkedNamed(nodeId: string, raw: unknown): LinkedAgent | string {
   return found[0] ?? (fleet ? l.notLinkedFleet(name, names) : l.notLinked(name, names));
 }
 
-/** A linked agent stopped that a message from `callerId` starts again (`wakeable`), not one starting already. */
-const asleepFor = (peerId: string, callerId: string) => !isRunning(peerId) && wakingUp(peerId) === undefined && wakeable(peerId, callerId);
+/**
+ * A linked agent stopped that a message from `callerId` starts again (`wakeable`), not one starting already, nor one
+ * resting on its report: that one says its report, as its pill does.
+ */
+const asleepFor = (peerId: string, callerId: string) =>
+  !isRunning(peerId) && wakingUp(peerId) === undefined && wakeable(peerId, callerId) && !terminalOf(nodesStore.getState().nodes[peerId])?.lastReport;
 
 function listLinked(nodeId: string): ToolResult {
   const linked = reachable(nodeId);

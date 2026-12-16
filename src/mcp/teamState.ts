@@ -1,5 +1,6 @@
 import { agentActivityStore } from "@/store/agentActivity";
-import { nodesStore, sessionOf } from "@/store/nodes";
+import { isAsleep } from "@/nodes/types";
+import { nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { isRestarting, isRunning } from "@/store/terminalStatus";
 import { agentState, pillStateOf } from "@/mission/store";
 import { outAgentState, outPillState } from "./protocol";
@@ -14,6 +15,9 @@ const MINUTE = 60_000;
  */
 export function stateWord(nodeId: string): string {
   const restarting = isRestarting(nodeId);
+  const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
+  // Stopped by dummyPlane to free its memory, with no report to read (`@/agents/idleStop`): a message wakes it.
+  if (isAsleep(payload) && !payload?.lastReport && !restarting && !isRunning(nodeId)) return "asleep";
   const pill = pillStateOf(nodeId);
   if (pill === null) return outAgentState(agentState(nodeId), restarting);
   return outPillState(pill, sessionOf(nodesStore.getState().nodes[nodeId])?.lastReport?.status, restarting);

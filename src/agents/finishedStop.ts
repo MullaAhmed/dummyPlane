@@ -208,6 +208,24 @@ export function wakeFinished(nodeId: string, slow?: () => void): Promise<boolean
   return woken;
 }
 
+/**
+ * Runs `then` once the agent `nodeId` takes a line: at once while it runs, once it is up again while it sleeps
+ * (`wakeable`: asleep, never one the user stopped) or starts again already. A sub-agent's report or wait reaches a
+ * parent that slept meanwhile so. `failed` runs when it did not start or its session did not open. False when it
+ * neither runs nor sleeps: nothing is run.
+ */
+export function onceAwake(nodeId: string, then: () => void, failed?: () => void): boolean {
+  const under = wakes.get(nodeId);
+  if (!under && isRunning(nodeId)) {
+    then();
+    return true;
+  }
+  const woken = under ?? (wakeable(nodeId) ? wakeFinished(nodeId) : undefined);
+  if (!woken) return false;
+  void woken.then((ready) => (ready ? then() : failed?.()));
+  return true;
+}
+
 /** The start under way of a finished agent (`wakeFinished`): a line for it waits for it, else it would land in its shell. */
 export function wakingUp(nodeId: string): Promise<boolean> | undefined {
   return wakes.get(nodeId);

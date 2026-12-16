@@ -1,5 +1,6 @@
 import { signalWire } from "@/canvas/wireActivity";
 import { agentChanged, type UndoOutcome } from "@/agents/agentChanges";
+import { onceAwake } from "@/agents/finishedStop";
 import { removeNodes } from "@/agents/nodeRemoval";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { missionRunsBoard, wiredBoardsOf } from "@/agents/boardLinks";
@@ -294,13 +295,14 @@ function reportToParent(nodeId: string, summary: string, status: ReportStatus, c
   // The step of its parent's frieze it carried follows its report.
   followChildReport(nodeId, status);
   talk(nodeId, parentId);
-  if (!sessionOf(nodes[parentId]) || !isRunning(parentId)) return said(t().agent.unheardParent);
+  if (!sessionOf(nodes[parentId])) return said(t().agent.unheardParent);
   // Typed, it is watched: a parent that compacted while idle may never take it up (`@/mission/stalls`).
   // A card it carried moved by itself: the line says where, not that it is the parent's to move.
   const note = cardNote ? ` — ${cardNote}` : boardNote(parentId, status);
-  notify(parentId, `${t().agent.reported(name, outReport(status), oneLine(summary))}${note}`, () =>
-    trackChildReport(parentId, name, outReport(status), oneLine(summary)),
-  );
+  const line = `${t().agent.reported(name, outReport(status), oneLine(summary))}${note}`;
+  // A parent asleep (`@/agents/idleStop`) wakes on its own conversation to hear it; one stopped by the user does not.
+  const told = onceAwake(parentId, () => notify(parentId, line, () => trackChildReport(parentId, name, outReport(status), oneLine(summary))));
+  if (!told) return said(t().agent.unheardParent);
   return said(t().agent.sentToParent(nodeNameOf(nodes[parentId]) || "your parent agent"));
 }
 

@@ -14,6 +14,7 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { fleetSession } from "@/nodes/terminal/launch";
 import { missionRunsBoard, wiredBoardsOf } from "@/agents/boardLinks";
 import { agentChanged } from "@/agents/agentChanges";
+import { onceAwake } from "@/agents/finishedStop";
 import type { KanbanPayload } from "@/nodes/types";
 import { agentTools, declareSteps, markStep, report, spawnAgentSpec } from "./agentTools";
 
@@ -24,6 +25,10 @@ vi.mock("@/mission/launch", () => ({ deliveryPending: vi.fn(() => false) }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
 vi.mock("@/agents/boardLinks", () => ({ wiredBoardsOf: vi.fn(() => null), missionRunsBoard: vi.fn(() => false), missionFleetOn: vi.fn(() => null) }));
 vi.mock("@/agents/agentChanges", () => ({ agentChanged: vi.fn() }));
+vi.mock("@/agents/finishedStop", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/agents/finishedStop")>();
+  return { ...real, onceAwake: vi.fn(real.onceAwake) };
+});
 
 const member: Member = { nodeId: "batman", name: "Batman", task: "t", budgetMin: 10, linked: false, branch: "b", worktree: "w", sentAt: 1 };
 const terminal = (name: string, spawnedBy?: string) => ({
@@ -245,6 +250,18 @@ it("checks a spawned agent's report like a mission's, and says so when its paren
   terminalStatusStore.getState().set("shazam", { state: "exited", code: 0 });
   expect(report("robin", { resume: "Done", statut: "bloque" }).content[0].text).toContain("is closed");
   expect(notify).not.toHaveBeenCalled();
+});
+
+it("wakes a parent asleep to hear its sub-agent's report, typed once its prompt is up", () => {
+  terminalStatusStore.getState().set("shazam", { state: "exited", code: null });
+  let up: (() => void) | undefined;
+  // Asleep (\`@/agents/idleStop\`): its wake runs the line once its session is ready.
+  vi.mocked(onceAwake).mockImplementationOnce((_id, then) => ((up = then), true));
+  expect(report("robin", { resume: "Tests written", statut: "termine" }).content[0].text).toBe("Report passed on to Shazam.");
+  expect(onceAwake).toHaveBeenCalledWith("shazam", expect.any(Function));
+  expect(notify).not.toHaveBeenCalled();
+  up!();
+  expect(notify).toHaveBeenCalledWith("shazam", "Robin reported (done): Tests written", expect.any(Function));
 });
 
 it("tells both the fleet and the parent when a spawned agent is also a mission member", async () => {

@@ -92,7 +92,7 @@ struct SubagentsEvent {
 
 /// What a Claude session's last turn left running (`HookHit::background`); None once its session or
 /// its process ended, or for a page that reloads, a session that has said nothing of it.
-#[derive(Clone, Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 struct BackgroundEvent {
     node_id: String,
@@ -416,8 +416,34 @@ impl HookSink for AppSink {
     }
 }
 
-/// A session or its process ended: what its turns left running went with it, and nothing is known
-/// of the next one until its first turn ends.
+/// What a hook does to the count of what its session's last turn left running (`HookHit::background`),
+/// and the event that says so, if any. Each turn's end sets it, whatever the activity did: a turn a
+/// task's end ran may change nothing. A Claude turn under way (a hit at work) and a session's end
+/// clear it: a turn that ends with no `Stop` (an Esc, an API error, a hook lost) leaves it unknown,
+/// never the count of the turn before, which a shell started since would belie.
+fn background_change(
+    background: &mut HashMap<String, u32>,
+    hit: &HookHit,
+) -> Option<BackgroundEvent> {
+    if let Some(running) = hit.background {
+        background.insert(hit.node_id.clone(), running);
+        return Some(BackgroundEvent {
+            node_id: hit.node_id.clone(),
+            running: Some(running),
+        });
+    }
+    let turn = hit.source == HookSource::Claude && hit.activity == Activity::Working;
+    if (turn || hit.session_ended) && background.remove(&hit.node_id).is_some() {
+        return Some(BackgroundEvent {
+            node_id: hit.node_id.clone(),
+            running: None,
+        });
+    }
+    None
+}
+
+/// A process ended: what its turns left running went with it, and nothing is known of the next
+/// one until its first turn ends.
 fn clear_background(app: &AppHandle, state: &AgentState, node_id: &str) {
     if lock(&state.background).remove(node_id).is_some() {
         let _ = app.emit(
@@ -457,6 +483,8 @@ fn on_hook(app: &AppHandle, hit: HookHit) {
     let Some(state) = app.try_state::<AgentState>() else {
         return;
     };
+    // Read before the activity takes the hit's message.
+    let background = background_change(&mut lock(&state.background), &hit);
     let mut tracker = lock(&state.tracker);
     let change = if hit.session_ended {
         tracker.session_end(&hit.node_id, Instant::now())
@@ -472,18 +500,9 @@ fn on_hook(app: &AppHandle, hit: HookHit) {
     drop(tracker);
     if hit.session_ended {
         clear_subagents(app, &state, &hit.node_id);
-        clear_background(app, &state, &hit.node_id);
     }
-    // Each turn's end, whatever the activity did: a task that ended may end a turn that changes nothing.
-    if let Some(running) = hit.background {
-        lock(&state.background).insert(hit.node_id.clone(), running);
-        let _ = app.emit(
-            "agent-background",
-            BackgroundEvent {
-                node_id: hit.node_id.clone(),
-                running: Some(running),
-            },
-        );
+    if let Some(event) = background {
+        let _ = app.emit("agent-background", event);
     }
     if let Some(change) = change {
         emit(app, &change);
@@ -1220,6 +1239,68 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::*;
+
+    /// A turn's end sets what it left running; a turn under way or a session's end clears it, so a
+    /// turn that ends with no `Stop` leaves nothing known rather than the turn before's count.
+    #[test]
+    fn a_new_turn_forgets_what_the_last_one_left_running() {
+        let hit = |activity: Activity, background: Option<u32>, session_ended: bool| HookHit {
+            node_id: "n1".into(),
+            source: HookSource::Claude,
+            activity,
+            session_ended,
+            message: None,
+            prompt: None,
+            background,
+        };
+        let said = |running: Option<u32>| {
+            Some(BackgroundEvent {
+                node_id: "n1".into(),
+                running,
+            })
+        };
+        let mut background = HashMap::new();
+        assert_eq!(
+            background_change(&mut background, &hit(Activity::Idle, Some(0), false)),
+            said(Some(0))
+        );
+        assert_eq!(background.get("n1"), Some(&0));
+        // A new turn: the count of the last one no longer holds.
+        assert_eq!(
+            background_change(&mut background, &hit(Activity::Working, None, false)),
+            said(None)
+        );
+        assert!(background.is_empty());
+        // It ends with no `Stop` (an Esc): nothing is known, and nothing is said twice.
+        assert_eq!(
+            background_change(&mut background, &hit(Activity::Idle, None, false)),
+            None
+        );
+        assert_eq!(
+            background_change(&mut background, &hit(Activity::Working, None, false)),
+            None
+        );
+        assert_eq!(
+            background_change(&mut background, &hit(Activity::Idle, Some(2), false)),
+            said(Some(2))
+        );
+        // A wait is no new turn; a session's end clears it.
+        assert_eq!(
+            background_change(&mut background, &hit(Activity::Waiting, None, false)),
+            None
+        );
+        assert_eq!(
+            background_change(&mut background, &hit(Activity::Idle, None, true)),
+            said(None)
+        );
+        // Codex says nothing of it, and its turns touch no count.
+        background.insert("n1".into(), 0);
+        let codex = HookHit {
+            source: HookSource::Codex,
+            ..hit(Activity::Working, None, false)
+        };
+        assert_eq!(background_change(&mut background, &codex), None);
+    }
     use crate::agents::presets::PresetLaunch;
     use crate::pty::shell::Role;
 

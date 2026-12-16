@@ -1,3 +1,4 @@
+import { onceAwake } from "@/agents/finishedStop";
 import { dialogText, heldByDialog, holdFor, pendingDialog } from "@/agents/dialogs";
 import { isLaunching } from "@/agents/spawnFamily";
 import { spawnedBy } from "@/agents/spawnTree";
@@ -156,9 +157,13 @@ function tellFleetOfManager(managerId: string, line: (name: string) => string) {
  */
 function tellParent(nodeId: string, what: string | undefined) {
   const parentId = spawnedBy(nodeId);
-  if (!parentId || !isRunning(parentId) || isManagerNode(nodeId)) return;
-  talk(nodeId, parentId);
-  notify(parentId, messages(agentMessages).spawn.waiting(nodeNameOf(nodesStore.getState().nodes[nodeId]), what, isLaunching(nodeId)));
+  if (!parentId || isManagerNode(nodeId)) return;
+  const line = messages(agentMessages).spawn.waiting(nodeNameOf(nodesStore.getState().nodes[nodeId]), what, isLaunching(nodeId));
+  // A parent asleep (`@/agents/idleStop`) wakes to hear it: it may answer the dialog for it. One the user stopped hears nothing.
+  onceAwake(parentId, () => {
+    talk(nodeId, parentId);
+    notify(parentId, line);
+  });
 }
 
 /**

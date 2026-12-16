@@ -156,6 +156,17 @@ describe("an idle agent runs on", () => {
     expect(stopTerminal).toHaveBeenCalledExactlyOnceWith("batman");
   });
 
+  it("after a turn that ended with no Stop (an Esc, an API error): the turn before's count no longer holds", async () => {
+    turnEnds("batman", 0);
+    // A new turn clears the count (Rust's \`background_change\`): a shell it starts may run on after an Esc.
+    agentActivityStore.getState().apply({ nodeId: "batman", activity: "working", since: Date.now() });
+    backgroundTasksStore.getState().set("batman", null);
+    await wait(1000);
+    turnEnds("batman", null);
+    await wait(3 * IDLE_STOP_DELAY_MS);
+    expect(stopTerminal).not.toHaveBeenCalled();
+  });
+
   it("while it works, waits for the user, or has left its terminal", async () => {
     agentActivityStore.getState().apply({ nodeId: "batman", activity: "working", since: Date.now() });
     backgroundTasksStore.getState().set("batman", 0);
