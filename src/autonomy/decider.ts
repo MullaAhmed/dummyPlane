@@ -105,8 +105,14 @@ export function installDeciderWires(): () => void {
   });
 }
 
-/** The Decider of `workspaceId` on its canvas, if one is: a closed one waits for Ctrl+Z, and is none. */
+/**
+ * The Decider of `workspaceId` on its canvas, if one is: a closed one waits for Ctrl+Z, and is none. With its scene read,
+ * the one its wires run from (`deciderWiring`), should two stand there (one closed, another opened, the first brought back).
+ */
 export function deciderOf(workspaceId: string): string | null {
+  const scene = sceneAccess(workspaceId);
+  const wired = scene ? deciderWiring(scene.elements(), nodes()).deciderId : null;
+  if (wired && !isClosedNode(wired)) return wired;
   for (const [id, record] of Object.entries(nodes())) {
     if (record.workspaceId === workspaceId && terminalOf(record)?.decider && !isClosedNode(id)) return id;
   }

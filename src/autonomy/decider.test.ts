@@ -277,7 +277,7 @@ describe("the Decider's wires", () => {
 
   it("follows the Autonomous switch at once: a wire for an agent switched on, none left for one switched off", async () => {
     await existing();
-    nodesStore.getState().update("odin", { autonomous: false });
+    nodesStore.getState().update("odin", { autonomous: undefined });
     const off = installDeciderWires();
     try {
       expect(wires()).toEqual([["old", "thor"]]);
@@ -286,7 +286,7 @@ describe("the Decider's wires", () => {
         ["old", "thor"],
         ["old", "odin"],
       ]);
-      nodesStore.getState().update("thor", { autonomous: false });
+      nodesStore.getState().update("thor", { autonomous: undefined });
       expect(wires()).toEqual([["old", "odin"]]);
       // A change that moves neither switch writes nothing.
       write.mockClear();

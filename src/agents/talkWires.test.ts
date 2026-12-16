@@ -11,12 +11,14 @@ import {
   agentLinksOf,
   elbowWires,
   fleetTargets,
+  isDeciderWire,
   isTalkWire,
   joiningWire,
   orphanWires,
   rerouteWires,
   wireFlagsOf,
   wireKindOf,
+  withDeciderWires,
   withTalkWire,
   withWire,
   withWireBetween,
@@ -36,7 +38,7 @@ vi.mock("./sceneAccess", () => ({
 }));
 vi.mock("@/canvas/canvasStore", () => ({ canvasStore: { getState: () => ({ api: { updateScene } }) } }));
 
-const { talk } = await import("./talkWires");
+const { pulseWire, talk } = await import("./talkWires");
 
 const node = (kind: "terminal" | "fleet" | "kanban", id: string, x: number, y: number, extra: Partial<ExcalidrawElement> = {}) =>
   ({ ...(createNodeElement(kind, { x: 0, y: 0 }) as unknown as ExcalidrawElement), id, x, y, ...extra }) as ExcalidrawElement;
@@ -172,6 +174,30 @@ describe("the upkeep keeps a wire's flags through an orphaning and its undo", ()
     expect(revived.isDeleted).toBe(false);
     expect(revived.customData).toEqual({ dummyplane: { kind: "wire", ...flags } });
   });
+
+  it.each([
+    ["the agent", "cyborg"],
+    ["the Decider", "batman"],
+  ])("a Decider's wire: closed with %s, back with Ctrl+Z, one and only one", (_, closedId) => {
+    const record = (payload: object) => ({ workspaceId: "w", kind: "terminal", payload: { title: "", name: "", agent: "claude", cwd: "", shell: "default", command: "", ...payload } });
+    nodesStore.setState({ nodes: { batman: record({ decider: true }), cyborg: record({ autonomous: true }) } as never });
+    try {
+      const wired = withDeciderWires(base, "batman", ["cyborg"], "calm") as ExcalidrawElement[];
+      const closed = wired.map((e) => (e.id === closedId ? ({ ...e, isDeleted: true } as ExcalidrawElement) : e));
+      scheduleWireUpkeep(api(closed), closed, () => null);
+      frames.shift()!(0);
+      const after = upkeepScene.mock.calls[0][0].elements as ExcalidrawElement[];
+      expect(after.find((e) => isDeciderWire(e))?.customData).toEqual({ dummyplane: { kind: "wire", decider: true, orphaned: true } });
+      expect(after.filter((e) => !e.isDeleted && isDeciderWire(e))).toEqual([]);
+      const back = after.map((e) => (e.id === closedId ? ({ ...e, isDeleted: false } as ExcalidrawElement) : e));
+      scheduleWireUpkeep(api(back), back, () => null);
+      frames.shift()!(0);
+      const revived = (upkeepScene.mock.calls[1][0].elements as ExcalidrawElement[]).filter((e) => !e.isDeleted && isDeciderWire(e)) as ExcalidrawArrowElement[];
+      expect(revived.map(ends)).toEqual([["batman", "cyborg"]]);
+    } finally {
+      nodesStore.setState({ nodes: {} });
+    }
+  });
 });
 
 describe("talk (a message passed)", () => {
@@ -246,6 +272,20 @@ describe("talk (a message passed)", () => {
     talk("board", "mgr");
     expect(updateScene).not.toHaveBeenCalled();
     expect(lit(wired).map((a) => [a.wire.fleetId, a.wire.targetId, a.direction])).toEqual([["board", "mgr", "toAgent"]]);
+  });
+
+  it("lights a Decider's wire both ways, and draws none where no wire joins the two (pulseWire)", () => {
+    const wired = withDeciderWires(base, "batman", ["cyborg"], "calm");
+    scene.elements = wired;
+    pulseWire("cyborg", "batman");
+    expect(lit(wired).map((a) => [a.wire.fleetId, a.wire.targetId, a.direction])).toEqual([["batman", "cyborg", "toFleet"]]);
+    pulseWire("batman", "cyborg");
+    expect(lit(wired).map((a) => [a.wire.fleetId, a.wire.targetId, a.direction])).toEqual([["batman", "cyborg", "toAgent"]]);
+    clearWirePulses();
+    pulseWire("batman", "flash");
+    expect(pulses()).toEqual({});
+    expect(updateScene).not.toHaveBeenCalled();
+    expect(write).not.toHaveBeenCalled();
   });
 
   it("only pulses when the scene was never read, or an end is not on it", () => {
