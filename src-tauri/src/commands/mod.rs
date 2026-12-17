@@ -10,6 +10,7 @@ pub mod mission;
 pub mod notes;
 pub mod output_image;
 pub mod paste;
+pub mod plugins;
 pub mod presets;
 pub mod project;
 pub mod pty;

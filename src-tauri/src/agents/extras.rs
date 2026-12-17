@@ -365,6 +365,14 @@ pub const LISTING_FRESH: Duration = Duration::from_secs(60);
 type Slot = Arc<Mutex<Option<(Instant, String)>>>;
 static LISTINGS: LazyLock<Mutex<HashMap<String, Slot>>> = LazyLock::new(Mutex::default);
 
+/// Forgets every kept listing, one being read now included: a plugin or a marketplace changed (Settings › Plugins).
+pub fn forget_listings() {
+    LISTINGS
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clear();
+}
+
 /// `run_codex`, answered from the last listing of the same command in the same folder when that is younger than
 /// `max_age` (never one wanted fresh, `Duration::ZERO`). A failure is not kept.
 pub fn run_codex_cached(

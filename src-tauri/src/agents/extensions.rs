@@ -19,7 +19,8 @@
 //! dummyPlane's own MCP server is listed, fixed (`Fixed::Own`), and never
 //! turned off. Claude Code's built-in plugins, bundled skills and built-in
 //! subagents are not listed: nothing on disk names them (`claude plugin list`
-//! leaves them out too).
+//! says the built-in plugins since 2.1.351, as `…@builtin`, which Settings ›
+//! Plugins reads).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -170,7 +171,7 @@ impl Places {
     }
 
     /// The same files, each with the scope it sets things up for.
-    fn scoped_settings(&self) -> Vec<(Source, Value)> {
+    pub(super) fn scoped_settings(&self) -> Vec<(Source, Value)> {
         [
             (self.config.join("settings.json"), Source::User),
             (
@@ -254,27 +255,7 @@ fn output_styles(places: &Places, plugins: &[Plugin]) -> Vec<OutputStyle> {
         ))
     }));
     for (dir, source, plugin) in folders {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let file = entry.path();
-            if file.extension().is_none_or(|ext| ext != "md") {
-                continue;
-            }
-            let Ok(text) = std::fs::read_to_string(&file) else {
-                continue;
-            };
-            let front = front_matter(&text);
-            let stem = file
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let name = front
-                .get("name")
-                .map(|name| name.trim().to_string())
-                .filter(|name| !name.is_empty())
-                .unwrap_or(stem);
+        for (name, description) in style_files(&dir) {
             let name = match plugin {
                 Some(plugin) => format!("{}:{name}", plugin.name),
                 None => name,
@@ -284,7 +265,7 @@ fn output_styles(places: &Places, plugins: &[Plugin]) -> Vec<OutputStyle> {
             }
             styles.push(OutputStyle {
                 name,
-                description: front.get("description").map(|d| short(d)),
+                description,
                 source,
                 plugin: plugin.map(|p| p.id.clone()),
                 plugin_on: plugin.map(|p| p.enabled),
@@ -293,6 +274,35 @@ fn output_styles(places: &Places, plugins: &[Plugin]) -> Vec<OutputStyle> {
     }
     styles.sort_by_key(|style| style.name.to_lowercase());
     styles
+}
+
+/// Each `<dir>/<name>.md` of an output styles folder: its name (the front matter's, else the file's) and its
+/// description.
+pub(super) fn style_files(dir: &Path) -> Vec<(String, Option<String>)> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let file = entry.path();
+            if file.extension().is_none_or(|ext| ext != "md") {
+                return None;
+            }
+            let text = std::fs::read_to_string(&file).ok()?;
+            let front = front_matter(&text);
+            let name = front
+                .get("name")
+                .map(|name| name.trim().to_string())
+                .filter(|name| !name.is_empty())
+                .unwrap_or_else(|| {
+                    file.file_stem()
+                        .map(|s| s.to_string_lossy().into_owned())
+                        .unwrap_or_default()
+                });
+            Some((name, front.get("description").map(|d| short(d))))
+        })
+        .collect()
 }
 
 /// The plugins dummyPlane offers as answer styles beside Claude's output styles: ones that shape how Claude answers
@@ -494,7 +504,7 @@ pub fn launch_defaults(places: &Places) -> LaunchDefaults {
     }
 }
 
-fn read_json(file: &Path) -> Option<Value> {
+pub(super) fn read_json(file: &Path) -> Option<Value> {
     let text = std::fs::read_to_string(file).ok()?;
     serde_json::from_str(text.trim_start_matches('\u{feff}')).ok()
 }
@@ -600,7 +610,7 @@ fn skills(
         let Some(root) = &plugin.root else {
             continue;
         };
-        let (skill_dirs, command_paths) = plugin_skill_paths(plugin, root);
+        let (skill_dirs, command_paths) = plugin_skill_paths(plugin.manifest.as_ref(), root);
         let found = skill_dirs
             .iter()
             .flat_map(|dir| skill_folders(dir))
@@ -640,22 +650,34 @@ fn synced_skills_dir(places: &Places, claude_json: &Value) -> Option<PathBuf> {
     Some(places.config.join("skills").join("synced").join(bucket))
 }
 
+/// The path a plugin's manifest names, when it stays inside the plugin: no root, no drive, no `..`.
+pub(super) fn inside(root: &Path, path: &str) -> Option<PathBuf> {
+    let plain = !path.is_empty()
+        && !path.split(['/', '\\']).any(|part| part == "..")
+        && Path::new(path).components().all(|part| {
+            matches!(
+                part,
+                std::path::Component::Normal(_) | std::path::Component::CurDir
+            )
+        });
+    plain.then(|| root.join(path))
+}
+
 /// A plugin's skill folders and command paths: `skills/` and `commands/`, plus
 /// those its manifest adds (`"skills"`, `"commands"`: a path or a list of them).
-fn plugin_skill_paths(plugin: &Plugin, root: &Path) -> (Vec<PathBuf>, Vec<PathBuf>) {
+pub(super) fn plugin_skill_paths(
+    manifest: Option<&Value>,
+    root: &Path,
+) -> (Vec<PathBuf>, Vec<PathBuf>) {
     let extra = |key: &str| -> Vec<PathBuf> {
-        let listed: Vec<&str> = match plugin.manifest.as_ref().and_then(|m| m.get(key)) {
+        let listed: Vec<&str> = match manifest.and_then(|m| m.get(key)) {
             Some(Value::String(path)) => vec![path.as_str()],
             Some(Value::Array(paths)) => paths.iter().filter_map(Value::as_str).collect(),
             _ => Vec::new(),
         };
         listed
             .into_iter()
-            // Inside the plugin only.
-            .filter(|path| {
-                !Path::new(path).is_absolute() && !path.split(['/', '\\']).any(|part| part == "..")
-            })
-            .map(|path| root.join(path))
+            .filter_map(|path| inside(root, path))
             .collect()
     };
     let mut skills = vec![root.join("skills")];
@@ -669,7 +691,7 @@ fn plugin_skill_paths(plugin: &Plugin, root: &Path) -> (Vec<PathBuf>, Vec<PathBu
 
 /// Each `<dir>/<folder>/SKILL.md`: its name (the front matter's, else the
 /// folder's) and its description.
-fn skill_folders(dir: &Path) -> Vec<(String, Option<String>)> {
+pub(super) fn skill_folders(dir: &Path) -> Vec<(String, Option<String>)> {
     let Ok(entries) = std::fs::read_dir(dir) else {
         return Vec::new();
     };
@@ -692,7 +714,7 @@ fn skill_folders(dir: &Path) -> Vec<(String, Option<String>)> {
 /// Each command of a `commands` folder (or the one file a plugin's manifest
 /// names): `<name>.md`, named after its file, described by its front matter or
 /// its first line. A `README.md` documents the folder: it is no command.
-fn command_files(path: &Path) -> Vec<(String, Option<String>)> {
+pub(super) fn command_files(path: &Path) -> Vec<(String, Option<String>)> {
     let files: Vec<PathBuf> = if path.is_file() {
         vec![path.to_path_buf()]
     } else {
@@ -757,27 +779,7 @@ fn agents(places: &Places, settings: &[Value], plugins: &[Plugin]) -> Vec<Extens
             .filter_map(|p| Some((p.root.as_ref()?.join("agents"), Source::Plugin, Some(p)))),
     );
     for (dir, source, plugin) in folders {
-        let Ok(entries) = std::fs::read_dir(&dir) else {
-            continue;
-        };
-        for entry in entries.flatten() {
-            let file = entry.path();
-            if file.extension().is_none_or(|ext| ext != "md") {
-                continue;
-            }
-            let Ok(text) = std::fs::read_to_string(&file) else {
-                continue;
-            };
-            let front = front_matter(&text);
-            // A subagent is described in its front matter; a file with none (a README) is not one.
-            if front.is_empty() {
-                continue;
-            }
-            let fallback = file
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            let name = front.get("name").cloned().unwrap_or(fallback);
+        for (name, description) in agent_files(&dir) {
             let id = match plugin {
                 Some(plugin) => format!("{}:{name}", plugin.name),
                 None => name,
@@ -788,7 +790,6 @@ fn agents(places: &Places, settings: &[Value], plugins: &[Plugin]) -> Vec<Extens
             let enabled = plugin.is_none_or(|p| p.enabled)
                 && !denied.contains(&format!("Agent({id})"))
                 && !denied.contains(&format!("Task({id})"));
-            let description = front.get("description").map(|d| short(d));
             items.push(ExtensionItem::new(
                 id.clone(),
                 id,
@@ -801,10 +802,38 @@ fn agents(places: &Places, settings: &[Value], plugins: &[Plugin]) -> Vec<Extens
     items
 }
 
+/// Each subagent of an `agents` folder: its name (the front matter's, else the file's) and its description.
+pub(super) fn agent_files(dir: &Path) -> Vec<(String, Option<String>)> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    entries
+        .flatten()
+        .filter_map(|entry| {
+            let file = entry.path();
+            if file.extension().is_none_or(|ext| ext != "md") {
+                return None;
+            }
+            let text = std::fs::read_to_string(&file).ok()?;
+            let front = front_matter(&text);
+            // A subagent is described in its front matter; a file with none (a README) is not one.
+            if front.is_empty() {
+                return None;
+            }
+            let fallback = file
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let name = front.get("name").cloned().unwrap_or(fallback);
+            Some((name, front.get("description").map(|d| short(d))))
+        })
+        .collect()
+}
+
 // ---------------------------------------------------------------- plugins
 
 /// A plugin installed for the user or for this project.
-struct Plugin {
+pub(super) struct Plugin {
     /// `name@marketplace`.
     id: String,
     /// The name its skills, subagents and MCP tools carry (`stripe`).
@@ -812,7 +841,7 @@ struct Plugin {
     /// Its install folder (`${CLAUDE_PLUGIN_ROOT}`), when the record names one.
     root: Option<PathBuf>,
     /// Its manifest, `.claude-plugin/plugin.json`.
-    manifest: Option<Value>,
+    pub(super) manifest: Option<Value>,
     source: Source,
     /// On in the user's, project's or local settings.
     enabled: bool,
@@ -904,7 +933,7 @@ fn install_scope(install: &Value) -> Source {
 
 impl Plugin {
     /// A plugin installed in `root`, named as its manifest says, else as its id does.
-    fn at(id: &str, root: Option<PathBuf>, source: Source, enabled: bool) -> Plugin {
+    pub(super) fn at(id: &str, root: Option<PathBuf>, source: Source, enabled: bool) -> Plugin {
         let manifest = root
             .as_ref()
             .and_then(|root| read_json(&root.join(".claude-plugin").join("plugin.json")));
@@ -945,9 +974,14 @@ fn plugins(plugins: &[Plugin]) -> Vec<ExtensionItem> {
 /// (inline, or the path of a file in the plugin). A file lists them under
 /// `mcpServers`, or at its top level, as Linear's plugin does.
 fn plugin_servers(plugin: &Plugin) -> Map<String, Value> {
-    let Some(root) = &plugin.root else {
-        return Map::new();
-    };
+    match &plugin.root {
+        Some(root) => plugin_servers_in(root, plugin.manifest.as_ref()),
+        None => Map::new(),
+    }
+}
+
+/// `plugin_servers` of a folder and its manifest, Claude's or Codex's.
+pub(super) fn plugin_servers_in(root: &Path, manifest: Option<&Value>) -> Map<String, Value> {
     let from_file = |file: &Path| {
         let Some(Value::Object(top)) = read_json(file) else {
             return Map::new();
@@ -962,16 +996,20 @@ fn plugin_servers(plugin: &Plugin) -> Map<String, Value> {
         }
     };
     let mut servers = from_file(&root.join(".mcp.json"));
-    match plugin.manifest.as_ref().and_then(|m| m.get("mcpServers")) {
+    match manifest.and_then(|m| m.get("mcpServers")) {
         Some(Value::Object(inline)) => servers.extend(inline.clone()),
-        Some(Value::String(file)) => servers.extend(from_file(&root.join(file))),
+        Some(Value::String(file)) => {
+            if let Some(file) = inside(root, file) {
+                servers.extend(from_file(&file));
+            }
+        }
         _ => {}
     }
     servers
 }
 
 /// An install counts for a terminal when it is the user's, or its project's.
-fn applies(install: &Value, cwd: &Path) -> bool {
+pub(super) fn applies(install: &Value, cwd: &Path) -> bool {
     match install.get("scope").and_then(Value::as_str) {
         Some("user") | Some("managed") | None => true,
         Some(_) => install
@@ -1509,7 +1547,7 @@ fn denied_rules(settings: &[Value]) -> BTreeSet<String> {
 }
 
 /// The same folder, whatever the separators, a trailing one or (on Windows) the case.
-fn same_path(a: &Path, b: &Path) -> bool {
+pub(super) fn same_path(a: &Path, b: &Path) -> bool {
     let norm = |p: &Path| {
         let text = p.to_string_lossy().replace('\\', "/");
         let text = text.trim_end_matches('/').to_string();

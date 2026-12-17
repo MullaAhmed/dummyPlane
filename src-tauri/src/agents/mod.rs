@@ -16,6 +16,7 @@ pub mod hooks_server;
 pub mod mcp;
 pub mod mcp_files;
 pub mod models;
+pub mod plugins;
 pub mod presets;
 pub mod prompts;
 pub mod scratch;
