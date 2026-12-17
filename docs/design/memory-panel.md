@@ -160,14 +160,21 @@ The Notes tab becomes the Memory tab.
 
 - The rail's Notes button is renamed Memory, and opens the project's Memory tab as it opens Notes today (one per
   project, a workspace tab, the Notes page's frame).
-- The tab's bar holds three views, where Notes holds Edit, Read and Graph today: **Instructions**, **Learned**,
-  **Notes**. Notes is today's page, whole, with its own Edit, Read and Graph.
-- **Instructions**: two fields side by side where there is room (this project; every project), Markdown, saved when
-  the field is left, after a pause in the typing and when the view goes, with a line saying how much of the two a
-  new session reads (the 4,000-character cap).
-- **Learned**: the facts as a list, grouped by `about`, the newest first; each row its text, who saved it and when;
-  edit in place, delete with an Undo, and a search. A fact an agent saved since the tab was last seen is marked new by
-  its weight, as an unread notification is.
+- The tab's bar holds four views (2026-12-17 redesign, see "Arranged" below): **Overview**, **Instructions**,
+  **Learned**, **Notes**. Notes is the page it was, whole, with its own Edit, Read and Graph. A fifth, Suggestions,
+  comes after Notes (branch `suggestions`).
+- **Overview**, the first view and where the tab opens the first time: what a new agent starts with, in one sentence;
+  each part with what it holds (the instructions' characters against the 4,000 a launch reads; the facts, their
+  subjects, how many a launch reads and how many are new; the notes) as a row that opens it; and the facts a launch
+  reads, as the agent gets them.
+- **Instructions**: this project's, then every project's, one over the other in a reading column, each with Edit and
+  Preview (the Markdown read as a note is). Saved when the field is left, after a pause in the typing and when the
+  view goes. A line over both counts what a new session reads of the two; a line under each field says how much of
+  that field it reads, since every project's are read first and can leave this project's out.
+- **Learned**: a rail of subjects (All, then the fullest first, each with its count) that filters; the facts in two
+  parts, **Read at launch** and **On request**, the newest or the oldest first; each a compact row led by its own
+  first words. Edit in place, move to another subject, delete with an Undo, a search; a subject renamed or merged.
+  A fact an agent saved since the tab was last seen is marked new by its weight, as an unread notification is.
 - An empty view says what it would hold and how the first one comes (the Settings page's `EmptyPane`).
 
 Why a tab and not a rail pop-up: instructions and facts are read and edited at length, which the 336 px pop-ups do
@@ -176,6 +183,37 @@ not suit. Why Notes moves in: the prompts already call the notes the memory, and
 
 Settings gains nothing but a pointer: the Models group of Settings > Agents says where routing guidance is written
 ("Guidance in words", with a button to the tab's Instructions).
+
+## Arranged (2026-12-17)
+
+The user's words: "memories are auto learnt but its not very usable, the ui needs a lot of work, it needs to be
+arranged properly". Their project BOS-Mono had 29 facts in 9 subjects, most of 250 to 500 characters of dense
+technical text, many led by a prefix ("BOS-Frontend canvas: …"). The tab showed one fact per tall card, the subjects in
+the order of their newest fact (sandbox, connectors, migrations first; tests, with 10, far down), an endless scroll
+with no filter or sort, and nothing said which facts a new agent gets.
+
+- **What a launch reads is shown, exactly.** `launchNames` (`src/memory/facts.ts`) mirrors `memory::launch_block`:
+  from the newest, one line each (`- about: text (by, day)`), until 20 lines or 2,000 characters, the first line that
+  would pass the budget ending the list. On BOS-Mono that is **4 of 29**: long facts fill the 2,000 characters long
+  before 20 lines. The limits are the user's decision and are unchanged; the Learned view and the Overview say the
+  rule, so a project whose facts are long can see it.
+- **A fact leads with its own words.** No title field was added: every existing fact would need one, and a field
+  would reach the file format, the IPC, `remember`'s text and the prompts. The row derives its lead from the text
+  (`factHead`): a lead-in up to its colon (100 characters at most), else a first line or sentence (140 at most),
+  colons and stops inside brackets or code not counting, nothing when it would be the whole fact. The lead is set in
+  the text's ink and medium weight, the rest in the quieter ink, two lines at rest with "Show all" where the text runs
+  past them (measured), whole when opened. Code, paths, files, constants and identifiers are set in the mono face
+  (`factSpans`); the backticks go, no other character changes.
+- **Subjects are a rail that filters**, the fullest first, then by name; its counts follow the search. Under All a
+  row says its subject; under a subject it does not. A subject is renamed in place (its pencil); naming it as another
+  merges the two, said under the field first. A fact moves from its own menu (the other subjects, then "New
+  subject…"). Each is `moveFacts`: one version-checked write per fact, who saved it and when kept (`at` orders the
+  launch), one toast with one Undo; a fact changed on the disk meanwhile is left and counted.
+- **Actions on hover and focus**, as an agent row's are, and always on a screen with no hover: Edit, Move, Delete.
+  At 29 rows, three icons each at rest were noise.
+- **The views share one frame.** Learned and Notes each have a 40 px bar under the tab's, its search over a 260 px
+  rail; Overview and Instructions are reading columns, centred. Below 48rem of the view's width the subjects' rail
+  becomes a picker in the bar. The tab's name hides (for a screen reader only) below 42rem, so the views fit.
 
 ## Edit, delete, undo
 

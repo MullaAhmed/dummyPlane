@@ -1,0 +1,135 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import type { Fact } from "./ipc";
+import { memoryChanged, memoryStore } from "./memoryStore";
+import { OverviewView } from "./OverviewView";
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let project: string | null;
+let global: string;
+let facts: Fact[];
+let notes: number;
+let seen: string | null;
+let failing: string | null;
+let host: HTMLElement;
+let root: Root;
+
+const fact = (name: string, at: string, about: string, text: string, by = "Flash"): Fact => ({ name, by, at, about, text, version: `v:${name}` });
+
+function serve() {
+  mockIPC((command, raw) => {
+    const args = (raw ?? {}) as Record<string, unknown>;
+    if (command === failing) throw { kind: "io", message: `${command} refused` };
+    switch (command) {
+      case "memory_instructions":
+        return project === null ? null : { text: project, version: "v1" };
+      case "memory_learned":
+        return { facts, skipped: 0 };
+      case "notes_all":
+        return { notes: Array.from({ length: notes }, (_, index) => ({ name: `n${index}`, text: "", version: `v${index}` })), skipped: 0 };
+      case "get_setting":
+        return args.key === "memory.instructions" ? global : args.key === "memory.seen.p1" ? seen : null;
+      default:
+        return undefined;
+    }
+  });
+}
+
+async function settle() {
+  await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+}
+async function mount() {
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+  await act(async () => root.render(<OverviewView projectId="p1" />));
+  await settle();
+}
+
+beforeEach(() => {
+  project = "Never touch the release workflow.";
+  global = "Answer in short sentences.";
+  facts = [
+    fact("shim", "2026-12-12T10:00:00.000Z", "tooling", "The pnpm shim is broken: run tsc through node."),
+    fact("workers", "2026-12-11T10:00:00.000Z", "tests", "Run vitest with three workers."),
+    fact("keys", "2026-12-01T10:00:00.000Z", "tests", "The router's level keys are French."),
+  ];
+  notes = 2;
+  seen = "2026-12-11T12:00:00.000Z";
+  failing = null;
+  serve();
+  memoryStore.setState({ view: "overview", revision: 0 });
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  clearMocks();
+});
+
+const rowOf = (view: string) => host.querySelector<HTMLButtonElement>(`[data-overview-row="${view}"]`)!;
+const launchFacts = () => [...host.querySelectorAll<HTMLElement>("[data-launch-fact]")].map((li) => li.dataset.launchFact);
+
+describe("the memory at a glance", () => {
+  it("says in one sentence what a new agent starts with", async () => {
+    await mount();
+    expect(host.textContent).toContain("Every new agent of this project reads your instructions and the newest 3 learned facts when it starts");
+  });
+
+  it("gives each part what it holds, and the way into it", async () => {
+    await mount();
+    expect(rowOf("instructions").textContent).toContain("59 of 4,000 characters");
+    expect(rowOf("learned").textContent).toContain("3 facts in 2 subjects");
+    expect(rowOf("learned").textContent).toContain("3 read at launch · 1 new");
+    expect(rowOf("notes").textContent).toContain("2 notes");
+    expect(rowOf("notes").getAttribute("aria-label")).toBe("Open Notes");
+    await act(async () => rowOf("notes").click());
+    expect(memoryStore.getState().view).toBe("notes");
+  });
+
+  it("lists the facts a launch reads, as the launch picks them", async () => {
+    facts = Array.from({ length: 6 }, (_, index) => fact(`long-${index}`, `2026-12-1${6 - index}T10:00:00.000Z`, "", "x".repeat(480), ""));
+    await mount();
+    expect(launchFacts()).toEqual(["long-0", "long-1", "long-2", "long-3"]);
+    expect(host.textContent).toContain("the newest 4 of 6 learned facts");
+    expect(rowOf("learned").textContent).toContain("4 read at launch");
+  });
+
+  it("says when the instructions pass what a launch reads", async () => {
+    project = "x".repeat(4_100);
+    await mount();
+    expect(rowOf("instructions").textContent).toContain("4,126 characters");
+    expect(rowOf("instructions").textContent).toContain("A launch reads the first 4,000");
+  });
+
+  it("says what is empty, in words", async () => {
+    project = null;
+    global = "";
+    facts = [];
+    notes = 0;
+    await mount();
+    expect(rowOf("instructions").textContent).toContain("None written");
+    expect(rowOf("learned").textContent).toContain("Nothing learned yet");
+    expect(rowOf("notes").textContent).toContain("No notes yet");
+    expect(host.textContent).toContain("No fact yet: agents save one with remember");
+    expect(host.textContent).toContain("Notes, and the facts agents will learn, it reads with the memory tool");
+  });
+
+  it("says which part could not be read, and shows the rest", async () => {
+    failing = "memory_learned";
+    await mount();
+    expect(rowOf("learned").textContent).toContain("Could not read the memory");
+    expect(rowOf("notes").textContent).toContain("2 notes");
+  });
+
+  it("reads again when the memory changes", async () => {
+    await mount();
+    facts = [...facts, fact("new", "2026-12-13T10:00:00.000Z", "tests", "Saved while the tab was open.")];
+    await act(async () => memoryChanged());
+    await settle();
+    expect(rowOf("learned").textContent).toContain("4 facts in 2 subjects");
+  });
+});

@@ -70,12 +70,26 @@ const chosen = () => tabs().find((tab) => tab.getAttribute("aria-selected") === 
 const pick = (text: string) => act(async () => tabs().find((tab) => tab.textContent === text)!.click());
 
 describe("the Memory tab", () => {
-  it("is headed by its name and its three views, and opens on the instructions the first time", async () => {
+  it("is headed by its name and its views, and opens on the overview the first time", async () => {
     await mount();
     expect(host.querySelector("[data-memory] h2")!.textContent).toBe("Memory");
-    expect(tabs().map((tab) => tab.textContent)).toEqual(["Instructions", "Learned", "Notes"]);
+    expect(tabs().map((tab) => tab.textContent)).toEqual(["Overview", "Instructions", "Learned", "Notes"]);
+    expect(chosen()).toBe("Overview");
+    expect(host.querySelector("[data-memory-overview]")).not.toBeNull();
+  });
+
+  it("goes from the overview into each part", async () => {
+    await mount();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-overview-row="learned"]')!.click());
+    await settle();
+    expect(chosen()).toBe("Learned");
+    expect(host.querySelector("[data-memory-learned]")).not.toBeNull();
+    await pick("Overview");
+    await settle();
+    await act(async () => host.querySelector<HTMLButtonElement>('[data-overview-row="instructions"]')!.click());
+    await settle();
     expect(chosen()).toBe("Instructions");
-    expect(host.querySelector("[data-memory-instructions]")).not.toBeNull();
+    expect(settings["memory.view"]).toBe("instructions");
   });
 
   it("mounts only the view on screen: the notes' save key and disk watch are theirs alone", async () => {
@@ -106,7 +120,7 @@ describe("the Memory tab", () => {
   it("reads a saved view that is no view as none", async () => {
     settings["memory.view"] = "graph";
     await mount();
-    expect(chosen()).toBe("Instructions");
+    expect(chosen()).toBe("Overview");
   });
 
   it("comes back on a note left modified, where it was being written", async () => {

@@ -134,8 +134,21 @@ export default function NotesWorkspace({ projectId }: { projectId: string }) {
   return (
     <div data-notes aria-label={t.title} className="flex min-h-0 min-w-0 flex-1 flex-col">
       <PanelTabs value={tab} onValueChange={(next) => setTab(next as Tab)} className="min-h-0 flex-1">
-        {/* The note's own bar, under the tab's: which note, whether it is saved, how it is shown. */}
+        {/* The note's own bar, under the tab's, as Learned's is: the search over the list, which note, whether it is
+            saved, how it is shown. */}
         <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3">
+          <div className="mr-4 flex w-59 shrink-0 items-center gap-1">
+            <Input
+              aria-label={t.searchLabel}
+              placeholder={t.searchPlaceholder(notes.length)}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className={cn(BAR_FIELD, "min-w-0 flex-1")}
+            />
+            <IconButton ref={plus} label={t.newNote} onClick={() => askName("")}>
+              <Plus />
+            </IconButton>
+          </div>
           {file && (
             <span className="min-w-0 truncate font-mono text-xs text-dp-text-3" title={file}>
               {file}
@@ -163,20 +176,8 @@ export default function NotesWorkspace({ projectId }: { projectId: string }) {
         </header>
         <div className="flex min-h-0 flex-1">
           <div className="flex w-65 shrink-0 flex-col border-r border-dp-line">
-            <div className="flex shrink-0 items-center gap-1 p-2">
-              <Input
-                aria-label={t.searchLabel}
-                placeholder={t.searchPlaceholder(notes.length)}
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className={cn(BAR_FIELD, "flex-1")}
-              />
-              <IconButton ref={plus} label={t.newNote} onClick={() => askName("")}>
-                <Plus />
-              </IconButton>
-            </div>
             {creating !== null && (
-              <div className="shrink-0 px-2 pb-2">
+              <div className="shrink-0 p-2">
                 <div className="flex items-center gap-1">
                   <Input
                     ref={nameField}
@@ -212,7 +213,7 @@ export default function NotesWorkspace({ projectId }: { projectId: string }) {
                 )}
               </div>
             )}
-            <div className="min-h-0 flex-1 overflow-y-auto pb-1">
+            <div className="min-h-0 flex-1 overflow-y-auto py-1">
               {listError ? (
                 <InlineProblem place="list" title={listError.title} next={listError.next} error={listError.detail} />
               ) : !list ? (

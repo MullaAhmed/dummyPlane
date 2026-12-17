@@ -16,6 +16,8 @@ interface Props {
   onOpen: (name: string) => void;
   /** A wikilink to a note that does not exist yet. */
   onCreate: (name: string) => void;
+  /** Set in a box of its owner's (the memory's instructions): no page padding, no centred measure, no scroller. */
+  inset?: boolean;
 }
 
 /** Hierarchy from size, then from ink: the three smallest levels share a size and step down in colour. */
@@ -28,7 +30,7 @@ const LINK =
   "rounded-sm underline underline-offset-2 transition-colors duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none";
 
 /** A note, read: elements built by React from the parsed text, never HTML. */
-export function NoteReader({ text, notes, onOpen, onCreate }: Props) {
+export function NoteReader({ text, notes, onOpen, onCreate, inset = false }: Props) {
   const t = useMessages(notesMessages);
   const blocks = useMemo(() => parseMarkdown(text), [text]);
 
@@ -133,9 +135,9 @@ export function NoteReader({ text, notes, onOpen, onCreate }: Props) {
       </div>
     );
   return (
-    <div data-reader className="min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-5">
+    <div data-reader className={inset ? "min-w-0" : "min-h-0 min-w-0 flex-1 overflow-y-auto px-6 py-5"}>
       {/* About 72 characters a line at 14px: a reading measure, not the window's width. */}
-      <div className="mx-auto flex max-w-xl flex-col gap-3 text-sm leading-6 text-dp-text">{blocks.map(block)}</div>
+      <div className={cn("flex max-w-xl flex-col gap-3 text-sm leading-6 text-dp-text", !inset && "mx-auto")}>{blocks.map(block)}</div>
     </div>
   );
 }

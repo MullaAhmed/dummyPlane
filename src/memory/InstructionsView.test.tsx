@@ -63,10 +63,24 @@ const field = (label: string) => host.querySelector<HTMLTextAreaElement>(`textar
 const projectField = () => field("Instructions for this project");
 const globalField = () => field("Instructions for every project");
 const scopes = () => [...host.querySelectorAll<HTMLElement>("[data-scope]")];
+const scope = (id: "project" | "global") => host.querySelector<HTMLElement>(`[data-scope="${id}"]`)!;
 const stateOf = (scope: HTMLElement) => scope.querySelector("[data-save-state]")!.textContent;
-const budget = () => host.querySelector<HTMLElement>("[data-budget]")!;
+const total = () => host.querySelector<HTMLElement>("[data-launch-total]")!;
+const budgetOf = (id: "project" | "global") => scope(id).querySelector<HTMLElement>("[data-budget]");
 const writes = () => asked.filter((call) => call.command === "memory_write_instructions");
 const button = (text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent === text);
+const tab = (id: "project" | "global", name: "Edit" | "Preview") => [...scope(id).querySelectorAll<HTMLButtonElement>("[role=tab]")].find((b) => b.textContent === name)!;
+const show = (id: "project" | "global", name: "Edit" | "Preview") =>
+  act(async () => {
+    tab(id, name).click();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+/** Mounted with both scopes in Edit: written instructions open in Preview. */
+async function mountEditing() {
+  await mount();
+  if (!host.querySelector('[data-scope="project"] textarea')) await show("project", "Edit");
+  if (!host.querySelector('[data-scope="global"] textarea')) await show("global", "Edit");
+}
 
 function type(target: HTMLTextAreaElement, value: string) {
   return act(async () => {
@@ -81,8 +95,8 @@ const leave = (target: HTMLTextAreaElement) =>
   });
 
 describe("the instructions view", () => {
-  it("shows this project's instructions and every project's, each under its own heading and where it is kept", async () => {
-    await mount();
+  it("shows this project's instructions, then every project's, each under its own heading and where it is kept", async () => {
+    await mountEditing();
     expect(scopes().map((scope) => scope.querySelector("h3")!.textContent)).toEqual(["This project", "Every project"]);
     expect(projectField().value).toBe("Never touch the release workflow.");
     expect(globalField().value).toBe("Answer in short sentences.");
@@ -93,17 +107,54 @@ describe("the instructions view", () => {
     expect(writes()).toEqual([]);
   });
 
-  it("says how much of the two a new session reads at launch, and when they pass it", async () => {
+  it("opens written instructions as Markdown to read, and empty ones to write", async () => {
+    file = "# Rules\n\n- **Never** push";
+    global = "";
     await mount();
-    expect(budget().textContent).toBe("59 of 4,000 characters read at launch");
-    expect(budget().hasAttribute("data-over")).toBe(false);
+    expect(tab("project", "Preview").getAttribute("aria-selected")).toBe("true");
+    expect(scope("project").querySelector("[data-preview] h1")?.textContent).toBe("Rules");
+    expect(scope("project").querySelector("[data-preview] strong")?.textContent).toBe("Never");
+    expect(host.querySelector('[data-scope="project"] textarea')).toBeNull();
+    expect(tab("global", "Edit").getAttribute("aria-selected")).toBe("true");
+    expect(globalField().value).toBe("");
+  });
+
+  it("keeps the draft across Edit and Preview, and saves it when the field is left for the preview", async () => {
+    await mountEditing();
+    await type(projectField(), "# Ask\n\nBefore a migration.");
+    await leave(projectField());
+    await show("project", "Preview");
+    expect(file).toBe("# Ask\n\nBefore a migration.");
+    expect(scope("project").querySelector("[data-preview] h1")?.textContent).toBe("Ask");
+    await show("project", "Edit");
+    expect(projectField().value).toBe("# Ask\n\nBefore a migration.");
+  });
+
+  it("says how much of the two a new session reads at launch, and how much of each field", async () => {
+    await mountEditing();
+    expect(total().textContent).toBe("59 of 4,000 characters read at launch, every project's first");
+    expect(total().hasAttribute("data-over")).toBe(false);
+    expect(budgetOf("project")!.textContent).toBe("33 characters, read whole at launch");
+    expect(budgetOf("global")!.textContent).toBe("26 characters, read whole at launch");
+    // Past the budget: every project's are read first, so this project's are cut.
     await type(projectField(), "x".repeat(4_100));
-    expect(budget().getAttribute("data-over")).toBe("true");
-    expect(budget().textContent).toContain("4,126 characters: a session reads the first 4,000 at launch");
+    expect(total().getAttribute("data-over")).toBe("true");
+    expect(total().textContent).toBe("4,000 of 4,000 characters read at launch, every project's first");
+    expect(budgetOf("project")!.textContent).toBe("4,100 characters: a launch reads the first 3,974, the rest on request");
+    expect(budgetOf("project")!.hasAttribute("data-cut")).toBe(true);
+    expect(budgetOf("global")!.hasAttribute("data-cut")).toBe(false);
+    // Every project's alone fill it: none of this project's is read at launch.
+    await type(projectField(), "Short.");
+    await type(globalField(), "y".repeat(4_000));
+    expect(budgetOf("project")!.textContent).toBe("6 characters: every project's fill the launch, so these are read on request only");
+    expect(budgetOf("global")!.textContent).toBe("4,000 characters, read whole at launch");
+    // An empty field says nothing.
+    await type(projectField(), "");
+    expect(budgetOf("project")).toBeNull();
   });
 
   it("saves the project's text when the field is left, over the version it read", async () => {
-    await mount();
+    await mountEditing();
     await type(projectField(), "Ask before a migration.");
     expect(stateOf(scopes()[0])).toBe("Unsaved changes");
     await leave(projectField());
@@ -127,7 +178,7 @@ describe("the instructions view", () => {
   });
 
   it("saves every project's text as a setting of dummyPlane's, never in the repo", async () => {
-    await mount();
+    await mountEditing();
     await type(globalField(), "Never push without asking.");
     await leave(globalField());
     expect(asked.find((call) => call.command === "set_setting")?.args).toEqual({ key: "memory.instructions", value: "Never push without asking." });
@@ -136,7 +187,7 @@ describe("the instructions view", () => {
   });
 
   it("saves on Ctrl+S, and after a pause in the typing", async () => {
-    await mount();
+    await mountEditing();
     await type(projectField(), "One.");
     await act(async () => {
       projectField().dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true }));
@@ -153,7 +204,7 @@ describe("the instructions view", () => {
   });
 
   it("never writes over a file that changed on the disk: the user picks which text stays", async () => {
-    await mount();
+    await mountEditing();
     await type(projectField(), "Mine.");
     file = "Changed by a git pull.";
     await leave(projectField());
@@ -169,7 +220,7 @@ describe("the instructions view", () => {
   });
 
   it("loads the disk's text over the draft when the user asks for it", async () => {
-    await mount();
+    await mountEditing();
     await type(projectField(), "Mine.");
     file = "Changed by a git pull.";
     await leave(projectField());
@@ -183,7 +234,7 @@ describe("the instructions view", () => {
   });
 
   it("saves what was typed when the view goes, without asking", async () => {
-    await mount();
+    await mountEditing();
     await type(projectField(), "Typed, then the tab was left.");
     await act(async () => root.unmount());
     await settle();
@@ -200,6 +251,9 @@ describe("the instructions view", () => {
     await mount();
     expect(scopes()[0].textContent).toContain("Could not read the instructions");
     expect(scopes()[0].textContent).toContain("path refused");
+    // No Edit or Preview over a text that could not be read.
+    expect(scopes()[0].querySelector("[role=tab]")).toBeNull();
+    await show("global", "Edit");
     expect(globalField().value).toBe("Answer in short sentences.");
   });
 });

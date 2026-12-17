@@ -5,10 +5,10 @@ import { toastError } from "@/lib/errorToast";
 import { workspacesStore } from "@/store/workspaces";
 import { memoryMessages } from "./messages";
 
-/** What the Memory tab shows: the user's instructions, what agents learned, or the project's notes. */
-export type MemoryView = "instructions" | "learned" | "notes";
+/** What the Memory tab shows: the memory at a glance, the user's instructions, what agents learned, or the project's notes. */
+export type MemoryView = "overview" | "instructions" | "learned" | "notes";
 
-const VIEWS: readonly MemoryView[] = ["instructions", "learned", "notes"];
+const VIEWS: readonly MemoryView[] = ["overview", "instructions", "learned", "notes"];
 const isView = (value: unknown): value is MemoryView => VIEWS.includes(value as MemoryView);
 
 interface MemoryUi {
@@ -25,12 +25,12 @@ export const useMemoryUi = <T,>(selector: (state: MemoryUi) => T) => useStore(me
 
 const VIEW_KEY = "memory.view";
 
-/** The view the tab was left on, read once; Instructions the first time. */
+/** The view the tab was left on, read once; the Overview the first time. */
 export async function loadMemoryView(): Promise<void> {
   if (memoryStore.getState().view !== null) return;
   const saved = await getSetting<unknown>(VIEW_KEY).catch(() => null);
   // A view chosen while the setting was read stands.
-  if (memoryStore.getState().view === null) memoryStore.setState({ view: isView(saved) ? saved : "instructions" });
+  if (memoryStore.getState().view === null) memoryStore.setState({ view: isView(saved) ? saved : "overview" });
 }
 
 export function showMemoryView(view: MemoryView) {

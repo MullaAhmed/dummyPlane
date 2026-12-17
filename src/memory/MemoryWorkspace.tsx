@@ -9,14 +9,15 @@ import { useWorkWindowPlace } from "@/shell/lane";
 import { isDirty } from "@/studio/fileSession";
 import { InstructionsView } from "./InstructionsView";
 import { LearnedView } from "./LearnedView";
+import { OverviewView } from "./OverviewView";
 import { loadMemoryView, showMemoryView, useMemoryUi, type MemoryView } from "./memoryStore";
 import { memoryMessages } from "./messages";
 
 /**
  * The project's memory, in a workspace tab of its own (docs/design/memory-panel.md): what every agent of the project
- * should know before it plans or delegates, for the user to read and correct. Three views head it: the user's
- * standing instructions, what agents learned, and the project's notes, which are the page they were, whole. Only the
- * view on screen is mounted: the notes' save key and disk watch are theirs alone.
+ * should know before it plans or delegates, for the user to read and correct. Its views head it: the memory at a
+ * glance, the user's standing instructions, what agents learned, and the project's notes, which are the page they
+ * were, whole. Only the view on screen is mounted: the notes' save key and disk watch are theirs alone.
  */
 export default function MemoryWorkspace({ projectId }: { projectId: string }) {
   const t = useMessages(memoryMessages);
@@ -32,21 +33,27 @@ export default function MemoryWorkspace({ projectId }: { projectId: string }) {
   return (
     // Under the bars, left of the activity rail, or of an occupied lane where it fits (shell/layout.ts).
     <div data-memory aria-label={t.title} className="absolute inset-0 flex pb-3 pl-3 text-dp-text" style={{ paddingTop: LANE_TOP, paddingRight: place.right }}>
-      <section className="dp-glass-strong flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
+      <section className="dp-glass-strong @container flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl">
         {view !== null && (
           <PanelTabs value={view} onValueChange={(next) => showMemoryView(next as MemoryView)} className="min-h-0 flex-1">
             <header className="flex h-10 shrink-0 items-end gap-5 border-b border-dp-line px-3">
               <span className="flex h-10 shrink-0 items-center gap-2">
                 <BookOpen aria-hidden className="size-4 shrink-0 text-dp-text-2" />
-                <h2 className="text-sm font-medium">{t.title}</h2>
+                {/* The workspace's tab already says it: where the views need the room, only a screen reader hears it. */}
+                <h2 className="text-sm font-medium @max-2xl:sr-only">{t.title}</h2>
               </span>
               {/* The views head the whole tab: the line look, their underline on the bar's own hairline. */}
               <PanelTabsList look="line" aria-label={t.viewsLabel} className="-mb-px border-b-0">
+                <PanelTabsTrigger value="overview">{t.views.overview}</PanelTabsTrigger>
                 <PanelTabsTrigger value="instructions">{t.views.instructions}</PanelTabsTrigger>
                 <PanelTabsTrigger value="learned">{t.views.learned}</PanelTabsTrigger>
                 <PanelTabsTrigger value="notes">{t.views.notes}</PanelTabsTrigger>
+                {/* Suggestions (branch suggestions) goes here, after Notes: its trigger, and its content below. */}
               </PanelTabsList>
             </header>
+            <PanelTabsContent value="overview" tabIndex={-1} className="flex-1">
+              <OverviewView projectId={projectId} />
+            </PanelTabsContent>
             <PanelTabsContent value="instructions" tabIndex={-1} className="flex-1">
               <InstructionsView projectId={projectId} />
             </PanelTabsContent>

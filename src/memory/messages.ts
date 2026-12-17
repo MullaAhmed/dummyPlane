@@ -5,10 +5,46 @@ const count = (value: number) => value.toLocaleString("en-US");
 export const memoryMessages = defineMessages({
   title: "Memory",
   openFailed: "Could not open the memory",
-  views: { instructions: "Instructions", learned: "Learned", notes: "Notes" },
+  views: { overview: "Overview", instructions: "Instructions", learned: "Learned", notes: "Notes" },
   viewsLabel: "What the memory holds",
+  overview: {
+    title: "What a new agent starts with",
+    /** The launch in one sentence: `launch` of `facts` learned facts are read with the instructions. */
+    lead: (launch: number, facts: number) =>
+      facts === 0
+        ? "Every new agent of this project reads your instructions when it starts. Notes, and the facts agents will learn, it reads with the memory tool when it needs them."
+        : `Every new agent of this project reads your instructions and the newest ${launch === facts ? plural(facts, "learned fact", "learned facts") : `${count(launch)} of ${plural(facts, "learned fact", "learned facts")}`} when it starts. The rest, and the notes, it reads with the memory tool when it needs them.`,
+    reading: "Reading the memory…",
+    readFailed: "Could not read the memory",
+    readNext: "Check that .dummyplane can be read, then open the tab again",
+    instructions: {
+      what: "Your rules for every agent, here and in all projects",
+      figure: (used: number, cap: number) => `${count(used)} of ${count(cap)} characters`,
+      /** Past the budget: how long they are, then what a launch reads of them. */
+      overFigure: (used: number) => `${count(used)} characters`,
+      over: (cap: number) => `A launch reads the first ${count(cap)}`,
+      none: "None written",
+    },
+    learned: {
+      what: "Facts agents saved while working here",
+      figure: (facts: number, subjects: number) => `${plural(facts, "fact", "facts")} in ${plural(subjects, "subject", "subjects")}`,
+      launch: (launch: number) => `${count(launch)} read at launch`,
+      none: "Nothing learned yet",
+      fresh: (facts: number) => `${count(facts)} new`,
+    },
+    notes: {
+      what: "The project's Markdown notes, read on request",
+      figure: (notes: number) => plural(notes, "note", "notes"),
+      none: "No notes yet",
+    },
+    /** The facts a launch lists, by name: the same lines an agent gets. */
+    launchTitle: "Read at launch",
+    launchRule: "The newest facts, up to 20 or 2,000 characters",
+    launchNone: "No fact yet: agents save one with remember",
+    open: (view: string) => `Open ${view}`,
+  },
   instructions: {
-    intro: "What every agent of this project follows. A session reads them when it starts; one already running reads a change the next time it looks at the memory.",
+    intro: "What every agent of this project follows. A new session reads them when it starts, every project's first; one already running reads a change the next time it looks at the memory.",
     project: {
       title: "This project",
       where: "Kept in .dummyplane/memory/instructions.md: commit it to share it with the repo",
@@ -21,14 +57,22 @@ export const memoryMessages = defineMessages({
       label: "Instructions for every project",
       placeholder: "Answer in short sentences\nNever push without asking",
     },
+    modesLabel: (scope: string) => `How ${scope} is shown`,
+    edit: "Edit",
+    preview: "Preview",
+    emptyPreview: "Nothing written yet",
     reading: "Reading the instructions…",
     saving: "Saving…",
     saved: "Saved",
     unsaved: "Unsaved changes",
     save: "Save",
-    /** `used`: the characters of both fields together; `cap`: how many a new session reads. */
-    budget: (used: number, cap: number) => `${count(used)} of ${count(cap)} characters read at launch`,
-    over: (used: number, cap: number) => `${count(used)} characters: a session reads the first ${count(cap)} at launch, every project's first, and the rest when it looks at the memory`,
+    /** The two scopes together, over both fields: every project's is read first. */
+    budget: (used: number, cap: number) => `${count(used)} of ${count(cap)} characters read at launch, every project's first`,
+    /** Under a field: how much of its own text a launch reads. */
+    whole: (length: number) => `${count(length)} ${length === 1 ? "character" : "characters"}, read whole at launch`,
+    cut: (length: number, read: number) => `${count(length)} characters: a launch reads the first ${count(read)}, the rest on request`,
+    left: (length: number) => `${count(length)} characters: every project's fill the launch, so these are read on request only`,
+    empty: "Empty",
     readFailed: "Could not read the instructions",
     readNext: "Check that .dummyplane/memory can be read, then open the tab again",
     saveFailed: "Could not save the instructions",
@@ -50,16 +94,36 @@ export const memoryMessages = defineMessages({
     empty: "Agents save here what the next one would have to find again: a broken tool and the way round it, what ran faster, a trap in the tests. Each new agent starts with the newest.",
     toInstructions: "Write instructions",
     noResult: "No fact matches",
-    /** Who saved a fact, and the day. */
-    by: (by: string, day: string) => (by && day ? `${by} · ${day}` : by || day),
+    subjectsLabel: "Subjects",
+    all: "All subjects",
+    subjectLabel: "Subject",
+    /** The bar's figures: what the list holds now. */
+    shown: (facts: number) => plural(facts, "fact", "facts"),
+    sortLabel: "Order",
+    newest: "Newest",
+    oldest: "Oldest",
+    launch: {
+      title: "Read at launch",
+      rule: "Every new agent starts with these: the newest, up to 20 facts or 2,000 characters",
+    },
+    onRequest: {
+      title: "On request",
+      rule: "Agents read these when they call the memory tool",
+    },
+    /** A fact with neither author nor date: a file a person wrote. */
     byHand: "Written by hand",
     /** After the day, in the quieter ink: a fact this old may no longer be true. */
     old: (days: number) => `${days} days old`,
     fresh: "New since you last looked",
+    more: "Show all",
+    less: "Show less",
     edit: (name: string) => `Edit the fact ${name}`,
+    move: (name: string) => `Move the fact ${name}`,
     remove: (name: string) => `Delete the fact ${name}`,
+    moveTo: "Move to",
+    newSubject: "New subject…",
     textLabel: "The fact",
-    aboutLabel: "About",
+    aboutLabel: "Subject",
     aboutPlaceholder: "tooling, tests, routing…",
     save: "Save",
     cancel: "Cancel",
@@ -71,6 +135,14 @@ export const memoryMessages = defineMessages({
     undo: "Undo",
     removeFailed: "Could not delete the fact",
     undoFailed: "Could not put the fact back",
+    subjectMenu: (about: string) => `Subject ${about}`,
+    rename: "Rename…",
+    renameLabel: (about: string) => `New name for ${about}`,
+    mergeInto: (about: string, facts: number) => `Merges into ${about}, which holds ${plural(facts, "fact", "facts")}`,
+    /** A move's toast: how many facts went where. */
+    moved: (facts: number, about: string) => `${facts === 1 ? "Fact" : `${count(facts)} facts`} moved to ${about}`,
+    moveConflicts: (facts: number) => (facts === 1 ? "1 fact was changed on the disk meanwhile and left as it was" : `${count(facts)} facts were changed on the disk meanwhile and left as they were`),
+    moveFailed: "Could not move the facts",
     /** The files that are no facts, under the list. */
     skipped: (files: number) => `${plural(files, "file not shown", "files not shown")}: binary, too big or past the limit`,
     total: (facts: number, max: number) => `${count(facts)} of ${count(max)} facts`,

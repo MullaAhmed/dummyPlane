@@ -92,7 +92,11 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-const sections = () => [...host.querySelectorAll<HTMLElement>("[data-about]")];
+const shown = (within: ParentNode = host) => [...within.querySelectorAll<HTMLElement>("[data-fact]")].map((li) => li.dataset.fact);
+const section = (kind: "launch" | "onRequest") => host.querySelector<HTMLElement>(`[data-launch-section="${kind}"]`);
+const subjects = () => [...host.querySelectorAll<HTMLElement>("[data-subjects] [data-subject]")].map((b) => [b.dataset.subject, b.textContent]);
+const subject = (name: string) => host.querySelector<HTMLButtonElement>(`[data-subject="${name}"]`)!;
+const part = (name: string, key: string) => row(name).querySelector(`[data-meta-part="${key}"]`)?.textContent ?? null;
 const row = (name: string) => host.querySelector<HTMLElement>(`[data-fact="${name}"]`)!;
 const button = (label: string) => host.querySelector<HTMLButtonElement>(`button[aria-label="${label}"]`)!;
 const textButton = (text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent === text)!;
@@ -107,24 +111,107 @@ function type(target: HTMLInputElement | HTMLTextAreaElement, value: string) {
   });
 }
 
+const openMenu = (trigger: HTMLElement) =>
+  act(async () => void trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" })));
+const press = (target: HTMLElement, key: string) =>
+  act(async () => {
+    target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  });
+
+/** Facts whose launch lines are 482 characters: four fit in the 2,000 a launch reads, the rest are on request. */
+function longFacts(count: number) {
+  disk = {};
+  for (let index = 0; index < count; index++) disk[`long-${index}`] = { by: "", at: ago(index + 1), about: "", text: "x".repeat(480) };
+}
+
 describe("what agents learned", () => {
-  it("lists the facts by subject, the newest first, with who saved each and when", async () => {
+  it("lists the facts the newest first, each led by its own first words, with who saved it and when", async () => {
     await mount();
-    expect(sections().map((section) => [section.dataset.about, [...section.querySelectorAll("[data-fact]")].map((li) => (li as HTMLElement).dataset.fact)])).toEqual([
-      ["tooling", ["pnpm-shim-broken"]],
-      ["tests", ["snapshots-rewritten", "three-workers"]],
-      ["routing", ["level-keys"]],
-      ["general", ["by-hand"]],
-    ]);
-    expect(row("pnpm-shim-broken").textContent).toContain("Flash · 2026-12-12");
-    expect(row("by-hand").textContent).toContain("Written by hand");
+    expect(shown()).toEqual(["pnpm-shim-broken", "snapshots-rewritten", "three-workers", "level-keys", "by-hand"]);
+    expect(row("pnpm-shim-broken").querySelector("[data-head]")!.textContent).toBe("The pnpm shim is broken:");
+    expect(row("pnpm-shim-broken").textContent).toContain("The pnpm shim is broken: run tsc through node.");
+    expect([part("pnpm-shim-broken", "about"), part("pnpm-shim-broken", "by"), part("pnpm-shim-broken", "day")]).toEqual(["tooling", "Flash", "2026-12-12"]);
+    expect(part("by-hand", "by")).toBe("Written by hand");
+    expect(part("by-hand", "about")).toBe("general");
     expect(host.querySelector("[data-total]")!.textContent).toBe("5 of 300 facts");
+    expect(host.querySelector("[data-shown]")!.textContent).toBe("5 facts");
+  });
+
+  it("sets code, paths and constants in the mono face", async () => {
+    disk = { paths: { by: "Flash", at: ago(1), about: "tooling", text: "Run `tsc -b` from D:/temp/x/y.ts and set PYTHONUTF8=1 first." } };
+    await mount();
+    expect([...row("paths").querySelectorAll("code")].map((code) => code.textContent)).toEqual(["tsc -b", "D:/temp/x/y.ts", "PYTHONUTF8=1"]);
+    expect(row("paths").textContent).toContain("Run tsc -b from D:/temp/x/y.ts and set PYTHONUTF8=1 first.");
   });
 
   it("says the age of a fact older than ninety days, and of no other", async () => {
     await mount();
-    expect(row("level-keys").querySelector("[data-old]")!.textContent).toContain("130 days old");
-    expect(row("three-workers").querySelector("[data-old]")).toBeNull();
+    expect(part("level-keys", "old")).toBe("130 days old");
+    expect(part("three-workers", "old")).toBeNull();
+  });
+
+  it("parts the facts a new session reads at launch from those agents read on request", async () => {
+    longFacts(6);
+    await mount();
+    expect(shown(section("launch")!)).toEqual(["long-0", "long-1", "long-2", "long-3"]);
+    expect(shown(section("onRequest")!)).toEqual(["long-4", "long-5"]);
+    expect(section("launch")!.textContent).toContain("Every new agent starts with these: the newest, up to 20 facts or 2,000 characters");
+    expect(section("onRequest")!.textContent).toContain("Agents read these when they call the memory tool");
+    // The order turns the list round, not what a launch reads.
+    await click(textButton("Oldest"));
+    expect(shown(section("launch")!)).toEqual(["long-3", "long-2", "long-1", "long-0"]);
+    expect(shown(section("onRequest")!)).toEqual(["long-5", "long-4"]);
+  });
+
+  it("files the subjects in a rail, the fullest first, and shows one when picked", async () => {
+    await mount();
+    expect(subjects()).toEqual([
+      ["", "All subjects5"],
+      ["tests", "tests2"],
+      ["general", "general1"],
+      ["routing", "routing1"],
+      ["tooling", "tooling1"],
+    ]);
+    expect(subject("").getAttribute("aria-current")).toBe("true");
+    await click(subject("tests"));
+    expect(shown()).toEqual(["snapshots-rewritten", "three-workers"]);
+    expect(subject("tests").getAttribute("aria-current")).toBe("true");
+    // Under a subject, the rows do not repeat it.
+    expect(part("three-workers", "about")).toBeNull();
+    expect(host.querySelector("[data-shown]")!.textContent).toBe("2 facts");
+    await click(subject(""));
+    expect(shown()).toHaveLength(5);
+  });
+
+  it("puts the oldest first on request, the undated still last", async () => {
+    await mount();
+    await click(textButton("Oldest"));
+    expect(shown()).toEqual(["level-keys", "three-workers", "snapshots-rewritten", "pnpm-shim-broken", "by-hand"]);
+  });
+
+  it("opens a long fact whole, and folds it again", async () => {
+    const height = vi.spyOn(HTMLElement.prototype, "scrollHeight", "get").mockReturnValue(120);
+    const shownHeight = vi.spyOn(HTMLElement.prototype, "clientHeight", "get").mockReturnValue(40);
+    try {
+      await mount();
+      const more = row("three-workers").querySelector<HTMLButtonElement>("[data-fact-expand]")!;
+      expect(more.textContent).toBe("Show all");
+      expect(more.getAttribute("aria-expanded")).toBe("false");
+      await click(more);
+      expect(row("three-workers").hasAttribute("data-expanded")).toBe(true);
+      expect(row("three-workers").querySelector("[data-fact-expand]")!.textContent).toBe("Show less");
+      await click(row("three-workers").querySelector<HTMLButtonElement>("[data-fact-expand]")!);
+      expect(row("three-workers").hasAttribute("data-expanded")).toBe(false);
+    } finally {
+      height.mockRestore();
+      shownHeight.mockRestore();
+    }
+  });
+
+  it("offers no Show all for a fact that fits", async () => {
+    await mount();
+    expect(host.querySelector("[data-fact-expand]")).toBeNull();
   });
 
   it("marks what was saved since the last look, once: the look itself is recorded", async () => {
@@ -148,6 +235,9 @@ describe("what agents learned", () => {
     expect(search.placeholder).toBe("Search 5 facts…");
     await type(search, "flash snapshot");
     expect([...host.querySelectorAll("[data-fact]")].map((li) => (li as HTMLElement).dataset.fact)).toEqual(["snapshots-rewritten"]);
+    // The rail counts what the search keeps.
+    expect(subjects()[0]).toEqual(["", "All subjects1"]);
+    expect(subjects().find(([name]) => name === "tests")).toEqual(["tests", "tests1"]);
     await type(search, "nowhere");
     expect(host.textContent).toContain("No fact matches");
   });
@@ -158,7 +248,7 @@ describe("what agents learned", () => {
     const text = row("three-workers").querySelector<HTMLTextAreaElement>("textarea")!;
     expect(text.value).toBe("Run vitest with three workers.");
     await type(text, "Run vitest with --maxWorkers=3.");
-    await type(row("three-workers").querySelector<HTMLInputElement>('input[aria-label="About"]')!, "Tooling");
+    await type(row("three-workers").querySelector<HTMLInputElement>('input[aria-label="Subject"]')!, "Tooling");
     await click(textButton("Save"));
     await settle();
     expect(commands("memory_write_fact")[0].args).toEqual({
@@ -171,7 +261,87 @@ describe("what agents learned", () => {
       expected: expect.stringContaining("three workers"),
     });
     expect(row("three-workers").hasAttribute("data-editing")).toBe(false);
-    expect(row("three-workers").closest<HTMLElement>("[data-about]")!.dataset.about).toBe("tooling");
+    expect(part("three-workers", "about")).toBe("tooling");
+  });
+
+  it("moves a fact to another subject from its menu, with an Undo", async () => {
+    await mount();
+    await openMenu(button("Move the fact three-workers"));
+    const items = [...document.querySelectorAll<HTMLElement>("[data-move-to]")].map((item) => item.dataset.moveTo);
+    // Every subject but its own, the fullest first.
+    expect(items).toEqual(["general", "routing", "tooling"]);
+    await act(async () => document.querySelector<HTMLElement>('[data-move-to="routing"]')!.click());
+    await settle();
+    expect(commands("memory_write_fact")[0].args).toMatchObject({ name: "three-workers", by: "Cyborg", at: ago(8), about: "routing", text: "Run vitest with three workers." });
+    expect(part("three-workers", "about")).toBe("routing");
+    expect(toast).toHaveBeenCalledWith("Fact moved to routing", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }));
+    const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
+    await act(async () => {
+      action.onClick();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect(disk["three-workers"].about).toBe("Tests");
+  });
+
+  it("files a fact under a new subject: the edit opens on its subject, empty", async () => {
+    await mount();
+    await openMenu(button("Move the fact level-keys"));
+    await act(async () => [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find((item) => item.textContent === "New subject…")!.click());
+    await settle();
+    const about = row("level-keys").querySelector<HTMLInputElement>('input[aria-label="Subject"]')!;
+    expect(about.value).toBe("");
+    expect(document.activeElement).toBe(about);
+    await type(about, "Release");
+    await press(about, "Enter");
+    await settle();
+    expect(disk["level-keys"].about).toBe("release");
+  });
+
+  it("renames a subject: every fact of it moves, in one toast with one Undo", async () => {
+    await mount();
+    await click(host.querySelector<HTMLButtonElement>('[data-subject-rename="tests"]')!);
+    const name = host.querySelector<HTMLInputElement>('input[aria-label="New name for tests"]')!;
+    expect(name.value).toBe("tests");
+    await type(name, "Testing");
+    await press(name, "Enter");
+    await settle();
+    expect([disk["three-workers"].about, disk["snapshots-rewritten"].about]).toEqual(["testing", "testing"]);
+    expect([disk["three-workers"].by, disk["three-workers"].at]).toEqual(["Cyborg", ago(8)]);
+    expect(subjects().map(([about]) => about)).toEqual(["", "testing", "general", "routing", "tooling"]);
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith("2 facts moved to testing", expect.anything());
+    const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
+    await act(async () => {
+      action.onClick();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    await settle();
+    expect([disk["three-workers"].about, disk["snapshots-rewritten"].about]).toEqual(["Tests", "tests"]);
+  });
+
+  it("merges a subject into one it is renamed as, and says so first", async () => {
+    await mount();
+    await click(subject("tests"));
+    await click(host.querySelector<HTMLButtonElement>('[data-subject-rename="tests"]')!);
+    const name = host.querySelector<HTMLInputElement>('input[aria-label="New name for tests"]')!;
+    await type(name, "routing");
+    expect(host.querySelector("[data-subjects]")!.textContent).toContain("Merges into routing, which holds 1 fact");
+    await press(name, "Enter");
+    await settle();
+    expect(subjects()).toContainEqual(["routing", "routing3"]);
+    // The rail follows the subject it was on.
+    expect(subject("routing").getAttribute("aria-current")).toBe("true");
+  });
+
+  it("gives a rename up on Escape", async () => {
+    await mount();
+    await click(host.querySelector<HTMLButtonElement>('[data-subject-rename="tests"]')!);
+    const name = host.querySelector<HTMLInputElement>('input[aria-label="New name for tests"]')!;
+    await type(name, "other");
+    await press(name, "Escape");
+    expect(host.querySelector('input[aria-label="New name for tests"]')).toBeNull();
+    expect(commands("memory_write_fact")).toEqual([]);
   });
 
   it("refuses an empty fact and one over 500 characters, in words under the field", async () => {

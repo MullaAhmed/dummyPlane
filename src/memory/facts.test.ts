@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aboutOf, dayOf, daysOld, factNamed, flat, groupFacts, nameFrom, NO_SUBJECT, sameText, searchFacts } from "./facts";
+import { aboutOf, dayOf, daysOld, factHead, factLine, factNamed, factSpans, flat, launchNames, nameFrom, NO_SUBJECT, orderFacts, sameText, searchFacts, subjectsOf } from "./facts";
 import type { Fact } from "./ipc";
 
 const fact = (name: string, about: string, text: string, at = "2026-12-11T10:00:00.000Z", by = "Flash"): Fact => ({ name, about, text, at, by, version: `v:${name}` });
@@ -51,12 +51,20 @@ describe("a new fact's name", () => {
 describe("the facts, as the tab shows them", () => {
   const facts = [fact("b", "tests", "Vitest needs three workers"), fact("a", "Tooling", "The pnpm shim is broken"), fact("c", "tests", "Snapshots are rewritten by a full run"), fact("d", "", "Nothing to file under")];
 
-  it("are grouped by subject, each where its newest fact stands", () => {
-    expect(groupFacts(facts).map((group) => [group.about, group.facts.map((f) => f.name)])).toEqual([
-      ["tests", ["b", "c"]],
-      ["tooling", ["a"]],
-      [NO_SUBJECT, ["d"]],
+  it("are filed under subjects, the fullest first, then by name", () => {
+    expect(subjectsOf(facts)).toEqual([
+      { about: "tests", count: 2 },
+      { about: NO_SUBJECT, count: 1 },
+      { about: "tooling", count: 1 },
     ]);
+    expect(subjectsOf([])).toEqual([]);
+  });
+
+  it("come the newest first, or the oldest first with the undated still last", () => {
+    const dated = [fact("new", "", "x", "2026-12-12T10:00:00.000Z"), fact("mid", "", "x", "2026-12-10T10:00:00.000Z"), fact("old", "", "x", "2026-11-01T10:00:00.000Z"), fact("hand", "", "x", "")];
+    expect(orderFacts(dated, "newest").map((f) => f.name)).toEqual(["new", "mid", "old", "hand"]);
+    expect(orderFacts(dated, "oldest").map((f) => f.name)).toEqual(["old", "mid", "new", "hand"]);
+    expect(dated.map((f) => f.name)).toEqual(["new", "mid", "old", "hand"]);
   });
 
   it("are searched by every word, in the text, the subject, the author and the name", () => {
@@ -85,5 +93,87 @@ describe("a fact's day and age", () => {
     expect(daysOld("2026-12-11T09:00:00.000Z", now)).toBe(0);
     expect(daysOld("2027-01-01T00:00:00.000Z", now)).toBe(0);
     expect(daysOld("", now)).toBeNull();
+  });
+});
+
+describe("what a new session reads at launch", () => {
+  const plain = (name: string, text: string) => ({ name, about: "", text, at: "", by: "", version: name });
+
+  it("lists a fact as the launch block does, each part on one line", () => {
+    expect(factLine(fact("a", "tooling", "pnpm is\nbroken", "2026-12-11T14:03:22.000Z"))).toBe("- tooling: pnpm is broken (Flash, 2026-12-11)");
+    expect(factLine(plain("b", "no header at all"))).toBe("- no header at all");
+  });
+
+  it("takes twenty facts at most", () => {
+    const facts = Array.from({ length: 25 }, (_, index) => plain(`t${index}`, `t${index}`));
+    expect([...launchNames(facts)]).toEqual(facts.slice(0, 20).map((f) => f.name));
+  });
+
+  it("takes the newest within 2,000 characters, and stops at the first that would pass them", () => {
+    // Lines of 482 characters: four make 1,928, a fifth would pass 2,000.
+    expect(launchNames(Array.from({ length: 6 }, (_, index) => plain(`x${index}`, "x".repeat(480)))).size).toBe(4);
+    // Exactly 2,000 fits, in characters: lines of 100, twenty of them.
+    expect(launchNames(Array.from({ length: 20 }, (_, index) => plain(`y${index}`, "y".repeat(98)))).size).toBe(20);
+    expect(launchNames(Array.from({ length: 20 }, (_, index) => plain(`é${index}`, "é".repeat(98)))).size).toBe(20);
+    // A smaller one after the first that does not fit is not taken.
+    expect([...launchNames([plain("big", "z".repeat(1990)), plain("next", "z".repeat(100)), plain("small", "s")])]).toEqual(["big"]);
+  });
+});
+
+describe("what a fact's row leads with", () => {
+  it("is a short lead-in up to its colon", () => {
+    expect(factHead("BOS-Frontend canvas: a real double-click is click, click, dblclick. Test all three.")).toEqual({ head: "BOS-Frontend canvas:", rest: " a real double-click is click, click, dblclick. Test all three." });
+  });
+
+  it("is else the first sentence, or a first line", () => {
+    expect(factHead("Remi Retry reuses the tail reply row. A turn whose workflow ended is forked.")).toEqual({ head: "Remi Retry reuses the tail reply row.", rest: " A turn whose workflow ended is forked." });
+    expect(factHead("Release notes\nThey come from the commit subjects")).toEqual({ head: "Release notes", rest: "\nThey come from the commit subjects" });
+  });
+
+  it("skips colons and stops inside brackets and code, and abbreviations", () => {
+    expect(factHead('Template (verified: hosts refused) works with {"allow": []} too. Isolate it.')?.head).toBe('Template (verified: hosts refused) works with {"allow": []} too.');
+    expect(factHead("Run `a: b` first, e.g. twice. Then go.")?.head).toBe("Run `a: b` first, e.g. twice.");
+  });
+
+  it("is nothing when the text gives none, or it would be the whole fact", () => {
+    expect(factHead("Run vitest with three workers.")).toBeNull();
+    expect(factHead(`${"word ".repeat(40)}and on.`)).toBeNull();
+    expect(factHead(`A lead-in far too long to be one ${"word ".repeat(20)}: then the fact.`)).toBeNull();
+  });
+});
+
+describe("a fact's code", () => {
+  const code = (text: string) => factSpans(text).filter((span) => span.kind === "code").map((span) => span.text);
+
+  it("is what stands between backticks, which go", () => {
+    expect(factSpans("Run `cli.py migrate` now")).toEqual([
+      { kind: "text", text: "Run " },
+      { kind: "code", text: "cli.py migrate" },
+      { kind: "text", text: " now" },
+    ]);
+  });
+
+  it("is a path, a file, a constant or an identifier, without its punctuation", () => {
+    expect(code("See D:/temp/figma-direct/dispatch_live.py. Start it via %LOCALAPPDATA%\\Programs, then shared/lib/api/openapi.json (by hand).")).toEqual([
+      "D:/temp/figma-direct/dispatch_live.py",
+      "%LOCALAPPDATA%\\Programs",
+      "shared/lib/api/openapi.json",
+    ]);
+    expect(code("Set PYTHONUTF8=1 and KNOWN_NOTICE_CODES; fetch_history_rows reads useRemiPanelStore.currentChatId in parts.ts")).toEqual([
+      "PYTHONUTF8=1",
+      "KNOWN_NOTICE_CODES",
+      "fetch_history_rows",
+      "useRemiPanelStore.currentChatId",
+      "parts.ts",
+    ]);
+  });
+
+  it("is not a word with one slash, a domain or a version", () => {
+    expect(code("Headless/CDP input on models.dev with Python 0.2.195, and BOS too")).toEqual([]);
+  });
+
+  it("keeps every character of the text but the backticks", () => {
+    const text = "A `b` c D:/x/y.ts, (e/f/g) done.";
+    expect(factSpans(text).map((span) => span.text).join("")).toBe(text.replace(/`/g, ""));
   });
 });
