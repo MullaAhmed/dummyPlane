@@ -6,6 +6,7 @@ import { settleNotes } from "@/nodes/note/link";
 import { isManagerNode, nodesStore, terminalOf } from "@/store/nodes";
 import { arrangedElements } from "./arrange";
 import { anchorsOf } from "./attachments";
+import { familyLaidOut, inFamilyGroup } from "./families";
 import { isDownTree, layoutSpawnTree, spawnTreeOf } from "./spawnLayout";
 import { viewOfScene } from "./sceneView";
 import { isWire, rerouteWires } from "./wires";
@@ -91,15 +92,28 @@ function treesClosedUp(elements: readonly ExcalidrawElement[], frameId: string):
     if (!tree) continue;
     for (const id of tree.ids) done.add(id);
     if (tree.ids.size < 2) continue;
+    if (inFamilyGroup(next, member.id)) {
+      next = familyLaidOut(next, member.id) ?? next;
+      continue;
+    }
     const byId = new Map(next.map((e) => [e.id, e]));
     next = layoutSpawnTree(next, spawnerOf, member.id, (id) => isManagerNode(id) || isDownTree(byId.get(id))) ?? next;
   }
   return next;
 }
 
+/** Whether one family laid out as one is all the agents the group `frameId` holds. */
+function familyAlone(elements: readonly ExcalidrawElement[], frameId: string): boolean {
+  const agents = membersOf(elements, frameId).filter((m) => nodeKindOf(m) === "terminal" && terminalOf(nodesStore.getState().nodes[m.id])?.decider !== true);
+  const roots = new Set(agents.map((m) => spawnTreeOf(elements, spawnerOf, m.id)?.rootId));
+  return agents.length > 1 && roots.size === 1 && inFamilyGroup(elements, agents[0].id);
+}
+
 /** `elements` with the group `frameId` laid out again where it stands, its frame fitted (see the top of this file). */
 function laidOut(before: readonly ExcalidrawElement[], frameId: string, layout: ReturnType<typeof arrangedLayoutOf>, view: Rect | null): ExcalidrawElement[] | null {
   const elements = layout ? before : treesClosedUp(before, frameId);
+  // A family and nothing else: its own layout fits the frame to it, nothing more to tidy (./familyLayout.ts).
+  if (!layout && familyAlone(elements, frameId)) return elements === before ? null : [...elements];
   const input = { elements, parentOf: spawnerOf, isMinimized, attachedTo: anchorsOf(elements), only: [frameId], scope: "selection" as const, view };
   // In the layout and the order it kept, as the spawn reflow lays it out (./spawnTree.ts `laidOutInGroup`); else tidied
   // as the canvas's Arrange tidies a group, no layout written on it.

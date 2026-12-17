@@ -117,7 +117,7 @@ describe("noteChanges: what the canvas did, between gestures", () => {
     const seen = new Map<string, Rect>();
     expect(noteChanges([host, note], seen).size).toBe(0);
     const relinks = noteChanges([host, moved(note, { x: 800, y: 120 })], seen);
-    expect(relinks.get("n1")).toEqual({ of: "batman", x: "right", dx: 80, y: "top", dy: 120 });
+    expect(relinks.get("n1")).toEqual({ of: "batman", x: "right", dx: 80, y: "top", dy: 120, byHand: true });
     const kept = settleNotes(relinkNotes([host, moved(note, { x: 800, y: 120 })], relinks));
     expect(at(kept, "n1")).toEqual({ x: 800, y: 120 });
   });

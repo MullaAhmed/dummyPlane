@@ -5,6 +5,7 @@ import { boxOfElements } from "@/canvas/drawings";
 import { nodeKindOf, type NodeKind } from "@/canvas/nodeElement";
 import { placeBeside } from "./placeBeside";
 import { anchorsOf, isGroupItem, isKeptOut, withoutKeptOut } from "./attachments";
+import { withFamilyLaidOut } from "./families";
 import { overlap } from "./groupLayout";
 import { groupingOf, wholeDrawings, withNewGroup } from "./selectionGroup";
 import { spawnTreeOf, type ParentOf } from "./spawnLayout";
@@ -278,7 +279,9 @@ export function besideAgentWhole(elements: readonly ExcalidrawElement[], ids: Re
   const spot = placed[at];
   const [dx, dy] = [spot.x - box.x, spot.y - box.y];
   const moved = members.map((m) => newElementWith(m, { x: m.x + dx, y: m.y + dy, frameId: spot.frameId }));
-  return [...placed.slice(0, at), ...moved, ...placed.slice(at + 1)];
+  const standing = [...placed.slice(0, at), ...moved, ...placed.slice(at + 1)];
+  // Now that it is the agent's drawing again, and not a box: the place its family's layout gives it (./familyLayout.ts).
+  return withFamilyLaidOut(standing, agentId) ?? standing;
 }
 
 /**

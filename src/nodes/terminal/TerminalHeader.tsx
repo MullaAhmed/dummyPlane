@@ -8,6 +8,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { latestCard } from "@/kanban/carried";
 import { Button } from "@/components/ui/button";
 import { RoleMark } from "@/components/marks";
 import { accountsMessages } from "@/accounts/messages";
@@ -30,7 +31,7 @@ import { RouterFollowItem, routerInertText } from "@/mission/RouterToggle";
 import { cn } from "@/lib/utils";
 import { isAsleep, type TerminalPayload } from "@/nodes/types";
 import type { AgentActivity } from "@/store/agentActivity";
-import { nodesStore } from "@/store/nodes";
+import { nodesStore, useNodes } from "@/store/nodes";
 import { useRestarting, type TerminalStatus } from "@/store/terminalStatus";
 import { switchedAgent } from "./launch";
 import { leaveShellAgent } from "./shellAgent";
@@ -248,9 +249,16 @@ export function TerminalHeader(props: {
   const roleWord = useMessages(autonomyMessages).mark.decider;
   const running = status.state === "running";
   const shown = payload.name || meta.label;
-  // A sub-agent says under its name what it was asked (spawn_agent); its tooltip says the rest.
+  // A sub-agent says beside its name what it was asked (spawn_agent); its tooltip says the rest.
   const { spawnedBy, task, title, staleTitle } = payload;
   const spawned = useMemo(() => spawnedTask({ spawnedBy, task, title, staleTitle }), [spawnedBy, task, title, staleTitle]);
+  // One that carries a card of a board (spawn_agent's `card`) says which instead: no line joins it to the board in its
+  // family's group (@/agents/wireRest), so its header does. Until its work is done, which lets the card go.
+  const carried = latestCard(payload);
+  const card = useNodes((s) => {
+    const board = carried && s.nodes[carried.board];
+    return board?.kind === "kanban" ? board.payload.cards[carried!.card]?.title : undefined;
+  });
   const name = (
     <NameField
       value={shown}
@@ -300,8 +308,8 @@ export function TerminalHeader(props: {
           <RoleMark color={ROLES[role].color} label={ROLES[role].label} data-role={role} />
         </Hint>
       )}
-      {/* Renaming, the 28px field takes the row alone: with the task line under it, it would not fit in 36px. */}
-      {spawned && !editing ? <NodeTitle name={name} line={spawned.line} detail={spawned.detail} /> : name}
+      {/* Renaming, the field takes the row alone. */}
+      {spawned && !editing ? <NodeTitle name={name} line={card ? t.card(card) : spawned.line} detail={spawned.detail} /> : name}
       {/* At any width, beside the name: the name truncates first. */}
       {payload.coordinator && !editing && <ManagerBadge />}
       {/* The one that answers for the user: its role beside its name, as a Manager's, once its name no longer says it. */}

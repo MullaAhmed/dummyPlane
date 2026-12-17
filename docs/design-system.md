@@ -442,11 +442,21 @@ Press rule: `active:scale-[0.97]` sets the CSS `scale` property, not `transform`
 
 A wire is an Excalidraw elbow arrow marked `customData.dummyplane.kind === "wire"` (`src/agents/wires.ts`), 2px, no heads, drawn in the palette's accent. A message passing over it runs a light along it (`WireActivity`, see Motion). What a wire is reads from its stroke and its place, never from its colour alone:
 
-- A team link (Fleet to a group or a terminal), an agent link ("+ Link"), a spawn wire (`spawn_agent`, from the parent to the sub-agent): solid.
+- A team link (Fleet to a group or a terminal), an agent link ("+ Link"), a spawn wire (`spawn_agent`, from the parent to the sub-agent): solid. A Decider's wire to an agent it answers for: dotted.
 - A talk wire: dashed, in the same colour. It forms when a message passes between two terminals, a Fleet or a Kanban board that no wire joins yet (`talk` in `src/agents/talkWires.ts`). It is saved with the scene, is no undo step, and never puts an agent on a Fleet's team; linking the two by hand turns it solid.
 - A mission's wires: its Fleet to its board, its board to its Manager. Plain solid wires; a Kanban board is a wire's end.
 
-The Manager's team is a vertical tree, not the left-to-right flowchart of other spawn trees (`src/agents/treeLayout.ts`): the Manager on top, each agent's sub-agents under it in rows of at most four that wrap (twelve agents read as a 4×3 grid, about a screen's shape), the rows left-aligned on the parent, `GROUP_GAP` (96px) between a parent and its first row and between rows, `COLUMN_GAP` (32px) between siblings. Each wire leaves its parent's bottom middle and enters its child's top middle. A first-row child's wire goes down to the middle of the gap, across, down; a later row's runs down a riser 16px left of the rows and across in the middle of the gap above its row. No wire crosses a node. Every reflow redraws a wire whose route went astray, so a drag or a closed agent leaves the tree tidy again.
+A wire is also a permission: a board's cards, who messages whom and who opened whom are read off the scene. One that says what another line says already is not drawn, and stays (`withWiresHidden`, `src/agents/wires.ts`; `isHiddenWire`): clear and locked, so the pointer, the selection and the eraser never meet it. Never delete one to tidy the canvas, and never skip creating one.
+
+A family's group (an agent and the sub-agents it opened, `src/agents/familyLayout.ts`) has one line per agent:
+
+- The parent stands on the left, what it made (boards, outputs, drawings, its quick note) under it; its sub-agents in one column right of it, `GROUP_GAP` away and `ROW_GAP` apart, theirs in the next column. What a sub-agent with none of its own made stands right of it. The frame fits what it holds, both ways.
+- One trunk out of the parent's right side, a branch into the middle of each sub-agent's left side; one line straight down from the parent to what is under it.
+- Not drawn at rest (`src/agents/wireRest.ts`): a sub-agent's link to a board, or to the Decider, that one of its spawners in the group has too (its header names its card instead: "Card: …"). A board linked by hand that the parent is not wired to keeps its line.
+- A place is the user's only when they dragged a node there (`byHand`), by more than a nudge: a pin alone may be the app's.
+- Not a mission's group, a Manager's team, a Fleet's family, nor a group whose own Arrange gave it another layout.
+
+The Manager's team is a vertical tree, not the left-to-right layout of a family's group nor the flowchart of the spawn trees outside one (`src/agents/treeLayout.ts`): the Manager on top, each agent's sub-agents under it in rows of at most four that wrap (twelve agents read as a 4×3 grid, about a screen's shape), the rows left-aligned on the parent, `GROUP_GAP` (96px) between a parent and its first row and between rows, `COLUMN_GAP` (32px) between siblings. Each wire leaves its parent's bottom middle and enters its child's top middle. A first-row child's wire goes down to the middle of the gap, across, down; a later row's runs down a riser 16px left of the rows and across in the middle of the gap above its row. No wire crosses a node. Every reflow redraws a wire whose route went astray, so a drag or a closed agent leaves the tree tidy again.
 
 ## Colour rules
 

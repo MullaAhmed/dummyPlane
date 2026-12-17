@@ -27,6 +27,10 @@ export interface NoteLink {
   /** And down: its top, or its bottom for a note under it. */
   y: "top" | "bottom";
   dy: number;
+  /** Its host's family put it under the host with what the host made (@/agents/familyLayout): it stands with it, however far down. */
+  stacked?: true;
+  /** The user moved it there: their place for it, which no layout of its host's family changes. */
+  byHand?: true;
 }
 
 /** The mark on an agent's own quick note, in its element's `customData` (./agentNote.ts). */
@@ -86,7 +90,7 @@ export function noteLinkOf(element: ExcalidrawElement): NoteLink | null {
   if (!raw || typeof raw.of !== "string" || !raw.of) return null;
   const { dx, dy } = raw;
   if (typeof dx !== "number" || !Number.isFinite(dx) || typeof dy !== "number" || !Number.isFinite(dy)) return null;
-  return { of: raw.of, x: raw.x === "left" ? "left" : "right", dx, y: raw.y === "bottom" ? "bottom" : "top", dy };
+  return { of: raw.of, x: raw.x === "left" ? "left" : "right", dx, y: raw.y === "bottom" ? "bottom" : "top", dy, ...(raw.stacked === true ? { stacked: true as const } : {}), ...(raw.byHand === true ? { byHand: true as const } : {}) };
 }
 
 /** A note element's `customData` with `link`. */
@@ -124,7 +128,7 @@ export function noteSpotFor(link: NoteLink, host: Rect): { x: number; y: number 
 
 export function sameLink(a: NoteLink | null, b: NoteLink | null): boolean {
   if (!a || !b) return a === b;
-  return a.of === b.of && a.x === b.x && a.y === b.y && Math.abs(a.dx - b.dx) <= 0.5 && Math.abs(a.dy - b.dy) <= 0.5;
+  return a.of === b.of && a.x === b.x && a.y === b.y && a.stacked === b.stacked && a.byHand === b.byHand && Math.abs(a.dx - b.dx) <= 0.5 && Math.abs(a.dy - b.dy) <= 0.5;
 }
 
 /** The live hosts of the scene by id. */
@@ -162,6 +166,11 @@ export function noteHostsOf(elements: readonly ExcalidrawElement[]): Record<stri
   return out;
 }
 
+/** The ids of the notes a family's layout put under their host (`NoteLink.stacked`). */
+export function stackedNoteIds(elements: readonly ExcalidrawElement[]): string[] {
+  return elements.filter((e) => isNote(e) && noteLinkOf(e)?.stacked === true).map((e) => e.id);
+}
+
 /** The ids of the notes that stand beside a live host. */
 export function attachedNoteIds(elements: readonly ExcalidrawElement[]): Set<string> {
   return new Set([...notesByHost(elements).values()].flat().map((e) => e.id));
@@ -183,12 +192,13 @@ export function notesAt(host: Rect, notes: readonly ExcalidrawElement[]): Rect[]
 
 /**
  * Where the notes of a host standing at `host` go, each at its link's place beside it (`notesAt`), but for one the user
- * left apart from it (`standsApart`: moved off by hand, far from it and from its stack). `notes`, the host's (`notesOf`).
+ * left apart from it (`standsApart`: moved off by hand, far from it and from its stack; never one `stacked` under it). `notes`, the host's (`notesOf`).
  * What a group's frame holds with its member (src/agents/frameFit.ts): an agent's note stands in its group, beside it.
  */
 export function notesStandingWith(host: Rect, notes: readonly ExcalidrawElement[]): Rect[] {
-  const spots = notesAt(host, notes);
-  return spots.filter((spot, i) => !standsApart(spot, host, [...spots.slice(0, i), ...spots.slice(i + 1)]));
+  const linked = notes.filter((note) => noteLinkOf(note) !== null);
+  const spots = notesAt(host, linked);
+  return spots.filter((spot, i) => noteLinkOf(linked[i])!.stacked === true || !standsApart(spot, host, [...spots.slice(0, i), ...spots.slice(i + 1)]));
 }
 
 /**
@@ -271,7 +281,9 @@ export function noteChanges(elements: readonly ExcalidrawElement[], seen: Map<st
     // stack beside a terminal that shrinks to a card and grows back comes back where it was.
     const spot = noteSpotFor(noteLinkOf(note)!, host);
     if (Math.abs(spot.x - note.x) <= 0.5 && Math.abs(spot.y - note.y) <= 0.5) continue;
-    relinks.set(note.id, linkFor(host.id, note, host));
+    // Nudged, one a layout stacked under its host was given no other place: it goes back (`settleNotes`).
+    if (noteLinkOf(note)!.stacked && Math.hypot(spot.x - note.x, spot.y - note.y) <= NOTE_GAP) continue;
+    relinks.set(note.id, { ...linkFor(host.id, note, host), byHand: true });
   }
   for (const e of elements) if (!e.isDeleted && (isNote(e) || hosts.has(e.id))) seen.set(e.id, rectOf(e));
   return relinks;
@@ -400,7 +412,8 @@ export function notesClearOfNodes<T extends ExcalidrawElement>(elements: readonl
     const spot = spots.get(e.id);
     const host = spot ? hostOf(e, hosts) : null;
     if (!spot || !host) return e;
-    return changed(e, { x: spot.x, y: spot.y, customData: withNoteLink(e.customData, linkFor(host.id, spot, host)) } as Partial<T>);
+    const link = { ...linkFor(host.id, spot, host), ...(noteLinkOf(e)!.byHand ? { byHand: true as const } : {}) };
+    return changed(e, { x: spot.x, y: spot.y, customData: withNoteLink(e.customData, link) } as Partial<T>);
   });
 }
 

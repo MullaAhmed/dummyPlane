@@ -31,16 +31,17 @@ export function NodeHeaderEnd({ className, ...props }: ComponentProps<"div">) {
 }
 
 /**
- * A node's name over what it was asked (a sub-agent's task), within the 36px
- * row: two 16px lines, the name as ever, then the task on one 12px line in the
- * secondary text role, ellipsed. Its whole line and an excerpt of the task show
- * in a tooltip; the line is a button, so the keyboard reaches it too. It gives
- * way like the name: the header's end never shrinks.
+ * A node's name and what it was asked (a sub-agent's card or its task), on one
+ * line: the name as ever, then the rest in the secondary text role, which gives
+ * way before the name does. Over one another, as they were, both were cut at the
+ * zoom a canvas of agents is watched at: the chrome's text grows against it
+ * (17.5px at 60 %), and the row is 36px. The whole line and an excerpt of the
+ * task show in a tooltip; the line is a button, so the keyboard reaches it too.
  */
 export function NodeTitle(props: { name: ReactNode; line: string; detail: string; tail?: string }) {
   const { name, line, detail, tail } = props;
   return (
-    <div data-node-title className="flex min-w-0 flex-col leading-4">
+    <div data-node-title className="flex min-w-0 items-baseline gap-2">
       {name}
       <Tooltip>
         <TooltipTrigger asChild>
@@ -48,7 +49,7 @@ export function NodeTitle(props: { name: ReactNode; line: string; detail: string
             type="button"
             data-task-line
             className={cn(
-              "min-w-0 rounded-sm text-left dp-chrome-text text-dp-text-2 outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70",
+              "min-w-0 shrink-[9999] rounded-sm text-left dp-chrome-text text-dp-text-2 outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70",
               tail === undefined ? "truncate" : "flex",
             )}
           >

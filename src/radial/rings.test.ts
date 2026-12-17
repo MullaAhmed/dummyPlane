@@ -205,11 +205,11 @@ describe("the rings", () => {
       nodesStore.setState({ nodes: rest });
     };
     try {
-      // Batman's family, in the spawn flowchart: the tree ticked, said to be its flowchart; Grid is the canvas's.
+      // Batman's family, each right of who opened it: the tree ticked, and says so; Grid is the canvas's.
       showing([terminal("batman", 0), terminal("robin", 900), frame()]);
       for (const slot of [RINGS.group[5]!, viaTerminal]) {
         expect(ticked(slot)).toEqual(["Tree"]);
-        expect(notes(slot)).toEqual(["the canvas's saved layout", null, null, null, null, null, "this group's flowchart"]);
+        expect(notes(slot)).toEqual(["the canvas's saved layout", null, null, null, null, null, "who opened whom"]);
       }
       // Laid out by its own Arrange in 2 columns: those, kept as its agents open and close.
       showing([terminal("batman", 0), terminal("robin", 900), frame("columns-2")]);

@@ -108,7 +108,7 @@ describe("a group's frame grown by its spawn tree's layout", () => {
 });
 
 describe("what goes with a group, outside its frame", () => {
-  it("is gone around by a new sub-agent, never covered: a member's board is the group's, and makes no room", () => {
+  it("is never covered by a new sub-agent: a member's board the frame grows over comes into it, beside its agent", () => {
     nodesStore.setState({ nodes: { root: record(), a: record("root"), b: record("root") } });
     const root = node("terminal", "root", PADDING, PADDING_TOP, "g");
     const a = node("terminal", "a", root.x + W + GROUP_GAP, root.y, "g");
@@ -125,8 +125,11 @@ describe("what goes with a group, outside its frame", () => {
     const scene = withWire([root, a, frame, board], "root", "a", "calm", true);
     const placed = withWire(placeTerminal(scene, node("terminal", "b", 0, 0), "g"), "root", "b", undefined, true);
     const after = spawnLayoutOf(placed, "b") ?? placed;
-    expect(overlap(get(after, "b"), get(after, "board"))).toBe(0);
-    expect(at(after, "board")).toEqual(at(scene, "board"));
+    for (const id of ["root", "a", "b"]) expect(overlap(get(after, id), get(after, "board")), id).toBe(0);
+    expect(get(after, "board").frameId).toBe("g");
+    expect(at(after, "board")).toEqual({ x: get(after, "a").x + W + NODE_GAP, y: get(after, "a").y });
+    // Its siblings keep the one column, whatever the board's place was.
+    expect(at(after, "b").x).toBe(at(after, "a").x);
   });
 });
 

@@ -23,8 +23,8 @@ export const radialMessages = defineMessages(
     savedLayout: "the saved layout",
     /** A group's Arrange: under the layout the group's own Arrange gave it, which it keeps as its agents open and close. */
     groupLayout: "this group's layout",
-    /** A group's Arrange: under the tree, marked for a family laid out as the spawn flowchart (sub-agents right of their spawner). */
-    groupFlowchart: "this group's flowchart",
+    /** A group's Arrange: under the tree, marked for an agent and its sub-agents that no Arrange of the group's laid out: each right of who opened it (@/agents/familyLayout). */
+    groupFamily: "who opened whom",
     /** A group's Arrange: under the saved layout when the group stands in another one, or in none. */
     canvasLayout: "the canvas's saved layout",
     /** Under the name of the agent marked in Other agent's arc, in the hub: the one of the canvas ring's first wedge. */

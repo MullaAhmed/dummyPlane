@@ -47,7 +47,7 @@ const LAYOUT_ICONS: Record<ArrangeLayout, RingSlot["icon"]> = {
 /**
  * The arc of an Arrange wedge: the seven layouts of Settings → Arrange layout, in its order, the one its target stands
  * in marked (src/agents/groupLayoutNow.ts): for the canvas or a selection the saved one, for a group its own (the
- * layout its Arrange gave it, or the tree for a family's flowchart), none for a group that keeps none; the hub says
+ * layout its Arrange gave it, or the tree for a family, who opened whom), none for a group that keeps none; the hub says
  * which, and names the saved one when the group's differs. A pick arranges `targetOf` its context in that layout
  * (src/agents/arrangeAs.ts), as the palette's Arrange as… does: picked for the whole canvas, the layout is the setting
  * too; for a group or a selection, it is used once.
@@ -63,7 +63,7 @@ export function arrangePetals(targetOf: (ctx: CommandContext) => ArrangeTarget |
     const note = (ctx: CommandContext, layout: ArrangeLayout) => {
       const t = messages(radialMessages);
       const { saved, layout: now, whose } = shown(ctx);
-      if (now === layout) return whose === "flowchart" ? t.groupFlowchart : whose === "group" ? t.groupLayout : t.savedLayout;
+      if (now === layout) return whose === "flowchart" ? t.groupFamily : whose === "group" ? t.groupLayout : t.savedLayout;
       // A group in another layout, or in none: the saved one is the canvas's, not the group's.
       return layout === saved ? t.canvasLayout : null;
     };

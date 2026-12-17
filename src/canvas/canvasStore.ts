@@ -132,6 +132,9 @@ interface CanvasState {
   /** Each quick note's host, while that terminal or Fleet is on the canvas (src/nodes/note/link.ts). */
   noteHosts: Record<string, string>;
   setNoteHosts: (hosts: Record<string, string>) => void;
+  /** The quick notes a family's layout put under their host with what it made (src/agents/familyLayout.ts): they stand with it. */
+  stackedNotes: string[];
+  setStackedNotes: (ids: string[]) => void;
   /** The node Excalidraw lets the pointer into (its active embeddable), null when none: the others keep out of the Tab order (NodeHost). */
   activeNode: string | null;
   setActiveNode: (id: string | null) => void;
@@ -179,6 +182,11 @@ export const canvasStore = createStore<CanvasState>()((set, get) => ({
     const current = get().noteHosts;
     const ids = Object.keys(hosts);
     if (ids.length !== Object.keys(current).length || ids.some((id) => current[id] !== hosts[id])) set({ noteHosts: hosts });
+  },
+  stackedNotes: [],
+  setStackedNotes: (ids) => {
+    const current = get().stackedNotes;
+    if (ids.length !== current.length || ids.some((id, i) => id !== current[i])) set({ stackedNotes: ids });
   },
   links: {},
   setLinks: (links) => {

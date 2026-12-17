@@ -43,11 +43,13 @@ import { MAX_SPAWN_DEPTH, markLaunching, spawnDepth } from "./spawnFamily";
 import { groupItemAnchors } from "./attachments";
 import { missionBlockOf } from "./missionLayout";
 import { draggedNow, withFamilyGroup, type FamilyOptions } from "./spawnGroup";
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { PresetChoice } from "./spawnPreset";
 import { reflowSpawnTree, spawnedBy, spawnLayoutOf } from "./spawnTree";
 import { noteSpawned } from "@/suggestions/watch";
 import { clip, taskSummary } from "./taskSummary";
 import { addTerminal, placeTerminal, type PlaceTerminal } from "./terminals";
+import { inFamilyGroup, withChildInFamily } from "./families";
 import { laneCovers } from "./laneCover";
 import { withBoardLink, withWire } from "./wires";
 
@@ -124,13 +126,15 @@ const refuse = (text: string): SpawnResult => ({ text, error: true });
  * of its parent, and with the Agents panel in the lane that may be under it (sub-agents-and-outputs
  * 09-11: Flash beside Batman, under the panel), while its placement kept it clear (laneCovers, freeCellClear). It is
  * then pinned there, as a node moved by hand: later layouts leave it, and lay out its own children from it. Not when
- * the lane is free, nor when its placement could not keep it clear either: the layout decides then, as before.
+ * the lane is free, nor when its placement could not keep it clear either: the layout decides then, as before. Nor in
+ * its family's group (./familyLayout.ts): one kept apart there broke the one column that says who belongs to whom, and
+ * its arrival notice shows it wherever it opened.
  */
 function keptOffLane(workspaceId: string, childId: string): boolean {
   const covers = laneCovers(workspaceId);
   const elements = sceneAccess(workspaceId)?.elements();
   const placed = elements?.find((e) => e.id === childId && !e.isDeleted);
-  if (covers.length === 0 || !elements || !placed) return false;
+  if (covers.length === 0 || !elements || !placed || inFamilyGroup(elements, childId)) return false;
   const underLane = (e: { x: number; y: number; width: number; height: number }) => covers.some((cover) => overlap(e, cover) > 0);
   if (underLane(placed)) return false;
   const laid = spawnLayoutOf(elements, childId)?.find((e) => e.id === childId);
@@ -599,10 +603,14 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   // scrolled to nor named: the group arrives quietly, as its agent does.
   const place: PlaceTerminal = (elements, child) => {
     const family = familyPantheon ? withFamilyGroup(elements, parentId, spawnedBy, familyOptions(workspaceId, familyPantheon)) : null;
-    // Out from under an occupied lane: it arrives without moving the view (agents/laneCover.ts).
-    const placed = placeTerminal(family?.elements ?? elements, child, group?.id ?? family?.frameId ?? null, laneCovers(workspaceId));
+    const scene = family?.elements ?? elements;
+    const groupId = group?.id ?? family?.frameId ?? null;
     // Wired to the board of the card it carries, in the same undo step.
-    return withWire(card ? withBoardLink(placed, child.id, card.board) : placed, parentId, child.id, undefined, true);
+    const wired = (placed: readonly ExcalidrawElement[]) => withWire(card ? withBoardLink(placed, child.id, card.board) : placed, parentId, child.id, undefined, true);
+    // In its family's group, its place in the family's column at once, the frame grown by that much and no more.
+    const joined = groupId ? withChildInFamily(scene, child, parentId, groupId, wired) : null;
+    // Elsewhere, out from under an occupied lane: it arrives without moving the view (agents/laneCover.ts).
+    return joined ?? wired(placeTerminal(scene, child, groupId, laneCovers(workspaceId)));
   };
   // It arrives on its own: the user may be typing, so it neither scrolls the view nor takes the keyboard.
   const childId = await addTerminal(workspaceId, payload, center, group?.id ?? null, quietly("spawn"), place);

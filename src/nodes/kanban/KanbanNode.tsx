@@ -37,6 +37,7 @@ import {
   type DuePreset,
 } from "@/kanban/board";
 import { useBoardAgents, type BoardAgents } from "@/kanban/carrierState";
+import { keptActive } from "@/canvas/keptActive";
 import { withBoardWidth } from "@/kanban/place";
 import { removeCardUndoable as removeCardWithUndo, removeColumnUndoable as removeColumnWithUndo } from "@/kanban/undoable";
 import { kanbanWidth } from "@/kanban/width";
@@ -147,7 +148,7 @@ function removeCardUndoable(nodeId: string, cardId: string, t: Messages) {
 function fitWidth(nodeId: string, columnCount: number) {
   const api = canvasStore.getState().api;
   const next = api ? withBoardWidth(api.getSceneElementsIncludingDeleted(), nodeId, kanbanWidth(columnCount)) : null;
-  if (api && next) api.updateScene({ elements: next, captureUpdate: CaptureUpdateAction.NEVER });
+  if (api && next) api.updateScene({ elements: next, ...keptActive(api.getAppState?.(), next), captureUpdate: CaptureUpdateAction.NEVER });
 }
 
 /** A Kanban board on the canvas (issue #29): columns of cards, dragged between them or onto a terminal. */

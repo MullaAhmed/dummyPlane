@@ -20,6 +20,7 @@ import { CLOSED_WITHIN_DAYS, moveCardWithGithub } from "@/kanban/github";
 import { kanbanMessages } from "@/kanban/messages";
 import { missionColumnsMoved, type MissionColumn } from "@/kanban/missionLink";
 import { removeCardUndoable, removeColumnUndoable, type RemovedCard, type RemovedColumn } from "@/kanban/undoable";
+import { kanbanWidth } from "@/kanban/width";
 import { missionCardChanged, missionCardUndone, missionColumnChanged, missionColumnUndone, type CardVerb, type ColumnChange } from "@/mission/boardEdits";
 import { oneLine, sameName } from "@/mission/mission";
 import { kanbanNodeMessages } from "@/nodes/kanban/messages";
@@ -1060,7 +1061,8 @@ async function openBoard(nodeId: string, args: Record<string, unknown>): Promise
   const now = sceneAccess(workspaceId);
   const caller = now?.elements().find((e) => e.id === nodeId && !e.isDeleted);
   if (!now || !caller) return refused(now ? b.gone : t().links.noCanvas);
-  const attached = { ...element, customData: { ...element.customData, attachedTo: nodeId } } as ExcalidrawElement;
+  // As wide as its node makes it once shown: what it stands beside does not move a second time.
+  const attached = { ...element, width: kanbanWidth(payload.columns.length), customData: { ...element.customData, attachedTo: nodeId } } as ExcalidrawElement;
   // Beside its caller under what it made before, into its group, made around them when it stands in none (@/agents/agentWork).
   now.write(withBoardLink(withItemPlaced(now.elements(), attached, nodeId, { ...linkGroupOptions(workspaceId), isMissionBoard }, laneCovers(workspaceId)), nodeId, element.id));
   if (!boardLinksOf(now.elements(), nodeId).includes(element.id)) return refused(b.notWiredAfterAll(draft.title, element.id));

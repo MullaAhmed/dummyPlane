@@ -1,0 +1,108 @@
+import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { groupInfoOf } from "@/canvas/groups";
+import { nodeKindOf } from "@/canvas/nodeElement";
+import { anchorsOf } from "./attachments";
+import { familiesOf, makerOf, type Family } from "./familyLayout";
+import { liveNodes, type IsDownRoot, type ParentOf } from "./spawnLayout";
+import { isDeciderWire, isHiddenWire, isSpawnWire, isTalkWire, isWire, wireFlagsOf, withWireFlags, withWiresHidden } from "./wires";
+
+/**
+ * Which wires of a family's group are not drawn (`withWiresHidden`, ./wires.ts): those that say what another line says
+ * already. Nineteen wires joined nine sub-agents in the user's group of 2026-12-17, eight of them to one board that their
+ * parent was wired to as well.
+ *
+ * A wire is a permission too (a board's cards, who messages whom): none is deleted nor left undone here, and every tool
+ * reads them as before. What is hidden is hidden only while the line that stands for it is there: a board the parent is
+ * not wired to, linked to its sub-agent by hand, keeps its line.
+ */
+
+/** A live wire between two live ends. */
+interface Joined {
+  wire: ExcalidrawElement;
+  start: string;
+  end: string;
+}
+
+function joinedWires(elements: readonly ExcalidrawElement[], live: ReadonlyMap<string, ExcalidrawElement>): Joined[] {
+  return elements.flatMap((e) => {
+    if (e.isDeleted || e.type !== "arrow" || !isWire(e)) return [];
+    const { startBinding, endBinding } = e as ExcalidrawArrowElement;
+    if (!startBinding || !endBinding || !live.has(startBinding.elementId) || !live.has(endBinding.elementId)) return [];
+    return [{ wire: e, start: startBinding.elementId, end: endBinding.elementId }];
+  });
+}
+
+/**
+ * `elements` with the wires that repeat another line not drawn, and every other one drawn; and no wire left on a
+ * family's trunk whose two ends are no longer of one family (its group arranged in another layout, ungrouped), the line to
+ * what an agent made straight down to it where it stands under it. Who
+ * spawned whom is the nodes' (`parentOf`). The scene itself when that is so already.
+ */
+export function wiresAtRest<T extends ExcalidrawElement>(elements: readonly T[], parentOf: ParentOf, isDownRoot: IsDownRoot): readonly T[] {
+  if (!elements.some((e) => !e.isDeleted && e.type === "arrow" && isWire(e))) return elements;
+  const families = familiesOf(elements, parentOf, isDownRoot);
+  const live = liveNodes(elements);
+  const wires = joinedWires(elements, live);
+  const hidden = new Set(families.flatMap((family) => repeatedLinks(family, wires, live)));
+  const homes = new Map(families.flatMap((family, i) => [...family.ids].map((id) => [id, i] as const)));
+  // A folded group's agents are off the canvas: its wires stay as they were until it unfolds.
+  const folded = new Set(elements.filter((e) => !e.isDeleted && groupInfoOf(e)?.folded).map((e) => e.id));
+  const asleep = (id: string) => folded.size > 0 && folded.has(live.get(id)?.frameId ?? "");
+  for (const { wire, start, end } of wires) if (isHiddenWire(wire) && (asleep(start) || asleep(end))) hidden.add(wire.id);
+  // Down to what stands under its parent, drawn so from the start: the wire is added once the node has its place.
+  const anchorOf = families.length > 0 ? anchorsOf(elements) : null;
+  const parentOver = (id: string): string | null => {
+    const e = live.get(id)!;
+    for (const family of families) {
+      const agent = family.ids.has(id) ? null : makerOf(e, family, anchorOf!);
+      if (agent && (family.children[agent]?.length ?? 0) > 0) return agent;
+    }
+    return null;
+  };
+  const reflagged = new Map<string, { trunk: boolean; under: boolean }>();
+  for (const { wire, start, end } of wires) {
+    if (asleep(start) || asleep(end)) continue;
+    const { trunk = false, under = false } = wireFlagsOf(wire);
+    const flags = {
+      trunk: trunk && homes.get(start) !== undefined && homes.get(start) === homes.get(end),
+      under: families.length > 0 && (parentOver(end) === start || parentOver(start) === end),
+    };
+    if (flags.trunk !== trunk || flags.under !== under) reflagged.set(wire.id, flags);
+  }
+  const routed =
+    reflagged.size === 0
+      ? elements
+      : elements.map((e) =>
+          reflagged.has(e.id)
+            ? ({ ...e, customData: withWireFlags(e, { ...wireFlagsOf(e), ...reflagged.get(e.id)! }), version: e.version + 1, versionNonce: Math.floor(Math.random() * 2 ** 31), updated: Date.now() } as T)
+            : e,
+        );
+  return withWiresHidden(routed, hidden);
+}
+
+/**
+ * The links of a family's sub-agents to a board, or to the Decider, that one of their spawners in the family has too:
+ * the parent's line stands for them, and the card a sub-agent carries is named in its header. Not its link to a board it
+ * opened itself, which stands beside it.
+ */
+function repeatedLinks(family: Family, wires: readonly Joined[], live: ReadonlyMap<string, ExcalidrawElement>): string[] {
+  const parentIn = new Map(Object.entries(family.children).flatMap(([id, kids]) => kids.map((kid) => [kid, id] as const)));
+  /** The link's kind and its two ends, the agent's first; null for a wire that is no such link. */
+  const linkOf = ({ wire, start, end }: Joined): { key: string; agent: string; wire: ExcalidrawElement } | null => {
+    if (isDeciderWire(wire)) return { key: `decider ${start}`, agent: end, wire };
+    if (isSpawnWire(wire) || isTalkWire(wire)) return null;
+    const board = [start, end].find((id) => nodeKindOf(live.get(id)!) === "kanban");
+    return board ? { key: `board ${board}`, agent: board === start ? end : start, wire } : null;
+  };
+  const links = wires.flatMap((w) => linkOf(w) ?? []);
+  const has = new Set(links.map(({ key, agent }) => `${key} ${agent}`));
+  return links
+    .filter(({ key, agent }) => {
+      if (!family.ids.has(agent) || agent === family.rootId) return false;
+      const other = live.get(key.slice(key.indexOf(" ") + 1));
+      if (other?.customData?.attachedTo === agent) return false;
+      for (let up = parentIn.get(agent); up !== undefined; up = parentIn.get(up)) if (has.has(`${key} ${up}`)) return true;
+      return false;
+    })
+    .map(({ wire }) => wire.id);
+}

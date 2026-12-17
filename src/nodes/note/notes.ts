@@ -6,7 +6,9 @@ import { withFramesHolding } from "@/agents/groupRoom";
 import { laneCovers } from "@/agents/laneCover";
 import { quietlyRemoved } from "@/agents/nodeRemoval";
 import { sceneAccess } from "@/agents/sceneAccess";
+import { keptActive } from "@/canvas/keptActive";
 import { spawnTreeOf } from "@/agents/spawnLayout";
+import { withFamilyLaidOut } from "@/agents/families";
 import { reflowSpawnTree, spawnedBy } from "@/agents/spawnTree";
 import { revealNode } from "@/canvas/arrive";
 import { canvasStore } from "@/canvas/canvasStore";
@@ -98,7 +100,8 @@ export async function addNote(hostId: string, { text = "", mark, focus = true }:
   };
   // Beside an agent in a group, it stands in the group: the frame grows to hold it, and what it then covers makes room
   // (@/agents/groupRoom), in the same step, on a canvas not shown too, where no watch fits the frames.
-  const written = [...elements, note];
+  // Beside a parent, it goes under it with what it made, its side being its sub-agents' trunk's (@/agents/familyLayout).
+  const written = withFamilyLaidOut([...elements, note], hostId) ?? [...elements, note];
   scene.write(withFramesHolding(written) ?? written);
   if (others.length > 0) reflowSpawnTree(record.workspaceId, hostId);
   if (scene.shown && focus) {
@@ -166,12 +169,6 @@ export function noteBackBeside(noteId: string) {
   // Back in its host's group: the frame grows to hold it in the same undo step (@/agents/groupRoom).
   const next = withFramesHolding(back) ?? back;
   api.updateScene({ elements: next, ...keptActive(api.getAppState(), next), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
-}
-
-/** Excalidraw knows its active node by the element object: a note being typed in stays active once `next` replaces it. */
-function keptActive({ activeEmbeddable: active }: Pick<AppState, "activeEmbeddable">, next: readonly ExcalidrawElement[]) {
-  const replaced = active ? next.find((e) => e.id === active.element.id) : undefined;
-  return active && replaced && replaced !== active.element ? { appState: { activeEmbeddable: { ...active, element: replaced as typeof active.element } } } : {};
 }
 
 /** Deleted notes back where they were, in one undo step: the toast's Undo. Their rows are saved again as they come back. */

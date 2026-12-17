@@ -4,6 +4,7 @@ import { toastError } from "@/lib/errorToast";
 import { canvasStore } from "@/canvas/canvasStore";
 import { framesFromScene, groupAt, groupInfoOf, insertIntoFrame } from "@/canvas/groups";
 import { createNodeElement } from "@/canvas/nodeElement";
+import { withWorkResized } from "@/agents/families";
 import { boundsOf, frameAround, PADDING } from "@/agents/groupLayout";
 import { withRoomForGroups } from "@/agents/groupRoom";
 import { viewportCenter } from "@/agents/placement";
@@ -58,14 +59,17 @@ export function withPlacedBoard(elements: readonly ExcalidrawElement[], element:
  * `elements` with board `nodeId` `width` wide, grown or shrunk to the right as its columns change (KanbanNode); null
  * when it is gone or already so. In a group, the frame grows to the right to keep it whole inside with the grid's
  * padding, as it grows for a new member: Excalidraw clips a child to its frame, and what it then covers moves out of
- * its way. It never shrinks.
+ * its way. It never shrinks. In a family's group the whole is laid out around it instead (@/agents/families): its
+ * sub-agents' column stands right of it.
  */
 export function withBoardWidth(elements: readonly ExcalidrawElement[], nodeId: string, width: number): readonly ExcalidrawElement[] | null {
   const board = elements.find((e) => e.id === nodeId);
   if (!board || board.isDeleted || board.width === width) return null;
+  const resized = elements.map((e) => (e === board ? newElementWith(e, { width }) : e));
+  const settled = withWorkResized(resized, nodeId);
+  if (settled) return settled;
   const frame = board.frameId ? elements.find((e) => e.id === board.frameId && !e.isDeleted && groupInfoOf(e) !== null) : undefined;
   const right = board.x + width + PADDING;
   const grown = frame && right > frame.x + frame.width ? newElementWith(frame, { width: right - frame.x }) : null;
-  const next = elements.map((e) => (e.id === nodeId ? newElementWith(e, { width }) : grown && e.id === grown.id ? grown : e));
-  return grown ? withRoomForGroups(elements, rerouteWires(next, new Set([grown.id]))) : next;
+  return grown ? withRoomForGroups(elements, rerouteWires(resized.map((e) => (e.id === grown.id ? grown : e)), new Set([grown.id]))) : resized;
 }

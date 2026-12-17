@@ -15,7 +15,7 @@ import { spawnedBy } from "./spawnTree";
  *   agents open, close, expand and minimize; or the tree, downward from a root Arrange laid out as a tree or from a
  *   mission's Manager.
  * - `flowchart`: a family that no Arrange of its own laid out, every group spawn_agent makes: who opened whom, the
- *   sub-agents in a column right of their spawner. The spawn reflow keeps it so whatever the canvas's setting says, and
+ *   sub-agents in a column right of their spawner (./familyLayout.ts). The spawn reflow keeps it so whatever the canvas's setting says, and
  *   the canvas's Arrange moves it whole. It is a tree on its side: the tree is the layout ticked for it.
  */
 export interface GroupLayout {

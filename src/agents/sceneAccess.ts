@@ -1,6 +1,7 @@
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { canvasStore } from "@/canvas/canvasStore";
+import { keptActive } from "@/canvas/keptActive";
 import { cachedElements, editStoredScene } from "@/canvas/sceneCache";
 import { workspacesStore } from "@/store/workspaces";
 
@@ -20,7 +21,7 @@ export function sceneAccess(workspaceId: string): SceneAccess | null {
     return {
       shown: true,
       elements: () => api.getSceneElementsIncludingDeleted(),
-      write: (elements) => api.updateScene({ elements, captureUpdate: CaptureUpdateAction.IMMEDIATELY }),
+      write: (elements) => api.updateScene({ elements, ...keptActive(api.getAppState?.(), elements), captureUpdate: CaptureUpdateAction.IMMEDIATELY }),
     };
   }
   if (!cachedElements(workspaceId)) return null;

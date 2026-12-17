@@ -392,7 +392,7 @@ describe("the follow watch", () => {
     canvas.set([host, { ...note, x: W + 100, y: 300, version: 2 }]);
     watch(canvas.elements(), idle, 2);
     await frame();
-    expect(noteLinkOf(canvas.elements()[1])).toEqual({ of: "batman", x: "right", dx: 100, y: "top", dy: 300 });
+    expect(noteLinkOf(canvas.elements()[1])).toEqual({ of: "batman", x: "right", dx: 100, y: "top", dy: 300, byHand: true });
     canvas.set([{ ...canvas.elements()[0], x: 1000, version: 3 }, canvas.elements()[1]]);
     watch(canvas.elements(), idle, 4);
     await frame();

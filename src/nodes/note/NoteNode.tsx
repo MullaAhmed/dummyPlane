@@ -46,7 +46,8 @@ export function NoteNode({ nodeId }: { nodeId: string }) {
   const away = useCanvas((s) => {
     const note = s.nodeRects[nodeId];
     const hostRect = hostId ? s.nodeRects[hostId] : undefined;
-    if (!note || !hostRect) return false;
+    // Under its host with what the host made, where the family's layout put it: not apart, however far down.
+    if (!note || !hostRect || s.stackedNotes.includes(nodeId)) return false;
     const siblings = Object.keys(s.noteHosts).flatMap((id) => (id !== nodeId && s.noteHosts[id] === hostId && s.nodeRects[id] ? [s.nodeRects[id]] : []));
     return standsApart(note, hostRect, siblings);
   });

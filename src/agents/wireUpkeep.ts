@@ -3,6 +3,7 @@ import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/exca
 import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { currentPalette, type ThemeChoice } from "@/app/theme";
 import { deciderWiring } from "@/autonomy/roles";
+import { withWiresAtRest } from "./families";
 import { sameInputs, sceneStamp, type SceneStamp } from "@/canvas/sceneChanges";
 import { nodesStore, terminalOf, type NodeRecord } from "@/store/nodes";
 import {
@@ -86,7 +87,8 @@ let clean: ScanInputs | null = null;
  * the nodes say (`withDeciderWires`: one to each autonomous agent, none to an
  * agent switched off); a wire a frame took in (a
  * resize of the frame) is taken out of it, so the frame never clips it
- * (`framedWires`); and each wire not drawn as the scene's wire layout says (a
+ * (`framedWires`); the wires of a family's group that repeat another line are not drawn (./wireRest.ts: they still link
+ * what they join); and each wire not drawn as the scene's wire layout says (a
  * node dragged past its neighbour, a wire Excalidraw routed again through what
  * stands between, a wire added beside it) drawn again as it says (`faceWires`),
  * once the user lets go.
@@ -115,7 +117,8 @@ export function scheduleWireUpkeep(api: ExcalidrawImperativeAPI, elements: reado
     outdatedWires(elements, inputs.palette).length === 0 &&
     staleWireBindings(elements).length === 0 &&
     missingSpawnWires(elements, spawnerOf).length === 0 &&
-    deciderWiresAsSaid(elements, inputs.nodes);
+    deciderWiresAsSaid(elements, inputs.nodes) &&
+    withWiresAtRest(elements, spawnerOf) === elements;
   clean = nothingToDo ? inputs : null;
   if (nothingToDo) return;
   pending = true;
@@ -170,7 +173,9 @@ export function scheduleWireUpkeep(api: ExcalidrawImperativeAPI, elements: reado
       console.warn(`wire ${wireId} re-joined: ${fromId} to ${toId}`);
     }
     // A node moved past its neighbour: its wires leave and enter by the sides that now face each other.
-    const faced = busy(api.getAppState()) ? joined : faceWires(joined);
+    // The wires that repeat another line first: one that is not drawn takes no place from the others.
+    const rested = withWiresAtRest(joined, spawnerOf);
+    const faced = busy(api.getAppState()) ? rested : faceWires(rested);
     if (healed.added.length === 0 && decided === healed.elements && joined === decided && faced === joined && kept.every((e, i) => e === current[i])) return;
     api.updateScene({ elements: faced, captureUpdate: CaptureUpdateAction.NEVER });
   });

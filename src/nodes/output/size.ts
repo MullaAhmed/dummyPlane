@@ -1,5 +1,7 @@
 import { newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { withWorkResized } from "@/agents/families";
+import { isByHand } from "@/agents/familyLayout";
 import { boundsOf, frameAround, freeSpotClear, overlap } from "@/agents/groupLayout";
 import { makingRoomFor, withRoomForGroups } from "@/agents/groupRoom";
 import { drawnObstacles } from "@/agents/placeBeside";
@@ -98,13 +100,17 @@ const boxOf = ({ x, y, width, height }: Rect): Rect => ({ x, y, width, height })
  * `elements` with the output `id` at `size`. Its top left corner stays, so what the user was reading does not jump, unless
  * it would grow over a node, a drawing or a frame: it then goes to the nearest spot clear of them, and of `avoid` (an
  * occupied lane), as a new one does (`@/agents/placeBeside`). In a group, only the group's own nodes are in its way: the
- * frame grows to hold it and what the frame then covers moves aside (`@/agents/groupRoom`). Its wires are drawn again.
+ * frame grows to hold it and what the frame then covers moves aside (`@/agents/groupRoom`). In a family's group the whole
+ * is laid out around it (`@/agents/families`), unless the user put it where it is. Its wires are drawn again.
  * `elements` itself when the output has that size already.
  */
 export function withOutputSize(elements: readonly ExcalidrawElement[], id: string, size: { width: number; height: number }, avoid: readonly Rect[] = []): readonly ExcalidrawElement[] {
   const output = elements.find((e) => e.id === id && !e.isDeleted);
   if (!output || (output.width === size.width && output.height === size.height)) return elements;
   const frame = output.frameId ? elements.find((e) => e.id === output.frameId && !e.isDeleted && groupInfoOf(e) !== null) : undefined;
+  const resized = elements.map((e) => (e === output ? newElementWith(e, { width: size.width, height: size.height }) : e));
+  const settled = isByHand(output) ? null : withWorkResized(resized, id);
+  if (settled) return settled;
   const aside = frame ? makingRoomFor(elements, frame.id) : new Set<string>();
   const ownNest = nestLinkOf(frame);
   const was = boxOf(output);

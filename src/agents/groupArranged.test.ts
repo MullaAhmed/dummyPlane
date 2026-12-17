@@ -153,14 +153,20 @@ describe("a group laid out by its own Arrange", () => {
     expect(at(canvas, "k2").y).toBeGreaterThan(at(canvas, "root").y + H);
   });
 
-  it("gives way to a drag: the group's sub-agents pinned where they stand, the mark off, nothing else moving", () => {
+  it("gives way to a drag: the mark off, the one dragged kept where the user put it, the family laid out as one around it", () => {
     const after = arranged(family(), "row", { only: ["g"] });
     const dragged = after.map((e) => (e.id === "k1" ? ({ ...e, y: e.y + 300 } as ExcalidrawElement) : e));
     const kept = spawnLayoutOf(dragged, "k1", ["k1"], true)!;
     expect(kept).not.toBeNull();
     expect(arrangedLayoutOf(get(kept, "g"))).toBeNull();
-    expect(kept.filter((e) => isPinned(e)).map((e) => e.id)).toEqual(["k1", "k2", "k3", "k4"]);
-    for (const id of ids) expect(at(kept, id), id).toEqual(at(dragged, id));
+    // Not one pinned but the one the user moved: pins on all of them kept a group in rows nobody had put there (2026-12-17).
+    expect(kept.filter((e) => isPinned(e)).map((e) => e.id)).toEqual(["k1"]);
+    for (const id of ["root", "k1"]) expect(at(kept, id), id).toEqual(at(dragged, id));
+    const column = new Set(["k2", "k3", "k4"].map((id) => at(kept, id).x));
+    expect(column.size).toBe(1);
+    expect([...column][0]).toBeGreaterThanOrEqual(at(kept, "root").x + W + GROUP_GAP);
+    apart(kept, ids);
+    inFrame(kept, ids, "g");
     expect(spawnLayoutOf(kept, "k1")).toBeNull();
   });
 

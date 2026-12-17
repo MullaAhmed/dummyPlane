@@ -11,7 +11,7 @@ import { canvasStore, EMPTY_VIEW } from "@/canvas/canvasStore";
 import { laneStore } from "@/shell/lane";
 import { LANE_ROOM } from "@/shell/layout";
 import { workspacesStore } from "@/store/workspaces";
-import { cellAt, groupGrid } from "./groupLayout";
+import { cellAt, GROUP_GAP, groupGrid } from "./groupLayout";
 import { laneCover } from "./laneCover";
 import { spawnAgent } from "./spawn";
 import { spawnedBy } from "./spawnTree";
@@ -98,8 +98,13 @@ beforeEach(async () => {
   canvasStore.setState({ view: EMPTY_VIEW });
 });
 
-describe("a sub-agent spawn_agent opens while the Agents panel stands in the lane (sub-agents-and-outputs 09-11)", () => {
-  it("lands out from under the lane, in its parent's group", async () => {
+/**
+ * In its parent's group, a sub-agent used to be pinned in a cell of the group's grid clear of the lane (sub-agents-and-outputs
+ * 09-11). One more such agent each time, and the group stood in rows that said nothing of who opened whom, for good: since
+ * the family layout (./familyLayout.ts), it takes its place in its parent's column, and its arrival notice shows it.
+ */
+describe("a sub-agent spawn_agent opens in its parent's group while the Agents panel stands in the lane", () => {
+  it("takes its place in its parent's column, pinned nowhere, and the view stays", async () => {
     laneOpen();
     const lane = laneCover(canvasStore.getState().view, true)!;
     expect(lane).toEqual({ x: 1440 - LANE_ROOM, y: 0, width: LANE_ROOM, height: 900 });
@@ -108,24 +113,22 @@ describe("a sub-agent spawn_agent opens while the Agents panel stands in the lan
     await spawnAgent("batman", { task: "Flash's task" });
     const [flash] = scene.filter((e) => spawnedBy(e.id) === "batman" && !e.isDeleted);
     expect(flash.frameId).toBe("frontend");
-    expect(meets(rect(flash), lane)).toBe(false);
+    expect({ x: flash.x, y: flash.y }).toEqual({ x: at("batman").x + at("batman").width + GROUP_GAP, y: at("batman").y });
     // Clear of its group's members too.
     for (const id of ["batman", "superman", "aquaman"]) expect(meets(rect(flash), rect(at(id)))).toBe(false);
-    // Down its parent's column, where its placement put it (freeCellClear): the layout leaves it there, pinned.
-    expect({ x: flash.x, y: flash.y }).toEqual({ x: cellAt(at("frontend"), 0, 3).x, y: cellAt(at("frontend"), 0, 3).y });
-    expect(flash.customData?.pinned).toBe(true);
+    expect(flash.customData?.pinned).toBeUndefined();
     // It arrived quietly: the view never moved to it.
     expect(revealNode).not.toHaveBeenCalled();
   });
 
-  it("keeps a second sub-agent out from under the lane too", async () => {
+  it("puts the next one under it, in the same column", async () => {
     laneOpen();
-    const lane = laneCover(canvasStore.getState().view, true)!;
     await spawnAgent("batman", { task: "One" });
     await spawnAgent("batman", { task: "Two" });
     const children = scene.filter((e) => spawnedBy(e.id) === "batman" && !e.isDeleted);
     expect(children).toHaveLength(2);
-    for (const child of children) expect(meets(rect(child), lane)).toBe(false);
+    expect(children[1].x).toBe(children[0].x);
+    expect(children[1].y).toBeGreaterThan(children[0].y);
     expect(meets(rect(children[0]), rect(children[1]))).toBe(false);
   });
 

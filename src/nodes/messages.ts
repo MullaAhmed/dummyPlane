@@ -68,6 +68,8 @@ export const nodesMessages = defineMessages(
       presetFrom: (name: string) => `Started from the preset ${name}`,
       presetMissing: (name: string, missing: readonly string[]) => `Started from the preset ${name}, without ${missing.join(", ")}`,
       coordinatorHint: "Runs its task with sub-agents of its own, on its own board",
+      /** Beside a sub-agent's name: the card of a board it works on. */
+      card: (title: string) => `Card: ${title}`,
       more: "More actions",
       relaunch: "Restart",
       modelChosen: (model: string) => `Model chosen by the router: ${model}`,

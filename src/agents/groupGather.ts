@@ -2,7 +2,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { groupInfoOf, type Rect } from "@/canvas/groups";
 import { heldOf } from "@/canvas/nests";
 import { nodeKindOf } from "@/canvas/nodeElement";
-import { hostOf, isNote, liveHosts, notesOf, standsApart } from "@/nodes/note/link";
+import { hostOf, isNote, liveHosts, noteLinkOf, notesOf, standsApart } from "@/nodes/note/link";
 import { withNoteBackBeside } from "@/nodes/note/placement";
 import { isGroupItem, isKeptOut, withoutKeptOut, type Attachment } from "./attachments";
 import { overlap } from "./groupLayout";
@@ -158,7 +158,7 @@ export function gatheredForArrange(
     const host = hostOf(note, hosts);
     if (!host || !host.frameId || !inFrames.has(host.frameId)) continue;
     const siblings: Rect[] = notesOf(next, host.id).filter((n) => n.id !== note.id);
-    if (!standsApart(note, host, siblings)) continue;
+    if (noteLinkOf(note)?.stacked || !standsApart(note, host, siblings)) continue;
     // Beside its host among its host's notes alone: the layout moves the rest, its grid making room for the note in the
     // host's place. Among them all, a packed grid would put it above or left of its host, and the grid would keep it there.
     const ownIds = new Set([host.id, ...notesOf(next, host.id).map((n) => n.id)]);

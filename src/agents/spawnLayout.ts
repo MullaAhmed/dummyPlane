@@ -31,7 +31,7 @@ export function isDownTree(element: ExcalidrawElement | undefined): boolean {
 const random = () => Math.floor(Math.random() * 2 ** 31);
 
 /** `element` with `fields`, its version bumped as Excalidraw's newElementWith does (tests cannot load Excalidraw). */
-function changed<T extends ExcalidrawElement>(element: T, fields: Partial<T>): T {
+export function changed<T extends ExcalidrawElement>(element: T, fields: Partial<T>): T {
   return { ...element, ...fields, version: element.version + 1, versionNonce: random(), updated: Date.now() };
 }
 
@@ -39,7 +39,7 @@ function overlaps(a: Rect, b: Rect): boolean {
   return Math.min(a.x + a.width, b.x + b.width) > Math.max(a.x, b.x) && Math.min(a.y + a.height, b.y + b.height) > Math.max(a.y, b.y);
 }
 
-function bounds(rects: readonly Rect[]): Rect {
+export function bounds(rects: readonly Rect[]): Rect {
   const x = Math.min(...rects.map((r) => r.x));
   const y = Math.min(...rects.map((r) => r.y));
   return { x, y, width: Math.max(...rects.map((r) => r.x + r.width)) - x, height: Math.max(...rects.map((r) => r.y + r.height)) - y };
@@ -66,7 +66,7 @@ export function clearRegion(region: Rect, obstacles: readonly Rect[]): Point {
 }
 
 /** The live nodes of the scene by id. */
-function liveNodes(elements: readonly ExcalidrawElement[]): Map<string, ExcalidrawElement> {
+export function liveNodes(elements: readonly ExcalidrawElement[]): Map<string, ExcalidrawElement> {
   return new Map(elements.filter((e) => !e.isDeleted && nodeKindOf(e) !== null).map((e) => [e.id, e]));
 }
 
@@ -75,7 +75,7 @@ function liveNodes(elements: readonly ExcalidrawElement[]): Map<string, Excalidr
  * the `spawnedBy` chain when that one was closed (its children move up a
  * column). Null for a root, or when the chain is broken.
  */
-function liveParent(nodeId: string, parentOf: ParentOf, live: ReadonlyMap<string, ExcalidrawElement>): string | null {
+export function liveParent(nodeId: string, parentOf: ParentOf, live: ReadonlyMap<string, ExcalidrawElement>): string | null {
   const seen = new Set([nodeId]);
   let parent = parentOf(nodeId);
   while (parent && !seen.has(parent)) {
@@ -310,13 +310,13 @@ export function layoutSpawnTree(
 }
 
 /** `elements` with `ids` moved right under the frame `frameId` in the order. */
-function underFrame(elements: readonly ExcalidrawElement[], ids: ReadonlySet<string>, frameId: string): ExcalidrawElement[] {
+export function underFrame(elements: readonly ExcalidrawElement[], ids: ReadonlySet<string>, frameId: string): ExcalidrawElement[] {
   const going = elements.filter((e) => ids.has(e.id));
   return elements.filter((e) => !ids.has(e.id)).flatMap((e) => (e.id === frameId ? [...going, e] : [e]));
 }
 
 /** A drawn elbow arrow routed again between its two ends as they now stand: same id, color, stroke and marks. */
-function rerouted(arrow: ExcalidrawArrowElement, from: ExcalidrawElement, to: ExcalidrawElement, flags: WireFlags): ExcalidrawElement {
+export function rerouted(arrow: ExcalidrawArrowElement, from: ExcalidrawElement, to: ExcalidrawElement, flags: WireFlags): ExcalidrawElement {
   const route = elbowForm(from, to, flags);
   return changed(arrow, {
     x: route.x,

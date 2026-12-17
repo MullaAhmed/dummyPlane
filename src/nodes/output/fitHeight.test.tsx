@@ -92,7 +92,7 @@ describe("fitting a node on the canvas", () => {
   });
 
   it("leaves the activation alone when another node is the active one, or none is", () => {
-    appState = { activeEmbeddable: { element: { id: "other" }, state: "active" } };
+    appState = { activeEmbeddable: { element: elements.find((e) => e.id === "other")!, state: "active" } };
     expect(fitNode("o1", 300)).toBe(true);
     expect(updateScene.mock.calls[0][0]).not.toHaveProperty("appState");
     updateScene.mockClear();

@@ -442,15 +442,16 @@ it("names its menu « More actions », with the same tooltip as the header's oth
   await view.unmount();
 });
 
-it("says under a sub-agent's name what it was asked, legibly, its task in a tooltip the keyboard reaches", async () => {
+it("says beside a sub-agent's name what it was asked, legibly, its task in a tooltip the keyboard reaches", async () => {
   const task = "You are fixing the header of a spawned terminal. The line under the name must be readable.\n\n## Setup\n- run `pnpm i`";
   const robin = { ...claude, name: "Robin", title: "Header fix", spawnedBy: "batman", task };
   const view = await mount(<TerminalHeader nodeId="robin" payload={robin} status={{ state: "running" }} />);
   const header = view.host.querySelector("header")!;
   const stack = header.querySelector("[data-node-title]")!;
-  // Two 16px lines in the 36px row; it gives way like the name, the end never shrinks.
+  // One line in the 36px row (two were cut on a zoomed-out canvas, whose chrome is larger); the task gives way before the
+  // name, and both before the header's end.
   expect(stack.className).toContain("min-w-0");
-  expect(stack.className).toContain("leading-4");
+  expect(stack.className).not.toContain("flex-col");
   expect(stack.firstElementChild!.textContent).toBe("Robin");
   const line = stack.querySelector<HTMLButtonElement>("[data-task-line]")!;
   expect(line.tagName).toBe("BUTTON");
@@ -469,6 +470,22 @@ it("says under a sub-agent's name what it was asked, legibly, its task in a tool
   expect(tip).toContain("The line under the name must be readable.");
   expect(tip).not.toContain("pnpm");
   await view.unmount();
+});
+
+it("says the card a sub-agent carries in place of its task's line, until the card is let go", async () => {
+  const board = { title: "Fixes", columns: [{ id: "doing", title: "In progress", cardIds: ["c1"] }], cards: { c1: { id: "c1", title: "Groups never overlap", notes: "", priority: "none" } } };
+  nodesStore.setState((s) => ({ nodes: { ...s.nodes, board: { workspaceId: "w", kind: "kanban", payload: board as never } } }));
+  const robin = { ...claude, name: "Robin", title: "Header fix", spawnedBy: "batman", task: "Fix the header" };
+  const line = (view: { host: HTMLElement }) => view.host.querySelector("[data-task-line]")?.textContent;
+  const carrying = await mount(<TerminalHeader nodeId="robin" payload={{ ...robin, forCards: [{ board: "board", card: "c0" }, { board: "board", card: "c1" }] }} status={{ state: "running" }} />);
+  expect(line(carrying)).toBe("Card: Groups never overlap");
+  await carrying.unmount();
+  // A card deleted since, and one let go with a done report: what it was asked.
+  for (const forCards of [[{ board: "board", card: "gone" }], [{ board: "board", card: "c1", settled: true as const }], undefined]) {
+    const view = await mount(<TerminalHeader nodeId="robin" payload={{ ...robin, forCards }} status={{ state: "running" }} />);
+    expect(line(view)).toBe("Header fix");
+    await view.unmount();
+  }
 });
 
 it("keeps the row to the name field while it is renamed, and to the name for a terminal nobody spawned", async () => {

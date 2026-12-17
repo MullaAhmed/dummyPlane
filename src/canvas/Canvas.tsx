@@ -22,7 +22,7 @@ import { fleetLinks } from "@/agents/wires";
 import { saveFiles, saveScene } from "@/ipc/db";
 import { onFlushAll } from "@/lib/flush";
 import { NodeHost } from "@/nodes/NodeHost";
-import { noteHostsOf } from "@/nodes/note/link";
+import { noteHostsOf, stackedNoteIds } from "@/nodes/note/link";
 import { createNoteActivation, createNoteWatch, onNodesGone } from "@/nodes/note/notes";
 import { releaseTeamPermission, setFleetClosed } from "@/mission/store";
 import { disposeTerminal, focusTerminal } from "@/nodes/terminal/registry";
@@ -181,6 +181,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
           store.setLinks(fleetLinks(elements));
           store.setWires(wirePaths(elements));
           store.setNoteHosts(noteHostsOf(elements));
+          store.setStackedNotes(stackedNoteIds(elements));
         },
       }),
     [],
@@ -196,6 +197,7 @@ function LoadedCanvas({ workspaceId, scene }: { workspaceId: string; scene: Load
       canvasStore.getState().setWires([]);
       canvasStore.getState().setDrawnSelection([]);
       canvasStore.getState().setNoteHosts({});
+      canvasStore.getState().setStackedNotes([]);
       canvasStore.getState().setActiveNode(null);
       // What belongs to this canvas alone: its selection, its tool, its mode and the frame it was renaming. The place
       // and the size stay, as what is placed or drawn next reads them with no guard against a zero size.

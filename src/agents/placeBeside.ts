@@ -3,6 +3,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { boxOf, containerOf } from "@/agents/arrangeDrawings";
 import { anchorsOf } from "@/agents/attachments";
 import { boundsOf, frameAround, freeSpot, freeSpotClear, NODE_GAP, overlap, ROW_GAP } from "@/agents/groupLayout";
+import { familyLaidOut } from "@/agents/families";
 import { makingRoomFor, withRoomForGroups } from "@/agents/groupRoom";
 import { rerouteWires } from "@/agents/wires";
 import { agentDrawings, boxOfElements, drawingIdOf, drawingMarkOf, isSketch } from "@/canvas/drawings";
@@ -24,7 +25,9 @@ import { nodeKindOf } from "@/canvas/nodeElement";
  *   does for a new agent. An agent's item belongs to its group: Arrange lays it out beside its agent in the grid, a
  *   drag of the group takes it along, and "Remove from group" takes it out with its agent. The frame's other members
  *   are obstacles; the frame itself is not, nor what stands outside it: what the grown frame covers moves out of its
- *   way, right or down (./groupRoom.ts), an agent's drawing too (`withRoomForDrawings`).
+ *   way, right or down (./groupRoom.ts), an agent's drawing too (`withRoomForDrawings`). In the group of an agent and its
+ *   sub-agents, the family's layout then puts it under the agent that opened some, in the column beside one that opened
+ *   none (./familyLayout.ts), and lays the group out around it.
  * - Elsewhere, as before: clear of every group frame too, in none. A frame drawn by hand is no group: never joined.
  *
  * Its wires to the frame (a Fleet's) are routed again when the frame grows. Unplaced, `element` is appended as it is
@@ -57,7 +60,9 @@ export function placeBeside(
   if (!frame) return [...elements, moved(element, spot, null)];
   const grown = boundsOf([frame, frameAround([spot])]);
   const next = insertIntoFrame(elements, moved(element, spot, frame.id), newElementWith(frame, grown));
-  return withRoomForDrawings(withRoomForGroups(elements, rerouteWires(next, new Set([frame.id]))), frame);
+  // In a family's group, what its layout says: under a parent, its side being its trunk's (./familyLayout.ts).
+  const laid = familyLaidOut(next, sourceId) ?? next;
+  return withRoomForDrawings(withRoomForGroups(elements, rerouteWires(laid, new Set([frame.id]))), frame);
 }
 
 /** The drawings nearest the spot are the obstacles past this many: `freeSpot` weighs every pair of edges. */

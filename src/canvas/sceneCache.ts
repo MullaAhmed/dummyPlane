@@ -1,5 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { BinaryFileData, BinaryFiles, ExcalidrawInitialDataState } from "@excalidraw/excalidraw/types";
+import { familiesSettled, withWiresSettled } from "@/agents/families";
 import { withGroupsFitted } from "@/agents/groupFit";
 import { withGroupsApart } from "@/agents/groupRoom";
 import { withNestsKept } from "@/agents/nests";
@@ -49,8 +50,9 @@ async function readScene(workspaceId: string): Promise<LoadedScene> {
   const scene: LoadedScene = {
     initialData: {
       // A subagent's node lives only as long as its session: a stored one has ended, so it goes first.
-      // Then wires saved before they were elbowed are elbowed, between the ends that remain, before Excalidraw restores them.
-      elements: data.elementsJson ? elbowWires(withoutSubagents(JSON.parse(data.elementsJson) as ExcalidrawElement[])) : [],
+      // Then wires saved before they were elbowed are elbowed, between the ends that remain, before Excalidraw restores them;
+      // and a family's group saved before its layout was what it is now comes out right at once (@/agents/families).
+      elements: data.elementsJson ? familiesSettled(elbowWires(withoutSubagents(JSON.parse(data.elementsJson) as ExcalidrawElement[]))) : [],
       appState: data.appStateJson ? (JSON.parse(data.appStateJson) as SavedAppState) : {},
       files,
     },
@@ -96,7 +98,7 @@ export function editStoredScene(workspaceId: string, edited: readonly Excalidraw
   // No two groups stand on each other, what the write moved staying where it put it (@/agents/groupRoom; none is in
   // view), as the canvas's watch keeps them on screen. Frames are not fitted here (the watch's `withFramesHolding`): a
   // frame only grows, and a write's passing state (a team agent placed, then laid out beside its Manager) would grow it for good.
-  const elements = withGroupsApart(before, kept, null) ?? kept;
+  const elements = withWiresSettled(withGroupsApart(before, kept, null) ?? kept);
   cache.set(workspaceId, { ...scene, initialData: { ...scene.initialData, elements } });
   const live = elements.filter((e) => !e.isDeleted);
   // A node's row comes before its element: one on its way is not to purge.

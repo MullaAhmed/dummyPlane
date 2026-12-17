@@ -1,9 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { createGroupFrame } from "@/canvas/groups";
+import type { AppState } from "@excalidraw/excalidraw/types";
+import { arrangedLayoutOf, createGroupFrame } from "@/canvas/groups";
 import { createNodeElement, NODE_SIZE } from "@/canvas/nodeElement";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
+import { arrangedElements } from "./arrange";
+import { anchorsOf } from "./attachments";
+import { familiesSettled } from "./families";
+import { messyFamily, messyRecords, openerOf, SUBS } from "./familyFixture";
 import { COLUMN_GAP, frameAround, GROUP_GAP } from "./groupLayout";
 import { isSpawnWire, orphanWires, withWire } from "./wires";
 
@@ -16,7 +21,7 @@ const editStoredScene = vi.hoisted(() => vi.fn());
 vi.mock("./sceneAccess", () => ({
   sceneAccess: () => ({ shown: scene.shown, elements: () => scene.elements, write: vi.fn() }),
 }));
-vi.mock("@/canvas/canvasStore", () => ({ canvasStore: { getState: () => ({ api: { updateScene } }) } }));
+vi.mock("@/canvas/canvasStore", () => ({ canvasStore: { getState: () => ({ api: { updateScene }, view: { width: 0, height: 0 } }) } }));
 vi.mock("@/canvas/sceneCache", () => ({ editStoredScene }));
 
 const { createSpawnDragWatch, reflowSpawnTreesOf, reflowSpawnTree } = await import("./spawnTree");
@@ -395,5 +400,60 @@ describe("a mission follows its Fleet (./missionLayout.ts)", () => {
     const arranged = nudge(watch, laid, ["fleet", ...mission], -800, 120);
     expect(updateScene).not.toHaveBeenCalled();
     expect(where(arranged, mission)).toEqual(shifted(where(laid, mission), -800, 120));
+  });
+});
+
+describe("a drag in a family's group (./familyLayout.ts)", () => {
+  const FAR = { value: 0.3 } as AppState["zoom"];
+  const drag = (ids: string[], on: boolean, zoom?: AppState["zoom"]) => ({ selectedElementIds: Object.fromEntries(ids.map((id) => [id, true as const])), selectedElementsAreBeingDragged: on, ...(zoom ? { zoom } : {}) });
+  /** The user drags `id` by `by`, then lets go: the scene written after it, or the one they left when nothing was. */
+  const dragged = (before: readonly ExcalidrawElement[], id: string, by: { x: number; y: number }, zoom?: AppState["zoom"]) => {
+    const watch = createSpawnDragWatch("w");
+    watch(before, drag([id], false, zoom));
+    const after = before.map((e) => (e.id === id ? { ...e, x: e.x + by.x, y: e.y + by.y } : e));
+    watch(after, drag([id], true, zoom));
+    scene.elements = after;
+    updateScene.mockClear();
+    watch(after, drag([id], false, zoom));
+    frames.forEach((cb) => cb(0));
+    return updateScene.mock.calls.length > 0 ? written().elements : after;
+  };
+  const place = (elements: readonly ExcalidrawElement[], id: string) => ({ x: Math.round(at(elements, id).x), y: Math.round(at(elements, id).y) });
+  let laid: readonly ExcalidrawElement[];
+  beforeEach(() => {
+    nodesStore.setState({ nodes: messyRecords(["k1", "k2"]) as never });
+    laid = familiesSettled(messyFamily(["k3"]));
+  });
+
+  it("puts back a sub-agent nudged by a few px, and pins nothing", () => {
+    for (const [by, zoom] of [[{ x: 7, y: -7 }, undefined], [{ x: 30, y: 0 }, FAR]] as const) {
+      const after = dragged(laid, "k1", by, zoom);
+      for (const id of ["root", "board", ...SUBS]) expect(place(after, id), id).toEqual(place(laid, id));
+      expect(after.filter((e) => e.customData?.pinned || e.customData?.byHand)).toEqual([]);
+    }
+  });
+
+  it("keeps the layout a group's own Arrange gave it through a nudge, as a family's", () => {
+    const grid = arrangedElements({ elements: laid, parentOf: (id) => openerOf(id), isMinimized: () => false, attachedTo: anchorsOf(laid), layout: "grid", clearTreeMarks: true, only: ["group"] })!.elements;
+    const after = dragged(grid, "k1", { x: 7, y: -7 });
+    expect(arrangedLayoutOf(at(after, "group"))).toBe("grid");
+    expect(after.filter((e) => e.customData?.pinned)).toEqual([]);
+    expect(place(after, "k1")).toEqual(place(grid, "k1"));
+  });
+
+  it("leaves a sub-agent dragged away where it was let go, and the rest of the column closed up", () => {
+    const after = dragged(laid, "k2", { x: 2500, y: 900 });
+    expect(place(after, "k2")).toEqual({ x: place(laid, "k2").x + 2500, y: place(laid, "k2").y + 900 });
+    expect(after.filter((e) => e.customData?.byHand).map((e) => e.id)).toEqual(["k2"]);
+    expect(place(after, "k3").y).toBeLessThan(place(laid, "k3").y);
+  });
+
+  it("leaves the parent's board where it was let go, and puts back one only nudged", () => {
+    const far = dragged(laid, "board", { x: 0, y: 3000 });
+    expect(place(far, "board")).toEqual({ x: place(laid, "board").x, y: place(laid, "board").y + 3000 });
+    expect(at(far, "board").customData?.byHand).toBe(true);
+    const near = dragged(laid, "board", { x: 0, y: 9 });
+    expect(place(near, "board")).toEqual(place(laid, "board"));
+    expect(at(near, "board").customData?.byHand).toBeUndefined();
   });
 });

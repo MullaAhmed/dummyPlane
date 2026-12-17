@@ -1,8 +1,8 @@
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
-import type { ExcalidrawElement, NonDeletedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useEffect, useState, type CSSProperties, type RefObject } from "react";
+import { withWorkResized } from "@/agents/families";
 import { canvasStore } from "@/canvas/canvasStore";
+import { keptActive } from "@/canvas/keptActive";
 import { NODE_SIZE } from "@/canvas/nodeElement";
 import { NODE_HEADER_HEIGHT } from "@/nodes/terminal/NodeHeader";
 import { nodesStore } from "@/store/nodes";
@@ -49,18 +49,9 @@ export function planFit(element: { height: number; frameId?: string | null }, au
 }
 
 /**
- * The app state that keeps node `nodeId` active once `elements` holds a resized copy of it; null when it is not the active one.
- * Excalidraw knows its active node by the element object: the node being worked in (a tab switched, rows shown) that changes
- * size would stop being active, and the next click on its content would land on the canvas. The selection is by id and needs
- * no care.
+ * Sets the element of node `nodeId` to follow `content` pixels, and remembers the height it set; false when nothing was
+ * done. In a family's group the whole is laid out around it (@/agents/families).
  */
-export function activeKept(api: ExcalidrawImperativeAPI, elements: readonly ExcalidrawElement[], nodeId: string): Pick<AppState, "activeEmbeddable"> | null {
-  const active = api.getAppState().activeEmbeddable;
-  const resized = elements.find((e) => e.id === nodeId) as NonDeletedExcalidrawElement | undefined;
-  return active && resized && active.element.id === nodeId ? { activeEmbeddable: { element: resized as typeof active.element, state: active.state } } : null;
-}
-
-/** Sets the element of node `nodeId` to follow `content` pixels, and remembers the height it set; false when nothing was done. */
 export function fitNode(nodeId: string, content: number): boolean {
   const api = canvasStore.getState().api;
   const record = nodesStore.getState().nodes[nodeId];
@@ -69,10 +60,11 @@ export function fitNode(nodeId: string, content: number): boolean {
   if (!element) return false;
   const height = planFit(element, record.payload.autoHeight, content);
   if (height === null) return false;
-  const elements = api.getSceneElementsIncludingDeleted().map((e) => (e.id === nodeId ? newElementWith(e, { height }) : e));
-  const keepActive = activeKept(api, elements, nodeId);
-  // Not in the undo history: a layout the app does, not an edit the person made.
-  api.updateScene({ elements, ...(keepActive ? { appState: keepActive } : {}), captureUpdate: CaptureUpdateAction.NEVER });
+  const resized = api.getSceneElementsIncludingDeleted().map((e) => (e.id === nodeId ? newElementWith(e, { height }) : e));
+  const elements = withWorkResized(resized, nodeId) ?? resized;
+  // Not in the undo history: a layout the app does, not an edit the person made. The node being worked in (a tab switched,
+  // rows shown) stays the active one, or the next click on its content would land on the canvas.
+  api.updateScene({ elements, ...keptActive(api.getAppState(), elements), captureUpdate: CaptureUpdateAction.NEVER });
   nodesStore.getState().update(nodeId, { autoHeight: height });
   return true;
 }

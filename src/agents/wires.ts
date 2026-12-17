@@ -122,9 +122,13 @@ export interface WireFlags {
   down?: boolean;
   /** A `down` wire to a child in a later row: round the riser left of the parent's children. */
   riser?: boolean;
+  /** In a family's group, a parent and a sub-agent its layout put in the column right of it: along the one trunk they all share (./familyLayout.ts). */
+  trunk?: boolean;
+  /** In a family's group, a parent and what it made, which its layout put under it: straight down from the parent. */
+  under?: boolean;
 }
 
-const FLAG_NAMES = ["spawn", "talk", "decider", "down", "riser"] as const;
+const FLAG_NAMES = ["spawn", "talk", "decider", "down", "riser", "trunk", "under"] as const;
 
 /** The flags `element`'s wire mark carries. */
 export function wireFlagsOf(element: ExcalidrawElement): WireFlags {
@@ -151,6 +155,44 @@ export function withWireFlags(element: ExcalidrawElement, flags: WireFlags): Rec
   const data = (element.customData?.dummyplane as Record<string, unknown> | undefined) ?? {};
   const rest = Object.fromEntries(Object.entries(data).filter(([key]) => !(FLAG_NAMES as readonly string[]).includes(key)));
   return { ...element.customData, dummyplane: { ...rest, ...wireMark(flags) } };
+}
+
+/** What a wire that is not drawn keeps to be drawn again as it was (`customData.hiddenWire`). */
+interface HiddenWire {
+  opacity: number;
+  locked: boolean;
+}
+
+const hiddenWireOf = (element: ExcalidrawElement): HiddenWire | null => {
+  const kept = element.customData?.hiddenWire as Partial<HiddenWire> | undefined;
+  return kept && typeof kept.opacity === "number" && typeof kept.locked === "boolean" ? { opacity: kept.opacity, locked: kept.locked } : null;
+};
+
+/**
+ * Whether a wire is in the scene without being drawn (./wireRest.ts says which): another line says the same already. It
+ * still links what it joins, so whoever reads links from the scene (the boards, the messages, the family) never asks
+ * this. Clear and locked: the pointer, the selection and the eraser do not meet it.
+ */
+export function isHiddenWire(element: ExcalidrawElement): boolean {
+  return hiddenWireOf(element) !== null;
+}
+
+/** `elements` with exactly the wires `ids` not drawn, every other one drawn as it was. The scene itself when that is so. */
+export function withWiresHidden<T extends ExcalidrawElement>(elements: readonly T[], ids: ReadonlySet<string>): readonly T[] {
+  let any = false;
+  const next = elements.map((e) => {
+    const kept = hiddenWireOf(e);
+    const hide = !e.isDeleted && ids.has(e.id);
+    // A deleted one keeps what it is: an undo that brings it back is followed by this again.
+    if (e.isDeleted || hide === (kept !== null)) return e;
+    any = true;
+    const { hiddenWire: _kept, ...customData } = e.customData ?? {};
+    const fields = hide
+      ? { opacity: 0, locked: true, customData: { ...e.customData, hiddenWire: { opacity: e.opacity, locked: e.locked } } }
+      : { opacity: kept!.opacity, locked: kept!.locked, customData };
+    return { ...e, ...fields, version: e.version + 1, versionNonce: random(), updated: Date.now() } as T;
+  });
+  return any ? next : elements;
 }
 
 /** What a fleet can be wired to: a group's frame or a terminal (not a plain frame). */
@@ -304,6 +346,46 @@ function treeRoute(from: Box, to: Box, flags: TreeRoute, start: Point, end: Poin
   return route(start, ["bottom", "top"], end);
 }
 
+/** A route that is drawn as it says, whatever else is wired beside it: the fixed points it is bound by, its corners on the scene. */
+interface OwnRoute {
+  startPoint: FixedPoint;
+  endPoint: FixedPoint;
+  corners: Point[];
+}
+
+/** `route`, drawn from `a` to `b`, the other way round. */
+const turned = (route: OwnRoute | null): OwnRoute | null => route && { startPoint: route.endPoint, endPoint: route.startPoint, corners: [...route.corners].reverse() };
+
+/**
+ * A parent's line to one of the sub-agents in the column right of it: out of the middle of its right side to the trunk,
+ * half the gap left of the column, along it, and into the middle of the sub-agent's left side. Read from the two boxes
+ * alone, so the lines to a whole column lie on one another until each leaves for its own: one trunk with a branch each.
+ * Null when the two no longer stand so (one was dragged): the wire is routed as any other.
+ */
+function trunkRoute(from: Box, to: Box): OwnRoute | null {
+  if (from.x > to.x) return turned(trunkRoute(to, from));
+  const channel = to.x - GROUP_GAP / 2;
+  if (channel - (from.x + from.width) < CLEARANCE) return null;
+  const startPoint = fixedPointOf(from, "right");
+  const endPoint = fixedPointOf(to, "left");
+  return { startPoint, endPoint, corners: cornersThrough(scenePoint(from, startPoint), ["right", "left"], scenePoint(to, endPoint), channel) };
+}
+
+/**
+ * A parent's line to what it made, standing under it: straight down from the middle of the parent, or as near to it as
+ * the two share. One further down the stack is reached behind what stands above it. Null when they share no width.
+ */
+function underRoute(from: Box, to: Box): OwnRoute | null {
+  if (from.y > to.y) return turned(underRoute(to, from));
+  const left = Math.max(from.x, to.x) + CLEARANCE;
+  const right = Math.min(from.x + from.width, to.x + to.width) - CLEARANCE;
+  if (left > right || to.y < from.y + from.height + 2 * GAP) return null;
+  const x = Math.min(right, Math.max(left, from.x + from.width * MIDDLE));
+  const startPoint = fixedPointOf(from, "bottom", (x - from.x) / from.width);
+  const endPoint = fixedPointOf(to, "top", (x - to.x) / to.width);
+  return { startPoint, endPoint, corners: [scenePoint(from, startPoint), scenePoint(to, endPoint)] };
+}
+
 export type ElbowForm = Pick<
   ExcalidrawElbowArrowElement,
   | "x"
@@ -379,7 +461,9 @@ function formOf(fromId: string, toId: string, startPoint: FixedPoint, endPoint: 
  *   column), the wire leaves and comes in by the same side, round the column's edge (`bestSides`);
  * - two runs that would lie on one another in one channel are drawn LANE apart, in the order that crosses neither
  *   (`lanesSpread`);
- * - a vertical tree's wires (`down`) keep their trunk out of the middle of the parent's bottom, round the layout's channels.
+ * - a vertical tree's wires (`down`) keep their trunk out of the middle of the parent's bottom, round the layout's channels;
+ * - a family's (`trunk`, `under`) are the opposite of a fan: one line out of the parent that each sub-agent's leaves;
+ * - one that is not drawn (`isHiddenWire`) is routed alone, through the middle of its sides, and takes no place from the others.
  * Read from the nodes alone, so laying the wires out again changes nothing. Excalidraw routes a wire again from its fixed
  * points while the user drags one of its ends: once they let go, the upkeep lays it out again (./wireUpkeep.ts).
  */
@@ -610,6 +694,23 @@ function pointsFrom(corners: readonly Point[]): [number, number][] {
   return kept.map((p) => [p.x - first.x, p.y - first.y]);
 }
 
+/** A wire's route with no other beside it: the middles of the sides it takes, round what stands between. */
+function aloneRoute(from: Box, to: Box, obstacles: readonly Box[]): OwnRoute {
+  const sides = bestSides(from, to, obstacles);
+  const startPoint = fixedPointOf(from, sides[0]);
+  const endPoint = fixedPointOf(to, sides[1]);
+  const [start, end] = [scenePoint(from, startPoint), scenePoint(to, endPoint)];
+  const best = bestChannel(start, sides, end, obstacles);
+  let { channel } = best;
+  // Round one side of both: close to them, so that it stays in the frame that holds them (its padding is less than DETOUR).
+  if (sides[0] === sides[1]) {
+    const [a, b] = acrossX(sides[0]) ? [start.x, end.x] : [start.y, end.y];
+    const near = sides[0] === "right" || sides[0] === "bottom" ? Math.max(a, b) + CLEARANCE : Math.min(a, b) - CLEARANCE;
+    if (crossings(cornersThrough(start, sides, end, near), obstacles) <= best.crossed) channel = near;
+  }
+  return { startPoint, endPoint, corners: cornersThrough(start, sides, end, channel) };
+}
+
 /** The wires of `elements` with both ends live, their ends and flags. */
 function wiresWithEnds(elements: readonly ExcalidrawElement[]) {
   const byId = new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
@@ -629,11 +730,17 @@ function wiresWithEnds(elements: readonly ExcalidrawElement[]) {
 export function wireForms(elements: readonly ExcalidrawElement[]): Map<string, ElbowForm> {
   const nodes = elements.filter((e) => !e.isDeleted && nodeKindOf(e) !== null);
   const obstaclesOf = (a: string, b: string) => nodes.filter((n) => n.id !== a && n.id !== b);
-  const planned: Planned[] = wiresWithEnds(elements).map(({ wire, from, to }) => {
+  const forms = new Map<string, ElbowForm>();
+  const planned: Planned[] = wiresWithEnds(elements).flatMap(({ wire, from, to }) => {
     const flags = wireFlagsOf(wire);
+    const own = flags.trunk ? trunkRoute(from, to) : flags.under ? underRoute(from, to) : isHiddenWire(wire) ? aloneRoute(from, to, obstaclesOf(from.id, to.id)) : null;
+    if (own) {
+      forms.set(wire.id, formOf(from.id, to.id, own.startPoint, own.endPoint, own.corners[0], pointsFrom(own.corners)));
+      return [];
+    }
     const down = runsDown(from, to, flags);
     const sides = down ? sidesOf(from, to, true) : bestSides(from, to, obstaclesOf(from.id, to.id));
-    return { wire, from, to, flags, down, sides, ratios: [MIDDLE, MIDDLE] };
+    return [{ wire, from, to, flags, down, sides, ratios: [MIDDLE, MIDDLE] as [number, number] }];
   });
   slotsOf(planned);
   const runs: Run[] = [];
@@ -663,7 +770,6 @@ export function wireForms(elements: readonly ExcalidrawElement[]): Map<string, E
     });
   }
   lanesSpread(runs);
-  const forms = new Map<string, ElbowForm>();
   for (const [id, { plan, startPoint, endPoint, corners }] of ends) forms.set(id, formOf(plan.from.id, plan.to.id, startPoint, endPoint, corners[0], pointsFrom(corners)));
   return forms;
 }

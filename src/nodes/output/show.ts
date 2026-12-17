@@ -6,7 +6,6 @@ import { removeNodes } from "@/agents/nodeRemoval";
 import { sceneAccess, type SceneAccess } from "@/agents/sceneAccess";
 import { clip } from "@/agents/taskSummary";
 import { withWire } from "@/agents/wires";
-import { canvasStore } from "@/canvas/canvasStore";
 import { createNodeElement, nodeLink, NODE_SIZE } from "@/canvas/nodeElement";
 import { signalWire } from "@/canvas/wireActivity";
 import { messages } from "@/i18n";
@@ -15,7 +14,6 @@ import { agentMessages } from "@/mcp/messages";
 import { oneLine } from "@/mission/mission";
 import type { OutputPayload } from "@/nodes/types";
 import { nodeNameOf, nodesStore } from "@/store/nodes";
-import { activeKept } from "./fitHeight";
 import { OUTPUT_HEIGHT, OUTPUT_WIDTH, planSize, sizeAsked, sizedByHand, withOutputSize, type SizePlan } from "./size";
 import { laneCovers } from "@/agents/laneCover";
 import { linkGroupOptions } from "@/agents/agentLinks";
@@ -88,15 +86,11 @@ export function outputIdOf(raw: unknown): string {
   return link ? link[1] : text;
 }
 
-/** Output `id` drawn at `size` on its canvas, still the active node when the user is working in it. */
+/** Output `id` drawn at `size` on its canvas (the write keeps the active node: @/agents/sceneAccess). */
 function resize(scene: SceneAccess, workspaceId: string, id: string, size: { width: number; height: number }) {
   const elements = scene.elements();
   const next = withOutputSize(elements, id, size, laneCovers(workspaceId));
-  if (next === elements) return;
-  scene.write(next);
-  const api = scene.shown ? canvasStore.getState().api : null;
-  const appState = api && activeKept(api, next, id);
-  if (appState) api.updateScene({ appState });
+  if (next !== elements) scene.write(next);
 }
 
 /** What the answer says of the size a call asked for: what the node has now, and a side that stays as the user set it. */

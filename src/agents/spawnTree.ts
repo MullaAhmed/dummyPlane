@@ -11,6 +11,10 @@ import type { ArrangeLayout } from "./arrangeLayout";
 import { anchorsOf } from "./attachments";
 import { makingRoomFor, withRoomForGroups } from "./groupRoom";
 import { fleetOfMissionNode, laidOutWithMission, missionBlockOf, missionOfFleet, settledMission } from "./missionLayout";
+import { drawingIdOf } from "@/canvas/drawings";
+import { keptActive } from "@/canvas/keptActive";
+import { agentOfWork, inFamilyGroup, withFamilyLaidOut } from "./families";
+import { byHandData, isByHand, NUDGE } from "./familyLayout";
 import { sceneAccess } from "./sceneAccess";
 import { viewOfScene } from "./sceneView";
 import { isDownTree, isPinned, spawnTreeOf } from "./spawnLayout";
@@ -41,13 +45,11 @@ function hasAncestorIn(nodeId: string, ids: ReadonlySet<string>): boolean {
 /** Where the nodes of the scene on screen stood at its last change: a node moved since was moved by that change. */
 const lastSeen = new Map<string, Point>();
 
-function withPins(elements: readonly ExcalidrawElement[], ids: ReadonlySet<string>): readonly ExcalidrawElement[] {
-  if (![...ids].some((id) => elements.some((e) => e.id === id && !isPinned(e)))) return elements;
-  return elements.map((e) =>
-    ids.has(e.id) && !isPinned(e)
-      ? { ...e, customData: { ...e.customData, pinned: true }, version: e.version + 1, versionNonce: Math.floor(Math.random() * 2 ** 31), updated: Date.now() }
-      : e,
-  );
+/** `elements` with the nodes `ids` pinned where they stand; `byHand`: by the user, who dragged them there (./familyLayout.ts `isByHand`). */
+function withPins(elements: readonly ExcalidrawElement[], ids: ReadonlySet<string>, byHand: boolean): readonly ExcalidrawElement[] {
+  const settled = (e: ExcalidrawElement) => isPinned(e) && (!byHand || isByHand(e));
+  if (!elements.some((e) => ids.has(e.id) && !settled(e))) return elements;
+  return elements.map((e) => (ids.has(e.id) && !settled(e) ? changedWith(e, { customData: { ...(byHand ? byHandData(e.customData) : e.customData), pinned: true } }) : e));
 }
 
 /**
@@ -77,6 +79,9 @@ export function reflowSpawnTree(workspaceId: string, nodeId: string, pin: readon
  * its agents open, close, expand and minimize: its frame keeps the shape the user picked, pins aside. Not while the
  * group is folded (nothing then). A drag (`byHand`), or the family out of its frame, makes the group's layout give way:
  * its mark taken off, its sub-agents pinned where they stand, the tree laid out as any other from there.
+ *
+ * A family in a group, with no layout of its Arrange's (or none any more), is laid out as one (./familyLayout.ts): of
+ * those pins, only one the user put there by hand keeps its place.
  */
 export function spawnLayoutOf(before: readonly ExcalidrawElement[], nodeId: string, pin: readonly string[] = [], byHand = false): readonly ExcalidrawElement[] | null {
   const tree = spawnTreeOf(before, spawnedBy, nodeId);
@@ -90,7 +95,8 @@ export function spawnLayoutOf(before: readonly ExcalidrawElement[], nodeId: stri
     if (whole && !byHand) return laidOutInGroup(before, frame.id, layout);
     scene = released(before, frame.id);
   }
-  const pinned = withPins(scene, new Set(pin));
+  const pinned = withPins(scene, new Set(pin), byHand);
+  if (inFamilyGroup(pinned, nodeId)) return withFamilyLaidOut(pinned, nodeId) ?? (pinned === before ? null : pinned);
   const byId = new Map(pinned.map((e) => [e.id, e]));
   const isDownRoot = (id: string) => isManagerNode(id) || isDownTree(byId.get(id));
   // In a group, the tree goes around its own block only: the rest makes room for the frame once it has grown.
@@ -144,7 +150,7 @@ function writeLaidOut(workspaceId: string, next: readonly ExcalidrawElement[]): 
   if (!api) return false;
   // Moved by the layout, not by the user: the drag watch must not take them for a drag.
   for (const e of next) if (lastSeen.has(e.id)) lastSeen.set(e.id, { x: e.x, y: e.y });
-  api.updateScene({ elements: next, captureUpdate: CaptureUpdateAction.NEVER });
+  api.updateScene({ elements: next, ...keptActive(api.getAppState?.(), next), captureUpdate: CaptureUpdateAction.NEVER });
   return true;
 }
 
@@ -171,6 +177,11 @@ export function reflowSpawnTreesOf(workspaceId: string, nodeIds: readonly string
  * its Manager and team (./missionLayout.ts); so does a Fleet with a mission
  * moved some other way, the arrow keys or an undo of its drag, its mission
  * left where it was: its own sub-agents with it.
+ *
+ * In a group that keeps a layout (its Arrange's, or a family's: ./familyLayout.ts), a node let go within a nudge of where
+ * it stood was given no other place: the layout puts it back. On 2026-12-17 one such nudge, 7 px on a canvas seen from
+ * afar, made a group's layout give way and pinned its five sub-agents for good. Dragged further, a family's board, output
+ * or drawing stays where the user puts it, as a sub-agent does.
  * `version` is the scene's (Canvas has it), summed here when not given.
  */
 export function createSpawnDragWatch(workspaceId: string) {
@@ -183,7 +194,7 @@ export function createSpawnDragWatch(workspaceId: string) {
   let last: (SceneStamp & { dragging: boolean }) | null = null;
   return (
     elements: readonly ExcalidrawElement[],
-    appState: Pick<AppState, "selectedElementIds" | "selectedElementsAreBeingDragged">,
+    appState: Pick<AppState, "selectedElementIds" | "selectedElementsAreBeingDragged"> & Partial<Pick<AppState, "zoom">>,
     version?: number,
   ) => {
     const dragging = appState.selectedElementsAreBeingDragged;
@@ -193,7 +204,8 @@ export function createSpawnDragWatch(workspaceId: string) {
     // What moved without a drag since the last change, and how far.
     const shifted = new Map<string, Point>();
     for (const e of elements) {
-      if (e.isDeleted || e.type !== "embeddable") continue;
+      // The nodes, and the shapes of the agents' drawings, which a family's layout places too.
+      if (e.isDeleted || (e.type !== "embeddable" && drawingIdOf(e) === null)) continue;
       const before = lastSeen.get(e.id);
       const moved = before !== undefined && (before.x !== e.x || before.y !== e.y);
       if (dragging && moved && appState.selectedElementIds[e.id]) {
@@ -217,20 +229,50 @@ export function createSpawnDragWatch(workspaceId: string) {
     }
     if (dragging || dragged.size + carried.size === 0) return;
     const ids = [...dragged].filter((id) => spawnedBy(id) !== null || hasSpawned(id));
+    // How far each went: a nudge, on the scene or on a screen that shows it small, is no choice of a place.
+    const reach = Math.max(NUDGE, NUDGE_ON_SCREEN / (appState.zoom?.value ?? 1));
+    const now = new Map(elements.filter((e) => dragged.has(e.id)).map((e) => [e.id, e]));
+    const nudged = new Set([...dragged].filter((id) => startOf.has(id) && Math.hypot(now.get(id)!.x - startOf.get(id)!.x, now.get(id)!.y - startOf.get(id)!.y) <= reach && keepsLayout(elements, id)));
+    const work = [...dragged].flatMap((id) => {
+      const agent = agentOfWork(elements, id);
+      return agent && !dragged.has(agent) ? [{ id, agent }] : [];
+    });
     const moved = new Set([...dragged, ...carried]);
     const follows = missionFollows(elements, moved, startOf);
     dragged.clear();
     carried.clear();
     startOf.clear();
-    if (ids.length === 0 && follows.length === 0) return;
+    if (ids.length === 0 && follows.length === 0 && work.length === 0) return;
     // A node dragged along with one of its ancestors, or with the Fleet or board its mission hangs from, was not placed by hand.
     const withMission = new Set(follows.flatMap((f) => [...f.carried]));
-    const pin = ids.filter((id) => spawnedBy(id) !== null && !hasAncestorIn(id, moved) && !withMission.has(id));
+    const pin = ids.filter((id) => spawnedBy(id) !== null && !hasAncestorIn(id, moved) && !withMission.has(id) && !nudged.has(id));
     requestAnimationFrame(() => {
       for (const { fleetId, delta } of follows) followMission(workspaceId, fleetId, delta, moved);
-      ids.forEach((id) => reflowSpawnTree(workspaceId, id, pin, true));
+      ids.forEach((id) => reflowSpawnTree(workspaceId, id, pin, !nudged.has(id)));
+      if (work.length > 0) placeWork(workspaceId, work.filter(({ id }) => !nudged.has(id)).map(({ id }) => id), new Set(work.map(({ agent }) => agent)));
     });
   };
+}
+
+/** The same on screen: a canvas seen from afar moves a node by many px for one of the pointer's. */
+const NUDGE_ON_SCREEN = 10;
+
+/** Whether `nodeId` stands in a group whose layout would put it back: the one its own Arrange gave it, or a family's. */
+function keepsLayout(elements: readonly ExcalidrawElement[], nodeId: string): boolean {
+  const node = elements.find((e) => e.id === nodeId && !e.isDeleted);
+  const frame = node?.frameId ? elements.find((e) => e.id === node.frameId && !e.isDeleted) : undefined;
+  return frame !== undefined && (arrangedLayoutOf(frame) !== null || inFamilyGroup(elements, agentOfWork(elements, nodeId) ?? nodeId));
+}
+
+/** The work of `agents` (their boards, outputs, drawings) the user dragged in their family's group: `ids` marked as theirs to place, the families laid out again around it. */
+function placeWork(workspaceId: string, ids: readonly string[], agents: ReadonlySet<string>) {
+  const scene = sceneAccess(workspaceId);
+  if (!scene) return;
+  const placed = new Set(ids);
+  const before = scene.elements();
+  let next: readonly ExcalidrawElement[] = placed.size > 0 ? before.map((e) => (placed.has(e.id) && !isByHand(e) ? changedWith(e, { customData: byHandData(e.customData) }) : e)) : before;
+  for (const agent of agents) next = withFamilyLaidOut(next, agent) ?? next;
+  if (next.some((e, i) => e !== before[i])) writeLaidOut(workspaceId, next);
 }
 
 /** A mission a drag takes along: its Fleet's id, how far the Fleet (or the board) went, and the block it carries. */
