@@ -15,6 +15,7 @@ use crate::agents::activity::{Activity, Change, HookSource, Tracker};
 use crate::agents::claude_account::AccountCache;
 use crate::agents::cli::AgentLaunch;
 use crate::agents::delete_guard;
+use crate::agents::engine::EngineState;
 use crate::agents::extensions::{self, ClaudeExtensions, Places};
 use crate::agents::hooks_server::{self, HookHit, HookServer, HookSink};
 use crate::agents::mcp::{Pending, Tokens};
@@ -65,6 +66,11 @@ pub struct AgentState {
 }
 
 impl AgentState {
+    /// The URL of dummyPlane's MCP server; none when the local server did not start.
+    pub fn mcp_url(&self) -> Option<String> {
+        self.hooks.as_ref().map(HookServer::mcp_url)
+    }
+
     /// The terminals whose agent exited back to their shell ("Agent exited"): no agent is there, so the
     /// home screen does not count them among the live agents, like the interface's live-agent counts.
     pub fn left_nodes(&self) -> HashSet<String> {
@@ -322,6 +328,10 @@ impl HookSink for AppSink {
 
     fn mcp_node(&self, token: &str) -> Option<String> {
         self.0.try_state::<AgentState>()?.mcp_tokens.node(token)
+    }
+
+    fn mcp_chat_node(&self, token: &str, chat: &str) -> Option<String> {
+        self.0.try_state::<EngineState>()?.node_for(token, chat)
     }
 
     fn codex_thread(&self, node_id: &str, thread: &str) {

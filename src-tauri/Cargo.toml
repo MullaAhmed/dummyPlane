@@ -6,6 +6,8 @@ authors = ["Mathieu Kerbel"]
 license = "MIT"
 repository = "https://github.com/MullaAhmed/dummyPlane"
 edition = "2024"
+# `src/bin/` holds the engine's tool bridge: `cargo run` still means the app.
+default-run = "dummyplane"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 

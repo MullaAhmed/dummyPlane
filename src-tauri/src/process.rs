@@ -137,6 +137,27 @@ impl ProcessTree {
         }
     }
 
+    /// The tree of a program dummyPlane started itself (`Command::spawn`), as soon as it is spawned: the engine.
+    /// On Windows, the same job as a terminal's; its closing, with the app, ends the program whatever it started.
+    /// On macOS and Linux it leads no group of its own: the caller ends the child itself (`Child::kill`).
+    pub fn of_child(child: &std::process::Child) -> Self {
+        #[cfg(windows)]
+        {
+            use std::os::windows::io::AsRawHandle;
+            let job = job::Job::holding(child.as_raw_handle())
+                .inspect_err(|err| log::warn!("a program's processes were not put in a job: {err}"))
+                .ok();
+            Self { job }
+        }
+        #[cfg(unix)]
+        {
+            let _ = child;
+            Self {
+                leader: Leader::new(None),
+            }
+        }
+    }
+
     /// Ends every process of the tree. Idempotent: a tree already ended has none, and its group is hung up once.
     pub fn end(&self) {
         #[cfg(windows)]
