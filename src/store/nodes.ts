@@ -51,6 +51,8 @@ export interface NodesState {
   close: (id: string) => void;
   /** Whether `close` took the node off the canvas, and no `persist` brought it back: its record is only an undo's. */
   isClosed: (id: string) => boolean;
+  /** Calls `listener` with each node `close` takes off a canvas; the record stays, so a subscription does not tell. Returns the stop. */
+  onClose: (listener: (id: string) => void) => () => void;
   /** Drops the nodes of a deleted workspace and returns their ids. */
   forgetWorkspace: (workspaceId: string) => string[];
 }
@@ -61,6 +63,7 @@ export function createNodesStore() {
   const pendingSaves = new Map<string, Debounced<[], Promise<void> | undefined>>();
   /** The nodes removed from the canvas (`close`), until one is brought back (`persist`). */
   const closed = new Set<string>();
+  const closeListeners = new Set<(id: string) => void>();
 
   const store = createStore<NodesState>()((set, get) => {
     const write = (id: string) => {
@@ -120,6 +123,12 @@ export function createNodesStore() {
       close: (id) => {
         closed.add(id);
         pendingSaves.get(id)?.cancel();
+        closeListeners.forEach((listener) => listener(id));
+      },
+
+      onClose: (listener) => {
+        closeListeners.add(listener);
+        return () => closeListeners.delete(listener);
       },
 
       isClosed: (id) => closed.has(id),

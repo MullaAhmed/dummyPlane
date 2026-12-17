@@ -1,10 +1,10 @@
 import { createStore, useStore } from "zustand";
-import { getSetting, setSetting, type Workspace } from "@/ipc/db";
+import { getSetting, setSetting } from "@/ipc/db";
 import { debounce } from "@/lib/debounce";
 import { onFlushAll } from "@/lib/flush";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
-import { workspacesStore } from "@/store/workspaces";
+import { workspacesStore, type Workspace } from "@/store/workspaces";
 import { NOTIFICATION_TYPES, onRecord, type NotificationType, type PlaneContext, type Recorded, type ToastKind } from "./capture";
 
 /** The panel keeps this many notifications, the newest, apart from the changes. */

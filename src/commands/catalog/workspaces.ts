@@ -2,7 +2,7 @@ import { removeWorkspace } from "@/shell/workspaceActions";
 import { nodesStore } from "@/store/nodes";
 import { countRunning } from "@/store/running";
 import { terminalStatusStore } from "@/store/terminalStatus";
-import { canRemove, workspacesStore } from "@/store/workspaces";
+import { canRemove, isOutput, workspacesStore } from "@/store/workspaces";
 import { openCodeWorkspace } from "@/studio/navigate";
 import type { Command } from "../command";
 import { requestUi } from "../uiRequests";
@@ -31,7 +31,8 @@ export const WORKSPACES: readonly Command[] = [
   }),
   command("workspace.rename", {
     section,
-    available: inProject,
+    // An output's tab reads its output's title: not a name to change here.
+    available: (ctx) => inProject(ctx) && !isOutput(onScreen()),
     run: (ctx) => {
       if (ctx.workspaceId) requestUi({ kind: "renameWorkspace", id: ctx.workspaceId });
     },

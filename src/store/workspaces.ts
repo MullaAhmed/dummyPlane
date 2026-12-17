@@ -9,7 +9,7 @@ import {
   setSetting,
   setWorkspaceFolder,
   setWorkspacePantheon,
-  type Workspace,
+  type Workspace as SavedWorkspace,
   type WorkspaceKind,
 } from "@/ipc/db";
 import { nextPantheon } from "@/agents/names";
@@ -17,7 +17,17 @@ import { messages } from "@/i18n";
 import { rebasePath } from "@/lib/paths";
 import { storeMessages } from "./messages";
 
-export type { Workspace, WorkspaceKind };
+export type { WorkspaceKind };
+
+/**
+ * A tab of the project: a saved workspace, or an output shown large (`openOutput`), which is the session's alone: the
+ * output itself is a node of its canvas, saved there, so its tab has no row and is gone with the project's close.
+ */
+export interface Workspace extends Omit<SavedWorkspace, "kind"> {
+  kind: WorkspaceKind | "output";
+  /** The output a tab of kind "output" shows, and the canvas it stands on. */
+  output?: { nodeId: string; canvasId: string };
+}
 
 /** Plan 2 kept a single active workspace; it seeds the first project opened. */
 const LEGACY_ACTIVE_KEY = "ui.activeWorkspaceId";
@@ -41,6 +51,10 @@ export interface WorkspacesState {
   openNotes: () => Promise<string | null>;
   /** Selects the project's settings tab, creating it the first time; resolves with its id. */
   openSettings: () => Promise<string | null>;
+  /** Selects the tab that shows output `nodeId` of canvas `canvasId` large, opening it beside that canvas's the first time. */
+  openOutput: (nodeId: string, canvasId: string, title: string) => void;
+  /** An output's title changed: its tab takes it. */
+  titleOutput: (nodeId: string, title: string) => void;
   rename: (id: string, name: string) => Promise<void>;
   /** Deletes a workspace (never the last one) and selects its neighbor if it was active. */
   remove: (id: string) => Promise<void>;
@@ -73,7 +87,7 @@ const SINGLE_KINDS: readonly string[] = Object.keys(SINGLE_NAMES);
 const isSingleKind = (kind: string | undefined): kind is SingleKind => kind !== undefined && SINGLE_KINDS.includes(kind);
 
 /** Older rows (and an unknown kind) read as a canvas; one without a folder, as the project's own. */
-const withKind = (w: Workspace): Workspace => ({
+const withKind = (w: SavedWorkspace): Workspace => ({
   ...w,
   kind: isSingleKind(w.kind) ? w.kind : "canvas",
   name: w.kind === "notes" && w.name === FORMER_NOTES_NAME ? SINGLE_NAMES.notes : w.name,
@@ -83,10 +97,13 @@ const withKind = (w: Workspace): Workspace => ({
 export const isCode = (w: Workspace | undefined) => w?.kind === "code";
 export const isNotes = (w: Workspace | undefined) => w?.kind === "notes";
 export const isSettings = (w: Workspace | undefined) => w?.kind === "settings";
-/** A free whiteboard: what holds terminals, Fleets and drawings, unlike the project's code, notes and settings tabs. An unknown kind reads as a canvas, as the backend reads it. */
-export const isCanvas = (w: Workspace | undefined): w is Workspace & { kind: "canvas" } => w !== undefined && !isSingleKind(w.kind);
+export const isOutput = (w: Workspace | undefined): w is Workspace & { kind: "output"; output: { nodeId: string; canvasId: string } } => w?.kind === "output";
+/** A free whiteboard: what holds terminals, Fleets and drawings, unlike the project's code, notes and settings tabs and an output's. An unknown kind reads as a canvas, as the backend reads it. */
+export const isCanvas = (w: Workspace | undefined): w is Workspace & { kind: "canvas" } => w !== undefined && !isSingleKind(w.kind) && !isOutput(w);
 
-/** The last canvas workspace is never deleted; the code, notes and settings tabs always may be. */
+const outputTabId = (nodeId: string) => `output:${nodeId}`;
+
+/** The last canvas workspace is never deleted; the code, notes, settings and outputs' tabs always may be. */
 export function canRemove(workspaces: readonly Workspace[], workspace: Workspace): boolean {
   return !isCanvas(workspace) || workspaces.filter(isCanvas).length > 1;
 }
@@ -138,9 +155,11 @@ export function nextDefaultName(workspaces: Workspace[]): string {
 export function createWorkspacesStore() {
   const store = createStore<WorkspacesState>()((set, get) => {
     const rememberActive = (id: string) => {
-      const projectId = get().projectId;
+      const { projectId, workspaces } = get();
       if (!projectId) return;
-      setSetting(activeKey(projectId), id).catch((error: unknown) => console.warn("active workspace not saved", error));
+      // An output's tab is not there at the next start: its canvas is.
+      const active = workspaces.find((w) => w.id === id);
+      setSetting(activeKey(projectId), isOutput(active) ? active.output.canvasId : id).catch((error: unknown) => console.warn("active workspace not saved", error));
     };
 
     /** The project's code, notes or settings tab: one per project, the backend hands back the existing one too. */
@@ -191,11 +210,31 @@ export function createWorkspacesStore() {
       openNotes: () => openSingle("notes"),
       openSettings: () => openSingle("settings"),
 
+      openOutput: (nodeId, canvasId, title) => {
+        const { workspaces, projectId } = get();
+        const id = outputTabId(nodeId);
+        if (!projectId) return;
+        if (!workspaces.some((w) => w.id === id)) {
+          const tab: Workspace = { id, projectId, name: title, position: 0, pantheon: null, kind: "output", folder: null, output: { nodeId, canvasId } };
+          // After its canvas, and after the outputs already open from it.
+          const at = workspaces.reduce((last, w, index) => (w.id === canvasId || w.output?.canvasId === canvasId ? index : last), workspaces.length - 1);
+          set({ workspaces: [...workspaces.slice(0, at + 1), tab, ...workspaces.slice(at + 1)] });
+        }
+        get().select(id);
+      },
+
+      titleOutput: (nodeId, title) => {
+        const id = outputTabId(nodeId);
+        if (!get().workspaces.some((w) => w.id === id && w.name !== title)) return;
+        set((s) => ({ workspaces: s.workspaces.map((w) => (w.id === id ? { ...w, name: title } : w)) }));
+      },
+
       rename: async (id, name) => {
         const trimmed = name.trim();
-        if (!trimmed) return;
-        // Two tabs of one project with the same name cannot be told apart.
-        const clash = get().workspaces.some((w) => w.id !== id && w.name.toLowerCase() === trimmed.toLowerCase());
+        // An output's tab reads its title, which is its agent's to change.
+        if (!trimmed || isOutput(get().workspaces.find((w) => w.id === id))) return;
+        // Two tabs of one project with the same name cannot be told apart. An output's is no name the project keeps.
+        const clash = get().workspaces.some((w) => w.id !== id && !isOutput(w) && w.name.toLowerCase() === trimmed.toLowerCase());
         if (clash) throw new Error(messages(storeMessages).duplicateName(trimmed));
         await renameWorkspace(id, trimmed);
         set((s) => ({ workspaces: s.workspaces.map((w) => (w.id === id ? { ...w, name: trimmed } : w)) }));
@@ -205,12 +244,17 @@ export function createWorkspacesStore() {
         const before = get().workspaces;
         const at = before.findIndex((w) => w.id === id);
         if (at === -1 || !canRemove(before, before[at])) return;
-        await deleteWorkspace(id);
+        const closing = before[at];
+        if (!isOutput(closing)) await deleteWorkspace(id);
         // Read again: a tab selected while the backend deleted this one stays selected.
         const { workspaces, activeId } = get();
         const index = Math.max(0, workspaces.findIndex((w) => w.id === id));
-        const remaining = workspaces.filter((w) => w.id !== id);
-        const nextActive = id === activeId ? remaining[Math.min(index, remaining.length - 1)].id : activeId;
+        // A canvas takes the tabs of its outputs with it.
+        const remaining = workspaces.filter((w) => w.id !== id && w.output?.canvasId !== id);
+        const stays = remaining.some((w) => w.id === activeId);
+        // Closing an output goes back to the canvas it stands on, not to whichever tab is next.
+        const back = isOutput(closing) ? remaining.find((w) => w.id === closing.output.canvasId) : undefined;
+        const nextActive = stays ? activeId : (back ?? remaining[Math.min(index, remaining.length - 1)]).id;
         set((s) => ({ lastCanvasId: s.lastCanvasId === id ? null : s.lastCanvasId }));
         set({ workspaces: remaining, activeId: nextActive });
         if (nextActive && nextActive !== activeId) rememberActive(nextActive);
@@ -230,7 +274,7 @@ export function createWorkspacesStore() {
         next.splice(Math.max(0, Math.min(index, next.length)), 0, workspaces[from]);
         set({ workspaces: next });
         // The order is a convenience: a refused save keeps it for the session.
-        await setSetting(orderKey(projectId), next.map((w) => w.id)).catch((error: unknown) => console.warn("workspace order not saved", error));
+        await setSetting(orderKey(projectId), next.filter((w) => !isOutput(w)).map((w) => w.id)).catch((error: unknown) => console.warn("workspace order not saved", error));
       },
 
       setPantheon: async (id, pantheon) => {

@@ -11,6 +11,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { forgetEntrances, signalEntrance } from "@/canvas/entranceSignal";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
+import { workspacesStore } from "@/store/workspaces";
 import { OutputNode } from "./OutputNode";
 
 vi.mock("@excalidraw/excalidraw", () => ({ newElementWith: (e: object, patch: object) => ({ ...e, ...patch }), CaptureUpdateAction: { NEVER: "NEVER" } }));
@@ -242,28 +243,14 @@ it("takes the mark back when the output is updated in place to one without, and 
   expectHeader(host);
 });
 
-it("enlarges: the same output in a dialog, with its title, drawn again, its Buttons the same Buttons; Escape closes it", async () => {
-  await addProgram("v-big", 'root = Stack([TextContent("Run"), Callout("error", "Failing", "x"), Button("Fix it", @ToAssistant("Fix the failing test"))])');
-  const host = await render("v-big");
-  expect(document.querySelector("[data-slot='dialog-content']")).toBeNull();
-  await act(async () => button(host, "Enlarge").click());
-  await settle();
-  const big = document.querySelector<HTMLElement>("[data-slot='dialog-content']")!;
-  expect(big.className).toContain("sm:max-w-[960px]");
-  expect(big.querySelector("[data-slot='dialog-title']")?.textContent).toBe("Test run");
-  // It holds the keyboard itself, not the output's first control.
-  expect(document.activeElement).toBe(big);
-  expect(big.textContent).toContain("Failing");
-  const fix = [...big.querySelectorAll("button")].find((b) => b.textContent === "Fix it")!;
-  await act(async () => fix.click());
-  expect(notify).toHaveBeenCalledWith("batman", "The user clicked “Fix it” in your output “Test run”: Fix the failing test");
-  // One output, one Sent: the node's own Button reads it too.
-  const sentIn = (where: ParentNode) => [...where.querySelectorAll("button")].filter((b) => b.textContent === "Sent");
-  expect(sentIn(host)).toHaveLength(1);
-  expect(sentIn(big)).toHaveLength(1);
-  expect([...host.querySelectorAll("button")].some((b) => b.textContent === "Fix it")).toBe(false);
-  await act(async () => void document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-  expect(document.querySelector("[data-slot='dialog-content']")).toBeNull();
+it("opens in a tab of its own, beside its canvas's, and draws no dialog", async () => {
+  workspacesStore.setState({ projectId: "p1", status: "ready", activeId: "w1", workspaces: [{ id: "w1", projectId: "p1", name: "Main", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+  const host = await render("o1");
+  await act(async () => button(host, "Open in a tab").click());
+  const { workspaces, activeId } = workspacesStore.getState();
+  expect(workspaces.map((w) => [w.name, w.kind])).toEqual([["Main", "canvas"], ["Test run", "output"]]);
+  expect(workspaces.find((w) => w.id === activeId)?.output).toEqual({ nodeId: "o1", canvasId: "w1" });
+  expect(document.querySelector("[role='dialog']")).toBeNull();
 });
 
 describe("its height follows its content", () => {

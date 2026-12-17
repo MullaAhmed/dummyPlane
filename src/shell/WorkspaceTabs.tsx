@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BookOpen, Code2, Folder, Plus, Settings, X } from "lucide-react";
+import { BookOpen, Code2, Folder, LayoutPanelTop, Plus, Settings, X } from "lucide-react";
 import { toastError } from "@/lib/errorToast";
 import {
   DropdownMenu,
@@ -17,7 +17,7 @@ import { cn } from "@/lib/utils";
 import { useProjects } from "@/store/projects";
 import { useRunningCount } from "@/store/running";
 import { ownFolder } from "@/store/workspaceFolder";
-import { canRemove as removable, isCanvas, isCode, isNotes, isSettings, useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
+import { canRemove as removable, isCanvas, isCode, isNotes, isOutput, isSettings, useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
 import { GreyedItem } from "@/menus/GreyedItem";
 import { HintedButton, IconButton } from "./buttons";
 import { TABS_HEIGHT } from "./layout";
@@ -46,6 +46,8 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
   const running = useRunningCount([workspace.id]);
   // The folder it picked is shown after its name; the project's own is only in the hint.
   const own = ownFolder(workspace);
+  // An output shown large: its title is its agent's, and closing it deletes nothing, the output stays on its canvas.
+  const output = isOutput(workspace);
   const folder = own ?? projectFolder;
   const chooseFolder = async () => {
     const picked = await pickFolder(folder);
@@ -128,7 +130,7 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
         // No press scale: a tab selects like a browser tab, inside a frame that does not move.
         className="h-auto gap-0 self-stretch rounded-md px-0 text-(length:--text-ui) font-normal text-inherit hover:bg-transparent hover:text-inherit active:scale-100"
         onClick={() => workspacesStore.getState().select(workspace.id)}
-        onDoubleClick={() => setEditing(true)}
+        onDoubleClick={output ? undefined : () => setEditing(true)}
         // Alt+←/→: the keyboard's way to reorder (the drag's alternative).
         onKeyDown={(e) => {
           if (!e.altKey || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
@@ -139,6 +141,7 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
         {isCode(workspace) && <Code2 data-code-icon aria-hidden className="mr-2 size-4 shrink-0 text-dp-text-2" />}
         {isNotes(workspace) && <BookOpen data-notes-icon aria-hidden className="mr-2 size-4 shrink-0 text-dp-text-2" />}
         {isSettings(workspace) && <Settings data-settings-icon aria-hidden className="mr-2 size-4 shrink-0 text-dp-text-2" />}
+        {output && <LayoutPanelTop data-output-icon aria-hidden className="mr-2 size-4 shrink-0 text-dp-text-2" />}
         <span className="max-w-40 truncate">{workspace.name}</span>
         {own && (
           <span data-tab-folder className="ml-2 flex max-w-24 items-center gap-1 text-xs text-dp-text-3">
@@ -159,7 +162,7 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
       </HintedButton>
       {canRemove && (
         <IconButton
-          label={t.deleteWorkspace}
+          label={output ? t.closeOutput : t.deleteWorkspace}
           onClick={() => void removeWorkspace(workspace, running).catch(fail("deleteFailed"))}
           className="ml-1 size-6 opacity-0 transition-[color,background-color,opacity,scale] group-hover:opacity-100 focus-visible:opacity-100 focus-visible:transition-none [&_svg:not([class*='size-'])]:size-3.5"
         >
@@ -172,7 +175,7 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
           <span aria-hidden className="pointer-events-none absolute inset-0" />
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
-          <DropdownMenuItem onSelect={() => setEditing(true)}>{t.rename}</DropdownMenuItem>
+          {!output && <DropdownMenuItem onSelect={() => setEditing(true)}>{t.rename}</DropdownMenuItem>}
           {/* The code, notes and settings workspaces stay on the project: no folder of their own. */}
           {isCanvas(workspace) && (
             <>
@@ -212,10 +215,10 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
           </GreyedItem>
           <GreyedItem
             why={canRemove ? null : t.onlyCanvas}
-            variant="destructive"
+            variant={output ? "default" : "destructive"}
             onSelect={() => void removeWorkspace(workspace, running).catch(fail("deleteFailed"))}
           >
-            {t.delete}
+            {output ? t.closeOutput : t.delete}
           </GreyedItem>
         </DropdownMenuContent>
       </DropdownMenu>

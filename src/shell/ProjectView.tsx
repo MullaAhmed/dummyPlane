@@ -9,6 +9,7 @@ import { LinkMode } from "@/agents/LinkMode";
 import { Notes } from "@/notes/Notes";
 import { RadialMenu } from "@/radial/RadialMenu";
 import { GitWindow } from "@/git/GitWindow";
+import { OutputWorkspace } from "@/nodes/output/OutputWorkspace";
 import { ReviewPanel } from "@/review/ReviewPanel";
 import { PlacementGhost } from "@/agents/PlacementGhost";
 import { useProjects } from "@/store/projects";
@@ -44,7 +45,7 @@ const MemoryWorkspace = lazy(() => import("@/memory/MemoryWorkspace"));
 
 const useActiveWorkspace = () => useWorkspaces((s) => s.activeId);
 
-const SCOPES = { canvas: "canvas", code: "code workspace", notes: "notes workspace", settings: "settings workspace" } as const;
+const SCOPES = { canvas: "canvas", code: "code workspace", notes: "notes workspace", settings: "settings workspace", output: "output tab" } as const;
 
 /**
  * The command band's height (the bar, which grows with the field's lines), published on the view as
@@ -83,6 +84,7 @@ export function ProjectView() {
   const error = useWorkspaces((s) => s.error);
   const activeId = useWorkspaces((s) => s.activeId);
   const kind = useWorkspaces((s) => s.workspaces.find((w) => w.id === s.activeId)?.kind ?? "canvas");
+  const outputId = useWorkspaces((s) => s.workspaces.find((w) => w.id === s.activeId)?.output?.nodeId);
   const projectId = useProjects((s) => s.activeId);
   const canvas = kind === "canvas";
   // The floating Settings page takes the whole work area, as the Notes page does, the canvas's floating bars' places
@@ -122,6 +124,8 @@ export function ProjectView() {
               )
             ) : kind === "settings" ? (
               <SettingsWorkspace />
+            ) : outputId !== undefined ? (
+              <OutputWorkspace nodeId={outputId} />
             ) : (
               <Canvas workspaceId={activeId} />
             )}
@@ -134,7 +138,7 @@ export function ProjectView() {
             </ErrorBoundary>
           )}
           <WaitingNotice />
-          {/* The canvas's floating bars: the code, notes and settings workspaces have their own. */}
+          {/* The canvas's floating bars: the code, notes and settings workspaces and an output's tab have their own. */}
           {canvas && (
             <>
               {/* One gutter from the bottom and the side (`layout.ts`): the foot of the corner's stack, in the command band. */}

@@ -282,6 +282,8 @@ export const shellMessages = defineMessages(
     zoom: { out: "Zoom out", in: "Zoom in", reset: "Back to 100%" },
     tabs: {
       deleteWorkspace: "Delete the workspace",
+      /** An output shown large in a tab: closing it leaves the output on its canvas. */
+      closeOutput: "Close the tab",
       rename: "Rename",
       /** The rename field's name: it takes focus with the old name selected, and says what it edits. */
       nameField: "Workspace name",

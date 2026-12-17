@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import type { Workspace } from "@/ipc/db";
-import { canRemove, createWorkspacesStore, nextDefaultName, orderLeftOut, rebaseWorkspaceFolders, workspacesStore } from "./workspaces";
+import { canRemove, createWorkspacesStore, isCanvas, nextDefaultName, orderLeftOut, rebaseWorkspaceFolders, workspacesStore } from "./workspaces";
 
 /** In-memory stand-in for the Rust workspace commands of project "p1". */
 function fakeBackend(initial: string[] = [], activeSetting: string | null = null) {
@@ -389,6 +389,83 @@ describe("workspaces store", () => {
     db.workspaces = [{ id: "s1", projectId: "p1", name: "Settings", position: 0, pantheon: null, kind: "settings", folder: null }];
     await state().load("p1");
     expect(state().workspaces.map((w) => w.kind)).toEqual(["canvas", "settings"]);
+  });
+
+  describe("an output shown large in a tab", () => {
+    const open = async (names: string[] = ["A", "B"]) => {
+      const db = fakeBackend(names);
+      await state().load("p1");
+      return db;
+    };
+
+    it("opens beside its canvas, after the outputs already open from it, once each, and no row is made for it", async () => {
+      const db = await open();
+      state().openOutput("o1", "w1", "Plan");
+      state().openOutput("o2", "w1", "Tests");
+      expect(names()).toEqual(["A", "Plan", "Tests", "B"]);
+      expect(state().workspaces[1]).toMatchObject({ kind: "output", output: { nodeId: "o1", canvasId: "w1" } });
+      state().openOutput("o1", "w1", "Plan");
+      expect(names()).toEqual(["A", "Plan", "Tests", "B"]);
+      expect(state().activeId).toBe(state().workspaces[1].id);
+      expect(db.workspaces.map((w) => w.name)).toEqual(["A", "B"]);
+    });
+
+    it("is no canvas: the last one stays the one it was opened from, and the next start opens on it", async () => {
+      const db = await open();
+      state().select("w2");
+      state().openOutput("o1", "w2", "Plan");
+      await settled();
+      expect(isCanvas(state().workspaces.find((w) => w.kind === "output"))).toBe(false);
+      expect(state().lastCanvasId).toBe("w2");
+      expect(db.settings.get("ui.activeWorkspaceId.p1")).toBe("w2");
+      await state().load("p1");
+      expect(names()).toEqual(["A", "B"]);
+      expect(state().activeId).toBe("w2");
+    });
+
+    it("goes back to its canvas when it closes, deleting nothing, and leaves the tab on screen when another is", async () => {
+      const db = await open();
+      state().openOutput("o1", "w1", "Plan");
+      const tab = state().activeId!;
+      await state().move(tab, 2);
+      expect(names()).toEqual(["A", "B", "Plan"]);
+      await state().remove(tab);
+      expect(state().activeId).toBe("w1");
+      expect(db.workspaces).toHaveLength(2);
+      state().openOutput("o1", "w1", "Plan");
+      state().select("w2");
+      await state().remove(tab);
+      expect(state().activeId).toBe("w2");
+    });
+
+    it("goes with its canvas, and never counts as the last one", async () => {
+      await open();
+      state().openOutput("o1", "w1", "Plan");
+      await state().remove("w1");
+      expect(names()).toEqual(["B"]);
+      expect(state().activeId).toBe("w2");
+      state().openOutput("o2", "w2", "Tests");
+      expect(canRemove(state().workspaces, state().workspaces[0])).toBe(false);
+    });
+
+    it("takes its output's title, not a name typed for it, and its title keeps no name from a canvas", async () => {
+      const db = await open();
+      state().openOutput("o1", "w1", "Plan");
+      const tab = state().activeId!;
+      await state().rename(tab, "Mine");
+      state().titleOutput("o1", "Plan v2");
+      expect(names()).toEqual(["A", "Plan v2", "B"]);
+      await state().rename("w2", "Plan v2");
+      expect(db.workspaces.map((w) => w.name)).toEqual(["A", "Plan v2"]);
+    });
+
+    it("is left out of the saved order", async () => {
+      const db = await open();
+      state().openOutput("o1", "w1", "Plan");
+      await state().move("w2", 0);
+      expect(names()).toEqual(["B", "A", "Plan"]);
+      expect(db.settings.get("ui.workspaceOrder.p1")).toEqual(["w2", "w1"]);
+    });
   });
 
   it("keeps the kind of a listed settings row, and reads an unknown kind as a canvas", async () => {

@@ -11,7 +11,9 @@ export const outputMessages = defineMessages({
   /** Said to the person with the notice of an output shown or updated that reads badly: the first note's gist, how many more, and that the agent was told (its answer carries them in full). */
   readsBadly: (actor: string, first: string, more: number) => `It may be hard to read: ${first}${more > 0 ? ` (and ${more} more)` : ""}. ${actor} was told.`,
   updated: (when: string) => `Updated ${when}`,
-  enlarge: "Enlarge",
+  enlarge: "Open in a tab",
+  /** In its tab: back to the output on its canvas. */
+  showOnCanvas: "Show on canvas",
   copy: "Copy as text",
   more: "More",
   copySource: "Copy source",

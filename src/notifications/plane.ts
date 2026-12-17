@@ -1,4 +1,5 @@
-import type { Project, Workspace } from "@/ipc/db";
+import type { Project } from "@/ipc/db";
+import type { Workspace } from "@/store/workspaces";
 import type { Plane } from "./store";
 
 /** What the names are read from: the workspaces of the open project, which one it is, and every project. */

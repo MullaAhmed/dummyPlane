@@ -2,12 +2,12 @@ import { foldEditPanel } from "@/canvas/editPanel";
 import { gitWindowStore } from "@/git/gitWindowStore";
 import { reviewStore } from "@/review/reviewStore";
 import { settingsOpen, settingsPageStore } from "@/settings/settingsStore";
-import { isCode, isNotes, workspacesStore } from "@/store/workspaces";
+import { isCode, isNotes, isOutput, workspacesStore } from "@/store/workspaces";
 import { holdAgentsPanel, releaseAgentsPanel } from "./agentsPanelState";
 
-const WINDOWS = ["review", "git", "code", "notes", "settings"] as const;
+const WINDOWS = ["review", "git", "code", "notes", "settings", "output"] as const;
 
-/** Which work windows are on screen: the review panel, the git window, the Code Studio and Notes workspaces, and Settings (its tab or its floating page). */
+/** Which work windows are on screen: the review panel, the git window, the Code Studio and Notes workspaces, Settings (its tab or its floating page), and an output shown large in its tab. */
 export function openWorkWindows(): Record<(typeof WINDOWS)[number], boolean> {
   const { workspaces, activeId } = workspacesStore.getState();
   const active = workspaces.find((w) => w.id === activeId);
@@ -17,6 +17,7 @@ export function openWorkWindows(): Record<(typeof WINDOWS)[number], boolean> {
     code: isCode(active),
     notes: isNotes(active),
     settings: settingsOpen(),
+    output: isOutput(active),
   };
 }
 

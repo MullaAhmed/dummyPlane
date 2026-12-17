@@ -13,6 +13,7 @@ const WORKSPACES = [
   { id: "code", projectId: "p1", name: "Code", position: 1, kind: "code" },
   { id: "notes", projectId: "p1", name: "Notes", position: 2, kind: "notes" },
   { id: "settings", projectId: "p1", name: "Settings", position: 3, kind: "settings" },
+  { id: "output", projectId: "p1", name: "Test run", position: 4, kind: "output", output: { nodeId: "o1", canvasId: "canvas" } },
 ];
 
 const panel = () => agentsPanelStore.getState().open;
@@ -43,7 +44,7 @@ afterEach(() => {
 });
 
 describe("the Agents panel while a work window is open", () => {
-  it("counts the review panel, the git window, Code Studio, Notes and the Settings tab, and nothing else", () => {
+  it("counts the review panel, the git window, Code Studio, Notes, the Settings tab and an output's, and nothing else", () => {
     expect(workWindowOpen()).toBe(false);
     reviewStore.getState().open("t1");
     expect(workWindowOpen()).toBe(true);
@@ -57,7 +58,7 @@ describe("the Agents panel while a work window is open", () => {
     expect(workWindowOpen()).toBe(true);
     goTo("settings");
     expect(workWindowOpen()).toBe(true);
-    expect(openWorkWindows()).toEqual({ review: false, git: false, code: false, notes: false, settings: true });
+    expect(openWorkWindows()).toEqual({ review: false, git: false, code: false, notes: false, settings: true, output: false });
     goTo("canvas");
     expect(workWindowOpen()).toBe(false);
     goTo(null);
@@ -70,6 +71,7 @@ describe("the Agents panel while a work window is open", () => {
     ["Code Studio", () => goTo("code"), () => goTo("canvas")],
     ["Notes", () => goTo("notes"), () => goTo("canvas")],
     ["the Settings tab", () => goTo("settings"), () => goTo("canvas")],
+    ["an output's tab", () => goTo("output"), () => goTo("canvas")],
   ])("folds for %s and comes back when it closes", (_name, open, close) => {
     start(true);
     open();
@@ -254,6 +256,7 @@ describe("a terminal's Edit panel, which stands beside its node, not in the lane
     ["Code Studio", () => goTo("code"), () => goTo("canvas")],
     ["Notes", () => goTo("notes"), () => goTo("canvas")],
     ["the Settings tab", () => goTo("settings"), () => goTo("canvas")],
+    ["an output's tab", () => goTo("output"), () => goTo("canvas")],
   ])("folds the Edit panel when %s opens, which would hide it, and leaves it folded when it closes", (_name, open, close) => {
     start(true);
     openEditPanel("t1");

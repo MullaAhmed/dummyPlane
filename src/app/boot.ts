@@ -24,6 +24,7 @@ import { installFinishedStops } from "@/agents/finishedStop";
 import { installIdleStops } from "@/agents/idleStop";
 import { installFollowWaiting } from "@/agents/followWaiting";
 import { installPanelFold } from "@/agents/panelFold";
+import { installOutputTabs } from "@/nodes/output/outputTabs";
 import { installWaitingAlerts } from "@/shell/waitingAlert";
 import { installAutonomy } from "@/autonomy/dispatch";
 import { installSuggestionNews } from "@/suggestions/news";
@@ -137,6 +138,8 @@ export function boot(): Promise<void> {
     installFollowWaiting();
     // The panel folds while the review, the git window, Code Studio or Notes is open (the saved panel setting is read above).
     installPanelFold();
+    // An output shown large in a tab keeps its output's title, and goes with it.
+    installOutputTabs();
     installFinishAlerts();
     // A board whose cards are all done, from here on: those already done say nothing.
     installBoardDoneAlerts();

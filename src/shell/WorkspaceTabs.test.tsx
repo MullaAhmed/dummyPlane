@@ -395,3 +395,21 @@ describe("the folder of a workspace", () => {
     expect(document.querySelector('[role="dialog"]')).toBeNull();
   });
 });
+
+it("shows an output's tab under its title, with a way to close it and none to rename or delete it", async () => {
+  await act(async () => workspacesStore.getState().openOutput("o1", "w2", "Test run"));
+  const tab = tabs()[2];
+  expect(tab.textContent).toBe("Test run");
+  expect(tab.querySelector("[data-output-icon]")).not.toBeNull();
+  // No count of agents: it holds none.
+  expect(tab.querySelector("[data-badge]")).toBeNull();
+  expect(getByRole(tab, "button", "Close the tab")).not.toBeNull();
+  await act(async () => void getByRole(tab, "button", "Test run").dispatchEvent(new MouseEvent("dblclick", { bubbles: true })));
+  expect(row().querySelector("input")).toBeNull();
+  await act(async () => void tab.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
+  const items = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")];
+  expect(items.map((item) => item.textContent)).toEqual(["Move left", "Move right", "Close the tab"]);
+  await act(async () => items[2].click());
+  expect(tabs().map((t) => t.dataset.tab)).toEqual(["w1", "w2"]);
+  expect(calls).not.toContain("delete_workspace");
+});

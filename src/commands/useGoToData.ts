@@ -10,7 +10,7 @@ import { useActivities } from "@/store/agentActivity";
 import { useNodes } from "@/store/nodes";
 import { useProjects } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
-import { useWorkspaces } from "@/store/workspaces";
+import { isOutput, useWorkspaces } from "@/store/workspaces";
 import { commandsMessages } from "./messages";
 import { goToItems, type GoToItem } from "./goTo";
 
@@ -37,6 +37,11 @@ export function useGoToData(): { items: GoToItem[]; loading: boolean } {
     const keep = (id: string, elements: readonly ExcalidrawElement[]) => alive && setScenes((s) => ({ ...s, [id]: elements }));
     const api = canvasStore.getState().api;
     for (const workspace of workspaces) {
+      // An output's tab has no scene of its own: the output is a node of its canvas.
+      if (isOutput(workspace)) {
+        keep(workspace.id, []);
+        continue;
+      }
       if (workspace.id === activeWorkspaceId && api) {
         keep(workspace.id, api.getSceneElements());
         continue;
