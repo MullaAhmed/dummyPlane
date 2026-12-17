@@ -153,10 +153,19 @@ export interface Folded {
   open: boolean;
   /** The size each has as a terminal, kept on it for when it comes out (@/canvas/strips `FoldedIn`). */
   sizes: Readonly<Record<string, Size>>;
+  /** The user dragged the strip where it stands: it stays there (@/canvas/strips `StripMark`). */
+  byHand?: boolean;
 }
 
 /** The strip's place in the flowchart: the last of the parent's sub-agents. */
 const STRIP_ID = "strip";
+
+/** Where the strip of `rootId` stands: where the first of its agents folded in already is; null when none is. */
+function stripSpot(elements: readonly ExcalidrawElement[], rootId: string, ids: readonly string[]): Point | null {
+  const here = new Set(ids);
+  const first = elements.find((e) => !e.isDeleted && here.has(e.id) && foldedInOf(e)?.of === rootId);
+  return first ? { x: first.x, y: first.y } : null;
+}
 
 const rectOf = (e: Rect): Rect => ({ x: e.x, y: e.y, width: e.width, height: e.height });
 const away = (a: Point, b: Point) => Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5;
@@ -284,9 +293,14 @@ export function layoutFamily(
   const width = Math.max(NODE_SIZE.terminal.width, ...childrenOf(rootId).filter((id) => !byHand.has(id)).map((id) => node(id).width));
   const strip = folded && inStrip.size > 0 ? { width, height: stripHeight(inStrip.size, folded.open, width) } : null;
   if (strip) prints.set(STRIP_ID, printOf({ id: STRIP_ID, ...strip }, false, [...inStrip].flatMap((id) => work.get(id) ?? []), []));
+  // A strip the user dragged stays where its agents stand, as one of them put there by hand would; any other closes the parent's column.
+  const stripAt = strip && folded!.byHand ? stripSpot(elements, rootId, folded!.ids) : null;
+  /** Where a node stands now, the strip one too. */
+  const rectAt = (id: string): Rect => (id === STRIP_ID ? { ...stripAt!, ...strip! } : rectOf(node(id)));
   const printRect = (id: string): Rect => {
     const { size, offset } = prints.get(id)!;
-    return { x: node(id).x - offset.x, y: node(id).y - offset.y, ...size };
+    const { x, y } = rectAt(id);
+    return { x: x - offset.x, y: y - offset.y, ...size };
   };
 
   // What the family goes around: whatever else stands there, and what the user put in its place.
@@ -301,15 +315,15 @@ export function layoutFamily(
 
   const targets = new Map<string, Point>();
   const stays = (id: string) => byHand.has(id) || still.has(id);
-  const starts = [rootId, ...shown.filter((id) => id !== rootId && stays(id))];
-  const placed: Rect[] = starts.map((id) => rectOf(node(id)));
+  const starts = [rootId, ...shown.filter((id) => id !== rootId && stays(id)), ...(stripAt ? [STRIP_ID] : [])];
+  const placed: Rect[] = starts.map(rectAt);
   // Each starting node stays; what it made and its sub-agents go around it, as one block each.
   const sizes = Object.fromEntries([...prints].map(([id, print]) => [id, print.size]));
   const shifts = new Map<string, Point>();
   for (const start of starts) {
     const print = prints.get(start)!;
-    targets.set(start, { x: node(start).x, y: node(start).y });
-    let box = rectOf(node(start));
+    let box = rectAt(start);
+    targets.set(start, { x: box.x, y: box.y });
     const made = [...print.work.map(({ item, at }) => ({ ...at, width: item.box.width, height: item.box.height })), ...print.notes.map(({ note, at }) => ({ ...at, width: note.width, height: note.height }))].map((r) => ({ ...r, x: r.x + box.x, y: r.y + box.y }));
     if (made.length > 0) {
       const block = bounds(made);
@@ -318,7 +332,7 @@ export function layoutFamily(
       placed.push({ ...block, ...spot });
       box = bounds([printRect(start), { ...block, ...spot }]);
     } else box = printRect(start);
-    const walked = Object.fromEntries(shown.map((id) => [id, [...childrenOf(id).filter((kid) => !stays(kid)), ...(strip && id === rootId ? [STRIP_ID] : [])]]));
+    const walked = Object.fromEntries(shown.map((id) => [id, [...childrenOf(id).filter((kid) => !stays(kid)), ...(strip && !stripAt && id === rootId ? [STRIP_ID] : [])]]));
     const positions = flowLayout({ rootId: start, root: box, children: walked, sizes });
     positions.delete(start);
     if (positions.size === 0) continue;
@@ -371,7 +385,8 @@ export function layoutFamily(
     const e = node(id);
     if (away(e, at)) write(e, at);
     join(e);
-    const data = settledData(e, byHand.has(id), childrenOf(id), id === rootId && strip ? { ids: [...inStrip], ...(folded!.open ? { open: true as const } : {}) } : null);
+    const mark: StripMark | null = id === rootId && strip ? { ids: [...inStrip], ...(folded!.open ? { open: true as const } : {}), ...(stripAt ? { byHand: true as const } : {}) } : null;
+    const data = settledData(e, byHand.has(id), childrenOf(id), mark);
     if (data) write(e, { customData: data });
     for (const { note, at: place } of print.notes) {
       const rect = { x: at.x + place.x + shift.x, y: at.y + place.y + shift.y, width: note.width, height: note.height };
@@ -402,8 +417,8 @@ export function layoutFamily(
     }
     const [start, end] = [startBinding.elementId, endBinding.elementId];
     if (!ids.has(start) && !ids.has(end)) return e;
-    // Into the strip, the parent's lines alone run on the trunk: it stands at the end of the parent's column.
-    const opened = (parent: string, child: string) => parentIn.get(child) === parent && !byHand.has(child) && !inStrip.has(parent) && (!inStrip.has(child) || parent === rootId);
+    // Into the strip, the parent's lines alone run on the trunk: it stands at the end of the parent's column. Not one the user put elsewhere.
+    const opened = (parent: string, child: string) => parentIn.get(child) === parent && !byHand.has(child) && !inStrip.has(parent) && (!inStrip.has(child) || (parent === rootId && !stripAt));
     const before = wireFlagsOf(e);
     const flags: WireFlags = {
       ...before,
@@ -424,7 +439,7 @@ export function layoutFamily(
 
 const sameBox = (a: Rect, b: Rect) => !away(a, b) && Math.abs(a.width - b.width) <= 0.5 && Math.abs(a.height - b.height) <= 0.5;
 
-const sameStrip = (a: StripMark | null, b: StripMark | null) => a === b || (a !== null && b !== null && a.open === b.open && sameList(a.ids, b.ids));
+const sameStrip = (a: StripMark | null, b: StripMark | null) => a === b || (a !== null && b !== null && a.open === b.open && a.byHand === b.byHand && sameList(a.ids, b.ids));
 
 /**
  * `elements` with each agent folded in the strip of `rootId`, but for those of `staying`, out of it: unlocked, at the size

@@ -9,7 +9,8 @@ import { nodeKindOf } from "./nodeElement";
  * is drawn over them (./overlay/FinishedStrips.tsx).
  *
  * What the scene keeps: on each folded agent, and on a quick note standing beside one, the agent its family starts from
- * (`FoldedIn`); on that agent, the order they folded in and whether the strip is open (`StripMark`).
+ * (`FoldedIn`); on that agent, the order they folded in, whether the strip is open and whether the user put it where it
+ * stands (`StripMark`).
  */
 
 /** `customData` key of what is folded in a strip. */
@@ -27,6 +28,8 @@ export interface FoldedIn {
 export interface StripMark {
   ids: string[];
   open?: true;
+  /** The user dragged it there: the family's layout leaves it where its agents stand, as a sub-agent put by hand. */
+  byHand?: true;
 }
 
 /** A strip of the scene on screen. */
@@ -73,7 +76,11 @@ export function withFoldedIn(customData: ExcalidrawElement["customData"], mark: 
 export function stripMarkOf(element: ExcalidrawElement | undefined): StripMark | null {
   const raw = element?.customData?.[STRIP] as Partial<StripMark> | undefined;
   if (!raw || !Array.isArray(raw.ids)) return null;
-  return { ids: raw.ids.filter((id): id is string => typeof id === "string"), ...(raw.open === true ? { open: true as const } : {}) };
+  return {
+    ids: raw.ids.filter((id): id is string => typeof id === "string"),
+    ...(raw.open === true ? { open: true as const } : {}),
+    ...(raw.byHand === true ? { byHand: true as const } : {}),
+  };
 }
 
 /** `customData` of a parent with its strip's mark, or without one. */

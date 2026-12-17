@@ -116,7 +116,8 @@ function foldedOf(elements: readonly ExcalidrawElement[], family: Family, fold: 
   if (chosen.size < STRIP_MIN) return null;
   const kept = folded.filter((id) => chosen.has(id));
   const inOrder = [...kept, ...[...chosen].filter((id) => !now.has(id))];
-  return { ids: inOrder, sizes: Object.fromEntries(inOrder.map((id) => [id, fullSizeOf(id)])), open: stripMarkOf(elements.find((e) => e.id === rootId))?.open === true };
+  const mark = stripMarkOf(elements.find((e) => e.id === rootId));
+  return { ids: inOrder, sizes: Object.fromEntries(inOrder.map((id) => [id, fullSizeOf(id)])), open: mark?.open === true, byHand: mark?.byHand === true };
 }
 
 /**
@@ -174,6 +175,9 @@ export function withFamilyTree(elements: readonly ExcalidrawElement[], frameId: 
   const inside = new Set(elements.filter((e) => !e.isDeleted && e.frameId === frameId).map((e) => e.id));
   const cleared = elements.map((e) => {
     if (e === frame) return arrangedLayoutOf(e) ? changed(e, { customData: withArrangedLayout(e.customData, null) }) : e;
+    // A strip the user dragged goes back to the end of its parent's column.
+    const strip = e.isDeleted || e.frameId !== frameId ? null : stripMarkOf(e);
+    if (strip?.byHand) return changed(e, { customData: placedByLayout(withStripMark(e.customData, { ids: strip.ids, ...(strip.open ? { open: true as const } : {}) })) });
     const note = e.isDeleted ? null : noteLinkOf(e);
     if (note?.byHand && inside.has(note.of)) return changed(e, { customData: withNoteLink(e.customData, { of: note.of, x: "right", dx: NOTE_GAP, y: "top", dy: 0 }) });
     if (e.isDeleted || e.frameId !== frameId || !(isPinned(e) || isByHand(e) || isDownTree(e))) return e;
@@ -203,8 +207,25 @@ export function withStripOpen(elements: readonly ExcalidrawElement[], rootId: st
   const root = elements.find((e) => e.id === rootId && !e.isDeleted);
   const mark = stripMarkOf(root);
   if (!root || !mark || (mark.open === true) === open) return null;
-  const marked = elements.map((e) => (e === root ? changed(e, { customData: withStripMark(e.customData, { ids: mark.ids, ...(open ? { open: true as const } : {}) }) }) : e));
+  const marked = elements.map((e) => (e === root ? changed(e, { customData: withStripMark(e.customData, { ids: mark.ids, ...(open ? { open: true as const } : {}), ...(mark.byHand ? { byHand: true as const } : {}) }) }) : e));
   return withFamilyLaidOut(marked, rootId);
+}
+
+/**
+ * `elements` with the strip of `rootId` moved by `delta`, where the user dragged it: its folded agents and their quick notes
+ * with it, the strip marked as theirs to place, the family laid out again around it (what they made follows it). Null when
+ * it has no strip, or the drag went nowhere.
+ */
+export function withStripMoved(elements: readonly ExcalidrawElement[], rootId: string, delta: { x: number; y: number }): readonly ExcalidrawElement[] | null {
+  const root = elements.find((e) => e.id === rootId && !e.isDeleted);
+  const mark = stripMarkOf(root);
+  if (!root || !mark || (Math.abs(delta.x) <= 0.5 && Math.abs(delta.y) <= 0.5)) return null;
+  const moved = elements.map((e) => {
+    if (e === root) return changed(e, { customData: withStripMark(e.customData, { ...mark, byHand: true }) });
+    if (e.isDeleted || foldedInOf(e)?.of !== rootId) return e;
+    return changed(e, { x: e.x + delta.x, y: e.y + delta.y });
+  });
+  return withFamilyLaidOut(moved, rootId) ?? moved;
 }
 
 /** The agents marked as folded whose strip is no more: their parent closed or left the group, the group gone, or laid out by its own Arrange. A folded group keeps its own as they are. */
