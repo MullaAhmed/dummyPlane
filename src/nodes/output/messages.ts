@@ -19,6 +19,12 @@ export const outputMessages = defineMessages({
   showSource: "Show source",
   showOutput: "Show output",
   close: "Close",
+  /** The zoom of the output's own content (not the canvas's): its control in the header, in the node and in the tab. */
+  zoom: "Zoom",
+  zoomOut: "Zoom out",
+  zoomIn: "Zoom in",
+  /** The percentage is a button: it gives 100 % back. At 100 % there is nothing to give back. */
+  zoomNow: (percent: number) => (percent === 100 ? "Zoom 100%" : `Zoom ${percent}% – back to 100%`),
   copied: "Copied",
   linkCopied: "Link copied",
   linkCopiedNext: "Paste it to an agent",

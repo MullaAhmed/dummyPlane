@@ -1,12 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Copy, Maximize2, X } from "lucide-react";
 import { removeNode } from "@/agents/terminals";
-import { useCanvas } from "@/canvas/canvasStore";
+import { canvasStore, useCanvas } from "@/canvas/canvasStore";
 import { useEntrance } from "@/canvas/entranceSignal";
 import { useInFoldedGroup } from "@/nodes/foldedGroup";
 import { useMessages } from "@/i18n";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { HeaderButton, HeaderMenu, NodeHeader, NodeHeaderEnd } from "@/nodes/terminal/NodeHeader";
+import { HeaderButton, HeaderMenu, NodeHeader, NodeHeaderEnd, WIDE_ONLY } from "@/nodes/terminal/NodeHeader";
 import { MissingNode } from "@/nodes/terminal/MissingNode";
 import { frameStyle, NODE_FRAME } from "@/nodes/terminal/frame";
 import { GeneratedText } from "@/openui/GeneratedText";
@@ -17,6 +17,7 @@ import { outputMessages } from "./messages";
 import { openOutputTab } from "./outputTabs";
 import { OutputMenuRows, useOutput, useVerdict } from "./useOutput";
 import { VerdictMark } from "./VerdictMark";
+import { useZoomWheel, ZoomBox, ZoomControl } from "./ZoomControl";
 
 /**
  * What an agent showed with show_output: its OpenUI Lang drawn with
@@ -36,7 +37,7 @@ import { VerdictMark } from "./VerdictMark";
  */
 export function OutputNode({ nodeId }: { nodeId: string }) {
   const t = useMessages(outputMessages);
-  const { payload, title, from, updated, actions, copyText } = useOutput(nodeId);
+  const { payload, title, from, updated, actions, copyText, zoom, setZoom, getZoom } = useOutput(nodeId);
   const selected = useCanvas((s) => s.view.selectedIds.includes(nodeId));
   // An output an agent made comes in once (canvas/entranceSignal.ts), as a go-ahead's nodes do.
   const entering = useEntrance(nodeId);
@@ -53,7 +54,15 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
   useFitHeight(nodeId, inner, !hidden && payload?.autoHeight !== undefined && !payload.heightFixed && settled);
   const edges = useEdges(body, inner, payload !== undefined && !hidden);
 
-  // The wheel scrolls the output, not the canvas; Ctrl+wheel still zooms (Excalidraw listens below React's root).
+  // Ctrl+wheel zooms the output's own content while it is the one being worked in: selected alone, or the active node (read as the wheel
+  // turns). Over any other output it stays the canvas's, below.
+  const takesWheel = useCallback(() => {
+    const { view, activeNode } = canvasStore.getState();
+    return activeNode === nodeId || (view.selectedIds.length === 1 && view.selectedIds[0] === nodeId);
+  }, [nodeId]);
+  useZoomWheel(body, getZoom, setZoom, takesWheel);
+
+  // The wheel scrolls the output, not the canvas; Ctrl+wheel still zooms it (Excalidraw listens below React's root).
   useEffect(() => {
     const element = body.current;
     if (!element) return;
@@ -98,6 +107,8 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
           </TooltipContent>
         </Tooltip>
         <NodeHeaderEnd>
+          {/* From the node's header being 28rem wide, as a terminal's chips: a narrower node keeps the room for its title. */}
+          <ZoomControl zoom={zoom} onZoom={setZoom} className={WIDE_ONLY} />
           <HeaderButton label={t.enlarge} onClick={() => openOutputTab(nodeId)}>
             <Maximize2 />
           </HeaderButton>
@@ -114,8 +125,11 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
       </NodeHeader>
       {/* A native scroller: on the zoomed canvas, a ScrollArea's thumb drag would misread the pointer. */}
       <div ref={body} data-output-body className="min-h-0 flex-1 overflow-auto p-4 select-text" style={fadeStyle(edges)}>
+        {/* `inner` is never zoomed: the node's height follows it, in the node's own pixels (`ZoomBox`). */}
         <div ref={inner}>
-          <GeneratedText text={payload.ui} actions={actions} source={source} title={payload.title} onParseResult={onParseResult} />
+          <ZoomBox zoom={zoom}>
+            <GeneratedText text={payload.ui} actions={actions} source={source} title={payload.title} onParseResult={onParseResult} />
+          </ZoomBox>
         </div>
       </div>
     </div>

@@ -10,9 +10,10 @@ import { notify } from "@/mission/events";
 import { oneLine } from "@/mission/mission";
 import type { OutputActions } from "@/openui/actions";
 import { sameVerdict, verdictOf, type Verdict } from "@/openui/verdict";
-import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
+import { nodeNameOf, nodesStore, terminalOf, useNodes } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { outputMessages } from "./messages";
+import { OUTPUT_ZOOM_DEFAULT, readZoom } from "./zoom";
 
 /*
  * What an output says of itself and does, wherever it is drawn: its node on the canvas (./OutputNode.tsx) and its tab
@@ -57,8 +58,25 @@ export function useOutput(nodeId: string) {
         : {},
     [sourceId, sourceName, title, t, nodeId],
   );
+  // 100 % is kept as nothing (`readZoom`): an output nobody zoomed has no `zoom`.
+  const zoom = payload?.zoom ?? OUTPUT_ZOOM_DEFAULT;
+  const setZoom = useCallback(
+    (value: number) => {
+      const next = readZoom(value);
+      const now = nodesStore.getState().nodes[nodeId];
+      if (now?.kind === "output" && now.payload.zoom !== next) nodesStore.getState().update(nodeId, { zoom: next });
+    },
+    [nodeId],
+  );
+  const getZoom = useCallback(() => {
+    const now = nodesStore.getState().nodes[nodeId];
+    return now?.kind === "output" ? (now.payload.zoom ?? OUTPUT_ZOOM_DEFAULT) : OUTPUT_ZOOM_DEFAULT;
+  }, [nodeId]);
   return {
     payload,
+    zoom,
+    setZoom,
+    getZoom,
     workspaceId: record?.workspaceId,
     title,
     from: sourceName ? t.from(sourceName) : t.fromGone,

@@ -147,3 +147,80 @@ describe("the tabs", () => {
     expect(state().activeId).toBe("w1");
   });
 });
+
+describe("its zoom", () => {
+  const zoomOf = () => (nodesStore.getState().nodes.o1.payload as { zoom?: number }).zoom;
+  const percent = (host: HTMLElement) => host.querySelector("[data-output-zoom-reset]")!.textContent;
+  const wheel = (target: Element, init: { ctrlKey?: boolean; deltaY?: number } = {}) => {
+    const { ctrlKey = true, deltaY = -100 } = init;
+    const event = new WheelEvent("wheel", { deltaY, bubbles: true, cancelable: true });
+    // happy-dom's WheelEvent keeps no modifier key: set on the event, as a browser's carries it.
+    Object.defineProperties(event, { ctrlKey: { value: ctrlKey }, metaKey: { value: false }, clientX: { value: 0 }, clientY: { value: 0 } });
+    act(() => void target.dispatchEvent(event));
+    return event;
+  };
+
+  it("is the node's: the same 100% control in the head, on the same payload, and the content is drawn at it", async () => {
+    nodesStore.getState().update("o1", { zoom: 1.4 });
+    const host = await render("o1");
+    expect(percent(host)).toBe("140%");
+    const box = host.querySelector<HTMLElement>("[data-output-page] [data-output-zoom]")!;
+    expect(box.getAttribute("data-output-zoom")).toBe("1.4");
+    expect(box.getAttribute("style")).toContain("zoom: 1.4");
+    expect(host.querySelector("header")!.contains(box)).toBe(false);
+    // The control is not hidden by a width here: the tab's head has the room.
+    expect(host.querySelector("header [data-output-zoom-control]")!.className).not.toContain("hidden");
+    await act(async () => button(host, "Zoom in").click());
+    expect(zoomOf()).toBe(1.5);
+    expect(percent(host)).toBe("150%");
+    await act(async () => host.querySelector<HTMLButtonElement>("[data-output-zoom-reset]")!.click());
+    expect(zoomOf()).toBeUndefined();
+    expect(box.getAttribute("style")).toBeNull();
+  });
+
+  it("follows a zoom changed elsewhere, as the output's node does", async () => {
+    const host = await render("o1");
+    await act(async () => nodesStore.getState().update("o1", { zoom: 0.7 }));
+    expect(percent(host)).toBe("70%");
+    expect(host.querySelector("[data-output-zoom]")!.getAttribute("data-output-zoom")).toBe("0.7");
+  });
+
+  it("is changed by Ctrl+wheel over the page, always: no canvas to give the wheel to; a plain wheel scrolls", async () => {
+    const host = await render("o1");
+    const page = host.querySelector("[data-output-page]")!;
+    const up = wheel(page, { deltaY: -100 });
+    expect(up.defaultPrevented).toBe(true);
+    expect(zoomOf()).toBe(1.11);
+    wheel(host.querySelector("[data-output-zoom]")!, { deltaY: 100 });
+    expect(zoomOf() ?? 1).toBe(1);
+    expect(wheel(page, { ctrlKey: false }).defaultPrevented).toBe(false);
+    expect(zoomOf() ?? 1).toBe(1);
+    // A menu or a dialog above the page keeps its own wheel.
+    const menu = document.createElement("div");
+    document.body.append(menu);
+    try {
+      expect(wheel(menu).defaultPrevented).toBe(false);
+      expect(zoomOf() ?? 1).toBe(1);
+    } finally {
+      menu.remove();
+    }
+  });
+
+  it("is left alone by an agent's show_output that updates the output's title and content", async () => {
+    const box = (kind: "terminal" | "output", id: string, x: number, y: number) => ({ ...createNodeElement(kind, { x, y }), id });
+    rememberScene("w1", [box("terminal", "batman", 0, 0), box("output", "o1", 800, 0)] as never, {} as never, {}, []);
+    try {
+      nodesStore.getState().update("o1", { zoom: 1.3 });
+      const result = await showOutput("batman", { title: "Test run 2", ui: 'root = Stack([Callout("success", "All pass", "x")])', output: "o1" });
+      expect(result.error).toBeUndefined();
+      const payload = nodesStore.getState().nodes.o1.payload as { title: string; zoom?: number };
+      expect(payload.title).toBe("Test run 2");
+      expect(payload.zoom).toBe(1.3);
+      // Sized too (an update that sets the node's size): still the user's zoom.
+      await showOutput("batman", { title: "Test run 3", ui: UI, output: "o1", width: 900 });
+      expect((nodesStore.getState().nodes.o1.payload as { zoom?: number }).zoom).toBe(1.3);
+    } finally {
+      forgetScene("w1");
+    }
+  });
+});
