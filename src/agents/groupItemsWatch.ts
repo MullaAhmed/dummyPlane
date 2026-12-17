@@ -2,12 +2,12 @@ import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState } from "@excalidraw/excalidraw/types";
 import { canvasStore } from "@/canvas/canvasStore";
-import { groupInfoOf } from "@/canvas/groups";
+import { groupInfoOf, type Rect } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { isManagerNode, nodesStore } from "@/store/nodes";
 import { anchorsOf, strandedItems, withKeptOutMarked } from "./attachments";
 import { droppedInto, standingInside, withJoined } from "./groupGather";
-import { withFramesHolding } from "./groupRoom";
+import { withFramesHolding, withGroupsApart } from "./groupRoom";
 import { placeBeside } from "./placeBeside";
 
 /** Who spawned a terminal, as its node keeps it. */
@@ -16,8 +16,14 @@ function spawnerOf(nodeId: string): string | null {
   return record?.kind === "terminal" ? (record.payload.spawnedBy ?? null) : null;
 }
 
-type Gesture = Pick<AppState, "selectedElementsAreBeingDragged" | "isResizing" | "isRotating">;
+type Gesture = Pick<AppState, "selectedElementsAreBeingDragged" | "isResizing" | "isRotating"> & Partial<Pick<AppState, "scrollX" | "scrollY" | "width" | "height" | "zoom">>;
 const busy = (appState: Gesture) => appState.selectedElementsAreBeingDragged || appState.isResizing || appState.isRotating;
+
+/** The scene box the canvas shows; null before it is measured. */
+function viewOf({ scrollX, scrollY, width, height, zoom }: Gesture): Rect | null {
+  if (scrollX === undefined || scrollY === undefined || !width || !height || !zoom || zoom.value <= 0) return null;
+  return { x: -scrollX, y: -scrollY, width: width / zoom.value, height: height / zoom.value };
+}
 
 /**
  * `after`, a change of `before` the user made with a drag, with what it says about the outputs and boards of the agents in
@@ -32,10 +38,13 @@ const busy = (appState: Gesture) => appState.selectedElementsAreBeingDragged || 
  *   frame, each beside it in the group, the frame grown to hold it (./placeBeside.ts), as when the agent joins by a link;
  * - a group's frame grows to hold a member that crosses one of its edges (dragged there, grown, placed above or left
  *   of it), what it then covers moved out of its way (./groupRoom.ts `withFramesHolding`): its label stands above its top
- *   edge, over a member that crosses it, and the frame clips its children.
+ *   edge, over a member that crosses it, and the frame clips its children;
+ * - two groups never stand on each other (./groupRoom.ts `withGroupsApart`): a group dragged onto another, a frame resized
+ *   over one, a canvas opened with two on each other; the one out of `view` (the scene box the canvas shows) moves out
+ *   of the other's way, whole, else the one the drag did not move.
  * `after` itself when nothing changed.
  */
-export function withGroupItemsKept(before: readonly ExcalidrawElement[], after: readonly ExcalidrawElement[]): readonly ExcalidrawElement[] {
+export function withGroupItemsKept(before: readonly ExcalidrawElement[], after: readonly ExcalidrawElement[], view: Rect | null = null): readonly ExcalidrawElement[] {
   const kept = withKeptOutMarked(before, after);
   // A node let go with its body in a group's frame joins it, whatever the pointer was over (./groupGather.ts).
   const landed = droppedInto(before, kept, isManagerNode);
@@ -59,7 +68,9 @@ export function withGroupItemsKept(before: readonly ExcalidrawElement[], after: 
     );
   }
   // Every group's frame holds its members: one dragged across an edge (or grown, or placed there) grows it (./frameFit.ts).
-  return withFramesHolding(next) ?? next;
+  const held = withFramesHolding(next) ?? next;
+  // And no two groups stand on each other: what the user moved and what they look at stays (./groupRoom.ts).
+  return withGroupsApart(before, held, view) ?? held;
 }
 
 /**
@@ -80,7 +91,7 @@ export function createGroupItemsWatch() {
     since = null;
     if (!api || !before || busy(api.getAppState())) return;
     const current = api.getSceneElementsIncludingDeleted();
-    const next = withGroupItemsKept(before, current);
+    const next = withGroupItemsKept(before, current, viewOf(api.getAppState()));
     previous = next;
     if (next !== current) api.updateScene({ elements: [...next], captureUpdate: CaptureUpdateAction.NEVER });
   };
@@ -96,7 +107,7 @@ export function createGroupItemsWatch() {
     // hold its members is grown all the same.
     const before = previous ?? elements;
     previous = elements;
-    if (withGroupItemsKept(before, elements) === elements) return;
+    if (withGroupItemsKept(before, elements, viewOf(appState)) === elements) return;
     since ??= before;
     frame ??= requestAnimationFrame(apply);
   };

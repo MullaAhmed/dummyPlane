@@ -5,7 +5,7 @@ import { nodeKindOf } from "@/canvas/nodeElement";
 import { settleNotes } from "@/nodes/note/link";
 import { boxOf, containerOf, endsOf, followedArrow } from "./arrangeDrawings";
 import { columnHeightsOf, DEFAULT_ARRANGE_LAYOUT, perRowOf, type ArrangeLayout } from "./arrangeLayout";
-import { roomMade, type Body } from "./arrangeRoom";
+import { apartMade, roomMade, type Body } from "./arrangeRoom";
 import { treesLaidBack, treesLaidDown, treesOf, wireParents } from "./arrangeTree";
 import { isKeptOut, strandedItems, type Attachment } from "./attachments";
 import { gatheredForArrange } from "./groupGather";
@@ -740,6 +740,51 @@ export function roomForGroups(
   };
   const targets = new Map<string, Rect>();
   makeRoom(reading, input.isMinimized, scope, targets, was, back);
+  nestsFitted(reading, targets);
+  return targets.size === 0 ? null : written(input.elements, reading, targets, new Set(), new Map());
+}
+
+/**
+ * `input.elements` with no two group frames on each other: of two that overlap, one's block moves out of the other's
+ * way, whole (its frame, its members, what goes with them), the shortest way, and what it then lands on moves on in turn
+ * (./arrangeRoom.ts `apartMade`). Which one moves: the block `holds` ranks lower (it is given each block's ids and box),
+ * on a tie the later in reading order. Unlike `roomForGroups`, an overlap already there is undone: a group dragged onto
+ * another, a frame resized over one, a scene loaded so. Not a nest's frame (it fits its inner groups, which are pulled
+ * apart as any group is), nor a frame drawn by hand. Null when no two group frames overlap.
+ */
+export function groupsApart(
+  input: Pick<ArrangeInput, "elements" | "parentOf" | "isMinimized" | "attachedTo">,
+  holds: (ids: ReadonlySet<string>, rect: Rect) => number,
+): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {
+  const nestIds = nestIdsOf(input.elements);
+  const groups = input.elements.filter((e) => !e.isDeleted && e.type === "frame" && groupInfoOf(e) !== null && !nestIds.has(e.id));
+  if (!groups.some((a, i) => groups.slice(i + 1).some((b) => overlap(a, b) > 1))) return null;
+  const reading = readScene({ ...input, scope: "canvas" });
+  const { byId, unitMembers, groupFrameOf, inFrame, unitOf } = reading;
+  const groupIds = new Set(groups.map((g) => g.id));
+  const { rectNow, boxNow, blockOf } = standingOf(reading, input.isMinimized, new Map());
+  const units = readingOrder([...unitMembers.keys()], (unit) => blockOf(unit).rect);
+  const bodies = units.map((unit) => {
+    // A block's boxes: its frames, and what of it stands outside them (a frame covers what it holds).
+    const boxes = (unitMembers.get(unit) ?? []).filter((m) => {
+      const holder = groupFrameOf(m) ?? inFrame(m);
+      return !holder || unitOf(holder) !== unit;
+    });
+    const block = blockOf(unit);
+    return { ...block, boxes: boxes.map(boxNow), groups: boxes.map((b) => groupIds.has(b.id)), rank: holds(block.ids, block.rect) };
+  });
+  const shifts = apartMade(bodies, hGap, (above, below) => vGap([above], [below]));
+  const targets = new Map<string, Rect>();
+  bodies.forEach((body, i) => {
+    const { x: dx, y: dy } = shifts[i];
+    if (Math.abs(dx) <= 0.5 && Math.abs(dy) <= 0.5) return;
+    for (const id of body.ids) {
+      const e = byId.get(id);
+      if (!e) continue;
+      const at = rectNow(e);
+      targets.set(id, { ...at, x: at.x + dx, y: at.y + dy });
+    }
+  });
   nestsFitted(reading, targets);
   return targets.size === 0 ? null : written(input.elements, reading, targets, new Set(), new Map());
 }

@@ -1,9 +1,11 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { Rect } from "@/canvas/groups";
 import { nodesStore } from "@/store/nodes";
-import { outsideGroup, roomForGroups } from "./arrange";
+import { groupsApart, outsideGroup, roomForGroups } from "./arrange";
 import { anchorsOf } from "./attachments";
 import { framesToHold, topLeftOnly, withFrameRects } from "./frameFit";
 import { coveredTakenIn } from "./groupGather";
+import { overlap } from "./groupLayout";
 import { rerouteWires } from "./wires";
 
 /** Who spawned a node, as ./spawnTree.ts `spawnedBy` reads it: the spawn reflow calls this module, which must not call back. */
@@ -48,4 +50,23 @@ export function withFramesHolding(elements: readonly ExcalidrawElement[]): Excal
   const upLeft = topLeftOnly(next, rects);
   if (upLeft.size > 0) next = withRoomForGroups(next, withFrameRects(next, upLeft), true);
   return withRoomForGroups(next, withFrameRects(next, rects));
+}
+
+const differs = (a: Rect, b: Rect) => Math.abs(a.x - b.x) > 0.5 || Math.abs(a.y - b.y) > 0.5 || Math.abs(a.width - b.width) > 0.5 || Math.abs(a.height - b.height) > 0.5;
+
+/**
+ * `after`, a change of `before`, with no two group frames on each other (./arrange.ts `groupsApart`): of two that
+ * overlap, the block that moves out of the other's way is, first, the one out of `view` (the scene box the user is
+ * looking at; null for a canvas not shown: none is in view), then the one the change did not move or resize (the group
+ * the user dragged, or resized, or that a write grew, stays where it was put), then the later in reading order. Its
+ * wires are routed again. Room is made as a frame grows (`withRoomForGroups`), but an overlap that nothing grew into
+ * was left there: a group dragged onto another, a frame resized over one by hand, a scene loaded so. Null when no two
+ * group frames overlap.
+ */
+export function withGroupsApart(before: readonly ExcalidrawElement[], after: readonly ExcalidrawElement[], view: Rect | null): ExcalidrawElement[] | null {
+  const was = new Map(before.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
+  const acted = new Set(after.filter((e) => !e.isDeleted && (!was.has(e.id) || differs(was.get(e.id)!, e))).map((e) => e.id));
+  const holds = (ids: ReadonlySet<string>, rect: Rect) => (view !== null && overlap(rect, view) > 0 ? 2 : 0) + ([...ids].some((id) => acted.has(id)) ? 1 : 0);
+  const apart = groupsApart({ elements: after, parentOf: spawnerOf, isMinimized: () => false, attachedTo: anchorsOf(after) }, holds);
+  return apart ? [...rerouteWires(apart.elements, apart.movedNodeIds)] : null;
 }

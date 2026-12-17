@@ -113,3 +113,75 @@ export function roomMade<T extends Body>(bodies: readonly T[], hGap: (left: T, r
   }
   return shift;
 }
+
+/** A block as it stands, for `apartMade`. */
+export interface Standing {
+  /** Its boxes where they stand: its frames, and what of it stands outside them. */
+  boxes: readonly Rect[];
+  /** Which of `boxes` are a group's frame: two of those never stay on each other. */
+  groups: readonly boolean[];
+  /** How firmly it holds its place: of two in each other's way, the lower moves; on a tie, the later in the order. */
+  rank: number;
+}
+
+type Way = "right" | "down" | "left" | "up";
+
+/**
+ * How far each body must move for no two group frames to stand on each other (./groupRoom.ts `withGroupsApart`), as
+ * Arrange's room is made (`roomMade`) but for an overlap already there:
+ *
+ * - Two group frames that overlap are pulled apart, whatever stood there before: the body of the lower `rank` moves
+ *   (what the user is looking at, and what the user just moved, rank higher), on a tie the later in `bodies`' order.
+ * - It moves whole, the shortest way out of the other's box, right, down, left or up (right first on a tie, then down),
+ *   by the gap Arrange keeps between the two; and keeps that way for every push after, so a chain settles.
+ * - A body that moved pushes what it now covers more of than before (a lone agent, another group), the same way,
+ *   the lower rank moving; an overlap already there between two that are not both groups is left alone, as `roomMade`.
+ *
+ * Pure: boxes in, shifts out.
+ */
+export function apartMade<T extends Standing>(bodies: readonly T[], hGap: (left: T, right: T) => number, vGap: (above: T, below: T) => number): Point[] {
+  const shift = bodies.map(() => ({ x: 0, y: 0 }));
+  const way: (Way | null)[] = bodies.map(() => null);
+  const box = (i: number, k: number): Rect => {
+    const r = bodies[i].boxes[k];
+    return { ...r, x: r.x + shift[i].x, y: r.y + shift[i].y };
+  };
+  const push = (mover: number, mk: number, other: number, ok: number) => {
+    const m = box(mover, mk);
+    const o = box(other, ok);
+    const by: Record<Way, number> = {
+      right: right(o) + hGap(bodies[other], bodies[mover]) - m.x,
+      down: bottom(o) + vGap(bodies[other], bodies[mover]) - m.y,
+      left: right(m) + hGap(bodies[mover], bodies[other]) - o.x,
+      up: bottom(m) + vGap(bodies[mover], bodies[other]) - o.y,
+    };
+    const w = way[mover] ?? (["right", "down", "left", "up"] as const).reduce<Way>((best, next) => (by[next] < by[best] ? next : best), "right");
+    way[mover] = w;
+    if (w === "right") shift[mover].x += by.right;
+    else if (w === "down") shift[mover].y += by.down;
+    else if (w === "left") shift[mover].x -= by.left;
+    else shift[mover].y -= by.up;
+  };
+  // Each push clears one pair and a body only ever moves one way: a chain settles within a round per body. The cap is a guard.
+  for (let round = 0; round <= 4 * bodies.length; round++) {
+    let pushed = false;
+    for (let a = 0; a < bodies.length; a++) {
+      for (let b = a + 1; b < bodies.length; b++) {
+        for (let ak = 0; ak < bodies[a].boxes.length; ak++) {
+          for (let bk = 0; bk < bodies[b].boxes.length; bk++) {
+            const now = overlap(box(a, ak), box(b, bk));
+            if (now <= GROWTH) continue;
+            const groups = bodies[a].groups[ak] && bodies[b].groups[bk];
+            const grew = (way[a] !== null || way[b] !== null) && now > overlap(bodies[a].boxes[ak], bodies[b].boxes[bk]) + GROWTH;
+            if (!groups && !grew) continue;
+            if (bodies[a].rank < bodies[b].rank) push(a, ak, b, bk);
+            else push(b, bk, a, ak);
+            pushed = true;
+          }
+        }
+      }
+    }
+    if (!pushed) break;
+  }
+  return shift;
+}
