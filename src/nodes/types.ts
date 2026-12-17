@@ -275,6 +275,10 @@ export interface OutputPayload {
    * left as it was made.
    */
   autoHeight?: number;
+  /** The width the app last set the node to (`./output/size.ts`), as `autoHeight`: another width on the canvas is a person's. Missing: the width every output was made at. */
+  autoWidth?: number;
+  /** The agent asked for this height (show_output's `height`): the node keeps `autoHeight` and does not follow its content. */
+  heightFixed?: boolean;
 }
 
 export type NodePayload = TerminalPayload | FleetPayload | KanbanPayload | FilePayload | OutputPayload | NotePayload;
@@ -290,6 +294,8 @@ export function readOutputPayload(raw: unknown): OutputPayload | null {
     ui: r.ui,
     updatedAt: typeof r.updatedAt === "number" && Number.isFinite(r.updatedAt) ? r.updatedAt : 0,
     ...(typeof r.autoHeight === "number" && Number.isFinite(r.autoHeight) && r.autoHeight > 0 ? { autoHeight: r.autoHeight } : {}),
+    ...(typeof r.autoWidth === "number" && Number.isFinite(r.autoWidth) && r.autoWidth > 0 ? { autoWidth: r.autoWidth } : {}),
+    ...(r.heightFixed === true ? { heightFixed: true } : {}),
   };
 }
 

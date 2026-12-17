@@ -90,7 +90,7 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
   const verdict = read?.ui === ui ? read.verdict : null;
   // A program of the kit loads on demand, and shows its source until it has: fit the node to the output, not to that.
   const settled = source || !looksLikeOpenUI(ui) || read?.ui === ui;
-  useFitHeight(nodeId, inner, !hidden && payload?.autoHeight !== undefined && settled);
+  useFitHeight(nodeId, inner, !hidden && payload?.autoHeight !== undefined && !payload.heightFixed && settled);
   const edges = useEdges(body, inner, payload !== undefined && !hidden);
 
   // The wheel scrolls the output, not the canvas; Ctrl+wheel still zooms (Excalidraw listens below React's root).

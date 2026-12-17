@@ -256,6 +256,9 @@ export const agentMessages = defineMessages({
       showUi: "The OpenUI Lang program, whole.",
       showOutputId: "The output to update: its id (or link), as show_output gave it, any output of your workspace (another agent's too). Without it, your latest output is updated.",
       showNew: "true to show another output beside the ones you showed, instead of updating your latest.",
+      showWidth: "The node's width in pixels, when its content needs another than the usual 560: a wide table, pictures side by side (900 or so). Left out, an update keeps the width it has.",
+      showHeight: (min: number) =>
+        `The node's height in pixels (${min} at least); past it the body scrolls. Best left out: the node is as tall as its content. 0 gives a height you set back to the content.`,
       outputGuide:
         "The guide to show_output: the syntax of OpenUI Lang, each component's arguments, and the design rules for an output the user gets at a glance (the verdict first, the figures, the detail behind a click, with good and bad examples). Call it before your first show_output.",
       /** draw, read_drawings and erase_drawing (`./drawTools.ts`). */
@@ -903,6 +906,11 @@ export const agentMessages = defineMessages({
       shown: (id: string, link: string) =>
         `Shown beside your terminal as a new output ${id} (${link}). To change it, call show_output again with the whole new ui: without output, a call updates your latest output; new: true shows another one beside it.`,
       updated: (id: string, link: string) => `Output ${id} updated (${link}).`,
+      /** The size a call asked for (`@/nodes/output/size`). `height` null: it follows the content. */
+      sized: (width: number, height: number | null) => `It is ${width} px wide and ${height === null ? "as tall as its content" : `${height} px tall`}.`,
+      sizeKept: (sides: readonly ("width" | "height")[]) => `The user set its ${sides.join(" and ")} by hand: ${sides.length > 1 ? "they stay" : "it stays"} as the user left ${sides.length > 1 ? "them" : "it"}.`,
+      sizeWrong: (side: "width" | "height", width: { min: number; max: number }, height: { min: number; max: number }) =>
+        `Not shown: ${side} is not a number of pixels. Give width from ${width.min} to ${width.max} and height from ${height.min} to ${height.max} (0: as tall as the content), or leave them out.`,
       updatedLatest: (id: string, link: string) =>
         `Your latest output ${id} updated in place (${link}), no new node made. To show another one beside it instead, call show_output with new: true.`,
     },

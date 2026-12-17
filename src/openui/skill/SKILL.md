@@ -7,7 +7,7 @@ description: How to design an output that dummyPlane draws beside your terminal 
 
 An output is looked at, not read: it sits on a canvas the user pans and zooms, beside a dozen terminals. Its header already shows the title and who sent it. In five seconds it has to say what happened and whether the user must act.
 
-You choose the components and the words; dummyPlane draws them in the app's own type and palette, so you never pick a colour, a size or a font. It draws three tiers: the first `Callout` as the headline and the figures as large tiles, both legible on a zoomed-out canvas; then labels, Tags and each table row's name; then the rest. Put what matters in the first tier. The node follows its content: plan for no size.
+You choose the components and the words; dummyPlane draws them in the app's own type and palette, so you never pick a colour, a size or a font. It draws three tiers: the first `Callout` as the headline and the figures as large tiles, both legible on a zoomed-out canvas; then labels, Tags and each table row's name; then the rest. Put what matters in the first tier. The node follows its content; set `width` only for a wide table.
 
 ## Pick the component by the job
 

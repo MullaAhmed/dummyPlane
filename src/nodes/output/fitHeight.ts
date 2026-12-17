@@ -1,5 +1,6 @@
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
-import type { NonDeletedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { ExcalidrawElement, NonDeletedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { AppState, ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { useEffect, useState, type CSSProperties, type RefObject } from "react";
 import { canvasStore } from "@/canvas/canvasStore";
 import { NODE_SIZE } from "@/canvas/nodeElement";
@@ -9,7 +10,8 @@ import { nodesStore } from "@/store/nodes";
 /**
  * An output node's height follows its content (F-54): as tall as what it shows, between a floor, under which a short
  * answer floats in a box that reads as failed to load, and a ceiling, over which it scrolls under a fade. The width
- * stays what it was made at. Whoever drags the node's edge keeps the height they chose: the node remembers the
+ * stays what it was made at, or what its agent asked for; a height its agent asked for (`heightFixed`) is kept, and
+ * nothing is fitted (`./size.ts`). Whoever drags the node's edge keeps the height they chose: the node remembers the
  * height it last set itself (`OutputPayload.autoHeight`), and a node whose element is another height than that was
  * sized by a person, and is left alone for good. An output shown before this (no `autoHeight`) is left as it is.
  */
@@ -46,22 +48,29 @@ export function planFit(element: { height: number; frameId?: string | null }, au
   return wanted === element.height ? null : wanted;
 }
 
+/**
+ * The app state that keeps node `nodeId` active once `elements` holds a resized copy of it; null when it is not the active one.
+ * Excalidraw knows its active node by the element object: the node being worked in (a tab switched, rows shown) that changes
+ * size would stop being active, and the next click on its content would land on the canvas. The selection is by id and needs
+ * no care.
+ */
+export function activeKept(api: ExcalidrawImperativeAPI, elements: readonly ExcalidrawElement[], nodeId: string): Pick<AppState, "activeEmbeddable"> | null {
+  const active = api.getAppState().activeEmbeddable;
+  const resized = elements.find((e) => e.id === nodeId) as NonDeletedExcalidrawElement | undefined;
+  return active && resized && active.element.id === nodeId ? { activeEmbeddable: { element: resized as typeof active.element, state: active.state } } : null;
+}
+
 /** Sets the element of node `nodeId` to follow `content` pixels, and remembers the height it set; false when nothing was done. */
 export function fitNode(nodeId: string, content: number): boolean {
   const api = canvasStore.getState().api;
   const record = nodesStore.getState().nodes[nodeId];
-  if (!api || record?.kind !== "output") return false;
+  if (!api || record?.kind !== "output" || record.payload.heightFixed) return false;
   const element = api.getSceneElements().find((e) => e.id === nodeId);
   if (!element) return false;
   const height = planFit(element, record.payload.autoHeight, content);
   if (height === null) return false;
   const elements = api.getSceneElementsIncludingDeleted().map((e) => (e.id === nodeId ? newElementWith(e, { height }) : e));
-  // Excalidraw knows its active node by the element object: the node being worked in (a tab switched, rows shown) that grows
-  // would stop being active, and the next click on its content would land on the canvas. The new element stays active; the selection
-  // is by id and needs no care.
-  const active = api.getAppState().activeEmbeddable;
-  const resized = elements.find((e) => e.id === nodeId) as NonDeletedExcalidrawElement | undefined;
-  const keepActive = active && resized && active.element.id === nodeId ? { activeEmbeddable: { element: resized as typeof active.element, state: active.state } } : null;
+  const keepActive = activeKept(api, elements, nodeId);
   // Not in the undo history: a layout the app does, not an edit the person made.
   api.updateScene({ elements, ...(keepActive ? { appState: keepActive } : {}), captureUpdate: CaptureUpdateAction.NEVER });
   nodesStore.getState().update(nodeId, { autoHeight: height });

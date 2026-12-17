@@ -110,6 +110,16 @@ describe("fitting a node on the canvas", () => {
     expect(updateScene).not.toHaveBeenCalled();
   });
 
+  it("leaves a node whose agent gave it a height", () => {
+    give(520);
+    nodesStore.getState().update("o1", { heightFixed: true });
+    expect(fitNode("o1", 300)).toBe(false);
+    expect(updateScene).not.toHaveBeenCalled();
+    // Given back to the content: it follows it again.
+    nodesStore.getState().update("o1", { heightFixed: false });
+    expect(fitNode("o1", 300)).toBe(true);
+  });
+
   it("does nothing without the canvas, the element, or an output record", () => {
     canvasStore.setState({ api: null });
     expect(fitNode("o1", 300)).toBe(false);

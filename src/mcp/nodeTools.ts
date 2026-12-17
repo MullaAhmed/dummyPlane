@@ -7,6 +7,7 @@ import { sameName, type Member } from "@/mission/mission";
 import { managerNameOf } from "@/mission/manager";
 import { agentState, linkedTeamAgents, missionOf } from "@/mission/store";
 import { showOutput } from "@/nodes/output/show";
+import { OUTPUT_HEIGHT, OUTPUT_WIDTH } from "@/nodes/output/size";
 import { entryOfElement, subagentNodesStore } from "@/nodes/subagent/store";
 import { subagentAbout, subagentAnswer, subagentType } from "@/nodes/subagent/title";
 import { terminalText } from "@/nodes/terminal/registry";
@@ -40,6 +41,8 @@ export function outputTools() {
           ui: { type: "string", description: d.showUi },
           output: { type: "string", description: d.showOutputId },
           new: { type: "boolean", description: d.showNew },
+          width: { type: "integer", minimum: OUTPUT_WIDTH.min, maximum: OUTPUT_WIDTH.max, description: d.showWidth },
+          height: { type: "integer", minimum: 0, maximum: OUTPUT_HEIGHT.max, description: d.showHeight(OUTPUT_HEIGHT.min) },
         },
         required: ["title", "ui"],
       },

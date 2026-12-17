@@ -64,7 +64,7 @@ export function placeBeside(
 const MAX_DRAWN_OBSTACLES = 150;
 
 /** One box per drawing on the scene (outside frames or in), the nearest to `spot` first, labels inside their shapes. */
-function drawnObstacles(elements: readonly ExcalidrawElement[], spot: Rect): Rect[] {
+export function drawnObstacles(elements: readonly ExcalidrawElement[], spot: Rect): Rect[] {
   const pieces = new Map<string, Rect[]>();
   for (const e of elements) {
     if (!isSketch(e) || containerOf(e)) continue;
