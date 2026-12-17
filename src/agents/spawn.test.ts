@@ -1337,7 +1337,7 @@ describe("spawn_agent's card: the card follows the sub-agent doing its work (A6)
     // Told to the user once, as its spawner's change, with an Undo that puts the card back as it was.
     expect(agentChanged).toHaveBeenCalledTimes(1);
     const change = vi.mocked(agentChanged).mock.calls[0][0];
-    expect(change).toMatchObject({ agentId: "batman", nodeId: "board", text: 'Batman gave "Login" to Robin: it stands in In progress' });
+    expect(change).toMatchObject({ agentId: "batman", nodeId: "board", text: { who: "Batman", what: "Login", did: "gave it to Robin, in In progress" } });
     expect(await change.undo!()).toEqual({ done: true });
     expect(boardNow().cards.c1.agent).toBeUndefined();
     expect(columnOfCard("c1")).toBe("To do");

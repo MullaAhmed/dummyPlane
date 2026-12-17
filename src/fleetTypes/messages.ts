@@ -1,4 +1,5 @@
 import { defineMessages, plural } from "@/i18n";
+import { clip } from "@/agents/taskSummary";
 import type { Level } from "@/mission/router";
 import type { FleetTypeErrorCode } from "./store";
 
@@ -74,7 +75,7 @@ export const fleetTypesMessages = defineMessages({
   deleteConfirm: "Delete",
   cancel: "Cancel",
   saveFailed: "Could not save the fleet type",
-  saveNext: "Try again. What is on screen is what will be saved",
+  saveNext: "Try again: what you see will be saved",
   /** A type's changes reach a mission when its Fleet is created or its plan proposed, never one under way. */
   appliesNext: "Applies to the next Fleet; running missions keep theirs",
   /** A list row's summary: what the type holds. A role is a lane of the workflow. */
@@ -199,15 +200,15 @@ export const fleetTypesMessages = defineMessages({
   },
   /** What adding a template did, when it made agent presets its roles use. */
   added: {
-    withPresets: (name: string, presets: number) => `Added ${name} and ${plural(presets, "agent preset", "agent presets")}`,
+    withPresets: (name: string, presets: number) => `Added ${clip(name, 24)} and ${plural(presets, "agent preset", "agent presets")}`,
   },
   /** Refusals of the store (`FleetTypeError`), said where they happen. */
   errors: {
     blankName: "A fleet type needs a name",
     reservedName: (name: string) => `${name} is the name of today's Fleet: pick another`,
     nameTaken: (name: string) => `Another fleet type is already named ${name}`,
-    notFound: "This fleet type is gone: it was deleted meanwhile",
-    notRead: "The fleet types could not be read: nothing was saved",
+    notFound: "This fleet type was deleted meanwhile",
+    notRead: "The fleet types could not be read",
     blankRole: "A role needs a name",
     roleTooLong: (name: string) => `${name} is too long: a role's name has 40 characters at most`,
     roleTwice: (name: string) => `The roster already has a role named ${name}`,
@@ -218,6 +219,6 @@ export const fleetTypesMessages = defineMessages({
     scratchRelative: "The scratch folder must be a full path, or start with {tmp}",
     scratchClimbs: "The scratch folder may not use .. to climb out",
     scratchInRepo: "The scratch folder lies inside the repo: its agents could commit it",
-    presetTemplateMissing: (id: string) => `A role names an agent preset template this version does not have (${id})`,
+    presetTemplateMissing: "A role needs a preset this version does not have",
   } satisfies Record<FleetTypeErrorCode, string | ((subject: string) => string)>,
 });

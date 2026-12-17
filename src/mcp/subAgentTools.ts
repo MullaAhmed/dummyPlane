@@ -1,6 +1,7 @@
-import { toast } from "sonner";
 import { logInfo } from "@/app/log";
 import { agentChanged } from "@/agents/agentChanges";
+import { changeDid, type ChangeLine } from "@/agents/changeLine";
+import { toastNews } from "@/agents/newsToast";
 import { answersDialogs, canRunCommand } from "@/agents/capabilities";
 import { AGENTS } from "@/agents/catalog";
 import { dialogOf, type ScreenDialog } from "@/agents/dialogScreen";
@@ -155,9 +156,9 @@ export function notAtPrompt(agent: SubAgent, cli: AgentId): string | null {
 }
 
 /** The user sees what a parent did in its sub-agent's terminal, and the log keeps it. */
-function shown(line: string, toUser: boolean) {
-  logInfo(`sub-agent control: ${line}`);
-  if (toUser) toast(line);
+function shown(callerId: string, line: ChangeLine, toUser: boolean) {
+  logInfo(`sub-agent control: ${changeDid(line)}: ${line.what}`);
+  if (toUser) toastNews(callerId, line.what, { description: changeDid(line) });
 }
 
 async function runCommand(callerId: string, args: Record<string, unknown>): Promise<ToolResult> {
@@ -178,7 +179,7 @@ async function runCommand(callerId: string, args: Record<string, unknown>): Prom
   // Typed now, not queued: held back, it could run later into work given meanwhile (`sendCommand`'s queue).
   await ptySendText(agent.nodeId, line);
   talk(callerId, agent.nodeId);
-  shown(messages(agentsMessages).parentControl.ran(nameOf(callerId), agent.name, line), command.changes);
+  shown(callerId, messages(agentsMessages).parentControl.ran(nameOf(callerId), agent.name, line), command.changes);
   return said(p.ran(agent.name, line, command.name === "clear"));
 }
 
@@ -259,12 +260,12 @@ export async function answerDialogOf(callerId: string, agent: SubAgent, args: Re
   const line = messages(agentsMessages).parentControl.answered(nameOf(callerId), agent.name, read.dialog.question ?? read.dialog.title, choice);
   if (decider) {
     decider.picked(choice, read.dialog);
-    logInfo(`sub-agent control: ${line}`);
+    logInfo(`sub-agent control: ${changeDid(line)}: ${line.what}`);
     // Its toast and its entry in the notification panel, which keeps what was answered for the user.
     agentChanged({ agentId: callerId, workspaceId: nodesStore.getState().nodes[callerId]?.workspaceId ?? "", nodeId: id, text: line });
   } else {
     talk(callerId, agent.nodeId);
-    shown(line, true);
+    shown(callerId, line, true);
   }
   return said(more ? p.answeredMore(agent.name, choice) : p.answered(agent.name, choice));
 }

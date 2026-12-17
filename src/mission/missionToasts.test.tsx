@@ -463,13 +463,13 @@ describe("a Land refused", () => {
     place("inSight");
     await refused();
     expect(refusedStore.getState().refused.chef?.kind).toBe("dirty");
-    expect(active().map((t) => t.title)).not.toContain("Not landed: main has uncommitted changes");
+    expect(active().map((t) => t.title)).not.toContain("Not landed on main");
   });
 
   it("is told in a toast too while the Fleet is out of sight, where the click was made", async () => {
     place("away");
     await refused();
-    expect(active().map((t) => t.title)).toContain("Not landed: main has uncommitted changes");
+    expect(active().map((t) => t.title)).toContain("Not landed on main");
   });
 });
 

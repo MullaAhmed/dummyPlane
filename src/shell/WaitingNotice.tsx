@@ -73,9 +73,9 @@ export function WaitingNotice() {
           {agents.slice(0, MAX_ROWS).map((agent) => (
             <Row key={agent.id} agent={agent}>
               {/* The signature waiting dot, ringed, the one every place an agent waits shows: never the colour alone. */}
-              <StatusDot state="waiting" />
+              <StatusDot state="waiting" className="mt-1.5 self-start" />
               <span className="min-w-0 flex-1">
-                <span className="block truncate">{agent.decision ? t.waitingNotice.decision[agent.decision](agent.name) : t.waitingNotice.question(agent.name)}</span>
+                <span className="block truncate font-medium">{agent.decision ? t.waitingNotice.decision[agent.decision](agent.name) : t.waitingNotice.question(agent.name)}</span>
                 {/* Two lines of the question, never a native title: the row's name reads it whole, and a click shows the agent. */}
                 {agent.message && <span className="line-clamp-2 block break-words text-(length:--text-ui) leading-5 text-dp-text-2">{agent.message}</span>}
               </span>

@@ -2,6 +2,8 @@ import { toast } from "sonner";
 import { create } from "zustand";
 import { messages } from "@/i18n";
 import { logError, toastError } from "@/lib/errorToast";
+import { showWaitToast, sweepQuestionToasts } from "@/mission/missionToasts";
+import { openSettings } from "@/settings/settingsStore";
 import { listPlugins, runPluginAction, type PluginAction, type PluginCli, type PluginResult, type PluginsList, type Where } from "./ipc";
 import { pluginsMessages } from "./messages";
 import { notePluginChange } from "./pluginRestart";
@@ -99,7 +101,7 @@ export const usePlugins = create<PluginsState>()((set, get) => ({
     } else {
       // The page shows the first line of what the CLI said; the log keeps it all.
       if (result.status === "failed") logError(failedTitle(name, action), result.message);
-      if (!get().shown) sayFailed(name, action, result);
+      if (!get().shown) sayFailed(name, action, result, cli);
     }
     return result;
   },
@@ -124,7 +126,7 @@ function sayDone(name: string, action: PluginAction, result: Extract<PluginResul
     case "install":
       return void toast.success(d.installed(name), result.unsetOptions ? { description: d.unset(result.unsetOptions) } : undefined);
     case "update":
-      return void (result.updated === false ? toast(d.upToDate(name)) : toast.success(d.updated(name, result.version)));
+      return void (result.updated === false ? toast.info(d.upToDate(name)) : toast.success(d.updated(name, result.version)));
     case "remove":
       return void toast.success(d.removed(name));
     case "addMarketplace":
@@ -153,8 +155,16 @@ export function failedTitle(name: string, action: PluginAction): string {
   }
 }
 
-function sayFailed(name: string, action: PluginAction, result: Exclude<PluginResult, { status: "done" }>) {
+function sayFailed(name: string, action: PluginAction, result: Exclude<PluginResult, { status: "done" }>, cli: PluginCli) {
   const t = messages(pluginsMessages);
-  if (result.status === "needsTerminal") toast.warning(t.needsTerminal(name));
-  else toastError(failedTitle(name, action), { next: t.failedNext[result.reason] });
+  if (result.status === "needsTerminal") {
+    // It waits for the person: the toast stays until they are on the page that says it, or the change is another one.
+    const stands = () => !usePlugins.getState().shown && usePlugins.getState().problem[cli]?.action === action;
+    showWaitToast(`plugin-terminal:${cli}`, t.goAhead(name), stands, { description: t.goAheadNext, action: { label: t.showPage, onClick: () => void openSettings("plugins") } });
+    const stop = usePlugins.subscribe(() => {
+      if (stands()) return;
+      stop();
+      sweepQuestionToasts();
+    });
+  } else toastError(failedTitle(name, action), { next: t.failedNext[result.reason] });
 }

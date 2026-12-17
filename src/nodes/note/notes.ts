@@ -209,7 +209,7 @@ export function onNodesGone(workspaceId: string, ids: readonly string[]) {
     });
     if (alone.length > 0) {
       const t = messages(noteMessages);
-      toast(t.deleted(alone.length), { action: { label: t.undo, onClick: () => restoreNotes(workspaceId, alone) } });
+      toast.success(t.deleted(alone.length), { action: { label: t.undo, onClick: () => restoreNotes(workspaceId, alone) } });
     }
   }
   const hosts = ids.filter((id) => canHaveNotes(id));

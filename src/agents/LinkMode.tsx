@@ -51,11 +51,12 @@ function agentName(id: string): string {
 function linkAgentToFleet(agentId: string, fleetId: string, already: boolean) {
   const l = messages(agentsMessages).link;
   const fleet = fleetName(fleetId);
-  if (already) return void toast(l.fleetAlready(fleet));
+  if (already) return void toast.info(l.fleetAlready(fleet));
   // `=== false`: nothing written (its canvas was never read, no wire to add).
   if (linkFleet(fleetId, agentId) === false) return void toastError(l.fleetNotLinked(fleet), { next: l.fleetNotLinkedNext });
   const withheld = handOffWithheld(agentId, fleetId);
-  if (withheld) toast(withheld === "team" ? l.fleetTeam(agentName(agentId), fleet) : l.fleetSubagent(agentName(agentId), fleet));
+  if (withheld === "team") toast.info(l.fleetTeam(agentName(agentId), fleet), { description: l.fleetTeamNext });
+  else if (withheld) toast.info(l.fleetSubagent(agentName(agentId), fleet), { description: l.fleetSubagentNext });
 }
 
 /** Most characters of a note's first line that names it in the list. */
@@ -88,7 +89,7 @@ function nodeName(id: string): string {
  * Two agents, or an agent and what it takes along, linked but not grouped (./linkGroup.ts): the notice says why, so the
  * link never looks half done. A drawing kept apart is not linked at all (no wire joins one): it stays where it is.
  */
-function tellNotGrouped(fromId: string, toId: string, outcome: LinkOutcome | null) {
+function tellNotGrouped(toId: string, outcome: LinkOutcome | null) {
   if (outcome?.kind !== "notGrouped") return;
   const l = messages(agentsMessages).link;
   const why = l.whyNotGrouped;
@@ -103,7 +104,7 @@ function tellNotGrouped(fromId: string, toId: string, outcome: LinkOutcome | nul
             ? why.missionGroup(outcome.group)
             : why[outcome.reason](nodeName(outcome.agent));
   const drawing = nodesStore.getState().nodes[toId] === undefined && nodeName(toId) === l.drawing;
-  toast(drawing ? l.notTaken(text) : l.notGrouped(nodeName(fromId), nodeName(toId), text));
+  toast.info(drawing ? l.notTaken : l.notGrouped, { description: text.startsWith(l.drawing) ? `${text.charAt(0).toUpperCase()}${text.slice(1)}` : text });
 }
 
 /** Where the link mode started: an agent's foot, a Fleet's "+ Link", or a Kanban board's menu. */
@@ -267,14 +268,14 @@ export function LinkMode() {
     const element = elements.find((e) => e.id === target);
     const kind = element ? nodeKindOf(element) : null;
     // From a board, a click wires the agent or the Fleet clicked to it; an agent and a board make a group, as two agents do.
-    if (origin === "board") tellNotGrouped(target, linking, linkAgentToBoard(target, linking));
-    else if (kind === "kanban") tellNotGrouped(linking, target, linkAgentToBoard(linking, target));
+    if (origin === "board") tellNotGrouped(linking, linkAgentToBoard(target, linking));
+    else if (kind === "kanban") tellNotGrouped(target, linkAgentToBoard(linking, target));
     else if (origin === "fleet") return linkFleet(linking, target);
-    else if (kind === "terminal") tellNotGrouped(linking, target, linkAgents(linking, target));
+    else if (kind === "terminal") tellNotGrouped(target, linkAgents(linking, target));
     // A fleet that already commands the agent, through its group too, gets no second wire: and the click says so.
     else if (kind === "fleet") linkAgentToFleet(linking, target, fleetsOf(linking, links, frames).includes(target));
     // Anything else goes with the agent: an output, a file, a git node, a quick note, a drawing.
-    else tellNotGrouped(linking, target, linkAgentToItem(linking, target));
+    else tellNotGrouped(target, linkAgentToItem(linking, target));
     // A fleet keeps linking, one click each; from an agent or a board the mode ends.
     if (origin !== "fleet") uiStore.getState().setLinking(null);
   };

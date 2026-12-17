@@ -120,7 +120,7 @@ describe("show_output", () => {
       expect(textOf(result)).toBe(`Output ${id} updated (dummyplane://output/${id}).`);
       expect(outputs()).toHaveLength(1);
       expect(nodesStore.getState().nodes[id]).toMatchObject({ workspaceId: "w1", payload: { title: "Plan v2", ui: stored(v2), source: "batman" } });
-      expect(told()).toMatchObject({ agentId: "robin", workspaceId: "w1", nodeId: id, text: 'Robin updated output "Plan v2" (Batman\'s)' });
+      expect(told()).toMatchObject({ agentId: "robin", workspaceId: "w1", nodeId: id, text: { who: "Robin", what: "Plan v2", did: "updated Batman's output" } });
       // Its latest output is still the one it showed itself: a call without output never takes another's.
       const own = idOf(await call("robin", "show_output", { title: "Mine", ui: UI }));
       expect(own).not.toBe(id);
@@ -144,7 +144,7 @@ describe("show_output", () => {
     it("tells the user of a new output once with an Undo that deletes it while it holds what was shown", async () => {
       const id = idOf(await call("batman", "show_output", { title: "Results", ui: UI }));
       expect(agentChanged).toHaveBeenCalledTimes(1);
-      expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: id, text: 'Batman showed "Results"' });
+      expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: id, text: { who: "Batman", what: "Results", did: "new output" } });
       expect(await told().undo!()).toEqual({ done: true });
       expect(outputs()).toHaveLength(0);
       // The wire went with it.
@@ -153,32 +153,29 @@ describe("show_output", () => {
       expect(await told().undo!()).toEqual({ done: true });
     });
 
-    it("tells the user too when an output reads badly: the first note's gist, how many more, and that the agent was told; the agent's answer keeps them in full", async () => {
+    it("tells an output that reads badly to its agent, in the answer, and not to the user in the change's words", async () => {
       const wall = "word ".repeat(80);
       const walled = `root = Stack([TextContent("${wall}"), TextContent("${wall}")])`;
       const shown = await call("batman", "show_output", { title: "Wall", ui: walled });
       expect(textOf(shown)).toContain("runs 400 characters: an output is looked at, not read");
-      const notice = told().text;
-      expect(notice).toMatch(/^Batman showed "Wall"\. It may be hard to read: The TextContent "word word[^:]*" runs 400 characters \(and 1 more\)\. Batman was told\.$/);
-      expect(notice).not.toContain("Cut it");
-      // An update tells it the same way, and an output that reads well says nothing more.
-      await call("batman", "show_output", { title: "Wall 2", ui: `root = Stack([TextContent("${wall}")])` });
-      expect(told().text).toMatch(/^Batman updated output "Wall 2"\. It may be hard to read: .* runs 400 characters\. Batman was told\.$/);
-      await call("batman", "show_output", { title: "Fine", ui: UI });
-      expect(told().text).toBe('Batman updated output "Fine"');
+      expect(told().text).toEqual({ who: "Batman", what: "Wall", did: "new output" });
+      // An update the same: the agent hears it again, the user only that it changed.
+      const updated = await call("batman", "show_output", { title: "Wall 2", ui: `root = Stack([TextContent("${wall}")])` });
+      expect(textOf(updated)).toContain("runs 400 characters: an output is looked at, not read");
+      expect(told().text).toEqual({ who: "Batman", what: "Wall 2", did: "updated the output" });
     });
 
     it("tells the user nothing of the note an old program gets (it is shown translated: that is for its agent)", async () => {
       const result = await call("batman", "show_output", { title: "Old", ui: 'root = Stack([Heading("Done"), Text("All green")])', new: true });
       expect(textOf(result)).toContain("old components");
-      expect(told().text).toBe('Batman showed "Old"');
+      expect(told().text).toEqual({ who: "Batman", what: "Old", did: "new output" });
     });
 
     it("leaves an output changed since as it is, and says so", async () => {
       const id = idOf(await call("batman", "show_output", { title: "Results", ui: UI }));
       const shown = told();
       await call("robin", "show_output", { title: "Results, later", ui: UI, output: id });
-      expect(await shown.undo!()).toEqual({ done: false, why: 'output "Results, later" was changed again since, so it stays as it is' });
+      expect(await shown.undo!()).toEqual({ done: false, why: "Changed again since" });
       expect(outputs()).toHaveLength(1);
     });
 
@@ -187,18 +184,18 @@ describe("show_output", () => {
       const v2 = UI.replace("Tests", "Tests, again");
       await call("batman", "show_output", { title: "v2", ui: v2, output: id });
       const first = told();
-      expect(first.text).toBe('Batman updated output "v2"');
+      expect(first.text).toEqual({ who: "Batman", what: "v2", did: "updated the output" });
       expect(await first.undo!()).toEqual({ done: true });
       expect(nodesStore.getState().nodes[id]).toMatchObject({ payload: { title: "v1", ui: stored(UI), source: "batman" } });
       // Updated twice: the older Undo leaves the newer content alone.
       await call("batman", "show_output", { title: "v2", ui: v2, output: id });
       const older = told();
       await call("robin", "show_output", { title: "v3", ui: UI, output: id });
-      expect(await older.undo!()).toEqual({ done: false, why: 'output "v3" was changed again since, so it stays as it is' });
+      expect(await older.undo!()).toEqual({ done: false, why: "Changed again since" });
       expect(nodesStore.getState().nodes[id]).toMatchObject({ payload: { title: "v3" } });
       // Closed since: gone.
       scene = scene.map((e) => (e.id === id ? { ...e, isDeleted: true } : e));
-      expect(await older.undo!()).toEqual({ done: false, why: 'output "v2" is gone' });
+      expect(await older.undo!()).toEqual({ done: false, why: "The output is gone" });
     });
 
     it("tells a latest-output update the same way, and shows no toast for what it refused", async () => {
@@ -206,7 +203,7 @@ describe("show_output", () => {
       vi.mocked(agentChanged).mockClear();
       await call("batman", "show_output", { title: "v2", ui: UI });
       expect(agentChanged).toHaveBeenCalledTimes(1);
-      expect(told().text).toBe('Batman updated output "v2"');
+      expect(told().text).toEqual({ who: "Batman", what: "v2", did: "updated the output" });
       vi.mocked(agentChanged).mockClear();
       expect((await call("batman", "show_output", { title: "T", ui: "Just some text" })).isError).toBe(true);
       expect(agentChanged).not.toHaveBeenCalled();

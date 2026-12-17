@@ -86,17 +86,17 @@ async function undoWritten(projectId: string, name: string, written: string, bef
   if (before === null) {
     const removed = await notesRemove(projectId, name, written);
     if (removed.status === "removed") return { done: true };
-    return { done: false, why: removed.disk === null ? u.projectNoteGone(name) : u.projectNoteChangedSince(name) };
+    return { done: false, why: removed.disk === null ? u.projectNoteGone : u.projectNoteChangedSince };
   }
   const saved = await notesWrite(projectId, name, before, written);
   if (saved.status === "saved") return { done: true };
-  return { done: false, why: saved.disk === null ? u.projectNoteGone(name) : u.projectNoteChangedSince(name) };
+  return { done: false, why: saved.disk === null ? u.projectNoteGone : u.projectNoteChangedSince };
 }
 
 /** The Undo of a delete: the note is written back if no note of that name exists since. */
 async function undoDeleted(projectId: string, name: string, text: string): Promise<UndoOutcome> {
   const saved = await notesWrite(projectId, name, text, null);
-  return saved.status === "saved" ? { done: true } : { done: false, why: messages(editMessages).undo.projectNoteBackSince(name) };
+  return saved.status === "saved" ? { done: true } : { done: false, why: messages(editMessages).undo.projectNoteBackSince };
 }
 
 /** write_project_note: creates the note, or replaces its whole text; refused when the disk changed since it was looked at. */

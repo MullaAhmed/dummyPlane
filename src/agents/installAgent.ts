@@ -86,7 +86,7 @@ async function launchInstalled(agent: AgentId) {
 function sayInstalled(agent: AgentId, label: string) {
   const t = messages(agentsMessages).install;
   if (agent === "ollama") toast.success(t.installed(label));
-  else toast.success(t.installed(label), { action: { label: t.launch(label), onClick: () => void launchInstalled(agent) }, duration: LAUNCH_OFFER_MS });
+  else toast.success(t.installed(label), { action: { label: t.launch, onClick: () => void launchInstalled(agent) }, duration: LAUNCH_OFFER_MS });
 }
 
 /** Runs the agent's official command in a terminal; the menus follow once it is found, and the toast offers to launch it. */

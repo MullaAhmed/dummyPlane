@@ -89,7 +89,7 @@ export async function readClipboard(): Promise<DataTransfer | null> {
     return null;
   }
   if (data.types.length === 0) {
-    toast(messages(radialMessages).clipboardEmpty);
+    toast.info(messages(radialMessages).clipboardEmpty);
     return null;
   }
   return data;
@@ -105,7 +105,7 @@ export async function readClipboardText(): Promise<string | null> {
 export function clipboardTextOf(data: DataTransfer): string | null {
   const text = data.getData("text/plain");
   // The clipboard holds something, an image say: not "empty".
-  if (text === "") toast(messages(radialMessages).clipboardNoText);
+  if (text === "") toast.info(messages(radialMessages).clipboardNoText);
   return text === "" ? null : text;
 }
 
@@ -115,7 +115,8 @@ export async function pasteOnCanvasAt(client: Point) {
   if (!data) return;
   // Excalidraw does not paste over an active node (its body takes the pointer): say so.
   if (document.elementFromPoint(client.x, client.y)?.closest("[data-terminal], [data-fleet]")) {
-    toast(messages(radialMessages).pasteBlocked);
+    const t = messages(radialMessages);
+    toast.info(t.pasteBlocked, { description: t.pasteBlockedNext });
     return;
   }
   focusCanvas();

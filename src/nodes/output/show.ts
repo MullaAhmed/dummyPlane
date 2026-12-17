@@ -16,7 +16,6 @@ import { oneLine } from "@/mission/mission";
 import type { OutputPayload } from "@/nodes/types";
 import { nodeNameOf, nodesStore } from "@/store/nodes";
 import { activeKept } from "./fitHeight";
-import { outputMessages } from "./messages";
 import { OUTPUT_HEIGHT, OUTPUT_WIDTH, planSize, sizeAsked, sizedByHand, withOutputSize, type SizePlan } from "./size";
 import { laneCovers } from "@/agents/laneCover";
 import { linkGroupOptions } from "@/agents/agentLinks";
@@ -43,14 +42,6 @@ import { signalEntrance } from "@/canvas/entranceSignal";
 const MAX_TITLE = 80;
 
 const t = () => messages(agentMessages).output;
-
-const MAX_GIST = 120;
-
-/** What a readability note says in a few words, for the person: its first clause (`The Text "…" runs 371 characters`), the advice left to the agent. */
-function gistOf(note: string): string {
-  const colon = note.indexOf(": ");
-  return clip(oneLine(colon > 0 ? note.slice(0, colon) : note), MAX_GIST);
-}
 
 export interface ShowArgs {
   title?: unknown;
@@ -164,8 +155,6 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
   const payload: OutputPayload = { title, source: sourceId, ui: check.ui, updatedAt: Date.now() };
   const m = messages(editMessages);
   const actor = nodeNameOf(record) || m.someone;
-  // The person is told too, in the notice of the change: an output that reads badly is theirs to look at, and only the agent could act on its answer.
-  const reads = check.notes.length ? `. ${messages(outputMessages).readsBadly(actor, gistOf(check.notes[0]), check.notes.length - 1)}` : "";
   /**
    * `id`, an output of the workspace on the canvas (its own, or another agent's: its `source` stays), shows the new content
    * in place. The user is told once; the Undo puts the previous title and content back while the output still holds what
@@ -187,11 +176,11 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
       agentId: sourceId,
       workspaceId,
       nodeId: id,
-      text: m.change.outputUpdated(actor, title, owner) + reads,
+      text: m.change.outputUpdated(actor, title, owner),
       undo: (): UndoOutcome => {
         const now = liveOutput(workspaceId, id);
-        if (!now) return { done: false, why: m.undo.outputGone(title) };
-        if (!sameShown(shownOf(now), wrote)) return { done: false, why: m.undo.outputChangedSince(now.title) };
+        if (!now) return { done: false, why: m.undo.outputGone };
+        if (!sameShown(shownOf(now), wrote)) return { done: false, why: m.undo.outputChangedSince };
         const canvas = sceneAccess(workspaceId);
         const stands = canvas?.elements().find((e) => e.id === id && !e.isDeleted);
         nodesStore.getState().update(id, before);
@@ -253,12 +242,12 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
     agentId: sourceId,
     workspaceId,
     nodeId: element.id,
-    text: m.change.outputShown(actor, title) + reads,
+    text: m.change.outputShown(actor, title),
     // The output goes while it holds what this call showed (with its wire); changed since, it stays. Gone already: nothing to take back.
     undo: (): UndoOutcome => {
       const now = liveOutput(workspaceId, element.id);
       if (!now) return { done: true };
-      if (!sameShown(shownOf(now), shown)) return { done: false, why: m.undo.outputChangedSince(now.title) };
+      if (!sameShown(shownOf(now), shown)) return { done: false, why: m.undo.outputChangedSince };
       removeNodes(workspaceId, [element.id]);
       return { done: true };
     },

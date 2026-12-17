@@ -1,5 +1,6 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { sendNotification } from "@tauri-apps/plugin-notification";
+import { createElement } from "react";
 import { toast } from "sonner";
 import { finishAlertsStore } from "@/app/finishAlertsSetting";
 import { nativeNotificationsStore } from "@/app/nativeNotifications";
@@ -21,7 +22,9 @@ import { isManagerRecord, nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import { shellMessages } from "./messages";
+import { newsUnread, trackQuestionToast } from "@/mission/missionToasts";
 import { recordNotification, type ToastKind } from "@/notifications/capture";
+import { NewsMark } from "@/notifications/NewsMark";
 
 /**
  * A turn alerts when the agent worked this long in it, waits for the user left
@@ -136,9 +139,20 @@ async function alert(nodeId: string, state: State, summary: string) {
   }
   if (looking) return;
   const canShow = projectsStore.getState().view === "project";
+  // One toast for each agent, its latest word: six turns are not six toasts. Blocked or failed, it stays until the user came to the agent.
+  const id = `finish:${nodeId}`;
+  const needsUser = state === "blocked" || state === "failed";
+  if (needsUser) trackQuestionToast(id, newsUnread(nodeId));
   toast(title, {
-    ...(said ? { description: said } : {}),
-    ...(canShow ? { action: { label: t.show, onClick: () => projectsStore.getState().view === "project" && goToAgent(agent) } } : {}),
+    id,
+    // Given even when there is none: sonner merges a toast into the one it replaces, which would keep the last one's.
+    description: said || undefined,
+    icon: createElement(NewsMark, { type: "finished", kind: FINISH_KINDS[state] }),
+    action: canShow ? { label: t.show, onClick: () => projectsStore.getState().view === "project" && goToAgent(agent) } : undefined,
+    duration: needsUser ? Infinity : undefined,
+    closeButton: needsUser,
+    // Two lines of what it said are enough to know it: the rest is in the agent, one press away.
+    classNames: { description: "line-clamp-2!" },
   });
 }
 

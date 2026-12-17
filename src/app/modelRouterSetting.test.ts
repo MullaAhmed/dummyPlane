@@ -100,7 +100,7 @@ describe("changing it", () => {
     backend({}, ["set_setting"]);
     await setModelRouterOn(false);
     expect(modelRouterStore.getState().on).toBe(false);
-    expect(errorToasts(error)).toEqual([{ title: "Could not save the setting", description: expect.stringContaining("set_setting failed") }]);
+    expect(errorToasts(error)).toEqual([{ title: "Could not save the setting", description: expect.stringContaining("It applies until dummyPlane restarts") }]);
   });
 });
 

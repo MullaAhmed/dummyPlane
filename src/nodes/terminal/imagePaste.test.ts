@@ -4,7 +4,7 @@ import { savePastedImage } from "@/ipc/pastedImages";
 import { clipboardImage, pasteImage, pastedImage, pastedPath, takeOverImage, takeOverPaste } from "./imagePaste";
 import { errorToasts } from "@/lib/errorToast.testkit";
 
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), info: vi.fn() }) }));
 vi.mock("@/ipc/pastedImages", () => ({ savePastedImage: vi.fn() }));
 
 const image = (type = "image/png") => new File([new Uint8Array([137, 80, 78, 71])], "image", { type });
@@ -141,7 +141,7 @@ describe("a paste taken over in a terminal or a message field", () => {
   it("says there is nothing to paste when the clipboard has no image either", async () => {
     const paste = vi.fn();
     expect(takeOverPaste(event(clipboard({ files: [image("image/svg+xml")] })), paste, reads("image/svg+xml"))).toBe(true);
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Nothing to paste", { description: expect.stringContaining("no text") }));
+    await vi.waitFor(() => expect(toast.info).toHaveBeenCalledWith("Nothing to paste", { description: expect.stringContaining("no text or supported image") }));
     expect(paste).not.toHaveBeenCalled();
     expect(savePastedImage).not.toHaveBeenCalled();
   });
@@ -151,7 +151,7 @@ describe("a paste taken over in a terminal or a message field", () => {
       throw new DOMException("Read permission denied", "NotAllowedError");
     });
     takeOverPaste(event(clipboard()), vi.fn(), read);
-    await vi.waitFor(() => expect(toast).toHaveBeenCalledWith("Nothing to paste", expect.anything()));
+    await vi.waitFor(() => expect(toast.info).toHaveBeenCalledWith("Nothing to paste", expect.anything()));
     expect(console.warn).toHaveBeenCalledWith("image paste: the clipboard could not be read", expect.any(DOMException));
   });
 

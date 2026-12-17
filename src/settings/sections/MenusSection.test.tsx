@@ -10,7 +10,7 @@ import { menuLayoutStore } from "@/menus/menuLayout";
 import MenusSection from "./MenusSection";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
-vi.mock("sonner", async (importOriginal) => ({ ...(await importOriginal<typeof import("sonner")>()), toast: vi.fn() }));
+vi.mock("sonner", async (importOriginal) => ({ ...(await importOriginal<typeof import("sonner")>()), toast: Object.assign(vi.fn(), { success: vi.fn() }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -48,7 +48,7 @@ afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
   clearMocks();
-  vi.mocked(toast).mockClear();
+  vi.mocked(toast.success).mockClear();
 });
 
 const row = (key: string) => host.querySelector<HTMLElement>(`[data-menu-row="${key}"]`)!;
@@ -119,8 +119,8 @@ describe("Settings > Menus", () => {
     await act(async () => reset.click());
     expect(names()).toContain("terminal.note");
     expect(menuLayoutStore.getState().layouts).toEqual({});
-    const [text, options] = vi.mocked(toast).mock.calls[0] as [string, { action: { label: string; onClick: () => void } }];
-    expect(text).toBe("Terminal ⋯ menu is back to its default");
+    const [text, options] = vi.mocked(toast.success).mock.calls[0] as [string, { action: { label: string; onClick: () => void } }];
+    expect(text).toBe("Terminal ⋯ menu reset");
     expect(resetAll().disabled).toBe(true);
     await act(async () => options.action.onClick());
     expect(menuLayoutStore.getState().layouts["menu.terminal"]).toBeDefined();
@@ -273,8 +273,8 @@ describe("Settings > Menus, the rings", () => {
     await act(async () => reset.click());
     expect(preview()).toEqual(["Review", "Paste", "Rename", "Restart", "Close", "Note", "Pause", "More"]);
     expect(menuLayoutStore.getState().layouts).toEqual({});
-    const [text] = vi.mocked(toast).mock.calls[0] as [string];
-    expect(text).toBe("Terminal ring is back to its default");
+    const [text] = vi.mocked(toast.success).mock.calls[0] as [string];
+    expect(text).toBe("Terminal ring reset");
   });
 });
 

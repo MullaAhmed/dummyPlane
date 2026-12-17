@@ -51,7 +51,7 @@ describe('the "Corner widget while minimized" setting', () => {
     vi.mocked(setSetting).mockRejectedValue(new Error("disk full"));
     await setCornerWidget(false);
     expect(enabled()).toBe(false);
-    expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "Could not save the setting", description: expect.stringContaining("disk full") }]);
+    expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "Could not save the setting", description: expect.stringContaining("It applies until dummyPlane restarts") }]);
   });
 
   it("only logs when Rust cannot be told: the widget is an extra", async () => {

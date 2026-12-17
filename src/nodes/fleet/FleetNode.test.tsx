@@ -444,7 +444,7 @@ describe("its header, the same chrome as a terminal's", () => {
     });
 
     it("says so when the question was refused", async () => {
-      vi.mocked(askLeftovers).mockResolvedValueOnce({ text: "git said no", refused: true });
+      vi.mocked(askLeftovers).mockResolvedValueOnce({ text: "git said no", refused: true, why: { error: "git said no" } });
       await openMenu();
       await act(async () => row("Clean up leftovers…")!.click());
       expect(toastError).toHaveBeenCalledWith("Could not clean up the leftovers", { error: "git said no" });

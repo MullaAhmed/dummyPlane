@@ -47,7 +47,7 @@ it("keeps the changes and shows a toast when the save fails", async () => {
   expect(await saveFile("src/a.ts")).toBe(false);
   expect(isDirty(tab("src/a.ts"))).toBe(true);
   expect(session("src/a.ts").saving).toBe(false);
-  expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "Could not save src/a.ts", description: expect.stringMatching(/save again read-only$/) }]);
+  expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "Could not save src/a.ts", description: "Your changes stay in the tab: save again" }]);
 });
 
 it("does not write a file that failed to read", async () => {
@@ -149,6 +149,6 @@ it("stops at a tab that cannot be saved, naming it", async () => {
   await openFile("src/a.ts");
   editFile("src/a.ts", "mine");
   expect(await saveUnsavedTabs()).toBe(false);
-  expect(errorToasts(vi.mocked(toast.error)).map((t) => t.title)).toEqual(["src/a.ts changed on disk: choose which version to keep first"]);
+  expect(errorToasts(vi.mocked(toast.error)).map((t) => t.title)).toEqual(["src/a.ts changed on disk"]);
   expect(isDirty(tab("src/a.ts"))).toBe(true);
 });

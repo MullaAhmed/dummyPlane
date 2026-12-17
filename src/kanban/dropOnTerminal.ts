@@ -94,18 +94,18 @@ export async function sendCardToTerminal(nodeId: string, cardId: string, termina
   const terminal = terminalOf(nodesStore.getState().nodes[terminalId]);
   const name = terminal?.name || terminal?.title || t.agent;
   if (!isRunning(terminalId)) {
-    toastError(t.notRunning(name));
+    toastError(t.notSent, { next: t.notRunning(name) });
     return false;
   }
   if (card.github && terminal?.agent === "shell") {
-    toastError(t.notInShell);
+    toastError(t.notSentToShell, { next: t.notInShell });
     return false;
   }
   const text = card.github ? `${t.fromIssue}\n\n${cardText(card)}` : cardText(card);
   // Enter would answer an open dialog: `sendToAgents` leaves that agent alone.
   const { sent, waiting } = await sendToAgents([terminalId], text);
   if (sent > 0) toast.success(t.sent(name));
-  else if (waiting.length > 0) toastError(t.waiting(name));
-  else toastError(t.notRunning(name));
+  else if (waiting.length > 0) toastError(t.notSent, { next: t.waiting(name) });
+  else toastError(t.notSent, { next: t.notRunning(name) });
   return sent > 0;
 }

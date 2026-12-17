@@ -99,7 +99,8 @@ export const loopsMessages = defineMessages({
         minutes: "The duration is 1 to 1440 minutes",
         stop: "Set an end: a number of runs or a duration",
       } as Record<LoopError, string>,
-      full: "Too many loops in this project (30 at most): delete one first",
+      full: "Too many loops",
+    fullNext: "A project holds 30: delete one first",
       failed: "Could not change the loops",
     },
   });

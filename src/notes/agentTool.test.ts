@@ -170,7 +170,7 @@ describe("the tools that write the project's notes", () => {
       expect(asked.map((a) => a.command)).toEqual(["notes_agent_version", "notes_agent_write"]);
       expect(asked[1].args).toMatchObject({ nodeId: "flash", name: "api", text: "# API", expected: null });
       expect(agentChanged).toHaveBeenCalledTimes(1);
-      expect(lastChange()).toMatchObject({ agentId: "flash", workspaceId: "w1", text: 'Batman wrote note "api"' });
+      expect(lastChange()).toMatchObject({ agentId: "flash", workspaceId: "w1", text: { who: "Batman", what: "api", did: "wrote the note" } });
       expect(await lastChange().undo!()).toEqual({ done: true });
       expect(disk.has("api")).toBe(false);
     });
@@ -205,7 +205,7 @@ describe("the tools that write the project's notes", () => {
       disk.set("api", "the user's");
       const edited = await lastChange().undo!();
       expect(edited).toMatchObject({ done: false });
-      expect((edited as { why: string }).why).toBe('note "api" was changed again since, so it stays as it is');
+      expect((edited as { why: string }).why).toBe("Changed again since");
       expect(disk.get("api")).toBe("the user's");
 
       await noteWriteTool("flash", "write_project_note", { name: "fresh", text: "x" });
@@ -215,10 +215,10 @@ describe("the tools that write the project's notes", () => {
 
       await noteWriteTool("flash", "write_project_note", { name: "gone", text: "x" });
       disk.delete("gone");
-      expect(await lastChange().undo!()).toEqual({ done: false, why: 'note "gone" is gone' });
+      expect(await lastChange().undo!()).toEqual({ done: false, why: "The note is gone" });
       await noteWriteTool("flash", "write_project_note", { name: "gone", text: "y" });
       disk.delete("gone");
-      expect(await lastChange().undo!()).toEqual({ done: false, why: 'note "gone" is gone' });
+      expect(await lastChange().undo!()).toEqual({ done: false, why: "The note is gone" });
     });
 
     it("refuses to write over a note that changed on the disk meanwhile, and says nothing to the user", async () => {
@@ -303,7 +303,7 @@ describe("the tools that write the project's notes", () => {
       expect(asked.map((a) => a.command)).toEqual(["notes_agent_version", "notes_agent_delete"]);
       expect(asked[1].args).toMatchObject({ nodeId: "flash", name: "api", expected: "v:# API\r\n" });
       expect(agentChanged).toHaveBeenCalledTimes(1);
-      expect(lastChange()).toMatchObject({ agentId: "flash", workspaceId: "w1", text: 'Batman deleted note "api" from disk (its Undo lasts for this session)' });
+      expect(lastChange()).toMatchObject({ agentId: "flash", workspaceId: "w1", text: { who: "Batman", what: "api", did: "deleted the note from disk" } });
       expect(await lastChange().undo!()).toEqual({ done: true });
       expect(disk.get("api")).toBe("# API\r\n");
     });
@@ -314,7 +314,7 @@ describe("the tools that write the project's notes", () => {
       disk.set("api", "a new one");
       asked.length = 0;
       const undone = await lastChange().undo!();
-      expect(undone).toEqual({ done: false, why: 'a note named "api" exists again since, so it stays as it is' });
+      expect(undone).toEqual({ done: false, why: "Another note has its name now" });
       expect(disk.get("api")).toBe("a new one");
       expect(asked).toEqual([{ command: "notes_write", args: { projectId: "p1", name: "api", text: "old", expected: null } }]);
     });

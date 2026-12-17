@@ -129,7 +129,7 @@ function Row({ fact, fresh, showSubject, subjects, projectId, onChanged }: RowPr
       const removed = await memoryRemoveFact(projectId, fact.name, fact.version);
       onChanged();
       if (removed.status === "conflict") return;
-      toast(t.removed, {
+      toast.success(t.removed, {
         action: {
           label: t.undo,
           onClick: () =>

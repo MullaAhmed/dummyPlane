@@ -10,7 +10,7 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { remoteActions } from "./RemoteButton";
 import { remoteDeps, remoteStore, setRemoteControl, setRemoteControlAll } from "./remoteControl";
 
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), warning: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), warning: vi.fn(), info: vi.fn(), success: vi.fn() }) }));
 vi.mock("@/ipc/pty", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/ipc/pty")>()), ptySendText: vi.fn(), ptyWrite: vi.fn() }));
 vi.mock("@/nodes/terminal/registry", () => ({ freshText: vi.fn(), terminalText: vi.fn(() => "  /remote-control is active · https://claude.ai/code/session_OLD") }));
 
@@ -123,7 +123,8 @@ describe("links and toasts (backlog 27 oct)", () => {
   it("says « next start » for a stopped session in a group, not « turned on »", async () => {
     terminalStatusStore.getState().set("batman", { state: "stopped" });
     await setRemoteControlAll(["batman"], true);
-    expect(vi.mocked(toast).mock.calls.map((c) => c[0]).join("|")).toContain("next start");
+    expect(vi.mocked(toast.info).mock.calls.map((c) => c[0]).join("|")).toContain("next start");
+    expect(toast.success).not.toHaveBeenCalled();
   });
 
   it("offers Cut and Retry while the state is an error", () => {

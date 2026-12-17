@@ -4,14 +4,13 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import { agentChanged, type AgentChange } from "@/agents/agentChanges";
 import { messages } from "@/i18n";
-import { toastError } from "@/lib/errorToast";
+import { logError, toastError } from "@/lib/errorToast";
 import { presetMessages } from "@/mcp/presetMessages";
 import { notify } from "@/mission/events";
 import { recordNotification } from "@/notifications/capture";
 import { openSettings } from "@/settings/settingsStore";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
-import { agentPresetsMessages } from "./messages";
 import { decideProposal, toldProposed } from "./proposalNews";
 import { propose, proposalById, proposalsOf, resetProposals, type PresetProposal, type ProposalInput } from "./proposals";
 import { presetsIntentStore } from "./presetsIntentStore";
@@ -24,10 +23,9 @@ vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), err
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
 vi.mock("@/agents/agentChanges", () => ({ agentChanged: vi.fn() }));
 vi.mock("@/notifications/capture", () => ({ recordNotification: vi.fn() }));
-vi.mock("@/lib/errorToast", () => ({ toastError: vi.fn() }));
+vi.mock("@/lib/errorToast", () => ({ toastError: vi.fn(), logError: vi.fn() }));
 vi.mock("@/settings/settingsStore", () => ({ openSettings: vi.fn() }));
 
-const said = () => messages(agentPresetsMessages).proposals;
 const told = () => messages(presetMessages).told;
 
 const FRONTEND: AgentPreset = { ...BLANK_PRESET, id: "id-frontend", name: "Frontend", model: "opus", skills: ["impeccable"], instructions: "Shoot the page." };
@@ -74,10 +72,11 @@ describe("toldProposed", () => {
   it("records an unread question at the agent's node, and toasts with a Review that opens the proposal", () => {
     const proposal = proposed({ kind: "create" });
     toldProposed(proposal, false);
-    const text = said().toldCreate("Rowan", "Backend");
+    const text = "Rowan proposes a preset, Backend";
 
-    expect(recordNotification).toHaveBeenCalledExactlyOnceWith({ type: "question", kind: "info", title: text, description: said().toldNext, context: { nodeId: "a1", workspaceId: "w1" }, standalone: true });
-    expect(toast).toHaveBeenCalledExactlyOnceWith(text, { id: "preset-proposal:a1", description: said().toldNext, action: { label: said().review, onClick: expect.any(Function) } });
+    expect(recordNotification).toHaveBeenCalledExactlyOnceWith({ type: "question", kind: "info", title: text, description: "Nothing changes until you apply it", context: { nodeId: "a1", workspaceId: "w1" }, standalone: true });
+    // It asks, so it stays until answered.
+    expect(toast).toHaveBeenCalledExactlyOnceWith(text, expect.objectContaining({ id: "preset-proposal:a1", duration: Infinity, description: "Nothing changes until you apply it", action: { label: "Review", onClick: expect.any(Function) } }));
 
     expect(openSettings).not.toHaveBeenCalled();
     const options = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
@@ -90,7 +89,7 @@ describe("toldProposed", () => {
     const proposal = proposed({ kind: "update" });
     nodesStore.setState({ nodes: {} });
     toldProposed(proposal, true);
-    expect(recordNotification).toHaveBeenCalledWith(expect.objectContaining({ title: said().toldUpdate("Rowan", "Frontend"), context: null }));
+    expect(recordNotification).toHaveBeenCalledWith(expect.objectContaining({ title: "Rowan proposes changes to Frontend", context: null }));
   });
 
   it("never throws", () => {
@@ -140,7 +139,7 @@ describe("apply", () => {
     expect(presets().map((p) => p.name)).toEqual(["Frontend", "Backend"]);
     expect(proposalsOf("p1")).toEqual([]);
     expect(notify).toHaveBeenCalledExactlyOnceWith("a1", told().appliedCreate("Backend"));
-    expect(agentChanged).toHaveBeenCalledExactlyOnceWith({ agentId: "a1", workspaceId: "w1", text: said().appliedCreate("Rowan", "Backend"), undo: expect.any(Function) });
+    expect(agentChanged).toHaveBeenCalledExactlyOnceWith({ agentId: "a1", workspaceId: "w1", text: { who: "Rowan", what: "Backend", did: "its new preset is saved" }, undo: expect.any(Function) });
 
     expect(await undo()).toEqual({ done: true });
     expect(presets()).toEqual([FRONTEND]);
@@ -152,7 +151,7 @@ describe("apply", () => {
 
     expect(presets()).toEqual([{ ...FRONTEND, name: "Web", model: null, skills: ["deploy"] }]);
     expect(notify).toHaveBeenCalledExactlyOnceWith("a1", told().appliedUpdate("Web"));
-    expect(change().text).toBe(said().applied("Rowan", "Web"));
+    expect(change().text).toEqual({ who: "Rowan", what: "Web", did: "its proposal is applied" });
 
     expect(await undo()).toEqual({ done: true });
     expect(presets()).toEqual([FRONTEND]);
@@ -164,7 +163,7 @@ describe("apply", () => {
     await agentPresetsStore.getState().update("p1", saved.id, { instructions: "Mine now." });
     const stands = presets();
 
-    expect(await undo()).toEqual({ done: false, why: said().undoChangedSince });
+    expect(await undo()).toEqual({ done: false, why: "Changed since" });
     expect(presets()).toEqual(stands);
   });
 
@@ -174,14 +173,14 @@ describe("apply", () => {
     const store = agentPresetsStore.getState();
     await (which === "default" ? store.setDefault("p1", saved.id) : store.setSubagentDefault("p1", saved.id));
 
-    expect(await undo()).toEqual({ done: false, why: said().undoMarked });
+    expect(await undo()).toEqual({ done: false, why: "It is a default now" });
     expect(presets().map((p) => p.id)).toContain(saved.id);
   });
 
   it("says the preset is gone when it was deleted since", async () => {
     await decideProposal(proposed({ kind: "update" }).id, "apply");
     await agentPresetsStore.getState().delete("p1", FRONTEND.id);
-    expect(await undo()).toEqual({ done: false, why: said().undoGone });
+    expect(await undo()).toEqual({ done: false, why: "The preset is gone" });
     expect(presets()).toEqual([]);
   });
 
@@ -200,7 +199,7 @@ describe("apply", () => {
     expect(presets()).toHaveLength(2);
     expect(agentChanged).not.toHaveBeenCalled();
     expect(notify).not.toHaveBeenCalled();
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith(said().appliedCreate("Rowan", "Backend"), { id: "preset-proposal:a1" });
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("Backend", { id: "preset-proposal:a1", description: "Rowan · its new preset is saved" });
   });
 
   it("toasts a refusal of the store, keeps the proposal and tells the agent nothing", async () => {
@@ -208,7 +207,9 @@ describe("apply", () => {
     await agentPresetsStore.getState().create("p1", { name: "Backend" });
     await decideProposal(proposal.id, "apply");
 
-    expect(toastError).toHaveBeenCalledExactlyOnceWith(said().applyFailed, { error: expect.objectContaining({ code: "nameTaken" }), next: expect.stringContaining("Backend") });
+    // The store's refusal in words under the title; its code goes to the log alone.
+    expect(toastError).toHaveBeenCalledExactlyOnceWith("Could not apply the proposal", { next: "Another preset is already named Backend" });
+    expect(logError).toHaveBeenCalledExactlyOnceWith("Could not apply the proposal", expect.objectContaining({ code: "nameTaken" }));
     expect(proposalById(proposal.id)).toEqual(proposal);
     expect(presets()).toHaveLength(2);
     expect(notify).not.toHaveBeenCalled();

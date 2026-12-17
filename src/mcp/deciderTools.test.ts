@@ -169,7 +169,7 @@ describe("a Decider's answer_dialog", () => {
     expect(picked.isError).toBeUndefined();
     expect(vi.mocked(ptyWrite).mock.calls).toEqual([["loki", "\r"]]);
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(agentChanged).toHaveBeenCalledWith({ agentId: "decider", workspaceId: "w1", nodeId: "loki", text: 'Decider answered Loki\'s dialog "Do you want to proceed?": 1. Yes' });
+    expect(agentChanged).toHaveBeenCalledWith({ agentId: "decider", workspaceId: "w1", nodeId: "loki", text: { who: "Decider", what: "Do you want to proceed?", did: "answered Loki: 1. Yes" } });
     expect(talk).not.toHaveBeenCalled();
     expect(pulseWire).toHaveBeenCalledWith("decider", "loki");
     expect(toast).not.toHaveBeenCalled();
@@ -245,7 +245,7 @@ describe("reply_agent", () => {
     expect(vi.mocked(ptySendText).mock.calls).toEqual([["loki", "[dummyPlane] The Decider answers for the user: Use SQLite."]]);
     expect(answerQuestion).toHaveBeenCalledWith("loki");
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(agentChanged).toHaveBeenCalledWith({ agentId: "decider", workspaceId: "w1", nodeId: "loki", text: "Decider answered Loki: Use SQLite." });
+    expect(agentChanged).toHaveBeenCalledWith({ agentId: "decider", workspaceId: "w1", nodeId: "loki", text: { who: "Decider", what: "Use SQLite.", did: "answered Loki" } });
     expect(pulseWire).toHaveBeenCalledWith("decider", "loki");
     expect(talk).not.toHaveBeenCalled();
   });

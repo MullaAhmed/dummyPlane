@@ -29,10 +29,10 @@ export async function moveFacts(projectId: string, facts: readonly Fact[], to: s
   }
   memoryChanged();
   if (moved.length === 0) {
-    if (conflicts > 0) toast(t.moveConflicts(conflicts));
+    if (conflicts > 0) toast.info(t.moveNone(conflicts), { description: t.moveNoneWhy });
     return 0;
   }
-  toast(t.moved(moved.length, about), {
+  toast.success(t.moved(moved.length, about), {
     description: conflicts > 0 ? t.moveConflicts(conflicts) : undefined,
     action: {
       label: t.undo,

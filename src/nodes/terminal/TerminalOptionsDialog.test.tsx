@@ -201,5 +201,5 @@ it("tells a Claude terminal moved to another folder that it starts a new convers
   const info = vi.spyOn(toast, "info");
   await type(field("Folder")!, "D:/other");
   await apply();
-  expect(info).toHaveBeenCalledWith("New folder, new conversation: Claude keeps each conversation with its folder");
+  expect(info).toHaveBeenCalledWith("New folder, new conversation", { description: "Claude keeps each conversation with its folder" });
 });

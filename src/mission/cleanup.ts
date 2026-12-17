@@ -100,7 +100,8 @@ function runCleanup(fleetId: string): Promise<string> {
  */
 export async function cleanFromPanel(fleetId: string): Promise<void> {
   if (cleanupUnderWay(fleetId)) {
-    toast(messages(missionMessages).cleanUnderWay);
+    const t = messages(missionMessages);
+    toast.info(t.cleanUnderWay, { description: t.cleanUnderWayNext });
     return;
   }
   await runCleanup(fleetId);
@@ -150,16 +151,17 @@ export function showCleanup(name: string, result: MissionCleanup) {
   const open = openNames(result);
   const { worktrees, branches } = removedCounts(result.removed);
   // Counts, not names: "5 worktrees and 5 branches removed · 1 kept (2 commits not on main)".
-  const lines = [
-    m.cleanedRemoved(worktrees, branches),
+  const left = [
     saved.length > 0 ? m.cleanedSaved(saved.length) : "",
     moved.length > 0 ? m.cleanedMoved(moved.length) : "",
     result.kept.length > 0 ? m.cleanedKept(result.kept.length, reasonsOf(result.kept)) : "",
     open.length > 0 ? m.cleanedOpen(open.length, reasonsOf(open)) : "",
-  ];
+  ].filter(Boolean);
+  // What went is said when there is nothing else to say, or when nothing did; else the line is what the person may act on.
+  const lines = worktrees + branches === 0 || left.length === 0 ? [m.cleanedRemoved(worktrees, branches), ...left] : left;
   const kept = saved.length + moved.length + result.kept.length + open.length > 0;
   // One toast per mission: a result shown again replaces the earlier one, kept or not, and never stacks beside it.
-  showOutcomeToast(`cleaned-${name}`, m.cleanedTitle(name), lines.filter(Boolean).join(" · "), kept);
+  showOutcomeToast(`cleaned-${name}`, m.cleanedTitle(name), lines.join(" · "), kept);
 }
 
 /**

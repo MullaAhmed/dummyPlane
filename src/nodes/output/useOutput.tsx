@@ -19,11 +19,11 @@ import { outputMessages } from "./messages";
  * (./OutputWorkspace.tsx).
  */
 
-function copy(text: string | Promise<string>, done: string, failed: string) {
+function copy(text: string | Promise<string>, done: string, failed: string, description?: string) {
   void Promise.resolve(text)
     .then((value) => navigator.clipboard.writeText(value))
     .then(
-      () => toast(done),
+      () => toast.success(done, { description }),
       (error: unknown) => toastError(failed, { error }),
     );
 }
@@ -45,11 +45,11 @@ export function useOutput(nodeId: string) {
         ? {
             send: (message, label) => {
               if (!isRunning(sourceId)) {
-                toast(t.notSent(sourceName));
+                toast.warning(t.notSent, { description: t.notSentNext(sourceName) });
                 return false;
               }
               notify(sourceId, `The user clicked “${oneLine(label)}” in your output “${oneLine(title)}”: ${oneLine(message)}`);
-              toast(t.sent(label, sourceName));
+              toast.success(t.sent(sourceName), { description: oneLine(label) });
               return true;
             },
             scope: nodeId,
@@ -93,7 +93,7 @@ export function OutputMenuRows({ nodeId, ui, source, onSource }: { nodeId: strin
     <>
       <DropdownMenuItem onSelect={() => onSource(!source)}>{source ? t.showOutput : t.showSource}</DropdownMenuItem>
       <DropdownMenuItem onSelect={() => copy(ui, t.copied, t.copyFailed)}>{t.copySource}</DropdownMenuItem>
-      <DropdownMenuItem onSelect={() => copy(nodeLink("output", nodeId), t.linkCopied, t.copyFailed)}>{t.copyLink}</DropdownMenuItem>
+      <DropdownMenuItem onSelect={() => copy(nodeLink("output", nodeId), t.linkCopied, t.copyFailed, t.linkCopiedNext)}>{t.copyLink}</DropdownMenuItem>
     </>
   );
 }

@@ -37,7 +37,7 @@ it("Group folding and tab moves", () => {
   expect(messages(catalogMessages).foldGroup).toBe("Fold the group");
   expect(messages(catalogMessages).unfoldGroup).toBe("Unfold the group");
   expect(messages(canvasMessages).foldGroup).toBe("Fold the group");
-  expect(messages(agentsMessages).foldWaiting).toContain("Wait for the group's agents");
+  expect(messages(agentsMessages).foldWaiting).toBe("The group is still starting");
   expect(messages(shellMessages).tabs.moveLeft).toBe("Move left");
 });
 

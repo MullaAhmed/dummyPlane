@@ -1,5 +1,8 @@
 import { defineMessages } from "@/i18n";
 
+/** A long path by its file's name: a title holds one line. */
+const fileOf = (path: string) => (path.length > 32 ? (path.split("/").pop() ?? path) : path);
+
 export const studioMessages = defineMessages({
   open: "Code Studio",
   title: (name: string) => `Code Studio · ${name}`,
@@ -25,10 +28,11 @@ export const studioMessages = defineMessages({
   closeTab: (name: string) => `Close ${name}`,
   save: "Save (Ctrl+S)",
   saving: "Saving…",
-  saveFailed: (path: string) => `Could not save ${path}`,
+  saveFailed: (path: string) => `Could not save ${fileOf(path)}`,
   /** The tab keeps its changes when a save fails. */
   saveNext: "Your changes stay in the tab: save again",
-  saveConflict: (path: string) => `${path} changed on disk: choose which version to keep first`,
+  saveConflict: (path: string) => `${fileOf(path)} changed on disk`,
+    saveConflictNext: "Choose which version to keep first",
   /** A reload that failed, said in the tab: the buffer stays as it was. */
   reloadFailed: (path: string) => `Could not read ${path} again from the disk`,
   reloadNext: "Your version stays in the tab: try again, or keep it",

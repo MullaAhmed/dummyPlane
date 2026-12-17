@@ -89,7 +89,7 @@ describe("the agents panel's state", () => {
       throw new Error("disque plein");
     });
     setAgentsPanel(true);
-    await vi.waitFor(() => expect(errorToasts(error)).toEqual([{ title: "Could not save the setting", description: expect.stringContaining("disque plein") }]));
+    await vi.waitFor(() => expect(errorToasts(error)).toEqual([{ title: "Could not save the setting", description: expect.stringContaining("It applies until dummyPlane restarts") }]));
     expect(agentsPanelStore.getState().open).toBe(true);
   });
 });

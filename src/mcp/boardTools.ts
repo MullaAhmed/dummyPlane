@@ -1,4 +1,5 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { ChangeLine } from "@/agents/changeLine";
 import { agentChanged, type UndoOutcome } from "@/agents/agentChanges";
 import { isMissionBoard, missionFleetOn, wiredBoardsOf, type WiredBoard } from "@/agents/boardLinks";
 import { laneCovers } from "@/agents/laneCover";
@@ -277,7 +278,7 @@ function changedCard(
   const m = messages(editMessages);
   const actor = nodeNameOf(caller) || m.someone;
   const fields = change.fields ?? "";
-  const text = ((): string => {
+  const text = ((): ChangeLine => {
     switch (change.verb) {
       case "added":
         return m.change.cardAdded(actor, change.card.title, change.column.title);
@@ -360,8 +361,8 @@ function undoAdd(boardId: string, added: KanbanCard, columnId: string): Undid {
   if (!now) return { outcome: { done: false, why: m.boardGone }, touched: false };
   const card = now.cards[added.id];
   if (!card) return { outcome: { done: true }, touched: false };
-  if (!sameCard(card, added)) return { outcome: { done: false, why: m.cardChanged(card.title) }, touched: false };
-  if (columnOf(now, added.id)?.id !== columnId) return { outcome: { done: false, why: m.cardMovedSince(card.title) }, touched: false };
+  if (!sameCard(card, added)) return { outcome: { done: false, why: m.cardChanged }, touched: false };
+  if (columnOf(now, added.id)?.id !== columnId) return { outcome: { done: false, why: m.cardMovedSince }, touched: false };
   const next = removeCard(now, added.id);
   nodesStore.getState().update(boardId, { columns: next.columns, cards: next.cards });
   return { outcome: { done: true }, touched: true };
@@ -479,7 +480,7 @@ function undoEdit(boardId: string, before: KanbanCard, after: KanbanCard, fields
   const now = boardNow(boardId);
   if (!now) return { outcome: { done: false, why: m.undo.boardGone }, touched: false };
   const current = now.cards[after.id];
-  if (!current) return { outcome: { done: false, why: m.undo.cardGone(after.title) }, touched: false };
+  if (!current) return { outcome: { done: false, why: m.undo.cardGone }, touched: false };
   const back = fields.filter((field) => sameField(field, current, after));
   const kept = fields.filter((field) => !back.includes(field));
   const patch: CardPatch = Object.fromEntries(back.flatMap((field) => FIELD_KEYS[field].map((key) => [key, before[key]])));
@@ -488,7 +489,7 @@ function undoEdit(boardId: string, before: KanbanCard, after: KanbanCard, fields
   if (kept.length === 0) return { outcome: { done: true }, touched: true };
   const labels = kept.map((field) => m.field[field]);
   // The card as the user sees it now: its title is the old one again when the title went back.
-  return { outcome: { done: false, why: m.undo.fieldsKept(restored.title, labels) }, touched: back.length > 0, kept: labels.join(", ") };
+  return { outcome: { done: false, why: m.undo.fieldsKept(labels) }, touched: back.length > 0, kept: labels.join(", ") };
 }
 
 /** A position argument, counted from 1: undefined when not given, else its index in the column; or the refusal. */
@@ -538,10 +539,10 @@ function undoMove(callerId: string, boardId: string, card: KanbanCard, to: Kanba
   const m = messages(editMessages).undo;
   const now = boardNow(boardId);
   if (!now) return { outcome: { done: false, why: m.boardGone }, touched: false };
-  if (!now.cards[card.id]) return { outcome: { done: false, why: m.cardGone(card.title) }, touched: false };
-  if (columnOf(now, card.id)?.id !== to.id) return { outcome: { done: false, why: m.cardMovedSince(card.title) }, touched: false };
-  if (!from) return { outcome: { done: false, why: m.cardMovedSince(card.title) }, touched: false };
-  if (!now.columns.some((c) => c.id === from.id)) return { outcome: { done: false, why: m.columnGone(card.title, from.title) }, touched: false };
+  if (!now.cards[card.id]) return { outcome: { done: false, why: m.cardGone }, touched: false };
+  if (columnOf(now, card.id)?.id !== to.id) return { outcome: { done: false, why: m.cardMovedSince }, touched: false };
+  if (!from) return { outcome: { done: false, why: m.cardMovedSince }, touched: false };
+  if (!now.columns.some((c) => c.id === from.id)) return { outcome: { done: false, why: m.columnGone }, touched: false };
   void moveCardWithGithub(boardId, card.id, from.id, index, folderOf(callerId)).catch(() => undefined);
   // Back where it was held: a move lets the card go (`moveCard`).
   const back = boardNow(boardId);
@@ -588,7 +589,7 @@ function undoDelete(removed: RemovedCard): Undid {
     case "already":
       return { outcome: { done: true }, touched: false };
     case "no-column":
-      return { outcome: { done: false, why: m.columnGoneDeleted(removed.card.title, removed.column.title) }, touched: false };
+      return { outcome: { done: false, why: m.columnGoneDeleted }, touched: false };
     case "no-board":
       return { outcome: { done: false, why: m.boardGone }, touched: false };
   }
@@ -656,7 +657,7 @@ function missionRefusal(boardId: string, board: KanbanPayload, next: KanbanPaylo
  * An agent changed a column of a board, already written: the user is told once, with an Undo (`agentChanged`), and a
  * mission's Manager hears of it (`missionColumnChanged`). Returns whether the Manager was told.
  */
-function changedColumn(nodeId: string, boardId: string, change: { text: (actor: string) => string; line: Omit<ColumnChange, "actorId" | "actor">; undo: () => Undid }): boolean {
+function changedColumn(nodeId: string, boardId: string, change: { text: (actor: string) => ChangeLine; line: Omit<ColumnChange, "actorId" | "actor">; undo: () => Undid }): boolean {
   const caller = nodesStore.getState().nodes[nodeId];
   const actor = nodeNameOf(caller) || messages(editMessages).someone;
   const told = missionColumnChanged(boardId, { actorId: nodeId, actor, ...change.line });
@@ -716,7 +717,7 @@ function undoAddColumn(boardId: string, added: KanbanColumn): Undid {
   const column = now.columns.find((c) => c.id === added.id);
   if (!column) return { outcome: { done: true }, touched: false };
   if (column.cardIds.length > 0) {
-    const why = m.columnHasCards(column.title);
+    const why = m.columnHasCards;
     return { outcome: { done: false, why }, touched: false };
   }
   writeBoard(boardId, removeColumn(now, added.id));
@@ -772,22 +773,30 @@ function undoEditColumn(boardId: string, columnId: string, was: { title: string;
   const now = boardNow(boardId);
   if (!now) return { outcome: { done: false, why: m.boardGone }, touched: false };
   const column = now.columns.find((c) => c.id === columnId);
-  if (!column) return { outcome: { done: false, why: m.columnItselfGone(did.title ?? was.title) }, touched: false };
+  if (!column) return { outcome: { done: false, why: m.columnItselfGone }, touched: false };
   let next = now;
+  // What stayed: as the person's toast says it, and as a mission's Manager reads it.
   const kept: string[] = [];
+  const lines: string[] = [];
   if (did.title !== undefined) {
     if (column.title === did.title && !now.columns.some((c) => c.id !== columnId && sameName(c.title, was.title))) next = renameColumn(next, columnId, was.title);
-    else kept.push(m.columnRenamedSince(column.title));
+    else {
+      kept.push(m.columnRenamedSince);
+      lines.push(m.line.columnRenamedSince(column.title));
+    }
   }
   if (did.index !== undefined) {
     if (now.columns.findIndex((c) => c.id === columnId) === did.index) next = moveColumn(next, columnId, was.index);
-    else kept.push(m.columnMovedSince(column.title));
+    else {
+      kept.push(m.columnMovedSince);
+      lines.push(m.line.columnMovedSince(column.title));
+    }
   }
   const touched = next !== now;
   if (touched) writeBoard(boardId, next);
   if (kept.length === 0) return { outcome: { done: true }, touched };
-  const why = kept.join("; ");
-  return { outcome: { done: false, why }, touched, kept: why };
+  const why = kept.map((reason, i) => (i === 0 ? reason : reason.charAt(0).toLowerCase() + reason.slice(1))).join("; ");
+  return { outcome: { done: false, why }, touched, kept: lines.join("; ") };
 }
 
 /**
@@ -851,8 +860,7 @@ function undoDeleteColumn(callerId: string, boardId: string, removed: RemovedCol
   for (const id of back) void moveCardWithGithub(boardId, id, removed.column.id, undefined, folder).catch(() => undefined);
   const stayed = moved.ids.length - back.length;
   if (stayed === 0) return { outcome: { done: true }, touched: true };
-  const why = m.columnCardsStay(stayed);
-  return { outcome: { done: false, why }, touched: true, kept: why };
+  return { outcome: { done: false, why: m.columnCardsStay(stayed) }, touched: true, kept: m.line.columnCardsStay(stayed) };
 }
 
 /** The name an agent goes by in a change's text. */
@@ -904,7 +912,7 @@ function undoRenameBoard(boardId: string, renamedTo: string, was: string | undef
   const m = messages(editMessages).undo;
   const now = boardNow(boardId);
   if (!now) return { done: false, why: m.boardGone };
-  if (now.title !== renamedTo) return { done: false, why: m.boardRenamedSince(now.title || messages(kanbanNodeMessages).title) };
+  if (now.title !== renamedTo) return { done: false, why: m.boardRenamedSince };
   nodesStore.getState().update(boardId, { title: was });
   return { done: true };
 }
@@ -1005,7 +1013,7 @@ function undoOpenBoard(workspaceId: string, boardId: string, made: KanbanPayload
   const now = boardNow(boardId);
   if (!now) return { done: true };
   const same = (a: KanbanPayload) => JSON.stringify([a.title, a.columns, a.cards]);
-  if (same(now) !== same(made)) return { done: false, why: m.boardUsedSince(now.title || messages(kanbanNodeMessages).title) };
+  if (same(now) !== same(made)) return { done: false, why: m.boardUsedSince };
   removeNodes(workspaceId, [boardId]);
   return { done: true };
 }

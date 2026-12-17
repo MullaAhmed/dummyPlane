@@ -115,9 +115,9 @@ describe("cleanUpFinished", () => {
     expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", {
       id: "cleaned-Auth",
       description:
-        "2 worktrees removed · 1 branch with uncommitted work saved as a WIP commit first · 2 kept (WIP saved at clean-up, 2 commits not on main) · 1 terminal left open (at work)",
+        "1 WIP commit saved · 2 kept (WIP saved at clean-up, 2 commits not on main) · 1 terminal left open (at work)",
       duration: Infinity,
-      closeButton: true,
+      closeButton: true, classNames: { description: "line-clamp-none!" },
     });
   });
 

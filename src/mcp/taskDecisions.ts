@@ -1,3 +1,4 @@
+import type { ChangeLine } from "@/agents/changeLine";
 import { agentChanged } from "@/agents/agentChanges";
 import { pauseAgents } from "@/agents/broadcast";
 import { talk } from "@/agents/talkWires";
@@ -73,7 +74,7 @@ function taskTitles(mission: Mission): string {
 const actorOf = (fleetId: string, managerId: string) => nodeNameOf(nodesStore.getState().nodes[managerId]) || managerNameOf(fleetId);
 
 /** The user hears it once: a notice with no Undo, about the board when a card is concerned. */
-function tell(fleetId: string, managerId: string, text: string, boardId?: string) {
+function tell(fleetId: string, managerId: string, text: ChangeLine, boardId?: string) {
   const workspaceId = nodesStore.getState().nodes[managerId]?.workspaceId ?? nodesStore.getState().nodes[fleetId]?.workspaceId;
   if (!workspaceId) return;
   agentChanged({ agentId: managerId, workspaceId, ...(boardId ? { nodeId: boardId } : {}), text });

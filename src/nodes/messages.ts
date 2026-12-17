@@ -83,7 +83,8 @@ export const nodesMessages = defineMessages(
     /** A node's address on the canvas (`dummyplane://…`), copied from its header (src/nodes/copyLink.ts). */
     link: {
       copy: "Copy link",
-      copied: "Link copied · paste it to an agent",
+      copied: "Link copied",
+      copiedNext: "Paste it to an agent",
       failed: "Could not copy the link",
     },
     /** The title of a member's budget bar under its terminal: its time over its budget, in minutes. */
@@ -115,7 +116,7 @@ export const nodesMessages = defineMessages(
       duplicateFailed: "Could not duplicate the terminal",
       imagePasteFailed: "Could not paste the image",
       nothingToPaste: "Nothing to paste",
-      nothingToPasteDetail: "The clipboard holds no text and no PNG, JPEG, GIF or WebP image",
+      nothingToPasteDetail: "The clipboard has no text or supported image",
     },
     /** Under an agent's terminal: where it stands, who commands it, and a line to message it. */
     foot: {

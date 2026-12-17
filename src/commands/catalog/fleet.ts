@@ -157,7 +157,7 @@ export const FLEET: readonly Command[] = [
     },
     run: async (ctx) => {
       const asked = await askLeftovers(id(ctx));
-      if (asked.refused) toastError(messages(missionMessages).leftovers.failed, { error: asked.text });
+      if (asked.refused) toastError(messages(missionMessages).leftovers.failed, asked.why);
     },
   }),
   // A Fleet dragged into a group's frame leaves it as a terminal does (terminal.leaveGroup).

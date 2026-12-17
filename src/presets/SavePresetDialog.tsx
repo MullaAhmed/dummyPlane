@@ -32,12 +32,13 @@ export function SavePresetDialog() {
     const preset = captureCurrentTeam(kept);
     setOpen(false);
     if (preset === "noCanvas" || !preset) {
-      toastError(preset === "noCanvas" ? text.noCanvas : text.nothing);
+      if (preset === "noCanvas") toastError(text.noCanvas, { next: text.noCanvasNext });
+      else toastError(text.nothing);
       return;
     }
     try {
       if (await presetsStore.getState().save(preset)) toast.success(text.saved(kept));
-      else toastError(text.full);
+      else toastError(text.full, { next: text.fullNext });
     } catch (error) {
       toastError(text.failed, { error });
     }

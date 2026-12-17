@@ -486,7 +486,7 @@ describe("starting an agent from a preset", () => {
       hold([preset("a", "Alpha")]);
       await expect(launchPresetAt("a", { x: 400, y: 300 })).resolves.toBeNull();
       expect(launchAgent).not.toHaveBeenCalled();
-      expect(toastError).toHaveBeenCalledWith("Claude is not installed", { next: "Install it from the ＋ menu, then start the preset again" });
+      expect(toastError).toHaveBeenCalledWith("Claude is not installed", { next: "Install it from the ＋ menu" });
     });
   });
 

@@ -1,4 +1,5 @@
 import { defineMessages, plural } from "@/i18n";
+import { clip } from "@/agents/taskSummary";
 import type { DeployResult } from "./deploy";
 
 /** Texts of the team presets. */
@@ -21,17 +22,22 @@ export const presetsMessages = defineMessages({
     replaces: (name: string) => `Replaces the preset “${name}”`,
   },
   toast: {
-    saved: (name: string) => `Preset “${name}” saved`,
+    saved: (name: string) => `Preset “${clip(name, 30)}” saved`,
     nothing: "No group with agents to save",
-    noCanvas: "No workspace on screen: open a project to save its team",
-    full: "Too many presets (50 at most): delete one first",
-    removed: (name: string) => `Preset “${name}” deleted`,
+    noCanvas: "No workspace on screen",
+    noCanvasNext: "Open a project to save its team",
+    full: "Too many presets",
+    fullNext: "Delete one first: 50 at most",
+    removed: (name: string) => `Preset “${clip(name, 30)}” deleted`,
     undo: "Undo",
-    restoredAs: (name: string) => `Preset taken back as “${name}”: another one has its name now`,
-    deployed: (name: string, r: DeployResult) =>
-      `Team “${name}” deployed: ${plural(r.groups, "group", "groups")}, ${plural(r.agents, "agent", "agents")}, ${plural(r.fleets, "fleet", "fleets")}`,
-    substituted: (count: number) => `${plural(count, "agent", "agents")} not found on this computer replaced by the default agent`,
-    fleetsSkipped: (count: number, clis: string) => `${plural(count, "fleet", "fleets")} not placed (${clis} required)`,
+    restoredAs: (name: string) => `Preset restored as “${clip(name, 24)}”`,
+    restoredAsNext: "Its old name is taken",
+    deployed: (name: string) => `Team “${clip(name, 30)}” deployed`,
+    deployedCounts: (r: DeployResult) => `${plural(r.groups, "group", "groups")}, ${plural(r.agents, "agent", "agents")}, ${plural(r.fleets, "fleet", "fleets")}`,
+    substituted: (count: number) => `${plural(count, "agent uses", "agents use")} the default instead`,
+    substitutedNext: (count: number) => (count === 1 ? "Its own is not on this computer" : "Theirs are not on this computer"),
+    fleetsSkipped: (count: number) => `${plural(count, "fleet", "fleets")} not placed`,
+    fleetsSkippedNext: (clis: string) => `Fleets need ${clis}`,
     failed: "Could not change the presets",
   },
 });

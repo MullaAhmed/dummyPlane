@@ -1,3 +1,4 @@
+import { clip } from "@/agents/taskSummary";
 import { defineMessages, plural } from "@/i18n";
 import type { BringsKind, PluginFailure } from "./ipc";
 
@@ -157,14 +158,14 @@ export const pluginsMessages = defineMessages({
 
   /** What a change did. */
   done: {
-    installed: (name: string) => `${name} installed`,
-    unset: (n: number) => `${plural(n, "option", "options")} still to fill in: see its page`,
-    updated: (name: string, version: string | undefined) => (version ? `${name} updated to ${version}` : `${name} updated`),
-    upToDate: (name: string) => `${name} is already up to date`,
-    removed: (name: string) => `${name} removed`,
-    marketplaceAdded: (name: string) => `Marketplace ${name} added`,
-    marketplaceUpdated: (name: string) => `Marketplace ${name} updated`,
-    marketplaceRemoved: (name: string) => `Marketplace ${name} removed`,
+    installed: (name: string) => `${clip(name, 36)} installed`,
+    unset: (n: number) => `${plural(n, "option", "options")} to fill in on its page`,
+    updated: (name: string, version: string | undefined) => (version ? `${clip(name, 30)} updated to ${version}` : `${clip(name, 36)} updated`),
+    upToDate: (name: string) => `${clip(name, 30)} is already up to date`,
+    removed: (name: string) => `${clip(name, 36)} removed`,
+    marketplaceAdded: (name: string) => `Marketplace ${clip(name, 30)} added`,
+    marketplaceUpdated: (name: string) => `Marketplace ${clip(name, 30)} updated`,
+    marketplaceRemoved: (name: string) => `Marketplace ${clip(name, 30)} removed`,
   },
   failed: {
     on: (name: string) => `Could not turn ${name} on`,
@@ -179,14 +180,18 @@ export const pluginsMessages = defineMessages({
   /** What to do next, by why it failed; "other" leaves the CLI's own line to say it. */
   failedNext: {
     offline: "Check your connection, then try again",
-    notFound: "Check the name or the address; an old copy of a marketplace may need an update first",
-    access: "Its repository asks for a sign-in: check that git can read it from a terminal",
-    tooOld: "This version of the agent cannot do it: update it, then try again",
-    timeout: "It took over five minutes and was stopped: try again",
+    notFound: "Check the name or address, or update its marketplace",
+    access: "Its repository needs a sign-in: check git can read it",
+    tooOld: "This version of the agent cannot do it: update it",
+    timeout: "Stopped after five minutes: try again",
     other: undefined,
   } satisfies Record<PluginFailure, string | undefined>,
   /** A plugin installed by a command its marketplace declares: shown, and run in a terminal where the CLI asks. */
   needsTerminal: (name: string) => `${name} installs by running a command`,
+  /** The same in a toast, away from its page, where the command is read and started. */
+  goAhead: (name: string) => `${clip(name, 24)} needs your go-ahead`,
+  goAheadNext: "It installs by running a command",
+  showPage: "Show",
   needsTerminalNext: (cli: string) => `Read it first. ${cli} asks before it runs it`,
   toTerminal: "Go on in a terminal",
 

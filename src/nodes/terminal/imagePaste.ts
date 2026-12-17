@@ -132,7 +132,7 @@ export function takeOverImage(event: PasteEventLike, take: (image: PastedImage) 
   void clipboardImage(read).then((found) => {
     if (found) return take(found);
     const text = messages(nodesMessages).terminal;
-    toast(text.nothingToPaste, { description: text.nothingToPasteDetail });
+    toast.info(text.nothingToPaste, { description: text.nothingToPasteDetail });
   });
   return true;
 }

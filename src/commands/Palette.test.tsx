@@ -156,7 +156,7 @@ describe("the palette", () => {
     } as never);
     await act(async () => openPalette("goTo", busy));
     await act(async () => new Promise<void>((resolve) => setTimeout(resolve, 0)));
-    expect(error).toHaveBeenCalledWith("Workspace Backend is unreadable");
+    expect(error).toHaveBeenCalledWith("Workspace Backend is unreadable", expect.objectContaining({ description: undefined }));
     expect(items()[0].textContent).toContain("Batman");
     expect(document.body.textContent).not.toContain("Loading…");
   });

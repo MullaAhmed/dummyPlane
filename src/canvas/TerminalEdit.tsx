@@ -319,7 +319,7 @@ function General({
     // Back to the account it runs on: the conversation it runs is its again, nothing new to say.
     const { patch, fresh } = accountChange(before, accountId, isRunning(nodeId));
     setLaunch(patch);
-    if (fresh) toast.info(t.accountNewConversation);
+    if (fresh) toast.info(t.accountNewConversation, { description: t.accountConversationKept });
   };
   // The buttons beside the name are the registry's own Duplicate and Close (their name, glyph and way of running).
   const commandContext: CommandContext = {

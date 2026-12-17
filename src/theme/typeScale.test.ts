@@ -87,7 +87,9 @@ it("reads at 13 px where a person reads a sentence, and keeps 12 for meta: the p
   const UI13 = "text-(length:--text-ui)";
   // The primitives a description, a hint, a next step and a field are drawn from.
   expect(readSource("settings/parts.tsx")).toContain(`export const SETTING_HINT = "${UI13} leading-5 text-pretty text-dp-text-2";`);
-  expect(readSource("components/ui/sonner.tsx")).toContain(`description: "${UI13} leading-5 text-dp-text-2",`);
+  expect(readSource("components/ui/sonner.tsx")).toMatch(new RegExp(`description: "${UI13.replace(/[()]/g, "\\$&")} leading-5 [^"]*text-dp-text-2[ "]`));
+  // Who changed the thing a toast names is its second line: meta.
+  expect(readSource("agents/newsToast.tsx")).toContain('const META = "text-xs! leading-4! ');
   expect(readSource("components/InlineProblem.tsx")).toContain(`<p className="${UI13} leading-5 text-dp-text-2">{next}</p>`);
   for (const file of ["components/ui/input.tsx", "components/ui/textarea.tsx", "components/ui/select.tsx"]) {
     const classes = readSource(file);

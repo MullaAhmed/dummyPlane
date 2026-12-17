@@ -169,7 +169,7 @@ function ConfigureHint({ id }: { id: string }) {
       <span className={SETTING_HINT}>{t.optionsHint}</span>
       <span className="flex flex-wrap items-center gap-2">
         <code className="font-mono text-xs break-all">{command}</code>
-        <Button type="button" variant="outline" size="xs" onClick={() => void navigator.clipboard.writeText(command).then(() => toast(t.copied), () => undefined)}>
+        <Button type="button" variant="outline" size="xs" onClick={() => void navigator.clipboard.writeText(command).then(() => toast.success(t.copied), () => undefined)}>
           {t.copy}
         </Button>
       </span>

@@ -1,3 +1,4 @@
+import type { ChangeLine } from "@/agents/changeLine";
 import { defineMessages, plural } from "@/i18n";
 
 const count = (value: number) => value.toLocaleString("en-US");
@@ -67,14 +68,14 @@ export const memoryToolMessages = defineMessages({
     someone: "An agent",
     change: {
       /** `text`: the fact itself, cut short. */
-      remembered: (actor: string, text: string) => `${actor} saved in the memory: “${text}”`,
-      replaced: (actor: string, name: string) => `${actor} rewrote the fact "${name}" in the memory`,
-      forgotten: (actor: string, name: string) => `${actor} deleted the fact "${name}" from the memory (its Undo lasts for this session)`,
+      remembered: (actor: string, text: string): ChangeLine => ({ who: actor, what: text, did: "saved a fact" }),
+      replaced: (actor: string, name: string): ChangeLine => ({ who: actor, what: name, did: "rewrote the fact" }),
+      forgotten: (actor: string, name: string): ChangeLine => ({ who: actor, what: name, did: "deleted the fact" }),
     },
     undo: {
-      changedSince: (name: string) => `the fact "${name}" was changed again since, so it stays as it is`,
-      gone: (name: string) => `the fact "${name}" is gone`,
-      backSince: (name: string) => `a fact named "${name}" exists again since, so it stays as it is`,
+      changedSince: "The fact was changed again since",
+      gone: "The fact is gone",
+      backSince: "A fact by that name exists again",
     },
   },
 });

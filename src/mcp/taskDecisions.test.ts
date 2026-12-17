@@ -148,7 +148,7 @@ describe("the Manager decides: requeue_task, drop_task, restore_board_card (A5.7
     // The card is the waiting task's now, and a task waiting for Login waits for a queued task, not one left.
     expect(taskOfCard("chef", "c1")).toEqual({ title: "Login", waiting: true });
     expect(waitState(missionNow(), "Login")).toBe("queued");
-    expect(notices()).toEqual([{ agentId: "boss", workspaceId: "w1", nodeId: "b", text: 'Manager re-queued "Login" (stopped Robin)' }]);
+    expect(notices()).toEqual([{ agentId: "boss", workspaceId: "w1", nodeId: "b", text: { who: "Manager", what: "Login", did: "re-queued it, stopped Robin" } }]);
   });
 
   it("re-queues a task the queue dropped once an agent moved its card to Done, and takes the card out of Done first", async () => {
@@ -165,7 +165,7 @@ describe("the Manager decides: requeue_task, drop_task, restore_board_card (A5.7
     settleQueue("chef");
     expect(missionNow().queue?.map((q) => q.title)).toEqual(["Docs", "Tests"]);
     expect(vi.mocked(stopTerminal)).not.toHaveBeenCalled();
-    expect(notices().map((n) => n.text)).toEqual(['Manager re-queued "Docs"']);
+    expect(notices().map((n) => n.text)).toEqual([{ who: "Manager", what: "Docs", did: "re-queued it" }]);
   });
 
   it("re-queues a held task whose card an agent deleted: the card comes back with its id, at the top of To do", async () => {
@@ -223,7 +223,7 @@ describe("the Manager decides: requeue_task, drop_task, restore_board_card (A5.7
     expect(vi.mocked(pauseAgents)).toHaveBeenCalled();
     expect(vi.mocked(stopTerminal)).not.toHaveBeenCalled();
     expect(robin().abandoned).toBe(true);
-    expect(notices()[0].text).toBe('Manager re-queued "Login" (interrupted Robin)');
+    expect(notices()[0].text).toEqual({ who: "Manager", what: "Login", did: "re-queued it, interrupted Robin" });
   });
 
   it("refuses an unknown task, naming the mission's, and any decision once the mission is not running", async () => {
@@ -246,7 +246,7 @@ describe("the Manager decides: requeue_task, drop_task, restore_board_card (A5.7
     expect(missionNow().queue?.map((q) => q.title)).toEqual(["Docs"]);
     expect(column("todo")).toEqual(["c2", "c3"]);
     expect(vi.mocked(stopTerminal)).not.toHaveBeenCalled();
-    expect(notices().map((n) => n.text)).toEqual(['Manager dropped "Tests"']);
+    expect(notices().map((n) => n.text)).toEqual([{ who: "Manager", what: "Tests", did: "dropped it" }]);
     await managerTool("boss", "requeue_task", { task: "Tests" });
     expect(missionNow().queue?.map((q) => [q.title, q.brief])).toEqual([["Tests", "write tests"], ["Docs", "write docs"]]);
     expect(column("todo")).toEqual(["c3", "c2"]);
@@ -260,7 +260,7 @@ describe("the Manager decides: requeue_task, drop_task, restore_board_card (A5.7
     expect(vi.mocked(stopTerminal).mock.calls.map(([id]) => id)).toEqual(["robin"]);
     expect(column("doing")).toEqual(["c1"]);
     expect(vi.mocked(pumpQueue)).toHaveBeenCalledWith("chef");
-    expect(notices().map((n) => n.text)).toEqual(['Manager dropped "Login" (stopped Robin)']);
+    expect(notices().map((n) => n.text)).toEqual([{ who: "Manager", what: "Login", did: "dropped it, stopped Robin" }]);
     // Nothing left to drop; and finish names only the waiting tasks.
     expect(textOf(await managerTool("boss", "drop_task", { task: "Login" }))).toBe('Nobody holds "Login" any more and it does not wait in the queue: nothing to drop.');
     const finish = await managerTool("boss", "terminer", { bilan: "done" });
@@ -289,7 +289,7 @@ describe("the Manager decides: requeue_task, drop_task, restore_board_card (A5.7
     expect(column("todo")).toEqual(["c2", "c3"]);
     expect(boardNow().cards.c2).toEqual({ id: "c2", title: "Docs", notes: "", priority: "none" });
     expect(missionNow().queue?.[0]).toMatchObject({ title: "Docs", card: "c2" });
-    expect(notices().map((n) => [n.text, n.nodeId])).toEqual([['Manager put back "Docs"', "b"]]);
+    expect(notices().map((n) => [n.text, n.nodeId])).toEqual([[{ who: "Manager", what: "Docs", did: "put it back" }, "b"]]);
     const again = await managerTool("boss", "restore_board_card", { card: "Docs" });
     expect(again.isError).toBe(true);
     expect(textOf(again)).toBe('"Docs" is on the board already, in To do: nothing to put back.');

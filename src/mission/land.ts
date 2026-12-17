@@ -1,4 +1,3 @@
-import { GitMerge } from "lucide-react";
 import { toast } from "sonner";
 import { createStore, useStore } from "zustand";
 import { isClosedNode } from "@/agents/closedNode";
@@ -106,8 +105,7 @@ export async function askToLand(fleetId: string, askedBy: string): Promise<{ tex
   const m = u();
   askInToast(toastId(fleetId), fleetId, () => asking(fleetId, request.at), {
     title: m.title(request.target),
-    description: `${m.body(request.target, request.count, request.branch)}${request.fastForward ? "" : ` ${m.moved(request.target, request.branch)}`}`,
-    icon: GitMerge,
+    description: request.fastForward ? m.asks(request.count) : m.asksMoved(request.target),
     action: { label: m.land, onClick: () => void answerLand(fleetId, request.at, true) },
     cancel: { label: m.notNow, onClick: () => void answerLand(fleetId, request.at, false) },
   });
@@ -193,8 +191,8 @@ function refuse(fleetId: string, refusal: LandRefusal) {
   if (fleetInSight(fleetId)) return;
   const m = u();
   const { target } = refusal.request;
-  if (refusal.kind === "dirty") toastError(m.dirty(target), { next: m.dirtyNext(refusal.files ?? "") });
-  else if (refusal.kind === "conflict") toastError(m.conflict(target), { next: m.conflictNext(refusal.files ?? "") });
+  if (refusal.kind === "dirty") toastError(m.refused(target), { next: m.refusedDirtyNext(refusal.files ?? "") });
+  else if (refusal.kind === "conflict") toastError(m.refused(target), { next: m.refusedConflictNext(refusal.files ?? "") });
   else toastError(m.failed, { error: refusal.error });
 }
 
@@ -217,7 +215,7 @@ function tell(fleetId: string, request: LandRequest, landed: Landed, worktree: s
       return;
     }
     case "upToDate":
-      toast(m.upToDate(target));
+      toast.info(m.upToDate(target));
       sayTo(hearers, a.upToDate(target));
       return;
     case "dirty":
@@ -225,7 +223,7 @@ function tell(fleetId: string, request: LandRequest, landed: Landed, worktree: s
       sayTo(hearers, a.dirty(target, landed.checkout, few(landed.files)));
       return;
     case "merged":
-      toast(m.merged(target), { description: m.mergedNext });
+      toast.info(m.merged(target), { description: m.mergedNext });
       sayTo(hearers, a.moved(target, branch, landed.commit, worktree, running));
       return;
     case "conflict":

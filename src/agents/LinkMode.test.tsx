@@ -18,7 +18,7 @@ import { toast } from "sonner";
 import { toastError } from "@/lib/errorToast";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
-vi.mock("sonner", () => ({ toast: vi.fn() }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { info: vi.fn() }) }));
 vi.mock("@/lib/errorToast", () => ({ toastError: vi.fn() }));
 vi.mock("@/fleet/fleets", () => ({ linkFleet: vi.fn() }));
 vi.mock("./agentLinks", async (importOriginal) => ({ ...(await importOriginal<typeof import("./agentLinks")>()), linkAgents: vi.fn() }));
@@ -120,7 +120,7 @@ it("links two agents from an agent's foot with no fleet on the canvas, and never
 
 it("says why two agents it linked were not made a group, and stays quiet when they were", async () => {
   mockIPC(() => undefined);
-  vi.mocked(toast).mockClear();
+  vi.mocked(toast.info).mockClear();
   Object.defineProperty(document, "elementsFromPoint", { value: () => [], configurable: true });
   const batman = { ...createNodeElement("terminal", { x: 400, y: 400 }), id: "batman" } as unknown as ExcalidrawElement;
   const cyborg = { ...createNodeElement("terminal", { x: 1600, y: 400 }), id: "cyborg" } as unknown as ExcalidrawElement;
@@ -140,14 +140,14 @@ it("says why two agents it linked were not made a group, and stays quiet when th
     await act(async () => layer.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: cyborg.x + 10, clientY: cyborg.y + 10 })));
   };
   await linkFrom({ kind: "notGrouped", reason: "otherGroups", groups: ["Justice League", "Teen Titans"] });
-  expect(toast).toHaveBeenCalledWith("Batman and Cyborg are linked, but not grouped: they stand in two groups, Justice League and Teen Titans. Move one into the other's group to group them.");
-  vi.mocked(toast).mockClear();
+  expect(toast.info).toHaveBeenCalledWith("Linked, not grouped", { description: "Move Justice League into Teen Titans, or the reverse" });
+  vi.mocked(toast.info).mockClear();
   await linkFrom({ kind: "notGrouped", reason: "family", agent: "cyborg" });
-  expect(toast).toHaveBeenCalledWith("Batman and Cyborg are linked, but not grouped: Cyborg would be parted from its sub-agents or from the agent that opened it.");
-  vi.mocked(toast).mockClear();
+  expect(toast.info).toHaveBeenCalledWith("Linked, not grouped", { description: "Grouping would split Cyborg from its sub-agent family" });
+  vi.mocked(toast.info).mockClear();
   await linkFrom({ kind: "grouped", groupId: "g" });
   await linkFrom({ kind: "linked" });
-  expect(toast).not.toHaveBeenCalled();
+  expect(toast.info).not.toHaveBeenCalled();
   await act(async () => canvasStore.setState({ api: null, links: {} }));
 });
 
@@ -195,7 +195,7 @@ describe("an agent's click on a Fleet never fails silently", () => {
   };
   beforeEach(() => {
     vi.mocked(linkFleet).mockReset();
-    vi.mocked(toast).mockClear();
+    vi.mocked(toast.info).mockClear();
     vi.mocked(toastError).mockClear();
   });
   afterEach(async () => {
@@ -206,26 +206,26 @@ describe("an agent's click on a Fleet never fails silently", () => {
   it("says a Fleet that already commands the agent gets no second wire", async () => {
     await clickAtlas({ atlas: { nodeIds: ["batman"], groupIds: [] } });
     expect(linkFleet).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith(expect.stringContaining("already commands this agent"));
+    expect(toast.info).toHaveBeenCalledWith(expect.stringContaining("already commands this agent"));
   });
 
   it("says when no wire could be drawn", async () => {
     vi.mocked(linkFleet).mockReturnValue(false);
     await clickAtlas({ atlas: { nodeIds: [], groupIds: [] } });
-    expect(toastError).toHaveBeenCalledWith("Could not link to Atlas", expect.objectContaining({ next: expect.stringContaining("canvas loads") }));
+    expect(toastError).toHaveBeenCalledWith("Could not link to Atlas", expect.objectContaining({ next: expect.stringContaining("then link again") }));
   });
 
   it("says nothing of a plain link, and what a mission's team agent gets from one: no hand_off", async () => {
     vi.mocked(linkFleet).mockReturnValue(true);
     await clickAtlas({ atlas: { nodeIds: [], groupIds: [] } });
-    expect(toast).not.toHaveBeenCalled();
+    expect(toast.info).not.toHaveBeenCalled();
     nodesStore.getState().update("atlas", {
       mission: { state: "en_cours", maxAgents: 4, startedAt: 1, members: [{ nodeId: "batman", name: "Batman", task: "t", budgetMin: 10, linked: true, branch: "b", worktree: "w", sentAt: 1 }] },
     });
     await act(async () => uiStore.setState({ linking: "batman" }));
     const layer = host.ownerDocument.querySelector<HTMLElement>(".cursor-crosshair")!;
     await act(async () => layer.dispatchEvent(new MouseEvent("click", { bubbles: true, clientX: atlas.x + 10, clientY: atlas.y + 10 })));
-    expect(toast).toHaveBeenCalledWith(expect.stringContaining("works for a mission its Manager runs"));
+    expect(toast.info).toHaveBeenCalledWith("Batman linked to Atlas", { description: "It reports to its mission's Manager until the mission ends" });
   });
 });
 
@@ -515,7 +515,7 @@ describe("anything else an agent takes along", () => {
     Object.defineProperty(document, "elementsFromPoint", { value: () => [], configurable: true });
     vi.mocked(linkAgentToItem).mockReset();
     vi.mocked(linkAgents).mockClear();
-    vi.mocked(toast).mockClear();
+    vi.mocked(toast.info).mockClear();
     await terminal("batman", "claude");
     await terminal("sh", "shell");
     await nodesStore.getState().create("o1", { workspaceId: "w1", kind: "output", payload: { title: "Coverage", source: "x", ui: "", updatedAt: 0 } });
@@ -541,7 +541,7 @@ describe("anything else an agent takes along", () => {
     await click(3050, 3050);
     expect(linkAgentToItem).toHaveBeenCalledWith("batman", "s1");
     expect(linkAgents).not.toHaveBeenCalled();
-    expect(toast).toHaveBeenCalledWith("The drawing stays where it is: the drawing stands in a frame drawn by hand");
+    expect(toast.info).toHaveBeenCalledWith("The drawing did not move", { description: "The drawing is inside a hand-drawn frame" });
     expect(uiStore.getState().linking).toBeNull();
   });
 

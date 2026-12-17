@@ -1,6 +1,7 @@
 import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
 import type { ExcalidrawElementSkeleton } from "@excalidraw/excalidraw/data/transform";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { ChangeLine } from "@/agents/changeLine";
 import { agentChanged } from "@/agents/agentChanges";
 import { containerOf } from "@/agents/arrangeDrawings";
 import { laneCovers } from "@/agents/laneCover";
@@ -169,7 +170,7 @@ const actorOf = (nodeId: string) => nodeNameOf(nodesStore.getState().nodes[nodeI
  * The user is told of a change to the scene, once, with an Undo that puts back only what still stands as the caller
  * left it. `before` is the scene as the caller read it, `after` what it wrote; call it right after the write.
  */
-function told(nodeId: string, workspaceId: string, text: string, before: readonly ExcalidrawElement[], after: readonly ExcalidrawElement[], shows?: string) {
+function told(nodeId: string, workspaceId: string, text: ChangeLine, before: readonly ExcalidrawElement[], after: readonly ExcalidrawElement[], shows?: string) {
   agentChanged({ agentId: nodeId, workspaceId, nodeId, shows, text, undo: sceneUndo(workspaceId, before, after) });
 }
 

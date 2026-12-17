@@ -8,7 +8,7 @@ import { KitView } from "../KitView";
 
 vi.mock("@/ipc/outputImage", async (original) => ({ ...(await original<typeof import("@/ipc/outputImage")>()), readOutputImage: vi.fn() }));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
-vi.mock("sonner", () => ({ toast: vi.fn() }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const mounted: (() => void)[] = [];

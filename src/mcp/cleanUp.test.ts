@@ -92,9 +92,9 @@ describe("clean_up_mission", () => {
     expect(textOf(await fleetTool("chef", "clean_up_mission", {}))).toContain("Kept, and shown to the user with why: auth (Permission denied); dummyplane/auth (its worktree auth stays).");
     expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", {
       id: "cleaned-Auth",
-      description: "1 worktree removed · 2 kept (Permission denied, its worktree auth stays)",
+      description: "2 kept (Permission denied, its worktree auth stays)",
       duration: Infinity,
-      closeButton: true,
+      closeButton: true, classNames: { description: "line-clamp-none!" },
     });
   });
 

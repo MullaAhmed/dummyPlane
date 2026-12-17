@@ -388,7 +388,7 @@ describe("draw", () => {
     expect(textOf(await call("robin", "read_drawings", { drawing: robins }))).toContain('"by":"you"');
     // The user is told once, with an Undo that brings Robin's drawing back as it was.
     expect(agentChanged).toHaveBeenCalledTimes(2);
-    expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "batman", text: `Batman redrew "Better" (Robin's drawing)` });
+    expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "batman", text: { who: "Batman", what: "Better", did: "redrew Robin's drawing" } });
     expect(told().undo!()).toEqual({ done: true });
     const back = drawingMembers(scene, robins);
     expect(back).toHaveLength(10);
@@ -420,16 +420,16 @@ describe("draw", () => {
   it("tells the user of a new drawing once, with an Undo that takes it away unless the user edited it since", async () => {
     const id = drawingIn(await call("batman", "draw", { title: "Plan", elements: PLAN }));
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "batman", text: 'Batman drew "Plan"' });
+    expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "batman", text: { who: "Batman", what: "Plan", did: "drew it" } });
     expect(told().undo!()).toEqual({ done: true });
     expect(drawingMembers(scene, id)).toEqual([]);
 
     const second = drawingIn(await call("batman", "draw", { elements: PLAN }));
-    expect(told().text).toBe("Batman drew a drawing");
+    expect(told().text).toEqual({ who: "Batman", what: "Drawing", did: "drew it" });
     // The user dragged one shape meanwhile: it stays, and the Undo says so.
     const dragged = drawingMembers(scene, second)[0];
     scene = scene.map((e) => (e.id === dragged.id ? ({ ...e, x: e.x + 40, version: e.version + 1, versionNonce: 7 } as ExcalidrawElement) : e));
-    expect(told().undo!()).toEqual({ done: false, why: "1 element was changed again since, so it stays as it is" });
+    expect(told().undo!()).toEqual({ done: false, why: "1 element changed again since" });
     expect(drawingMembers(scene, second).map((m) => m.id)).toEqual([dragged.id]);
   });
 });
@@ -494,7 +494,7 @@ describe("erase_drawing", () => {
   it("tells the user once with an Undo that brings the drawing back", async () => {
     const id = drawingIn(await call("batman", "draw", { title: "Mine", elements: PLAN }));
     await call("batman", "erase_drawing", { drawing: id });
-    expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "batman", text: 'Batman erased "Mine"' });
+    expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "batman", text: { who: "Batman", what: "Mine", did: "erased the drawing" } });
     expect(drawingMembers(scene, id)).toEqual([]);
     expect(told().undo!()).toEqual({ done: true });
     expect(drawingMembers(scene, id)).toHaveLength(10);
@@ -507,13 +507,13 @@ describe("erase_drawing", () => {
     expect(textOf(result)).toContain(`Erased (drawing "${robins}"): 9 elements`);
     expect(textOf(result)).toContain("It was Robin's drawing");
     expect(drawingMembers(scene, robins)).toEqual([]);
-    expect(told().text).toBe("Batman erased a drawing of Robin's");
+    expect(told().text).toEqual({ who: "Batman", what: "Drawing", did: "erased Robin's drawing" });
     expect(told().undo!()).toEqual({ done: true });
     expect(drawingMembers(scene, robins)).toHaveLength(9);
     // A Fleet erases as an agent does.
     const fleets = drawingIn(await call("chef", "draw", { title: "Chef's", elements: PLAN }));
     expect((await call("robin", "erase_drawing", { drawing: fleets })).isError).toBeFalsy();
-    expect(told().text).toBe('Robin erased "Chef\'s" (Chef\'s drawing)');
+    expect(told().text).toEqual({ who: "Robin", what: "Chef's", did: "erased Chef's drawing" });
   });
 
   it("erases a sketch of the user's: the Excalidraw group that holds the element, else the element, its label with it", async () => {
@@ -529,7 +529,7 @@ describe("erase_drawing", () => {
     expect(textOf(one)).toBe('Erased a sketch of the user\'s (the element "lone-label"): 2 elements. The user can undo it. To put something in its place, draw a new drawing.');
     expect(live().map((e) => e.id)).not.toContain("lone");
     expect(live().map((e) => e.id)).not.toContain("lone-label");
-    expect(told()).toMatchObject({ agentId: "batman", nodeId: "batman", text: "Batman erased a sketch of yours" });
+    expect(told()).toMatchObject({ agentId: "batman", nodeId: "batman", text: { who: "Batman", what: "Your sketch", did: "erased it" } });
     expect(told().undo!()).toEqual({ done: true });
     expect(live()).toHaveLength(count);
 
@@ -547,7 +547,7 @@ describe("erase_drawing", () => {
     await call("batman", "erase_drawing", { drawing: "sketch" });
     // The user brought it back and moved it before pressing Undo: it stays as it stands.
     scene = scene.map((e) => (e.id === "sketch" ? ({ ...e, isDeleted: false, x: 50, version: e.version + 1, versionNonce: 3 } as ExcalidrawElement) : e));
-    expect(told().undo!()).toEqual({ done: false, why: "1 element was changed again since, so it stays as it is" });
+    expect(told().undo!()).toEqual({ done: false, why: "1 element changed again since" });
     expect(byId("sketch")).toMatchObject({ isDeleted: false, x: 50 });
   });
 

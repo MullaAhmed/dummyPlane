@@ -1,4 +1,6 @@
 import { defineMessages, plural } from "@/i18n";
+import { clip } from "@/agents/taskSummary";
+import type { ChangeLine } from "./changeLine";
 
 /** "Storm", "Storm and Loki", "Storm, Loki and 2 others": the agents a notice names. */
 const whoJoined = (names: readonly string[]) =>
@@ -26,12 +28,13 @@ export const inLine = (word: string) => word.toLowerCase();
 /** Every text of the agents panel and the agent menus the interface shows. */
 export const agentsMessages = defineMessages({
     launchFailed: "Could not launch the agent",
-    launchNext: "Check that the agent is installed and its folder exists, then try again",
+    launchNext: "Check it is installed and its folder exists",
     fleetFailed: "Could not create the fleet",
-    foldWaiting: "Wait for the group's agents to start before folding it: a hidden agent does not start",
+    foldWaiting: "The group is still starting",
+    foldWaitingNext: "Fold it once its agents have started",
     settingNotSaved: "Could not save the setting",
     /** A setting already applied on screen, whose saving failed. */
-    settingForNow: "It applies for now; dummyPlane will not remember it after a restart",
+    settingForNow: "It applies until dummyPlane restarts",
     agentFallback: "Agent",
     catalog: {
       customLabel: "Custom",
@@ -88,28 +91,25 @@ export const agentsMessages = defineMessages({
     },
     /** What a parent did in its own sub-agent's terminal (`@/mcp/subAgentTools`): a toast, and a line in the log. */
     parentControl: {
-      ran: (parent: string, child: string, command: string) => `${parent} ran ${command.length > 80 ? `${command.slice(0, 79)}…` : command} in ${child}'s terminal`,
-      answered: (parent: string, child: string, dialog: string, choice: string) => `${parent} answered ${child}'s dialog "${dialog}": ${choice}`,
+      ran: (parent: string, child: string, command: string): ChangeLine => ({ who: parent, what: child, did: `ran ${command.length > 80 ? `${command.slice(0, 79)}…` : command} there` }),
+      answered: (parent: string, child: string, dialog: string, choice: string): ChangeLine => ({ who: parent, what: dialog, did: `answered ${child}: ${choice}` }),
     },
     broadcast: {
-      skipped: (names: readonly string[]) =>
-        names.length === 1 ? `1 stopped agent ignored: ${names[0]}` : `${names.length} stopped agents ignored: ${names.join(", ")}`,
-      starting: (names: readonly string[]) =>
-        names.length === 1 ? `1 agent still starting ignored: ${names[0]} — try again in a moment` : `${names.length} agents still starting ignored: ${names.join(", ")} — try again in a moment`,
-      resumeFailed: (name: string) => `${name} could not resume: its process just stopped`,
-      waiting: (names: readonly string[]) =>
-        names.length === 1
-          ? `1 waiting agent ignored: ${names[0]} — answer it in its terminal`
-          : `${names.length} waiting agents ignored: ${names.join(", ")} — answer them in their terminals`,
-      unsuited: (names: readonly string[]) => {
-        const why = "a / command only goes to agents";
-        return names.length === 1
-          ? `1 terminal without an agent ignored: ${names[0]} — ${why}`
-          : `${names.length} terminals without an agent ignored: ${names.join(", ")} — ${why}`;
-      },
+      // Who a send left out, a toast each: how many and why in the title, who and what to do under it.
+      skipped: (names: readonly string[]) => ({ title: `${plural(names.length, "stopped agent", "stopped agents")} skipped`, description: names.join(", ") }),
+      starting: (names: readonly string[]) => ({ title: `${plural(names.length, "starting agent", "starting agents")} skipped`, description: `${names.join(", ")}: try again in a moment` }),
+      resumeFailed: (name: string) => `${clip(name, 30)} could not resume`,
+      resumeFailedNext: "Its process just stopped",
+      waiting: (names: readonly string[]) => ({
+        title: `${plural(names.length, "waiting agent", "waiting agents")} skipped`,
+        description: `${names.join(", ")}: answer in ${names.length === 1 ? "its terminal" : "their terminals"}`,
+      }),
+      unsuited: (names: readonly string[]) => ({ title: `${plural(names.length, "plain terminal", "plain terminals")} skipped`, description: `${names.join(", ")}: / commands only go to agents` }),
       // A command of the list that some agent's CLI has no word for: it went to the others.
-      without: (command: string, names: readonly string[]) =>
-        names.length === 1 ? `${command} not sent to ${names[0]}: its CLI has no such command` : `${command} not sent to ${names.join(", ")}: their CLIs have no such command`,
+      without: (command: string, names: readonly string[]) => ({
+        title: `${command} not sent to ${names.length === 1 ? clip(names[0], 24) : `${names.length} agents`}`,
+        description: names.length === 1 ? "Its CLI has no such command" : `${names.join(", ")}: their CLIs have no such command`,
+      }),
       paused: (count: number) => (count === 0 ? "No running agent to pause" : count === 1 ? "1 agent paused" : `${count} agents paused`),
       resumed: (count: number) => (count === 0 ? "No paused agent to resume" : count === 1 ? "1 agent resumed" : `${count} agents resumed`),
     },
@@ -130,17 +130,17 @@ export const agentsMessages = defineMessages({
       copyLink: "Copy the link",
       linkCopied: "Link copied",
       openInBrowser: "Open in the browser",
-      consent: "Claude asks for your consent for Remote Control: answer in its terminal",
+      consent: "Claude asks for your consent in its terminal",
       notConfirmed: "Claude did not confirm Remote Control",
-      draft: "Claude has text being typed: send or clear it, then try again",
-      menuNotOpened: "Claude did not open the Remote Control menu",
-      menuUnreadable: "The Remote Control menu could not be read",
+      draft: "Send or clear the text in Claude's prompt",
+      menuNotOpened: "Claude did not open its menu",
+      menuUnreadable: "Its menu could not be read",
       disconnectNotConfirmed: "Claude did not confirm the disconnection",
       noClaudeSession: "No Claude session here",
-      done: (on: boolean, names: string) => `Remote Control ${on ? "turned on" : "turned off"}: ${names}`,
-      later: (names: string) => `Remote Control at the end of their turn: ${names}`,
-      nextStartFor: (names: string) => `Remote Control at next start: ${names}`,
-      failedFor: (name: string, on: boolean) => `Could not turn ${on ? "on" : "off"} Remote Control for ${name}`,
+      done: (on: boolean) => `Remote Control ${on ? "turned on" : "turned off"}`,
+      later: "Remote Control after their turn",
+      nextStartFor: "Remote Control at next start",
+      failedFor: (name: string, on: boolean) => `Could not turn ${on ? "on" : "off"} Remote Control for ${clip(name, 30)}`,
     },
     /** The list of agents an "Other agent…" opens (./OtherAgentMenu.tsx): only those found on this machine. */
     otherAgentMenu: {
@@ -270,25 +270,27 @@ export const agentsMessages = defineMessages({
       /** What a notice calls a drawing the user linked to an agent (./itemLinks.ts). */
       drawing: "the drawing",
       /** A drawing an agent could not take along: nothing was written. */
-      notTaken: (why: string) => `The drawing stays where it is: ${why}`,
+      notTaken: "The drawing did not move",
       boardName: (cards: number, repo?: string) => `Kanban board · ${repo ?? `${cards} ${cards === 1 ? "card" : "cards"}`}`,
       linked: "Linked",
       /** What an agent's click on a Fleet says when the wire does not give the agent what it is for (a Fleet it commands, hand_off). */
-      fleetAlready: (fleet: string) => `${fleet} already commands this agent: no second wire`,
-      fleetNotLinked: (fleet: string) => `Could not link to ${fleet}`,
-      fleetNotLinkedNext: "Open its workspace so that its canvas loads, then link again",
-      fleetTeam: (agent: string, fleet: string) => `${agent} is linked to ${fleet}, but works for a mission its Manager runs: it reports to its Manager, and has no hand_off to the Fleet until the mission ends`,
-      fleetSubagent: (agent: string, fleet: string) => `${agent} is ${fleet}'s own sub-agent: it reports to the Fleet when its work is done, and has no hand_off to it`,
+      fleetAlready: (fleet: string) => `${clip(fleet, 30)} already commands this agent`,
+      fleetNotLinked: (fleet: string) => `Could not link to ${clip(fleet, 30)}`,
+      fleetNotLinkedNext: "Open its workspace, then link again",
+      fleetTeam: (agent: string, fleet: string) => `${clip(agent, 16)} linked to ${clip(fleet, 16)}`,
+      fleetTeamNext: "It reports to its mission's Manager until the mission ends",
+      fleetSubagent: (agent: string, fleet: string) => `${clip(agent, 16)} is already ${clip(fleet, 16)}'s sub-agent`,
+      fleetSubagentNext: "It reports to the Fleet when its work is done",
       /** Two agents, or an agent and what it takes along, linked, each left where it stood: why no group holds them (src/agents/linkGroup.ts). */
-      notGrouped: (one: string, other: string, why: string) => `${one} and ${other} are linked, but not grouped: ${why}.`,
+      notGrouped: "Linked, not grouped",
       whyNotGrouped: {
-        otherGroups: (one: string, other: string) => `they stand in two groups, ${one} and ${other}. Move one into the other's group to group them`,
-        inTheWay: "something stands in the way of a group around them",
-        family: (agent: string) => `${agent} would be parted from its sub-agents or from the agent that opened it`,
-        mission: (agent: string) => `${agent} works for a mission, whose group keeps to its team`,
-        frame: (agent: string) => `${agent} stands in a frame drawn by hand`,
-        missionBoard: (board: string) => `${board} is a mission's board, which stays beside its Fleet`,
-        missionGroup: (group: string) => `${group} is a mission's group, which keeps to its team`,
+        otherGroups: (one: string, other: string) => `Move ${clip(one, 30)} into ${clip(other, 30)}, or the reverse`,
+        inTheWay: "Something blocks a group around them",
+        family: (agent: string) => `Grouping would split ${clip(agent, 30)} from its sub-agent family`,
+        mission: (agent: string) => `${clip(agent, 30)}'s group keeps to its mission`,
+        frame: (agent: string) => `${clip(agent, 30)} is inside a hand-drawn frame`,
+        missionBoard: (board: string) => `${clip(board, 40)} stays beside its mission's Fleet`,
+        missionGroup: (group: string) => `${clip(group, 40)} keeps to its mission's team`,
       },
     },
     /** The ＋ menu's "Shell": which shell the terminal opens. */
@@ -323,7 +325,7 @@ export const agentsMessages = defineMessages({
       suggestions: "Suggestions",
       sizeGb: (size: number) => `${size} GB`,
       uses: { code: "code", light: "modest machine", chat: "chat", reasoning: "reasoning", agent: "coding agent" },
-      pulled: (model: string) => `Model ready: ${model}`,
+      pulled: (model: string) => `Model ready: ${clip(model, 32)}`,
     },
     installList: {
       title: "Install another agent",
@@ -342,9 +344,9 @@ export const agentsMessages = defineMessages({
       terminalTitle: (label: string) => `Installing ${label}`,
       installed: (label: string) => `${label} is installed`,
       // The installed toast's action: the agent, launched where the view is.
-      launch: (label: string) => `Launch ${label}`,
-      launchNoCanvas: "Open a canvas of the project first: the agent starts there",
-      noCanvas: "Open a project: the install runs in a terminal on its canvas",
+      launch: "Launch",
+      launchNoCanvas: "Open a canvas first",
+      noCanvas: "Open a project first",
       /** The terminal of an install or a model pull did not start; what went wrong goes under it. */
       terminalFailed: "Could not open the install terminal",
     },
@@ -355,10 +357,12 @@ export const agentsMessages = defineMessages({
     },
     arrival: {
       show: "Show",
-      mission: (names: readonly string[], where?: string) => `${whoJoined(names)} joined the mission${where ? ` in ${where}` : ""}`,
-      spawn: (names: readonly string[], where?: string) => `${whoJoined(names)} joined as ${names.length === 1 ? "a sub-agent" : "sub-agents"}${where ? ` in ${where}` : ""}`,
+      mission: (names: readonly string[]) => `${whoJoined(names)} joined the mission`,
+      spawn: (names: readonly string[]) => `${whoJoined(names)} joined as ${names.length === 1 ? "a sub-agent" : "sub-agents"}`,
       /** The Decider, opened the first time an autonomous agent needs a decision (`@/autonomy/decider`). */
-      decider: (names: readonly string[], where?: string) => `${whoJoined(names)} opened to answer for the autonomous agents${where ? ` in ${where}` : ""}`,
+      decider: (names: readonly string[]) => `${whoJoined(names)} answers for the autonomous agents`,
+      /** The quiet line, when they are not on the workspace on screen. */
+      where: (workspace: string) => `In ${workspace}`,
       /** The group an agent in no group gathers its sub-agents in (./spawnGroup.ts), named after it. */
       familyGroup: (parent: string) => (parent ? `${parent}'s sub-agents` : "Sub-agents"),
     },

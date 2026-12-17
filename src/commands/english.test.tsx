@@ -73,7 +73,7 @@ describe("the palette's catalogs in English", () => {
     const error = vi.spyOn(toast, "error").mockReturnValue("");
     const failing = { ...find("project.close"), run: () => Promise.reject(new Error("boom")) };
     runCommand(failing, busy);
-    await vi.waitFor(() => expect(errorToasts(error)).toEqual([{ title: "Close the project failed", description: "boom" }]));
+    await vi.waitFor(() => expect(errorToasts(error)).toEqual([{ title: "Could not run “Close the project”", description: "boom" }]));
   });
 
   it("groups the go-to items under their English section names", () => {

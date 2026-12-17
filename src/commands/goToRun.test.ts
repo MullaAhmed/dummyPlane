@@ -70,11 +70,11 @@ describe("goTo", () => {
     vi.mocked(arrive).mockReturnValue(false);
     goTo(item({ workspaceId: "w2", targetId: "batman", label: "Batman" }));
     completeArrival("w2");
-    expect(error).toHaveBeenCalledWith("Batman no longer exists");
+    expect(error).toHaveBeenCalledWith("Batman no longer exists", expect.objectContaining({ description: undefined }));
     goTo(item({ kind: "group", workspaceId: "w1", targetId: "g", label: "Serveurs" }));
     vi.mocked(focusGroup).mockReturnValue(false);
     goTo(item({ kind: "group", workspaceId: "w1", targetId: "g", label: "Serveurs" }));
-    expect(error).toHaveBeenLastCalledWith("Serveurs no longer exists");
+    expect(error).toHaveBeenLastCalledWith("Serveurs no longer exists", expect.objectContaining({ description: undefined }));
   });
 
   it("says so in English too", () => {
@@ -82,7 +82,7 @@ describe("goTo", () => {
     vi.mocked(arrive).mockReturnValue(false);
     goTo(item({ workspaceId: "w2", targetId: "batman", label: "Batman" }));
     completeArrival("w2");
-    expect(error).toHaveBeenCalledWith("Batman no longer exists");
+    expect(error).toHaveBeenCalledWith("Batman no longer exists", expect.objectContaining({ description: undefined }));
   });
 
   it("goes to a waiting agent like a line of Go to", () => {

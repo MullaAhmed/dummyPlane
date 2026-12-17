@@ -1,3 +1,5 @@
+import { createElement } from "react";
+import { Lightbulb } from "lucide-react";
 import { toast } from "sonner";
 import { messages } from "@/i18n";
 import { openMemory } from "@/memory/memoryStore";
@@ -39,8 +41,11 @@ export function toldFiled(projectId: string, suggestion: Suggestion, now = Date.
     const count = before && now - before.at <= BURST_MS ? before.count + 1 : 1;
     recent.set(projectId, { count, at: now });
     const t = messages(suggestionsMessages).toast;
-    toast(count === 1 ? t.one(suggestion.title) : t.many(count), {
+    toast(count === 1 ? suggestion.title : t.many(count), {
       id: toastId(projectId),
+      // Given even when there is none: sonner merges a toast into the one it replaces.
+      description: count === 1 ? t.one : undefined,
+      icon: createElement(Lightbulb, { "aria-hidden": true, className: "size-4 text-dp-text-2" }),
       action: { label: t.review, onClick: () => openMemory("suggestions") },
     });
   } catch (error) {

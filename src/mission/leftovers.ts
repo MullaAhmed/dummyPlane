@@ -1,4 +1,3 @@
-import { Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { createStore, useStore } from "zustand";
 import { isClosedNode } from "@/agents/closedNode";
@@ -172,6 +171,12 @@ const changes = (found: Leftovers) => found.worktrees.some((w) => !w.kept) || fo
 /** What stays, each with why, as a click's outcome names it. */
 const keptWhy = (found: Leftovers) => [...found.worktrees, ...found.branches].map(({ name, kept }) => `${name} (${kept})`);
 
+/** Why the person's "Clean up leftovers" was refused, as their toast takes it: what to do, or git's own words. */
+export interface LeftoversRefusal {
+  next?: string;
+  error?: string;
+}
+
 /**
  * Reads the project's leftovers and asks the user, in the Fleet's panel (a toast too while the Fleet is out of sight),
  * with Clean up and Not now. It never acts: only the user's click does (`answerLeftovers`), so no agent can clean up by
@@ -179,19 +184,19 @@ const keptWhy = (found: Leftovers) => [...found.worktrees, ...found.branches].ma
  * Clean up would change nothing: it asks nothing, and names what stays and why. For the Fleet's tool it answers within
  * `wait`, whatever git takes: a read that outlasts it raises the question when it ends.
  */
-export async function askLeftovers(fleetId: string, askedBy?: string, wait = CLEANUP_WAIT_MS): Promise<{ text: string; refused?: true }> {
+export async function askLeftovers(fleetId: string, askedBy?: string, wait = CLEANUP_WAIT_MS): Promise<{ text: string; refused?: true; why?: LeftoversRefusal }> {
   const project = projectOf(fleetId);
-  if (!project) return { text: t().noProject, refused: true };
-  if (sweeping.has(plain(project))) return { text: t().underWay, refused: true };
+  if (!project) return { text: t().noProject, refused: true, why: { next: u().noProject } };
+  if (sweeping.has(plain(project))) return { text: t().underWay, refused: true, why: { next: u().underWay } };
   const live = liveSlugs(project);
-  if (live === "launching") return { text: t().launching, refused: true };
+  if (live === "launching") return { text: t().launching, refused: true, why: { next: u().launchingNext } };
   const read = missionLeftovers(project, live, openFolders()).then(
     (found) => ({ found }),
     (error: unknown) => ({ error: errorText(error) }),
   );
   const ask = async () => {
     const answer = await read;
-    if ("error" in answer) return { text: t().unreadable(oneLine(answer.error)), refused: true as const };
+    if ("error" in answer) return { text: t().unreadable(oneLine(answer.error)), refused: true as const, why: { error: answer.error } };
     const found = answer.found;
     if (!changes(found)) {
       // No question whose Clean up changes nothing: it only led to "kept" again, and to the question again, in a loop.
@@ -206,8 +211,8 @@ export async function askLeftovers(fleetId: string, askedBy?: string, wait = CLE
         if (before.askedBy && before.askedBy !== askedBy && nodesStore.getState().nodes[before.askedBy]) notify(before.askedBy, oneLine(t().withdrawn(text)));
       }
       if (!askedBy) {
-        if (empty(found)) toast(u().nothing);
-        else toast(u().allKept, { description: u().allKeptWhy(kept) });
+        if (empty(found)) toast.info(u().nothing);
+        else toast.info(u().allKept, { description: u().allKeptWhy(kept) });
       }
       return { text };
     }
@@ -234,8 +239,7 @@ function raise(fleetId: string, request: LeftoversRequest) {
   const closing = request.closing ?? [];
   askInToast(toastId(fleetId), fleetId, () => asking(fleetId, request.at), {
     title: m.title,
-    description: closing.length > 0 ? `${m.body(worktrees.length, branches.length)} ${m.closing(closing.map(({ name }) => name))}.` : m.body(worktrees.length, branches.length),
-    icon: Trash2,
+    description: m.asks(worktrees.length, branches.length, closing.length),
     action: { label: m.clean, onClick: () => void answerLeftovers(fleetId, request.at, true) },
     cancel: { label: m.notNow, onClick: () => void answerLeftovers(fleetId, request.at, false) },
   });
@@ -255,7 +259,7 @@ export async function answerLeftovers(fleetId: string, at: number, clean: boolea
   if (!ask || ask.at !== at) return;
   const key = plain(ask.project);
   if (sweeping.has(key)) {
-    toast(u().underWay);
+    toast.info(u().underWay);
     return;
   }
   setAsk(fleetId, undefined);
@@ -268,7 +272,7 @@ export async function answerLeftovers(fleetId: string, at: number, clean: boolea
   }
   const live = liveSlugs(ask.project);
   if (live === "launching") {
-    toastError(u().failed, { error: u().launching });
+    toastError(u().failed, { next: u().launchingNext });
     tell(t().failed(u().launching));
     return;
   }
@@ -280,7 +284,7 @@ export async function answerLeftovers(fleetId: string, at: number, clean: boolea
     // Read again: the wait may have been long.
     const now = liveSlugs(ask.project);
     if (now === "launching") {
-      toastError(u().failed, { error: u().launching });
+      toastError(u().failed, { next: u().launchingNext });
       tell(t().failed(u().launching));
       return;
     }
@@ -306,12 +310,13 @@ function showLeftovers(fleetId: string, done: Cleanup) {
   const saved = done.saved ?? [];
   const moved = done.moved ?? [];
   const { worktrees, branches } = removedCounts(done.removed);
-  const lines = [
-    m.cleanedRemoved(worktrees, branches),
+  const left = [
     saved.length > 0 ? m.cleanedSaved(saved.length) : "",
     moved.length > 0 ? m.cleanedMoved(moved.length) : "",
     done.kept.length > 0 ? m.cleanedKept(done.kept.length, reasonsOf(done.kept)) : "",
-  ];
+  ].filter(Boolean);
+  // As the mission's clean-up says it (`./cleanup.ts`).
+  const lines = worktrees + branches === 0 || left.length === 0 ? [m.cleanedRemoved(worktrees, branches), ...left] : left;
   const kept = saved.length + moved.length + done.kept.length > 0;
-  showOutcomeToast(`leftovers-done-${fleetId}`, m.leftovers.done, lines.filter(Boolean).join(" · "), kept);
+  showOutcomeToast(`leftovers-done-${fleetId}`, m.leftovers.done, lines.join(" · "), kept);
 }

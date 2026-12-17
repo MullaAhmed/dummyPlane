@@ -8,7 +8,7 @@ import { BAR_WIDTH, CHART_HEIGHT, chartRows } from "./Charts";
 /** The kit's charts with an output's settings, and one series of horizontal bars drawn as a list. */
 
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
-vi.mock("sonner", () => ({ toast: vi.fn() }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 (globalThis as { ResizeObserver?: unknown }).ResizeObserver ??= class {
   observe() {}

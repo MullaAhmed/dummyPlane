@@ -1,9 +1,9 @@
-import { toast } from "sonner";
 import { arrive } from "@/canvas/arrive";
 import { messages } from "@/i18n";
 import { joinInSight } from "@/mission/missionToasts";
 import { workspacesStore } from "@/store/workspaces";
 import { agentsMessages } from "./messages";
+import { toastNews } from "./newsToast";
 
 /** What brings a terminal nobody asked for onto the canvas: it words the notice. */
 export type ArrivalSource = "mission" | "spawn" | "decider";
@@ -56,7 +56,8 @@ function flush(key: string) {
   const where = workspaceId === activeId ? undefined : workspaces.find((w) => w.id === workspaceId)?.name;
   const t = messages(agentsMessages).arrival;
   const first = agents[0];
-  toast(t[source](agents.map((a) => a.name), where), {
+  toastNews(first.nodeId, t[source](agents.map((a) => a.name)), {
+    description: where === undefined ? undefined : t.where(where),
     action: {
       label: t.show,
       // Imported late: the commands reach into the agents.

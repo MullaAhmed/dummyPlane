@@ -91,9 +91,9 @@ describe("the alert", () => {
     setBoard("b1", board({ a: "done", b: "done" }));
     await settled();
     expect(recorded.map(({ type, kind, title, context, read }) => ({ type, kind, title, context, read }))).toEqual([
-      { type: "board", kind: "success", title: "Board done: all 2 cards finished", context: { nodeId: "b1", workspaceId: "w1" }, read: false },
+      { type: "board", kind: "success", title: "Board done", context: { nodeId: "b1", workspaceId: "w1" }, read: false },
     ]);
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith("Board done: all 2 cards finished", { action: { label: "Show", onClick: expect.any(Function) } });
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("Board done", { description: "All 2 cards finished", action: { label: "Show", onClick: expect.any(Function) } });
     const action = vi.mocked(toast.success).mock.calls[0][1]!.action as unknown as { onClick: () => void };
     action.onClick();
     expect(goToNode).toHaveBeenCalledWith("w1", "b1", "the board");
@@ -119,7 +119,7 @@ describe("the alert", () => {
   it("says its one card in words of one", async () => {
     setBoard("b1", board({ a: "done" }));
     await settled();
-    expect(recorded[0].title).toBe("Board done: its one card finished");
+    expect(recorded[0]).toMatchObject({ title: "Board done", description: "Its one card finished" });
   });
 
   it("keeps it in the panel without a toast while the window is not focused, and never as a Windows notification", async () => {
@@ -162,7 +162,7 @@ describe("the alert", () => {
     setBoard("far", board({ a: "done" }), "w9");
     await settled();
     expect(recorded.map((n) => n.context)).toEqual([{ nodeId: "far", workspaceId: "w9" }]);
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith("Board done: its one card finished", undefined);
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("Board done", { description: "Its one card finished", action: undefined });
     // A board of the open project, its Show clicked after another project was opened.
     setBoard("b1", board({ a: "done", b: "done" }));
     await settled();
@@ -176,7 +176,7 @@ describe("the alert", () => {
     projectsStore.setState({ view: "home" });
     setBoard("b1", board({ a: "done", b: "done" }));
     await settled();
-    expect(toast.success).toHaveBeenCalledExactlyOnceWith("Board done: all 2 cards finished", undefined);
+    expect(toast.success).toHaveBeenCalledExactlyOnceWith("Board done", { description: "All 2 cards finished", action: undefined });
   });
 
   it("says nothing of a board already done where it is first seen: at install, or when its workspace loads", async () => {

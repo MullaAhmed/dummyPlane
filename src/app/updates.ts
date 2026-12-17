@@ -98,7 +98,7 @@ export async function installUpdate() {
     // The installer closes dummyPlane: changes only the user can decide on stop it here, agents untouched.
     if (hasUnsavedWork()) {
       updatesStore.setState({ progress: null, step: null });
-      toast.warning(messages(appMessages).updateWaitsForSave);
+      toast.warning(messages(appMessages).updateWaitsForSave, { description: messages(appMessages).updateWaitsForSaveNext });
       return;
     }
     await saveEverything();

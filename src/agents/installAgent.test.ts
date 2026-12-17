@@ -91,7 +91,7 @@ describe("installAgent", () => {
     agentsStore.setState({ agents: available("codex", true) });
     await tick();
     expect(recheck).toHaveBeenCalledTimes(2);
-    expect(toast.success).toHaveBeenCalledWith("Codex is installed", expect.objectContaining({ action: expect.objectContaining({ label: "Launch Codex" }) }));
+    expect(toast.success).toHaveBeenCalledWith("Codex is installed", expect.objectContaining({ action: expect.objectContaining({ label: "Launch" }) }));
     await tick();
     expect(recheck).toHaveBeenCalledTimes(2);
   });
@@ -106,7 +106,7 @@ describe("installAgent", () => {
   it("says so when there is no canvas to put the terminal on", async () => {
     launch.mockResolvedValue(null);
     expect(await installAgent("codex")).toBeNull();
-    expect(toast.error).toHaveBeenCalledWith("Open a project: the install runs in a terminal on its canvas");
+    expect(toast.error).toHaveBeenCalledWith("Open a project first", expect.anything());
   });
 
   it("speaks English", async () => {
@@ -114,7 +114,7 @@ describe("installAgent", () => {
     expect(launch.mock.calls[0][1].title).toBe("Installing Codex");
     agentsStore.setState({ agents: available("codex", true) });
     await tick();
-    expect(toast.success).toHaveBeenCalledWith("Codex is installed", expect.objectContaining({ action: expect.objectContaining({ label: "Launch Codex" }) }));
+    expect(toast.success).toHaveBeenCalledWith("Codex is installed", expect.objectContaining({ action: expect.objectContaining({ label: "Launch" }) }));
   });
 
   /** The "installed" toast's options, once the agent shows up. */
@@ -135,7 +135,7 @@ describe("installAgent", () => {
     onTab("canvas");
     const options = await installedToast("claude");
     expect(vi.mocked(toast.success).mock.lastCall![0]).toBe("Claude is installed");
-    expect(options?.action?.label).toBe("Launch Claude");
+    expect(options?.action?.label).toBe("Launch");
     expect(options?.duration).toBeGreaterThanOrEqual(10_000);
     canvasStore.setState({ view: { ...canvasStore.getState().view, scrollX: 0, scrollY: 0, zoom: 1, width: 800, height: 600 } });
     launch.mockClear();
@@ -151,11 +151,11 @@ describe("installAgent", () => {
     launch.mockClear();
     onTab("code");
     options!.action!.onClick();
-    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Open a canvas of the project first: the agent starts there"));
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Open a canvas first", expect.anything()));
     projectsStore.setState({ view: "home" });
     vi.mocked(toast.error).mockClear();
     options!.action!.onClick();
-    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Open a canvas of the project first: the agent starts there"));
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Open a canvas first", expect.anything()));
     expect(launch).not.toHaveBeenCalled();
   });
 
@@ -164,7 +164,7 @@ describe("installAgent", () => {
     const options = await installedToast("claude");
     launch.mockResolvedValue(null);
     options!.action!.onClick();
-    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Open a canvas of the project first: the agent starts there"));
+    await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Open a canvas first", expect.anything()));
   });
 
   it("offers no launch for Ollama, which picks a model first", async () => {

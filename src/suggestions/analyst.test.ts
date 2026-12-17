@@ -77,7 +77,7 @@ describe("the toast", () => {
     toldFiled("p1", suggestion, 0);
     toldFiled("p1", suggestion, 1_000);
     expect(vi.mocked(toast).mock.calls.map((c) => [c[0], (c[1] as { id: string }).id])).toEqual([
-      ["Suggestion: Save the review kit", "suggestions:p1"],
+      ["Save the review kit", "suggestions:p1"],
       ["2 new suggestions", "suggestions:p1"],
     ]);
     const hide = inboxShown("p1");

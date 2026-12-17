@@ -238,7 +238,7 @@ describe("the tools that write what agents learned", () => {
     });
     expect(memoryStore.getState().revision).toBe(1);
     const change = lastChange();
-    expect(change).toMatchObject({ agentId: "flash", workspaceId: "w1", text: "Flash saved in the memory: “Vitest needs three workers on this PC.”" });
+    expect(change).toMatchObject({ agentId: "flash", workspaceId: "w1", text: { who: "Flash", what: "Vitest needs three workers on this PC.", did: "saved a fact" } });
     // The Undo deletes the new fact while the disk still holds what the agent wrote.
     expect(await change.undo!()).toEqual({ done: true });
     expect(disk).not.toHaveProperty("vitest-needs-three-workers-on-this");
@@ -283,7 +283,7 @@ describe("the tools that write what agents learned", () => {
     expect(textOf(result)).toBe('Fact "pnpm-shim-broken" now holds the new text.');
     expect(disk["pnpm-shim-broken"]).toMatchObject({ text: "The shim is fixed since pnpm 10.", about: "tooling", by: "Flash" });
     const change = lastChange();
-    expect(change.text).toBe('Flash rewrote the fact "pnpm-shim-broken" in the memory');
+    expect(change.text).toEqual({ who: "Flash", what: "pnpm-shim-broken", did: "rewrote the fact" });
     expect(await change.undo!()).toEqual({ done: true });
     expect(disk["pnpm-shim-broken"]).toEqual(before);
   });
@@ -322,9 +322,9 @@ describe("the tools that write what agents learned", () => {
     await remember({ text: "Vitest needs three workers.", about: "tests" });
     const change = lastChange();
     disk["vitest-needs-three-workers"].text = "Edited by the user.";
-    expect(await change.undo!()).toEqual({ done: false, why: 'the fact "vitest-needs-three-workers" was changed again since, so it stays as it is' });
+    expect(await change.undo!()).toEqual({ done: false, why: "The fact was changed again since" });
     delete disk["vitest-needs-three-workers"];
-    expect(await change.undo!()).toEqual({ done: false, why: 'the fact "vitest-needs-three-workers" is gone' });
+    expect(await change.undo!()).toEqual({ done: false, why: "The fact is gone" });
   });
 
   it("forgets a fact by its name, and its Undo writes it back as it was", async () => {
@@ -334,11 +334,11 @@ describe("the tools that write what agents learned", () => {
     expect(disk).not.toHaveProperty("codex-faster-on-pty");
     expect(memoryStore.getState().revision).toBe(1);
     const change = lastChange();
-    expect(change.text).toContain('Flash deleted the fact "codex-faster-on-pty" from the memory');
+    expect(change.text).toEqual({ who: "Flash", what: "codex-faster-on-pty", did: "deleted the fact" });
     expect(await change.undo!()).toEqual({ done: true });
     expect(disk["codex-faster-on-pty"]).toEqual(before);
     // A second Undo finds the fact back: nothing is written over it.
-    expect(await change.undo!()).toEqual({ done: false, why: 'a fact named "codex-faster-on-pty" exists again since, so it stays as it is' });
+    expect(await change.undo!()).toEqual({ done: false, why: "A fact by that name exists again" });
   });
 
   it("refuses to forget what is not there, and a name that is missing or no text", async () => {

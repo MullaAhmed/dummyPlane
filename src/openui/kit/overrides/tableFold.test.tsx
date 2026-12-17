@@ -7,7 +7,7 @@ import { KitView } from "../KitView";
 /** A Table in a node too narrow for its columns: the prose folds under the lead. */
 
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
-vi.mock("sonner", () => ({ toast: vi.fn() }));
+vi.mock("sonner", () => ({ toast: { success: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");

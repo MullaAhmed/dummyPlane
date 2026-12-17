@@ -244,7 +244,8 @@ export function setGroupFolded(groupId: string, folded: boolean) {
   // A hidden agent is not mounted, so it never starts: wait for the ones still waiting for their turn.
   const waiting = canvasStore.getState().frames.find((f) => f.id === groupId)?.memberIds.some((id) => statusOf(id).state === "starting");
   if (folded && waiting) {
-    toastError(messages(agentsMessages).foldWaiting);
+    const t = messages(agentsMessages);
+    toastError(t.foldWaiting, { next: t.foldWaitingNext });
     return;
   }
   api.updateScene({ elements: withFolded(api.getSceneElementsIncludingDeleted(), groupId, folded), captureUpdate: CaptureUpdateAction.IMMEDIATELY });

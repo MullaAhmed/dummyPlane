@@ -1187,7 +1187,7 @@ it("makes the folder Claude runs in the terminal's own, on the conversation it r
   expect(host.querySelector("[data-folder-move]")).toBeNull();
   expect(restartNow()).toBeUndefined();
   expect(host.textContent).not.toContain("Running with the old launch settings");
-  expect(info).toHaveBeenCalledWith("upload is this terminal's folder now: its next launch resumes the conversation running there");
+  expect(info).toHaveBeenCalledWith("This terminal's folder is now upload", { description: "Its next launch resumes that conversation" });
   // Nothing restarted: Claude goes on where it runs.
   expect(resumeTerminal).not.toHaveBeenCalled();
   info.mockRestore();
@@ -1700,7 +1700,7 @@ it("starts a new conversation for a Claude terminal in a new folder, and says so
   expect(sessionId).toMatch(/^[0-9a-f-]{36}$/);
   expect(sessionId).not.toBe("old-conversation");
   expect(steps).toBeUndefined();
-  expect(info).toHaveBeenCalledWith("New folder, new conversation: Claude keeps each conversation with its folder");
+  expect(info).toHaveBeenCalledWith("New folder, new conversation", { description: "Claude keeps each conversation with its folder" });
   info.mockRestore();
 });
 
@@ -2001,7 +2001,7 @@ it("picks the account of the next launch, with a new conversation, once there ar
   await pick("Account", "Work");
   expect(payloadOf().accountId).toBe("work");
   expect(payloadOf().sessionId).not.toBe("old-conversation");
-  expect(info).toHaveBeenCalledWith("New account, new conversation: Claude keeps each conversation with its account");
+  expect(info).toHaveBeenCalledWith("New account, new conversation", { description: "Claude keeps each conversation with its account" });
   await pick("Account", "Default");
   expect(payloadOf().accountId).toBeUndefined();
   info.mockRestore();

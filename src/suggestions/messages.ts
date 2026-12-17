@@ -1,4 +1,5 @@
 import { defineMessages, plural } from "@/i18n";
+import { clip } from "@/agents/taskSummary";
 
 /** The Suggestions inbox's words (docs/design/suggestions.md); what an agent reads is in `@/mcp/suggestMessages`. */
 export const suggestionsMessages = defineMessages({
@@ -79,11 +80,12 @@ export const suggestionsMessages = defineMessages({
   undoFailed: "Could not undo",
   accept: {
     presetFailed: "Could not open the preset",
-    presetTooMany: "Too many preset proposals wait in Agent presets: answer some there first",
-    fleetType: (name: string) => `Fleet type “${name}” added`,
+    presetTooMany: "Answer some proposals in Agent presets first",
+    fleetType: (name: string) => `Fleet type “${clip(name, 24)}” added`,
     fleetTypeFailed: "Could not add the fleet type",
     plugin: (plugin: string) => `Installing ${plugin} in a terminal`,
-    pluginRefused: (plugin: string) => `“${plugin}” is not a plugin id that can be installed`,
+    pluginRefused: "That plugin cannot be installed",
+    pluginRefusedWhy: (plugin: string) => `“${clip(plugin, 40)}” is not a valid plugin id`,
     memoryApplied: (n: number) => `${plural(n, "memory edit", "memory edits")} applied`,
     memoryFailed: "Could not change the memory",
     memoryChanged: (name: string) => `“${name}” changed since it was suggested`,
@@ -100,7 +102,8 @@ export const suggestionsMessages = defineMessages({
   },
   dismissed: "Dismissed: it will not be suggested again",
   toast: {
-    one: (title: string) => `Suggestion: ${title}`,
+    /** Under the suggestion itself. */
+    one: "New suggestion",
     many: (n: number) => `${plural(n, "new suggestion", "new suggestions")}`,
     review: "Review",
   },
@@ -115,6 +118,7 @@ export const suggestionsMessages = defineMessages({
     started: (name: string) => `${name} is reading this project's conversations`,
     noCanvas: "Open a canvas of this project first",
     failed: "Could not start the agent",
-    notReady: "The agent did not get its brief: close it and start over",
+    notReady: "The agent did not get its brief",
+    notReadyNext: "Close it and start over",
   },
 });

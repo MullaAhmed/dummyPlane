@@ -1,4 +1,5 @@
 import { defineMessages, plural } from "@/i18n";
+import { clip } from "@/agents/taskSummary";
 
 /** Settings › Skills and the agents' `skills` and `skill` tools (docs/design/skills.md). */
 export const skillsMessages = defineMessages({
@@ -52,10 +53,11 @@ export const skillsMessages = defineMessages({
   deleteBody: "Its folder goes from .dummyplane/skills, with every file in it. Agents already running keep their copy until they restart",
   deleteConfirm: "Delete",
   cancel: "Cancel",
-  deleted: (name: string) => `Skill ${name} deleted`,
+  deleted: (name: string) => `Skill ${clip(name, 30)} deleted`,
   deleteFailed: "Could not delete the skill",
-  copied: (name: string, folder: string) => `Copied ${name} to ${folder}`,
-  copyExists: (name: string, folder: string) => `${folder} already has a skill named ${name}: nothing was copied`,
+  copied: (name: string, folder: string) => `Copied ${clip(name, 20)} to ${folder}`,
+  copyExists: "Nothing copied",
+  copyExistsWhy: (name: string, folder: string) => `${folder} already has ${name}`,
   copyFailed: "Could not copy the skill",
   /** The editor. */
   newTitle: "New skill",
@@ -73,9 +75,10 @@ export const skillsMessages = defineMessages({
   bodyPlaceholder: "The steps an agent follows, in Markdown",
   save: "Save",
   saving: "Saving…",
-  saved: (name: string) => `Skill ${name} saved`,
+  saved: (name: string) => `Skill ${clip(name, 30)} saved`,
   saveFailed: "Could not save the skill",
   saveNext: "Check the name and the description, then save again",
   conflictNew: (name: string) => `A skill named ${name} already exists: pick another name`,
   conflictEdit: "This skill changed on the disk since you opened it: reopen it to see the change",
+  deleteConflict: "It changed on disk: reopen it first",
 });

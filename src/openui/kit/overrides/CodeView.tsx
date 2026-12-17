@@ -57,7 +57,7 @@ export function CodeView({ code, language }: { code: string; language: string })
       live = false;
     };
   }, [code, name, plain, palette]);
-  const copy = () => void navigator.clipboard.writeText(code).then(() => toast(t.copied), () => undefined);
+  const copy = () => void navigator.clipboard.writeText(code).then(() => toast.success(t.copied), () => undefined);
   return (
     // The copy button has a gutter of its own beside the code, so a long line scrolls in its own room and never runs under it.
     <div className="group/code flex min-w-0 items-start rounded-md border border-dp-line bg-dp-surface" data-dp-code>

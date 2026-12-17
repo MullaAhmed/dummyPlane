@@ -1,4 +1,5 @@
 import { defineMessages, plural } from "@/i18n";
+import { clip } from "@/agents/taskSummary";
 
 /** Texts of the palette (the catalogs' own are in catalog/messages.ts). */
 export const commandsMessages = defineMessages({
@@ -13,7 +14,7 @@ export const commandsMessages = defineMessages({
       footer: "↑↓ navigate · Enter open · Esc close",
       recent: "Recent",
     },
-    failed: (label: string) => `${label} failed`,
+    failed: (label: string) => `Could not run “${clip(label, 30)}”`,
     failedLike: {
       "terminal.duplicate": "Could not duplicate the terminal",
       "workspace.new": "Could not create the workspace",
@@ -30,8 +31,8 @@ export const commandsMessages = defineMessages({
       shown: "shown",
       openFailed: "Could not open the project",
       openFileFailed: "Could not open the file",
-      gone: (label: string) => `${label} no longer exists`,
-      unreadable: (name: string) => `Workspace ${name} is unreadable`,
+      gone: (label: string) => `${clip(label, 30)} no longer exists`,
+      unreadable: (name: string) => `Workspace ${clip(name, 24)} is unreadable`,
       atLine: (line: number) => `line ${line}`,
     },
   });

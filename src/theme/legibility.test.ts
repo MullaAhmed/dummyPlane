@@ -174,7 +174,8 @@ describe("a floating surface stacked on another has an edge of its own in the da
     for (const slot of ["dropdown-menu-content", "dropdown-menu-sub-content", "popover-content", "select-content", "dialog-content"]) {
       expect(selector, slot).toContain(`[data-slot="${slot}"]`);
     }
-    expect(selector).toContain('[data-sonner-toaster] [data-sonner-toast][data-styled="true"]');
+    // A toast that stays with a failure; the news' edge is measured with the toasts, below.
+    expect(selector).toContain('[data-sonner-toaster] [data-sonner-toast][data-styled="true"][data-type="error"]');
     // The two toasts the app draws itself (Sonner's data-styled is false for them) carry their own mark, and take the same edge.
     for (const mark of ["data-decision-toast", "data-resume-toast"]) expect(selector, mark).toContain(`[${mark}]`);
     expect(readSource("shell/DecisionToast.tsx")).toContain("data-decision-toast");
@@ -445,20 +446,32 @@ describe("toasts: every type, the description, the detail and the buttons read i
     }
   });
 
-  it("writes the action and the cancel at 4.5:1 on their fill, at rest and under the pointer", () => {
+  it("writes the action, the cancel and the close at 4.5:1 on the toast, at rest and under the pointer", () => {
     for (const [palette, selector] of Object.entries(PALETTES)) {
       const t = cssBlock(tokens, selector);
       const surface = t["--dp-surface"];
-      const hover = over(surface, t[token(TOAST_CLASSES.actionButton, "hover:bg-")]);
-      // The action: the outline button, its own surface fill.
-      const action = TOAST_CLASSES.actionButton;
-      const fill = t[token(action, "bg-")];
-      expect(contrast(t[token(action, "text-")], fill), `${palette} action`).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(t[token(action, "hover:text-")], hover), `${palette} action, pointed at`).toBeGreaterThanOrEqual(4.5);
-      // The cancel: the ghost, a step quieter, on the toast's surface.
-      const cancel = TOAST_CLASSES.cancelButton;
-      expect(contrast(t[token(cancel, "text-")], surface), `${palette} cancel`).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(t[token(cancel, "hover:text-")], over(surface, t[token(cancel, "hover:bg-")])), `${palette} cancel, pointed at`).toBeGreaterThanOrEqual(4.5);
+      for (const part of ["actionButton", "cancelButton", "closeButton"] as const) {
+        const classes = TOAST_CLASSES[part];
+        expect(contrast(t[token(classes, "text-")], surface), `${palette} ${part}`).toBeGreaterThanOrEqual(4.5);
+        expect(contrast(t[token(classes, "hover:text-")], over(surface, t[token(classes, "hover:bg-")])), `${palette} ${part}, pointed at`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("edges news half as strong as what stays, 1.5:1 on what it may stand on, and a question in the waiting colour at 3:1", () => {
+    const index = readSource("index.css").replace(/\/\*[\s\S]*?\*\//g, "");
+    const share = /:not\(\[data-type="error"\]\)\s*\{\s*border-color:\s*color-mix\(in srgb, var\(--dp-line-strong\) (\d+)%, transparent\)/.exec(index);
+    expect(share, "index.css edges the news").not.toBeNull();
+    expect(index).toMatch(/\[data-decision-toast\], \[data-resume-toast\]\),\s*[^{]*\.dp-toast-asks\s*\{\s*border-color:\s*var\(--dp-wait\)/);
+    for (const [palette, selector] of Object.entries(PALETTES)) {
+      const t = cssBlock(tokens, selector);
+      expect(contrast(t["--dp-wait"], t["--dp-surface"]), `${palette} question's edge`).toBeGreaterThanOrEqual(3);
+      if (SCHEMES[palette as ThemeChoice].scheme !== "dark") continue;
+      const [, r, g, b, alpha] = /rgba\((\d+),(\d+),(\d+),([\d.]+)\)/.exec(t["--dp-line-strong"])!;
+      const edge = over(t["--dp-surface"], `rgba(${r},${g},${b},${(Number(alpha) * Number(share![1])) / 100})`);
+      for (const ground of ["--dp-surface", "--dp-canvas", "--dp-card", "--dp-terminal-head"]) {
+        expect(contrast(edge, t[ground]), `${palette} news edge on ${ground}`).toBeGreaterThanOrEqual(1.5);
+      }
     }
   });
 });

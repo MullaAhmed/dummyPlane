@@ -69,14 +69,14 @@ describe("the lines of the palette", () => {
     const [, deploy] = presetCommands([preset("Dev HQ", "1")]);
     runCommand(deploy, project);
     await vi.waitFor(() => expect(deployPreset).toHaveBeenCalledTimes(1));
-    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Team “Dev HQ” deployed: 2 groups, 3 agents, 1 fleet"));
-    expect(toast.warning).toHaveBeenCalledWith("1 agent not found on this computer replaced by the default agent");
+    await vi.waitFor(() => expect(toast.success).toHaveBeenCalledWith("Team “Dev HQ” deployed", { description: "2 groups, 3 agents, 1 fleet" }));
+    expect(toast.warning).toHaveBeenCalledWith("1 agent uses the default instead", { description: "Its own is not on this computer" });
   });
 
   it("names the CLIs that run a Fleet, from the capability table, when a fleet could not be placed", async () => {
     vi.mocked(deployPreset).mockResolvedValueOnce({ groups: 1, agents: 1, fleets: 0, substituted: 0, fleetsSkipped: 2 });
     runCommand(presetCommands([preset("Dev HQ", "1")])[1], project);
-    await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledWith("2 fleets not placed (Claude or Codex required)"));
+    await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledWith("2 fleets not placed", { description: "Fleets need Claude or Codex" }));
   });
 
   it("deletes a preset", async () => {
@@ -84,14 +84,14 @@ describe("the lines of the palette", () => {
     runCommand(remove, project);
     await vi.waitFor(() => expect(presetsStore.getState().presets).toEqual([]));
     // A search that ranks the delete line first must not cost a preset: the toast takes it back.
-    const [, options] = vi.mocked(toast).mock.calls.find(([text]) => text === "Preset “Dev HQ” deleted")! as [string, { action: { label: string; onClick: () => void } }];
+    const [, options] = vi.mocked(toast.success).mock.calls.find(([text]) => text === "Preset “Dev HQ” deleted")! as [string, { action: { label: string; onClick: () => void } }];
     expect(options.action.label).toBe("Undo");
     options.action.onClick();
     await vi.waitFor(() => expect(presetsStore.getState().presets.map((p) => p.name)).toEqual(["Dev HQ"]));
   });
 
   const undoOf = (name: string) =>
-    (vi.mocked(toast).mock.calls.find(([text]) => text === `Preset “${name}” deleted`)! as unknown as [string, { action: { onClick: () => void } }])[1].action.onClick;
+    (vi.mocked(toast.success).mock.calls.find(([text]) => text === `Preset “${name}” deleted`)! as unknown as [string, { action: { onClick: () => void } }])[1].action.onClick;
 
   it("takes a deleted preset back at its place in the list", async () => {
     const list = [preset("Dev HQ", "1"), preset("QA", "2"), preset("Docs", "3")];
@@ -113,6 +113,6 @@ describe("the lines of the palette", () => {
       ["1", "Dev HQ 2"],
       ["9", "dev hq"],
     ]);
-    expect(toast).toHaveBeenCalledWith("Preset taken back as “Dev HQ 2”: another one has its name now");
+    expect(toast.success).toHaveBeenCalledWith("Preset restored as “Dev HQ 2”", { description: "Its old name is taken" });
   });
 });

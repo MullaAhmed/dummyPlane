@@ -1,3 +1,4 @@
+import type { ChangeLine } from "@/agents/changeLine";
 import { defineMessages } from "@/i18n";
 
 /** Autonomous mode's texts: the Edit tab's switch, the header's marks, the Decider's name and its notices. */
@@ -31,7 +32,8 @@ export const autonomyMessages = defineMessages({
     title: "Answers for the autonomous agents",
   },
   /** A Decider that could not open or start: the waits it would have taken stay the user's. */
-  notOpened: "The Decider could not open: the autonomous agents' waits stay yours",
+  notOpened: "The Decider could not open",
+    notOpenedNext: "Autonomous agents still wait for you",
   /** What the toast and the notification panel say of a Decider's reply to a question (`@/mcp/deciderTools`). */
-  replied: (decider: string, agent: string, text: string) => `${decider} answered ${agent}: ${text.length > 120 ? `${text.slice(0, 119)}…` : text}`,
+  replied: (decider: string, agent: string, text: string): ChangeLine => ({ who: decider, what: text.length > 120 ? `${text.slice(0, 119)}…` : text, did: `answered ${agent}` }),
 });

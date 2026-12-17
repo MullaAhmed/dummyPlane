@@ -256,7 +256,7 @@ describe("delete_node", () => {
     expect(wire().isDeleted).toBe(true);
     expect(nodesStore.getState().isClosed("out1")).toBe(true);
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(told()).toMatchObject({ agentId: "robin", workspaceId: "w1", nodeId: "out1", text: 'Robin deleted output "Results"' });
+    expect(told()).toMatchObject({ agentId: "robin", workspaceId: "w1", nodeId: "out1", text: { who: "Robin", what: "Results", did: "deleted the output" } });
     expect(await told().undo!()).toEqual({ done: true });
     expect(standing("out1")).toBe(true);
     expect(wire().isDeleted).toBe(false);
@@ -269,7 +269,7 @@ describe("delete_node", () => {
     const result = await call("chef", "delete_node", { node: "dummyplane://output/out1" });
     expect(result.isError).toBeUndefined();
     expect(standing("out1")).toBe(false);
-    expect(told()).toMatchObject({ agentId: "chef", text: 'Chef deleted output "Results"' });
+    expect(told()).toMatchObject({ agentId: "chef", text: { who: "Chef", what: "Results", did: "deleted the output" } });
   });
 
   it("leaves the group frame and its other members as they were, and its Undo puts the output back into the frame", async () => {
@@ -289,7 +289,7 @@ describe("delete_node", () => {
     const result = await call("batman", "delete_node", { node: "n1" });
     expect(textOf(result)).toBe('Quick note "Remember to run the…" deleted. The user can put it back with Undo.');
     expect(standing("n1")).toBe(false);
-    expect(told().text).toBe('Batman deleted a quick note ("Remember to run the…")');
+    expect(told().text).toEqual({ who: "Batman", what: "Remember to run the…", did: "deleted the quick note" });
     // The note's own toast on screen is skipped: this change is told once. Off screen, no id is left waiting to be skipped.
     expect(quietlyRemoved.size).toBe(0);
     expect(await told().undo!()).toEqual({ done: true });
@@ -298,13 +298,13 @@ describe("delete_node", () => {
     await nodesStore.getState().create("n2", { workspaceId: "w1", kind: "note", payload: { text: "" } });
     scenes.w1 = [...scenes.w1, node("note", "n2", 100)];
     expect(textOf(await call("batman", "delete_node", { node: "n2" }))).toBe("Quick note deleted. The user can put it back with Undo.");
-    expect(told().text).toBe("Batman deleted a quick note");
+    expect(told().text).toEqual({ who: "Batman", what: "Quick note", did: "deleted the quick note" });
   });
 
   it("deletes a file node, leaving the file, and says so", async () => {
     const result = await call("batman", "delete_node", { node: "f1" });
     expect(textOf(result)).toBe('File node "plan.md" deleted: the file itself is untouched. The user can put it back with Undo.');
-    expect(told().text).toBe('Batman deleted file node "plan.md"');
+    expect(told().text).toEqual({ who: "Batman", what: "plan.md", did: "took it off the canvas" });
     expect(standing("f1")).toBe(false);
     await told().undo!();
     expect(standing("f1")).toBe(true);
@@ -314,7 +314,7 @@ describe("delete_node", () => {
     await call("batman", "delete_node", { node: "out1" });
     const gone = scenes.w1;
     delete scenes.w1;
-    expect(await told().undo!()).toEqual({ done: false, why: "the canvas is not loaded" });
+    expect(await told().undo!()).toEqual({ done: false, why: "The canvas is not loaded" });
     scenes.w1 = gone;
   });
 
@@ -486,7 +486,7 @@ describe("create_group", () => {
     expect(scenes.w1).not.toBe(before);
     expect(writes).toBe(1);
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: frame.id, text: 'Batman grouped 2 agents as "Core"' });
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: frame.id, text: { who: "Batman", what: "Core", did: "grouped 2 agents" } });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(elementOf(frame.id).isDeleted).toBe(true);
     expect(elementOf("batman").frameId).toBeNull();
@@ -502,11 +502,11 @@ describe("create_group", () => {
     expect(textOf(result)).toContain("with Batman, Robin.");
     expect(elementOf("batman").frameId).toBe(frame.id);
     expect(elementOf("robin").frameId).toBe(frame.id);
-    expect(lastChange()).toMatchObject({ agentId: "chef", text: 'Chef grouped 2 agents as "Core"' });
+    expect(lastChange()).toMatchObject({ agentId: "chef", text: { who: "Chef", what: "Core", did: "grouped 2 agents" } });
     // One name, spelt in any case, and a member named twice is one.
     await call("batman", "create_group", { title: "Pair", members: ["KID", "kid", "dummyplane://terminal/ace"] });
     expect(liveFrames()).toHaveLength(2);
-    expect(lastChange().text).toBe('Batman grouped 2 agents as "Pair"');
+    expect(lastChange().text).toEqual({ who: "Batman", what: "Pair", did: "grouped 2 agents" });
   });
 
   it("takes in an output of one of them that stands away, beside its agent, and still counts agents", async () => {
@@ -521,7 +521,7 @@ describe("create_group", () => {
     expect(textOf(result)).toContain('output "Results"');
     expect(textOf(result)).toContain("Batman");
     expect(textOf(result)).toContain("Robin");
-    expect(lastChange().text).toBe('Batman grouped 2 agents as "Core"');
+    expect(lastChange().text).toEqual({ who: "Batman", what: "Core", did: "grouped 2 agents" });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(elementOf("out1")).toMatchObject({ frameId: null, ...stood });
     expect(elementOf(frame.id).isDeleted).toBe(true);
@@ -536,7 +536,7 @@ describe("create_group", () => {
     );
     expect(elementOf("chef").frameId).toBeNull();
     expect(elementOf("n1").frameId).toBeNull();
-    expect(lastChange().text).toBe('Batman grouped 2 agents as "Core"');
+    expect(lastChange().text).toEqual({ who: "Batman", what: "Core", did: "grouped 2 agents" });
   });
 
   it("refuses a Fleet and a quick note alone: they are left out, so there is nothing to group", async () => {
@@ -578,7 +578,7 @@ describe("create_group", () => {
     // Each group keeps its own agents.
     expect(elementOf("robin").frameId).toBe(api.frame.id);
     expect(elementOf("ace").frameId).toBe(web.frame.id);
-    expect(lastChange()).toMatchObject({ agentId: "batman", nodeId: nest.id, text: 'Batman grouped 2 groups as "Platform"' });
+    expect(lastChange()).toMatchObject({ agentId: "batman", nodeId: nest.id, text: { who: "Batman", what: "Platform", did: "grouped 2 groups" } });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(elementOf(nest.id).isDeleted).toBe(true);
     expect(dummyplaneOf(elementOf(api.frame.id)).nest).toBeUndefined();
@@ -617,7 +617,7 @@ describe("create_group", () => {
     // Name them all and it is a group.
     const result = await call("batman", "create_group", { title: "Core", members: ["batman", "robin", "kid", "ace"] });
     expect(result.isError).toBeUndefined();
-    expect(lastChange().text).toBe('Batman grouped 4 agents as "Core"');
+    expect(lastChange().text).toEqual({ who: "Batman", what: "Core", did: "grouped 4 agents" });
   });
 
   it("refuses drawings alone: a group holds one node at least", async () => {
@@ -650,7 +650,7 @@ describe("create_group", () => {
     await call("batman", "create_group", { title: "Core", members: ["batman", "robin"] });
     const [frame] = liveFrames();
     scenes.w1 = scenes.w1.map((e) => (e.id === "robin" ? ({ ...e, version: e.version + 1 } as ExcalidrawElement) : e));
-    expect(await lastChange().undo!()).toEqual({ done: false, why: "1 element was changed again since, so it stays as it is" });
+    expect(await lastChange().undo!()).toEqual({ done: false, why: "1 element changed again since" });
     expect(elementOf("robin").frameId).toBe(frame.id);
     expect(elementOf("batman").frameId).toBeNull();
     expect(elementOf(frame.id).isDeleted).toBe(true);
@@ -665,7 +665,7 @@ describe("create_group", () => {
     expect(fakeApi.updateScene.mock.calls[0][0]).toMatchObject({ captureUpdate: "immediately" });
     expect(elementOf("robin").frameId).toBe(frame.id);
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: frame.id, text: 'Batman grouped 2 agents as "Core"' });
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: frame.id, text: { who: "Batman", what: "Core", did: "grouped 2 agents" } });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(fakeApi.updateScene).toHaveBeenCalledTimes(2);
     expect(elementOf(frame.id).isDeleted).toBe(true);
@@ -722,7 +722,7 @@ describe("update_group", () => {
     const result = await call("batman", "update_group", { group: "API", add: ["Kid"] });
     expect(result.isError).toBeUndefined();
     expect(elementOf("kid").frameId).toBe(api.frame.id);
-    expect(lastChange().text).toBe('Batman added Kid to "API"');
+    expect(lastChange().text).toEqual({ who: "Batman", what: "API", did: "added Kid" });
   });
 
   it("renames a group, tells the user once, and its Undo gives the name back", async () => {
@@ -735,7 +735,7 @@ describe("update_group", () => {
     for (const e of before) if (e.id !== api.frame.id) expect(elementOf(e.id)).toBe(e);
     expect(writes).toBe(1);
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: api.frame.id, text: 'Batman renamed group "API" to "Core"' });
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: api.frame.id, text: { who: "Batman", what: "Core", did: "renamed it, was API" } });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(nameOf(elementOf(api.frame.id))).toBe("API");
   });
@@ -750,7 +750,7 @@ describe("update_group", () => {
     await call("batman", "update_group", { group: " THREE ", title: " Four " });
     expect(nameOf(elementOf(api.frame.id))).toBe("Four");
     expect(agentChanged).toHaveBeenCalledTimes(4);
-    expect(lastChange().text).toBe('Batman renamed group "Three" to "Four"');
+    expect(lastChange().text).toEqual({ who: "Batman", what: "Four", did: "renamed it, was Three" });
   });
 
   it("answers that it is so already: the same name, or members already in", async () => {
@@ -788,7 +788,7 @@ describe("update_group", () => {
     // The members stood where they were.
     expect(rectOf(elementOf("robin"))).toEqual(rectOf(api.elements[0]));
     expect(writes).toBe(1);
-    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: api.frame.id, text: 'Batman added Kid to "API"' });
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: api.frame.id, text: { who: "Batman", what: "API", did: "added Kid" } });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(elementOf("kid")).toMatchObject({ frameId: null, ...stood });
     expect(rectOf(elementOf(api.frame.id))).toEqual(frameWas);
@@ -802,7 +802,7 @@ describe("update_group", () => {
     expect(elementOf("kid").frameId).toBe(api.frame.id);
     expect(elementOf("outK").frameId).toBe(api.frame.id);
     expect(within(elementOf("outK"), elementOf(api.frame.id))).toBe(true);
-    expect(lastChange().text).toBe('Batman added Kid to "API"');
+    expect(lastChange().text).toEqual({ who: "Batman", what: "API", did: "added Kid" });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(elementOf("outK").frameId).toBeNull();
     expect(elementOf("kid").frameId).toBeNull();
@@ -833,7 +833,7 @@ describe("update_group", () => {
     const frame = elementOf(api.frame.id);
     expect(frame.isDeleted).toBe(false);
     expect(rectOf(frame)).toEqual(rectOf(groupAround("API", [at("terminal", "ace", 1952)]).frame));
-    expect(lastChange()).toMatchObject({ agentId: "batman", nodeId: api.frame.id, text: 'Batman took Robin out of "API"' });
+    expect(lastChange()).toMatchObject({ agentId: "batman", nodeId: api.frame.id, text: { who: "Batman", what: "API", did: "took out Robin" } });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(elementOf("robin").frameId).toBe(api.frame.id);
     expect(rectOf(elementOf(api.frame.id))).toEqual(rectOf(api.frame));
@@ -845,7 +845,7 @@ describe("update_group", () => {
     expect(textOf(result)).toBe('Done: you took Robin out of "Solo" (the group went with its last agent). The user was told once and can put it back with Undo.');
     expect(elementOf(group.frame.id).isDeleted).toBe(true);
     expect(elementOf("robin").frameId).toBeNull();
-    expect(lastChange().text).toBe('Batman took Robin out of "Solo" (the group went with its last agent)');
+    expect(lastChange().text).toEqual({ who: "Batman", what: "Solo", did: "took out Robin, the group is gone" });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(elementOf(group.frame.id).isDeleted).toBe(false);
     expect(elementOf("robin").frameId).toBe(group.frame.id);
@@ -860,7 +860,7 @@ describe("update_group", () => {
     expect(elementOf("outR").customData?.keptOut).toBe(true);
     expect(elementOf("robin").frameId).toBe(group.frame.id);
     expect(elementOf(group.frame.id).isDeleted).toBe(false);
-    expect(lastChange().text).toBe('Batman took output "Notes" out of "Solo"');
+    expect(lastChange().text).toEqual({ who: "Batman", what: "Solo", did: "took out an output" });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(elementOf("outR").frameId).toBe(group.frame.id);
     expect(elementOf("outR").customData?.keptOut).toBeUndefined();
@@ -874,7 +874,7 @@ describe("update_group", () => {
     expect(textOf(result)).toBe('Done: you took drawing d1a out of "API". The user was told once and can put it back with Undo.');
     expect(elementOf("d1a")).toMatchObject({ frameId: null, ...stood });
     expect(elementOf("robin").frameId).toBe(api.frame.id);
-    expect(lastChange().text).toBe('Batman took drawing d1a out of "API"');
+    expect(lastChange().text).toEqual({ who: "Batman", what: "API", did: "took out a drawing" });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(elementOf("d1a").frameId).toBe(api.frame.id);
   });
@@ -886,7 +886,7 @@ describe("update_group", () => {
     expect(textOf(result)).toBe(`Done: you ${text}. The user was told once and can put it back with Undo.`);
     expect(writes).toBe(1);
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(lastChange()).toMatchObject({ agentId: "batman", nodeId: api.frame.id, text: `Batman ${text}` });
+    expect(lastChange()).toMatchObject({ agentId: "batman", nodeId: api.frame.id, text: { who: "Batman", what: "Core", did: "renamed it, was API, added Kid, took out Robin" } });
     expect(nameOf(elementOf(api.frame.id))).toBe("Core");
     expect(elementOf("kid").frameId).toBe(api.frame.id);
     expect(elementOf("robin").frameId).toBeNull();
@@ -989,7 +989,7 @@ describe("update_group", () => {
   it("says in part what an Undo could not put back: a member changed again since keeps its place", async () => {
     await call("batman", "update_group", { group: "API", add: ["kid"], remove: ["robin"] });
     scenes.w1 = scenes.w1.map((e) => (e.id === "kid" ? ({ ...e, version: e.version + 1 } as ExcalidrawElement) : e));
-    expect(await lastChange().undo!()).toEqual({ done: false, why: "1 element was changed again since, so it stays as it is" });
+    expect(await lastChange().undo!()).toEqual({ done: false, why: "1 element changed again since" });
     expect(elementOf("kid").frameId).toBe(api.frame.id);
     expect(elementOf("robin").frameId).toBe(api.frame.id);
   });
@@ -1005,7 +1005,7 @@ describe("update_group", () => {
     expect(elementOf("kid").frameId).toBe(api.frame.id);
     expect(elementOf("robin").frameId).toBeNull();
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(lastChange().text).toBe('Batman added Kid to "API" and took Robin out of it');
+    expect(lastChange().text).toEqual({ who: "Batman", what: "API", did: "added Kid, took out Robin" });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(fakeApi.updateScene).toHaveBeenCalledTimes(2);
     expect(elementOf("kid")).toMatchObject({ frameId: null, ...stood });
@@ -1054,7 +1054,7 @@ describe("arrange_group", () => {
     expect(elementOf("batman")).toBe(before.find((e) => e.id === "batman"));
     expect(writes).toBe(1);
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: group.id, text: 'Batman arranged "API" (grid)' });
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: group.id, text: { who: "Batman", what: "API", did: "arranged it as a grid" } });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(stood()).toEqual(was);
     expect(elementOf(group.id).customData).toEqual(group.customData);
@@ -1065,7 +1065,7 @@ describe("arrange_group", () => {
     const result = await call("batman", "arrange_group", { group: "api", layout: " ROW " });
     expect(result.isError).toBeUndefined();
     expect(textOf(result)).toBe('Group "API" arranged (row). The user was told once and can put it back with Undo.');
-    expect(lastChange().text).toBe('Batman arranged "API" (row)');
+    expect(lastChange().text).toEqual({ who: "Batman", what: "API", did: "arranged it as one row" });
     expect(elementOf("robin").y).toBe(elementOf("ace").y);
     expect(elementOf("robin").x).not.toBe(elementOf("ace").x);
     expect(await lastChange().undo!()).toEqual({ done: true });
@@ -1073,7 +1073,7 @@ describe("arrange_group", () => {
     // The same group in a column.
     await call("chef", "arrange_group", { group: group.id, layout: "column" });
     expect(elementOf("robin").x).toBe(elementOf("ace").x);
-    expect(lastChange()).toMatchObject({ agentId: "chef", text: 'Chef arranged "API" (column)' });
+    expect(lastChange()).toMatchObject({ agentId: "chef", text: { who: "Chef", what: "API", did: "arranged it as one column" } });
   });
 
   it("follows the user's Arrange layout setting when it is given none, and names it", async () => {
@@ -1081,7 +1081,7 @@ describe("arrange_group", () => {
     const result = await call("batman", "arrange_group", { group: "API" });
     expect(textOf(result)).toBe('Group "API" arranged (row). The user was told once and can put it back with Undo.');
     expect(elementOf("robin").y).toBe(elementOf("ace").y);
-    expect(lastChange().text).toBe('Batman arranged "API" (row)');
+    expect(lastChange().text).toEqual({ who: "Batman", what: "API", did: "arranged it as one row" });
   });
 
   it("says it is arranged already, and tells nobody, when called again", async () => {
@@ -1120,7 +1120,7 @@ describe("arrange_group", () => {
     await call("batman", "arrange_group", { group: "API" });
     const arranged = rectOf(elementOf("robin"));
     scenes.w1 = scenes.w1.map((e) => (e.id === "robin" ? ({ ...e, version: e.version + 1 } as ExcalidrawElement) : e));
-    expect(await lastChange().undo!()).toEqual({ done: false, why: "1 element was changed again since, so it stays as it is" });
+    expect(await lastChange().undo!()).toEqual({ done: false, why: "1 element changed again since" });
     expect(rectOf(elementOf("robin"))).toEqual(arranged);
     expect(rectOf(elementOf("ace"))).toEqual(was.ace);
   });
@@ -1135,7 +1135,7 @@ describe("arrange_group", () => {
     expect(fakeApi.updateScene.mock.calls[0][0]).toMatchObject({ captureUpdate: "immediately" });
     expect(elementOf("robin").y).toBe(elementOf("ace").y);
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: group.id, text: 'Batman arranged "API" (row)' });
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: group.id, text: { who: "Batman", what: "API", did: "arranged it as one row" } });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(fakeApi.updateScene).toHaveBeenCalledTimes(2);
     expect(stood()).toEqual(was);
@@ -1179,7 +1179,7 @@ describe("ungroup", () => {
     expect(rectOf(elementOf("outR"))).toEqual(stood.outR);
     expect(stopTerminal).not.toHaveBeenCalled();
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: api.frame.id, text: 'Batman ungrouped "API"' });
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: api.frame.id, text: { who: "Batman", what: "API", did: "ungrouped it" } });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(elementOf(api.frame.id).isDeleted).toBe(false);
     for (const id of ["robin", "ace", "outR"]) expect(elementOf(id).frameId).toBe(api.frame.id);
@@ -1298,7 +1298,7 @@ describe("delete_group", () => {
     expect(elementOf("batman").isDeleted).toBe(false);
     expect(nodesStore.getState().isClosed("kid")).toBe(true);
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: team.frame.id, text: 'Batman deleted group "Team" (closed 2 agents)' });
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: team.frame.id, text: { who: "Batman", what: "Team", did: "deleted the group, closed 2 agents" } });
 
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(elementOf(team.frame.id).isDeleted).toBe(false);
@@ -1318,7 +1318,7 @@ describe("delete_group", () => {
     const result = await call("batman", "delete_group", { group: "Team" });
     expect(result.isError, textOf(result)).toBeUndefined();
     expect(elementOf("rex").isDeleted).toBe(true);
-    expect(lastChange().text).toBe('Batman deleted group "Team" (closed 3 agents)');
+    expect(lastChange().text).toEqual({ who: "Batman", what: "Team", did: "deleted the group, closed 3 agents" });
   });
 
   it("refuses a group holding the caller, the user's agent, one at work and a Fleet, naming each and suggesting ungroup: nothing stopped or written", async () => {
@@ -1429,7 +1429,7 @@ describe("delete_group", () => {
     const result = await call("batman", "delete_group", { group: "Docs" });
     expect(textOf(result)).toBe('Group "Docs" deleted. These stay on the canvas, in no group: output "Plan", file node "plan.md". The user was told once and can bring it back with Undo.');
     expect(stopped()).toEqual([]);
-    expect(lastChange().text).toBe('Batman deleted group "Docs"');
+    expect(lastChange().text).toEqual({ who: "Batman", what: "Docs", did: "deleted the group" });
     expect(elementOf("outB")).toMatchObject({ isDeleted: false, frameId: null });
   });
 
@@ -1446,7 +1446,7 @@ describe("delete_group", () => {
     const wire = wireOf("batman", "kid");
     await call("batman", "delete_group", { group: "Team" });
     scenes.w1 = scenes.w1.map((e) => (e.id === "batman" ? ({ ...e, x: e.x + 500, version: e.version + 1 } as ExcalidrawElement) : e));
-    expect(await lastChange().undo!()).toEqual({ done: false, why: "1 element was changed again since, so it stays as it is" });
+    expect(await lastChange().undo!()).toEqual({ done: false, why: "1 element changed again since" });
     expect(elementOf("kid").isDeleted).toBe(false);
     expect(elementOf(wire.id).isDeleted).toBe(false);
     expect(lists("batman", wire.id)).toBe(true);
@@ -1455,7 +1455,7 @@ describe("delete_group", () => {
   it("says in part what its Undo could not put back: an output moved since stays where it is", async () => {
     await call("batman", "delete_group", { group: "Team" });
     scenes.w1 = scenes.w1.map((e) => (e.id === "outK" ? ({ ...e, x: e.x + 500, version: e.version + 1 } as ExcalidrawElement) : e));
-    expect(await lastChange().undo!()).toEqual({ done: false, why: "1 element was changed again since, so it stays as it is" });
+    expect(await lastChange().undo!()).toEqual({ done: false, why: "1 element changed again since" });
     expect(elementOf("outK").frameId).toBeNull();
     expect(elementOf("kid")).toMatchObject({ isDeleted: false, frameId: team.frame.id });
   });

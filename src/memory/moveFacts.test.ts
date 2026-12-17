@@ -6,7 +6,7 @@ import type { Fact } from "./ipc";
 import { memoryStore } from "./memoryStore";
 import { moveFacts } from "./moveFacts";
 
-vi.mock("sonner", () => ({ toast: vi.fn() }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), info: vi.fn() }) }));
 
 let writes: Record<string, unknown>[];
 let refuse: Set<string>;
@@ -23,7 +23,8 @@ beforeEach(() => {
     return refuse.has(args.name as string) ? { status: "conflict", disk: "v:other" } : { status: "saved", version: `w${writes.length}` };
   });
   memoryStore.setState({ view: "learned", revision: 0 });
-  vi.mocked(toast).mockClear();
+  vi.mocked(toast.success).mockClear();
+  vi.mocked(toast.info).mockClear();
 });
 afterEach(() => clearMocks());
 
@@ -44,9 +45,9 @@ describe("moving facts to another subject", () => {
 
   it("says it once, with one Undo that puts each back from the version the move wrote", async () => {
     await moveFacts("p1", [fact("a", "tests"), fact("b", "Tests")], "testing");
-    expect(toast).toHaveBeenCalledTimes(1);
-    expect(toast).toHaveBeenCalledWith("2 facts moved to testing", expect.objectContaining({ description: undefined }));
-    const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledWith("2 facts moved to testing", expect.objectContaining({ description: undefined }));
+    const { action } = vi.mocked(toast.success).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
     writes = [];
     action.onClick();
     await vi.waitFor(() => expect(writes).toHaveLength(2));
@@ -59,12 +60,12 @@ describe("moving facts to another subject", () => {
   it("leaves a fact changed on the disk meanwhile as it is, and says how many", async () => {
     refuse.add("b");
     expect(await moveFacts("p1", [fact("a", "tests"), fact("b", "tests")], "testing")).toBe(1);
-    expect(toast).toHaveBeenCalledWith("Fact moved to testing", expect.objectContaining({ description: "1 fact was changed on the disk meanwhile and left as it was" }));
+    expect(toast.success).toHaveBeenCalledWith("Fact moved to testing", expect.objectContaining({ description: "1 changed on disk, left as it was" }));
   });
 
   it("says only the conflicts when nothing moved", async () => {
     refuse.add("a");
     expect(await moveFacts("p1", [fact("a", "tests")], "testing")).toBe(0);
-    expect(toast).toHaveBeenCalledWith("1 fact was changed on the disk meanwhile and left as it was");
+    expect(toast.info).toHaveBeenCalledWith("1 fact left as it was", { description: "Changed on disk meanwhile" });
   });
 });

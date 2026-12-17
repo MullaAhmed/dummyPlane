@@ -33,7 +33,7 @@ export function NoAgent() {
   const copy = (id: AgentId) =>
     void navigator.clipboard.writeText(AGENT_INSTALLS[id]!.command).then(
       () => toast.success(t.copied),
-      () => toastError(t.copyFailed),
+      () => toastError(t.copyFailed, { next: t.copyFailedNext }),
     );
   const install = (agent: AgentId) => {
     setAsked(null);

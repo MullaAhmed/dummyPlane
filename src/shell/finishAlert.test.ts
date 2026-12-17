@@ -22,13 +22,14 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { readSource } from "@/theme/cssBlocks";
 import { onRecord, type Recorded } from "@/notifications/capture";
+import { notificationsStore } from "@/notifications/store";
 import { installFinishAlerts, MAX_SUMMARY, MIN_WORK_MS, SETTLE_MS, summaryLine } from "./finishAlert";
 
 const win = vi.hoisted(() => ({ isFocused: vi.fn(() => Promise.resolve(false)) }));
 vi.mock("@tauri-apps/api/window", () => ({ getCurrentWindow: () => win }));
 vi.mock("@tauri-apps/plugin-notification", () => ({ sendNotification: vi.fn() }));
 // The store saves what changes and says so with toast.error when it cannot: no database here.
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), dismiss: vi.fn() }) }));
 vi.mock("@/commands/goToRun", () => ({ goToAgent: vi.fn() }));
 vi.mock("@/canvas/arrive", () => ({ nodeInSight: vi.fn(() => false) }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -381,7 +382,7 @@ describe("where it shows", () => {
     await turn("batman", LONG);
     expect(sendNotification).not.toHaveBeenCalled();
     // "Ready" is in the title: the toast does not say it again under it.
-    expect(toast).toHaveBeenCalledExactlyOnceWith("Batman · Ready", { action: { label: "Show", onClick: expect.any(Function) } });
+    expect(toast).toHaveBeenCalledExactlyOnceWith("Batman · Ready", expect.objectContaining({ description: undefined, duration: undefined, closeButton: false, action: { label: "Show", onClick: expect.any(Function) } }));
     const action = vi.mocked(toast).mock.calls[0][1]!.action as unknown as { onClick: () => void };
     action.onClick();
     expect(goToAgent).toHaveBeenCalledWith(expect.objectContaining({ id: "batman", workspaceId: "w1" }));
@@ -404,7 +405,7 @@ describe("where it shows", () => {
     projectsStore.setState({ view: "home" });
     signalFinish({ nodeId: "batman", state: "blocked", summary: "Needs a key" });
     await vi.advanceTimersByTimeAsync(0);
-    expect(toast).toHaveBeenCalledExactlyOnceWith("Batman · Blocked", { description: "Needs a key" });
+    expect(toast).toHaveBeenCalledExactlyOnceWith("Batman · Blocked", expect.objectContaining({ description: "Needs a key", action: undefined, duration: Infinity, closeButton: true }));
   });
 
   it("as no Windows notification when those are off", async () => {
@@ -439,6 +440,24 @@ describe("the notification panel", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(toast).toHaveBeenCalledWith("Batman · Blocked", expect.objectContaining({ description: "Needs a key" }));
     expect(panel()).toEqual([{ type: "finished", kind: "warning", title: "Batman · Blocked", description: "Needs a key", context: { nodeId: "batman", workspaceId: "w1" }, read: false }]);
+  });
+
+  it("keeps the toast of a blocked agent until its news is read, whatever the other agents do meanwhile", async () => {
+    // The bell's own store, as boot connects it.
+    const stop = onRecord((n) => notificationsStore.getState().add(n));
+    win.isFocused.mockResolvedValue(true);
+    workspacesStore.setState({ activeId: "w2" });
+    signalFinish({ nodeId: "batman", state: "blocked", summary: "Needs a key" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(toast).toHaveBeenCalledWith("Batman · Blocked", expect.objectContaining({ id: "finish:batman", duration: Infinity }));
+    vi.mocked(toast.dismiss).mockClear();
+    agentActivityStore.getState().apply({ nodeId: "robin", activity: "working", since: 1 });
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(toast.dismiss).not.toHaveBeenCalled();
+    notificationsStore.getState().markAllRead();
+    expect(toast.dismiss).toHaveBeenCalledWith("finish:batman");
+    stop();
+    notificationsStore.setState({ entries: [] });
   });
 
   it("keeps a finish the user was looking at, read already, with no toast", async () => {

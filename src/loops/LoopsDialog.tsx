@@ -174,7 +174,7 @@ export function LoopsDialog() {
     try {
       const result = await loopsStore.getState().restore(deleted.loop, deleted.index);
       if (result === "full") {
-        toastError(messages(loopsMessages).dialog.full);
+        toastError(messages(loopsMessages).dialog.full, { next: messages(loopsMessages).dialog.fullNext });
         return;
       }
       setDeleted(null);
@@ -201,7 +201,7 @@ export function LoopsDialog() {
     try {
       // Saved in the open project: a loop placed in none becomes its own.
       const result = await loopsStore.getState().save({ ...checked.loop, id: form.id ?? crypto.randomUUID(), projectId: projectId ?? "" });
-      if (result === "full") toastError(messages(loopsMessages).dialog.full);
+      if (result === "full") toastError(messages(loopsMessages).dialog.full, { next: messages(loopsMessages).dialog.fullNext });
       else setForm(null);
     } catch (e) {
       toastError(messages(loopsMessages).dialog.failed, { error: e });

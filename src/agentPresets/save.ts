@@ -1,5 +1,5 @@
 import { messages } from "@/i18n";
-import { toastError } from "@/lib/errorToast";
+import { logError, toastError } from "@/lib/errorToast";
 import { agentPresetsMessages } from "./messages";
 import { markSaved } from "./savedStore";
 import { agentPresetsStore, PresetError, type PresetErrorCode } from "./store";
@@ -9,6 +9,14 @@ import type { AgentPreset, AgentPresetPatch } from "./types";
 export function presetErrorText(error: PresetError): string {
   const words = messages(agentPresetsMessages).errors[error.code];
   return typeof words === "function" ? words(error.subject ?? "") : words;
+}
+
+/** A save that failed, told: a refusal of the store in its words (its code goes to the log alone), anything else with its own. */
+function toastSaveFailure(error: unknown) {
+  const t = messages(agentPresetsMessages);
+  if (!(error instanceof PresetError)) return void toastError(t.saveFailed, { error, next: t.saveNext });
+  logError(t.saveFailed, error);
+  toastError(t.saveFailed, { next: presetErrorText(error) });
 }
 
 /**
@@ -22,7 +30,6 @@ export async function savePreset(
   change: AgentPresetPatch | ((preset: AgentPreset) => AgentPresetPatch | null),
   inline: readonly PresetErrorCode[] = [],
 ): Promise<PresetError | null> {
-  const t = messages(agentPresetsMessages);
   const store = agentPresetsStore.getState();
   const current = store.get(projectId, id);
   if (!current) return null;
@@ -34,18 +41,17 @@ export async function savePreset(
     return null;
   } catch (error) {
     if (error instanceof PresetError && inline.includes(error.code)) return error;
-    toastError(t.saveFailed, { error, next: error instanceof PresetError ? presetErrorText(error) : t.saveNext });
+    toastSaveFailure(error);
     return null;
   }
 }
 
 /** Runs a change of the presets (create, duplicate, delete, a mark), a failure said in a toast; its result, or undefined. */
 export async function presetsChange<T>(run: () => Promise<T>): Promise<T | undefined> {
-  const t = messages(agentPresetsMessages);
   try {
     return await run();
   } catch (error) {
-    toastError(t.saveFailed, { error, next: error instanceof PresetError ? presetErrorText(error) : t.saveNext });
+    toastSaveFailure(error);
     return undefined;
   }
 }

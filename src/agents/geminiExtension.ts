@@ -34,7 +34,7 @@ export async function linkGemini(): Promise<boolean> {
   try {
     await linkGeminiExtension();
     geminiExtensionStore.setState({ linked: true });
-    toast.success(t.linked(cli));
+    toast.success(t.linked(cli), { description: t.linkedNext });
     return true;
   } catch (error) {
     toastError(t.failed(cli), { error });

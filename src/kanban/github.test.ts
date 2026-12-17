@@ -130,9 +130,9 @@ describe("syncBoard", () => {
       github_project_statuses: () => ["To do", "In progress", "Done"],
     });
     expect(await syncBoard("b")).toBe(true);
-    expect(toast.warning.mock.calls.map(([text]) => text)).toEqual([
-      "Not every issue of o/r was read: it has more open or recently closed ones than a sync takes, and the others are not on the board",
-      "Read 1 of the Project's 812 items: the others are not on the board",
+    expect(toast.warning.mock.calls).toEqual([
+      ["Some issues were left out", { description: "A sync reads the newest 200 of o/r" }],
+      ["Some Project items were left out", { description: "Only 1 of 812 is on the board" }],
     ]);
   });
 
@@ -150,7 +150,7 @@ describe("syncBoard", () => {
     projectsStore.setState({ activeId: null });
     expect(await syncBoard("b")).toBe(false);
     expect(calls).toEqual([]);
-    expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "No project is open: GitHub is reached from a project's folder", description: "" }]);
+    expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "No project is open", description: "Open one to use GitHub" }]);
   });
 
   it("tells a gh failure and leaves the board as it was", async () => {
@@ -338,7 +338,7 @@ describe("moveCardWithGithub", () => {
     await moveCardWithGithub("b", "k1", "done");
     expect(calls).toEqual([]);
     expect(board().columns.find((c) => c.id === "done")!.cardIds).toEqual(["k1"]);
-    expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "No project is open: GitHub is reached from a project's folder", description: "" }]);
+    expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "No project is open", description: "Open one to use GitHub" }]);
     // Within its column, or unlinked, nothing has to follow: nothing is said.
     toast.error.mockClear();
     await moveCardWithGithub("b", "k1", "done", 0);
@@ -366,7 +366,7 @@ describe("createIssueForCard", () => {
     expect(await createIssueForCard("b", "k2")).toBe(false);
     expect(calls).toEqual([]);
     expect(board().cards.k2.github).toBeUndefined();
-    expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "No project is open: GitHub is reached from a project's folder", description: "" }]);
+    expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "No project is open", description: "Open one to use GitHub" }]);
   });
 
   it("does nothing for a card already linked", async () => {

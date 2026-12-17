@@ -94,12 +94,12 @@ async function deliverBrief(nodeId: string, agent: AgentId, text: string) {
       held: holdFor(nodeId),
     });
     if (!ready || !isRunning(nodeId)) {
-      toastError(t.notReady);
+      toastError(t.notReady, { next: t.notReadyNext });
       return;
     }
     await ptySendText(nodeId, text);
   } catch (error) {
-    toastError(t.notReady, { error });
+    toastError(t.notReady, { error, next: t.notReadyNext });
   }
 }
 
@@ -135,7 +135,7 @@ export async function startHarnessReview(projectId: string): Promise<void> {
     }
     watchFirstQuestion(nodeId, agent);
     arrive(nodeId);
-    toast(t.started(name));
+    toast.success(t.started(name));
     void deliverBrief(nodeId, agent, analystBrief(project, sessions));
   } catch (error) {
     toastError(t.failed, { error });

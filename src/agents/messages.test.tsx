@@ -67,10 +67,10 @@ describe("catalogs in English", () => {
   });
 
   it("words the broadcast warnings and the pause toasts", () => {
-    expect(skippedText(["Cyborg"])).toBe("1 stopped agent ignored: Cyborg");
-    expect(skippedText(["Cyborg", "Flash"])).toBe("2 stopped agents ignored: Cyborg, Flash");
-    expect(waitingText(["Aquaman"])).toBe("1 waiting agent ignored: Aquaman — answer it in its terminal");
-    expect(unsuitedText(["Cyborg"])).toBe("1 terminal without an agent ignored: Cyborg — a / command only goes to agents");
+    expect(skippedText(["Cyborg"])).toEqual({ title: "1 stopped agent skipped", description: "Cyborg" });
+    expect(skippedText(["Cyborg", "Flash"])).toEqual({ title: "2 stopped agents skipped", description: "Cyborg, Flash" });
+    expect(waitingText(["Aquaman"])).toEqual({ title: "1 waiting agent skipped", description: "Aquaman: answer in its terminal" });
+    expect(unsuitedText(["Cyborg"])).toEqual({ title: "1 plain terminal skipped", description: "Cyborg: / commands only go to agents" });
     expect(skippedText([])).toBeNull();
     expect(pausedText(0)).toBe("No running agent to pause");
     expect(pausedText(3)).toBe("3 agents paused");

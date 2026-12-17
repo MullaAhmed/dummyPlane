@@ -10,7 +10,7 @@ import { freeTypeName } from "@/fleetTypes/rosterEdit";
 import { fleetTypesStore } from "@/fleetTypes/store";
 import type { FleetRole } from "@/fleetTypes/types";
 import { messages } from "@/i18n";
-import { toastError } from "@/lib/errorToast";
+import { logError, toastError } from "@/lib/errorToast";
 import { aboutOf, factNamed, nameFrom, sameText } from "@/memory/facts";
 import { memoryInstructions, memoryLearned, memoryRemoveFact, memoryWriteFact, memoryWriteInstructions, type Fact, type FactFields } from "@/memory/ipc";
 import { memoryChanged } from "@/memory/memoryStore";
@@ -108,7 +108,11 @@ export async function acceptSuggestion(projectId: string, id: string): Promise<v
       try {
         proposalId = await proposePreset(projectId, suggestion, draft);
       } catch (error) {
-        toastError(a.presetFailed, { error, next: error instanceof PresetError ? presetErrorText(error) : undefined });
+        if (error instanceof PresetError) {
+          // The store's refusal in its words; its code goes to the log alone.
+          logError(a.presetFailed, error);
+          toastError(a.presetFailed, { next: presetErrorText(error) });
+        } else toastError(a.presetFailed, { error });
         return;
       }
       if (proposalId === null) {
@@ -151,7 +155,7 @@ export async function acceptSuggestion(projectId: string, id: string): Promise<v
     case "plugin": {
       // An id from an agent, maybe read in a transcript: only one the install path takes reaches a terminal, verbatim.
       if (!canInstallPlugin(draft.plugin)) {
-        toastError(a.pluginRefused(draft.plugin));
+        toastError(a.pluginRefused, { next: a.pluginRefusedWhy(draft.plugin) });
         return;
       }
       const nodeId = await installPresetPlugin(draft.plugin);

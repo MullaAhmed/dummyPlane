@@ -144,7 +144,7 @@ function OvernightForm({ nodeId, onOpenChange, instant }: { nodeId: string; onOp
     await nightSession(nodeId, { permission: session?.permission, linear: true });
     const o = messages(missionMessages).overnight;
     if (session?.agent === "codex") {
-      toast.info(o.linearStepsCodex, { duration: 12_000 });
+      toast.info(o.linearStepsCodex, { description: o.linearStepsCodexNext, duration: 12_000 });
       codexLinearLogin().then(
         () => toast.success(o.linearSigned),
         (error: unknown) => toastError(o.linearFailed, { error }),
@@ -153,7 +153,7 @@ function OvernightForm({ nodeId, onOpenChange, instant }: { nodeId: string; onOp
     }
     showNode(nodeId);
     focusTerminal(nodeId);
-    toast.info(o.linearSteps, { duration: 12_000 });
+    toast.info(o.linearSteps, { description: o.linearStepsNext, duration: 12_000 });
   };
 
   return (

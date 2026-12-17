@@ -27,9 +27,9 @@ function worded(base: Omit<Command, "label" | "keywords">, label: () => string, 
 async function deploy(preset: TeamPreset) {
   const result = await deployPreset(preset, await liveDeployDeps());
   const t = text().toast;
-  toast.success(t.deployed(preset.name, result));
-  if (result.substituted > 0) toast.warning(t.substituted(result.substituted));
-  if (result.fleetsSkipped > 0) toast.warning(t.fleetsSkipped(result.fleetsSkipped, fleetCliNames()));
+  toast.success(t.deployed(preset.name), { description: t.deployedCounts(result) });
+  if (result.substituted > 0) toast.warning(t.substituted(result.substituted), { description: t.substitutedNext(result.substituted) });
+  if (result.fleetsSkipped > 0) toast.warning(t.fleetsSkipped(result.fleetsSkipped), { description: t.fleetsSkippedNext(fleetCliNames()) });
 }
 
 /**
@@ -68,10 +68,10 @@ export function presetCommands(presets: readonly TeamPreset[]): Command[] {
           // preset saved meanwhile under its name (both are kept, the one taken back renamed).
           const undo = async () => {
             const name = await presetsStore.getState().restore(preset, index);
-            if (name === null) toastError(text().toast.full);
-            else if (name !== preset.name) toast(text().toast.restoredAs(name));
+            if (name === null) toastError(text().toast.full, { next: text().toast.fullNext });
+            else if (name !== preset.name) toast.success(text().toast.restoredAs(name), { description: text().toast.restoredAsNext });
           };
-          toast(text().toast.removed(preset.name), {
+          toast.success(text().toast.removed(preset.name), {
             action: {
               label: text().toast.undo,
               onClick: () => void undo().catch((error: unknown) => toastError(text().toast.failed, { error })),

@@ -102,7 +102,7 @@ describe("the registry", () => {
     const error = vi.spyOn(toast, "error").mockImplementation(() => "");
     const failing: Command = { ...command("canvas.overview"), run: () => Promise.reject(new Error("canvas absent")) };
     runCommand(failing, busy);
-    await vi.waitFor(() => expect(errorToasts(error)).toEqual([{ title: "Overview failed", description: "canvas absent" }]));
+    await vi.waitFor(() => expect(errorToasts(error)).toEqual([{ title: "Could not run “Overview”", description: "canvas absent" }]));
   });
 });
 

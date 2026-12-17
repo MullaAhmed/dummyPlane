@@ -8,8 +8,6 @@ export const outputMessages = defineMessages({
   /** What the verdict's mark is called, for a screen reader: the mark is a shape, not only a colour. */
   verdict: { success: "Verdict: success", warning: "Verdict: warning", danger: "Verdict: error", info: "Verdict: note", neutral: "Verdict" },
   fromGone: "From an agent no longer on the canvas",
-  /** Said to the person with the notice of an output shown or updated that reads badly: the first note's gist, how many more, and that the agent was told (its answer carries them in full). */
-  readsBadly: (actor: string, first: string, more: number) => `It may be hard to read: ${first}${more > 0 ? ` (and ${more} more)` : ""}. ${actor} was told.`,
   updated: (when: string) => `Updated ${when}`,
   enlarge: "Open in a tab",
   /** In its tab: back to the output on its canvas. */
@@ -22,8 +20,11 @@ export const outputMessages = defineMessages({
   showOutput: "Show output",
   close: "Close",
   copied: "Copied",
-  linkCopied: "Link copied: paste it to an agent, it reads it with read_node",
+  linkCopied: "Link copied",
+  linkCopiedNext: "Paste it to an agent",
   copyFailed: "Could not copy to the clipboard",
-  sent: (label: string, name: string) => `“${label}” sent to ${name}`,
-  notSent: (name: string) => `${name} is not running: nothing was sent`,
+  // The button's own label goes under it.
+  sent: (name: string) => `Sent to ${name}`,
+  notSent: "Nothing was sent",
+  notSentNext: (name: string) => `${name} is not running`,
 });

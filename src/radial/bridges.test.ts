@@ -16,7 +16,7 @@ import {
   ungroupDrawings,
 } from "./bridges";
 
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), info: vi.fn() }) }));
 
 let box: HTMLElement;
 let canvas: HTMLCanvasElement;
@@ -80,17 +80,17 @@ describe("Excalidraw's own actions, driven from outside", () => {
     clipboard(async () => [textItem("hello")]);
     await pasteOnCanvasAt({ x: 40, y: 50 });
     expect(seen).toEqual([]);
-    expect(toast).toHaveBeenCalledWith("Cannot paste here: a node is under this point");
+    expect(toast.info).toHaveBeenCalledWith("Cannot paste here", { description: "A node is under this point" });
     vi.restoreAllMocks();
   });
 
   it("says when the clipboard is empty or cannot be read, and pastes nothing", async () => {
     clipboard(async () => []);
     await pasteOnCanvasAt({ x: 1, y: 1 });
-    expect(toast).toHaveBeenCalledWith("The clipboard is empty");
+    expect(toast.info).toHaveBeenCalledWith("The clipboard is empty");
     clipboard(() => Promise.reject(new Error("denied")));
     await pasteOnCanvasAt({ x: 1, y: 1 });
-    expect(toast.error).toHaveBeenCalledWith("Could not read the clipboard");
+    expect(toast.error).toHaveBeenCalledWith("Could not read the clipboard", expect.anything());
     expect(seen).toEqual([]);
   });
 
@@ -100,7 +100,7 @@ describe("Excalidraw's own actions, driven from outside", () => {
     clipboard(async () => [{ types: ["image/png"], getType: async () => new Blob([], { type: "image/png" }) }]);
     expect(await readClipboardText()).toBeNull();
     // An image is not an empty clipboard.
-    expect(toast).toHaveBeenCalledWith("No text on the clipboard");
+    expect(toast.info).toHaveBeenCalledWith("No text on the clipboard");
   });
 
   it("starts a text at the point by a double-click on the canvas, with the selection tool and nothing selected (final review)", async () => {

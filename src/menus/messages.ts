@@ -81,7 +81,7 @@ export const menusMessages = defineMessages({
     down: "Move down",
   },
   reset: "Reset this menu",
-  resetDone: (menu: string) => `${menu} is back to its default`,
+  resetDone: (menu: string) => `${menu} reset`,
   undo: "Undo",
   resetAll: "Reset all menus…",
   resetAllTitle: "Reset every menu?",

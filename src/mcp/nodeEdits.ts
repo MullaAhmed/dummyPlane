@@ -1,4 +1,5 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import type { ChangeLine } from "@/agents/changeLine";
 import { agentChanged, type UndoOutcome } from "@/agents/agentChanges";
 import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
 import { missionGroups } from "@/agents/agentLinks";
@@ -186,7 +187,7 @@ function deleteNode(callerId: string, args: Record<string, unknown>): ToolResult
     if (stored) return refused(d.other(id, stored));
     return refused(framesFromScene(elements).filter(isGroup).some((frame) => frame.id === id) ? d.group(id) : d.drawing(id));
   }
-  let text: string;
+  let text: ChangeLine;
   let answer: string;
   switch (record.kind) {
     case "output":
@@ -325,6 +326,17 @@ function memberName(element: ExcalidrawElement): string {
   }
 }
 
+/** A member as the user is told of it in the group's change: an agent or a Fleet by its name, an item by its kind. */
+function memberForUser(element: ExcalidrawElement): string {
+  const m = messages(editMessages).groupItem;
+  const record = nodesStore.getState().nodes[element.id];
+  if (record?.kind === "terminal" || record?.kind === "fleet") return nodeNameOf(record) || m.other;
+  if (record?.kind === "output") return m.output;
+  if (record?.kind === "kanban") return m.board;
+  if (record?.kind === "file") return m.file;
+  return nodeKindOf(element) ? m.other : m.drawing;
+}
+
 /** The name a group goes by in a text: its own, else its id. */
 const groupTitle = (elements: readonly ExcalidrawElement[], groupId: string) => {
   const frame = elements.find((e) => e.id === groupId);
@@ -335,7 +347,7 @@ const groupTitle = (elements: readonly ExcalidrawElement[], groupId: string) => 
  * The scene write of a group tool, told to the user once with an Undo of exactly that write (`sceneUndo`): what the
  * scene holds right after it is what the Undo compares with.
  */
-function writeTold(callerId: string, workspaceId: string, nodeId: string, before: readonly ExcalidrawElement[], next: readonly ExcalidrawElement[], text: string) {
+function writeTold(callerId: string, workspaceId: string, nodeId: string, before: readonly ExcalidrawElement[], next: readonly ExcalidrawElement[], text: ChangeLine) {
   const scene = sceneAccess(workspaceId);
   if (!scene) return false;
   scene.write(next);
@@ -444,6 +456,10 @@ function updateGroup(callerId: string, args: Record<string, unknown>): ToolResul
     const element = byId.get(id);
     return element ? memberName(element) : `"${id}"`;
   };
+  const shown = (id: string) => {
+    const element = byId.get(id);
+    return element ? memberForUser(element) : messages(editMessages).groupItem.drawing;
+  };
   const both = add.find((id) => remove.includes(id));
   if (both) return refused(g.both(told(both)));
   if ((add.length > 0 || remove.length > 0) && group.nest) return refused(g.nestMembers(name));
@@ -492,7 +508,8 @@ function updateGroup(callerId: string, args: Record<string, unknown>): ToolResul
   const now = renamed ? title!.trim() : name;
   const gone = !next.some((e) => e.id === group.id && !e.isDeleted);
   const what = messages(editMessages).groupChanges(now, renamed ? name : null, joining.map(told), remove.map(told), gone);
-  if (!writeTold(callerId, workspaceId, group.id, elements, next, messages(editMessages).change.groupUpdated(actorOf(callerId), what))) return refused(t().reach.noCanvas);
+  const edits = messages(editMessages).groupEdits(renamed ? name : null, joining.map(shown), remove.map(shown), gone);
+  if (!writeTold(callerId, workspaceId, group.id, elements, next, messages(editMessages).change.groupUpdated(actorOf(callerId), now, edits))) return refused(t().reach.noCanvas);
   return said(g.updated(what));
 }
 
@@ -527,7 +544,7 @@ function arrangeGroup(callerId: string, args: Record<string, unknown>): ToolResu
     agentId: callerId,
     workspaceId,
     nodeId: group.id,
-    text: messages(editMessages).change.groupArranged(actorOf(callerId), name, stands),
+    text: messages(editMessages).change.groupArranged(actorOf(callerId), name, messages(editMessages).layoutWords[stands] ?? ""),
     undo: sceneUndo(workspaceId, before, after),
   });
   return said(g.arranged(name, stands));

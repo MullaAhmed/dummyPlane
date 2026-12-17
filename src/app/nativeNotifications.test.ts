@@ -45,7 +45,6 @@ describe("the Windows notifications setting", () => {
     vi.mocked(setSetting).mockRejectedValue(new Error("disk full"));
     await setNativeNotifications(false);
     expect(enabled()).toBe(false);
-    expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "Could not save the setting", description: expect.stringContaining("disk full") }]);
-    expect(errorToasts(vi.mocked(toast.error))[0].description).toContain("It applies for now");
+    expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "Could not save the setting", description: expect.stringContaining("It applies until dummyPlane restarts") }]);
   });
 });

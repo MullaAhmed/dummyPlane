@@ -1,8 +1,8 @@
-import { toast } from "sonner";
 import { isClosedNode } from "@/agents/closedNode";
 import { dialogText, pendingDialog } from "@/agents/dialogs";
 import { hasReported, hasSpawnedAtWork, isLaunching, spawnedByOf } from "@/agents/spawnFamily";
 import { talk } from "@/agents/talkWires";
+import { openAgent } from "@/agents/waitingAgents";
 import { cardsLeft } from "@/kanban/carriedCards";
 import { messages } from "@/i18n";
 import { agentMessages } from "@/mcp/messages";
@@ -14,8 +14,10 @@ import { usageStore } from "@/usage/usageStore";
 import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
 import { isManagerRecord, nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
 import { isRestarting, isRunning, statusOf } from "@/store/terminalStatus";
+import { shellMessages } from "@/shell/messages";
 import { notify } from "./events";
 import { missionMessages } from "./messages";
+import { showWaitToast } from "./missionToasts";
 import type { Member, Mission } from "./mission";
 import { phasesLeft } from "./phases";
 import { countsMerged, teammateAtWork } from "./sharedGroups";
@@ -145,15 +147,20 @@ function once(key: string, stall: string, seen: Set<string>): boolean {
 }
 
 /** The user hears an agent has waited for them long: a popup, the panel's entry, and the system's notification. */
-function tellUser(nodeId: string, min: number, what: string | undefined, login: boolean) {
+function tellUser(nodeId: string, since: number, login: boolean) {
   const record = nodesStore.getState().nodes[nodeId];
   const t = messages(missionMessages);
-  const title = t.stuckTitle(nodeNameOf(record) || "An agent", min);
-  const description = login ? t.stuckLogin : t.stuckQuestion(what);
-  toast.warning(title, { description });
+  const title = t.stuckTitle(nodeNameOf(record) || "An agent", formatClock(since, Date.now()));
+  const description = login ? t.stuckLogin : t.stuckQuestion(agentActivityStore.getState().activities[nodeId]?.message);
+  const agent = openAgent(nodeId);
+  showWaitToast(`stuck:${nodeId}`, title, () => (login ? needsLogin(nodeId) : waitingSince(nodeId) !== null), {
+    description,
+    // Imported late, as everywhere in the missions: the commands reach into them.
+    action: agent ? { label: t.show, onClick: () => void import("@/commands/goToRun").then(({ goToAgent }) => goToAgent(agent)) } : undefined,
+  });
   recordNotification({ type: "question", kind: "warning", title, description, context: { nodeId, workspaceId: record?.workspaceId } });
   // A window away is where a login that ran out overnight goes unseen. Imported late: it needs the app's window.
-  void import("@/shell/waitingAlert").then(({ alertStuck }) => alertStuck(nodeId, title, description)).catch(() => undefined);
+  void import("@/shell/waitingAlert").then(({ alertStuck }) => alertStuck(nodeId, title, login ? description : messages(shellMessages).notification.question)).catch(() => undefined);
 }
 
 /** A member whose sub-task is open: typed, not reported, not handed over, not dropped. */
@@ -214,7 +221,7 @@ function checkMember(fleetId: string, member: Member, now: number, seen: Set<str
     const what = dialogText(pendingDialog(id));
     talk(id, runner);
     notify(runner, lines.heldLong(member.name, minutes(now - held), what));
-    tellUser(id, minutes(now - held), what, false);
+    tellUser(id, held, false);
     return;
   }
   const idle = idleSince(id);
@@ -224,7 +231,7 @@ function checkMember(fleetId: string, member: Member, now: number, seen: Set<str
     if (!once(`login:${id}`, String(idle), seen)) return;
     talk(id, runner);
     notify(runner, lines.memberLogin(member.name, minutes(waited)));
-    tellUser(id, minutes(waited), undefined, true);
+    tellUser(id, idle, true);
     return;
   }
   // At its usage limit it is told on its own, and counted from the reset once the limit lifted.
@@ -241,11 +248,11 @@ function checkLeaders(fleetId: string, mission: Mission, now: number, seen: Set<
   const lines = messages(agentMessages).lines;
   for (const id of new Set([fleetId, mission.manager].filter((x): x is string => !!x))) {
     const held = waitingSince(id);
-    if (held !== null && now - held >= HELD_MS && once(`held:${id}`, String(held), seen)) tellUser(id, minutes(now - held), dialogText(pendingDialog(id)), false);
+    if (held !== null && now - held >= HELD_MS && once(`held:${id}`, String(held), seen)) tellUser(id, held, false);
     const idle = idleSince(id);
     if (idle === null || now - idle < LOGIN_MS || !needsLogin(id) || !once(`login:${id}`, String(idle), seen)) continue;
     if (id !== fleetId) notify(fleetId, lines.managerLogin(nodeNameOf(nodesStore.getState().nodes[id]), minutes(now - idle)));
-    tellUser(id, minutes(now - idle), undefined, true);
+    tellUser(id, idle, true);
   }
 }
 
@@ -364,7 +371,7 @@ function tellLimit(ids: string[]) {
   const t = messages(missionMessages);
   const title = t.limitTitle(first?.resets ?? null);
   const description = t.limitBody(names, limitHeld());
-  toast.warning(title, { description });
+  showWaitToast("usage-limit", title, () => ids.some((id) => limitOf(id)), { description });
   recordNotification({ type: "question", kind: "warning", title, description, context: { workspaceId: nodes[ids[0]]?.workspaceId } });
   void import("@/shell/waitingAlert").then(({ alertStuck }) => alertStuck(ids[0], title, description)).catch(() => undefined);
 }

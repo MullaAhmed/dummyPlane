@@ -37,9 +37,10 @@ export function doneCards(board: KanbanPayload): number | null {
  */
 function alertDone(boardId: string, record: Extract<NodeRecord, { kind: "kanban" }>, count: number) {
   const t = messages(shellMessages).boardDoneAlert;
-  const title = t.title(count);
+  const title = t.title;
+  const description = t.finished(count);
   const { workspaceId } = record;
-  recordNotification({ type: "board", kind: "success", title, context: { nodeId: boardId, workspaceId } });
+  recordNotification({ type: "board", kind: "success", title, description, context: { nodeId: boardId, workspaceId } });
   // Show reaches a board of the project on screen: one of another project (an agent moved its cards) is the panel
   // row's to reach, which opens its project first. A pending arrival for a workspace not loaded would fire later.
   const canShow = () => projectsStore.getState().view === "project" && workspacesStore.getState().workspaces.some((w) => w.id === workspaceId);
@@ -50,7 +51,7 @@ function alertDone(boardId: string, record: Extract<NodeRecord, { kind: "kanban"
       // The board is in view, in the focused window: the user sees it done, and the toast says so.
       if (projectsStore.getState().view === "project" && workspacesStore.getState().activeId === workspaceId && nodeInSight(boardId)) notificationsStore.getState().markBoardRead(boardId);
       const name = record.payload.title || t.board;
-      toast.success(title, canShow() ? { action: { label: t.show, onClick: () => canShow() && goToNode(workspaceId, boardId, name) } } : undefined);
+      toast.success(title, { description, action: canShow() ? { label: t.show, onClick: () => canShow() && goToNode(workspaceId, boardId, name) } : undefined });
     })
     .catch(warn);
 }

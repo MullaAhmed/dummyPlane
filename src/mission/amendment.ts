@@ -1,6 +1,6 @@
 import { talk } from "@/agents/talkWires";
 import { messages } from "@/i18n";
-import { toastError } from "@/lib/errorToast";
+import { logError, toastError } from "@/lib/errorToast";
 import { removeCard, updateCard } from "@/kanban/board";
 import { addTaskCards, missionBoard, taskNotes, taskTag } from "@/kanban/fleetBoards";
 import { agentMessages } from "@/mcp/messages";
@@ -275,7 +275,10 @@ export function approveAmendment(fleetId: string): void {
   const voided = (reason: string) => {
     setMission(fleetId, { amendment: undefined });
     notify(fleetId, t().fleet.amendmentVoid(reason));
-    toastError(messages(missionMessages).amendmentVoid, { error: reason });
+    // The reason is in the Fleet's words: the person hears who has it, and the log keeps it.
+    const said = messages(missionMessages);
+    logError(said.amendmentVoid, reason);
+    toastError(said.amendmentVoid, { next: said.amendmentVoidNext });
   };
   const settled = settledAmendment(mission, amendment, inFlightTitles(fleetId, mission));
   if (typeof settled === "string") return voided(settled);

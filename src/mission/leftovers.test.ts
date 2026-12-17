@@ -19,7 +19,7 @@ import { answerLeftovers, askLeftovers, leftoversStore, liveSlugs } from "./left
 import { NEW_MISSION, type Mission } from "./mission";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), info: vi.fn(), dismiss: vi.fn() }) }));
 // The question's toast, shown while the Fleet is out of sight (no canvas here): missionToasts.test.tsx draws it for real.
 vi.mock("@/shell/DecisionToast", () => ({ showDecisionToast: vi.fn() }));
 vi.mock("@/ipc/mission", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/ipc/mission")>()), missionLeftovers: vi.fn(), missionCleanLeftovers: vi.fn() }));
@@ -139,7 +139,7 @@ describe("Clean up leftovers", () => {
   it("is refused while a mission starts in the project: its worktrees being made are no leftovers", async () => {
     nodesStore.getState().update("other", { mission: { ...NEW_MISSION, state: "lancement", project: "C:/code/proj" } });
     const asked = await askLeftovers("chef", "chef");
-    expect(asked).toEqual({ text: "A mission is starting in this project: ask again once it runs.", refused: true });
+    expect(asked).toEqual({ text: "A mission is starting in this project: ask again once it runs.", refused: true, why: { next: "A mission is starting: try once it runs" } });
     expect(missionLeftovers).not.toHaveBeenCalled();
   });
 
@@ -181,7 +181,7 @@ describe("Clean up leftovers", () => {
       expect(await askLeftovers("chef")).toEqual(expect.objectContaining({ text: expect.stringContaining("Nothing to clean up") }));
       expect(leftoversStore.getState().asks.chef).toBeUndefined();
       expect(toast.dismiss).toHaveBeenCalledWith("leftovers-chef");
-      expect(toast).toHaveBeenLastCalledWith("Nothing to clean up", { description: `Everything past missions left here is kept: ${KEPT}. Each stays until its reason goes.` });
+      expect(toast.info).toHaveBeenLastCalledWith("Nothing to clean up", { description: `Kept: ${KEPT}` });
       expect(missionCleanLeftovers).not.toHaveBeenCalled();
     });
   });
@@ -226,7 +226,7 @@ describe("A finished terminal does not keep its worktree", () => {
       { id: "batman", name: "Batman", cwd: "C:\\Code\\Proj.worktrees\\Alpha-Thor" },
     ]);
     expect(asked.text).toContain("Their click also closes the finished terminals still in those worktrees: Robin, Batman.");
-    expect(showDecisionToast).toHaveBeenCalledWith("leftovers-chef", expect.objectContaining({ description: expect.stringContaining("Finished terminals still in them close first: Robin, Batman.") }));
+    expect(showDecisionToast).toHaveBeenCalledWith("leftovers-chef", expect.objectContaining({ description: "2 worktrees, 2 branches; closes 2 finished terminals" }));
     // Asking closes nothing.
     expect(stopTerminal).not.toHaveBeenCalled();
     await answerLeftovers("chef", ask.at, true);

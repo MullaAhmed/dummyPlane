@@ -108,7 +108,7 @@ export function boot(): Promise<void> {
     for (const { nodeId, running } of activity.subagents ?? []) subagentsStore.getState().set(nodeId, running);
     for (const { nodeId, running } of activity.background ?? []) backgroundTasksStore.getState().set(nodeId, running);
     await installSubagentNodes();
-    if (!activity.hooksAvailable) toast.warning(messages(appMessages).hooksDown);
+    if (!activity.hooksAvailable) toast.warning(messages(appMessages).hooksDown, { description: messages(appMessages).hooksDownWhy });
     await installMcp();
     await installUsage();
     await installCodexUsage();

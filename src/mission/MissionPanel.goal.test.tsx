@@ -204,8 +204,8 @@ describe("the goal field", () => {
 
 describe("a terminal that cannot take the goal", () => {
   it.each([
-    ["still starting", { state: "starting" as const }, /still starting/],
-    ["stopped", { state: "stopped" as const }, /stopped/],
+    ["still starting", { state: "starting" as const }, /starting agent skipped/],
+    ["stopped", { state: "stopped" as const }, /stopped agent skipped/],
   ])("%s: nothing is typed, a toast says why, and the field keeps the text", async (_name, status, words) => {
     await show();
     terminalStatusStore.setState({ statuses: { chef: status } });

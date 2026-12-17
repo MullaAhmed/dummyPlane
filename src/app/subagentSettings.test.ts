@@ -121,7 +121,7 @@ describe("changing them", () => {
     await setSubagentTerminalsSetting(false);
     expect(subagentSettingsStore.getState().terminals).toBe(false);
     expect(pushed()).toEqual([{ on: false }]);
-    expect(errorToasts(error)).toEqual([{ title: "Could not save the setting", description: expect.stringContaining("set_setting failed") }]);
+    expect(errorToasts(error)).toEqual([{ title: "Could not save the setting", description: expect.stringContaining("It applies until dummyPlane restarts") }]);
   });
 
   it("sets and saves the cap of sub-agents at once", async () => {

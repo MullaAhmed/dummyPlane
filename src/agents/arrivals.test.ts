@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import type { ReactElement } from "react";
 import { toast } from "sonner";
 import { goToNode } from "@/commands/goToRun";
 import { workspacesStore } from "@/store/workspaces";
@@ -13,8 +14,9 @@ vi.mock("@/mission/missionToasts", () => ({ joinInSight: (nodeId: string) => see
 
 type Action = { label: string; onClick: () => void };
 const lastToast = () => {
-  const [text, options] = vi.mocked(toast).mock.calls[vi.mocked(toast).mock.calls.length - 1] as unknown as [string, { action: Action }];
-  return { text, action: options.action };
+  const [title, options] = vi.mocked(toast).mock.calls[vi.mocked(toast).mock.calls.length - 1] as unknown as [ReactElement<{ children: string }>, { action: Action; description?: string }];
+  const text = title.props.children;
+  return { text, description: options.description, action: options.action };
 };
 
 beforeEach(() => {
@@ -67,13 +69,13 @@ it("words a sub-agent's arrival, apart from a mission's", () => {
   announceArrival("w1", "spawn", [{ nodeId: "n1", name: "Robin" }]);
   announceArrival("w1", "mission", [{ nodeId: "n2", name: "Storm" }]);
   vi.advanceTimersByTime(500);
-  expect(vi.mocked(toast).mock.calls.map(([text]) => text)).toEqual(["Robin joined as a sub-agent", "Storm joined the mission"]);
+  expect(vi.mocked(toast).mock.calls.map(([title]) => (title as unknown as ReactElement<{ children: string }>).props.children)).toEqual(["Robin joined as a sub-agent", "Storm joined the mission"]);
 });
 
 it("says which workspace it is when it is not the one on screen, and Show leads there", async () => {
   announceArrival("w2", "mission", [{ nodeId: "n1", name: "Storm" }]);
   vi.advanceTimersByTime(500);
-  expect(lastToast().text).toBe("Storm joined the mission in Overnight");
+  expect(lastToast()).toMatchObject({ text: "Storm joined the mission", description: "In Overnight" });
   lastToast().action.onClick();
   await vi.waitFor(() => expect(goToNode).toHaveBeenCalledWith("w2", "n1", expect.any(String), false, true));
 });

@@ -23,7 +23,7 @@ import { fleetTool } from "./fleetTools";
  */
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), info: vi.fn(), dismiss: vi.fn() }) }));
 vi.mock("@/mission/launch", async () => {
   const { NEW_MISSION: blank } = await import("@/mission/mission");
   const { nodesStore: store } = await import("@/store/nodes");
@@ -194,7 +194,7 @@ describe("a clean-up that outlasts the 30 s a tool has", () => {
     await timed("clean_up_mission");
     await cleanFromPanel("chef");
     expect(cleanMission).toHaveBeenCalledOnce();
-    expect(toast).toHaveBeenCalledWith("The clean-up of this mission is already under way: its result shows here when it ends");
+    expect(toast.info).toHaveBeenCalledWith("This clean-up is already under way", { description: "Its result shows here when it ends" });
     finishGit();
     await vi.advanceTimersByTimeAsync(0);
     expect(toast.success).toHaveBeenCalledTimes(1);

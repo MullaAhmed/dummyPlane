@@ -17,7 +17,7 @@ import { OutputNode } from "./OutputNode";
 vi.mock("@excalidraw/excalidraw", () => ({ newElementWith: (e: object, patch: object) => ({ ...e, ...patch }), CaptureUpdateAction: { NEVER: "NEVER" } }));
 vi.mock("@/agents/terminals", () => ({ removeNode: vi.fn() }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn() } }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 
@@ -109,7 +109,7 @@ it("sends nothing while that agent is not running, says so, and leaves the Butto
   const fix = button(host, "Fix it");
   await act(async () => fix.click());
   expect(notify).not.toHaveBeenCalled();
-  expect(toast).toHaveBeenCalledWith("Batman is not running: nothing was sent");
+  expect(toast.warning).toHaveBeenCalledWith("Nothing was sent", { description: "Batman is not running" });
   expect(fix.textContent).toBe("Fix it");
   expect(fix.disabled).toBe(false);
 });

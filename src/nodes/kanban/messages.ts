@@ -1,4 +1,5 @@
 import { defineMessages } from "@/i18n";
+import { clip } from "@/agents/taskSummary";
 import type { KanbanAgentStatus, KanbanPriority } from "@/nodes/types";
 
 /** The texts of the Kanban node (issue #29). */
@@ -12,7 +13,8 @@ export const kanbanNodeMessages = defineMessages<{
   columnMenu: (title: string) => string;
   rename: string;
   removeColumn: string;
-  columnRemoved: (title: string, cards: number) => string;
+  columnRemoved: (title: string) => string;
+  columnRemovedNext: (cards: number) => string;
   cardRemoved: (title: string) => string;
   undo: string;
   doubleClickRename: string;
@@ -90,8 +92,9 @@ export const kanbanNodeMessages = defineMessages<{
     rename: "Rename",
     removeColumn: "Delete the column",
     // Said by the toast that can take the delete back.
-    columnRemoved: (title, cards) => `Column “${title}” deleted${cards === 0 ? "" : `, with its ${cards} card${cards === 1 ? "" : "s"}`}`,
-    cardRemoved: (title) => `Card “${title}” deleted`,
+    columnRemoved: (title) => `Column “${clip(title, 24)}” deleted`,
+    columnRemovedNext: (cards) => `With its ${cards} card${cards === 1 ? "" : "s"}`,
+    cardRemoved: (title) => `Card “${clip(title, 32)}” deleted`,
     undo: "Undo",
     agentChip: (name) => `${name}'s card`,
     agentOn: (name, state) => `${name}: ${state}`,

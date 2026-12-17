@@ -41,25 +41,25 @@ const TITLES: [string, string][] = [
   [agents.remote.failedFor("Batman", true), "Could not turn on Remote Control for Batman"],
   [app.settingNotSaved, "Could not save the setting"],
   [app.updateCheckFailed, "Could not check for updates"],
-  [app.resetList.loops, "Your loops could not be read and start empty"],
-  [app.resetList.presets, "Your team presets could not be read and start empty"],
-  [app.resetList.history, "A project's command history could not be read and starts empty"],
-  [app.resetList.folders, "A project's recent folders could not be read and start empty"],
-  [app.resetList.notifications, "Your notification history could not be read and starts empty"],
-  [app.resetList.order, "A project's workspace order could not be read and starts again"],
-  [app.resetList.levels, "Your model router levels could not be read and start again"],
-  [app.resetList.other("ui.theme"), "The setting ui.theme could not be read and starts again"],
-  [app.resetList.some.loops, "Some of your loops could not be read and were left out"],
-  [app.resetList.some.presets, "Some of your team presets could not be read and were left out"],
-  [app.resetList.some.history, "Part of a project's command history could not be read and was left out"],
-  [app.resetList.some.folders, "Some of a project's recent folders could not be read and were left out"],
-  [app.resetList.some.levels, "Some of your model router levels could not be read and were left out"],
-  [app.resetList.some.order, "Part of a project's workspace order could not be read and was left out"],
+  [app.resetList.loops, "Your loops were unreadable"],
+  [app.resetList.presets, "Your team presets were unreadable"],
+  [app.resetList.history, "A project's command history was unreadable"],
+  [app.resetList.folders, "A project's recent folders were unreadable"],
+  [app.resetList.notifications, "Your notification history was unreadable"],
+  [app.resetList.order, "A project's workspace order was unreadable"],
+  [app.resetList.levels, "Your model router levels were unreadable"],
+  [app.resetList.other, "A saved setting was unreadable"],
+  [app.resetList.some.loops, "Some of your loops were unreadable"],
+  [app.resetList.some.presets, "Some team presets were unreadable"],
+  [app.resetList.some.history, "Part of a command history was unreadable"],
+  [app.resetList.some.folders, "Some recent folders were unreadable"],
+  [app.resetList.some.levels, "Some model router levels were unreadable"],
+  [app.resetList.some.order, "Part of a workspace order was unreadable"],
   [app.startFailed, "dummyPlane could not start"],
   [messages(canvasMessages).saveFailed, "Could not save the canvas"],
-  [messages(canvasMessages).imagesNotSaved, "Could not save the images of the canvas"],
+  [messages(canvasMessages).imagesNotSaved, "Could not save the canvas images"],
   [messages(canvasMessages).selection.pickFolderFailed, "Could not open the folder picker"],
-  [commands.failed("Overview"), "Overview failed"],
+  [commands.failed("Overview"), "Could not run “Overview”"],
   [commands.failedLike["terminal.duplicate"]!, "Could not duplicate the terminal"],
   [commands.failedLike["workspace.new"]!, "Could not create the workspace"],
   [commands.failedLike["workspace.delete"]!, "Could not delete the workspace"],
@@ -104,12 +104,14 @@ const TITLES: [string, string][] = [
 
 /** What to do next, under a title, where the app knows it. */
 const NEXT: [string, string][] = [
-  [agents.launchNext, "Check that the agent is installed and its folder exists, then try again"],
-  [agents.settingForNow, "It applies for now; dummyPlane will not remember it after a restart"],
-  [app.settingForNow, "It applies for now; dummyPlane will not remember it after a restart"],
-  [app.updateCheckNext, "Check your connection, then try again"],
-  [app.resetList.kept("loops.list.unreadable"), "The old text is kept in the settings as loops.list.unreadable"],
-  [messages(fleetMessages).agent.forNow, "It applies for now; dummyPlane will not remember it after a restart"],
+  [agents.launchNext, "Check it is installed and its folder exists"],
+  [agents.settingForNow, "It applies until dummyPlane restarts"],
+  [app.settingForNow, "It applies until dummyPlane restarts"],
+  [app.updateCheckNext, "Try again once you are online"],
+  [app.resetList.keptEmpty, "Starting empty; the old text is kept in settings"],
+  [app.resetList.keptAgain, "Starting again; the old text is kept in settings"],
+  [app.resetList.keptOut, "Left out; the old text is kept in settings"],
+  [messages(fleetMessages).agent.forNow, "It applies until dummyPlane restarts"],
   [messages(studioMessages).saveNext, "Your changes stay in the tab: save again"],
 ];
 
@@ -241,8 +243,9 @@ describe("error toasts in the app's voice (docs/design-system.md, Alerts)", () =
   });
 
   it("tells a board done with its count of cards, one card in words of one, and Show to go to it", () => {
-    expect(shell.boardDoneAlert.title(4)).toBe("Board done: all 4 cards finished");
-    expect(shell.boardDoneAlert.title(1)).toBe("Board done: its one card finished");
+    expect(shell.boardDoneAlert.title).toBe("Board done");
+    expect(shell.boardDoneAlert.finished(4)).toBe("All 4 cards finished");
+    expect(shell.boardDoneAlert.finished(1)).toBe("Its one card finished");
     expect(shell.boardDoneAlert.show).toBe("Show");
   });
 });

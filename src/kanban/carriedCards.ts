@@ -1,4 +1,5 @@
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
+import type { ChangeLine } from "@/agents/changeLine";
 import { agentChanged, type UndoOutcome } from "@/agents/agentChanges";
 import { groupMatesOf, linkableAgent, linkedAgentsOf } from "@/agents/agentLinks";
 import { missionFleetOn, wiredBoardsOf } from "@/agents/boardLinks";
@@ -173,14 +174,14 @@ function undoChange(change: CardChange, folder: string | undefined): { outcome: 
   const now = boardNow(change.boardId);
   if (!now) return { outcome: { done: false, why: u.boardGone }, touched: false };
   const card = now.cards[change.after.id];
-  if (!card) return { outcome: { done: false, why: u.cardGone(change.after.title) }, touched: false };
-  if (!sameCard(card, change.after)) return { outcome: { done: false, why: u.cardChanged(card.title) }, touched: false };
-  if (change.to && columnOf(now, card.id)?.id !== change.to.id) return { outcome: { done: false, why: u.cardMovedSince(card.title) }, touched: false };
+  if (!card) return { outcome: { done: false, why: u.cardGone }, touched: false };
+  if (!sameCard(card, change.after)) return { outcome: { done: false, why: u.cardChanged }, touched: false };
+  if (change.to && columnOf(now, card.id)?.id !== change.to.id) return { outcome: { done: false, why: u.cardMovedSince }, touched: false };
   const { from, to } = change;
   const restore = () => nodesStore.getState().update(change.boardId, { cards: { ...boardNow(change.boardId)!.cards, [card.id]: change.before } });
   restore();
   if (!from || !to || from.id === to.id) return { outcome: { done: true }, touched: true };
-  if (!now.columns.some((c) => c.id === from.id)) return { outcome: { done: false, why: u.columnGone(card.title, from.title) }, touched: true };
+  if (!now.columns.some((c) => c.id === from.id)) return { outcome: { done: false, why: u.columnGone }, touched: true };
   void moveCardWithGithub(change.boardId, card.id, from.id, change.index, folder).catch(() => undefined);
   // Back in the column it was held in: the move itself lets a card go (`moveCard`).
   if (change.before.held) restore();
@@ -191,7 +192,7 @@ function undoChange(change: CardChange, folder: string | undefined): { outcome: 
  * Writes the card's new fields, moves it to `to` (its GitHub issue following), and tells the change: to a running
  * mission's Manager, and to the user once with an Undo, as `actorId`'s.
  */
-function changeCard(actorId: string, boardId: string, board: KanbanPayload, after: KanbanPayload, cardId: string, to: KanbanColumn | undefined, text: (actor: string, card: string, column: string) => string): CardChange {
+function changeCard(actorId: string, boardId: string, board: KanbanPayload, after: KanbanPayload, cardId: string, to: KanbanColumn | undefined, text: (actor: string, card: string, column: string) => ChangeLine): CardChange {
   const before = board.cards[cardId];
   const from = columnOf(board, cardId);
   const folder = folderOf(actorId);

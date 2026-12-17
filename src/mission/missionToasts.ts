@@ -1,10 +1,14 @@
-import { useLayoutEffect, useState } from "react";
-import { toast } from "sonner";
+import { createElement, useLayoutEffect, useState } from "react";
+import { toast, type ExternalToast } from "sonner";
 import { fleetOfMissionNode } from "@/agents/missionLayout";
 import { canvasStore } from "@/canvas/canvasStore";
 import type { Rect } from "@/canvas/groups";
 import { showDecisionToast, type Decision } from "@/shell/DecisionToast";
 import { BOTTOM_BAR_HEIGHT, TOP_ROW_HEIGHT } from "@/shell/layout";
+import { TOAST_ASKS } from "@/components/ui/sonner";
+import { NewsMark } from "@/notifications/NewsMark";
+import { notificationsStore } from "@/notifications/store";
+import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { terminalStatusStore } from "@/store/terminalStatus";
@@ -24,6 +28,8 @@ import { memberOf } from "./store";
  *   sight, and goes once the Fleet comes into view, where the panel asks it.
  * - The waiting notice follows the same rule (`useFleetsInSight`), and so does the notice of an agent that joined a
  *   mission (`joinInSight`): neither stands over a panel that already says it.
+ * - What waits for the person with no answer of its own to press (an agent held long on a dialog, the usage limit) stays
+ *   too (`showWaitToast`), and goes as the wait ends.
  * - An outcome keeps one toast per subject (`showOutcomeToast`): a repeat replaces it in place, so a clean-up that
  *   runs again never stacks another one on the screen.
  */
@@ -56,7 +62,31 @@ export function trackQuestionToast(id: string, stands: () => boolean): void {
   if (watching) return;
   watching = true;
   watchSight(sweepQuestionToasts);
+  // An agent that no longer waits, and news read in the bell's panel, end the toasts that speak of them.
+  agentActivityStore.subscribe(sweepQuestionToasts);
+  notificationsStore.subscribe(sweepQuestionToasts);
 }
+
+/**
+ * Something waits for the person and has no answer to press in a toast: an agent held long, the usage limit, a proposal to
+ * read. It wears the question mark and the waiting edge (docs/design-system.md, Alerts), stays while `stands()` holds, and
+ * closes by hand: it used to leave after four seconds, with the agent still held.
+ */
+export function showWaitToast(id: string, title: string, stands: () => boolean, { description, action }: Pick<ExternalToast, "description" | "action"> = {}): void {
+  trackQuestionToast(id, stands);
+  toast(title, {
+    id,
+    description,
+    action,
+    icon: createElement(NewsMark, { type: "question", kind: "info" }),
+    classNames: { toast: TOAST_ASKS },
+    duration: Infinity,
+    closeButton: true,
+  });
+}
+
+/** The toast stays until its news is read in the bell's panel, where coming to the agent reads it too (`@/notifications/seen`). */
+export const newsUnread = (nodeId: string) => (): boolean => notificationsStore.getState().entries.some((entry) => !entry.read && entry.plane.nodeId === nodeId);
 
 /**
  * Calls `changed` whenever what says a Fleet is in sight may have changed: the nodes carry the missions and the
@@ -189,5 +219,6 @@ export function askInToast(id: string, fleetId: string, stands: () => boolean, d
  * a toast's options into the one it replaces, so the options of an outcome that stays are overridden, not just left out.
  */
 export function showOutcomeToast(id: string, title: string, description: string, stays: boolean): void {
-  toast.success(title, { id, description, duration: stays ? Infinity : undefined, closeButton: stays ? true : undefined });
+  // What was kept and why is said nowhere else: one that stays shows every word of it.
+  toast.success(title, { id, description, duration: stays ? Infinity : undefined, closeButton: stays ? true : undefined, classNames: stays ? { description: "line-clamp-none!" } : undefined });
 }

@@ -59,7 +59,7 @@ export function AccountsDialog() {
               )}
               {/* What these two do is not in their one word: a hint says it. */}
               <Hint label={t.loginHint}>
-                <Button size="sm" variant="ghost" className={ROW_BUTTON} onClick={guarded(() => launchLogin(p.id).then((placed) => !placed && toast(t.noProject)))}>
+                <Button size="sm" variant="ghost" className={ROW_BUTTON} onClick={guarded(() => launchLogin(p.id).then((placed) => !placed && toast.info(t.noProject)))}>
                   {t.login}
                 </Button>
               </Hint>

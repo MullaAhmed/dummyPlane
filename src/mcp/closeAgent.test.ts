@@ -212,7 +212,7 @@ describe("close_agent, a parent's own sub-agents (A10.5)", () => {
     expect([live("ka"), live("kb"), live("pa"), live("kc")]).toEqual([false, false, true, true]);
     expect(nodesStore.getState().isClosed("ka")).toBe(true);
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(lastChange()).toMatchObject({ agentId: "pa", workspaceId: "w1", text: "Parent closed Kid (and 1 sub-agent)" });
+    expect(lastChange()).toMatchObject({ agentId: "pa", workspaceId: "w1", text: { who: "Parent", what: "Kid", did: "closed it and 1 sub-agent" } });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect([live("ka"), live("kb")]).toEqual([true, true]);
     expect(nodesStore.getState().isClosed("ka")).toBe(false);
@@ -240,7 +240,7 @@ describe("close_agent, a parent's own sub-agents (A10.5)", () => {
     terminalStatusStore.getState().set("kd", { state: "stopped" });
     expect(textOf(await call("pa", "close_agent", { agent: "Idle" }))).toContain("Idle's terminal is closed.");
     expect(live("kd")).toBe(false);
-    expect(lastChange().text).toBe("Parent closed Idle");
+    expect(lastChange().text).toEqual({ who: "Parent", what: "Idle", did: "closed it" });
   });
 
   it("refuses one at work, one resting with no report, and one whose own sub-agents work, closing and stopping nothing", async () => {
@@ -328,7 +328,7 @@ describe("close_agent, a parent's own sub-agents (A10.5)", () => {
     const result = await call("chef", "close_agent", { agent: "FleetKid" });
     expect(result.isError).toBeUndefined();
     expect(textOf(result)).toContain("FleetKid's terminal is closed.");
-    expect(lastChange()).toMatchObject({ agentId: "chef", text: "Chef closed FleetKid" });
+    expect(lastChange()).toMatchObject({ agentId: "chef", text: { who: "Chef", what: "FleetKid", did: "closed it" } });
     expect(live("fk")).toBe(false);
     // The Manager closes its team through its own tool, whose refusals and answers are its own.
     expect(textOf(await call("boss", "close_agent", { agent: "Batman" }))).toContain("Batman's terminal is closed");
@@ -365,7 +365,7 @@ describe("close_agent, a parent's own sub-agents (A10.5)", () => {
     // No canvas frees its terminal: the stored removal does.
     expect(removeFromStoredScene).toHaveBeenCalledWith("w2", new Set(["qk"]));
     expect(disposeTerminal).toHaveBeenCalledWith("qk");
-    expect(lastChange()).toMatchObject({ agentId: "qa", workspaceId: "w2", text: "Parent2 closed Kid2" });
+    expect(lastChange()).toMatchObject({ agentId: "qa", workspaceId: "w2", text: { who: "Parent2", what: "Kid2", did: "closed it" } });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(cachedElements("w2")!.find((e) => e.id === "qk")!.isDeleted).toBe(false);
     expect(nodesStore.getState().isClosed("qk")).toBe(false);
@@ -378,7 +378,7 @@ describe("close_agent, a parent's own sub-agents (A10.5)", () => {
     await call("pa", "close_agent", { agent: "Kid" });
     const undo = lastChange().undo!;
     canvasStore.setState({ api: null });
-    expect(await undo()).toEqual({ done: false, why: "the canvas is not loaded" });
+    expect(await undo()).toEqual({ done: false, why: "The canvas is not loaded" });
     canvasStore.setState({ api: sceneApi as never });
     expect(live("ka")).toBe(false);
   });

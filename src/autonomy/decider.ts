@@ -318,7 +318,7 @@ async function deliver(workspaceId: string) {
     queues.delete(workspaceId);
     // No Decider: its waits are the user's again, and say so.
     for (const entry of dropped) entry.back();
-    if (dropped.length > 0) toast.warning(messages(autonomyMessages).notOpened);
+    if (dropped.length > 0) toast.warning(messages(autonomyMessages).notOpened, { description: messages(autonomyMessages).notOpenedNext });
     return;
   }
   const live = (queues.get(workspaceId) ?? []).filter((entry) => entry.stands());

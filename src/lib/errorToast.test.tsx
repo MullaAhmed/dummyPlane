@@ -66,17 +66,51 @@ describe("the app's one error toast", () => {
     warn.mockRestore();
   });
 
-  it("says what to do next above the detail", () => {
+  it("says what to do next alone, and shows the detail under it once asked for, in place", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     toastError("Could not save the setting", { error: "disk full", next: "It applies for now" });
-    const html = description();
+    expect(description()).toContain("It applies for now");
+    expect(description()).not.toContain("disk full");
+    const press = (call: number) => {
+      const { action } = vi.mocked(toast.error).mock.calls[call][1] as { action: { label: string; onClick: (event: { preventDefault: () => void }) => void } };
+      const preventDefault = vi.fn();
+      action.onClick({ preventDefault });
+      // The press opens it: it does not close the toast.
+      expect(preventDefault).toHaveBeenCalledTimes(1);
+      return action.label;
+    };
+    expect(press(0)).toBe("Details");
+    const html = description(1);
     expect(html.indexOf("It applies for now")).toBeLessThan(html.indexOf("disk full"));
+    const ids = vi.mocked(toast.error).mock.calls.map(([, options]) => options!.id);
+    expect(ids).toEqual([ids[0], ids[0]]);
+    expect(press(1)).toBe("Hide");
+    expect(description(2)).not.toContain("disk full");
+    // Logged once, when it failed: not again at each look.
+    expect(console.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("stays until it is closed, and the same failure again is the same toast", () => {
+    toastError("Could not save the canvas");
+    toastError("Could not save the canvas");
+    const options = vi.mocked(toast.error).mock.calls.map(([, o]) => o!);
+    expect(options[0]).toMatchObject({ duration: Infinity, closeButton: true });
+    expect(options[1].id).toBe(options[0].id);
+  });
+
+  it("keeps the action it was given, the detail shown at once: there is one place for a word to press", () => {
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const action = { label: "Retry", onClick: () => undefined };
+    toastError("Could not push", { error: "remote rejected", next: "Pull first", action });
+    expect(vi.mocked(toast.error).mock.calls[0][1]!.action).toBe(action);
+    expect(description()).toContain("remote rejected");
   });
 
   it("shows a plain sentence alone: no description, nothing logged", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     toastError("Too many loops (30 at most): delete one first");
-    expect(vi.mocked(toast.error).mock.calls[0]).toEqual(["Too many loops (30 at most): delete one first"]);
+    expect(vi.mocked(toast.error).mock.calls[0][0]).toBe("Too many loops (30 at most): delete one first");
+    expect(vi.mocked(toast.error).mock.calls[0][1]).toMatchObject({ description: undefined, action: undefined });
     expect(warn).not.toHaveBeenCalled();
     warn.mockRestore();
   });

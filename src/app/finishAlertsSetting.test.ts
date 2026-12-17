@@ -46,8 +46,7 @@ describe("the \"Alert when an agent finishes\" setting", () => {
     vi.mocked(setSetting).mockRejectedValue(new Error("disk full"));
     await setFinishAlerts(false);
     expect(enabled()).toBe(false);
-    expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "Could not save the setting", description: expect.stringContaining("disk full") }]);
-    expect(errorToasts(vi.mocked(toast.error))[0].description).toContain("It applies for now");
+    expect(errorToasts(vi.mocked(toast.error))).toEqual([{ title: "Could not save the setting", description: expect.stringContaining("It applies until dummyPlane restarts") }]);
   });
 
   it("is on the Settings page, read at boot, and finishes are heard once the activity snapshot is known", () => {

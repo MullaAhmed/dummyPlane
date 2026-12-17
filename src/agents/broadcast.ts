@@ -216,35 +216,42 @@ export async function resumeAgent(id: string): Promise<boolean> {
     await ptySendText(id, RESUME_TEXT);
   } catch {
     // The process died between the click and the send.
-    toast.warning(messages(agentsMessages).broadcast.resumeFailed(nameOf(id)));
+    const t = messages(agentsMessages).broadcast;
+    toast.warning(t.resumeFailed(nameOf(id)), { description: t.resumeFailedNext });
     return false;
   }
   pausedStore.getState().clear([id]);
   return true;
 }
 
-/** "2 stopped agents ignored: Cyborg, Flash". */
-export function skippedText(names: readonly string[]): string | null {
+/** A toast of who a send left out: how many and why, then who, and what to do. */
+export interface LeftOut {
+  title: string;
+  description: string;
+}
+
+/** "2 stopped agents skipped" / "Cyborg, Flash". */
+export function skippedText(names: readonly string[]): LeftOut | null {
   return names.length === 0 ? null : messages(agentsMessages).broadcast.skipped(names);
 }
 
-/** "1 agent still starting ignored: Cyborg — try again in a moment". */
-export function startingText(names: readonly string[]): string | null {
+/** "1 starting agent skipped" / "Cyborg: try again in a moment". */
+export function startingText(names: readonly string[]): LeftOut | null {
   return names.length === 0 ? null : messages(agentsMessages).broadcast.starting(names);
 }
 
-/** "1 waiting agent ignored: Aquaman — answer it in its terminal". */
-export function waitingText(names: readonly string[]): string | null {
+/** "1 waiting agent skipped" / "Aquaman: answer in its terminal". */
+export function waitingText(names: readonly string[]): LeftOut | null {
   return names.length === 0 ? null : messages(agentsMessages).broadcast.waiting(names);
 }
 
-/** "1 terminal without an agent ignored: Cyborg — a / command only goes to agents". */
-export function unsuitedText(names: readonly string[]): string | null {
+/** "1 plain terminal skipped" / "Cyborg: / commands only go to agents". */
+export function unsuitedText(names: readonly string[]): LeftOut | null {
   return names.length === 0 ? null : messages(agentsMessages).broadcast.unsuited(names);
 }
 
-/** "/fast not sent to Cyborg: its CLI has no such command". */
-export function withoutText(command: string, names: readonly string[]): string | null {
+/** "/fast not sent to Cyborg" / "Its CLI has no such command". */
+export function withoutText(command: string, names: readonly string[]): LeftOut | null {
   return names.length === 0 ? null : messages(agentsMessages).broadcast.without(command, names);
 }
 
@@ -265,19 +272,21 @@ export async function sendCommand(ids: readonly string[], text: string, images: 
   const { sent, skipped, waiting, unsuited, without, starting } = await sendToAgents(ids, text, (id) => signalWire(id, "toAgent"), images);
   const word = /^\s*(\/[\w-]+)/.exec(text)?.[1] ?? text;
   for (const warning of [skippedText(skipped), startingText(starting), waitingText(waiting), unsuitedText(unsuited), withoutText(word, without)]) {
-    if (warning) toast.warning(warning);
+    if (warning) toast.warning(warning.title, { description: warning.description });
   }
   return sent;
 }
 
 /** "Tout mettre en pause" of the chips, a group or a fleet. */
 export async function pauseAll(ids: readonly string[]) {
-  toast(pausedText(await pauseAgents(ids)));
+  const count = await pauseAgents(ids);
+  (count > 0 ? toast.success : toast.info)(pausedText(count));
 }
 
 /** "Tout reprendre" of the chips, a group or a fleet. */
 export async function resumeAll(ids: readonly string[]) {
-  toast(resumedText(await resumeAgents(ids)));
+  const count = await resumeAgents(ids);
+  (count > 0 ? toast.success : toast.info)(resumedText(count));
 }
 
 /** The terminals of the workspace on screen. */

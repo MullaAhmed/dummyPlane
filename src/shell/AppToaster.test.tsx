@@ -2,13 +2,14 @@
 import { act, useRef } from "react";
 import { createRoot } from "react-dom/client";
 import { toast } from "sonner";
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { themeStore } from "@/app/theme";
-import { buttonVariants } from "@/components/ui/button";
-import { TOAST_CLASSES } from "@/components/ui/sonner";
+import { TOAST_ASKS, TOAST_CLASSES, TOAST_MS } from "@/components/ui/sonner";
 import { readSource } from "@/theme/cssBlocks";
 import { canvasStore, EMPTY_VIEW } from "@/canvas/canvasStore";
-import { AppToaster, TOAST_BOTTOM, TOAST_RIGHT } from "./AppToaster";
+import { toastError } from "@/lib/errorToast";
+import { showDecisionToast } from "./DecisionToast";
+import { AppToaster, beyondRoom, MAX_TOASTS, TOAST_BOTTOM, TOAST_RIGHT, visibleToasts } from "./AppToaster";
 import { LANE_BOTTOM, LANE_RIGHT } from "./layout";
 import { TOAST_IN_BAND, TOAST_WIDTH, useKeepToastsOff } from "./toastLift";
 
@@ -82,7 +83,7 @@ it("draws each type in its tone and its own icon, the text in the app's text rol
   host.remove();
 });
 
-it("draws a toast's action and cancel as the app's buttons: the outline and the quiet ghost, with the ring and the press", async () => {
+it("draws a toast's action and cancel as quiet words, never a box that outweighs the message, with the ring and the press", async () => {
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -93,11 +94,12 @@ it("draws a toast's action and cancel as the app's buttons: the outline and the 
   });
   const action = host.querySelector<HTMLButtonElement>("[data-button][data-action]")!;
   const cancel = host.querySelector<HTMLButtonElement>("[data-button][data-cancel]")!;
-  expect(action.className).toBe(buttonVariants({ variant: "outline", size: "sm" }));
+  expect(action.className).toBe(TOAST_CLASSES.actionButton);
   expect(cancel.className).toBe(TOAST_CLASSES.cancelButton);
-  expect(cancel.className.split(/\s+/)).toEqual(expect.arrayContaining(["text-dp-text-2", "hover:text-dp-text", "hover:bg-dp-hover"]));
   for (const button of [action, cancel]) {
-    for (const part of ["h-7", "rounded-md", "focus-visible:ring-2", "focus-visible:ring-dp-accent/70", "active:scale-[0.97]", "motion-reduce:active:scale-100"]) {
+    expect(button.className).not.toMatch(/(?:^|\s)(?:border-dp-|bg-dp-surface)/);
+    // 24 px high: a target the pointer finds (WCAG 2.5.8).
+    for (const part of ["text-dp-text-2", "hover:text-dp-text", "hover:bg-dp-hover", "h-6", "rounded-md", "focus-visible:ring-2", "focus-visible:ring-dp-accent/70", "active:scale-[0.97]", "motion-reduce:active:scale-100"]) {
       expect(button.className.split(/\s+/), `${button.textContent}: ${part}`).toContain(part);
     }
   }
@@ -247,4 +249,80 @@ it("follows a Fleet's mission panel as the canvas moves it, keeping off it where
   host.remove();
   canvasStore.setState({ view: EMPTY_VIEW });
   Object.assign(window, size);
+});
+
+describe("what stands, and for how long (Alerts)", () => {
+  const settle = () => act(async () => new Promise<void>((resolve) => setTimeout(resolve, 20)));
+  let host: HTMLElement;
+  let root: ReturnType<typeof createRoot>;
+  beforeEach(async () => {
+    toast.dismiss();
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+    await act(async () => root.render(<AppToaster />));
+    await settle();
+  });
+  afterEach(async () => {
+    vi.useRealTimers();
+    toast.dismiss();
+    await settle();
+    await act(async () => root.unmount());
+    host.remove();
+  });
+  const item = (words: string) => [...host.querySelectorAll<HTMLElement>("[data-sonner-toast]")].find((li) => li.textContent?.includes(words));
+
+  it("counts a question in however much news came after it: it never lies hidden behind it", async () => {
+    expect(visibleToasts([6000, 6000])).toBe(MAX_TOASTS);
+    expect(visibleToasts([undefined, undefined, undefined, undefined, undefined, Infinity, undefined])).toBe(6);
+    showDecisionToast("ask", { title: "Land the mission on main?", action: { label: "Land", onClick: () => undefined }, cancel: { label: "Not now", onClick: () => undefined } });
+    await settle();
+    for (let i = 0; i < MAX_TOASTS + 2; i++) toast.success(`News ${i}`);
+    await settle();
+    expect(item("Land the mission")!.dataset.visible).toBe("true");
+    expect(item("News 5")!.dataset.expanded).toBe("true");
+  });
+
+  it("lets the oldest failure go when what stays outgrows the window, never a question", () => {
+    const stays = (id: string, asks?: "custom" | "wait") => ({ id, duration: Infinity, ...(asks === "custom" ? { jsx: <p /> } : asks ? { classNames: { toast: TOAST_ASKS } } : {}) });
+    const standing = [stays("e4"), { id: "news", duration: undefined }, stays("e3"), stays("held", "wait"), stays("e2"), stays("e1"), stays("land", "custom")];
+    expect(beyondRoom(standing, 6)).toEqual([]);
+    expect(beyondRoom(standing, 4)).toEqual(["e2", "e1"]);
+    // Questions alone taller than the window: all stay.
+    expect(beyondRoom(standing, 1)).toEqual(["e4", "e3", "e2", "e1"]);
+    expect(beyondRoom([stays("a", "wait"), stays("b", "custom")], 1)).toEqual([]);
+  });
+
+  it("says an error at once and once: its words are the alert, in a toaster that is polite", async () => {
+    toastError("Could not save the canvas", { next: "Try again" });
+    toast.success("Saved");
+    await settle();
+    const alerts = [...host.querySelectorAll('[role="alert"]')];
+    expect(alerts.map((a) => a.textContent)).toEqual(["Could not save the canvasTry again"]);
+    expect(item("Saved")!.querySelector('[role="alert"]')).toBeNull();
+    expect(item("Could not save")!.closest("[aria-live]")!.getAttribute("aria-live")).toBe("polite");
+  });
+
+  it("keeps an error until it is closed, with a named close", async () => {
+    vi.useFakeTimers();
+    toastError("Could not save the canvas");
+    await act(async () => vi.advanceTimersByTimeAsync(60_000));
+    const close = item("Could not save")!.querySelector<HTMLButtonElement>("[data-close-button]")!;
+    expect(close.getAttribute("aria-label")).toBe("Dismiss");
+    await act(async () => close.click());
+    await act(async () => vi.advanceTimersByTimeAsync(1000));
+    expect(item("Could not save")).toBeUndefined();
+  });
+
+  it("lets news go by itself, but not from under the keyboard, and again once the keyboard left", async () => {
+    vi.useFakeTimers();
+    toast.success("Card deleted", { action: { label: "Undo", onClick: () => undefined } });
+    await act(async () => vi.advanceTimersByTimeAsync(100));
+    await act(async () => item("Card deleted")!.querySelector<HTMLElement>("[data-action]")!.focus());
+    await act(async () => vi.advanceTimersByTimeAsync(TOAST_MS * 3));
+    expect(item("Card deleted")).toBeDefined();
+    await act(async () => (document.activeElement as HTMLElement).blur());
+    await act(async () => vi.advanceTimersByTimeAsync(TOAST_MS + 1000));
+    expect(item("Card deleted")).toBeUndefined();
+  });
 });

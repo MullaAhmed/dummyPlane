@@ -349,7 +349,7 @@ it("moves a card and sends it to a terminal from its menu, without a drag and wi
 });
 
 it("takes back a deleted column, with its cards, from the toast, where it was (audit P2 #42)", async () => {
-  toast.mockClear();
+  toast.success.mockClear();
   const view = await mountBoard("undo-column", [
     { id: "todo", title: "To do", cardIds: ["c1"] },
     { id: "doing", title: "Doing", cardIds: ["c2"] },
@@ -366,9 +366,10 @@ it("takes back a deleted column, with its cards, from the toast, where it was (a
   };
   expect(board()?.columns.map((c) => c.id)).toEqual(["todo", "done"]);
   expect(board()?.cards.c2).toBeUndefined();
-  expect(toast).toHaveBeenCalledTimes(1);
-  const [message, options] = toast.mock.calls[0] as unknown as [string, { action: { label: string; onClick: () => void } }];
-  expect(message).toBe("Column “Doing” deleted, with its 1 card");
+  expect(toast.success).toHaveBeenCalledTimes(1);
+  const [message, options] = toast.success.mock.calls[0] as unknown as [string, { description?: string; action: { label: string; onClick: () => void } }];
+  expect(message).toBe("Column “Doing” deleted");
+  expect(options.description).toBe("With its 1 card");
   expect(options.action.label).toBe("Undo");
   await act(async () => options.action.onClick());
   expect(board()).toEqual(before?.kind === "kanban" ? before.payload : undefined);
@@ -379,12 +380,12 @@ it("takes back a deleted column, with its cards, from the toast, where it was (a
 });
 
 it("takes back a deleted card from the toast, at its place in its column (audit P2 #42)", async () => {
-  toast.mockClear();
+  toast.success.mockClear();
   const view = await mountBoard("undo-card", [{ id: "todo", title: "To do", cardIds: ["c1", "c2"] }]);
   await act(async () => press(view.cardButton("c1"), "Enter"));
   await act(async () => button("Delete").click());
   expect(view.columnOf("c2")?.cardIds).toEqual(["c2"]);
-  const [message, options] = toast.mock.calls[0] as unknown as [string, { action: { label: string; onClick: () => void } }];
+  const [message, options] = toast.success.mock.calls[0] as unknown as [string, { action: { label: string; onClick: () => void } }];
   expect(message).toBe("Card “Write the test” deleted");
   await act(async () => options.action.onClick());
   expect(view.columnOf("c1")?.cardIds).toEqual(["c1", "c2"]);
@@ -912,13 +913,13 @@ async function twoOfOneIssue(id: string, columns: { id: string; title: string; c
     const remove = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "Delete the column")!;
     await act(async () => remove.click());
   };
-  const undos = () => toast.mock.calls.map(([, options]) => (options as unknown as { action: { onClick: () => void } }).action.onClick);
+  const undos = () => toast.success.mock.calls.map(([, options]) => (options as unknown as { action: { onClick: () => void } }).action.onClick);
   return { ...view, notes, deleteCard, deleteColumn, undos, both: { [a]: "A's notes", [b]: "B's notes" } };
 }
 
 it("keeps both cards of one issue when their two deletes are undone, in either order (two Undo toasts at once)", async () => {
   for (const order of [[0, 1], [1, 0]]) {
-    toast.mockClear();
+    toast.success.mockClear();
     const id = `two-undos-${order.join("")}`;
     const [a, b] = [`${id}-a`, `${id}-b`];
     const view = await twoOfOneIssue(id, [{ id: "todo", title: "To do", cardIds: [a, b] }], [a, b]);
@@ -935,7 +936,7 @@ it("keeps both cards of one issue when a card's delete and its twin's column's a
   // The card deleted first, then the column holding its twin; and the column first, then the card.
   for (const columnFirst of [false, true]) {
     for (const order of [[0, 1], [1, 0]]) {
-      toast.mockClear();
+      toast.success.mockClear();
       const id = `card-and-column-${columnFirst ? "column" : "card"}-${order.join("")}`;
       const [a, b] = [`${id}-a`, `${id}-b`];
       const view = await twoOfOneIssue(
@@ -996,7 +997,7 @@ it("copies its dummyplane:// link from the board menu, which an agent reads with
   const entry = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "Copy link")!;
   await act(async () => entry.click());
   expect(writeText).toHaveBeenCalledWith("dummyplane://kanban/copy-board");
-  expect(toast.success).toHaveBeenCalledWith("Link copied · paste it to an agent");
+  expect(toast.success).toHaveBeenCalledWith("Link copied", { description: "Paste it to an agent" });
   act(() => root.unmount());
   host.remove();
 });

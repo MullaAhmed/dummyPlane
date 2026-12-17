@@ -15,7 +15,7 @@ import { NEW_MISSION, readMission, type Mission } from "./mission";
 import { missionOf } from "./store";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), dismiss: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn(), info: vi.fn(), dismiss: vi.fn() }) }));
 // The question's toast, shown while the Fleet is out of sight (no canvas here): missionToasts.test.tsx draws it for real.
 vi.mock("@/shell/DecisionToast", () => ({ showDecisionToast: vi.fn() }));
 vi.mock("@/ipc/mission", () => ({ missionLanding: vi.fn(), missionLand: vi.fn() }));
@@ -88,6 +88,7 @@ describe("land", () => {
     expect(textOf(await fleetTool("chef", "land", {}))).toBe("Nothing to land: main already has every commit of dummyplane/auth.");
     expect(landing()).toBeUndefined();
     expect(toast).not.toHaveBeenCalled();
+    expect(toast.info).not.toHaveBeenCalled();
     expect(showDecisionToast).not.toHaveBeenCalled();
   });
 
@@ -119,7 +120,7 @@ describe("the user's answer", () => {
     expect(missionLand).toHaveBeenCalledWith("C:/code/proj", "C:/w/auth", "main", tip);
     expect(oneMergeAtATime).toHaveBeenCalledWith("C:/w/auth", expect.any(Function));
     expect(landing()).toBeUndefined();
-    expect(toast.success).toHaveBeenCalledWith("Mission landed: main has its 2 commits");
+    expect(toast.success).toHaveBeenCalledWith("2 commits landed on main");
     expect(notify).toHaveBeenCalledWith("boss", expect.stringContaining("The user clicked Land: main went from 0000000 to a1b2c3d"));
     expect(notify).toHaveBeenCalledWith("boss", expect.stringContaining("Call finish with your summary; the Fleet then cleans the mission up."));
     expect(notify).toHaveBeenCalledWith("chef", expect.stringContaining("clean_up_mission cleans the mission up"));
@@ -160,7 +161,7 @@ describe("the user's answer", () => {
     const at = await ask({ manager: "boss" });
     vi.mocked(missionLand).mockResolvedValueOnce({ kind: "dirty", checkout: "C:\\code\\proj", files: ["a.ts", "b.ts", "c.ts", "d.ts"] });
     await answerLand("chef", at, true);
-    expect(toast.error).toHaveBeenCalledWith("Not landed: main has uncommitted changes", expect.anything());
+    expect(toast.error).toHaveBeenCalledWith("Not landed on main", expect.anything());
     expect(notify).toHaveBeenCalledWith(
       "boss",
       "Not landed: the user's checkout of main (C:\\code\\proj) has uncommitted changes (a.ts, b.ts, c.ts, +1 more). Nothing was touched. They commit or set them aside themselves: never ask an agent to stash, reset or commit them. Call land again when they say so.",

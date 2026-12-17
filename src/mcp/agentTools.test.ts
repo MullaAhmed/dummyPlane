@@ -418,7 +418,7 @@ describe("a card a sub-agent carries follows its report (A6)", () => {
     expect(boardNow().cards.c1.agent).toBe("Robin");
     expect(parentLine()).toContain('its card "Login" now stands in Done.');
     expect(parentLine()).not.toContain("move_board_card");
-    expect(vi.mocked(agentChanged).mock.calls[0][0]).toMatchObject({ agentId: "robin", nodeId: "board", text: 'Robin reported: "Login" stands in Done' });
+    expect(vi.mocked(agentChanged).mock.calls[0][0]).toMatchObject({ agentId: "robin", nodeId: "board", text: { who: "Robin", what: "Login", did: "reported it, now in Done" } });
     // Done lets the card go: new work given to Robin later moves it no more.
     expect(terminalOf(nodesStore.getState().nodes.robin)?.forCards).toEqual([{ board: "board", card: "c1", settled: true }]);
     expect(await vi.mocked(agentChanged).mock.calls[0][0].undo!()).toEqual({ done: true });

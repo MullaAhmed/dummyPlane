@@ -44,6 +44,8 @@ export interface NotificationEntry {
   plane: Plane;
   /** The caller's handle on it, in this session only: a change's Undo is kept under it. */
   key?: string;
+  /** The agent that made a change: its row wears that agent's mark. */
+  by?: string;
   /** News of its own, not its agent's state (a preset an agent proposes): it replaces no row and none replaces it. */
   standalone?: boolean;
 }
@@ -217,6 +219,7 @@ export function createNotificationsStore() {
           plane: planeOf(notification.context),
           ...(notification.description !== undefined ? { description: notification.description } : {}),
           ...(notification.key !== undefined ? { key: notification.key } : {}),
+          ...(notification.by !== undefined ? { by: notification.by } : {}),
           ...(notification.standalone ? { standalone: true } : {}),
         };
         // It is its agent's (or its board's) latest word: the row that said where it stood before goes.

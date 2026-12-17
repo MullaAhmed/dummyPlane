@@ -144,7 +144,7 @@ export function unsavedTabs(): StudioTab[] {
 export async function saveUnsavedTabs(): Promise<boolean> {
   for (const tab of unsavedTabs()) {
     if (await saveTab(tab)) continue;
-    if (tab.session.getState().disk) toastError(messages(studioMessages).saveConflict(tab.path));
+    if (tab.session.getState().disk) toastError(messages(studioMessages).saveConflict(tab.path), { next: messages(studioMessages).saveConflictNext });
     return false;
   }
   return true;

@@ -673,7 +673,7 @@ describe("link_agent: an agent links itself to the one it talks with", () => {
     await call("batman", "link_agent", { agent: "Zorro" });
     expect(agentChanged).toHaveBeenCalledTimes(1);
     const change = vi.mocked(agentChanged).mock.calls[0][0];
-    expect(change).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "batman", text: "Batman linked itself to Zorro" });
+    expect(change).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: "batman", text: { who: "Batman", what: "Zorro", did: "linked itself to it" } });
     expect(wires()).toHaveLength(1);
     expect(await change.undo?.()).toEqual({ done: true });
     expect(wires()).toEqual([]);

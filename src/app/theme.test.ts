@@ -165,6 +165,6 @@ describe("changing the settings", () => {
     startTheme();
     await setThemeChoice("electric");
     expect(root.dataset.palette).toBe("electric");
-    expect(errorToasts(error)).toEqual([{ title: "Could not save the setting", description: expect.stringContaining("disk full") }]);
+    expect(errorToasts(error)).toEqual([{ title: "Could not save the setting", description: expect.stringContaining("It applies until dummyPlane restarts") }]);
   });
 });

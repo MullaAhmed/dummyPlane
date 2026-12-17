@@ -290,7 +290,7 @@ export function setRemoteControl(nodeId: string, on: boolean): Promise<RemoteRes
 export async function setRemoteControlAll(nodeIds: readonly string[], on: boolean): Promise<void> {
   const ids = nodeIds.filter(hasRemote);
   if (ids.length === 0) {
-    toast(messages(agentsMessages).remote.noClaudeSession);
+    toast.info(messages(agentsMessages).remote.noClaudeSession);
     return;
   }
   const settled = await Promise.allSettled(ids.map((id) => setRemoteControl(id, on)));
@@ -299,9 +299,10 @@ export async function setRemoteControlAll(nodeIds: readonly string[], on: boolea
   const stopped = ids.filter((id, i) => { const r = results[i]; return r !== null && "on" in r && !isRunning(id); });
   const done = ids.filter((id, i) => { const r = results[i]; return r !== null && "on" in r && isRunning(id); });
   const later = ids.filter((_, i) => { const r = results[i]; return r !== null && "later" in r; });
-  if (done.length > 0) toast(messages(agentsMessages).remote.done(on, done.map(nameOf).join(", ")));
-  if (stopped.length > 0) toast(messages(agentsMessages).remote.nextStartFor(stopped.map(nameOf).join(", ")));
-  if (later.length > 0) toast(messages(agentsMessages).remote.later(later.map(nameOf).join(", ")));
+  const t = messages(agentsMessages).remote;
+  if (done.length > 0) toast.success(t.done(on), { description: done.map(nameOf).join(", ") });
+  if (stopped.length > 0) toast.info(t.nextStartFor, { description: stopped.map(nameOf).join(", ") });
+  if (later.length > 0) toast.info(t.later, { description: later.map(nameOf).join(", ") });
   ids.forEach((id, i) => {
     const result = results[i];
     if (result && "error" in result) toastRemoteFailure(messages(agentsMessages).remote.failedFor(nameOf(id), on), result.error);

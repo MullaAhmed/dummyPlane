@@ -6,7 +6,7 @@ import { appMessages } from "./messages";
 /**
  * A saved list, by its key, in the words the user knows it by. The keys are those of the stores (`loops.list`,
  * `presets.teams`, `command.history.<project>`, `launch.folder.<project>`, `ui.notifications`,
- * `ui.workspaceOrder.<project>`, `agents.modelRouterLevels`); any other setting says its key.
+ * `ui.workspaceOrder.<project>`, `agents.modelRouterLevels`); any other setting is "a saved setting".
  */
 type List = "loops" | "presets" | "history" | "folders" | "notifications" | "order" | "levels";
 
@@ -21,12 +21,14 @@ function listOf(key: string): List | null {
   return null;
 }
 
-function titleOf(key: string, some: boolean): string {
+/** What the toast says of `key`: which saved list could not be read, and what stands in its place now. */
+function noticeOf(key: string, some: boolean): { title: string; description: string } {
   const t = messages(appMessages).resetList;
   const list = listOf(key);
-  if (!list) return t.other(key);
+  if (!list) return { title: t.other, description: t.keptAgain };
   // The notification history has no "some": its old entries are dropped on purpose.
-  return some && list !== "notifications" ? t.some[list] : t[list];
+  if (some && list !== "notifications") return { title: t.some[list], description: t.keptOut };
+  return { title: t[list], description: list === "order" || list === "levels" ? t.keptAgain : t.keptEmpty };
 }
 
 let installed = false;
@@ -39,5 +41,10 @@ let installed = false;
 export function installResetNotice() {
   if (installed) return;
   installed = true;
-  onSettingKept((key, aside, some) => toast.warning(titleOf(key, some), { description: messages(appMessages).resetList.kept(aside) }));
+  onSettingKept((key, aside, some) => {
+    // The keys are the log's: the toast says it in words.
+    console.warn(`saved setting ${key} could not be read: its old text is kept in the settings as ${aside}`);
+    const { title, description } = noticeOf(key, some);
+    toast.warning(title, { description });
+  });
 }

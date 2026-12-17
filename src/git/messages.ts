@@ -1,4 +1,5 @@
 import { defineMessages, plural } from "@/i18n";
+import { clip } from "@/agents/taskSummary";
 
 /** The git window's texts. */
 export const gitMessages = defineMessages(
@@ -50,7 +51,7 @@ export const gitMessages = defineMessages(
       count: (count: number, target: string) => `Push ${count} → ${target}`,
       to: (target: string) => `Push → ${target}`,
       pushing: "Pushing…",
-      done: (target: string) => `Pushed to ${target}`,
+      done: (target: string) => `Pushed to ${clip(target, 36)}`,
       upToDate: "Already up to date",
       noRemote: "This repository has no remote",
       manyRemotes: "Several remotes and no origin: push from a terminal",
@@ -63,7 +64,7 @@ export const gitMessages = defineMessages(
       reading: "Reading the branches…",
       none: "No other local branch",
       current: "Current branch",
-      switched: (branch: string) => `Switched to ${branch}`,
+      switched: (branch: string) => `Switched to ${clip(branch, 36)}`,
     },
     /**
      * What failed, in the window's words, then what to do next: git's own line comes under them as a detail. The window

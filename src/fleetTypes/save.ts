@@ -1,7 +1,7 @@
 import { presetErrorText } from "@/agentPresets/save";
 import { PresetError } from "@/agentPresets/store";
 import { messages } from "@/i18n";
-import { toastError } from "@/lib/errorToast";
+import { logError, toastError } from "@/lib/errorToast";
 import { fleetTypesMessages } from "./messages";
 import { fleetTypesStore, FleetTypeError, type FleetTypeErrorCode, type FleetTypePatch } from "./store";
 import type { FleetType } from "./types";
@@ -12,11 +12,16 @@ export function fleetTypeErrorText(error: FleetTypeError): string {
   return typeof words === "function" ? words(error.subject ?? "") : words;
 }
 
-/** What to try, in a toast: a refusal of the store in its words, a preset's too (a template makes some), else the generic line. */
-function failureNext(error: unknown): string {
-  if (error instanceof FleetTypeError) return fleetTypeErrorText(error);
-  if (error instanceof PresetError) return presetErrorText(error);
-  return messages(fleetTypesMessages).saveNext;
+/**
+ * A save that failed, told: a refusal of the store in its words, a preset's too (a template makes some), its code to the
+ * log alone; anything else with its own words and the generic next step.
+ */
+function toastSaveFailure(error: unknown) {
+  const t = messages(fleetTypesMessages);
+  const refusal = error instanceof FleetTypeError ? fleetTypeErrorText(error) : error instanceof PresetError ? presetErrorText(error) : undefined;
+  if (refusal === undefined) return void toastError(t.saveFailed, { error, next: t.saveNext });
+  logError(t.saveFailed, error);
+  toastError(t.saveFailed, { next: refusal });
 }
 
 /**
@@ -30,7 +35,6 @@ export async function saveFleetType(
   change: FleetTypePatch | ((type: FleetType) => FleetTypePatch | null),
   inline: readonly FleetTypeErrorCode[] = [],
 ): Promise<FleetTypeError | null> {
-  const t = messages(fleetTypesMessages);
   const store = fleetTypesStore.getState();
   const current = store.get(projectId, id);
   if (!current) return null;
@@ -41,18 +45,17 @@ export async function saveFleetType(
     return null;
   } catch (error) {
     if (error instanceof FleetTypeError && inline.includes(error.code)) return error;
-    toastError(t.saveFailed, { error, next: failureNext(error) });
+    toastSaveFailure(error);
     return null;
   }
 }
 
 /** Runs a change of the types (create, duplicate, delete), a failure said in a toast; its result, or undefined. */
 export async function fleetTypesChange<T>(run: () => Promise<T>): Promise<T | undefined> {
-  const t = messages(fleetTypesMessages);
   try {
     return await run();
   } catch (error) {
-    toastError(t.saveFailed, { error, next: failureNext(error) });
+    toastSaveFailure(error);
     return undefined;
   }
 }

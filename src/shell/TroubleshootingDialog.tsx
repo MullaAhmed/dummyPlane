@@ -57,7 +57,7 @@ export function TroubleshootingDialog() {
   const copy = () => {
     if (d)
       void navigator.clipboard.writeText(diagnosticText(d)).then(
-        () => toast.success(t.copied),
+        () => toast.success(t.copied, { description: t.copiedNext }),
         () => toastError(t.copyFailed),
       );
   };

@@ -1,14 +1,16 @@
 import { toast } from "sonner";
 import { agentChanged, type UndoOutcome } from "@/agents/agentChanges";
+import { changeDid, type ChangeLine } from "@/agents/changeLine";
 import { messages } from "@/i18n";
-import { toastError } from "@/lib/errorToast";
+import { logError, toastError } from "@/lib/errorToast";
 import { notify } from "@/mission/events";
+import { showWaitToast, sweepQuestionToasts } from "@/mission/missionToasts";
 import { presetMessages } from "@/mcp/presetMessages";
 import { recordNotification } from "@/notifications/capture";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { agentPresetsMessages } from "./messages";
-import { applyProposal, withdraw, type PresetProposal } from "./proposals";
+import { applyProposal, presetProposalsStore, proposalById, withdraw, type PresetProposal } from "./proposals";
 import { showProposal } from "./presetsIntentStore";
 import { presetErrorText } from "./save";
 import { agentPresetsStore, PresetError } from "./store";
@@ -32,10 +34,14 @@ export function toldProposed(proposal: PresetProposal, _replaced: boolean): void
     const text = proposal.kind === "create" ? t.toldCreate(proposal.agentName, proposal.presetName) : t.toldUpdate(proposal.agentName, proposal.presetName);
     const workspaceId = nodesStore.getState().nodes[proposal.agentId]?.workspaceId;
     recordNotification({ type: "question", kind: "info", title: text, description: t.toldNext, context: workspaceId ? { nodeId: proposal.agentId, workspaceId } : null, standalone: true });
-    toast(text, {
-      id: toastId(proposal.agentId),
-      description: t.toldNext,
-      action: { label: t.review, onClick: () => showProposal(proposal.projectId, proposal.id) },
+    // It asks the user: it stays until the proposal is answered, from its card or by a newer one.
+    const id = toastId(proposal.agentId);
+    const stands = () => proposalById(proposal.id) !== undefined;
+    showWaitToast(id, text, stands, { description: t.toldNext, action: { label: t.review, onClick: () => showProposal(proposal.projectId, proposal.id) } });
+    const stop = presetProposalsStore.subscribe(() => {
+      if (stands()) return;
+      stop();
+      sweepQuestionToasts();
     });
   } catch (error) {
     console.warn("preset proposal not told", error);
@@ -89,15 +95,19 @@ export async function decideProposal(id: string, answer: "apply" | "decline"): P
   try {
     applied = await applyProposal(id);
   } catch (error) {
-    toastError(t.applyFailed, { error, next: error instanceof PresetError ? presetErrorText(error) : undefined });
+    // A refusal of the store is said in words; its code goes to the log.
+    if (error instanceof PresetError) {
+      logError(t.applyFailed, error);
+      toastError(t.applyFailed, { next: presetErrorText(error) });
+    } else toastError(t.applyFailed, { error });
     return;
   }
   const { proposal, saved, before } = applied;
   tellAgent(proposal, proposal.kind === "create" ? told.appliedCreate(saved.name) : told.appliedUpdate(saved.name));
-  const text = proposal.kind === "create" ? t.appliedCreate(proposal.agentName, saved.name) : t.applied(proposal.agentName, saved.name);
+  const text: ChangeLine = { who: proposal.agentName, what: saved.name, did: proposal.kind === "create" ? t.appliedCreate : t.applied };
   const workspaceId = nodesStore.getState().nodes[proposal.agentId]?.workspaceId;
   // Told as a change of the agent's (its toast, the panel's entry, the Undo): by then its terminal may be closed, and the
   // change is told plainly, with no place to show.
   if (workspaceId) agentChanged({ agentId: proposal.agentId, workspaceId, text, undo: undoOf(proposal.projectId, saved, before) });
-  else toast.success(text, { id: toastId(proposal.agentId) });
+  else toast.success(text.what, { id: toastId(proposal.agentId), description: changeDid(text) });
 }

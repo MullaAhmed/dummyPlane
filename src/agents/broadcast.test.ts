@@ -87,7 +87,7 @@ describe("sendToAgents", () => {
     await agent("batman", "claude", "running", "idle");
     await agent("cyborg", "claude", "starting");
     expect(await sendToAgents(["batman", "cyborg"], "go")).toEqual({ sent: 1, skipped: [], waiting: [], unsuited: [], without: [], starting: ["Cyborg"] });
-    expect(startingText(["Cyborg"])).toBe("1 agent still starting ignored: Cyborg — try again in a moment");
+    expect(startingText(["Cyborg"])).toEqual({ title: "1 starting agent skipped", description: "Cyborg: try again in a moment" });
     expect(startingText([])).toBeNull();
   });
 
@@ -167,21 +167,21 @@ describe("sendToAgents", () => {
     await agent("gem", "gemini", "running", "idle");
     const warning = vi.spyOn(toast, "warning").mockImplementation(() => "");
     await sendCommand(["batman", "gem"], "/fast");
-    expect(warning).toHaveBeenCalledWith("/fast not sent to Gem: its CLI has no such command");
+    expect(warning).toHaveBeenCalledWith("/fast not sent to Gem", { description: "Its CLI has no such command" });
   });
 });
 
 describe("skippedText / pausedText / resumedText", () => {
   it("says who was ignored and how many were paused or resumed", () => {
     expect(skippedText([])).toBeNull();
-    expect(skippedText(["Cyborg"])).toBe("1 stopped agent ignored: Cyborg");
-    expect(skippedText(["Cyborg", "Flash"])).toBe("2 stopped agents ignored: Cyborg, Flash");
+    expect(skippedText(["Cyborg"])).toEqual({ title: "1 stopped agent skipped", description: "Cyborg" });
+    expect(skippedText(["Cyborg", "Flash"])).toEqual({ title: "2 stopped agents skipped", description: "Cyborg, Flash" });
     expect(unsuitedText([])).toBeNull();
-    expect(unsuitedText(["Cyborg"])).toBe("1 terminal without an agent ignored: Cyborg — a / command only goes to agents");
-    expect(unsuitedText(["Cyborg", "Robin"])).toBe("2 terminals without an agent ignored: Cyborg, Robin — a / command only goes to agents");
+    expect(unsuitedText(["Cyborg"])).toEqual({ title: "1 plain terminal skipped", description: "Cyborg: / commands only go to agents" });
+    expect(unsuitedText(["Cyborg", "Robin"])).toEqual({ title: "2 plain terminals skipped", description: "Cyborg, Robin: / commands only go to agents" });
     expect(waitingText([])).toBeNull();
-    expect(waitingText(["Aquaman"])).toBe("1 waiting agent ignored: Aquaman — answer it in its terminal");
-    expect(waitingText(["Aquaman", "Batman"])).toBe("2 waiting agents ignored: Aquaman, Batman — answer them in their terminals");
+    expect(waitingText(["Aquaman"])).toEqual({ title: "1 waiting agent skipped", description: "Aquaman: answer in its terminal" });
+    expect(waitingText(["Aquaman", "Batman"])).toEqual({ title: "2 waiting agents skipped", description: "Aquaman, Batman: answer in their terminals" });
     expect(pausedText(0)).toBe("No running agent to pause");
     expect(pausedText(1)).toBe("1 agent paused");
     expect(pausedText(5)).toBe("5 agents paused");
@@ -255,7 +255,7 @@ describe("resumeAgent when the process just died", () => {
     pausedStore.getState().mark(["flash2"], 1);
     dead.add("flash2");
     await expect(resumeAgent("flash2")).resolves.toBe(false);
-    expect(warning).toHaveBeenCalledWith("Flash2 could not resume: its process just stopped");
+    expect(warning).toHaveBeenCalledWith("Flash2 could not resume", { description: "Its process just stopped" });
     expect(pausedStore.getState().pausedAt.flash2).toBe(1);
     warning.mockRestore();
   });
@@ -296,9 +296,9 @@ describe("sendCommand and agents still starting", () => {
     await agent("flash", "claude", "stopped");
     // How many it reached: the one running agent (the goal field reads it).
     expect(await sendCommand(["batman", "cyborg", "flash"], "go")).toBe(1);
-    expect(warning.mock.calls.map(([text]) => text)).toEqual([
-      "1 stopped agent ignored: Flash",
-      "1 agent still starting ignored: Cyborg — try again in a moment",
+    expect(warning.mock.calls).toEqual([
+      ["1 stopped agent skipped", { description: "Flash" }],
+      ["1 starting agent skipped", { description: "Cyborg: try again in a moment" }],
     ]);
     warning.mockRestore();
   });

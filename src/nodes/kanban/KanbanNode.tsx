@@ -130,13 +130,14 @@ function commit(nodeId: string, change: (board: KanbanPayload) => KanbanPayload)
 function removeColumnUndoable(nodeId: string, columnId: string, t: Messages) {
   const removed = removeColumnWithUndo(nodeId, columnId);
   if (!removed) return;
-  toast(t.columnRemoved(removed.column.title, Object.keys(removed.cards).length), { action: { label: t.undo, onClick: () => void removed.restore() } });
+  const cards = Object.keys(removed.cards).length;
+  toast.success(t.columnRemoved(removed.column.title), { description: cards > 0 ? t.columnRemovedNext(cards) : undefined, action: { label: t.undo, onClick: () => void removed.restore() } });
 }
 
 function removeCardUndoable(nodeId: string, cardId: string, t: Messages) {
   const removed = removeCardWithUndo(nodeId, cardId);
   if (!removed) return;
-  toast(t.cardRemoved(removed.card.title), { action: { label: t.undo, onClick: () => void removed.restore() } });
+  toast.success(t.cardRemoved(removed.card.title), { action: { label: t.undo, onClick: () => void removed.restore() } });
 }
 
 /**

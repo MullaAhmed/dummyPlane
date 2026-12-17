@@ -141,7 +141,10 @@ export const memoryMessages = defineMessages({
     mergeInto: (about: string, facts: number) => `Merges into ${about}, which holds ${plural(facts, "fact", "facts")}`,
     /** A move's toast: how many facts went where. */
     moved: (facts: number, about: string) => `${facts === 1 ? "Fact" : `${count(facts)} facts`} moved to ${about}`,
-    moveConflicts: (facts: number) => (facts === 1 ? "1 fact was changed on the disk meanwhile and left as it was" : `${count(facts)} facts were changed on the disk meanwhile and left as they were`),
+    moveConflicts: (facts: number) => (facts === 1 ? "1 changed on disk, left as it was" : `${count(facts)} changed on disk, left as they were`),
+    /** A move that changed nothing. */
+    moveNone: (facts: number) => (facts === 1 ? "1 fact left as it was" : `${count(facts)} facts left as they were`),
+    moveNoneWhy: "Changed on disk meanwhile",
     moveFailed: "Could not move the facts",
     /** The files that are no facts, under the list. */
     skipped: (files: number) => `${plural(files, "file not shown", "files not shown")}: binary, too big or past the limit`,

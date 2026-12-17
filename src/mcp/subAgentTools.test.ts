@@ -184,10 +184,12 @@ describe("run_command", () => {
   it("shows the user every command it ran, and logs it", async () => {
     await run("thor", { agent: "Loki", command: "/clear" });
     await run("thor", { agent: "Loki", command: "/compact keep the API decisions" });
-    expect(vi.mocked(toast).mock.calls.map(([line]) => line)).toEqual(["Thor ran /clear in Loki's terminal", "Thor ran /compact keep the API decisions in Loki's terminal"]);
+    expect(toast).toHaveBeenCalledTimes(2);
+    expect(toast).toHaveBeenNthCalledWith(1, expect.objectContaining({ props: { children: "Loki" } }), expect.objectContaining({ description: "Thor · ran /clear there" }));
+    expect(toast).toHaveBeenNthCalledWith(2, expect.objectContaining({ props: { children: "Loki" } }), expect.objectContaining({ description: "Thor · ran /compact keep the API decisions there" }));
     expect(vi.mocked(logInfo).mock.calls.map(([line]) => line)).toEqual([
-      "sub-agent control: Thor ran /clear in Loki's terminal",
-      "sub-agent control: Thor ran /compact keep the API decisions in Loki's terminal",
+      "sub-agent control: Thor · ran /clear there: Loki",
+      "sub-agent control: Thor · ran /compact keep the API decisions there: Loki",
     ]);
   });
 });
@@ -220,8 +222,8 @@ describe("answer_dialog", () => {
     const id = await readId();
     expect(textOf(await answer("thor", { agent: "Loki", dialog: id, option: "2" }))).toBe('"2. No" picked in Loki\'s dialog; the user is shown it.');
     expect(keys()).toEqual(["\x1b[B", "\r"]);
-    expect(toast).toHaveBeenCalledWith('Thor answered Loki\'s dialog "Do you want to proceed?": 2. No');
-    expect(logInfo).toHaveBeenCalledWith('sub-agent control: Thor answered Loki\'s dialog "Do you want to proceed?": 2. No');
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({ props: { children: "Do you want to proceed?" } }), expect.objectContaining({ description: "Thor · answered Loki: 2. No" }));
+    expect(logInfo).toHaveBeenCalledWith("sub-agent control: Thor · answered Loki: 2. No: Do you want to proceed?");
   });
 
   it("reads and answers a Gemini's and a Grok Build's dialog by their cursors, Yes for this once only", async () => {

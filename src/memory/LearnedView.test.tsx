@@ -8,7 +8,7 @@ import type { Fact } from "./ipc";
 import { LearnedView } from "./LearnedView";
 import { memoryChanged, memoryStore } from "./memoryStore";
 
-vi.mock("sonner", () => ({ toast: vi.fn() }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), info: vi.fn() }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -83,7 +83,7 @@ beforeEach(() => {
   asked = [];
   serve();
   memoryStore.setState({ view: "learned", revision: 0 });
-  vi.mocked(toast).mockClear();
+  vi.mocked(toast.success).mockClear();
 });
 afterEach(async () => {
   await act(async () => root.unmount());
@@ -275,8 +275,8 @@ describe("what agents learned", () => {
     await settle();
     expect(commands("memory_write_fact")[0].args).toMatchObject({ name: "three-workers", by: "Cyborg", at: ago(8), about: "routing", text: "Run vitest with three workers." });
     expect(part("three-workers", "about")).toBe("routing");
-    expect(toast).toHaveBeenCalledWith("Fact moved to routing", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }));
-    const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
+    expect(toast.success).toHaveBeenCalledWith("Fact moved to routing", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }));
+    const { action } = vi.mocked(toast.success).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
     await act(async () => {
       action.onClick();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -328,9 +328,9 @@ describe("what agents learned", () => {
     expect([disk["three-workers"].about, disk["snapshots-rewritten"].about]).toEqual(["testing", "testing"]);
     expect([disk["three-workers"].by, disk["three-workers"].at]).toEqual(["Cyborg", ago(8)]);
     expect(subjects().map(([about]) => about)).toEqual(["", "testing", "general", "routing", "tooling"]);
-    expect(toast).toHaveBeenCalledTimes(1);
-    expect(toast).toHaveBeenCalledWith("2 facts moved to testing", expect.anything());
-    const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
+    expect(toast.success).toHaveBeenCalledTimes(1);
+    expect(toast.success).toHaveBeenCalledWith("2 facts moved to testing", expect.anything());
+    const { action } = vi.mocked(toast.success).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
     await act(async () => {
       action.onClick();
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -409,8 +409,8 @@ describe("what agents learned", () => {
     await settle();
     expect(disk).not.toHaveProperty("level-keys");
     expect(host.querySelector('[data-fact="level-keys"]')).toBeNull();
-    expect(toast).toHaveBeenCalledWith("Fact deleted", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }));
-    const { action } = vi.mocked(toast).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
+    expect(toast.success).toHaveBeenCalledWith("Fact deleted", expect.objectContaining({ action: expect.objectContaining({ label: "Undo" }) }));
+    const { action } = vi.mocked(toast.success).mock.calls[0][1] as unknown as { action: { onClick: () => void } };
     await act(async () => {
       action.onClick();
       await new Promise((resolve) => setTimeout(resolve, 0));

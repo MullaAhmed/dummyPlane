@@ -142,8 +142,8 @@ it("says a running terminal stays in its old folder until it restarts, and offer
   expect(terminalStatusStore.getState().statuses.t1?.state).toBe("running");
   expect(info).toHaveBeenCalledTimes(1);
   const [title, options] = info.mock.calls[0] as [string, { description?: string; action?: { label: string; onClick: (event: unknown) => void } }];
-  expect(title).toBe("Still running in api until it restarts");
-  expect(options.description).toBe("It starts in web on a new conversation: Claude keeps each conversation with its folder");
+  expect(title).toBe("Still running in api");
+  expect(options.description).toBe("New conversation in web");
   expect(options.action?.label).toBe("Restart in web");
 
   // The action restarts it there, on the conversation the move gave it.
@@ -165,7 +165,7 @@ it("moved back to the folder it runs in, keeps the conversation that runs there,
   expect(stored().cwd).toBe("D:\\work\\api");
   expect(stored().sessionId).toBe(runs);
   // Not a new conversation: the one that runs goes on, and nothing waits for a restart.
-  expect(info.mock.calls[info.mock.calls.length - 1]).toEqual(["Back in api, where it runs: its conversation goes on"]);
+  expect(info.mock.calls[info.mock.calls.length - 1]).toEqual(["Back in api", { description: "Its conversation goes on" }]);
   expect(notice()).toBeNull();
   restartTerminal("t1");
   await until(() => spawns.length === 2);
@@ -178,7 +178,7 @@ it("keeps the toast short for a stopped terminal: its next launch is already in 
   await showEdit();
   await pickFolder("D:/work/web");
   expect(stored().cwd).toBe("D:/work/web");
-  expect(info.mock.calls).toEqual([["New folder, new conversation: Claude keeps each conversation with its folder"]]);
+  expect(info.mock.calls).toEqual([["New folder, new conversation", { description: "Claude keeps each conversation with its folder" }]]);
   expect(notice()).toBeNull();
   expect(spawns).toHaveLength(0);
 });
@@ -190,8 +190,8 @@ it("offers the restart in the toast of any agent, without a conversation to spea
   await pickFolder("D:/work/web");
   expect(info).toHaveBeenCalledTimes(1);
   const [title, options] = info.mock.calls[0] as [string, { description?: string; action?: { label: string } }];
-  expect(title).toBe("Still running in api until it restarts");
-  expect(options.description).toBe("It starts in web when it restarts");
+  expect(title).toBe("Still running in api");
+  expect(options.description).toBeUndefined();
   expect(options.action?.label).toBe("Restart in web");
 });
 
@@ -270,7 +270,7 @@ it("makes the same offer when the folder changes in the options dialog", async (
   await act(async () => [...document.body.querySelectorAll("button")].find((b) => b.textContent === "Apply at next launch")!.click());
   expect(stored().cwd).toBe("D:/work/web");
   const [title, options] = info.mock.calls[0] as [string, { action?: { label: string } }];
-  expect(title).toBe("Still running in api until it restarts");
+  expect(title).toBe("Still running in api");
   expect(options.action?.label).toBe("Restart in web");
 });
 
@@ -349,7 +349,7 @@ it("resumes the conversation Claude runs by hand in another folder there, once t
   expect(adoptButton()).toBeUndefined();
   // Nothing restarted, nor said of a new conversation.
   expect(spawns).toHaveLength(1);
-  expect(info.mock.calls).toEqual([["upload is this terminal's folder now: its next launch resumes the conversation running there"]]);
+  expect(info.mock.calls).toEqual([["This terminal's folder is now upload", { description: "Its next launch resumes that conversation" }]]);
 
   // Its next start resumes that conversation, in that folder.
   restartTerminal("t1");

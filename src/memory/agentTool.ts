@@ -155,11 +155,11 @@ function undoSaved(projectId: string, name: string, written: string, before: Fac
     if (!before) {
       const removed = await memoryRemoveFact(projectId, name, written);
       if (removed.status === "removed") return { done: true };
-      return { done: false, why: removed.disk === null ? u.gone(name) : u.changedSince(name) };
+      return { done: false, why: removed.disk === null ? u.gone : u.changedSince };
     }
     const saved = await memoryWriteFact(projectId, name, fieldsOf(before), written);
     if (saved.status === "saved") return { done: true };
-    return { done: false, why: saved.disk === null ? u.gone(name) : u.changedSince(name) };
+    return { done: false, why: saved.disk === null ? u.gone : u.changedSince };
   });
 }
 
@@ -167,7 +167,7 @@ function undoSaved(projectId: string, name: string, written: string, before: Fac
 function undoForgotten(projectId: string, fact: Fact): Promise<UndoOutcome> {
   return undone(async () => {
     const saved = await memoryWriteFact(projectId, fact.name, fieldsOf(fact), null);
-    return saved.status === "saved" ? { done: true } : { done: false, why: w().undo.backSince(fact.name) };
+    return saved.status === "saved" ? { done: true } : { done: false, why: w().undo.backSince };
   });
 }
 

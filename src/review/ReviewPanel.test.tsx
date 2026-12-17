@@ -346,7 +346,7 @@ it("tells the remarks wait when the agent is still starting, and keeps them", as
   vi.mocked(toast.warning).mockClear();
   await act(async () => reviewStore.getState().add({ file: "src/a.ts", line: 2, text: "Why 3?" }));
   await act(async () => button("Send to Batman").click());
-  expect(toast.warning).toHaveBeenCalledWith("Batman is still starting: try again in a moment to send it the review");
+  expect(toast.warning).toHaveBeenCalledWith("Batman is still starting", { description: "Send the review again in a moment" });
   expect(reviewStore.getState().remarks).toHaveLength(1);
 });
 

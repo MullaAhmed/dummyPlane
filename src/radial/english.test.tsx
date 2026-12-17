@@ -16,7 +16,7 @@ vi.mock("@/nodes/terminal/registry", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/nodes/terminal/registry")>()),
   terminalSelection: vi.fn(() => ""),
 }));
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), info: vi.fn() }) }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -76,8 +76,8 @@ it("names the ring's buttons, their wedges, the reason and the close button", as
 it("tells when the clipboard is empty or unreadable", async () => {
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { read: async () => [] } });
   expect(await readClipboardText()).toBeNull();
-  expect(toast).toHaveBeenCalledWith("The clipboard is empty");
+  expect(toast.info).toHaveBeenCalledWith("The clipboard is empty");
   Object.defineProperty(navigator, "clipboard", { configurable: true, value: { read: () => Promise.reject(new Error("denied")) } });
   expect(await readClipboardText()).toBeNull();
-  expect(toast.error).toHaveBeenCalledWith("Could not read the clipboard");
+  expect(toast.error).toHaveBeenCalledWith("Could not read the clipboard", expect.anything());
 });

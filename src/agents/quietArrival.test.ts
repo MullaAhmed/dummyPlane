@@ -79,7 +79,7 @@ it("tells of it with a notice that holds back the focus too", async () => {
   await addTerminal("w1", payload, FAR, null, quietly("mission"));
   expect(toast).not.toHaveBeenCalled();
   vi.advanceTimersByTime(500);
-  expect(toast).toHaveBeenCalledWith("Storm joined the mission", expect.objectContaining({ action: expect.objectContaining({ label: "Show" }) }));
+  expect(toast).toHaveBeenCalledWith(expect.objectContaining({ props: { children: "Storm joined the mission" } }), expect.objectContaining({ action: expect.objectContaining({ label: "Show" }) }));
   expect(document.activeElement).toBe(field);
 });
 

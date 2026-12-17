@@ -1,10 +1,11 @@
 import { defineMessages } from "@/i18n";
+import { clip } from "@/agents/taskSummary";
 
 /** The texts of the canvas. */
 export const canvasMessages = defineMessages(
   {
     saveFailed: "Could not save the canvas",
-    imagesNotSaved: "Could not save the images of the canvas",
+    imagesNotSaved: "Could not save the canvas images",
     loadFailed: "Could not load this workspace",
     loadNext: "Try again, or open another workspace",
     retryLoad: "Try again",
@@ -55,7 +56,8 @@ export const canvasMessages = defineMessages(
       // Under that note, unless the folder is fixed: that folder becomes the terminal's, on the conversation Claude runs
       // there; nothing restarts. Then said once (a move says "new conversation"; this one keeps it).
       adoptFolder: (folder: string) => `Make ${folder} this terminal's folder`,
-      folderAdopted: (folder: string) => `${folder} is this terminal's folder now: its next launch resumes the conversation running there`,
+      folderAdopted: (folder: string) => `This terminal's folder is now ${clip(folder, 30)}`,
+      folderAdoptedNext: "Its next launch resumes that conversation",
       copyPath: "Copy the path",
       pathCopied: "Path copied",
       copyPathFailed: "Could not copy the path",
@@ -67,18 +69,20 @@ export const canvasMessages = defineMessages(
       folderFleet: "Missions branch from this project",
       folderMission: "Fixed while its mission runs: this agent works in its own worktree",
       // Claude keeps a conversation with the folder it started in (it cannot resume one from another folder): said when it moves.
-      folderNewConversation: (cli: string) => `New folder, new conversation: ${cli} keeps each conversation with its folder`,
+      folderNewConversation: "New folder, new conversation",
+      folderConversationKept: (cli: string) => `${cli} keeps each conversation with its folder`,
       // A running Claude moved back to the folder its process runs in: the conversation that runs is its own again.
-      folderBack: (folder: string) => `Back in ${folder}, where it runs: its conversation goes on`,
+      folderBack: (folder: string) => `Back in ${clip(folder, 30)}`,
+      folderBackNext: "Its conversation goes on",
       // A running terminal moved: its process stays in the folder it started in until it restarts. Said in a toast
       // that offers the restart (`restartIn`), and at the top of its Folder row (`stillRunningIn`) until then.
-      folderMoveRunning: (from: string) => `Still running in ${from} until it restarts`,
-      folderMoveConversation: (cli: string, to: string) => `It starts in ${to} on a new conversation: ${cli} keeps each conversation with its folder`,
-      folderMoveNext: (to: string) => `It starts in ${to} when it restarts`,
+      folderMoveRunning: (from: string) => `Still running in ${clip(from, 30)}`,
+      folderMoveConversation: (to: string) => `New conversation in ${clip(to, 30)}`,
       stillRunningIn: (from: string) => `Still running in ${from}`,
-      restartIn: (to: string) => `Restart in ${to}`,
+      restartIn: (to: string) => `Restart in ${clip(to, 30)}`,
       // The same with a profile: its conversations live in the profile's folder.
-      accountNewConversation: "New account, new conversation: Claude keeps each conversation with its account",
+      accountNewConversation: "New account, new conversation",
+      accountConversationKept: "Claude keeps each conversation with its account",
       command: "Command",
       shell: "Shell",
       model: "Model",
@@ -162,8 +166,8 @@ export const canvasMessages = defineMessages(
       // The restart would not take up its conversation (another account, none it can resume): only the click does it.
       restartStartsAnew: "A restart starts a new conversation",
       // Toasts of that restart: when it happens, and when it waits for the agent's work.
-      restartingWith: (name: string) => `Restarting ${name} with the new settings`,
-      restartAfterWork: (name: string) => `${name} restarts with the new settings when it finishes`,
+      restartingWith: (name: string) => `Restarting ${clip(name, 40)} with the new settings`,
+      restartAfterWork: (name: string) => `New settings apply when ${clip(name, 40)} finishes`,
       tabs: { general: "General", skills: "Skills", plugins: "Plugins", mcp: "MCP", agents: "Subagents" },
       // The panel's last line: a fold of what the terminal's CLI does not do, each with its reason or "not yet".
       notOn: {

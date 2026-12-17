@@ -91,7 +91,7 @@ export function checkBudgets(now = Date.now()) {
       const before = mission.members.find((m) => m.nodeId === overrun.nodeId)?.overdue ?? 0;
       // Overnight a budget is a target and nobody is there: the morning report shows it. So is a fleet type's whose
       // budgets are targets (`budgetTargets`): its work's length was not known in advance.
-      if (overrun.level === 2 && !budgetTargets(mission)) toast.warning(said.overBudgetTwice(overrun.name, overrun.budget));
+      if (overrun.level === 2 && !budgetTargets(mission)) toast.warning(said.overBudgetTwice(overrun.name), { description: said.overBudgetTwiceNext(overrun.budget) });
       const told = () => {
         waiting.delete(key);
         const known = missionOf(nodesStore.getState().nodes[fleetId])?.members.find((m) => m.nodeId === overrun.nodeId)?.overdue;

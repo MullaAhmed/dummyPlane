@@ -56,7 +56,7 @@ describe("sceneUndo", () => {
     // The user drags b after the agent's write.
     scenes.w1 = scenes.w1.map((e) => (e.id === "b" ? changed(e, { x: 500 }) : e));
     const outcome = undo();
-    expect(outcome).toEqual({ done: false, why: "1 element was changed again since, so it stays as it is" });
+    expect(outcome).toEqual({ done: false, why: "1 element changed again since" });
     expect(at("a").x).toBe(1);
     expect(at("b").x).toBe(500);
   });
@@ -103,7 +103,7 @@ describe("sceneUndo", () => {
     const a = el("a");
     const undo = written([a], [changed(a, { x: 3 })]);
     delete scenes.w1;
-    expect(undo()).toEqual({ done: false, why: "the canvas is not loaded" });
+    expect(undo()).toEqual({ done: false, why: "The canvas is not loaded" });
     expect(write).not.toHaveBeenCalled();
   });
 

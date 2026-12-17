@@ -102,7 +102,7 @@ describe("work handed to an agent already running (message_agent's card)", () =>
     expect(updateScene.mock.calls.every(([update]) => (update as { captureUpdate?: string }).captureUpdate === "never")).toBe(true);
     expect(lines("robin")[0]).toContain('Build the login. (This work is the card "Login" of a board wired to you: your report moves it.)');
     expect(changes()).toHaveLength(1);
-    expect(changes()[0]).toMatchObject({ agentId: "batman", text: 'Batman gave "Login" to Robin: it stands in In progress' });
+    expect(changes()[0]).toMatchObject({ agentId: "batman", text: { who: "Batman", what: "Login", did: "gave it to Robin, in In progress" } });
   });
 
   it("adds to the cards it carries: one report moves them all to Done, names them to both, each with its own Undo", async () => {
@@ -174,7 +174,7 @@ describe("new work to an agent that reported, with no card named", () => {
     expect(sent).toContain('Its card "Login" is back in In progress');
     expect(columnOf("c1")).toBe("In progress");
     expect(changes()).toHaveLength(1);
-    expect(changes()[0].text).toBe('Batman gave Robin more work on "Login": it stands in In progress');
+    expect(changes()[0].text).toEqual({ who: "Batman", what: "Login", did: "gave Robin more work on it, in In progress" });
     works("robin");
     await report("robin", "done");
     expect(columnOf("c1")).toBe("Done");

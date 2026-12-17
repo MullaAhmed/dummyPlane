@@ -36,7 +36,8 @@ function restartBegan(nodeId: string) {
     // The one restart that crosses the line: Resume all's next ones, past it already, say nothing more.
     if (!newlyCounted || active !== mission.maxAgents + 1) continue;
     notify(missionRunner(fleetId), messages(agentMessages).lines.pastMaxAgents(member.name, active, mission.maxAgents));
-    toast(messages(missionMessages).pastMaxAgents(member.name, mission.name ?? "", active, mission.maxAgents));
+    const said = messages(missionMessages);
+    toast.info(said.pastMaxAgents(active, mission.maxAgents), { description: said.pastMaxAgentsNext });
   }
 }
 

@@ -5,12 +5,14 @@ import { toast } from "sonner";
 import { messages } from "@/i18n";
 import { agentMessages } from "@/mcp/messages";
 import { recordNotification } from "@/notifications/capture";
+import { alertStuck } from "@/shell/waitingAlert";
 import { freshText } from "@/nodes/terminal/registry";
 import { agentActivityStore } from "@/store/agentActivity";
 import { LIMIT_SCREEN, LIMIT_SCREEN_NARROW, SPEND_LIMIT } from "@/usage/limit.fixture";
 import { limitHeld, limitHold } from "@/usage/limit";
 import { usageStore } from "@/usage/usageStore";
 import { nodesStore } from "@/store/nodes";
+import { workspacesStore } from "@/store/workspaces";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { installMissionClock } from "./clock";
 import { pumpQueue } from "./queue";
@@ -22,7 +24,7 @@ import { HELD_MS, LOGIN_MS, MEMBER_IDLE_MS, RUNNER_IDLE_MS, UNHEARD_MS, checkSta
 import { setMission, updateMember } from "./store";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
-vi.mock("sonner", () => ({ toast: { warning: vi.fn() } }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { warning: vi.fn(), dismiss: vi.fn() }) }));
 vi.mock("./events", () => ({ notify: vi.fn() }));
 vi.mock("@/agents/talkWires", () => ({ talk: vi.fn() }));
 vi.mock("@/nodes/terminal/registry", () => ({ freshText: vi.fn(() => "") }));
@@ -291,8 +293,30 @@ describe("an agent held by a dialog or an expired login", () => {
     checkStalls(HELD_MS + 5 * min);
     expect(lines()).toEqual([["chef", expect.stringContaining("Batman has waited for the user for 10 min")]]);
     expect(lines()[0][1]).toContain("need_user");
-    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledTimes(1);
     expect(recordNotification).toHaveBeenCalledWith(expect.objectContaining({ type: "question", kind: "warning", context: { nodeId: "batman", workspaceId: "w1" } }));
+  });
+
+  it("keeps the user's toast until the agent no longer waits, in the agent's own words, with Show", () => {
+    workspacesStore.setState({ workspaces: [{ id: "w1", projectId: "p1", name: "Main", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+    act("batman", "waiting", 0, "Claude needs your permission to use Bash");
+    checkStalls(HELD_MS);
+    const [title, options] = vi.mocked(toast).mock.calls[0];
+    // Since when, not for how long: it stands for as long as the wait does.
+    expect(title).toMatch(/^Batman · Waiting since /);
+    expect(options).toMatchObject({ description: "Claude needs your permission to use Bash", duration: Infinity, closeButton: true, action: { label: "Show" } });
+    // Another agent's news does not end it: its own wait does.
+    vi.mocked(toast.dismiss).mockClear();
+    act("aquaman", "idle", HELD_MS);
+    expect(toast.dismiss).not.toHaveBeenCalledWith(options!.id);
+    act("batman", "working", HELD_MS + 1);
+    expect(toast.dismiss).toHaveBeenCalledWith(options!.id);
+  });
+
+  it("never sends the question to the system's notification, which can show on the lock screen", async () => {
+    act("batman", "waiting", 0, "Claude needs your permission to use Bash");
+    checkStalls(HELD_MS);
+    await vi.waitFor(() => expect(alertStuck).toHaveBeenCalledWith("batman", expect.stringMatching(/^Batman · Waiting since /), "Has a question for you"));
   });
 
   it("tells an idle agent whose screen says its login expired, long before an ordinary stall", () => {
@@ -303,7 +327,7 @@ describe("an agent held by a dialog or an expired login", () => {
     checkStalls(LOGIN_MS);
     checkStalls(LOGIN_MS + 30 * min);
     expect(lines()).toEqual([["chef", expect.stringContaining("Batman has been held for 3 min by an expired login")]]);
-    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledTimes(1);
     expect(vi.mocked(recordNotification).mock.calls[0][0].description).toContain("run /login");
   });
 
@@ -312,7 +336,7 @@ describe("an agent held by a dialog or an expired login", () => {
     vi.mocked(freshText).mockImplementation((id) => (id === "boss" ? "Login expired · Please run /login" : ""));
     checkStalls(LOGIN_MS);
     expect(lines()).toEqual([["sitter", expect.stringContaining("Boss (the Manager) has been held for 3 min by an expired login")]]);
-    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -566,8 +590,8 @@ describe("an agent that hit its usage limit", () => {
     checkStalls(hit + 10 * min);
     checkStalls(hit + 60 * min);
     expect(lines()).toEqual([["chef", expect.stringContaining("Batman stopped at the usage limit (the 5-hour limit). It resets at 10:20am (Asia/Kolkata)")]]);
-    expect(toast.warning).toHaveBeenCalledTimes(1);
-    expect(toast.warning).toHaveBeenCalledWith("Usage limit reached · resets 10:20am (Asia/Kolkata)", expect.objectContaining({ description: expect.stringContaining("Batman stopped at it: missions start no new agent") }));
+    expect(toast).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledWith("Usage limit reached · resets 10:20am (Asia/Kolkata)", expect.objectContaining({ description: "Batman stopped. Missions resume then", duration: Infinity, closeButton: true }));
     expect(recordNotification).toHaveBeenCalledTimes(1);
     expect(limitHold()).toEqual({ until: reset, resets: "10:20am (Asia/Kolkata)" });
   });
@@ -577,7 +601,7 @@ describe("an agent that hit its usage limit", () => {
     screens({ aquaman: LIMIT_SCREEN });
     checkStalls(hit + 15_000);
     expect(lines().map(([to]) => to).sort()).toEqual(["boss", "sitter"]);
-    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledTimes(1);
   });
 
   it("is told to a sub-agent's parent, who hears no 'idle' line from it for the hours it waits", async () => {
@@ -594,12 +618,12 @@ describe("an agent that hit its usage limit", () => {
     act("aquaman", "idle", hit + 1000);
     screens({ batman: LIMIT_SCREEN, aquaman: LIMIT_SCREEN });
     checkStalls(hit + 15_000);
-    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledTimes(1);
     // A third agent hitting the same limit later is the same one: no second notification.
     act("boss", "idle", hit + 2000);
     screens({ batman: LIMIT_SCREEN, aquaman: LIMIT_SCREEN, boss: LIMIT_SCREEN });
     checkStalls(hit + 30_000);
-    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledTimes(1);
     expect(limitLine("chef")).toHaveLength(1);
   });
 
@@ -669,7 +693,7 @@ describe("an agent that hit its usage limit", () => {
     act("batman", "idle", hit + 30_000);
     checkStalls(hit + 45_000);
     expect(limitHeld()).toBe(true);
-    expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(toast).toHaveBeenCalledTimes(1);
     expect(limitLine("chef")).toHaveLength(1);
   });
 
@@ -678,7 +702,7 @@ describe("an agent that hit its usage limit", () => {
     screens({ batman: LIMIT_SCREEN_NARROW });
     checkStalls(AFTER);
     expect(limitHeld()).toBe(false);
-    expect(toast.warning).not.toHaveBeenCalled();
+    expect(toast).not.toHaveBeenCalled();
     expect(lines()).toEqual([["chef", expect.stringContaining("The usage limit has reset: resume Batman")]]);
     checkStalls(AFTER + 15_000);
     expect(notify).toHaveBeenCalledTimes(1);
@@ -708,7 +732,11 @@ describe("an agent that hit its usage limit", () => {
     checkStalls(hit + 15_000);
     expect(limitHeld()).toBe(false);
     expect(lines()).toEqual([["chef", expect.stringContaining("Its screen gives no reset time, so only the user can lift it")]]);
-    expect(toast.warning).toHaveBeenCalledWith("Usage limit reached", expect.anything());
+    expect(toast).toHaveBeenCalledWith("Usage limit reached", expect.objectContaining({ id: "usage-limit", duration: Infinity }));
+    // With no time to wait for, it stays all the same, until the agent went on past the limit.
+    vi.mocked(toast.dismiss).mockClear();
+    act("aquaman", "idle", hit + 20_000);
+    expect(toast.dismiss).not.toHaveBeenCalledWith("usage-limit");
   });
 
   it("is not a quote: a screen that mentions it, or went on past it, tells and holds nothing", () => {

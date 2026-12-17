@@ -13,7 +13,8 @@ export const radialMessages = defineMessages(
     clipboardUnreadable: "Could not read the clipboard",
     clipboardEmpty: "The clipboard is empty",
     clipboardNoText: "No text on the clipboard",
-    pasteBlocked: "Cannot paste here: a node is under this point",
+    pasteBlocked: "Cannot paste here",
+    pasteBlockedNext: "A node is under this point",
     /** The More wedge's full name, in the hub; its arc's name for assistive technology. */
     more: "More",
     /** Why the selection ring's Arrange is greyed for drawings alone. */

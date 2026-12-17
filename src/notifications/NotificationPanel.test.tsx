@@ -3,7 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { agentChanged, type AgentChange } from "@/agents/agentChanges";
+import { agentChanged, resetTellings, type AgentChange } from "@/agents/agentChanges";
 import { arrive } from "@/canvas/arrive";
 import { completeArrival } from "@/commands/pendingArrival";
 import type { Project, Workspace } from "@/ipc/db";
@@ -12,6 +12,7 @@ import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
 import type { ToastKind } from "./capture";
+import { openNotifications } from "./panelStore";
 import { NotificationsButton } from "./NotificationPanel";
 import { connectNotifications, notificationsStore, type NotificationEntry } from "./store";
 
@@ -370,7 +371,7 @@ describe("a change an agent made", () => {
     agentId: "ag-panel",
     workspaceId: "w2",
     nodeId: "alan",
-    text: 'Batman moved "Login" to Done',
+    text: { who: "Batman", what: "Login", did: "moved to Done" },
     undo,
     ...over,
   });
@@ -388,7 +389,10 @@ describe("a change an agent made", () => {
     connectNotifications();
     notificationsStore.setState({ entries: [] });
   });
-  afterEach(() => toast.dismiss());
+  afterEach(() => {
+    toast.dismiss();
+    resetTellings();
+  });
 
   it("has its Undo beside the row, not inside it and not a row of its own, named for its change", async () => {
     agentChanged(change());
@@ -399,9 +403,11 @@ describe("a change an agent made", () => {
     expect(undoButtons()[0].hasAttribute("data-row")).toBe(false);
     expect(undoButtons()[0].parentElement).toBe(rows()[0].parentElement);
     expect(undoButtons()[0].textContent).toBe("Undo");
-    expect(undoButtons()[0].getAttribute("aria-label")).toBe('Undo: Batman moved "Login" to Done');
-    // The row says what kind it is, and it is read: no pip.
-    expect(rows()[0].querySelector("[data-type]")?.textContent).toBe("Change");
+    expect(undoButtons()[0].getAttribute("aria-label")).toBe("Undo: Login, Batman · moved to Done");
+    // The thing, then who did what to it, under the mark of the agent that did it; and it is read: no pip.
+    expect(rows()[0].querySelector("[data-unread-dot], .text-\\(length\\:--text-ui\\)")?.textContent).toBe("Login");
+    expect(rows()[0].textContent).toContain("Batman · moved to Done");
+    expect(rows()[0].querySelector("[data-mark]")?.getAttribute("data-mark")).toBe("agent");
     expect(bell().querySelector("[data-pip]")).toBeNull();
   });
 
@@ -429,17 +435,17 @@ describe("a change an agent made", () => {
   it("reads Undone when the toast's Undo was the one pressed: they share one handle", async () => {
     agentChanged(change());
     await openChanges();
-    // Made in another workspace: the toast leads with "Show", and keeps its Undo beside it.
-    const toasted = toast.getToasts().find((t) => t.id === "agent-change:ag-panel") as unknown as { action: { label: string }; cancel: { onClick: (event: unknown) => void } };
-    expect(toasted.action.label).toBe("Show");
-    await act(async () => toasted.cancel.onClick(new MouseEvent("click")));
+    // Made in another workspace: the toast offers "Show" before its Undo.
+    const toasted = toast.getToasts().find((t) => String(t.id).startsWith("agent-change:ag-panel:")) as unknown as { cancel: { label: string }; action: { onClick: (event: unknown) => void } };
+    expect(toasted.cancel.label).toBe("Show");
+    await act(async () => toasted.action.onClick(new MouseEvent("click")));
     expect(undo).toHaveBeenCalledTimes(1);
     expect(results()).toEqual(["Undone"]);
     expect(undoButtons()).toHaveLength(0);
   });
 
   it("has no Undo for a notice, nor for a change kept from before a restart", async () => {
-    agentChanged(change({ undo: undefined, text: "Manager dropped a task" }));
+    agentChanged(change({ undo: undefined, text: { who: "Manager", what: "Login", did: "dropped it" } }));
     seed(
       note("old", "plain", "A change from last session", "w2", { type: "change", read: true, key: "change-before-restart" }),
       ...notificationsStore.getState().entries,
@@ -461,8 +467,8 @@ describe("a change an agent made", () => {
   });
 
   it("keeps one Undo in the tab order, the focused row's, and the arrows move through the rows from it", async () => {
-    agentChanged(change({ agentId: "ag-one", text: "Older move" }));
-    agentChanged(change({ agentId: "ag-two", text: "Latest move" }));
+    agentChanged(change({ agentId: "ag-one", text: { who: "Batman", what: "Older move", did: "moved to Done" } }));
+    agentChanged(change({ agentId: "ag-two", text: { who: "Robin", what: "Latest move", did: "moved to Done" } }));
     await openChanges();
     expect(rows().map((r) => r.textContent?.includes("Latest move"))).toEqual([true, false]);
     expect(undoButtons().map((b) => b.tabIndex)).toEqual([0, -1]);
@@ -481,7 +487,20 @@ describe("a change an agent made", () => {
     expect(rows()[0].textContent).toContain("A question");
     await act(async () => document.body.querySelector<HTMLElement>('[data-filter="changes"]')!.click());
     expect(rows()).toHaveLength(1);
-    expect(rows()[0].textContent).toContain('Batman moved "Login" to Done');
+    expect(rows()[0].textContent).toContain("Batman · moved to Done");
+  });
+
+  it("opens on the changes when a toast that counts them sends the user there", async () => {
+    agentChanged(change());
+    seed(...notificationsStore.getState().entries, note("a", "info", "A question", "w1"));
+    await render();
+    await act(async () => openNotifications("changes"));
+    expect(rows()).toHaveLength(1);
+    expect(rows()[0].textContent).toContain("Login");
+    // The bell itself opens on the news.
+    await act(async () => bell().click());
+    await act(async () => bell().click());
+    expect(rows()[0].textContent).toContain("A question");
   });
 });
 

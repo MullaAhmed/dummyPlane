@@ -51,7 +51,7 @@ export function ResetBar({ menu }: { menu: MenuId }) {
     const was = layouts[menu];
     await resetMenu(menu);
     // The reset is at once; its Undo puts the layout back.
-    toast(t.resetDone(t.menus[menu as keyof typeof t.menus]), { action: { label: t.undo, onClick: () => was && void setMenuLayout(menu, was) } });
+    toast.success(t.resetDone(t.menus[menu as keyof typeof t.menus]), { action: { label: t.undo, onClick: () => was && void setMenuLayout(menu, was) } });
   };
   return (
     <div className="flex items-center gap-2">

@@ -189,6 +189,13 @@ describe("a completed action's toast takes the success tone, not the plain one (
     "review/ReviewPanel.tsx",
     "fleetTypes/FleetTypesSection.tsx",
     "app/updates.ts",
+    "agents/remoteControl.ts",
+    "memory/LearnedView.tsx",
+    "memory/moveFacts.ts",
+    "nodes/kanban/KanbanNode.tsx",
+    "openui/kit/overrides/CodeView.tsx",
+    "settings/sections/menus/shared.tsx",
+    "suggestions/analyst.ts",
   ];
 
   it.each(DONE)("%s confirms with toast.success", (file) => {

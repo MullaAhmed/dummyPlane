@@ -422,9 +422,9 @@ it("shows the user the branches and worktrees the cleanup kept, and why, until d
   await act(async () => button("Clean up the mission").click());
   expect(toast.success).toHaveBeenCalledWith("Mission Auth cleaned up", {
     id: "cleaned-Auth",
-    description: "2 worktrees and 1 branch removed · 1 kept (2 commits not on main) · 1 terminal left open (at work)",
+    description: "1 kept (2 commits not on main) · 1 terminal left open (at work)",
     duration: Infinity,
-    closeButton: true,
+    closeButton: true, classNames: { description: "line-clamp-none!" },
   });
 });
 

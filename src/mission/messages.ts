@@ -1,5 +1,6 @@
 import { inLine, stateWords } from "@/agents/messages";
 import { defineMessages, plural } from "@/i18n";
+import { clip } from "@/agents/taskSummary";
 
 /** "a", "a and b", "a, b and c". */
 const listed = (parts: readonly string[]) => (parts.length < 3 ? parts.join(" and ") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`);
@@ -140,6 +141,7 @@ export const missionMessages = defineMessages({
     },
     // Toast title when the user applies changes a task started meanwhile has made out of date: nothing was changed.
     amendmentVoid: "The changes no longer apply",
+    amendmentVoidNext: "The Fleet was told why",
     // A team member that reported blocked asks the person: its question stands in the foot (`BlockedPrompt`), and on its row.
     blocked: {
       title: (name: string) => `${name} is blocked`,
@@ -245,9 +247,11 @@ export const missionMessages = defineMessages({
       },
       connectLinear: "Connect…",
       linearAgain: "Sign in again…",
-      linearSteps: "In the Fleet's terminal: type /mcp, pick linear, then Authenticate. Then open Overnight run again.",
-      linearStepsCodex: "Your browser opens Linear's sign-in for Codex: approve it, then open Overnight run again",
-      linearSigned: "Linear is signed in for the Fleet",
+      linearSteps: "Sign in to Linear in the terminal",
+      linearStepsNext: "Type /mcp, pick linear, Authenticate, reopen Overnight run",
+      linearStepsCodex: "Approve Codex's Linear sign-in in your browser",
+      linearStepsCodexNext: "Then open Overnight run again",
+      linearSigned: "Linear is signed in",
       linearFailed: "Linear's sign-in did not finish",
       usage: (percent: number) => `Plan usage at ${percent} %: the night could stop on the limit`,
       cancel: "Cancel",
@@ -386,15 +390,16 @@ export const missionMessages = defineMessages({
     cleanFailed: "Could not clean up the mission",
     // What a cleanup did, for the user, from the panel's button or the Fleet's clean_up_mission alike (`./cleanup.ts`):
     // the title, then counts (what went, what was saved first, what stays and why), never the names: they are the Fleet's to read.
-    cleanedTitle: (name: string) => (name ? `Mission ${name} cleaned up` : "Mission cleaned up"),
+    cleanedTitle: (name: string) => (name ? `Mission ${clip(name, 30)} cleaned up` : "Mission cleaned up"),
     cleanedRemoved: (worktrees: number, branches: number) =>
       worktrees + branches === 0 ? "Nothing removed" : `${[worktrees > 0 ? plural(worktrees, "worktree", "worktrees") : "", branches > 0 ? plural(branches, "branch", "branches") : ""].filter(Boolean).join(" and ")} removed`,
-    cleanedSaved: (count: number) => `${plural(count, "branch", "branches")} with uncommitted work saved as a WIP commit first`,
-    cleanedMoved: (count: number) => `files nothing makes again moved aside from ${plural(count, "worktree", "worktrees")}`,
+    cleanedSaved: (count: number) => `${plural(count, "WIP commit", "WIP commits")} saved`,
+    cleanedMoved: (count: number) => `${count === 1 ? "1 worktree's" : `${count} worktrees'`} files moved to .kept`,
     // `reasons`: why they stay, as the backend said each, the same ones said once.
     cleanedKept: (count: number, reasons: string) => `${count} kept${reasons ? ` (${reasons})` : ""}`,
     cleanedOpen: (count: number, reasons: string) => `${plural(count, "terminal", "terminals")} left open${reasons ? ` (${reasons})` : ""}`,
-    cleanUnderWay: "The clean-up of this mission is already under way: its result shows here when it ends",
+    cleanUnderWay: "This clean-up is already under way",
+    cleanUnderWayNext: "Its result shows here when it ends",
     // "Clean up leftovers", the worktrees and branches past missions left in the project, and the question it asks
     // first, with what becomes of each: only the user's Clean up acts (`./leftovers.ts`).
     leftovers: {
@@ -407,6 +412,9 @@ export const missionMessages = defineMessages({
       title: "Clean up the leftovers of past missions?",
       // What they are, then what the click does and what it leaves, in the future, as counts: the names and paths are behind "Show details".
       body: (worktrees: number, branches: number) => `${plural(worktrees, "worktree", "worktrees")}, ${plural(branches, "branch", "branches")}. Nothing is pushed; the running mission is untouched.`,
+      /** The question's toast, while its panel is out of sight: one line. `closing`: the finished terminals that close first. */
+      asks: (worktrees: number, branches: number, closing: number) =>
+        `${plural(worktrees, "worktree", "worktrees")}, ${plural(branches, "branch", "branches")}${closing > 0 ? `; closes ${plural(closing, "finished terminal", "finished terminals")}` : ""}`,
       // `wip`: how many of the worktrees that go hold uncommitted work, committed on their branch first; `target`: the branch their work is on.
       removes: (plan: { worktrees: number; wip: number; branches: number; folders: number; target: string }) => {
         const parts = [
@@ -447,13 +455,16 @@ export const missionMessages = defineMessages({
       strays: (names: string) => `Not git worktrees, left as they are: ${names}`,
       clean: "Clean up",
       notNow: "Not now",
-      nothing: "No leftovers of past missions in this project",
+      nothing: "No leftovers from past missions",
       allKept: "Nothing to clean up",
-      allKeptWhy: (kept: readonly string[]) => `Everything past missions left here is kept: ${kept.join("; ")}. Each stays until its reason goes.`,
+      allKeptWhy: (kept: readonly string[]) => `Kept: ${kept.join("; ")}`,
       done: "Leftovers cleaned up",
       failed: "Could not clean up the leftovers",
       launching: "A mission is starting in this project: clean up leftovers once it runs",
-      underWay: "The leftovers are being cleaned up already",
+      underWay: "Clean-up already under way",
+      // Under a failed clean-up's title, what to do: the lines above are the agent's words.
+      launchingNext: "A mission is starting: try once it runs",
+      noProject: "This Fleet's workspace has no project folder",
     },
     // Why a team terminal stays open (`./keptOpen.ts`): at the cleanup, and to its Manager's close_agent.
     /** Why the clean-up keeps a shared worktree dummyPlane never committed (`@/mission/sharedGroups`): its agents, by name. */
@@ -477,37 +488,48 @@ export const missionMessages = defineMessages({
       `Its agents close; ${manager ? "the Manager, " : ""}branches and worktrees stay. Clean up later to remove merged worktrees.`,
     stopCancel: "Cancel",
     // A stall only the user can end (`./stalls.ts`): the popup, and the notification panel's entry.
-    stuckTitle: (name: string, min: number) => `${name} has been waiting for you for ${min} min`,
-    stuckQuestion: (what: string | undefined) => what ?? "A dialog is open in its terminal",
+    // It stays until the agent no longer waits, so it says since when: a count of minutes would be wrong a minute later.
+    stuckTitle: (name: string, since: string) => `${name} · Waiting since ${since}`,
+    /** `asks`: the agent's own words, as the waiting notice shows them. */
+    stuckQuestion: (asks: string | undefined) => asks ?? "A dialog is open in its terminal",
     stuckLogin: "Its login expired: run /login in its terminal",
+    show: "Show",
     // The usage limit (`./stalls.ts`): one popup and panel entry for the account, not one for each agent that hit it.
     limitTitle: (resets: string | null) => (resets ? `Usage limit reached · resets ${resets}` : "Usage limit reached"),
     limitBody: (names: readonly string[], holds: boolean) =>
-      `${names.join(", ")} stopped at it: ` + (holds ? "missions start no new agent until it resets, then their runners are told to resume" : "its screen gives no reset time, only you can lift it"),
-    overBudgetTwice: (name: string, budget: number) => `${name} has gone over twice its budget (${budget} min) without reporting`,
+      `${names.length > 2 ? plural(names.length, "agent", "agents") : names.join(" and ")} stopped. ${holds ? "Missions resume then" : "No reset time is given: only you can lift it"}`,
+    overBudgetTwice: (name: string) => `${clip(name, 30)} is twice over budget`,
+    overBudgetTwiceNext: (budget: number) => `${budget} min budget, no report yet`,
     // The toast when the user starts a mission's agent again while the team is full (`./restartWatch.ts`).
-    pastMaxAgents: (name: string, mission: string, active: number, max: number) =>
-      `${name} started again: ${active} agents are at work${mission ? ` in mission ${mission}` : ""}, past its Max active agents (${max}). No new agent starts until fewer are at work.`,
+    pastMaxAgents: (active: number, max: number) => `${active} agents at work, the limit is ${max}`,
+    pastMaxAgentsNext: "No new one starts until fewer are",
     // The question `land` asks, in the Fleet's panel and a toast: only the user's click lands (`./land.ts`).
     land: {
       // The mission's status line while the question stands, beside the "waiting" dot.
       state: (target: string) => `Ready to land on ${target} · waiting for your answer`,
       title: (target: string) => `Land the mission on ${target}?`,
       body: (target: string, count: number, branch: string) => `${target} gets ${plural(count, "commit", "commits")} of ${branch}, by fast-forward. Nothing is pushed.`,
+      /** The question's toast, while its panel is out of sight: one line of what the click does. The panel says the whole. */
+      asks: (count: number) => `Adds ${plural(count, "commit", "commits")}, pushes nothing`,
+      asksMoved: (target: string) => `${target} moved: it is merged in first, then you are asked again`,
       moved: (target: string, branch: string) =>
         `${target} moved since the mission started: Land first merges it into ${branch}, in the mission's worktree, never in your checkout. Its checks run again, then you're asked again.`,
       more: (count: number) => `+${count} more`,
       land: "Land",
       notNow: "Not now",
-      landed: (target: string, count: number) => `Mission landed: ${target} has its ${plural(count, "commit", "commits")}`,
+      landed: (target: string, count: number) => `${plural(count, "commit", "commits")} landed on ${clip(target, 30)}`,
       upToDate: (target: string) => `${target} already has the mission's commits`,
       // What stays in the panel after a refused Land, its status line first.
       notLanded: "Not landed",
       again: "Land again",
       dirty: (target: string) => `Not landed: ${target} has uncommitted changes`,
       dirtyNext: (files: string) => `Nothing was touched. Commit or set aside ${files}, then land again.`,
-      merged: (target: string) => `${target} moved: merged into the mission's branch`,
-      mergedNext: "In the mission's worktree, not your checkout. Its checks run again there, then you're asked again.",
+      merged: (target: string) => `${clip(target, 20)} moved, merged into the mission`,
+      mergedNext: "Your checkout is untouched; you are asked again",
+      // A Land refused, as a toast says it (the panel's words are dirty, conflict and their next lines above).
+      refused: (target: string) => `Not landed on ${clip(target, 30)}`,
+      refusedDirtyNext: (files: string) => `Commit or set aside ${files} first`,
+      refusedConflictNext: (files: string) => `Conflicts in ${files}: an agent resolves them`,
       conflict: (target: string) => `Not landed: ${target} moved and conflicts`,
       conflictNext: (files: string) => `The merge was undone (${files}). An agent resolves it, then you're asked again.`,
       failed: "Could not land the mission",

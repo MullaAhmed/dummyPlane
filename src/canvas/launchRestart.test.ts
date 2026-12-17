@@ -269,7 +269,7 @@ it("waits for the agent's turn to end when it is at work, and says so", () => {
   edit({ model: "claude-haiku-5-5" });
   vi.advanceTimersByTime(QUIET_MS);
   expect(restartTerminal).not.toHaveBeenCalled();
-  expect(toast.info).toHaveBeenCalledWith("Batman restarts with the new settings when it finishes", expect.objectContaining({ ...WAITING_TOAST, action: expect.objectContaining({ label: "Restart now" }) }));
+  expect(toast.info).toHaveBeenCalledWith("New settings apply when Batman finishes", expect.objectContaining({ ...WAITING_TOAST, action: expect.objectContaining({ label: "Restart now" }) }));
   // Not at any time while it works.
   vi.advanceTimersByTime(60_000);
   expect(restartTerminal).not.toHaveBeenCalled();
@@ -292,7 +292,7 @@ it("waits while its prompt holds text the user typed and has not sent, which a r
   edit({ permission: "edits" });
   vi.advanceTimersByTime(QUIET_MS);
   expect(restartTerminal).not.toHaveBeenCalled();
-  expect(toast.info).toHaveBeenCalledWith("Batman restarts with the new settings when it finishes", expect.anything());
+  expect(toast.info).toHaveBeenCalledWith("New settings apply when Batman finishes", expect.anything());
   vi.advanceTimersByTime(30_000);
   expect(restartTerminal).not.toHaveBeenCalled();
   // Sent or cleared: no store tells it, the next look does.
@@ -353,7 +353,7 @@ it("drops what waits when the setting is put back, in the panel or from outside 
   activity("working");
   edit({ model: "claude-haiku-5-5" });
   vi.advanceTimersByTime(QUIET_MS);
-  expect(toast.info).toHaveBeenCalledWith("Batman restarts with the new settings when it finishes", expect.anything());
+  expect(toast.info).toHaveBeenCalledWith("New settings apply when Batman finishes", expect.anything());
   updateSession("t1", { model: undefined });
   activity("idle");
   vi.advanceTimersByTime(10_000);
@@ -424,7 +424,7 @@ it("defers a fold's restart while the agent works, then restarts it once it is d
   vi.advanceTimersByTime(500);
   flushLaunchRestart("t1");
   expect(restartTerminal).not.toHaveBeenCalled();
-  expect(toast.info).toHaveBeenCalledWith("Batman restarts with the new settings when it finishes", expect.anything());
+  expect(toast.info).toHaveBeenCalledWith("New settings apply when Batman finishes", expect.anything());
   vi.advanceTimersByTime(10_000);
   expect(restartTerminal).not.toHaveBeenCalled();
   activity("idle");

@@ -1,4 +1,5 @@
 import { defineMessages, plural } from "@/i18n";
+import { clip } from "@/agents/taskSummary";
 
 export const reviewMessages = defineMessages(
   {
@@ -44,10 +45,13 @@ export const reviewMessages = defineMessages(
     longFile: "Long file: only the start is shown",
     filesCut: (count: number) => `Only the first ${count} files are shown: filter to narrow down`,
     listCut: (count: number) => `List cut: only the first ${count} changes are shown`,
-    sent: (name: string) => `Review sent to ${name}`,
-    waiting: (name: string) => `${name} is waiting for an answer: reply before sending the review`,
-    starting: (name: string) => `${name} is still starting: try again in a moment to send it the review`,
-    stopped: (name: string) => `${name} is stopped: restart it to send it the review`,
+    sent: (name: string) => `Review sent to ${clip(name, 30)}`,
+    waiting: (name: string) => `${clip(name, 24)} is waiting for an answer`,
+    waitingNext: "Reply, then send the review",
+    starting: (name: string) => `${clip(name, 30)} is still starting`,
+    startingNext: "Send the review again in a moment",
+    stopped: (name: string) => `${clip(name, 30)} is stopped`,
+    stoppedNext: "Restart it to send the review",
     removeRemark: "Remove the remark",
     remarkCount: (count: number) => plural(count, "remark", "remarks"),
     clear: "Clear",

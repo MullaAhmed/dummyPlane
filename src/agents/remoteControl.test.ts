@@ -134,15 +134,15 @@ describe("a half-typed draft in Claude's prompt (backlog 27 oct)", () => {
 
   it("is never completed by /remote-control: enable and disable stop and say so", async () => {
     const shown = fakeTerminal(DRAFT, () => DRAFT);
-    expect(await enableRemote(shown.io)).toEqual({ error: "Claude has text being typed: send or clear it, then try again" });
-    expect(await disableRemote(shown.io)).toMatchObject({ error: expect.stringContaining("text being typed") });
+    expect(await enableRemote(shown.io)).toEqual({ error: "Send or clear the text in Claude's prompt" });
+    expect(await disableRemote(shown.io)).toMatchObject({ error: expect.stringContaining("the text in Claude's prompt") });
     expect(shown.typed).toEqual([]);
   });
 });
 
 describe("the consent dialog", () => {
   it("is never answered: enable and disable stop and say so", async () => {
-    const consent = { error: "Claude asks for your consent for Remote Control: answer in its terminal" };
+    const consent = { error: "Claude asks for your consent in its terminal" };
     const shown = fakeTerminal(CONSENT, () => CONSENT);
     expect(await enableRemote(shown.io)).toEqual(consent);
     expect(await disableRemote(shown.io)).toEqual(consent);
@@ -198,7 +198,7 @@ describe("disableRemote", () => {
 
   it("leaves the menu with Escape when « Disconnect » cannot be reached", async () => {
     const { io, typed } = fakeTerminal(ACTIVE, (keys) => (keys === "\x1b" ? ACTIVE : MENU));
-    expect(await disableRemote(io)).toEqual({ error: "The Remote Control menu could not be read" });
+    expect(await disableRemote(io)).toEqual({ error: "Its menu could not be read" });
     expect(typed[typed.length - 1]).toBe("\x1b");
   });
 });

@@ -742,7 +742,7 @@ function LaunchFailed({ nodeId, error }: { nodeId: string; error: string }) {
   const inTheWay = /already exists/.test(error);
   const clean = async () => {
     const asked = await askLeftovers(nodeId);
-    if (asked.refused) toastError(t.leftovers.failed, { error: asked.text });
+    if (asked.refused) toastError(t.leftovers.failed, asked.why);
   };
   return (
     <InlineProblem

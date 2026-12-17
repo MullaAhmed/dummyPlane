@@ -1,5 +1,6 @@
 import { logInfo } from "@/app/log";
 import { agentChanged } from "@/agents/agentChanges";
+import { changeDid } from "@/agents/changeLine";
 import { pulseWire } from "@/agents/talkWires";
 import { autonomousOf } from "@/autonomy/decider";
 import type { ScreenDialog } from "@/agents/dialogScreen";
@@ -94,7 +95,7 @@ async function replyAgent(callerId: string, args: Record<string, unknown>): Prom
   await ptySendText(agent.nodeId, `[dummyPlane] ${t().reply(text)}`);
   pulseWire(callerId, agent.nodeId);
   const line = messages(autonomyMessages).replied(nodeNameOf(nodesStore.getState().nodes[callerId]) || "Decider", agent.name, text);
-  logInfo(`autonomy: ${line}`);
+  logInfo(`autonomy: ${changeDid(line)}: ${line.what}`);
   agentChanged({ agentId: callerId, workspaceId: nodesStore.getState().nodes[callerId]?.workspaceId ?? "", nodeId: agent.nodeId, text: line });
   return said(t().typed(agent.name, text));
 }

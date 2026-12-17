@@ -46,13 +46,14 @@ export function announceFolderMove(nodeId: string, before: TerminalPayload, cwd:
   if (from === null || sameFolder(from, cwd)) {
     // Not running, or back in the folder it runs in: nothing waits for a restart.
     toast.dismiss(toastId(nodeId));
-    if (claude) toast.info(from === null ? t.folderNewConversation(AGENTS[before.agent].label) : t.folderBack(folderName(cwd)));
+    if (claude && from === null) toast.info(t.folderNewConversation, { description: t.folderConversationKept(AGENTS[before.agent].label) });
+    else if (claude) toast.info(t.folderBack(folderName(cwd)), { description: t.folderBackNext });
     return;
   }
   const to = folderName(cwd);
   toast.info(t.folderMoveRunning(folderName(from)), {
     id: toastId(nodeId),
-    description: claude ? t.folderMoveConversation(AGENTS[before.agent].label, to) : t.folderMoveNext(to),
+    description: claude ? t.folderMoveConversation(to) : undefined,
     action: { label: t.restartIn(to), onClick: () => restartTerminal(nodeId) },
     duration: OFFER_MS,
   });
@@ -84,6 +85,7 @@ export function adoptLiveFolder(nodeId: string, folder: string): boolean {
   updateSession(nodeId, patch);
   toast.dismiss(toastId(nodeId));
   const adopted = folderName(patch.cwd);
-  toast.info(messages(canvasMessages).selection.folderAdopted(adopted));
+  const t = messages(canvasMessages).selection;
+  toast.info(t.folderAdopted(adopted), { description: t.folderAdoptedNext });
   return true;
 }

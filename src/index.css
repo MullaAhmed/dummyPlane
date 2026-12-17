@@ -251,12 +251,83 @@
   background: var(--dp-scrim);
 }
 
-/* Toasts, in the bottom-right corner (spec identité §5.8), as raised surfaces. */
+/* Toasts, in the bottom-right corner (spec identité §5.8), as raised surfaces. One grid for every one of them
+   (docs/design-system.md, Alerts): the mark, the words, then the cancel, the action and the close, each in a column of its
+   own. A toast of one line holds them all on it; one of two gives its title the whole first line, the close at its end,
+   and stands the quiet line and the words to press under it. */
 [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) repeat(3, auto);
+  column-gap: 8px;
+  row-gap: 2px;
+  align-items: center;
+  padding: 9px 12px;
   background: var(--dp-surface);
   border-color: var(--dp-line);
   border-radius: var(--radius-lg);
   box-shadow: var(--dp-shadow);
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-icon] {
+  grid-area: 1 / 1;
+  align-self: start;
+  justify-content: center;
+  width: 16px;
+  height: 20px;
+  margin: 0;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-icon] svg {
+  margin: 0;
+}
+
+/* Its two children are the grid's: the words have no box of their own (nor does sonner's fade of it: the next rule fades them). */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-content] {
+  display: contents;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"][data-expanded="false"][data-front="false"] [data-content] > * {
+  opacity: 0;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-title] {
+  grid-area: 1 / 2;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"]:has([data-description]) [data-title] {
+  grid-column-end: 5;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-description] {
+  grid-area: 2 / 2;
+}
+
+/* With nothing to press beside it, the quiet line has the whole width. */
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"]:not(:has([data-button])) [data-description] {
+  grid-column-end: -1;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button] {
+  grid-area: 1 / 4 / auto / -1;
+  justify-self: end;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"]:has([data-close-button]):not(:has([data-description])) [data-button] {
+  grid-column-end: 5;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-button][data-cancel] {
+  grid-column: 3;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"]:has([data-description]) [data-button] {
+  grid-row: 2;
+  align-self: end;
+}
+
+[data-sonner-toaster] [data-sonner-toast][data-styled="true"] [data-close-button] {
+  grid-area: 1 / 5;
+  align-self: start;
 }
 
 /* A floating surface stacked on another (a menu or a popover over a panel, a dialog over its veil, a toast) has no
@@ -266,8 +337,21 @@
    there. legibility.test.ts measures the pairs. The two toasts the app draws itself (a decision, the resume offer) are not
    Sonner's styled ones, so each carries its own mark. */
 :root[data-theme="dark"] :is([data-slot="dropdown-menu-content"], [data-slot="dropdown-menu-sub-content"], [data-slot="popover-content"], [data-slot="select-content"], [data-slot="dialog-content"], [data-decision-toast], [data-resume-toast]),
-:root[data-theme="dark"] [data-sonner-toaster] [data-sonner-toast][data-styled="true"] {
+:root[data-theme="dark"] [data-sonner-toaster] [data-sonner-toast][data-styled="true"][data-type="error"] {
   border-color: var(--dp-line-strong);
+}
+
+/* News asks nothing and leaves by itself: its edge is half as strong, enough to lift it off what it stands on (1.5:1), so
+   that a failure and a question are told from it at a glance. */
+:root[data-theme="dark"] [data-sonner-toaster] [data-sonner-toast][data-styled="true"]:not([data-type="error"]) {
+  border-color: color-mix(in srgb, var(--dp-line-strong) 55%, transparent);
+}
+
+/* A toast that waits for the person (a question, an agent held on them) takes the waiting colour at its edge, as a terminal
+   that waits does: told from the news around it before a word is read. Its question mark says it without the colour. */
+:root [data-sonner-toaster] [data-sonner-toast] :is([data-decision-toast], [data-resume-toast]),
+:root [data-sonner-toaster] [data-sonner-toast][data-styled="true"]:not([data-type="error"]).dp-toast-asks {
+  border-color: var(--dp-wait);
 }
 
 /* The app's type in the toasts: sonner sets the system font on its toaster. */
@@ -275,15 +359,21 @@
   font-family: var(--font-sans);
 }
 
-/* A toast's title, description and buttons take the app's classes (components/ui/sonner.tsx, TOAST_CLASSES):
+/* A toast's title, description, buttons and close take the app's classes (components/ui/sonner.tsx, TOAST_CLASSES):
    sonner's injected style is unlayered and wins over every utility, so each property it sets on these parts
    rolls back past it to the utilities' layer. Opacity stays sonner's: it hides the buttons of the toasts
    stacked behind. Six attributes out-rank its strongest rule on them (the dark cancel button, five), which
    comes later in a release build; each is on every toast (a plain toast has no data-type). */
-[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled="true"][data-x-position] :is([data-title], [data-description], [data-button]) {
+[data-sonner-toaster][data-sonner-theme] [data-sonner-toast][data-styled="true"][data-x-position] :is([data-title], [data-description], [data-button], [data-close-button]) {
+  position: revert-layer;
+  inset: revert-layer;
+  z-index: revert-layer;
+  transform: revert-layer;
   display: revert-layer;
   align-items: revert-layer;
+  justify-content: revert-layer;
   flex-shrink: revert-layer;
+  width: revert-layer;
   height: revert-layer;
   margin: revert-layer;
   padding: revert-layer;

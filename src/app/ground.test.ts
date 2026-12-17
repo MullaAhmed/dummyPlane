@@ -124,7 +124,7 @@ describe("choosing", () => {
       },
     });
     await importGroundImage("D:/pictures/huge.png");
-    expect(errorToasts(error)[0].title).toBe("Could not use this picture as the background");
+    expect(errorToasts(error)[0].title).toBe("Could not set the background");
     expect(groundStore.getState().settings).toEqual(DEFAULT_GROUND_SETTINGS);
     expect(settings.has(GROUND_KEY)).toBe(false);
   });

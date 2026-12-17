@@ -53,7 +53,7 @@ describe("quick_note tells the user (audit 3 F-56)", () => {
   it("once for a note made, with an Undo that takes it away while it reads what the agent wrote", async () => {
     await quickNoteTool("batman", { text: "Fix login redirect" });
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", text: "Batman made a quick note" });
+    expect(told()).toMatchObject({ agentId: "batman", workspaceId: "w1", text: { who: "Batman", what: "Quick note", did: "wrote it" } });
     const id = noteId();
     expect(told().nodeId).toBe(id);
     expect(await told().undo?.()).toEqual({ done: true });
@@ -64,7 +64,7 @@ describe("quick_note tells the user (audit 3 F-56)", () => {
     await quickNoteTool("batman", { text: "Fix login redirect" });
     const id = noteId();
     await quickNoteTool("batman", { text: "Run the tests" });
-    expect(told()).toMatchObject({ text: "Batman updated its quick note", nodeId: id });
+    expect(told()).toMatchObject({ text: { who: "Batman", what: "Quick note", did: "updated it" }, nodeId: id });
     expect(noteText(id)).toBe("Run the tests");
     expect(await told().undo?.()).toEqual({ done: true });
     expect(noteText(id)).toBe("Fix login redirect");
@@ -92,7 +92,7 @@ describe("quick_note after the note seeded from the first prompt", () => {
     expect(agentChanged).not.toHaveBeenCalled();
     expect(await quickNoteTool("batman", { text: "Fix login redirect" })).toMatchObject({ content: [{ text: "Quick note written beside your terminal." }] });
     expect(noteId()).toBe(id);
-    expect(told()).toMatchObject({ text: "Batman made a quick note", nodeId: id });
+    expect(told()).toMatchObject({ text: { who: "Batman", what: "Quick note", did: "wrote it" }, nodeId: id });
     expect(await told().undo?.()).toEqual({ done: true });
     expect(agentNoteOf(elements.filter((e) => !e.isDeleted), "batman")).toBeNull();
   });
@@ -101,7 +101,7 @@ describe("quick_note after the note seeded from the first prompt", () => {
     await seedAgentNote("batman", "Fix the login redirect");
     await quickNoteTool("batman", { text: "Fix login redirect" });
     await quickNoteTool("batman", { text: "Run the tests" });
-    expect(told()).toMatchObject({ text: "Batman updated its quick note" });
+    expect(told()).toMatchObject({ text: { who: "Batman", what: "Quick note", did: "updated it" } });
     expect(await told().undo?.()).toEqual({ done: true });
     expect(noteText(noteId())).toBe("Fix login redirect");
   });

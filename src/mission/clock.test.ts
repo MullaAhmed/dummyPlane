@@ -45,7 +45,7 @@ it("tells the fleet once when a budget runs out, warns the user at 200 %, and ne
   checkBudgets(21 * min);
   checkBudgets(22 * min);
   expect(toast.warning).toHaveBeenCalledTimes(1);
-  expect(toast.warning).toHaveBeenCalledWith("Batman has gone over twice its budget (10 min) without reporting");
+  expect(toast.warning).toHaveBeenCalledWith("Batman is twice over budget", { description: "10 min budget, no report yet" });
   // Saved with the old global budget of 30 min: a regular mission no longer ends on it.
   checkBudgets(31 * min);
   checkBudgets(40 * min);
@@ -133,7 +133,7 @@ it("tells the fleet and the user in English when the interface is", () => {
     expect(vi.mocked(notify).mock.calls.map(([to, line]) => [to, line])).toEqual([
       ["chef", "Budget used up: Batman (Login) went past its 10 min without reporting. Decide: write, extend, interrupt or reassign."],
     ]);
-    expect(vi.mocked(toast.warning).mock.calls).toEqual([["Batman has gone over twice its budget (10 min) without reporting"]]);
+    expect(vi.mocked(toast.warning).mock.calls).toEqual([["Batman is twice over budget", { description: "10 min budget, no report yet" }]]);
   } finally {
   }
 });

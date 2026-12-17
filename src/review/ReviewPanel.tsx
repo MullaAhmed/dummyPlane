@@ -544,9 +544,9 @@ function Remarks({ nodeId, name }: { nodeId: string; name: string }) {
       reviewStore.getState().clear();
       // The app's one toaster, bottom right (AppToaster): a toast never moves to another corner.
       toast.success(messages(reviewMessages).sent(name));
-    } else if (waiting.length > 0) toast.warning(messages(reviewMessages).waiting(name));
-    else if (starting.length > 0) toast.warning(messages(reviewMessages).starting(name));
-    else if (skipped.length > 0) toast.warning(messages(reviewMessages).stopped(name));
+    } else if (waiting.length > 0) toast.warning(messages(reviewMessages).waiting(name), { description: messages(reviewMessages).waitingNext });
+    else if (starting.length > 0) toast.warning(messages(reviewMessages).starting(name), { description: messages(reviewMessages).startingNext });
+    else if (skipped.length > 0) toast.warning(messages(reviewMessages).stopped(name), { description: messages(reviewMessages).stoppedNext });
   };
   return (
     <footer className="flex max-h-[30%] shrink-0 flex-col gap-2 border-t border-dp-line px-3 py-2">

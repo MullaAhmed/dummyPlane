@@ -275,7 +275,7 @@ function SkillDetail({ projectId, source, name, onEdit, onGone }: { projectId: s
     try {
       const outcome = await copyProjectSkill(projectId, name, source, to);
       if (outcome.status === "copied") toast.success(t.copied(name, SKILL_FOLDERS[to]));
-      else toast(t.copyExists(name, SKILL_FOLDERS[to]));
+      else toast.info(t.copyExists, { description: t.copyExistsWhy(name, SKILL_FOLDERS[to]) });
       void load(projectId);
     } catch (error) {
       toastError(t.copyFailed, { error });
@@ -288,7 +288,7 @@ function SkillDetail({ projectId, source, name, onEdit, onGone }: { projectId: s
     try {
       const outcome = await deleteProjectSkill(projectId, name, skill.version);
       if (outcome.status === "conflict") {
-        toastError(t.deleteFailed, { next: t.conflictEdit });
+        toastError(t.deleteFailed, { next: t.deleteConflict });
         setAttempt((n) => n + 1);
         return;
       }

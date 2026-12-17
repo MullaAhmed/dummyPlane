@@ -1,9 +1,7 @@
 import { useEffect } from "react";
-import { History } from "lucide-react";
 import { toast } from "sonner";
 import { canvasStore } from "@/canvas/canvasStore";
-import { Button } from "@/components/ui/button";
-import { AccentButton } from "@/shell/buttons";
+import { QuestionCard, type Decision } from "@/shell/DecisionToast";
 import { liveNodeIds } from "@/canvas/sceneSync";
 import { createStore, useStore } from "zustand";
 import { isLiveInRust, resumeTerminal } from "@/nodes/terminal/registry";
@@ -20,12 +18,12 @@ import { workspaceResumeOffer, type ResumeOffer } from "./resumable";
  * line naming the finished sub-agents it leaves stopped.
  */
 export const resumeOfferStore = createStore<{ open: boolean; leftOut?: boolean }>()(() => ({ open: false }));
-/** The offer's height, in px: its question and its two buttons. */
-export const RESUME_OFFER_HEIGHT = 96;
+/** The offer's height, in px: its question and its two buttons (81 drawn), and a little air. */
+export const RESUME_OFFER_HEIGHT = 84;
 /** The room the offer takes from the window's bottom edge, in px: the toasts' foot at the lane's (shell/layout.ts), and the toast. */
 export const RESUME_OFFER_ROOM = LANE_BOTTOM + RESUME_OFFER_HEIGHT;
-/** The height of the line naming the finished sub-agents left stopped (13 px text, its 20 px line). */
-export const RESUME_OFFER_LINE = 20;
+/** The height of the line naming the finished sub-agents left stopped (13 px text, its 20 px line and the gap above it). */
+export const RESUME_OFFER_LINE = 22;
 
 /** The room the agents panel leaves the offer, null without one. */
 export const resumeOfferRoom = (state: { open: boolean; leftOut?: boolean }): number | null =>
@@ -79,25 +77,14 @@ function ResumeAllToast({ workspaceId }: { workspaceId: string }) {
     ids.forEach((id, i) => setTimeout(() => !isRunning(id) && restartByHand(id, () => resumeTerminal(id)), i * RELAUNCH_STAGGER_MS));
   };
 
-  return (
-    <div data-resume-toast className="dp-glass-strong flex w-90 items-start gap-3 rounded-lg p-4 text-dp-text">
-      <History className="mt-0.5 size-4 shrink-0 text-dp-text-2" />
-      <div className="min-w-0 flex-1">
-        {/* The toasts' type (components/ui/sonner.tsx, TOAST_CLASSES): the UI step for the question, a step quieter under it. */}
-        <p className="text-(length:--text-ui) font-medium">{t.title(ids.length)}</p>
-        {/* Finished sub-agents stay on their saved screen: said, so the user knows why they were not counted. */}
-        {leftOut > 0 && <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{t.stayStopped(leftOut)}</p>}
-        <div className="mt-3 flex gap-2">
-          <AccentButton size="sm" onClick={resumeAll}>
-            {t.yes}
-          </AccentButton>
-          <Button type="button" variant="ghost" size="sm" className="text-dp-text-2 hover:text-dp-text" onClick={answer}>
-            {t.no}
-          </Button>
-        </div>
-      </div>
-    </div>
-  );
+  const offer: Decision = {
+    title: t.title(ids.length),
+    // Finished sub-agents stay on their saved screen: said, so the user knows why they were not counted.
+    description: leftOut > 0 ? t.stayStopped(leftOut) : undefined,
+    action: { label: t.yes, onClick: resumeAll },
+    cancel: { label: t.no, onClick: answer },
+  };
+  return <QuestionCard data-resume-toast {...offer} />;
 }
 
 /** Offers to resume the stopped terminals of a workspace; finished sub-agents stay stopped (`isFinishedSubAgent`). */

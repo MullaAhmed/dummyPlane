@@ -1,9 +1,9 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from "react";
-import { Bell, CircleCheck, CircleQuestionMark, Info, MessageSquareText, OctagonX, TriangleAlert, X, type LucideIcon } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useStore } from "zustand";
+import { Bell, X } from "lucide-react";
 import { undoChange, useChangeUndo } from "@/agents/agentChanges";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { TOAST_TONES } from "@/components/ui/sonner";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMessages } from "@/i18n";
 import { formatAgo } from "@/lib/format";
@@ -11,41 +11,14 @@ import { cn } from "@/lib/utils";
 import { useNow } from "@/lib/useNow";
 import { IconButton, ToolButton } from "@/shell/buttons";
 import { useProjects } from "@/store/projects";
-import { StatusDot } from "@/nodes/terminal/StatusDot";
 import { useWorkspaces } from "@/store/workspaces";
-import type { ToastKind } from "./capture";
 import { openNotification } from "./go";
 import { notificationsMessages } from "./messages";
+import { NewsMark } from "./NewsMark";
+import { notificationPanelStore, setNotificationsOpen } from "./panelStore";
 import { planeLabel } from "./plane";
 import { notificationsStore, unreadCount, useNotifications, type NotificationEntry } from "./store";
 import { filterCounts, filterNotifications, NOTIFICATION_FILTERS, sectionsByProject, spansWorkspaces, type NotificationFilter } from "./view";
-
-/** Each kind's own icon shape in its status colour, the popups' own (`TOAST_TONES`): never the colour alone. */
-const KIND_ICONS: Record<ToastKind, { Icon: LucideIcon; tone: string }> = {
-  success: { Icon: CircleCheck, tone: TOAST_TONES.success },
-  error: { Icon: OctagonX, tone: TOAST_TONES.error },
-  warning: { Icon: TriangleAlert, tone: TOAST_TONES.warning },
-  info: { Icon: Info, tone: TOAST_TONES.info },
-  plain: { Icon: MessageSquareText, tone: "text-dp-text-2" },
-};
-
-/**
- * What marks an entry, in a 16 px box so every row's text starts on one column: a question the question mark in the
- * waiting colour (the info "i" said nothing was asked), an agent that is Ready its resting ring (a check says Done,
- * which only a report does), the others their tone's icon.
- */
-function Mark({ entry }: { entry: NotificationEntry }) {
-  if (entry.type === "question") return <CircleQuestionMark aria-hidden data-mark="question" className="mt-0.5 size-4 shrink-0 text-dp-wait" />;
-  if (entry.type === "finished" && entry.kind === "plain") {
-    return (
-      <span data-mark="ready" className="mt-0.5 flex size-4 shrink-0 items-center justify-center">
-        <StatusDot state="idle" />
-      </span>
-    );
-  }
-  const { Icon, tone } = KIND_ICONS[entry.kind];
-  return <Icon aria-hidden data-mark={entry.kind} className={cn("mt-0.5 size-4 shrink-0", tone)} />;
-}
 
 /**
  * The Undo of a change an agent made, beside its row (never inside the row's button): the button while it can run,
@@ -67,11 +40,11 @@ function UndoSlot({ entry, focusable }: { entry: NotificationEntry; focusable: b
   return (
     <Button
       type="button"
-      variant="outline"
+      variant="ghost"
       size="xs"
       data-undo
       disabled={state.status === "running"}
-      aria-label={t.undoChange(entry.title)}
+      aria-label={t.undoChange(entry.description ? `${entry.title}, ${entry.description}` : entry.title)}
       // The arrows move through the rows; their Undo is one Tab from the row in the tab order.
       tabIndex={focusable ? 0 : -1}
       onClick={(event) => {
@@ -79,7 +52,7 @@ function UndoSlot({ entry, focusable }: { entry: NotificationEntry; focusable: b
         event.currentTarget.closest("li")?.querySelector<HTMLElement>("[data-row]")?.focus();
         void undoChange(key);
       }}
-      className="mt-1.5 shrink-0"
+      className="mt-1.5 shrink-0 text-dp-text-2 hover:text-dp-text"
     >
       {t.undo}
     </Button>
@@ -100,9 +73,6 @@ function Row(props: {
 }) {
   const { entry, index, focusable, now, where, onGo } = props;
   const t = useMessages(notificationsMessages);
-  // The state is in the title ("Superman · Waiting", "Flash · Ready", "Board done: …"): the type's word only names what a
-  // title does not, a change ("Batman moved a card").
-  const typeWord = entry.type === "change" ? t.types.change : null;
   return (
     <li className="flex items-start gap-1">
       <Button
@@ -114,7 +84,7 @@ function Row(props: {
         onClick={() => onGo(entry)}
         className="h-auto min-w-0 flex-1 items-start justify-start gap-2.5 rounded-md px-2 py-2 text-left font-normal whitespace-normal active:scale-100"
       >
-        <Mark entry={entry} />
+        <NewsMark type={entry.type} kind={entry.kind} by={entry.by} className="mt-0.5" />
         <span className="min-w-0 flex-1">
           <span className="flex items-baseline gap-2">
             {/* Unread is the row's weight and ink, its title and its time: no dot, the round dot is an agent's mark. */}
@@ -129,16 +99,13 @@ function Row(props: {
               {formatAgo(entry.at, now)}
             </time>
           </span>
-          {entry.description && <span className="mt-0.5 line-clamp-2 block text-(length:--text-ui) leading-5 break-words text-dp-text-2">{entry.description}</span>}
-          {/* A row with neither says nothing under its title: "Flash · Ready" is one line. */}
-          {(typeWord || where) && (
+          {/* A question or a report is read; who changed the thing above is its second line (meta, 12 px). */}
+          {entry.description && (
+            <span className={cn("mt-0.5 line-clamp-2 block break-words text-dp-text-2", entry.type === "change" ? "text-xs leading-4" : "text-(length:--text-ui) leading-5")}>{entry.description}</span>
+          )}
+          {/* A row with none says nothing under its title: "Flash · Ready" is one line. */}
+          {where && (
             <span data-where className="mt-0.5 block truncate text-xs text-dp-text-3">
-              {typeWord && (
-                <span data-type={entry.type} className="text-dp-text-2">
-                  {typeWord}
-                </span>
-              )}
-              {typeWord && where && " · "}
               {where}
             </span>
           )}
@@ -157,7 +124,8 @@ function Panel({ onGo, onClose }: { onGo: (entry: NotificationEntry) => void; on
   const openProjectId = useWorkspaces((s) => s.projectId);
   const projects = useProjects((s) => s.projects);
   const now = useNow(30_000);
-  const [filter, setFilter] = useState<NotificationFilter>("all");
+  // The filter it opens on is the opener's: the bell's All, a toast's "See all" the changes.
+  const [filter, setFilter] = useState<NotificationFilter>(() => notificationPanelStore.getState().filter);
   const [current, setCurrent] = useState(0);
   const root = useRef<HTMLDivElement>(null);
 
@@ -297,14 +265,16 @@ function Panel({ onGo, onClose }: { onGo: (entry: NotificationEntry) => void; on
 export function NotificationsButton() {
   const t = useMessages(notificationsMessages);
   const unread = useNotifications((s) => unreadCount(s.entries));
-  const [open, setOpen] = useState(false);
+  const open = useStore(notificationPanelStore, (s) => s.open);
   // Closed by a choice: the view goes to the plane, and the keyboard with it, not back to the bell.
   const leaving = useRef(false);
   const content = useRef<HTMLDivElement>(null);
+  // The panel goes with its bell (the home screen has none): it does not come back open with it.
+  useEffect(() => () => setNotificationsOpen(false), []);
 
   const go = (entry: NotificationEntry) => {
     leaving.current = true;
-    setOpen(false);
+    setNotificationsOpen(false);
     void openNotification(entry);
   };
 
@@ -313,7 +283,7 @@ export function NotificationsButton() {
       open={open}
       onOpenChange={(next) => {
         leaving.current = false;
-        setOpen(next);
+        setNotificationsOpen(next);
       }}
     >
       <PopoverTrigger asChild>
@@ -351,7 +321,7 @@ export function NotificationsButton() {
           if (leaving.current) event.preventDefault();
         }}
       >
-        <Panel onGo={go} onClose={() => setOpen(false)} />
+        <Panel onGo={go} onClose={() => setNotificationsOpen(false)} />
       </PopoverContent>
     </Popover>
   );

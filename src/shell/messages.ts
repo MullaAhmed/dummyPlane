@@ -74,9 +74,12 @@ export const shellMessages = defineMessages(
       missionOver: "Mission finished",
       show: "Show",
     },
+    /** Every toast's own (`@/shell/AppToaster`, `@/lib/errorToast`): the close of one that stays, and an error's own words, shown on demand. */
+    toasts: { dismiss: "Dismiss", details: "Details", hideDetails: "Hide" },
     /** A Kanban board whose cards are all in its Done column (`@/shell/boardDoneAlert`). */
     boardDoneAlert: {
-      title: (count: number) => (count === 1 ? "Board done: its one card finished" : `Board done: all ${count} cards finished`),
+      title: "Board done",
+      finished: (count: number) => (count === 1 ? "Its one card finished" : `All ${count} cards finished`),
       show: "Show",
       /** The board's name in a "gone" message, when it has none of its own. */
       board: "the board",
@@ -217,8 +220,9 @@ export const shellMessages = defineMessages(
       serverDown: "Agent states and the fleet's tools depend on it: restart dummyPlane, and if it goes on, attach the log to your report",
       checkAgain: "Check again",
       copy: "Copy the diagnostics",
-      copied: "Diagnostics copied: paste them into your report",
-      copyFailed: "Could not copy: the clipboard refused the diagnostics",
+      copied: "Diagnostics copied",
+      copiedNext: "Paste them into your report",
+      copyFailed: "Could not copy the diagnostics",
       openLogs: "Open the logs folder",
       openData: "Open the data folder",
       guide: "Troubleshooting guide",

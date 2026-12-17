@@ -17,7 +17,7 @@ const last = <T,>(items: readonly T[]): T | undefined => items[items.length - 1]
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { NEVER: "NEVER", IMMEDIATELY: "IMMEDIATELY" } }));
 vi.mock("@/canvas/arrive", () => ({ revealNode: vi.fn() }));
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }));
+vi.mock("sonner", () => { const toast = vi.fn(); return { toast: Object.assign(toast, { error: vi.fn(), success: toast }) }; });
 
 const { width: W } = NODE_SIZE.terminal;
 

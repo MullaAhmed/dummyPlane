@@ -70,7 +70,7 @@ export const agentPresetsMessages = defineMessages({
   deleteConfirm: "Delete",
   cancel: "Cancel",
   saveFailed: "Could not save the preset",
-  saveNext: "Try again. What is on screen is what will be saved",
+  saveNext: "Try again: what you see will be saved",
   /** A preset's changes reach the terminals started from it at their next launch, never a running one. */
   /** The editor's resting foot: when a change takes effect. Alone, "offered a restart" had no subject (COPY-02). */
   appliesNext: "Changes save as you go; running terminals are offered a restart",
@@ -166,11 +166,11 @@ export const agentPresetsMessages = defineMessages({
   errors: {
     blankName: "A preset needs a name",
     nameTaken: (name: string) => `Another preset is already named ${name}`,
-    notFound: "This preset is gone: it was deleted meanwhile",
+    notFound: "This preset was deleted meanwhile",
     blankServer: "A server needs a name and a command",
     reservedServerName: (name: string) => `${name} is dummyPlane's own name: pick another`,
     serverTwice: (name: string) => `This preset already carries a server named ${name}`,
-    notRead: "The presets could not be read: nothing was saved",
+    notRead: "The presets could not be read",
   } satisfies Record<PresetErrorCode, string | ((subject: string) => string)>,
   carried: {
     title: "Servers it carries",
@@ -203,7 +203,7 @@ export const agentPresetsMessages = defineMessages({
     installPlugin: "Install",
     installPluginLabel: (plugin: string) => `Install ${plugin} in a terminal`,
     installTitle: (plugin: string) => `Installing ${plugin}`,
-    installNoCanvas: "Open a canvas to run the install terminal",
+    installNoCanvas: "Open a canvas first",
     installFailed: "Could not open the install terminal",
     /** A carried server whose command is not on the PATH: what to install, by the command. */
     install: {
@@ -295,7 +295,7 @@ export const agentPresetsMessages = defineMessages({
    * card in the section, and what Apply and its Undo say. The agent's reason and sources are its words, shown as data.
    */
   proposals: {
-    toldCreate: (agent: string, name: string) => `${agent} proposes a new preset, ${name}`,
+    toldCreate: (agent: string, name: string) => `${agent} proposes a preset, ${name}`,
     toldUpdate: (agent: string, name: string) => `${agent} proposes changes to ${name}`,
     toldNext: "Nothing changes until you apply it",
     review: "Review",
@@ -339,12 +339,13 @@ export const agentPresetsMessages = defineMessages({
     /** Beside a permission the proposal loosens. */
     looser: "Looser: it asks you less",
     permissionWord: { ask: "Ask", edits: "Edit files", work: "Edit files and run commands" } as Readonly<Record<string, string>>,
-    applied: (agent: string, name: string) => `Applied ${agent}'s proposal to ${name}`,
-    appliedCreate: (agent: string, name: string) => `Added ${agent}'s preset ${name}`,
+    /** What the user's Apply did, after the preset's name, as a change of the agent that proposed it. */
+    applied: "its proposal is applied",
+    appliedCreate: "its new preset is saved",
     applyFailed: "Could not apply the proposal",
-    undoGone: "the preset is gone",
-    undoChangedSince: "the preset was changed since",
-    undoMarked: "the preset is a default now",
+    undoGone: "The preset is gone",
+    undoChangedSince: "Changed since",
+    undoMarked: "It is a default now",
   },
   panel: {
     title: "Presets",
@@ -364,6 +365,6 @@ export const agentPresetsMessages = defineMessages({
     install: "Install",
     installLabel: (cli: string) => `Install ${cli}`,
     notInstalledTitle: (cli: string) => `${cli} is not installed`,
-    notInstalledNext: "Install it from the ＋ menu, then start the preset again",
+    notInstalledNext: "Install it from the ＋ menu",
   },
 });

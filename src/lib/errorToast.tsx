@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { toast, type ExternalToast } from "sonner";
+import { messages } from "@/i18n";
+import { shellMessages } from "@/shell/messages";
 import { cutWhole } from "./cut";
 
 /** The longest detail line a toast shows, in characters; the log keeps it whole. */
@@ -45,13 +47,13 @@ export function logError(title: string, error: unknown) {
   console.warn(`${title}:`, error);
 }
 
-/** The second and third lines of an error toast: what to do next, then the raw detail, quieter, in the code font. */
+/** The line under an error toast's title: what to do next, then, once asked for or alone, the raw detail, in the code font. */
 function description(next: string | undefined, detail: string): ReactNode {
   if (!next && !detail) return undefined;
   return (
     <>
       {next && <span className="block">{next}</span>}
-      {detail && <span className="mt-0.5 line-clamp-2 font-mono break-words text-dp-text-3">{detail}</span>}
+      {detail && <span className="line-clamp-3 font-mono text-xs leading-4 break-words text-dp-text-3">{detail}</span>}
     </>
   );
 }
@@ -67,10 +69,34 @@ export type ErrorToastOptions = Omit<ExternalToast, "description"> & {
  * The app's one error toast (docs/design-system.md, Alerts). `title` is a plain sentence from the area's
  * messages that says what failed, never the error itself: the error's text is Rust's or the OS's wording, so it
  * goes under the title as a detail, and whole to the log, where a user who sends it can be helped.
+ *
+ * It stays until it is closed, or the same failure replaces it: what failed was seen by nobody who looked away for four
+ * seconds. Under the title stands one thing, what to do next, else the detail; with both, the detail waits behind "Details".
  */
 export function toastError(title: string, { error, next, ...options }: ErrorToastOptions = {}) {
   if (error !== undefined) logError(title, error);
-  const lines = description(next, error === undefined ? "" : errorDetail(error));
-  const extra = lines === undefined ? options : { ...options, description: lines };
-  return Object.keys(extra).length > 0 ? toast.error(title, extra) : toast.error(title);
+  const detail = error === undefined ? "" : errorDetail(error);
+  // "Details" takes the action's place, so an error with an action of its own shows its detail at once.
+  const folds = next !== undefined && detail !== "" && options.action === undefined;
+  const t = messages(shellMessages).toasts;
+  const show = (open: boolean): string | number =>
+    toast.error(title, {
+      id: `error:${title}`,
+      duration: Infinity,
+      closeButton: true,
+      // Given even when there is none: sonner merges a toast into the one it replaces, which would keep the last one's.
+      action: folds
+        ? {
+            label: open ? t.hideDetails : t.details,
+            onClick: (event) => {
+              // It opens in place: without this the press closes the toast, as every other action does.
+              event.preventDefault();
+              show(!open);
+            },
+          }
+        : undefined,
+      ...options,
+      description: description(next, folds && !open ? "" : detail),
+    });
+  return show(false);
 }

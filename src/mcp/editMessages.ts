@@ -1,4 +1,7 @@
-import { defineMessages } from "@/i18n";
+import type { ChangeLine } from "@/agents/changeLine";
+import { defineMessages, plural } from "@/i18n";
+
+const line = (who: string, what: string, did: string): ChangeLine => ({ who, what, did });
 
 /**
  * The texts of what agents change on the user's boards and canvas through dummyPlane's tools (docs: plan "board and
@@ -18,68 +21,73 @@ export const editMessages = defineMessages({
   managerToldColumn: "A mission's Manager runs this board: it was told of your change in one line, and decides what follows.",
   /** Added to the answer of a tool that deleted a card of a mission's board: its Manager was told. */
   managerToldDelete: "A mission's Manager runs this board: it was told of your delete in one line, and decides what follows (it puts the card back if it disagrees).",
+  /**
+   * What an agent changed, in the toast's two lines and the panel's (`ChangeLine`): the thing by its own name, then what
+   * was done to it in at most six words or so. No quotes (the thing stands alone), no advice (the agent has its own answer).
+   */
   change: {
-    cardAdded: (actor: string, card: string, column: string) => `${actor} added "${card}" to ${column}`,
-    cardMoved: (actor: string, card: string, column: string) => `${actor} moved "${card}" to ${column}`,
+    cardAdded: (actor: string, card: string, column: string) => line(actor, card, `added to ${column}`),
+    cardMoved: (actor: string, card: string, column: string) => line(actor, card, `moved to ${column}`),
     /** A spawner handed a card's work to a sub-agent (spawn_agent's `card`): its name on the card, the card in progress. */
-    cardTaken: (actor: string, card: string, agent: string, column: string) => `${actor} gave "${card}" to ${agent}: it stands in ${column}`,
+    cardTaken: (actor: string, card: string, agent: string, column: string) => line(actor, card, `gave it to ${agent}, in ${column}`),
     /** A parent gave an agent that had reported new work on the card it reported on: the card is in progress again. */
-    cardReopened: (actor: string, card: string, agent: string, column: string) => `${actor} gave ${agent} more work on "${card}": it stands in ${column}`,
+    cardReopened: (actor: string, card: string, agent: string, column: string) => line(actor, card, `gave ${agent} more work on it, in ${column}`),
     /** A sub-agent's report moved the card it carries. */
-    cardReported: (actor: string, card: string, column: string) => `${actor} reported: "${card}" stands in ${column}`,
+    cardReported: (actor: string, card: string, column: string) => line(actor, card, `reported it, now in ${column}`),
     /** `fields`: what it changed, as `field` names them, joined. */
-    cardEdited: (actor: string, card: string, fields: string) => `${actor} edited "${card}" (${fields})`,
-    cardDeleted: (actor: string, card: string, board: string) => `${actor} deleted "${card}" from ${board}`,
-    columnAdded: (actor: string, column: string) => `${actor} added column "${column}"`,
-    columnRenamed: (actor: string, from: string, to: string) => `${actor} renamed column "${from}" to "${to}"`,
-    columnMoved: (actor: string, column: string) => `${actor} moved column "${column}"`,
-    columnRenamedMoved: (actor: string, from: string, to: string) => `${actor} renamed column "${from}" to "${to}" and moved it`,
+    cardEdited: (actor: string, card: string, fields: string) => line(actor, card, `edited its ${fields}`),
+    cardDeleted: (actor: string, card: string, board: string) => line(actor, card, `deleted from ${board}`),
+    columnAdded: (actor: string, column: string) => line(actor, column, "added the column"),
+    columnRenamed: (actor: string, from: string, to: string) => line(actor, to, `renamed the column, was ${from}`),
+    columnMoved: (actor: string, column: string) => line(actor, column, "moved the column"),
+    columnRenamedMoved: (actor: string, from: string, to: string) => line(actor, to, `renamed and moved the column, was ${from}`),
     /** `cards`: what became of its cards, as `columnCards` or `columnCardsMoved` say it; "" for an empty column. */
-    columnDeleted: (actor: string, column: string, cards: string) => `${actor} deleted column "${column}"${cards ? ` (${cards})` : ""}`,
-    columnCards: (count: number) => (count === 1 ? "1 card" : `${count} cards`),
-    columnCardsMoved: (count: number, to: string) => `${count === 1 ? "1 card" : `${count} cards`} moved to ${to}`,
+    columnDeleted: (actor: string, column: string, cards: string) => line(actor, column, `deleted the column${cards ? `, ${cards}` : ""}`),
+    columnCards: (count: number) => `${plural(count, "card", "cards")} with it`,
+    columnCardsMoved: (count: number, to: string) => `${plural(count, "card", "cards")} moved to ${to}`,
     /** A drawing (`./drawTools.ts`). `title`: "" for an untitled one; `owner`: the agent whose drawing it was when it is not the actor's, else "". */
-    drawingDrawn: (actor: string, title: string) => `${actor} drew ${title ? `"${title}"` : "a drawing"}`,
-    drawingRedrawn: (actor: string, title: string, owner: string) => `${actor} redrew ${title ? `"${title}"` : "a drawing"}${owner ? (title ? ` (${owner}'s drawing)` : ` of ${owner}'s`) : ""}`,
-    drawingErased: (actor: string, title: string, owner: string) => `${actor} erased ${title ? `"${title}"` : "a drawing"}${owner ? (title ? ` (${owner}'s drawing)` : ` of ${owner}'s`) : ""}`,
-    sketchErased: (actor: string) => `${actor} erased a sketch of yours`,
-    boardRenamed: (actor: string, from: string, to: string) => `${actor} renamed board "${from}" to "${to}"`,
+    drawingDrawn: (actor: string, title: string) => line(actor, title || "Drawing", "drew it"),
+    drawingRedrawn: (actor: string, title: string, owner: string) => line(actor, title || "Drawing", owner ? `redrew ${owner}'s drawing` : "redrew it"),
+    drawingErased: (actor: string, title: string, owner: string) => line(actor, title || "Drawing", owner ? `erased ${owner}'s drawing` : "erased the drawing"),
+    sketchErased: (actor: string) => line(actor, "Your sketch", "erased it"),
+    boardRenamed: (actor: string, from: string, to: string) => line(actor, to, `renamed the board, was ${from}`),
     /** `cards`: how many cards went with it, as `columnCards` says it; "" for an empty board. */
-    boardDeleted: (actor: string, board: string, cards: string) => `${actor} deleted board "${board}"${cards ? ` (${cards})` : ""}`,
-    boardOpened: (actor: string, board: string) => `${actor} opened board "${board}"`,
+    boardDeleted: (actor: string, board: string, cards: string) => line(actor, board, `deleted the board${cards ? `, ${cards}` : ""}`),
+    boardOpened: (actor: string, board: string) => line(actor, board, "opened the board"),
     /** quick_note (`./agentTools.ts`): the agent's own note beside its terminal, made or rewritten. */
-    quickNote: (actor: string, created: boolean) => `${actor} ${created ? "made a quick note" : "updated its quick note"}`,
+    quickNote: (actor: string, created: boolean) => line(actor, "Quick note", created ? "wrote it" : "updated it"),
     /** link_agent (`./linkAgent.ts`): the agent wired itself to one it talks with. */
-    agentLinked: (actor: string, peer: string) => `${actor} linked itself to ${peer}`,
+    agentLinked: (actor: string, peer: string) => line(actor, peer, "linked itself to it"),
     /** show_output (`@/nodes/output/show`): a new output, or one updated in place; `owner`: the agent whose output it is when it is not the actor's, else "". */
-    outputShown: (actor: string, title: string) => `${actor} showed "${title}"`,
-    outputUpdated: (actor: string, title: string, owner: string) => `${actor} updated output "${title}"${owner ? ` (${owner}'s)` : ""}`,
+    outputShown: (actor: string, title: string) => line(actor, title, "new output"),
+    outputUpdated: (actor: string, title: string, owner: string) => line(actor, title, owner ? `updated ${owner}'s output` : "updated the output"),
     /** delete_node (`./nodeEdits.ts`). `start`: a quick note's first words, "" for an empty one. */
-    outputDeleted: (actor: string, title: string) => `${actor} deleted output "${title}"`,
-    noteDeleted: (actor: string, start: string) => `${actor} deleted a quick note${start ? ` ("${start}")` : ""}`,
-    fileDeleted: (actor: string, name: string) => `${actor} deleted file node "${name}"`,
+    outputDeleted: (actor: string, title: string) => line(actor, title, "deleted the output"),
+    noteDeleted: (actor: string, start: string) => line(actor, start || "Quick note", "deleted the quick note"),
+    /** A file node leaves the canvas only: its file stays on the disk. */
+    fileDeleted: (actor: string, name: string) => line(actor, name, "took it off the canvas"),
     /**
      * create_group (`./nodeEdits.ts`). `agents`: the agents it holds; `nodes`: every node it holds, an agent's output
      * included; `groups`: the groups a group of groups holds (0 for a plain group).
      */
     groupCreated: (actor: string, title: string, agents: number, nodes: number, groups: number) =>
-      `${actor} grouped ${groups > 0 ? `${groups} groups` : agents > 0 ? (agents === 1 ? "1 agent" : `${agents} agents`) : nodes === 1 ? "1 node" : `${nodes} nodes`} as "${title}"`,
-    /** update_group: `what` is what `groupChanges` says it did. */
-    groupUpdated: (actor: string, what: string) => `${actor} ${what}`,
-    /** arrange_group. `layout`: the one the group stands in once arranged (a layout's key, or "flowchart"). */
-    groupArranged: (actor: string, group: string, layout: string) => `${actor} arranged "${group}"${layout ? ` (${layout})` : ""}`,
-    groupUngrouped: (actor: string, group: string) => `${actor} ungrouped "${group}"`,
+      line(actor, title, `grouped ${groups > 0 ? plural(groups, "group", "groups") : agents > 0 ? plural(agents, "agent", "agents") : plural(nodes, "node", "nodes")}`),
+    /** update_group, `group` its name now: what `groupEdits` says it did. */
+    groupUpdated: (actor: string, group: string, edits: string) => line(actor, group, edits),
+    /** arrange_group. `layout`: the one the group stands in once arranged, in words (`layoutWords`); "" for one with none. */
+    groupArranged: (actor: string, group: string, layout: string) => line(actor, group, layout ? `arranged it as ${layout}` : "arranged it"),
+    groupUngrouped: (actor: string, group: string) => line(actor, group, "ungrouped it"),
     /** delete_group: `agents`, how many agents it closed. */
-    groupDeleted: (actor: string, group: string, agents: number) => `${actor} deleted group "${group}"${agents > 0 ? ` (closed ${agents === 1 ? "1 agent" : `${agents} agents`})` : ""}`,
-    /** close_agent of a parent: `subAgents` of its own sub-agents closed with it. */
+    groupDeleted: (actor: string, group: string, agents: number) => line(actor, group, `deleted the group${agents > 0 ? `, closed ${plural(agents, "agent", "agents")}` : ""}`),
     /** write_project_note and delete_project_note (`@/notes/agentTool`): a note of the project's notes, on the disk. */
-    projectNoteWritten: (actor: string, name: string) => `${actor} wrote note "${name}"`,
-    projectNoteDeleted: (actor: string, name: string) => `${actor} deleted note "${name}" from disk (its Undo lasts for this session)`,
-    agentClosed: (actor: string, agent: string, subAgents: number) => `${actor} closed ${agent}${subAgents > 0 ? ` (and ${subAgents} ${subAgents === 1 ? "sub-agent" : "sub-agents"})` : ""}`,
+    projectNoteWritten: (actor: string, name: string) => line(actor, name, "wrote the note"),
+    projectNoteDeleted: (actor: string, name: string) => line(actor, name, "deleted the note from disk"),
+    /** close_agent of a parent: `subAgents` of its own sub-agents closed with it. */
+    agentClosed: (actor: string, agent: string, subAgents: number) => line(actor, agent, `closed it${subAgents > 0 ? ` and ${plural(subAgents, "sub-agent", "sub-agents")}` : ""}`),
     /** A mission's Manager decided (`./taskDecisions.ts`): a notice with no Undo. `left`: the agent it stopped, as `left` says it; "" for none. */
-    taskRequeued: (actor: string, task: string, left: string) => `${actor} re-queued "${task}"${left ? ` (${left})` : ""}`,
-    taskDropped: (actor: string, task: string, left: string) => `${actor} dropped "${task}"${left ? ` (${left})` : ""}`,
-    cardRestored: (actor: string, card: string) => `${actor} put back "${card}"`,
+    taskRequeued: (actor: string, task: string, left: string) => line(actor, task, `re-queued it${left ? `, ${left}` : ""}`),
+    taskDropped: (actor: string, task: string, left: string) => line(actor, task, `dropped it${left ? `, ${left}` : ""}`),
+    cardRestored: (actor: string, card: string) => line(actor, card, "put it back"),
     /** The agent a Manager's decision took off its task: stopped, or only interrupted when it is a linked agent (the user's own). */
     left: (agent: string, linked: boolean) => (linked ? `interrupted ${agent}` : `stopped ${agent}`),
   },
@@ -316,39 +324,46 @@ export const editMessages = defineMessages({
     done: "by a title like Done, else the last column",
     namedDone: "by its title, Done (a done report and the queue look for that title)",
   },
-  /** An Undo that could not put back all of what it should: why, as a clause after "Partly undone:". */
+  /** Why an Undo could not put everything back: the toast's quiet line under "Partly undone", and the bell's row alone, where the thing is named above it. */
   undo: {
-    cardChanged: (card: string) => `"${card}" was changed since, so it stays as it is`,
-    cardMovedSince: (card: string) => `"${card}" was moved again since, so it stays where it is`,
-    cardGone: (card: string) => `"${card}" is gone`,
+    cardChanged: "Changed since",
+    cardMovedSince: "Moved again since",
+    cardGone: "The card is gone",
     /** The Undo of a delete, the column the card stood in being gone since. */
-    columnGoneDeleted: (card: string, column: string) => `column "${column}" is gone, so "${card}" stays deleted`,
-    columnGone: (card: string, column: string) => `column "${column}" is gone, so "${card}" stays where it is`,
-    boardGone: "the board is gone",
-    columnItselfGone: (column: string) => `column "${column}" is gone`,
-    columnHasCards: (column: string) => `column "${column}" holds cards since, so it stays`,
-    columnRenamedSince: (column: string) => `column "${column}" was renamed since, or its first title is taken again, so it keeps its title`,
-    columnMovedSince: (column: string) => `column "${column}" was moved again since, so it stays where it is`,
+    columnGoneDeleted: "Its column is gone",
+    columnGone: "Its column is gone",
+    boardGone: "The board is gone",
+    columnItselfGone: "The column is gone",
+    columnHasCards: "It holds cards now",
+    columnRenamedSince: "Renamed since, or its name is taken",
+    columnMovedSince: "Moved again since",
     /** The Undo of a delete that moved the cards: the column is back, `count` of its cards are not (moved again since, or their column gone). */
-    boardRenamedSince: (board: string) => `board "${board}" was renamed since, so it keeps its name`,
+    boardRenamedSince: "Renamed again since",
     /** The Undo of an open_board whose board holds more than the agent made. */
-    boardUsedSince: (board: string) => `board "${board}" was changed since, so it stays`,
+    boardUsedSince: "Changed since",
     /** The Undo of a delete_board, the canvas not being loaded. */
-    canvasGone: "the canvas is not loaded",
+    canvasGone: "The canvas is not loaded",
     /** The Undo of write_project_note and delete_project_note (`@/notes/agentTool`). */
-    projectNoteChangedSince: (name: string) => `note "${name}" was changed again since, so it stays as it is`,
-    projectNoteGone: (name: string) => `note "${name}" is gone`,
-    projectNoteBackSince: (name: string) => `a note named "${name}" exists again since, so it stays as it is`,
+    projectNoteChangedSince: "Changed again since",
+    projectNoteGone: "The note is gone",
+    projectNoteBackSince: "Another note has its name now",
     /** The Undo of a quick_note, the note changed again or deleted since. */
-    quickNoteChangedSince: "the quick note was changed again since, so it stays as it is",
-    quickNoteGone: "the quick note is gone",
+    quickNoteChangedSince: "Changed again since",
+    quickNoteGone: "The note is gone",
     /** The Undo of a show_output that made or changed an output, which was changed again since. */
-    outputChangedSince: (title: string) => `output "${title}" was changed again since, so it stays as it is`,
-    outputGone: (title: string) => `output "${title}" is gone`,
-    columnCardsStay: (count: number) => `${count === 1 ? "1 card was" : `${count} cards were`} moved again since, so ${count === 1 ? "it stays" : "they stay"} where ${count === 1 ? "it is" : "they are"}`,
+    outputChangedSince: "Changed again since",
+    outputGone: "The output is gone",
+    columnCardsStay: (count: number) => `${count === 1 ? "1 card" : `${count} cards`} moved again since`,
     /** `kept`: the fields (as `field` names them) that were changed again since. */
-    fieldsKept: (card: string, kept: readonly string[]) =>
-      `"${card}" changed since in its ${kept.join(", ")}, which ${kept.length === 1 ? "stays as it is" : "stay as they are"}`,
+    // Past three fields the names do not fit the line: the card shows them.
+    fieldsKept: (kept: readonly string[]) =>
+      kept.length > 3 ? "Several of its fields changed since" : `Its ${kept.length < 3 ? kept.join(" and ") : `${kept[0]}, ${kept[1]} and ${kept[2]}`} changed since`,
+    /** The column reasons as a mission's Manager reads them, in its line (`@/mission/boardEdits`): a sentence that names the column. */
+    line: {
+      columnRenamedSince: (column: string) => `column "${column}" was renamed since, or its first title is taken again, so it keeps its title`,
+      columnMovedSince: (column: string) => `column "${column}" was moved again since, so it stays where it is`,
+      columnCardsStay: (count: number) => `${count === 1 ? "1 card was" : `${count} cards were`} moved again since, so ${count === 1 ? "it stays" : "they stay"} where ${count === 1 ? "it is" : "they are"}`,
+    },
   },
   /** What a mission's Manager hears. */
   manager: {
@@ -639,7 +654,7 @@ export const editMessages = defineMessages({
       `Note "${name}" deleted from the disk. The user was told once and can write it back with Undo, for this session only: after that it is gone for good.`,
   },
   /**
-   * What update_group did, in one clause after the actor's name or "you" (`change.groupUpdated`, `nodes.group.updated`).
+   * What update_group did, in one clause after "you", for the agent (`nodes.group.updated`).
    * `renamedFrom`: its name before, null when it kept it; `group`: its name now; `added` and `removed`: the members, as
    * `groupMember` tells them; `gone`: the group went with its last agent.
    */
@@ -651,6 +666,18 @@ export const editMessages = defineMessages({
     if (removed.length > 0) clauses.push(`took ${list(removed)} out of ${clauses.length > 0 ? "it" : `"${group}"`}`);
     return `${list(clauses)}${gone ? " (the group went with its last agent)" : ""}`;
   },
+  /** The same for the user, after the group's name (`change.groupUpdated`): counts past one member, the names stand in the group. */
+  groupEdits: (renamedFrom: string | null, added: readonly string[], removed: readonly string[], gone: boolean) => {
+    const some = (names: readonly string[]) => (names.length === 1 ? names[0] : `${names.length} members`);
+    const edits: string[] = [];
+    if (renamedFrom !== null) edits.push(`renamed it, was ${renamedFrom}`);
+    if (added.length > 0) edits.push(`added ${some(added)}`);
+    if (removed.length > 0) edits.push(`took out ${some(removed)}`);
+    if (gone) edits.push("the group is gone");
+    return edits.join(", ");
+  },
+  /** How a layout is called in a change (`change.groupArranged`): its key is the menus' business. */
+  layoutWords: { grid: "a grid", row: "one row", column: "one column", "columns-2": "2 columns", "columns-3": "3 columns", "columns-4": "4 columns", tree: "a tree", flowchart: "a flowchart" } as Readonly<Record<string, string>>,
   /** A member of a group as the group tools tell it: an agent by its name, an item by its kind and title. */
   groupMember: {
     output: (title: string) => `output "${title}"`,
@@ -661,10 +688,12 @@ export const editMessages = defineMessages({
     /** A drawn element (a shape, a text, an agent's drawing). */
     drawing: (id: string) => `drawing ${id}`,
   },
+  /** The same for the user (`groupEdits`): an item by its kind alone, with no quotes and no id. */
+  groupItem: { output: "an output", board: "a board", file: "a file", other: "a node", drawing: "a drawing" },
   /** What the Undo of a change to the scene (`@/agents/sceneUndo`) answers when it could not put everything back. */
   sceneUndo: {
-    gone: "the canvas is not loaded",
+    gone: "The canvas is not loaded",
     /** `count`: the elements that were changed again since. */
-    kept: (count: number) => `${count === 1 ? "1 element was" : `${count} elements were`} changed again since, so ${count === 1 ? "it stays" : "they stay"} as ${count === 1 ? "it is" : "they are"}`,
+    kept: (count: number) => `${count === 1 ? "1 element" : `${count} elements`} changed again since`,
   },
 });

@@ -48,7 +48,8 @@ export function reportGithubError(error: unknown) {
 
 /** No project open, so no folder for `gh`: said, rather than a click doing nothing. False, as a call that did not go through. */
 function noProject(): false {
-  toastError(messages(kanbanMessages).github.noProject);
+  const t = messages(kanbanMessages).github;
+  toastError(t.noProject, { next: t.noProjectNext });
   return false;
 }
 
@@ -107,8 +108,8 @@ export async function syncBoard(nodeId: string): Promise<boolean> {
     save(nodeId, mergeGithub(board, { repo: link.repo, issues, projectItems: project?.items, projectStatuses: project?.statuses }));
     const t = messages(kanbanMessages).github;
     toast.success(t.synced(link.repo));
-    if (cut) toast.warning(t.issuesCut(link.repo));
-    if (project && project.items.length < project.totalCount) toast.warning(t.itemsCut(project.items.length, project.totalCount));
+    if (cut) toast.warning(t.issuesCut, { description: t.issuesCutNext(link.repo) });
+    if (project && project.items.length < project.totalCount) toast.warning(t.itemsCut, { description: t.itemsCutNext(project.items.length, project.totalCount) });
     return true;
   } catch (error) {
     reportGithubError(error);
