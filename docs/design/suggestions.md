@@ -180,14 +180,15 @@ which opens the view; never a modal.
 ## Skills
 
 An accepted skill opens Settings › Skills on a new skill filled in (`showNewSkill`, src/skills/skillsIntentStore.ts): the
-user saves it there. An editor open there with unsaved changes asks first; when the user keeps them, the suggestion goes
-back to the inbox as it was. A suggested name is compared with the skills of every folder (`listProjectSkills`).
+user saves it there, its name and description within the format's limits. A skill left unsaved there, on screen or not,
+is asked about first (docs/design/skills.md); when the user keeps it, the suggestion goes back to the inbox as it was. A suggested name is compared with the skills of every folder (`listProjectSkills`).
 `src/suggestions/skillsAdapter.ts` is the one place that calls both.
 
 ## Known limits
 
 - An accepted preset suggestion is a preset proposal, which lives in memory: a restart before the user applies it loses
   it, and the suggestion, accepted, is not filed again. The detector's count goes on, but its fingerprint is decided.
+- A skill accepted, then cancelled or discarded in its editor, is not suggested again: the suggestion was accepted.
 - The analyst reads conversations outside the project's folder (`~/.claude/projects/…`): its CLI may ask the user for
   each folder it reads.
 

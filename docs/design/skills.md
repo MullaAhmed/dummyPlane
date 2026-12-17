@@ -115,6 +115,11 @@ kept as they are) and deleted; any skill is copied to another folder ("Copy toâ€
 overwrites. "New skill" starts an empty one in `.dummyplane/skills`. An empty project says what a skill is and how one
 is made.
 
+A skill being written is kept until it is saved, cancelled or discarded, one per project, whatever tab or section is
+shown meanwhile (`src/skills/unsavedSkill.ts`; in memory, so closing dummyPlane forgets it). Coming back opens its editor
+as it was left, an edit still checked against the version it was read at. Anything that would take its place asks first:
+a click in the list, "New skill", an accepted suggestion. A suggestion's skill counts as unsaved as soon as it opens.
+
 ## Safety (as the notes and the memory)
 
 Only names and folder keys cross from the interface, never paths; a skill's folder is confined to the project

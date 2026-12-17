@@ -10,6 +10,7 @@ import SkillsSection from "./SkillsSection";
 import { showNewSkill, skillsIntentStore } from "./skillsIntentStore";
 import { useSkills } from "./skillsStore";
 import type { OpenedSkill, ProjectSkill, SkillList } from "./types";
+import { dropUnsavedSkill } from "./unsavedSkill";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/settings/settingsStore", () => ({ openSettings: vi.fn(async () => {}), closeSettings: vi.fn() }));
@@ -17,6 +18,7 @@ vi.mock("@/settings/settingsStore", () => ({ openSettings: vi.fn(async () => {})
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const PROJECT = "proj1";
+const OTHER = "proj2";
 let host: HTMLDivElement;
 let root: Root;
 let listed: SkillList;
@@ -58,6 +60,7 @@ beforeEach(() => {
   });
   useSkills.setState({ byProject: {} });
   skillsIntentStore.setState({ intent: null });
+  for (const id of [PROJECT, OTHER]) dropUnsavedSkill(id);
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -82,6 +85,14 @@ async function show() {
   );
   await settle();
   await settle();
+}
+
+/** Another tab or another section of Settings shown, then this one again: the section is unmounted meanwhile. */
+async function leaveAndComeBack(meanwhile?: () => void) {
+  await act(async () => root.unmount());
+  meanwhile?.();
+  root = createRoot(host);
+  await show();
 }
 
 const $ = <T extends Element = HTMLElement>(selector: string) => document.querySelector<T>(selector);
@@ -194,6 +205,110 @@ describe("Settings › Skills", () => {
     await settle();
     expect(nameField().value).toBe("audit");
     expect(kept).toHaveBeenCalledTimes(1);
+  });
+
+  describe("a skill left unsaved", () => {
+    const nameField = () => $<HTMLInputElement>('[data-skill-editor="new"] input');
+    const fields = () => [...document.querySelectorAll<HTMLTextAreaElement>("[data-skill-editor] textarea")];
+    const asking = () => document.body.textContent?.includes("Discard your changes?");
+
+    it("is still there on coming back, and still asks before it is left", async () => {
+      listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
+      await show();
+      await click($("[data-new-skill]"));
+      await type(nameField()!, "mine");
+      await type(fields()[1], "Half of the steps");
+      await leaveAndComeBack();
+      expect(nameField()?.value).toBe("mine");
+      expect(fields()[1].value).toBe("Half of the steps");
+      await click($('[data-skill-row="dummyplane/deploy"]'));
+      expect(asking()).toBe(true);
+      await act(async () => answerConfirm(true));
+      await settle();
+      expect($("[data-skill-editor]")).toBeNull();
+      await leaveAndComeBack();
+      expect($("[data-skill-editor]")).toBeNull();
+    });
+
+    it("keeps an edit with the version it was read at, so a change made meanwhile is not written over", async () => {
+      listed = { skills: [skill("audit", "dummyplane"), skill("deploy", "dummyplane")], skipped: 0 };
+      await show();
+      await click($('[data-skill-row="dummyplane/deploy"]'));
+      await settle();
+      await click($("[data-skill-edit]"));
+      await type(fields()[1], "New steps");
+      await leaveAndComeBack();
+      expect($('[data-skill-editor="deploy"]')).not.toBeNull();
+      expect(fields()[1].value).toBe("New steps");
+      await click($("[data-skill-save]"));
+      await settle();
+      const write = asked.find((call) => call.command === "skills_write");
+      expect(JSON.stringify(write?.args)).toContain("New steps");
+      expect(write?.args.expected).toBe("v-deploy");
+    });
+
+    it("is asked about when a suggestion is accepted from another tab", async () => {
+      listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
+      await show();
+      await click($("[data-new-skill]"));
+      await type(nameField()!, "mine");
+      const kept = vi.fn();
+      const accept = () => showNewSkill(PROJECT, { name: "audit", description: "Run the audit", body: "Steps" }, kept);
+      await leaveAndComeBack(accept);
+      expect(asking()).toBe(true);
+      await act(async () => answerConfirm(false));
+      await settle();
+      expect(nameField()?.value).toBe("mine");
+      expect(kept).toHaveBeenCalledTimes(1);
+      await leaveAndComeBack(accept);
+      await act(async () => answerConfirm(true));
+      await settle();
+      expect(nameField()?.value).toBe("audit");
+      expect(kept).toHaveBeenCalledTimes(1);
+    });
+
+    it("may be an accepted suggestion's, nothing typed in it: a second one accepted asks before it takes its place", async () => {
+      listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
+      await leaveAndComeBack(() => showNewSkill(PROJECT, { name: "first", description: "One", body: "1" }));
+      await leaveAndComeBack();
+      expect(nameField()?.value).toBe("first");
+      const kept = vi.fn();
+      await leaveAndComeBack(() => showNewSkill(PROJECT, { name: "second", description: "Two", body: "2" }, kept));
+      expect(asking()).toBe(true);
+      await act(async () => answerConfirm(false));
+      await settle();
+      expect(nameField()?.value).toBe("first");
+      expect(kept).toHaveBeenCalledTimes(1);
+    });
+
+    it("is forgotten once saved or cancelled", async () => {
+      listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
+      await show();
+      await click($("[data-new-skill]"));
+      await type(nameField()!, "mine");
+      await click(button("Cancel"));
+      await leaveAndComeBack();
+      expect($("[data-skill-editor]")).toBeNull();
+      await click($("[data-new-skill]"));
+      await type(nameField()!, "mine");
+      await type(fields()[0], "What it is for");
+      await click($("[data-skill-save]"));
+      await settle();
+      await leaveAndComeBack();
+      expect($("[data-skill-editor]")).toBeNull();
+    });
+
+    it("stays with its own project", async () => {
+      await show();
+      await click(button("New skill"));
+      await type(nameField()!, "mine");
+      await act(async () => projectsStore.setState({ activeId: OTHER }));
+      await settle();
+      expect($("[data-skill-editor]")).toBeNull();
+      await act(async () => projectsStore.setState({ activeId: PROJECT }));
+      await settle();
+      expect(nameField()?.value).toBe("mine");
+    });
   });
 
   it("deletes one of dummyPlane's own once asked, against the version it read", async () => {

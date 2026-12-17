@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react";
 import { useStore } from "zustand";
 import { toast } from "sonner";
 import { ChevronDown, FolderOpen, Plus, ScrollText } from "lucide-react";
@@ -36,6 +36,7 @@ import {
   type SkillDraft,
   type SkillSource,
 } from "./types";
+import { dropUnsavedSkill, keepUnsavedSkill, unsavedSkill, type SkillEditing } from "./unsavedSkill";
 
 /*
  * Settings › Skills (docs/design/skills.md): the repo's skills, grouped by the folder they live in, dummyPlane's own
@@ -45,7 +46,7 @@ import {
  */
 
 /** What the right side shows. */
-type Pane = { kind: "skill"; source: SkillSource; name: string } | { kind: "new"; draft: SkillDraft } | { kind: "edit"; skill: OpenedSkill } | null;
+type Pane = { kind: "skill"; source: SkillSource; name: string } | SkillEditing | null;
 
 const EMPTY_DRAFT: SkillDraft = { name: "", description: "", body: "" };
 
@@ -80,9 +81,8 @@ function ProjectSkills({ projectId }: { projectId: string }) {
   const t = useMessages(skillsMessages);
   const entry = useSkills((s) => s.byProject[projectId]);
   const load = useSkills((s) => s.load);
-  const [pane, setPane] = useState<Pane>(null);
-  // An editor with unsaved changes asks before it is left.
-  const dirty = useRef(false);
+  // Back on the skill left unsaved when another tab or section was shown, if there is one (`./unsavedSkill`).
+  const [pane, setPane] = useState<Pane>(() => unsavedSkill(projectId)?.editing ?? null);
   // Each pane chosen is an editor of its own: a second new skill of the same name never keeps the first one's text.
   const [turn, setTurn] = useState(0);
 
@@ -93,16 +93,18 @@ function ProjectSkills({ projectId }: { projectId: string }) {
   /** Shows `next`, once the user agreed to lose unsaved changes; false when they kept them. */
   const leave = useCallback(
     async (next: Pane): Promise<boolean> => {
-      if (dirty.current) {
+      if (unsavedSkill(projectId)) {
         const yes = await confirmAction({ title: t.discardTitle, description: t.discardBody, confirm: t.discardConfirm, cancel: t.keepEditing, destructive: true });
         if (!yes) return false;
       }
-      dirty.current = false;
+      dropUnsavedSkill(projectId);
+      // One that comes filled in (an accepted suggestion's) is in no file yet: unsaved before anything is typed.
+      if (next?.kind === "new" && next.draft !== EMPTY_DRAFT) keepUnsavedSkill(projectId, { editing: next, draft: next.draft });
       setTurn((n) => n + 1);
       setPane(next);
       return true;
     },
-    [t],
+    [projectId, t],
   );
 
   // What another part of the app asked for (`skillsIntentStore`), read once: a new skill filled in, or one to show. It
@@ -132,7 +134,7 @@ function ProjectSkills({ projectId }: { projectId: string }) {
         title={t.emptyTitle}
         data-skills-empty=""
         actions={
-          <Button type="button" size="sm" onClick={() => setPane({ kind: "new", draft: EMPTY_DRAFT })}>
+          <Button type="button" size="sm" onClick={() => void leave({ kind: "new", draft: EMPTY_DRAFT })}>
             <Plus data-icon="inline-start" />
             {t.newSkill}
           </Button>
@@ -202,13 +204,12 @@ function ProjectSkills({ projectId }: { projectId: string }) {
             key={shown.kind === "new" ? `new:${turn}` : `edit:${shown.skill.name}`}
             projectId={projectId}
             pane={shown}
-            onDirty={(value) => (dirty.current = value)}
             onSaved={(name) => {
-              dirty.current = false;
+              dropUnsavedSkill(projectId);
               setPane({ kind: "skill", source: "dummyplane", name });
             }}
             onCancel={() => {
-              dirty.current = false;
+              dropUnsavedSkill(projectId);
               setPane(shown.kind === "edit" ? { kind: "skill", source: "dummyplane", name: shown.skill.name } : null);
             }}
           />
@@ -377,13 +378,11 @@ type Problem = { title: string; next?: string; error?: unknown } | null;
 function SkillEditor({
   projectId,
   pane,
-  onDirty,
   onSaved,
   onCancel,
 }: {
   projectId: string;
-  pane: { kind: "new"; draft: SkillDraft } | { kind: "edit"; skill: OpenedSkill };
-  onDirty: (dirty: boolean) => void;
+  pane: SkillEditing;
   onSaved: (name: string) => void;
   onCancel: () => void;
 }) {
@@ -391,16 +390,20 @@ function SkillEditor({
   const load = useSkills((s) => s.load);
   const fresh = pane.kind === "new";
   const start: SkillDraft = fresh ? pane.draft : { name: pane.skill.name, description: pane.skill.description, body: pane.skill.body };
-  const [draft, setDraft] = useState<SkillDraft>(start);
+  const [draft, setDraft] = useState<SkillDraft>(() => {
+    const unsaved = unsavedSkill(projectId);
+    return unsaved?.editing === pane ? unsaved.draft : start;
+  });
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState<Problem>(null);
   const [nameTouched, setNameTouched] = useState(false);
   const ids = { name: useId(), nameHint: useId(), description: useId(), descriptionHint: useId(), body: useId() };
 
   const change = (patch: Partial<SkillDraft>) => {
-    setDraft((d) => ({ ...d, ...patch }));
+    const next = { ...draft, ...patch };
+    setDraft(next);
     setProblem(null);
-    onDirty(true);
+    keepUnsavedSkill(projectId, { editing: pane, draft: next });
   };
 
   const nameOk = isValidSkillName(draft.name);
@@ -456,7 +459,7 @@ function SkillEditor({
                   // A name typed freely is made one the format takes: "Release Notes" becomes release-notes.
                   onBlur={() => {
                     setNameTouched(true);
-                    if (draft.name && !isValidSkillName(draft.name)) setDraft((d) => ({ ...d, name: skillNameFrom(d.name) }));
+                    if (draft.name && !isValidSkillName(draft.name)) change({ name: skillNameFrom(draft.name) });
                   }}
                   className="max-w-sm font-mono"
                 />
