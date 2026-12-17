@@ -17,7 +17,8 @@ import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
-import { autonomousOf, handOver, heldLines, installDeciderWires, isAutonomous, resetDeciders, RETRY_MS, syncDeciderWires } from "./decider";
+import { wakeFinished } from "@/agents/finishedStop";
+import { autonomousOf, DECLINE_SETTLE_MS, handOver, heldLines, installDeciderWatch, installDeciderWires, isAutonomous, resetDeciders, RETRY_MS, syncDeciderWires } from "./decider";
 
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { warning: vi.fn() }) }));
 vi.mock("@/agents/terminals", () => ({ addTerminal: vi.fn() }));
@@ -160,15 +161,33 @@ describe("opening the Decider", () => {
     expect(typed().map(([id]) => id)).not.toContain("old");
   });
 
-  it("drops the lines and warns when it cannot be opened", async () => {
+  it("drops the lines, hands their waits back to the user and warns when it cannot be opened", async () => {
     vi.mocked(addTerminal).mockResolvedValue(null);
-    handOver("thor", "Thor waits", stands);
-    handOver("odin", "Odin waits", stands);
+    const back = vi.fn();
+    handOver("thor", "Thor waits", stands, back);
+    handOver("odin", "Odin waits", stands, back);
     await flush();
 
     expect(toast.warning).toHaveBeenCalledTimes(1);
+    expect(back).toHaveBeenCalledTimes(2);
     expect(heldLines("w1")).toEqual([]);
     expect(typed()).toEqual([]);
+  });
+
+  it("wakes a Decider asleep (stopped once idle) for a wait, on its own conversation, and types the line once it runs", async () => {
+    await create("old", { decider: true, stoppedIdle: true, sessionId: "s-old", launched: true });
+    terminalStatusStore.getState().set("old", { state: "stopped" });
+    vi.mocked(wakeFinished).mockImplementationOnce(async (id) => {
+      terminalStatusStore.getState().set(id, { state: "running" });
+      activity(id, "idle");
+      return true;
+    });
+    handOver("thor", "Thor waits", stands);
+    await flush();
+
+    expect(wakeFinished).toHaveBeenCalledWith("old");
+    expect(addTerminal).not.toHaveBeenCalled();
+    expect(typed()).toEqual([["old", "[dummyPlane] Thor waits"]]);
   });
 });
 
@@ -304,5 +323,59 @@ describe("the Decider's wires", () => {
     expect(typed()).toEqual([["old", "[dummyPlane] Thor waits"]]);
     expect(pulseWire).toHaveBeenCalledWith("thor", "old");
     expect(wires()).toContainEqual(["old", "thor"]);
+  });
+});
+
+describe("handing waits back to the user", () => {
+  let off = () => {};
+  beforeEach(async () => {
+    off = installDeciderWatch();
+    await existing();
+  });
+  afterEach(() => off());
+
+  /** A wait typed into the Decider "old", standing while `standing()` says so. */
+  async function given(standing: () => boolean = stands) {
+    const back = vi.fn();
+    handOver("thor", "Thor waits", standing, back);
+    await flush();
+    expect(typed()).toEqual([["old", "[dummyPlane] Thor waits"]]);
+    return back;
+  }
+
+  it("hands a wait back once the Decider rests DECLINE_SETTLE_MS with it standing: it ended its turn without answering", async () => {
+    const back = await given();
+    agentActivityStore.setState((s) => ({ activities: { ...s.activities, old: { activity: "working", since: 2 } } }));
+    agentActivityStore.setState((s) => ({ activities: { ...s.activities, old: { activity: "idle", since: 3 } } }));
+    await vi.advanceTimersByTimeAsync(DECLINE_SETTLE_MS - 1);
+    expect(back).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1);
+    expect(back).toHaveBeenCalledTimes(1);
+  });
+
+  it("hands nothing back when the Decider answered it, nor for a rest it resumes from", async () => {
+    let waiting = true;
+    const back = await given(() => waiting);
+    agentActivityStore.setState((s) => ({ activities: { ...s.activities, old: { activity: "idle", since: 3 } } }));
+    await vi.advanceTimersByTimeAsync(DECLINE_SETTLE_MS - 1);
+    agentActivityStore.setState((s) => ({ activities: { ...s.activities, old: { activity: "working", since: 4 } } }));
+    await vi.advanceTimersByTimeAsync(DECLINE_SETTLE_MS);
+    waiting = false;
+    agentActivityStore.setState((s) => ({ activities: { ...s.activities, old: { activity: "idle", since: 5 } } }));
+    await vi.advanceTimersByTimeAsync(DECLINE_SETTLE_MS);
+    expect(back).not.toHaveBeenCalled();
+  });
+
+  it("hands it back at once when the Decider waits on a dialog of its own, or stops", async () => {
+    const back = await given();
+    activity("old", "waiting");
+    expect(back).toHaveBeenCalledTimes(1);
+
+    const second = vi.fn();
+    activity("old", "idle");
+    handOver("odin", "Odin waits", stands, second);
+    await flush();
+    agentActivityStore.getState().remove("old");
+    expect(second).toHaveBeenCalledTimes(1);
   });
 });

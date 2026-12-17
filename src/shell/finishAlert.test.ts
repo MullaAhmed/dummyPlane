@@ -12,7 +12,9 @@ import type { Activity } from "@/ipc/activity";
 import type { Mission } from "@/mission/mission";
 import type { TerminalPayload } from "@/nodes/types";
 import { generatedAsText } from "@/openui/plainText";
+import { deciderTakesTurn } from "@/autonomy/dispatch";
 import { agentActivityStore } from "@/store/agentActivity";
+import { deciderWaitsStore, releaseTurn } from "@/store/deciderWaits";
 import { fleetDecisionsStore } from "@/store/fleetDecisions";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
@@ -30,6 +32,7 @@ vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn() }) }))
 vi.mock("@/commands/goToRun", () => ({ goToAgent: vi.fn() }));
 vi.mock("@/canvas/arrive", () => ({ nodeInSight: vi.fn(() => false) }));
 vi.mock("@excalidraw/excalidraw", () => ({}));
+vi.mock("@/autonomy/dispatch", () => ({ deciderTakesTurn: vi.fn(() => false) }));
 
 const terminal = (name: string, extra: Partial<TerminalPayload> = {}): TerminalPayload => ({ title: name, name, agent: "claude", cwd: "C:/code", shell: "default", command: "", ...extra });
 
@@ -127,6 +130,21 @@ describe("a report", () => {
     await vi.advanceTimersByTimeAsync(SETTLE_MS);
     await turn("batman", LONG, 10_000);
     expect(notified().map((n) => n.title)).toEqual(["Batman · Done", "Batman · Ready"]);
+  });
+});
+
+describe("an autonomous agent's turn that ends on a question", () => {
+  it("says nothing while the Decider has the question, then tells it with its words if it goes back to the user", async () => {
+    vi.mocked(deciderTakesTurn).mockImplementation((id) => id === "batman");
+    await turn("batman", LONG);
+    expect(notified()).toEqual([]);
+    expect(recorded).toEqual([]);
+
+    releaseTurn("batman", 1_000 + LONG, "Should I run the migration now?");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(notified()).toEqual([{ title: "Batman · Ready", body: "Should I run the migration now?", extra: { nodeId: "batman", finished: true } }]);
+    vi.mocked(deciderTakesTurn).mockReset().mockReturnValue(false);
+    deciderWaitsStore.setState({ autonomous: {}, released: {}, turnsBack: {} });
   });
 });
 

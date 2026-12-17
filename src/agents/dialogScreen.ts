@@ -42,6 +42,10 @@ const UNDER_FOOTER = 4;
 /** How far above its footer a dialog's first line may be. */
 const MAX_DIALOG_LINES = 30;
 const CURSOR = /^[❯›]\s*/;
+/** A numbered choice ("1. Yes"), its cursor left out. */
+const NUMBERED = /^\d+\.\s/;
+/** A line of the bar Claude frames a question of several parts with ("│ Fleets today: …"). */
+const FRAMED = /^[│┃]\s?/;
 const SCROLL = /^[↑↓]\s*/;
 const MCP = /new MCP servers? found in this project/i;
 const LOGIN = /select login method|paste code here|(log|sign) ?in (with|to) /i;
@@ -72,6 +76,8 @@ const MAX_TEXT = 160;
 
 const tidy = (line: string) => line.replace(/^[│┃]\s?/, "").replace(/\s+/g, " ").trim();
 const cut = (text: string) => (text.length > MAX_TEXT ? `${text.slice(0, MAX_TEXT - 1).trimEnd()}…` : text);
+/** A long question cut from its start: what it asks is at its end. */
+const cutStart = (text: string) => (text.length > MAX_TEXT ? `…${text.slice(text.length - MAX_TEXT + 1).trimStart()}` : text);
 
 /** Its lines, from its first one to its footer (included), or null when the screen ends on no dialog. */
 function dialogLines(lines: readonly string[]): string[] | null {
@@ -172,19 +178,28 @@ export function dialogOf(screen: string, agent: AgentId = "claude"): ScreenDialo
   const question = asks?.slice(0, asks.lastIndexOf("?") + 1);
   // Its choices: its last paragraph, but for its question.
   const last = body.lastIndexOf("");
-  const paragraph = body.slice(last + 1).filter((line) => line !== asks && line !== title);
+  const block = body.slice(last + 1);
+  const all = block.filter((line) => line !== asks && line !== title);
+  // Claude's question of several parts (AskUserQuestion in tabs, captured 2026-12-17) draws its question framed with a
+  // bar and each numbered choice over its description: only the numbered lines are choices, the bar's lines its question.
+  const isChoice = (line: string) => NUMBERED.test(line.replace(CURSOR, "").replace(SCROLL, ""));
+  const numbered = all.filter(isChoice);
+  const described = numbered.length >= 2 && numbered.length < all.length;
+  const paragraph = described ? numbered : all;
+  const framed = described ? block.filter((line) => FRAMED.test(line)).map((line) => line.replace(FRAMED, "")) : [];
   let selected: number | undefined;
   const options = paragraph.map((line, i) => {
     if (CURSOR.test(line)) selected = i;
     return cut(line.replace(CURSOR, "").replace(SCROLL, ""));
   });
-  const detail = content.slice(1).find((line) => line !== asks && !paragraph.includes(line));
+  const detail = described ? undefined : content.slice(1).find((line) => line !== asks && !paragraph.includes(line));
+  const whole = framed.length > 0 ? framed.join(" ") : question;
   const blocks = BLOCKS.exec(content.join(" "));
   return {
     kind,
     title: cut(title),
     ...(detail ? { detail: cut(detail) } : {}),
-    ...(question ? { question: cut(question) } : {}),
+    ...(whole ? { question: framed.length > 0 ? cutStart(whole) : cut(whole) } : {}),
     options,
     ...(selected !== undefined ? { selected } : {}),
     ...(blocks ? { blocksInMs: (Number(blocks[1]) * 60 + Number(blocks[2])) * 1000 } : {}),

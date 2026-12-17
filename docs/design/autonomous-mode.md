@@ -70,8 +70,9 @@ Installed at boot beside `installWaitingAlerts`. It hears activity changes and f
   turn asking: <the last lines, cut short>. Answer it with reply_agent." Untrusted text, quoted as data.
 - Once per wait: the same dialog (`since`) or the same finish is never handed over twice; a wait that ends before the
   Decider answers (the user answered it) is dropped.
-- The waiting notice, the waiting chip and the notifications still show the wait while the Decider works on it: the
-  user may answer first. The row may say "Decider on it" (optional).
+- While the Decider has the wait, the user is spared it (2026-12-17, see "Spared the user" below): no notification, no
+  waiting notice nor chip, no trip to the agent. It goes back to them, and tells them then, when the Decider cannot
+  answer it.
 
 ### 4. The Decider's tools (`src/mcp`)
 
@@ -128,8 +129,31 @@ Installed at boot beside `installWaitingAlerts`. It hears activity changes and f
   Claude's prompt box is on its screen (never into its shell), and holds them while it waits on a dialog of its own or the
   user types in it. A Decider that stopped is started again on its conversation; one started anew is briefed again.
 - The Decider's header says "Decider"; its turns raise no finish alert; a duplicate is neither autonomous nor a Decider.
-- Its answers are recorded in the notification panel as an agent's change (`agentChanged`: toast and entry). No "Decider
-  on it" row in the waiting notice.
+- Its answers are recorded in the notification panel as an agent's change (`agentChanged`: toast and entry).
+- **Spared the user** (2026-12-17, the user: "I get asked questions even if the Decider is present"). Root cause, from
+  the app's log, its database and both transcripts: Thor (autonomous) asked a three-part AskUserQuestion at 16:52:43;
+  the question alert was recorded at 16:52:49 and "Go to agents that ask" (on by default) took the user to it, while the
+  Decider was still being opened (16:52:51–57); the line reached it at 16:53:04, it read the agent's work for 2 min 20 s
+  and picked at 16:55:24, by which time the user was answering in Thor's dialog. By design the alerts fired for every
+  wait. Two more defects: the Decider could not have finished that dialog anyway (the first Enter reads as the answer to
+  Claude's hooks, so the agent passed for at work, then at rest, and the next pick found "no dialog"), and nothing ever
+  gave a wait back to the user when the Decider left it.
+  Now an autonomous agent's wait reads as "With the Decider" (at work, the working tone) in everything that speaks to
+  the person (`personActivities`, `useActivities`, `useActivity`, with `@/store/deciderWaits`), from its first moment:
+  the Windows notification, the notification panel's question, the waiting notice, the elsewhere chip, the widget, the
+  rail's counts, the wait colour and "Go to agents that ask" all leave it out. What acts on the terminal still reads it
+  as waiting. It goes back to the user (`released`), as a wait that starts, when it is theirs alone (a guard's prompt,
+  a login, a folder to trust, its CLI's own setup, a CLI whose dialogs are not read: 1.5 s after it began, once its
+  screen is read), when the Decider cannot be opened, when the Decider rests 5 s, waits on a dialog of its own or stops
+  with it still standing (it has no tool to decline: ending its turn is how it leaves a wait), or 10 minutes after the
+  wait began (`HOLD_CAP_MS`). A question of the end of a turn raises no finish alert while the Decider has it, and one
+  with its words if it goes back (`turnsBack`). A switch turned off mid-wait gives it back at once. A sleeping Decider
+  is started again on its conversation for the next wait (`ensureDecider` → `wakeFinished`).
+- **A question of several parts**: after a pick that leaves the rest of the dialog drawn (Claude's next tab, its
+  Submit), dummyPlane keeps the agent waiting as its wait began (`keepWaiting` in `src/agents/dialogs.ts`, its CLI's
+  own activity held under it), until the dialog leaves its screen, its process ends, or its CLI starts a new wait; the
+  pick's answer says the dialog asks more. Parents get the same. The Decider's brief says to answer every part, Submit
+  last, in one turn.
 - **Fleets**: not covered. No action API a tool can call for the user: the Fleet's `land` tool only asks, and "only their
   click there lands" by design; a plan's go-ahead, Clean up and a gate are the Fleet panel's buttons.
 

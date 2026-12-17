@@ -7,6 +7,7 @@ import { messages } from "@/i18n";
 import { recordNotification } from "@/notifications/capture";
 import { notificationsStore } from "@/notifications/store";
 import { agentActivityStore, personActivities } from "@/store/agentActivity";
+import { deciderWaitsStore } from "@/store/deciderWaits";
 import { fleetDecisionsStore } from "@/store/fleetDecisions";
 import { projectsStore } from "@/store/projects";
 import { shellMessages } from "./messages";
@@ -84,7 +85,8 @@ async function comeBack({ actionId, notification }: ActionPerformed) {
  * longer waits is read then. Its failures are only logged: the notice in the
  * window says the same. A Fleet that waits on a decision its panel asks (a plan's
  * go-ahead, Land, Clean up) waits as an agent's question does (`personActivities`),
- * but one found standing as its Fleet is first read is not told again.
+ * but one found standing as its Fleet is first read is not told again. An autonomous agent's wait that the Decider
+ * answers is told only if it goes back to the user (`@/store/deciderWaits`): then, as a wait that starts.
  */
 export function installWaitingAlerts(): () => void {
   const listening = onAction((event) => void comeBack(event).catch(warn)).catch(warn);
@@ -97,6 +99,9 @@ export function installWaitingAlerts(): () => void {
     previous = now;
     for (const [nodeId, { activity, decision }] of Object.entries(now)) {
       if (activity !== "waiting" || before[nodeId]?.activity === "waiting") continue;
+      // A wait kept after a parent's pick of one part (`@/agents/dialogs` keepWaiting) was told as it began; one the
+      // Decider hands back (read as with the Decider until then) is news.
+      if (now[nodeId].kept && !before[nodeId]?.deciding) continue;
       if (decision && fleetDecisionsStore.getState().decisions[nodeId]?.standing) continue;
       recordQuestion(nodeId);
       void alertFor(nodeId).catch(warn);
@@ -108,9 +113,11 @@ export function installWaitingAlerts(): () => void {
   };
   const unsubscribe = agentActivityStore.subscribe(changed);
   const unsubscribeDecisions = fleetDecisionsStore.subscribe(changed);
+  const unsubscribeDecider = deciderWaitsStore.subscribe(changed);
   return () => {
     unsubscribe();
     unsubscribeDecisions();
+    unsubscribeDecider();
     void listening.then((listener) => listener?.unregister());
   };
 }

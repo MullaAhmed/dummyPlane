@@ -270,3 +270,31 @@ export const GROK_TRUST = [
   "                        y  Yes, proceed",
   "                        n  No, quit",
 ].join("\n");
+
+/**
+ * Captured 2026-12-17 (the Decider's read_agent of Thor, Claude Code 2.1.351): the first part of a question of three
+ * parts and a Submit, as Claude draws it in tabs. Picking an option goes on to the next tab: `keepWaiting`.
+ */
+export const QUESTION_TABS = [
+  "─────────────────────────────────────────────────────────────────────────────────────────────",
+  "  Ask  Fleet model   Who suggests   Skill home   Submit                                      ",
+  "                                                                                             ",
+  "  │ Fleets today: a Fleet plans, a Manager hands each task to a fresh agent, agents can      ",
+  "  │ already message teammates, but a team agent cannot hand a task on (hand_off is refused   ",
+  "  │ inside a mission), and each agent dies after one task. For the 'workflow' Fleet you      ",
+  "  │ described, which model?                                                                  ",
+  "  ❯ 1. Role lanes + hand-off (Recommended)                                                   ",
+  "       Each role is a long-lived agent with its own lane of tasks on the board. Agents talk  ",
+  "       and hand tasks to a role or a teammate; the task lands in that lane. The Manager      ",
+  "       stays, but only watches, merges and unblocks.                                         ",
+  "    2. Peer-to-peer, no Manager                                                              ",
+  "       Fleet plans, you approve, then agents pull from their own lanes and hand off to each  ",
+  "       other with no Manager at all. Simpler picture, but nobody merges or unsticks them     ",
+  "       unless the Fleet does.                                                                ",
+  "    3. Same engine, new picture                                                              ",
+  "       Keep today's Manager-and-fresh-agent engine; only redraw the Fleet and its settings   ",
+  "       page as a workflow. Cheapest, but hand-off still won't exist.                         ",
+  "    4. Type something else",
+  "                                                                                             ",
+  "  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel",
+].join("\n");

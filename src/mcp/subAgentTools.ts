@@ -4,7 +4,7 @@ import { agentChanged } from "@/agents/agentChanges";
 import { answersDialogs, canRunCommand } from "@/agents/capabilities";
 import { AGENTS } from "@/agents/catalog";
 import { dialogOf, type ScreenDialog } from "@/agents/dialogScreen";
-import { heldByDialog, pendingDialog } from "@/agents/dialogs";
+import { heldByDialog, keepWaiting, pendingDialog } from "@/agents/dialogs";
 import { agentsMessages } from "@/agents/messages";
 import { optionIndex, parentCommand, parentMayPick, pickOption, readDialog, type DialogContext, type ReadDialog } from "@/agents/parentControl";
 import { remoteBusy } from "@/agents/remoteControl";
@@ -253,6 +253,9 @@ export async function answerDialogOf(callerId: string, agent: SubAgent, args: Re
   // Read again right before each key: the same dialog, its cursor where it should be, or nothing is sent.
   const failed = await pickOption({ read: () => readDialog(freshText(id, 50), cli), press: (keys) => ptyWrite(id, keys), wait: sleep }, read.id, index);
   if (failed) return refused(failed);
+  // A question of several parts goes on to its next part: its wait goes on with it, as it began.
+  const more = await asksMore(id, cli, read.id);
+  if (more) keepWaiting(id, pending.since, pending.title || undefined);
   const line = messages(agentsMessages).parentControl.answered(nameOf(callerId), agent.name, read.dialog.question ?? read.dialog.title, choice);
   if (decider) {
     decider.picked(choice, read.dialog);
@@ -263,7 +266,27 @@ export async function answerDialogOf(callerId: string, agent: SubAgent, args: Re
     talk(callerId, agent.nodeId);
     shown(line, true);
   }
-  return said(p.answered(agent.name, choice));
+  return said(more ? p.answeredMore(agent.name, choice) : p.answered(agent.name, choice));
+}
+
+/** How long a pick's effect is watched for: the dialog gone, or its next part drawn. */
+export const AFTER_PICK_MS = 1500;
+/** How often the screen is read meanwhile. */
+const AFTER_PICK_STEP_MS = 100;
+
+/**
+ * Whether the dialog `pickedId` was picked in left more of it on node `id`'s screen once the pick took: another dialog
+ * drawn where it stood (Claude's next tab of a question, its Submit). The same dialog still drawn after `AFTER_PICK_MS`
+ * says nothing new: it is not counted as more.
+ */
+async function asksMore(id: string, cli: AgentId, pickedId: string): Promise<boolean> {
+  for (let waited = 0; waited < AFTER_PICK_MS; waited += AFTER_PICK_STEP_MS) {
+    await sleep(AFTER_PICK_STEP_MS);
+    const now = readDialog(freshText(id, 50), cli);
+    if (!now) return false;
+    if (now.id !== pickedId) return isRunning(id);
+  }
+  return false;
 }
 
 /** One call of these tools, by name; null when `name` is none of them. */

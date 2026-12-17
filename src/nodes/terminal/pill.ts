@@ -19,9 +19,10 @@ export interface Pill {
 
 /**
  * An agent's activity as its pill reads it; "left": Claude exited, its terminal is back at the shell;
- * "console": a plain console that runs and is not quiet.
+ * "console": a plain console that runs and is not quiet; "deciding": an autonomous agent's wait the Decider answers
+ * for the user (`@/store/deciderWaits`).
  */
-export type PillActivity = Activity | "left" | "console";
+export type PillActivity = Activity | "left" | "console" | "deciding";
 
 /**
  * What the pill reads of a terminal's activity: nothing unless its process runs. A plain shell (`shell`)
@@ -33,7 +34,7 @@ export function pillActivity(status: TerminalStatus, activity?: AgentActivity, s
   if (status.state !== "running") return undefined;
   if (activity?.left) return "left";
   if (shell) return activity?.activity === "idle" ? "idle" : "console";
-  return activity?.activity;
+  return activity?.deciding ? "deciding" : activity?.activity;
 }
 
 /**
@@ -58,6 +59,8 @@ export function pillOf(status: TerminalStatus, activity?: PillActivity, indigo =
       if (status.booting) return { label: t.starting, tone: "live" };
       if (activity === "console") return { label: t.working, tone: "working" };
       if (activity === "working") return { label: t.working, tone: indigo ? "workingIndigo" : "working" };
+      // It waits, but on the Decider, not on the user: no wait colour.
+      if (activity === "deciding") return { label: t.deciding, tone: indigo ? "workingIndigo" : "working" };
       if (activity === "waiting") return { label: t.waiting, tone: "waiting" };
       if (report) return { label: t[report], tone: REPORT_TONES[report], report };
       if (activity === "idle") return { label: t.ready, tone: "ready" };

@@ -6,6 +6,7 @@ import { debounce } from "@/lib/debounce";
 import { openNotification } from "@/notifications/go";
 import { notificationsStore } from "@/notifications/store";
 import { agentActivityStore } from "@/store/agentActivity";
+import { deciderWaitsStore } from "@/store/deciderWaits";
 import { fleetDecisionsStore } from "@/store/fleetDecisions";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
@@ -60,7 +61,7 @@ export function installWidgetSync(): () => void {
     void widgetSnapshot(snapshot).catch(warn);
   };
   const pushSoon = debounce(push, PUSH_DELAY_MS);
-  const stores = [notificationsStore, agentActivityStore, fleetDecisionsStore, nodesStore, terminalStatusStore, workspacesStore, projectsStore, themeStore];
+  const stores = [notificationsStore, agentActivityStore, fleetDecisionsStore, deciderWaitsStore, nodesStore, terminalStatusStore, workspacesStore, projectsStore, themeStore];
   const unsubscribes = stores.map((store) => store.subscribe(() => pushSoon()));
   push();
   const listening = onWidgetGo((raw) => {

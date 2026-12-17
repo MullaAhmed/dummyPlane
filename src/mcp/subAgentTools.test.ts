@@ -3,7 +3,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { toast } from "sonner";
 import { logInfo } from "@/app/log";
-import { API_KEY, CLAUDE, CODEX, GEMINI_PERMISSION, GROK_PERMISSION, GUARDED, LOGIN, MCP_ONE, PERMISSION, WORKING } from "@/agents/dialogFixtures";
+import { API_KEY, CLAUDE, CODEX, GEMINI_PERMISSION, GROK_PERMISSION, GUARDED, LOGIN, MCP_ONE, PERMISSION, QUESTION, WORKING } from "@/agents/dialogFixtures";
+import { heldByDialog, lookAtKept } from "@/agents/dialogs";
 import { ptySendText, ptyWrite } from "@/ipc/pty";
 import { clearDraft, trackInput } from "@/nodes/terminal/draft";
 import { freshText, touchedAgo, typedAgo } from "@/nodes/terminal/registry";
@@ -326,6 +327,51 @@ describe("answer_dialog", () => {
     expect(ptyWrite).not.toHaveBeenCalled();
     activity("loki", "idle");
     expect(textOf(await answer("thor", { agent: "Loki" }))).toBe("Loki waits on no dialog.");
+  });
+
+  describe("a question of several parts (Claude's tabs, then Submit)", () => {
+    // Thor's question of 2026-12-17 had three parts and a Submit: the first Enter read as the answer to Claude's hooks,
+    // after which the agent passed for at work, then at rest, and every later pick found "no dialog".
+    const CACHE = QUESTION.replace("☐ Database", "☐ Cache").replace("Which database should the app use?", "Which cache should the app use?").replace("1. SQLite", "1. Redis").replace("2. Postgres", "2. Memcached");
+
+    afterEach(() => agentActivityStore.setState({ under: {} }));
+
+    function asksTwoParts() {
+      activity("loki", "waiting");
+      screens.loki = QUESTION;
+      vi.mocked(ptyWrite).mockImplementation(async (_id, keys) => {
+        if (keys !== "\r") return;
+        // Each Enter reads as an answer to Claude's hooks: Rust says it works. The next part is drawn, then nothing.
+        agentActivityStore.getState().apply({ nodeId: "loki", activity: "working", since: 2 });
+        screens.loki = screens.loki === QUESTION ? CACHE : CLAUDE;
+      });
+    }
+
+    it("keeps the agent waiting on the part still drawn, as its wait began, and answers it in turn", async () => {
+      asksTwoParts();
+      const first = await readId();
+      expect(textOf(await answer("thor", { agent: "Loki", dialog: first, option: "1" }))).toContain("Its dialog asks more");
+      expect(agentActivityStore.getState().activities.loki).toMatchObject({ activity: "waiting", since: 1, kept: true });
+      // Kept after a pick, it is no dialog holding its session from opening: the policy treats it as any question.
+      expect(heldByDialog("loki")).toBe(false);
+
+      const next = await readId();
+      expect(next).not.toBe(first);
+      expect(textOf(await answer("thor", { agent: "Loki", dialog: next, option: "1" }))).toBe('"1. Redis" picked in Loki\'s dialog; the user is shown it.');
+      lookAtKept();
+      expect(agentActivityStore.getState().activities.loki).toMatchObject({ activity: "working", since: 2 });
+      expect(agentActivityStore.getState().activities.loki?.kept).toBeUndefined();
+    });
+
+    it("lets the kept wait go when its CLI starts a new wait", async () => {
+      asksTwoParts();
+      await answer("thor", { agent: "Loki", dialog: await readId(), option: "1" });
+      expect(agentActivityStore.getState().activities.loki?.kept).toBe(true);
+      agentActivityStore.getState().apply({ nodeId: "loki", activity: "waiting", since: Date.now() + 1000 });
+      lookAtKept();
+      expect(agentActivityStore.getState().activities.loki).toMatchObject({ activity: "waiting" });
+      expect(agentActivityStore.getState().activities.loki?.kept).toBeUndefined();
+    });
   });
 });
 

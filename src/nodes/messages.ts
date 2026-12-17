@@ -20,6 +20,8 @@ export const nodesMessages = defineMessages(
       blocked: stateWords.blocked,
       failed: stateWords.failed,
       stopped: "Stopped",
+      // An autonomous agent's wait that the Decider answers for the user (`@/store/deciderWaits`): it asks nothing of them.
+      deciding: "With the Decider",
       // An agent dummyPlane stopped once it rested idle with nothing running behind it (`@/agents/idleStop`).
       asleepWord: "Asleep",
       exited: stateWords.exited,

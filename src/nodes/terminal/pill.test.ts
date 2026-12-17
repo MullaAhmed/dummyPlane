@@ -16,6 +16,14 @@ describe("pillOf", () => {
   });
 });
 
+describe("an autonomous agent's wait the Decider answers", () => {
+  it("reads With the Decider, in the working tone: it asks nothing of the user, no wait colour", () => {
+    const pill = pillOf({ state: "running" }, pillActivity({ state: "running" }, { activity: "working", since: 1, deciding: true }));
+    expect(pill).toEqual({ label: "With the Decider", tone: "working" });
+    expect(pillOf({ state: "running" }, pillActivity({ state: "running" }, { activity: "waiting", since: 1 })).tone).toBe("waiting");
+  });
+});
+
 describe("resumeOfferOf", () => {
   it("offers to resume a conversation, to relaunch anything else, never while running", () => {
     expect(resumeOfferOf({ state: "stopped" }, true)).toBe("resume");

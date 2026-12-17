@@ -8,9 +8,10 @@ import { oneLine } from "@/mission/mission";
 import { memberOf } from "@/mission/store";
 import { freshText } from "@/nodes/terminal/registry";
 import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
+import { deciderWaitsStore, forgetWaits, releaseTurn, releaseWait, setAutonomous } from "@/store/deciderWaits";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
-import { handOver, installDeciderWires, isAutonomous } from "./decider";
+import { handOver, installDeciderWatch, installDeciderWires, isAutonomous } from "./decider";
 import { askedAtTurnEnd } from "./turnQuestion";
 
 /**
@@ -21,8 +22,14 @@ import { askedAtTurnEnd } from "./turnQuestion";
  *   over; going on without a project's new MCP servers is;
  * - a question it asked at the end of a turn, read on its screen once the turn has ended (an idle that lasts). Not a
  *   sub-agent's nor a mission member's: what they end on is for their parent or their Manager.
- * Each wait is handed over once, and dropped if it ends before the Decider gets it (the user answered). The waiting
- * notice, the chip and the notifications still show it meanwhile: the user may answer first.
+ * Each wait is handed over once, and dropped if it ends before the Decider gets it (the user answered).
+ *
+ * Meanwhile the user is spared it (`@/store/deciderWaits`): what speaks to them reads an autonomous agent's wait as at
+ * work with the Decider, from its first moment (before its dialog is even read), so no notification, waiting notice,
+ * chip or trip to the agent asks it of them. It goes back to them, and tells them then, when it is theirs alone (a
+ * guard's prompt, a login, a folder to trust, its CLI's own setup, a CLI whose dialogs are not read), when the Decider
+ * cannot be opened, ends its turn, waits or stops without having answered it (`./decider`), or after HOLD_CAP_MS. A
+ * question of the end of a turn goes back the same way, to its finish alert (`@/shell/finishAlert`).
  */
 
 /** After the wait begins, how long its dialog has to be drawn before its screen is read: hooks tell before the screen shows. */
@@ -35,6 +42,12 @@ export const TURN_SETTLE_MS = 5000;
  */
 export const MAX_TURN_QUESTIONS = 5;
 export const TURN_WINDOW_MS = 30 * 60_000;
+/**
+ * The longest the Decider has a wait before it goes back to the user, from the wait's start: on 2026-12-17 the
+ * Decider took 2 min 20 s, opening included, to decide one question (Fable at its highest effort reads the agent's
+ * work first). Ten minutes leaves it room, and a Decider stuck behind the user's own typing in it a limit.
+ */
+export const HOLD_CAP_MS = 10 * 60_000;
 
 const t = () => messages(deciderMessages);
 
@@ -53,6 +66,8 @@ const refusals = new Map<string, number>();
 export const REFUSAL_WINDOW_MS = 15 * 60_000;
 /** The reads programmed, by wait: one each. */
 const timers = new Map<string, ReturnType<typeof setTimeout>>();
+/** Each agent's turn whose end is to be read (`lookAtTurn`): the idle it rests in. */
+const turnsToRead = new Map<string, number>();
 
 const activityOf = (nodeId: string): AgentActivity | undefined => agentActivityStore.getState().activities[nodeId];
 
@@ -89,23 +104,46 @@ export function noticeRefusal(agentId: string, now = Date.now()) {
   refusals.set(agentId, now);
 }
 
-/** Hands over the dialog `nodeId` began to wait on at `since`, unless it is the user's alone. */
+/** The wait `nodeId` began at `since` goes back to the user, if it still stands: what speaks to them tells it now. */
+function giveBack(nodeId: string, since: number, why: string) {
+  if (!stillWaiting(nodeId, since) || deciderWaitsStore.getState().released[nodeId] === since) return;
+  logInfo(`autonomy: ${nodeId}'s wait handed back to the user (${why})`);
+  releaseWait(nodeId, since);
+}
+
+/** The question `nodeId` ended its turn on at `since` goes back to the user, if it is still its last words. */
+function giveTurnBack(nodeId: string, since: number, words: string, why: string) {
+  if (!stillAsking(nodeId, since) || deciderWaitsStore.getState().turnsBack[nodeId]?.since === since) return;
+  logInfo(`autonomy: ${nodeId}'s question handed back to the user (${why})`);
+  asked.delete(nodeId);
+  releaseTurn(nodeId, since, words);
+}
+
+/** What a dialog asks, as one line of plain text: the bars (`│`) Claude frames a question with left out, wherever they fall. */
+const plainWhat = (text: string) => oneLine(text.replace(/[│┃]\s?/g, ""));
+
+/** Hands over the dialog `nodeId` began to wait on at `since`, unless it is the user's alone: then it goes back to them. */
 function handDialog(nodeId: string, since: number) {
   const key = `dialog:${nodeId}:${since}`;
   if (handed.has(key) || !stillWaiting(nodeId, since)) return;
   const cli = sessionOf(nodesStore.getState().nodes[nodeId])?.agent;
   // Only the dialogs of a CLI whose screen dummyPlane reads (the capability table's `dialogs`).
-  if (!cli || !answersDialogs(cli)) return;
+  if (!cli || !answersDialogs(cli)) return giveBack(nodeId, since, "unread");
   const read = readDialog(freshText(nodeId, 50), cli);
   const pending = pendingDialog(nodeId);
   const kind = read?.dialog.kind ?? pending?.kind;
-  if (!kind || read?.guard || kind === "login" || kind === "trust") return;
+  if (!kind || read?.guard || kind === "login" || kind === "trust") return giveBack(nodeId, since, read?.guard ? "guard" : (kind ?? "unread"));
   // Held from opening, it asks about its CLI's own setup: the user's, but for going on without new MCP servers.
-  if (heldByDialog(nodeId) && kind !== "mcp") return;
+  if (heldByDialog(nodeId) && kind !== "mcp") return giveBack(nodeId, since, "setup");
   handed.add(key);
-  const what = oneLine(dialogText(pending) ?? t().kinds[kind] ?? kind);
+  const what = plainWhat(dialogText(pending) ?? t().kinds[kind] ?? kind);
   logInfo(`autonomy: ${nodeId}'s ${kind} handed to the Decider`);
-  handOver(nodeId, t().waiting(nameOf(nodeId), what), () => stillWaiting(nodeId, since));
+  handOver(
+    nodeId,
+    t().waiting(nameOf(nodeId), what),
+    () => stillWaiting(nodeId, since),
+    () => giveBack(nodeId, since, "not answered"),
+  );
 }
 
 /**
@@ -122,6 +160,8 @@ function handTurn(nodeId: string, since: number, now = Date.now()) {
   if (!afterNo && (terminalOf(nodesStore.getState().nodes[nodeId])?.spawnedBy || memberOf(nodeId))) return;
   const cli = sessionOf(nodesStore.getState().nodes[nodeId])?.agent;
   if (!cli) return;
+  // A dialog left on its screen is no question of the end of a turn: a reply would be typed into it.
+  if (readDialog(freshText(nodeId, 50), cli)) return;
   const words = afterNo ? null : askedAtTurnEnd(freshText(nodeId, 80), cli);
   if (!afterNo && !words) return;
   const recent = (turnTimes.get(nodeId) ?? []).filter((at) => now - at < TURN_WINDOW_MS);
@@ -134,7 +174,9 @@ function handTurn(nodeId: string, since: number, now = Date.now()) {
   turnTimes.set(nodeId, [...recent, now]);
   asked.set(nodeId, since);
   const line = words ? t().asked(nameOf(nodeId), words.replace(/\s*\n\s*/g, " / ")) : t().stopped(nameOf(nodeId));
-  handOver(nodeId, line, () => stillAsking(nodeId, since));
+  const back = (why: string) => () => giveTurnBack(nodeId, since, words ?? "", why);
+  handOver(nodeId, line, () => stillAsking(nodeId, since), back("not answered"));
+  schedule(`turncap:${nodeId}:${since}`, HOLD_CAP_MS, back("time"));
 }
 
 function schedule(key: string, ms: number, run: () => void) {
@@ -148,9 +190,39 @@ function schedule(key: string, ms: number, run: () => void) {
   );
 }
 
-/** A dialog's read once it is drawn; a turn's once its idle lasted. */
-const lookAtWait = (nodeId: string, since: number) => schedule(`dialog:${nodeId}:${since}`, DIALOG_SETTLE_MS, () => handDialog(nodeId, since));
-const lookAtTurn = (nodeId: string, since: number) => schedule(`turn:${nodeId}:${since}`, TURN_SETTLE_MS, () => handTurn(nodeId, since));
+/** A dialog's read once it is drawn, and its limit (HOLD_CAP_MS); a turn's once its idle lasted. */
+function lookAtWait(nodeId: string, since: number) {
+  schedule(`dialog:${nodeId}:${since}`, DIALOG_SETTLE_MS, () => handDialog(nodeId, since));
+  schedule(`cap:${nodeId}:${since}`, HOLD_CAP_MS, () => giveBack(nodeId, since, "time"));
+}
+function lookAtTurn(nodeId: string, since: number) {
+  turnsToRead.set(nodeId, since);
+  schedule(`turn:${nodeId}:${since}`, TURN_SETTLE_MS, () => {
+    if (turnsToRead.get(nodeId) === since) turnsToRead.delete(nodeId);
+    handTurn(nodeId, since);
+  });
+}
+
+/**
+ * Whether the Decider has the question `nodeId` ended its turn on (`askedQuestion`), its end read now if its read is
+ * still to come: the finish alert (`@/shell/finishAlert`) asks it once the same idle has lasted, and says nothing then.
+ */
+export function deciderTakesTurn(nodeId: string): boolean {
+  const since = turnsToRead.get(nodeId);
+  if (since !== undefined) {
+    const key = `turn:${nodeId}:${since}`;
+    clearTimeout(timers.get(key));
+    timers.delete(key);
+    turnsToRead.delete(nodeId);
+    handTurn(nodeId, since);
+  }
+  return askedQuestion(nodeId) !== undefined;
+}
+
+/** The autonomous agents, as the nodes say (`@/store/deciderWaits`): what the person reading spares the user of. */
+function syncAutonomous() {
+  setAutonomous(Object.keys(nodesStore.getState().nodes).filter(isAutonomous));
+}
 
 /**
  * Starts handing over: the waits standing now (dummyPlane started while autonomous agents waited), each wait that
@@ -159,13 +231,20 @@ const lookAtTurn = (nodeId: string, since: number) => schedule(`turn:${nodeId}:$
  */
 export function installAutonomy(): () => void {
   const offWires = installDeciderWires();
+  const offWatch = installDeciderWatch();
+  syncAutonomous();
   for (const [nodeId, now] of Object.entries(agentActivityStore.getState().activities)) {
     if (now.activity === "waiting" && isAutonomous(nodeId)) lookAtWait(nodeId, now.since);
   }
   const offActivity = agentActivityStore.subscribe((state, previous) => {
     for (const [nodeId, now] of Object.entries(state.activities)) {
       const before = previous.activities[nodeId];
-      if (now === before || now.activity === before?.activity || !isAutonomous(nodeId)) continue;
+      if (now === before) continue;
+      // Out of the wait or the rest handed back: what was kept of it goes.
+      if (before && (now.activity !== before.activity || now.since !== before.since)) forgetWaits(nodeId);
+      // A wait right after another (a kept wait let go for its CLI's new one) is a new wait all the same.
+      const newWait = now.activity === "waiting" && before?.activity === "waiting" && now.since !== before.since;
+      if ((now.activity === before?.activity && !newWait) || !isAutonomous(nodeId)) continue;
       if (now.activity === "waiting") lookAtWait(nodeId, now.since);
       // Out of work or a wait into rest: the turn ends, if the rest lasts. A session that just opened has no turn to end.
       else if (now.activity === "idle" && before) lookAtTurn(nodeId, now.since);
@@ -173,6 +252,7 @@ export function installAutonomy(): () => void {
   });
   const offNodes = nodesStore.subscribe((state, previous) => {
     if (state.nodes === previous.nodes) return;
+    syncAutonomous();
     for (const [nodeId, record] of Object.entries(state.nodes)) {
       if (terminalOf(record)?.autonomous !== true || terminalOf(previous.nodes[nodeId])?.autonomous === true || !isAutonomous(nodeId)) continue;
       const now = activityOf(nodeId);
@@ -182,6 +262,7 @@ export function installAutonomy(): () => void {
   });
   return () => {
     offWires();
+    offWatch();
     offActivity();
     offNodes();
     for (const timer of timers.values()) clearTimeout(timer);
@@ -197,4 +278,6 @@ export function resetDispatch() {
   refusals.clear();
   for (const timer of timers.values()) clearTimeout(timer);
   timers.clear();
+  turnsToRead.clear();
+  deciderWaitsStore.setState({ autonomous: {}, released: {}, turnsBack: {} });
 }

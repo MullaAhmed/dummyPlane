@@ -13,7 +13,9 @@ import { terminalWithKeyboard } from "@/canvas/keyboardFocus";
 import { goToAgent } from "@/commands/goToRun";
 import { memberOf } from "@/mission/store";
 import { messages } from "@/i18n";
+import { deciderTakesTurn } from "@/autonomy/dispatch";
 import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
+import { deciderWaitsStore } from "@/store/deciderWaits";
 import { fleetDecisionsStore } from "@/store/fleetDecisions";
 import { isManagerRecord, nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
@@ -159,6 +161,8 @@ function settle(nodeId: string) {
     return;
   }
   turns.delete(nodeId);
+  // A question the Decider answers for the user (`@/autonomy/dispatch`): told only if it goes back to them (`installFinishAlerts`).
+  if (deciderTakesTurn(nodeId)) return;
   if (turn.told === undefined && turn.worked >= MIN_WORK_MS) void alert(nodeId, "finished", "").catch(warn);
 }
 
@@ -194,6 +198,9 @@ function finished({ nodeId, state, summary }: FinishSignal) {
  * Fleet ends the mission, or its turn ends after at least MIN_WORK_MS of work.
  * One alert per finish. Installed after the activity snapshot, so a reload
  * does not replay the turns already over. Off with "Alert when an agent finishes".
+ * An autonomous agent's turn that ends on a question the Decider takes says
+ * nothing; if the Decider leaves it to the user, it alerts then, with the
+ * question's words (`@/store/deciderWaits` `turnsBack`), however short the turn.
  */
 export function installFinishAlerts(): () => void {
   for (const nodeId of [...turns.keys()]) drop(nodeId);
@@ -207,9 +214,16 @@ export function installFinishAlerts(): () => void {
     }
   });
   const unlisten = onFinish(finished);
+  const unsubscribeDecider = deciderWaitsStore.subscribe((state, previous) => {
+    if (state.turnsBack === previous.turnsBack) return;
+    for (const [nodeId, back] of Object.entries(state.turnsBack)) {
+      if (previous.turnsBack[nodeId]?.since !== back.since) void alert(nodeId, "finished", back.words).catch(warn);
+    }
+  });
   return () => {
     unsubscribe();
     unlisten();
+    unsubscribeDecider();
     for (const nodeId of [...turns.keys()]) drop(nodeId);
   };
 }

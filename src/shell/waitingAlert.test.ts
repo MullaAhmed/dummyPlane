@@ -3,6 +3,7 @@ import { onAction, sendNotification, type ActionPerformed } from "@tauri-apps/pl
 import { nativeNotificationsStore } from "@/app/nativeNotifications";
 import { goToAgent } from "@/commands/goToRun";
 import { agentActivityStore } from "@/store/agentActivity";
+import { deciderWaitsStore, releaseWait } from "@/store/deciderWaits";
 import { fleetDecisionsStore, type FleetDecision } from "@/store/fleetDecisions";
 import { nodesStore } from "@/store/nodes";
 import { projectsStore } from "@/store/projects";
@@ -53,6 +54,7 @@ beforeEach(() => {
   });
   terminalStatusStore.setState({ statuses: { batman: { state: "running" } } });
   agentActivityStore.setState({ activities: {} });
+  deciderWaitsStore.setState({ autonomous: {}, released: {}, turnsBack: {} });
   notificationsStore.setState({ entries: [] });
   stopRecording = onRecord((n) => notificationsStore.getState().add(n));
   uninstall = installWaitingAlerts();
@@ -61,6 +63,49 @@ beforeEach(() => {
 afterEach(() => {
   uninstall();
   stopRecording();
+});
+
+describe("an autonomous agent's wait the Decider answers", () => {
+  // 2026-12-17: Thor's question was recorded and notified at 16:52:49, its Decider got it at 16:53:04, and the user,
+  // taken to it, answered first. The Decider's waits are no longer the user's until they go back to them.
+  it("tells the user nothing while the Decider has it, then once when it goes back to them", async () => {
+    deciderWaitsStore.setState({ autonomous: { batman: true } });
+    apply("batman", "waiting");
+    await settled();
+    expect(questions()).toEqual([]);
+    expect(sendNotification).not.toHaveBeenCalled();
+
+    releaseWait("batman", 1);
+    await settled();
+    expect(questions()).toEqual([{ type: "question", kind: "info", title: "Batman · Waiting", description: "Has a question for you", read: false, nodeId: "batman" }]);
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+
+    // Told once: the same release again says nothing.
+    releaseWait("batman", 1);
+    await settled();
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+  });
+
+  it("tells nobody again of a wait kept after a parent's pick of one part of its dialog", async () => {
+    apply("batman", "waiting");
+    await settled();
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+    // The pick's Enter reads as the answer to Claude's hooks, then dummyPlane keeps the wait (`keepWaiting`).
+    agentActivityStore.getState().apply({ nodeId: "batman", activity: "working", since: 2 });
+    agentActivityStore.getState().hold("batman", { activity: "waiting", since: 1, kept: true });
+    await settled();
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+    agentActivityStore.getState().hold("batman", null);
+  });
+
+  it("tells the user at once when the agent is switched off while it waits", async () => {
+    deciderWaitsStore.setState({ autonomous: { batman: true } });
+    apply("batman", "waiting");
+    await settled();
+    deciderWaitsStore.setState({ autonomous: {} });
+    await settled();
+    expect(sendNotification).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("the notification panel", () => {

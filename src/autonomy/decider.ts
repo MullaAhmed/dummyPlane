@@ -134,6 +134,13 @@ interface Handed {
   stands: () => boolean;
   /** The agent it is about: the first one of a workspace with no Decider yet opens it beside itself. */
   agentId: string;
+  /** Hands the wait back to the user, when the Decider cannot have it or did not answer it (`@/autonomy/dispatch`). */
+  back: () => void;
+}
+
+/** A line typed into a Decider, and when: its wait goes back to the user if the Decider's turn ends with it standing. */
+interface Delivered extends Handed {
+  at: number;
 }
 
 /** The lines waiting for each workspace's Decider. */
@@ -144,6 +151,16 @@ const opening = new Map<string, Promise<string | null>>();
 const starting = new Set<string>();
 /** Workspaces with a look at their held lines programmed. */
 const retrying = new Set<string>();
+/** The lines typed into each Decider whose wait still stood then, by Decider. */
+const delivered = new Map<string, Delivered[]>();
+/** Each Decider's rest to be confirmed (`DECLINE_SETTLE_MS`), by Decider. */
+const settling = new Map<string, ReturnType<typeof setTimeout>>();
+
+/**
+ * How long a Decider must rest, and a line it got be there, before the waits it did not answer go back to the user:
+ * Claude rests a moment between two lines it queued, and a line just typed is not taken up at once.
+ */
+export const DECLINE_SETTLE_MS = 5000;
 
 /**
  * Whether a line typed now reaches the Decider's Claude: it runs, is not starting, has not exited to its shell, and
@@ -267,9 +284,11 @@ async function deliver(workspaceId: string) {
   }
   const id = await ensureDecider(workspaceId, first.agentId);
   if (!id) {
-    const dropped = queues.get(workspaceId)?.length ?? 0;
+    const dropped = queues.get(workspaceId) ?? [];
     queues.delete(workspaceId);
-    if (dropped > 0) toast.warning(messages(autonomyMessages).notOpened);
+    // No Decider: its waits are the user's again, and say so.
+    for (const entry of dropped) entry.back();
+    if (dropped.length > 0) toast.warning(messages(autonomyMessages).notOpened);
     return;
   }
   const live = (queues.get(workspaceId) ?? []).filter((entry) => entry.stands());
@@ -285,6 +304,8 @@ async function deliver(workspaceId: string) {
   }
   queues.delete(workspaceId);
   syncDeciderWires(workspaceId);
+  const at = Date.now();
+  delivered.set(id, [...(delivered.get(id) ?? []), ...live.map((entry) => ({ ...entry, at }))]);
   // In order, one write after the other (`ptySendText` queues a node's writes): Claude queues what comes while it works.
   for (const entry of live) {
     void ptySendText(id, `[dummyPlane] ${entry.line}`).catch((error: unknown) => console.warn("line to the Decider not typed", error));
@@ -297,13 +318,58 @@ async function deliver(workspaceId: string) {
  * Hands one wait of an autonomous agent to its workspace's Decider: `line` is typed into it as a dummyPlane line, now
  * or once it is free, as long as `stands` says the wait still does.
  */
-export function handOver(agentId: string, line: string, stands: () => boolean) {
+export function handOver(agentId: string, line: string, stands: () => boolean, back: () => void = () => undefined) {
   const workspaceId = nodes()[agentId]?.workspaceId;
   if (!workspaceId) return;
   // One line of plain text: it carries an agent's words, and a newline or an Escape in it would send it early or leave the prompt.
   const plain = line.replace(CONTROL, " ").replace(/\s+/g, " ").trim();
-  queues.set(workspaceId, [...(queues.get(workspaceId) ?? []), { line: plain, stands, agentId }]);
+  queues.set(workspaceId, [...(queues.get(workspaceId) ?? []), { line: plain, stands, agentId, back }]);
   void deliver(workspaceId);
+}
+
+/**
+ * Hands back to the user the waits typed into the Decider `deciderId` that still stand: all of them (`all`: it waits on
+ * a dialog of its own, or stopped), or those it got at least DECLINE_SETTLE_MS ago (it rests). The Decider has no tool
+ * to decline: ending its turn, waiting or stopping with a wait still standing is how it leaves it to the user.
+ */
+function handBack(deciderId: string, all: boolean, now = Date.now()) {
+  const lines = delivered.get(deciderId) ?? [];
+  const going = lines.filter((entry) => all || now - entry.at >= DECLINE_SETTLE_MS);
+  const kept = lines.filter((entry) => !going.includes(entry) && entry.stands());
+  if (kept.length > 0) delivered.set(deciderId, kept);
+  else delivered.delete(deciderId);
+  for (const entry of going) if (entry.stands()) entry.back();
+}
+
+/**
+ * Watches the Deciders that got lines: one that rests for DECLINE_SETTLE_MS, waits on a dialog of its own (the user is
+ * needed there anyway), or stops, hands the waits it did not answer back to the user (`handBack`).
+ */
+export function installDeciderWatch(): () => void {
+  const unsubscribe = agentActivityStore.subscribe((state, previous) => {
+    for (const deciderId of [...delivered.keys()]) {
+      const now = state.activities[deciderId];
+      if (now === previous.activities[deciderId]) continue;
+      clearTimeout(settling.get(deciderId));
+      settling.delete(deciderId);
+      if (!now || now.left || now.activity === "waiting") handBack(deciderId, true);
+      else if (now.activity === "idle") {
+        settling.set(
+          deciderId,
+          setTimeout(() => {
+            settling.delete(deciderId);
+            const still = agentActivityStore.getState().activities[deciderId];
+            if (still?.activity === "idle" && still.since === now.since) handBack(deciderId, !isRunning(deciderId));
+          }, DECLINE_SETTLE_MS),
+        );
+      }
+    }
+  });
+  return () => {
+    unsubscribe();
+    for (const timer of settling.values()) clearTimeout(timer);
+    settling.clear();
+  };
 }
 
 /** The lines held for `workspaceId`'s Decider, for tests. */
@@ -317,4 +383,7 @@ export function resetDeciders() {
   opening.clear();
   starting.clear();
   retrying.clear();
+  delivered.clear();
+  for (const timer of settling.values()) clearTimeout(timer);
+  settling.clear();
 }

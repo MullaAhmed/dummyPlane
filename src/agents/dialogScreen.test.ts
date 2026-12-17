@@ -1,6 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { dialogOf } from "./dialogScreen";
-import { MCP_ONE, MCP_MANY, MCP_AUTH_NOTICE, PERMISSION, TRUST, LOGIN, CLAUDE, WORKING, QUOTED, CODEX_TRUST, CODEX, GEMINI_PERMISSION, GEMINI_TRUST, GEMINI_AUTH, GEMINI_LIST, GROK_PERMISSION, GROK_TRUST } from "./dialogFixtures";
+import { MCP_ONE, MCP_MANY, MCP_AUTH_NOTICE, PERMISSION, TRUST, LOGIN, CLAUDE, WORKING, QUOTED, CODEX_TRUST, CODEX, GEMINI_PERMISSION, GEMINI_TRUST, GEMINI_AUTH, GEMINI_LIST, GROK_PERMISSION, GROK_TRUST, QUESTION_TABS } from "./dialogFixtures";
+import { readDialog } from "./parentControl";
+
+describe("a question of several parts, in tabs (captured 2026-12-17)", () => {
+  it("reads each part as a question with its options, and the next part as another dialog", () => {
+    // Before, the framed question's lines and every description were read as choices, the cursor on the fourth.
+    const first = dialogOf(QUESTION_TABS);
+    expect(first).toMatchObject({ kind: "question", selected: 0 });
+    expect(first?.options).toEqual(["1. Role lanes + hand-off (Recommended)", "2. Peer-to-peer, no Manager", "3. Same engine, new picture", "4. Type something else"]);
+    // Its whole question, its bar left out, cut from its start when long: what it asks is at its end.
+    expect(first?.question).toContain("For the 'workflow' Fleet you described");
+    expect(first?.question).toMatch(/described, which model\?$/);
+    const second = QUESTION_TABS.replace("described, which model?", "described, who suggests?").replace("1. Role lanes + hand-off (Recommended)", "1. Both, aided by memory").replace("Ask  Fleet model   Who", "Ask  Fleet model ✔ Who");
+    expect(dialogOf(second)?.kind).toBe("question");
+    expect(readDialog(second, "claude")?.id).not.toBe(readDialog(QUESTION_TABS, "claude")?.id);
+  });
+});
 
 describe("dialogOf", () => {
   it("reads Claude Code's question about a project's new MCP server, its choices and the one selected", () => {

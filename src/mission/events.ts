@@ -178,6 +178,8 @@ export function installMissionEvents(): () => void {
   const offActivity = agentActivityStore.subscribe((state, previous) => {
     for (const [nodeId, now] of Object.entries(state.activities)) {
       if (now.activity !== "waiting" || previous.activities[nodeId]?.activity === "waiting") continue;
+      // A wait kept after a pick of one part of its dialog (`@/agents/dialogs` keepWaiting): its runner heard it already.
+      if (now.kept) continue;
       const what = dialogText(pendingDialog(nodeId));
       tellFleetOfManager(nodeId, (name) => lines().waiting(name, what));
       const found = memberOf(nodeId) ?? memberOf(nodeId, { evenUnsent: true });

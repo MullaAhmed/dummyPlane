@@ -38,9 +38,48 @@ export function holdFor(
   };
 }
 
-/** Whether a dialog read on its screen holds node `nodeId`'s session from opening (`holdFor`). */
+/** Whether a dialog read on its screen holds node `nodeId`'s session from opening (`holdFor`); a wait kept after a pick (`keepWaiting`) does not. */
 export function heldByDialog(nodeId: string): boolean {
-  return nodeId in agentActivityStore.getState().under;
+  const { under, activities } = agentActivityStore.getState();
+  return nodeId in under && activities[nodeId]?.kept !== true;
+}
+
+/** How often the waits kept after a pick look at their dialog again. */
+export const KEPT_LOOK_MS = 1000;
+
+/** The waits kept after a pick (`keepWaiting`), by agent: when they were kept. */
+const kept = new Map<string, number>();
+let keptTimer: ReturnType<typeof setInterval> | undefined;
+
+/**
+ * Keeps node `nodeId` waiting on the dialog still drawn on its screen after a parent's or a Decider's pick: a question
+ * of several parts (Claude's tabs, then its Submit) takes one pick per part, but the first key already reads as the
+ * answer to its CLI's hooks, after which the agent would pass for at work, then at rest, with the rest of its dialog
+ * still to answer. Its wait goes on as it began (`since`), its CLI's own activity held under it, until the dialog leaves
+ * its screen, its process ends, or its CLI starts a new wait (`lookAtKept`).
+ */
+export function keepWaiting(nodeId: string, since: number, message?: string) {
+  agentActivityStore.getState().hold(nodeId, { activity: "waiting", since, ...(message ? { message } : {}), kept: true });
+  kept.set(nodeId, Date.now());
+  keptTimer ??= setInterval(lookAtKept, KEPT_LOOK_MS);
+}
+
+/** Lets go of each wait kept after a pick whose dialog is gone, whose process ended, or whose CLI started a new wait. */
+export function lookAtKept() {
+  const { activities, under, hold } = agentActivityStore.getState();
+  for (const [nodeId, at] of kept) {
+    const rust = under[nodeId];
+    const stillKept = activities[nodeId]?.kept === true && nodeId in under;
+    const newWait = rust?.activity === "waiting" && rust.since > at;
+    const drawn = isRunning(nodeId) && dialogOf(freshText(nodeId, 50), sessionOf(nodesStore.getState().nodes[nodeId])?.agent) !== null;
+    if (stillKept && drawn && !newWait) continue;
+    kept.delete(nodeId);
+    if (stillKept) hold(nodeId, null);
+  }
+  if (kept.size === 0 && keptTimer !== undefined) {
+    clearInterval(keptTimer);
+    keptTimer = undefined;
+  }
 }
 
 /**

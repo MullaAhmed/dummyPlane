@@ -7,6 +7,7 @@ import { paletteStore } from "@/commands/paletteState";
 import { pendingUiRequest } from "@/commands/uiRequests";
 import { unsentChangedWithin } from "@/nodes/terminal/draft";
 import { agentActivityStore } from "@/store/agentActivity";
+import { deciderWaitsStore } from "@/store/deciderWaits";
 import { projectsStore } from "@/store/projects";
 import { currentWaitingAgents } from "./waitingAgents";
 
@@ -95,14 +96,19 @@ function follow() {
 /**
  * Takes the user to an agent that starts waiting (the view moves, its terminal gets the keyboard), one at a
  * time, oldest first, never while they write. Installed after the activity snapshot, so a reload does not take
- * the user to the agents already waiting. Off with the "Go to agents that ask" setting.
+ * the user to the agents already waiting. Off with the "Go to agents that ask" setting. An autonomous agent's wait that
+ * the Decider answers is not one to go to (`currentWaitingAgents` leaves it out) until it goes back to the user
+ * (`@/store/deciderWaits`): then it starts waiting for them.
  */
 export function installFollowWaiting(): () => void {
   reset();
   const unsubscribe = agentActivityStore.subscribe((state, previous) => {
     if (!followWaitingStore.getState().enabled) return;
-    for (const [nodeId, { activity, since }] of Object.entries(state.activities)) {
+    for (const [nodeId, { activity, since, kept }] of Object.entries(state.activities)) {
       const before = previous.activities[nodeId];
+      // A wait kept after a pick of one part of its dialog (`@/agents/dialogs` keepWaiting) is the same wait: whoever
+      // picked is answering it, nobody is taken to it again.
+      if (kept) continue;
       // A later wait of an agent is a new one: the question that kept it waiting is the one still on screen.
       if (activity === "waiting" && (before?.activity !== "waiting" || before.since !== since)) pending.add(nodeId);
     }
@@ -111,11 +117,19 @@ export function installFollowWaiting(): () => void {
   const unsubscribeSetting = followWaitingStore.subscribe(({ enabled }) => {
     if (!enabled) reset();
   });
+  const unsubscribeDecider = deciderWaitsStore.subscribe((state, previous) => {
+    if (!followWaitingStore.getState().enabled || state.released === previous.released) return;
+    for (const [nodeId, since] of Object.entries(state.released)) {
+      if (previous.released[nodeId] !== since && agentActivityStore.getState().activities[nodeId]?.since === since) pending.add(nodeId);
+    }
+    if (pending.size > 0) follow();
+  });
   // Back in the window: what waited meanwhile is gone to, if it still waits.
   window.addEventListener("focus", follow);
   return () => {
     unsubscribe();
     unsubscribeSetting();
+    unsubscribeDecider();
     window.removeEventListener("focus", follow);
     reset();
   };

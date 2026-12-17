@@ -750,6 +750,9 @@ export const agentMessages = defineMessages({
       howToAnswer: (name: string, id: string) => `To pick an option you may: answer_dialog with agent "${name}", dialog "${id}" and option (its number or its exact words).`,
       usersOnly: (name: string) => `None of its options is yours to pick: only the user answers it. Tell them ${name} waits on it.`,
       answered: (name: string, choice: string) => `"${choice}" picked in ${name}'s dialog; the user is shown it.`,
+      /** A pick that left the rest of its dialog on the agent's screen: a question of several parts (`@/agents/dialogs` keepWaiting). */
+      answeredMore: (name: string, choice: string) =>
+        `"${choice}" picked in ${name}'s dialog; the user is shown it. Its dialog asks more (its next part, or its Submit): read it again with answer_dialog and no option, then pick.`,
     },
     /** Two agents linked by a wire (`./linkTools.ts`). */
     links: {

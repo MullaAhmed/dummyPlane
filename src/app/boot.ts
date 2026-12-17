@@ -128,9 +128,9 @@ export function boot(): Promise<void> {
     installKeepAwake();
     // Before the alerts: a Fleet's decision is a wait (a plan's go-ahead, Land, Clean up), and one already standing is no news.
     installFleetDecisions();
-    installWaitingAlerts();
-    // Beside the alerts, which still tell the user: an autonomous agent's waits go to its workspace's Decider too.
+    // Before the alerts: the autonomous agents' waits the Decider answers are spared the user from the first.
     installAutonomy();
+    installWaitingAlerts();
     // A suggestion filed (the repeat detector's, an agent's) is told in one quiet toast; each memory change is looked at for one.
     installSuggestionNews();
     installSuggestionWatch();
