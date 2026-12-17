@@ -12,7 +12,7 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { Workspace } from "@/ipc/db";
 import { getByRole, queryAllByRole } from "@/lib/a11y";
 import { workspacesStore } from "@/store/workspaces";
-import { TABS_HEIGHT } from "./layout";
+import { FLOAT_INSET, TABS_HEIGHT } from "./layout";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import { tabTo } from "@/components/ui/tabTo";
 
@@ -69,17 +69,26 @@ afterEach(async () => {
 const row = () => host.firstElementChild as HTMLElement;
 const tabs = () => [...row().querySelectorAll<HTMLElement>("[data-tab]")];
 
-it("shows the workspaces as browser tabs, then +, then empty space that moves the window", () => {
+it("floats as a rounded bar only as wide as its tabs, left at the title bar's inset, with the workspaces as pills, then +", () => {
   expect(row().style.height).toBe(`${TABS_HEIGHT}px`);
+  expect(row().style.marginLeft).toBe(`${FLOAT_INSET}px`);
+  // Never past the right inset: it scrolls when the tabs overflow.
+  expect(row().style.maxWidth).toBe(`calc(100% - ${2 * FLOAT_INSET}px)`);
+  expect(row().className).toContain("w-fit");
+  expect(row().className).toContain("rounded-full");
   expect(tabs().map((t) => t.dataset.tab)).toEqual(["w1", "w2"]);
   expect(tabs()[1].dataset.active).toBe("true");
-  expect(tabs()[1].className).toContain("bg-dp-tab-on");
+  // The active pill: the pill-on fill and a hairline; the others have neither.
+  expect(tabs()[1].className).toContain("bg-dp-pill-on");
+  expect(tabs()[1].className).toContain("border-dp-line");
+  expect(tabs()[1].className).toContain("rounded-full");
+  expect(tabs()[0].className).not.toContain("bg-dp-pill-on");
   expect(row().querySelector('[aria-label="New workspace"]')).not.toBeNull();
-  // The scrolling row itself never drags: a press on it would move the window instead of scrolling.
-  expect(row().hasAttribute("data-tauri-drag-region")).toBe(false);
-  const spacer = row().lastElementChild as HTMLElement;
-  expect(spacer.getAttribute("data-tauri-drag-region")).toBe("");
-  expect(spacer.querySelector("button")).toBeNull();
+  // The bar's own padding moves the window; the scrolling row never drags: a press on it would not scroll.
+  expect(row().getAttribute("data-tauri-drag-region")).toBe("");
+  expect(scroller().hasAttribute("data-tauri-drag-region")).toBe(false);
+  // + ends the bar: no empty space after it.
+  expect(row().lastElementChild).toBe(row().querySelector('[aria-label="New workspace"]'));
 });
 
 it("tells which workspace is on screen: the row is a navigation, the active tab its current page", async () => {

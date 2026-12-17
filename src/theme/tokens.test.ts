@@ -26,7 +26,7 @@ const SCHEME: Record<PaletteId, "light" | "dark"> = { calm: "light", expressive:
 const REQUIRED = [
   "canvas", "dot", "surface", "card", "field", "line", "line-strong", "hover", "selection", "text", "text-2", "text-3", "secondary",
   "accent", "accent-ink", "accent-soft", "on-accent", "on-role", "on-wait", "wait", "ok", "danger", "terminal", "terminal-head",
-  "tray", "tab-on", "shadow", "float-shadow", "draw",
+  "tray", "tab-on", "pill-on", "shadow", "float-shadow", "draw",
 ].map((name) => `--dp-${name}`);
 
 /** The surfaces things are drawn on: opaque hexes in every palette, never an alpha. */

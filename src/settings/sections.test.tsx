@@ -19,6 +19,7 @@ import { fleetAgentStore } from "@/fleet/fleetAgent";
 import { memoryStore } from "@/memory/memoryStore";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
+import { FLOAT_INSET, LANE_TOP, TITLE_BAR_BOTTOM } from "@/shell/layout";
 import { messages } from "@/i18n";
 import { settingsMessages } from "./messages";
 import { SettingsHost } from "./SettingsPage";
@@ -552,11 +553,11 @@ describe("Canvas", () => {
 
 it("stands under the title bar and spans the window when it opens over the home screen, which has no tab strip nor rail (audit 3 F-69)", async () => {
   await act(async () => openSettings("general"));
-  // In a project it starts under the tab strip, beside the rail.
-  expect(document.querySelector<HTMLElement>("[data-settings-page]")!.style.top).toBe("84px");
+  // In a project it starts under the tabs bar, beside the rail.
+  expect(document.querySelector<HTMLElement>("[data-settings-page]")!.style.top).toBe(`${LANE_TOP}px`);
   await act(async () => root.render(<SettingsHost home />));
   const page = document.querySelector<HTMLElement>("[data-settings-page]")!;
-  expect(page.style.top).toBe("50px");
+  expect(page.style.top).toBe(`${TITLE_BAR_BOTTOM + FLOAT_INSET}px`);
   expect(page.style.right).toBe("12px");
 });
 

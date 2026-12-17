@@ -60,6 +60,7 @@
   --color-dp-wait-mark: var(--dp-wait-mark);
   --color-dp-danger-mark: var(--dp-danger-mark);
   --color-dp-tab-on: var(--dp-tab-on);
+  --color-dp-pill-on: var(--dp-pill-on);
   --shadow-dp: var(--dp-shadow);
   --shadow-dp-float: var(--dp-float-shadow);
   --color-sidebar-ring: var(--sidebar-ring);

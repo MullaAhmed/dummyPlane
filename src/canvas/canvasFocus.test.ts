@@ -6,7 +6,7 @@ import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
 import { openRadial, radialStore } from "@/radial/radialState";
 import { uiStore } from "@/store/ui";
 import { laneStore } from "@/shell/lane";
-import { LANE_ROOM } from "@/shell/layout";
+import { LANE_ROOM, TOP_ROW_HEIGHT } from "@/shell/layout";
 import { canvasStore } from "./canvasStore";
 import { focusGroup, overview, overviewTargets, releaseToCanvas } from "./canvasFocus";
 import { CAMERA_MS } from "./viewActions";
@@ -97,7 +97,7 @@ describe("overview", () => {
     const scene = [node("batman", "terminal")];
     withScene(scene);
     overview("keyboard");
-    expect(scrollToContent).toHaveBeenCalledWith(scene, { fitToViewport: true, viewportZoomFactor: 0.9, animate: false, canvasOffsets: { top: 72, right: 70, bottom: 60, left: 70 } });
+    expect(scrollToContent).toHaveBeenCalledWith(scene, { fitToViewport: true, viewportZoomFactor: 0.9, animate: false, canvasOffsets: { top: TOP_ROW_HEIGHT, right: 70, bottom: 60, left: 70 } });
     expect(document.activeElement).toBe(container);
   });
 
@@ -106,7 +106,7 @@ describe("overview", () => {
     withScene(scene);
     laneStore.setState({ occupants: ["agents"] });
     overview("keyboard");
-    expect(scrollToContent).toHaveBeenLastCalledWith(scene, { fitToViewport: true, viewportZoomFactor: 0.9, animate: false, canvasOffsets: { top: 72, right: LANE_ROOM, bottom: 60, left: 70 } });
+    expect(scrollToContent).toHaveBeenLastCalledWith(scene, { fitToViewport: true, viewportZoomFactor: 0.9, animate: false, canvasOffsets: { top: TOP_ROW_HEIGHT, right: LANE_ROOM, bottom: 60, left: 70 } });
     laneStore.setState({ occupants: [] });
   });
 
@@ -115,11 +115,11 @@ describe("overview", () => {
     withScene(scene);
     reducedMotion(false);
     overview("pointer");
-    expect(scrollToContent).toHaveBeenLastCalledWith(scene, { fitToViewport: true, viewportZoomFactor: 0.9, animate: true, duration: CAMERA_MS, canvasOffsets: { top: 72, right: 70, bottom: 60, left: 70 } });
+    expect(scrollToContent).toHaveBeenLastCalledWith(scene, { fitToViewport: true, viewportZoomFactor: 0.9, animate: true, duration: CAMERA_MS, canvasOffsets: { top: TOP_ROW_HEIGHT, right: 70, bottom: 60, left: 70 } });
     expect(CAMERA_MS).toBeLessThanOrEqual(300);
     reducedMotion(true);
     overview("pointer");
-    expect(scrollToContent).toHaveBeenLastCalledWith(scene, { fitToViewport: true, viewportZoomFactor: 0.9, animate: false, canvasOffsets: { top: 72, right: 70, bottom: 60, left: 70 } });
+    expect(scrollToContent).toHaveBeenLastCalledWith(scene, { fitToViewport: true, viewportZoomFactor: 0.9, animate: false, canvasOffsets: { top: TOP_ROW_HEIGHT, right: 70, bottom: 60, left: 70 } });
   });
 
   it("leaves an empty canvas alone", () => {
@@ -134,8 +134,8 @@ describe("focusGroup", () => {
     const frame = groupFrame("backend");
     withScene([frame]);
     expect(focusGroup("backend", "keyboard")).toBe(true);
-    // Go to and the shortcuts are the keyboard: the view lands at once.
-    expect(scrollToContent).toHaveBeenCalledWith(frame, { fitToViewport: true, viewportZoomFactor: 0.9, animate: false, maxZoom: 1, canvasOffsets: { top: 96, right: 70, bottom: 60, left: 70 } });
+    // Go to and the shortcuts are the keyboard: the view lands at once (the group's label takes 24 px more under the bars).
+    expect(scrollToContent).toHaveBeenCalledWith(frame, { fitToViewport: true, viewportZoomFactor: 0.9, animate: false, maxZoom: 1, canvasOffsets: { top: TOP_ROW_HEIGHT + 24, right: 70, bottom: 60, left: 70 } });
     expect(document.activeElement).toBe(container);
   });
 

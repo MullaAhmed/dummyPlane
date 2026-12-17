@@ -2,7 +2,7 @@ import { expect, it, vi } from "vitest";
 
 // Slow under the load of the full suite: this file's tests get their own timeout.
 vi.setConfig({ testTimeout: 30_000 });
-import { TABS_HEIGHT, TITLE_BAR_HEIGHT, TOP_ROW_HEIGHT } from "@/shell/layout";
+import { BARS_GAP, TABS_HEIGHT, TITLE_BAR_BOTTOM, TITLE_BAR_HEIGHT, TITLE_BAR_TOP, TOP_ROW_HEIGHT } from "@/shell/layout";
 import { PALETTES, type ThemeChoice } from "@/app/theme";
 import { frostsTerminals } from "@/nodes/terminal/frost";
 import { readSource, sourceFiles } from "./cssBlocks";
@@ -103,8 +103,8 @@ it("keeps nothing of the habillage shell", () => {
   }
 });
 
-it("stacks the title bar and the tabs: 72 px of canvas under them", () => {
-  expect([TITLE_BAR_HEIGHT, TABS_HEIGHT, TOP_ROW_HEIGHT]).toEqual([38, 34, 72]);
+it("floats the title bar and the tabs as two rounded bars: 98 px from the window's top to the tabs bar's foot", () => {
+  expect([TITLE_BAR_TOP, TITLE_BAR_HEIGHT, TITLE_BAR_BOTTOM, BARS_GAP, TABS_HEIGHT, TOP_ROW_HEIGHT]).toEqual([10, 42, 52, 8, 38, 98]);
 });
 
 it("out-ranks sonner's own injected style, which comes later in a release build", () => {

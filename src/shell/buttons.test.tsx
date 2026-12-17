@@ -25,7 +25,8 @@ it("names every icon button and marks the active rail tool", async () => {
   expect([text.getAttribute("aria-label"), text.getAttribute("aria-pressed")]).toEqual(["Texte (T)", "true"]);
   // A rail tool names itself in a hint, not a native title: the two would stack.
   expect(text.hasAttribute("title")).toBe(false);
-  expect(text.className).toContain("bg-dp-accent-soft");
+  expect(text.className).toContain("bg-dp-pill-on");
+  expect(text.className).toContain("rounded-full");
   // A tool that is not in force is an off toggle.
   expect(eraser.getAttribute("aria-pressed")).toBe("false");
   // An icon button names itself in the same hint as the rails', never a native title: a bar mixing both shows two tooltips.
@@ -105,9 +106,9 @@ it("says `aria-pressed` only on a real toggle: a one-shot action or a menu trigg
   );
   const [fit, settings, code, agents] = [...host.querySelectorAll("button")];
   for (const action of [fit, settings, code]) expect(action.hasAttribute("aria-pressed"), action.getAttribute("aria-label")!).toBe(false);
-  // Where the user is: aria-current, and the same accent look as an active tool.
+  // Where the user is: aria-current, and the same filled circle as an active tool.
   expect(code.getAttribute("aria-current")).toBe("page");
-  expect(code.className).toContain("bg-dp-accent-soft");
+  expect(code.className).toContain("bg-dp-pill-on");
   expect(agents.getAttribute("aria-pressed")).toBe("false");
   await act(async () => root.unmount());
   host.remove();

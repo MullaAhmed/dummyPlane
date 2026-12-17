@@ -117,6 +117,8 @@
   --dp-terminal-head: #F6F1E6;
   --dp-tray: rgba(23,63,50,0.03);
   --dp-tab-on: #F7F2E8;
+  /* An active pill (the tabs bar, a rail button): the canvas, a step under the bar, where the tab-on fill is the bar's own surface. */
+  --dp-pill-on: #EDE3CC;
   --dp-shadow: 0 8px 24px rgba(0,0,0,0.06);
   --dp-float-shadow: 0 8px 24px rgba(0,0,0,0.06);
   /* The radial dial (src/radial), after Open Tangerine's wheel, in glass: wedges the lightest step, the hub a step
@@ -172,6 +174,7 @@
   --dp-terminal-head: #1B1B1F;
   --dp-tray: rgba(244,244,241,0.03);
   --dp-tab-on: rgba(244,244,241,0.08);
+  --dp-pill-on: var(--dp-tab-on);
   /* Dark: depth is surface steps and hairlines, no shadow. */
   --dp-shadow: 0 0 #0000;
   --dp-float-shadow: 0 0 #0000;
@@ -239,6 +242,7 @@
   --dp-terminal-head: #1A1C22;
   --dp-tray: rgba(244,244,241,0.03);
   --dp-tab-on: rgba(244,244,241,0.1);
+  --dp-pill-on: var(--dp-tab-on);
   --dp-shadow: 0 0 #0000;
   --dp-float-shadow: 0 0 #0000;
   /* The radial dial: expressive's glass. */

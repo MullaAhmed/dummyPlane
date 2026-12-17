@@ -20,7 +20,7 @@ import { ActivityRail } from "./ActivityRail";
 import { CommandBar } from "./CommandBar";
 import { CrashNotice } from "./CrashNotice";
 import { GitChip } from "./GitChip";
-import { BOTTOM_GUTTER, GIT_CHIP_BOTTOM, LANE_RIGHT, LANE_ROOM_PROPERTY, LANE_TOP, workArea } from "./layout";
+import { BARS_GAP, BOTTOM_GUTTER, GIT_CHIP_BOTTOM, LANE_RIGHT, LANE_ROOM_PROPERTY, LANE_TOP, TOP_ROW_HEIGHT, workArea } from "./layout";
 import { useLaneOccupied } from "./lane";
 import { ModeExit } from "./ModeExit";
 import { ProjectDialogs } from "./ProjectDialogs";
@@ -107,7 +107,7 @@ export function ProjectView() {
             key={activeId}
             scope={SCOPES[kind]}
             fallback={(error, retry) => (
-              <div className="absolute inset-0 px-6 pb-6 pt-[104px]">
+              <div className="absolute inset-0 px-6 pb-6" style={{ paddingTop: TOP_ROW_HEIGHT + 32 }}>
                 <CrashNotice error={error} retry={retry} />
               </div>
             )}
@@ -181,7 +181,8 @@ export function ProjectView() {
           )}
         </div>
       )}
-      <div className="absolute inset-x-0 top-0 z-30">
+      {/* The two floating bars: the canvas shows round them, and a click there reaches it (each bar and the title strip take their own). */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-30">
         <TitleBar
           leading={
             <>
@@ -202,7 +203,9 @@ export function ProjectView() {
             </>
           }
         />
-        <WorkspaceTabs />
+        <div style={{ paddingTop: BARS_GAP }}>
+          <WorkspaceTabs />
+        </div>
       </div>
       <ProjectDialogs />
     </div>

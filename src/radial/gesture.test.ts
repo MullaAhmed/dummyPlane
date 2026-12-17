@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { TITLE_BAR_HEIGHT } from "@/shell/layout";
+import { TITLE_BAR_BOTTOM } from "@/shell/layout";
 import { OVERLAY_TOP } from "@/shell/overlayBounds";
 import {
   aimAt,
@@ -172,14 +172,14 @@ describe("the dial's geometry", () => {
 
   it("keeps the dial whole under the title bar at the 960x600 minimum: its top 8 px below the bar, wherever the click was", () => {
     const area = ringArea({ innerWidth: 960, innerHeight: 600 });
-    expect(area).toEqual({ width: 960, height: 600, top: TITLE_BAR_HEIGHT });
+    expect(area).toEqual({ width: 960, height: 600, top: TITLE_BAR_BOTTOM });
     // The ring-on-canvas frame: a click at y 152 put the wheel's top at y 6, over the title bar.
     const center = ringCenter({ x: 480, y: 152 }, area);
-    expect(center).toEqual({ x: 480, y: TITLE_BAR_HEIGHT + 8 + REACH });
+    expect(center).toEqual({ x: 480, y: TITLE_BAR_BOTTOM + 8 + REACH });
     expect(center.y - REACH).toBe(OVERLAY_TOP);
-    // Still whole at the bottom (2 x 166 fits the 562 under the bar), and a click in the middle stays where it was.
+    // Still whole at the bottom (2 x 166 fits the 548 under the bar), and a click in the middle stays where it was.
     expect(ringCenter({ x: 480, y: 599 }, area).y + REACH).toBe(600 - 8);
-    expect(2 * (REACH + 8)).toBeLessThanOrEqual(600 - TITLE_BAR_HEIGHT);
+    expect(2 * (REACH + 8)).toBeLessThanOrEqual(600 - TITLE_BAR_BOTTOM);
     expect(ringCenter({ x: 480, y: 300 }, area)).toEqual({ x: 480, y: 300 });
   });
 });

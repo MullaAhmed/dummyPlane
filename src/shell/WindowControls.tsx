@@ -34,9 +34,9 @@ function useMaximized(): boolean {
 }
 
 /**
- * A caption button, as Windows draws them: the title bar's full height, 46 wide,
- * square, no press scale. Its name shows in the same hint as the bar's other
- * buttons (below), not a native title: the usage meter and the update chip beside it use hints.
+ * A caption button of the floating title bar: a round 30 px hover target, no press scale. Its name shows in the
+ * same hint as the bar's other buttons (below), not a native title: the usage meter and the update chip beside it use
+ * hints.
  */
 function WindowButton({ label, danger, className, ...props }: ComponentProps<"button"> & { label: string; danger?: boolean }) {
   return (
@@ -46,7 +46,7 @@ function WindowButton({ label, danger, className, ...props }: ComponentProps<"bu
         variant="ghost"
         aria-label={label}
         className={cn(
-          "h-full w-[46px] rounded-none border-0 px-0 text-dp-text-2 hover:text-dp-text focus-visible:ring-inset active:scale-100",
+          "size-[30px] rounded-full border-0 px-0 text-dp-text-2 hover:text-dp-text active:scale-100 [&_svg:not([class*='size-'])]:size-3.5",
           danger && "hover:bg-dp-danger hover:text-dp-surface",
           className,
         )}
@@ -56,12 +56,12 @@ function WindowButton({ label, danger, className, ...props }: ComponentProps<"bu
   );
 }
 
-/** Minimize, Maximize / Restore, Close dummyPlane, Windows-style in the title bar's corner. */
+/** Minimize, Maximize / Restore, Close dummyPlane: round buttons in the right end of the floating title bar. */
 export function WindowControls() {
   const t = useMessages(shellMessages).window;
   const maximized = useMaximized();
   return (
-    <div className="flex h-full shrink-0 items-stretch">
+    <div className="flex h-full shrink-0 items-center gap-0.5 pr-1.5">
       <WindowButton label={t.minimize} onClick={minimizeWindow}>
         <Minus />
       </WindowButton>

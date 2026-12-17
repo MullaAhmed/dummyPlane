@@ -21,7 +21,7 @@ function RailButton(props: ComponentProps<typeof ToolButton>) {
   return <ToolButton hintSide="left" {...props} />;
 }
 
-/** The rail on the right: the activities. "Functions" comes with J8. */
+/** The rail on the right, a capsule (a radius of half its width): the activities. "Functions" comes with J8. */
 export function ActivityRail() {
   const t = useMessages(shellMessages).activityRail;
   const open = useAgentsPanel((s) => s.open);
@@ -32,7 +32,7 @@ export function ActivityRail() {
   const notesOnScreen = useWorkspaces((s) => isNotes(s.workspaces.find((w) => w.id === s.activeId)));
   const settingsOnScreen = useSettingsTabOnScreen();
   return (
-    <nav className="dp-glass absolute right-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-lg p-1">
+    <nav className="dp-glass absolute right-3 top-1/2 z-30 flex -translate-y-1/2 flex-col items-center gap-0.5 rounded-full p-1">
       {/* Its name carries the pip's number: "Agents, 2 waiting" (WCAG 2.5.3 label in name). */}
       <RailButton toggle data-agents-toggle label={waiting > 0 ? t.agentsWaiting(waiting) : t.agents} active={open} onClick={() => setAgentsPanel(!open)}>
         <Users />
