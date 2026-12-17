@@ -347,6 +347,54 @@ describe("the worktree an agent works in", () => {
   });
 });
 
+describe("the Decider's header and foot", () => {
+  // 2026-12-17, the user: "it needs to show that it is another agent, not the same as the agents working".
+  const decider: TerminalPayload = { ...batman, name: "Decider", title: "Answers for the autonomous agents", decider: true, model: "claude-fable-5-2" };
+
+  async function showDecider() {
+    await nodesStore.getState().create("thor", { workspaceId: "w1", kind: "terminal", payload: { ...batman, name: "Thor", autonomous: true } });
+    await nodesStore.getState().create("odin", { workspaceId: "w1", kind: "terminal", payload: { ...batman, name: "Odin" } });
+    await nodesStore.getState().create("loki", { workspaceId: "w2", kind: "terminal", payload: { ...batman, name: "Loki", autonomous: true } });
+    terminalStatusStore.getState().set("batman", { state: "running" });
+    await show(decider);
+    // It stands in Thor's group, as the Decider's home puts it: no worker of it (`@/canvas/groups` deciderIds).
+    const group = { id: "g", name: "Asgard", x: 0, y: 0, width: 10, height: 10, group: { role: "general" as const, pantheon: "norse" }, memberIds: ["thor"], deciderIds: ["batman"] };
+    await act(async () => canvasStore.setState({ frames: [group] }));
+  }
+
+  it("has its own still mark where a worker has its agent's mark and switch, its role beside its name, its model fixed, and no group role", async () => {
+    await showDecider();
+    expect(host.querySelector("[data-decider-mark]")).not.toBeNull();
+    expect(host.querySelector('button[aria-label="Agent"]')).toBeNull();
+    // Its name says its role: no tag that says it again.
+    expect(host.querySelectorAll('[data-autonomy="decider"]')).toHaveLength(0);
+    expect(host.querySelector("[data-model]")?.tagName).toBe("SPAN");
+    expect(host.querySelector("[data-role]")).toBeNull();
+  });
+
+  it("tags its role beside its name once the user renamed it", async () => {
+    await showDecider();
+    await act(async () => nodesStore.getState().update("batman", { name: "Heimdall" }));
+    expect(host.querySelectorAll('[data-autonomy="decider"]')).toHaveLength(1);
+  });
+
+  it("says whom it answers for in its foot, and has no worktree, router nor Link", async () => {
+    await showDecider();
+    expect(host.querySelector("[data-decider-for]")?.textContent).toBe("for Thor");
+    expect(host.querySelector("[data-link-toggle]")).toBeNull();
+    expect(host.querySelector("[data-foot-router]")).toBeNull();
+    expect(host.querySelector("[data-worktree]")).toBeNull();
+  });
+
+  it("leaves a worker's header and foot as they were", async () => {
+    await show();
+    expect(host.querySelector("[data-decider-mark]")).toBeNull();
+    expect(host.querySelector('button[aria-label="Agent"]')).not.toBeNull();
+    expect(host.querySelector("[data-link-toggle]")).not.toBeNull();
+    expect(host.querySelector("[data-foot-router]")).not.toBeNull();
+  });
+});
+
 /** What a status line of Batman's Claude reported. */
 const reported: SessionUsage = {
   sessionId: "s1",

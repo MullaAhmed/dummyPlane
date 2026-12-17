@@ -15,6 +15,7 @@ import { HeaderButton } from "../terminal/NodeHeader";
 import { standsApart } from "./link";
 import { noteMessages } from "./messages";
 import { deleteNote, noteBackBeside } from "./notes";
+import { nodesShownIn } from "@/canvas/groups";
 
 /** What a note's title calls its host: an agent's name (its agent's when it has none), a Fleet's. */
 function hostName(record: NodeRecord | undefined): string {
@@ -40,7 +41,7 @@ export function NoteNode({ nodeId }: { nodeId: string }) {
   // A note an agent wrote comes in once (canvas/entranceSignal.ts), as a go-ahead's nodes do.
   const entering = useEntrance(nodeId);
   // Its host's group folded: the note goes off the screen with it, as the group's terminals do.
-  const hidden = useCanvas((s) => hostId !== undefined && s.frames.some((f) => f.group?.folded && f.memberIds.includes(hostId)));
+  const hidden = useCanvas((s) => hostId !== undefined && s.frames.some((f) => f.group?.folded && nodesShownIn(f).includes(hostId)));
   // Left far from its host and from the host's other notes (dragged there, or its host laid out elsewhere): it offers to go back.
   const away = useCanvas((s) => {
     const note = s.nodeRects[nodeId];

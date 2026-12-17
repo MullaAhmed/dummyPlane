@@ -129,6 +129,18 @@ Installed at boot beside `installWaitingAlerts`. It hears activity changes and f
   Claude's prompt box is on its screen (never into its shell), and holds them while it waits on a dialog of its own or the
   user types in it. A Decider that stopped is started again on its conversation; one started anew is briefed again.
 - The Decider's header says "Decider"; its turns raise no finish alert; a duplicate is neither autonomous nor a Decider.
+- **In its agents' group, another kind of agent** (2026-12-17, the user: "the Decider needs to be part of the group, and
+  it needs to show that it is another agent"). It stands in the group holding the most of its autonomous agents (a tie
+  keeps it where it is, else the group of the agent that needed it, else the first on the canvas; none in a group: it
+  stays beside them; never a folded group, a group of groups nor a mission's group), placed so when it opens and moved
+  only when what it answers for changes, never on the user's drag (`src/autonomy/deciderHome.ts`, `homeDecider`); one on
+  a canvas saved before goes there at its first line after the app starts. It is a
+  frame child, so it moves, folds and is arranged with the group, but `memberIds` leaves it out (`deciderIds`,
+  `nodesShownIn` in `src/canvas/groups.ts`): it is no worker in counts, `@group`, Pause, Resume, Close, Fleet agents,
+  listings or links, and closing the group sets it free where it stands. Its frame's hairline is dotted, as its wires
+  are, in the frame's own colours. Its header has a still scale mark where a
+  worker's agent mark and CLI switch stand, its "Decider" tag beside its name, its model said but not offered, no group
+  role; its foot says whom it answers for ("for Thor, Loki") and has no worktree, router nor Link.
 - Its answers are recorded in the notification panel as an agent's change (`agentChanged`: toast and entry).
 - **Spared the user** (2026-12-17, the user: "I get asked questions even if the Decider is present"). Root cause, from
   the app's log, its database and both transcripts: Thor (autonomous) asked a three-part AskUserQuestion at 16:52:43;

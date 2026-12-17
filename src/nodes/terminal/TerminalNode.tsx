@@ -69,7 +69,7 @@ export function TerminalNode({ nodeId }: { nodeId: string }) {
     <div
       data-terminal={nodeId}
       className={cn(NODE_FRAME, "bg-dp-terminal", entering !== null && "dp-enter")}
-      style={entering !== null ? { ...frameStyle(selected, waiting), animationDelay: `${entering}ms` } : frameStyle(selected, waiting)}
+      style={entering !== null ? { ...frameStyle(selected, waiting, payload?.decider === true), animationDelay: `${entering}ms` } : frameStyle(selected, waiting, payload?.decider === true)}
     >
       {minimized ? (
         <MinimizedCard nodeId={nodeId} payload={payload} status={status} activity={activity} />

@@ -2,6 +2,7 @@ import type { ExcalidrawElement, ExcalidrawFrameElement } from "@excalidraw/exca
 import { ARRANGE_LAYOUTS, type ArrangeLayout } from "@/agents/arrangeLayout";
 import { isRoleId, type RoleId } from "@/agents/roles";
 import { cutWhole } from "@/lib/cut";
+import { nodesStore, terminalOf } from "@/store/nodes";
 import { nodeKindOf } from "./nodeElement";
 
 export interface Rect {
@@ -30,8 +31,16 @@ export interface SceneFrame extends Rect {
   id: string;
   name: string;
   group: GroupInfo | null;
-  /** Terminal nodes whose frameId is this frame, in scene order. */
+  /**
+   * Terminal nodes whose frameId is this frame, in scene order: its workers, what it counts, reaches, pauses, resumes
+   * and closes. Never a Decider (`deciderIds`).
+   */
   memberIds: string[];
+  /**
+   * The Decider standing in this frame (`@/autonomy/deciderHome`): shown, folded and arranged with the group, never one
+   * of its workers. Absent when none.
+   */
+  deciderIds?: string[];
   /** A group of groups (./nests.ts): it holds groups, no agent of its own, and nothing lands in it. */
   nest?: true;
   /** The group of groups this group stands in, both agreeing (./nests.ts). */
@@ -145,13 +154,21 @@ export function withFoldedDrawingsShown<T extends ExcalidrawElement>(elements: r
   return any ? next : elements;
 }
 
-/** The terminals that folded groups keep off the screen. */
-export function hiddenNodeIds(frames: readonly SceneFrame[]): Set<string> {
-  return new Set(frames.filter((f) => f.group?.folded).flatMap((f) => f.memberIds));
+/** Every terminal that stands in `frame`, its Decider included: what is shown, hidden and found with it. */
+export function nodesShownIn(frame: SceneFrame): string[] {
+  return frame.deciderIds ? [...frame.memberIds, ...frame.deciderIds] : frame.memberIds;
 }
 
+/** The terminals that folded groups keep off the screen. */
+export function hiddenNodeIds(frames: readonly SceneFrame[]): Set<string> {
+  return new Set(frames.filter((f) => f.group?.folded).flatMap(nodesShownIn));
+}
+
+/** Whether the terminal `id` is a Decider (`@/autonomy/roles`), as the nodes say. */
+const isDeciderNode = (id: string) => terminalOf(nodesStore.getState().nodes[id])?.decider === true;
+
 /** The frames of the scene and their terminals, derived on every change. */
-export function framesFromScene(elements: readonly ExcalidrawElement[]): SceneFrame[] {
+export function framesFromScene(elements: readonly ExcalidrawElement[], isDecider: (id: string) => boolean = isDeciderNode): SceneFrame[] {
   const frames = new Map<string, SceneFrame>();
   for (const element of elements) {
     if (element.isDeleted || element.type !== "frame") continue;
@@ -162,7 +179,10 @@ export function framesFromScene(elements: readonly ExcalidrawElement[]): SceneFr
   }
   for (const element of elements) {
     if (element.isDeleted || !element.frameId || nodeKindOf(element) !== "terminal") continue;
-    frames.get(element.frameId)?.memberIds.push(element.id);
+    const frame = frames.get(element.frameId);
+    if (!frame) continue;
+    if (isDecider(element.id)) (frame.deciderIds ??= []).push(element.id);
+    else frame.memberIds.push(element.id);
   }
   // A group in a nest, the nest listing it (./nests.ts): a link kept to a nest deleted, for an undo, is none.
   const byId = new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]));

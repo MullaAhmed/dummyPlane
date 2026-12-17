@@ -1,5 +1,5 @@
 import { useMemo, useState, type ReactNode } from "react";
-import { ChevronDown, X } from "lucide-react";
+import { ChevronDown, Scale, X } from "lucide-react";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -43,6 +43,7 @@ import { resumes } from "./resumes";
 import { PresetChip } from "./PresetChip";
 import { StatusPill } from "./StatusPill";
 import { AutonomyMark } from "@/autonomy/AutonomyMark";
+import { autonomyMessages } from "@/autonomy/messages";
 import { TerminalOptionsDialog } from "./TerminalOptionsDialog";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
@@ -110,7 +111,8 @@ function TerminalMenu(props: { nodeId: string; payload: TerminalPayload; running
   const visible = (key: string) => {
     if (key === "terminal.duplicate") return onDuplicate !== undefined;
     if (key === "terminal.restart") return true;
-    if (key === "router.follow") return !routerInertText(payload);
+    // A Decider runs on its fixed model (`@/autonomy/decider`): the router never picks one for it.
+    if (key === "router.follow") return !payload.decider && !routerInertText(payload);
     if (key === "terminal.model") return payload.model !== undefined;
     if (key === "terminal.stop") return running && commandVisible(key, ctx);
     return commandVisible(key, ctx);
@@ -152,6 +154,33 @@ export function ManagerBadge() {
     <Hint label={t.coordinatorHint}>
       <span data-coordinator className="shrink-0 rounded-sm border border-dp-line px-1.5 dp-chrome-text leading-5 text-dp-text-2">
         {t.coordinator}
+      </span>
+    </Hint>
+  );
+}
+
+/**
+ * The Decider's own mark, where another agent's header has its agent's mark and the switch to another CLI: a still
+ * scale, no menu. It is another kind of agent, which answers for the user, and it never changes CLI.
+ */
+function DeciderGlyph() {
+  const t = useMessages(autonomyMessages).mark;
+  return (
+    <Hint label={t.glyphHint}>
+      <span data-decider-mark role="img" aria-label={t.glyph} className="flex size-7 shrink-0 items-center justify-center text-dp-text-2">
+        <Scale aria-hidden className="size-4" />
+      </span>
+    </Hint>
+  );
+}
+
+/** The Decider's model, fixed (`@/autonomy/decider` DECIDER_MODEL): said, never offered to change. */
+function FixedModel({ model }: { model: string }) {
+  const t = useMessages(autonomyMessages).mark;
+  return (
+    <Hint label={t.modelHint(modelLabel(model))}>
+      <span data-model={model} className="px-1 font-mono dp-chrome-text text-dp-text-2">
+        {modelLabel(model)}
       </span>
     </Hint>
   );
@@ -213,7 +242,10 @@ export function TerminalHeader(props: {
     return true;
   });
   const meta = AGENTS[payload.agent];
+  // A Decider stands in its agents' group but is none of its workers (`@/canvas/groups`): no role of the group.
   const role = useCanvas((s) => groupOf(s.frames, nodeId)?.group.role);
+  const decider = payload.decider === true;
+  const roleWord = useMessages(autonomyMessages).mark.decider;
   const running = status.state === "running";
   const shown = payload.name || meta.label;
   // A sub-agent says under its name what it was asked (spawn_agent); its tooltip says the rest.
@@ -235,31 +267,35 @@ export function TerminalHeader(props: {
   return (
     // No native title on the header: it showed over every button's hint. The name carries the terminal's title.
     <NodeHeader>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button type="button" variant="ghost" size="sm" aria-label={t.agent} className="shrink-0 gap-0.5 rounded-md px-1">
-            <meta.Icon className="size-4" />
-            <ChevronDown className="size-3 text-dp-text-2" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start">
-          {/* Only agents that start without options can be switched to from the header. */}
-          {AGENTS_WITHOUT_OPTIONS.map((id) => {
-            const Icon = AGENTS[id].Icon;
-            return (
-              <DropdownMenuItem key={id} onSelect={() => switchAgent(nodeId, payload, id)}>
-                <Icon /> {AGENTS[id].label}
-                {id === payload.agent && <span className="ml-auto text-dp-text-2">{t.current}</span>}
-              </DropdownMenuItem>
-            );
-          })}
-          <DropdownMenuSeparator />
-          <DropdownMenuItem onSelect={() => setOptionsOpen(true)}>{t.options}</DropdownMenuItem>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      {decider ? (
+        <DeciderGlyph />
+      ) : (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button type="button" variant="ghost" size="sm" aria-label={t.agent} className="shrink-0 gap-0.5 rounded-md px-1">
+              <meta.Icon className="size-4" />
+              <ChevronDown className="size-3 text-dp-text-2" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="start">
+            {/* Only agents that start without options can be switched to from the header. */}
+            {AGENTS_WITHOUT_OPTIONS.map((id) => {
+              const Icon = AGENTS[id].Icon;
+              return (
+                <DropdownMenuItem key={id} onSelect={() => switchAgent(nodeId, payload, id)}>
+                  <Icon /> {AGENTS[id].label}
+                  {id === payload.agent && <span className="ml-auto text-dp-text-2">{t.current}</span>}
+                </DropdownMenuItem>
+              );
+            })}
+            <DropdownMenuSeparator />
+            <DropdownMenuItem onSelect={() => setOptionsOpen(true)}>{t.options}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       {/* The group's role, as a short bar of its colour, named: a dot here read as a second status dot (the signature is the
           status dot alone). A terminal in no group shows nothing. */}
-      {role && (
+      {role && !decider && (
         <Hint label={ROLES[role].label}>
           <RoleMark color={ROLES[role].color} label={ROLES[role].label} data-role={role} />
         </Hint>
@@ -268,9 +304,11 @@ export function TerminalHeader(props: {
       {spawned && !editing ? <NodeTitle name={name} line={spawned.line} detail={spawned.detail} /> : name}
       {/* At any width, beside the name: the name truncates first. */}
       {payload.coordinator && !editing && <ManagerBadge />}
+      {/* The one that answers for the user: its role beside its name, as a Manager's, once its name no longer says it. */}
+      {decider && !editing && shown.trim().toLowerCase() !== roleWord.toLowerCase() && <AutonomyMark payload={payload} />}
       <NodeHeaderEnd>
-        {/* Which agents will not wait for the user ("Auto"), and the one that answers for them ("Decider"). */}
-        <AutonomyMark payload={payload} />
+        {/* Which agents will not wait for the user ("Auto"). */}
+        {!decider && <AutonomyMark payload={payload} />}
         {showStatus && (
           <StatusPill
             status={status}
@@ -285,7 +323,7 @@ export function TerminalHeader(props: {
         <div className={cn(WIDE_ONLY, "items-center gap-1")}>
           {presetApplies(payload) && <PresetChip nodeId={nodeId} payload={payload} />}
           {payload.agent === "claude" && <AccountChip accountId={payload.accountId} />}
-          {payload.model && <ModelChip nodeId={nodeId} model={payload.model} />}
+          {payload.model && (decider ? <FixedModel model={payload.model} /> : <ModelChip nodeId={nodeId} model={payload.model} />)}
         </div>
         {payload.agent === "claude" && <RemoteButton nodeId={nodeId} wanted={payload.remoteControl === true} running={running} />}
         <EditButton nodeId={nodeId} />

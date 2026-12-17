@@ -10,6 +10,7 @@ import { canvasStore, fullSizeView } from "./canvasStore";
 import { terminalWithKeyboard } from "./keyboardFocus";
 import { nodeKindOf, type NodeKind } from "./nodeElement";
 import { cameraMotion } from "./viewActions";
+import { nodesShownIn } from "./groups";
 
 interface Rect {
   x: number;
@@ -127,7 +128,7 @@ export function arrive(nodeId: string, { moveView = true, keepZoom = false }: { 
   let element = api?.getSceneElements().find((e) => e.id === nodeId);
   if (!api || !element) return false;
   // A folded group keeps its terminals off the screen: unfold it, then arrive.
-  const folded = canvasStore.getState().frames.find((f) => f.group?.folded && f.memberIds.includes(nodeId));
+  const folded = canvasStore.getState().frames.find((f) => f.group?.folded && nodesShownIn(f).includes(nodeId));
   if (folded) {
     void import("@/agents/groups").then(({ setGroupFolded }) => {
       setGroupFolded(folded.id, false);

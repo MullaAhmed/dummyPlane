@@ -14,6 +14,16 @@ export const autonomyMessages = defineMessages({
     autoHint: "Autonomous: the Decider answers for it",
     decider: "Decider",
     deciderHint: "Answers for the autonomous agents",
+    /** The Decider's own mark, where an agent's mark and its switch stand in other headers (`@/nodes/terminal/TerminalHeader`). */
+    glyph: "Decider",
+    glyphHint: "Answers your autonomous agents for you. Logins and guarded deletes still wait.",
+    /** Its model, fixed: no other is offered. */
+    modelHint: (model: string) => `The Decider always runs on ${model}, the smartest model`,
+  },
+  /** The Decider's foot (`@/nodes/terminal/AgentFoot`): whom it answers for, in place of a worker's worktree, router and Link. */
+  foot: {
+    answersFor: (names: readonly string[]) => (names.length > 0 ? `for ${names.join(", ")}` : "for no agent yet"),
+    answersForHint: "The autonomous agents of this canvas: their questions come to the Decider",
   },
   /** The Decider's terminal (`./decider`): its name, which the user may change, and its title. */
   decider: {

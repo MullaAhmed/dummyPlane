@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { Maximize2 } from "lucide-react";
+import { Maximize2, Scale } from "lucide-react";
 import { AGENTS, INDIGO } from "@/agents/catalog";
 import { spawnedTask } from "@/agents/taskSummary";
 import { memberOf } from "@/mission/store";
@@ -73,7 +73,8 @@ export function MinimizedCard(props: { nodeId: string; payload: TerminalPayload;
   return (
     <div ref={ref} data-minimized={nodeId} data-node-chrome="" className="flex h-full min-h-0 flex-col justify-center bg-dp-terminal-head px-3 dp-chrome-text">
       <div className="flex h-8 shrink-0 items-center gap-2">
-        <meta.Icon aria-hidden className="size-4 shrink-0" />
+        {/* The Decider keeps its own mark folded too (./TerminalHeader.tsx). */}
+        {payload.decider ? <Scale aria-hidden data-decider-mark className="size-4 shrink-0 text-dp-text-2" /> : <meta.Icon aria-hidden className="size-4 shrink-0" />}
         {/* "Double-click to expand" on the name, not on the whole card: there it showed over the Expand button's hint. */}
         <span className="min-w-0 truncate dp-chrome-name font-medium text-dp-text" title={t.doubleClickExpand}>
           {payload.name || meta.label}

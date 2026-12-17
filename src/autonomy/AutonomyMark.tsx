@@ -5,9 +5,9 @@ import { Hint } from "@/shell/buttons";
 import { autonomyMessages } from "./messages";
 
 /**
- * Beside an agent's status pill: "Auto" on an autonomous agent, so the person sees at a glance which agents will not
- * wait for them, and "Decider" on the Decider. Nothing on a plain shell or command, nor on any other agent. Drawn as
- * the Manager's badge is: a quiet outlined word.
+ * "Auto" beside an autonomous agent's status pill, so the person sees at a glance which agents will not wait for them,
+ * and "Decider" beside the Decider's name, its role read with its name as a Manager's badge is. Nothing on a plain
+ * shell or command, nor on any other agent. Drawn as the Manager's badge is: a quiet outlined word.
  */
 export function AutonomyMark({ payload }: { payload: TerminalPayload }) {
   const t = useMessages(autonomyMessages).mark;

@@ -9,6 +9,7 @@ import { sceneAccess } from "@/agents/sceneAccess";
 import { pulseWire } from "@/agents/talkWires";
 import { addTerminal } from "@/agents/terminals";
 import { isDeciderWire } from "@/agents/wires";
+import { createGroupFrame } from "@/canvas/groups";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { ptySendText } from "@/ipc/pty";
 import { whenReady } from "@/mission/ready";
@@ -172,6 +173,20 @@ describe("opening the Decider", () => {
     expect(back).toHaveBeenCalledTimes(2);
     expect(heldLines("w1")).toEqual([]);
     expect(typed()).toEqual([]);
+  });
+
+  it("opens the Decider in the group of the autonomous agents it answers for", async () => {
+    const frame = { ...createGroupFrame({ x: 0, y: 0, width: 1400, height: 900 }, "Asgard", { role: "general", pantheon: "norse" }), id: "asgard" } as unknown as ExcalidrawElement;
+    const thor = { ...createNodeElement("terminal", { x: 40, y: 40 }), id: "thor", frameId: "asgard" } as unknown as ExcalidrawElement;
+    const odin = { ...createNodeElement("terminal", { x: 3000, y: 40 }), id: "odin" } as unknown as ExcalidrawElement;
+    vi.mocked(sceneAccess).mockReturnValue({ elements: () => [frame, thor, odin], shown: false, write: vi.fn() } as never);
+    try {
+      handOver("odin", "Odin waits", stands);
+      await flush();
+      expect(vi.mocked(addTerminal).mock.calls[0][3]).toBe("asgard");
+    } finally {
+      vi.mocked(sceneAccess).mockReturnValue(null);
+    }
   });
 
   it("wakes a Decider asleep (stopped once idle) for a wait, on its own conversation, and types the line once it runs", async () => {

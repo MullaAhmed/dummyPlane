@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { AGENTS, INDIGO } from "@/agents/catalog";
 import { takesCommands } from "@/agents/slashCommands";
 import { fleetsOf } from "@/agents/wires";
+import { autonomyMessages } from "@/autonomy/messages";
+import { isAutonomousRecord } from "@/autonomy/roles";
 import { useMessages } from "@/i18n";
 import type { AgentId } from "@/ipc/pty";
 import { formatDuration } from "@/lib/format";
@@ -14,7 +16,7 @@ import { useNow } from "@/lib/useNow";
 import { Hint } from "@/shell/buttons";
 import { isAsleep, type TerminalPayload } from "@/nodes/types";
 import type { AgentActivity } from "@/store/agentActivity";
-import { useNodes } from "@/store/nodes";
+import { nodeNameOf, useNodes } from "@/store/nodes";
 import type { TerminalStatus } from "@/store/terminalStatus";
 import { uiStore, useUi } from "@/store/ui";
 import { useNodeCwd } from "@/usage/usageStore";
@@ -46,8 +48,48 @@ export function AgentFoot(props: { nodeId: string; payload: TerminalPayload; sta
   return (
     // Its Link and its switch take a press whether or not the node is the active one (canvas/liveControls.ts).
     <footer ref={foot} data-agent-foot={nodeId} data-node-chrome="" className="shrink-0 border-t border-dp-line bg-dp-terminal-head">
-      <AgentStatus nodeId={nodeId} payload={payload} status={status} activity={activity} />
+      {payload.decider ? (
+        <DeciderStatus nodeId={nodeId} payload={payload} status={status} activity={activity} />
+      ) : (
+        <AgentStatus nodeId={nodeId} payload={payload} status={status} activity={activity} />
+      )}
     </footer>
+  );
+}
+
+/**
+ * The Decider's line (`@/autonomy/decider`): its dot, where it stands and for how long, then whom it answers for. None
+ * of a worker's facts and controls: it works in no worktree, runs on a fixed model the router never picks, and is never
+ * linked (`@/agents/agentLinks` `linkableAgent`).
+ */
+function DeciderStatus(props: { nodeId: string; payload: TerminalPayload; status: TerminalStatus; activity?: AgentActivity }) {
+  const { nodeId, payload, status, activity } = props;
+  const t = useMessages(autonomyMessages).foot;
+  const now = useNow(15_000);
+  // A string, so the line renders again only when a name changes: the autonomous agents of its canvas, not closed.
+  const names = useNodes((s) => {
+    const workspaceId = s.nodes[nodeId]?.workspaceId;
+    return Object.entries(s.nodes)
+      .filter(([id, record]) => record.workspaceId === workspaceId && isAutonomousRecord(record) && !s.isClosed(id))
+      .map(([, record]) => nodeNameOf(record))
+      .filter(Boolean)
+      .join("\n");
+  });
+  const running = status.state === "running";
+  const pill = pillOf(status, pillActivity(status, activity), false, payload.lastReport?.status, isAsleep(payload));
+  const since = running && activity ? formatDuration(now - activity.since) : null;
+  return (
+    <StatusLine
+      dot={DOT_OF_TONE[pill.tone]}
+      label={pill.label}
+      title={status.state === "error" ? status.message : undefined}
+      facts={[
+        since,
+        <span key="for" data-decider-for title={t.answersForHint}>
+          {t.answersFor(names ? names.split("\n") : [])}
+        </span>,
+      ]}
+    />
   );
 }
 

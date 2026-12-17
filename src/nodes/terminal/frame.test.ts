@@ -18,6 +18,12 @@ describe("frameStyle", () => {
     }
   });
 
+  it("dots the Decider's hairline, as its wires are, in the same colours and no glow: its kind, not its identity", () => {
+    expect(frameStyle(false, false, true).border).toBe("1px dotted var(--dp-line)");
+    expect(frameStyle(true, false, true).border).toBe("1px dotted var(--dp-accent)");
+    expect(frameStyle(false, true, true)).toEqual({ border: "1px dotted var(--dp-wait)" });
+  });
+
   it("gives a waiting node a hairline in the wait colour, without a halo", () => {
     const style = frameStyle(false, true);
     expect(style.border).toBe("1px solid var(--dp-wait)");

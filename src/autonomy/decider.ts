@@ -1,11 +1,13 @@
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { toast } from "sonner";
 import { logInfo } from "@/app/log";
+import { missionGroups } from "@/agents/agentLinks";
 import { quietly } from "@/agents/arrivals";
 import { isClosedNode } from "@/agents/closedNode";
 import { holdFor } from "@/agents/dialogs";
 import { wakeFinished } from "@/agents/finishedStop";
 import { NODE_GAP } from "@/agents/groupLayout";
+import { withMemberJoined, withMemberLeft } from "@/agents/groups";
 import { remoteBusy } from "@/agents/remoteControl";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { markLaunching } from "@/agents/spawnFamily";
@@ -24,6 +26,7 @@ import { freshText, quietFor, typedAgo } from "@/nodes/terminal/registry";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodeNameOf, nodesStore, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
+import { deciderHomeOf, withDeciderHomed } from "./deciderHome";
 import { autonomyMessages } from "./messages";
 import { deciderWiring, isAutonomousRecord, isDeciderRecord } from "./roles";
 
@@ -34,7 +37,8 @@ import { deciderWiring, isAutonomousRecord, isDeciderRecord } from "./roles";
  * by its payload's mark. It runs on the smartest model at its highest effort, in the Ask permission mode: an edit or a
  * command of its own would wait for the user rather than happen. A dotted wire joins it to each autonomous agent it
  * answers for (`syncDeciderWires`), and lights when a wait goes to it or its answer goes back: no agent link, so
- * neither end may message the other over it.
+ * neither end may message the other over it. It stands in the group of the agents it answers for (`homeDecider`,
+ * `./deciderHome`), never one of its workers.
  */
 
 /** The smartest model, written here rather than read from the level router: the Decider does not follow its levels. */
@@ -76,6 +80,23 @@ export function syncDeciderWires(workspaceId: string) {
   else scene.write(next);
 }
 
+/**
+ * Moves the Decider of `workspaceId` into the group of the autonomous agents it answers for (`./deciderHome`), outside
+ * the user's undo history as its wires are. Called when what it answers for changes and when it opens, never on a drag:
+ * one the user took out of its group stays where they left it until then.
+ */
+export function homeDecider(workspaceId: string) {
+  const scene = sceneAccess(workspaceId);
+  if (!scene) return;
+  const elements = scene.elements();
+  const { deciderId } = deciderWiring(elements, nodes());
+  if (!deciderId) return;
+  const next = withDeciderHomed(elements, nodes(), deciderId, { missionGroups: missionGroups(nodes()) }, { joined: withMemberJoined, left: withMemberLeft });
+  if (next === elements) return;
+  if (scene.shown) canvasStore.getState().api?.updateScene({ elements: next, captureUpdate: CaptureUpdateAction.NEVER });
+  else scene.write(next);
+}
+
 /** What a workspace's Decider wires follow, as one line per workspace: its Deciders and its autonomous agents. */
 function wiringKeys(): Map<string, string> {
   const keys = new Map<string, string>();
@@ -99,7 +120,10 @@ export function installDeciderWires(): () => void {
     if (state.nodes === previous.nodes) return;
     const now = wiringKeys();
     for (const workspaceId of new Set([...last.keys(), ...now.keys()])) {
-      if (last.get(workspaceId) !== now.get(workspaceId)) syncDeciderWires(workspaceId);
+      if (last.get(workspaceId) === now.get(workspaceId)) continue;
+      // What it answers for changed: it goes to their group first, then its wires run from where it stands.
+      homeDecider(workspaceId);
+      syncDeciderWires(workspaceId);
     }
     last = now;
   });
@@ -153,6 +177,11 @@ const starting = new Set<string>();
 const retrying = new Set<string>();
 /** The lines typed into each Decider whose wait still stood then, by Decider. */
 const delivered = new Map<string, Delivered[]>();
+/**
+ * The Deciders placed in their agents' group since the app started (`homeDecider`): one on a canvas saved before it
+ * stood in groups goes there at its first line, then only when what it answers for changes.
+ */
+const homed = new Set<string>();
 /** Each Decider's rest to be confirmed (`DECLINE_SETTLE_MS`), by Decider. */
 const settling = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -204,13 +233,14 @@ async function open(workspaceId: string, besideId: string): Promise<string | nul
   payload.effort = DECIDER_EFFORT;
   payload.permission = "ask";
   payload.decider = true;
-  // Right of the agent that needed it, NODE_GAP apart; the placement then moves it clear of any neighbour.
-  const element = sceneAccess(workspaceId)
-    ?.elements()
-    .find((e) => e.id === besideId && !e.isDeleted);
+  // In the group of the agents it answers for (`./deciderHome`), in its first free cell; in none, right of the agent
+  // that needed it, NODE_GAP apart, the placement then moving it clear of any neighbour.
+  const elements = sceneAccess(workspaceId)?.elements() ?? [];
+  const element = elements.find((e) => e.id === besideId && !e.isDeleted);
+  const home = deciderHomeOf(elements, nodes(), null, { besideId, missionGroups: missionGroups(nodes()) });
   const center = element ? { x: element.x + element.width * 1.5 + NODE_GAP, y: element.y + element.height / 2 } : { x: 0, y: 0 };
   // It arrives on its own: the user may be typing elsewhere, so the view and the keyboard stay where they are.
-  const id = await addTerminal(workspaceId, payload, center, null, quietly("decider"));
+  const id = await addTerminal(workspaceId, payload, center, home, quietly("decider"));
   if (!id) return null;
   // Joined at once to the agents it answers for, while it starts.
   syncDeciderWires(workspaceId);
@@ -303,6 +333,10 @@ async function deliver(workspaceId: string) {
     return;
   }
   queues.delete(workspaceId);
+  if (!homed.has(id)) {
+    homed.add(id);
+    homeDecider(workspaceId);
+  }
   syncDeciderWires(workspaceId);
   const at = Date.now();
   delivered.set(id, [...(delivered.get(id) ?? []), ...live.map((entry) => ({ ...entry, at }))]);
@@ -384,6 +418,7 @@ export function resetDeciders() {
   starting.clear();
   retrying.clear();
   delivered.clear();
+  homed.clear();
   for (const timer of settling.values()) clearTimeout(timer);
   settling.clear();
 }

@@ -622,7 +622,7 @@ describe("a manager sub-agent's badge", () => {
 });
 
 describe("autonomous mode's marks", () => {
-  it("says Auto on an autonomous agent and Decider on the Decider, and nothing on a plain agent or a shell", async () => {
+  it("says Auto on an autonomous agent and Decider on a renamed Decider, and nothing on a plain agent or a shell", async () => {
     const mark = async (payload: TerminalPayload) => {
       const view = await mount(<TerminalHeader nodeId="batman" payload={payload} status={{ state: "running" }} />);
       const text = view.host.querySelector("[data-autonomy]")?.textContent ?? null;
@@ -630,7 +630,9 @@ describe("autonomous mode's marks", () => {
       return text;
     };
     expect(await mark({ ...claude, autonomous: true })).toBe("Auto");
-    expect(await mark({ ...claude, name: "Decider", decider: true })).toBe("Decider");
+    // Beside its name once renamed; its default name already says it (2026-12-17).
+    expect(await mark({ ...claude, name: "Heimdall", decider: true })).toBe("Decider");
+    expect(await mark({ ...claude, name: "Decider", decider: true })).toBeNull();
     expect(await mark(claude)).toBeNull();
     expect(await mark({ ...claude, agent: "shell", autonomous: true })).toBeNull();
   });
