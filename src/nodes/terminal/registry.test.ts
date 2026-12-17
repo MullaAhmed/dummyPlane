@@ -19,7 +19,7 @@ import {
 } from "./registry";
 import { reattachSession, relaunchSession, restoreSession, startSession } from "./session";
 import { nodesStore, sessionOf } from "@/store/nodes";
-import { NEXT_GRANT_MS, WEBGL_CAP, WEBGL_SETTLE_MS } from "./webglPool";
+import { NEXT_GRANT_MS, WEBGL_CAP, WEBGL_OFFSCREEN_MS, WEBGL_SETTLE_MS } from "./webglPool";
 
 /** Each xterm's key listener (`onKey`), for a test to type in it. */
 const keyListeners = vi.hoisted(() => new WeakMap<object, (event: { key: string; domEvent: KeyboardEvent }) => void>());
@@ -364,7 +364,24 @@ describe("WebGL", () => {
     for (const addon of released) expect(addon.loseContext).toHaveBeenCalledTimes(1);
   });
 
-  it("keeps the context of a terminal whose canvas left (another workspace), until one on screen needs it", () => {
+  it("gives back the context of a terminal 30 s off screen, and lends one again once it is back", () => {
+    const [{ id, element }] = mount(1);
+    settle();
+    const [addon] = webglAddons;
+    sized(element, 0, 0);
+    layoutTerminal(id, element, 1);
+    vi.advanceTimersByTime(WEBGL_OFFSCREEN_MS);
+    expect(addon.disposed).toBe(true);
+    expect(addon.loseContext).toHaveBeenCalledTimes(1);
+    expect(webglHolders()).toEqual([]);
+    sized(element, 400, 300);
+    layoutTerminal(id, element, 1);
+    settle();
+    expect(live()).toHaveLength(1);
+    expect(webglHolders()).toEqual([id]);
+  });
+
+  it("keeps the context of a terminal whose canvas left (another workspace) a while", () => {
     const [{ id, element }] = mount(1);
     settle();
     unmountTerminal(id, element);
