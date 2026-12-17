@@ -7,6 +7,7 @@ import { nodeKindOf } from "@/canvas/nodeElement";
 import { isManagerNode, nodesStore } from "@/store/nodes";
 import { anchorsOf, strandedItems, withKeptOutMarked } from "./attachments";
 import { droppedInto, standingInside, withJoined } from "./groupGather";
+import { withGroupsFitted } from "./groupFit";
 import { withFramesHolding, withGroupsApart } from "./groupRoom";
 import { placeBeside } from "./placeBeside";
 
@@ -39,6 +40,8 @@ function viewOf({ scrollX, scrollY, width, height, zoom }: Gesture): Rect | null
  * - a group's frame grows to hold a member that crosses one of its edges (dragged there, grown, placed above or left
  *   of it), what it then covers moved out of its way (./groupRoom.ts `withFramesHolding`): its label stands above its top
  *   edge, over a member that crosses it, and the frame clips its children;
+ * - a group a member left (closed, dragged out, moved to another group) is laid out again where it stands, its frame
+ *   fitted to what remains, and an undo that brings the member back brings the group back as it stood (./groupFit.ts);
  * - two groups never stand on each other (./groupRoom.ts `withGroupsApart`): a group dragged onto another, a frame resized
  *   over one, a canvas opened with two on each other; the one out of `view` (the scene box the canvas shows) moves out
  *   of the other's way, whole, else the one the drag did not move.
@@ -67,6 +70,9 @@ export function withGroupItemsKept(before: readonly ExcalidrawElement[], after: 
       anchorOf(item)!.anchor,
     );
   }
+  // A group a member left (closed, dragged out) is laid out again and fits what remains; one it came back to (an undo)
+  // stands as it was (./groupFit.ts).
+  next = withGroupsFitted(before, next) ?? next;
   // Every group's frame holds its members: one dragged across an edge (or grown, or placed there) grows it (./frameFit.ts).
   const held = withFramesHolding(next) ?? next;
   // And no two groups stand on each other: what the user moved and what they look at stays (./groupRoom.ts).

@@ -15,6 +15,7 @@ import { newTerminalPayload } from "@/nodes/terminal/launch";
 import { markForAutostart } from "@/nodes/terminal/registry";
 import type { ExtensionChoice } from "@/ipc/claudeExtensions";
 import type { TerminalPayload } from "@/nodes/types";
+import { notesByHost } from "@/nodes/note/link";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { messages } from "@/i18n";
 import { agentsMessages } from "./messages";
@@ -27,6 +28,7 @@ import { announceArrival, arriveLaunched, IN_VIEW, type Arrival } from "./arriva
 import { readableTargets } from "./groupView";
 import { anchorsOf, withKeptOut, withKeptOutMarked, withoutKeptOut } from "./attachments";
 import { nestedMemberIds, withNestsKept } from "./nests";
+import { withTheirNotes } from "./frameFit";
 import { clearSpot, frameAround, groupGrid } from "./groupLayout";
 import { fullRect } from "./selectionGroup";
 import { defaultLaunchOptions, type LaunchOptions } from "./launchAgent";
@@ -341,7 +343,8 @@ export function leftGroup(elements: readonly ExcalidrawElement[], nodeId: string
   const staying = children.filter((e) => !leaving.has(e.id));
   const folded = groupInfoOf(frame)?.folded === true;
   const empty = !staying.some((e) => nodeKindOf(e) === "terminal");
-  const fit = empty ? null : frameAround(staying.map(fullRect));
+  // Around what stays and the quick notes standing with it (./frameFit.ts): the watch then lays the group out again (./groupFit.ts).
+  const fit = empty ? null : frameAround(withTheirNotes(staying.map((e) => ({ ...fullRect(e), id: e.id })), notesByHost(elements)));
   const next = elements.map((e) => {
     // The node taken out of a group that stays is marked kept out: it may still stand under the frame, which nothing then
     // takes back in. What hangs on it leaves with it, unmarked (its agent left too).

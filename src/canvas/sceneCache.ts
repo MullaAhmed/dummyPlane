@@ -1,5 +1,6 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { BinaryFileData, BinaryFiles, ExcalidrawInitialDataState } from "@excalidraw/excalidraw/types";
+import { withGroupsFitted } from "@/agents/groupFit";
 import { withGroupsApart } from "@/agents/groupRoom";
 import { withNestsKept } from "@/agents/nests";
 import { elbowWires } from "@/agents/wires";
@@ -88,8 +89,10 @@ export function editStoredScene(workspaceId: string, edited: readonly Excalidraw
   if (!scene) return;
   // A terminal moved or resized off screen takes its quick notes along: no canvas watches this scene (src/nodes/note).
   // A drawing a fold hid shows again once its group is no longer folded (./groups.ts); a nest fits its groups (./nests.ts).
+  // A group a member left is laid out again and fits what remains, and one it came back to stands as it was (@/agents/groupFit).
   const before = scene.initialData.elements ?? edited;
-  const kept = withNestsKept(withFoldedDrawingsShown(notesClearOfNodes(settleNotes(edited))));
+  const fitted = withGroupsFitted(before, edited) ?? edited;
+  const kept = withNestsKept(withFoldedDrawingsShown(notesClearOfNodes(settleNotes(fitted))));
   // No two groups stand on each other, what the write moved staying where it put it (@/agents/groupRoom; none is in
   // view), as the canvas's watch keeps them on screen. Frames are not fitted here (the watch's `withFramesHolding`): a
   // frame only grows, and a write's passing state (a team agent placed, then laid out beside its Manager) would grow it for good.
