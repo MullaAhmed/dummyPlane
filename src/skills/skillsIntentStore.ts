@@ -10,7 +10,7 @@ import type { SkillDraft, SkillSource } from "./types";
 
 export type SkillsIntent =
   /** A new skill of dummyPlane's own, its editor open with these fields filled in: nothing is saved until the user saves. */
-  | { kind: "new"; projectId: string; draft: SkillDraft }
+  | { kind: "new"; projectId: string; draft: SkillDraft; /** The user kept the unsaved skill they were editing instead: the draft was not opened. */ onKept?: () => void }
   /** A skill that exists, chosen in the list. */
   | { kind: "show"; projectId: string; source: SkillSource; name: string };
 
@@ -21,8 +21,11 @@ function ask(intent: SkillsIntent) {
   void openSettings("skills");
 }
 
-/** Settings › Skills on a new skill, its name, description and instructions filled in from `draft`, for the user to save. */
-export const showNewSkill = (projectId: string, draft: SkillDraft) => ask({ kind: "new", projectId, draft });
+/**
+ * Settings › Skills on a new skill, its name, description and instructions filled in from `draft`, for the user to save.
+ * An editor open there with unsaved changes asks first; `onKept` is told when the user keeps them.
+ */
+export const showNewSkill = (projectId: string, draft: SkillDraft, onKept?: () => void) => ask({ kind: "new", projectId, draft, onKept });
 
 /** Settings › Skills with the skill `name` of `source`'s folder chosen. */
 export const showSkill = (projectId: string, source: SkillSource, name: string) =>

@@ -26,6 +26,8 @@ import { installFollowWaiting } from "@/agents/followWaiting";
 import { installPanelFold } from "@/agents/panelFold";
 import { installWaitingAlerts } from "@/shell/waitingAlert";
 import { installAutonomy } from "@/autonomy/dispatch";
+import { installSuggestionNews } from "@/suggestions/news";
+import { installSuggestionWatch } from "@/suggestions/watch";
 import { installFinishAlerts } from "@/shell/finishAlert";
 import { installBoardDoneAlerts } from "@/shell/boardDoneAlert";
 import { agentActivityStore } from "@/store/agentActivity";
@@ -129,6 +131,9 @@ export function boot(): Promise<void> {
     installWaitingAlerts();
     // Beside the alerts, which still tell the user: an autonomous agent's waits go to its workspace's Decider too.
     installAutonomy();
+    // A suggestion filed (the repeat detector's, an agent's) is told in one quiet toast; each memory change is looked at for one.
+    installSuggestionNews();
+    installSuggestionWatch();
     installFollowWaiting();
     // The panel folds while the review, the git window, Code Studio or Notes is open (the saved panel setting is read above).
     installPanelFold();

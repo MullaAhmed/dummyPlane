@@ -9,6 +9,9 @@ import { memoryStore } from "./memoryStore";
 import MemoryWorkspace from "./MemoryWorkspace";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn(() => Promise.resolve()) }));
+// The Suggestions view's answers open editors and agents on the canvas: that whole chain is not what this test is about.
+vi.mock("@/suggestions/analyst", () => ({ startHarnessReview: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/suggestions/accept", () => ({}));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -73,7 +76,7 @@ describe("the Memory tab", () => {
   it("is headed by its name and its views, and opens on the overview the first time", async () => {
     await mount();
     expect(host.querySelector("[data-memory] h2")!.textContent).toBe("Memory");
-    expect(tabs().map((tab) => tab.textContent)).toEqual(["Overview", "Instructions", "Learned", "Notes"]);
+    expect(tabs().map((tab) => tab.textContent)).toEqual(["Overview", "Instructions", "Learned", "Notes", "Suggestions"]);
     expect(chosen()).toBe("Overview");
     expect(host.querySelector("[data-memory-overview]")).not.toBeNull();
   });

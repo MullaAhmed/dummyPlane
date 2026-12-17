@@ -7,6 +7,8 @@ import { notesSession } from "@/notes/notesSession";
 import { LANE_TOP } from "@/shell/layout";
 import { useWorkWindowPlace } from "@/shell/lane";
 import { isDirty } from "@/studio/fileSession";
+import { SuggestionsTabLabel } from "@/suggestions/SuggestionsTabLabel";
+import { SuggestionsView } from "@/suggestions/SuggestionsView";
 import { InstructionsView } from "./InstructionsView";
 import { LearnedView } from "./LearnedView";
 import { OverviewView } from "./OverviewView";
@@ -48,7 +50,9 @@ export default function MemoryWorkspace({ projectId }: { projectId: string }) {
                 <PanelTabsTrigger value="instructions">{t.views.instructions}</PanelTabsTrigger>
                 <PanelTabsTrigger value="learned">{t.views.learned}</PanelTabsTrigger>
                 <PanelTabsTrigger value="notes">{t.views.notes}</PanelTabsTrigger>
-                {/* Suggestions (branch suggestions) goes here, after Notes: its trigger, and its content below. */}
+                <PanelTabsTrigger value="suggestions">
+                  <SuggestionsTabLabel projectId={projectId} />
+                </PanelTabsTrigger>
               </PanelTabsList>
             </header>
             <PanelTabsContent value="overview" tabIndex={-1} className="flex-1">
@@ -62,6 +66,9 @@ export default function MemoryWorkspace({ projectId }: { projectId: string }) {
             </PanelTabsContent>
             <PanelTabsContent value="notes" tabIndex={-1} className="flex-1">
               <NotesWorkspace projectId={projectId} />
+            </PanelTabsContent>
+            <PanelTabsContent value="suggestions" tabIndex={-1} className="flex-1">
+              <SuggestionsView projectId={projectId} />
             </PanelTabsContent>
           </PanelTabs>
         )}

@@ -39,6 +39,7 @@ const TOOLS: Record<string, string> = {
   memory: "memory",
   skills: "skills",
   skill: "skill",
+  suggest: "suggest",
   remember: "remember",
   forget: "forget",
   board: "board",

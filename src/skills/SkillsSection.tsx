@@ -83,32 +83,38 @@ function ProjectSkills({ projectId }: { projectId: string }) {
   const [pane, setPane] = useState<Pane>(null);
   // An editor with unsaved changes asks before it is left.
   const dirty = useRef(false);
+  // Each pane chosen is an editor of its own: a second new skill of the same name never keeps the first one's text.
+  const [turn, setTurn] = useState(0);
 
   useEffect(() => {
     void load(projectId);
   }, [projectId, load]);
 
-  // What another part of the app asked for (`skillsIntentStore`), read once: a new skill filled in, or one to show.
+  /** Shows `next`, once the user agreed to lose unsaved changes; false when they kept them. */
+  const leave = useCallback(
+    async (next: Pane): Promise<boolean> => {
+      if (dirty.current) {
+        const yes = await confirmAction({ title: t.discardTitle, description: t.discardBody, confirm: t.discardConfirm, cancel: t.keepEditing, destructive: true });
+        if (!yes) return false;
+      }
+      dirty.current = false;
+      setTurn((n) => n + 1);
+      setPane(next);
+      return true;
+    },
+    [t],
+  );
+
+  // What another part of the app asked for (`skillsIntentStore`), read once: a new skill filled in, or one to show. It
+  // leaves an editor as a click in the list does, its unsaved changes asked about first.
   const intent = useStore(skillsIntentStore, (s) => s.intent);
   useEffect(() => {
     if (!intent || intent.projectId !== projectId) return;
     const taken = takeSkillsIntent();
     if (!taken) return;
-    dirty.current = false;
-    setPane(taken.kind === "new" ? { kind: "new", draft: taken.draft } : { kind: "skill", source: taken.source, name: taken.name });
-  }, [intent, projectId]);
-
-  const leave = useCallback(
-    async (next: Pane) => {
-      if (dirty.current) {
-        const yes = await confirmAction({ title: t.discardTitle, description: t.discardBody, confirm: t.discardConfirm, cancel: t.keepEditing, destructive: true });
-        if (!yes) return;
-      }
-      dirty.current = false;
-      setPane(next);
-    },
-    [t],
-  );
+    if (taken.kind === "new") void leave({ kind: "new", draft: taken.draft }).then((left) => left || taken.onKept?.());
+    else void leave({ kind: "skill", source: taken.source, name: taken.name });
+  }, [intent, projectId, leave]);
 
   const list = entry?.list;
   const skills = list?.skills ?? [];
@@ -193,7 +199,7 @@ function ProjectSkills({ projectId }: { projectId: string }) {
           />
         ) : shown?.kind === "new" || shown?.kind === "edit" ? (
           <SkillEditor
-            key={shown.kind === "new" ? `new:${shown.draft.name}` : `edit:${shown.skill.name}`}
+            key={shown.kind === "new" ? `new:${turn}` : `edit:${shown.skill.name}`}
             projectId={projectId}
             pane={shown}
             onDirty={(value) => (dirty.current = value)}

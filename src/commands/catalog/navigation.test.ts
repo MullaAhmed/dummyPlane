@@ -24,6 +24,7 @@ import { APP } from "./app";
 import { NAVIGATION } from "./navigation";
 import { WORKSPACES } from "./workspaces";
 import { gitWindowStore } from "@/git/gitWindowStore";
+import { startHarnessReview } from "@/suggestions/analyst";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/canvas/arrive", () => ({ arrive: vi.fn(), showNode: vi.fn(), arrivingNode: vi.fn(() => null) }));
@@ -32,6 +33,7 @@ vi.mock("@/agents/waitingAgents", () => ({ currentWaitingAgents: vi.fn(() => [])
 vi.mock("../goToRun", () => ({ goToNextWaiting: vi.fn() }));
 vi.mock("@/shell/commandBarFocus", () => ({ focusCommandBar: vi.fn() }));
 vi.mock("@/shell/workspaceActions", () => ({ removeWorkspace: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/suggestions/analyst", () => ({ startHarnessReview: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/app/about", () => ({ showAbout: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/home/addProject", () => ({ addProject: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/shell/windowState", async (importOriginal) => ({
@@ -131,6 +133,7 @@ describe("Navigation", () => {
       "Write an instruction",
       "Hide the Agents panel",
       "Memory",
+      "Improve the harness",
       "Git window",
       "Home",
       "Close the project",
@@ -189,6 +192,26 @@ describe("Memory", () => {
     workspacesStore.setState({ openNotes } as never);
     void notes.run(busy);
     expect(openNotes).toHaveBeenCalled();
+  });
+});
+
+describe("Improve the harness", () => {
+  it("is offered in a project, and asks the analyst for the project the workspaces are in", () => {
+    const improve = find(NAVIGATION, "harness.improve");
+    expect(labelOf(improve, busy)).toBe("Improve the harness");
+    expect(improve.keywords).toEqual(expect.arrayContaining(["suggestions", "preset", "skill"]));
+    expect(improve.available(home)).toBe(false);
+    expect(improve.available(busy)).toBe(true);
+    workspacesStore.setState({ projectId: "p1" } as never);
+    void improve.run(busy);
+    expect(startHarnessReview).toHaveBeenCalledWith("p1");
+  });
+
+  it("does nothing while no project is open", () => {
+    vi.mocked(startHarnessReview).mockClear();
+    workspacesStore.setState({ projectId: null } as never);
+    void find(NAVIGATION, "harness.improve").run(busy);
+    expect(startHarnessReview).not.toHaveBeenCalled();
   });
 });
 

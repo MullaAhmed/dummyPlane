@@ -9,7 +9,9 @@ import { gitWindowStore, openGitWindow } from "@/git/gitWindowStore";
 import { currentWaitingAgents } from "@/agents/waitingAgents";
 import { focusCommandBar } from "@/shell/commandBarFocus";
 import { projectsStore } from "@/store/projects";
+import { workspacesStore } from "@/store/workspaces";
 import { openMemory } from "@/memory/memoryStore";
+import { startHarnessReview } from "@/suggestions/analyst";
 import { inCodeWorkspace, openGoToLine } from "@/studio/GoToLine";
 import { inputOf, type Command, type CommandContext } from "../command";
 import { goToNextWaiting } from "../goToRun";
@@ -57,6 +59,15 @@ export const NAVIGATION: readonly Command[] = [
   }),
   // The Memory tab, which holds the notes: its id is from when it held them alone.
   command("notes.open", { section: nav, available: inProject, run: () => openMemory() }),
+  // The Suggestions inbox's button, from the keyboard: asks first, then opens the analyst agent.
+  command("harness.improve", {
+    section: nav,
+    available: inProject,
+    run: () => {
+      const projectId = workspacesStore.getState().projectId;
+      if (projectId) void startHarnessReview(projectId);
+    },
+  }),
   // The branch chip's window, from the keyboard: offered where the chip is, in a repository.
   command("git.window", {
     section: nav,

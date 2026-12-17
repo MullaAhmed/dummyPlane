@@ -123,6 +123,9 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "group.resume",
     "group.ungroup",
   ],
+  "commands harness.*": [
+    "harness.improve",
+  ],
   "commands notes.*": [
     "notes.open",
   ],

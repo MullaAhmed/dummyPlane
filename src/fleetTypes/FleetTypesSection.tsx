@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FolderOpen, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { useStore } from "zustand";
 import { MARK } from "@/agentPresets/Marks";
 import { agentPresetsStore, useAgentPresets } from "@/agentPresets/store";
 import type { AgentPreset } from "@/agentPresets/types";
@@ -17,6 +18,7 @@ import { FleetAgentRow } from "@/settings/sections/FleetAgentRow";
 import { useProjects } from "@/store/projects";
 import { FleetTemplateGallery } from "./FleetTemplateGallery";
 import { FleetTypeEditor } from "./FleetTypeEditor";
+import { fleetTypesIntentStore, takeFleetTypesIntent } from "./fleetTypesIntentStore";
 import { createFromTemplate } from "./fromTemplate";
 import { fleetTypesMessages } from "./messages";
 import { freeTypeName } from "./rosterEdit";
@@ -86,6 +88,16 @@ function ProjectFleetTypes({ projectId, templates }: { projectId: string; templa
     // A role names its preset by id: the presets are read to name it, and to tell a deleted one.
     void agentPresetsStore.getState().load(projectId);
   }, [projectId, attempt]);
+
+  // A type another part of the app asked to show (an accepted suggestion's, `./fleetTypesIntentStore`), read once.
+  const intent = useStore(fleetTypesIntentStore, (s) => s.intent);
+  useEffect(() => {
+    if (!intent) return;
+    const note = takeFleetTypesIntent();
+    if (!note || note.projectId !== projectId) return;
+    setTab("types");
+    setChosenId(note.typeId);
+  }, [intent, projectId]);
 
   const create = async () => {
     const type = await fleetTypesChange(() => fleetTypesStore.getState().create(projectId, { name: freeTypeName(t.newName, fleetTypesStore.getState().list(projectId)) }));

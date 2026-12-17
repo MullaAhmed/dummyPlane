@@ -176,6 +176,26 @@ describe("Settings › Skills", () => {
     expect(skillsIntentStore.getState().intent).toBeNull();
   });
 
+  it("asks before a suggestion's skill replaces unsaved changes: kept, the draft is given back; discarded, it opens", async () => {
+    listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
+    await show();
+    await click($("[data-new-skill]"));
+    const nameField = () => $<HTMLInputElement>('[data-skill-editor="new"] input')!;
+    await type(nameField(), "mine");
+    const kept = vi.fn();
+    const draft = { name: "audit", description: "Run the audit", body: "Steps" };
+    await act(async () => showNewSkill(PROJECT, draft, kept));
+    await act(async () => answerConfirm(false));
+    await settle();
+    expect(nameField().value).toBe("mine");
+    expect(kept).toHaveBeenCalledTimes(1);
+    await act(async () => showNewSkill(PROJECT, draft, kept));
+    await act(async () => answerConfirm(true));
+    await settle();
+    expect(nameField().value).toBe("audit");
+    expect(kept).toHaveBeenCalledTimes(1);
+  });
+
   it("deletes one of dummyPlane's own once asked, against the version it read", async () => {
     listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
     await show();

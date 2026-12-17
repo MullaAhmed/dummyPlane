@@ -316,7 +316,7 @@ function keptEnv(preset: AgentPreset, args: Record<string, unknown>, change: Age
 }
 
 /** A refusal of the store, in the agent's words. */
-function presetRefusal(error: PresetError): string {
+export function presetRefusal(error: PresetError): string {
   const r = t().refused;
   switch (error.code) {
     case "nameTaken":

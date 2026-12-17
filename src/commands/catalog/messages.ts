@@ -83,6 +83,7 @@ export const catalogMessages = defineMessages({
       "commandBar.focus": e("Write an instruction", "instruction", "prompt", "command", "bar"),
       "agentsPanel.toggle": e("Agents panel", "agents", "panel"),
       "notes.open": e("Memory", "notes", "instructions", "learned", "facts", "markdown", "wiki", "graph", "documentation"),
+      "harness.improve": e("Improve the harness", "suggestions", "suggest", "preset", "skill", "fleet type", "memory", "analyst", "review", "conversations", "improve"),
       "git.window": e("Git window", "git", "branch", "changes", "commit", "push", "history", "diff"),
       "project.home": e("Home", "projects", "home"),
       "project.close": e("Close the project", "close", "project"),

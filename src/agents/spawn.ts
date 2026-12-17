@@ -1,5 +1,5 @@
 import { presetApplies } from "@/agentPresets/fingerprint";
-import { launchPresetOf } from "@/agentPresets/launch";
+import { launchPresetOf, projectOfWorkspace } from "@/agentPresets/launch";
 import { framesFromScene, groupOf, isGroup, type SceneGroup } from "@/canvas/groups";
 import { signalWire } from "@/canvas/wireActivity";
 import { messages } from "@/i18n";
@@ -44,6 +44,7 @@ import { missionBlockOf } from "./missionLayout";
 import { draggedNow, withFamilyGroup, type FamilyOptions } from "./spawnGroup";
 import type { PresetChoice } from "./spawnPreset";
 import { reflowSpawnTree, spawnedBy, spawnLayoutOf } from "./spawnTree";
+import { noteSpawned } from "@/suggestions/watch";
 import { clip, taskSummary } from "./taskSummary";
 import { addTerminal, placeTerminal, type PlaceTerminal } from "./terminals";
 import { laneCovers } from "./laneCover";
@@ -604,6 +605,18 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   // It arrives on its own: the user may be typing, so it neither scrolls the view nor takes the keyboard.
   const childId = await addTerminal(workspaceId, payload, center, group?.id ?? null, quietly("spawn"), place);
   if (!childId) return refuse(t().failed);
+  // What it was given, counted: the same kit or team opened again and again is a suggestion (docs/design/suggestions.md).
+  void noteSpawned(projectOfWorkspace(workspaceId), {
+    at: Date.now(),
+    parentId,
+    parentName: parent.name || parent.title || "",
+    agent: payload.agent,
+    kit: { skills: picked.skills ?? [], plugins: picked.plugins ?? [], mcpServers: picked.mcpServers ?? [] },
+    kind: manager ? "manager" : (kind ?? null),
+    level: rated ?? null,
+    title: payload.title || "",
+    fromPreset: Boolean(preset),
+  });
   if (carried) markParentStep(parentId, carried, "en_cours");
   markLaunching(childId, true);
   // The card it carries takes its name and goes in progress; beside a running mission, outside its plan, its board shows it too.

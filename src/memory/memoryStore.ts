@@ -5,10 +5,10 @@ import { toastError } from "@/lib/errorToast";
 import { workspacesStore } from "@/store/workspaces";
 import { memoryMessages } from "./messages";
 
-/** What the Memory tab shows: the memory at a glance, the user's instructions, what agents learned, or the project's notes. */
-export type MemoryView = "overview" | "instructions" | "learned" | "notes";
+/** What the Memory tab shows: the memory at a glance, the user's instructions, what agents learned, the project's notes, or the suggestions' inbox. */
+export type MemoryView = "overview" | "instructions" | "learned" | "notes" | "suggestions";
 
-const VIEWS: readonly MemoryView[] = ["overview", "instructions", "learned", "notes"];
+const VIEWS: readonly MemoryView[] = ["overview", "instructions", "learned", "notes", "suggestions"];
 const isView = (value: unknown): value is MemoryView => VIEWS.includes(value as MemoryView);
 
 interface MemoryUi {

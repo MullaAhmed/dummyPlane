@@ -32,6 +32,7 @@ import { internalCall, RENAMED } from "./protocol";
 import { handOffTool, handOffTools } from "./handOff";
 import { SUB_AGENT_TOOLS, subAgentTool, subAgentTools } from "./subAgentTools";
 import { presetTool, presetTools } from "./presetTools";
+import { SUGGEST_TOOLS, suggestTool, suggestTools } from "./suggestTools";
 import { deciderAnswer } from "./deciderTools";
 
 const t = () => messages(agentMessages).router;
@@ -56,11 +57,11 @@ export async function answer(call: McpCall): Promise<unknown> {
     // spawn_agent's handler at once, and listed in the next session's description.
     const repo = fleet || !manager ? await listedPresetsOf(call.nodeId) : undefined;
     const own = fleet
-      ? [...fleetTools({ legacy: runsTheOldWay(missionOf(record)), claude }), spawnAgentSpec(true, repo), installedExtrasSpec(repo), ...fleetLinkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...memoryWriteTools(), ...skillToolSpecs()]
+      ? [...fleetTools({ legacy: runsTheOldWay(missionOf(record)), claude }), spawnAgentSpec(true, repo), installedExtrasSpec(repo), ...fleetLinkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...memoryWriteTools(), ...skillToolSpecs(), ...suggestTools()]
       : manager
         ? [...managerTools(), outputGuideSpec()]
         : // quick_note: a top agent's only, the user's own (a sub-agent's task is its parent's to show).
-          [...agentTools(repo), ...(keepsQuickNote(call.nodeId) ? [quickNoteSpec()] : []), ...linkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...presetTools(), ...memoryWriteTools(), ...skillToolSpecs()];
+          [...agentTools(repo), ...(keepsQuickNote(call.nodeId) ? [quickNoteSpec()] : []), ...linkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...presetTools(), ...memoryWriteTools(), ...skillToolSpecs(), ...suggestTools()];
     // hand_off: every ordinary agent has it, wired to a Fleet yet or not (never a Fleet, a Manager or a mission's team).
     // run_command and answer_dialog: every role acts on its own sub-agents (a Manager on its team, a Fleet also on its Manager).
     return { tools: [...own, ...subAgentTools(), ...handOffTools(call.nodeId), readNodeSpec(), notesToolSpec(), memoryToolSpec()] };
@@ -99,6 +100,8 @@ export async function answer(call: McpCall): Promise<unknown> {
   if (fleet && NOTE_WRITE_TOOLS.has(name)) return noteWriteTool(call.nodeId, name, args) ?? refused(t().unknown(asked));
   // What agents learned, saved and deleted as an agent does. A Manager reads the memory and writes none of it.
   if (fleet && MEMORY_WRITE_TOOLS.has(name)) return memoryWriteTool(call.nodeId, name, args) ?? refused(t().unknown(asked));
+  // Its suggestions for the harness (a fleet type for a team it keeps planning), as an agent's. A Manager suggests nothing.
+  if (fleet && SUGGEST_TOOLS.has(name)) return suggestTool(call.nodeId, name, args) ?? refused(t().unknown(asked));
   if (fleet) return AGENT_ONLY.has(name) ? refused(t().agentsOnly) : fleetTool(call.nodeId, name, args);
   // Before any agent's tool: a Manager neither reports nor spawns, its team's agents start from the queue.
   if (manager) return managerTool(call.nodeId, name, args);
@@ -123,7 +126,7 @@ export async function answer(call: McpCall): Promise<unknown> {
     case "show_output":
       return showOutputTool(call.nodeId, args);
     default:
-      return linkTool(call.nodeId, name, args) ?? boardTool(call.nodeId, name, args) ?? drawTool(call.nodeId, name, args) ?? nodeEditTool(call.nodeId, name, args) ?? noteWriteTool(call.nodeId, name, args) ?? presetTool(call.nodeId, name, args) ?? memoryWriteTool(call.nodeId, name, args) ?? refused(t().unknown(asked));
+      return linkTool(call.nodeId, name, args) ?? boardTool(call.nodeId, name, args) ?? drawTool(call.nodeId, name, args) ?? nodeEditTool(call.nodeId, name, args) ?? noteWriteTool(call.nodeId, name, args) ?? presetTool(call.nodeId, name, args) ?? memoryWriteTool(call.nodeId, name, args) ?? suggestTool(call.nodeId, name, args) ?? refused(t().unknown(asked));
   }
 }
 
