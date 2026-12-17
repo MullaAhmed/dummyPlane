@@ -39,7 +39,7 @@ export function ActivityRail() {
         {waiting > 0 && (
           <span
             data-pip
-            className="absolute right-0.5 top-0.5 min-w-3.5 rounded-full bg-dp-wait px-1 font-mono text-xs font-medium leading-3.5 tabular-nums text-dp-on-wait"
+            className="absolute right-0.5 top-0.5 min-w-3.5 rounded-full bg-dp-wait-mark px-1 font-mono text-xs font-medium leading-3.5 tabular-nums text-dp-on-wait"
           >
             {waiting}
           </span>

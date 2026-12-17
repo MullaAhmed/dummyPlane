@@ -129,6 +129,54 @@ describe("Themes", () => {
     await act(async () => groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS }));
     themeStore.setState({ choice: "expressive" });
   });
+
+  it("gives the panes of Glass their own group under the background: Frost, Opacity and Terminal opacity, for a built-in ground and for a picture alike", async () => {
+    themeStore.setState({ choice: "glass" });
+    groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS, imageUrl: null });
+    let content = await show("themes");
+    const slider = (setting: string) => content.querySelector<HTMLElement>(`[data-setting="${setting}"] [role="slider"]`);
+    const groups = () => [...content.querySelectorAll("[data-settings-group] > h4")].map((heading) => heading.textContent);
+    expect(groups()).toEqual(expect.arrayContaining(["Background", "Glass"]));
+    // The defaults: 20 px of frost, 60 % of tint, a terminal at 85 %.
+    expect(slider("glass-frost")?.getAttribute("aria-valuetext")).toBe("20 px");
+    expect(slider("glass-opacity")?.getAttribute("aria-valuetext")).toBe("60%");
+    expect(slider("glass-terminal-opacity")?.getAttribute("aria-valuetext")).toBe("85%");
+    expect([slider("glass-frost")?.getAttribute("aria-valuemin"), slider("glass-frost")?.getAttribute("aria-valuemax")]).toEqual(["0", "40"]);
+    expect([slider("glass-opacity")?.getAttribute("aria-valuemin"), slider("glass-opacity")?.getAttribute("aria-valuemax")]).toEqual(["0.5", "1"]);
+    expect([slider("glass-terminal-opacity")?.getAttribute("aria-valuemin"), slider("glass-terminal-opacity")?.getAttribute("aria-valuemax")]).toEqual(["0.5", "1"]);
+    // The hint says what the slider does, in one fragment.
+    expect(content.querySelector('[data-setting="glass-opacity"]')?.textContent).toContain("How much of the picture shows through the panes");
+    // Still there for a picture, and for a setting that was saved: the sliders read the store.
+    await act(async () => groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "image", file: "bg-1.png", frost: 0, opacity: 1, terminalOpacity: 0.5 } }));
+    content = await show("themes");
+    expect(slider("glass-frost")?.getAttribute("aria-valuetext")).toBe("0 px");
+    expect(slider("glass-opacity")?.getAttribute("aria-valuetext")).toBe("100%");
+    expect(slider("glass-terminal-opacity")?.getAttribute("aria-valuetext")).toBe("50%");
+    await act(async () => groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS }));
+    themeStore.setState({ choice: "expressive" });
+  });
+
+  it("moves the panes as a slider is moved and saves them when the move ends", async () => {
+    themeStore.setState({ choice: "glass" });
+    groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS, imageUrl: null });
+    const content = await show("themes");
+    const thumb = (setting: string) => content.querySelector<HTMLElement>(`[data-setting="${setting}"] [role="slider"]`)!;
+    const press = async (setting: string, key: string) => {
+      await act(async () => {
+        thumb(setting).dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+      });
+    };
+    await press("glass-frost", "ArrowRight");
+    await press("glass-opacity", "ArrowLeft");
+    await press("glass-terminal-opacity", "ArrowLeft");
+    // One step of each: a pixel, five points of tint, five points of the terminal's.
+    expect(groundStore.getState().settings).toMatchObject({ frost: 21, opacity: 0.55, terminalOpacity: 0.8 });
+    expect(thumb("glass-frost").getAttribute("aria-valuetext")).toBe("21 px");
+    expect(thumb("glass-opacity").getAttribute("aria-valuetext")).toBe("55%");
+    expect(saved.some((s) => s.key === "ui.ground" && (s.value as { frost: number }).frost === 21)).toBe(true);
+    themeStore.setState({ choice: "expressive" });
+    groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS });
+  });
 });
 
 describe("Agents", () => {

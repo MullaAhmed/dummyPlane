@@ -29,19 +29,24 @@ const DIAL_GLASS = /\.dp-dial-glass \{\s*-webkit-backdrop-filter: var\(--dp-dial
 const GLASS_PALETTE = /:root\[data-palette="glass"\][^{]*\{[^}]*\}/g;
 /** The one other place that draws the Glass palette's pane: the Themes section's preview of the background, shown under Glass only. */
 const GLASS_PREVIEW = "settings/sections/BackgroundSection.tsx";
+/** The two that write the Glass palette's tokens, never a rule: the module that works them out (Frost, Opacity, the lifted inks) and the first paint that sets them before the app loads. Both under Glass only. */
+const GLASS_WRITERS = ["theme/glass.ts", "../public/first-paint.js"];
 
 it("blurs nothing but the radial dial's glass and the Glass palette's panes, and has no transparency switch: every other surface of the app is opaque", () => {
   const files: Record<string, string> = { ...sourceFiles(), "../public/first-paint.js": readSource("../public/first-paint.js") };
   expect(files["index.css"]).toMatch(DIAL_GLASS);
   expect(files["index.css"]).toMatch(GLASS_PALETTE);
   for (const [file, text] of Object.entries(files)) {
-    if (file === GLASS_PREVIEW) continue;
+    if (file === GLASS_PREVIEW || GLASS_WRITERS.includes(file)) continue;
     const code = /\.css$/.test(file) ? text.replace(/\/\*[\s\S]*?\*\//g, "") : text;
     const rest = file === "index.css" ? code.replace(DIAL_GLASS, "").replace(GLASS_PALETTE, "") : file === "theme/tokens.css" ? code.replace(GLASS_PALETTE, "") : code;
     expect(rest, file).not.toMatch(/backdrop-filter|backdrop-blur|data-transparency|prefers-reduced-transparency|--dp-blur|--dp-glass|--dp-head\b|setTransparency/);
   }
   // The preview wears the palette's own tokens, nothing of its own.
   expect(files[GLASS_PREVIEW]).toContain('backdropFilter: "var(--dp-glass-blur)"');
+  // The writers draw nothing themselves: no backdrop filter of their own, and the first paint sets tokens under Glass alone.
+  for (const file of GLASS_WRITERS) expect(files[file], file).not.toMatch(/backdrop-filter|backdrop-blur|data-transparency|prefers-reduced-transparency|setTransparency/);
+  expect(files["../public/first-paint.js"]).toContain('if (palette !== "glass" || !ground || typeof ground !== "object") return;');
   // Only the dial's wedges and hub wear it.
   const wearers = Object.entries(files).filter(([file, text]) => file !== "index.css" && /(?<![-\w])dp-dial-glass\b/.test(text)).map(([file]) => file);
   expect(wearers.sort()).toEqual(["radial/RadialMenu.tsx", "radial/RingPreview.tsx"]);

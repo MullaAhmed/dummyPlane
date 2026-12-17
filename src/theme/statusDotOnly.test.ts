@@ -45,7 +45,7 @@ it("tells Exited, Ready and Waiting apart by shape: a hollow square, a hollow ri
   expect(look("idle")).toEqual(expect.arrayContaining(["rounded-full", "border-[1.5px]", "border-dp-text-2"]));
   expect(look("stopped")).toEqual(expect.arrayContaining(["rounded-xs", "border-[1.5px]", "border-dp-text-3"]));
   expect(look("stopped")).not.toContain("rounded-full");
-  expect(look("error")).toEqual(expect.arrayContaining(["rounded-xs", "bg-dp-danger"]));
+  expect(look("error")).toEqual(expect.arrayContaining(["rounded-xs", "bg-dp-danger-mark"]));
   expect(look("working")).toEqual(expect.arrayContaining(["rounded-full", "bg-dp-accent"]));
   // The pill's exited, stopped and ready tones reach those looks.
   expect(source).toMatch(/stopped: "stopped"/);

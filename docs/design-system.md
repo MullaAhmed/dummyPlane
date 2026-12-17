@@ -64,6 +64,7 @@ Status:
 
 - `--dp-wait`: waiting or attention state.
 - `--dp-ok`: success or live state.
+- `--dp-wait-mark`, `--dp-ok-mark`, `--dp-danger-mark`: the status hues as marks (a status dot, the rail's waiting pip, a toned progress fill): the palette's own value, which the glass never lifts. In Glass, `src/theme/glass.ts` lifts `--dp-wait`, `--dp-ok` and `--dp-danger` toward the text as the panes clear, so text keeps 4.5:1; a mark keeps its hue, and at the Opacity floor (50%) still reads 3:1 over the brightest picture.
 - `--dp-danger`: errors and destructive actions.
 - `--dp-on-role`: text drawn on a role colour (a group's role). One dark ink, the same in every palette.
 - `--dp-on-wait`: text drawn on the `--dp-wait` fill (the waiting count on the Agents button). Per palette: calm's cream ground (its wait is dark), the dark ink in the other two. At least 4.5:1.

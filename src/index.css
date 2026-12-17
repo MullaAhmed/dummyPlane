@@ -56,6 +56,9 @@
   --color-dp-on-wait: var(--dp-on-wait);
   --color-dp-wait: var(--dp-wait);
   --color-dp-ok: var(--dp-ok);
+  --color-dp-ok-mark: var(--dp-ok-mark);
+  --color-dp-wait-mark: var(--dp-wait-mark);
+  --color-dp-danger-mark: var(--dp-danger-mark);
   --color-dp-tab-on: var(--dp-tab-on);
   --shadow-dp: var(--dp-shadow);
   --shadow-dp-float: var(--dp-float-shadow);
@@ -578,7 +581,7 @@
   --dp-surface: var(--dp-glass-pane);
   --dp-terminal-head: var(--dp-glass-pane);
   --dp-card: var(--dp-glass-inner-2);
-  --dp-hover: color-mix(in srgb, var(--dp-text) 6%, var(--dp-glass-pane));
+  --dp-hover: color-mix(in srgb, var(--dp-glass-hover-tone) calc(var(--dp-glass-hover-alpha) * 100%), var(--dp-glass-pane));
   --dp-float-shadow: var(--dp-glass-light);
   --dp-shadow: var(--dp-glass-light);
   --dp-sticky-ground: var(--dp-glass-solid);
@@ -632,6 +635,9 @@
   --dp-card: var(--dp-glass-inner-2);
   --dp-terminal-head: var(--dp-glass-inner);
   --dp-hover: var(--dp-glass-hover);
+  --dp-accent-soft: var(--dp-glass-soft);
+  --dp-tab-on: var(--dp-glass-tab-on);
+  --dp-field: var(--dp-glass-field);
   --dp-float-shadow: 0 0 #0000;
   --dp-shadow: 0 0 #0000;
 }

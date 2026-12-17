@@ -47,6 +47,8 @@ export const settingsMessages = defineMessages({
     help: "Help",
     /** Themes' second group, shown while the Glass palette is on. */
     background: "Background",
+    /** Its third: the panes themselves. */
+    glass: "Glass",
   },
   /** The app's name and version, over "Check now": what a person checking for updates has. Unknown, the name alone. */
   version: (version: string | null) => (version ? `dummyPlane ${version}` : "dummyPlane"),
@@ -86,6 +88,9 @@ export const settingsMessages = defineMessages({
     background: "Shown behind the canvas, under the frosted panes",
     blur: "Softens the picture",
     dim: "Darkens the picture, so the panes stay calm over it",
+    frost: "How much the panes blur what is behind them",
+    opacity: "How much of the picture shows through the panes",
+    terminalOpacity: "How much of the picture shows through a terminal",
   },
   /** The Glass palette's background (src/app/ground.ts). */
   ground: {
@@ -99,6 +104,9 @@ export const settingsMessages = defineMessages({
     remove: "Remove picture",
     blur: "Blur",
     dim: "Dim",
+    frost: "Frost",
+    opacity: "Opacity",
+    terminalOpacity: "Terminal opacity",
     /** The open dialog's title and its filter's name. */
     dialogTitle: "Choose a background picture",
     filterName: "Images",

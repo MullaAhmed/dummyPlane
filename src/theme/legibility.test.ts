@@ -8,6 +8,7 @@ import { displayColorFor } from "./sceneColors";
 import { PALETTES as SCHEMES, type ThemeChoice } from "@/app/theme";
 import { GROUND_TOKENS, PROGRESS_TOKEN, TEXT_TOKENS, TONES, TONE_FILL, TONE_SOFT_ALPHA, TONE_TOKEN } from "@/openui/tones";
 import { TOAST_CLASSES, TOAST_TONES } from "@/components/ui/sonner";
+import { DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, GLASS_OPACITY_MIN, glassLook, OPACITY_STEPS } from "./glass";
 
 const tokens = readSource("theme/tokens.css");
 
@@ -114,7 +115,8 @@ it("writes the waiting count on its wait fill at 4.5:1 in every palette, with th
   const pip = /className="([^"]*)"/.exec(rail.slice(at))![1];
   const fill = /(?:^|\s)bg-dp-([\w-]+)(?=\s|$)/.exec(pip)![1];
   const ink = /(?:^|\s)text-dp-([\w-]+)(?=\s|$)/.exec(pip)![1];
-  expect([fill, ink]).toEqual(["wait", "on-wait"]);
+  // The fill is the status mark: the palette's own wait, never lifted by the glass (glass.ts lifts --dp-wait as text).
+  expect([fill, ink]).toEqual(["wait-mark", "on-wait"]);
   // index.css hands the token to Tailwind, or text-dp-on-wait would draw nothing.
   expect(cssBlock(readSource("index.css"), "@theme inline")["--color-dp-on-wait"]).toBe("var(--dp-on-wait)");
   for (const [palette, selector] of Object.entries(PALETTES)) {
@@ -407,8 +409,10 @@ describe("an agent's generated output (src/openui) reads in every palette", () =
 
   it("draws with exactly those tokens: the progress fill and a toned progress's fill name them", () => {
     expect(sourceFiles()["openui/kit/overrides/Progress.tsx"]).toContain(`bg-${PROGRESS_TOKEN.slice(2)}`);
-    // A toned bar is its tone's ink, measured above as text (4.5:1), so past a graphic's 3:1.
-    for (const tone of TONES) expect(TONE_FILL[tone]).toBe(`bg-${TONE_TOKEN[tone].slice(2)}`);
+    // A toned bar is its tone's ink, measured above as text (4.5:1), so past a graphic's 3:1; a status tone draws it as
+    // its mark, the same hue in tokens.css, which the glass never lifts toward the text.
+    const MARKS: readonly string[] = ["success", "warning", "danger"];
+    for (const tone of TONES) expect(TONE_FILL[tone]).toBe(`bg-${TONE_TOKEN[tone].slice(2)}${MARKS.includes(tone) ? "-mark" : ""}`);
   });
 });
 
@@ -732,49 +736,101 @@ describe("the Glass palette's panes read over any picture (tokens.css, index.css
     const { GROUND_DIM_MIN } = await import("@/app/ground");
     return { "white picture": blend("#FFFFFF", canvas, GROUND_DIM_MIN), "black picture": blend("#000000", canvas, GROUND_DIM_MIN), canvas };
   };
-  /** Each ground text is written on, inside a pane over `ground`: the pane, a surface and a card on it, a card on a surface, a selected row. */
-  const inside = (ground: string) => {
-    const pane = over(ground, t["--dp-glass-pane"]);
-    const surface = over(pane, t["--dp-glass-inner"]);
+  /**
+   * The glass at an Opacity, as src/app/ground.ts writes it on the root: the palette's tokens with the Opacity's own on
+   * top (the pane, its inner tints, the lifted inks). At the tokens' own Opacity the two are the same pane.
+   */
+  const at = async (opacity: number) => {
+    const { GROUND_DIM_MIN, DEFAULT_FROST } = await import("@/app/ground");
+    return { ...t, ...glassLook(DEFAULT_FROST, opacity, GROUND_DIM_MIN).vars } as Record<string, string>;
+  };
+  /** The Opacities the slider offers, from its least to its most. */
+  const OPACITIES = OPACITY_STEPS;
+  /**
+   * Each ground text is written on, inside a pane over `ground`: the pane, a surface and a card on it, a card on a
+   * surface, a hovered row (on the pane and on a surface), a field, a selected row and a selected tab. The tints are the
+   * ones the pane's descendants read (--dp-glass-*, index.css).
+   */
+  const inside = (ground: string, v: Record<string, string> = t) => {
+    const pane = over(ground, v["--dp-glass-pane"]);
+    const surface = over(pane, v["--dp-glass-inner"]);
     return {
       pane,
       surface,
-      card: over(pane, t["--dp-glass-inner-2"]),
-      "card on a surface": over(surface, t["--dp-glass-inner-2"]),
-      "selected row": over(pane, t["--dp-accent-soft"]),
+      card: over(pane, v["--dp-glass-inner-2"]),
+      "card on a surface": over(surface, v["--dp-glass-inner-2"]),
+      "hovered row": over(pane, v["--dp-glass-hover"]),
+      "hovered row on a surface": over(surface, v["--dp-glass-hover"]),
+      field: over(pane, v["--dp-glass-field"]),
+      "field on a surface": over(surface, v["--dp-glass-field"]),
+      "selected row": over(pane, v["--dp-glass-soft"]),
+      "selected tab": over(pane, v["--dp-glass-tab-on"]),
     };
+  };
+  /** Where a selection's tint stands, text-3 is lifted to text-2 and danger is written as danger-on-soft (index.css, dp-on-soft). */
+  const SELECTED = ["selected row", "selected tab"];
+  const dangerOnSoft = (v: Record<string, string>) => {
+    const mix = /^color-mix\(in srgb, var\((--dp-[\w-]+)\) (\d+)%, var\((--dp-[\w-]+)\)\)$/.exec(cssBlock(tokens, ":root")["--dp-danger-on-soft"])!;
+    return blend(v[mix[3]], v[mix[1]], Number(mix[2]) / 100);
   };
 
   it("keeps the Dim floor where the scrim of first-paint.js and the tokens' default start", async () => {
-    const { GROUND_DIM_MIN, GROUND_DIM_MAX, DEFAULT_DIM, GROUND_BLUR_MAX } = await import("@/app/ground");
+    const { GROUND_DIM_MIN, GROUND_DIM_MAX, DEFAULT_DIM, GROUND_BLUR_MAX, GROUND_FROST_MAX, GROUND_OPACITY_MIN, GROUND_OPACITY_MAX } = await import("@/app/ground");
     expect(Number(t["--dp-ground-dim"])).toBe(DEFAULT_DIM);
     expect(DEFAULT_DIM).toBeGreaterThanOrEqual(GROUND_DIM_MIN);
     const firstPaint = readSource("../public/first-paint.js");
     expect(firstPaint).toContain(`ground.dim >= ${GROUND_DIM_MIN} && ground.dim <= ${GROUND_DIM_MAX}`);
     expect(firstPaint).toContain(`ground.blur <= ${GROUND_BLUR_MAX}`);
+    // Frost and Opacity: the same ranges, and the same defaults in the tokens.
+    expect(firstPaint).toContain(`frost <= ${GROUND_FROST_MAX}`);
+    expect(firstPaint).toContain(`opacity >= ${GROUND_OPACITY_MIN} && opacity <= ${GROUND_OPACITY_MAX}`);
+    expect(Number(t["--dp-glass-opacity"])).toBe(DEFAULT_GLASS_OPACITY);
+    expect(t["--dp-glass-frost"]).toBe(`${DEFAULT_GLASS_FROST}px`);
   });
 
-  it("writes every text role, the accent's ink and the status colors at 4.5:1 inside a pane, over the brightest picture", async () => {
-    for (const [ground, hex] of Object.entries(await grounds())) {
-      for (const [where, bg] of Object.entries(inside(hex))) {
-        const inks = where === "selected row" ? ["--dp-text", "--dp-text-2", "--dp-ok", "--dp-wait"] : ["--dp-text", "--dp-text-2", "--dp-text-3", "--dp-accent-ink", "--dp-wait", "--dp-ok", "--dp-danger"];
-        for (const ink of inks) expect(contrast(t[ink], bg), `${ink} on the ${where} over the ${ground}`).toBeGreaterThanOrEqual(4.5);
+  it("writes every text role, the accent's ink and the status colors at 4.5:1 inside a pane, over the brightest picture, at every Opacity the slider offers", async () => {
+    for (const opacity of OPACITIES) {
+      const v = await at(opacity);
+      for (const [ground, hex] of Object.entries(await grounds())) {
+        for (const [where, bg] of Object.entries(inside(hex, v))) {
+          // The ink and the accent's ink are the palette's one ink; text-3 and danger stand aside on a selection's tint (SELECTED).
+          const inks = SELECTED.includes(where) ? ["--dp-text", "--dp-text-2", "--dp-ok", "--dp-wait"] : ["--dp-text", "--dp-text-2", "--dp-text-3", "--dp-accent-ink", "--dp-wait", "--dp-ok", "--dp-danger"];
+          for (const ink of inks) expect(contrast(v[ink], bg), `${ink} on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(4.5);
+          if (SELECTED.includes(where)) expect(contrast(dangerOnSoft(v), bg), `danger-on-soft on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(4.5);
+        }
       }
     }
   });
 
-  it("draws a control's boundary at 3:1 inside a pane, over the brightest picture", async () => {
-    for (const [ground, hex] of Object.entries(await grounds())) {
-      for (const [where, bg] of Object.entries(inside(hex))) {
-        expect(contrast(over(bg, t["--dp-line-strong"]), bg), `line-strong on the ${where} over the ${ground}`).toBeGreaterThanOrEqual(3);
+  it("holds the minimum (50 %) and the default (60 %) on every ground, with nothing short and no ground the lift could not reach", async () => {
+    const { GROUND_DIM_MIN } = await import("@/app/ground");
+    for (const opacity of [GLASS_OPACITY_MIN, DEFAULT_GLASS_OPACITY]) {
+      expect(glassLook(DEFAULT_GLASS_FROST, opacity, GROUND_DIM_MIN).short, `at ${opacity}`).toEqual([]);
+    }
+  });
+
+  it("draws a control's boundary at 3:1 inside a pane, over the brightest picture, at every Opacity", async () => {
+    for (const opacity of OPACITIES) {
+      const v = await at(opacity);
+      for (const [ground, hex] of Object.entries(await grounds())) {
+        // Every ground a control can sit on, a selected row and a hovered one included.
+        for (const [where, bg] of Object.entries(inside(hex, v))) {
+          expect(contrast(over(bg, v["--dp-line-strong"]), bg), `line-strong on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(3);
+        }
       }
     }
   });
 
-  it("gives what must hide what scrolls under it the pane's own reading over the canvas, opaque", () => {
+  it("gives what must hide what scrolls under it the pane's own reading over the canvas, opaque, at every Opacity", async () => {
     expect(t["--dp-glass-solid"]).toMatch(/^#[0-9A-Fa-f]{6}$/);
     expect(oklabDistance(t["--dp-glass-solid"], over(canvas, t["--dp-glass-pane"]))).toBeLessThan(0.02);
     for (const ink of ["--dp-text", "--dp-text-2", "--dp-text-3"]) expect(contrast(t[ink], t["--dp-glass-solid"]), ink).toBeGreaterThanOrEqual(4.5);
+    for (const opacity of OPACITIES) {
+      const v = await at(opacity);
+      expect(v["--dp-glass-solid"], `at ${opacity}`).toMatch(/^#[0-9A-Fa-f]{6}$/);
+      expect(oklabDistance(v["--dp-glass-solid"], over(canvas, v["--dp-glass-pane"])), `at ${opacity}`).toBeLessThan(0.02);
+      for (const ink of ["--dp-text", "--dp-text-2", "--dp-text-3"]) expect(contrast(v[ink], v["--dp-glass-solid"]), `${ink} at ${opacity}`).toBeGreaterThanOrEqual(4.5);
+    }
   });
 
   it("holds the words that would stand on the bare picture in the pane's tint: the empty canvas's and a step timeline's", () => {
@@ -787,12 +843,12 @@ describe("the Glass palette's panes read over any picture (tokens.css, index.css
   });
 
   it("frosts a group's body lighter than a pane, from the panes' Opacity and Frost, and makes its label tab a pane", () => {
-    // The canvas at 0.35 of the panes' opacity, so it holds on a light canvas too; half their frost in blur: 30% and 10px
+    // The canvas at 0.35 of the panes' opacity, so it holds on a light canvas too; half their frost in blur: 21% and 10px
     // at their defaults, no blur at a frost of 0px.
     expect(t["--dp-glass-group"]).toBe("color-mix(in srgb, var(--dp-canvas) calc(var(--dp-glass-opacity, 0.85) * 35%), transparent)");
     expect(t["--dp-glass-group-blur"]).toBe("blur(calc(var(--dp-glass-frost, 20px) * 0.5)) saturate(1.4)");
     expect(t["--dp-glass-group-light"]).toMatch(/^inset 0 1px 0 rgba\(255,255,255,0\.\d+\)$/);
-    expect(Number(/,(0\.\d+)\)$/.exec(t["--dp-glass-pane"])![1])).toBe(0.85);
+    expect(Number(/,(0\.\d+)\)$/.exec(t["--dp-glass-pane"])![1])).toBe(0.6);
     // Laid on the groups GroupBackdrops marks, in Glass only, and kept to its box. That selector is the one switch: the
     // only rule that frosts, and GroupBackdrops marks the groups in every palette, never asking which.
     expect(index).toMatch(
@@ -820,7 +876,9 @@ describe("the Glass palette's panes read over any picture (tokens.css, index.css
       expect(body, selectors).not.toMatch(/(^|;)\s*background(-color)?:/);
       if (/box-shadow:/.test(body)) expect(body, selectors).toMatch(/box-shadow: var\(--dp-glass-light\), var\(--tw-ring-offset-shadow, 0 0 #0000\), var\(--tw-ring-shadow, 0 0 #0000\);/);
     }
-    // A pane's own hover is its tint lifted by the ink; what it holds hovers with the palette's own.
+    // A pane's own hover is its tint lifted by the ink; what it holds hovers with the palette's own, as long as it is the ink's veil.
     expect(t["--dp-glass-hover"]).toBe(t["--dp-hover"]);
+    expect(t["--dp-glass-hover"]).toBe(`rgba(244,244,241,${t["--dp-glass-hover-alpha"]})`);
+    expect(t["--dp-glass-hover-tone"]).toBe(t["--dp-text"]);
   });
 });

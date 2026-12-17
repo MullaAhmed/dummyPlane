@@ -13,6 +13,11 @@ import {
   GROUND_BLUR_MAX,
   GROUND_DIM_MAX,
   GROUND_DIM_MIN,
+  GROUND_FROST_MAX,
+  GROUND_OPACITY_MAX,
+  GROUND_OPACITY_MIN,
+  GROUND_TERMINAL_OPACITY_MAX,
+  GROUND_TERMINAL_OPACITY_MIN,
   importGroundImage,
   removeGroundImage,
   setGroundLevel,
@@ -80,7 +85,8 @@ function Thumb({ id, imageUrl, chosen }: { id: GroundId; imageUrl: string | null
 /**
  * Background, under the palettes while Glass is on: the built-in grounds and the user's own picture, a way to choose
  * one or remove it, and the Dim and Blur of the picture. Blur shows for a picture only: the built-in grounds are soft
- * already, and blurring them changes nothing a person would see.
+ * already, and blurring them changes nothing a person would see. Under it the Glass group: the panes' own Frost and
+ * Opacity, for every ground, the preview above them following both as they move.
  */
 export function BackgroundSection() {
   const s = useMessages(settingsMessages);
@@ -95,90 +101,154 @@ export function BackgroundSection() {
   };
 
   return (
-    <SettingsGroup label={s.groups.background}>
-      <GroupBlock className="flex flex-col gap-3">
-        <p className={SETTING_HINT}>{s.hints.background}</p>
-        <Preview blur={picture ? settings.blur : 0} />
-        <ToggleGroup
-          type="single"
-          variant="choice"
-          aria-label={t.choices}
-          value={settings.id}
-          // A press on the chosen one would leave none chosen: a radio stays on.
-          onValueChange={(value) => {
-            if (value === "image") void chooseSavedImage();
-            else if ((BUILT_IN_GROUNDS as readonly string[]).includes(value)) void chooseBuiltInGround(value as (typeof BUILT_IN_GROUNDS)[number]);
-          }}
-          className="grid w-full grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2"
-        >
-          {choices.map((id) => (
-            <ToggleGroupItem
-              key={id}
-              value={id}
-              data-ground-choice={id}
-              aria-label={t.names[id]}
-              className="h-auto w-full flex-col items-stretch gap-1.5 rounded-lg p-1.5 text-left focus-visible:ring-offset-2 focus-visible:ring-offset-dp-surface"
-            >
-              <Thumb id={id} imageUrl={imageUrl} chosen={id === settings.id} />
-              <span className="min-w-0 truncate text-(length:--text-ui) leading-4">{t.names[id]}</span>
-            </ToggleGroupItem>
-          ))}
-        </ToggleGroup>
-      </GroupBlock>
-      <ButtonRow>
-        <Button data-ground-action="choose" variant="outline" size="sm" onClick={() => void chooseImage()}>
-          <ImagePlus aria-hidden />
-          {settings.file ? t.replace : t.choose}
-        </Button>
-        {settings.file && (
-          <Button data-ground-action="remove" variant="ghost" size="sm" onClick={() => void removeGroundImage()}>
-            <Trash2 aria-hidden />
-            {t.remove}
+    <>
+      <SettingsGroup label={s.groups.background}>
+        <GroupBlock className="flex flex-col gap-3">
+          <p className={SETTING_HINT}>{s.hints.background}</p>
+          <Preview blur={picture ? settings.blur : 0} />
+          <ToggleGroup
+            type="single"
+            variant="choice"
+            aria-label={t.choices}
+            value={settings.id}
+            // A press on the chosen one would leave none chosen: a radio stays on.
+            onValueChange={(value) => {
+              if (value === "image") void chooseSavedImage();
+              else if ((BUILT_IN_GROUNDS as readonly string[]).includes(value)) void chooseBuiltInGround(value as (typeof BUILT_IN_GROUNDS)[number]);
+            }}
+            className="grid w-full grid-cols-[repeat(auto-fill,minmax(5.5rem,1fr))] gap-2"
+          >
+            {choices.map((id) => (
+              <ToggleGroupItem
+                key={id}
+                value={id}
+                data-ground-choice={id}
+                aria-label={t.names[id]}
+                className="h-auto w-full flex-col items-stretch gap-1.5 rounded-lg p-1.5 text-left focus-visible:ring-offset-2 focus-visible:ring-offset-dp-surface"
+              >
+                <Thumb id={id} imageUrl={imageUrl} chosen={id === settings.id} />
+                <span className="min-w-0 truncate text-(length:--text-ui) leading-4">{t.names[id]}</span>
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+        </GroupBlock>
+        <ButtonRow>
+          <Button data-ground-action="choose" variant="outline" size="sm" onClick={() => void chooseImage()}>
+            <ImagePlus aria-hidden />
+            {settings.file ? t.replace : t.choose}
           </Button>
-        )}
-      </ButtonRow>
-      <SettingRow
-        data-setting="ground-dim"
-        label={t.dim}
-        hint={s.hints.dim}
-        labels={false}
-        control={({ describedBy }) => (
-          <Slider
-            className="w-40"
-            min={GROUND_DIM_MIN}
-            max={GROUND_DIM_MAX}
-            step={0.05}
-            value={[settings.dim]}
-            thumbLabel={t.dim}
-            valueText={t.percent(settings.dim)}
-            aria-describedby={describedBy}
-            onValueChange={([dim]) => void setGroundLevel({ dim }, false)}
-            onValueCommit={([dim]) => void setGroundLevel({ dim }, true)}
+          {settings.file && (
+            <Button data-ground-action="remove" variant="ghost" size="sm" onClick={() => void removeGroundImage()}>
+              <Trash2 aria-hidden />
+              {t.remove}
+            </Button>
+          )}
+        </ButtonRow>
+        <SettingRow
+          data-setting="ground-dim"
+          label={t.dim}
+          hint={s.hints.dim}
+          labels={false}
+          control={({ describedBy }) => (
+            <Slider
+              className="w-40"
+              min={GROUND_DIM_MIN}
+              max={GROUND_DIM_MAX}
+              step={0.05}
+              value={[settings.dim]}
+              thumbLabel={t.dim}
+              valueText={t.percent(settings.dim)}
+              aria-describedby={describedBy}
+              onValueChange={([dim]) => void setGroundLevel({ dim }, false)}
+              onValueCommit={([dim]) => void setGroundLevel({ dim }, true)}
+            />
+          )}
+        />
+        {picture && (
+          <SettingRow
+            data-setting="ground-blur"
+            label={t.blur}
+            hint={s.hints.blur}
+            labels={false}
+            control={({ describedBy }) => (
+              <Slider
+                className="w-40"
+                min={0}
+                max={GROUND_BLUR_MAX}
+                step={2}
+                value={[settings.blur]}
+                thumbLabel={t.blur}
+                valueText={t.pixels(settings.blur)}
+                aria-describedby={describedBy}
+                onValueChange={([blur]) => void setGroundLevel({ blur }, false)}
+                onValueCommit={([blur]) => void setGroundLevel({ blur }, true)}
+              />
+            )}
           />
         )}
-      />
-      {picture && (
+      </SettingsGroup>
+      <SettingsGroup label={s.groups.glass}>
         <SettingRow
-          data-setting="ground-blur"
-          label={t.blur}
-          hint={s.hints.blur}
+          data-setting="glass-frost"
+          label={t.frost}
+          hint={s.hints.frost}
           labels={false}
           control={({ describedBy }) => (
             <Slider
               className="w-40"
               min={0}
-              max={GROUND_BLUR_MAX}
-              step={2}
-              value={[settings.blur]}
-              thumbLabel={t.blur}
-              valueText={t.pixels(settings.blur)}
+              max={GROUND_FROST_MAX}
+              step={1}
+              value={[settings.frost]}
+              thumbLabel={t.frost}
+              valueText={t.pixels(settings.frost)}
               aria-describedby={describedBy}
-              onValueChange={([blur]) => void setGroundLevel({ blur }, false)}
-              onValueCommit={([blur]) => void setGroundLevel({ blur }, true)}
+              onValueChange={([frost]) => void setGroundLevel({ frost }, false)}
+              onValueCommit={([frost]) => void setGroundLevel({ frost }, true)}
             />
           )}
         />
-      )}
-    </SettingsGroup>
+        <SettingRow
+          data-setting="glass-opacity"
+          label={t.opacity}
+          hint={s.hints.opacity}
+          labels={false}
+          control={({ describedBy }) => (
+            <Slider
+              className="w-40"
+              min={GROUND_OPACITY_MIN}
+              max={GROUND_OPACITY_MAX}
+              step={0.05}
+              value={[settings.opacity]}
+              thumbLabel={t.opacity}
+              valueText={t.percent(settings.opacity)}
+              aria-describedby={describedBy}
+              onValueChange={([opacity]) => void setGroundLevel({ opacity }, false)}
+              onValueCommit={([opacity]) => void setGroundLevel({ opacity }, true)}
+            />
+          )}
+        />
+        <SettingRow
+          data-setting="glass-terminal-opacity"
+          label={t.terminalOpacity}
+          hint={s.hints.terminalOpacity}
+          labels={false}
+          control={({ describedBy }) => (
+            <Slider
+              className="w-40"
+              min={GROUND_TERMINAL_OPACITY_MIN}
+              max={GROUND_TERMINAL_OPACITY_MAX}
+              step={0.05}
+              value={[settings.terminalOpacity]}
+              thumbLabel={t.terminalOpacity}
+              valueText={t.percent(settings.terminalOpacity)}
+              aria-describedby={describedBy}
+              onValueChange={([terminalOpacity]) => void setGroundLevel({ terminalOpacity }, false)}
+              onValueCommit={([terminalOpacity]) => void setGroundLevel({ terminalOpacity }, true)}
+            />
+          )}
+        />
+      </SettingsGroup>
+    </>
   );
 }

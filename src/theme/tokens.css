@@ -109,6 +109,10 @@
   --dp-wait: #7A5418;
   --dp-ok: #356A44;
   --dp-danger: #9A3B2C;
+  /* The status hues as marks (a dot, a badge, a toned fill): the palette's own, never lifted by the glass (src/theme/glass.ts), so a waiting, a done and a failed mark keep their colour at any Opacity. */
+  --dp-wait-mark: #7A5418;
+  --dp-ok-mark: #356A44;
+  --dp-danger-mark: #9A3B2C;
   --dp-terminal: #0F2921;
   --dp-terminal-head: #F6F1E6;
   --dp-tray: rgba(23,63,50,0.03);
@@ -161,6 +165,9 @@
   --dp-wait: #DDAA62;
   --dp-ok: #7CC492;
   --dp-danger: #E26D6A;
+  --dp-wait-mark: #DDAA62;
+  --dp-ok-mark: #7CC492;
+  --dp-danger-mark: #E26D6A;
   --dp-terminal: #0B0B0E;
   --dp-terminal-head: #1B1B1F;
   --dp-tray: rgba(244,244,241,0.03);
@@ -191,9 +198,11 @@
    behind, a hairline of light for an edge and a line of light along the top. Inside a pane, --dp-surface, --dp-card
    and --dp-terminal-head become thin tints of the ink (--dp-glass-inner*), so what stands on a pane lifts off it the
    way a card lifts off a surface, and nothing inside it is an opaque slab.
-   Legibility first: the tint is dense enough (85%) that every text role, the status colors and the ink on the inner
-   tints keep 4.5:1 over a white picture under the least scrim the Dim slider allows (GROUND_DIM_MIN, 35%);
-   legibility.test.ts composes it. Terminal bodies stay opaque. No glows, no colored shadows: one neutral shadow
+   Legibility first: over a white picture under the least scrim the Dim slider allows (GROUND_DIM_MIN, 35%), every text
+   role, the status colors and the ink on the inner tints keep 4.5:1. At the default Opacity (60%) and below that takes
+   more than the tint's density: src/theme/glass.ts lifts the quieter inks and weakens the inner tints as
+   the Opacity falls, ground.ts writes the result on <html> and legibility.test.ts composes it. The values below are
+   the starting ones: the Opacity and Frost sliders' defaults, and the inks and tints before any lift. Terminal bodies stay opaque. No glows, no colored shadows: one neutral shadow
    under what floats (menus, popovers, dialogs). */
 :root[data-palette="glass"] {
   color-scheme: dark;
@@ -223,6 +232,9 @@
   --dp-ok: #7CC492;
   /* Expressive's danger a step lighter: it holds 4.5:1 on a pane over the brightest picture. */
   --dp-danger: #F09591;
+  --dp-wait-mark: #DDAA62;
+  --dp-ok-mark: #7CC492;
+  --dp-danger-mark: #F09591;
   --dp-terminal: #0B0B0E;
   --dp-terminal-head: #1A1C22;
   --dp-tray: rgba(244,244,241,0.03);
@@ -240,15 +252,26 @@
   /* The panes. The tint is the canvas a step lighter; the blur of the app's chrome (rails, bars, menus, dialogs, the
      Settings page) is wider than the nodes' (which move with the canvas and are blurred again on every frame of a pan:
      set --dp-glass-blur-node to none to trade their frost for speed). */
-  --dp-glass-pane: rgba(20,22,29,0.85);
+  --dp-glass-opacity: 0.6;
+  --dp-glass-frost: 20px;
+  /* The alpha of a terminal's body, 0.5 to 1, written by the Terminal opacity slider (ground.ts) for the terminal to read. */
+  --dp-terminal-opacity: 0.85;
+  --dp-glass-pane: rgba(20,22,29,0.6);
   --dp-glass-inner: rgba(244,244,241,0.04);
   --dp-glass-inner-2: rgba(244,244,241,0.06);
-  /* The hover inside a pane: the palette's own (--dp-hover), handed back to what a pane holds, whose own hover is the
-     tint lifted. */
+  /* The hover inside a pane: the ink's veil, handed back to what a pane holds; a pane's own hover is the same veil
+     over its tint (--dp-glass-hover-tone at --dp-glass-hover-alpha). The veils weaken as the Opacity falls (glass.ts). */
   --dp-glass-hover: rgba(244,244,241,0.06);
+  --dp-glass-hover-tone: #F4F4F1;
+  --dp-glass-hover-alpha: 0.06;
+  /* A selected row, a selected tab and a field, inside a pane (--dp-accent-soft, --dp-tab-on and --dp-field read them
+     there): the same veils, weakened with the Opacity. */
+  --dp-glass-soft: rgba(244,244,241,0.12);
+  --dp-glass-tab-on: rgba(244,244,241,0.1);
+  --dp-glass-field: rgba(244,244,241,0.06);
   /* What must hide what scrolls under it inside a pane (a sticky head, a list's scroll arrows): the pane as it reads
      over the canvas, opaque. */
-  --dp-glass-solid: #13151C;
+  --dp-glass-solid: #12141A;
   --dp-glass-edge: rgba(255,255,255,0.12);
   --dp-glass-light: inset 0 1px 0 rgba(255,255,255,0.07);
   --dp-glass-blur: blur(20px) saturate(1.5);

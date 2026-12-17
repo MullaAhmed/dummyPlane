@@ -24,9 +24,9 @@ export const TONE_SOFT_ALPHA = 0.1;
 export const TONE_FILL: Record<Tone, string> = {
   neutral: "bg-dp-text-2",
   info: "bg-dp-accent-ink",
-  success: "bg-dp-ok",
-  warning: "bg-dp-wait",
-  danger: "bg-dp-danger",
+  success: "bg-dp-ok-mark",
+  warning: "bg-dp-wait-mark",
+  danger: "bg-dp-danger-mark",
 };
 
 /** The text roles the library writes in. */
