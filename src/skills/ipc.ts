@@ -1,0 +1,41 @@
+import { call } from "@/ipc/invoke";
+import type { OpenedSkill, SkillCopyOutcome, SkillDraft, SkillList, SkillSource, SkillWriteOutcome } from "./types";
+
+/*
+ * The project's skills, through Rust's `skills.rs`: names and sources only cross, never paths. Writing and deleting
+ * touch dummyPlane's own folder alone (`.dummyplane/skills/`); the CLIs' folders are read, and written only by a copy
+ * the user asked for.
+ */
+
+/** Every skill of the project, dummyPlane's own first, then each CLI folder's. */
+export const listProjectSkills = (projectId: string) => call<SkillList>("skills_list", { projectId });
+
+/** One skill whole, from `source`'s folder. */
+export const readProjectSkill = (projectId: string, source: SkillSource, name: string) =>
+  call<OpenedSkill>("skills_read", { projectId, source, name });
+
+/**
+ * Writes a skill of dummyPlane's own, `.dummyplane/skills/<name>/SKILL.md`, its front matter made from the draft's
+ * name and description, if the disk still holds `expected`: null (the default) for a new skill, which never overwrites
+ * one of that name; an edit passes the version it read. A name the Agent Skills format refuses is an error
+ * (`isValidSkillName`). The Suggestions inbox calls it when the user accepts a skill suggestion.
+ */
+export const writeProjectSkill = (projectId: string, draft: SkillDraft, expected: string | null = null) =>
+  call<SkillWriteOutcome>("skills_write", {
+    projectId,
+    name: draft.name,
+    description: draft.description,
+    body: draft.body,
+    expected,
+  });
+
+/** Deletes a skill of dummyPlane's own, its whole folder, if its SKILL.md still holds `expected`. */
+export const deleteProjectSkill = (projectId: string, name: string, expected: string) =>
+  call<SkillWriteOutcome>("skills_delete", { projectId, name, expected });
+
+/**
+ * Copies a skill's whole folder from one source's folder to another's, on the user's command: into dummyPlane's own
+ * (an import) or out of it to a CLI's (an export). Never over a skill of that name already there (`exists`).
+ */
+export const copyProjectSkill = (projectId: string, name: string, from: SkillSource, to: SkillSource) =>
+  call<SkillCopyOutcome>("skills_copy", { projectId, name, from, to });

@@ -1,5 +1,5 @@
 import { lazy, type ComponentType } from "react";
-import { Bot, Menu, Network, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Bot, Menu, Network, ScrollText, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { FUNCTIONS_SHORTCUT } from "@/commands/shortcuts";
 import { keyLabel } from "@/i18n/format";
 import type { settingsMessages } from "./messages";
@@ -37,6 +37,8 @@ export interface SettingsSection {
 const AgentPresetsSection = lazy(() => import("@/agentPresets/AgentPresetsSection"));
 // Fleet types' too (`src/fleetTypes/`): it reads the agent presets, so it comes after them.
 const FleetTypesSection = lazy(() => import("@/fleetTypes/FleetTypesSection"));
+// Skills' too (`src/skills/`): the project's skills, dummyPlane's own and the CLIs' folders'.
+const SkillsSection = lazy(() => import("@/skills/SkillsSection"));
 // Menus' too: the editor of the menus' layouts (`src/menus/`).
 const MenusSection = lazy(() => import("./sections/MenusSection"));
 
@@ -45,6 +47,7 @@ export const SETTINGS_SECTIONS = [
   { id: "agents", label: (t) => t.sections.agents, icon: Bot, description: (t) => t.descriptions.agents, component: AgentsSection, layout: "form" },
   { id: "agent-presets", label: (t) => t.sections.agentPresets, icon: SlidersHorizontal, description: (t) => t.descriptions.agentPresets, component: AgentPresetsSection, layout: "full" },
   { id: "fleets", label: (t) => t.sections.fleets, icon: Network, description: (t) => t.descriptions.fleets, component: FleetTypesSection, layout: "full" },
+  { id: "skills", label: (t) => t.sections.skills, icon: ScrollText, description: (t) => t.descriptions.skills, component: SkillsSection, layout: "full" },
   { id: "menus", label: (t) => t.sections.menus, icon: Menu, description: (t) => t.descriptions.menus(keyLabel(FUNCTIONS_SHORTCUT)), component: MenusSection, layout: "full" },
 ] as const satisfies readonly SettingsSection[];
 
