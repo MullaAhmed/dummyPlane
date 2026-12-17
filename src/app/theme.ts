@@ -6,10 +6,10 @@ import { loadGroundSettings, startGround } from "./ground";
 import { appMessages } from "./messages";
 
 /**
- * Four palettes of two colors each, a canvas and an ink that is also the accent. Glass is the one whose ground is a
+ * Three palettes of two colors each, a canvas and an ink that is also the accent. Glass is the one whose ground is a
  * picture (src/app/ground.ts) under translucent, blurred surfaces; its canvas color is the ground under the picture.
  */
-export type ThemeChoice = "calm" | "electric" | "expressive" | "glass";
+export type ThemeChoice = "calm" | "expressive" | "glass";
 /** The color scheme a palette declares: `data-theme` on <html>, read by Tailwind's `dark:` and Excalidraw. */
 export type Theme = "light" | "dark";
 
@@ -24,7 +24,6 @@ export const DEFAULT_THEME: ThemeChoice = "expressive";
  */
 export const PALETTES: Record<ThemeChoice, { name: string; scheme: Theme; canvas: string; accent: string }> = {
   calm: { name: "Calm and Playful", scheme: "light", canvas: "#EDE3CC", accent: "#173F32" },
-  electric: { name: "Electric and Energetic", scheme: "dark", canvas: "#263CF5", accent: "#F4F4F1" },
   expressive: { name: "Dark and Expressive", scheme: "dark", canvas: "#101014", accent: "#F4F4F1" },
   glass: { name: "Frosted Glass", scheme: "dark", canvas: "#0E1016", accent: "#F4F4F1" },
 };
@@ -38,9 +37,9 @@ function mirror() {
   }
 }
 
-/** Anything but a known palette (missing, corrupted, an older choice) means the default palette. */
+/** Anything but a known palette (missing, corrupted, an older choice such as the removed Electric) means the default palette. */
 export function readThemeChoice(raw: unknown): ThemeChoice {
-  return raw === "calm" || raw === "electric" || raw === "expressive" || raw === "glass" ? raw : DEFAULT_THEME;
+  return raw === "calm" || raw === "expressive" || raw === "glass" ? raw : DEFAULT_THEME;
 }
 
 /**

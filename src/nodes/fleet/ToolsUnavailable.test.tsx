@@ -56,7 +56,6 @@ it("reads at 4.5:1 in every palette, its focus ring at 3:1: each text on the gro
   const tokens = readSource("theme/tokens.css");
   const palettes = {
     calm: ':root[data-palette="calm"]',
-    electric: ':root[data-palette="electric"]',
     expressive: ':root, :root[data-palette="expressive"]',
     glass: ':root[data-palette="glass"]',
   };

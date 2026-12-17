@@ -72,7 +72,7 @@ describe("the parts under a split bar", () => {
 
 describe("a split bar whose parts are states", () => {
   it("takes the status ink of each tone, so Failed reads as danger, in each palette", async () => {
-    for (const choice of ["calm", "electric", "expressive", "glass"] as const) {
+    for (const choice of ["calm", "expressive", "glass"] as const) {
       const host = await show(STATES, choice);
       const drawn = colours(host);
       const wanted = [STATUS_COLOURS[choice].success, STATUS_COLOURS[choice].info, STATUS_COLOURS[choice].warning, STATUS_COLOURS[choice].danger];

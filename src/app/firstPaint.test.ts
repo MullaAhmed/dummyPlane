@@ -17,7 +17,9 @@ function paint(stored: Record<string, string>) {
 it("paints the saved palette before the app loads, expressive by default", () => {
   expect(paint({})).toMatchObject({ dataset: { palette: "expressive", theme: "dark" }, style: { colorScheme: "dark" } });
   expect(paint({ "dp.theme": "calm" })).toMatchObject({ dataset: { palette: "calm", theme: "light" }, style: { colorScheme: "light" } });
-  expect(paint({ "dp.theme": "electric" })).toMatchObject({ dataset: { palette: "electric", theme: "dark" }, style: { colorScheme: "dark" } });
+  // Electric, a palette since removed, and anything else unknown, paint the default.
+  expect(paint({ "dp.theme": "electric" })).toMatchObject({ dataset: { palette: "expressive", theme: "dark" }, style: { colorScheme: "dark" } });
+  expect(paint({ "dp.theme": "bleu" })).toMatchObject({ dataset: { palette: "expressive", theme: "dark" }, style: { colorScheme: "dark" } });
   expect(paint({ "dp.theme": "glass" })).toMatchObject({ dataset: { palette: "glass", theme: "dark" }, style: { colorScheme: "dark" } });
 });
 

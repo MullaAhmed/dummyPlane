@@ -87,7 +87,7 @@ it("recolors the code at once when the palette changes, between the dark palette
   const before = themeStore.getState().choice;
   const keyword = () => highlightingFor(view().state, [tags.keyword]);
   try {
-    for (const palette of ["electric", "calm", "expressive", "glass"] as ThemeChoice[]) {
+    for (const palette of ["calm", "expressive", "glass"] as ThemeChoice[]) {
       await act(async () => themeStore.setState({ choice: palette }));
       expect(keyword(), palette).toBe(syntaxStyleFor(palette).style([tags.keyword]));
       expect(view().state.facet(EditorView.darkTheme), palette).toBe(palette !== "calm");

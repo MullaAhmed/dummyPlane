@@ -36,14 +36,13 @@ const MONO = "var(--font-mono)";
 
 /**
  * The strength of a tone's ground (`TONE_SOFT_ALPHA`: 10 %, as the app's own
- * badges). On electric the success, warning and danger grounds are near-identical
- * blue, so only the ink's hue sets them apart: the same as today's Badges.
+ * badges): only the ink's hue sets the tones apart, the same as today's Badges.
  */
 const SOFT = TONE_SOFT_ALPHA * 100;
 
 /** The colour tokens: what the kit's components paint with, by role. */
 function colours(choice: ThemeChoice): Theme {
-  // Text on a solid role fill (success, danger): calm's are dark (cream text), electric's and expressive's light (dark ink).
+  // Text on a solid role fill (success, danger): calm's are dark (cream text), expressive's light (dark ink).
   const onRole = choice === "calm" ? "var(--dp-on-accent)" : "var(--dp-on-role)";
   const solid = (ink: string) => ({ rest: ink, hover: mix(ink, 88, SURFACE), pressed: mix(ink, 76, SURFACE), disabled: mix(TEXT_3, 40) });
   const accent = solid(ACCENT);
@@ -244,7 +243,6 @@ const EXPRESSIVE_CHART = ["#38AAB4", "#926392", "#6B9DE5", "#F4F4F1", "#DEBCDB",
 export const CHART_COLOURS: Record<ThemeChoice, readonly string[]> = {
   //          s0         s1         s2 (hue)   s3 = ink   s4 (hue)   s5         s6
   calm: ["#6C8EAA", "#A87F93", "#316390", "#173F32", "#864D6E", "#4F4650", "#4D948D"],
-  electric: ["#AE94F0", "#45ACE6", "#56E2F1", "#F4F4F1", "#F0DAF8", "#C1DEFB", "#939BE0"],
   expressive: [...EXPRESSIVE_CHART],
   // Frosted Glass keeps expressive's ink and hues (its surfaces differ, not its colours).
   glass: [...EXPRESSIVE_CHART],
@@ -260,7 +258,6 @@ const EXPRESSIVE_STATUS = { success: "#7CC492", warning: "#DDAA62", danger: "#E2
  */
 export const STATUS_COLOURS: Record<ThemeChoice, Record<"success" | "warning" | "danger" | "info" | "neutral", string>> = {
   calm: { success: "#356A44", warning: "#7A5418", danger: "#9A3B2C", info: "#173F32", neutral: "#4D6859" },
-  electric: { success: "#AEEBBC", warning: "#F7DCA2", danger: "#FFC9C6", info: "#F4F4F1", neutral: "#CBCFF2" },
   expressive: { ...EXPRESSIVE_STATUS },
   // Frosted Glass keeps expressive's inks but for the two its tokens lift to read on the glass: danger and the third text ink.
   glass: { ...EXPRESSIVE_STATUS, danger: "#F09591", neutral: "#ADAFB5" },

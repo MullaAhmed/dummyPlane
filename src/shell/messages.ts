@@ -136,7 +136,7 @@ export const shellMessages = defineMessages(
     searchField: { project: "Search for a project", inProject: (name: string) => `Search in ${name}`, shortcut: "Ctrl+P" },
     settings: {
       theme: "Theme",
-      palettes: { calm: "Calm and Playful", electric: "Electric and Energetic", expressive: "Dark and Expressive", glass: "Frosted Glass" },
+      palettes: { calm: "Calm and Playful", expressive: "Dark and Expressive", glass: "Frosted Glass" },
       system: "System",
       light: "Light (Ivory)",
       dark: "Dark (Clay)",

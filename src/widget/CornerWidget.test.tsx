@@ -127,11 +127,11 @@ describe("the corner widget", () => {
 
   it("wears the main window's palette, and ignores one it cannot read", () => {
     const element = document.createElement("html");
-    wearPalette({ palette: "electric", scheme: "dark" }, element);
-    expect(element.dataset).toMatchObject({ palette: "electric", theme: "dark" });
+    wearPalette({ palette: "glass", scheme: "dark" }, element);
+    expect(element.dataset).toMatchObject({ palette: "glass", theme: "dark" });
     wearPalette({ palette: "x\" onload", scheme: "dark" }, element);
     wearPalette({ palette: "calm", scheme: "dim" as never }, element);
-    expect(element.dataset.palette).toBe("electric");
+    expect(element.dataset.palette).toBe("glass");
   });
 
   it("is a page of its own that loads none of the canvas, the terminals or the app's stores", () => {

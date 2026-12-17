@@ -22,7 +22,6 @@ const kitCss = readSource("openui/kit/kit.css");
 const tokens = readSource("theme/tokens.css");
 const BLOCKS: Record<ThemeChoice, string> = {
   calm: ':root[data-palette="calm"]',
-  electric: ':root[data-palette="electric"]',
   expressive: ':root, :root[data-palette="expressive"]',
   glass: ':root[data-palette="glass"]',
 };
@@ -159,7 +158,7 @@ describe("the theme the kit is given", () => {
   });
 
   it("draws without a shadow, and with the radii the app uses", () => {
-    const t = kitTheme("electric") as Record<string, string>;
+    const t = kitTheme("expressive") as Record<string, string>;
     for (const key of ["shadow0", "shadowS", "shadowM", "shadowL", "shadowXl", "shadow2xl", "shadow3xl"]) expect(t[key]).toBe("none");
     expect([t.radiusS, t.radiusM, t.radiusL, t.radiusXl]).toEqual(["4px", "6px", "8px", "12px"]);
   });

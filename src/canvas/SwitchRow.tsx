@@ -5,7 +5,7 @@ import { keepCanvasFocus } from "./PanelAction";
 
 /**
  * The panel's switches, off: an outlined track (the control's 3:1 boundary) and a smaller knob in the muted ink, where
- * the shared switch fills the track with that boundary's ink, which calm and electric read as nearly on. On, the
+ * the shared switch fills the track with that boundary's ink, which calm reads as nearly on. On, the
  * shared look: the track in the accent, the knob full size. The knob's size eases with its slide (a scale). Its hit area
  * reaches 8 px past it at each side, the room its row and its list keep (the shared 12 would overflow them sideways).
  */

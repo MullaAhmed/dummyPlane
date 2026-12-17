@@ -7,12 +7,11 @@
  *   the off-white ink of the dark palettes, calm's cream canvas (its green ink
  *   would not show on the green body). `white` and `brightBlack` (dim text,
  *   hints) are that color a step and two steps toward the terminal's body,
- *   mixed in OKLab, so the dim text of electric is blue and calm's is sage.
+ *   mixed in OKLab, so calm's dim text is sage.
  *   `black` is the body a step lighter.
  * - The six hues are tuned per palette in OKLCH: calm's earthy and low in
- *   chroma (terracotta, leaf, wheat, slate, dusty rose, sea glass), electric's
- *   vivid (coral, mint, sun, sky, orchid, aqua), expressive's matched to its
- *   status colors. In each, red, green and yellow sit within 10° of the hue of
+ *   chroma (terracotta, leaf, wheat, slate, dusty rose, sea glass),
+ *   expressive's matched to its status colors. In each, red, green and yellow sit within 10° of the hue of
  *   the palette's danger, ok and wait. Each reads at 5.4:1 at least on the body,
  *   its bright variant (bold text is drawn in it) lighter still, and no two of
  *   the six are closer than 0.07 in OKLab.
@@ -88,34 +87,6 @@ const TERMINAL_THEMES: Record<ThemeChoice, TerminalTheme> = {
     brightMagenta: "#EFADD1",
     brightCyan: "#7BD3CD",
     brightWhite: "#EDE3CC",
-  },
-  electric: {
-    background: "#0D1556",
-    foreground: "#F4F4F1",
-    cursor: "#F4F4F1",
-    cursorAccent: "#0D1556",
-    selectionBackground: "#525884",
-    selectionInactiveBackground: "#373D72",
-    selectionForeground: "#F4F4F1",
-    scrollbarSliderBackground: "#F4F4F147",
-    scrollbarSliderHoverBackground: "#F4F4F170",
-    scrollbarSliderActiveBackground: "#F4F4F18C",
-    black: "#1C2B6C",
-    red: "#FC7981",
-    green: "#2DB86C",
-    yellow: "#D7AF05",
-    blue: "#549EE6",
-    magenta: "#CE86EB",
-    cyan: "#0AB6C5",
-    white: "#C0C6D3",
-    brightBlack: "#7E8BAB",
-    brightRed: "#FF969A",
-    brightGreen: "#51D486",
-    brightYellow: "#E7BE21",
-    brightBlue: "#72B8FE",
-    brightMagenta: "#E5A5FE",
-    brightCyan: "#42D2E2",
-    brightWhite: "#F4F4F1",
   },
   expressive: { ...EXPRESSIVE },
   /** Frosted Glass keeps expressive's ink, hues and body: only its surfaces are glass. */

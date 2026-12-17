@@ -22,7 +22,6 @@ const SOURCES = sourceFiles();
 
 const PALETTES = {
   calm: ':root[data-palette="calm"]',
-  electric: ':root[data-palette="electric"]',
   expressive: ':root, :root[data-palette="expressive"]',
   glass: ':root[data-palette="glass"]',
 };
@@ -79,12 +78,10 @@ function slotClasses(file: string, slot: string): string {
 }
 
 describe("focus rings clear 3:1 in every palette", () => {
-  it("composites like the audit measured: calm /50 on a surface 2.71, /70 4.51; electric /70 on the canvas 3.79", () => {
+  it("composites like the audit measured: calm /50 on a surface 2.71, /70 4.51", () => {
     const calm = blockOf(PALETTES.calm);
-    const electric = blockOf(PALETTES.electric);
     expect(ringOn(calm, "--dp-accent", 0.5, color(calm["--dp-surface"]).rgb)).toBeCloseTo(2.71, 2);
     expect(ringOn(calm, "--dp-accent", 0.7, color(calm["--dp-surface"]).rgb)).toBeCloseTo(4.51, 2);
-    expect(ringOn(electric, "--dp-accent", 0.7, color(electric["--dp-canvas"]).rgb)).toBeCloseTo(3.79, 2);
   });
 
   it("draws the shared ring in the accent at /70, which every ground of every palette reads at 3:1 or more", () => {

@@ -31,10 +31,9 @@ afterEach(() => {
 });
 
 describe("palettes", () => {
-  it("are four, each with its English name and the color scheme it declares", () => {
-    expect(Object.keys(PALETTES).sort()).toEqual(["calm", "electric", "expressive", "glass"]);
+  it("are three, each with its English name and the color scheme it declares", () => {
+    expect(Object.keys(PALETTES).sort()).toEqual(["calm", "expressive", "glass"]);
     expect(PALETTES.calm).toMatchObject({ name: "Calm and Playful", scheme: "light" });
-    expect(PALETTES.electric).toMatchObject({ name: "Electric and Energetic", scheme: "dark" });
     expect(PALETTES.expressive).toMatchObject({ name: "Dark and Expressive", scheme: "dark" });
     expect(PALETTES.glass).toMatchObject({ name: "Frosted Glass", scheme: "dark" });
   });
@@ -53,13 +52,12 @@ describe("palettes", () => {
 describe("reading the saved settings", () => {
   it("reads each palette id as it is", () => {
     expect(readThemeChoice("calm")).toBe("calm");
-    expect(readThemeChoice("electric")).toBe("electric");
     expect(readThemeChoice("expressive")).toBe("expressive");
     expect(readThemeChoice("glass")).toBe("glass");
   });
 
   it("falls back to expressive for anything else, including the old system, light and dark choices", () => {
-    for (const old of ["system", "light", "dark"]) expect(readThemeChoice(old)).toBe("expressive");
+    for (const old of ["system", "light", "dark", "electric"]) expect(readThemeChoice(old)).toBe("expressive");
     for (const junk of ["bleu", 3, null, undefined, {}]) expect(readThemeChoice(junk)).toBe("expressive");
   });
 });
@@ -78,9 +76,6 @@ describe("startTheme", () => {
     expect(root.dataset.palette).toBe("calm");
     expect(root.dataset.theme).toBe("light");
     expect(root.style.colorScheme).toBe("light");
-    themeStore.setState({ choice: "electric" });
-    expect(root.dataset.palette).toBe("electric");
-    expect(root.dataset.theme).toBe("dark");
     themeStore.setState({ choice: "glass" });
     expect(root.dataset.palette).toBe("glass");
     expect(root.dataset.theme).toBe("dark");
@@ -129,6 +124,20 @@ describe("loadThemeSettings", () => {
     expect(themeStore.getState()).toEqual({ choice: "expressive" });
   });
 
+  it("reads a saved Electric (a palette since removed) as expressive, and mirrors that for the first paint", async () => {
+    localStorage.setItem("dp.theme", "electric");
+    mockIPC((cmd, args) => {
+      if (cmd !== "get_setting") return;
+      return (args as { key: string }).key === "ui.theme" ? "electric" : null;
+    });
+    startTheme();
+    await loadThemeSettings();
+    expect(themeStore.getState()).toEqual({ choice: "expressive" });
+    expect(root.dataset.palette).toBe("expressive");
+    expect(root.dataset.theme).toBe("dark");
+    expect(localStorage.getItem("dp.theme")).toBe("expressive");
+  });
+
   it("keeps the defaults, without error, when the settings are unreadable or cannot be read", async () => {
     mockIPC((cmd) => (cmd === "get_setting" ? 42 : undefined));
     await loadThemeSettings();
@@ -163,8 +172,8 @@ describe("changing the settings", () => {
       throw new Error("disk full");
     });
     startTheme();
-    await setThemeChoice("electric");
-    expect(root.dataset.palette).toBe("electric");
+    await setThemeChoice("calm");
+    expect(root.dataset.palette).toBe("calm");
     expect(errorToasts(error)).toEqual([{ title: "Could not save the setting", description: expect.stringContaining("It applies until dummyPlane restarts") }]);
   });
 });

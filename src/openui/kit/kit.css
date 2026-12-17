@@ -134,8 +134,8 @@
 
   /*
    * The verdict (`overrides/Callout.tsx`): a pane on its tone's tint, edged in the tone, its mark in the tone's ink. The
-   * tint is the Tags' own strength (10 %, `TONE_SOFT_ALPHA`); on electric the three tints are near the same blue, so the
-   * edge and the mark's shape say the tone there. The words are in the text ink: a tone is never coloured text.
+   * tint is the Tags' own strength (10 %, `TONE_SOFT_ALPHA`); the tints are faint, so the
+   * edge and the mark's shape say the tone as well. The words are in the text ink: a tone is never coloured text.
    */
   .dp-callout {
     --dp-tone: var(--dp-text-2);
@@ -296,7 +296,7 @@
   }
 
   /*
-   * A Tag: a compact chip, 22 px, at 500, with a faint edge of its own ink so that it holds on electric, where the tints
+   * A Tag: a compact chip, 22 px, at 500, with a faint edge of its own ink so that it holds where the tints
    * are near the surface. A neutral Tag is a label, in the secondary ink.
    */
   .openui-tag {

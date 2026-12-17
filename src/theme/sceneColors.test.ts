@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { PALETTES, type ThemeChoice } from "@/app/theme";
+import type { ThemeChoice } from "@/app/theme";
 import { ROLES } from "@/agents/roles";
 import { contrast, oklch } from "./colorMath";
 import { cssBlock, readSource } from "./cssBlocks";
@@ -38,7 +38,6 @@ describe("colors in each theme", () => {
 
   it("exports a PNG in the palette on screen: its scheme and its canvas color", () => {
     expect(exportBackground("calm")).toEqual({ exportWithDarkMode: false, viewBackgroundColor: "#EDE3CC" });
-    expect(exportBackground("electric")).toEqual({ exportWithDarkMode: true, viewBackgroundColor: "#4e99ff" });
     expect(exportBackground("expressive")).toEqual({ exportWithDarkMode: true, viewBackgroundColor: toSceneColor("#101014") });
     // Frosted Glass is dark too, and exports on its canvas color (the ground under its picture), not on the picture.
     expect(exportBackground("glass")).toEqual({ exportWithDarkMode: true, viewBackgroundColor: toSceneColor("#0E1016") });
@@ -51,22 +50,13 @@ describe("colors in each theme", () => {
     };
     expect(shown("calm")).toBe("#EDE3CC");
     expect(shown("expressive")).toBe("#121212");
-    expect(shown("electric")).toBe("#3878d0");
-    expect(distance(shown("electric"), PALETTES.electric.canvas)).toBeLessThan(distance("#384e8a", PALETTES.electric.canvas));
   });
 });
-
-/** Squared RGB distance between two #rrggbb colors. */
-function distance(a: string, b: string): number {
-  const channels = (hex: string) => [0, 2, 4].map((i) => parseInt(hex.slice(i + 1, i + 3), 16));
-  return channels(a).reduce((sum, c, i) => sum + (c - channels(b)[i]) ** 2, 0);
-}
 
 describe("the groups' role colours, on their frames and their marks", () => {
   const tokens = readSource("theme/tokens.css");
   const palettes = {
     calm: cssBlock(tokens, ':root[data-palette="calm"]'),
-    electric: cssBlock(tokens, ':root[data-palette="electric"]'),
     expressive: cssBlock(tokens, ':root, :root[data-palette="expressive"]'),
     glass: cssBlock(tokens, ':root[data-palette="glass"]'),
   };

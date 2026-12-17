@@ -1,4 +1,4 @@
-/* Design tokens (spec identité §4.2): four palettes of two colors each, a ground
+/* Design tokens (spec identité §4.2): three palettes of two colors each, a ground
    (the canvas) and an ink. The ink writes the text and is the accent as well
    (--dp-accent, --dp-accent-ink, --dp-secondary, --dp-draw): buttons, selection,
    focus, wires, the pen. Text on an accent fill (--dp-on-accent) is in the ground
@@ -11,16 +11,16 @@
    stand outside the two.
    No glows, no colored shadows: depth is surface steps and hairlines, plus one
    small neutral shadow under floating things in the light palette. In the
-   calm, electric and expressive palettes every surface is opaque: no glass, no
+   calm and expressive palettes every surface is opaque: no glass, no
    transparency switch. Two exceptions, both the user's choice: the radial dial
    (src/radial) is glass in every palette, its wedges and hub translucent tints
-   of the palette over a blur of what lies behind (--dp-dial-*); and the fourth
+   of the palette over a blur of what lies behind (--dp-dial-*); and the third
    palette, Glass, is glass throughout, its panes frosted over a picture
    (--dp-glass-*, --dp-ground-*, at the end of this file).
    src/app/theme.ts writes the palette on <html data-palette> and its scheme on
    <html data-theme>. */
 
-/* Shared by the four palettes: calm, electric, expressive and glass. */
+/* Shared by the three palettes: calm, expressive and glass. */
 :root {
   /* Shared motion tokens. Use them instead of ad-hoc easings and durations.
      ease-out: the one curve, starts fast so UI feels responsive.
@@ -100,7 +100,7 @@
   --dp-accent-ink: #173F32;
   --dp-accent-soft: rgba(23,63,50,0.12);
   /* Selected text (index.css ::selection): the ink's tint under the ink, which keeps 4.5:1 on every
-     ground; electric's is lighter, its blue canvas would drop the text under 4.5:1. legibility.test.ts. */
+     ground. legibility.test.ts. */
   --dp-selection: rgba(23,63,50,0.28);
   --dp-on-accent: #EDE3CC;
   --dp-on-role: #1F1E1D;
@@ -130,55 +130,6 @@
   --dp-scrim: rgba(15,41,33,0.25);
 }
 
-/* Blue #263CF5 and off-white #F4F4F1. Surfaces and terminals are the blue
-   deepened, so that every text role keeps its contrast on them. */
-:root[data-palette="electric"] {
-  color-scheme: dark;
-  --dp-canvas: #263CF5;
-  --dp-dot: rgba(244,244,241,0.07);
-  --dp-surface: #1C2ECC;
-  --dp-card: #2034DE;
-  --dp-field: rgba(244,244,241,0.05);
-  --dp-line: rgba(244,244,241,0.1);
-  /* A control's own boundary (fields, select triggers): the ink at 3:1 or more on every ground
-     (WCAG 1.4.11), where --dp-line, a divider, reads 1.2:1. legibility.test.ts computes it. */
-  --dp-line-strong: rgba(244,244,241,0.6);
-  --dp-hover: rgba(244,244,241,0.06);
-  --dp-text: #F4F4F1;
-  --dp-text-2: #E4E5F1;
-  --dp-text-3: #CBCFF2;
-  --dp-secondary: #F4F4F1;
-  --dp-accent: #F4F4F1;
-  --dp-accent-ink: #F4F4F1;
-  --dp-accent-soft: rgba(244,244,241,0.12);
-  /* Selected text (index.css ::selection): the ink's tint under the ink, which keeps 4.5:1 on every
-     ground; electric's is lighter, its blue canvas would drop the text under 4.5:1. legibility.test.ts. */
-  --dp-selection: rgba(244,244,241,0.16);
-  --dp-on-accent: #263CF5;
-  --dp-on-role: #1F1E1D;
-  --dp-on-wait: #1F1E1D;
-  --dp-wait: #F7DCA2;
-  --dp-ok: #AEEBBC;
-  --dp-danger: #FFC9C6;
-  --dp-terminal: #0D1556;
-  --dp-terminal-head: #1D2DB8;
-  --dp-tray: rgba(244,244,241,0.03);
-  --dp-tab-on: rgba(244,244,241,0.08);
-  /* Dark: depth is surface steps and hairlines, no shadow. */
-  --dp-shadow: 0 0 #0000;
-  --dp-float-shadow: 0 0 #0000;
-  /* The radial dial, glass: the blue deepened for the wedges, a step toward the canvas for the hub and a greyed wedge,
-     each a translucent tint over the blur; no shadow. */
-  --dp-dial-wedge: rgba(28,46,204,0.78);
-  --dp-dial-wedge-off: rgba(34,54,228,0.62);
-  --dp-dial-hub: rgba(32,52,222,0.8);
-  --dp-dial-edge: rgba(244,244,241,0.22);
-  --dp-dial-shadow: transparent;
-  --dp-draw: #F4F4F1;
-  /* Dialog and sheet veil: the deep blue of the canvas, darker than the default. */
-  --dp-scrim: rgba(0,0,20,0.3);
-}
-
 /* Near-black #101014 and off-white #F4F4F1. Surfaces, cards and the terminal
    head are the black a few steps toward the off-white, the terminal the black
    deepened. */
@@ -202,7 +153,7 @@
   --dp-accent-ink: #F4F4F1;
   --dp-accent-soft: rgba(244,244,241,0.12);
   /* Selected text (index.css ::selection): the ink's tint under the ink, which keeps 4.5:1 on every
-     ground; electric's is lighter, its blue canvas would drop the text under 4.5:1. legibility.test.ts. */
+     ground. legibility.test.ts. */
   --dp-selection: rgba(244,244,241,0.28);
   --dp-on-accent: #101014;
   --dp-on-role: #1F1E1D;

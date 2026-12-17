@@ -6,7 +6,7 @@
 // Nothing else is read, not even an older version's transparency choice.
 (function () {
   var root = document.documentElement;
-  var schemes = { calm: "light", electric: "dark", expressive: "dark", glass: "dark" };
+  var schemes = { calm: "light", expressive: "dark", glass: "dark" };
   var grounds = { aurora: true, dusk: true, tide: true, graphite: true, image: true };
   var choice = null;
   var ground = null;

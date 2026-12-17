@@ -1,6 +1,6 @@
 /**
  * The colours generated output is drawn in: the palette's own roles, so an
- * agent's output follows calm, electric, expressive and glass like the rest of the
+ * agent's output follows calm, expressive and glass like the rest of the
  * app. Every ink here reads at 4.5:1 on every ground in every palette
  * (src/theme/legibility.test.ts checks these very tables).
  */

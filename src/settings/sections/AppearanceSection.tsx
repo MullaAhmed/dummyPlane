@@ -35,7 +35,7 @@ function Preview({ palette, chosen }: { palette: ThemeChoice; chosen: boolean })
   );
 }
 
-/** Appearance: the theme, one of the four palettes, as the gear menu offers it. */
+/** Appearance: the theme, one of the three palettes, as the gear menu offers it. */
 export function AppearanceSection() {
   const t = useMessages(shellMessages).settings;
   const hints = useMessages(settingsMessages).hints;

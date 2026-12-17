@@ -127,7 +127,7 @@ it("recolors the wires when the palette changes, though the scene did not", () =
   const api = canvas(() => scene);
   scheduleWireUpkeep(api, scene);
   expect(frames).toHaveLength(0);
-  themeStore.setState({ choice: "electric" });
+  themeStore.setState({ choice: "expressive" });
   scheduleWireUpkeep(api, scene);
   expect(frames).toHaveLength(1);
 });

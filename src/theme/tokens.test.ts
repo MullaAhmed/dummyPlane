@@ -8,7 +8,6 @@ const index = readSource("index.css");
 /** The selector of each palette's block. `expressive` is also the `:root` default. */
 export const PALETTE_SELECTORS = {
   calm: ':root[data-palette="calm"]',
-  electric: ':root[data-palette="electric"]',
   expressive: ':root, :root[data-palette="expressive"]',
   glass: ':root[data-palette="glass"]',
 } as const;
@@ -17,12 +16,11 @@ export type PaletteId = keyof typeof PALETTE_SELECTORS;
 /** The user's hex values, kept exactly: each palette is two colors, the canvas and the ink, which is also the accent. */
 const MAIN: Record<PaletteId, Record<string, string>> = {
   calm: { "--dp-canvas": "#EDE3CC", "--dp-secondary": "#173F32", "--dp-accent": "#173F32" },
-  electric: { "--dp-canvas": "#263CF5", "--dp-secondary": "#F4F4F1", "--dp-accent": "#F4F4F1" },
   expressive: { "--dp-canvas": "#101014", "--dp-secondary": "#F4F4F1", "--dp-accent": "#F4F4F1" },
   glass: { "--dp-canvas": "#0E1016", "--dp-secondary": "#F4F4F1", "--dp-accent": "#F4F4F1" },
 };
 
-const SCHEME: Record<PaletteId, "light" | "dark"> = { calm: "light", electric: "dark", expressive: "dark", glass: "dark" };
+const SCHEME: Record<PaletteId, "light" | "dark"> = { calm: "light", expressive: "dark", glass: "dark" };
 
 /** Every token the components read, in each palette. */
 const REQUIRED = [
@@ -135,7 +133,7 @@ describe("design tokens", () => {
     }
   });
 
-  it("declares the color scheme of each palette: calm light, electric, expressive and glass dark", () => {
+  it("declares the color scheme of each palette: calm light, expressive and glass dark", () => {
     for (const palette of Object.keys(SCHEME) as PaletteId[]) expect(schemeOf(palette), palette).toBe(SCHEME[palette]);
   });
 

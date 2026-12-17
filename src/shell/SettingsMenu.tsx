@@ -65,7 +65,7 @@ function Swatch({ palette }: { palette: ThemeChoice }) {
 }
 
 /**
- * Gear menu: the shortcuts to the settings changed most, nine rows, none a submenu or a dialog. The theme first; then
+ * Gear menu: the shortcuts to the settings changed most, eight rows, none a submenu or a dialog. The theme first; then
  * four switches (Auto-arrange, Go to agents that ask, Windows notifications, Model router); then the way to the
  * Settings page, which holds every setting, these included (`src/settings`).
  */

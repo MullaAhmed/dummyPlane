@@ -13,7 +13,6 @@ const tokens = readSource("theme/tokens.css");
 
 const PALETTES = {
   calm: ':root[data-palette="calm"]',
-  electric: ':root[data-palette="electric"]',
   expressive: ':root, :root[data-palette="expressive"]',
   // Glass's opaque grounds: what a surface reads as outside a pane. Its panes are measured over a picture at the end.
   glass: ':root[data-palette="glass"]',
@@ -180,9 +179,9 @@ describe("a floating surface stacked on another has an edge of its own in the da
     for (const mark of ["data-decision-toast", "data-resume-toast"]) expect(selector, mark).toContain(`[${mark}]`);
     expect(readSource("shell/DecisionToast.tsx")).toContain("data-decision-toast");
     expect(readSource("agents/ResumeAllToast.tsx")).toContain("data-resume-toast");
-    // Each selector of the list is keyed on the scheme, which theme.ts writes: dark exactly for electric, expressive and glass, calm keeps its hairline and its shadow.
+    // Each selector of the list is keyed on the scheme, which theme.ts writes: dark exactly for expressive and glass, calm keeps its hairline and its shadow.
     expect(selector.split(/,(?![^(]*\))/).every((part) => part.trim().startsWith(':root[data-theme="dark"] '))).toBe(true);
-    expect(DARK.map(([palette]) => palette)).toEqual(["electric", "expressive", "glass"]);
+    expect(DARK.map(([palette]) => palette)).toEqual(["expressive", "glass"]);
     expect(SCHEMES.calm.scheme).toBe("light");
     expect(cssBlock(readSource("index.css"), "@theme inline")["--color-dp-line-strong"]).toBe("var(--dp-line-strong)");
   });
@@ -242,7 +241,6 @@ describe("selected text in the canvas's own editors reads as shown, after the da
   /** The block that carries each palette's pair: a dark palette's sits under `.theme--dark`, where Excalidraw's filter runs. */
   const BLOCKS: Record<ThemeChoice, string> = {
     calm: ':root[data-palette="calm"] .excalidraw.excalidraw',
-    electric: ':root[data-palette="electric"] .excalidraw.excalidraw.theme--dark',
     expressive: ":root .excalidraw.excalidraw.theme--dark",
     // Glass has no block of its own: expressive's, on :root, is the one its dark scene reads.
     glass: ":root .excalidraw.excalidraw.theme--dark",
@@ -285,10 +283,9 @@ describe("selected text in the canvas's own editors reads as shown, after the da
       const { fill, ink } = editorSelection(palette);
       const canvas = t["--dp-canvas"];
       expect(contrast(fill, canvas), `${palette} fill against the canvas`).toBeGreaterThanOrEqual(contrast(over(canvas, t["--dp-accent-soft"]), canvas));
-      // The ink the filter reaches is at most #ededed: near the palette's ink, not equal. Electric's saturated blue is
-      // out of the filter's reach too, so its tint shows duller (#5163b9 for #4759f4, 0.096); the others are all but exact.
+      // The ink the filter reaches is at most #ededed: near the palette's ink, not equal; the fill is all but exact.
       expect(oklabDistance(ink, t["--dp-text"]), `${palette} ink against the ink`).toBeLessThan(0.03);
-      expect(oklabDistance(fill, over(canvas, t["--dp-selection"])), `${palette} fill against the app's selection`).toBeLessThan(palette === "electric" ? 0.12 : 0.02);
+      expect(oklabDistance(fill, over(canvas, t["--dp-selection"])), `${palette} fill against the app's selection`).toBeLessThan(0.02);
     }
   });
 
@@ -511,8 +508,8 @@ describe("states the opacity hid: each pair measured in every palette, composite
       expect(contrast(t["--dp-text-3"], t["--dp-surface"]), `${palette} hint on the title bar`).toBeGreaterThanOrEqual(4.5);
       expect(contrast(t["--dp-text-3"], over(t["--dp-surface"], t["--dp-hover"])), `${palette} hint under the pointer`).toBeGreaterThanOrEqual(4.5);
     });
-    // What it read before, the button's text-2 at 70 % over the surface: the audit's 3.67:1 in calm and 4.27:1 in electric.
-    for (const palette of ["calm", "electric"] as const) {
+    // What it read before, the button's text-2 at 70 % over the surface: the audit's 3.67:1 in calm.
+    for (const palette of ["calm"] as const) {
       const t = cssBlock(tokens, PALETTES[palette]);
       expect(contrast(blend(t["--dp-surface"], t["--dp-text-2"], 0.7), t["--dp-surface"]), `${palette} the old hint`).toBeLessThan(4.5);
     }
@@ -538,11 +535,6 @@ describe("states the opacity hid: each pair measured in every palette, composite
       // The card's own suggestion, for the record: text-3 on the tooltip's ground does not read in any palette.
       expect(contrast(t["--dp-text-3"], t["--dp-text"]), `${palette} text-3 on the tooltip`).toBeLessThan(4.5);
     });
-    // The step below (/80) is what electric cannot carry: the alpha chosen is the least that holds.
-    const electric = cssBlock(tokens, PALETTES.electric);
-    expect(contrast(blend(electric["--dp-text"], electric["--dp-canvas"], 0.8), electric["--dp-text"])).toBeLessThan(4.5);
-    // The audit's number: opacity-70 read 3.60:1 there.
-    expect(contrast(blend(electric["--dp-text"], electric["--dp-canvas"], 0.7), electric["--dp-text"])).toBeCloseTo(3.6, 1);
   });
 
   it("rings a stopped agent's dot in text-3 at full strength: 3:1 on every ground, and still a step quieter than idle's text-2", () => {

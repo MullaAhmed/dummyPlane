@@ -57,13 +57,6 @@
   --editor-selection-ink: #000000;
 }
 
-/* Electric's canvas is a saturated blue: the filter cannot show the ink's tint over it (#4759f4),
-   the nearest it shows is #5163b9 (stored #869bff), still 4.68:1 under the #ededed ink. */
-:root[data-palette="electric"] .excalidraw.excalidraw.theme--dark {
-  --editor-selection: #869bff;
-  --editor-selection-ink: #000000;
-}
-
 /* Calm is light: Excalidraw applies no filter, so these are the colors as shown, the ink's 28 %
    tint over the cream canvas as a solid fill, and the ink. */
 :root[data-palette="calm"] .excalidraw.excalidraw {

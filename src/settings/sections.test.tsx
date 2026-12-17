@@ -85,7 +85,7 @@ it("holds every setting the gear menu offered, each in its section", async () =>
     ],
     agents: ["Default agent", "Sub-agents as terminals", "Stop finished agents", "Model router"],
     // Themes: the palettes, out of General since the Glass palette brought its background.
-    themes: ["Calm and Playful", "Electric and Energetic", "Dark and Expressive", "Frosted Glass"],
+    themes: ["Calm and Playful", "Dark and Expressive", "Frosted Glass"],
   };
   for (const [section, wanted] of Object.entries(expected)) {
     const text = (await show(section as SettingsSectionId)).textContent ?? "";
@@ -97,12 +97,12 @@ it("holds every setting the gear menu offered, each in its section", async () =>
 });
 
 describe("Themes", () => {
-  it("offers the four palettes as one choice, the current one marked, and no background under another palette than Glass", async () => {
-    themeStore.setState({ choice: "electric" });
+  it("offers the three palettes as one choice, the current one marked, and no background under another palette than Glass", async () => {
+    themeStore.setState({ choice: "calm" });
     const content = await show("themes");
     const options = [...content.querySelectorAll<HTMLElement>("[data-palette-choice]")];
-    expect(options.map((option) => option.getAttribute("aria-label"))).toEqual(["Calm and Playful", "Electric and Energetic", "Dark and Expressive", "Frosted Glass"]);
-    expect(options.map((option) => option.getAttribute("aria-checked"))).toEqual(["false", "true", "false", "false"]);
+    expect(options.map((option) => option.getAttribute("aria-label"))).toEqual(["Calm and Playful", "Dark and Expressive", "Frosted Glass"]);
+    expect(options.map((option) => option.getAttribute("aria-checked"))).toEqual(["true", "false", "false"]);
     expect(names(content)).not.toContain(undefined);
     expect(content.querySelector("[data-ground-preview]")).toBeNull();
     expect((await show("general")).querySelector("[data-palette-choice]")).toBeNull();

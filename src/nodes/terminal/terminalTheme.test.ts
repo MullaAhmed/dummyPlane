@@ -7,13 +7,12 @@ import { cssBlock, readSource } from "@/theme/cssBlocks";
 import { followPalette, TERMINAL_THEMES, terminalThemeFor, type TerminalTheme } from "./terminalTheme";
 
 const tokens = readSource("theme/tokens.css");
-const PALETTE_NAMES: ThemeChoice[] = ["calm", "electric", "expressive", "glass"];
+const PALETTE_NAMES: ThemeChoice[] = ["calm", "expressive", "glass"];
 /** The palettes whose colors are their own: Frosted Glass keeps expressive's ink, hues and body. */
-const OWN_PALETTES: ThemeChoice[] = ["calm", "electric", "expressive"];
+const OWN_PALETTES: ThemeChoice[] = ["calm", "expressive"];
 /** The token blocks of tokens.css, one per palette (expressive's is also the default `:root`). */
 const SELECTORS: Record<ThemeChoice, string> = {
   calm: ':root[data-palette="calm"]',
-  electric: ':root[data-palette="electric"]',
   expressive: ':root, :root[data-palette="expressive"]',
   glass: ':root[data-palette="glass"]',
 };
@@ -49,7 +48,7 @@ it("leaves none of xterm's default colors: each palette sets the same full theme
 });
 
 it("writes the text, the cursor and the selected text in the palette's light color", () => {
-  const light = { calm: "#EDE3CC", electric: "#F4F4F1", expressive: "#F4F4F1", glass: "#F4F4F1" };
+  const light = { calm: "#EDE3CC", expressive: "#F4F4F1", glass: "#F4F4F1" };
   for (const palette of PALETTE_NAMES) {
     const t = terminalThemeFor(palette);
     expect([t.foreground, t.cursor, t.selectionForeground, t.brightWhite], palette).toEqual(Array(4).fill(light[palette]));
@@ -222,7 +221,7 @@ describe("terminals follow the palette chosen in Settings", () => {
     const term = fakeTerminal();
     const stop = followPalette(store, () => [term]);
     stop();
-    store.setState({ choice: "electric" });
+    store.setState({ choice: "calm" });
     expect(term.options.theme).toEqual(terminalThemeFor("expressive"));
   });
 

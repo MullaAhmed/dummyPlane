@@ -13,7 +13,6 @@ const panel = readSource("review/ReviewPanel.tsx");
 
 const PALETTES = {
   calm: ':root[data-palette="calm"]',
-  electric: ':root[data-palette="electric"]',
   expressive: ':root, :root[data-palette="expressive"]',
   glass: ':root[data-palette="glass"]',
 };

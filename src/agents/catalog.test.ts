@@ -59,7 +59,6 @@ describe("an agent's mark carries it at 3:1 on every ground it sits on, in every
   const tokens = readSource("theme/tokens.css");
   const PALETTES = {
     calm: ':root[data-palette="calm"]',
-    electric: ':root[data-palette="electric"]',
     expressive: ':root, :root[data-palette="expressive"]',
     glass: ':root[data-palette="glass"]',
   } as const;

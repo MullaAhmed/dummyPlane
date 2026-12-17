@@ -16,7 +16,7 @@ import { cellText, FOLD_ROWS, FOLD_SLACK, isElement, isNumericColumn, sortRows, 
  * `Table([Col(label, data, type?)])`, the kit's own signature, drawn with the
  * kit's table parts (card B2 of the output-nodes plan). What the kit does not
  * do is what dummyPlane's own table always did, and the kit's ten-row pager
- * (grey on grey, 1.88:1 on electric) is gone with it:
+ * (grey on grey, 1.88:1) is gone with it:
  *
  * - a click on a header sorts by that column, again the other way, a third
  *   time as written; blanks stay last;

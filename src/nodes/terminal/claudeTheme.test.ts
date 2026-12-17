@@ -15,7 +15,7 @@ const theme = JSON.parse(readSource("../src-tauri/src/agents/claude_theme.json")
   base: string;
   overrides: Record<string, string>;
 };
-const PALETTES: ThemeChoice[] = ["calm", "electric", "expressive", "glass"];
+const PALETTES: ThemeChoice[] = ["calm", "expressive", "glass"];
 
 /** What `dark-ansi` draws a key in, before the overrides (Claude Code 2.1.322). */
 const DARK_ANSI: Record<string, string> = {
