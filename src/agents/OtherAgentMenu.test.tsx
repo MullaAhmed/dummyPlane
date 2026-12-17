@@ -50,7 +50,7 @@ const ask = (extra: { at?: { x: number; y: number }; place?: { x: number; y: num
   act(async () => requestUi({ kind: "otherAgentMenu", at, place, ...extra }));
 const menu = () => document.querySelector<HTMLElement>('[role="menu"]');
 const items = () => [...document.querySelectorAll<HTMLElement>('[role="menu"] [role="menuitemradio"]')];
-/** A row's name: the first line of its text, not the note under Gemini's. */
+/** A row's name: its label, not the "Not guarded" tag at Gemini's right. */
 const names = () => items().map((i) => i.querySelector("span.min-w-0 > span")!.textContent);
 /** A key, and the tick Radix takes to move the focus a roving key asks for. */
 const key = (target: Element, name: string) =>
@@ -182,13 +182,15 @@ describe("the list of Other agent…", () => {
     expect(pendingUiRequest()).toBeNull();
   });
 
-  it("says, under Gemini, that its recursive deletes outside the worktree are not blocked, and under no agent dummyPlane guards", async () => {
+  it("tags Gemini as not guarded, beside its name, with the whole sentence as the row's description, and no agent dummyPlane guards", async () => {
     detected = found("claude", "gemini");
     agentsStore.setState({ agents: detected });
     await ask();
     const line = (id: string) => menu()!.querySelector(`[data-deletes-not-blocked="${id}"]`);
-    expect(line("gemini")?.textContent).toBe("Not guarded: recursive deletes outside the worktree are not blocked");
+    expect(line("gemini")?.textContent).toBe("Not guarded");
     expect(menu()!.querySelector('[data-agent-pick="gemini"]')?.contains(line("gemini"))).toBe(true);
+    expect(menu()!.querySelector('[data-agent-pick="gemini"]')?.getAttribute("aria-description")).toBe("Not guarded: recursive deletes outside the worktree are not blocked");
+    expect(menu()!.querySelector('[data-agent-pick="claude"]')?.hasAttribute("aria-description")).toBe(false);
     expect(menu()!.querySelectorAll("[data-deletes-not-blocked]")).toHaveLength(1);
   });
 });

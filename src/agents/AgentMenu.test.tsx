@@ -154,15 +154,29 @@ it("offers nothing before the agents are known", async () => {
   expect(installRow()).toBeNull();
 });
 
-it("says in the Install list that Gemini's recursive deletes outside the worktree are not blocked, and under no agent dummyPlane guards", async () => {
+it("tags Gemini in the Install list as not guarded, on its maker's line, with the whole sentence as its hint and its Install's description, and no agent dummyPlane guards", async () => {
   await openMenu();
   await openInstalls();
   const line = (id: string) => document.body.querySelector(`[data-deletes-not-blocked="${id}"]`);
-  expect(line("gemini")?.textContent).toBe("Not guarded: recursive deletes outside the worktree are not blocked");
-  // It sits in Gemini's row, under its name.
-  expect(document.body.querySelector('[data-install-row="gemini"]')?.contains(line("gemini"))).toBe(true);
+  const sentence = "Not guarded: recursive deletes outside the worktree are not blocked";
+  // A short tag, not the sentence: it would wrap in the name's column and make the row three times as tall.
+  expect(line("gemini")?.textContent).toBe("Not guarded");
+  const row = document.body.querySelector('[data-install-row="gemini"]')!;
+  expect(row.contains(line("gemini"))).toBe(true);
+  // It shares the maker's line, so the row keeps the two lines of every other.
+  expect(line("gemini")!.parentElement).toBe(row.querySelector("span.flex.min-w-0.items-center"));
+  expect(line("gemini")!.parentElement!.textContent).toContain("Google");
+  expect(row.textContent).not.toContain("recursive");
+  // The whole sentence is the Install button's description, and the tag's hint.
+  expect(row.querySelector("[data-install]")!.getAttribute("aria-description")).toBe(sentence);
+  await act(async () => {
+    line("gemini")!.dispatchEvent(new PointerEvent("pointermove", { bubbles: true, pointerType: "mouse" }));
+  });
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 450)));
+  expect(hintShown()).toBe(sentence);
   expect(line("claude")).toBeNull();
   expect(document.body.querySelectorAll("[data-deletes-not-blocked]")).toHaveLength(1);
+  expect(document.body.querySelector('[data-install="codex"]')!.hasAttribute("aria-description")).toBe(false);
 });
 
 it("keeps that sentence out of an installed Gemini's row: it is its hint, and its description for a screen reader", async () => {

@@ -3,6 +3,7 @@ import { useMessages } from "@/i18n";
 import type { AgentId } from "@/ipc/pty";
 import { AGENTS, DELETES_NOT_BLOCKED } from "./catalog";
 import { agentsMessages } from "./messages";
+import { NotGuardedTag } from "./NotGuardedTag";
 import { POINT_MENU_ROW } from "./PointMenu";
 
 /**
@@ -16,16 +17,20 @@ export function AgentPickRows({ ids, selected, onPick }: { ids: readonly AgentId
       {ids.map((id) => {
         const meta = AGENTS[id];
         return (
-          <DropdownMenuRadioItem key={id} value={id} data-agent-pick={id} className={POINT_MENU_ROW} onSelect={() => onPick(id)}>
+          <DropdownMenuRadioItem
+            key={id}
+            value={id}
+            data-agent-pick={id}
+            aria-description={DELETES_NOT_BLOCKED.has(id) ? text.agentMenu.deletesNotBlocked : undefined}
+            className={POINT_MENU_ROW}
+            onSelect={() => onPick(id)}
+          >
             <meta.Icon className="size-4" />
             <span className="min-w-0 flex-1">
-              <span className="block">{meta.label}</span>
-              {DELETES_NOT_BLOCKED.has(id) && (
-                <span data-deletes-not-blocked={id} className="block text-xs whitespace-normal text-dp-text-2">
-                  {text.agentMenu.deletesNotBlocked}
-                </span>
-              )}
+              <span className="block truncate">{meta.label}</span>
             </span>
+            {/* The warning is a tag at the row's right, so no row grows a second line. */}
+            {DELETES_NOT_BLOCKED.has(id) && <NotGuardedTag id={id} />}
           </DropdownMenuRadioItem>
         );
       })}
