@@ -114,8 +114,11 @@ describe("the layout a spawn family's group stands in", () => {
 
     const grid = arranged(flowchart, "grid");
     expect(layoutOf(grid)).toEqual({ layout: "grid", whose: "group" });
-    // Seven agents: the grid's column of four, then three beside it; Thor's board with him; none over another, all inside.
+    // Seven agents and Thor's board, a piece of its own right after him (the user, 2026-12-18): the grid's column of four,
+    // then four beside it; none over another, all inside.
     expect(columns(grid, agents)).toBe(2);
+    expect(get(grid, "board").x).toBe(get(grid, "thor").x);
+    expect(get(grid, "board").y).toBeGreaterThan(get(grid, "thor").y);
     apart(grid, [...agents, "board"]);
     inFrame(grid, [...agents, "board"]);
 
@@ -124,7 +127,8 @@ describe("the layout a spawn family's group stands in", () => {
     expect(layoutOf(joined)).toEqual({ layout: "grid", whose: "group" });
     apart(joined, [...agents, "nebula", "board"]);
     inFrame(joined, [...agents, "nebula", "board"]);
-    expect(columns(joined, [...agents, "nebula"])).toBe(2);
+    // Nine pieces: a third column.
+    expect(columns(joined, [...agents, "nebula"])).toBe(3);
 
     // Vision reports and minimizes, then gets new work and expands: still a grid, nothing over anything.
     // (A reflow that moves nothing changes nothing: Vision ends its column.)

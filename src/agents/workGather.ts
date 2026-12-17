@@ -36,8 +36,13 @@ import { changed, spawnTreeOf } from "./spawnLayout";
  * the caller lays the scene out next.
  */
 
-/** A link's options, and whether a board is one a Fleet's mission runs on (`@/agents/boardLinks`), never taken from it. */
-export type GatherOptions = LinkGroupOptions & { isMissionBoard?: (boardId: string) => boolean };
+/**
+ * A link's options, and whether a board is one a Fleet's mission runs on (`@/agents/boardLinks`), never taken from it.
+ * `lineUp` false: what stands in the agent's group already stays where it is, and only what comes in is put in the column,
+ * as a place to start from: the user's Arrange in a layout but the tree, which then lays out each thing an agent made as
+ * a node of its own (./arrange.ts `laidApart`). True when absent.
+ */
+export type GatherOptions = LinkGroupOptions & { isMissionBoard?: (boardId: string) => boolean; lineUp?: boolean };
 
 /** What the gathering did: the scene, the groups it made or added to, and the nodes that moved, for their wires to be routed again. */
 export interface Gathered {
@@ -136,13 +141,16 @@ export function withWorkGathered(elements: readonly ExcalidrawElement[], agentId
       }
       continue;
     }
+    // Laid out by the layout after: only what comes in is lined up, where it starts from.
+    const lined = home && options.lineUp === false ? loose : work;
+    if (lined.length === 0) continue;
     const before = next;
     // As it stands now: the group of one gathered before it may have grown, and moved it out of its way.
     const agent = next.find((e) => e.id === id)!;
     // Its quick notes first: one left far off goes back beside it, where the column starts.
     const noted = home ? next : withNotesBack(next, new Set([id])).elements;
     const beside = { x: agent.x + agent.width, y: agent.y, width: agent.width, height: agent.height };
-    next = inColumn(noted, agent, work, drawnObstacles(staying, beside), avoid);
+    next = inColumn(noted, agent, lined, drawnObstacles(staying, beside), avoid);
     if (home) {
       next = loose.length > 0 ? withJoined(next, new Map(loose.flatMap((w) => w.elements.map((e) => [e.id, home] as const)))) : next;
       if (next !== before) frames.add(home);

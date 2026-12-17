@@ -3,7 +3,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { NODE_SIZE, toStoredKind, type NodeKind } from "@/canvas/nodeElement";
 import { arrangedElements, type ArrangeInput } from "./arrange";
 import { anchorsOf } from "./attachments";
-import { NODE_GAP, overlap } from "./groupLayout";
+import { overlap, ROW_GAP } from "./groupLayout";
 
 /**
  * Arrange takes in the outputs and boards of an agent in a group that stand outside the group's frame (made before
@@ -57,17 +57,18 @@ const ways: [string, (elements: ExcalidrawElement[], rest?: Partial<ArrangeInput
 ];
 
 describe.each(ways)("%s takes in what its agents made that stands outside the frame", (_name, arrange) => {
-  it("an output left beside the group becomes a member, beside its agent, held by the frame", () => {
+  it("an output left beside the group becomes a member, a piece of the grid right after its agent, held by the frame", () => {
     // Beside the group, as one shown before the agent was grouped would stand.
     const result = arrange([...base(), made("output", "o", 900, 60, "a")]);
     const o = get(result, "o");
     const frame = get(result, "g");
     expect(o.frameId).toBe("g");
     expect(inside(rect(o), rect(frame))).toBe(true);
-    // As one piece with its agent: right of it, tops level.
+    // A node of its own (the user, 2026-12-18): under its agent in the grid's column, b under it.
     const a = get(result, "a");
-    expect(o.x).toBe(a.x + a.width + NODE_GAP);
-    expect(o.y).toBe(a.y);
+    expect(o.x).toBe(a.x);
+    expect(o.y).toBe(a.y + a.height + ROW_GAP);
+    expect(get(result, "b").y).toBe(o.y + o.height + ROW_GAP);
     // Under its frame in the order: Excalidraw keeps a frame above its children.
     expect(order(result).indexOf("o")).toBeLessThan(order(result).indexOf("g"));
   });
@@ -77,7 +78,9 @@ describe.each(ways)("%s takes in what its agents made that stands outside the fr
     const k = get(result, "k");
     expect(k.frameId).toBe("g");
     expect(inside(rect(k), rect(get(result, "g")))).toBe(true);
-    expect(k.x).toBe(get(result, "b").x + get(result, "b").width + NODE_GAP);
+    // Under its agent, the last of the grid's column.
+    expect(k.x).toBe(get(result, "b").x);
+    expect(k.y).toBe(get(result, "b").y + get(result, "b").height + ROW_GAP);
     // The frame was not stretched to where it stood.
     expect(get(result, "g").width).toBeLessThan(5000);
   });
@@ -150,14 +153,14 @@ describe.each(ways)("%s takes in what its agents made that stands outside the fr
 
 describe("what a take-in does around the group", () => {
   it("pushes a neighbour the grown frame now covers out of its way", () => {
-    // The group is tidy and narrow; the output beside it makes it wider, over what stood to its right.
+    // The group is tidy and short; the output under its agent in the grid makes it taller, over what stood under it.
     const tidy = [terminal("a", 40, 60, { frameId: "g" }), group("g", 0, 0, 40 + NODE_SIZE.terminal.width + 40, 60 + NODE_SIZE.terminal.height + 60)];
     const frame = tidy[1];
-    const next = terminal("n", frame.x + frame.width + 20, 0);
+    const next = terminal("n", 0, frame.y + frame.height + 20);
     const result = ofGroup([...tidy, made("output", "o", 5000, 5000, "a"), next]);
     expect(get(result, "o").frameId).toBe("g");
     expect(overlap(rect(get(result, "n")), rect(get(result, "g")))).toBe(0);
-    expect(get(result, "n").x).toBeGreaterThan(next.x);
+    expect(rect(get(result, "n"))).not.toEqual(rect(next));
   });
 
   it("takes into the group asked for only: another group's stranded output is left", () => {
