@@ -4,7 +4,8 @@ import { IMAGE_FILE, LOCAL_PATH } from "@/ipc/outputImage";
  * What will read badly in an output of the kit that parses (card C3 of the
  * output-nodes plan): long prose, a status written as a word, the title said
  * twice, a column of open Cards, too many Callouts, a strip of too many
- * figures, a chart of one or two bars or of too many series or parts, a Table
+ * figures, a figure with a sentence for a note, a verdict whose title runs on,
+ * a chart of one or two bars or of too many series or parts, a Table
  * wider than the output, a picture that will be refused or that says nothing
  * to a screen reader, a wall of pictures. `show_output` says so and shows it
  * anyway; at most five lines, the first five found. The words name the kit's
@@ -18,6 +19,10 @@ export const MANY_CARDS = 3;
 export const MANY_CALLOUTS = 2;
 /** A strip of figures holds four across an output. */
 export const MANY_FIGURES = 4;
+/** Under a figure stands a label of one to three words: past this, the note is a sentence. */
+export const LONG_NOTE = 32;
+/** A verdict's title is a headline: past this it wraps, and reads as a paragraph. */
+export const LONG_VERDICT = 64;
 /** One or two bars are figures, not a chart. */
 export const FEW_BARS = 3;
 /** Past six parts, a split bar's slivers cannot be told apart. */
@@ -78,9 +83,18 @@ export function readabilityKit(root: unknown, context: ReadabilityContext = {}):
     const words = (key: string) => (typeof p[key] === "string" ? (p[key] as string) : "");
     switch (node.typeName) {
       case "Callout":
-      case "TextCallout":
+      case "TextCallout": {
         callouts++;
+        const heading = words("title");
+        if (heading.length > LONG_VERDICT) warnings.push(`The ${node.typeName} title "${opening(heading)}" runs ${heading.length} characters: a verdict's title is a few words. Put the rest in its description.`);
         break;
+      }
+      case "MetricIndicatorInline":
+      case "MetricIndicatorWithStrikethrough": {
+        const note = words("subtext");
+        if (note.length > LONG_NOTE) warnings.push(`The figure "${String(p.value)}" has a note of ${note.length} characters ("${opening(note)}"): a figure's note is a label of one to three words. Say the rest in the Callout or a Table.`);
+        break;
+      }
       case "TextContent":
       case "MarkDownRenderer": {
         const text = words("text") || words("textMarkdown");

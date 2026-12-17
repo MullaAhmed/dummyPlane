@@ -34,18 +34,18 @@ export const TAUGHT: readonly Group[] = [
     components: [
       ["TextContent", "One or two sentences, with inline Markdown."],
       ["MarkDownRenderer", "Longer Markdown: lists, tables, fences. Fold it in an Accordion."],
-      ["Callout", "The verdict, with a title, and what to do."],
+      ["Callout", "The verdict, drawn as the headline: a short title, then a sentence."],
       ["TextCallout", "A one-line verdict with no title."],
     ],
   },
   {
     name: "Data",
     components: [
-      ["Table", "A sortable table of Col columns; it folds past 10 rows."],
+      ["Table", "A sortable table; the first Col names the row. Folds past 10."],
       ["Col", "One column: its label and its cells (text, numbers, Tags)."],
       ["Tag", "A status word on its tint: a status is a Tag."],
       ["TagBlock", "A row of plain labels."],
-      ["MetricIndicatorInline", "A headline figure with its note and trend."],
+      ["MetricIndicatorInline", "A headline figure as a tile: value, a short note, a trend."],
       ["MetricIndicatorWithStrikethrough", "A headline figure with its previous value struck through."],
       ["Steps", "A plan, progress or a checklist."],
       ["StepsItem", "One step: its title, its details, its status."],
@@ -57,7 +57,7 @@ export const TAUGHT: readonly Group[] = [
     name: "Charts",
     components: [
       ["BarChart", "Named amounts, three bars or more, one Series each."],
-      ["HorizontalBarChart", "The same, for long labels."],
+      ["HorizontalBarChart", "Named amounts as a ranked list, a figure at each bar's end."],
       ["LineChart", "A trend over labels in order, four Series at most."],
       ["AreaChart", "A trend, filled."],
       ["Series", "One series: its name and its values."],

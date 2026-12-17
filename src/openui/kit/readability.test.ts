@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { corpus } from "../legacy/corpus";
 import { toKit } from "../legacy/toKit";
 import { checkKit } from "./check";
-import { FEW_BARS, LONG_TEXT, MANY_COLUMNS, MANY_IMAGES } from "./readability";
+import { FEW_BARS, LONG_NOTE, LONG_TEXT, LONG_VERDICT, MANY_COLUMNS, MANY_IMAGES } from "./readability";
 
 /**
  * Card C3 of the OpenUI kit move: what reads badly in an output that parses,
@@ -94,6 +94,26 @@ describe("a program of the kit that reads badly", () => {
   it("says a picture from a web address in Markdown", () => {
     expect(warned('MarkDownRenderer("See ![logo](https://example.com/logo.png)")')).toMatch(/holds a picture from a web address, which is not shown/);
     expect(warned('MarkDownRenderer("See ![logo](D:/shots/logo.png)")')).toBe("");
+  });
+
+  it("says a figure whose note is a sentence", () => {
+    const note = (n: number) => "n".repeat(n);
+    expect(warned(`MetricIndicatorInline("48 s", "${note(LONG_NOTE)}")`)).toBe("");
+    expect(warned(`MetricIndicatorInline("48 s", "${note(LONG_NOTE + 1)}")`)).toBe(
+      `The figure "48 s" has a note of 33 characters ("${note(33)}"): a figure's note is a label of one to three words. Say the rest in the Callout or a Table.`,
+    );
+    expect(warned(`MetricIndicatorWithStrikethrough(412, "${note(LONG_NOTE)}", 500)`)).toBe("");
+    expect(warned(`MetricIndicatorWithStrikethrough(412, "${note(LONG_NOTE + 9)}", 500)`)).toMatch(/The figure "412" has a note of 41 characters \("n{40}…"\)/);
+  });
+
+  it("says a verdict whose title runs on, in a Callout or a TextCallout", () => {
+    const title = (n: number) => "t".repeat(n);
+    expect(warned(`Callout("info", "${title(LONG_VERDICT)}", "d")`)).toBe("");
+    expect(warned(`Callout("info", "${title(LONG_VERDICT + 1)}", "d")`)).toBe(
+      `The Callout title "${title(40)}…" runs 65 characters: a verdict's title is a few words. Put the rest in its description.`,
+    );
+    expect(warned(`TextCallout("info", "${title(LONG_VERDICT)}", "d")`)).toBe("");
+    expect(warned(`TextCallout("info", "${title(LONG_VERDICT + 1)}", "d")`)).toMatch(/^The TextCallout title "t{40}…" runs 65 characters/);
   });
 
   it("says five lines at most", () => {
