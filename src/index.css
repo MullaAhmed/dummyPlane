@@ -548,8 +548,9 @@
 }
 
 /* The panes: the app's rails and bars, its menus, popovers, lists, dialogs and toasts, the Settings page, the empty
-   canvas's words and the nodes' frames (a terminal's head and foot only: its body stays opaque, and a subagent's
-   transcript is a terminal's body). Each is the tint over a blur of what lies behind, lit along its top.
+   canvas's words, the nodes' frames (a terminal's head and foot only: its body stays opaque, and a subagent's
+   transcript is a terminal's body) and a group's label tab. Each is the tint over a blur of what lies behind, lit
+   along its top. A group's body is frosted lighter (below).
 
    The glass is laid by the tokens, never by the properties: a pane's own --dp-surface and --dp-terminal-head are the
    tint, read by the rules and utilities that already paint it (.dp-glass, the menus' rules, bg-dp-surface,
@@ -571,6 +572,7 @@
     [data-terminal] > header,
     [data-agent-foot],
     [data-minimized],
+    [data-group-label],
     [data-empty-canvas] > div
   ) {
   --dp-surface: var(--dp-glass-pane);
@@ -598,9 +600,10 @@
 }
 
 /* The nodes move with the canvas, and their blur is drawn again on every frame of a pan: a narrower one. They read no
-   shadow token: their light is written here, with a focus ring's own shadows, which it must not hide. */
+   shadow token: their light is written here, with a focus ring's own shadows, which it must not hide. A group's label
+   tab moves with them, and is blurred as they are. */
 :root[data-palette="glass"]
-  :where([data-node-id] > :not([data-terminal], [data-subagent]), [data-terminal] > header, [data-agent-foot], [data-minimized]) {
+  :where([data-node-id] > :not([data-terminal], [data-subagent]), [data-terminal] > header, [data-agent-foot], [data-minimized], [data-group-label]) {
   box-shadow: var(--dp-glass-light), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000);
   -webkit-backdrop-filter: var(--dp-glass-blur-node);
   backdrop-filter: var(--dp-glass-blur-node);
@@ -621,6 +624,7 @@
     [data-terminal] > header,
     [data-agent-foot],
     [data-minimized],
+    [data-group-label],
     [data-empty-canvas] > div
   )
   * {
@@ -651,6 +655,19 @@
 :root[data-palette="glass"] :where(.dp-glass, .dp-glass-strong) :where(.dp-glass, .dp-glass-strong) {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+}
+
+/* A group's body (src/canvas/overlay/GroupBackdrops.tsx marks it in every palette, never a group of groups): a light
+   frost, lighter than a pane, so a group reads as one place over the picture, lit along its top. This selector is the
+   one switch: a palette takes the frost here and nowhere else. Unlayered, it outweighs the role's tint (a utility).
+   It moves with the canvas and its blur is drawn again on every frame of a pan: the containment keeps that redraw to
+   its box. */
+:root[data-palette="glass"] [data-backdrop][data-frost] {
+  background-color: var(--dp-glass-group);
+  box-shadow: var(--dp-glass-group-light);
+  -webkit-backdrop-filter: var(--dp-glass-group-blur);
+  backdrop-filter: var(--dp-glass-group-blur);
+  contain: strict;
 }
 
 /* A terminal: its frame clear, so its head and foot are glass; its body opaque, the terminal's own ground. */

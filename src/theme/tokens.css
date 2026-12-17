@@ -254,6 +254,14 @@
   --dp-glass-blur: blur(20px) saturate(1.5);
   --dp-glass-blur-node: blur(12px) saturate(1.3);
   --dp-glass-shadow: 0 8px 32px rgba(0,0,0,0.32);
+  /* A group's body (src/canvas/overlay/GroupBackdrops.tsx, the frost rule of index.css): a light frost, so a group
+     reads as one place over the picture, lighter than a pane: the canvas at 0.35 of the panes' opacity (30% at their
+     85%), so it holds on a light canvas too; half their frost in blur; lit along its top. Read from the Opacity and
+     Frost of the panes (--dp-glass-opacity, --dp-glass-frost, written on <html> by the Glass settings), their defaults
+     standing in until then. A frost of 0px blurs nothing. */
+  --dp-glass-group: color-mix(in srgb, var(--dp-canvas) calc(var(--dp-glass-opacity, 0.85) * 35%), transparent);
+  --dp-glass-group-blur: blur(calc(var(--dp-glass-frost, 20px) * 0.5)) saturate(1.4);
+  --dp-glass-group-light: inset 0 1px 0 rgba(255,255,255,0.12);
   /* The ground: the built-in picture (data-ground on <html>, src/app/ground.ts; the user's image is set inline as a
      blob: URL), its scrim and its blur. The defaults are the ones the settings start from. */
   --dp-ground-image: var(--dp-ground-aurora);

@@ -786,12 +786,37 @@ describe("the Glass palette's panes read over any picture (tokens.css, index.css
     expect(panes![1]).toContain("[data-empty-canvas] > div");
   });
 
+  it("frosts a group's body lighter than a pane, from the panes' Opacity and Frost, and makes its label tab a pane", () => {
+    // The canvas at 0.35 of the panes' opacity, so it holds on a light canvas too; half their frost in blur: 30% and 10px
+    // at their defaults, no blur at a frost of 0px.
+    expect(t["--dp-glass-group"]).toBe("color-mix(in srgb, var(--dp-canvas) calc(var(--dp-glass-opacity, 0.85) * 35%), transparent)");
+    expect(t["--dp-glass-group-blur"]).toBe("blur(calc(var(--dp-glass-frost, 20px) * 0.5)) saturate(1.4)");
+    expect(t["--dp-glass-group-light"]).toMatch(/^inset 0 1px 0 rgba\(255,255,255,0\.\d+\)$/);
+    expect(Number(/,(0\.\d+)\)$/.exec(t["--dp-glass-pane"])![1])).toBe(0.85);
+    // Laid on the groups GroupBackdrops marks, in Glass only, and kept to its box. That selector is the one switch: the
+    // only rule that frosts, and GroupBackdrops marks the groups in every palette, never asking which.
+    expect(index).toMatch(
+      /:root\[data-palette="glass"\] \[data-backdrop\]\[data-frost\] \{\s*background-color: var\(--dp-glass-group\);\s*box-shadow: var\(--dp-glass-group-light\);\s*-webkit-backdrop-filter: var\(--dp-glass-group-blur\);\s*backdrop-filter: var\(--dp-glass-group-blur\);\s*contain: strict;\s*\}/,
+    );
+    expect(index.match(/\[data-frost\]/g)).toHaveLength(1);
+    const backdrops = readSource("canvas/overlay/GroupBackdrops.tsx");
+    expect(backdrops).toContain('data-frost={isGroup(frame) && !frame.nest ? "" : undefined}');
+    expect(backdrops).not.toMatch(/usePalette|currentPalette|themeStore|"glass"/);
+    // The label tab: one of the panes, the tint written on by bg-dp-surface, blurred as the nodes it moves with are.
+    const panes = /:root\[data-palette="glass"\]\s*:where\(([^{]*)\)\s*\{\s*--dp-surface: var\(--dp-glass-pane\);/.exec(index);
+    expect(panes![1]).toContain("[data-group-label]");
+    expect(index).toMatch(/:where\([^{]*\[data-group-label\]\)\s*\{\s*box-shadow: var\(--dp-glass-light\)[^}]*backdrop-filter: var\(--dp-glass-blur-node\);/);
+    expect(readSource("canvas/overlay/GroupLabels.tsx")).toMatch(/data-group-label=""[\s\S]{0,200}className="[^"]*bg-dp-surface/);
+    // Its words are the pane's own inks, measured on a pane over the brightest picture above.
+    expect(readSource("canvas/overlay/GroupLabels.tsx")).toMatch(/text-dp-text-2/);
+  });
+
   it("lays the glass through the tokens, so a pane's hover, pressed state and focus ring still win", () => {
     const bare = index.replace(/\/\*[\s\S]*?\*\//g, "");
     // No glass rule sets a pane's background or its shadow outright, but the words' backing, the terminal's frame and
-    // body, and the nodes' light, which keeps a focus ring's own shadows.
+    // body, a group's frost (no pane, no state of its own), and the nodes' light, which keeps a focus ring's own shadows.
     for (const [, selectors, body] of bare.matchAll(/(:root\[data-palette="glass"\][^{]*)\{([^}]*)\}/g)) {
-      if (/data-empty-canvas|data-step-label|data-terminal\]|data-terminal-body|dp-ambient/.test(selectors)) continue;
+      if (/data-empty-canvas|data-step-label|data-terminal\]|data-terminal-body|dp-ambient|data-frost/.test(selectors)) continue;
       expect(body, selectors).not.toMatch(/(^|;)\s*background(-color)?:/);
       if (/box-shadow:/.test(body)) expect(body, selectors).toMatch(/box-shadow: var\(--dp-glass-light\), var\(--tw-ring-offset-shadow, 0 0 #0000\), var\(--tw-ring-shadow, 0 0 #0000\);/);
     }
