@@ -41,12 +41,12 @@ function withEarlierWork(
   before: readonly ExcalidrawElement[],
   grouped: { elements: readonly ExcalidrawElement[]; outcome: LinkOutcome },
   agentId: string,
-  options: LinkGroupOptions,
+  options: WorkOptions,
   avoid: readonly Rect[] = [],
 ): readonly ExcalidrawElement[] {
   const made = grouped.outcome.kind === "grouped" && groupIdOf(before, agentId) === null ? grouped.outcome.groupId : null;
   // What it just made stands beside it already: alone, nothing is to line up.
-  if (!made || workAround(grouped.elements, agentId, made).length < 2) return grouped.elements;
+  if (!made || workAround(grouped.elements, agentId, made, options.isMissionBoard).length < 2) return grouped.elements;
   const gathered = withWorkGathered(grouped.elements, [agentId], options, avoid);
   const was = grouped.elements.find((e) => e.id === made);
   if (!gathered || !was) return grouped.elements;

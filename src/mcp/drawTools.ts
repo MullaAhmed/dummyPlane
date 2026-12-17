@@ -6,6 +6,7 @@ import { agentChanged } from "@/agents/agentChanges";
 import { containerOf } from "@/agents/arrangeDrawings";
 import { laneCovers } from "@/agents/laneCover";
 import { linkGroupOptions } from "@/agents/agentLinks";
+import { isKeptOut, withKeptOut } from "@/agents/attachments";
 import { withDrawingPlaced } from "@/agents/agentWork";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { sceneUndo } from "@/agents/sceneUndo";
@@ -309,7 +310,9 @@ async function draw(nodeId: string, args: Record<string, unknown>): Promise<Tool
     const [only] = frames;
     const frameId = frames.size === 1 && only && elements.some((e) => e.id === only && !e.isDeleted && e.type === "frame") ? only : null;
     const rest = deleteSelection(elements, Object.fromEntries(own.map((e) => [e.id, true as const])));
-    const placed = movedBy(finished.elements, old.x - box.x, old.y - box.y);
+    // One the user took out of its agent's group stays out, redrawn.
+    const keptOut = own.some(isKeptOut);
+    const placed = movedBy(finished.elements, old.x - box.x, old.y - box.y).map((e) => (keptOut ? withKeptOut(e) : e));
     written = [...rest, ...(frameId ? placed.map((e) => ({ ...e, frameId }) as ExcalidrawElement) : placed)];
   } else {
     // In its agent's group, under what it made before in a column beside it; a group made around an agent in none

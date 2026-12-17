@@ -111,8 +111,8 @@ export function groupItemAnchors(elements: readonly ExcalidrawElement[]): (eleme
   };
 }
 
-/** Every rule; the first that names a live element wins. */
-export const ANCHOR_RULES: readonly AnchorRule[] = [markedAnchor, outputSource, noteHost, missionAnchor];
+/** Every rule; the first that names a live element wins: a board a Fleet's mission runs on is the Fleet's, whichever agent opened it. */
+export const ANCHOR_RULES: readonly AnchorRule[] = [missionAnchor, markedAnchor, outputSource, noteHost];
 
 /** `customData` key of an output, a board or a drawing the user took out of its agent's group frame (`withKeptOutMarked`). */
 const KEPT_OUT = "keptOut";
@@ -121,6 +121,18 @@ const KEPT_OUT = "keptOut";
 export function isKeptOut(element: ExcalidrawElement): boolean {
   return element.customData?.[KEPT_OUT] === true;
 }
+
+/**
+ * `customData` key of what the user's Arrange took into a group that stood already (./workGather.ts). An undo takes it out
+ * of the frame again, the mark with it, where a drag out of the frame leaves the mark on: the one is not the user's
+ * wish to keep it out, the other is (`withKeptOutMarked`).
+ */
+const GATHERED = "gathered";
+
+const isGathered = (element: ExcalidrawElement | undefined): boolean => element?.customData?.[GATHERED] === true;
+
+/** `customData` of an element Arrange takes into its agent's group. */
+export const gatheredData = (customData: ExcalidrawElement["customData"]): Record<string, unknown> => ({ ...customData, [GATHERED]: true });
 
 /** `element` with `fields`, its version bumped as Excalidraw's newElementWith does (tests cannot load Excalidraw). */
 function bumped<T extends ExcalidrawElement>(element: T, fields: Partial<T>): T {
@@ -165,7 +177,8 @@ export function strandedItems(
  * `after`, a change of `before` made by the user, with what that change says about the outputs, boards and agents' drawings in a group:
  * - one the user took out of its agent's group frame, the agent staying in it, is marked kept out: a regrouping
  *   (Group, a link, the family's group) leaves it where it is, as the user put it. An item that leaves with its agent
- *   (Remove from group, Ungroup, closing the group) is not: the agent left too;
+ *   (Remove from group, Ungroup, closing the group) is not: the agent left too; nor one an undo of the Arrange that
+ *   gathered it takes out again (`GATHERED`);
  * - one back in its agent's frame is no longer marked.
  * `after` itself when nothing changed.
  */
@@ -188,6 +201,7 @@ export function withKeptOutMarked(before: readonly ExcalidrawElement[], after: r
     }
     const left = was.get(e.id)?.frameId;
     if (left !== home.id || e.frameId === home.id || was.get(anchor.id)?.frameId !== home.id) return e;
+    if (isGathered(was.get(e.id)) && !isGathered(e)) return e;
     changed = true;
     return bumped(e, { customData: { ...e.customData, [KEPT_OUT]: true } });
   });

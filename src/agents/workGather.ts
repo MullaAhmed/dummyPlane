@@ -4,7 +4,7 @@ import { lockedForGood } from "@/canvas/eraserLock";
 import { groupInfoOf, type Rect } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { notesByHost, notesStandingWith } from "@/nodes/note/link";
-import { anchorsOf, isGroupItem, isKeptOut } from "./attachments";
+import { anchorsOf, gatheredData, isGroupItem, isKeptOut } from "./attachments";
 import { isByHand, printOf, type Work } from "./familyLayout";
 import { takesIn, withJoined, withNotesBack } from "./groupGather";
 import { boundsOf, freeSpotClear } from "./groupLayout";
@@ -29,11 +29,15 @@ import { changed, spawnTreeOf } from "./spawnLayout";
  *   layout has it beside a sub-agent). One that stands straight already keeps its order; else the boards and outputs come
  *   first, then the drawings, each in the order they came. It goes clear, whole, of the loose drawings that stay: the
  *   user's sketches, other agents'.
- * - Never moved: what the user locked, took out of the group or dragged in it by hand, or put in another frame.
+ * - Never moved: what the user locked, took out of the group or dragged in it by hand, or put in another frame; nor a board
+ *   a Fleet's mission runs on, which stays beside its Fleet.
  *
  * Pure: elements in, elements out. Nothing else makes room here, nor is a group that stood fitted around what came in:
  * the caller lays the scene out next.
  */
+
+/** A link's options, and whether a board is one a Fleet's mission runs on (`@/agents/boardLinks`), never taken from it. */
+export type GatherOptions = LinkGroupOptions & { isMissionBoard?: (boardId: string) => boolean };
 
 /** What the gathering did: the scene, the groups it made or added to, and the nodes that moved, for their wires to be routed again. */
 export interface Gathered {
@@ -47,15 +51,15 @@ const IN_LINE = 1;
 
 /**
  * What `agentId` made that stands in the frame `home`, or loose: its outputs and boards, then its drawings, each whole with
- * the labels the user typed in its shapes. Not what the user pinned, took out or placed by hand (see above).
+ * the labels the user typed in its shapes. Not what the user pinned, took out or placed by hand, nor a mission's board (see above).
  */
-export function workAround(elements: readonly ExcalidrawElement[], agentId: string, home: string | null): Work[] {
+export function workAround(elements: readonly ExcalidrawElement[], agentId: string, home: string | null, isMissionBoard: GatherOptions["isMissionBoard"] = undefined): Work[] {
   const live = elements.filter((e) => !e.isDeleted);
   const here = (e: ExcalidrawElement) => (e.frameId === null || e.frameId === home) && !lockedForGood(e) && !isKeptOut(e) && !isByHand(e);
   const anchorOf = anchorsOf(elements);
   const made: Work[] = [];
   for (const e of live) {
-    if (!isGroupItem(e) || !here(e)) continue;
+    if (!isGroupItem(e) || !here(e) || (nodeKindOf(e) === "kanban" && isMissionBoard?.(e.id))) continue;
     const attachment = anchorOf(e);
     if (attachment && !attachment.beside && attachment.anchor === agentId) made.push({ elements: [e], box: { x: e.x, y: e.y, width: e.width, height: e.height } });
   }
@@ -100,8 +104,9 @@ function inColumn(elements: readonly ExcalidrawElement[], agent: ExcalidrawEleme
  * `elements` with what each of `agentIds` made gathered into its group (see above); null when all of it stands so already.
  * `avoid`: what a column keeps clear of besides (an occupied lane).
  */
-export function withWorkGathered(elements: readonly ExcalidrawElement[], agentIds: readonly string[], options: LinkGroupOptions, avoid: readonly Rect[] = []): Gathered | null {
+export function withWorkGathered(elements: readonly ExcalidrawElement[], agentIds: readonly string[], options: GatherOptions, avoid: readonly Rect[] = []): Gathered | null {
   const byId = new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
+  const madeBy = (scene: readonly ExcalidrawElement[], id: string, home: string | null) => workAround(scene, id, home, options.isMissionBoard);
   // Who is gathered, and the group each stands in (null: it gets one).
   const homes = new Map<string, string | null>();
   for (const id of agentIds) {
@@ -113,13 +118,13 @@ export function withWorkGathered(elements: readonly ExcalidrawElement[], agentId
     } else if (splitFamily(elements, [id], new Set(), options.parentOf) === null) homes.set(id, null);
   }
   // The loose drawings that stay: a column goes clear of them.
-  const gathering = new Set<string>([...homes].flatMap(([id, home]) => workAround(elements, id, home).flatMap((w) => w.elements.map((e) => e.id))));
+  const gathering = new Set<string>([...homes].flatMap(([id, home]) => madeBy(elements, id, home).flatMap((w) => w.elements.map((e) => e.id))));
   const staying = elements.filter((e) => !e.isDeleted && e.frameId === null && nodeKindOf(e) === null && !gathering.has(e.id));
 
   let next = elements;
   const frames = new Set<string>();
   for (const [id, home] of homes) {
-    const work = workAround(next, id, home);
+    const work = madeBy(next, id, home);
     const loose = work.filter((w) => w.elements[0].frameId === null);
     if (work.length === 0) continue;
     // One with sub-agents, or one of them: its group's layout has its work where it goes; only what is loose comes in.
@@ -132,7 +137,8 @@ export function withWorkGathered(elements: readonly ExcalidrawElement[], agentId
       continue;
     }
     const before = next;
-    const agent = byId.get(id)!;
+    // As it stands now: the group of one gathered before it may have grown, and moved it out of its way.
+    const agent = next.find((e) => e.id === id)!;
     // Its quick notes first: one left far off goes back beside it, where the column starts.
     const noted = home ? next : withNotesBack(next, new Set([id])).elements;
     const beside = { x: agent.x + agent.width, y: agent.y, width: agent.width, height: agent.height };
@@ -143,7 +149,7 @@ export function withWorkGathered(elements: readonly ExcalidrawElement[], agentId
       continue;
     }
     const members = new Set([id, ...work.flatMap((w) => w.elements.map((e) => e.id))]);
-    const now = workAround(next, id, null);
+    const now = madeBy(next, id, null);
     const notes = notesStandingWith(agent, notesByHost(next).get(id) ?? []);
     const frame = newGroupFrame(next, boundsOf([agent, ...notes, ...now.map((w) => w.box)]), options.pantheon([id]));
     next = withJoined([...next, frame], new Map([...members].map((member) => [member, frame.id] as const)));
@@ -151,6 +157,9 @@ export function withWorkGathered(elements: readonly ExcalidrawElement[], agentId
   }
   if (next === elements) return null;
   const stood = new Map(elements.map((e) => [e.id, e]));
+  // What came into a group that stood already is marked so, for an undo not to read as the user taking it out.
+  const cameIn = (e: ExcalidrawElement) => e.frameId !== null && stood.has(e.frameId) && stood.get(e.id)?.frameId === null && (isGroupItem(e) || drawingMarkOf(e) !== null);
+  next = next.map((e) => (cameIn(e) ? changed(e, { customData: gatheredData(e.customData) }) : e));
   const moved = new Set(next.filter((e) => nodeKindOf(e) !== null && stood.get(e.id) !== e).map((e) => e.id));
   return { elements: next, frames, moved };
 }

@@ -10,6 +10,7 @@ import { withItemPlaced } from "./agentWork";
 import { arrangeWorkspace } from "./arrangeCanvas";
 import { withKeptOut, withKeptOutMarked } from "./attachments";
 import { byHandData } from "./familyLayout";
+import { withGroupItemsKept } from "./groupItemsWatch";
 import { frameAround, NODE_GAP, overlap, ROW_GAP } from "./groupLayout";
 import type { LinkGroupOptions } from "./linkGroup";
 import { withWire } from "./wires";
@@ -168,6 +169,48 @@ describe("Arrange gathers what an agent made", () => {
     expect(inside(box, get("g"))).toBe(true);
   });
 
+  it("puts a column beside where its agent stands by then: one that a group grown first moved out of its way", () => {
+    parents = { kid: "aelin" };
+    const members = [node("terminal", "aelin", 32, 48, { frameId: "g" }), node("terminal", "kid", 1200, 48, { frameId: "g" })];
+    // Hulk right under the group, where Aelin's drawing makes its frame grow.
+    scene = [...members, groupOf("g", members), ...drawing("order", "aelin", { width: 700, height: 900 }, 4000, -900), node("terminal", "hulk", 32, 700), ...drawing("his-plan", "hulk", { width: 500, height: 300 }, 4000, 900)];
+    const { elements } = withWorkGathered(scene, ["aelin", "hulk"], options)!;
+    expect(get("hulk", elements).y).toBeGreaterThan(700);
+    expectColumn("hulk", ["his-plan"], elements);
+    expect(arrange()).toBe(true);
+    expectColumn("hulk", ["his-plan"]);
+    expect(arrange()).toBe(false);
+  });
+
+  it("gathers again after an undo, which is no drag out of the group", () => {
+    const members = [node("terminal", "aelin", 32, 48, { frameId: "g" })];
+    const before: readonly ExcalidrawElement[] = [...members, groupOf("g", members), node("output", "out", 3000, 900), ...drawing("order", "aelin", DRAWINGS[3].size, 4000, -900)];
+    scene = before;
+    arrange();
+    expectColumn("aelin", ["out", "order"]);
+    const arranged = scene;
+    // What the watch on the scene reads of the undo.
+    scene = withGroupItemsKept(arranged, before);
+    expect(scene.some((e) => e.customData?.keptOut)).toBe(false);
+    expect(arrange()).toBe(true);
+    expectColumn("aelin", ["out", "order"]);
+    // Dragged out by the user after that, they stay out.
+    const dragged = scene.map((e) => (e.id === "out" || e.id.startsWith("order") ? ({ ...e, frameId: null, x: e.x + 5000 } as ExcalidrawElement) : e));
+    scene = withGroupItemsKept(scene, dragged);
+    for (const id of ["out", "order-box"]) expect(get(id).customData?.keptOut, id).toBe(true);
+    arrange();
+    for (const id of ["out", "order-box"]) expect(get(id).frameId, id).toBeNull();
+  });
+
+  it("moves nothing the second time, in any layout", () => {
+    for (const layout of ["grid", "row", "column", "tree"] as const) {
+      scene = [...screenshot(), node("terminal", "hulk", 1500, 300), ...drawing("his-plan", "hulk", { width: 500, height: 300 }, 200, -700)];
+      expect(arrange({ layout }), layout).toBe(true);
+      expectColumn("aelin", ["out", ...IDS]);
+      expect(arrange({ layout }), layout).toBe(false);
+    }
+  });
+
   it("lines up what stands out of the column in the group already, and keeps the order of a column that is straight", () => {
     scene = screenshot();
     arrange();
@@ -229,6 +272,28 @@ describe("what is not gathered", () => {
     still([{ ...agent, frameId: "f" } as ExcalidrawElement, byHand, ...plan()]);
     parents = { kid: "aelin" };
     still([agent, node("terminal", "kid", 2000, 0), ...plan()]);
+  });
+
+  it("leaves a board a Fleet's mission runs on beside its Fleet, though the agent opened it", () => {
+    const board = node("kanban", "board", 3000, 900);
+    const opened = { ...board, customData: { ...board.customData, attachedTo: "aelin" } } as ExcalidrawElement;
+    const before = [node("terminal", "aelin", 0, 0), opened, node("output", "out", 5000, 0)];
+    expect(get("board", [...withWorkGathered(before, ["aelin"], options)!.elements]).frameId).not.toBeNull();
+    const { elements } = withWorkGathered(before, ["aelin"], { ...options, isMissionBoard: (id) => id === "board" })!;
+    expect(get("board", elements)).toBe(opened);
+    expect(get("out", elements).frameId).not.toBeNull();
+  });
+
+  it("leaves that board beside its Fleet through the whole Arrange, and the agent's own output comes in", () => {
+    const fleet = { ...(createNodeElement("fleet", { x: 0, y: 0 }) as unknown as ExcalidrawElement), id: "fleet", x: 2000, y: 900, frameId: null } as ExcalidrawElement;
+    nodesStore.setState({ nodes: { ...nodesStore.getState().nodes, fleet: { workspaceId: "w", kind: "fleet", payload: { mission: { board: "board" } } } as never } });
+    const board = node("kanban", "board", 3000, 900);
+    scene = [node("terminal", "aelin", 0, 0), fleet, { ...board, customData: { ...board.customData, attachedTo: "aelin" } } as ExcalidrawElement, node("output", "out", 5000, 0)];
+    expect(arrange()).toBe(true);
+    expect(get("out").frameId).toBe(get("aelin").frameId);
+    expect(get("board").frameId).toBeNull();
+    expect([get("board").x - get("fleet").x, get("board").y - get("fleet").y]).toEqual([1000, 0]);
+    expect(overlap(get("board"), groups()[0])).toBe(0);
   });
 
   it("leaves a mission's group and a folded one as they are", () => {

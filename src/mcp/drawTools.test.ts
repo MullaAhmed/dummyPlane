@@ -5,6 +5,7 @@ import { convertToExcalidrawElements } from "@excalidraw/excalidraw";
 import { parseMermaidToExcalidraw } from "@excalidraw/mermaid-to-excalidraw";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { agentChanged, type AgentChange } from "@/agents/agentChanges";
+import { isKeptOut, withKeptOut } from "@/agents/attachments";
 import { frameAround, NODE_GAP, overlap } from "@/agents/groupLayout";
 import { canvasStore } from "@/canvas/canvasStore";
 import { drawingIdOf, drawingMarkOf, drawingMembers, boxOfElements } from "@/canvas/drawings";
@@ -339,6 +340,14 @@ describe("draw", () => {
     scene = [group as ExcalidrawElement, ...scene.map((e) => (drawingIdOf(e) === id ? ({ ...e, frameId: group.id } as ExcalidrawElement) : e))];
     await call("batman", "draw", { drawing: id, elements: [{ type: "rectangle", label: "Again" }] });
     expect(drawingMembers(scene, id).every((m) => m.frameId === group.id)).toBe(true);
+  });
+
+  it("keeps a drawing the user took out of its agent's group out when it is redrawn", async () => {
+    const id = drawingIn(await call("batman", "draw", { elements: PLAN }));
+    scene = scene.map((e) => (drawingIdOf(e) === id ? withKeptOut({ ...e, frameId: null } as ExcalidrawElement) : e));
+    await call("batman", "draw", { drawing: id, elements: [{ type: "rectangle", label: "Again" }] });
+    expect(drawingMembers(scene, id).length).toBeGreaterThan(0);
+    expect(drawingMembers(scene, id).every((m) => m.frameId === null && isKeptOut(m))).toBe(true);
   });
 
   it("puts a board opened after a drawing under it, in the agent's group, the frame grown to hold both", async () => {

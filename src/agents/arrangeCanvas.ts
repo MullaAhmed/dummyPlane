@@ -9,6 +9,7 @@ import { linkGroupOptions } from "./agentLinks";
 import { agentsArranged, arrangedElements, arrangesWholeCanvas, type ArrangeInput, type ArrangeScope } from "./arrange";
 import type { ArrangeLayout } from "./arrangeLayout";
 import { anchorsOf } from "./attachments";
+import { isMissionBoard } from "./boardLinks";
 import { sceneAccess } from "./sceneAccess";
 import { viewOfScene } from "./sceneView";
 import { withFamilyTree, withStripsOutFor } from "./families";
@@ -70,7 +71,7 @@ type ArrangeOptions = { only?: readonly string[]; scope?: ArrangeScope; layout?:
 function gathered(workspaceId: string, before: readonly ExcalidrawElement[], options: ArrangeOptions): { elements: readonly ExcalidrawElement[]; options: ArrangeOptions } {
   if (!options.undoable) return { elements: before, options };
   const input = arrangeInput(before, options);
-  const work = withWorkGathered(before, agentsArranged(input), linkGroupOptions(workspaceId));
+  const work = withWorkGathered(before, agentsArranged(input), { ...linkGroupOptions(workspaceId), isMissionBoard });
   if (!work) return { elements: before, options };
   return { elements: rerouteWires(work.elements, new Set([...work.moved, ...work.frames])), options: arrangesWholeCanvas(input) ? { ...options, only: undefined, scope: "canvas" } : options };
 }
