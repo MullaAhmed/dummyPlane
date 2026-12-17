@@ -42,7 +42,8 @@ export async function makeWorktreeTool(nodeId: string, args: Record<string, unkn
   const agent = terminalOf(nodesStore.getState().nodes[nodeId]);
   if (!agent) return refused(messages(agentMessages).router.gone);
   try {
-    return said(m.made(await worktreeMake(agent.cwd, nodeId, given.name, given.branch, given.base)));
+    const made = await worktreeMake(agent.cwd, nodeId, given.name, given.branch, given.base);
+    return said([m.made(made), ...made.filling.map(({ folder, bytes }) => m.filling(folder, bytes))].join("\n"));
   } catch (error) {
     return refused(error instanceof Error ? error.message : String(error));
   }

@@ -14,6 +14,7 @@ const call = async (nodeId: string, args: Record<string, unknown>) => {
 };
 
 const made: unknown[] = [];
+let filling: { folder: string; bytes: number }[] = [];
 let refusal: string | null = null;
 
 beforeAll(async () => {
@@ -21,7 +22,7 @@ beforeAll(async () => {
     if (command !== "worktree_make") return undefined;
     if (refusal) throw { kind: "invalidInput", message: refusal };
     made.push(args);
-    return { path: "C:\\code.worktrees\\login", branch: "feat/login", commit: "abc1234" };
+    return { path: "C:\\code.worktrees\\login", branch: "feat/login", commit: "abc1234", filling };
   });
   workspacesStore.setState({ activeId: "w1" });
   canvasStore.setState({ api: { getSceneElements: () => [], getSceneElementsIncludingDeleted: () => [] } as never });
@@ -32,6 +33,7 @@ beforeAll(async () => {
 beforeEach(() => {
   made.length = 0;
   refusal = null;
+  filling = [];
 });
 
 it("makes the worktree from the caller's own folder, for its node, whatever its CLI", async () => {
@@ -42,6 +44,14 @@ it("makes the worktree from the caller's own folder, for its node, whatever its 
     expect(text).toContain("feat/login");
   }
   expect(made).toEqual(["batman", "robin"].map((nodeId) => ({ folder: "C:/code/sub", nodeId, name: "login", branch: "feat/login", base: "main" })));
+});
+
+it("says which Rust target is being filled, and nothing of Rust in another project", async () => {
+  expect((await call("batman", { name: "login" })).text).not.toContain("Rust");
+  filling = [{ folder: "src-tauri/target", bytes: 4_460_000_000 }];
+  const { text } = await call("batman", { name: "login" });
+  expect(text).toContain("src-tauri/target");
+  expect(text).toContain("4.5 GB");
 });
 
 it("leaves out what is not given, a blank one included", async () => {

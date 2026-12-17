@@ -6,6 +6,8 @@ export interface MadeWorktree {
   branch: string;
   /** The commit it starts from, short. */
   commit: string;
+  /** The `target` folders its Rust dependencies are being copied into from the main checkout, compiled already: none without Rust. */
+  filling: { folder: string; bytes: number }[];
 }
 
 /** `folder`: the agent's own, in the project's checkout or in a worktree of it; `nodeId`: whose worktree it is, for the delete guard. */

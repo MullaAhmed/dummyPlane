@@ -11,4 +11,7 @@ export const worktreeMessages = defineMessages({
   notText: (arg: string) => `${arg} is text: give it as a string.`,
   nameMissing: "Give name: what the worktree is for, in a word or two.",
   made: ({ path, branch, commit }: { path: string; branch: string; commit: string }) => `Worktree made: ${path}\nBranch: ${branch}, at ${commit}.`,
+  /** One per cargo workspace: `folder` appears at once, whole (`src-tauri/src/mission/warm.rs`). */
+  filling: (folder: string, bytes: number) =>
+    `Rust: ${folder} is being filled in the background with the main checkout's compiled dependencies (${(bytes / 1e9).toFixed(1)} GB), never its own crates. It appears whole, in a minute or two: wait for it before your first cargo command there, five minutes at most. A cargo command run sooner compiles them all itself.`,
 });

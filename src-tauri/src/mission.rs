@@ -13,8 +13,10 @@ use serde::{Deserialize, Serialize};
 
 mod agent_worktree;
 mod skills;
+mod warm;
 pub use agent_worktree::{MADE_BY, Made, make};
 pub use skills::Selection;
+use warm::Filling;
 
 /// A worktree dummyPlane made, on a branch of its own.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -308,14 +310,15 @@ fn branch_exists(root: &Path, branch: &str) -> bool {
 }
 
 /// The worktree `slug` in `dir` (`worktrees_folder`): a mission's, an agent's of it, or one an agent asked for (`make`).
-/// `selection`: what of the project's `.claude` the worktree takes (`skills::copy_into`); none, all of it.
+/// `selection`: what of the project's `.claude` the worktree takes (`skills::copy_into`); none, all of it. Its Rust
+/// dependencies come compiled already, in the background: what is being filled is told beside it (`warm::start`).
 fn add_worktree(
     root: &Path,
     dir: &Path,
     slug: &str,
     on: On,
     selection: Option<&Selection>,
-) -> Result<Worktree, String> {
+) -> Result<(Worktree, Vec<Filling>), String> {
     if let On::New { branch, .. } = on
         && branch_exists(root, branch)
     {
@@ -339,12 +342,14 @@ fn add_worktree(
     };
     // Never a failure of the launch: what is not copied is logged.
     skills::copy_into(root, &path, selection);
-    Ok(Worktree {
+    let filling = warm::start(root, dir, &path);
+    let made = Worktree {
         slug: slug.into(),
         branch: branch.into(),
         path: shown,
         base: None,
-    })
+    };
+    Ok((made, filling))
 }
 
 fn no_commit() -> String {
@@ -366,11 +371,9 @@ pub fn prepare(project: &Path, name: &str) -> Result<Worktree, String> {
         branch: &format!("dummyplane/{slug}"),
         from: "HEAD",
     };
-    Ok(Worktree {
-        base,
-        // The mission's own worktree is no agent's: it gets all of the project's skills.
-        ..add_worktree(&root, &dir, &slug, on, None)?
-    })
+    // The mission's own worktree is no agent's: it gets all of the project's skills.
+    let (made, _) = add_worktree(&root, &dir, &slug, on, None)?;
+    Ok(Worktree { base, ..made })
 }
 
 /// The branch checked out in `dir`, None on a detached HEAD.
@@ -396,7 +399,7 @@ pub fn add_agent(
         branch: &format!("dummyplane/{name}"),
         from: &format!("dummyplane/{mission}"),
     };
-    add_worktree(&root, &dir, &name, on, selection)
+    add_worktree(&root, &dir, &name, on, selection).map(|(made, _)| made)
 }
 
 /// What `sync_agent` did with a lane agent's worktree: brought up to the mission's head (`head`, the head its next merge

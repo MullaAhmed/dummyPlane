@@ -5,7 +5,9 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
-use super::{On, add_worktree, branch_exists, git, native, no_commit, plain, worktrees_folder};
+use super::{
+    Filling, On, add_worktree, branch_exists, git, native, no_commit, plain, worktrees_folder,
+};
 
 /// A file of git's own folder of a worktree (`.git/worktrees/<name>`): the id of the node whose agent asked for it. The
 /// delete guard reads it (`delete_guard`): an agent clears build output in a worktree of its own, in no other. It is
@@ -23,6 +25,8 @@ pub struct Made {
     pub branch: String,
     /// The commit it starts from, short.
     pub commit: String,
+    /// The `target` folders its Rust dependencies are being copied into, compiled already (`warm`).
+    pub filling: Vec<Filling>,
 }
 
 /// The main checkout of the repository `folder` is in, also when `folder` is in a linked worktree of it: its worktrees
@@ -90,7 +94,7 @@ pub fn make(
         ));
     }
     let on = branch.unwrap_or(&slug);
-    let made = if branch_exists(&root, on) {
+    let (made, filling) = if branch_exists(&root, on) {
         if branch.is_none() {
             return Err(format!(
                 "The branch {on} already exists: give another name, or name a branch (branch {on} takes it as it stands)."
@@ -116,6 +120,7 @@ pub fn make(
         commit: git(at, &["rev-parse", "--short", "HEAD"]).unwrap_or_default(),
         branch: made.branch,
         path: made.path,
+        filling,
     })
 }
 
