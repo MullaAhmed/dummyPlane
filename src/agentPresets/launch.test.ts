@@ -406,6 +406,8 @@ describe("samePresetKey and presetFingerprint", () => {
 
   it("does not read the name, and does not mind the order of its sets", () => {
     expect(presetFingerprint(preset({ name: "Other" }))).toBe(presetFingerprint(preset()));
+    // What it is for is for people and spawners: no terminal is offered a restart for it.
+    expect(presetFingerprint(preset({ description: "For release pages" }))).toBe(presetFingerprint(preset()));
     expect(presetFingerprint(preset({ skills: ["b", "a"], plugins: ["y", "x"] }))).toBe(presetFingerprint(preset({ skills: ["a", "b"], plugins: ["x", "y"] })));
     const server = (name: string, env: Record<string, string>) => ({ name, command: "npx", args: ["-y"], env });
     expect(presetFingerprint(preset({ carriedMcpServers: [server("b", { A: "1", B: "2" }), server("a", {})] }))).toBe(

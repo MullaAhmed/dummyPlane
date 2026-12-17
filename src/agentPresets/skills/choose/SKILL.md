@@ -10,7 +10,7 @@ A preset is a kit the user set up in advance for one kind of agent. It holds a m
 - [Sub-agent default] when it is that preset;
 - the model, or "router";
 - what it carries;
-- the first line of its instructions.
+- what it is for: its description, or the first line of its instructions when it has none.
 
 list_presets gives everything one preset sets.
 
@@ -27,7 +27,7 @@ A preset given together with the lists is refused. A sub-agent with role "manage
 ## Picking, step by step
 
 1. **Name the sub-task's job in a few words**: review a page, write tests, fix a bug, research, verify a build.
-2. **Match on purpose first, then on kit.** A preset's name and the first line of its instructions say what it is for. Its kit then has to carry what the job needs, for example a browser MCP server to review a page, or a design skill to judge a design.
+2. **Match on purpose first, then on kit.** A preset's name and that last line say what it is for. Its kit then has to carry what the job needs, for example a browser MCP server to review a page, or a design skill to judge a design.
 3. **One clear match: name it.** If several match, take the narrowest one that covers the task. A lean kit keeps the sub-agent's context small and its tools few.
 4. **No match:**
    - For routine work in a repo with a Sub-agent default, give neither a preset nor the lists.

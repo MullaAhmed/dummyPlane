@@ -16,34 +16,31 @@ import { CrashNotice } from "@/shell/CrashNotice";
 import { useProjects } from "@/store/projects";
 import { useActiveFolder } from "@/store/workspaceFolder";
 import { isCanvas, useWorkspaces } from "@/store/workspaces";
-import { createBlankPreset } from "./createPreset";
 import { DefaultPresetPickers } from "./DefaultPresetPickers";
 import { launchPresetAt } from "./launchPreset";
 import { agentPresetsMessages } from "./messages";
 import { Marks } from "./Marks";
-import { presetCounts } from "./presetLists";
+import { presetFacts } from "./presetLists";
 import { endPresetDrag, onPresetDropTaken, startPresetDrag } from "./presetDrag";
 import { editPresets } from "./presetsPanelState";
-import { showFreshPreset, showProposal, showTemplate } from "./presetsIntentStore";
+import { showNewPreset, showProposal } from "./presetsIntentStore";
 import { useProposals } from "./proposals";
 import { usePresetMissing } from "./presetMissing";
 import { agentPresetsStore, useAgentPresets } from "./store";
-import { TemplateMenu } from "./TemplateMenu";
-import { AGENT_PRESET_TEMPLATES, type AgentPresetTemplate } from "./templates";
-import type { AgentPreset } from "./types";
+import { presetPurpose, type AgentPreset } from "./types";
 
 const NO_PRESETS: readonly AgentPreset[] = [];
 
 /**
  * The right rail's Presets button and the pop-up it opens, beside it to its left as the Notifications bell's does
  * (the toasts lift clear of it): the repo's agent presets. Click one to start an agent from it, or drag it onto the
- * canvas to start it there; Default and Sub-agent default are marked. "New preset" and "New from template" make one and
- * open Settings on it, "Edit presets" opens Settings on the Agent presets section. It stands over the canvas and holds
+ * canvas to start it there. Each row says what the preset is for and what it loads, as Settings' list does; Default and
+ * Sub-agent default are marked. "New preset…" opens Settings on the New preset dialog (blank, or a template), "Edit
+ * presets" opens Settings on the Agent presets section; the repo's two defaults are set at its foot. It stands over the canvas and holds
  * no lane: nothing around it moves. While a preset is dragged it lets the pointer through (it stands over the canvas,
  * where the drop may land), and it goes once the canvas has taken the drop. An error stays inside it.
- * `templates`: what "New from template" offers, the registry's unless a test gives its own.
  */
-export function PresetsButton({ templates = AGENT_PRESET_TEMPLATES }: { templates?: readonly AgentPresetTemplate[] }) {
+export function PresetsButton() {
   const t = useMessages(agentPresetsMessages);
   const projectId = useProjects((s) => s.activeId);
   const inProject = projectId !== null;
@@ -122,7 +119,7 @@ export function PresetsButton({ templates = AGENT_PRESET_TEMPLATES }: { template
         }}
       >
         <ErrorBoundary scope="presets panel" fallback={(error, retry) => <CrashNotice error={error} retry={retry} compact />}>
-          <PresetsPanel templates={templates} onLeave={leave} onDrag={drag} onClose={() => setOpen(false)} />
+          <PresetsPanel onLeave={leave} onDrag={drag} onClose={() => setOpen(false)} />
         </ErrorBoundary>
       </PopoverContent>
     </Popover>
@@ -130,8 +127,8 @@ export function PresetsButton({ templates = AGENT_PRESET_TEMPLATES }: { template
 }
 
 /** The pop-up's content: its header, the list or what to do with none, and the way to make and edit presets. */
-function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeave: () => void; onDrag: (on: boolean) => void; onClose: () => void }) {
-  const { templates, onLeave, onDrag, onClose } = props;
+function PresetsPanel(props: { onLeave: () => void; onDrag: (on: boolean) => void; onClose: () => void }) {
+  const { onLeave, onDrag, onClose } = props;
   const t = useMessages(agentPresetsMessages);
   const p = t.panel;
   const projectId = useProjects((s) => s.activeId);
@@ -144,8 +141,6 @@ function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeav
   const hasCanvas = useWorkspaces((s) => s.workspaces.some(isCanvas));
   const ready = projectId !== null && status === "ready";
   const proposals = useProposals(projectId);
-  // A second press while the first still makes its preset would make another.
-  const creating = useRef(false);
 
   useEffect(() => {
     if (projectId) void agentPresetsStore.getState().load(projectId);
@@ -155,24 +150,11 @@ function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeav
     if (!agentsStore.getState().loaded) void agentsStore.getState().load().catch(() => undefined);
   }, []);
 
-  /** A blank preset, then Settings on it with its name field ready to type: the pop-up goes, the keyboard with the page. */
-  const newPreset = async () => {
-    if (!projectId || creating.current) return;
-    creating.current = true;
-    try {
-      const preset = await createBlankPreset(projectId);
-      if (!preset) return;
-      onLeave();
-      showFreshPreset(projectId, preset.id);
-    } finally {
-      creating.current = false;
-    }
-  };
-  /** A template: Settings on its dialog, what it sets up and what this PC lacks. Nothing is added until it is confirmed there. */
-  const fromTemplate = (template: AgentPresetTemplate) => {
+  /** Settings on the New preset dialog: a blank preset or a template, read before anything is added. The pop-up goes. */
+  const newPreset = () => {
     if (!projectId) return;
     onLeave();
-    showTemplate(projectId, template.id);
+    showNewPreset(projectId);
   };
   const edit = () => {
     onLeave();
@@ -185,13 +167,12 @@ function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeav
         variant={empty ? "outline" : "ghost"}
         size="sm"
         data-new-preset
-        onClick={() => void newPreset()}
+        onClick={newPreset}
         className={cn(!empty && "text-dp-text-2 hover:text-dp-text")}
       >
         <Plus data-icon="inline-start" />
-        {t.newPreset}
+        {t.newPresetOpen}
       </Button>
-      <TemplateMenu templates={templates} onPick={fromTemplate} />
       <Button type="button" variant="ghost" size="sm" data-edit-presets onClick={edit} className="text-dp-text-2 hover:text-dp-text">
         <Settings2 data-icon="inline-start" />
         {p.edit}
@@ -264,13 +245,13 @@ function PresetsPanel(props: { templates: readonly AgentPresetTemplate[]; onLeav
           </Button>
         </div>
       )}
-      {/* The repo's two defaults, the section's own pickers, over the list. */}
-      {ready && <DefaultPresetPickers projectId={projectId} className="shrink-0 border-b border-dp-line px-3 py-1" selectClassName="w-40" />}
       {/* A native scroller: the pop-up has only a max-height. */}
       <div className="min-h-0 flex-1 overflow-y-auto p-2">{body}</div>
-      {/* The ways to make and edit presets: under the list, or in the empty state, which says what presets are. */}
+      {/* Under the list: the repo's two defaults, the section's own pickers, then the ways to make and edit presets. The
+          empty state says what presets are and holds the ways itself. */}
       {ready && presets.length > 0 && (
-        <div data-presets-footer className="shrink-0 border-t border-dp-line p-2">
+        <div data-presets-footer className="flex shrink-0 flex-col gap-2 border-t border-dp-line p-2">
+          <DefaultPresetPickers projectId={projectId} className="px-1" selectClassName="w-40" />
           {actions(false)}
         </div>
       )}
@@ -302,7 +283,8 @@ function PanelRow(props: {
   // Before the agents are known nothing is greyed (the panel looks for them as it opens).
   const installed = useAgents((s) => !s.loaded || isAvailable(s.agents, preset.agent));
   const canvas = props.canvas && installed;
-  const summary = [preset.model ? modelLabel(preset.model) : t.routerShort, ...presetCounts(preset, t.counts)].join(" · ");
+  const summary = presetFacts(preset, t.counts, preset.model ? modelLabel(preset.model) : null);
+  const purpose = presetPurpose(preset);
   // What a start from it here would go without, as the Settings section reads it: a plugin this PC lacks is marked, not found out after.
   const missing = usePresetMissing(useActiveFolder().folder, installed ? preset : undefined);
   return (
@@ -337,10 +319,15 @@ function PanelRow(props: {
             {preset.name}
           </span>
         </span>
-        <span className="flex items-center gap-1.5 text-xs text-dp-text-3">
-          <span data-preset-summary className="min-w-0 truncate">
-            {installed ? summary : t.panel.notInstalled(meta.label)}
+        {/* What it is for, on two lines at most, under the name. */}
+        {purpose && installed && (
+          <span data-preset-purpose className="line-clamp-2 pl-[22px] text-xs leading-4 text-dp-text-2">
+            {purpose}
           </span>
+        )}
+        {/* Then what it loads and its marks, wrapping rather than cut. */}
+        <span className="flex flex-wrap items-center gap-x-1.5 gap-y-1 pt-0.5 pl-[22px] text-xs leading-4 text-dp-text-3">
+          <span data-preset-summary>{installed ? summary : t.panel.notInstalled(meta.label)}</span>
           <Marks isDefault={props.isDefault} isSubagentDefault={props.isSubagentDefault} />
           {missing && missing.length > 0 && (
             <span data-preset-missing title={missing.map((item) => item.name).join(", ")} className="flex shrink-0 items-center gap-1 text-dp-text-2">

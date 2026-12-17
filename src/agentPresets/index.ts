@@ -7,6 +7,7 @@ export {
   RESERVED_SERVER_NAMES,
   EMPTY_PROJECT_PRESETS,
   isReservedServerName,
+  presetPurpose,
   presetsKey,
   readAgentPreset,
   readCarriedServer,

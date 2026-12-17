@@ -13,6 +13,7 @@ import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
+import { presetLine } from "./spawnPreset";
 import { addTerminal } from "./terminals";
 
 /**
@@ -571,6 +572,39 @@ describe("a Codex spawner", () => {
   });
 });
 
+describe("a preset's line in spawn_agent's description", () => {
+  it("says what it is for by its description when it has one, the instructions' first line unused", () => {
+    const line = presetLine(preset("Frontend", { model: "opus", description: "Reviews pages at three sizes", instructions: "Shoot each page.\nThen report." }), false);
+    expect(line).toBe("- Frontend (opus; no skills, plugins or MCP servers): Reviews pages at three sizes");
+  });
+
+  it("falls back to the first line of the instructions that says something, as before descriptions", () => {
+    expect(presetLine(preset("Frontend", { instructions: "\n\n# Shoot each page\nThen report." }), false)).toBe("- Frontend (router; no skills, plugins or MCP servers): Shoot each page");
+    for (const description of [undefined, "", "  \n "]) {
+      expect(presetLine(preset("Frontend", { description, instructions: "1. Shoot each page" }), false)).toBe("- Frontend (router; no skills, plugins or MCP servers): Shoot each page");
+    }
+  });
+
+  it("ends at the kit when there is neither a description nor instructions", () => {
+    expect(presetLine(preset("Lean"), true)).toBe("- Lean [Sub-agent default] (router; no skills, plugins or MCP servers)");
+  });
+
+  it("puts the description on one line and cuts it at a hundred characters", () => {
+    const odd = presetLine(preset("Odd", { description: "Reviews\n the\u0007   page" }), false);
+    expect(odd.endsWith(": Reviews the page")).toBe(true);
+    expect(odd.split("\n")).toHaveLength(1);
+    const long = presetLine(preset("Long", { description: "x".repeat(150) }), false);
+    const text = long.slice(long.indexOf("): ") + 3);
+    expect(text).toHaveLength(100);
+    expect(text.endsWith("…")).toBe(true);
+  });
+
+  it("marks the Sub-agent default and keeps the kit counts beside a description", () => {
+    const line = presetLine(preset("Frontend", { model: "opus", skills: ["a", "b"], mcpServers: ["m"], description: "Reviews" }), true);
+    expect(line).toBe("- Frontend [Sub-agent default] (opus; skills 2, MCP servers 1): Reviews");
+  });
+});
+
 describe("spawn_agent's description", () => {
   it("is today's, word for word, in a repo with no presets: no preset argument, the three lists required", async () => {
     const tool = await spawnTool();
@@ -606,6 +640,20 @@ describe("spawn_agent's description", () => {
     expect(tool.description).toContain('role "manager" takes no preset');
     expect(tool.inputSchema.properties).toHaveProperty("preset");
     expect(tool.inputSchema.properties.preset.description).toContain('Not with role "manager".');
+  });
+
+  it("says what a preset is for by its description when it has one, else by its instructions' first line", async () => {
+    repoHas([
+      preset("Described", { model: "opus", description: "Reviews pages at three sizes", instructions: "# Something else\nBe brief." }),
+      preset("Plain", { instructions: "- Shoot each page\nThen report." }),
+      preset("Bare"),
+    ]);
+    const { description } = await spawnTool();
+    expect(description).toContain("- Described (opus; no skills, plugins or MCP servers): Reviews pages at three sizes");
+    expect(description).not.toContain("Something else");
+    expect(description).toContain("- Plain (router; no skills, plugins or MCP servers): Shoot each page");
+    // Neither a description nor instructions: the line ends at its kit, with no colon after it.
+    expect(description.split("\n").filter((line) => line.startsWith("- Bare"))).toEqual(["- Bare (router; no skills, plugins or MCP servers)"]);
   });
 
   it("says a preset is the shortcut and installed_extras is for the lists, only in a repo with presets", async () => {

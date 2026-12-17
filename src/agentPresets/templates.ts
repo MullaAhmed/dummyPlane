@@ -14,10 +14,10 @@ import { REVIEWERS } from "./templates/reviewers";
 import { skillScout } from "./templates/skillScout";
 import { threatModeller } from "./templates/threatModeller";
 import { uxAuditor } from "./templates/uxAuditor";
-import type { AgentPresetInput } from "./types";
+import type { AgentPreset, AgentPresetInput } from "./types";
 
 /**
- * Ready-made agent presets (docs/design/agent-presets.md): what "New from template" in Settings, Agent presets offers.
+ * Ready-made agent presets (docs/design/agent-presets.md): what the New preset dialog of Settings, Agent presets offers.
  * A template is never created by itself: picking one shows what it sets up and what this PC lacks of it, then adds
  * it to the repo as an ordinary preset, the user's to edit (under a free name when its own is taken).
  *
@@ -62,3 +62,20 @@ export const AGENT_PRESET_TEMPLATES: readonly AgentPresetTemplate[] = [
 
 /** The presets a fleet type's roles run on: every template of the registry but the frontend reviewer, which stands alone. */
 export const FLEET_ROLE_TEMPLATE_IDS: ReadonlySet<string> = new Set(AGENT_PRESET_TEMPLATES.filter((template) => template.id !== FRONTEND_REVIEWER_ID).map((template) => template.id));
+/** A template as a preset, to read what it sets up and what a launch of it would go without: never stored as it is. */
+export function templatePreset(template: AgentPresetTemplate): AgentPreset {
+  return {
+    agent: "claude",
+    model: null,
+    effort: null,
+    permission: null,
+    skills: [],
+    plugins: [],
+    mcpServers: [],
+    subagents: [],
+    carriedMcpServers: [],
+    instructions: "",
+    ...template.preset,
+    id: `template:${template.id}`,
+  };
+}

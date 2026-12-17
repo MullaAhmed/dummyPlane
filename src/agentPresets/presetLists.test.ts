@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { ExtensionItem } from "@/ipc/claudeExtensions";
 import { agentPresetsMessages } from "./messages";
-import { freeName, installHintOf, joinArgs, joinEnv, missingText, presetCounts, presetRows, presetRowState, presetSwitch, splitArgs, splitEnv } from "./presetLists";
+import { freeName, installHintOf, joinArgs, joinEnv, missingText, presetCounts, presetFacts, presetRows, presetRowState, presetSwitch, splitArgs, splitEnv } from "./presetLists";
 import type { AgentPreset } from "./types";
 
 const preset = (patch: Partial<AgentPreset> = {}): AgentPreset => ({
@@ -187,5 +187,44 @@ describe("missingText and presetCounts", () => {
     const carried = { name: "pw", command: "npx", args: [], env: {} };
     expect(presetCounts(preset(), agentPresetsMessages.counts)).toEqual([]);
     expect(presetCounts(preset({ skills: ["a", "b"], mcpServers: ["m"], carriedMcpServers: [carried] }), agentPresetsMessages.counts)).toEqual(["2 skills", "2 MCP servers"]);
+  });
+});
+
+describe("presetFacts", () => {
+  const counts = agentPresetsMessages.counts;
+  const nb = "\u00a0";
+  const carried = { name: "pw", command: "npx", args: [], env: {} };
+
+  it("is one line: the model first when it names one, then each count, joined by ' · '", () => {
+    const full = preset({ skills: ["a", "b"], plugins: ["p"], mcpServers: ["m"], carriedMcpServers: [carried], subagents: ["Explore"] });
+    expect(presetFacts(full, counts, "Opus 4.5")).toBe(["Opus\u00a04.5", "2\u00a0skills", "1\u00a0plugin", "2\u00a0MCP\u00a0servers", "1\u00a0subagent"].join(" · "));
+  });
+
+  it("starts with the model and no word for the router when none is named", () => {
+    const some = preset({ skills: ["a"] });
+    expect(presetFacts(some, counts, null)).toBe(`1${nb}skill`);
+    expect(presetFacts(some, counts, null).toLowerCase()).not.toContain("router");
+    expect(presetFacts(some, counts, "Sonnet")).toBe(`Sonnet · 1${nb}skill`);
+  });
+
+  it("is the model alone when the preset loads nothing, and empty with neither", () => {
+    expect(presetFacts(preset(), counts, "Opus")).toBe("Opus");
+    expect(presetFacts(preset(), counts, null)).toBe("");
+    // An empty model is none, not a fact with nothing in it.
+    expect(presetFacts(preset({ skills: ["a"] }), counts, "")).toBe(`1${nb}skill`);
+  });
+
+  it("holds each fact together with no-break spaces, so a row wraps between facts and never inside one", () => {
+    const text = presetFacts(preset({ skills: ["a", "b", "c"], plugins: ["p", "q"] }), counts, "Claude Opus 4.5");
+    // Between facts a breaking space stays; inside a fact there is none.
+    const facts = text.split(" · ");
+    expect(facts).toEqual([`Claude${nb}Opus${nb}4.5`, `3${nb}skills`, `2${nb}plugins`]);
+    for (const fact of facts) expect(fact).not.toContain(" ");
+    expect(text.match(/ /g)).toHaveLength(2 * 2);
+  });
+
+  it("keeps the counts' own order: skills, plugins, MCP servers, subagents", () => {
+    const text = presetFacts(preset({ subagents: ["x"], mcpServers: ["m"], plugins: ["p"], skills: ["s"] }), counts, null);
+    expect(text.split(" · ").map((fact) => fact.replace(/\u00a0/g, " "))).toEqual(["1 skill", "1 plugin", "1 MCP server", "1 subagent"]);
   });
 });

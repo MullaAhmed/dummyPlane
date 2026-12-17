@@ -6,7 +6,7 @@ import type { AgentPreset, CarriedMcpServer } from "./types";
  * nothing: each field it sets is a row.
  */
 
-export type ValueField = "name" | "agent" | "model" | "effort" | "permission";
+export type ValueField = "name" | "description" | "agent" | "model" | "effort" | "permission";
 export type ListField = "skills" | "plugins" | "mcpServers" | "subagents";
 
 export type DiffRow =
@@ -19,7 +19,10 @@ export type DiffRow =
 const RANK: Record<string, number> = { ask: 0, edits: 1, work: 2 };
 const rank = (permission: string | null) => (permission === null ? 0 : (RANK[permission] ?? 0));
 
-const VALUE_FIELDS: readonly ValueField[] = ["name", "agent", "model", "effort", "permission"];
+const VALUE_FIELDS: readonly ValueField[] = ["name", "description", "agent", "model", "effort", "permission"];
+
+/** A value field of a preset, none as null: a description left out is none. */
+const valueOf = (preset: AgentPreset, field: ValueField): string | null => (field === "description" ? preset.description || null : preset[field]);
 const LIST_FIELDS: readonly ListField[] = ["skills", "plugins", "mcpServers", "subagents"];
 
 const serverKey = (s: CarriedMcpServer) => JSON.stringify([s.name, s.command, s.args, Object.entries(s.env).sort()]);
@@ -28,8 +31,8 @@ const serverKey = (s: CarriedMcpServer) => JSON.stringify([s.name, s.command, s.
 export function proposalDiff(current: AgentPreset | undefined, proposed: AgentPreset): DiffRow[] {
   const rows: DiffRow[] = [];
   for (const field of VALUE_FIELDS) {
-    const now = current ? current[field] : null;
-    const next = proposed[field];
+    const now = current ? valueOf(current, field) : null;
+    const next = valueOf(proposed, field);
     // A new preset's row for each field it sets (its agent always: Claude is a choice too).
     if (current ? now === next : next === null) continue;
     rows.push(field === "permission" && rank(next) > rank(now) ? { field, now, proposed: next, looser: true } : { field, now, proposed: next });

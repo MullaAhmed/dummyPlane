@@ -35,8 +35,24 @@ export function CarriedServers({ projectId, preset, missing }: { projectId: stri
     void save((list) => list.filter((_, i) => i !== at));
   };
 
+  // None, and none being written: one quiet line in the MCP servers' part of the kit, its title, what it is, and the way
+  // to add one, where a block of four lines stood under every preset's servers.
+  if (servers.length === 0 && editing?.at !== "new") {
+    return (
+      <section data-carried-servers aria-labelledby={`${preset.id}-carried`} className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t border-dp-line pt-1.5">
+        <h5 id={`${preset.id}-carried`} className="text-xs text-dp-text-2">
+          {c.title}
+        </h5>
+        <p className="min-w-0 flex-1 text-xs text-dp-text-3">{c.hint}</p>
+        <Button type="button" variant="ghost" size="sm" onClick={() => setEditing({ at: "new" })} className="-mr-2 text-dp-text-2 hover:text-dp-text">
+          <Plus data-icon="inline-start" />
+          {c.add}
+        </Button>
+      </section>
+    );
+  }
   return (
-    <section data-carried-servers aria-labelledby={`${preset.id}-carried`} className="flex flex-col gap-2 border-t border-dp-line pt-4">
+    <section data-carried-servers aria-labelledby={`${preset.id}-carried`} className="flex flex-col gap-2 border-t border-dp-line pt-3">
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
           <h5 id={`${preset.id}-carried`} className="dp-label">
@@ -51,7 +67,6 @@ export function CarriedServers({ projectId, preset, missing }: { projectId: stri
           </Button>
         )}
       </div>
-      {servers.length === 0 && editing?.at !== "new" && <p className="py-1 text-(length:--text-ui) leading-5 text-dp-text-3">{c.none}</p>}
       <ul className="flex flex-col">
         {servers.map((server, at) =>
           editing?.at === at ? (

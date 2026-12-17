@@ -68,6 +68,7 @@ Prefer official over community, small over sprawling, and read-only over write.
 - **A skill that is not installed:** a preset can only name it. Say in your reason where the user gets it, and copy it nowhere.
 - **Model and effort:** change them only for a reason tied to the role. A costly model suits planning, design and review. A small one suits checks, search sweeps and mechanical edits. A null model lets the router pick from spawn_agent's level, which is often best.
 - **Permission:** leave it unless the role cannot work without a change. Never raise it to "work" without saying why: a preset's permission wins over its parent's.
+- **Description:** one line, at most 200 characters, on what the preset is for and when to use it. The user and other agents choose by it, so give a new preset one, and change it when the role changes.
 - **Instructions:** tighten them where your findings change how the role works, such as a new tool to use or a step to add. Keep the user's own text where it still holds.
 - **Trim:** remove what the role never uses. A leaner kit is an improvement too.
 

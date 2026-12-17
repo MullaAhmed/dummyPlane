@@ -54,7 +54,7 @@ beforeEach(() => {
         settings.set(a.key as string, structuredClone(a.value));
         return null;
       case "claude_extensions":
-        return { skills: [], plugins: [], mcp: [], agents: [] };
+        return { skills: [{ id: "lint", name: "lint", source: "user", enabled: true }], plugins: [], mcp: [], agents: [] };
       case "agent_preset_missing":
         return [];
       default:
@@ -85,27 +85,74 @@ async function show() {
 }
 
 const footer = () => host.querySelector<HTMLElement>("[data-preset-footer]")!;
-const nameField = () => host.querySelector<HTMLInputElement>("[data-preset-name] input")!;
+const nameField = () => host.querySelector<HTMLInputElement>('[data-preset-name] input[aria-label="Name"]')!;
+const descriptionField = () => host.querySelector<HTMLInputElement>('[data-preset-description] input[aria-label="What it is for"]')!;
+const instructionsField = () => host.querySelector<HTMLTextAreaElement>("[data-preset-instructions]")!;
+const press = (element: Element) => act(async () => void (element as HTMLElement).click());
 
-/** Types into the name field as React reads it. */
-async function typeIn(input: HTMLInputElement, text: string) {
+/** Types into a field as React reads it (an input or a textarea). */
+async function typeIn(field: HTMLInputElement | HTMLTextAreaElement, text: string) {
+  const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
   await act(async () => {
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, text);
-    input.dispatchEvent(new Event("input", { bubbles: true }));
+    Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(field, text);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
   });
 }
 /** Leaves the field: what saves it. */
-const leave = (input: HTMLInputElement) => act(async () => void input.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+const leave = (field: HTMLInputElement | HTMLTextAreaElement) => act(async () => void field.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
 
 describe("the preset editor's footer", () => {
-  it("rests on one short line under the tabs: the same for every tab", async () => {
+  it("rests on one short line at the page's foot: the same wherever the page is scrolled", async () => {
     await show();
     // What it says at rest has a subject: when a change takes effect (COPY-02).
     expect(footer().textContent).toBe("Changes save as you go; running terminals are offered a restart");
-    // Beside the tabs, not in one of them: a tab's own change says it too.
+    // Beside the page's scroller, not inside it: it stays in sight, and a change of any part of the page says it too.
     expect(footer().parentElement).toBe(host.querySelector("[data-preset-editor]"));
+    expect(host.querySelector("[data-preset-scroll]")!.contains(footer())).toBe(false);
+    expect(host.querySelector("[data-preset-scroll]")!.nextElementSibling).toBe(footer());
     expect(footer().getAttribute("role")).toBe("status");
     expect(footer().hasAttribute("data-saved")).toBe(false);
+  });
+
+  it("is one for the page, not one for each part: no tab holds a footer of its own", async () => {
+    await show();
+    expect(host.querySelectorAll("[data-preset-footer]")).toHaveLength(1);
+  });
+
+  it("says Saved after the description is saved", async () => {
+    await show();
+    await typeIn(descriptionField(), "Reviews a page");
+    await leave(descriptionField());
+    await vi.waitFor(() => expect(footer().textContent).toBe(t.appliesSaved));
+    expect((settings.get(KEY) as ProjectPresets).presets[0].description).toBe("Reviews a page");
+  });
+
+  it("says Saved after the instructions are saved, and not while they are typed", async () => {
+    await show();
+    await typeIn(instructionsField(), "Be brief.");
+    expect(footer().textContent).toBe(t.appliesNext);
+    await leave(instructionsField());
+    await vi.waitFor(() => expect(footer().textContent).toBe(t.appliesSaved));
+    expect((settings.get(KEY) as ProjectPresets).presets[0].instructions).toBe("Be brief.");
+  });
+
+  it("says Saved after a name is turned on in the kit's list", async () => {
+    await show();
+    await press(host.querySelector('[data-kit-edit="skills"]')!);
+    await vi.waitFor(() => expect(host.querySelector('[data-kit-picker="skills"] li[data-extension="lint"]')).not.toBeNull());
+    expect(footer().textContent).toBe(t.appliesNext);
+    await press(host.querySelector('[data-kit-picker="skills"] li[data-extension="lint"] [role="checkbox"]')!);
+    await vi.waitFor(() => expect(footer().textContent).toBe(t.appliesSaved));
+    expect((settings.get(KEY) as ProjectPresets).presets[0].skills).toEqual(["lint"]);
+  });
+
+  it("goes back to its resting line when the instructions are typed in again, before their seconds are up", async () => {
+    await show();
+    await typeIn(descriptionField(), "Reviews a page");
+    await leave(descriptionField());
+    await vi.waitFor(() => expect(footer().textContent).toBe(t.appliesSaved));
+    await typeIn(instructionsField(), "Be");
+    expect(footer().textContent).toBe(t.appliesNext);
   });
 
   it("says Saved after a save, and the restart offer with it", async () => {

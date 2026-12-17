@@ -36,6 +36,7 @@ export const presetMessages = defineMessages({
     subagents: "Optional: the subagents it may use, by name (agent claude only). The whole list.",
     carried:
       "Optional: MCP servers the preset brings itself, run with the session alone and never installed in the user's config: each {name, command, args, env}, a stdio server whose command is on the PATH (such as npx). The whole list: a server you send again without env keeps the env it has. The user sees each command line before applying.",
+    description: "Optional: what the preset is for and when to use it, in one line the user and other agents read in lists (at most 200 characters). \"\" for none.",
     instructions: "Optional: text added to its system prompt: its role, how it works, what it never does. At most 20,000 characters. \"\" for none.",
     sources: "Optional: the web pages your proposal rests on (http or https), at most 10: the user sees them as links.",
   },
@@ -50,6 +51,7 @@ export const presetMessages = defineMessages({
     nothing: "none",
     defaultMark: " [Default]",
     subagentMark: " [Sub-agent default]",
+    description: "for",
     model: "model",
     effort: "effort",
     permission: "permission",

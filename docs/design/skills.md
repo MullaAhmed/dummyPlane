@@ -53,11 +53,11 @@ The copy is made again only when what it holds changes (a stamp of names, sizes 
 node's own: a running session never loses its files to another's launch. Past 64 MB in all, the rest is left out and
 logged.
 
-**What is on.** The same rule as every other skill of a Claude terminal: the edit panel and a preset's Skills tab list
+**What is on.** The same rule as every other skill of a Claude terminal: the edit panel and a preset's kit (Skills) list
 dummyPlane's skills under the source "dummyPlane" with the id `dummyplane:<name>`, and the launch's final
 `skillOverrides` (the user's own, then the terminal's choice, a preset, a sub-agent's pick) decides: a skill set "off"
 there is not copied. So an agent with no preset gets every one; a preset and a sub-agent's pick stay what they are, a
-fixed set (`agent-presets.md`): a dummyPlane skill reaches their agents once named (ticked in the preset's Skills tab,
+fixed set (`agent-presets.md`): a dummyPlane skill reaches their agents once named (ticked in the preset's kit (Skills),
 or named in `spawn_agent`'s `skills`, which `installed_extras` lists). So a skill made from an accepted suggestion reaches
 every agent without a preset at once, and an existing preset's agents only once the preset is ticked. A Manager gets
 none, and no tools for them: it runs the board and follows no skill.

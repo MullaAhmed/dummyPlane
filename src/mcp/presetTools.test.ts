@@ -4,7 +4,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { toldProposed } from "@/agentPresets/proposalNews";
 import { MAX_PROPOSALS, proposalsOf, proposedPreset, resetProposals } from "@/agentPresets/proposals";
 import { agentPresetsStore, BLANK_PRESET } from "@/agentPresets/store";
-import { PRESET_AGENTS, type AgentPreset } from "@/agentPresets/types";
+import { MAX_DESCRIPTION, PRESET_AGENTS, type AgentPreset } from "@/agentPresets/types";
 import { messages } from "@/i18n";
 import { ANY_EFFORT_LEVELS } from "@/mission/router";
 import { nodesStore } from "@/store/nodes";
@@ -136,6 +136,36 @@ describe("list_presets", () => {
     expect(text).not.toContain("Theirs");
   });
 
+  it('prints a "for:" line for a preset that has its own description, under its name, and for none that has not', async () => {
+    const described = preset("Described", { description: "Reviews the page at three sizes", instructions: "Shoot the page." });
+    repoHas([described, LEAN, FRONTEND]);
+    const text = textOf(await call("list_presets"));
+    expect(text).toContain(`- Described (Claude)\n  ${t().list.description}: Reviews the page at three sizes\n  ${t().list.model}:`);
+    // Lean and Frontend have none: their first instruction line stays on its own line, with no "for" beside it.
+    expect(text.match(new RegExp(`^  ${t().list.description}: `, "gm"))).toHaveLength(1);
+    expect(text).toContain("Shoot the page at three sizes.");
+  });
+
+  it('prints no "for:" line from the instructions alone: only a description of its own is one', async () => {
+    repoHas([preset("Plain", { instructions: "# Reviews the page\nBe brief." })]);
+    const text = textOf(await call("list_presets"));
+    expect(text).not.toContain(`${t().list.description}:`);
+    expect(text).toContain("Reviews the page");
+  });
+
+  it("says what it is for in the answer for one preset too, with its instructions whole beneath", async () => {
+    repoHas([preset("Described", { description: "Reviews the page", instructions: "Line one.\nLine two." })]);
+    const text = textOf(await call("list_presets", { preset: "described" }));
+    expect(text).toContain(`  ${t().list.description}: Reviews the page`);
+    expect(text).toContain("Line one.\nLine two.");
+  });
+
+  it("puts a description that holds a newline or a control character on one line", async () => {
+    repoHas([preset("Odd", { description: "Reviews\nthe page\u0007 at sizes" })]);
+    const text = textOf(await call("list_presets"));
+    expect(text).toContain(`  ${t().list.description}: Reviews the page at sizes`);
+  });
+
   it("says the presets could not be read", async () => {
     agentPresetsStore.setState({ byProject: {}, status: {} });
     mockIPC((cmd) => {
@@ -223,6 +253,55 @@ describe("create_preset", () => {
     expectRefused(await create(args), words());
   });
 
+  describe("its description", () => {
+    it("is a string in both schemas, at most the limit, never required", () => {
+      for (const spec of presetTools().filter((s) => s.name === "create_preset" || s.name === "update_preset")) {
+        const property = (spec.inputSchema.properties as unknown as Record<string, { type: string; maxLength?: number; description: string }>).description;
+        expect(property, spec.name).toMatchObject({ type: "string", maxLength: MAX_DESCRIPTION, description: t().tools.description });
+        expect(spec.inputSchema.required).not.toContain("description");
+      }
+      expect(MAX_DESCRIPTION).toBe(200);
+    });
+
+    it("is read into the change, trimmed and collapsed to one line", async () => {
+      await create({ description: "  Reviews\n the   page\tat sizes  " });
+      expect(waiting()[0].change).toMatchObject({ name: "Backend", description: "Reviews the page at sizes" });
+      expect(proposedPreset(waiting()[0]).description).toBe("Reviews the page at sizes");
+    });
+
+    it("is left out of the change when not given", async () => {
+      await create({ model: "sonnet" });
+      expect(waiting()[0].change).not.toHaveProperty("description");
+    });
+
+    it("takes exactly the limit and refuses one character over, in the words every long text is refused with", async () => {
+      await create({ description: "d".repeat(MAX_DESCRIPTION) });
+      expect(waiting()[0].change.description).toHaveLength(MAX_DESCRIPTION);
+      resetProposals();
+      vi.mocked(toldProposed).mockClear();
+      expectRefused(await create({ description: "d".repeat(MAX_DESCRIPTION + 1) }), t().refused.tooLong("description", MAX_DESCRIPTION));
+    });
+
+    it("measures the limit after the collapse, so spaces and newlines do not count against it", async () => {
+      await create({ description: `${"word ".repeat(30)}\n\n\n${" ".repeat(300)}end` });
+      expect(waiting()[0].change.description!.length).toBeLessThanOrEqual(MAX_DESCRIPTION);
+      expect(waiting()[0].change.description!.endsWith("word end")).toBe(true);
+    });
+
+    it("is refused when it is no text", async () => {
+      expectRefused(await create({ description: 3 }), t().refused.notText("description"));
+    });
+
+    it('is an empty description for null and for "", which is none: the saved preset has no key', async () => {
+      for (const description of [null, "", "   "]) {
+        resetProposals();
+        await create({ description });
+        expect(waiting()[0].change.description).toBe("");
+        expect("description" in proposedPreset(waiting()[0])).toBe(false);
+      }
+    });
+  });
+
   it("refuses past the most the repo keeps waiting", async () => {
     for (let i = 0; i < MAX_PROPOSALS; i += 1) await create({ name: `Preset ${i}` });
     vi.mocked(toldProposed).mockClear();
@@ -293,6 +372,58 @@ describe("update_preset", () => {
     ["a new name another has", { name: "lean" }, () => t().refused.nameTaken("lean")],
   ])("refuses %s", async (_what, args, words) => {
     expectRefused(await update(args), words());
+  });
+});
+
+describe("update_preset's description", () => {
+  const DESCRIBED = preset("Described", { description: "Reviews the page", model: "opus" });
+  beforeEach(() => repoHas([FRONTEND, LEAN, DESCRIBED], FRONTEND.id, LEAN.id));
+  const change = (args: Record<string, unknown>) => update({ preset: "Described", ...args });
+
+  it("is the one thing proposed when it alone is given, collapsed", async () => {
+    const result = await change({ description: "  Reviews  pages\nat sizes " });
+    expect(result.isError).toBeUndefined();
+    expect(waiting()[0]).toMatchObject({ kind: "update", presetId: DESCRIBED.id, change: { description: "Reviews pages at sizes" } });
+    expect(waiting()[0].change).toEqual({ description: "Reviews pages at sizes" });
+    // Nothing is saved: it only proposes.
+    expect(agentPresetsStore.getState().get("p1", DESCRIBED.id)).toEqual(DESCRIBED);
+    expect(calls).not.toContain("set_setting");
+  });
+
+  it("sets a first description on a preset that has none", async () => {
+    await update({ preset: "Lean", description: "Keeps it small" });
+    expect(waiting()[0].change).toEqual({ description: "Keeps it small" });
+  });
+
+  it("is no change when it is the current one, whatever its spacing", async () => {
+    expectRefused(await change({ description: "Reviews the page" }), t().refused.nothingChanges("Described"));
+    expectRefused(await change({ description: "  Reviews \n the   page  " }), t().refused.nothingChanges("Described"));
+  });
+
+  it("is dropped from a change that has another field, when it is the current one", async () => {
+    await change({ description: "Reviews the page", model: "sonnet" });
+    expect(waiting()[0].change).toEqual({ model: "sonnet" });
+  });
+
+  it('is no change to give "", null or blanks to a preset that has none: none and none are the same', async () => {
+    for (const description of ["", null, "  \n "]) {
+      expectRefused(await update({ preset: "Lean", description }), t().refused.nothingChanges("Lean"));
+    }
+  });
+
+  it('clears a description it has with "" and with null, proposing the empty one', async () => {
+    for (const description of ["", null]) {
+      resetProposals();
+      await change({ description });
+      expect(waiting()[0].change).toEqual({ description: "" });
+      // Applied, the preset holds no description at all.
+      expect("description" in proposedPreset(waiting()[0])).toBe(false);
+    }
+  });
+
+  it("refuses one over the limit, and one that is no text", async () => {
+    expectRefused(await change({ description: "d".repeat(MAX_DESCRIPTION + 1) }), t().refused.tooLong("description", MAX_DESCRIPTION));
+    expectRefused(await change({ description: ["Reviews"] }), t().refused.notText("description"));
   });
 });
 

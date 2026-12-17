@@ -42,6 +42,12 @@ export interface AgentPreset {
   id: string;
   /** Unique in its project, whatever the case: `spawn_agent(preset)` names it. */
   name: string;
+  /**
+   * What it is for and when to use it, in one line: the list's second line, the pop-up's, spawn_agent's. Optional so a
+   * preset saved before it existed, or written by hand, still reads; `readAgentPreset` leaves it out when empty. Empty, the
+   * first line of its instructions stands in for it (`presetPurpose`). Changes no launch (`presetFingerprint`).
+   */
+  description?: string;
   agent: PresetAgent;
   /** A model id or alias; null: the terminal launches on what it would without a preset (the router, its settings). */
   model: string | null;
@@ -99,6 +105,24 @@ export interface PresetMissing {
   detail?: string;
 }
 
+/** A preset's description at most: one line, read in a list. */
+export const MAX_DESCRIPTION = 200;
+
+/**
+ * What a preset is for, in one line: its description, else the first line of its instructions that says something
+ * (a heading's `#` or a list's `-` taken off), else "". The Settings list, the Presets pop-up and spawn_agent's
+ * description show it.
+ */
+export function presetPurpose(preset: Pick<AgentPreset, "description" | "instructions">): string {
+  const own = preset.description?.trim();
+  if (own) return own;
+  const first = preset.instructions.split(/\r?\n/).find((line) => line.trim()) ?? "";
+  return first
+    .replace(/^\s*(?:#+|[-*]|\d+[.)])\s+/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 const MISSING_KINDS = new Set<string>(["skill", "plugin", "mcpServer", "subagent", "preset"]);
 const MISSING_REASONS = new Set<string>(["notInstalled", "notApproved", "needsPluginSetup", "commandNotFound", "reservedName", "presetDeleted"]);
 const PERMISSIONS = new Set<string>(["ask", "edits", "work"]);
@@ -137,9 +161,13 @@ export function readAgentPreset(raw: unknown): AgentPreset | undefined {
   // One server per name: the first one kept.
   const seen = new Set<string>();
   const carriedMcpServers = servers.filter((s) => !seen.has(s.name.toLowerCase()) && seen.add(s.name.toLowerCase()));
+  // One line: a newline typed or pasted elsewhere is a space here. None is no key at all, so a preset saved before it
+  // existed reads back as it was.
+  const description = typeof r.description === "string" ? r.description.replace(/\s+/g, " ").trim().slice(0, MAX_DESCRIPTION) : "";
   return {
     id,
     name,
+    ...(description ? { description } : {}),
     agent: agent as PresetAgent,
     model: typeof r.model === "string" && r.model.trim() ? r.model.trim() : null,
     effort: readEffort(r.effort) ?? null,

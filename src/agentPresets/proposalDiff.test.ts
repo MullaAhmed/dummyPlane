@@ -98,3 +98,53 @@ describe("a new preset", () => {
     ]);
   });
 });
+
+describe("a description", () => {
+  it("is a row of its own on a new preset that sets one, after the name and before the agent", () => {
+    expect(proposalDiff(undefined, preset({ description: "Reviews the page" }))).toEqual<DiffRow[]>([
+      { field: "name", now: null, proposed: "Frontend" },
+      { field: "description", now: null, proposed: "Reviews the page" },
+      { field: "agent", now: null, proposed: "claude" },
+    ]);
+  });
+
+  it("is no row on a new preset that sets none, whether left out or empty", () => {
+    for (const description of [undefined, ""]) {
+      expect(proposalDiff(undefined, preset({ description })).map((row) => row.field)).toEqual(["name", "agent"]);
+    }
+  });
+
+  it("shows now and proposed on an update", () => {
+    const current = preset({ description: "Reviews the page" });
+    expect(proposalDiff(current, { ...current, description: "Reviews pages at three sizes" })).toEqual([
+      { field: "description", now: "Reviews the page", proposed: "Reviews pages at three sizes" },
+    ]);
+  });
+
+  it("shows a first description as from none, and a cleared one as to none", () => {
+    const bare = preset();
+    expect(proposalDiff(bare, { ...bare, description: "Reviews the page" })).toEqual([{ field: "description", now: null, proposed: "Reviews the page" }]);
+    const described = preset({ description: "Reviews the page" });
+    expect(proposalDiff(described, { ...described, description: "" })).toEqual([{ field: "description", now: "Reviews the page", proposed: null }]);
+    expect(proposalDiff(described, { ...described, description: undefined })).toEqual([{ field: "description", now: "Reviews the page", proposed: null }]);
+  });
+
+  it("counts undefined and an empty string as the same none, so neither is a change", () => {
+    const left = preset({ model: "opus" });
+    expect(proposalDiff(left, { ...left, description: "" })).toEqual([]);
+    expect(proposalDiff({ ...left, description: "" }, left)).toEqual([]);
+    expect(proposalDiff({ ...left, description: "" }, { ...left, description: undefined })).toEqual([]);
+  });
+
+  it("is no row when it is the same text", () => {
+    const current = preset({ description: "Reviews the page" });
+    expect(proposalDiff(current, { ...current })).toEqual([]);
+  });
+
+  it("is never marked looser, and sits among the other rows in the card's order", () => {
+    const current = preset({ model: "opus" });
+    const rows = proposalDiff(current, { ...current, name: "Web", description: "Builds the web", model: "sonnet" });
+    expect(rows.map((row) => row.field)).toEqual(["name", "description", "model"]);
+    expect(rows[1]).not.toHaveProperty("looser");
+  });
+});

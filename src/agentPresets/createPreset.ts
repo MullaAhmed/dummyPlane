@@ -24,6 +24,8 @@ export function createBlankPreset(projectId: string, agent?: AgentId): Promise<A
  */
 export async function createPresetFromTemplate(projectId: string, from: AgentPresetTemplate): Promise<AgentPreset> {
   await agentPresetsStore.getState().load(projectId);
-  const name = freeName(from.preset.name.trim() || messages(agentPresetsMessages).newName, agentPresetsStore.getState().list(projectId));
-  return agentPresetsStore.getState().create(projectId, { ...from.preset, name });
+  const t = messages(agentPresetsMessages);
+  const name = freeName(from.preset.name.trim() || t.newName, agentPresetsStore.getState().list(projectId));
+  // The template's own line says what it is for: the preset keeps it as its description, the user's to change.
+  return agentPresetsStore.getState().create(projectId, { description: from.description(t), ...from.preset, name });
 }

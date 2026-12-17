@@ -8,6 +8,7 @@ import { agentsStore } from "@/agents/agentsStore";
 import { pendingUiRequest } from "@/commands/uiRequests";
 import { launchAgent } from "@/agents/launchAgent";
 import { toastError } from "@/lib/errorToast";
+import { modelLabel } from "@/mission/router";
 import { settingsPageStore, stopWaitingForSettings } from "@/settings/settingsStore";
 import { laneStore } from "@/shell/lane";
 import { projectsStore } from "@/store/projects";
@@ -18,9 +19,12 @@ import { PresetsButton } from "./PresetsPanel";
 import { presetsIntentStore } from "./presetsIntentStore";
 import { propose, resetProposals } from "./proposals";
 import { agentPresetsStore } from "./store";
-import { agentPresetsMessages } from "./messages";
-import { AGENT_PRESET_TEMPLATES, type AgentPresetTemplate } from "./templates";
 import { presetsKey, type AgentPreset } from "./types";
+
+/**
+ * The right rail's Presets pop-up (`PresetsPanel.tsx`): its rows (what a preset is for, what it loads), starting an agent
+ * from one, dragging it out, the empty state, the foot (the two defaults, "New preset…", "Edit presets") and the proposals line.
+ */
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/lib/errorToast", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/lib/errorToast")>()), toastError: vi.fn() }));
@@ -45,6 +49,8 @@ let host: HTMLDivElement;
 let root: Root;
 /** The database's settings, as the faked backend keeps them. */
 let settings: Map<string, unknown>;
+/** The keys the faked backend was asked to save, in order (Settings opening saves the workspace it shows: only the presets' key is the pop-up's to write). */
+let written: string[];
 /** What `list_agents` finds on this PC: Claude, by default. */
 let installedAgents: { id: string; available: boolean }[];
 /** What a start from a preset here would go without: the backend's answer to `agent_preset_missing`. */
@@ -73,15 +79,13 @@ const hold = (presets: AgentPreset[], defaultId: string | null = null, subagentD
   settings.set(presetsKey(PROJECT), { presets, defaultId, subagentDefaultId });
   agentPresetsStore.setState({ byProject: { [PROJECT]: { presets, defaultId, subagentDefaultId } }, status: { [PROJECT]: "ready" } });
 };
-
-const playwright: AgentPresetTemplate = {
-  id: "playwright",
-  description: () => "Drives a browser to check a page",
-  preset: { name: "Playwright", mcpServers: ["playwright"], instructions: "Shoot each page" },
-};
+/** The times the project's presets were saved. */
+const presetsWritten = () => written.filter((key) => key === presetsKey(PROJECT));
+const savedPresets = () => settings.get(presetsKey(PROJECT)) as { presets: AgentPreset[]; defaultId: string | null; subagentDefaultId: string | null };
 
 beforeEach(() => {
   settings = new Map();
+  written = [];
   installedAgents = [{ id: "claude", available: true }];
   missingHere = [];
   agentsStore.setState({ agents: [], shells: [], loaded: false });
@@ -89,6 +93,7 @@ beforeEach(() => {
     const a = (args ?? {}) as Record<string, unknown>;
     if (cmd === "get_setting") return settings.get(a.key as string) ?? null;
     if (cmd === "set_setting") {
+      written.push(a.key as string);
       settings.set(a.key as string, structuredClone(a.value));
       return null;
     }
@@ -96,6 +101,7 @@ beforeEach(() => {
     if (cmd === "agent_preset_missing") return missingHere;
     if (cmd === "list_agents") return installedAgents;
     if (cmd === "list_shells") return [];
+    // A project has one tab of each single kind: the backend hands back the one it has, so the same id each time.
     if (cmd === "create_workspace") return { id: "s1", projectId: PROJECT, name: a.name, position: 1, pantheon: null, kind: a.kind, folder: null };
     return undefined;
   });
@@ -134,22 +140,20 @@ const panel = () => document.body.querySelector<HTMLElement>("[data-presets-pane
 const activeKind = () => workspacesStore.getState().workspaces.find((w) => w.id === workspacesStore.getState().activeId)?.kind;
 const rows = () => [...document.body.querySelectorAll<HTMLButtonElement>("button[data-panel-preset]")];
 const rowOf = (id: string) => document.body.querySelector<HTMLButtonElement>(`button[data-panel-preset="${id}"]`)!;
-const rowName = (row: Element) => row.querySelector("span > span")?.textContent;
+/** The name of a row, on its first line. */
+const rowName = (row: Element) => row.querySelector("span[title]")?.textContent;
+const purposeOf = (id: string) => rowOf(id).querySelector<HTMLElement>("[data-preset-purpose]");
+/** What a row's second facts line says, its no-break spaces as plain ones. */
+const summaryOf = (id: string) => rowOf(id).querySelector("[data-preset-summary]")!.textContent!.replace(/\u00a0/g, " ");
 const toggle = () => host.querySelector<HTMLButtonElement>("button[data-presets-toggle]")!;
-const render = (templates: readonly AgentPresetTemplate[] = [playwright]) => act(async () => root.render(<PresetsButton templates={templates} />));
-const show = async (templates?: readonly AgentPresetTemplate[]) => {
-  await render(templates);
+const render = () => act(async () => root.render(<PresetsButton />));
+const show = async () => {
+  await render();
   await act(async () => toggle().click());
 };
 const press = (element: Element) => act(async () => void (element as HTMLElement).click());
+/** The foot's way to a new preset, or the empty state's. */
 const bodyNew = () => panel()!.querySelector<HTMLButtonElement>("[data-presets-footer] button[data-new-preset], [data-presets-empty] button[data-new-preset]")!;
-const templateTrigger = () => panel()!.querySelector<HTMLButtonElement>("button[data-template-menu]")!;
-const openTemplates = async () =>
-  act(async () => void templateTrigger().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, cancelable: true, button: 0, pointerType: "mouse" })));
-const pickTemplate = async (id: string) => {
-  await openTemplates();
-  await act(async () => void document.querySelector<HTMLElement>(`[data-template="${id}"]`)!.click());
-};
 
 /** A drag event as the webview sends it: the dataTransfer the app reads and sets. */
 function dragEvent(type: string, init: { types?: string[]; dropEffect?: string; x?: number; y?: number } = {}) {
@@ -158,7 +162,6 @@ function dragEvent(type: string, init: { types?: string[]; dropEffect?: string; 
   Object.defineProperty(event, "dataTransfer", { value: data });
   return { event, data };
 }
-
 describe("the pop-up", () => {
   it("opens from the rail's button beside it, to its left, marked for the toasts to lift clear of, under <body>", async () => {
     hold([preset("a", "Alpha")]);
@@ -225,6 +228,7 @@ describe("the pop-up", () => {
   });
 });
 
+
 describe("the panel's list", () => {
   it("lists the repo's presets in their order, each named for what a click does, with its marks as words", async () => {
     hold([preset("a", "Alpha"), preset("b", "Beta", { skills: ["lint", "review"] }), preset("c", "Gamma")], "a", "b");
@@ -240,9 +244,89 @@ describe("the panel's list", () => {
     const mark = rowOf("a").querySelector("[data-mark]")!;
     expect(mark.parentElement!.parentElement!.firstElementChild?.hasAttribute("data-preset-summary")).toBe(true);
     expect(rowOf("a").querySelector("[title]")!.contains(mark)).toBe(false);
-    expect(rowOf("b").textContent).toContain("2 skills");
+    expect(summaryOf("b")).toBe("2 skills");
     expect(panel()?.textContent).toContain("Click to start an agent, or drag it onto the canvas");
     expect(document.body.querySelector("[data-presets-empty]")).toBeNull();
+  });
+
+  describe("what a preset is for", () => {
+    it("shows its description under its name, else the first line of its instructions with a heading or bullet mark taken off, and nothing with neither", async () => {
+      hold([
+        preset("a", "Alpha", { description: "Reviews pages at three sizes", instructions: "# Ignored while it has a description" }),
+        preset("b", "Beta", { instructions: "\n## Fixes one bug,   test first\nThen the smallest change." }),
+        preset("c", "Gamma", { instructions: "- Triages the backlog" }),
+        preset("d", "Delta"),
+      ]);
+      await show();
+      expect(purposeOf("a")?.textContent).toBe("Reviews pages at three sizes");
+      expect(purposeOf("b")?.textContent).toBe("Fixes one bug, test first");
+      expect(purposeOf("c")?.textContent).toBe("Triages the backlog");
+      // Neither: no empty line is left between the name and the facts.
+      expect(purposeOf("d")).toBeNull();
+    });
+
+    it("stands between the name and the facts, and is cut to two lines, never one", async () => {
+      hold([preset("a", "Alpha", { description: "Reviews pages", skills: ["lint"] })], "a");
+      await show();
+      const name = rowOf("a").querySelector("[title]")!;
+      const purpose = purposeOf("a")!;
+      const summary = rowOf("a").querySelector("[data-preset-summary]")!;
+      expect(name.compareDocumentPosition(purpose) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(purpose.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      expect(purpose.className).toContain("line-clamp-2");
+      // Two lines at most, not one cut at the edge, and the name is not the line that is cut.
+      expect(purpose.className).not.toContain("truncate");
+      expect(purpose.className).not.toContain("line-clamp-1");
+    });
+
+    it("shows a long description whole in the row's text, the cut left to its two lines", async () => {
+      const long = "Reviews every page of the app at three window sizes, then reports each difference it sees in full";
+      hold([preset("a", "Alpha", { description: long })]);
+      await show();
+      expect(purposeOf("a")?.textContent).toBe(long);
+    });
+
+    it("is a preset's own when it has one: the description beats the instructions' first line", async () => {
+      hold([preset("a", "Alpha", { description: "  Spaced out  ", instructions: "Something else entirely" })]);
+      await show();
+      expect(purposeOf("a")?.textContent).toBe("Spaced out");
+      expect(rowOf("a").textContent).not.toContain("Something else entirely");
+    });
+  });
+
+  describe("what a preset loads", () => {
+    it("starts with the model when it names one, then the counts, with no word for the router", async () => {
+      hold([
+        preset("a", "Alpha", { model: "opus", skills: ["s1", "s2"], plugins: ["p@m"] }),
+        preset("b", "Beta", { skills: ["x"] }),
+        preset("c", "Gamma", { mcpServers: ["m"], carriedMcpServers: [{ name: "web", command: "npx", args: [], env: {} }], subagents: ["Explore"] }),
+        preset("d", "Delta"),
+      ]);
+      await show();
+      expect(summaryOf("a")).toBe(`${modelLabel("opus")} · 2 skills · 1 plugin`);
+      expect(summaryOf("b")).toBe("1 skill");
+      expect(summaryOf("c")).toBe("2 MCP servers · 1 subagent");
+      expect(summaryOf("d")).toBe("");
+      expect(panel()!.textContent).not.toMatch(/router/i);
+    });
+
+    it("holds each fact together with no-break spaces, so a narrow row wraps between facts, not inside one", async () => {
+      hold([preset("a", "Alpha", { model: "opus", skills: ["s1", "s2"], plugins: ["p@m"] })]);
+      await show();
+      const raw = rowOf("a").querySelector("[data-preset-summary]")!.textContent!;
+      expect(raw).toContain("2\u00a0skills");
+      expect(raw).toContain("1\u00a0plugin");
+      // The only plain spaces are the ones around the dots.
+      expect(raw.replace(/ · /g, "")).not.toContain(" ");
+    });
+
+    it("wraps its line rather than cutting it: the facts are not truncated", async () => {
+      hold([preset("a", "Alpha", { model: "opus", skills: ["s1"] })]);
+      await show();
+      const line = rowOf("a").querySelector("[data-preset-summary]")!.parentElement!;
+      expect(line.className).toContain("flex-wrap");
+      expect(rowOf("a").querySelector("[data-preset-summary]")!.className).not.toContain("truncate");
+    });
   });
 
   it("marks a preset a start here would go without a plugin for, and none that is whole", async () => {
@@ -261,9 +345,10 @@ describe("the panel's list", () => {
   });
 
   it("reads the project's presets from the database when they are not read yet", async () => {
-    settings.set(presetsKey(PROJECT), { presets: [preset("a", "Alpha")], defaultId: null, subagentDefaultId: null });
+    settings.set(presetsKey(PROJECT), { presets: [preset("a", "Alpha", { description: "Says hello" })], defaultId: null, subagentDefaultId: null });
     await show();
     await vi.waitFor(() => expect(rows().map(rowName)).toEqual(["Alpha"]));
+    expect(purposeOf("a")?.textContent).toBe("Says hello");
   });
 
   it("says to open a project when none is", async () => {
@@ -274,6 +359,7 @@ describe("the panel's list", () => {
     expect(rows()).toEqual([]);
     // Presets are made from the foot: with no project there is none.
     expect(panel()!.querySelector("button[data-new-preset]")).toBeNull();
+    expect(panel()!.querySelector("[data-default-pickers]")).toBeNull();
   });
 });
 
@@ -410,6 +496,7 @@ describe("starting an agent from a preset", () => {
   });
 });
 
+
 describe("dragging a preset out of the pop-up", () => {
   /** A frame later: the pop-up goes inert after the dragstart, never in it. */
   const tick = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 5))));
@@ -508,17 +595,87 @@ describe("dragging a preset out of the pop-up", () => {
   });
 });
 
+
+describe("a preset whose CLI is not on this PC", () => {
+  beforeEach(() => {
+    installedAgents = [
+      { id: "claude", available: true },
+      { id: "codex", available: false },
+    ];
+  });
+
+  it("says which CLI is missing in place of its facts, drops its purpose line, and keeps the rows of CLIs that are here whole", async () => {
+    hold([
+      preset("a", "Alpha", { description: "Reviews pages", model: "opus", skills: ["lint"] }),
+      preset("x", "Codexy", { agent: "codex", description: "Writes the migration", skills: ["lint"] }),
+    ]);
+    await show();
+    await vi.waitFor(() => expect(rowOf("x").getAttribute("aria-disabled")).toBe("true"));
+    // Its row: the CLI missing, no purpose and no facts, as nothing it names can load.
+    expect(summaryOf("x")).toBe("Codex not installed");
+    expect(purposeOf("x")).toBeNull();
+    expect(rowOf("x").textContent).not.toContain("Writes the migration");
+    expect(rowOf("x").textContent).not.toContain("1 skill");
+    // The row of an installed one is whole.
+    expect(rowOf("a").getAttribute("aria-disabled")).toBe("false");
+    expect(purposeOf("a")?.textContent).toBe("Reviews pages");
+    expect(summaryOf("a")).toBe(`${modelLabel("opus")} · 1 skill`);
+  });
+
+  it("has an Install of its own beside the greyed row only, naming the CLI", async () => {
+    hold([preset("a", "Alpha"), preset("x", "Codexy", { agent: "codex" })]);
+    await show();
+    const install = await vi.waitFor(() => {
+      const found = document.body.querySelector<HTMLButtonElement>('[data-install-agent="codex"]');
+      expect(found).not.toBeNull();
+      return found!;
+    });
+    expect(install.textContent).toBe("Install");
+    expect(install.getAttribute("aria-label")).toBe("Install Codex");
+    // Beside the row, not in it: a button cannot hold one.
+    expect(rowOf("x").contains(install)).toBe(false);
+    expect(document.body.querySelectorAll("[data-install-agent]")).toHaveLength(1);
+    await press(install);
+    expect(pendingUiRequest()).toEqual({ kind: "agentMenu", view: { install: "codex" } });
+  });
+
+  it("keeps the row's marks and shows no missing-kit count: nothing can be launched from it", async () => {
+    missingHere = [{ kind: "plugin", name: "figma@claude", reason: "notInstalled" }];
+    hold([preset("x", "Codexy", { agent: "codex", plugins: ["figma@claude"] })], "x");
+    await show();
+    await vi.waitFor(() => expect(rowOf("x").getAttribute("aria-disabled")).toBe("true"));
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 20))));
+    expect(rowOf("x").querySelector("[data-preset-missing]")).toBeNull();
+    expect([...rowOf("x").querySelectorAll("[data-mark]")].map((m) => m.textContent)).toEqual(["Default"]);
+  });
+
+  it("starts the preset of the CLI that is here, and not the one that is not", async () => {
+    hold([preset("a", "Alpha"), preset("x", "Codexy", { agent: "codex" })]);
+    await show();
+    await vi.waitFor(() => expect(rowOf("x").getAttribute("aria-disabled")).toBe("true"));
+    await act(async () => rowOf("x").click());
+    expect(launchAgent).not.toHaveBeenCalled();
+    await act(async () => rowOf("a").click());
+    await vi.waitFor(() => expect(launchAgent).toHaveBeenCalledWith("claude", expect.any(Object), expect.any(Object), "a"));
+  });
+});
+
 describe("with no preset", () => {
-  it("says what presets are in one line, and offers New preset, New from template and Edit presets", async () => {
+  it("says what presets are in one line, and offers New preset… and Edit presets, nothing more", async () => {
     hold([]);
     await show();
     const empty = document.body.querySelector<HTMLElement>("[data-presets-empty]")!;
     expect(empty.querySelector("p")?.textContent).toBe("Model, skills, plugins, servers and instructions for one kind of agent");
     expect(rows()).toEqual([]);
-    expect(empty.querySelector("button[data-new-preset]")?.textContent).toBe("New preset");
-    expect(empty.querySelector("button[data-template-menu]")?.textContent).toBe("New from template");
-    expect(empty.querySelector("button[data-edit-presets]")?.textContent).toBe("Edit presets");
+    expect([...empty.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["New preset…", "Edit presets"]);
+    expect(empty.querySelector("button[data-new-preset]")).not.toBeNull();
+    expect(empty.querySelector("button[data-edit-presets]")).not.toBeNull();
+    // No template menu: the templates are in the dialog New preset… opens.
+    expect(panel()!.querySelector("[data-template-menu]")).toBeNull();
+    expect(panel()!.textContent).not.toContain("New from template");
+    // The foot and the defaults wait for a first preset.
     expect(panel()!.querySelector("[data-presets-footer]")).toBeNull();
+    expect(panel()!.querySelector("[data-default-pickers]")).toBeNull();
   });
 
   it("opens Settings on Agent presets from Edit presets, and the pop-up goes", async () => {
@@ -531,21 +688,27 @@ describe("with no preset", () => {
     expect(panel()).toBeNull();
   });
 
-  it("makes a blank preset from its New preset, the way the section does", async () => {
+  it("opens Settings on the New preset dialog from its New preset…, adds no preset itself, and the pop-up goes", async () => {
     hold([]);
     await show();
     await press(document.body.querySelector("[data-presets-empty] button[data-new-preset]")!);
     await vi.waitFor(() => expect(activeKind()).toBe("settings"));
     expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
-    expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["New preset"]);
+    expect(presetsIntentStore.getState().intent).toEqual({ kind: "new", projectId: PROJECT });
+    // The dialog makes the preset, once it is confirmed there: the pop-up made none and saved nothing.
+    expect(agentPresetsStore.getState().list(PROJECT)).toEqual([]);
+    expect(presetsWritten()).toEqual([]);
+    expect(panel()).toBeNull();
   });
 });
 
 describe("under a list", () => {
+  const footer = () => panel()!.querySelector<HTMLElement>("[data-presets-footer]")!;
+
   it("keeps its way to Settings, which closes the pop-up", async () => {
     hold([preset("a", "Alpha")]);
     await show();
-    const edit = panel()!.querySelector<HTMLButtonElement>("[data-presets-footer] button[data-edit-presets]")!;
+    const edit = footer().querySelector<HTMLButtonElement>("button[data-edit-presets]")!;
     expect(edit.textContent).toBe("Edit presets");
     await press(edit);
     await vi.waitFor(() => expect(activeKind()).toBe("settings"));
@@ -554,33 +717,33 @@ describe("under a list", () => {
     expect(panel()).toBeNull();
   });
 
-  it("offers New preset and New from template beside it, in its foot only: its header has the one Close", async () => {
+  it("offers New preset… and Edit presets in its foot only: its header has the one Close, and there is no template menu", async () => {
     hold([preset("a", "Alpha")]);
     await show();
-    const footer = panel()!.querySelector<HTMLElement>("[data-presets-footer]")!;
-    expect([...footer.querySelectorAll("button")].map((b) => b.textContent?.trim())).toEqual(["New preset", "New from template", "Edit presets"]);
+    expect([...footer().querySelectorAll("button[data-new-preset], button[data-edit-presets]")].map((b) => b.textContent?.trim())).toEqual(["New preset…", "Edit presets"]);
     const header = [...panel()!.querySelectorAll<HTMLButtonElement>("header button")];
     expect(header.map((b) => b.getAttribute("aria-label"))).toEqual(["Close presets"]);
     expect(panel()!.querySelectorAll("button[data-new-preset]")).toHaveLength(1);
+    expect(panel()!.querySelector("[data-template-menu]")).toBeNull();
+    expect(panel()!.textContent).not.toContain("New from template");
   });
 });
 
-describe("New preset", () => {
-  it("makes a blank preset under a free name, opens Settings on it ready to type, and goes", async () => {
-    hold([preset("a", "New preset")]);
+describe("New preset…", () => {
+  it("opens Settings on the New preset dialog and goes, with the pop-up making no preset and saving nothing", async () => {
+    hold([preset("a", "Alpha")]);
     await show();
     await press(bodyNew());
     await vi.waitFor(() => expect(activeKind()).toBe("settings"));
     expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
-    const made = agentPresetsStore.getState().list(PROJECT).find((p) => p.name === "New preset (2)")!;
-    expect(made).toBeDefined();
-    expect(presetsIntentStore.getState().intent).toEqual({ kind: "fresh", projectId: PROJECT, presetId: made.id });
+    expect(presetsIntentStore.getState().intent).toEqual({ kind: "new", projectId: PROJECT });
+    expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Alpha"]);
+    expect(savedPresets().presets.map((p) => p.name)).toEqual(["Alpha"]);
+    expect(presetsWritten()).toEqual([]);
     expect(panel()).toBeNull();
-    // It was saved, not only drawn.
-    expect((settings.get(presetsKey(PROJECT)) as { presets: AgentPreset[] }).presets.map((p) => p.name)).toEqual(["New preset", "New preset (2)"]);
   });
 
-  it("makes one preset from two quick presses", async () => {
+  it("opens Settings once, however often it is pressed: one tab, one dialog asked for, and no preset added", async () => {
     hold([preset("a", "Alpha")]);
     await show();
     const plus = bodyNew();
@@ -589,104 +752,109 @@ describe("New preset", () => {
       plus.click();
     });
     await vi.waitFor(() => expect(activeKind()).toBe("settings"));
-    expect(agentPresetsStore.getState().list(PROJECT)).toHaveLength(2);
+    expect(presetsIntentStore.getState().intent).toEqual({ kind: "new", projectId: PROJECT });
+    expect(agentPresetsStore.getState().list(PROJECT)).toHaveLength(1);
+    expect(presetsWritten()).toEqual([]);
+    // Settings is one tab of the project, not one for each press (the backend hands back the tab it has, as it does here).
+    expect(workspacesStore.getState().workspaces.filter((w) => w.kind === "settings")).toHaveLength(1);
   });
 
-  it("stays, with Settings shut, when the preset could not be saved", async () => {
+  it("needs no write: with the disk refusing one it still opens the dialog, and says nothing of a failure", async () => {
     hold([preset("a", "Alpha")]);
     await show();
     mockIPC((cmd) => {
       if (cmd === "set_setting") throw new Error("disk full");
+      if (cmd === "create_workspace") return { id: "s1", projectId: PROJECT, name: "Settings", position: 1, pantheon: null, kind: "settings", folder: null };
       return undefined;
     });
     await press(bodyNew());
-    await vi.waitFor(() => expect(toastError).toHaveBeenCalledWith("Could not save the preset", expect.anything()));
-    expect(settingsPageStore.getState().open).toBe(false);
-    expect(activeKind()).toBe("canvas");
-    expect(presetsIntentStore.getState().intent).toBeNull();
-    expect(panel()).not.toBeNull();
-  });
-});
-
-describe("New from template", () => {
-  it("lists the registry's templates in a menu, each with its line", async () => {
-    hold([preset("a", "Alpha")]);
-    await show();
-    await openTemplates();
-    const item = document.querySelector<HTMLElement>('[data-template="playwright"]')!;
-    expect(item.textContent).toContain("Playwright");
-    expect(item.textContent).toContain("Drives a browser to check a page");
-  });
-
-  it("opens Settings on Agent presets with its template picked, adds nothing, and the pop-up goes", async () => {
-    hold([preset("a", "Alpha")]);
-    await show();
-    await pickTemplate("playwright");
     await vi.waitFor(() => expect(activeKind()).toBe("settings"));
-    expect(settingsPageStore.getState()).toMatchObject({ open: false, section: "agent-presets" });
-    expect(presetsIntentStore.getState().intent).toEqual({ kind: "template", projectId: PROJECT, templateId: "playwright" });
-    expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Alpha"]);
+    expect(presetsIntentStore.getState().intent).toEqual({ kind: "new", projectId: PROJECT });
+    expect(toastError).not.toHaveBeenCalled();
     expect(panel()).toBeNull();
   });
 
-  it("is offered with no preset too", async () => {
-    hold([]);
-    await show();
-    await pickTemplate("playwright");
-    expect(presetsIntentStore.getState().intent).toEqual({ kind: "template", projectId: PROJECT, templateId: "playwright" });
-  });
-
-  it("shows one line per row, the name then a few words, under General and Fleet roles, the full line left to the dialog", async () => {
-    hold([preset("a", "Alpha")]);
-    const reviewer = AGENT_PRESET_TEMPLATES[0];
-    const fixer = AGENT_PRESET_TEMPLATES.find((template) => template.id === "fixer")!;
-    await show([reviewer, fixer]);
-    await openTemplates();
-    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
-    expect([...menu.querySelectorAll('[data-slot="dropdown-menu-label"]')].map((l) => l.textContent)).toEqual(["General", "Fleet roles"]);
-    const items = [...menu.querySelectorAll<HTMLElement>("[data-template]")];
-    expect(items.map((item) => item.dataset.template)).toEqual([reviewer.id, "fixer"]);
-    // One line: the name and its short line side by side, not stacked, and not the dialog's long one.
-    const fixerRow = items[1];
-    expect(fixerRow.textContent).toBe("Fixerfixes one bug, test first");
-    expect(fixerRow.className).not.toContain("flex-col");
-    expect(fixerRow.textContent).not.toContain(fixer.description(agentPresetsMessages).slice(0, 20));
-  });
-
-  it("shows no heading when every template is of one kind", async () => {
+  it("takes the keyboard with it: the pop-up leaves by a choice, not back to its button", async () => {
     hold([preset("a", "Alpha")]);
     await show();
-    await openTemplates();
-    expect(document.querySelector('[role="menu"] [data-slot="dropdown-menu-label"]')).toBeNull();
-  });
-
-  it('says "No templates yet", greyed and never picked, while there are none', async () => {
-    hold([preset("a", "Alpha")]);
-    await show([]);
-    await openTemplates();
-    const item = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((i) => i.textContent === "No templates yet")!;
-    expect(item.getAttribute("aria-disabled")).toBe("true");
-    await act(async () => void item.click());
-    expect(presetsIntentStore.getState().intent).toBeNull();
-    expect(settingsPageStore.getState().open).toBe(false);
-    expect(activeKind()).toBe("canvas");
+    await press(bodyNew());
+    await vi.waitFor(() => expect(panel()).toBeNull());
+    expect(document.activeElement).not.toBe(toggle());
   });
 });
 
 describe("the panel's defaults and proposals", () => {
   beforeEach(() => resetProposals());
-  const pickerOf = (which: "default" | "subagent") => panel()!.querySelector<HTMLElement>(`[data-default-picker="${which}"] [role="combobox"], [data-default-picker="${which}"] button`)!;
+  const footer = () => panel()!.querySelector<HTMLElement>("[data-presets-footer]")!;
+  const pickerOf = (which: "default" | "subagent") => panel()!.querySelector<HTMLElement>(`[data-default-picker="${which}"] [role="combobox"]`)!;
+  const pick = async (which: "default" | "subagent", option: string) => {
+    const scrollIntoView = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = () => undefined;
+    try {
+      await act(async () => {
+        pickerOf(which).focus();
+        pickerOf(which).dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }));
+      });
+      const found = [...document.body.querySelectorAll<HTMLElement>("[role='option']")].find((o) => o.textContent === option)!;
+      await act(async () => {
+        found.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, cancelable: true, pointerType: "mouse", button: 0 }));
+        found.click();
+      });
+    } finally {
+      Element.prototype.scrollIntoView = scrollIntoView;
+    }
+  };
 
-  it("shows the section's two pickers over the list, each with the default it holds", async () => {
+  it("shows the two pickers at its foot, under the list and over the actions, each with the default it holds", async () => {
     hold([preset("a", "Alpha"), preset("b", "Beta")], "a", null);
     await show();
-    const pickers = panel()!.querySelector<HTMLElement>("[data-default-pickers]")!;
+    const pickers = footer().querySelector<HTMLElement>("[data-default-pickers]")!;
     expect(pickers).not.toBeNull();
-    expect(pickers.compareDocumentPosition(rowOf("a")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Only there: none stands over the list any more.
+    expect(panel()!.querySelectorAll("[data-default-pickers]")).toHaveLength(1);
+    const list = panel()!.querySelector("ul")!;
+    expect(pickers.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(pickers.compareDocumentPosition(bodyNew()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pickers.compareDocumentPosition(footer().querySelector("button[data-edit-presets]")!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(pickerOf("default").textContent).toBe("Alpha");
-    expect(pickerOf("subagent").textContent).toBe("None");
+    expect(pickerOf("subagent").textContent).toBe("No preset");
     // The keyboard still starts on the first preset.
     expect(document.activeElement).toBe(rowOf("a"));
+  });
+
+  it("names them in plain words, as rows with the name at the left and the picker at the right", async () => {
+    hold([preset("a", "Alpha")]);
+    await show();
+    const pickers = footer().querySelector<HTMLElement>("[data-default-pickers]")!;
+    expect(pickers.getAttribute("role")).toBe("group");
+    expect(pickers.getAttribute("aria-label")).toBe("Defaults of this repo");
+    const labels = [...pickers.querySelectorAll("label")];
+    expect(labels.map((l) => l.textContent)).toEqual(["New terminals start from", "Sub-agents given no kit get"]);
+    // Each name is the label of its own picker.
+    expect(labels.map((l) => document.getElementById(l.htmlFor))).toEqual([pickerOf("default"), pickerOf("subagent")]);
+    // Stacked rows in the pop-up, the name before its picker.
+    expect(pickers.className).toContain("flex-col");
+    for (const which of ["default", "subagent"] as const) {
+      const row = pickers.querySelector<HTMLElement>(`[data-default-picker="${which}"]`)!;
+      expect(row.className).toContain("justify-between");
+      expect(row.querySelector("label")!.compareDocumentPosition(pickerOf(which)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it("sets a default from the foot, saves it, and the rows' marks follow; No preset clears it", async () => {
+    hold([preset("a", "Alpha"), preset("b", "Beta")]);
+    await show();
+    expect(pickerOf("default").textContent).toBe("No preset");
+    await pick("default", "Beta");
+    await vi.waitFor(() => expect(savedPresets().defaultId).toBe("b"));
+    await vi.waitFor(() => expect([...rowOf("b").querySelectorAll("[data-mark]")].map((m) => m.textContent)).toEqual(["Default"]));
+    expect(panel()).not.toBeNull();
+    await pick("subagent", "Alpha");
+    await vi.waitFor(() => expect(savedPresets().subagentDefaultId).toBe("a"));
+    await vi.waitFor(() => expect([...rowOf("a").querySelectorAll("[data-mark]")].map((m) => m.textContent)).toEqual(["Sub-agents"]));
+    await pick("default", "No preset");
+    await vi.waitFor(() => expect(savedPresets().defaultId).toBeNull());
+    expect(rowOf("b").querySelector("[data-mark]")).toBeNull();
   });
 
   it("has no pickers with no presets", async () => {
@@ -709,5 +877,19 @@ describe("the panel's defaults and proposals", () => {
     await press(line.querySelector("button")!);
     expect(presetsIntentStore.getState().intent).toEqual({ kind: "proposal", projectId: PROJECT, proposalId: id });
     expect(settingsPageStore.getState()).toMatchObject({ section: "agent-presets" });
+  });
+
+  it("counts several proposals in its line, over the list and under the header", async () => {
+    hold([preset("a", "Alpha"), preset("b", "Beta")]);
+    await show();
+    await act(async () => {
+      propose({ projectId: PROJECT, agentId: "rowan", agentName: "Rowan", kind: "update", presetId: "a", presetName: "Alpha", change: { effort: "high" }, reason: "More care.", sources: [] });
+      propose({ projectId: PROJECT, agentId: "rowan", agentName: "Rowan", kind: "update", presetId: "b", presetName: "Beta", change: { effort: "low" }, reason: "Less.", sources: [] });
+    });
+    const line = panel()!.querySelector<HTMLElement>("[data-presets-proposals]")!;
+    expect(line.textContent).toContain("Agents propose 2 preset changes");
+    const header = panel()!.querySelector("header")!;
+    expect(header.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(line.compareDocumentPosition(rowOf("a")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });

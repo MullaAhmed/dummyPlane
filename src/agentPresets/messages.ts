@@ -14,24 +14,46 @@ export const agentPresetsMessages = defineMessages({
   /** With no project open: what is missing, over that line, and the way to the projects. */
   noProjectTitle: "No project open",
   toProjects: "Go to projects",
-  /** The section's tabs: the repo's presets, what they can start from, and what agents proposed (only while there is any). */
-  sectionTabs: { presets: "Presets", templates: "Templates", proposals: "Proposals" },
-  /** The Templates tab's cards, and the way to them from a repo with no preset. */
-  gallery: { add: "Add…", here: "In this repo", browse: "Browse templates" },
+  /** The headings of the section's list: what agents proposed (only while there is any), then the repo's presets. */
+  listGroups: { proposals: "Proposals", presets: "Presets" },
+  /** A proposal's row in the list, under the preset's name: who proposed what. */
+  proposedCreate: (agent: string) => `New preset, proposed by ${agent}`,
+  proposedUpdate: (agent: string) => `Changes proposed by ${agent}`,
+  /** The way to the templates from a repo with no preset. */
+  gallery: { here: "In this repo", browse: "Browse templates" },
   /** Under "No presets in this repo yet": what one is. */
-  emptyLine: "A preset sets up one kind of agent in advance: its model, skills, plugins and servers",
+  emptyLine: "A preset sets up one kind of agent in advance: its model, the skills, plugins and servers it loads, and its instructions",
+  /** The empty state's first way: the New preset dialog on its blank preset. */
+  emptyBlank: "New blank preset",
+  /** The section's and the pop-up's button: it opens the New preset dialog (blank, or a template). */
+  newPresetOpen: "New preset…",
+  /**
+   * The New preset dialog (`NewPresetDialog`): a blank preset or a template on its left, what it sets up on its right,
+   * read before anything is added.
+   */
+  create: {
+    title: "New preset",
+    description: "Start blank, or from a template you can change after",
+    search: "Search templates",
+    noMatch: (query: string) => `No template matches “${query}”`,
+    choices: "Blank or a template",
+    blank: "Blank preset",
+    blankShort: "nothing loads but what you pick",
+    blankBody: "Nothing loads but what you pick: no skills, plugins, servers or subagents of yours, and the router picks the model. Name it, then pick its kit.",
+    createBlank: "Create blank preset",
+    add: "Add to this repo",
+    /** A template whose name the repo already has: it is added under a free name. */
+    hereNext: (name: string) => `Already in this repo: it is added as ${name}`,
+    instructions: "Its instructions",
+    noKit: "No skills, plugins or servers: its instructions do the work",
+  },
   reading: "Reading the presets…",
   readFailed: "Could not read the presets",
   readNext: "Try again. Nothing was changed",
   retry: "Try again",
   list: "Presets of this repo",
-  /** The section's button, the rail pop-up's footer and empty state, and the pop-up's + in its header. */
-  newPreset: "New preset",
   /** The name a new preset gets, made free ("New preset (2)") when it is taken. */
   newName: "New preset",
-  /** The section's menu and the rail pop-up's. */
-  fromTemplate: "New from template",
-  noTemplates: "No templates yet",
   empty: "No presets in this repo yet",
   pickOne: "Pick a preset to edit it",
   // The marks, as words beside a name (docs/design-system.md, Marks): never a dot.
@@ -61,16 +83,50 @@ export const agentPresetsMessages = defineMessages({
     mcpServers: (n: number) => plural(n, "MCP server", "MCP servers"),
     subagents: (n: number) => plural(n, "subagent", "subagents"),
   },
-  /** A list row's summary when the preset names no model. */
-  routerShort: "Router",
-  tabs: { general: "General", skills: "Skills", plugins: "Plugins", mcp: "MCP servers", agents: "Subagents", instructions: "Instructions" },
+  /** The kit's four kinds, each a part of the preset's page. */
+  kinds: { skills: "Skills", plugins: "Plugins", mcp: "MCP servers", agents: "Subagents" },
+  /** The preset page's head: its name, what it is for, and what it can do. */
+  head: {
+    description: "What it is for",
+    descriptionPlaceholder: "What this agent is for, and when to start one",
+    /** Under the empty field when its instructions' first line stands in for it, the line the lists show. */
+    descriptionDerived: "From the first line of its instructions, until you write one",
+    start: "Start an agent",
+    startLabel: (name: string) => `Start an agent from ${name}`,
+  },
+  /**
+   * The kit: what a terminal started from the preset loads, each kind showing only what is on, and its Edit opening the
+   * whole list in place.
+   */
+  kit: {
+    title: "Kit",
+    hint: "Only these load; anything installed later stays off",
+    edit: "Edit",
+    add: "Add",
+    done: "Done",
+    editLabel: (kind: string) => `Edit ${kind}`,
+    addLabel: (kind: string) => `Add ${kind}`,
+    none: {
+      skills: "None: it loads no skills of yours",
+      plugins: "None: it loads no plugins",
+      mcp: "None: only dummyPlane's own tools",
+      agents: "None: it can start no subagents of yours",
+    },
+    /** Beside the count: what its plugins bring of this kind, on without being named. */
+    withPlugins: (n: number) => `+${n} with its plugins`,
+    /** On such a chip, in its hover: why it is on. */
+    follows: (plugin: string) => `Comes with ${plugin}`,
+    /** Over the rows of what it names that this folder lacks. */
+    missing: "Missing here",
+    /** A kind's list while the folder's lists are read: the names show, the rest follows. */
+    reading: "Reading what this folder has…",
+  },
   general: {
-    identity: "Preset",
     name: "Name",
     nameHint: "Sub-agents can ask for it by this name",
-    agent: "Agent",
-    // Under the Agent: a preset runs on one CLI, and the model and effort are that CLI's.
-    agentHint: "One CLI per preset: changing it clears the model and effort",
+    agent: "Runs on",
+    // Under the agent: a preset runs on one CLI, and the model and effort are that CLI's.
+    agentHint: "Changing it clears the model and effort",
     launch: "Launch",
     model: "Model",
     // No model: the router picks it from a sub-agent's level, else the terminal's own model or the agent's settings.
@@ -102,6 +158,8 @@ export const agentPresetsMessages = defineMessages({
     label: "Instructions",
     hint: "Added to its system prompt; saved when you leave the field",
     placeholder: "You review the frontend. Shoot each page at three sizes…",
+    /** Under the field: how long it is, in lines and characters. */
+    size: (lines: number, chars: number) => `${plural(lines, "line", "lines")} · ${plural(chars, "character", "characters")}`,
   },
   /** Refusals of the store (`PresetError`), said where they happen. */
   errors: {
@@ -116,7 +174,6 @@ export const agentPresetsMessages = defineMessages({
   carried: {
     title: "Servers it carries",
     hint: "Started for this preset alone; nothing is installed on this PC",
-    none: "None. Add one the preset brings itself, such as Playwright through npx",
     add: "Add a server",
     edit: (name: string) => `Edit ${name}`,
     remove: (name: string) => `Remove ${name}`,
@@ -213,22 +270,22 @@ export const agentPresetsMessages = defineMessages({
   /** The template menu's two headings: the presets for any repo, and the roles a fleet type names. */
   templateGroups: { general: "General", roles: "Fleet roles" },
   templates: {
-    title: (name: string) => `New preset from ${name}`,
     includes: "What it sets up",
     model: (model: string) => `Model: ${model}`,
     effort: (effort: string) => `Effort: ${effort}`,
-    instructions: "Instructions of its own",
     checking: "Checking what this PC has…",
     allHere: "Everything it names is here",
     missingHere: (n: number) => `${n} missing here: it still works, without them`,
-    add: "Add to this repo",
   },
-  /** The repo's two defaults as plain pickers (`DefaultPresetPickers`): over the section's list and the pop-up's. */
+  /**
+   * The repo's two defaults as plain pickers (`DefaultPresetPickers`): in a bar over the section's list, and at the foot
+   * of the pop-up. Their names say what each does, in plain words: the marks keep the short ones.
+   */
   pickers: {
     label: "Defaults of this repo",
-    default: "Default",
-    subagents: "Sub-agents",
-    none: "None",
+    default: "New terminals start from",
+    subagents: "Sub-agents given no kit get",
+    none: "No preset",
     /** A preset of another CLI than Claude, in a picker: which one it runs. */
     onCli: (name: string, cli: string) => `${name} (${cli})`,
   },
@@ -255,6 +312,7 @@ export const agentPresetsMessages = defineMessages({
     nothingLeft: "The preset already matches this proposal",
     field: {
       name: "Name",
+      description: "What it is for",
       agent: "Agent",
       model: "Model",
       effort: "Effort",

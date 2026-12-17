@@ -11,14 +11,15 @@ import { SettingsHost, SettingsWorkspace } from "@/settings/SettingsPage";
 import { closeSettings, openSettings, settingsPageStore, stopWaitingForSettings } from "@/settings/settingsStore";
 import { projectsStore } from "@/store/projects";
 import { useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
-import { showFreshPreset, showTemplate } from "./presetsIntentStore";
+import { showFreshPreset, showNewPreset, showPreset, showTemplate } from "./presetsIntentStore";
 import { agentPresetsStore } from "./store";
 import { AGENT_PRESET_TEMPLATES } from "./templates";
 import { presetsKey, type AgentPreset } from "./types";
 
 /*
- * The section inside the real Settings page: an Escape its own dialogs or fields use is theirs, and the page stays;
- * a new preset's name field takes the keyboard once.
+ * The section inside the real Settings page: an Escape its own dialogs, lists or fields use is theirs, and the page
+ * stays; a new preset's name field takes the keyboard once; what the Presets pop-up and a terminal's Edit ask for is
+ * shown, in the floating page and in the project's Settings tab.
  */
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -45,6 +46,8 @@ const preset = (id: string, name: string): AgentPreset => ({
 let host: HTMLDivElement;
 let root: Root;
 let pending: () => unknown = () => null;
+/** What `claude_extensions` lists: nine skills, so a kit's list has its search. */
+const SKILLS = Array.from({ length: 9 }, (_, i) => ({ id: `skill${i}`, name: `skill${i}`, source: "user", enabled: true }));
 
 /** What the confirm dialog asks now, read through its hook. */
 function PendingProbe() {
@@ -59,7 +62,7 @@ beforeEach(async () => {
     const a = (args ?? {}) as Record<string, unknown>;
     if (cmd === "get_setting") return settings.get(a.key as string) ?? null;
     if (cmd === "set_setting") return void settings.set(a.key as string, structuredClone(a.value));
-    if (cmd === "claude_extensions") return { skills: [], plugins: [], mcp: [], agents: [] };
+    if (cmd === "claude_extensions") return { skills: SKILLS, plugins: [], mcp: [], agents: [] };
     if (cmd === "agent_preset_missing") return [];
     // The project's Settings tab, once a project is open (the tab's tests below): the backend creates it, as for Notes.
     if (cmd === "create_workspace") return { id: "s1", projectId: PROJECT, name: a.name, position: 1, pantheon: null, kind: a.kind, folder: null };
@@ -96,12 +99,25 @@ afterEach(async () => {
   answerConfirm(false);
   await act(async () => root.unmount());
   host.remove();
+  document.body.innerHTML = "";
   clearMocks();
 });
 
 const escape = (target: Element) => act(async () => void target.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
 const button = (label: string) => document.querySelector<HTMLButtonElement>(`[data-settings-page] button[aria-label="${label}"]`)!;
-const nameField = () => document.querySelector<HTMLInputElement>("[data-preset-name] input")!;
+const nameField = () => document.querySelector<HTMLInputElement>('[data-preset-name] input[aria-label="Name"]')!;
+const descriptionField = () => document.querySelector<HTMLInputElement>('[data-preset-description] input[aria-label="What it is for"]')!;
+const dialog = () => document.querySelector<HTMLElement>("[data-new-preset-dialog]");
+const previewOf = () => dialog()?.querySelector<HTMLElement>("[data-template-preview]")?.dataset.templatePreview;
+const fill = (field: HTMLInputElement, text: string) =>
+  act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(field, text);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+const openNewPreset = async () => {
+  await act(async () => document.querySelector<HTMLButtonElement>("[data-settings-page] [data-new-preset]")!.click());
+  await vi.waitFor(() => expect(dialog()).not.toBeNull());
+};
 
 describe("the Agent presets section in the Settings page", () => {
   it("answers an Escape in its delete question there, the page staying open", async () => {
@@ -120,17 +136,72 @@ describe("the Agent presets section in the Settings page", () => {
     expect(settingsPageStore.getState().open).toBe(true);
   });
 
+  it("leaves an Escape in the description field to the field: the page stays, the stored text comes back", async () => {
+    const field = descriptionField();
+    await act(async () => field.focus());
+    await fill(field, "Something typed");
+    await escape(field);
+    expect(settingsPageStore.getState().open).toBe(true);
+    expect(descriptionField().value).toBe("");
+    expect(agentPresetsStore.getState().get(PROJECT, "p1")?.description).toBeUndefined();
+  });
+
+  it("leaves an Escape in an open kit list to the list: it closes, the page stays", async () => {
+    await act(async () => document.querySelector<HTMLElement>('[data-settings-page] [data-kit-edit="skills"]')!.click());
+    await vi.waitFor(() => expect(document.querySelector('[data-kit-picker="skills"] li[data-extension]')).not.toBeNull());
+    const box = document.querySelector<HTMLElement>('[data-kit-picker="skills"] li[data-extension="skill0"] [role="checkbox"]')!;
+    await act(async () => box.focus());
+    await escape(box);
+    expect(document.querySelector('[data-kit-picker="skills"]')).toBeNull();
+    expect(settingsPageStore.getState().open).toBe(true);
+  });
+
+  it("leaves an Escape in a kit list's search to the search: it clears, the list and the page stay", async () => {
+    await act(async () => document.querySelector<HTMLElement>('[data-settings-page] [data-kit-edit="skills"]')!.click());
+    await vi.waitFor(() => expect(document.querySelector('[data-kit-picker="skills"] input[aria-label="Search skills"]')).not.toBeNull());
+    const search = document.querySelector<HTMLInputElement>('[data-kit-picker="skills"] input[aria-label="Search skills"]')!;
+    await act(async () => search.focus());
+    await fill(search, "skill1");
+    await escape(search);
+    expect(search.value).toBe("");
+    expect(document.querySelector('[data-kit-picker="skills"]')).not.toBeNull();
+    expect(settingsPageStore.getState().open).toBe(true);
+  });
+
+  it("leaves an Escape in the New preset dialog to the dialog: it closes, adding nothing, the page staying open", async () => {
+    await openNewPreset();
+    await escape(document.activeElement ?? document.body);
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(settingsPageStore.getState().open).toBe(true);
+    expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Frontend"]);
+  });
+
+  it("leaves an Escape in the New preset dialog's search to the dialog too", async () => {
+    await openNewPreset();
+    const search = dialog()!.querySelector<HTMLInputElement>('input[aria-label="Search templates"]')!;
+    await act(async () => search.focus());
+    await escape(search);
+    await vi.waitFor(() => expect(dialog()).toBeNull());
+    expect(settingsPageStore.getState().open).toBe(true);
+  });
+
+  it("draws the page without tabs: the name, the kit, the launch fields and the instructions in one scroller", async () => {
+    const page = document.querySelector<HTMLElement>("[data-settings-page]")!;
+    // The page's own menu of sections has its tabs; the section has none of its own.
+    expect(page.querySelector("[data-agent-presets]")).not.toBeNull();
+    expect(page.querySelector("[data-agent-presets] [role=tab], [data-agent-presets] [role=tablist], [data-preset-tab], [data-section-tab]")).toBeNull();
+    expect(page.querySelectorAll("[data-preset-scroll]")).toHaveLength(1);
+    expect(page.querySelector("[data-preset-scroll] [data-preset-kit]")).not.toBeNull();
+    expect(page.querySelector("[data-preset-scroll] [data-preset-instructions]")).not.toBeNull();
+  });
+
   it("gives a new preset's name the keyboard once: its rename does not take it back", async () => {
-    const add = [...document.querySelectorAll<HTMLButtonElement>("[data-settings-page] button")].find((b) => b.textContent?.trim() === "New preset")!;
-    await act(async () => add.click());
+    await openNewPreset();
+    await act(async () => void dialog()!.querySelector<HTMLButtonElement>("[data-template-add]")!.click());
     await vi.waitFor(() => expect(nameField().value).toBe("New preset"));
     expect(document.activeElement).toBe(nameField());
     const field = nameField();
-    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!;
-    await act(async () => {
-      setter.call(field, "Reviewer");
-      field.dispatchEvent(new Event("input", { bubbles: true }));
-    });
+    await fill(field, "Reviewer");
     // Tab moves on: the field is left, the rename saved, the field drawn again under its new name.
     await act(async () => field.blur());
     await vi.waitFor(() => expect(nameField().value).toBe("Reviewer"));
@@ -147,11 +218,31 @@ describe("the Agent presets section in the Settings page", () => {
     expect(document.activeElement).toBe(nameField());
   });
 
-  it("opens on the dialog of a template the Presets pop-up picked", async () => {
+  it("opens on the preset a terminal's Edit named", async () => {
+    const other = await agentPresetsStore.getState().create(PROJECT, { name: "Backend" });
+    await act(async () => closeSettings());
+    await vi.waitFor(() => expect(document.querySelector("[data-preset-editor]")).toBeNull());
+    await act(async () => showPreset(PROJECT, other.id));
+    await vi.waitFor(() => expect(document.querySelector("[data-preset-editor]")?.getAttribute("data-preset-editor")).toBe(other.id));
+    expect(settingsPageStore.getState()).toMatchObject({ open: true, section: "agent-presets" });
+  });
+
+  it("opens on the New preset dialog, on its blank preset, when the Presets pop-up's New preset… asked for it", async () => {
+    await act(async () => closeSettings());
+    await vi.waitFor(() => expect(document.querySelector("[data-preset-editor]")).toBeNull());
+    await act(async () => showNewPreset(PROJECT));
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    expect(previewOf()).toBe("blank");
+    expect(settingsPageStore.getState()).toMatchObject({ open: true, section: "agent-presets" });
+    expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Frontend"]);
+  });
+
+  it("opens on the New preset dialog of a template the Presets pop-up picked", async () => {
     await act(async () => closeSettings());
     await vi.waitFor(() => expect(document.querySelector("[data-preset-editor]")).toBeNull());
     await act(async () => showTemplate(PROJECT, AGENT_PRESET_TEMPLATES[0].id));
-    await vi.waitFor(() => expect(document.querySelector("[data-template-dialog]")).not.toBeNull());
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    expect(previewOf()).toBe(AGENT_PRESET_TEMPLATES[0].id);
     expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Frontend"]);
   });
 
@@ -164,7 +255,7 @@ describe("the Agent presets section in the Settings page", () => {
     const pageButton = (text: string) => [...document.querySelectorAll<HTMLButtonElement>("[data-settings-page] button")].find((b) => b.textContent?.trim() === text)!;
     const form = () => document.querySelector<HTMLFormElement>("[data-server-form]");
     try {
-      await act(async () => document.querySelector<HTMLElement>('[data-settings-page] [data-preset-tab="mcp"]')!.click());
+      // The servers a preset carries stand in the kit's MCP block: no tab to open first.
       await act(async () => pageButton("Add a server").click());
       // The form brought itself into view, through the mock (by its attribute: happy-dom hands a form out as a proxy).
       expect(scroll.mock.contexts.map((element) => (element as unknown as Element).matches("[data-server-form]"))).toContain(true);
@@ -190,6 +281,8 @@ describe("the Agent presets section in the Settings page", () => {
 
       expect(document.querySelector("[data-settings-page] [data-carried-servers]")).not.toBeNull();
       expect(document.querySelector('[data-carried-server="playwright"]') !== null).toBe(way === "Save");
+      // The page itself did not take the Escape the form used.
+      expect(settingsPageStore.getState().open).toBe(true);
     } finally {
       Element.prototype.scrollIntoView = original;
     }
@@ -227,12 +320,30 @@ describe("the Agent presets section in the project's Settings tab", () => {
     expect(document.activeElement).toBe(nameField());
   });
 
-  it("opens on the dialog of a template the Presets pop-up picked, the dialog keeping the keyboard", async () => {
+  it("opens on the New preset dialog of a template the Presets pop-up picked, the dialog keeping the keyboard", async () => {
     await act(async () => showTemplate(PROJECT, AGENT_PRESET_TEMPLATES[0].id));
-    await vi.waitFor(() => expect(document.querySelector("[data-template-dialog]")).not.toBeNull());
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
     expect(activeKind()).toBe("settings");
+    expect(previewOf()).toBe(AGENT_PRESET_TEMPLATES[0].id);
     expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Frontend"]);
     await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 100))));
-    expect(document.querySelector("[data-template-dialog]")?.contains(document.activeElement)).toBe(true);
+    expect(dialog()?.contains(document.activeElement)).toBe(true);
+  });
+
+  it("opens on the New preset dialog, on its blank preset, when the Presets pop-up's New preset… asked for it", async () => {
+    await act(async () => showNewPreset(PROJECT));
+    await vi.waitFor(() => expect(dialog()).not.toBeNull());
+    expect(activeKind()).toBe("settings");
+    expect(previewOf()).toBe("blank");
+    expect(agentPresetsStore.getState().list(PROJECT).map((p) => p.name)).toEqual(["Frontend"]);
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 100))));
+    expect(dialog()?.contains(document.activeElement)).toBe(true);
+  });
+
+  it("opens on the preset a terminal's Edit named", async () => {
+    const other = await agentPresetsStore.getState().create(PROJECT, { name: "Backend" });
+    await act(async () => showPreset(PROJECT, other.id));
+    await vi.waitFor(() => expect(document.querySelector("[data-settings-workspace] [data-preset-editor]")?.getAttribute("data-preset-editor")).toBe(other.id));
+    expect(activeKind()).toBe("settings");
   });
 });

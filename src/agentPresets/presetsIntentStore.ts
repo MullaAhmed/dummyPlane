@@ -12,7 +12,9 @@ export type PresetsIntent =
   | { kind: "fresh"; projectId: string; presetId: string }
   /** An existing preset to edit (a terminal's Edit): chosen in the editor, as if picked in the section's own list. */
   | { kind: "edit"; projectId: string; presetId: string }
-  /** A template of the registry picked: its dialog showing, as if picked in the section's own menu. */
+  /** The New preset dialog, on its blank preset: the pop-up's "New preset…". */
+  | { kind: "new"; projectId: string }
+  /** The New preset dialog, on a template of the registry: what it sets up, what this PC lacks. */
   | { kind: "template"; projectId: string; templateId: string }
   /** An agent's proposal waiting for the user (`./proposals.ts`): its card brought into view and focused. */
   | { kind: "proposal"; projectId: string; proposalId: string };
@@ -31,7 +33,10 @@ export const showFreshPreset = (projectId: string, presetId: string) => ask({ ki
 /** Settings on Agent presets with `presetId`, an existing preset, chosen in the editor. */
 export const showPreset = (projectId: string, presetId: string) => ask({ kind: "edit", projectId, presetId });
 
-/** Settings on Agent presets with the dialog of the template `templateId` showing: what it sets up, what this PC lacks. */
+/** Settings on Agent presets with the New preset dialog open on its blank preset. */
+export const showNewPreset = (projectId: string) => ask({ kind: "new", projectId });
+
+/** Settings on Agent presets with the New preset dialog open on the template `templateId`: what it sets up, what this PC lacks. */
 export const showTemplate = (projectId: string, templateId: string) => ask({ kind: "template", projectId, templateId });
 
 /** Settings on Agent presets with the card of the proposal `proposalId` in view: the toast's Review. */

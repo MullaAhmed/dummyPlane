@@ -9,31 +9,10 @@ import { modelLabel } from "@/mission/router";
 import { agentPresetsMessages } from "./messages";
 import { proposalDiff, type DiffRow, type ValueField } from "./proposalDiff";
 import { decideProposal } from "./proposalNews";
-import { proposedPreset, useProposals, type PresetProposal } from "./proposals";
+import { proposedPreset, type PresetProposal } from "./proposals";
 import { presetErrorText } from "./save";
 import { agentPresetsStore, PresetError, useAgentPresets } from "./store";
 import type { AgentPreset, CarriedMcpServer } from "./types";
-
-/**
- * The proposals agents made for this repo's presets (create_preset, update_preset: `./proposals.ts`), one card each, in
- * a tab of their own of Settings › Agent presets, shown while there is any: over the list and the editor, capped at
- * 45% of the section, two long ones hid the second card and its Apply and squeezed the editor. Each card shows what Apply would save, field by
- * field, against the preset as it stands now (re-drawn when it changes), and the agent's reason and sources, which
- * are its words, shown as text. Only the user answers: Apply saves the preset, nothing else (nothing is installed);
- * Decline drops it. `focusId`: the card the toast's Review asked for, brought into view and focused once.
- */
-export function PresetProposals({ projectId, focusId, onFocused }: { projectId: string; focusId: string | null; onFocused: () => void }) {
-  const t = useMessages(agentPresetsMessages).proposals;
-  const proposals = useProposals(projectId);
-  if (proposals.length === 0) return null;
-  return (
-    <section aria-label={t.region} data-preset-proposals className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 py-4">
-      {proposals.map((proposal) => (
-        <ProposalCard key={proposal.id} proposal={proposal} focus={proposal.id === focusId} onFocused={onFocused} />
-      ))}
-    </section>
-  );
-}
 
 /** What Apply would save, or why it cannot (the preset gone, a name taken since): read from the store as it stands. */
 function readProposal(proposal: PresetProposal): { current?: AgentPreset; proposed: AgentPreset } | { problem: string; gone: boolean } {
@@ -48,7 +27,14 @@ function readProposal(proposal: PresetProposal): { current?: AgentPreset; propos
   }
 }
 
-function ProposalCard({ proposal, focus, onFocused }: { proposal: PresetProposal; focus: boolean; onFocused: () => void }) {
+/**
+ * A proposal an agent made for this repo's presets (create_preset, update_preset: `./proposals.ts`), in the section's right
+ * side once its row is picked in the list. It shows what Apply would save, field by field, against the preset as it stands
+ * now (re-drawn when it changes), and the agent's reason and sources, which are its words, shown as text. Only the user
+ * answers: Apply saves the preset, nothing else (nothing is installed); Decline drops it. `focus`: the toast's Review asked
+ * for it: brought into view and focused once.
+ */
+export function ProposalCard({ proposal, focus, onFocused }: { proposal: PresetProposal; focus: boolean; onFocused: () => void }) {
   const t = useMessages(agentPresetsMessages).proposals;
   const titleId = useId();
   const heading = useRef<HTMLHeadingElement>(null);

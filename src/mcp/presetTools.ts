@@ -5,7 +5,7 @@ import { toldProposed } from "@/agentPresets/proposalNews";
 import { propose, proposalsOf, MAX_PROPOSALS, type ProposalInput } from "@/agentPresets/proposals";
 import { presetNamed } from "@/agentPresets/repo";
 import { agentPresetsStore, PresetError } from "@/agentPresets/store";
-import { PRESET_AGENTS, type AgentPreset, type AgentPresetPatch, type CarriedMcpServer } from "@/agentPresets/types";
+import { MAX_DESCRIPTION, PRESET_AGENTS, presetPurpose, type AgentPreset, type AgentPresetPatch, type CarriedMcpServer } from "@/agentPresets/types";
 import { messages } from "@/i18n";
 import { ANY_EFFORT_LEVELS, type EffortLevel } from "@/mission/router";
 import type { Permission } from "@/ipc/pty";
@@ -38,6 +38,7 @@ function fieldProperties() {
   const d = t().tools;
   const names = (description: string) => ({ type: "array", items: { type: "string" }, description });
   return {
+    description: { type: "string", maxLength: MAX_DESCRIPTION, description: d.description },
     agent: { type: "string", enum: [...PRESET_AGENTS], description: d.agent },
     // Plain strings, as every other tool's schema: "" clears (null is taken too, but never asked for in a schema).
     model: { type: "string", description: d.model },
@@ -137,8 +138,10 @@ export function presetBlock(preset: AgentPreset, marks: { isDefault: boolean; is
   const head = `- ${flat(preset.name)} (${AGENTS[preset.agent]?.label ?? preset.agent})${marks.isDefault ? l.defaultMark : ""}${marks.isSubagentDefault ? l.subagentMark : ""}`;
   const firstLine = flat(preset.instructions.split(/\r?\n/).find((line) => line.trim()) ?? "");
   const instructions = whole ? (preset.instructions.trim() ? `\n${preset.instructions.trim()}` : l.noInstructions) : firstLine ? cut(firstLine, FIRST_LINE) : l.noInstructions;
+  const purpose = preset.description?.trim() ? flat(presetPurpose(preset)) : "";
   const lines = [
     head,
+    ...(purpose ? [`  ${l.description}: ${purpose}`] : []),
     `  ${l.model}: ${preset.model ? flat(preset.model) : l.router}; ${l.effort}: ${preset.effort ?? l.cliEffort}; ${l.permission}: ${preset.permission ?? l.inherits}`,
     `  ${l.skills}: ${names(preset.skills)}`,
     `  ${l.plugins}: ${names(preset.plugins)}`,
@@ -240,6 +243,12 @@ function readSources(args: Record<string, unknown>): Read<string[]> {
 export function readChange(args: Record<string, unknown>): { change: AgentPresetPatch } | { refusal: string } {
   const r = t().refused;
   const change: AgentPresetPatch = {};
+  if (given(args, "description")) {
+    if (args.description !== null && typeof args.description !== "string") return { refusal: r.notText("description") };
+    const text = typeof args.description === "string" ? args.description.replace(/\s+/g, " ").trim() : "";
+    if (text.length > MAX_DESCRIPTION) return { refusal: r.tooLong("description", MAX_DESCRIPTION) };
+    change.description = text;
+  }
   if (given(args, "agent")) {
     const agent = typeof args.agent === "string" ? args.agent.trim().toLowerCase() : "";
     if (!(PRESET_AGENTS as readonly string[]).includes(agent)) return { refusal: r.agentOneOf(PRESET_AGENTS) };
@@ -294,7 +303,14 @@ function changedFrom(preset: AgentPreset, change: AgentPresetPatch): AgentPreset
   const out: AgentPresetPatch = {};
   for (const [key, value] of Object.entries(change) as [keyof AgentPresetPatch, unknown][]) {
     const now = preset[key];
-    const same = Array.isArray(value) && Array.isArray(now) ? sameList(value, now) : key === "name" ? typeof value === "string" && value === preset.name : value === now;
+    const same =
+      Array.isArray(value) && Array.isArray(now)
+        ? sameList(value, now)
+        : key === "name"
+          ? typeof value === "string" && value === preset.name
+          : key === "description"
+            ? (value || "") === (preset.description || "")
+            : value === now;
     if (!same) (out as Record<string, unknown>)[key] = value;
   }
   return out;

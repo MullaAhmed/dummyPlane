@@ -21,6 +21,10 @@ export const presetNames = (preset: AgentPreset, kind: ExtensionKind): readonly 
 /** Whether an item follows its plugin (a plugin's skill, MCP server or subagent): its plugin decides, not the preset's list. */
 const followsPlugin = (item: ExtensionItem) => item.fixed === "plugin" || item.source === "plugin";
 
+/** What comes with the preset's plugins in a kind (a plugin's skills, servers, subagents): on, though the preset names none of it. */
+export const withPlugins = (installed: readonly ExtensionItem[], preset: AgentPreset): ExtensionItem[] =>
+  installed.filter((item) => item.fixed !== "own" && followsPlugin(item) && item.plugin !== undefined && preset.plugins.includes(item.plugin));
+
 export interface PresetRowWords {
   ownServer: string;
   followsPlugin: string;
@@ -129,6 +133,17 @@ export function presetCounts(preset: AgentPreset, words: (typeof agentPresetsMes
     servers > 0 && words.mcpServers(servers),
     preset.subagents.length > 0 && words.subagents(preset.subagents.length),
   ].filter((line): line is string => Boolean(line));
+}
+
+/**
+ * A preset's facts in one line for a list: its model when it names one, then what it loads, joined by " · ". Each fact
+ * holds together (no-break spaces), so a narrow row wraps between facts, never inside one ("9 / subagents").
+ */
+export function presetFacts(preset: AgentPreset, words: (typeof agentPresetsMessages)["counts"], model: string | null): string {
+  return [model, ...presetCounts(preset, words)]
+    .filter((fact): fact is string => Boolean(fact))
+    .map((fact) => fact.replace(/ /g, "\u00a0"))
+    .join(" · ");
 }
 
 /** The first of "name", "name (2)", "name (3)"… that no preset has, whatever the case. */

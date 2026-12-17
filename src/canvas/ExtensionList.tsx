@@ -447,10 +447,26 @@ function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; pa
       data-extension={item.id}
       data-missing={missing ? "" : undefined}
       className={cn(
-        "group/row flex min-h-10 items-center gap-3 rounded-md px-2 py-0.5",
+        "group/row flex min-h-10 gap-3 rounded-md px-2",
+        // The panel's switch centres on its row; the preset's box stands on the name's line, the text under it.
+        panel ? "items-center py-0.5" : "items-start py-2",
         !locked && "hover:bg-dp-hover",
       )}
     >
+      {/* The preset's look: the box first, beside the name it turns on, where a box far right of the text was hard to
+          tie to its row (the presets audit of 2026-12-17). The panel keeps its switch at the row's end. */}
+      {!panel && (
+        <Checkbox
+          id={id}
+          aria-label={item.name}
+          aria-describedby={locked || missing ? reason : item.description ? described : undefined}
+          checked={on}
+          disabled={locked}
+          onCheckedChange={(checked) => onToggle(checked === true)}
+          onMouseDown={props.onPress}
+          className={cn(QUIET_BOX, !locked && HOVERED_BOX, "mt-0.5")}
+        />
+      )}
       <label htmlFor={id} onMouseDown={props.onPress} className={cn("min-w-0 flex-1", locked ? "cursor-not-allowed" : "cursor-pointer")}>
         <span className="flex items-baseline gap-2">
           <span className={cn("min-w-0 truncate text-(length:--text-ui) leading-5", panel && "font-medium", locked ? "text-dp-text-3" : "text-dp-text")}>{item.name}</span>
@@ -519,18 +535,7 @@ function ExtensionRow(props: { item: ExtensionItem; state: ExtensionRowState; pa
           onMouseDown={props.onPress}
           className={PANEL_SWITCH}
         />
-      ) : (
-        <Checkbox
-          id={id}
-          aria-label={item.name}
-          aria-describedby={locked || missing ? reason : item.description ? described : undefined}
-          checked={on}
-          disabled={locked}
-          onCheckedChange={(checked) => onToggle(checked === true)}
-          onMouseDown={props.onPress}
-          className={cn(QUIET_BOX, !locked && HOVERED_BOX)}
-        />
-      )}
+      ) : null}
     </li>
   );
 }

@@ -1,4 +1,4 @@
-import type { AgentPreset } from "@/agentPresets";
+import { presetPurpose, type AgentPreset } from "@/agentPresets";
 import { presetNamed, presetsOfRepo, presetsUnread } from "@/agentPresets/repo";
 import { messages } from "@/i18n";
 import { EXTRA_KINDS } from "@/ipc/subagentExtras";
@@ -128,7 +128,8 @@ function kitOf(preset: AgentPreset): string {
 
 /** One preset in spawn_agent's description: name, whether it is the Sub-agent default, its model, its kit, what it is for. */
 export function presetLine(preset: AgentPreset, isDefault: boolean): string {
-  const first = flat(preset.instructions.split(/\r?\n/).find((line) => line.trim()) ?? "", 100);
+  // What it is for: its description, else the first line of its instructions.
+  const first = flat(presetPurpose(preset), 100);
   return `- ${flat(preset.name, 60)}${isDefault ? " [Sub-agent default]" : ""} (${preset.model ? flat(preset.model, 60) : "router"}; ${kitOf(preset)})${first ? `: ${first}` : ""}`;
 }
 
