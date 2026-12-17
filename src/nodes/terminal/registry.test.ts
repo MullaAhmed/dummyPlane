@@ -381,6 +381,17 @@ describe("WebGL", () => {
     expect(webglHolders()).toEqual([id]);
   });
 
+  it("keeps the columns and rows at every zoom: only the drawing resolution changes", () => {
+    const [{ id, element }] = mount(1);
+    const resize = vi.spyOn(xtermOf(id)!, "resize");
+    const widths = [0.5, 1, 2, 4, 8].map((zoom) => {
+      layoutTerminal(id, element, zoom);
+      return (element.firstElementChild as HTMLElement).style.width;
+    });
+    expect(resize).not.toHaveBeenCalled();
+    expect(widths).toEqual(["200px", "400px", "800px", "800px", "800px"]);
+  });
+
   it("keeps the context of a terminal whose canvas left (another workspace) a while", () => {
     const [{ id, element }] = mount(1);
     settle();

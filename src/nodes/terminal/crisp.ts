@@ -57,17 +57,21 @@ export function fontFor(grid: Grid, box: Box, zoom: number, measure: FontMeasure
 }
 
 /** Past this zoom, Excalidraw's own scale enlarges the terminal (a little soft) instead of a bigger canvas. */
-export const MAX_RENDER_ZOOM = 4;
-/** Largest side of a terminal's canvas, in device pixels (D3D11 textures stop at 16384). */
-export const MAX_CANVAS_SIDE = 8192;
+export const MAX_RENDER_ZOOM = 2;
+/** A terminal's canvas grows with the zoom up to this side, in device pixels. */
+export const MAX_CANVAS_SIDE = 4096;
+/** No canvas has a longer side, however large the terminal (D3D11 textures stop at 16384). */
+export const CANVAS_SIDE_LIMIT = 8192;
 
 /**
  * The zoom a terminal is drawn at: the canvas zoom, capped so its WebGL canvas
- * (box × zoom × dpr) keeps a reasonable size in graphics memory.
+ * (box × zoom × dpr) takes little graphics memory. A large terminal's canvas
+ * passes `MAX_CANVAS_SIDE` rather than be drawn below min(zoom, 1), which
+ * would blur it on a high-DPI screen; only `CANVAS_SIDE_LIMIT` goes below.
  */
 export function renderZoom(zoom: number, box: Box, dpr: number): number {
   const side = Math.max(box.width, box.height) * dpr;
-  return Math.min(zoom, MAX_RENDER_ZOOM, MAX_CANVAS_SIDE / side);
+  return Math.min(zoom, MAX_RENDER_ZOOM, Math.max(1, MAX_CANVAS_SIDE / side), CANVAS_SIDE_LIMIT / side);
 }
 
 /** Measures `fontFamily` the way xterm does (canvas text metrics of "W"). */
