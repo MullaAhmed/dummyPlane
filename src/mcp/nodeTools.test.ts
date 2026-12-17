@@ -359,12 +359,16 @@ describe("show_output", () => {
       for (const [i, a] of nodes.entries()) for (const b of nodes.slice(i + 1)) expect(overlap(rect(a), rect(b))).toBe(0);
     });
 
-    it("leaves an agent in no group as it was: its output in no frame, clear of every group", async () => {
+    it("makes a group around an agent in none and its output, clear of every other group", async () => {
       const frameId = group("batman");
       const id = shownId(await call("robin", "show_output", { title: "Robin's", ui: UI }));
       const output = live(id);
-      expect(output.frameId).toBeNull();
+      const made = live("robin").frameId;
+      expect(made).not.toBeNull();
+      expect(made).not.toBe(frameId);
+      expect(output.frameId).toBe(made);
       expect(overlap(rect(output), rect(live(frameId)))).toBe(0);
+      expect(overlap(rect(live(made!)), rect(live(frameId)))).toBe(0);
       expect(output.x).toBeGreaterThan(live("robin").x + live("robin").width);
     });
 

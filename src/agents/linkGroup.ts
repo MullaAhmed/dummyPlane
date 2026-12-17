@@ -1,6 +1,6 @@
 import { newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { groupInfoOf } from "@/canvas/groups";
+import { groupInfoOf, type Rect } from "@/canvas/groups";
 import { boxOfElements } from "@/canvas/drawings";
 import { nodeKindOf, type NodeKind } from "@/canvas/nodeElement";
 import { placeBeside } from "./placeBeside";
@@ -179,15 +179,17 @@ export function withDrawingLinkGroup(elements: readonly ExcalidrawElement[], age
 /**
  * The rules of `withItemLinkGroup`, for an item of one element or several (a drawing, whole): `place` moves it into
  * the agent's group, beside the agent, once the agent stands in one; `refusal`, a reason the two are never grouped
- * (a mission's board), told once they are not in one group already.
+ * (a mission's board), told once they are not in one group already; `avoid`, what a new group's items keep clear of
+ * as they are placed beside their agent (an occupied lane).
  */
-function withAgentAndItem(
+export function withAgentAndItem(
   elements: readonly ExcalidrawElement[],
   agentId: string,
   itemIds: readonly string[],
   options: LinkGroupOptions,
   place: (elements: readonly ExcalidrawElement[]) => readonly ExcalidrawElement[],
   refusal?: NotGrouped,
+  avoid: readonly Rect[] = [],
 ): Grouped {
   const byId = new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
   const agent = byId.get(agentId);
@@ -229,22 +231,23 @@ function withAgentAndItem(
   if (split) return kept({ reason: "family", agent: split });
   const together = groupingOf(elements, [agentId, ...itemIds]);
   if (!together.blocked && itemIds.every((id) => together.members.some((m) => m.id === id))) {
-    const made = withNewGroup(elements, together.members, options.pantheon(together.members.map((m) => m.id)));
+    const made = withNewGroup(elements, together.members, options.pantheon(together.members.map((m) => m.id)), avoid);
     return { elements: made.elements, outcome: { kind: "grouped", groupId: made.frame.id } };
   }
   if (groupingOf(elements, [agentId]).blocked) return kept({ reason: "inTheWay" });
-  const made = withNewGroup(elements, [agent], options.pantheon([agent.id]));
+  const made = withNewGroup(elements, [agent], options.pantheon([agent.id]), avoid);
   // The item may have come in with its agent already (a board it opened: `strandedItems`; a drawing the frame covers).
   const inFrame = itemIds.every((id) => made.elements.find((e) => e.id === id)?.frameId === made.frame.id);
   return { elements: inFrame ? made.elements : place(made.elements), outcome: { kind: "grouped", groupId: made.frame.id } };
 }
 
-/** `elements` with `item` moved beside the agent `agentId`, into its group's frame (`placeBeside`), no longer marked kept out; its wires routed again. */
-function besideAgent(elements: readonly ExcalidrawElement[], item: ExcalidrawElement, agentId: string): readonly ExcalidrawElement[] {
+/** `elements` with `item` moved beside the agent `agentId`, into its group's frame (`placeBeside`), no longer marked kept out; its wires routed again. Clear of `avoid` too (an occupied lane). */
+export function besideAgent(elements: readonly ExcalidrawElement[], item: ExcalidrawElement, agentId: string, avoid: readonly Rect[] = []): readonly ExcalidrawElement[] {
   const placed = placeBeside(
     elements.filter((e) => e.id !== item.id),
     withoutKeptOut(item),
     agentId,
+    avoid,
   );
   return rerouteWires(placed, new Set([item.id]));
 }
@@ -255,9 +258,9 @@ const DRAWING_BOX = "dummyplane-drawing-box";
 /**
  * `elements` with the drawing `ids` (its elements, whole) moved as one beside the agent `agentId`, into its group's
  * frame, as `placeBeside` puts a node there: its box placed first, then each of its elements moved by as much and made
- * a child of that frame, in their order, where the box stood.
+ * a child of that frame, in their order, where the box stood. Clear of `avoid` too (an occupied lane).
  */
-function besideAgentWhole(elements: readonly ExcalidrawElement[], ids: ReadonlySet<string>, agentId: string): readonly ExcalidrawElement[] {
+export function besideAgentWhole(elements: readonly ExcalidrawElement[], ids: ReadonlySet<string>, agentId: string, avoid: readonly Rect[] = []): readonly ExcalidrawElement[] {
   const members = elements.filter((e) => ids.has(e.id) && !e.isDeleted);
   if (members.length === 0) return elements;
   const box = boxOfElements(members);
@@ -268,6 +271,7 @@ function besideAgentWhole(elements: readonly ExcalidrawElement[], ids: ReadonlyS
     elements.filter((e) => !ids.has(e.id)),
     stand,
     agentId,
+    avoid,
   );
   const at = placed.findIndex((e) => e.id === DRAWING_BOX);
   if (at === -1) return elements;

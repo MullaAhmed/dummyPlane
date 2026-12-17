@@ -1,4 +1,5 @@
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { drawingIdOf, drawingMarkOf } from "@/canvas/drawings";
 import { arrangedLayoutOf, arrangedOrderOf, groupInfoOf, withArrangedLayout, type Rect } from "@/canvas/groups";
 import { nestFrameAround, nestIdsOf, nestsOf } from "@/canvas/nests";
 import { nodeKindOf } from "@/canvas/nodeElement";
@@ -400,7 +401,7 @@ interface Piece {
  * Its pieces: a spawn tree whole (its flowchart kept; in the group's own
  * Arrange, each of its nodes apart, see `withSpawner`, hung under its spawner
  * in the tree), a node with what is
- * attached to it, an Excalidraw group whole, a shape with its label, drawings
+ * attached to it and the drawings its agent drew, an Excalidraw group whole, a shape with its label, drawings
  * joined by arrows (a diagram) whole, a frame drawn by hand with what it holds,
  * an arrow bound at one end with that end; else each member alone. The pieces
  * that hold a node not minimized take the group's grid: top to bottom, a new
@@ -457,6 +458,10 @@ function tidyGroup(
     if (pieces.has(parent)) pieces.join(m.id, parent);
     const anchor = anchorOf(m);
     if (pieces.has(anchor)) pieces.join(m.id, anchor);
+    // An agent's drawing (draw) goes with its agent, as its output does: one piece, the column beside it kept
+    // (./agentWork.ts), where it went in rows under the grid, away from the agent that drew it.
+    const author = drawingIdOf(m) ? (drawingMarkOf(m)?.drawnBy ?? null) : null;
+    if (author && nodeIds.has(author) && pieces.has(author)) pieces.join(m.id, author);
     const { start, end } = endsOf(m);
     if ((start === null) !== (end === null) && pieces.has(start ?? end)) pieces.join(m.id, (start ?? end)!);
     for (const g of m.groupIds ?? []) drawnGroups.set(g, [...(drawnGroups.get(g) ?? []), m.id]);

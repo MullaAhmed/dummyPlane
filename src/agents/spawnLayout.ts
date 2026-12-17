@@ -1,4 +1,5 @@
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { agentDrawings, boxOfElements } from "@/canvas/drawings";
 import { groupInfoOf, type Rect } from "@/canvas/groups";
 import { heldOf, nestLinkOf } from "@/canvas/nests";
 import { nodeKindOf } from "@/canvas/nodeElement";
@@ -200,7 +201,8 @@ export function layoutSpawnTree(
   // A group's frame, or a plain one: Excalidraw clips its members to it either way.
   const rootFrame = root.frameId ? elements.find((e) => e.id === root.frameId && !e.isDeleted && e.type === "frame") : undefined;
   // What the tree must not cover: nodes outside it (its own notes are in it), frames other than its group's and the
-  // nest around its group (src/canvas/nests.ts), which fits it as it grows.
+  // nest around its group (src/canvas/nests.ts), which fits it as it grows; and the agents' drawings, one box each,
+  // which stand beside their agent in its group (./agentWork.ts) where a sub-agent's flowchart would go.
   const ownNotes = new Set([...tree.ids].flatMap((id) => (notes.get(id) ?? []).map((n) => n.id)));
   const ownNest = nestLinkOf(rootFrame);
   const outside: Rect[] = elements
@@ -215,6 +217,7 @@ export function layoutSpawnTree(
         (nodeKindOf(e) !== null || e.type === "frame"),
     )
     .map(rectOf);
+  outside.push(...[...agentDrawings(elements).values()].map(boxOfElements));
   // Neither may one block cover the root, a pinned node or a block placed before it.
   const placed: Rect[] = subRoots.map((id) => printOf(id).rect);
 

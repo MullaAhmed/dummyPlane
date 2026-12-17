@@ -345,9 +345,14 @@ function labelShows(frame: Rect, view: CanvasView): boolean {
  * grouped terminal (a frame would clip it, and the note watch takes it out
  * again). The frame comes last: Excalidraw keeps a frame above its children.
  * Nothing moves, but for an output or a board the frame does not reach: it is put
- * beside its agent (./placeBeside.ts), which grows the frame and makes room for it.
+ * beside its agent (./placeBeside.ts), which grows the frame and makes room for it, clear of `avoid` (an occupied lane).
  */
-export function withNewGroup(elements: readonly ExcalidrawElement[], members: readonly ExcalidrawElement[], pantheon: string): { elements: ExcalidrawElement[]; frame: ExcalidrawElement } {
+export function withNewGroup(
+  elements: readonly ExcalidrawElement[],
+  members: readonly ExcalidrawElement[],
+  pantheon: string,
+  avoid: readonly Rect[] = [],
+): { elements: ExcalidrawElement[]; frame: ExcalidrawElement } {
   // Its set's name: the set its agents' names come from (`pantheonForNewGroup`), so the title and their names agree.
   // Another group may have that name already: this one is numbered ("Marvel 2"), as two groups are told apart by it.
   const live = elements.filter((e) => !e.isDeleted);
@@ -369,6 +374,7 @@ export function withNewGroup(elements: readonly ExcalidrawElement[], members: re
       next.filter((e) => e.id !== item.id),
       item,
       anchorOf(item)!.anchor,
+      avoid,
     );
   }
   return { elements: [...next], frame: next.find((e) => e.id === frame.id) ?? frame };

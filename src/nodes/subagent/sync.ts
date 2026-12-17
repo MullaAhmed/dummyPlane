@@ -51,6 +51,8 @@ export function ensureSubagentNode(agentId: string): string | undefined {
   const element = createNodeElement("subagent", { x: 0, y: 0 });
   const tagged = { ...element, customData: { ...element.customData, agentId, parentNodeId: entry.nodeId } };
   // Out from under an occupied lane on the canvas on screen: it arrives without moving the view.
+  // In its terminal's group when it stands in one (`placeSubagent`); it makes none: it leaves with its session, and a
+  // group made for it would stay behind around its terminal alone.
   const placed = placeSubagent(elements, tagged, anchorId, laneCovers(workspaceId));
   if (!placed) return undefined;
   write(workspaceId, placed);

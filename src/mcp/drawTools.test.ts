@@ -190,10 +190,13 @@ describe("draw", () => {
     const members = drawingMembers(scene, id);
     // Five elements, four labels (three shapes' and the arrow's) and the title.
     expect(members).toHaveLength(10);
+    // Batman stood in no group: one is made around him and his drawing (@/agents/agentWork).
+    const group = byId("batman").frameId;
+    expect(group).not.toBeNull();
     for (const member of members) {
       expect(member.groupIds[member.groupIds.length - 1]).toBe(id);
       expect(drawingMarkOf(member)).toMatchObject({ kind: "drawing", drawing: id, drawnBy: "batman", title: "Plan of the API" });
-      expect(member.frameId).toBeNull();
+      expect(member.frameId).toBe(group);
       expect(member.index).toBeNull();
       expect((member.customData?.dummyplane as { key?: string }).key).toBeUndefined();
     }
@@ -257,23 +260,32 @@ describe("draw", () => {
 
   it("puts a new drawing clear of the ones already there, and of the user's sketches", async () => {
     scene = [...nodes, ...userBox("mine", 720 + NODE_GAP, 0, "Mine")];
-    const first = drawingMembers(scene, drawingIn(await call("batman", "draw", { elements: PLAN })));
-    const second = drawingMembers(scene, drawingIn(await call("batman", "draw", { elements: PLAN })));
+    // Each read once its call is done: an argument read before the await would be the scene before it.
+    const firstId = drawingIn(await call("batman", "draw", { elements: PLAN }));
+    const first = drawingMembers(scene, firstId);
+    const secondId = drawingIn(await call("batman", "draw", { elements: PLAN }));
+    const second = drawingMembers(scene, secondId);
+    expect([first.length > 0, second.length > 0]).toEqual([true, true]);
     const user = boxOfElements(userBox("mine", 720 + NODE_GAP, 0));
     expect(overlap(boxOfElements(first), boxOfElements(second))).toBe(0);
     for (const drawing of [first, second]) expect(overlap(boxOfElements(drawing), user)).toBe(0);
   });
 
-  it("draws an agent in a group right of its group's frame, outside it and in no frame", async () => {
+  it("draws an agent in a group into it, right of the agent, the frame grown to hold it", async () => {
     const frame = createGroupFrame(frameAround([byId("batman")]), "Batman's team", { role: "general", pantheon: "norse" });
     scene = [frame as ExcalidrawElement, ...nodes.map((e) => (e.id === "batman" ? ({ ...e, frameId: frame.id } as ExcalidrawElement) : e))];
-    const members = drawingMembers(scene, drawingIn(await call("batman", "draw", { elements: PLAN })));
+    // The scene read once the call is done (an argument read before the await would be the scene before it).
+    const drawn = drawingIn(await call("batman", "draw", { elements: PLAN }));
+    const members = drawingMembers(scene, drawn);
+    expect(members.length).toBeGreaterThan(0);
     const box = boxOfElements(members);
-    expect(box.x).toBeGreaterThanOrEqual(frame.x + frame.width + NODE_GAP);
-    expect(overlap(box, frame)).toBe(0);
-    expect(members.every((m) => m.frameId === null)).toBe(true);
-    // The frame is as it was: the drawing is no member of the group.
-    expect(byId(frame.id)).toEqual(frame);
+    const batman = byId("batman");
+    expect(box).toMatchObject({ x: batman.x + batman.width + NODE_GAP, y: batman.y });
+    expect(members.every((m) => m.frameId === frame.id)).toBe(true);
+    // The frame grew to hold it, with the grid's padding.
+    const grown = byId(frame.id);
+    expect(box.x + box.width).toBeLessThanOrEqual(grown.x + grown.width);
+    expect(box.y + box.height).toBeLessThanOrEqual(grown.y + grown.height);
   });
 
   it("draws in the caller's stored scene when its workspace is not on screen", async () => {
@@ -329,7 +341,7 @@ describe("draw", () => {
     expect(drawingMembers(scene, id).every((m) => m.frameId === group.id)).toBe(true);
   });
 
-  it("keeps a board opened in the agent's group, and the frame it grows, clear of the agent's drawing beside the group", async () => {
+  it("puts a board opened after a drawing under it, in the agent's group, the frame grown to hold both", async () => {
     const frame = createGroupFrame(frameAround([byId("batman")]), "Batman's team", { role: "general", pantheon: "norse" });
     scene = [frame as ExcalidrawElement, ...nodes.map((e) => (e.id === "batman" ? ({ ...e, frameId: frame.id } as ExcalidrawElement) : e))];
     const id = drawingIn(await call("batman", "draw", { title: "Plan", elements: PLAN }));
@@ -339,17 +351,21 @@ describe("draw", () => {
     // The board joined the group, whose frame grew to hold it.
     expect(board.frameId).toBe(frame.id);
     expect(grown.width * grown.height).toBeGreaterThan(frame.width * frame.height);
-    // The drawing stands clear of both, whole: its arrows still where its shapes are.
+    // The drawing stands in the group too, the board under it in the column beside Batman, whole: its arrows still where its shapes are.
     const drawing = drawingMembers(scene, id);
+    expect(drawing.every((m) => m.frameId === frame.id)).toBe(true);
     expect(overlap(boxOfElements(drawing), board)).toBe(0);
-    expect(overlap(boxOfElements(drawing), grown)).toBe(0);
+    expect(board.x).toBe(boxOfElements(drawing).x);
+    expect(board.y).toBeGreaterThan(boxOfElements(drawing).y + boxOfElements(drawing).height);
     const arrow = drawing.find((m) => m.type === "arrow") as ExcalidrawArrowElement;
     const start = drawing.find((m) => m.id === arrow.startBinding?.elementId)!;
     expect(arrow.x).toBeCloseTo(start.x + start.width + ARROW_GAP);
   });
 
   it("leaves room for an output or a board opened beside the agent after its drawing", async () => {
-    const drawing = boxOfElements(drawingMembers(scene, drawingIn(await call("batman", "draw", { elements: PLAN }))));
+    const drawn = drawingIn(await call("batman", "draw", { elements: PLAN }));
+    const drawing = boxOfElements(drawingMembers(scene, drawn));
+    expect(drawing.width).toBeGreaterThan(0);
     const opened = await call("batman", "open_board", { title: "Tasks" });
     const board = scene.find((e) => e.type === "embeddable" && !nodes.includes(e))!;
     expect(opened.isError).toBeFalsy();
@@ -435,9 +451,9 @@ describe("draw with Mermaid", () => {
     expect(convertToExcalidrawElements).toHaveBeenCalledTimes(1);
     const id = drawingIn(result);
     const members = drawingMembers(scene, id);
-    // Two shapes, their labels and the arrow: no frame.
+    // Two shapes, their labels and the arrow: no frame of Mermaid's (the one frame is the group made around Batman and it).
     expect(members).toHaveLength(5);
-    expect(scene.some((e) => e.type === "frame")).toBe(false);
+    expect(scene.filter((e) => e.type === "frame").map((e) => e.id)).toEqual([byId("batman").frameId]);
     expect(textOf(result)).toContain('Left out: the frame of namespace "Billing"');
     // Mermaid's subgraph group, named alike in every diagram, is this drawing's own now, inside the drawing's group.
     const shape = members.find((m) => m.type === "rectangle")!;

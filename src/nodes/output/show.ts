@@ -15,14 +15,16 @@ import type { OutputPayload } from "@/nodes/types";
 import { nodeNameOf, nodesStore } from "@/store/nodes";
 import { outputMessages } from "./messages";
 import { laneCovers } from "@/agents/laneCover";
-import { placeBeside } from "@/agents/placeBeside";
+import { linkGroupOptions } from "@/agents/agentLinks";
+import { withItemPlaced } from "@/agents/agentWork";
 import { signalEntrance } from "@/canvas/entranceSignal";
 
 /**
  * show_output: an agent, or a Fleet, shows a result in an output node beside
  * its terminal (its own node, for a Fleet), wired to it, or updates an output of its workspace: its own, or another
  * agent's, which stays that agent's (`source`). An agent in a group shows it inside that group, whose frame grows to
- * hold it (@/agents/placeBeside). The content is OpenUI Lang, checked before anything is drawn: an agent gets its
+ * hold it (@/agents/placeBeside); an agent in none gets a group made around it and its output (@/agents/agentWork).
+ * The content is OpenUI Lang, checked before anything is drawn: an agent gets its
  * errors back in plain words and calls again. The user is told of each output shown or updated once, with an Undo
  * (`agentChanged`).
  *
@@ -182,8 +184,9 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
   const source = scene.elements().find((e) => e.id === sourceId && !e.isDeleted);
   if (!source) return refuse(t().gone);
   const { width, height } = NODE_SIZE.output;
-  // Right of its agent, NODE_GAP apart, its top level with the terminal's; placeBeside then moves it clear of any
-  // neighbour, and into its agent's group when it stands in one.
+  // Right of its agent, NODE_GAP apart, its top level with the terminal's; placeBeside then moves it under the agent's
+  // earlier work, clear of any neighbour, and into its agent's group, made around them when it stands in none
+  // (src/agents/agentWork.ts).
   const element = createNodeElement("output", { x: source.x + source.width + NODE_GAP + width / 2, y: source.y + height / 2 });
   // The node's row comes before its element: a scene save purges the rows of nodes it does not list.
   // It is made at its cell's height and follows its content from there (`./fitHeight.ts`).
@@ -193,7 +196,7 @@ async function showNow(sourceId: string, args: ShowArgs): Promise<ShowResult> {
   if (!now) return refuse(t().noCanvas);
   const elements = now.elements();
   // Out from under an occupied lane on the canvas on screen: it arrives without moving the view.
-  now.write(withWire(placeBeside(elements, element, sourceId, laneCovers(workspaceId)), sourceId, element.id));
+  now.write(withWire(withItemPlaced(elements, element, sourceId, linkGroupOptions(workspaceId), laneCovers(workspaceId)), sourceId, element.id));
   signalWire(element.id, "toAgent", sourceId);
   // It comes in once (the go-ahead's entrance), so a node nobody was looking for is seen arriving.
   signalEntrance(element.id);

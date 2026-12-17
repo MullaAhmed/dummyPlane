@@ -4,7 +4,8 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { agentChanged } from "@/agents/agentChanges";
 import { containerOf } from "@/agents/arrangeDrawings";
 import { laneCovers } from "@/agents/laneCover";
-import { drawingSpot } from "@/agents/placeDrawing";
+import { linkGroupOptions } from "@/agents/agentLinks";
+import { withDrawingPlaced } from "@/agents/agentWork";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { sceneUndo } from "@/agents/sceneUndo";
 import { clip } from "@/agents/taskSummary";
@@ -295,9 +296,7 @@ async function draw(nodeId: string, args: Record<string, unknown>): Promise<Tool
   const elements = now.elements();
   if (!onScene(elements, nodeId)) return refused(d.gone);
   const box = boxOfElements(finished.elements);
-  let rest: readonly ExcalidrawElement[] = elements;
-  let at: { x: number; y: number } | null;
-  let frameId: string | null = null;
+  let written: readonly ExcalidrawElement[];
   if (replacing) {
     const target = drawingInReach(elements, nodeId, replaced);
     if (isRefusal(target)) return target;
@@ -305,18 +304,21 @@ async function draw(nodeId: string, args: Record<string, unknown>): Promise<Tool
     const own = target.members;
     // Where it stands now: the user may have moved it, into a group too, where it stays.
     const old = boxOfElements(own);
-    at = { x: old.x, y: old.y };
     const frames = new Set(own.map((e) => e.frameId));
     const [only] = frames;
-    frameId = frames.size === 1 && only && elements.some((e) => e.id === only && !e.isDeleted && e.type === "frame") ? only : null;
-    rest = deleteSelection(elements, Object.fromEntries(own.map((e) => [e.id, true as const])));
+    const frameId = frames.size === 1 && only && elements.some((e) => e.id === only && !e.isDeleted && e.type === "frame") ? only : null;
+    const rest = deleteSelection(elements, Object.fromEntries(own.map((e) => [e.id, true as const])));
+    const placed = movedBy(finished.elements, old.x - box.x, old.y - box.y);
+    written = [...rest, ...(frameId ? placed.map((e) => ({ ...e, frameId }) as ExcalidrawElement) : placed)];
   } else {
-    // Out from under an occupied lane on the canvas on screen: it arrives without moving the view.
-    at = drawingSpot(elements, box, nodeId, laneCovers(workspaceId));
+    // In its agent's group, under what it made before in a column beside it; a group made around an agent in none
+    // (src/agents/agentWork.ts). Out from under an occupied lane on the canvas on screen: it arrives without moving the view.
+    const laid = withDrawingPlaced(elements, finished.elements, nodeId, linkGroupOptions(workspaceId), laneCovers(workspaceId));
+    if (!laid) return refused(d.gone);
+    written = laid;
   }
-  if (!at) return refused(d.gone);
-  const placed = movedBy(finished.elements, at.x - box.x, at.y - box.y);
-  const written = [...rest, ...(frameId ? placed.map((e) => ({ ...e, frameId }) as ExcalidrawElement) : placed)];
+  const drawn = new Set(finished.elements.map((e) => e.id));
+  const placed = written.filter((e) => drawn.has(e.id));
   const before = [...elements];
   now.write(written);
   const m = messages(editMessages);

@@ -1,9 +1,10 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { agentChanged, type UndoOutcome } from "@/agents/agentChanges";
-import { missionFleetOn, wiredBoardsOf, type WiredBoard } from "@/agents/boardLinks";
+import { isMissionBoard, missionFleetOn, wiredBoardsOf, type WiredBoard } from "@/agents/boardLinks";
 import { laneCovers } from "@/agents/laneCover";
 import { removeNodes, type NodeRemoval } from "@/agents/nodeRemoval";
-import { placeBeside } from "@/agents/placeBeside";
+import { linkGroupOptions } from "@/agents/agentLinks";
+import { withItemPlaced } from "@/agents/agentWork";
 import { sceneAccess } from "@/agents/sceneAccess";
 import { clip } from "@/agents/taskSummary";
 import { talk } from "@/agents/talkWires";
@@ -1007,8 +1008,9 @@ function undoOpenBoard(workspaceId: string, boardId: string, made: KanbanPayload
  * board of its own is not handed to its mission by this call; wired to it, the go-ahead can still run the mission on it
  * (`chosenBoard`, `setUpBoard`), after the boards the user attached.
  *
- * Placed as an output is (`placeBeside`): right of the caller, clear of every node and, as it arrives without moving
- * the view, of the occupied lane; in the caller's group when it stands in one, the frame grown to hold it. Attached
+ * Placed as an output is (@/agents/agentWork `withItemPlaced`): right of the caller, under what it made before, clear of
+ * every node and, as it arrives without moving the view, of the occupied lane; in the caller's group when it stands in
+ * one, the frame grown to hold it, else in a group made around the caller and it. Attached
  * to the caller (`customData.attachedTo`, @/agents/attachments): Arrange keeps it beside its agent, and a group made
  * around the agent later, or "Remove from group", takes it along.
  */
@@ -1042,7 +1044,8 @@ async function openBoard(nodeId: string, args: Record<string, unknown>): Promise
   const caller = now?.elements().find((e) => e.id === nodeId && !e.isDeleted);
   if (!now || !caller) return refused(now ? b.gone : t().links.noCanvas);
   const attached = { ...element, customData: { ...element.customData, attachedTo: nodeId } } as ExcalidrawElement;
-  now.write(withBoardLink(placeBeside(now.elements(), attached, nodeId, laneCovers(workspaceId)), nodeId, element.id));
+  // Beside its caller under what it made before, into its group, made around them when it stands in none (@/agents/agentWork).
+  now.write(withBoardLink(withItemPlaced(now.elements(), attached, nodeId, { ...linkGroupOptions(workspaceId), isMissionBoard }, laneCovers(workspaceId)), nodeId, element.id));
   if (!boardLinksOf(now.elements(), nodeId).includes(element.id)) return refused(b.notWiredAfterAll(draft.title, element.id));
   talk(nodeId, element.id);
   agentChanged({
