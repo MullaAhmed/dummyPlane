@@ -354,6 +354,18 @@ export function handedPhases<T extends QueuedTask>(mission: Mission, tasks: read
   return tasks.map((task) => (task.phase ? task : { ...task, phase }));
 }
 
+/**
+ * The phase whose roles leave out `task`'s role, if they do (a task handed on to another role, `@/mcp/handOff`): its
+ * title and roles. Null for a task with no role or no phase, a phase open to any role, or one that has it.
+ */
+export function roleOutOfPhase(mission: Mission, task: Pick<QueuedTask, "role" | "phase">): { phase: string; roles: string[] } | null {
+  const flow = phasedFlow(mission);
+  const phase = flow && task.phase ? phaseNamed(flow, task.phase) : undefined;
+  const role = task.role?.name;
+  if (!phase || !role || phase.roles.length === 0 || phase.roles.some((name) => sameName(name, role))) return null;
+  return { phase: phase.title, roles: phase.roles };
+}
+
 // --- The phases moving on, and the gates of a whole plan ---
 
 /** The lines told while their typing waits: never queued twice (the clock looks every 15 s). */

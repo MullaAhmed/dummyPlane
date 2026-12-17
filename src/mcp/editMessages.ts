@@ -172,6 +172,8 @@ export const editMessages = defineMessages({
       "Put back a card an agent deleted from your mission's board since the go-ahead, alone or with its column: with its id, so its task keeps it, in its column at its place; when that column is gone too, at the end of the to-do column. " +
       "A card the user deleted is theirs to put back. The user is told, with no Undo: it is itself an undo. Answers where the card stands.",
     decideTask: "The task: its title as queue or mission gives it (its start is enough when only one task begins so), or the id of its card.",
+    requeueLane:
+      "Optional: the lane it goes to, a role of the mission's roster or a lane of the mission, for a task its team handed back and forth (ping-pong): it waits first in that lane, its hand-offs kept.",
     restoreCard: "The deleted card: its id, as the line that told you of its delete gives it, or its title when only one card deleted since the go-ahead has it.",
   },
   /** What a tool refuses, or answers beyond what it did. */
@@ -235,6 +237,8 @@ export const editMessages = defineMessages({
   decide: {
     taskMissing: "Give the task (task): its title, as queue or mission gives it, or the id of its card.",
     /** `titles`: the mission's tasks, waiting or in its plan, as `"Title"` joined; "" for none. */
+    laneUnknown: (lane: string, lanes: readonly string[]) =>
+      `"${lane}" is no lane of this mission${lanes.length > 0 ? `: its lanes are ${lanes.join(", ")}` : ", which has none yet"}. Nothing changed.`,
     taskUnknown: (task: string, titles: string) =>
       `No task "${task}" in your mission: none waits in the queue, none is in its plan, and none it let go of since the go-ahead has that title or card. ${titles ? `Its tasks: ${titles}.` : "It has no task."}`,
     requeued: (task: string) => `"${task}" is back in the queue, first in line: dummyPlane starts a new agent on it as soon as a seat is free.`,

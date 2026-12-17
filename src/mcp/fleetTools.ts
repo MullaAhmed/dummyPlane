@@ -12,10 +12,11 @@ import { closeTerminals, deliveryPending, endMission, launchMission, mergeMissio
 import { missionMessages } from "@/mission/messages";
 import { routerLevels } from "@/agents/spawnModel";
 import { levelsRequired, subTaskModel, teamAgent, teamRoute } from "@/mission/teamModel";
-import { BUDGET_WARN_AT, budgetOf, conflictPending, memberTime, NEW_AGENT, nightMin, noNewWork, oneLine, proposedPlan, proposedTasks, reassignable, remainingGlobal, sameName, spentMin, subTasksNamedBy, withRoleLevel, type Member, type Mission, type PlanPreset, type PresetLookup, type QueuedTask, type RoleLookup, type SubTask } from "@/mission/mission";
+import { BUDGET_WARN_AT, budgetOf, conflictPending, MAX_LANE, memberTime, NEW_AGENT, nightMin, noNewWork, oneLine, proposedPlan, proposedTasks, reassignable, remainingGlobal, sameName, spentMin, subTasksNamedBy, withRoleLevel, type Member, type Mission, type PlanPreset, type PresetLookup, type QueuedTask, type RoleLookup, type SubTask } from "@/mission/mission";
 import { planPresets, presetLabel, presetModelOf } from "@/mission/presets";
 import { capHold } from "@/mission/caps";
 import { planRoles, typedFleet, typeMaxActive } from "@/mission/fleetType";
+import { closeIdleLanes } from "@/mission/laneClose";
 import type { StepState } from "@/nodes/steps";
 import { activeCount, relaunchTakesSeat, seatsOf } from "@/mission/active";
 import { stopMission } from "@/mission/stop";
@@ -89,6 +90,7 @@ function missionToolSpecs(manager: boolean) {
                 waits_for: { type: "array", items: { type: "string" }, description: d.planWaitsFor },
                 preset: { type: "string", description: d.planPreset },
                 role: { type: "string", description: d.planRole },
+                lane: { type: "string", maxLength: MAX_LANE, description: d.planLane },
                 phase: { type: "string", description: t().phases.tools.planPhase },
               },
               required: ["title", "brief", "agent", "budget_min"],
@@ -121,6 +123,7 @@ function missionToolSpecs(manager: boolean) {
                 waits_for: { type: "array", items: { type: "string" }, description: d.taskWaitsFor },
                 preset: { type: "string", description: d.taskPreset },
                 role: { type: "string", description: d.taskRole },
+                lane: { type: "string", maxLength: MAX_LANE, description: d.taskLane },
                 phase: { type: "string", description: t().phases.tools.taskPhase },
               },
               required: ["title", "brief", "budget_min"],
@@ -216,7 +219,11 @@ function missionToolSpecs(manager: boolean) {
     { name: "land", description: d.land, inputSchema: NO_ARGS },
     { name: "close_agent", description: d.closeAgent, inputSchema: { type: "object", properties: { agent: { type: "string" } }, required: ["agent"] } },
     // The Manager decides what follows an agent's change to its board (`./taskDecisions.ts`).
-    { name: "requeue_task", description: e().requeueTask, inputSchema: { type: "object", properties: { task: { type: "string", description: e().decideTask } }, required: ["task"] } },
+    {
+      name: "requeue_task",
+      description: e().requeueTask,
+      inputSchema: { type: "object", properties: { task: { type: "string", description: e().decideTask }, lane: { type: "string", description: e().requeueLane } }, required: ["task"] },
+    },
     { name: "drop_task", description: e().dropTask, inputSchema: { type: "object", properties: { task: { type: "string", description: e().decideTask } }, required: ["task"] } },
     { name: "restore_board_card", description: e().restoreBoardCard, inputSchema: { type: "object", properties: { card: { type: "string", description: e().restoreCard } }, required: ["card"] } },
     { name: "clean_up_mission", description: d.cleanUpMission, inputSchema: NO_ARGS },
@@ -341,8 +348,10 @@ function planEntry(fleetId: string, mission: Mission, s: SubTask, brief: string)
     card: s.card ?? null,
     // The role and the kit its new agent starts from: only on a sub-task that names them, the answer stays short.
     ...(s.role ? { role: s.role.name } : {}),
+    ...(s.lane ? { lane: s.lane } : {}),
     ...(s.preset ? { preset: presetLabel(fleetId, s.preset) } : {}),
     ...(s.phase ? { phase: s.phase } : {}),
+    ...(s.handoffs?.length ? { handoffs: s.handoffs.map((h) => `${h.from} → ${h.to}: ${h.why}`) } : {}),
   };
 }
 
@@ -438,7 +447,7 @@ function proposeAmendment(fleetId: string, mission: Mission, args: Record<string
   const named = Array.isArray(args.sous_taches) && args.sous_taches.some((s) => Boolean((s as Record<string, unknown> | null)?.groupe));
   if (named && !canvasKnown(fleetId)) return refused(t().fleet.hiddenWorkspace);
   const cards = linkedBoards(fleetId).flatMap(({ board }) => Object.keys(board.cards));
-  const result = proposedAmendment(args, asPlanned(fleetId, mission), inFlightTitles(fleetId, mission), linkedGroups(fleetId), cards, presets, roles);
+  const result = proposedAmendment(args, asPlanned(fleetId, mission), inFlightTitles(fleetId, mission), linkedGroups(fleetId), cards, presets, roles, typedFleet(fleetId));
   if (typeof result === "string") return refused(result);
   // Each task's phase, as its flow holds them (`@/mission/phases`): an edit keeps the waiting task's.
   const phases = runningPhases(fleetId, mission);
@@ -499,7 +508,7 @@ async function proposePlan(fleetId: string, given: Mission, args: Record<string,
   // A first plan: the cards it may name are those of the boards handed to the Fleet and of the board the go-ahead would run the mission on.
   const cards = plannableCards(fleetId);
   const linked = linkedTeamAgents(fleetId);
-  const drafted = proposedPlan(args, asPlanned(fleetId, mission), linked.map((a) => a.name), linkedGroups(fleetId), cards, presets, roles);
+  const drafted = proposedPlan(args, asPlanned(fleetId, mission), linked.map((a) => a.name), linkedGroups(fleetId), cards, presets, roles, typedFleet(fleetId));
   if (typeof drafted === "string") return failed(drafted);
   // Each sub-task's phase, and the plan's rules for them: by phase, the first only; a linked agent's, the first.
   const phased = withPhases(args.sous_taches, drafted.plan, phases);
@@ -596,12 +605,13 @@ export function enqueueTasks(
   presets?: PresetLookup,
   roles?: RoleLookup,
   phases?: PhaseLookup,
+  caller?: string,
 ): { tasks: QueuedTask[]; queue: QueuedTask[]; latest: Mission } | string {
   if (mission.state === "terminee") return t().fleet.finished;
   const grouped = Array.isArray(args.tasks) && args.tasks.some((s) => Boolean((s as Record<string, unknown> | null)?.groupe));
   if (grouped && !canvasKnown(fleetId)) return t().fleet.hiddenWorkspace;
   const cards = linkedBoards(fleetId).flatMap(({ board }) => Object.keys(board.cards));
-  const read = proposedTasks(args, asPlanned(fleetId, mission), linkedGroups(fleetId), cards, presets, roles);
+  const read = proposedTasks(args, asPlanned(fleetId, mission), linkedGroups(fleetId), cards, presets, roles, typedFleet(fleetId));
   if (typeof read === "string") return read;
   // Each task's phase (`@/mission/phases`): add_tasks' as given, and only an open phase's under approval by phase;
   // hand_off's, which takes none, its mission's current one.
@@ -613,7 +623,8 @@ export function enqueueTasks(
   const proposed = resolvedWaits(asked, mission.queue ?? [], [...startedTitles(mission), ...(mission.plan ?? []).map((s) => s.title)]);
   if (typeof proposed === "string") return proposed;
   // Before any card is written: a task another agent already works on is not queued again, from add_tasks or hand_off.
-  const already = alreadyOnIt(fleetId, proposed, [fleetId, mission.manager]);
+  // A team agent handing on a part of its own task is not on it twice (`caller`, `@/mcp/handOff`).
+  const already = alreadyOnIt(fleetId, proposed, [fleetId, mission.manager, caller]);
   if (already.length > 0) return t().fleet.duplicateTasks(already);
   const tasks = addTaskCards(fleetId, handedBy ? proposed.map((task) => ({ ...task, handedBy })) : proposed);
   // Read again: the cards were written meanwhile.
@@ -867,8 +878,9 @@ async function mergeTool(fleetId: string, caller: string, mission: Mission, args
     }
   }
   const merged = await mergeMission(fleetId, named);
-  // A branch a conflict held back is in now: new agents for the queue start from it.
-  void pumpQueue(fleetId);
+  // A branch a conflict held back is in now: new agents for the queue start from it. Then the lane agents nothing needs
+  // any more close (`closeIdleLanes`).
+  void Promise.resolve(pumpQueue(fleetId)).then(() => closeIdleLanes(fleetId));
   return said(recorded + merged);
 }
 
@@ -888,7 +900,8 @@ async function closeAgent(fleetId: string, mission: Mission, args: Record<string
   // Closed by the user already: its record only waits for an undo.
   if (!member.nodeId || !terminalOf(nodesStore.getState().nodes[member.nodeId]) || isClosedNode(member.nodeId)) return refused(f.closeGone(member.name));
   const stopped = agentState(member.nodeId) === "arrêté";
-  if (!member.report && !stopped) return refused(f.closeNotDone(member.name));
+  // One that handed its own task on (`hand_off` own) is through with it too.
+  if (!member.report && !stopped && !member.handedOff) return refused(f.closeNotDone(member.name));
   if (member.brief !== undefined || deliveryPending(member.nodeId)) return refused(f.closeOpen(member.name, f.closeDelivering));
   const why = keptOpen(member.nodeId);
   if (why) return refused(f.closeOpen(member.name, messages(missionMessages).openWhy[why]));
@@ -916,8 +929,10 @@ function describeQueue(fleetId: string, args: Record<string, unknown> = {}): Too
     group: s.group?.name ?? null,
     card: s.card ?? null,
     ...(s.role ? { role: s.role.name } : {}),
+    ...(s.lane ? { lane: s.lane } : {}),
     ...(s.preset ? { preset: presetLabel(fleetId, s.preset) } : {}),
     ...(s.handedBy ? { handed_by: s.handedBy } : {}),
+    ...(s.handoffs?.length ? { handoffs: s.handoffs.map((h) => `${h.from} → ${h.to}: ${h.why}`) } : {}),
     // Its phase, on a typed mission that has them.
     ...(s.phase ? { phase: s.phase } : {}),
     // Its role at its cap holds it, whatever seats are free: which role, and who holds its seats. Its phase not open
@@ -991,6 +1006,9 @@ function describeTeam(fleetId: string, mission: Mission, args: Record<string, un
       overdue: m.overdue ?? 0,
       handed_to: m.handedTo ?? null,
       abandoned: m.abandoned === true,
+      // Its lane (docs/design/fleets.md, "Role lanes and hand-off"), and its own task handed on, if it was.
+      ...(m.lane ? { lane: m.lane } : {}),
+      ...(m.handedOff ? { handed_off: `${m.handedOff.to}: ${m.handedOff.why}` } : {}),
       finished: m.done ?? [],
       model: m.model ? modelLabel(m.model) : null,
       branch: m.branch,

@@ -10,7 +10,7 @@ import { duplicateWork } from "./activeWork";
 import { notify } from "./events";
 import { fleetNameOf } from "./manager";
 import { missionMessages } from "./messages";
-import { MAX_QUEUE, namedCard, namedPreset, namedRole, NEW_AGENT, readTaskFields, sameName, withRoleLevel, type Amendment, type Mission, type PlanGroup, type PlanPreset, type PlanRole, type PresetLookup, type QueuedTask, type RoleLookup } from "./mission";
+import { MAX_QUEUE, namedCard, namedLane, namedPreset, namedRole, NEW_AGENT, readTaskFields, sameName, withRoleLevel, type Amendment, type Mission, type PlanGroup, type PlanPreset, type PlanRole, type PresetLookup, type QueuedTask, type RoleLookup } from "./mission";
 import { openedByApproval, plannedWith } from "./phases";
 import { pumpQueue } from "./queue";
 import { missionOf, setMission } from "./store";
@@ -123,6 +123,7 @@ export function proposedAmendment(
   cards: readonly string[] = [],
   presets?: PresetLookup,
   roles?: RoleLookup,
+  typed = false,
 ): { amendment: Amendment; changes: Changes } | string {
   const e = t();
   const task = text(args.tache);
@@ -162,6 +163,10 @@ export function proposedAmendment(
     const kit = keptKit(r, n, waiting, role, named);
     if (typeof kit === "string") return kit;
     const { preset, role: keptRole } = kit;
+    // Its lane (`./lanes`): as given, else the waiting task's; "" or null takes it away. Its hand-offs stay with it.
+    const named_ = namedLane(r, n, typed);
+    if (typeof named_ !== "string") return named_.refusal;
+    const lane = named_ || (r.lane === undefined ? waiting?.lane : undefined);
     tasks.push({
       ...fields,
       ...(kept ? { group: { id: kept.id, name: kept.name } } : {}),
@@ -169,6 +174,8 @@ export function proposedAmendment(
       ...(waitsFor?.length ? { waitsFor } : {}),
       ...(preset ? { preset: { id: preset.id, name: preset.name } } : {}),
       ...(keptRole ? { role: keptRole } : {}),
+      ...(lane ? { lane } : {}),
+      ...(waiting?.handoffs?.length ? { handoffs: waiting.handoffs } : {}),
     });
   }
   const drop = asked.map((title) => queue.find((other) => same(other.title, text(title)))?.title ?? text(title));

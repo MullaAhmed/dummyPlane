@@ -365,6 +365,66 @@ pub fn add_agent(
     )
 }
 
+/// What `sync_agent` did with a lane agent's worktree: brought up to the mission's head (`head`, the head its next merge
+/// starts from), or left as it was, with why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum Synced {
+    Synced { head: String },
+    Kept { why: SyncKept },
+}
+
+/// Why a lane agent's worktree was left as it was: changes not committed, another branch checked out in it, or commits
+/// on its branch that no merge took in yet.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum SyncKept {
+    Uncommitted,
+    Branch,
+    Unmerged,
+}
+
+/// Brings a lane agent's worktree up to the mission's branch before its next task (docs/design/fleets.md, "Role lanes
+/// and hand-off"): its branch is reset to the head of the mission's worktree (`mission`) when everything on it is in
+/// already, that is when its head is the one its last merge took in (`since`), or, never merged, an ancestor of the
+/// mission's head; nothing uncommitted may be there. Its old commits are squashed into the mission's branch, so nothing
+/// is lost; ignored files (its dependencies) stay. The head returned is the one its next merge takes only what comes
+/// after. Anything else leaves the worktree as it was, and says why: the agent merges the mission's branch itself.
+pub fn sync_agent(
+    mission: &Path,
+    agent: &Path,
+    branch: &str,
+    since: Option<&str>,
+) -> Result<Synced, String> {
+    crate::git::writable(agent)?;
+    if !git(agent, &["status", "--porcelain"])?.is_empty() {
+        return Ok(Synced::Kept {
+            why: SyncKept::Uncommitted,
+        });
+    }
+    if current_branch(agent).as_deref() != Some(branch) {
+        return Ok(Synced::Kept {
+            why: SyncKept::Branch,
+        });
+    }
+    let head = git(agent, &["rev-parse", "--verify", "HEAD^{commit}"])?;
+    let tip = git(mission, &["rev-parse", "--verify", "HEAD^{commit}"])?;
+    if head == tip {
+        return Ok(Synced::Synced { head: tip });
+    }
+    let all_in = match since {
+        Some(since) => since == head,
+        None => git(agent, &["merge-base", "--is-ancestor", &head, &tip]).is_ok(),
+    };
+    if !all_in {
+        return Ok(Synced::Kept {
+            why: SyncKept::Unmerged,
+        });
+    }
+    git(agent, &["reset", "-q", "--hard", &tip])?;
+    Ok(Synced::Synced { head: tip })
+}
+
 /// Squashes an agent's branch into the mission's, in the mission's worktree: one commit, whose message is `message`
 /// (the sub-task, then what the agent reported; never a branch's name), with the user's git identity and signing and
 /// no hook of the repository (`squash_git`). `since` is the head its last merge took in: only what came after it is
@@ -2609,6 +2669,71 @@ mod tests {
         let err = merge_agent(m, h, &hulk.branch, "Login", Some(&first.head)).unwrap_err();
         assert!(err.contains("rewritten"), "{err}");
         assert_eq!(run(m, &["rev-parse", "HEAD"]), head);
+    }
+
+    #[test]
+    fn a_lane_agent_is_brought_up_to_the_mission_and_its_next_merge_takes_only_its_new_work() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let thor = add_agent(&proj, &mission.slug, "Thor", None).unwrap();
+        let h = Path::new(&hulk.path);
+        let m = Path::new(&mission.path);
+        commit(h, "login.txt", "login\n", "login");
+        let first = squash(m, &hulk);
+        // A teammate's work lands on the mission meanwhile.
+        commit(Path::new(&thor.path), "api.txt", "api\n", "api");
+        squash(m, &thor);
+        let tip = run(m, &["rev-parse", "HEAD"]);
+        let synced = sync_agent(m, h, &hulk.branch, Some(&first.head)).unwrap();
+        assert_eq!(synced, Synced::Synced { head: tip.clone() });
+        assert_eq!(run(h, &["rev-parse", "HEAD"]), tip);
+        assert_eq!(read(h, "api.txt"), "api\n");
+        // Its next task: the merge from the synced head takes only what it adds, with no "rewritten" refusal.
+        commit(h, "logout.txt", "logout\n", "logout");
+        let next = merge_agent(m, h, &hulk.branch, "Logout", Some(&tip)).unwrap();
+        assert_eq!(next.merge, Merge::Merged);
+        assert_eq!(
+            run(m, &["diff", "--name-only", "HEAD~1", "HEAD"]),
+            "logout.txt"
+        );
+        assert_eq!(read(m, "login.txt"), "login\n");
+    }
+
+    #[test]
+    fn a_lane_agent_with_work_not_in_the_mission_is_left_as_it_is() {
+        let Some((_parent, proj)) = project() else {
+            return;
+        };
+        let mission = prepare(&proj, "auth").unwrap();
+        let hulk = add_agent(&proj, &mission.slug, "Hulk", None).unwrap();
+        let h = Path::new(&hulk.path);
+        let m = Path::new(&mission.path);
+        commit(h, "login.txt", "login\n", "login");
+        let first = squash(m, &hulk);
+        commit(m, "a.txt", "mission\n", "mission side");
+        // Uncommitted: nothing is touched.
+        std::fs::write(h.join("draft.txt"), "draft\n").unwrap();
+        let head = run(h, &["rev-parse", "HEAD"]);
+        assert_eq!(
+            sync_agent(m, h, &hulk.branch, Some(&first.head)).unwrap(),
+            Synced::Kept {
+                why: SyncKept::Uncommitted
+            }
+        );
+        assert_eq!(run(h, &["rev-parse", "HEAD"]), head);
+        std::fs::remove_file(h.join("draft.txt")).unwrap();
+        // A commit after its last merge: not in the mission's branch, so kept.
+        commit(h, "more.txt", "more\n", "more");
+        assert_eq!(
+            sync_agent(m, h, &hulk.branch, Some(&first.head)).unwrap(),
+            Synced::Kept {
+                why: SyncKept::Unmerged
+            }
+        );
+        assert_eq!(read(h, "more.txt"), "more\n");
     }
 
     /// A Manager merges unasked, through the night: no hook of the repository runs on a squash, neither from

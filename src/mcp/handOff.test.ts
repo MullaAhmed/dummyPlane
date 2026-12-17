@@ -17,13 +17,26 @@ import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { answer } from "./router";
+import { missionMerge, missionProbe } from "@/ipc/mission";
+import { agentMessages } from "./messages";
+import { messages } from "@/i18n";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately" } }));
 vi.mock("@/nodes/terminal/registry", () => ({ terminalText: vi.fn(() => "line 1") }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
 vi.mock("@/mission/queue", () => ({ pumpQueue: vi.fn(() => Promise.resolve()), giveNext: vi.fn(), afterReport: vi.fn(), settleQueue: vi.fn() }));
-vi.mock("@/mission/launch", () => ({ endMission: vi.fn(), mergeMission: vi.fn(), reassignTask: vi.fn(), deliveryPending: vi.fn(() => false) }));
+vi.mock("@/ipc/mission", () => ({
+  missionProbe: vi.fn(() => Promise.resolve([{ uncommitted: false, head: "h1" }])),
+  missionMerge: vi.fn(() => Promise.resolve({ merge: { kind: "merged" }, uncommitted: false, unsigned: false, head: "h2" })),
+}));
+vi.mock("@/mission/launch", () => ({
+  endMission: vi.fn(),
+  mergeMission: vi.fn(),
+  reassignTask: vi.fn(),
+  deliveryPending: vi.fn(() => false),
+  oneMergeAtATime: vi.fn((_worktree: string, merge: () => Promise<unknown>) => merge()),
+}));
 
 const call = (nodeId: string, name: string, args: Record<string, unknown> = {}) =>
   answer({ callId: 1, nodeId, method: "tools/call", params: { name, arguments: args } }) as Promise<{ content: { text: string }[]; isError?: boolean }>;
@@ -55,7 +68,7 @@ const board = () => (nodesStore.getState().nodes.k1 as unknown as { payload: { c
 beforeAll(async () => {
   mockIPC(() => undefined);
   workspacesStore.setState({ activeId: "w1" });
-  canvasStore.setState({ api: { getSceneElements: () => scene.filter((e) => !e.isDeleted), getSceneElementsIncludingDeleted: () => scene } as never });
+  canvasStore.setState({ api: { getSceneElements: () => scene.filter((e) => !e.isDeleted), getSceneElementsIncludingDeleted: () => scene, updateScene: vi.fn() } as never });
   await terminal("batgirl", "Batgirl");
   await terminal("robin", "Robin");
   await terminal("cyborg", "Cyborg");
@@ -107,11 +120,12 @@ describe("hand_off in the router's lists", () => {
     expect(await toolNames("boss")).not.toContain("hand_off");
   });
 
-  it("is not listed to a mission's team, though the Fleet's wire reaches its agents", async () => {
+  // Lanes (docs/design/fleets.md, "Hand-off inside the team"): a team agent hands work to its mission's lanes with it.
+  it("is listed to a mission's team too, which hands work to its lanes with it", async () => {
     scene = withWire(nodes, "chef", "robin");
     expect(await toolNames("robin")).toContain("hand_off");
     setMission({ members: [member("robin", "Robin")] });
-    expect(await toolNames("robin")).not.toContain("hand_off");
+    expect(await toolNames("robin")).toContain("hand_off");
     // Once the mission is over the agent is the user's linked agent again.
     setMission({ state: "terminee", members: [member("robin", "Robin")] });
     expect(await toolNames("robin")).toContain("hand_off");
@@ -126,11 +140,13 @@ describe("hand_off in the router's lists", () => {
     expect(textOf(await call("batgirl", "hand_off", { title: "One", brief: "b" }))).toContain("No Fleet is linked to you");
   });
 
-  it("describes its arguments in English, a title and a brief required", async () => {
-    const list = (await answer({ callId: 1, nodeId: "batgirl", method: "tools/list", params: {} })) as { tools: { name: string; description: string; inputSchema: { required: string[]; properties: object } }[] };
+  // A team agent's own task needs no title nor brief: the call checks them (lanes changed this, 2026-12-17).
+  it("describes its arguments in English, the call checking what each use needs", async () => {
+    const list = (await answer({ callId: 1, nodeId: "batgirl", method: "tools/list", params: {} })) as { tools: { name: string; description: string; inputSchema: { required?: string[]; properties: object } }[] };
     const spec = list.tools.find((t) => t.name === "hand_off")!;
-    expect(spec.inputSchema.required).toEqual(["title", "brief"]);
-    expect(Object.keys(spec.inputSchema.properties)).toEqual(["title", "brief", "budget_min", "level", "fleet"]);
+    expect(spec.inputSchema.required).toBeUndefined();
+    expect(Object.keys(spec.inputSchema.properties)).toEqual(["title", "brief", "budget_min", "level", "fleet", "to", "why", "own"]);
+    expect(textOf(await call("batgirl", "hand_off", { brief: "b" }))).toContain("short title");
     expect(spec.description).toContain("typed to the Fleet");
   });
 });
@@ -157,12 +173,14 @@ describe("hand_off for the agents of a group the Fleet is wired to", () => {
     expect(textOf(await call("robin", "hand_off", { title: "One", brief: "b" }))).toContain("Queued");
   });
 
-  it("is refused to a team agent in that group, and to the sub-agent it spawned into it", async () => {
+  it("goes to the mission's lanes for a team agent in that group, and is refused to the sub-agent it spawned into it", async () => {
     scene = wiredGroup("robin", "cyborg");
     spawnedBy("cyborg", "robin");
     setMission({ members: [member("robin", "Robin")] });
+    expect(textOf(await call("robin", "hand_off", { title: "One", brief: "b" }))).toContain("hand_off needs to");
+    expect(textOf(await call("cyborg", "hand_off", { title: "One", brief: "b" }))).toContain("report your work to the agent that opened you");
     for (const id of ["robin", "cyborg"]) {
-      expect(await toolNames(id)).not.toContain("hand_off");
+      expect(await toolNames(id)).toContain("hand_off");
       expect((await call(id, "hand_off", { title: "One", brief: "b" })).isError).toBe(true);
       expect(textOf(await call(id, "linked_agents"))).not.toContain("Chef");
       expect((await call(id, "message_agent", { agent: "Chef", text: "hi" })).isError).toBe(true);
@@ -342,7 +360,7 @@ describe("hand_off, refused", () => {
     setMission({ members: [member("robin", "Robin")] });
     const team = await call("robin", "hand_off", { title: "One", brief: "b" });
     expect(team.isError).toBe(true);
-    expect(textOf(team)).toContain("You work for a mission");
+    expect(textOf(team)).toContain("hand_off needs to: a lane or a teammate");
     expect((await call("boss", "hand_off", { title: "One", brief: "b" })).isError).toBe(true);
     expect(queueOf()).toEqual([]);
     expect(notify).not.toHaveBeenCalled();
@@ -428,5 +446,96 @@ describe("linked_agents and message_agent with a Fleet", () => {
     expect((await call("robin", "message_agent", { agent: "Chef", text: "hi" })).isError).toBe(true);
     expect(notify).not.toHaveBeenCalled();
     expect(terminalText).not.toHaveBeenCalled();
+  });
+});
+
+describe("hand_off inside a mission's team (docs/design/fleets.md, \"Hand-off inside the team\")", () => {
+  const H = () => messages(agentMessages).handOff;
+  const teamMember = (nodeId: string, name: string, task: string, lane: string): Member => ({ ...member(nodeId, name), linked: false, task, lane, worktree: `C:/w/${nodeId}`, branch: `dummyplane/auth-${nodeId}` });
+  const planned = (title: string, lane: string, extra: object = {}) => ({ title, brief: `do ${title}`, agent: "nouveau", budgetMin: 20, lane, ...extra });
+  const team = (extra: Partial<Mission> = {}) =>
+    setMission({
+      worktree: "C:/w/auth",
+      branch: "dummyplane/auth",
+      plan: [planned("Login", "api"), planned("Page", "ui")],
+      members: [teamMember("robin", "Robin", "Login", "api"), teamMember("cyborg", "Cyborg", "Page", "ui")],
+      ...extra,
+    });
+  const said = (nodeId: string) => vi.mocked(notify).mock.calls.filter(([id]) => id === nodeId).map(([, line]) => line);
+  const robin = () => missionOf(nodesStore.getState().nodes.chef)!.members.find((m) => m.nodeId === "robin")!;
+  beforeEach(() => {
+    vi.mocked(missionMerge).mockClear();
+    vi.mocked(missionProbe).mockClear();
+    terminalStatusStore.getState().set("cyborg", { state: "running" });
+  });
+
+  it("queues a new task in the lane it names, with who handed it and why, its card tagged with the lane; the Manager is told", async () => {
+    team();
+    const result = await call("robin", "hand_off", { to: "UI", why: "it is a page", title: "Logout page", brief: "Add the page" });
+    expect(result.isError).toBeFalsy();
+    expect(textOf(result)).toBe(H().teamQueued("Logout page", "ui", 1));
+    expect(queueOf()).toEqual([expect.objectContaining({ title: "Logout page", lane: "ui", handedBy: "Robin", handoffs: [expect.objectContaining({ from: "Robin", to: "ui", why: "it is a page" })] })]);
+    const card = Object.values(board().cards)[0] as { role?: string; notes: string };
+    expect(card.role).toBe("ui");
+    expect(card.notes).toContain(H().teamCardNote("Robin", "ui", "it is a page"));
+    expect(said("boss")).toEqual([messages(agentMessages).lines.handedLine("Robin", "Logout page", "ui", "it is a page", false)]);
+    expect(pumpQueue).toHaveBeenCalledWith("chef");
+  });
+
+  it("sends a task handed to a teammate to that teammate's lane, naming it", async () => {
+    team();
+    await call("robin", "hand_off", { to: "Cyborg", why: "yours", title: "Footer", brief: "b" });
+    expect(queueOf()[0]).toMatchObject({ lane: "ui", handoffs: [{ teammate: "Cyborg" }] });
+  });
+
+  it("refuses a lane that does not exist, listing the lanes and the teammates with theirs, and a call without why", async () => {
+    team();
+    const unknown = await call("robin", "hand_off", { to: "db", why: "w", title: "T", brief: "b" });
+    expect(unknown.isError).toBe(true);
+    expect(textOf(unknown)).toBe(H().noLane("db", "api, ui", "Cyborg (lane ui)"));
+    expect(textOf(await call("robin", "hand_off", { to: "ui", title: "T", brief: "b" }))).toBe(H().teamWhy);
+    expect(queueOf()).toEqual([]);
+    expect(notify).not.toHaveBeenCalled();
+  });
+
+  it("hands its own task on: its committed part merged into the mission's branch first, the task first in its new lane, the agent free for its own", async () => {
+    team();
+    const result = await call("robin", "hand_off", { to: "ui", why: "it is a page after all", own: true });
+    expect(textOf(result)).toBe(H().ownHanded("Login", "ui", true, true));
+    expect(missionMerge).toHaveBeenCalledWith("C:/w/auth", "C:/w/robin", "dummyplane/auth-robin", H().partMessage("Login", "ui", "Robin", "it is a page after all"), undefined);
+    expect(robin()).toMatchObject({ abandoned: true, handedOff: { to: "ui", why: "it is a page after all" }, squashed: "h2" });
+    expect(queueOf()[0]).toMatchObject({ title: "Login", lane: "ui", brief: "do Login", handoffs: [{ from: "Robin", to: "ui", own: true }] });
+    expect(said("boss")).toEqual([messages(agentMessages).lines.handedLine("Robin", "Login", "ui", "it is a page after all", true)]);
+  });
+
+  it("takes no report of a task handed on: it is another lane's, and a report would merge it and move its card", async () => {
+    team();
+    await call("robin", "hand_off", { to: "ui", why: "a page", own: true });
+    expect(textOf(await call("robin", "report", { summary: "handed it on", status: "done" }))).toBe(messages(agentMessages).agent.handedOffReport);
+    expect(robin().report).toBeUndefined();
+  });
+
+  it("refuses its own task while its worktree holds uncommitted changes, and touches nothing", async () => {
+    team();
+    vi.mocked(missionProbe).mockResolvedValueOnce([{ uncommitted: true, head: "h1" }]);
+    expect(textOf(await call("robin", "hand_off", { to: "ui", why: "w", own: true }))).toBe(H().uncommitted);
+    expect(missionMerge).not.toHaveBeenCalled();
+    expect(robin().abandoned).toBeUndefined();
+    expect(queueOf()).toEqual([]);
+  });
+
+  it("refuses its own task to its own lane of one agent, and a fourth hand-off: ping-pong, the Manager's to decide", async () => {
+    team();
+    expect(textOf(await call("robin", "hand_off", { to: "api", why: "w", own: true }))).toBe(H().ownLaneOnly("api"));
+    const chain = [
+      { from: "Robin", to: "ui", why: "a", at: 1 },
+      { from: "Cyborg", to: "api", why: "b", at: 2 },
+      { from: "Robin", to: "ui", why: "c", at: 3 },
+    ];
+    team({ plan: [planned("Login", "api", { handoffs: chain }), planned("Page", "ui")] });
+    expect(textOf(await call("robin", "hand_off", { to: "ui", why: "d", own: true }))).toBe(H().pingPong("Login"));
+    expect(said("boss")).toEqual([messages(agentMessages).lines.pingPong("Login", "Robin → ui, Cyborg → api, Robin → ui", "Robin", "ui")]);
+    expect(missionMerge).not.toHaveBeenCalled();
+    expect(queueOf()).toEqual([]);
   });
 });

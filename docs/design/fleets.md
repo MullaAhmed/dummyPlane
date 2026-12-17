@@ -112,7 +112,7 @@ team") save a canvas layout and keep their name; they are a different thing.
 
 ## Role lanes and hand-off
 
-Status: contract of 2026-12-17, being built on `fleet-lanes`. **Decided** (the user, 2026-12-17): "fleets is more of a
+Status: built on `fleet-lanes` (2026-12-17); the UI that draws lanes is another card. **Decided** (the user, 2026-12-17): "fleets is more of a
 workflow like concept where there can be multiple agents and they can communicate with each other, but each agent has
 its own tasks but its also free to hand off tasks". Each role is a long-lived agent with its own lane of tasks on the
 board; agents talk and hand tasks to a role or a teammate, and the task lands in that lane. The Manager stays, but only
@@ -129,7 +129,7 @@ A **lane** is a named line of tasks served by its own agents, one after another.
 |---|---|---|
 | Typed | its `role` (the roster's role name) | the role's `maxAtOnce`; none: only Max active agents |
 | Generic | its `lane` (a short name the Fleet gives: "api", "ui", "tests") | 1 |
-| Generic | no `lane`, its owner a linked agent: that agent's name | 1 |
+| Generic | no `lane`, its owner a linked agent: that agent's name, which `propose_plan` writes as its `lane` | 1 |
 | Either | none of these: **solo** | the task is served as before: a fresh agent, closed after its merge |
 
 On a typed fleet `lane` is refused (its lanes are its roles: name one with `role`); a role-less task is solo. On
@@ -183,7 +183,9 @@ open a second agent while the Manager decides about the first.
    update: the next merge takes only what the agent adds on top of it (`merge_agent` refuses a `since` that is not an
    ancestor of the branch's head, which the old one no longer is). Otherwise (it committed after its merge, or left
    changes) nothing is touched and its brief tells it to merge the mission branch into its own first (the old
-   `squashed` is still an ancestor then). Its brief says dependencies may need a reinstall. A shared worktree's agent
+   `squashed` is still an ancestor then). It waits first for the turn the agent reported, or handed its task on, in to
+   end (a minute at most): an agent still at work then keeps its files, and is told to merge. Its brief says
+   dependencies may need a reinstall. A shared worktree's agent
    goes on in its group's worktree; once its group is committed it takes nothing more (a new group means a new
    worktree: a new agent).
 5. **Close.** After a merge, a lane agent closes as today (`cleanUpAfterMerge`, never losing work) only when the mission
@@ -228,12 +230,14 @@ its parent, and is refused saying so):
   then on:** Land would bring it to the user, and it stays there if the task is later dropped (the Manager is told so
   with the hand-off). A shared worktree's agent merges nothing: its work stays in the group's worktree. Then the task
   goes back to the queue, first of its new lane, with the hand-off appended; a typed task moving to another role takes
-  that role's preset, default level and `shared` flag (its own level stays if it had one given by hand); its card goes
+  that role's preset, its default level (when the role has one) and its `shared` flag; its card goes
   back to To do with its new lane; the agent is `handedOff` and free for its own lane's next task.
 - **Refused:** a lane that does not exist (the answer lists the lanes and the teammates with theirs); its own current
   task to its own lane when that lane's width is 1 (nobody else would take it; a new task to one's own lane is fine:
   it comes back to the agent next); a task already handed on 3 times: the 4th is refused and the Manager is told it is
   ping-pong, with the chain ("A → api, B → ui, A → api") — it decides.
+- **A type edited or deleted since the plan:** a role the mission's tasks name is still a lane, with what it was planned
+  with.
 - **The Manager is told, not asked**, of every hand-off: "<from> handed \"<title>\" to lane <lane>: <why>". The
   Fleet hears nothing (as for any team news).
 - Messages between teammates stay as they are (`message_agent`).
@@ -266,17 +270,20 @@ own: true hands your current task on." A solo agent hears the teammates and hand
 ```ts
 interface LaneView {
   name: string;                 // the role or lane name; "" for the solo tasks, all in one LaneView last
-  kind: "role" | "named" | "agent" | "solo";
+  kind: "role" | "named" | "solo";
   width?: number;               // agents at work at once; none: Max active agents
-  agents: { name: string; nodeId: string; state: "working" | "merging" | "free" | "blocked" | "failed" | "handedOff" | "closed"; task?: string }[];
+  agents: { name: string; nodeId: string; state: "working" | "reported" | "free" | "blocked" | "failed" | "handedOff" | "closed"; task?: string }[];
   tasks: { title: string; status: "waiting" | "working" | "reported" | "merged" | "blocked" | "failed" | "handed"; agent?: string; card?: string; handoffs: HandOffRecord[] }[];
   counts: Record<"waiting" | "working" | "reported" | "merged" | "blocked" | "failed" | "handed", number>;
+  handoffs: HandOffRecord[];    // into this lane, and out of it by its agents, oldest first
 }
 ```
 
-Lanes come in the order of their first task in the plan, then the queue. "merging" is not knowable without the merge
-queue: the pure selector says "reported" for a done task not merged; a caller with `moving` may refine it. A task handed
-away is listed in the lane it left as "handed" (with its hand-offs) and in its new lane by its status there. The UI
+Lanes come in the order of their first task in the plan, then the queue. A merge under way is not knowable from the
+mission alone: the selector says "reported" for a done task (and its agent) not merged yet. A task handed away is listed
+in the lane it left as "handed" while its agent has taken nothing since, and in its new lane by its status there; the
+hand-off itself stays in both lanes' `handoffs`. Also in src/mission/lanes.ts: `laneOf(task)`, `laneNames(mission)`,
+`laneReady` and `takesTask` (the queue's rules), and `MAX_HANDOFFS`. The UI
 work (Fleet node, mission panel, board, Settings › Fleets as a workflow) reads this and nothing else of the engine.
 
 ## Where you see it

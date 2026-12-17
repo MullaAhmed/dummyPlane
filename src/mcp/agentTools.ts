@@ -337,6 +337,8 @@ export function report(nodeId: string, args: Record<string, unknown>, ui?: strin
   const sent = memberOf(nodeId, { evenClosed: true });
   const unsent = sent || deliveryPending(nodeId) ? null : unsentMemberOf(nodeId);
   const found = sent ?? unsent;
+  // Its own task handed on (`hand_off` own): another lane holds it, and a report here would merge it and move its card.
+  if (found?.member.handedOff && found.member.abandoned && !found.member.report) return said(t().agent.handedOffReport);
   const spawned = spawnedByOf(nodeId) !== undefined;
   if (!found && !spawned) return said(t().agent.noMission);
   const summary = typeof args.resume === "string" ? args.resume.trim() : "";

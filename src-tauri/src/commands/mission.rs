@@ -63,6 +63,26 @@ pub async fn mission_merge(
     .await
 }
 
+/// `mission` and `agent` are the worktrees' paths; `since`, the head the agent's last merge took in: its worktree is
+/// brought up to the mission's branch before its lane's next task, when all of its branch is in.
+#[tauri::command]
+pub async fn mission_sync_agent(
+    mission: String,
+    agent: String,
+    branch: String,
+    since: Option<String>,
+) -> AppResult<mission::Synced> {
+    blocking(move || {
+        mission::sync_agent(
+            Path::new(&mission),
+            Path::new(&agent),
+            &branch,
+            since.as_deref(),
+        )
+    })
+    .await
+}
+
 /// What landing the mission would bring onto the user's branch, read-only: what the user is asked (`land`).
 #[tauri::command]
 pub async fn mission_landing(

@@ -67,9 +67,12 @@ describe("a task that is done and in the mission's branch", () => {
     expect(taskIn(m, "Audit api")).toBe(false);
   });
 
-  it("is unchanged for a task an agent finished before taking another", () => {
+  // A shared lane's agent goes on in its group's worktree (lanes, 2026-12-17): what it finished before is in once the
+  // group is merged, not before.
+  it("is so for a task a shared agent finished before taking another once its group is merged", () => {
     const m = mission({ members: [inGroup("Ares", "Audit auth", { report: done, done: ["Audit earlier"] })] });
-    expect(taskIn(m, "Audit earlier")).toBe(true);
+    expect(taskIn(m, "Audit earlier")).toBe(false);
+    expect(taskIn({ ...m, groups: [{ branch: BRANCH, commit: "abc1234", merged: true }] }, "Audit earlier")).toBe(true);
   });
 });
 

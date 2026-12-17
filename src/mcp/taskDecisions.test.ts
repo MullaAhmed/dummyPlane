@@ -18,6 +18,8 @@ import { isRunning, terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { recordMemberReport } from "./agentTools";
 import { fleetTool, managerTool, managerTools } from "./fleetTools";
+import { editMessages } from "./editMessages";
+import { messages } from "@/i18n";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { error: vi.fn(), success: vi.fn() }) }));
@@ -316,5 +318,29 @@ describe("the Manager decides: requeue_task, drop_task, restore_board_card (A5.7
     setMission("chef", { startedAt: Date.now() + 1000 });
     expect(textOf(await managerTool("boss", "restore_board_card", { card: "c2" }))).toContain("is no card an agent deleted");
     expect(column("todo")).toEqual([]);
+  });
+});
+
+describe("requeue_task with lane: the Manager settles a task handed back and forth (docs/design/fleets.md, lanes)", () => {
+  const handoffs = [{ from: "Robin", to: "docs", why: "w", at: 1 }];
+  const lanes = () => nodesStore.getState().update("chef", { mission: mission({ plan: [{ title: "Login", brief: "log in", agent: "Robin", budgetMin: 10, card: "c1", lane: "api" }], queue: [{ title: "Docs", brief: "write docs", budgetMin: 10, card: "c2", lane: "docs", handoffs }, { title: "Tests", brief: "write tests", budgetMin: 10, card: "c3" }] }) });
+
+  it("puts the task first in the lane it names, its hand-offs kept", async () => {
+    lanes();
+    const result = await managerTool("boss", "requeue_task", { task: "Docs", lane: "API" });
+    expect(result.isError).not.toBe(true);
+    expect(missionNow().queue?.[0]).toMatchObject({ title: "Docs", lane: "api", handoffs });
+    expect(missionNow().queue).toHaveLength(2);
+  });
+
+  it("refuses a lane the mission does not have, naming its lanes, and changes nothing", async () => {
+    lanes();
+    const result = await managerTool("boss", "requeue_task", { task: "Docs", lane: "db" });
+    expect(result.isError).toBe(true);
+    expect(textOf(result)).toBe(messages(editMessages).decide.laneUnknown("db", ["api", "docs"]));
+    expect(missionNow().queue?.map((q) => [q.title, q.lane])).toEqual([
+      ["Docs", "docs"],
+      ["Tests", undefined],
+    ]);
   });
 });

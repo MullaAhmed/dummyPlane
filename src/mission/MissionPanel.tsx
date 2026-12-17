@@ -863,6 +863,11 @@ function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
             {/* The time, right-aligned in its column; a cell stays where there is none, so the columns after it keep theirs. */}
             {member.handedTo ? (
               <span className="justify-self-end">→ {member.handedTo}</span>
+            ) : member.handedOff && member.abandoned && !member.report ? (
+              // Its own task handed to another lane (`hand_off` own): its clock stops, the lane it went to stands in its place.
+              <span data-handed-off className="justify-self-end truncate">
+                → {member.handedOff.to}
+              </span>
             ) : member.sentAt !== undefined && memberTime(mission, member, now) !== undefined ? (
               <BudgetTime spent={memberTime(mission, member, now)!} budget={budgetOf(member)} target={budgetShownAsTarget(mission)} />
             ) : (

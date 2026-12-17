@@ -24,7 +24,7 @@ import { workspacesStore } from "@/store/workspaces";
 import { notify } from "./events";
 import { whenReady } from "./ready";
 import { onFinish, type FinishSignal } from "@/agents/finishes";
-import { assign, cleanMission, deliveryPending, endMission, handoverText, launchMission, mergeMission, reassignTask, restartIn, subTaskText, withTicketNote } from "./launch";
+import { assign, cleanMission, closeIdleLanes, deliveryPending, endMission, handoverText, launchMission, mergeMission, reassignTask, restartIn, subTaskText, withTicketNote } from "./launch";
 import { presetGone } from "./presets";
 import { missionScratch } from "./fleetType";
 import { fleetTypesStore } from "@/fleetTypes/store";
@@ -2271,6 +2271,31 @@ describe("an agent made for the mission, once its work is merged (Stop finished 
     subagentSettingsStore.setState({ stopFinished: false });
     expect(await reassignTask("chef", "batman", "Aquaman")).toBe('Aquaman finished "API" but its branch is not merged: call merge first.');
   });
+
+  // Role lanes (docs/design/fleets.md, "The lane life cycle"): a lane's agent stays while the mission may need it.
+  it("keeps a lane's agent open after its merge while a task waits in the queue, and closes it once nothing needs it", async () => {
+    await team({ lane: "api" });
+    setMission("chef", { queue: [{ title: "Logout", brief: "b", budgetMin: 10, lane: "api" }] });
+    const kept = (await mergeMission("chef")).split("\n");
+    expect(kept).toContain("Aquaman: merged");
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(stopTerminal).not.toHaveBeenCalledWith("n1");
+    expect(missionRemoveAgent).not.toHaveBeenCalled();
+    expect(missionNow().members[1]).toMatchObject({ merged: true, squashed: "h1" });
+    // The queue empties (its task went elsewhere) and nobody else works: the sweep closes it, as its merge would have.
+    setMission("chef", { queue: [] });
+    closeIdleLanes("chef");
+    await vi.waitFor(() => expect(stopTerminal).toHaveBeenCalledWith("n1"));
+    exit("n1");
+    await vi.waitFor(() => expect(missionRemoveAgent).toHaveBeenCalledWith("C:/code/proj", "auth", { name: "Aquaman", squashed: "h1" }));
+  });
+
+  it("closes a lane's agent at its merge when nothing waits and nobody else works", async () => {
+    await team({ lane: "api" });
+    expect((await mergeMission("chef")).split("\n")).toContain("Aquaman: merged — it closes now, its worktree and branch removed");
+    await vi.waitFor(() => expect(stopTerminal).toHaveBeenCalledWith("n1"));
+  });
+
 });
 
 describe("a sub-task's agent preset", () => {

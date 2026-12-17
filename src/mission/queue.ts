@@ -3,17 +3,22 @@ import { cardDone, startMissionCards } from "@/kanban/fleetBoards";
 import { agentMessages } from "@/mcp/messages";
 import { nodesStore } from "@/store/nodes";
 import { limitHold } from "@/usage/limit";
-import { activeCount, freeSeat, holdSeat, moving, oneAtATime, seatHeld, seatsHeld, seatsOf } from "./active";
+import { activeCount, freeSeat, handingOver, holdSeat, moving, oneAtATime, seatHeld, seatsHeld, seatsOf } from "./active";
 import { duplicateWork } from "./activeWork";
 import { capHold, withinCaps } from "./caps";
 import type { ActiveWork } from "./duplicateTask";
 import { notify } from "./events";
 import { fleetTypeOf, GENERIC_READ, typedBriefNote, typedFleet } from "./fleetType";
 import { settleGroups } from "./groupCommit";
-import { assign, leftBehind, mergeMember, newMember, setupLine, subTaskText, withTeamNote, withTicketNote } from "./launch";
+import { assign, closingNow, deliveryPending, leftBehind, mergeMember, newMember, setupLine, subTaskText, takeUp, wakeFor, withTeamNote, withTicketNote } from "./launch";
+import { laneOf, memberLane, sameLane, takesTask } from "./lanes";
+import { closeIdleLanes } from "./laneClose";
+import { missionSyncAgent } from "@/ipc/mission";
+import { terminalOf } from "@/store/nodes";
+import { missionRouterOn } from "./routerState";
 import { newWorktreeLine } from "./setup";
 import { advancePhases, phaseHold, phaseIdleLine } from "./phases";
-import { conflictPending, NEW_AGENT, noNewWork, type Member, type Mission, type QueuedTask, type Report, type SubTask } from "./mission";
+import { conflictPending, NEW_AGENT, noNewWork, sameName, type Member, type Mission, type QueuedTask, type Report, type SubTask } from "./mission";
 import { agentState, canvasKnown, isFleetClosed, missionOf, missionRunner, setMission, updateMember } from "./store";
 import { teamAgent } from "./teamModel";
 import { waitingOn, waitState } from "./waits";
@@ -121,7 +126,10 @@ const duplicateTold = new Set<string>();
 
 /** The agent already on a waiting task, if one is: the fleet and its Manager do not count (`./duplicateTask`). */
 function holderOf(fleetId: string, mission: Mission, task: QueuedTask): ActiveWork | null {
-  return duplicateWork(task, nodesStore.getState().nodes[fleetId]?.workspaceId, [fleetId, mission.manager]);
+  // A part of its own work that a teammate handed on reads like that work: who handed it is not on it (`@/mcp/handOff`).
+  const from = task.handoffs?.[task.handoffs.length - 1]?.from;
+  const giver = from === undefined ? undefined : mission.members.find((m) => !m.handedTo && sameName(m.name, from))?.nodeId;
+  return duplicateWork(task, nodesStore.getState().nodes[fleetId]?.workspaceId, [fleetId, mission.manager, giver]);
 }
 
 /**
@@ -155,7 +163,42 @@ function openTasks(fleetId: string, mission: Mission, tell = true): QueuedTask[]
  * seat: the tasks behind it start.
  */
 function unclaimed(fleetId: string, mission: Mission, tell = true): QueuedTask[] {
-  return withinCaps(fleetId, mission, openTasks(fleetId, mission, tell)).slice(mission.members.filter((m) => moving.has(m.nodeId)).length);
+  const open = withinCaps(fleetId, mission, openTasks(fleetId, mission, tell));
+  // A lane's agent being merged keeps its lane's first open task, which it takes once merged (`continueLane`); the
+  // others being merged hold the first tasks left, as before lanes.
+  const reserved = new Set<QueuedTask>();
+  let plain = 0;
+  for (const member of mission.members.filter((m) => moving.has(m.nodeId))) {
+    const lane = member.lane;
+    const next = lane ? open.find((task) => !reserved.has(task) && sameLane(laneOf(task)?.name, lane)) : undefined;
+    if (next) reserved.add(next);
+    else plain++;
+  }
+  return open.filter((task) => !reserved.has(task)).slice(plain);
+}
+
+/**
+ * A free agent of `task`'s lane that takes it (`./lanes` takesTask): running, or asleep and wakeable; not being merged,
+ * closed (`closingNow`), nor waiting for a sub-task being typed. The teammate a hand-off named first, when it is free.
+ */
+function freeLaneAgent(mission: Mission, task: QueuedTask, taken: ReadonlySet<string>): Member | undefined {
+  const lane = laneOf(task);
+  if (!lane) return undefined;
+  const routed = missionRouterOn(mission);
+  const nodes = nodesStore.getState().nodes;
+  const free = mission.members.filter(
+    (m) =>
+      // What the mission says first: most members are no lane's free agent.
+      takesTask(mission, m, task, terminalOf(nodes[m.nodeId])?.presetId, routed) &&
+      !taken.has(m.nodeId) &&
+      !moving.has(m.nodeId) &&
+      !handingOver.has(m.nodeId) &&
+      !closingNow(m.nodeId) &&
+      !deliveryPending(m.nodeId) &&
+      takeUp(m, { ...task, agent: m.name }) !== null,
+  );
+  const named = [...(task.handoffs ?? [])].reverse().find((h) => h.teammate)?.teammate;
+  return free.find((m) => named !== undefined && sameName(m.name, named)) ?? free[0];
 }
 
 /** What a new agent's creation has to say, and the agent: it joined and took `task`, or why not; nothing when the mission no longer wants it. */
@@ -187,8 +230,11 @@ async function create(fleetId: string, task: QueuedTask): Promise<{ said: string
   freeSeat(fleetId, task.title);
   void startMissionCards(fleetId, [made], [subTask]).catch(() => undefined);
   const note = typedBriefNote(typed, now, subTask, teamAgent(fleetId));
+  // A task a teammate handed on says who and why.
+  const handed = task.handoffs?.length ? task.handoffs[task.handoffs.length - 1] : undefined;
+  const handedNote = handed ? t().lines.handedBrief(handed.from, handed.why) : undefined;
   // Joined in a shared worktree, it installs nothing: only that worktree's maker does.
-  void assign(fleetId, made, withTicketNote(fleetId, now, withTeamNote(now, subTaskText(now.name ?? "", subTask, made.branch, undefined, setupLine(made, setup), note)), task));
+  void assign(fleetId, made, withTicketNote(fleetId, now, withTeamNote(now, subTaskText(now.name ?? "", subTask, made.branch, handedNote, setupLine(made, setup), note), made), task));
   return { said: t().lines.newAgent(made.name, task.title, queue.length), made };
 }
 
@@ -224,7 +270,88 @@ function fill(fleetId: string): Promise<void> {
   if (!mission?.queue?.length || !canStart(fleetId, mission) || limitHeld() || !canvasKnown(fleetId)) return Promise.resolve();
   const seats = mission.maxAgents - activeCount(fleetId, mission);
   if (seats <= 0) return Promise.resolve();
-  return Promise.all(unclaimed(fleetId, mission).slice(0, seats).map((task) => startNew(fleetId, task))).then(() => undefined);
+  // A task of a lane goes to a free agent of that lane first (docs/design/fleets.md, "Role lanes and hand-off"), each
+  // agent once; the others to new agents, as before lanes.
+  const taken = new Set<string>();
+  const starts = unclaimed(fleetId, mission)
+    .slice(0, seats)
+    .map((task) => {
+      const agent = freeLaneAgent(mission, task, taken);
+      if (!agent) return startNew(fleetId, task);
+      taken.add(agent.nodeId);
+      return startLane(fleetId, agent, task);
+    });
+  return Promise.all(starts).then(() => undefined);
+}
+
+/** A free lane agent takes `task`, its seat held at once (`continueLane`): what it says goes to the mission's runner. */
+async function startLane(fleetId: string, member: Member, task: QueuedTask): Promise<void> {
+  holdSeat(fleetId, task.title);
+  // The held seat counts for it, once (`handingOver`): it is given no second task, nor closed by a merge meanwhile. Not
+  // `moving`, a merge's: it would count twice, and hold back a task of the queue for itself.
+  handingOver.add(member.nodeId);
+  try {
+    // It may still be in the turn it reported, or handed its own task on, in: its worktree does not move under it.
+    await turnEnded(member.nodeId);
+    const said = await oneAtATime(fleetId, () => continueLane(fleetId, member.nodeId, task));
+    if (said) notify(missionRunner(fleetId), said);
+  } catch (error) {
+    notify(missionRunner(fleetId), t().lines.newFailed(task.title, errorText(error)));
+  } finally {
+    handingOver.delete(member.nodeId);
+    freeSeat(fleetId, task.title);
+  }
+}
+
+/**
+ * A lane's free agent takes its lane's next task in its own terminal (docs/design/fleets.md, "The lane life cycle"):
+ * its worktree first brought up to the mission's branch when all of its branch is in (`missionSyncAgent`: its head
+ * becomes the one its next merge starts from), else told to merge it; then its record takes the task (`takeUp`, as
+ * `reassign` to a member), the task leaves the queue for the plan, its card goes to In progress, and its brief is typed.
+ * What its runner hears; nothing when the mission no longer wants it (all is read again after each wait).
+ */
+async function continueLane(fleetId: string, nodeId: string, task: QueuedTask): Promise<string | undefined> {
+  const before = missionNow(fleetId);
+  const member = before?.members.find((m) => m.nodeId === nodeId);
+  if (!before || !member || !canStart(fleetId, before) || !before.queue?.some((waiting) => waiting.title === task.title)) return undefined;
+  if (!takesTask(before, member, task, terminalOf(nodesStore.getState().nodes[nodeId])?.presetId, missionRouterOn(before))) return undefined;
+  const l = t().lines;
+  // A shared worktree's agent goes on in its group's worktree: there is nothing of its own to bring up.
+  let sync = "";
+  let squashed: { squashed: string } | Record<string, never> = {};
+  if (!member.shared && before.worktree && agentState(nodeId) === "travaille") {
+    // At work past the wait (`turnEnded`): a reset would pull its files from under it.
+    sync = l.laneNotSynced(before.branch ?? "", "working");
+  } else if (!member.shared && before.worktree) {
+    try {
+      const synced = await missionSyncAgent(before.worktree, member.worktree, member.branch, member.squashed);
+      if (synced.kind === "synced") {
+        sync = l.laneSynced(synced.head.slice(0, 8));
+        squashed = { squashed: synced.head };
+      } else sync = l.laneNotSynced(before.branch ?? "", synced.why);
+    } catch (error) {
+      sync = l.laneNotSynced(before.branch ?? "", "failed", errorText(error));
+    }
+  }
+  const now = missionNow(fleetId);
+  const found = now?.members.find((m) => m.nodeId === nodeId);
+  if (!now || !found || !canStart(fleetId, now) || !now.queue?.some((waiting) => waiting.title === task.title)) return undefined;
+  // Its Manager may have reassigned it something meanwhile.
+  if (!takesTask(now, found, task, terminalOf(nodesStore.getState().nodes[nodeId])?.presetId, missionRouterOn(now))) return undefined;
+  const subTask: SubTask = { ...task, agent: found.name };
+  const taken = takeUp({ ...found, ...squashed }, subTask);
+  if (!taken) return undefined;
+  const queue = now.queue.filter((waiting) => waiting.title !== task.title);
+  setMission(fleetId, { queue, plan: [...(now.plan ?? []), subTask], members: now.members.map((m) => (m.nodeId === nodeId ? taken.to : m)) });
+  void startMissionCards(fleetId, [taken.to], [subTask]).catch(() => undefined);
+  const typed = typedFleet(fleetId) ? await fleetTypeOf(fleetId) : GENERIC_READ;
+  const latest = missionNow(fleetId) ?? now;
+  const note = typedBriefNote(typed, latest, subTask, teamAgent(fleetId));
+  const handed = task.handoffs?.length ? task.handoffs[task.handoffs.length - 1] : undefined;
+  const extra = [sync, handed ? l.handedBrief(handed.from, handed.why) : ""].filter(Boolean).join(" ");
+  const text = subTaskText(latest.name ?? "", subTask, taken.to.branch, extra || undefined, undefined, note);
+  void assign(fleetId, taken.to, withTicketNote(fleetId, latest, withTeamNote(latest, text, taken.to), task), taken.asleep ? wakeFor(nodeId) : undefined);
+  return l.laneNext(taken.to.name, memberLane(latest, taken.to) ?? "", task.title, queue.length);
 }
 
 /**
@@ -309,12 +436,14 @@ export async function afterReport(fleetId: string, nodeId: string): Promise<void
   const mission = missionNow(fleetId);
   const member = memberNow(fleetId, nodeId);
   // A shared worktree's agent is merged with its group, once its last agent reported (`settleShared`).
-  const merges = mission?.queue?.length && member?.report?.status === "termine" && !member.shared && canStart(fleetId, mission);
+  const merges = mission?.queue?.length && member?.report?.status === "termine" && !member.shared && !member.abandoned && canStart(fleetId, mission);
   // Merging first: `fill` sees its seat taken and leaves it the first task.
   await Promise.all([merges ? mergeThenFill(fleetId, nodeId) : undefined, fill(fleetId), settleShared(fleetId)]);
   // Its report or its merge may have settled its phase: the next one opens, its tasks taking their seats, or its gate is
   // asked, before the idle line.
   if (advancePhases(fleetId)) await fill(fleetId);
+  // The lane agents nothing needs any more close (`closeIdleLanes`), once the queue moved.
+  closeIdleLanes(fleetId);
   tellIfIdle(fleetId);
 }
 

@@ -26,8 +26,9 @@ export function startedTitles(mission: Mission): string[] {
 export function taskIn(mission: Mission, title: string): boolean {
   return mission.members.some(
     (m) =>
-      // `reassign` takes a finished task over only once it is merged, so what an agent finished before is in.
-      (m.done ?? []).some((done) => sameName(done, title)) ||
+      // `reassign` takes a finished task over only once it is merged, so what an agent finished before is in; a shared
+      // lane's agent goes on in its group's worktree, whose tasks are in once the group is merged.
+      ((m.done ?? []).some((done) => sameName(done, title)) && (!m.shared || countsMerged(mission, m))) ||
       (!m.handedTo && sameName(m.task, title) && m.report?.status === "termine" && countsMerged(mission, m)),
   );
 }

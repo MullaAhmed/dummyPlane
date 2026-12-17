@@ -337,17 +337,20 @@ export const taskNotes = (task: CardTask) => oneLine(task.brief);
  * its new agent starts from (the tag's hint), the preset only when it is not the role's own name. A task with a phase or
  * a preset and no role is tagged by those. Nothing for a Generic task with none of them.
  */
-export function taskTag(task: Pick<SubTask, "preset" | "role" | "phase">): Pick<CardDraft, "role" | "facts"> {
+export function taskTag(task: Pick<SubTask, "preset" | "role" | "phase" | "lane"> & { agent?: string }): Pick<CardDraft, "role" | "facts"> {
   const preset = task.preset && !(task.role && sameName(task.role.name, task.preset.name)) ? t().facts.preset(task.preset.name) : "";
   const facts = [task.phase ? t().facts.phase(task.phase) : "", preset].filter(Boolean).join(" · ");
-  return { ...(task.role ? { role: task.role.name } : {}), ...(facts ? { facts } : {}) };
+  // A Generic task's lane is its tag as a role's is (docs/design/fleets.md, "Role lanes and hand-off").
+  // Not a linked agent's own task: its lane is its name, which the card's agent chip says already.
+  const tag = task.role?.name ?? (task.lane && !(task.agent && sameName(task.agent, task.lane)) ? task.lane : undefined);
+  return { ...(tag ? { role: tag } : {}), ...(facts ? { facts } : {}) };
 }
 
 /**
  * Tasks added to a mission a Manager runs: each one without a card gets one in the board's to-do column
  * (`todoColumnOf`), its notes naming its preset (`taskNotes`). The tasks with their cards; as they were without a board.
  */
-export function addTaskCards<T extends CardTask & Pick<SubTask, "preset" | "role">>(fleetId: string, tasks: readonly T[]): T[] {
+export function addTaskCards<T extends CardTask & Pick<SubTask, "preset" | "role" | "lane">>(fleetId: string, tasks: readonly T[]): T[] {
   const found = missionBoard(fleetId);
   const column = found ? todoColumnOf(found.board, fleetId) : undefined;
   if (!found || !column) return [...tasks];

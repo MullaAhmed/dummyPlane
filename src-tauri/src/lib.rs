@@ -195,6 +195,7 @@ pub fn run() {
             commands::mission::mission_prepare,
             commands::mission::mission_add_agent,
             commands::mission::mission_merge,
+            commands::mission::mission_sync_agent,
             commands::mission::mission_probe,
             commands::mission::mission_commit_shared,
             commands::mission::mission_landing,

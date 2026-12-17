@@ -6,7 +6,7 @@ import { effectiveLaunch, presetApplies } from "@/agentPresets/fingerprint";
 import { canvasStore } from "@/canvas/canvasStore";
 import { launchGroup } from "@/agents/groups";
 import { addTerminal } from "@/agents/terminals";
-import { missionAddAgent, missionCleanup, missionCommitShared, missionMerge, missionPrepare } from "@/ipc/mission";
+import { missionAddAgent, missionCleanup, missionCommitShared, missionMerge, missionPrepare, missionSyncAgent } from "@/ipc/mission";
 import { ptySendText } from "@/ipc/pty";
 import { buildSpawnSpec } from "@/nodes/terminal/launch";
 import { relaunchTerminal, stopTerminal } from "@/nodes/terminal/registry";
@@ -21,7 +21,7 @@ import { isRunning, statusOf, terminalStatusStore } from "@/store/terminalStatus
 import { toast } from "sonner";
 import { workspacesStore } from "@/store/workspaces";
 import { notify } from "./events";
-import { cleanMission, endMission, launchMission, mergeLineKept, mergeMember, reassignTask } from "./launch";
+import { cleanMission, endMission, laneNeeded, launchMission, mergeLineKept, mergeMember, reassignTask } from "./launch";
 import type { Member, Mission, QueuedTask, SubTask } from "./mission";
 import { morningReport } from "./morning";
 import { presetGone } from "./presets";
@@ -48,6 +48,7 @@ vi.mock("@/ipc/mission", () => ({
   missionCleanup: vi.fn(),
   missionDiscard: vi.fn(),
   missionRemoveAgent: vi.fn(),
+  missionSyncAgent: vi.fn(() => Promise.resolve({ kind: "synced", head: "beef0001cafe" })),
 }));
 vi.mock("@/ipc/pty", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/ipc/pty")>()),
@@ -2032,5 +2033,187 @@ describe("an agent its Manager took off its task (requeue_task, drop_task: A5.7)
     await setup({ startedAt: 5757, queue: [], members: [member("batman", "Batman", { report: done }), member("aquaman", "Aquaman", { task: "API", abandoned: true })] });
     await afterReport("chef", "batman");
     expect(lines()).toEqual([messages(agentMessages).lines.queueEmpty(false)]);
+  });
+});
+
+describe("role lanes (docs/design/fleets.md, \"Role lanes and hand-off\")", () => {
+  const L = () => messages(agentMessages).lines;
+  /** Batman serves lane api: made for the mission, its "Login" done; the lane's next task waits. */
+  async function laneSetup(mission: Partial<Mission> = {}, batman: Partial<Member> = {}) {
+    await setup({
+      manager: "m1",
+      plan: [{ title: "Login", brief: "Fais le login", agent: "nouveau", budgetMin: 20, lane: "api" }],
+      members: [member("batman", "Batman", { linked: false, lane: "api", report: done, ...batman })],
+      queue: [{ ...next, lane: "api" }],
+      ...mission,
+    });
+    await nodesStore.getState().create("m1", { workspaceId: "w1", kind: "terminal", payload: { ...session, role: "manager", name: "Boss" } });
+    terminalStatusStore.getState().set("m1", { state: "running" });
+  }
+  const batman = () => missionNow().members.find((m) => m.nodeId === "batman")!;
+  const typed = () => vi.mocked(ptySendText).mock.calls.filter(([id]) => id === "batman").map(([, text]) => text);
+
+  it("gives a lane's agent the lane's next task once its last one is merged, in its own worktree brought up to the mission's branch", async () => {
+    await laneSetup();
+    await afterReport("chef", "batman");
+    await vi.waitFor(() => expect(batman().task).toBe("API"));
+    // No new agent: the lane's own takes it.
+    expect(addTerminal).not.toHaveBeenCalled();
+    expect(missionAddAgent).not.toHaveBeenCalled();
+    expect(missionSyncAgent).toHaveBeenCalledWith("C:/w/auth", "C:/w/batman", "dummyplane/auth-batman", "c0ffee");
+    expect(batman()).toMatchObject({ lane: "api", squashed: "beef0001cafe", done: ["Login"], report: undefined, merged: undefined });
+    expect(batman().past?.map((p) => [p.task, p.merged])).toEqual([["Login", true]]);
+    expect(missionNow().queue).toEqual([]);
+    expect(missionNow().plan?.map((task) => [task.title, task.agent, task.lane])).toEqual([
+      ["Login", "nouveau", "api"],
+      ["API", "Batman", "api"],
+    ]);
+    expect(lines()).toContain(L().laneNext("Batman", "api", "API", 0));
+    await vi.waitFor(() => expect(typed()).toHaveLength(1));
+    expect(typed()[0]).toContain(L().laneSynced("beef0001"));
+    expect(typed()[0]).toContain(L().laneOwn("api"));
+    expect(typed()[0]).toContain("hand_off");
+  });
+
+  it("with Stop finished agents on (the default), its merge closes nothing: the lane's agent takes the task", async () => {
+    subagentSettingsStore.setState({ stopFinished: true });
+    await laneSetup();
+    await afterReport("chef", "batman");
+    await vi.waitFor(() => expect(batman().task).toBe("API"));
+    expect(stopTerminal).not.toHaveBeenCalledWith("batman");
+    expect(missionNow().members[0].cleanedUp).toBeUndefined();
+    expect(addTerminal).not.toHaveBeenCalled();
+  });
+
+  it("leaves a worktree with work not in the mission's branch as it is, and tells its agent to merge that branch first", async () => {
+    vi.mocked(missionSyncAgent).mockResolvedValueOnce({ kind: "kept", why: "unmerged" });
+    await laneSetup();
+    await afterReport("chef", "batman");
+    await vi.waitFor(() => expect(typed()).toHaveLength(1));
+    expect(batman().squashed).toBe("c0ffee");
+    expect(typed()[0]).toContain(L().laneNotSynced("dummyplane/auth", "unmerged"));
+  });
+
+  it("holds a lane's task while its only agent is at work: no second agent for a lane one agent wide", async () => {
+    await laneSetup({}, { report: undefined });
+    await pumpQueue("chef");
+    expect(addTerminal).not.toHaveBeenCalled();
+    expect(missionNow().queue?.map((task) => task.title)).toEqual(["API"]);
+  });
+
+  it("opens a new agent of the lane for a task above the level its agent was started on: a reused agent keeps its model", async () => {
+    await laneSetup({ router: true, queue: [{ ...next, lane: "api", level: "eleve" }] }, { level: "faible" });
+    await afterReport("chef", "batman");
+    await vi.waitFor(() => expect(created()).toHaveLength(2));
+    expect(batman().task).toBe("Login");
+    expect(missionSyncAgent).not.toHaveBeenCalled();
+    expect(created()[1]).toMatchObject({ task: "API", lane: "api", level: "eleve" });
+  });
+
+  it("gives a task a teammate handed on to the lane, saying who handed it and why", async () => {
+    await laneSetup({ queue: [{ ...next, lane: "api", handoffs: [{ from: "Robin", to: "api", why: "it is an endpoint", at: 1 }] }] });
+    await afterReport("chef", "batman");
+    await vi.waitFor(() => expect(typed()).toHaveLength(1));
+    expect(typed()[0]).toContain(L().handedBrief("Robin", "it is an endpoint"));
+  });
+
+  it("on a typed fleet, gives a role's next task to the agent opened on that role's preset: one terminal for the role, not one per task", async () => {
+    const KIT = { id: "id-auditor", name: "Auditor kit", agent: "claude", model: null, effort: null, permission: null, skills: [], plugins: [], mcpServers: [], subagents: [], carriedMcpServers: [], instructions: "" } as AgentPreset;
+    workspacesStore.setState({ projectId: "p1", workspaces: [{ id: "w1", projectId: "p1", name: "A", position: 0, pantheon: null, kind: "canvas", folder: null }] });
+    agentPresetsStore.setState({ byProject: { p1: { presets: [KIT], defaultId: null, subagentDefaultId: null } }, status: { p1: "ready" }, deleted: {}, version: 0 });
+    // The terminal as the queue opens it, its payload kept: what the next task's preset is compared with.
+    vi.mocked(addTerminal).mockImplementation(async (workspaceId, payload) => {
+      const id = `typed${++made}`;
+      await nodesStore.getState().create(id, { workspaceId, kind: "terminal", payload });
+      terminalStatusStore.getState().set(id, { state: "running" });
+      return id;
+    });
+    const audit = (title: string): QueuedTask => ({ ...next, title, level: "eleve", role: { name: "Auditor", maxAtOnce: 1 }, preset: { id: KIT.id, name: KIT.name } });
+    await setup({ router: true, plan: [], members: [], queue: [audit("Audit login"), audit("Audit settings")] });
+    await pumpQueue("chef");
+    const auditor = () => missionNow().members[0];
+    await vi.waitFor(() => expect(auditor()?.sentAt).toBeDefined());
+    expect(auditor()).toMatchObject({ task: "Audit login", lane: "Auditor", level: "eleve" });
+    expect(terminalOf(nodesStore.getState().nodes[auditor().nodeId])?.presetId).toBe(KIT.id);
+    expect(missionNow().queue?.map((task) => task.title)).toEqual(["Audit settings"]);
+    updateMember("chef", auditor().nodeId, { report: done });
+    await afterReport("chef", auditor().nodeId);
+    await vi.waitFor(() => expect(auditor().task).toBe("Audit settings"));
+    expect(missionNow().members).toHaveLength(1);
+    expect(addTerminal).toHaveBeenCalledTimes(1);
+    expect(auditor().done).toEqual(["Audit login"]);
+  });
+
+  it("starts a task a teammate handed on though it reads like the teammate's own work, which would hold it as a duplicate", async () => {
+    const brief = "Add the billing page with its invoices table and its export to a spreadsheet for the accountants";
+    const robin = member("aquaman", "Aquaman", { linked: false, task: "Billing", lane: "ui" });
+    const part: QueuedTask = { title: "Billing export", brief, budgetMin: 10, lane: "api" };
+    const plan: SubTask[] = [{ title: "Billing", brief, agent: "nouveau", budgetMin: 20, lane: "ui" }];
+    await setup({ plan, members: [robin], queue: [part] });
+    agentActivityStore.setState({ activities: { aquaman: { activity: "working", since: 1 } } as never });
+    await pumpQueue("chef");
+    // Nobody handed it: the guard holds it.
+    expect(addTerminal).not.toHaveBeenCalled();
+    setMission("chef", { queue: [{ ...part, handoffs: [{ from: "Aquaman", to: "api", why: "an endpoint", at: 1 }] }] });
+    await pumpQueue("chef");
+    expect(addTerminal).toHaveBeenCalledTimes(1);
+    expect(missionNow().queue).toEqual([]);
+  });
+
+  it("waits for the turn an agent handed its own task on in before its worktree moves, its seat counted once and no other task held back", async () => {
+    vi.useFakeTimers();
+    try {
+      const handed = { abandoned: true, report: undefined, handedOff: { to: "ui", why: "a page", at: 1 } };
+      await laneSetup({ maxAgents: 2, queue: [{ ...next, lane: "api" }, { title: "Search", brief: "Index the catalogue", budgetMin: 10 }] }, handed);
+      agentActivityStore.setState({ activities: { batman: { activity: "working", since: 1 } } as never });
+      const pumped = pumpQueue("chef");
+      await vi.advanceTimersByTimeAsync(1100);
+      expect(missionSyncAgent).not.toHaveBeenCalled();
+      expect(activeCount("chef", missionNow())).toBe(2);
+      // A queue moved meanwhile holds nothing back for it: Search took the other seat.
+      expect(created().map((m) => m.task)).toContain("Search");
+      agentActivityStore.getState().apply({ nodeId: "batman", activity: "idle", since: 2, left: true });
+      await vi.advanceTimersByTimeAsync(1100);
+      await pumped;
+      expect(missionSyncAgent).toHaveBeenCalledTimes(1);
+      expect(batman()).toMatchObject({ task: "API" });
+      expect(batman().abandoned).toBeUndefined();
+      expect(activeCount("chef", missionNow())).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("never moves the worktree of an agent still at work a minute on: it merges the mission's branch itself", async () => {
+    vi.useFakeTimers();
+    try {
+      await laneSetup({}, { abandoned: true, report: undefined, handedOff: { to: "ui", why: "a page", at: 1 } });
+      agentActivityStore.setState({ activities: { batman: { activity: "working", since: 1 } } as never });
+      const pumped = pumpQueue("chef");
+      await vi.advanceTimersByTimeAsync(61_000);
+      await pumped;
+      expect(missionSyncAgent).not.toHaveBeenCalled();
+      expect(batman().task).toBe("API");
+      await vi.advanceTimersByTimeAsync(100);
+      expect(typed()[0]).toContain(L().laneNotSynced("dummyplane/auth", "working"));
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("keeps a lane's agent open while the mission may still need it, and lets it close once nothing does", async () => {
+    await laneSetup({ queue: [] }, { merged: true, squashed: "c0ffee" });
+    await nodesStore.getState().create("aquaman", { workspaceId: "w1", kind: "terminal", payload: { ...session, role: undefined, name: "Aquaman" } });
+    const busy = member("aquaman", "Aquaman", { linked: false, task: "Page", lane: "ui" });
+    setMission("chef", { members: [...missionNow().members, busy] });
+    // Another agent at work may hand it a task.
+    expect(laneNeeded(missionNow(), batman())).toBe(true);
+    updateMember("chef", "aquaman", { report: done });
+    expect(laneNeeded(missionNow(), batman())).toBe(false);
+    // A task waiting in the queue, its lane's or any other's.
+    setMission("chef", { queue: [{ ...next, lane: "ui" }] });
+    expect(laneNeeded(missionNow(), batman())).toBe(true);
+    // A solo agent is never kept for a lane.
+    expect(laneNeeded(missionNow(), { ...batman(), lane: undefined })).toBe(false);
   });
 });

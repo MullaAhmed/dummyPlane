@@ -43,6 +43,26 @@ export interface SubTask {
    * phase. Absent on Generic and on a type without phases.
    */
   phase?: string;
+  /**
+   * The lane a Generic fleet's task belongs to, as the Fleet or a hand-off named it (`./lanes`): its tasks go to the
+   * lane's agent, one after another. A typed fleet's lanes are its roles: never set there.
+   */
+  lane?: string;
+  /** Who handed it on, to which lane and why, oldest first (`hand_off` inside the team): kept with the task wherever it waits. */
+  handoffs?: HandOffRecord[];
+}
+
+/**
+ * A task handed on inside a mission's team (`@/mcp/handOff`): `from` handed it to the lane `to` (naming `teammate`,
+ * when it did), for `why`; `own`: it was the task `from` held.
+ */
+export interface HandOffRecord {
+  from: string;
+  to: string;
+  why: string;
+  at: number;
+  teammate?: string;
+  own?: true;
 }
 
 /**
@@ -226,6 +246,12 @@ export interface Member {
   shared?: true;
   /** The tasks it went through before this one. */
   past?: PastTask[];
+  /** The lane it serves (`./lanes`): dummyPlane gives it that lane's next task once its last one is merged. */
+  lane?: string;
+  /** The level it was started on: as a lane's agent it keeps its model, so it takes no task of a higher level. */
+  level?: Level;
+  /** It handed its own task on (`hand_off` with own): it is `abandoned` too, and free for its lane's next task. */
+  handedOff?: { to: string; why: string; at: number };
 }
 
 export interface Mission {
@@ -532,7 +558,25 @@ function readMember(raw: unknown): Member | null {
   if (typeof r.group === "string") member.group = r.group;
   if (r.shared === true) member.shared = true;
   if (Array.isArray(r.past)) member.past = r.past.map(readPast).filter((p): p is PastTask => p !== null);
+  const lane = text(r.lane);
+  if (lane) member.lane = lane;
+  const level = readLevel(r.level);
+  if (level) member.level = level;
+  const handedOff = r.handedOff as Record<string, unknown> | undefined;
+  if (handedOff && typeof handedOff.to === "string" && typeof handedOff.why === "string" && typeof handedOff.at === "number") {
+    member.handedOff = { to: handedOff.to, why: handedOff.why, at: handedOff.at };
+  }
   return member;
+}
+
+/** A task's hand-offs as saved; the unreadable ones left out. */
+function readHandOffs(raw: unknown): HandOffRecord[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((entry): HandOffRecord[] => {
+    const r = (typeof entry === "object" && entry !== null ? entry : {}) as Record<string, unknown>;
+    if (typeof r.from !== "string" || typeof r.to !== "string" || typeof r.why !== "string" || typeof r.at !== "number") return [];
+    return [{ from: r.from, to: r.to, why: r.why, at: r.at, ...(typeof r.teammate === "string" && r.teammate ? { teammate: r.teammate } : {}), ...(r.own === true ? { own: true as const } : {}) }];
+  });
 }
 
 function isQueued(raw: unknown): raw is QueuedTask {
@@ -551,6 +595,8 @@ function readQueued(task: QueuedTask): QueuedTask {
   const level = readLevel(task.level);
   const group = task.group as Partial<PlanGroup> | undefined;
   const waitsFor = Array.isArray(task.waitsFor) ? task.waitsFor.filter((name): name is string => typeof name === "string" && name !== "") : [];
+  const lane = text(task.lane);
+  const handoffs = readHandOffs(task.handoffs);
   return {
     title,
     brief,
@@ -563,6 +609,8 @@ function readQueued(task: QueuedTask): QueuedTask {
     ...(readPlanPreset(task.preset) ?? {}),
     ...(readPlanRole(task.role) ?? {}),
     ...(typeof task.phase === "string" && task.phase.trim() ? { phase: task.phase.trim() } : {}),
+    ...(lane ? { lane } : {}),
+    ...(handoffs.length > 0 ? { handoffs } : {}),
   };
 }
 
@@ -770,8 +818,34 @@ export function namedRole(r: Record<string, unknown>, n: number, roles: RoleLook
   return { role: found.role, ...(found.preset ? { preset: found.preset } : {}) };
 }
 
-/** `add_tasks`' arguments as tasks for the queue, or what is wrong. `cards`: ids of the cards of its linked boards; `roles`: the fleet type's roster, read when a task names a role. */
-export function proposedTasks(args: Record<string, unknown>, mission: Mission, groups: readonly PlanGroup[], cards: readonly string[] = [], presets?: PresetLookup, roles?: RoleLookup): QueuedTask[] | string {
+/** The longest name a lane takes (`namedLane`). */
+export const MAX_LANE = 40;
+
+/**
+ * The lane a task names (`lane`, `./lanes`): its name, "" when none is given, or why it is refused (its shape, a fleet
+ * with a type, whose lanes are its roles).
+ */
+export function namedLane(r: Record<string, unknown>, n: number, typed: boolean): string | { refusal: string } {
+  const e = messages(agentMessages).plan;
+  if (r.lane === undefined || r.lane === null || r.lane === "") return "";
+  if (typeof r.lane !== "string" || !oneLine(r.lane) || oneLine(r.lane).length > MAX_LANE) return { refusal: e.laneShape(n, MAX_LANE) };
+  if (typed) return { refusal: e.laneTyped(n) };
+  return oneLine(r.lane);
+}
+
+/**
+ * `add_tasks`' arguments as tasks for the queue, or what is wrong. `cards`: ids of the cards of its linked boards; `roles`: the fleet type's roster, read when a task names a role.
+ * `typed`: the fleet has a type, whose roles are its lanes (`namedLane`).
+ */
+export function proposedTasks(
+  args: Record<string, unknown>,
+  mission: Mission,
+  groups: readonly PlanGroup[],
+  cards: readonly string[] = [],
+  presets?: PresetLookup,
+  roles?: RoleLookup,
+  typed = false,
+): QueuedTask[] | string {
   const e = messages(agentMessages).plan;
   const raw = args.tasks;
   if (!Array.isArray(raw) || raw.length === 0) return e.atLeastOne;
@@ -796,8 +870,17 @@ export function proposedTasks(args: Record<string, unknown>, mission: Mission, g
     const role = namedRole(r, i + 1, roles, named);
     if (role && "refusal" in role) return role.refusal;
     const preset = role ? role.preset : named;
+    const lane = namedLane(r, i + 1, typed);
+    if (typeof lane !== "string") return lane.refusal;
     taken.push({ title: fields.title, by: { kind: "call", n: i + 1 } });
-    tasks.push({ ...fields, ...(group ? { group: { id: group.id, name: group.name } } : {}), ...(card ? { card } : {}), ...(preset ? { preset } : {}), ...(role ? { role: role.role } : {}) });
+    tasks.push({
+      ...fields,
+      ...(group ? { group: { id: group.id, name: group.name } } : {}),
+      ...(card ? { card } : {}),
+      ...(preset ? { preset } : {}),
+      ...(role ? { role: role.role } : {}),
+      ...(lane ? { lane } : {}),
+    });
   }
   return tasks;
 }
@@ -816,6 +899,7 @@ export function proposedPlan(
   cards: readonly string[] = [],
   presets?: PresetLookup,
   roles?: RoleLookup,
+  typed = false,
 ): { name: string; task: string; plan: SubTask[] } | string {
   const e = messages(agentMessages).plan;
   const name = text(args.nom);
@@ -859,6 +943,10 @@ export function proposedPlan(
     // So is a role's: its kit, its level and its cap are a new agent's.
     if (role && known !== NEW_AGENT) return e.roleForNew(n);
     const preset = role ? role.preset : named;
+    const named_ = namedLane(r, n, typed);
+    if (typeof named_ !== "string") return named_.refusal;
+    // A linked agent's task is its lane on a Generic fleet: its later tasks, given its name as their lane, wait for it.
+    const lane = named_ || (known !== NEW_AGENT && !typed ? known : "");
     plan.push({
       ...fields,
       agent: known,
@@ -866,6 +954,7 @@ export function proposedPlan(
       ...(card ? { card } : {}),
       ...(preset ? { preset } : {}),
       ...(role ? { role: role.role } : {}),
+      ...(lane ? { lane } : {}),
     });
   }
   return { name, task, plan };

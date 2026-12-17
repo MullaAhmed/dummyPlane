@@ -122,6 +122,18 @@ export const missionAddAgent = (project: string, mission: string, agent: string,
 export const missionMerge = (mission: string, agent: string, branch: string, message: string, since?: string) =>
   call<MergeReport>("mission_merge", { mission, agent, branch, message, since: since ?? null });
 /**
+ * What `missionSyncAgent` did with a lane agent's worktree: brought up to the mission's branch, `head` being the head its
+ * next merge starts from, or left as it was, with why (changes uncommitted, another branch checked out, commits no merge
+ * took in yet).
+ */
+export type Synced = { kind: "synced"; head: string } | { kind: "kept"; why: "uncommitted" | "branch" | "unmerged" };
+/**
+ * Brings a lane agent's worktree (`agent`, on `branch`) up to the mission's (`mission`: its worktree's path) before its
+ * next task, when all of its branch is in already (`since`: the head its last merge took in). Never loses work.
+ */
+export const missionSyncAgent = (mission: string, agent: string, branch: string, since?: string) =>
+  call<Synced>("mission_sync_agent", { mission, agent, branch, since: since ?? null });
+/**
  * What the commit of a shared worktree did: its short sha (none when it held nothing to commit), what it took in, and
  * what it left out though it is there (`.env*` files, repositories of their own nested inside).
  */

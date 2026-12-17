@@ -125,13 +125,13 @@ describe("what holds a task whose role is at its cap", () => {
 
   it("is the role, its cap, how many hold a seat and who, when it is reached", () => {
     const m = fleet({ members: [member("Thor", "J1"), member("Loki", "J2")] });
-    expect(capHold("chef", m, { role: JOURNEY })).toEqual({ role: "Journey", cap: 2, held: 2, who: "Thor, Loki" });
+    expect(capHold("chef", m, { role: JOURNEY })).toEqual({ role: "Journey", kind: "role", cap: 2, held: 2, who: "Thor, Loki" });
   });
 
   it("names a new agent on its way last: 'Hera, a new agent on its way'", () => {
     hold("J3");
     const m = fleet({ members: [member("Hera", "J1")] });
-    expect(capHold("chef", m, { role: JOURNEY })).toEqual({ role: "Journey", cap: 2, held: 2, who: "Hera, a new agent on its way" });
+    expect(capHold("chef", m, { role: JOURNEY })).toEqual({ role: "Journey", kind: "role", cap: 2, held: 2, who: "Hera, a new agent on its way" });
     hold("reassign:J2");
     expect(capHold("chef", m, { role: JOURNEY })).toMatchObject({ held: 3, who: "Hera, 2 new agents on their way" });
   });
@@ -144,8 +144,8 @@ describe("what holds a task whose role is at its cap", () => {
 
   it("counts the agents about to start before it: extra", () => {
     expect(capHold("chef", fleet(), { role: JOURNEY }, 0)).toBeNull();
-    expect(capHold("chef", fleet(), { role: JOURNEY }, 1)).toEqual({ role: "Journey", cap: 2, held: 2, who: "Thor" });
-    expect(capHold("chef", fleet(), { role: JOURNEY }, 2)).toEqual({ role: "Journey", cap: 2, held: 3, who: "Thor" });
+    expect(capHold("chef", fleet(), { role: JOURNEY }, 1)).toEqual({ role: "Journey", kind: "role", cap: 2, held: 2, who: "Thor" });
+    expect(capHold("chef", fleet(), { role: JOURNEY }, 2)).toEqual({ role: "Journey", kind: "role", cap: 2, held: 3, who: "Thor" });
   });
 });
 
@@ -180,3 +180,12 @@ describe("the queue's tasks its roles' caps let start", () => {
     expect(titles(withinCaps("chef", mission(), mixed))).toEqual(["J1", "J2"]);
   });
 });
+
+const lanePlanned = (title: string, extra: Partial<SubTask> = {}): SubTask => ({ title, brief: "b", agent: "nouveau", budgetMin: 10, ...extra });
+describe("the go-ahead and lanes", () => {
+  it("starts each lane up to its width, a linked agent's own task always, and holds the rest for the lanes' agents", () => {
+    const plan = [lanePlanned("A", { lane: "api" }), lanePlanned("B", { lane: "api" }), lanePlanned("C", { lane: "ui" }), lanePlanned("X", { lane: "Thor" }), lanePlanned("Y", { agent: "Thor", lane: "Thor" }), lanePlanned("D")];
+    expect(startsAtGoAhead(plan, 8).map((task) => task.title)).toEqual(["A", "C", "Y", "D"]);
+  });
+});
+

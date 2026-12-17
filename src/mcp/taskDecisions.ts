@@ -11,6 +11,7 @@ import { deletedSnapshot, deletedSnapshots, keptTasks, rememberDropped, taskOfCa
 import { managerNameOf } from "@/mission/manager";
 import { queuedTask, sameName, type Member, type Mission, type QueuedTask, type SubTask } from "@/mission/mission";
 import { pumpQueue } from "@/mission/queue";
+import { isLane, laneTarget, retargeted } from "@/mission/laneTarget";
 import { setMission, spawnedUnder, updateMember } from "@/mission/store";
 import { taskIn } from "@/mission/waits";
 import { stopTerminal } from "@/nodes/terminal/registry";
@@ -150,7 +151,14 @@ export async function requeueTask(fleetId: string, managerId: string, mission: M
   if (!raw) return refused(d().taskMissing);
   const found = resolve(fleetId, mission, raw, true);
   if (!found) return refused(d().taskUnknown(raw, taskTitles(mission)));
-  const { task } = found;
+  // Sent to a lane (ping-pong settled by the Manager, docs/design/fleets.md): it waits first there, its hand-offs kept.
+  const laneAsked = typeof args.lane === "string" ? args.lane.trim() : "";
+  let task = found.task;
+  if (laneAsked) {
+    const target = await laneTarget(fleetId, mission, laneAsked);
+    if (!isLane(target)) return refused(target.why === "unread" ? messages(agentMessages).handOff.rosterUnread : d().laneUnknown(laneAsked, target.lanes));
+    task = retargeted(task, target);
+  }
   const holder = found.from === "plan" ? holderOf(mission, found.planned.title) : undefined;
   // Its work merged, the agent is through with it: the task is done anew on top of it.
   const leaves = holder && !holder.merged ? holder : undefined;

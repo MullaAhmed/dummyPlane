@@ -12,7 +12,8 @@ describe("proposedPlan", () => {
       name: "Auth",
       task: "Ajoute l'authentification",
       plan: [
-        { title: "Login", brief: "Fais le login", agent: "Hulk", budgetMin: 20 },
+        // A linked agent's Generic task carries its name as its lane (lanes, 2026-12-17): its later tasks wait for it there.
+        { title: "Login", brief: "Fais le login", agent: "Hulk", budgetMin: 20, lane: "Hulk" },
         { title: "API", brief: "Fais le login", agent: "nouveau", budgetMin: 30 },
       ],
     });
