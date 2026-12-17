@@ -167,6 +167,35 @@ impl ProcessTree {
         let _ = on;
     }
 
+    /// The memory the tree uses, in bytes, from one `look` shared by every terminal of a sweep: the sum of its processes'
+    /// private working sets, the RAM each holds for itself alone, as Task Manager's Memory column counts it (pages
+    /// shared between processes would be counted once for each, and pages on disk are not in RAM). The windowed apps
+    /// it opened and their helpers are left out: `code .` is the user's, not the agent's (`spared`, as at its end).
+    /// Whose a process is comes from the job, never from its parent: a server started hidden whose parent ended counts.
+    #[cfg(windows)]
+    pub fn memory(&self, look: &Look) -> Option<u64> {
+        Some(self.job.as_ref()?.memory(look))
+    }
+
+    /// The processes `memory` counts, the biggest first. `first` is the terminal's own process.
+    #[cfg(windows)]
+    pub fn processes(&self, first: u32) -> Vec<ProcessUse> {
+        self.job
+            .as_ref()
+            .map(|job| job.uses(&Look::take(), first))
+            .unwrap_or_default()
+    }
+
+    /// Ends the process `pid` created at `created` and those it started, but the windowed apps among them. False,
+    /// and nothing ended, when that process is no longer in this tree (its pid may be another's by now) or is one that
+    /// is not offered a stop (`ProcessUse::stoppable`).
+    #[cfg(windows)]
+    pub fn stop(&self, first: u32, pid: u32, created: u64) -> bool {
+        self.job
+            .as_ref()
+            .is_some_and(|job| job.stop(first, pid, created))
+    }
+
     /// Ends every process of the tree. Idempotent: a tree already ended has none, and its group is hung up once.
     pub fn end(&self) {
         #[cfg(windows)]
@@ -206,6 +235,24 @@ fn be_nice(pid: u32) {
     let _ = std::fs::write(format!("/proc/{pid}/autogroup"), NICE.to_string());
 }
 
+/// A process of a terminal's tree, as its menu lists it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(not(windows), allow(dead_code))]
+pub struct ProcessUse {
+    pub pid: u32,
+    /// When it was created, as Windows counts it: with `pid`, it is this process and no later one.
+    pub created: u64,
+    /// `process_name::short_name`, never its command line.
+    pub name: String,
+    /// The memory it uses, in bytes (`ProcessTree::memory`).
+    pub bytes: u64,
+    /// False for the terminal's shell and the agent's own CLI: the header's Stop and Close are for those.
+    pub stoppable: bool,
+}
+
+#[cfg(windows)]
+pub use job::Look;
+
 #[cfg(windows)]
 mod job {
     use std::collections::{HashMap, HashSet};
@@ -220,6 +267,9 @@ mod job {
         JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation, QueryInformationJobObject,
         SetInformationJobObject, TerminateJobObject,
     };
+    use windows_sys::Win32::System::ProcessStatus::{
+        K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS_EX, PROCESS_MEMORY_COUNTERS_EX2,
+    };
     use windows_sys::Win32::System::Threading::{
         BELOW_NORMAL_PRIORITY_CLASS, GetExitCodeProcess, GetProcessTimes, NORMAL_PRIORITY_CLASS,
         OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, TerminateProcess,
@@ -228,6 +278,10 @@ mod job {
         EnumWindows, GetClassNameW, GetWindowThreadProcessId, IsWindowVisible,
     };
     use windows_sys::core::BOOL;
+
+    use super::ProcessUse;
+    use crate::pty::process_name::short_name;
+    use crate::pty::watch::{self, Probe, Proc, SystemProbe};
 
     /// How many times the job is looked at again while it ends: a process may have started another meanwhile.
     const ROUNDS: usize = 5;
@@ -256,6 +310,67 @@ mod job {
     struct Member {
         info: Info,
         handle: OwnedHandle,
+    }
+
+    impl Member {
+        /// The memory it uses (`in_use`); 0 when Windows does not say.
+        fn in_use_bytes(&self) -> u64 {
+            if let Some(counters) = self.counters::<PROCESS_MEMORY_COUNTERS_EX2>() {
+                return in_use(&counters);
+            }
+            // A Windows before 10 1809, which has no private working set to give.
+            self.counters::<PROCESS_MEMORY_COUNTERS_EX>()
+                .map_or(0, |counters| counters.PrivateUsage as u64)
+        }
+
+        /// Its memory counters, in the shape `T` (one of the PROCESS_MEMORY_COUNTERS structures).
+        fn counters<T: Default>(&self) -> Option<T> {
+            let mut counters = T::default();
+            // SAFETY: the handle is `self`'s; the counters are as long as the call is told, and start with their size.
+            let read = unsafe {
+                K32GetProcessMemoryInfo(
+                    self.handle.as_raw_handle() as HANDLE,
+                    (&raw mut counters).cast(),
+                    size_of::<T>() as u32,
+                )
+            };
+            (read != 0).then_some(counters)
+        }
+
+        fn terminate(&self) {
+            // SAFETY: a handle opened with PROCESS_TERMINATE, held by `self`.
+            unsafe { TerminateProcess(self.handle.as_raw_handle() as HANDLE, 1) };
+        }
+    }
+
+    /// The figure of a process whose counters Windows filled: its private working set. A Windows that took the longer
+    /// structure but left it empty, while the process has pages in memory, gets what it holds for itself alone instead,
+    /// RAM and disk together: every process in memory has private pages.
+    fn in_use(counters: &PROCESS_MEMORY_COUNTERS_EX2) -> u64 {
+        if counters.PrivateWorkingSetSize > 0 || counters.WorkingSetSize == 0 {
+            counters.PrivateWorkingSetSize as u64
+        } else {
+            counters.PrivateUsage as u64
+        }
+    }
+
+    /// One look at the PC: its processes and the windows on its screen, for every job of a sweep.
+    pub struct Look {
+        procs: HashMap<u32, Proc>,
+        windowed: HashSet<u32>,
+    }
+
+    impl Look {
+        pub fn take() -> Self {
+            Self {
+                procs: by_pid(watch::processes()),
+                windowed: windowed(),
+            }
+        }
+    }
+
+    fn by_pid(procs: Vec<Proc>) -> HashMap<u32, Proc> {
+        procs.into_iter().map(|proc| (proc.pid, proc)).collect()
     }
 
     // SAFETY: a job's handle may be used and closed from any thread.
@@ -358,7 +473,7 @@ mod job {
         pub fn end(&self) {
             let mut kept = false;
             for _ in 0..ROUNDS {
-                let members = self.members();
+                let members = self.members(&by_pid(watch::processes()));
                 let infos: Vec<Info> = members.iter().map(|member| member.info).collect();
                 let spared = spared(&infos, &windowed());
                 if spared.is_empty() {
@@ -375,8 +490,7 @@ mod job {
                     break;
                 }
                 for member in doomed {
-                    // SAFETY: a handle opened with PROCESS_TERMINATE, held by `member`.
-                    unsafe { TerminateProcess(member.handle.as_raw_handle() as HANDLE, 1) };
+                    member.terminate();
                 }
             }
             if kept {
@@ -384,15 +498,74 @@ mod job {
             }
         }
 
-        /// What runs in the job, each held open and checked to be the job's (its pid may have gone to another
-        /// process since the list was read). Those already ending are left out.
-        fn members(&self) -> Vec<Member> {
-            let pids = self.pids();
-            let parents: HashMap<u32, u32> = crate::pty::watch::processes()
-                .into_iter()
-                .map(|proc| (proc.pid, proc.parent))
+        /// The job's processes but the windowed apps and what they started: the agent's own.
+        fn own(&self, look: &Look) -> Vec<Member> {
+            let mut members = self.members(&look.procs);
+            let infos: Vec<Info> = members.iter().map(|member| member.info).collect();
+            let spared = spared(&infos, &look.windowed);
+            members.retain(|member| !spared.contains(&member.info.pid));
+            members
+        }
+
+        pub fn memory(&self, look: &Look) -> u64 {
+            self.own(look).iter().map(Member::in_use_bytes).sum()
+        }
+
+        /// What `own` finds, each with its name; `first`, the terminal's process, and the agent's are not stoppable.
+        pub fn uses(&self, look: &Look, first: u32) -> Vec<ProcessUse> {
+            let members = self.own(look);
+            let named: Vec<Named> = members.iter().map(|m| Named::of(m.info, look)).collect();
+            let kept = kept_from_stop(&named, first);
+            let mut uses: Vec<ProcessUse> = members
+                .iter()
+                .zip(named)
+                .map(|(member, named)| ProcessUse {
+                    pid: member.info.pid,
+                    created: member.info.created,
+                    stoppable: !kept.contains(&member.info.pid),
+                    name: named.name,
+                    bytes: member.in_use_bytes(),
+                })
                 .collect();
-            pids.into_iter()
+            uses.sort_by(|a, b| b.bytes.cmp(&a.bytes).then(a.pid.cmp(&b.pid)));
+            uses
+        }
+
+        /// Ends one process and those it started, looked for again after each round: one may have started another
+        /// meanwhile. Each is told by its pid and its creation, and is this job's while it is held open.
+        pub fn stop(&self, first: u32, pid: u32, created: u64) -> bool {
+            let offered = self
+                .uses(&Look::take(), first)
+                .iter()
+                .any(|one| one.pid == pid && one.created == created && one.stoppable);
+            if !offered {
+                return false;
+            }
+            let mut doomed = HashMap::from([(pid, created)]);
+            for _ in 0..ROUNDS {
+                let members = self.own(&Look::take());
+                let infos: Vec<Info> = members.iter().map(|member| member.info).collect();
+                doomed = with_started(&infos, doomed);
+                let mut left = false;
+                for member in &members {
+                    if doomed.get(&member.info.pid) == Some(&member.info.created) {
+                        member.terminate();
+                        left = true;
+                    }
+                }
+                if !left {
+                    break;
+                }
+            }
+            true
+        }
+
+        /// What runs in the job, each held open and checked to be the job's (its pid may have gone to another
+        /// process since the list was read). Those already ending are left out. `procs`, the PC's processes, say who
+        /// started whom.
+        fn members(&self, procs: &HashMap<u32, Proc>) -> Vec<Member> {
+            self.pids()
+                .into_iter()
                 .filter_map(|pid| {
                     // SAFETY: the handle opened is owned at once; the calls are given room for what they write.
                     unsafe {
@@ -420,7 +593,7 @@ mod job {
                         }
                         let created = (u64::from(created.dwHighDateTime) << 32)
                             | u64::from(created.dwLowDateTime);
-                        let parent = parents.get(&pid).copied().unwrap_or(0);
+                        let parent = procs.get(&pid).map_or(0, |proc| proc.parent);
                         Some(Member {
                             info: Info {
                                 pid,
@@ -522,32 +695,124 @@ mod job {
     /// started, down to the last child (Chrome's and VS Code's windowless helpers). A parent is known by its pid,
     /// which goes to another process once it ended: a process is the child only of one created before it.
     pub fn spared(members: &[Info], windowed: &HashSet<u32>) -> HashSet<u32> {
-        let created: HashMap<u32, u64> = members
-            .iter()
-            .map(|member| (member.pid, member.created))
-            .collect();
-        let mut spared: HashSet<u32> = members
+        let apps = members
             .iter()
             .filter(|member| windowed.contains(&member.pid))
-            .map(|member| member.pid)
+            .map(|member| (member.pid, member.created))
             .collect();
+        with_started(members, apps).into_keys().collect()
+    }
+
+    /// `family`, processes by their pid with their creation (some may have ended), and those of `members` they started.
+    fn with_started(members: &[Info], mut family: HashMap<u32, u64>) -> HashMap<u32, u64> {
         loop {
-            let more: Vec<u32> = members
+            let more: Vec<(u32, u64)> = members
                 .iter()
                 .filter(|member| {
-                    !spared.contains(&member.pid)
-                        && spared.contains(&member.parent)
-                        && created
+                    !family.contains_key(&member.pid)
+                        && family
                             .get(&member.parent)
                             .is_some_and(|&parent| parent <= member.created)
                 })
-                .map(|member| member.pid)
+                .map(|member| (member.pid, member.created))
                 .collect();
             if more.is_empty() {
-                return spared;
+                return family;
             }
-            spared.extend(more);
+            family.extend(more);
         }
+    }
+
+    /// A process of the job and what it is called.
+    struct Named {
+        info: Info,
+        /// Its program (`watch::program_name`).
+        program: String,
+        /// What a person knows it by (`short_name`).
+        name: String,
+    }
+
+    impl Named {
+        fn of(info: Info, look: &Look) -> Self {
+            let program = look
+                .procs
+                .get(&info.pid)
+                .map_or_else(String::new, |proc| proc.name.clone());
+            let name = short_name(&program, SystemProbe.command_line(info.pid).as_deref());
+            Self {
+                info,
+                program,
+                name,
+            }
+        }
+
+        fn is_agent(&self) -> bool {
+            watch::agent_named(&self.program).is_some() || watch::agent_named(&self.name).is_some()
+        }
+    }
+
+    /// The console a program runs in, a window or not: ending it is ending that program's way to write, not the program.
+    const CONSOLE_HOSTS: [&str; 2] = ["conhost", "openconsole"];
+
+    /// How many shells may stand between the terminal's and the agent's CLI: `cmd` for a `.cmd`, Git Bash's second one.
+    const SHELLS_BETWEEN: usize = 3;
+
+    /// The processes the menu offers no stop for: `first`, the terminal's shell, the agent's own CLI, the shells
+    /// between, and the consoles programs run in (`CONSOLE_HOSTS`): their programs are stopped instead. The CLI is what the shell runs, known by its name or its package's (`codex` under its `node` too); a
+    /// command nobody knows the name of is the agent's as well, when it is all the shell runs.
+    fn kept_from_stop(members: &[Named], first: u32) -> HashSet<u32> {
+        let mut kept = HashSet::from([first]);
+        kept.extend(
+            members
+                .iter()
+                .filter(|member| CONSOLE_HOSTS.contains(&member.program.as_str()))
+                .map(|member| member.info.pid),
+        );
+        let children = |of: &Named| {
+            let parent = of.info;
+            members.iter().filter(move |member| {
+                member.info.parent == parent.pid
+                    && member.info.pid != parent.pid
+                    && member.info.created >= parent.created
+            })
+        };
+        let Some(shell) = members.iter().find(|member| member.info.pid == first) else {
+            return kept;
+        };
+        // What the shells run, each with the shells above it.
+        let mut run: Vec<(&Named, Vec<u32>)> = Vec::new();
+        let mut shells = vec![(shell, Vec::new())];
+        for _ in 0..=SHELLS_BETWEEN {
+            let mut below = Vec::new();
+            for (shell, above) in &shells {
+                for child in children(shell) {
+                    if watch::is_shell(&child.program) {
+                        let above = above.iter().copied().chain([child.info.pid]).collect();
+                        below.push((child, above));
+                    } else {
+                        run.push((child, above.clone()));
+                    }
+                }
+            }
+            shells = below;
+        }
+        let agent_under = |one: &Named| children(one).find(|child| child.is_agent());
+        let known = |one: &Named| one.is_agent() || agent_under(one).is_some();
+        let any_known = run.iter().any(|(one, _)| known(one));
+        for (one, above) in run {
+            if any_known && !known(one) {
+                continue;
+            }
+            kept.insert(one.info.pid);
+            kept.extend(above);
+            // A launcher's child is the CLI too; an agent's own child of that name is a run of its own.
+            if watch::agent_named(&one.program).is_none()
+                && let Some(agent) = agent_under(one)
+            {
+                kept.insert(agent.info.pid);
+            }
+        }
+        kept
     }
 
     impl Drop for Job {
@@ -567,6 +832,85 @@ mod job {
                 parent,
                 created,
             }
+        }
+
+        #[test]
+        fn counts_the_private_working_set_and_what_is_held_where_windows_gives_none() {
+            let counters = |working: usize, private_working: usize, private: usize| {
+                in_use(&PROCESS_MEMORY_COUNTERS_EX2 {
+                    WorkingSetSize: working,
+                    PrivateWorkingSetSize: private_working,
+                    PrivateUsage: private,
+                    ..Default::default()
+                })
+            };
+            assert_eq!(counters(300, 180, 450), 180);
+            // Its pages all on disk: nothing in RAM.
+            assert_eq!(counters(0, 0, 450), 0);
+            // Pages in memory and no private working set said: an older Windows.
+            assert_eq!(counters(300, 0, 450), 450);
+        }
+
+        fn named(pid: u32, parent: u32, program: &str, name: &str) -> Named {
+            Named {
+                info: info(pid, parent, u64::from(pid)),
+                program: program.into(),
+                name: name.into(),
+            }
+        }
+
+        fn kept(members: &[Named]) -> Vec<u32> {
+            let mut kept: Vec<u32> = kept_from_stop(members, 10).into_iter().collect();
+            kept.sort_unstable();
+            kept
+        }
+
+        #[test]
+        fn offers_no_stop_for_the_shell_and_the_agent_and_does_for_what_it_started() {
+            // Claude under PowerShell, its Bash tool, the tests it runs, an MCP server, a Claude of its own.
+            let claude = [
+                named(10, 1, "powershell", "powershell"),
+                named(11, 10, "claude", "claude"),
+                named(12, 11, "bash", "bash"),
+                named(13, 12, "node", "vitest run"),
+                named(14, 11, "node", "server-github"),
+                named(15, 11, "claude", "claude"),
+                named(16, 13, "conhost", "conhost"),
+            ];
+            assert_eq!(kept(&claude), [10, 11, 16]);
+            // Codex from npm: cmd, then node, then codex's own program.
+            let codex = [
+                named(10, 1, "powershell", "powershell"),
+                named(11, 10, "cmd", "cmd"),
+                named(12, 11, "node", "codex"),
+                named(13, 12, "codex", "codex"),
+                named(14, 13, "cargo", "cargo test"),
+            ];
+            assert_eq!(kept(&codex), [10, 11, 12, 13]);
+        }
+
+        #[test]
+        fn the_agent_is_told_from_what_else_its_shell_runs() {
+            // A server the user left in their Shell before they started Claude in it.
+            let by_hand = [
+                named(10, 1, "bash", "bash"),
+                named(11, 10, "node", "vite"),
+                named(12, 10, "claude", "claude"),
+            ];
+            assert_eq!(kept(&by_hand), [10, 12]);
+            // A command nobody knows: it is the agent. What it started is not.
+            let custom = [
+                named(10, 1, "cmd", "cmd"),
+                named(11, 10, "mytool", "mytool"),
+                named(12, 11, "node", "vite"),
+            ];
+            assert_eq!(kept(&custom), [10, 11]);
+            // Its shell alone, the agent gone; and a server whose starter ended, which is nobody's child any more.
+            let left = [
+                named(10, 1, "powershell", "powershell"),
+                named(13, 12, "node", "vite"),
+            ];
+            assert_eq!(kept(&left), [10]);
         }
 
         /// The kill on close survives every change of priority, and no change gives it back once the job let its apps go.

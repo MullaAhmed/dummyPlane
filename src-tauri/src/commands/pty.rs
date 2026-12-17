@@ -140,6 +140,114 @@ pub async fn agent_process_dismiss(pty: State<'_, PtyManager>, node_id: String) 
     Ok(())
 }
 
+/// How often the agents' memory is read.
+#[cfg(windows)]
+const MEMORY_EVERY: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// The memory of one agent and of all it started, for the chip in its header.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg(windows)]
+struct AgentMemory {
+    node_id: String,
+    bytes: u64,
+}
+
+/// Tells the interface, as long as the app runs, what each agent holds in memory (`agent-memory`, all of them at once).
+/// Nothing is read while the main window is minimized or hidden, or no agent runs. On Windows alone: elsewhere no job
+/// says whose a process is, and the headers show no chip.
+pub fn watch_memory(app: &AppHandle) {
+    #[cfg(windows)]
+    {
+        let app = app.clone();
+        std::thread::spawn(move || {
+            // Whether the last event named an agent: the one that stops is told once, then nothing.
+            let mut told = false;
+            loop {
+                std::thread::sleep(MEMORY_EVERY);
+                let sweep = std::panic::AssertUnwindSafe(|| {
+                    if !on_screen(&app) {
+                        return told;
+                    }
+                    let agents: Vec<AgentMemory> = app
+                        .state::<PtyManager>()
+                        .memory()
+                        .into_iter()
+                        .map(|(node_id, bytes)| AgentMemory { node_id, bytes })
+                        .collect();
+                    let any = !agents.is_empty();
+                    if any || told {
+                        let _ = app.emit("agent-memory", agents);
+                    }
+                    any
+                });
+                match std::panic::catch_unwind(sweep) {
+                    Ok(any) => told = any,
+                    Err(_) => log::error!("the agents' memory: a sweep panicked"),
+                }
+            }
+        });
+    }
+    #[cfg(not(windows))]
+    let _ = app;
+}
+
+/// Whether the main window is there to see; taken for seen when the system does not say.
+#[cfg(windows)]
+fn on_screen(app: &AppHandle) -> bool {
+    app.get_webview_window("main").is_some_and(|window| {
+        !window.is_minimized().unwrap_or(false) && window.is_visible().unwrap_or(true)
+    })
+}
+
+/// A process of an agent's terminal, for the menu of its memory chip. Its name is a short one made here: its command
+/// line, which may hold a token, goes neither to the interface nor to the log.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AgentProcess {
+    pid: u32,
+    /// As text: a JavaScript number cannot hold it exactly.
+    created: String,
+    name: String,
+    bytes: u64,
+    stoppable: bool,
+}
+
+#[tauri::command]
+pub async fn agent_processes(app: AppHandle, node_id: String) -> AppResult<Vec<AgentProcess>> {
+    let listed = off_the_runtime(move || app.state::<PtyManager>().processes(&node_id)).await??;
+    Ok(listed
+        .into_iter()
+        .map(|one| AgentProcess {
+            pid: one.pid,
+            created: one.created.to_string(),
+            name: one.name,
+            bytes: one.bytes,
+            stoppable: one.stoppable,
+        })
+        .collect())
+}
+
+/// Stops one process of an agent's terminal, with those it started. `created` says it is still the one the menu showed;
+/// false when it is not, or has ended.
+#[tauri::command]
+pub async fn agent_process_stop(
+    app: AppHandle,
+    node_id: String,
+    pid: u32,
+    created: String,
+) -> AppResult<bool> {
+    let created: u64 = created
+        .parse()
+        .map_err(|_| AppError::InvalidInput("not a process's creation".into()))?;
+    let id = node_id.clone();
+    let stopped =
+        off_the_runtime(move || app.state::<PtyManager>().stop_process(&id, pid, created))
+            .await??;
+    log::info!("terminal {node_id}: the user stopped process {pid}: {stopped}");
+    Ok(stopped)
+}
+
 /// A path or program name on one line: a control character in it must not
 /// start a line of the log of its own.
 fn one_line(text: &str) -> String {

@@ -1,11 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { AppError } from "@/ipc/invoke";
-import { errorText, formatAgo, formatDuration, plural } from "./format";
+import { errorText, formatAgo, formatDuration, formatMemory, plural } from "./format";
 
 it("tells an error by its message alone, as a toast reads it", () => {
   expect(errorText(new AppError("db", "the workspace is gone"))).toBe("the workspace is gone");
   expect(errorText(new Error("disk full"))).toBe("disk full");
   expect(errorText("refused")).toBe("refused");
+});
+
+it("says an amount of memory in the digits a glance needs, 1,024 MB to the GB", () => {
+  const MB = 1024 ** 2;
+  expect([0, 0.4, 8.4, 99.4].map((mb) => formatMemory(mb * MB))).toEqual(["1 MB", "1 MB", "8 MB", "99 MB"]);
+  expect([99.6, 644, 994].map((mb) => formatMemory(mb * MB))).toEqual(["100 MB", "640 MB", "990 MB"]);
+  expect([996, 1024, 1946, 12_595].map((mb) => formatMemory(mb * MB))).toEqual(["1.0 GB", "1.0 GB", "1.9 GB", "12.3 GB"]);
 });
 
 describe("formatAgo", () => {

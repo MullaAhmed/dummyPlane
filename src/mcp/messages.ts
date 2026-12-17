@@ -832,6 +832,9 @@ export const agentMessages = defineMessages({
       groupNotDrawn: (group: string) => `The wires to the agents of the group "${group}" could not be drawn: they are not on your canvas.`,
       ambiguousGroup: (name: string, ids: string) => `Several groups are named "${name}": give one's id instead (${ids}).`,
     },
+    /** The line an agent gets when the user stops a process of its terminal (`@/agents/processStopped`), after "[dummyPlane] ". */
+    processStopped: (name: string) =>
+      `The user stopped "${name}", and what it started, from your terminal's memory menu. It did not fail by itself: do not read its exit as a failed test or build. Nothing to answer.`,
     /**
      * The line an agent gets when a wire is made to it (`@/agents/linkNotices`), by the user or by another agent:
      * typed into its terminal after "[dummyPlane] ".

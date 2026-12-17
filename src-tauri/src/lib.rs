@@ -116,6 +116,7 @@ pub fn run() {
             spawn_scrollback_flusher(app.handle().clone());
             commands::agents::setup(app.handle())?;
             commands::pty::watch_shells(app.handle());
+            commands::pty::watch_memory(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -150,6 +151,8 @@ pub fn run() {
             commands::pty::list_shells,
             commands::pty::agent_process_snapshot,
             commands::pty::agent_process_dismiss,
+            commands::pty::agent_processes,
+            commands::pty::agent_process_stop,
             commands::tokens::token_usage,
             commands::workspace::list_workspaces,
             commands::workspace::projects_of_nodes,

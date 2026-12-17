@@ -8,7 +8,9 @@ use super::paste::{ImageMarks, PasteMode};
 use super::scrollback::{Capture, SCROLLBACK_CAPACITY, Scrollback, capture_time};
 use super::shell::SpawnPlan;
 use crate::error::{AppError, AppResult};
-use crate::process::ProcessTree;
+#[cfg(windows)]
+use crate::process::Look;
+use crate::process::{ProcessTree, ProcessUse};
 use crate::sync::lock;
 
 /// Receives raw PTY output. Implemented by the Tauri channel in production and by
@@ -163,7 +165,7 @@ impl Session {
     }
 
     /// An agent runs in it: an agent's terminal, or a Shell while the agent started by hand in it is there.
-    fn runs_agent(&self) -> bool {
+    pub fn runs_agent(&self) -> bool {
         !self.watch_agents || lock(&self.interrupt).is_some()
     }
 
@@ -171,6 +173,36 @@ impl Session {
     pub fn follow_priority(&self, low_priority: bool) {
         self.tree
             .set_low_priority(low_priority && self.runs_agent());
+    }
+
+    /// What its processes hold in memory; none when they are in no job.
+    #[cfg(windows)]
+    pub fn memory(&self, look: &Look) -> Option<u64> {
+        self.tree.memory(look)
+    }
+
+    /// The processes `memory` counts, the biggest first. None listed where the system has no job to ask.
+    pub fn processes(&self) -> Vec<ProcessUse> {
+        #[cfg(windows)]
+        return self
+            .pid
+            .map(|first| self.tree.processes(first))
+            .unwrap_or_default();
+        #[cfg(not(windows))]
+        Vec::new()
+    }
+
+    /// Ends one of `processes` and what it started: false when it is no longer there, or not one to stop.
+    pub fn stop_process(&self, pid: u32, created: u64) -> bool {
+        #[cfg(windows)]
+        return self
+            .pid
+            .is_some_and(|first| self.tree.stop(first, pid, created));
+        #[cfg(not(windows))]
+        {
+            let _ = (pid, created);
+            false
+        }
     }
 
     pub fn resize(&self, size: PtySize) -> AppResult<()> {

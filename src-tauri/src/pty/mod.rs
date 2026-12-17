@@ -1,6 +1,9 @@
 pub mod env_path;
 pub mod modes;
 pub mod paste;
+// What lists a terminal's processes does on Windows alone (`process::ProcessTree::processes`).
+#[cfg(any(windows, test))]
+pub mod process_name;
 pub mod scrollback;
 pub mod session;
 pub mod shell;
@@ -14,7 +17,9 @@ use std::time::{Duration, Instant};
 pub use portable_pty::PtySize;
 
 use crate::error::{AppError, AppResult};
-use crate::process::ProcessTree;
+#[cfg(windows)]
+use crate::process::Look;
+use crate::process::{ProcessTree, ProcessUse};
 use crate::sync::lock;
 use paste::{ENTER_DELAY, paste_payload};
 use session::{OnOutput, OutputSink, Session, Started};
@@ -259,6 +264,32 @@ impl PtyManager {
             session.set_interrupt(key);
             session.follow_priority(self.low_priority());
         }
+    }
+
+    /// What each agent that runs holds in memory, with all it started, in bytes: one look at the PC for all of them,
+    /// none when no agent runs.
+    #[cfg(windows)]
+    pub fn memory(&self) -> Vec<(String, u64)> {
+        let mut agents = self.snapshot_sessions();
+        agents.retain(|(_, session)| session.runs_agent());
+        if agents.is_empty() {
+            return Vec::new();
+        }
+        let look = Look::take();
+        agents
+            .into_iter()
+            .filter_map(|(id, session)| Some((id, session.memory(&look)?)))
+            .collect()
+    }
+
+    /// The processes a terminal's memory is made of, the biggest first.
+    pub fn processes(&self, node_id: &str) -> AppResult<Vec<ProcessUse>> {
+        Ok(self.require(node_id)?.processes())
+    }
+
+    /// Ends one of them and what it started: false when it is no longer there, or not one to stop.
+    pub fn stop_process(&self, node_id: &str, pid: u32, created: u64) -> AppResult<bool> {
+        Ok(self.require(node_id)?.stop_process(pid, created))
     }
 
     /// Whether the agents' terminals run below the user's own programs. On until the setting says otherwise.
@@ -886,6 +917,149 @@ mod windows_tests {
         assert!(!left, "ping {ping} outlived its terminal");
     }
 
+    /// Starts an agent's terminal: a program named as Claude's (a copy of cmd.exe) that runs a ping under a cmd, and
+    /// another ping once that one ends. Gives what its menu lists, once both are there.
+    fn spawn_fake_agent(
+        mgr: &PtyManager,
+        id: &str,
+        dir: &std::path::Path,
+    ) -> (mpsc::Receiver<ExitInfo>, Vec<ProcessUse>) {
+        let fake = dir.join("Claude.exe");
+        if !fake.exists() {
+            let comspec = std::env::var_os("ComSpec")
+                .unwrap_or_else(|| r"C:\Windows\System32\cmd.exe".into());
+            std::fs::copy(comspec, &fake).unwrap();
+        }
+        let line = format!(
+            "\"{}\" /c \"cmd /c ping -n 60 127.0.0.1 >nul & ping -n 60 127.0.0.1 >nul\"\r",
+            fake.display()
+        );
+        let exited = spawn_answering(mgr, id, cmd_plan(&[], Some(&line)), VecSink::default());
+        let mut listed = Vec::new();
+        wait_until("the agent and its ping", || {
+            listed = mgr.processes(id).unwrap();
+            listed.iter().any(|one| one.name == "ping")
+        });
+        (exited, listed)
+    }
+
+    #[test]
+    fn lists_what_an_agent_holds_and_stops_one_process_with_what_it_started() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = PtyManager::default();
+        let (exited, listed) = spawn_fake_agent(&mgr, "m", dir.path());
+        let root = mgr.get("m").and_then(|session| session.pid).unwrap();
+        let named = |name: &str| {
+            listed
+                .iter()
+                .filter(|one| one.name == name && one.pid != root)
+                .collect::<Vec<_>>()
+        };
+        let (claude, cmd, ping) = (named("claude")[0], named("cmd")[0], named("ping")[0]);
+        assert!(listed.is_sorted_by(|a, b| a.bytes >= b.bytes) && ping.bytes > 0);
+        // No stop for the terminal's shell nor the agent, whatever the interface asks.
+        let shell = listed.iter().find(|one| one.pid == root).unwrap();
+        for held in [shell, claude] {
+            assert!(!held.stoppable, "{}", held.name);
+            assert!(!mgr.stop_process("m", held.pid, held.created).unwrap());
+        }
+        assert!(cmd.stoppable && ping.stoppable);
+        // The same pid created at another time is another process; a process of no terminal is not this one's.
+        assert!(!mgr.stop_process("m", cmd.pid, cmd.created + 1).unwrap());
+        assert!(!mgr.stop_process("m", std::process::id(), 0).unwrap());
+        assert!(alive(ping.pid, "ping"));
+        assert!(mgr.stop_process("m", cmd.pid, cmd.created).unwrap());
+        wait_until("the stopped processes' end", || {
+            !alive(cmd.pid, "cmd") && !alive(ping.pid, "ping")
+        });
+        assert!(alive(claude.pid, "claude"), "the agent goes on");
+        assert!(!mgr.stop_process("m", cmd.pid, cmd.created).unwrap());
+        mgr.kill_all();
+        wait_exit(&exited);
+    }
+
+    #[test]
+    fn reads_the_memory_of_the_terminals_an_agent_runs_in_and_of_no_shell() {
+        let dir = tempfile::tempdir().unwrap();
+        let mgr = PtyManager::default();
+        assert!(mgr.memory().is_empty());
+        let mut plan = cmd_plan(&[], None);
+        plan.watch_agents = true;
+        let shell = spawn_answering(&mgr, "shell", plan, VecSink::default());
+        assert!(mgr.memory().is_empty());
+        let (agent, _) = spawn_fake_agent(&mgr, "agent", dir.path());
+        let read = mgr.memory();
+        assert_eq!(read.len(), 1);
+        assert_eq!(read[0].0, "agent");
+        // Four small programs at least: the shell, the agent, its cmd and its ping.
+        assert!(read[0].1 > 500_000, "{} bytes", read[0].1);
+        // Its menu's rows are the same processes, by the same figure: they add up to the chip's, but for what changed
+        // between the two reads.
+        let rows: u64 = mgr
+            .processes("agent")
+            .unwrap()
+            .iter()
+            .map(|one| one.bytes)
+            .sum();
+        let (low, high) = (read[0].1.min(rows), read[0].1.max(rows));
+        assert!(
+            high - low <= high / 4,
+            "chip {} bytes, rows {rows}",
+            read[0].1
+        );
+        mgr.kill_all();
+        wait_exit(&shell);
+        wait_exit(&agent);
+    }
+
+    /// What a sweep costs with twenty agents, each with eight processes. Run by hand:
+    /// `cargo test --lib -- --ignored --nocapture cost_of_a_memory_sweep`.
+    #[test]
+    #[ignore = "a measure, not a check"]
+    fn cost_of_a_memory_sweep_with_twenty_agents() {
+        let mgr = PtyManager::default();
+        let line = "start /b ping -n 120 127.0.0.1 >nul & ".repeat(6);
+        let mut exits = Vec::new();
+        for n in 0..20 {
+            let input = format!("{line}ping -n 120 127.0.0.1 >nul\r");
+            exits.push(spawn_answering(
+                &mgr,
+                &format!("n{n}"),
+                cmd_plan(&[], Some(&input)),
+                VecSink::default(),
+            ));
+        }
+        let count = || -> usize {
+            (0..20)
+                .map(|n| mgr.processes(&format!("n{n}")).unwrap().len())
+                .sum()
+        };
+        wait_until("the pings", || count() >= 160);
+        let timed = |what: &str, work: &dyn Fn()| {
+            let mut took: Vec<Duration> = (0..200)
+                .map(|_| {
+                    let started = Instant::now();
+                    work();
+                    started.elapsed()
+                })
+                .collect();
+            took.sort();
+            eprintln!("{what}: median {:?}, 95th {:?}", took[100], took[190]);
+        };
+        eprintln!(
+            "{} processes in 20 jobs, {} on the PC",
+            count(),
+            watch::processes().len()
+        );
+        timed("one sweep", &|| drop(mgr.memory()));
+        timed("its look alone", &|| drop(Look::take()));
+        timed("one menu", &|| drop(mgr.processes("n0")));
+        mgr.kill_all();
+        for exited in &exits {
+            wait_exit(exited);
+        }
+    }
+
     /// What a terminal starts in a hidden console of its own lives outside its pseudo console, which closing it
     /// ends: a process PowerShell starts hidden, and the grandchild of a Node program (an agent's Bash tool, its
     /// dev server, an MCP server) that it starts with `windowsHide`. They stop with the terminal all the same.
@@ -1038,6 +1212,13 @@ mod windows_tests {
             app != 0 && helper != 0 && background.len() >= windowless
         });
         let held = (priority(app), priority(helper));
+        // Nor is it the agent's memory: the window and its helper are not listed, the rest is.
+        let listed: Vec<u32> = mgr
+            .processes("win")
+            .unwrap()
+            .iter()
+            .map(|one| one.pid)
+            .collect();
         mgr.kill("win");
         wait_exit(&exited);
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -1065,6 +1246,8 @@ mod windows_tests {
             "(a hidden ping alive, window alive, its helper alive), node: {node}"
         );
         assert_eq!(held, (BELOW_NORMAL, BELOW_NORMAL));
+        assert!(!listed.contains(&app) && !listed.contains(&helper));
+        assert!(background.iter().all(|pid| listed.contains(pid)));
         assert_eq!(spared, Some((usual_priority(), usual_priority())));
     }
 

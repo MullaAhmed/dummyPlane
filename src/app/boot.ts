@@ -4,6 +4,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { toast } from "sonner";
 import { loadAgentsPanel } from "@/agents/agentsPanelState";
 import { agentActivitySnapshot, onAgentActivity, onAgentBackground } from "@/ipc/activity";
+import { onAgentRam } from "@/ipc/agentRam";
 import { onAgentSubagents } from "@/ipc/mcp";
 import { onPtyExit, ptyList } from "@/ipc/pty";
 import { installMcp } from "@/mcp/router";
@@ -33,6 +34,7 @@ import { installSuggestionWatch } from "@/suggestions/watch";
 import { installFinishAlerts } from "@/shell/finishAlert";
 import { installBoardDoneAlerts } from "@/shell/boardDoneAlert";
 import { agentActivityStore } from "@/store/agentActivity";
+import { agentRamStore } from "@/store/agentRam";
 import { backgroundTasksStore } from "@/store/backgroundTasks";
 import { subagentsStore } from "@/store/subagents";
 import { terminalStatusStore } from "@/store/terminalStatus";
@@ -94,8 +96,11 @@ export function boot(): Promise<void> {
       forgetLivePty(nodeId);
       terminalStatusStore.getState().set(nodeId, { state: "exited", code: exitCode });
       agentActivityStore.getState().remove(nodeId);
+      agentRamStore.getState().remove(nodeId);
       forgetPrompted(nodeId);
     });
+    // What each agent holds in memory, for its header's chip: one sample for all of them.
+    await onAgentRam((samples) => agentRamStore.getState().apply(samples));
     // Listened to before the snapshot: no change can fall between the two.
     await onAgentActivity((event) => agentActivityStore.getState().apply(event));
     // The user's first prompt to an agent: its quick note stands beside it at once.
