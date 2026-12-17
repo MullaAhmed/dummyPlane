@@ -4,7 +4,7 @@ import { agentDrawings, boxOfElements, drawingMarkOf } from "@/canvas/drawings";
 import { arrangedLayoutOf, groupInfoOf, type Rect } from "@/canvas/groups";
 import { heldOf, nestLinkOf } from "@/canvas/nests";
 import { nodeKindOf, NODE_SIZE } from "@/canvas/nodeElement";
-import { foldedInOf, isFoldedIn, stripHeight, stripMarkOf, withFoldedIn, withStripMark, type StripMark } from "@/canvas/strips";
+import { foldedInOf, isFoldedIn, stripHeight, stripMarkOf, stripPlaceOf, withFoldedIn, withStripMark, withStripPlace, type StripMark } from "@/canvas/strips";
 import { linkFor, noteLinkOf, noteSpotFor, notesByHost, notesStandingWith, sameLink, settleNotes, standsApart, withNoteLink } from "@/nodes/note/link";
 import { boxOf } from "./arrangeDrawings";
 import { anchorsOf, isKeptOut } from "./attachments";
@@ -153,8 +153,6 @@ export interface Folded {
   open: boolean;
   /** The size each has as a terminal, kept on it for when it comes out (@/canvas/strips `FoldedIn`). */
   sizes: Readonly<Record<string, Size>>;
-  /** The user dragged the strip where it stands: it stays there (@/canvas/strips `StripMark`). */
-  byHand?: boolean;
 }
 
 /** The strip's place in the flowchart: the last of the parent's sub-agents. */
@@ -293,8 +291,10 @@ export function layoutFamily(
   const width = Math.max(NODE_SIZE.terminal.width, ...childrenOf(rootId).filter((id) => !byHand.has(id)).map((id) => node(id).width));
   const strip = folded && inStrip.size > 0 ? { width, height: stripHeight(inStrip.size, folded.open, width) } : null;
   if (strip) prints.set(STRIP_ID, printOf({ id: STRIP_ID, ...strip }, false, [...inStrip].flatMap((id) => work.get(id) ?? []), []));
-  // A strip the user dragged stays where its agents stand, as one of them put there by hand would; any other closes the parent's column.
-  const stripAt = strip && folded!.byHand ? stripSpot(elements, rootId, folded!.ids) : null;
+  // A strip the user dragged (@/canvas/strips `StripPlace`) stays where its agents stand, as one of them put there by hand
+  // would; one that forms again, where it stood from the parent. Any other closes the parent's column.
+  const place = strip ? stripPlaceOf(node(rootId)) : null;
+  const stripAt = place ? (stripSpot(elements, rootId, folded!.ids) ?? { x: node(rootId).x + place.x, y: node(rootId).y + place.y }) : null;
   /** Where a node stands now, the strip one too. */
   const rectAt = (id: string): Rect => (id === STRIP_ID ? { ...stripAt!, ...strip! } : rectOf(node(id)));
   const printRect = (id: string): Rect => {
@@ -385,8 +385,11 @@ export function layoutFamily(
     const e = node(id);
     if (away(e, at)) write(e, at);
     join(e);
-    const mark: StripMark | null = id === rootId && strip ? { ids: [...inStrip], ...(folded!.open ? { open: true as const } : {}), ...(stripAt ? { byHand: true as const } : {}) } : null;
-    const data = settledData(e, byHand.has(id), childrenOf(id), mark);
+    let data = settledData(e, byHand.has(id), childrenOf(id), id === rootId && strip ? { ids: [...inStrip], ...(folded!.open ? { open: true as const } : {}) } : null);
+    // Where the strip the user placed stands from the parent: kept up to date, for when it forms again.
+    const placed = id === rootId && stripAt ? { x: stripAt.x - at.x, y: stripAt.y - at.y } : null;
+    const was = placed ? stripPlaceOf(e) : null;
+    if (placed && (!was || away(was, placed))) data = withStripPlace(data ?? e.customData, placed);
     if (data) write(e, { customData: data });
     for (const { note, at: place } of print.notes) {
       const rect = { x: at.x + place.x + shift.x, y: at.y + place.y + shift.y, width: note.width, height: note.height };
@@ -439,7 +442,7 @@ export function layoutFamily(
 
 const sameBox = (a: Rect, b: Rect) => !away(a, b) && Math.abs(a.width - b.width) <= 0.5 && Math.abs(a.height - b.height) <= 0.5;
 
-const sameStrip = (a: StripMark | null, b: StripMark | null) => a === b || (a !== null && b !== null && a.open === b.open && a.byHand === b.byHand && sameList(a.ids, b.ids));
+const sameStrip = (a: StripMark | null, b: StripMark | null) => a === b || (a !== null && b !== null && a.open === b.open && sameList(a.ids, b.ids));
 
 /**
  * `elements` with each agent folded in the strip of `rootId`, but for those of `staying`, out of it: unlocked, at the size

@@ -3,7 +3,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { drawingMarkOf } from "@/canvas/drawings";
 import { arrangedLayoutOf, groupInfoOf, insertIntoFrame, withArrangedLayout } from "@/canvas/groups";
 import { nodeKindOf, NODE_SIZE } from "@/canvas/nodeElement";
-import { foldedIn, foldedInOf, isFoldedIn, STRIP_HEIGHT, stripMarkOf, withStripMark } from "@/canvas/strips";
+import { foldedIn, foldedInOf, isFoldedIn, STRIP_HEIGHT, stripMarkOf, stripPlaceOf, withStripMark, withStripPlace } from "@/canvas/strips";
 import { NOTE_GAP, noteLinkOf, settleNotes, withNoteLink } from "@/nodes/note/link";
 import { agentActivityStore } from "@/store/agentActivity";
 import { isManagerNode, nodesStore, terminalOf } from "@/store/nodes";
@@ -116,8 +116,7 @@ function foldedOf(elements: readonly ExcalidrawElement[], family: Family, fold: 
   if (chosen.size < STRIP_MIN) return null;
   const kept = folded.filter((id) => chosen.has(id));
   const inOrder = [...kept, ...[...chosen].filter((id) => !now.has(id))];
-  const mark = stripMarkOf(elements.find((e) => e.id === rootId));
-  return { ids: inOrder, sizes: Object.fromEntries(inOrder.map((id) => [id, fullSizeOf(id)])), open: mark?.open === true, byHand: mark?.byHand === true };
+  return { ids: inOrder, sizes: Object.fromEntries(inOrder.map((id) => [id, fullSizeOf(id)])), open: stripMarkOf(elements.find((e) => e.id === rootId))?.open === true };
 }
 
 /**
@@ -176,8 +175,7 @@ export function withFamilyTree(elements: readonly ExcalidrawElement[], frameId: 
   const cleared = elements.map((e) => {
     if (e === frame) return arrangedLayoutOf(e) ? changed(e, { customData: withArrangedLayout(e.customData, null) }) : e;
     // A strip the user dragged goes back to the end of its parent's column.
-    const strip = e.isDeleted || e.frameId !== frameId ? null : stripMarkOf(e);
-    if (strip?.byHand) return changed(e, { customData: placedByLayout(withStripMark(e.customData, { ids: strip.ids, ...(strip.open ? { open: true as const } : {}) })) });
+    if (!e.isDeleted && e.frameId === frameId && stripPlaceOf(e)) return changed(e, { customData: placedByLayout(withStripPlace(e.customData, null)) });
     const note = e.isDeleted ? null : noteLinkOf(e);
     if (note?.byHand && inside.has(note.of)) return changed(e, { customData: withNoteLink(e.customData, { of: note.of, x: "right", dx: NOTE_GAP, y: "top", dy: 0 }) });
     if (e.isDeleted || e.frameId !== frameId || !(isPinned(e) || isByHand(e) || isDownTree(e))) return e;
@@ -207,21 +205,22 @@ export function withStripOpen(elements: readonly ExcalidrawElement[], rootId: st
   const root = elements.find((e) => e.id === rootId && !e.isDeleted);
   const mark = stripMarkOf(root);
   if (!root || !mark || (mark.open === true) === open) return null;
-  const marked = elements.map((e) => (e === root ? changed(e, { customData: withStripMark(e.customData, { ids: mark.ids, ...(open ? { open: true as const } : {}), ...(mark.byHand ? { byHand: true as const } : {}) }) }) : e));
+  const marked = elements.map((e) => (e === root ? changed(e, { customData: withStripMark(e.customData, { ids: mark.ids, ...(open ? { open: true as const } : {}) }) }) : e));
   return withFamilyLaidOut(marked, rootId);
 }
 
 /**
  * `elements` with the strip of `rootId` moved by `delta`, where the user dragged it: its folded agents and their quick notes
- * with it, the strip marked as theirs to place, the family laid out again around it (what they made follows it). Null when
- * it has no strip, or the drag went nowhere.
+ * with it, its place kept on the parent (@/canvas/strips `StripPlace`), the family laid out again around it (what they made
+ * follows it). Null when it has no strip, or the drag went nowhere.
  */
 export function withStripMoved(elements: readonly ExcalidrawElement[], rootId: string, delta: { x: number; y: number }): readonly ExcalidrawElement[] | null {
   const root = elements.find((e) => e.id === rootId && !e.isDeleted);
-  const mark = stripMarkOf(root);
-  if (!root || !mark || (Math.abs(delta.x) <= 0.5 && Math.abs(delta.y) <= 0.5)) return null;
+  const first = root && stripMarkOf(root) ? foldedIn(elements, rootId)[0] : undefined;
+  if (!root || !first || (Math.abs(delta.x) <= 0.5 && Math.abs(delta.y) <= 0.5)) return null;
+  const place = { x: first.x + delta.x - root.x, y: first.y + delta.y - root.y };
   const moved = elements.map((e) => {
-    if (e === root) return changed(e, { customData: withStripMark(e.customData, { ...mark, byHand: true }) });
+    if (e === root) return changed(e, { customData: withStripPlace(e.customData, place) });
     if (e.isDeleted || foldedInOf(e)?.of !== rootId) return e;
     return changed(e, { x: e.x + delta.x, y: e.y + delta.y });
   });

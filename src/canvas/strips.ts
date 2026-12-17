@@ -9,8 +9,8 @@ import { nodeKindOf } from "./nodeElement";
  * is drawn over them (./overlay/FinishedStrips.tsx).
  *
  * What the scene keeps: on each folded agent, and on a quick note standing beside one, the agent its family starts from
- * (`FoldedIn`); on that agent, the order they folded in, whether the strip is open and whether the user put it where it
- * stands (`StripMark`).
+ * (`FoldedIn`); on that agent, the order they folded in and whether the strip is open (`StripMark`), and where the user
+ * put the strip, if they did (`StripPlace`): that place outlives the strip, for the next one.
  */
 
 /** `customData` key of what is folded in a strip. */
@@ -28,8 +28,6 @@ export interface FoldedIn {
 export interface StripMark {
   ids: string[];
   open?: true;
-  /** The user dragged it there: the family's layout leaves it where its agents stand, as a sub-agent put by hand. */
-  byHand?: true;
 }
 
 /** A strip of the scene on screen. */
@@ -79,7 +77,6 @@ export function stripMarkOf(element: ExcalidrawElement | undefined): StripMark |
   return {
     ids: raw.ids.filter((id): id is string => typeof id === "string"),
     ...(raw.open === true ? { open: true as const } : {}),
-    ...(raw.byHand === true ? { byHand: true as const } : {}),
   };
 }
 
@@ -87,6 +84,21 @@ export function stripMarkOf(element: ExcalidrawElement | undefined): StripMark |
 export function withStripMark(customData: ExcalidrawElement["customData"], mark: StripMark | null): Record<string, unknown> {
   const { [STRIP]: _was, ...rest } = customData ?? {};
   return mark ? { ...rest, [STRIP]: mark } : rest;
+}
+
+/** `customData` key of a parent whose strip the user dragged: where it stands, from the parent's corner. */
+const STRIP_PLACE = "stripPlace";
+
+/** Where the user put a parent's strip, from its corner: the family's layout keeps it there, as a sub-agent dragged; null when they did not. */
+export function stripPlaceOf(element: ExcalidrawElement | undefined): { x: number; y: number } | null {
+  const raw = element?.customData?.[STRIP_PLACE] as { x?: unknown; y?: unknown } | undefined;
+  return raw && typeof raw.x === "number" && typeof raw.y === "number" && Number.isFinite(raw.x) && Number.isFinite(raw.y) ? { x: raw.x, y: raw.y } : null;
+}
+
+/** `customData` of a parent with the place the user gave its strip, or without one. */
+export function withStripPlace(customData: ExcalidrawElement["customData"], place: { x: number; y: number } | null): Record<string, unknown> {
+  const { [STRIP_PLACE]: _was, ...rest } = customData ?? {};
+  return place ? { ...rest, [STRIP_PLACE]: { x: place.x, y: place.y } } : rest;
 }
 
 /** The agents folded in the strip of `rootId`, live, in its order. */

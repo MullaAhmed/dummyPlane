@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { framesFromScene, hiddenNodeIds, withArrangedLayout, withGroupFolded } from "@/canvas/groups";
 import { createNodeElement, NODE_SIZE } from "@/canvas/nodeElement";
-import { foldedIn, isFoldedIn, STRIP_HEIGHT, stripHeight, stripMarkOf } from "@/canvas/strips";
+import { foldedIn, isFoldedIn, STRIP_HEIGHT, stripHeight, stripMarkOf, stripPlaceOf } from "@/canvas/strips";
 import { namedInStrip, wirePaths, wiresOf } from "@/canvas/overlay/wirePaths";
 import { MINIMIZED_HEIGHT, MINIMIZED_WIDTH } from "@/nodes/terminal/minimize";
 import { settleNotes, withNoteLink } from "@/nodes/note/link";
@@ -210,7 +210,8 @@ describe("the strip dragged by the user", () => {
     const strip = box(was, "k2");
     for (const id of FINISHED) expect(box(after, id), id).toEqual({ ...strip, y: strip.y + DOWN.y });
     for (const id of [ROOT, BOARD, NOTE, ...WORKING]) expect(box(after, id), id).toEqual(box(was, id));
-    expect(stripMarkOf(get(after, ROOT))).toMatchObject({ byHand: true });
+    const root = box(was, ROOT);
+    expect(stripPlaceOf(get(after, ROOT))).toEqual({ x: strip.x - root.x, y: strip.y + DOWN.y - root.y });
     expect(drawn(after)).toContain("w-k1");
     expect(wireFlagsOf(get(after, "w-k1")).trunk).toBeFalsy();
     tidy(after);
@@ -228,7 +229,7 @@ describe("the strip dragged by the user", () => {
     const place = at(after);
     const open = withStripOpen(after, ROOT, true)!;
     expect(at(open)).toEqual(place);
-    expect(stripMarkOf(get(open, ROOT))).toMatchObject({ open: true, byHand: true });
+    expect(stripMarkOf(get(open, ROOT))).toMatchObject({ open: true });
     expect(at(withStripOpen(open, ROOT, false)!)).toEqual(place);
 
     payload("k3", { lastReport: { status: "done", summary: "x" }, minimized: true });
@@ -241,15 +242,33 @@ describe("the strip dragged by the user", () => {
     const out = withFamilyLaidOut(moved(after, "k6", NODE_SIZE.terminal), "k6")!;
     expect(folded(out)).not.toContain("k6");
     expect(at(out)).toEqual(place);
-    expect(stripMarkOf(get(out, ROOT))?.byHand).toBe(true);
+    expect(stripPlaceOf(get(out, ROOT))).toEqual(stripPlaceOf(get(after, ROOT)));
     tidy(out);
+  });
+
+  it("comes back where it was put when it breaks up and forms again: two finished, one given new work, then done again", () => {
+    nodesStore.setState({ nodes: messyRecords(["k4", "k5"]) as never });
+    const two = familiesSettled(messyFamily(SUBS.filter((id) => !["k4", "k5"].includes(id))));
+    expect(folded(two).sort()).toEqual(["k4", "k5"]);
+    const after = withStripMoved(two, ROOT, DOWN)!;
+    const place = { x: box(after, "k4").x, y: box(after, "k4").y };
+    expect(place.y).toBe(box(two, "k4").y + DOWN.y);
+    payload("k4", { lastReport: undefined, minimized: undefined });
+    const apart = withFamilyLaidOut(moved(after, "k4", NODE_SIZE.terminal), "k4")!;
+    expect(folded(apart)).toEqual([]);
+    expect(stripPlaceOf(get(apart, ROOT))).toEqual(stripPlaceOf(get(after, ROOT)));
+    payload("k4", { lastReport: { status: "done", summary: "x" }, minimized: true });
+    const again = familiesSettled(moved(apart, "k4", { width: MINIMIZED_WIDTH, height: MINIMIZED_HEIGHT }));
+    expect(folded(again).sort()).toEqual(["k4", "k5"]);
+    expect({ x: box(again, "k4").x, y: box(again, "k4").y }).toEqual(place);
+    tidy(again);
   });
 
   it("goes back to the end of its parent's column with Arrange as a tree", () => {
     const was = before();
     const back = withFamilyTree(dragged(), FRAME)!;
     expect(at(back)).toEqual(at(was));
-    expect(stripMarkOf(get(back, ROOT))?.byHand).toBeUndefined();
+    expect(stripPlaceOf(get(back, ROOT))).toBeNull();
     expect(wireFlagsOf(get(back, "w-k1")).trunk).toBe(true);
   });
 
