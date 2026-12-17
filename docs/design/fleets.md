@@ -115,9 +115,18 @@ team") save a canvas layout and keep their name; they are a different thing.
 - **Creating a fleet:** the ＋ menu's "Fleet", the group menu's "Link a Fleet" and the palette's command each offer the
   repo's fleet types (Generic first). With only Generic, nothing changes: no extra click.
 - **On the Fleet:** its type shows beside its name in the header. The type is fixed once a plan is proposed.
-- **Settings › Fleets**, a section beside Settings › Agent presets, built like it: the repo's fleet types on the left,
-  one type's tabs on the right (General, Playbook, Roster, Plan). "New from template" adds Design audit, and creates
-  any of its presets the repo lacks (Generic is built in, cannot be deleted, and has no editor).
+- **Settings › Fleets**, a section beside Settings › Agent presets, built like it: the repo's fleet types on the left
+  ("N lanes · M phases" under each name), one type's tabs on the right: **Workflow** (first), **Settings** (name,
+  description, budgets, plan approval, max active agents, reports and scratch folders) and **Playbook**. The Workflow
+  tab draws the type as it runs (2026-12-17, the user: "fleets is more of a workflow like concept"): its roles are lanes,
+  one row each with their kit, level, width ("one at a time", "up to N at once") and worktree in one line; its phases
+  are the columns, numbered, a gate marked on the phase that asks first; a cell is a switch saying the lane works in
+  that phase, and a lane's run through phases in a row reads as one bar. A lane's or a phase's name opens its fields in
+  a panel that slides over the grid's right side (moved, renamed, removed there; Escape or its X closes it); "Add a
+  lane" and "Add a phase" stand under the grid. A type with no phases is one "Whole mission" column; with phases and no
+  lane the columns stand over one row saying what a lane is for. A type just made opens on Settings, its name ready to
+  type. "New from template" adds Design audit, and creates any of its presets the repo lacks (Generic is built in,
+  cannot be deleted, and has no editor: its pane draws how a Generic Fleet runs in four steps, then what a type adds).
 - **The mission panel and board** show each sub-task's role, phase and preset on its row and card, and the panel the phases, a gate to open, the roles against their caps, the shared worktrees and the scratch folder (card 8a; docs/fleet.md, "In the mission panel").
 
 **Decided 1, who defines types:** per repo and editable, like agent presets, with built-in templates.

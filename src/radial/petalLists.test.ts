@@ -82,7 +82,7 @@ describe("a Fleet chip opens a level of Generic and the repo's fleet types", () 
     expect(lineOf(CANVAS_FLEET, ctx)).toMatchObject({ opens: true, enabled: true });
     expect(entries(CANVAS_FLEET).map((line) => line.label)).toEqual(["Generic", "Type 1", "Type 2"]);
     // A type's line in the hub: its description, else what it holds.
-    expect(entries(CANVAS_FLEET).map((line) => line.note)).toEqual(["Plans with you; a Manager runs the team", "Reviews the code", "No roles or phases yet"]);
+    expect(entries(CANVAS_FLEET).map((line) => line.note)).toEqual(["Plans with you; agents work in lanes, a Manager merges", "Reviews the code", "No lanes or phases yet"]);
     open("canvas");
     chooseSlot(3, { keyboard: true });
     chooseSlot(2, { keyboard: true });

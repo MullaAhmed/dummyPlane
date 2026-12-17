@@ -119,10 +119,10 @@ describe("Fleet in the ＋ menu, with fleet types in the repo", () => {
     expect(uiStore.getState().placing).toBeNull();
     expect(picks().map((b) => b.dataset.fleetTypePick)).toEqual(["generic", "t-audit", "t-bugs"]);
     expect(picks().map((b) => b.textContent)).toEqual([
-      "GenericPlans with you; a Manager runs the team",
+      "GenericPlans with you; agents work in lanes, a Manager merges",
       "DDesign auditA rendered, multi-skill design audit",
       // A type with no description says what it holds.
-      "BBug sweepNo roles or phases yet",
+      "BBug sweepNo lanes or phases yet",
     ]);
     // Each type has a mark of its own, its first letter: the one glyph on every row told none apart. Generic keeps the fleet's.
     expect(picks().map((b) => b.querySelector("[data-fleet-chip]")?.textContent)).toEqual(["", "D", "B"]);

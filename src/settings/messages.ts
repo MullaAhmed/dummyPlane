@@ -23,7 +23,7 @@ export const settingsMessages = defineMessages({
     general: "The theme, alerts, the canvas's layout, updates and help",
     agents: "How agents launch, how sub-agents run and which model a task gets",
     agentPresets: "Model, skills, plugins, servers and instructions for one kind of agent",
-    fleets: "Playbook, roles and defaults for one kind of mission, in this repo",
+    fleets: "Lanes of agents, their phases and gates, for one kind of mission, in this repo",
     /** `key`: the function palette's own shortcut, as the app registers it. */
     menus: (key: string) => `Pin, hide and move what each ring and menu shows; what you hide stays in the function palette (${key})`,
   },

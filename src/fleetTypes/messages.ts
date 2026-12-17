@@ -11,10 +11,20 @@ export const fleetTypesMessages = defineMessages({
   generic: {
     name: "Generic",
     /** One line, in the picker and on Settings › Fleets' first row. */
-    description: "Plans with you; a Manager runs the team",
+    description: "Plans with you; agents work in lanes, a Manager merges",
     builtIn: "Built in",
     /** Under Generic's line, where its editor would be. */
     readOnly: "Built in, nothing to edit; a Fleet with no type uses it",
+    /** How a Generic Fleet runs, drawn as four steps where its editor would be. */
+    flowLabel: "How a Generic Fleet runs",
+    flow: [
+      { title: "It plans with you", body: "You give it a goal; it asks what it must know, then splits the goal into tasks, each with an owner" },
+      { title: "You approve", body: "Nothing starts before you launch the plan; later changes come back to you as amendments" },
+      { title: "Each owner gets a lane", body: "One agent per lane keeps its own tasks; agents talk to each other and hand tasks to another lane" },
+      { title: "The Manager merges", body: "It watches the board, merges finished work, unblocks agents and asks you when it must" },
+    ],
+    /** Under the steps: what a fleet type adds to it. */
+    typesAdd: "A fleet type sets this up in advance for one kind of work: its lanes, their presets, its phases and the gates where you are asked",
   },
   /**
    * Where a fleet is made (docs/design/fleets.md, "Where you see it"): the ＋ menu's Fleet view, the group menu's Link a
@@ -26,7 +36,7 @@ export const fleetTypesMessages = defineMessages({
     /** The group menu's list of types, under its "Link a Fleet". */
     list: "Fleet types",
     /** A row's line when its type has no description: what it holds, as in Settings › Fleets. */
-    summary: (roles: number, phases: number) => (roles === 0 && phases === 0 ? "No roles or phases yet" : `${plural(roles, "role", "roles")}, ${plural(phases, "phase", "phases")}`),
+    summary: (roles: number, phases: number) => (roles === 0 && phases === 0 ? "No lanes or phases yet" : `${plural(roles, "lane", "lanes")}, ${plural(phases, "phase", "phases")}`),
     /** The palette's lines for a type: the plain "Fleet" and "Link a Fleet" stay Generic's. */
     fleet: (name: string) => `Fleet: ${name}`,
     linkFleet: (name: string) => `Link a Fleet: ${name}`,
@@ -38,7 +48,7 @@ export const fleetTypesMessages = defineMessages({
   /** The hint of a type's tag on the header: its name whole (the tag cuts a long one), then its description. */
   typeHint: (name: string, description: string) => `${name}: ${description}`,
   /** One line under the section's name: what a fleet type is. */
-  what: "Playbook, roles and defaults for one kind of mission, in this repo",
+  what: "Lanes of agents, their phases and gates, for one kind of mission, in this repo",
   noProject: "Open a project to see its fleet types",
   noProjectTitle: "No project open",
   toProjects: "Go to projects",
@@ -67,14 +77,45 @@ export const fleetTypesMessages = defineMessages({
   saveNext: "Try again. What is on screen is what will be saved",
   /** A type's changes reach a mission when its Fleet is created or its plan proposed, never one under way. */
   appliesNext: "Applies to the next Fleet; running missions keep theirs",
-  /** A list row's summary: what the type holds. */
+  /** A list row's summary: what the type holds. A role is a lane of the workflow. */
   counts: {
-    roles: (n: number) => plural(n, "role", "roles"),
+    roles: (n: number) => plural(n, "lane", "lanes"),
     phases: (n: number) => plural(n, "phase", "phases"),
   },
   /** A list row's summary when the type holds neither a roster nor phases. */
-  emptyType: "No roles or phases yet",
-  tabs: { general: "General", playbook: "Playbook", roster: "Roster", phases: "Phases" },
+  emptyType: "No lanes or phases yet",
+  tabs: { workflow: "Workflow", general: "Settings", playbook: "Playbook" },
+  /**
+   * The Workflow tab: the type's roles as lanes (rows) across its phases (columns), the gates between them. A role is a
+   * lane: its agents keep their own tasks and hand tasks to other lanes (docs/design/fleets.md, "Role lanes and hand-off").
+   */
+  workflow: {
+    /** The tab's lead line, over the grid: how lanes behave once a mission runs. */
+    lead: "Each lane is a role. Its agent keeps its own tasks, lanes hand tasks to each other, and the Manager merges and unblocks",
+    grid: "Lanes across phases",
+    lanes: "Lanes",
+    /** The one column of a type with no phases. */
+    wholeMission: "Whole mission",
+    noPhases: "No phases: every lane works from the start. Add a phase to split the mission into steps, with a gate where you want to be asked",
+    noLanes: "No lanes yet. Add the roles that work in this kind of mission; with none, the Fleet plans with its own kit",
+    addLane: "Add a lane",
+    addPhase: "Add a phase",
+    /** A cell's toggle, for a screen reader and its tooltip. */
+    cell: (lane: string, phase: string) => `${lane} works in ${phase}`,
+    gate: (question: string) => `Gate: ${question}`,
+    gateMark: "Gate",
+    phaseNumber: (n: number) => `${n}`,
+    /** A lane's facts, under its name. */
+    presetNone: "Fleet's kit",
+    width: (n: number) => (n === 1 ? "one at a time" : `up to ${n} at once`),
+    shared: "shared worktree",
+    editLane: (name: string) => `Edit the lane ${name}`,
+    editPhase: (title: string) => `Edit the phase ${title}`,
+    /** The panel beside the grid, for the lane or phase picked. */
+    laneTitle: "Lane",
+    phaseTitle: "Phase",
+    close: "Close",
+  },
   general: {
     identity: "Fleet type",
     name: "Name",

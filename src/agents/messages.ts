@@ -158,10 +158,8 @@ export const agentsMessages = defineMessages({
       installAnother: "Install another agent…",
       /** Under it: which ones, cut at the row's edge. */
       installAnotherHint: (names: readonly string[]) => names.join(", "),
-      /** The whole warning of an agent whose commands dummyPlane does not read (`DELETES_NOT_BLOCKED`): the hint of its row or of its tag, and the description a screen reader gets. */
+      /** In the hint of an agent whose commands dummyPlane does not read (`DELETES_NOT_BLOCKED`), and under it in the Install list. */
       deletesNotBlocked: "Not guarded: recursive deletes outside the worktree are not blocked",
-      /** The same warning as a tag beside the agent's maker (./NotGuardedTag.tsx), in the Install list and the point menus' lists. */
-      notGuarded: "Not guarded",
       /** What the ＋ menu adds, in its sections: the agents, the terminals, the fleet and the boards, then the files. */
       sections: { pinned: "Pinned", agents: "Agents", terminals: "Terminals", boards: "Fleet and boards", files: "Files" },
       markdown: "Markdown",

@@ -220,6 +220,21 @@ function GenericPane({ hasTypes, onNew, onBrowse }: { hasTypes: boolean; onNew: 
       <h4 className="text-sm font-medium text-dp-text">{t.generic.name}</h4>
       <p className="max-w-2xl text-(length:--text-ui) text-pretty text-dp-text">{t.generic.description}</p>
       <p className="max-w-2xl text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.generic.readOnly}</p>
+      {/* How it runs, in four steps: the picture a user with no type has of what a Fleet is. */}
+      <ol aria-label={t.generic.flowLabel} data-generic-flow className="mt-1 grid max-w-4xl grid-cols-1 gap-2 @2xl:grid-cols-2 @5xl:grid-cols-4">
+        {t.generic.flow.map((step, index) => (
+          <li key={step.title} className="flex flex-col gap-1 rounded-lg border border-dp-line p-3">
+            <span className="flex items-center gap-2 text-(length:--text-ui) font-medium text-dp-text">
+              <span aria-hidden className="grid size-5 shrink-0 place-items-center rounded-full bg-dp-accent-soft text-xs tabular-nums text-dp-accent-ink">
+                {index + 1}
+              </span>
+              {step.title}
+            </span>
+            <span className="text-xs leading-5 text-pretty text-dp-text-2">{step.body}</span>
+          </li>
+        ))}
+      </ol>
+      <p className="max-w-2xl text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.generic.typesAdd}</p>
       {/* A repo with no type of its own: say so in the reading size, with the two ways to make the first one under it. */}
       {!hasTypes && (
         <div data-fleet-types-empty className="mt-2 flex max-w-2xl flex-col gap-3 rounded-lg border border-dp-line p-3">

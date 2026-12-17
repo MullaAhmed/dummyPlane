@@ -102,7 +102,7 @@ describe("Link a Fleet in the group menu", () => {
     expect(plainItem()).toBeUndefined();
     expect(picks().map((i) => i.dataset.fleetTypePick)).toEqual(["generic", "t-audit", "t-bugs"]);
     expect(picks().map((i) => i.textContent)).toEqual([
-      "GenericPlans with you; a Manager runs the team",
+      "GenericPlans with you; agents work in lanes, a Manager merges",
       "Design auditA rendered design audit",
       "Bug sweep",
     ]);

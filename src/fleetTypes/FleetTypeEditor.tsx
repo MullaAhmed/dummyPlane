@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import { Copy, Trash2 } from "lucide-react";
 import { Choice } from "@/agentPresets/PresetEditor";
 import type { AgentPreset } from "@/agentPresets/types";
@@ -11,14 +11,14 @@ import { useProjects } from "@/store/projects";
 import { CommitField } from "./fields";
 import { fleetTypesMessages } from "./messages";
 import { scratchFolderRefusal } from "./read";
-import { PhasesTab } from "./PhasesTab";
-import { RosterTab } from "./RosterTab";
 import { fleetTypeErrorText, saveFleetType } from "./save";
 import { FleetTypeError } from "./store";
 import type { FleetType } from "./types";
+import { WorkflowTab } from "./WorkflowTab";
 
-export type FleetTypeTab = "general" | "playbook" | "roster" | "phases";
-const TABS: readonly FleetTypeTab[] = ["general", "playbook", "roster", "phases"];
+/** Workflow first: what the type is, its lanes across its phases; its settings and its playbook after. */
+export type FleetTypeTab = "workflow" | "general" | "playbook";
+const TABS: readonly FleetTypeTab[] = ["workflow", "general", "playbook"];
 
 /** A setting's control, at the right of its row: one width for all, as in the other sections. */
 const CONTROL = "w-56";
@@ -30,8 +30,8 @@ const NAME_REFUSALS = ["blankName", "reservedName", "nameTaken"] as const;
 const SCRATCH_REFUSALS = ["scratchRelative", "scratchClimbs", "scratchInRepo"] as const;
 
 /**
- * One fleet type, edited in place: its tabs (General; Playbook; Roster; Phases), each change saved as it is made. A
- * mission under way never changes: it was told the type when its plan was proposed.
+ * One fleet type, edited in place: its tabs (Workflow: its lanes across its phases; Settings; Playbook), each change
+ * saved as it is made. A mission under way never changes: it was told the type when its plan was proposed.
  */
 export function FleetTypeEditor(props: {
   projectId: string;
@@ -47,13 +47,21 @@ export function FleetTypeEditor(props: {
 }) {
   const { type } = props;
   const t = useMessages(fleetTypesMessages);
-  const [tab, setTab] = useState<FleetTypeTab>("general");
+  // A type just made opens on its settings, where its name waits to be typed; any other on its workflow.
+  const [tab, setTab] = useState<FleetTypeTab>(props.fresh ? "general" : "workflow");
+  // The type made may be drawn a render before it is known to be the fresh one (the list shows it first): turn then.
+  useEffect(() => {
+    if (props.fresh) setTab("general");
+  }, [props.fresh]);
   return (
     <section aria-label={type.name} data-fleet-type-editor={type.id} className="@container/editor flex min-h-0 min-w-0 flex-1 flex-col">
-      <header className="flex h-12 shrink-0 items-center gap-2 pr-4 pl-6">
-        <h4 title={type.name} className="min-w-0 truncate text-sm font-medium text-dp-text">
-          {type.name}
-        </h4>
+      <header className="flex min-h-12 shrink-0 items-center gap-2 py-2 pr-4 pl-6">
+        <div className="flex min-w-0 flex-col">
+          <h4 title={type.name} className="min-w-0 truncate text-sm font-medium text-dp-text">
+            {type.name}
+          </h4>
+          {type.description.trim() !== "" && <p className="min-w-0 text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{type.description}</p>}
+        </div>
         <span className="ml-auto flex shrink-0 items-center gap-1">
           <IconButton label={t.duplicate} onClick={props.onDuplicate}>
             <Copy />
@@ -71,17 +79,15 @@ export function FleetTypeEditor(props: {
             </PanelTabsTrigger>
           ))}
         </PanelTabsList>
+        {/* Not a scrolling page: the workflow scrolls its grid itself, under the panel that edits a lane or a phase. */}
+        <PanelTabsContent value="workflow" className="flex min-h-0 flex-1 flex-col">
+          <WorkflowTab projectId={props.projectId} type={type} presets={props.presets} presetsReady={props.presetsReady} />
+        </PanelTabsContent>
         <PanelTabsContent value="general" className={PAGE}>
           <General {...props} />
         </PanelTabsContent>
         <PanelTabsContent value="playbook" className={PAGE}>
           <Playbook projectId={props.projectId} type={type} />
-        </PanelTabsContent>
-        <PanelTabsContent value="roster" className={PAGE}>
-          <RosterTab projectId={props.projectId} type={type} presets={props.presets} presetsReady={props.presetsReady} />
-        </PanelTabsContent>
-        <PanelTabsContent value="phases" className={PAGE}>
-          <PhasesTab projectId={props.projectId} type={type} />
         </PanelTabsContent>
       </PanelTabs>
       <p className="shrink-0 border-t border-dp-line px-6 py-2 text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.appliesNext}</p>

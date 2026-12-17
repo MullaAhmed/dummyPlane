@@ -192,8 +192,8 @@ describe("the list", () => {
     expect(names()).toEqual(["Generic", "Design audit", "Bug sweep"]);
     expect(row("Generic").textContent).toContain("Built in");
     expect(row("Generic").textContent).toContain("Plans with you");
-    expect(row("Design audit").textContent).toContain("1 role · 2 phases");
-    expect(row("Bug sweep").textContent).toContain("No roles or phases yet");
+    expect(row("Design audit").textContent).toContain("1 lane · 2 phases");
+    expect(row("Bug sweep").textContent).toContain("No lanes or phases yet");
     expect(chosen()?.dataset.fleetType).toBe("a");
     expect(editor()?.dataset.fleetTypeEditor).toBe("a");
   });
@@ -342,7 +342,7 @@ describe("New from template", () => {
     const card = host.querySelector<HTMLElement>('[data-template-gallery] [data-template="ui-audit"]')!;
     expect(card.textContent).toContain("UI audit");
     expect(card.textContent).toContain("Audits a UI, page by page");
-    expect(card.textContent).toContain("1 role · 1 phase");
+    expect(card.textContent).toContain("1 lane · 1 phase");
     // A type of that name is in the repo already, whatever the case: the card says so.
     expect(card.querySelector("[data-template-here]")?.textContent).toBe("In this repo");
     // No drop-down of templates is left beside "New fleet type".
@@ -391,6 +391,7 @@ describe("General", () => {
   it("refuses the name Generic, whatever its case, says so in place, and keeps the stored name", async () => {
     seed([type("a", "Alpha")]);
     await show();
+    await goTo("general");
     await typeAndLeave(input("[data-fleet-type-name]"), "generic");
     await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-name]")?.textContent).toContain("generic is the name of today's Fleet"));
     expect(host.querySelector("[data-fleet-type-name] input")?.getAttribute("aria-invalid")).toBe("true");
@@ -401,6 +402,7 @@ describe("General", () => {
   it("refuses a name another type has, and a blank one", async () => {
     seed([type("a", "Alpha"), type("b", "Beta")]);
     await show();
+    await goTo("general");
     await typeAndLeave(input("[data-fleet-type-name]"), "beta");
     await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-name]")?.textContent).toContain("Another fleet type is already named beta"));
     await typeAndLeave(input("[data-fleet-type-name]"), "   ");
@@ -412,6 +414,7 @@ describe("General", () => {
   it("renames on a free name, saved, the list following", async () => {
     seed([type("a", "Alpha"), type("b", "Beta")]);
     await show();
+    await goTo("general");
     await typeAndLeave(input("[data-fleet-type-name]"), "  Omega ");
     await vi.waitFor(() => expect(names()).toEqual(["Generic", "Omega", "Beta"]));
     await vi.waitFor(() => expect(savedType("a").name).toBe("Omega"));
@@ -421,6 +424,7 @@ describe("General", () => {
   it("saves the description and the reports folder when each field is left", async () => {
     seed([type("a", "Alpha")]);
     await show();
+    await goTo("general");
     const fields = host.querySelectorAll<HTMLInputElement>("[data-fleet-type-editor] input");
     // Name, description, max active, reports folder, scratch folder.
     expect(fields).toHaveLength(5);
@@ -433,10 +437,12 @@ describe("General", () => {
   it("shows the scratch folder as stored, with its placeholder when it is empty", async () => {
     seed([type("a", "Alpha", { scratchFolder: "{tmp}/design-audit/{mission}" }), type("b", "Beta")]);
     await show();
+    await goTo("general");
     expect(input("[data-fleet-type-scratch]").value).toBe("{tmp}/design-audit/{mission}");
     expect(host.querySelector("[data-fleet-type-scratch]")?.textContent).toContain("Scratch folder");
     expect(host.querySelector("[data-fleet-type-scratch]")?.textContent).toContain("Outside the repo");
     await press(row("Beta"));
+    await goTo("general");
     expect(input("[data-fleet-type-scratch]").value).toBe("");
     expect(input("[data-fleet-type-scratch]").placeholder).toBe("{tmp}/{mission}");
   });
@@ -444,6 +450,7 @@ describe("General", () => {
   it("saves the scratch folder when the field is left: {tmp}-based, a full path, or empty for none", async () => {
     seed([type("a", "Alpha")]);
     await show();
+    await goTo("general");
     await typeAndLeave(input("[data-fleet-type-scratch]"), "{tmp}/audit/{mission}");
     await vi.waitFor(() => expect(savedType("a").scratchFolder).toBe("{tmp}/audit/{mission}"));
     await typeAndLeave(input("[data-fleet-type-scratch]"), "D:/scratch/{mission}");
@@ -460,6 +467,7 @@ describe("General", () => {
     seed([type("a", "Alpha", { scratchFolder: "{tmp}/keep" })]);
     const failed = vi.spyOn(toast, "error").mockImplementation(() => 0);
     await show();
+    await goTo("general");
     for (const inside of ["D:/repo", "d:\\REPO\\scratch\\{mission}", "D:/repo/"]) {
       await typeAndLeave(input("[data-fleet-type-scratch]"), inside);
       await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-scratch] [role=alert]")?.textContent).toBe("The scratch folder lies inside the repo: its agents could commit it"));
@@ -478,6 +486,7 @@ describe("General", () => {
     seed([type("a", "Alpha", { scratchFolder: "{tmp}/keep" })]);
     const failed = vi.spyOn(toast, "error").mockImplementation(() => 0);
     await show();
+    await goTo("general");
     await typeAndLeave(input("[data-fleet-type-scratch]"), "scratch/x");
     await vi.waitFor(() => expect(host.querySelector("[data-fleet-type-scratch] [role=alert]")?.textContent).toBe("The scratch folder must be a full path, or start with {tmp}"));
     await typeAndLeave(input("[data-fleet-type-scratch]"), "{tmp}/../x");
@@ -490,6 +499,7 @@ describe("General", () => {
   it("switches the budgets to targets and the plan approval to a phase at a time, and back", async () => {
     seed([type("a", "Alpha")]);
     await show();
+    await goTo("general");
     expect(combo("[data-fleet-type-budgets]").textContent).toBe("Enforced");
     expect(combo("[data-fleet-type-plan]").textContent).toBe("The whole plan");
     await pick("[data-fleet-type-budgets]", "Targets only");
@@ -504,6 +514,7 @@ describe("General", () => {
   it("saves the max active agents, empty for the mission's default, and refuses what is not a whole number", async () => {
     seed([type("a", "Alpha")]);
     await show();
+    await goTo("general");
     await typeAndLeave(input("[data-fleet-type-max]"), "6");
     await vi.waitFor(() => expect(savedType("a").maxActive).toBe(6));
     await typeAndLeave(input("[data-fleet-type-max]"), "many");
@@ -535,27 +546,44 @@ describe("Playbook", () => {
   });
 });
 
-describe("Roster", () => {
-  const roles = () => [...host.querySelectorAll<HTMLElement>("[data-role]")].map((r) => r.dataset.role);
+describe("Workflow: lanes", () => {
+  /** The lanes as the grid lists them, in order. */
+  const lanes = () => [...host.querySelectorAll<HTMLElement>("[data-workflow-lane]")].map((r) => r.dataset.workflowLane);
   const card = (name: string) => `[data-role="${name}"]`;
+  const panel = () => host.querySelector<HTMLElement>("[data-workflow-panel]");
+  const openLane = (name: string) => press(byLabel(`Edit the lane ${name}`));
 
-  it("says there are no roles yet, and adds one at the end, under a free name, with nothing set", async () => {
+  it("opens on the workflow, says there are no lanes yet, and adds one at the end under a free name, its panel open", async () => {
     seed([type("a", "Alpha")]);
     await show();
-    await goTo("roster");
-    expect(host.querySelector("[data-roster-empty]")?.textContent).toContain("No roles yet");
+    expect(tab("workflow").getAttribute("aria-selected")).toBe("true");
+    expect(host.querySelector("[data-workflow-empty]")?.textContent).toContain("No lanes yet");
     await press(host.querySelector("[data-add-role]")!);
-    await vi.waitFor(() => expect(roles()).toEqual(["New role"]));
+    await vi.waitFor(() => expect(lanes()).toEqual(["New role"]));
+    await vi.waitFor(() => expect(panel()?.querySelector(card("New role"))).not.toBeNull());
     await press(host.querySelector("[data-add-role]")!);
-    await vi.waitFor(() => expect(roles()).toEqual(["New role", "New role (2)"]));
+    await vi.waitFor(() => expect(lanes()).toEqual(["New role", "New role (2)"]));
+    await vi.waitFor(() => expect(panel()?.querySelector(card("New role (2)"))).not.toBeNull());
     expect(savedType("a").roles).toEqual([role("New role"), role("New role (2)")]);
   });
 
-  it("shows each role's fields as stored, the level as the interface says it", async () => {
+  it("lists each lane with its kit, level, width and worktree in one line", async () => {
+    seedPresets([preset("p1", "Reviewer preset")]);
+    seed([type("a", "Alpha", { roles: [role("Auditor", { presetId: "p1", level: "eleve", maxAtOnce: 2, isolation: "shared" }), role("Writer", { maxAtOnce: 1 }), role("Scout")] })]);
+    await show();
+    await vi.waitFor(() => expect(host.querySelector('[data-workflow-lane="Auditor"]')?.textContent).toContain("Reviewer preset · High · up to 2 at once · shared worktree"));
+    expect(host.querySelector('[data-workflow-lane="Writer"]')?.textContent).toContain("Fleet's kit · one at a time");
+    expect(host.querySelector('[data-workflow-lane="Scout"]')?.textContent).toContain("Fleet's kit");
+    expect(lanes()).toEqual(["Auditor", "Writer", "Scout"]);
+  });
+
+  it("shows a lane's fields as stored in its panel, the level as the interface says it", async () => {
     seedPresets([preset("p1", "Reviewer preset")]);
     seed([type("a", "Alpha", { roles: [role("Auditor", { description: "Reads", presetId: "p1", level: "eleve", maxAtOnce: 2, isolation: "shared" })] })]);
     await show();
-    await goTo("roster");
+    expect(panel()).toBeNull();
+    await openLane("Auditor");
+    expect(panel()?.dataset.workflowPanel).toBe("lane");
     await vi.waitFor(() => expect(combo("[data-role-preset]").textContent).toBe("Reviewer preset"));
     expect(input(`${card("Auditor")} [data-role-name]`).value).toBe("Auditor");
     expect(textarea(card("Auditor")).value).toBe("Reads");
@@ -564,22 +592,36 @@ describe("Roster", () => {
     expect(combo("[data-role-isolation]").textContent).toBe("Shared in a phase");
   });
 
-  it("titles each card by its role's name, and says what the name is for once, not on every card", async () => {
+  it("closes the panel with its X and with Escape, which the page does not take", async () => {
+    seed([type("a", "Alpha", { roles: [role("Auditor")] })]);
+    await show();
+    await openLane("Auditor");
+    expect(panel()).not.toBeNull();
+    await press(byLabel("Close"));
+    expect(panel()).toBeNull();
+    await openLane("Auditor");
+    const outer = vi.fn();
+    document.addEventListener("keydown", outer);
+    await act(async () => void byLabel("Edit the lane Auditor").dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+    document.removeEventListener("keydown", outer);
+    expect(panel()).toBeNull();
+    expect(outer).not.toHaveBeenCalled();
+  });
+
+  it("titles the card by the lane's name, and says what the name is for once, as a placeholder", async () => {
     seed([type("a", "Alpha", { roles: [role("Auditor"), role("Fixer"), role("Verifier")] })]);
     await show();
-    await goTo("roster");
-    expect([...host.querySelectorAll("[data-card-title]")].map((h) => h.textContent)).toEqual(["Auditor", "Fixer", "Verifier"]);
-    // The Name field keeps the name editable, with the one line a placeholder: no hint under each of the cards.
+    await openLane("Fixer");
+    expect([...host.querySelectorAll("[data-card-title]")].map((h) => h.textContent)).toEqual(["Fixer"]);
     expect(input(`${card("Fixer")} [data-role-name]`).placeholder).toBe("Name a plan uses");
-    expect(host.textContent).not.toContain("A plan names the role by it");
-    expect(host.querySelector("[data-roster-hint]") ?? host.textContent).toContain("Roles a plan may use, each on one of this repo's presets");
+    expect(host.textContent).toContain("Each lane is a role");
   });
 
   it("offers the repo's presets and none, and says Preset deleted for one the repo no longer has", async () => {
     seedPresets([preset("p1", "Frontend"), preset("p2", "Backend")]);
     seed([type("a", "Alpha", { roles: [role("Auditor", { presetId: "gone" })] })]);
     await show();
-    await goTo("roster");
+    await openLane("Auditor");
     await vi.waitFor(() => expect(combo("[data-role-preset]").textContent).toBe("Preset deleted"));
     expect(await optionsOf("[data-role-preset]")).toEqual(["The Fleet's own kit", "Frontend", "Backend", "Preset deleted"]);
     await pick("[data-role-preset]", "Backend");
@@ -592,7 +634,7 @@ describe("Roster", () => {
   it("saves the level as the router's internal value, and the plan's again as none", async () => {
     seed([type("a", "Alpha", { roles: [role("Auditor")] })]);
     await show();
-    await goTo("roster");
+    await openLane("Auditor");
     expect(await optionsOf("[data-role-level]")).toEqual(["The plan's", "Low", "Medium", "High", "Extreme"]);
     await pick("[data-role-level]", "Low");
     await vi.waitFor(() => expect(savedType("a").roles[0].level).toBe("faible"));
@@ -605,7 +647,7 @@ describe("Roster", () => {
   it("saves the cap and the isolation, and refuses a cap that is not a whole number", async () => {
     seed([type("a", "Alpha", { roles: [role("Auditor")] })]);
     await show();
-    await goTo("roster");
+    await openLane("Auditor");
     await typeAndLeave(input("[data-role-max]"), "3");
     await vi.waitFor(() => expect(savedType("a").roles[0].maxAtOnce).toBe(3));
     await typeAndLeave(input("[data-role-max]"), "-1");
@@ -616,64 +658,103 @@ describe("Roster", () => {
     expect(host.querySelector("[data-role-isolation]")?.textContent).toContain("share a worktree");
   });
 
-  it("renames a role in the phases that name it, refuses a name the roster has or a blank one", async () => {
+  it("renames a lane in the phases that name it, refuses a name the roster has or a blank one, the panel staying on it", async () => {
     seed([type("a", "Alpha", { roles: [role("Auditor"), role("Scout")], phases: [phase("Audit", { roles: ["Auditor", "Scout"] })] })]);
     await show();
-    await goTo("roster");
-    const nameOf = (role: string) => input(`${card(role)} [data-role-name]`);
+    await openLane("Scout");
+    const nameOf = (name: string) => input(`${card(name)} [data-role-name]`);
     await typeAndLeave(nameOf("Scout"), "auditor");
     await vi.waitFor(() => expect(host.querySelector(`${card("Scout")} [data-role-name]`)?.textContent).toContain("already has a role named auditor"));
     await typeAndLeave(nameOf("Scout"), "  ");
     await vi.waitFor(() => expect(host.querySelector(`${card("Scout")} [data-role-name]`)?.textContent).toContain("A role needs a name"));
     expect(savedType("a").roles.map((r) => r.name)).toEqual(["Auditor", "Scout"]);
     await typeAndLeave(nameOf("Scout"), "Explorer");
-    await vi.waitFor(() => expect(roles()).toEqual(["Auditor", "Explorer"]));
+    await vi.waitFor(() => expect(lanes()).toEqual(["Auditor", "Explorer"]));
     expect(savedType("a").phases[0].roles).toEqual(["Auditor", "Explorer"]);
+    expect(panel()?.querySelector(card("Explorer"))).not.toBeNull();
   });
 
-  it("moves a role up and down, the ends not moving, and removes one from the roster and the phases", async () => {
+  it("moves a lane up and down, the panel following it, and removes one from the roster and the phases, closing the panel", async () => {
     seed([type("a", "Alpha", { roles: [role("One"), role("Two"), role("Three")], phases: [phase("Run", { roles: ["One", "Two", "Three"] })] })]);
     await show();
-    await goTo("roster");
-    expect(byLabel("Move One up").disabled).toBe(true);
+    await openLane("Three");
     expect(byLabel("Move Three down").disabled).toBe(true);
     await press(byLabel("Move Three up"));
-    await vi.waitFor(() => expect(roles()).toEqual(["One", "Three", "Two"]));
-    await press(byLabel("Move One down"));
-    await vi.waitFor(() => expect(roles()).toEqual(["Three", "One", "Two"]));
+    await vi.waitFor(() => expect(lanes()).toEqual(["One", "Three", "Two"]));
+    await vi.waitFor(() => expect(panel()?.querySelector(card("Three"))).not.toBeNull());
+    await press(byLabel("Move Three up"));
+    await vi.waitFor(() => expect(lanes()).toEqual(["Three", "One", "Two"]));
+    expect(byLabel("Move Three up").disabled).toBe(true);
     expect(savedType("a").roles.map((r) => r.name)).toEqual(["Three", "One", "Two"]);
+    await openLane("One");
     await press(byLabel("Remove One"));
-    await vi.waitFor(() => expect(roles()).toEqual(["Three", "Two"]));
+    await vi.waitFor(() => expect(lanes()).toEqual(["Three", "Two"]));
+    expect(panel()).toBeNull();
     expect(savedType("a").roles.map((r) => r.name)).toEqual(["Three", "Two"]);
     expect(savedType("a").phases[0].roles).toEqual(["Two", "Three"]);
   });
 });
 
-describe("Phases", () => {
-  const phases = () => [...host.querySelectorAll<HTMLElement>("[data-phase]")].map((p) => p.dataset.phase);
+describe("Workflow: phases", () => {
+  const phases = () => [...host.querySelectorAll<HTMLElement>("[data-workflow-phase]")].map((p) => p.dataset.workflowPhase);
   const card = (title: string) => `[data-phase="${title}"]`;
-  const box = (title: string, name: string) => host.querySelector<HTMLElement>(`${card(title)} [data-role-box="${name}"] [role="checkbox"]`)!;
+  const cell = (lane: string, title: string) => host.querySelector<HTMLElement>(`[data-workflow-cell="${lane}|${title}"]`)!;
+  const panel = () => host.querySelector<HTMLElement>("[data-workflow-panel]");
+  const openPhase = (title: string) => press(byLabel(`Edit the phase ${title}`));
 
-  it("says there are no phases yet, and adds one at the end, under a free title, with no roles and no gate", async () => {
+  it("draws a type with no phases as one Whole mission column, and says what a phase would add", async () => {
+    seed([type("a", "Alpha", { roles: [role("Auditor")] })]);
+    await show();
+    expect(phases()).toEqual([]);
+    expect(host.querySelector("table")?.textContent).toContain("Whole mission");
+    expect(host.textContent).toContain("No phases: every lane works from the start");
+  });
+
+  it("adds a phase at the end under a free title, with no roles and no gate, its panel open; the columns stand with no lane yet", async () => {
     seed([type("a", "Alpha")]);
     await show();
-    await goTo("phases");
-    expect(host.querySelector("[data-phases-empty]")?.textContent).toContain("No phases yet");
     await press(host.querySelector("[data-add-phase]")!);
     await vi.waitFor(() => expect(phases()).toEqual(["New phase"]));
+    expect(panel()?.dataset.workflowPanel).toBe("phase");
+    expect(host.querySelector("td[data-workflow-empty]")?.textContent).toContain("No lanes yet");
     await press(host.querySelector("[data-add-phase]")!);
     await vi.waitFor(() => expect(phases()).toEqual(["New phase", "New phase (2)"]));
     expect(savedType("a").phases).toEqual([phase("New phase"), phase("New phase (2)")]);
   });
 
-  it("saves a phase's goal and gate when each is left, and its title, refusing one the flow has or a blank", async () => {
-    seed([type("a", "Alpha", { phases: [phase("Capture"), phase("Audit")] })]);
+  it("numbers the phases in order and marks those with a gate, its question for a screen reader", async () => {
+    seed([type("a", "Alpha", { roles: [role("Auditor")], phases: [phase("Capture", { gate: "Is this your app?" }), phase("Audit")] })]);
     await show();
-    await goTo("phases");
+    const head = (title: string) => host.querySelector<HTMLElement>(`[data-workflow-phase="${title}"]`)!;
+    expect(head("Capture").textContent).toContain("1");
+    expect(head("Capture").querySelector("[data-workflow-gate]")?.textContent).toContain("Gate: Is this your app?");
+    expect(head("Audit").textContent).toContain("2");
+    expect(head("Audit").querySelector("[data-workflow-gate]")).toBeNull();
+  });
+
+  it("turns a lane on and off in a phase with its cell, kept in the roster's order", async () => {
+    seed([type("a", "Alpha", { roles: [role("Harness"), role("Auditor"), role("Writer")], phases: [phase("Audit", { roles: ["Writer"] })] })]);
+    await show();
+    expect(cell("Writer", "Audit").getAttribute("aria-checked")).toBe("true");
+    expect(cell("Harness", "Audit").getAttribute("aria-checked")).toBe("false");
+    expect(cell("Harness", "Audit").getAttribute("aria-label")).toBe("Harness works in Audit");
+    await press(cell("Harness", "Audit"));
+    await vi.waitFor(() => expect(savedType("a").phases[0].roles).toEqual(["Harness", "Writer"]));
+    await vi.waitFor(() => expect(cell("Harness", "Audit").getAttribute("aria-checked")).toBe("true"));
+    await press(cell("Writer", "Audit"));
+    await vi.waitFor(() => expect(savedType("a").phases[0].roles).toEqual(["Harness"]));
+  });
+
+  it("saves a phase's goal and gate in its panel, and its title, refusing one the flow has or a blank; the panel lists no lanes", async () => {
+    seed([type("a", "Alpha", { roles: [role("Auditor")], phases: [phase("Capture"), phase("Audit")] })]);
+    await show();
+    await openPhase("Capture");
+    expect(host.querySelector(`${card("Capture")} [data-phase-roles]`)).toBeNull();
     await typeAndLeave(textarea(card("Capture")), "Shoot each story");
     await vi.waitFor(() => expect(savedType("a").phases[0].goal).toBe("Shoot each story"));
     await typeAndLeave(host.querySelector<HTMLInputElement>(`${card("Capture")} input[placeholder="Is this your app?"]`)!, "Is this your app?");
     await vi.waitFor(() => expect(savedType("a").phases[0].gate).toBe("Is this your app?"));
+    await openPhase("Audit");
     const title = (name: string) => input(`${card(name)} [data-phase-title]`);
     await typeAndLeave(title("Audit"), "capture");
     await vi.waitFor(() => expect(host.querySelector(`${card("Audit")} [data-phase-title]`)?.textContent).toContain("already has a phase titled capture"));
@@ -684,36 +765,30 @@ describe("Phases", () => {
     await vi.waitFor(() => expect(phases()).toEqual(["Capture", "Review"]));
   });
 
-  it("ticks the roster's roles for a phase, kept in the roster's order, and only those", async () => {
-    seed([type("a", "Alpha", { roles: [role("Harness"), role("Auditor"), role("Writer")], phases: [phase("Audit", { roles: ["Writer"] })] })]);
+  it("moves a phase, the panel following it, and removes one, closing the panel", async () => {
+    seed([type("a", "Alpha", { roles: [role("Auditor")], phases: [phase("One"), phase("Two"), phase("Three")] })]);
     await show();
-    await goTo("phases");
-    expect(host.querySelectorAll(`${card("Audit")} [data-role-box]`)).toHaveLength(3);
-    expect(box("Audit", "Writer").getAttribute("aria-checked")).toBe("true");
-    expect(box("Audit", "Harness").getAttribute("aria-checked")).toBe("false");
-    await press(box("Audit", "Harness"));
-    await vi.waitFor(() => expect(savedType("a").phases[0].roles).toEqual(["Harness", "Writer"]));
-    await press(box("Audit", "Writer"));
-    await vi.waitFor(() => expect(savedType("a").phases[0].roles).toEqual(["Harness"]));
-  });
-
-  it("asks for roles in the roster first when there are none to tick", async () => {
-    seed([type("a", "Alpha", { phases: [phase("Audit")] })]);
-    await show();
-    await goTo("phases");
-    expect(host.querySelector(`${card("Audit")} [data-phase-roles]`)?.textContent).toContain("Add roles to the roster");
-  });
-
-  it("moves a phase up and down, and removes one", async () => {
-    seed([type("a", "Alpha", { phases: [phase("One"), phase("Two"), phase("Three")] })]);
-    await show();
-    await goTo("phases");
-    expect(byLabel("Move One up").disabled).toBe(true);
+    await openPhase("Three");
     expect(byLabel("Move Three down").disabled).toBe(true);
     await press(byLabel("Move Three up"));
     await vi.waitFor(() => expect(phases()).toEqual(["One", "Three", "Two"]));
+    await vi.waitFor(() => expect(panel()?.querySelector(card("Three"))).not.toBeNull());
+    await openPhase("One");
     await press(byLabel("Remove One"));
     await vi.waitFor(() => expect(phases()).toEqual(["Three", "Two"]));
+    expect(panel()).toBeNull();
     expect(savedType("a").phases.map((p) => p.title)).toEqual(["Three", "Two"]);
+  });
+});
+
+describe("Generic", () => {
+  it("draws how a Generic Fleet runs, in four steps, and what a fleet type adds", async () => {
+    await show();
+    const steps = [...host.querySelectorAll("[data-generic-flow] li")].map((li) => li.textContent ?? "");
+    expect(steps).toHaveLength(4);
+    expect(steps[0]).toContain("It plans with you");
+    expect(steps[2]).toContain("Each owner gets a lane");
+    expect(steps[3]).toContain("The Manager merges");
+    expect(host.querySelector("[data-fleet-type-generic]")?.textContent).toContain("A fleet type sets this up in advance");
   });
 });

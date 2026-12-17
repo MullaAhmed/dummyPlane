@@ -113,6 +113,7 @@ describe("the Fleets section in the Settings page", () => {
   });
 
   it("leaves an Escape in the name field to the field, which puts its stored name back, the page staying open", async () => {
+    await act(async () => void document.querySelector<HTMLElement>('[data-fleet-type-tab="general"]')!.click());
     const field = nameField();
     await act(async () => field.focus());
     await act(async () => {

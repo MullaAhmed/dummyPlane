@@ -1,13 +1,10 @@
-import { Plus } from "lucide-react";
 import { Choice } from "@/agentPresets/PresetEditor";
 import type { AgentPreset } from "@/agentPresets/types";
-import { EmptyState } from "@/components/EmptyState";
-import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { LEVELS, readLevel, type Level } from "@/mission/router";
 import { CommitField, Field, ListCard } from "./fields";
 import { fleetTypesMessages } from "./messages";
-import { addedRole, changeRole, moved, removeRole } from "./rosterEdit";
+import { changeRole, moved, removeRole } from "./rosterEdit";
 import { fleetTypeErrorText, saveFleetType } from "./save";
 import type { FleetRole, FleetType } from "./types";
 
@@ -18,41 +15,11 @@ const LEVEL_KEYS = Object.keys(LEVELS) as Level[];
 const NAME_REFUSALS = ["blankRole", "roleTooLong", "roleTwice"] as const;
 
 /**
- * A type's roster: one card per role, in order (the order of the plan's `role` list). Each change is computed from the
- * type as the store holds it now and saved at once; a role renamed is renamed in the phases that name it, a role
- * removed leaves them.
+ * One lane of a fleet type (a role of its roster), edited in the workflow's panel: its name, what it does, its agent
+ * preset, its level, how many of its agents work at once and its worktree. Each change is computed from the type as the
+ * store holds it now and saved at once; a role renamed is renamed in the phases that name it, a role removed leaves them.
  */
-export function RosterTab(props: { projectId: string; type: FleetType; presets: readonly AgentPreset[]; presetsReady: boolean }) {
-  const { projectId, type } = props;
-  const t = useMessages(fleetTypesMessages).roster;
-  const save = (change: Parameters<typeof saveFleetType>[2], inline?: Parameters<typeof saveFleetType>[3]) => saveFleetType(projectId, type.id, change, inline);
-  return (
-    <div className="flex max-w-2xl flex-col gap-4">
-      <p className="text-(length:--text-ui) leading-5 text-pretty text-dp-text-2">{t.hint}</p>
-      {type.roles.length === 0 ? (
-        <div data-roster-empty>
-          <EmptyState place="list">{t.none}</EmptyState>
-        </div>
-      ) : (
-        <ul aria-label={t.list} className="flex flex-col gap-3">
-          {type.roles.map((role, index) => (
-            <li key={role.name}>
-              <RoleCard {...props} role={role} index={index} count={type.roles.length} save={save} />
-            </li>
-          ))}
-        </ul>
-      )}
-      <div>
-        <Button type="button" variant="outline" size="sm" data-add-role onClick={() => void save((latest) => ({ roles: addedRole(latest, t.newName) }))}>
-          <Plus data-icon="inline-start" />
-          {t.add}
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-function RoleCard(props: {
+export function RoleCard(props: {
   projectId: string;
   type: FleetType;
   role: FleetRole;
@@ -61,6 +28,9 @@ function RoleCard(props: {
   presets: readonly AgentPreset[];
   presetsReady: boolean;
   save: (change: Parameters<typeof saveFleetType>[2], inline?: Parameters<typeof saveFleetType>[3]) => ReturnType<typeof saveFleetType>;
+  /** Told once the role moved or was removed: the workflow's panel follows it. */
+  onMoved?: (by: -1 | 1) => void;
+  onRemoved?: () => void;
 }) {
   const { role, index, save } = props;
   const t = useMessages(fleetTypesMessages);
@@ -86,8 +56,14 @@ function RoleCard(props: {
       moveUp={r.moveUp(role.name)}
       moveDown={r.moveDown(role.name)}
       remove={r.remove(role.name)}
-      onMove={(by) => void save((latest) => ({ roles: moved(latest.roles, index, by) }))}
-      onRemove={() => void save((latest) => removeRole(latest, index))}
+      onMove={(by) => {
+        void save((latest) => ({ roles: moved(latest.roles, index, by) }));
+        props.onMoved?.(by);
+      }}
+      onRemove={() => {
+        void save((latest) => removeRole(latest, index));
+        props.onRemoved?.();
+      }}
       head={
         <Field label={r.name} data-role-name="">
           {({ id, describedBy }) => (
