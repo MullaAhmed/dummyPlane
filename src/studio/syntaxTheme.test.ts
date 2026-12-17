@@ -17,6 +17,7 @@ const PALETTES: Record<ThemeChoice, string> = {
   calm: ':root[data-palette="calm"]',
   electric: ':root[data-palette="electric"]',
   expressive: ':root, :root[data-palette="expressive"]',
+  glass: ':root[data-palette="glass"]',
 };
 
 const HUES: SyntaxHue[] = ["red", "green", "yellow", "blue", "magenta", "cyan"];
@@ -110,8 +111,8 @@ describe("syntax colors made for each palette (P1-10)", () => {
   });
 
   it("gives each palette its own style, so a palette switch recolors the code", () => {
-    const [calm, electric, expressive] = (["calm", "electric", "expressive"] as const).map((p) => syntaxStyleFor(p).style([tags.keyword]));
-    expect(new Set([calm, electric, expressive]).size).toBe(3);
+    const styles = (Object.keys(PALETTES) as ThemeChoice[]).map((p) => syntaxStyleFor(p).style([tags.keyword]));
+    expect(new Set(styles).size).toBe(Object.keys(PALETTES).length);
   });
 
   it("no longer reads One Dark or CodeMirror's default highlighting", () => {

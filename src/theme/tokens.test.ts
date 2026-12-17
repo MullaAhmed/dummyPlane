@@ -10,6 +10,7 @@ export const PALETTE_SELECTORS = {
   calm: ':root[data-palette="calm"]',
   electric: ':root[data-palette="electric"]',
   expressive: ':root, :root[data-palette="expressive"]',
+  glass: ':root[data-palette="glass"]',
 } as const;
 export type PaletteId = keyof typeof PALETTE_SELECTORS;
 
@@ -18,9 +19,10 @@ const MAIN: Record<PaletteId, Record<string, string>> = {
   calm: { "--dp-canvas": "#EDE3CC", "--dp-secondary": "#173F32", "--dp-accent": "#173F32" },
   electric: { "--dp-canvas": "#263CF5", "--dp-secondary": "#F4F4F1", "--dp-accent": "#F4F4F1" },
   expressive: { "--dp-canvas": "#101014", "--dp-secondary": "#F4F4F1", "--dp-accent": "#F4F4F1" },
+  glass: { "--dp-canvas": "#0E1016", "--dp-secondary": "#F4F4F1", "--dp-accent": "#F4F4F1" },
 };
 
-const SCHEME: Record<PaletteId, "light" | "dark"> = { calm: "light", electric: "dark", expressive: "dark" };
+const SCHEME: Record<PaletteId, "light" | "dark"> = { calm: "light", electric: "dark", expressive: "dark", glass: "dark" };
 
 /** Every token the components read, in each palette. */
 const REQUIRED = [
@@ -34,6 +36,23 @@ const SURFACES = ["--dp-canvas", "--dp-surface", "--dp-card", "--dp-terminal", "
 
 /** Retired effects: kept as no-ops in the shared block until no component reads them, defined by no palette. */
 const RETIRED = { "--dp-glow-1": "transparent", "--dp-glow-2": "transparent", "--dp-glow-3": "transparent" };
+
+/** A selector list's selectors, split at its own commas, not at those inside `:is(…)` or `:not(…)`. */
+function topLevel(selectors: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < selectors.length; i++) {
+    if (selectors[i] === "(") depth++;
+    else if (selectors[i] === ")") depth--;
+    else if (selectors[i] === "," && depth === 0) {
+      parts.push(selectors.slice(start, i));
+      start = i + 1;
+    }
+  }
+  parts.push(selectors.slice(start));
+  return parts.map((s) => s.trim()).filter(Boolean);
+}
 
 /** The red, green, blue and alpha of an `rgba(r,g,b,a)` token. */
 function rgba(value: string): [number, number, number, number] {
@@ -107,7 +126,7 @@ describe("design tokens", () => {
       const block = cssBlock(tokens, PALETTE_SELECTORS[palette]);
       for (const name of Object.keys(RETIRED)) expect(block, `${palette} ${name}`).not.toHaveProperty(name);
     }
-    expect(index).not.toMatch(/--dp-glow|--dp-glass-hi|--dp-glass-edge|radial-gradient/);
+    expect(index).not.toMatch(/--dp-glow|--dp-glass-hi|radial-gradient/);
   });
 
   it("keeps the accent PALETTES carries (what the wires are drawn in) the same as --dp-accent", () => {
@@ -116,7 +135,7 @@ describe("design tokens", () => {
     }
   });
 
-  it("declares the color scheme of each palette: calm light, electric and expressive dark", () => {
+  it("declares the color scheme of each palette: calm light, electric, expressive and glass dark", () => {
     for (const palette of Object.keys(SCHEME) as PaletteId[]) expect(schemeOf(palette), palette).toBe(SCHEME[palette]);
   });
 
@@ -153,15 +172,37 @@ describe("design tokens", () => {
     expect(tokens).not.toMatch(/Argile|Ivoire/);
   });
 
-  it("keeps every surface opaque in each palette: no glass tokens, no blur but the radial dial's, no transparency fallback", () => {
+  it("keeps every ground token opaque in each palette, and glass to the radial dial and the Glass palette alone", () => {
     for (const palette of Object.keys(PALETTE_SELECTORS) as PaletteId[]) {
       const t = cssBlock(tokens, PALETTE_SELECTORS[palette]);
       for (const name of SURFACES) expect(t[name], `${palette} ${name}`).toMatch(/^#[0-9A-Fa-f]{6}$/);
     }
-    // The one blur, the user's choice: the radial dial's glass, shared by the three palettes.
+    // The blurs, both the user's choice: the radial dial's glass, shared by every palette, and the Glass palette's own
+    // block (its panes and its ground). Outside them, no glass token, no blur, no transparency fallback.
     const dialGlass = /--dp-dial-glass: blur\(\d+px\) saturate\([\d.]+\);/;
     expect(cssBlock(tokens, ":root")["--dp-dial-glass"]).toMatch(/^blur\(\d+px\) saturate\([\d.]+\)$/);
-    expect(tokens.replace(dialGlass, "")).not.toMatch(/--dp-glass|--dp-blur|--dp-head\b|data-transparency|prefers-reduced-transparency|blur\(/);
+    const glassBlocks = /:root\[data-palette="glass"\][^{]*\{[^}]*\}/g;
+    const code = tokens.replace(/\/\*[\s\S]*?\*\//g, "");
+    expect(code.replace(dialGlass, "").replace(glassBlocks, "")).not.toMatch(/--dp-glass|--dp-blur|--dp-head\b|data-transparency|prefers-reduced-transparency|blur\(/);
+    const glass = cssBlock(tokens, PALETTE_SELECTORS.glass);
+    for (const name of ["--dp-glass-blur", "--dp-glass-blur-node"]) expect(glass[name], name).toMatch(/^blur\(\d+px\) saturate\([\d.]+\)$/);
+  });
+
+  it("lays the glass in index.css only under the Glass palette, and never on an ancestor of a pane", () => {
+    // Every rule that reads a --dp-glass-* or --dp-ground-* token is scoped to the Glass palette.
+    const bare = index.replace(/\/\*[\s\S]*?\*\//g, "");
+    for (const [, selectors, body] of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      if (!/--dp-(glass|ground)-/.test(body)) continue;
+      for (const selector of topLevel(selectors)) {
+        expect(selector, "a glass rule").toMatch(/^:root\[data-palette="glass"\]/);
+      }
+    }
+    // The ground's picture and its blur are on a pseudo-element under everything: .dp-ambient itself, the ancestor of
+    // every pane, carries no filter, opacity, mask or clip, which would make it their backdrop root.
+    const ambient = /:root\[data-palette="glass"\] \.dp-ambient \{([^}]*)\}/.exec(bare);
+    expect(ambient?.[1]).toMatch(/background-color: transparent;/);
+    expect(ambient?.[1]).not.toMatch(/filter|opacity|mask|clip|isolation/);
+    expect(bare).toMatch(/:root\[data-palette="glass"\] \.dp-ambient::before \{[^}]*filter: blur\(var\(--dp-ground-blur\)\);/);
   });
 
   it("offers raised surfaces built on these tokens: the opaque surface, a hairline and the float shadow, nothing blurred", () => {

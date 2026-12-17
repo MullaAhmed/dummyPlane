@@ -83,11 +83,11 @@ it("fades on a one-shot class, never a transition on the editor's lines", () => 
   expect(readSource("index.css")).toMatch(/@keyframes dp-flash-out \{\s*from \{\s*background-color: var\(--dp-accent-soft\);\s*\}\s*\}/);
 });
 
-it("recolors the code at once when the palette changes, between the two dark palettes too", async () => {
+it("recolors the code at once when the palette changes, between the dark palettes too", async () => {
   const before = themeStore.getState().choice;
   const keyword = () => highlightingFor(view().state, [tags.keyword]);
   try {
-    for (const palette of ["electric", "calm", "expressive"] as ThemeChoice[]) {
+    for (const palette of ["electric", "calm", "expressive", "glass"] as ThemeChoice[]) {
       await act(async () => themeStore.setState({ choice: palette }));
       expect(keyword(), palette).toBe(syntaxStyleFor(palette).style([tags.keyword]));
       expect(view().state.facet(EditorView.darkTheme), palette).toBe(palette !== "calm");

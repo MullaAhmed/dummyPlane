@@ -7,7 +7,16 @@ import { cssBlock, readSource } from "@/theme/cssBlocks";
 import { followPalette, TERMINAL_THEMES, terminalThemeFor, type TerminalTheme } from "./terminalTheme";
 
 const tokens = readSource("theme/tokens.css");
-const PALETTE_NAMES: ThemeChoice[] = ["calm", "electric", "expressive"];
+const PALETTE_NAMES: ThemeChoice[] = ["calm", "electric", "expressive", "glass"];
+/** The palettes whose colors are their own: Frosted Glass keeps expressive's ink, hues and body. */
+const OWN_PALETTES: ThemeChoice[] = ["calm", "electric", "expressive"];
+/** The token blocks of tokens.css, one per palette (expressive's is also the default `:root`). */
+const SELECTORS: Record<ThemeChoice, string> = {
+  calm: ':root[data-palette="calm"]',
+  electric: ':root[data-palette="electric"]',
+  expressive: ':root, :root[data-palette="expressive"]',
+  glass: ':root[data-palette="glass"]',
+};
 const HUES = ["red", "green", "yellow", "blue", "magenta", "cyan"] as const;
 const bright = (name: string) => `bright${name[0].toUpperCase()}${name.slice(1)}` as keyof TerminalTheme;
 /** The 16 ANSI colors, in xterm's order. */
@@ -19,16 +28,11 @@ const ANSI = [
 const FAINT = 0.5;
 
 it("draws xterm on the node's body color in every palette, dark in each", () => {
-  const selectors = {
-    calm: ':root[data-palette="calm"]',
-    electric: ':root[data-palette="electric"]',
-    expressive: ':root, :root[data-palette="expressive"]',
-  } as const;
-  for (const [palette, selector] of Object.entries(selectors) as [keyof typeof selectors, string][]) {
-    expect(cssBlock(tokens, selector)["--dp-terminal"]).toBe(terminalThemeFor(palette).background);
+  for (const palette of PALETTE_NAMES) {
+    expect(cssBlock(tokens, SELECTORS[palette])["--dp-terminal"], palette).toBe(terminalThemeFor(palette).background);
     expect(luminance(terminalThemeFor(palette).background), palette).toBeLessThan(0.05);
   }
-  expect(Object.keys(TERMINAL_THEMES).sort()).toEqual(PALETTE_NAMES);
+  expect(Object.keys(TERMINAL_THEMES).sort()).toEqual([...PALETTE_NAMES].sort());
 });
 
 it("leaves none of xterm's default colors: each palette sets the same full theme, in hex", () => {
@@ -45,7 +49,7 @@ it("leaves none of xterm's default colors: each palette sets the same full theme
 });
 
 it("writes the text, the cursor and the selected text in the palette's light color", () => {
-  const light = { calm: "#EDE3CC", electric: "#F4F4F1", expressive: "#F4F4F1" };
+  const light = { calm: "#EDE3CC", electric: "#F4F4F1", expressive: "#F4F4F1", glass: "#F4F4F1" };
   for (const palette of PALETTE_NAMES) {
     const t = terminalThemeFor(palette);
     expect([t.foreground, t.cursor, t.selectionForeground, t.brightWhite], palette).toEqual(Array(4).fill(light[palette]));
@@ -129,15 +133,10 @@ describe("colors made for each palette, still red, green, yellow…", () => {
   });
 
   it("gives red, green and yellow, normal and bright, the hue of the palette's danger, ok and wait (within 10°)", () => {
-    const selectors: Record<ThemeChoice, string> = {
-      calm: ':root[data-palette="calm"]',
-      electric: ':root[data-palette="electric"]',
-      expressive: ':root, :root[data-palette="expressive"]',
-    };
     const STATUS = { red: "--dp-danger", green: "--dp-ok", yellow: "--dp-wait" } as const;
     for (const palette of PALETTE_NAMES) {
       const t = terminalThemeFor(palette);
-      const block = cssBlock(tokens, selectors[palette]);
+      const block = cssBlock(tokens, SELECTORS[palette]);
       for (const [name, token] of Object.entries(STATUS) as [keyof typeof STATUS, string][]) {
         for (const key of [name, bright(name)]) {
           const gap = Math.abs(oklch(t[key]).h - oklch(block[token]).h);
@@ -171,9 +170,14 @@ describe("colors made for each palette, still red, green, yellow…", () => {
 
   it("tunes each palette's colors its own way: no color is shared by two palettes but the off-white", () => {
     for (const name of ANSI.filter((name) => name !== "brightWhite")) {
-      const values = PALETTE_NAMES.map((palette) => terminalThemeFor(palette)[name]);
-      expect(new Set(values).size, name).toBe(3);
+      const values = OWN_PALETTES.map((palette) => terminalThemeFor(palette)[name]);
+      expect(new Set(values).size, name).toBe(OWN_PALETTES.length);
     }
+  });
+
+  it("gives Frosted Glass expressive's whole theme, as a copy of its own", () => {
+    expect(terminalThemeFor("glass")).toEqual(terminalThemeFor("expressive"));
+    expect(TERMINAL_THEMES.glass).not.toBe(TERMINAL_THEMES.expressive);
   });
 
   it("draws the scrollbar in the light color at the alphas of the app's own scrollbars", () => {

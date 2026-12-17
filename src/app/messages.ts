@@ -9,6 +9,8 @@ export const appMessages = defineMessages(
     logsFailed: "Could not open the logs folder",
     dataFailed: "Could not open the data folder",
     settingNotSaved: "Could not save the setting",
+    /** The Glass palette's background: a picture the user chose that was refused (not an image, too large, unreadable). */
+    groundImportFailed: "Could not use this picture as the background",
     /** A setting already applied on screen, whose saving failed. */
     settingForNow: "It applies for now; dummyPlane will not remember it after a restart",
     upToDate: "dummyPlane is up to date",

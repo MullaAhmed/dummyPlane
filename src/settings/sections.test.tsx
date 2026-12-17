@@ -12,6 +12,7 @@ import { finishAlertsStore } from "@/app/finishAlertsSetting";
 import { modelRouterStore } from "@/app/modelRouterSetting";
 import { readLadders } from "@/mission/router";
 import { subagentSettingsStore } from "@/app/subagentSettings";
+import { DEFAULT_GROUND_SETTINGS, groundStore } from "@/app/ground";
 import { themeStore } from "@/app/theme";
 import { updatesStore } from "@/app/updates";
 import { fleetAgentStore } from "@/fleet/fleetAgent";
@@ -68,11 +69,8 @@ const names = (content: HTMLElement) => [...content.querySelectorAll("label span
 
 it("holds every setting the gear menu offered, each in its section", async () => {
   const expected: Record<string, string[]> = {
-    // General holds what five sections held: the theme, the alerts, the canvas's layout, the updates and help.
+    // General holds what four sections held: the alerts, the canvas's layout, the updates and help.
     general: [
-      "Calm and Playful",
-      "Electric and Energetic",
-      "Dark and Expressive",
       "Windows notifications",
       "Go to agents that ask",
       "Alert when an agent finishes",
@@ -84,6 +82,8 @@ it("holds every setting the gear menu offered, each in its section", async () =>
       "Open the logs folder",
     ],
     agents: ["Default agent", "Sub-agents as terminals", "Stop finished agents", "Model router"],
+    // Themes: the palettes, out of General since the Glass palette brought its background.
+    themes: ["Calm and Playful", "Electric and Energetic", "Dark and Expressive", "Frosted Glass"],
   };
   for (const [section, wanted] of Object.entries(expected)) {
     const text = (await show(section as SettingsSectionId)).textContent ?? "";
@@ -94,14 +94,38 @@ it("holds every setting the gear menu offered, each in its section", async () =>
   expect((await show("general")).querySelector('[data-setting="arrange-layout"] [role="combobox"]')?.textContent).toBe("Grid");
 });
 
-describe("Appearance", () => {
-  it("offers the three palettes as one choice, the current one marked", async () => {
+describe("Themes", () => {
+  it("offers the four palettes as one choice, the current one marked, and no background under another palette than Glass", async () => {
     themeStore.setState({ choice: "electric" });
-    const content = await show("general");
+    const content = await show("themes");
     const options = [...content.querySelectorAll<HTMLElement>("[data-palette-choice]")];
-    expect(options.map((option) => option.getAttribute("aria-label"))).toEqual(["Calm and Playful", "Electric and Energetic", "Dark and Expressive"]);
-    expect(options.map((option) => option.getAttribute("aria-checked"))).toEqual(["false", "true", "false"]);
+    expect(options.map((option) => option.getAttribute("aria-label"))).toEqual(["Calm and Playful", "Electric and Energetic", "Dark and Expressive", "Frosted Glass"]);
+    expect(options.map((option) => option.getAttribute("aria-checked"))).toEqual(["false", "true", "false", "false"]);
     expect(names(content)).not.toContain(undefined);
+    expect(content.querySelector("[data-ground-preview]")).toBeNull();
+    expect((await show("general")).querySelector("[data-palette-choice]")).toBeNull();
+  });
+
+  it("shows Glass's background under Glass: the built-in grounds, Choose image…, Dim; the picture, Remove and Blur once one is kept", async () => {
+    themeStore.setState({ choice: "glass" });
+    groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS, imageUrl: null });
+    let content = await show("themes");
+    expect(content.querySelector("[data-ground-preview]")).not.toBeNull();
+    const grounds = () => [...content.querySelectorAll<HTMLElement>("[data-ground-choice]")];
+    expect(grounds().map((choice) => choice.getAttribute("aria-label"))).toEqual(["Aurora", "Dusk", "Tide", "Graphite"]);
+    expect(grounds().map((choice) => choice.getAttribute("aria-checked"))).toEqual(["true", "false", "false", "false"]);
+    expect(names(content)).toContain("Choose image…");
+    expect(content.querySelector('[data-ground-action="remove"]')).toBeNull();
+    expect(content.querySelector('[data-setting="ground-dim"] [role="slider"]')?.getAttribute("aria-valuetext")).toBe("40%");
+    expect(content.querySelector('[data-setting="ground-blur"]')).toBeNull();
+    await act(async () => groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, id: "image", file: "bg-1.png", blur: 8 } }));
+    content = await show("themes");
+    expect(grounds().map((choice) => choice.getAttribute("aria-label"))).toEqual(["Aurora", "Dusk", "Tide", "Graphite", "Your picture"]);
+    expect(grounds()[4].getAttribute("aria-checked")).toBe("true");
+    expect(names(content)).toEqual(expect.arrayContaining(["Choose another…", "Remove picture"]));
+    expect(content.querySelector('[data-setting="ground-blur"] [role="slider"]')?.getAttribute("aria-valuetext")).toBe("8 px");
+    await act(async () => groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS }));
+    themeStore.setState({ choice: "expressive" });
   });
 });
 

@@ -31,11 +31,12 @@ afterEach(() => {
 });
 
 describe("palettes", () => {
-  it("are three, each with its English name and the color scheme it declares", () => {
-    expect(Object.keys(PALETTES).sort()).toEqual(["calm", "electric", "expressive"]);
+  it("are four, each with its English name and the color scheme it declares", () => {
+    expect(Object.keys(PALETTES).sort()).toEqual(["calm", "electric", "expressive", "glass"]);
     expect(PALETTES.calm).toMatchObject({ name: "Calm and Playful", scheme: "light" });
     expect(PALETTES.electric).toMatchObject({ name: "Electric and Energetic", scheme: "dark" });
     expect(PALETTES.expressive).toMatchObject({ name: "Dark and Expressive", scheme: "dark" });
+    expect(PALETTES.glass).toMatchObject({ name: "Frosted Glass", scheme: "dark" });
   });
 
   it("default to expressive", () => {
@@ -54,6 +55,7 @@ describe("reading the saved settings", () => {
     expect(readThemeChoice("calm")).toBe("calm");
     expect(readThemeChoice("electric")).toBe("electric");
     expect(readThemeChoice("expressive")).toBe("expressive");
+    expect(readThemeChoice("glass")).toBe("glass");
   });
 
   it("falls back to expressive for anything else, including the old system, light and dark choices", () => {
@@ -79,6 +81,10 @@ describe("startTheme", () => {
     themeStore.setState({ choice: "electric" });
     expect(root.dataset.palette).toBe("electric");
     expect(root.dataset.theme).toBe("dark");
+    themeStore.setState({ choice: "glass" });
+    expect(root.dataset.palette).toBe("glass");
+    expect(root.dataset.theme).toBe("dark");
+    expect(root.style.colorScheme).toBe("dark");
   });
 
   it("does not follow Windows: the scheme is the palette's", () => {
@@ -98,7 +104,7 @@ describe("startTheme", () => {
 });
 
 describe("loadThemeSettings", () => {
-  it("reads the saved palette and nothing else: a transparency an older version saved is ignored", async () => {
+  it("reads the saved palette and the ground, nothing else: a transparency an older version saved is ignored", async () => {
     const asked: string[] = [];
     mockIPC((cmd, args) => {
       if (cmd !== "get_setting") return;
@@ -109,7 +115,7 @@ describe("loadThemeSettings", () => {
     startTheme();
     await loadThemeSettings();
     expect(themeStore.getState()).toEqual({ choice: "calm" });
-    expect(asked).toEqual(["ui.theme"]);
+    expect(asked).toEqual(["ui.theme", "ui.ground"]);
     expect(root.dataset.palette).toBe("calm");
     expect(root.dataset.transparency).toBeUndefined();
   });

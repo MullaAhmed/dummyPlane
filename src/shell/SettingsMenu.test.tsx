@@ -50,12 +50,13 @@ async function openMenu() {
 
 const rows = () => [...document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-content"] [role^="menuitem"]')];
 
-it("holds eight rows: the three palettes, four switches, then the way to the page; no submenu", async () => {
+it("holds nine rows: the four palettes, four switches, then the way to the page; no submenu", async () => {
   await openMenu();
   expect(rows().map((row) => [row.getAttribute("role"), row.textContent?.trim()])).toEqual([
     ["menuitemradio", "Calm and Playful"],
     ["menuitemradio", "Electric and Energetic"],
     ["menuitemradio", "Dark and Expressive"],
+    ["menuitemradio", "Frosted Glass"],
     ["menuitemcheckbox", "Auto-arrange"],
     ["menuitemcheckbox", "Go to agents that ask"],
     ["menuitemcheckbox", "Windows notifications"],

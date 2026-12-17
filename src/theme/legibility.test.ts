@@ -15,6 +15,8 @@ const PALETTES = {
   calm: ':root[data-palette="calm"]',
   electric: ':root[data-palette="electric"]',
   expressive: ':root, :root[data-palette="expressive"]',
+  // Glass's opaque grounds: what a surface reads as outside a pane. Its panes are measured over a picture at the end.
+  glass: ':root[data-palette="glass"]',
 };
 
 it("writes on role colors with one dark ink, the same in every palette", () => {
@@ -177,9 +179,9 @@ describe("a floating surface stacked on another has an edge of its own in the da
     for (const mark of ["data-decision-toast", "data-resume-toast"]) expect(selector, mark).toContain(`[${mark}]`);
     expect(readSource("shell/DecisionToast.tsx")).toContain("data-decision-toast");
     expect(readSource("agents/ResumeAllToast.tsx")).toContain("data-resume-toast");
-    // Each selector of the list is keyed on the scheme, which theme.ts writes: dark exactly for electric and expressive, calm keeps its hairline and its shadow.
+    // Each selector of the list is keyed on the scheme, which theme.ts writes: dark exactly for electric, expressive and glass, calm keeps its hairline and its shadow.
     expect(selector.split(/,(?![^(]*\))/).every((part) => part.trim().startsWith(':root[data-theme="dark"] '))).toBe(true);
-    expect(DARK.map(([palette]) => palette)).toEqual(["electric", "expressive"]);
+    expect(DARK.map(([palette]) => palette)).toEqual(["electric", "expressive", "glass"]);
     expect(SCHEMES.calm.scheme).toBe("light");
     expect(cssBlock(readSource("index.css"), "@theme inline")["--color-dp-line-strong"]).toBe("var(--dp-line-strong)");
   });
@@ -241,6 +243,8 @@ describe("selected text in the canvas's own editors reads as shown, after the da
     calm: ':root[data-palette="calm"] .excalidraw.excalidraw',
     electric: ':root[data-palette="electric"] .excalidraw.excalidraw.theme--dark',
     expressive: ":root .excalidraw.excalidraw.theme--dark",
+    // Glass has no block of its own: expressive's, on :root, is the one its dark scene reads.
+    glass: ":root .excalidraw.excalidraw.theme--dark",
   };
   const OPAQUE_HEX = /^#[0-9a-f]{6}$/i;
 
@@ -708,5 +712,85 @@ describe("node chrome keeps a rendered floor when the canvas is zoomed out (audi
     expect([2, 1, 0.97, 0.72, 0.5, 0.3].map(chromeZoom)).toEqual([1, 1, 0.95, 0.7, 0.5, 0.5]);
     expect(readSource("nodes/NodeHost.tsx")).toContain('style={{ "--dp-zoom": zoom }');
     expect(readSource("nodes/NodeHost.tsx")).toContain("useCanvas((s) => chromeZoom(s.view.zoom))");
+  });
+});
+
+describe("the Glass palette's panes read over any picture (tokens.css, index.css, src/app/ground.ts)", () => {
+  const t = cssBlock(tokens, PALETTES.glass);
+  const index = readSource("index.css");
+  const canvas = t["--dp-canvas"];
+  /**
+   * What can lie behind a pane: the brightest and the darkest picture under the least scrim Dim allows, and the canvas
+   * alone (an image not read yet). A pane's blur never makes a picture brighter than white: white is the bound.
+   */
+  const grounds = async () => {
+    const { GROUND_DIM_MIN } = await import("@/app/ground");
+    return { "white picture": blend("#FFFFFF", canvas, GROUND_DIM_MIN), "black picture": blend("#000000", canvas, GROUND_DIM_MIN), canvas };
+  };
+  /** Each ground text is written on, inside a pane over `ground`: the pane, a surface and a card on it, a card on a surface, a selected row. */
+  const inside = (ground: string) => {
+    const pane = over(ground, t["--dp-glass-pane"]);
+    const surface = over(pane, t["--dp-glass-inner"]);
+    return {
+      pane,
+      surface,
+      card: over(pane, t["--dp-glass-inner-2"]),
+      "card on a surface": over(surface, t["--dp-glass-inner-2"]),
+      "selected row": over(pane, t["--dp-accent-soft"]),
+    };
+  };
+
+  it("keeps the Dim floor where the scrim of first-paint.js and the tokens' default start", async () => {
+    const { GROUND_DIM_MIN, GROUND_DIM_MAX, DEFAULT_DIM, GROUND_BLUR_MAX } = await import("@/app/ground");
+    expect(Number(t["--dp-ground-dim"])).toBe(DEFAULT_DIM);
+    expect(DEFAULT_DIM).toBeGreaterThanOrEqual(GROUND_DIM_MIN);
+    const firstPaint = readSource("../public/first-paint.js");
+    expect(firstPaint).toContain(`ground.dim >= ${GROUND_DIM_MIN} && ground.dim <= ${GROUND_DIM_MAX}`);
+    expect(firstPaint).toContain(`ground.blur <= ${GROUND_BLUR_MAX}`);
+  });
+
+  it("writes every text role, the accent's ink and the status colors at 4.5:1 inside a pane, over the brightest picture", async () => {
+    for (const [ground, hex] of Object.entries(await grounds())) {
+      for (const [where, bg] of Object.entries(inside(hex))) {
+        const inks = where === "selected row" ? ["--dp-text", "--dp-text-2", "--dp-ok", "--dp-wait"] : ["--dp-text", "--dp-text-2", "--dp-text-3", "--dp-accent-ink", "--dp-wait", "--dp-ok", "--dp-danger"];
+        for (const ink of inks) expect(contrast(t[ink], bg), `${ink} on the ${where} over the ${ground}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+  });
+
+  it("draws a control's boundary at 3:1 inside a pane, over the brightest picture", async () => {
+    for (const [ground, hex] of Object.entries(await grounds())) {
+      for (const [where, bg] of Object.entries(inside(hex))) {
+        expect(contrast(over(bg, t["--dp-line-strong"]), bg), `line-strong on the ${where} over the ${ground}`).toBeGreaterThanOrEqual(3);
+      }
+    }
+  });
+
+  it("gives what must hide what scrolls under it the pane's own reading over the canvas, opaque", () => {
+    expect(t["--dp-glass-solid"]).toMatch(/^#[0-9A-Fa-f]{6}$/);
+    expect(oklabDistance(t["--dp-glass-solid"], over(canvas, t["--dp-glass-pane"]))).toBeLessThan(0.02);
+    for (const ink of ["--dp-text", "--dp-text-2", "--dp-text-3"]) expect(contrast(t[ink], t["--dp-glass-solid"]), ink).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it("holds the words that would stand on the bare picture in the pane's tint: the empty canvas's and a step timeline's", () => {
+    expect(index).toMatch(/:root\[data-palette="glass"\] \[data-empty-canvas\] > div \{[^}]*background: var\(--dp-glass-pane\);/);
+    expect(index).toMatch(/:root\[data-palette="glass"\] \[data-step-label\] \{[^}]*background: var\(--dp-glass-pane\);/);
+    expect(readSource("canvas/overlay/StepTimelines.tsx")).toMatch(/data-step-label="" className="[^"]*text-dp-text-2/);
+    const panes = /:root\[data-palette="glass"\]\s*:where\(([^{]*)\)\s*\{\s*--dp-surface: var\(--dp-glass-pane\);/.exec(index);
+    expect(panes, "the pane rule").not.toBeNull();
+    expect(panes![1]).toContain("[data-empty-canvas] > div");
+  });
+
+  it("lays the glass through the tokens, so a pane's hover, pressed state and focus ring still win", () => {
+    const bare = index.replace(/\/\*[\s\S]*?\*\//g, "");
+    // No glass rule sets a pane's background or its shadow outright, but the words' backing, the terminal's frame and
+    // body, and the nodes' light, which keeps a focus ring's own shadows.
+    for (const [, selectors, body] of bare.matchAll(/(:root\[data-palette="glass"\][^{]*)\{([^}]*)\}/g)) {
+      if (/data-empty-canvas|data-step-label|data-terminal\]|data-terminal-body|dp-ambient/.test(selectors)) continue;
+      expect(body, selectors).not.toMatch(/(^|;)\s*background(-color)?:/);
+      if (/box-shadow:/.test(body)) expect(body, selectors).toMatch(/box-shadow: var\(--dp-glass-light\), var\(--tw-ring-offset-shadow, 0 0 #0000\), var\(--tw-ring-shadow, 0 0 #0000\);/);
+    }
+    // A pane's own hover is its tint lifted by the ink; what it holds hovers with the palette's own.
+    expect(t["--dp-glass-hover"]).toBe(t["--dp-hover"]);
   });
 });

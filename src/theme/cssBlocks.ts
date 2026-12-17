@@ -29,6 +29,20 @@ export function sourceFiles(): Record<string, string> {
  * whose body is searched: a test must not depend on the order of the blocks.
  */
 export function cssBlock(css: string, selector: string, within?: string): Record<string, string> {
+  // Parsing a stylesheet takes a few hundred milliseconds, and the tests ask the same blocks again and again (once per
+  // palette per test): each answer is kept for the text it was read from, and handed out as a copy.
+  let known = parsed.get(css);
+  if (!known) parsed.set(css, (known = new Map()));
+  const key = `${within ?? ""}\u0000${selector}`;
+  let block = known.get(key);
+  if (!block) known.set(key, (block = readBlock(css, selector, within)));
+  return { ...block };
+}
+
+/** What cssBlock has read, by the stylesheet's text, then by its at-rule and selector. */
+const parsed = new Map<string, Map<string, Record<string, string>>>();
+
+function readBlock(css: string, selector: string, within?: string): Record<string, string> {
   let scope = css;
   if (within) {
     const at = css.indexOf(`${within} {`);

@@ -24,8 +24,14 @@ const BLOCKS: Record<ThemeChoice, string> = {
   calm: ':root[data-palette="calm"]',
   electric: ':root[data-palette="electric"]',
   expressive: ':root, :root[data-palette="expressive"]',
+  glass: ':root[data-palette="glass"]',
 };
-const block = (choice: ThemeChoice) => cssBlock(tokens, BLOCKS[choice]);
+// Parsed once per palette: the stylesheet is long, and a test that parses it per colour times out under load.
+const parsed = new Map<ThemeChoice, Record<string, string>>();
+const block = (choice: ThemeChoice) => {
+  if (!parsed.has(choice)) parsed.set(choice, cssBlock(tokens, BLOCKS[choice]));
+  return parsed.get(choice)!;
+};
 
 /** The sheets kit.css imports, by name. */
 const SHEETS = [...kitCss.matchAll(/@import "@openuidev\/react-ui\/layered\/styles\/(\w+)\.css";/g)].map((m) => m[1]);

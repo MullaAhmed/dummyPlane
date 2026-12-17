@@ -13,6 +13,7 @@ export const settingsMessages = defineMessages({
   allSettings: "All settings…",
   sections: {
     general: "General",
+    themes: "Themes",
     agents: "Agents",
     agentPresets: "Agent presets",
     fleets: "Fleets",
@@ -21,7 +22,8 @@ export const settingsMessages = defineMessages({
   },
   /** Under a section's name, in the page's header: what the section holds. */
   descriptions: {
-    general: "The theme, alerts, the canvas's layout, updates and help",
+    general: "Alerts, the canvas's layout, updates and help",
+    themes: "The palette, and the picture behind the Glass palette",
     agents: "How agents launch, how sub-agents run and which model a task gets",
     agentPresets: "Model, skills, plugins, servers and instructions for one kind of agent",
     fleets: "Lanes of agents, their phases and gates, for one kind of mission, in this repo",
@@ -41,6 +43,8 @@ export const settingsMessages = defineMessages({
     canvas: "Canvas",
     updates: "Updates",
     help: "Help",
+    /** Themes' second group, shown while the Glass palette is on. */
+    background: "Background",
   },
   /** The app's name and version, over "Check now": what a person checking for updates has. Unknown, the name alone. */
   version: (version: string | null) => (version ? `dummyPlane ${version}` : "dummyPlane"),
@@ -74,5 +78,27 @@ export const settingsMessages = defineMessages({
     arrangeLayout: "The shape Arrange, a group's Arrange and Auto-arrange give the canvas",
     autoUpdates: "Looks at the start, then every 6 hours",
     help: "What dummyPlane sees here, and logs for a report",
+    background: "Shown behind the canvas, under the frosted panes",
+    blur: "Softens the picture",
+    dim: "Darkens the picture, so the panes stay calm over it",
+  },
+  /** The Glass palette's background (src/app/ground.ts). */
+  ground: {
+    /** The choices, for a screen reader. */
+    choices: "Background",
+    names: { aurora: "Aurora", dusk: "Dusk", tide: "Tide", graphite: "Graphite", image: "Your picture" },
+    preview: "How the background looks behind a pane",
+    choose: "Choose image…",
+    /** The same button once a picture is kept: it replaces it. */
+    replace: "Choose another…",
+    remove: "Remove picture",
+    blur: "Blur",
+    dim: "Dim",
+    /** The open dialog's title and its filter's name. */
+    dialogTitle: "Choose a background picture",
+    filterName: "Images",
+    /** The sliders' values, in words. */
+    percent: (value: number) => `${Math.round(value * 100)}%`,
+    pixels: (value: number) => `${Math.round(value)} px`,
   },
 });

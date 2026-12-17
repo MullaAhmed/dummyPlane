@@ -16,6 +16,7 @@ const PALETTES = {
   calm: ':root[data-palette="calm"]',
   electric: ':root[data-palette="electric"]',
   expressive: ':root, :root[data-palette="expressive"]',
+  glass: ':root[data-palette="glass"]',
 };
 
 /** The colour tokens the card's classes name, by role: `bg-dp-surface` → `--dp-surface`. */

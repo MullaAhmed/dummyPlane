@@ -41,7 +41,7 @@ const HEADER_LEN: usize = 1 + 8;
 /// An image's type, as its first bytes say. The number is the one the page
 /// reads in the frame's first byte (`src/ipc/outputImage.ts` keeps the same table).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Kind {
+pub(crate) enum Kind {
     Png = 0,
     Jpeg = 1,
     Webp = 2,
@@ -65,17 +65,17 @@ fn sniff(head: &[u8]) -> Option<Kind> {
 
 /// An image read from disk, ready to be sent.
 #[derive(Debug)]
-struct Loaded {
-    kind: Kind,
+pub(crate) struct Loaded {
+    pub(crate) kind: Kind,
     /// The file's modification time, in milliseconds since 1970: the page keeps an image it already holds when this has not changed.
     modified: u64,
-    bytes: Vec<u8>,
+    pub(crate) bytes: Vec<u8>,
 }
 
 impl Loaded {
     /// What the command answers, as raw bytes (a JSON array of a screenshot's bytes would weigh megabytes): the
     /// type (one byte), the modification time (eight, big-endian), then the image itself.
-    fn frame(&self) -> Vec<u8> {
+    pub(crate) fn frame(&self) -> Vec<u8> {
         let mut frame = Vec::with_capacity(HEADER_LEN + self.bytes.len());
         frame.push(self.kind as u8);
         frame.extend_from_slice(&self.modified.to_be_bytes());
@@ -140,7 +140,7 @@ fn unreadable(error: io::Error, path: &Path) -> AppError {
 }
 
 /// The image at `path`, if it passes every check above. `cap` is the most it may weigh.
-fn read(path: &Path, cap: u64) -> AppResult<Loaded> {
+pub(crate) fn read(path: &Path, cap: u64) -> AppResult<Loaded> {
     if !is_plain_absolute(path) {
         return Err(refused(
             "The image's path must be absolute, on a local drive",

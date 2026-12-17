@@ -255,7 +255,7 @@ it("revives a plain wire without the spawn mark", () => {
   expect(updateScene.mock.calls[0][0].elements.find((e: ExcalidrawElement) => e.id === wire.id).customData.dummyplane).toEqual({ kind: "wire" });
 });
 
-const PALETTES_TO_TRY: ThemeChoice[] = ["calm", "electric", "expressive"];
+const PALETTES_TO_TRY: ThemeChoice[] = ["calm", "electric", "expressive", "glass"];
 
 /** Runs one upkeep and returns the scene it wrote, or null when it wrote nothing. */
 function upkeep(elements: ExcalidrawElement[]): ExcalidrawElement[] | null {
@@ -277,7 +277,8 @@ describe("wire colors follow the palette", () => {
   afterEach(() => themeStore.setState({ choice: "expressive" }));
 
   for (const from of PALETTES_TO_TRY) {
-    for (const to of PALETTES_TO_TRY.filter((p) => p !== from)) {
+    // Frosted Glass draws expressive's accent: a wire between the two has nothing to recolor (the next test).
+    for (const to of PALETTES_TO_TRY.filter((p) => wireColor(p) !== wireColor(from))) {
       it(`recolors a ${from} wire to ${to}'s accent, outside the undo history`, () => {
         themeStore.setState({ choice: to });
         const { wire, scene } = wireIn(from);
@@ -291,6 +292,13 @@ describe("wire colors follow the palette", () => {
       });
     }
   }
+
+  it("leaves a wire alone when the palette changes between expressive and Frosted Glass: one accent, one color", () => {
+    for (const [from, to] of [["expressive", "glass"], ["glass", "expressive"]] as const) {
+      themeStore.setState({ choice: to });
+      expect(upkeep(wireIn(from).scene), `${from} to ${to}`).toBeNull();
+    }
+  });
 
   it("keeps a color the user picked through every palette switch", () => {
     const { wire, scene } = wireIn("expressive", { strokeColor: "#3F74A8" });

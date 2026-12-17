@@ -110,7 +110,7 @@ const Timeline = memo(function Timeline({ nodeId, steps: kept, report, x, y, wid
             <span data-step={dot.state} role="img" aria-label={t.name(dot.title, t.state[dot.state])} className={STEP_LOOK[dot.state]} style={{ color: dot.color }} />
           </span>
           {/* 8 + 1 + 12: TIMELINE_HEIGHT, the frieze's whole height. */}
-          <span className="mt-px flex max-w-full px-1 text-xs leading-3 text-dp-text-2">
+          <span data-step-label="" className="mt-px flex max-w-full px-1 text-xs leading-3 text-dp-text-2">
             <span aria-hidden className="truncate">
               {dot.title}
             </span>

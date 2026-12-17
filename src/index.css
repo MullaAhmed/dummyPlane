@@ -427,6 +427,169 @@
   backdrop-filter: var(--dp-dial-glass);
 }
 
+/* The Glass palette (tokens.css, src/app/ground.ts): a picture for the ground and the panes frosted over it.
+
+   The ground is one fixed layer under everything (z-index -1 in the root's stacking context; .dp-ambient, which would
+   paint over it, is left clear): the picture, the scrim of the canvas color over it (Dim) and its own blur (Blur),
+   overscanned by twice the blur so its edges never fade in. It is a sibling of the panes, never their ancestor: a
+   filter, an opacity under 1, a mask or a clip on an ancestor of a pane would become its backdrop root, and the pane
+   would blur nothing (the dial's trap, above). */
+:root[data-palette="glass"] .dp-ambient {
+  background-color: transparent;
+}
+
+:root[data-palette="glass"] .dp-ambient::before {
+  content: "";
+  position: fixed;
+  inset: calc(var(--dp-ground-blur) * -2);
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--dp-canvas);
+  background-image:
+    linear-gradient(
+      color-mix(in srgb, var(--dp-canvas) calc(var(--dp-ground-dim) * 100%), transparent),
+      color-mix(in srgb, var(--dp-canvas) calc(var(--dp-ground-dim) * 100%), transparent)
+    ),
+    var(--dp-ground-image);
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  filter: blur(var(--dp-ground-blur));
+}
+
+/* The panes: the app's rails and bars, its menus, popovers, lists, dialogs and toasts, the Settings page, the empty
+   canvas's words and the nodes' frames (a terminal's head and foot only: its body stays opaque, and a subagent's
+   transcript is a terminal's body). Each is the tint over a blur of what lies behind, lit along its top.
+
+   The glass is laid by the tokens, never by the properties: a pane's own --dp-surface and --dp-terminal-head are the
+   tint, read by the rules and utilities that already paint it (.dp-glass, the menus' rules, bg-dp-surface,
+   bg-dp-terminal-head), so a hover, a pressed state or a focus ring the element has still wins as it does elsewhere.
+   Its own --dp-hover is the tint lifted by the ink, so a pane that lights under the pointer stays a pane. Inside it,
+   the surfaces are thin tints of the ink, so they lift off the pane rather than stand on it as slabs. Every selector
+   is in :where(), so each rule weighs the same and the last one written wins. */
+:root[data-palette="glass"]
+  :where(
+    .dp-glass,
+    .dp-glass-strong,
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="dialog-content"],
+    [data-sonner-toaster] [data-sonner-toast][data-styled="true"],
+    [data-node-id] > :not([data-terminal], [data-subagent]),
+    [data-terminal] > header,
+    [data-agent-foot],
+    [data-minimized],
+    [data-empty-canvas] > div
+  ) {
+  --dp-surface: var(--dp-glass-pane);
+  --dp-terminal-head: var(--dp-glass-pane);
+  --dp-card: var(--dp-glass-inner-2);
+  --dp-hover: color-mix(in srgb, var(--dp-text) 6%, var(--dp-glass-pane));
+  --dp-float-shadow: var(--dp-glass-light);
+  --dp-shadow: var(--dp-glass-light);
+  --dp-sticky-ground: var(--dp-glass-solid);
+  -webkit-backdrop-filter: var(--dp-glass-blur);
+  backdrop-filter: var(--dp-glass-blur);
+}
+
+/* What floats over the rest (menus, popovers, lists, dialogs, toasts): one neutral shadow under the light along the top. */
+:root[data-palette="glass"]
+  :where(
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="dialog-content"],
+    [data-sonner-toaster] [data-sonner-toast][data-styled="true"]
+  ) {
+  --dp-shadow: var(--dp-glass-light), var(--dp-glass-shadow);
+}
+
+/* The nodes move with the canvas, and their blur is drawn again on every frame of a pan: a narrower one. They read no
+   shadow token: their light is written here, with a focus ring's own shadows, which it must not hide. */
+:root[data-palette="glass"]
+  :where([data-node-id] > :not([data-terminal], [data-subagent]), [data-terminal] > header, [data-agent-foot], [data-minimized]) {
+  box-shadow: var(--dp-glass-light), var(--tw-ring-offset-shadow, 0 0 #0000), var(--tw-ring-shadow, 0 0 #0000);
+  -webkit-backdrop-filter: var(--dp-glass-blur-node);
+  backdrop-filter: var(--dp-glass-blur-node);
+}
+
+/* Inside a pane: the surfaces as thin tints of the ink, the hover the ink's own, no shadow handed down. */
+:root[data-palette="glass"]
+  :where(
+    .dp-glass,
+    .dp-glass-strong,
+    [data-slot="dropdown-menu-content"],
+    [data-slot="dropdown-menu-sub-content"],
+    [data-slot="popover-content"],
+    [data-slot="select-content"],
+    [data-slot="dialog-content"],
+    [data-sonner-toaster] [data-sonner-toast][data-styled="true"],
+    [data-node-id] > :not([data-terminal], [data-subagent]),
+    [data-terminal] > header,
+    [data-agent-foot],
+    [data-minimized],
+    [data-empty-canvas] > div
+  )
+  * {
+  --dp-surface: var(--dp-glass-inner);
+  --dp-card: var(--dp-glass-inner-2);
+  --dp-terminal-head: var(--dp-glass-inner);
+  --dp-hover: var(--dp-glass-hover);
+  --dp-float-shadow: 0 0 #0000;
+  --dp-shadow: 0 0 #0000;
+}
+
+/* What must hide what lies under it inside a pane takes the pane's opaque reading: a list's scroll arrows, a slider's
+   thumb and notches, the code editor's panels and tooltips, and a pane inside a pane (the command bar's suggestions),
+   whose blur would see only what its parent drew. */
+:root[data-palette="glass"]
+  :where(
+    [data-slot="select-scroll-up-button"],
+    [data-slot="select-scroll-down-button"],
+    [data-slot="slider-thumb"],
+    [data-slot="slider-notch"],
+    .cm-tooltip,
+    .cm-panels,
+    :is(.dp-glass, .dp-glass-strong) :is(.dp-glass, .dp-glass-strong)
+  ) {
+  --dp-surface: var(--dp-glass-solid);
+}
+
+:root[data-palette="glass"] :where(.dp-glass, .dp-glass-strong) :where(.dp-glass, .dp-glass-strong) {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+}
+
+/* A terminal: its frame clear, so its head and foot are glass; its body opaque, the terminal's own ground. */
+:root[data-palette="glass"] [data-terminal] {
+  background-color: transparent;
+}
+
+:root[data-palette="glass"] [data-terminal-body] {
+  background-color: var(--dp-terminal);
+}
+
+:root[data-palette="glass"] .openui-card.openui-card-card {
+  --dp-sticky-ground: var(--dp-glass-solid);
+}
+
+/* Words that would stand on the bare picture: the empty canvas's two lines and a step timeline's names, each held by
+   the pane's tint. */
+:root[data-palette="glass"] [data-empty-canvas] > div {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--dp-glass-edge);
+  border-radius: var(--radius-lg);
+  background: var(--dp-glass-pane);
+}
+
+:root[data-palette="glass"] [data-step-label] {
+  border-radius: var(--radius-sm);
+  background: var(--dp-glass-pane);
+}
+
 /* A message on a wire (WireActivity): a light runs along it the way the message goes, then fades.
    The wire itself no longer glows: its glow path (.dp-wire-glow) is only drawn, as the plain lit
    wire, when motion is reduced. */

@@ -3,7 +3,9 @@ import { readSource } from "@/theme/cssBlocks";
 
 /** Runs public/first-paint.js against a fake page. matchMedia throws: the palette must not depend on it. */
 function paint(stored: Record<string, string>) {
-  const root = { dataset: {} as Record<string, string>, style: {} as Record<string, string> };
+  const style: Record<string, unknown> = {};
+  style.setProperty = (name: string, value: string) => (style[name] = value);
+  const root = { dataset: {} as Record<string, string>, style };
   const storage = { getItem: (key: string) => stored[key] ?? null };
   const noMedia = () => {
     throw new Error("matchMedia must not be used for the palette");
@@ -16,6 +18,28 @@ it("paints the saved palette before the app loads, expressive by default", () =>
   expect(paint({})).toMatchObject({ dataset: { palette: "expressive", theme: "dark" }, style: { colorScheme: "dark" } });
   expect(paint({ "dp.theme": "calm" })).toMatchObject({ dataset: { palette: "calm", theme: "light" }, style: { colorScheme: "light" } });
   expect(paint({ "dp.theme": "electric" })).toMatchObject({ dataset: { palette: "electric", theme: "dark" }, style: { colorScheme: "dark" } });
+  expect(paint({ "dp.theme": "glass" })).toMatchObject({ dataset: { palette: "glass", theme: "dark" }, style: { colorScheme: "dark" } });
+});
+
+it("paints Glass's ground as src/app/ground.ts mirrored it, and nothing of it under another palette", () => {
+  const ground = JSON.stringify({ id: "dusk", dim: 0.6, blur: 12 });
+  expect(paint({ "dp.theme": "glass", "dp.ground": ground })).toMatchObject({
+    dataset: { palette: "glass", ground: "dusk" },
+    style: { "--dp-ground-dim": "0.6", "--dp-ground-blur": "12px" },
+  });
+  // The user's image: the canvas alone until the app has read it (tokens.css draws no gradient for "image").
+  expect(paint({ "dp.theme": "glass", "dp.ground": JSON.stringify({ id: "image", dim: 0.4, blur: 0 }) }).dataset.ground).toBe("image");
+  const other = paint({ "dp.theme": "calm", "dp.ground": ground });
+  expect(other.dataset.ground).toBeUndefined();
+  expect(other.style["--dp-ground-dim"]).toBeUndefined();
+  // What does not read, or reads out of range, is left to the tokens' defaults.
+  for (const bad of ["{", "null", "42", JSON.stringify({ id: "neon", dim: 0.1, blur: 400 })]) {
+    const root = paint({ "dp.theme": "glass", "dp.ground": bad });
+    expect(root.dataset.palette, bad).toBe("glass");
+    expect(root.dataset.ground, bad).toBeUndefined();
+    expect(root.style["--dp-ground-dim"], bad).toBeUndefined();
+    expect(root.style["--dp-ground-blur"], bad).toBeUndefined();
+  }
 });
 
 it("falls back to expressive for unknown or old choices", () => {
@@ -37,9 +61,10 @@ it("is loaded by the page, from its own origin (the CSP forbids inline scripts)"
   expect(readSource("../index.html")).toMatch(/<script src="\/first-paint\.js"><\/script>/);
 });
 
-it("is fed by the theme module", () => {
+it("is fed by the theme and ground modules", () => {
   const theme = readSource("app/theme.ts");
   expect(theme).toContain('"dp.theme"');
+  expect(readSource("app/ground.ts")).toContain('"dp.ground"');
   expect(theme).not.toContain('"dp.transparency"');
   expect(readSource("../public/first-paint.js")).not.toContain("dp.transparency");
 });

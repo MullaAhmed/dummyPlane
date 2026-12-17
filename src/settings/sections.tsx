@@ -1,10 +1,11 @@
 import { lazy, type ComponentType } from "react";
-import { Bot, Menu, Network, ScrollText, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Bot, Menu, Network, Palette, ScrollText, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { FUNCTIONS_SHORTCUT } from "@/commands/shortcuts";
 import { keyLabel } from "@/i18n/format";
 import type { settingsMessages } from "./messages";
 import { AgentsSection } from "./sections/AgentsSection";
 import { GeneralSection } from "./sections/GeneralSection";
+import { ThemesSection } from "./sections/ThemesSection";
 
 /*
  * The Settings page's sections, in the order of its list: the one place a section is registered. The page
@@ -44,6 +45,7 @@ const MenusSection = lazy(() => import("./sections/MenusSection"));
 
 export const SETTINGS_SECTIONS = [
   { id: "general", label: (t) => t.sections.general, icon: Settings, description: (t) => t.descriptions.general, component: GeneralSection, layout: "form" },
+  { id: "themes", label: (t) => t.sections.themes, icon: Palette, description: (t) => t.descriptions.themes, component: ThemesSection, layout: "form" },
   { id: "agents", label: (t) => t.sections.agents, icon: Bot, description: (t) => t.descriptions.agents, component: AgentsSection, layout: "form" },
   { id: "agent-presets", label: (t) => t.sections.agentPresets, icon: SlidersHorizontal, description: (t) => t.descriptions.agentPresets, component: AgentPresetsSection, layout: "full" },
   { id: "fleets", label: (t) => t.sections.fleets, icon: Network, description: (t) => t.descriptions.fleets, component: FleetTypesSection, layout: "full" },

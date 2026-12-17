@@ -55,15 +55,17 @@ function Section({ label, children }: { label: string; children: ReactNode }) {
 /** A palette in miniature: its canvas, and its accent at the centre. */
 function Swatch({ palette }: { palette: ThemeChoice }) {
   const { canvas, accent } = PALETTES[palette];
+  // Glass: its default ground under the dot, the picture it is known by (a shared token, defined in every palette).
+  const backgroundImage = palette === "glass" ? "var(--dp-ground-aurora)" : undefined;
   return (
-    <span aria-hidden className="grid size-4 shrink-0 place-items-center rounded-sm ring-1 ring-dp-line ring-inset" style={{ backgroundColor: canvas }}>
+    <span aria-hidden className="grid size-4 shrink-0 place-items-center rounded-sm bg-cover ring-1 ring-dp-line ring-inset" style={{ backgroundColor: canvas, backgroundImage }}>
       <span className="size-1.5 rounded-full" style={{ backgroundColor: accent }} />
     </span>
   );
 }
 
 /**
- * Gear menu: the shortcuts to the settings changed most, eight rows, none a submenu or a dialog. The theme first; then
+ * Gear menu: the shortcuts to the settings changed most, nine rows, none a submenu or a dialog. The theme first; then
  * four switches (Auto-arrange, Go to agents that ask, Windows notifications, Model router); then the way to the
  * Settings page, which holds every setting, these included (`src/settings`).
  */

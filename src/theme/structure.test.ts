@@ -23,16 +23,25 @@ it("puts menus, popovers, lists, dialogs and toasts on opaque raised surfaces", 
   expect(index).toMatch(/\[data-slot="dialog-overlay"\] \{\s*background: var\(--dp-scrim\);\s*\}/);
 });
 
-/** The one blur of the app, the user's choice: the radial dial's glass (src/radial), its own rule in index.css. */
+/** The dial's glass, the user's choice (src/radial): its own rule in index.css, worn in every palette. */
 const DIAL_GLASS = /\.dp-dial-glass \{\s*-webkit-backdrop-filter: var\(--dp-dial-glass\);\s*backdrop-filter: var\(--dp-dial-glass\);\s*\}/;
+/** The Glass palette's own rules and blocks (index.css, tokens.css), the user's other choice: each scoped to that palette. */
+const GLASS_PALETTE = /:root\[data-palette="glass"\][^{]*\{[^}]*\}/g;
+/** The one other place that draws the Glass palette's pane: the Themes section's preview of the background, shown under Glass only. */
+const GLASS_PREVIEW = "settings/sections/BackgroundSection.tsx";
 
-it("blurs nothing but the radial dial's glass and has no transparency switch: every other surface of the app is opaque", () => {
+it("blurs nothing but the radial dial's glass and the Glass palette's panes, and has no transparency switch: every other surface of the app is opaque", () => {
   const files: Record<string, string> = { ...sourceFiles(), "../public/first-paint.js": readSource("../public/first-paint.js") };
   expect(files["index.css"]).toMatch(DIAL_GLASS);
+  expect(files["index.css"]).toMatch(GLASS_PALETTE);
   for (const [file, text] of Object.entries(files)) {
-    const rest = file === "index.css" ? text.replace(DIAL_GLASS, "") : text;
+    if (file === GLASS_PREVIEW) continue;
+    const code = /\.css$/.test(file) ? text.replace(/\/\*[\s\S]*?\*\//g, "") : text;
+    const rest = file === "index.css" ? code.replace(DIAL_GLASS, "").replace(GLASS_PALETTE, "") : file === "theme/tokens.css" ? code.replace(GLASS_PALETTE, "") : code;
     expect(rest, file).not.toMatch(/backdrop-filter|backdrop-blur|data-transparency|prefers-reduced-transparency|--dp-blur|--dp-glass|--dp-head\b|setTransparency/);
   }
+  // The preview wears the palette's own tokens, nothing of its own.
+  expect(files[GLASS_PREVIEW]).toContain('backdropFilter: "var(--dp-glass-blur)"');
   // Only the dial's wedges and hub wear it.
   const wearers = Object.entries(files).filter(([file, text]) => file !== "index.css" && /(?<![-\w])dp-dial-glass\b/.test(text)).map(([file]) => file);
   expect(wearers.sort()).toEqual(["radial/RadialMenu.tsx", "radial/RingPreview.tsx"]);

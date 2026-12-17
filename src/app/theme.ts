@@ -2,10 +2,14 @@ import { toastError } from "@/lib/errorToast";
 import { createStore, useStore } from "zustand";
 import { messages } from "@/i18n";
 import { getSetting, setSetting } from "@/ipc/db";
+import { loadGroundSettings, startGround } from "./ground";
 import { appMessages } from "./messages";
 
-/** Three palettes of two colors each, a canvas and an ink that is also the accent. */
-export type ThemeChoice = "calm" | "electric" | "expressive";
+/**
+ * Four palettes of two colors each, a canvas and an ink that is also the accent. Glass is the one whose ground is a
+ * picture (src/app/ground.ts) under translucent, blurred surfaces; its canvas color is the ground under the picture.
+ */
+export type ThemeChoice = "calm" | "electric" | "expressive" | "glass";
 /** The color scheme a palette declares: `data-theme` on <html>, read by Tailwind's `dark:` and Excalidraw. */
 export type Theme = "light" | "dark";
 
@@ -22,6 +26,7 @@ export const PALETTES: Record<ThemeChoice, { name: string; scheme: Theme; canvas
   calm: { name: "Calm and Playful", scheme: "light", canvas: "#EDE3CC", accent: "#173F32" },
   electric: { name: "Electric and Energetic", scheme: "dark", canvas: "#263CF5", accent: "#F4F4F1" },
   expressive: { name: "Dark and Expressive", scheme: "dark", canvas: "#101014", accent: "#F4F4F1" },
+  glass: { name: "Frosted Glass", scheme: "dark", canvas: "#0E1016", accent: "#F4F4F1" },
 };
 
 /** What public/first-paint.js reads before the first paint (the settings live in SQLite, read later). */
@@ -35,13 +40,12 @@ function mirror() {
 
 /** Anything but a known palette (missing, corrupted, an older choice) means the default palette. */
 export function readThemeChoice(raw: unknown): ThemeChoice {
-  return raw === "calm" || raw === "electric" || raw === "expressive" ? raw : DEFAULT_THEME;
+  return raw === "calm" || raw === "electric" || raw === "expressive" || raw === "glass" ? raw : DEFAULT_THEME;
 }
 
 /**
- * The palette is the only theme setting: every surface is opaque. The
- * Transparency effects option of older versions is gone, and what they saved
- * (`ui.transparency`, `dp.transparency`) is never read.
+ * The palette is the theme setting; Glass adds its ground (src/app/ground.ts). The Transparency effects option of
+ * older versions is gone, and what they saved (`ui.transparency`, `dp.transparency`) is never read.
  */
 interface ThemeState {
   choice: ThemeChoice;
@@ -82,6 +86,8 @@ export function applyTheme(root: HTMLElement = document.documentElement) {
 export function startTheme() {
   themeStore.subscribe(() => applyTheme());
   applyTheme();
+  // After the palette's own listener: the ground reads the palette the root already shows.
+  startGround((listener) => themeStore.subscribe(listener));
 }
 
 /** At boot. Unreadable or unreachable settings keep the defaults, silently. */
@@ -92,6 +98,7 @@ export async function loadThemeSettings() {
   } catch (error) {
     console.warn(`theme settings: ${String(error)}`);
   }
+  await loadGroundSettings();
 }
 
 async function save(key: string, value: string) {

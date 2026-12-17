@@ -150,6 +150,7 @@ describe("withWire / createWire", () => {
     expect(displayColorFor(wireColor("calm"), "light")).toBe(PALETTES.calm.accent);
     expect(displayColorFor(wireColor("expressive"), "dark")).toBe("#ededed");
     expect(displayColorFor(wireColor("electric"), "dark")).toBe("#eeedee");
+    expect(displayColorFor(wireColor("glass"), "dark")).toBe("#ededed");
   });
 
   it("stores electric's off-white where the filter shows it nearer than the plain inverse does", () => {
@@ -159,8 +160,11 @@ describe("withWire / createWire", () => {
     expect(distance(toDisplayColor(wireColor("electric")), accent)).toBeLessThan(distance(plain, accent));
   });
 
-  it("gives each palette its own color", () => {
-    expect(new Set(PALETTE_IDS.map((palette) => wireColor(palette).toLowerCase())).size).toBe(PALETTE_IDS.length);
+  it("gives each palette its own color but Frosted Glass, which has expressive's accent and so draws its color", () => {
+    const others = PALETTE_IDS.filter((palette) => palette !== "glass");
+    expect(new Set(others.map((palette) => wireColor(palette).toLowerCase())).size).toBe(others.length);
+    expect(PALETTES.glass.accent).toBe(PALETTES.expressive.accent);
+    expect(wireColor("glass")).toBe(wireColor("expressive"));
   });
 
   it("goes out across, down half way, and in across to a target aside, from the facing sides", () => {
@@ -303,7 +307,7 @@ describe("outdatedWires (a palette change recolors the wires, not the user's col
 
   it("finds the wires in another palette's color, whichever palette they came from", () => {
     for (const to of PALETTE_IDS) {
-      for (const from of PALETTE_IDS.filter((p) => p !== to)) {
+      for (const from of PALETTE_IDS.filter((p) => wireColor(p) !== wireColor(to))) {
         expect(outdatedWires([wireIn(wireColor(from))], to), `${from} to ${to}`).toEqual(["w"]);
       }
     }
@@ -311,6 +315,11 @@ describe("outdatedWires (a palette change recolors the wires, not the user's col
 
   it("leaves a wire already in the palette's color alone", () => {
     for (const palette of PALETTE_IDS) expect(outdatedWires([wireIn(wireColor(palette))], palette), palette).toEqual([]);
+  });
+
+  it("leaves a wire alone between palettes that draw it in one color (expressive and Frosted Glass)", () => {
+    expect(outdatedWires([wireIn(wireColor("expressive"))], "glass")).toEqual([]);
+    expect(outdatedWires([wireIn(wireColor("glass"))], "expressive")).toEqual([]);
   });
 
   it("matches colors whatever their case", () => {

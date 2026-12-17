@@ -22,15 +22,15 @@ Please keep the mark's proportions and colors, and leave some room around it.
 
 ## Colors
 
-The three palettes of the app, from the tokens in [`src/theme/tokens.css`](../../src/theme/tokens.css); the default is `expressive`. The banners use two of them, Dark and Expressive and Calm and Playful. A palette is a canvas and an ink, and the ink is also the accent.
+The four palettes of the app, from the tokens in [`src/theme/tokens.css`](../../src/theme/tokens.css); the default is `expressive`. The banners use two of them, Dark and Expressive and Calm and Playful. A palette is a canvas and an ink, and the ink is also the accent. Frosted Glass draws a picture over its canvas (a built-in gradient or the user's image) and frosts the app's panes over it.
 
-| | Dark and Expressive (`expressive`, the default) | Calm and Playful (`calm`) | Electric and Energetic (`electric`) |
-|---|---|---|---|
-| Canvas | `#101014` | `#EDE3CC` | `#263CF5` |
-| Text and accent | `#F4F4F1` | `#173F32` | `#F4F4F1` |
-| Text on an accent fill | `#101014` | `#EDE3CC` | `#263CF5` |
-| Waiting | `#DDAA62` | `#7A5418` | `#F7DCA2` |
-| Success | `#7CC492` | `#356A44` | `#AEEBBC` |
-| Terminals | `#0B0B0E` | `#0F2921` | `#0D1556` |
+| | Dark and Expressive (`expressive`, the default) | Calm and Playful (`calm`) | Electric and Energetic (`electric`) | Frosted Glass (`glass`) |
+|---|---|---|---|---|
+| Canvas | `#101014` | `#EDE3CC` | `#263CF5` | `#0E1016`, under the picture |
+| Text and accent | `#F4F4F1` | `#173F32` | `#F4F4F1` | `#F4F4F1` |
+| Text on an accent fill | `#101014` | `#EDE3CC` | `#263CF5` | `#0E1016` |
+| Waiting | `#DDAA62` | `#7A5418` | `#F7DCA2` | `#DDAA62` |
+| Success | `#7CC492` | `#356A44` | `#AEEBBC` | `#7CC492` |
+| Terminals | `#0B0B0E` | `#0F2921` | `#0D1556` | `#0B0B0E` |
 
 The palette is set by `data-palette` on `<html>`. The full set of tokens is in [`src/theme/tokens.css`](../../src/theme/tokens.css), and the design rules behind these values are in the [design system](../design-system.md).

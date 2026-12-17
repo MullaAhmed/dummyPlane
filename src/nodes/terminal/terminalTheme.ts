@@ -31,6 +31,35 @@ import type { ThemeChoice } from "@/app/theme";
 /** Every color xterm draws with, but the overview ruler (off) and the 256-color cube (xterm's, by index). */
 export type TerminalTheme = Required<Omit<ITheme, "overviewRulerBorder" | "extendedAnsi">>;
 
+const EXPRESSIVE: TerminalTheme = {
+  background: "#0B0B0E",
+  foreground: "#F4F4F1",
+  cursor: "#F4F4F1",
+  cursorAccent: "#0B0B0E",
+  selectionBackground: "#515152",
+  selectionInactiveBackground: "#353537",
+  selectionForeground: "#F4F4F1",
+  scrollbarSliderBackground: "#F4F4F147",
+  scrollbarSliderHoverBackground: "#F4F4F170",
+  scrollbarSliderActiveBackground: "#F4F4F18C",
+  black: "#1C1C1F",
+  red: "#EA7572",
+  green: "#5BA86D",
+  yellow: "#D1A057",
+  blue: "#6091D8",
+  magenta: "#C481C2",
+  cyan: "#38AAB4",
+  white: "#C5C6C4",
+  brightBlack: "#7F7F7F",
+  brightRed: "#FE9792",
+  brightGreen: "#78C488",
+  brightYellow: "#E3B067",
+  brightBlue: "#7AACF5",
+  brightMagenta: "#E29CDF",
+  brightCyan: "#5AC7D1",
+  brightWhite: "#F4F4F1",
+};
+
 const TERMINAL_THEMES: Record<ThemeChoice, TerminalTheme> = {
   calm: {
     background: "#0F2921",
@@ -88,34 +117,9 @@ const TERMINAL_THEMES: Record<ThemeChoice, TerminalTheme> = {
     brightCyan: "#42D2E2",
     brightWhite: "#F4F4F1",
   },
-  expressive: {
-    background: "#0B0B0E",
-    foreground: "#F4F4F1",
-    cursor: "#F4F4F1",
-    cursorAccent: "#0B0B0E",
-    selectionBackground: "#515152",
-    selectionInactiveBackground: "#353537",
-    selectionForeground: "#F4F4F1",
-    scrollbarSliderBackground: "#F4F4F147",
-    scrollbarSliderHoverBackground: "#F4F4F170",
-    scrollbarSliderActiveBackground: "#F4F4F18C",
-    black: "#1C1C1F",
-    red: "#EA7572",
-    green: "#5BA86D",
-    yellow: "#D1A057",
-    blue: "#6091D8",
-    magenta: "#C481C2",
-    cyan: "#38AAB4",
-    white: "#C5C6C4",
-    brightBlack: "#7F7F7F",
-    brightRed: "#FE9792",
-    brightGreen: "#78C488",
-    brightYellow: "#E3B067",
-    brightBlue: "#7AACF5",
-    brightMagenta: "#E29CDF",
-    brightCyan: "#5AC7D1",
-    brightWhite: "#F4F4F1",
-  },
+  expressive: { ...EXPRESSIVE },
+  /** Frosted Glass keeps expressive's ink, hues and body: only its surfaces are glass. */
+  glass: { ...EXPRESSIVE },
 };
 
 /** A copy: xterm and its callers may keep or change the object they are given. */
