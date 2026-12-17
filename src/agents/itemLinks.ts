@@ -3,6 +3,7 @@ import { withNoteRehosted } from "@/nodes/note/placement";
 import { nodesStore } from "@/store/nodes";
 import { linkableAgent, linkGroupOptions } from "./agentLinks";
 import { isMissionBoard, linkAgentToBoard } from "./boardLinks";
+import { withFramesHolding } from "./groupRoom";
 import { laneCovers } from "./laneCover";
 import { LINKED_ITEMS, withDrawingLinkGroup, withItemLinkGroup, type LinkOutcome } from "./linkGroup";
 import { tellDrawingLinked, tellItemLinked, tellNoteLinked } from "./linkNotices";
@@ -33,9 +34,10 @@ export function linkAgentToItem(agentId: string, targetId: string): LinkOutcome 
   const kind = nodeKindOf(target);
   if (kind === "kanban") return linkAgentToBoard(agentId, targetId);
   if (kind === "note") {
-    const next = withNoteRehosted(before, targetId, agentId, laneCovers(workspaceId));
-    if (!next) return null;
-    scene.write(next);
+    const rehosted = withNoteRehosted(before, targetId, agentId, laneCovers(workspaceId));
+    if (!rehosted) return null;
+    // Beside an agent in a group, it stands in that group: the frame grows to hold it (./groupRoom.ts).
+    scene.write(withFramesHolding(rehosted) ?? rehosted);
     tellNoteLinked(agentId, targetId);
     return { kind: "linked" };
   }

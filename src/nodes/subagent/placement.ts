@@ -2,6 +2,7 @@ import { newElementWith } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { groupInfoOf, insertIntoFrame, withFoldedDrawingsShown, withGroupFolded } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
+import { groupBoxesOf } from "@/agents/frameFit";
 import { freeCellClear, freeSpotClear, ROW_GAP } from "@/agents/groupLayout";
 import { withRoomForGroups } from "@/agents/groupRoom";
 import type { Rect } from "@/canvas/groups";
@@ -25,8 +26,8 @@ export function placeSubagent(
   if (!anchor) return null;
   const frame = anchor.frameId ? elements.find((e) => e.id === anchor.frameId && !e.isDeleted && groupInfoOf(e)) : undefined;
   if (frame) {
-    const members = elements.filter((e) => !e.isDeleted && e.frameId === frame.id);
-    const placed = freeCellClear(frame, members, avoid);
+    // Clear of its members and of their quick notes, which stand in the frame beside them (@/agents/frameFit).
+    const placed = freeCellClear(frame, groupBoxesOf(elements, frame.id), avoid);
     // The frame grown: what it now covers moves out of its way, as for a new agent of the group.
     return withRoomForGroups(
       elements,

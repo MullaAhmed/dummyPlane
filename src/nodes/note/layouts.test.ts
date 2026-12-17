@@ -39,6 +39,9 @@ function overlap(a: Rect, b: Rect): boolean {
   return Math.min(a.x + a.width, b.x + b.width) > Math.max(a.x, b.x) && Math.min(a.y + a.height, b.y + b.height) > Math.max(a.y, b.y);
 }
 
+/** `a` wholly inside `b`. */
+const within = (a: Rect, b: Rect) => a.x >= b.x && a.y >= b.y && a.x + a.width <= b.x + b.width && a.y + a.height <= b.y + b.height;
+
 function expectNoOverlap(elements: readonly ExcalidrawElement[]) {
   const nodes = elements.filter((e) => !e.isDeleted && e.type === "embeddable");
   for (let i = 0; i < nodes.length; i++) for (let j = i + 1; j < nodes.length; j++) expect(overlap(nodes[i], nodes[j]), `${nodes[i].id} / ${nodes[j].id}`).toBe(false);
@@ -74,13 +77,15 @@ describe("a new note's place", () => {
     expect(newNoteRect([host], host, NOTE, new Set(), [{ x: W + 10 * NOTE.width, y: -500, width: 400, height: 3000 }])).toEqual({ x: W + NOTE_GAP, y: 0, ...NOTE });
   });
 
-  it("never lands inside a group's frame: beside its terminal, just outside the frame", () => {
+  it("stands in its host's group, right of it, past the frame's edge that then grows: never in another group", () => {
     const frame = createGroupFrame({ x: 0, y: 0, width: 2 * 32 + W, height: 48 + H + 56 }, "Olympus", { role: "general", pantheon: "greek" }) as ExcalidrawElement;
     const host = terminal("batman", 32, 48, { frameId: frame.id });
     const rect = newNoteRect([host, frame], host, NOTE);
-    expect(overlap(rect, frame)).toBe(false);
-    expect(rect.y).toBe(48);
-    expect(rect.x).toBe(frame.x + frame.width + NOTE_GAP);
+    // Its own group's frame is no obstacle: beside its terminal, tops level, as for a terminal in no group.
+    expect(rect).toEqual({ x: 32 + W + NOTE_GAP, y: 48, ...NOTE });
+    // Another group's frame where it would go is one: the note stays out of it.
+    const other = createGroupFrame({ x: 32 + W + 40, y: 0, width: 2000, height: 2000 }, "Asgard", { role: "general", pantheon: "norse" }) as ExcalidrawElement;
+    expect(overlap(newNoteRect([host, frame, other], host, NOTE), other)).toBe(false);
   });
 });
 
@@ -183,16 +188,21 @@ describe("the spawn tree's flowchart", () => {
   });
 });
 
-it("lays out a spawn tree inside a group without creeping: its notes stand outside the frame", () => {
+it("lays out a spawn tree inside a group without creeping: its notes stand inside the frame, which holds them", () => {
   const frame = createGroupFrame({ x: 0, y: 0, width: 2 * 32 + W, height: 48 + H + 56 }, "Olympus", { role: "general", pantheon: "greek" }) as ExcalidrawElement;
   const root = terminal("root", 32, 48, { frameId: frame.id });
   const child = terminal("a", 5000, 5000, { frameId: frame.id });
-  const note = noteBeside("rn", root, frame.width + NOTE_GAP, 48);
+  const note = noteBeside("rn", root, 32 + W + NOTE_GAP, 48);
   const first = layoutSpawnTree([frame, root, child, note], parents({ a: "root" }), "a")!;
-  // The group grew around its members; the note moved past it, kept there.
+  // The child goes past its spawner's note, which stays beside it; the group grew around both and the note.
+  expect(pos(first, "a")).toEqual({ x: 32 + W + NOTE_GAP + NOTE.width + GROUP_GAP, y: 48 });
+  expect(pos(first, "rn")).toEqual({ x: 32 + W + NOTE_GAP, y: 48 });
+  const grown = at(first, frame.id);
+  for (const id of ["root", "a", "rn"]) expect(within(at(first, id), grown), id).toBe(true);
+  expect(at(first, "rn").frameId).toBeNull();
+  // Laid out again: nothing moves.
   const settled = [...notesClearOfNodes(first)];
   expect(layoutSpawnTree(settled, parents({ a: "root" }), "a")).toBeNull();
-  expect(pos(settled, "a")).toEqual({ x: 32 + W + GROUP_GAP, y: 48 });
 });
 
 it("Auto-arrange leaves the canvas as it is when a note opens or closes", () => {

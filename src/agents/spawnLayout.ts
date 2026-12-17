@@ -4,7 +4,7 @@ import { heldOf, nestLinkOf } from "@/canvas/nests";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { footprint, notesByHost, settleNotes } from "@/nodes/note/link";
 import { flowLayout, type Size } from "./flowLayout";
-import { frameHolding } from "./frameFit";
+import { frameHolding, withTheirNotes } from "./frameFit";
 import { COLUMN_GAP, ROW_GAP } from "./groupLayout";
 import type { Point } from "./terminals";
 import { downLayout } from "./treeLayout";
@@ -188,10 +188,10 @@ export function layoutSpawnTree(
   const subRoots = [tree.rootId, ...[...tree.ids].filter((id) => id !== tree.rootId && (isPinned(node(id)) || downRoots.has(id) || keptOut(id)))];
   const isSubRoot = new Set(subRoots);
   const unpinned = Object.fromEntries(Object.entries(tree.children).map(([id, kids]) => [id, kids.filter((kid) => !isSubRoot.has(kid))]));
-  // Each node with its notes: the box the layout places, and where the node sits in it. A node in a
-  // group lays out bare: its notes stand outside the frame, which grows around its members, not them.
+  // Each node with its notes: the box the layout places, and where the node sits in it. In a group too: its notes
+  // stand in the frame beside it, and the frame grows around its members and their notes (./frameFit.ts).
   const notes = notesByHost(elements);
-  const prints = new Map([...tree.ids].map((id) => [id, footprint(node(id), node(id).frameId ? [] : (notes.get(id) ?? []))]));
+  const prints = new Map([...tree.ids].map((id) => [id, footprint(node(id), notes.get(id) ?? [])]));
   const printOf = (id: string) => prints.get(id)!;
   const sizes: Record<string, Size> = Object.fromEntries([...tree.ids].map((id) => [id, { width: printOf(id).rect.width, height: printOf(id).rect.height }]));
   const insets: Record<string, number> = Object.fromEntries([...tree.ids].map((id) => [id, printOf(id).offset.x]));
@@ -263,7 +263,7 @@ export function layoutSpawnTree(
   // member across its top or left edge is the drag watch's to fit: what is above or left of the frame moves up or left.
   if (rootFrame) {
     const members = [...tree.ids].map((id) => moved.get(id) ?? node(id)).filter((m) => m.frameId === rootFrame.id);
-    const held = frameHolding(rootFrame, members, true);
+    const held = frameHolding(rootFrame, withTheirNotes(members, notes), true);
     const width = Math.max(rootFrame.width, held.x + held.width - rootFrame.x);
     const height = Math.max(rootFrame.height, held.y + held.height - rootFrame.y);
     if (width > rootFrame.width || height > rootFrame.height) moved.set(rootFrame.id, changed(rootFrame, { width, height }));

@@ -2,6 +2,7 @@ import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement, NonDeletedExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { AppState } from "@excalidraw/excalidraw/types";
 import { toast } from "sonner";
+import { withFramesHolding } from "@/agents/groupRoom";
 import { laneCovers } from "@/agents/laneCover";
 import { quietlyRemoved } from "@/agents/nodeRemoval";
 import { sceneAccess } from "@/agents/sceneAccess";
@@ -95,7 +96,10 @@ export async function addNote(hostId: string, { text = "", mark, focus = true }:
     version: element.version + 1,
     versionNonce: random(),
   };
-  scene.write([...elements, note]);
+  // Beside an agent in a group, it stands in the group: the frame grows to hold it, and what it then covers makes room
+  // (@/agents/groupRoom), in the same step, on a canvas not shown too, where no watch fits the frames.
+  const written = [...elements, note];
+  scene.write(withFramesHolding(written) ?? written);
   if (others.length > 0) reflowSpawnTree(record.workspaceId, hostId);
   if (scene.shown && focus) {
     revealNode(note.id);
@@ -157,8 +161,11 @@ export function noteBackBeside(noteId: string) {
   const api = canvasStore.getState().api;
   const workspaceId = nodesStore.getState().nodes[noteId]?.workspaceId;
   if (!api || !workspaceId) return;
-  const next = withNoteBackBeside(api.getSceneElementsIncludingDeleted(), noteId, laneCovers(workspaceId));
-  if (next) api.updateScene({ elements: next, ...keptActive(api.getAppState(), next), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
+  const back = withNoteBackBeside(api.getSceneElementsIncludingDeleted(), noteId, laneCovers(workspaceId));
+  if (!back) return;
+  // Back in its host's group: the frame grows to hold it in the same undo step (@/agents/groupRoom).
+  const next = withFramesHolding(back) ?? back;
+  api.updateScene({ elements: next, ...keptActive(api.getAppState(), next), captureUpdate: CaptureUpdateAction.IMMEDIATELY });
 }
 
 /** Excalidraw knows its active node by the element object: a note being typed in stays active once `next` replaces it. */

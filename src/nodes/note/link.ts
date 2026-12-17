@@ -182,6 +182,16 @@ export function notesAt(host: Rect, notes: readonly ExcalidrawElement[]): Rect[]
 }
 
 /**
+ * Where the notes of a host standing at `host` go, each at its link's place beside it (`notesAt`), but for one the user
+ * left apart from it (`standsApart`: moved off by hand, far from it and from its stack). `notes`, the host's (`notesOf`).
+ * What a group's frame holds with its member (src/agents/frameFit.ts): an agent's note stands in its group, beside it.
+ */
+export function notesStandingWith(host: Rect, notes: readonly ExcalidrawElement[]): Rect[] {
+  const spots = notesAt(host, notes);
+  return spots.filter((spot, i) => !standsApart(spot, host, [...spots.slice(0, i), ...spots.slice(i + 1)]));
+}
+
+/**
  * What a host takes on the canvas with its notes beside it, standing at
  * `host`: the box of both, and where the host sits in it. The layouts place
  * this box, then put the host at its offset in it.
@@ -200,7 +210,9 @@ export function changed<T extends ExcalidrawElement>(element: T, fields: Partial
 
 /**
  * The scene with every attached note at its place beside its host, and in no
- * frame: a frame would clip it and count it as one of its terminals. A note
+ * frame: a frame would clip it and count it as one of its terminals. A note of
+ * an agent in a group still stands inside the group's frame, which grows to
+ * hold it (src/agents/frameFit.ts), and goes with the group as its host does. A note
  * whose host is gone (about to leave with it) stays where it is. The scene itself when nothing moves;
  * calling it again changes nothing.
  */
@@ -345,8 +357,8 @@ export function withNotesRevived<T extends ExcalidrawElement>(elements: readonly
  * then on. When that would take it away from its own host (`isNoteAway`), it
  * goes to the nearest free spot beside the host instead (`spotBeside`): a note
  * pushed past one agent never ends up beside another. A note may stand over its
- * own host, over a group's frame (Arrange makes room for it in the group's
- * grid), and over another note. The scene itself when no note covers a node.
+ * own host, over a group's frame (its host's grows to hold it, src/agents/frameFit.ts;
+ * Arrange makes room for it in the group's grid), and over another note. The scene itself when no note covers a node.
  */
 export function notesClearOfNodes<T extends ExcalidrawElement>(elements: readonly T[]): readonly T[] {
   const hosts = liveHosts(elements);

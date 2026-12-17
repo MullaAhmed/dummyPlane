@@ -18,6 +18,7 @@ import { cloneTerminalPayload } from "./clone";
 import { closingNeedsAsk } from "./closeAsk";
 import { laneCovers } from "./laneCover";
 import { watchLaunched } from "./firstQuestion";
+import { groupBoxesOf } from "./frameFit";
 import { arrangeInFrame, freeCellClear, freeSpotClear, NODE_GAP } from "./groupLayout";
 import { heldOf } from "@/canvas/nests";
 import { withRoomForGroups } from "./groupRoom";
@@ -119,8 +120,8 @@ function placeFree(elements: readonly ExcalidrawElement[], element: ExcalidrawEl
  * left of `avoid` (an occupied lane) when it can.
  */
 function joinGroup(elements: readonly ExcalidrawElement[], element: ExcalidrawElement, frame: ExcalidrawElement, avoid: readonly Rect[] = [], near?: Point) {
-  const members = elements.filter((e) => !e.isDeleted && e.frameId === frame.id);
-  const placed = freeCellClear(frame, members, avoid, near);
+  // Its members and their quick notes, which stand in the frame beside them (./frameFit.ts): a cell clear of both.
+  const placed = freeCellClear(frame, groupBoxesOf(elements, frame.id), avoid, near);
   // Joining unfolds the group: its drawings show again with it.
   return [
     ...withFoldedDrawingsShown(

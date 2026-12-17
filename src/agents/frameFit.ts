@@ -2,6 +2,7 @@ import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { groupInfoOf, type Rect } from "@/canvas/groups";
 import { heldOf } from "@/canvas/nests";
 import { nodeKindOf } from "@/canvas/nodeElement";
+import { notesByHost, notesStandingWith } from "@/nodes/note/link";
 import { PADDING, PADDING_BOTTOM, PADDING_TOP } from "./groupLayout";
 
 /**
@@ -9,6 +10,11 @@ import { PADDING, PADDING_BOTTOM, PADDING_TOP } from "./groupLayout";
  * the nodes: a member that crosses the top line has its header under the label; and Excalidraw clips a frame's children
  * to it (frameRendering.clip). Before, a frame only ever grew right and down (a new cell, the spawn layout), and
  * nothing grew it when a member was dragged across an edge, or stood above or left of it.
+ *
+ * A member's quick notes stand in its group too, beside it (src/nodes/note: in no frame, so Excalidraw neither clips
+ * nor drags them; they follow their host): the frame holds them with it, where their links put them, but for one the
+ * user left apart from its host (`notesStandingWith`). Before, a note never went inside a frame, and one beside an
+ * agent in a group stood outside it, above its top edge when the grid left no room beside the agent.
  */
 
 /** Rounding, not a member out of its frame. */
@@ -46,12 +52,26 @@ function membersOf(elements: readonly ExcalidrawElement[], frameId: string): Exc
   return elements.filter((e) => !e.isDeleted && e.frameId === frameId && nodeKindOf(e) !== null);
 }
 
-/** Each group frame of `elements` that does not hold its members, and the frame it takes to (`frameHolding`). */
+/** `members` (their boxes) and the quick notes standing with them (`notesStandingWith`): what their group's frame holds. `byHost`, `notesByHost` of the scene. */
+export function withTheirNotes(members: readonly (Rect & { id: string })[], byHost: ReadonlyMap<string, readonly ExcalidrawElement[]>): Rect[] {
+  return [...members, ...members.flatMap((m) => notesStandingWith(m, byHost.get(m.id) ?? []))];
+}
+
+/**
+ * What the group `frameId` holds, as boxes: its members and their quick notes (`withTheirNotes`). Where a new member
+ * goes in its grid (a cell clear of these), and what its frame grows to hold.
+ */
+export function groupBoxesOf(elements: readonly ExcalidrawElement[], frameId: string, byHost: ReadonlyMap<string, readonly ExcalidrawElement[]> = notesByHost(elements)): Rect[] {
+  return withTheirNotes(membersOf(elements, frameId), byHost);
+}
+
+/** Each group frame of `elements` that does not hold its members and their notes, and the frame it takes to (`frameHolding`). */
 export function framesToHold(elements: readonly ExcalidrawElement[]): Map<string, Rect> {
   const grown = new Map<string, Rect>();
+  const byHost = notesByHost(elements);
   for (const frame of elements) {
     if (!fitted(frame)) continue;
-    const held = frameHolding(frame, membersOf(elements, frame.id));
+    const held = frameHolding(frame, groupBoxesOf(elements, frame.id, byHost));
     if (held !== frame) grown.set(frame.id, held);
   }
   return grown;

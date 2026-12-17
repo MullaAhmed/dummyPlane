@@ -16,7 +16,9 @@ import { spawnTreeOf, type ParentOf } from "./spawnLayout";
  *   grown, stood over the sub-agent left out: nothing moves a node of the group's own block out of its way;
  * - an output or a board of one of its agents under the frame: growth never moves it out of the way either.
  * Not what the user took out of the group (`isKeptOut`: dragged out, "Remove from group"): the group's Arrange moves it
- * out from under the frame instead (./arrange.ts `tidyGroup`). A quick note stays in no frame, beside its host, by design.
+ * out from under the frame instead (./arrange.ts `tidyGroup`). A quick note stays in no frame (it follows its host, which
+ * Excalidraw does not do for a frame's child it clips), but stands inside its host's group, beside it: the frame grows to
+ * hold it (./frameFit.ts).
  */
 
 /**
@@ -157,9 +159,8 @@ export function gatheredForArrange(
     if (!host || !host.frameId || !inFrames.has(host.frameId)) continue;
     const siblings: Rect[] = notesOf(next, host.id).filter((n) => n.id !== note.id);
     if (!standsApart(note, host, siblings)) continue;
-    // Beside its host among its host's notes alone: the layout moves the rest. Among them all, a host inside a frame would
-    // send its note out above the frame (a note never goes into one), and the grid would keep it there, a band of air over
-    // the host's column.
+    // Beside its host among its host's notes alone: the layout moves the rest, its grid making room for the note in the
+    // host's place. Among them all, a packed grid would put it above or left of its host, and the grid would keep it there.
     const ownIds = new Set([host.id, ...notesOf(next, host.id).map((n) => n.id)]);
     const own = next.filter((e) => ownIds.has(e.id));
     const placed = withNoteBackBeside(own, note.id)?.find((e) => e.id === note.id);
