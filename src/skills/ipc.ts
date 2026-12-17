@@ -1,5 +1,5 @@
 import { call } from "@/ipc/invoke";
-import type { OpenedSkill, SkillCopyOutcome, SkillDraft, SkillList, SkillSource, SkillWriteOutcome } from "./types";
+import type { OpenedSkill, SkillCopyOutcome, SkillDeleteOutcome, SkillDraft, SkillList, SkillSource, SkillWriteOutcome } from "./types";
 
 /*
  * The project's skills, through Rust's `skills.rs`: names and sources only cross, never paths. Writing and deleting
@@ -31,7 +31,7 @@ export const writeProjectSkill = (projectId: string, draft: SkillDraft, expected
 
 /** Deletes a skill of dummyPlane's own, its whole folder, if its SKILL.md still holds `expected`. */
 export const deleteProjectSkill = (projectId: string, name: string, expected: string) =>
-  call<SkillWriteOutcome>("skills_delete", { projectId, name, expected });
+  call<SkillDeleteOutcome>("skills_delete", { projectId, name, expected });
 
 /**
  * Copies a skill's whole folder from one source's folder to another's, on the user's command: into dummyPlane's own

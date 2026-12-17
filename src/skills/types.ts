@@ -1,21 +1,23 @@
 /*
  * The project's skills (docs/design/skills.md): dummyPlane's own, in `.dummyplane/skills/<name>/SKILL.md`, which every
- * agent of the project gets whatever its CLI, and those the project keeps in the CLIs' own folders (`.claude/skills/`,
- * `.agents/skills/`, `.gemini/skills/`, `.grok/skills/`), listed and read, never changed but by the user's copy.
+ * agent of the project gets whatever its CLI, and those the project keeps in the CLIs' own folders (`.agents/skills/`,
+ * `.claude/skills/`, `.codex/skills/`, `.gemini/skills/`, `.grok/skills/`), listed and read, never changed but by the
+ * user's copy.
  * Mirrors Rust's `skills.rs`.
  */
 
 /** Where a skill lives: dummyPlane's own folder, or one CLI's folder in the project. */
-export type SkillSource = "dummyplane" | "claude" | "agents" | "gemini" | "grok";
+export type SkillSource = "dummyplane" | "agents" | "claude" | "codex" | "gemini" | "grok";
 
 /** The folders a skill can live in, in the order the Settings section lists them: dummyPlane's first. */
-export const SKILL_SOURCES: readonly SkillSource[] = ["dummyplane", "claude", "agents", "gemini", "grok"];
+export const SKILL_SOURCES: readonly SkillSource[] = ["dummyplane", "agents", "claude", "codex", "gemini", "grok"];
 
 /** Each source's folder in the project, as the user sees it. Mirrors `skills::Source::folder`. */
 export const SKILL_FOLDERS: Record<SkillSource, string> = {
   dummyplane: ".dummyplane/skills",
-  claude: ".claude/skills",
   agents: ".agents/skills",
+  claude: ".claude/skills",
+  codex: ".codex/skills",
   gemini: ".gemini/skills",
   grok: ".grok/skills",
 };
@@ -54,6 +56,9 @@ export interface SkillDraft {
 
 /** `disk`: the version found instead of the expected one; null when the skill is gone. */
 export type SkillWriteOutcome = { status: "saved"; version: string } | { status: "conflict"; disk: string | null };
+
+/** `disk`: the version found instead of the expected one; null when the skill is already gone. */
+export type SkillDeleteOutcome = { status: "deleted" } | { status: "conflict"; disk: string | null };
 
 /** A copy refused because the target folder already holds a skill of that name. */
 export type SkillCopyOutcome = { status: "copied"; files: number } | { status: "exists" };
