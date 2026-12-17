@@ -734,7 +734,9 @@ export function wireForms(elements: readonly ExcalidrawElement[]): Map<string, E
   const forms = new Map<string, ElbowForm>();
   const planned: Planned[] = wiresWithEnds(elements).flatMap(({ wire, from, to }) => {
     const flags = wireFlagsOf(wire);
-    const own = flags.trunk ? trunkRoute(from, to) : flags.under ? underRoute(from, to) : isHiddenWire(wire) ? aloneRoute(from, to, obstaclesOf(from.id, to.id)) : null;
+    // A talk between two of one group goes as a hidden wire would, close round them, so that it stays inside its frame.
+    const inGroup = flags.talk === true && from.frameId !== null && from.frameId === to.frameId;
+    const own = flags.trunk ? trunkRoute(from, to) : flags.under ? underRoute(from, to) : isHiddenWire(wire) || inGroup ? aloneRoute(from, to, obstaclesOf(from.id, to.id)) : null;
     if (own) {
       forms.set(wire.id, formOf(from.id, to.id, own.startPoint, own.endPoint, own.corners[0], pointsFrom(own.corners)));
       return [];

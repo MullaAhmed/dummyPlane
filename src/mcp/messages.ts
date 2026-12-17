@@ -186,7 +186,7 @@ export const agentMessages = defineMessages({
         "Link yourself to another agent on your canvas that you talk with (through Claude Code's own SendMessage, or because the user told you about it), or to every agent of a group, so that message_agent and read_agent reach it, and it reaches you the same way. " +
         "One call, at once: no approval; dummyPlane only tells the agent, in one line, that you linked yourself to it. Name it by its name or title (the name linked_agents and its terminal show, and that Claude's other sessions see), by its dummyplane:// link, by its id, or by its session id; a group by its name or its id (list_nodes gives them). " +
         "It must be an agent that takes instructions (not a plain shell), on your own canvas (workspace), and not a Fleet or a board. A wrong or ambiguous name is refused with the agents you can link to. " +
-        "The link is a dashed wire on the canvas, the same one a message between two agents draws; the user deletes it to unlink. Between two agents of one parent's group it shows only while one of the two is picked: they reach each other as members of the group.",
+        "The link is a dashed wire on the canvas, the same one a message between two agents draws; the user deletes it to unlink. Two agents of one parent's group reach each other as members of the group, linked or not.",
       linkAgentWhom:
         "The agent to link yourself to: its name or title, its dummyplane:// link (the user copies it from its terminal's menu), its id, or its Claude or Codex session id. Or a group, by its name or id: you are linked to each agent in it.",
       messageAgent:

@@ -52,8 +52,8 @@ export function wiresAtRest<T extends ExcalidrawElement>(elements: readonly T[],
   const wires = joinedWires(elements, live);
   const hidden = new Set(families.flatMap((family) => repeatedLinks(family, wires, live)));
   const homes = new Map(families.flatMap((family, i) => [...family.ids].map((id) => [id, i] as const)));
-  // Who messaged whom inside a family shows when one of the two is picked, and as a message passes (@/canvas/overlay/WireActivity).
-  for (const { wire, start, end } of wires) if (isTalkWire(wire) && homes.get(start) !== undefined && homes.get(start) === homes.get(end)) hidden.add(wire.id);
+  // Who messaged whom inside a family is drawn at rest too, not only while one of the two is picked (the user, 2026-12-18:
+  // "i want self agent links to be always visible not only on click"). Into a strip, one line stands for them (`intoStrips`).
   // A folded group's agents are off the canvas: its wires stay as they were until it unfolds.
   const folded = new Set(elements.filter((e) => !e.isDeleted && groupInfoOf(e)?.folded).map((e) => e.id));
   const asleep = (id: string) => folded.size > 0 && folded.has(live.get(id)?.frameId ?? "");
