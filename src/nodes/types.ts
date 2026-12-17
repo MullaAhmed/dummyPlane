@@ -68,8 +68,11 @@ export interface TerminalPayload {
   /** Node id of the terminal whose agent spawned this one (spawn_agent). */ spawnedBy?: string;
   /** The title of the step of its spawner's frieze that this sub-agent carries (spawn_agent's `step`): its report settles it. */
   forStep?: string;
-  /** The card it carries (spawn_agent's `card`), on a board it is wired to: its reports move it (`@/kanban/carriedCards`). */
-  forCard?: CarriedCard;
+  /**
+   * The cards it carries, in the order their work was handed to it (spawn_agent's or message_agent's `card`, or its name
+   * put on a card in progress): its reports move them (`@/kanban/carriedCards`). `workCards` reads those still under way.
+   */
+  forCards?: CarriedCard[];
   /**
    * The task its spawner gave it (spawn_agent), its start only: said in a line under its name (`@/agents/taskSummary`).
    * New work its spawner gives it once it reported (message_agent) takes its place (`@/mcp/linkTools`).
@@ -205,11 +208,19 @@ function readLaunchSettings(raw: unknown): LaunchSettings | undefined {
 
 export type TerminalReportStatus = "done" | "blocked" | "failed";
 
-/** A card a sub-agent carries: the Kanban node's id and the card's. */
+/** A card an agent carries: the Kanban node's id and the card's. */
 export interface CarriedCard {
   board: string;
   card: string;
+  /** Its last report said done: the card is no work of its now, and new work on it brings the card back (`@/kanban/carriedCards`). */
+  settled?: true;
 }
+
+const readCarriedCard = (raw: unknown): CarriedCard[] => {
+  const r = raw as Partial<CarriedCard> | null | undefined;
+  if (typeof r?.board !== "string" || !r.board || typeof r.card !== "string" || !r.card) return [];
+  return [{ board: r.board, card: r.card, ...(r.settled === true ? { settled: true } : {}) }];
+};
 
 export interface TerminalReport {
   status: TerminalReportStatus;
@@ -348,11 +359,24 @@ export interface KanbanCard {
   facts?: string;
   /** The mission agent working on it: shown as a chip. */
   agent?: string;
-  /** Its agent reported it blocked or failed: the chip turns to an alert. */
+  /** Its agent reported it blocked or failed, or was closed with no report: the chip says so. */
   agentStatus?: KanbanAgentStatus;
+  /** The agent that put it in progress and that nobody's report will move it for (`@/kanban/carriedCards`). Gone once it leaves that column. */
+  held?: HeldCard;
 }
 
-export type KanbanAgentStatus = "blocked" | "failed";
+/** `gone`: its agent's terminal was closed with no report. */
+export type KanbanAgentStatus = "blocked" | "failed" | "gone";
+
+/**
+ * A card in progress that no agent's report moves: the agent that put it there (`by`, its node) says itself when it is
+ * finished. `at`: when it put it there or last wrote on it. `told`: it was reminded of it once (`@/kanban/boardWatch`).
+ */
+export interface HeldCard {
+  by: string;
+  at: number;
+  told?: true;
+}
 
 export interface KanbanColumn {
   id: string;
@@ -477,8 +501,9 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (typeof r.accountId === "string" && r.accountId) payload.accountId = r.accountId;
   if (typeof r.spawnedBy === "string" && r.spawnedBy) payload.spawnedBy = r.spawnedBy;
   if (typeof r.forStep === "string" && r.forStep) payload.forStep = r.forStep;
-  const forCard = r.forCard as Partial<CarriedCard> | undefined;
-  if (typeof forCard?.board === "string" && forCard.board && typeof forCard.card === "string" && forCard.card) payload.forCard = { board: forCard.board, card: forCard.card };
+  // One card, as it was stored until 2026-12-17 (`forCard`), reads as a list of one.
+  const forCards = (Array.isArray(r.forCards) ? r.forCards : [r.forCard]).flatMap(readCarriedCard);
+  if (forCards.length > 0) payload.forCards = forCards;
   if (typeof r.task === "string" && r.task.trim()) payload.task = cutWhole(r.task, MAX_STORED_TASK);
   if (r.staleTitle === true) payload.staleTitle = true;
   if (r.coordinator === true) payload.coordinator = true;
@@ -532,8 +557,10 @@ function readKanbanCard(id: string, raw: unknown): KanbanCard | null {
   if (github) card.github = github;
   if (typeof r.agent === "string" && r.agent.trim()) {
     card.agent = r.agent;
-    if (r.agentStatus === "blocked" || r.agentStatus === "failed") card.agentStatus = r.agentStatus;
+    if (r.agentStatus === "blocked" || r.agentStatus === "failed" || r.agentStatus === "gone") card.agentStatus = r.agentStatus;
   }
+  const held = r.held as Partial<HeldCard> | undefined;
+  if (typeof held?.by === "string" && held.by && typeof held.at === "number" && Number.isFinite(held.at)) card.held = { by: held.by, at: held.at, ...(held.told === true ? { told: true } : {}) };
   return card;
 }
 

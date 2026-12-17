@@ -1,5 +1,6 @@
 import { toast } from "sonner";
 import { messages } from "@/i18n";
+import { checkBoards } from "@/kanban/boardWatch";
 import { agentMessages } from "@/mcp/messages";
 import { nodesStore } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
@@ -125,6 +126,8 @@ export function installMissionClock(): () => void {
   const timer = setInterval(() => {
     checkBudgets();
     checkStalls();
+    // After the stalls: an agent at its limit is known by then.
+    checkBoards();
     // What no report nor merge moved on: a phase settled meanwhile (a card the user moved to Done) opens the next.
     checkPhases();
   }, CLOCK_MS);

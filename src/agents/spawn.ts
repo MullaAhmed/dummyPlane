@@ -3,6 +3,7 @@ import { launchPresetOf, projectOfWorkspace } from "@/agentPresets/launch";
 import { framesFromScene, groupOf, isGroup, type SceneGroup } from "@/canvas/groups";
 import { signalWire } from "@/canvas/wireActivity";
 import { messages } from "@/i18n";
+import { editMessages } from "@/mcp/editMessages";
 import { profileNamed } from "@/accounts/store";
 import { cardAdHocAgent } from "@/kanban/adHocCards";
 import { cardToCarry, takeCard } from "@/kanban/carriedCards";
@@ -533,7 +534,8 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   if (manager && parent.coordinator) return refuse(t().managerOfManager);
   if (manager && spawnDepth(parentId) + 2 > MAX_SPAWN_DEPTH) return refuse(t().managerTooDeep(MAX_SPAWN_DEPTH));
   const full = fullCap();
-  if (full) return refuse(t().tooMany(full, whoWaits(parentId)));
+  // The parent may well do it itself: its card is then its to move, and a board left behind starts there.
+  if (full) return refuse([t().tooMany(full, whoWaits(parentId)), card ? messages(editMessages).carry.doYourself(card.title) : ""].filter(Boolean).join(" "));
   // A model router over the spawner chooses the model from the task's level, and refuses a model with no level (`./spawnModel`);
   // the level may send it to another agent the user set in Settings (`@/mission/router` routeLevel). A preset that names a
   // model wins over the router, whatever level or model its spawner gave; one left to the router (no model) takes the level
@@ -587,7 +589,7 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   if (manager) payload.coordinator = true;
   const carried = carriedStep(parentId, args.step);
   if (carried) payload.forStep = carried;
-  if (card) payload.forCard = { board: card.board, card: card.card };
+  if (card) payload.forCards = [{ board: card.board, card: card.card }];
   // Named but declared by nobody: the call goes through and says the link was not made.
   const stepNote = !carried && typeof args.step === "string" && args.step.trim() ? t().stepUnknown(args.step.trim()) : "";
   if (routed.model) payload.model = routed.model;

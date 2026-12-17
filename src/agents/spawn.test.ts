@@ -1316,11 +1316,21 @@ describe("spawn_agent's card: the card follows the sub-agent doing its work (A6)
     scene = withBoardLink(scene, "batman", "board");
   });
 
+  it("says, when no seat is free, to move the card of work its spawner then does itself: the board stays where it is", async () => {
+    subagentSettingsStore.setState({ maxSpawned: 1 });
+    await spawnAgent("batman", { task: "Something else" });
+    const refused = await spawnAgent("batman", { task: "Build the login page", card: "Login" });
+    expect(refused.error).toBe(true);
+    expect(refused.text).toMatch(/do this task yourself\. If you do it yourself, move "Login" to In progress now \(move_board_card\)\.$/);
+    expect(columnOfCard("c1")).toBe("To do");
+    expect((await spawnAgent("batman", { task: "Anything" })).text).not.toContain("move_board_card");
+  });
+
   it("wires the sub-agent to the card's board, puts its name on the card and moves it to In progress, with an Undo", async () => {
     const result = await spawnAgent("batman", { task: "Build the login page", card: "Login" });
     expect(result.error).toBeUndefined();
     expect(result.text).toContain('It carries the card "Login", now in In progress');
-    expect(terminalOf(nodesStore.getState().nodes.child1)?.forCard).toEqual({ board: "board", card: "c1" });
+    expect(terminalOf(nodesStore.getState().nodes.child1)?.forCards).toEqual([{ board: "board", card: "c1" }]);
     expect(boardLinksOf(scene, "child1")).toEqual(["board"]);
     expect(boardNow().cards.c1.agent).toBe("Robin");
     expect(columnOfCard("c1")).toBe("In progress");
@@ -1342,7 +1352,7 @@ describe("spawn_agent's card: the card follows the sub-agent doing its work (A6)
     // Once it reported, the card is free again.
     markReported("child1");
     expect((await spawnAgent("batman", { task: "Fix the login page", card: "Login" })).error).toBeUndefined();
-    expect(terminalOf(nodesStore.getState().nodes.child2)?.forCard).toEqual({ board: "board", card: "c1" });
+    expect(terminalOf(nodesStore.getState().nodes.child2)?.forCards).toEqual([{ board: "board", card: "c1" }]);
     // The carrier itself hands a part of the work down without its card: the part's report would move it.
     scene = withBoardLink(scene, "child2", "board");
     const own = await spawnAgent("child2", { task: "Write the login tests", card: "c1" });

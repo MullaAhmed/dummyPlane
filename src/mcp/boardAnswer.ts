@@ -1,7 +1,7 @@
 import { messages } from "@/i18n";
 import { boardView } from "@/kanban/missionLink";
 import { oneLine, sameName } from "@/mission/mission";
-import type { KanbanPayload } from "@/nodes/types";
+import type { KanbanCard, KanbanPayload } from "@/nodes/types";
 import { refused, said, type ToolResult } from "./agentTools";
 import { DETAIL_CHARS, fitted, lined, shortened, shortenedKeepingLines } from "./compact";
 import { agentMessages } from "./messages";
@@ -16,6 +16,8 @@ import { agentMessages } from "./messages";
 const t = () => messages(agentMessages).answers;
 
 type Boards = { nodeId: string; board: KanbanPayload }[];
+/** What only the caller's tool knows of a card: where the agent on it stands (linked_boards). */
+type CardExtra = (nodeId: string, card: KanbanCard) => Record<string, unknown>;
 type FullCard = ReturnType<typeof boardView>["columns"][number]["cards"][number];
 
 /** How much of a card's notes a list gives: the start of them, enough to tell the card from the next; the whole is one `card` away. */
@@ -41,7 +43,7 @@ const cardsOf = (boards: Boards) => boards.reduce((total, { board }) => total + 
  * The boards, one line per card, `shown` cards in all: the first ones, the rest of each board counted. `extra` adds to
  * a board's own line what only its caller knows (`editable`).
  */
-function listed(boards: Boards, tool: string, shown: number, extra: (nodeId: string) => Record<string, unknown>) {
+function listed(boards: Boards, tool: string, shown: number, extra: (nodeId: string) => Record<string, unknown>, cardExtra: CardExtra) {
   let left = shown;
   let cut = false;
   const views = boards.map(({ nodeId, board }) => {
@@ -53,7 +55,7 @@ function listed(boards: Boards, tool: string, shown: number, extra: (nodeId: str
       hidden += column.cards.length - taken;
       const cards = column.cards.slice(0, taken);
       cut ||= cards.some((card) => oneLine(card.notes).length > CARD_NOTES_CHARS);
-      return { ...column, cards: cards.map(listedCard) };
+      return { ...column, cards: cards.map((card) => ({ ...listedCard(card), ...cardExtra(nodeId, board.cards[card.id]) })) };
     });
     return { ...view, ...extra(nodeId), columns, ...(hidden > 0 ? { cards_left_out: t().left.cards(hidden, tool) } : {}) };
   });
@@ -71,25 +73,28 @@ function cardNamed(boards: Boards, raw: string): { nodeId: string; board: Kanban
 }
 
 /** One card, whole: its notes (up to `DETAIL_CHARS`), its issue's link, and the column it stands in. */
-function cardAnswer(boards: Boards, raw: string, note: string): ToolResult {
+function cardAnswer(boards: Boards, raw: string, note: string, cardExtra: CardExtra): ToolResult {
   const found = cardNamed(boards, raw);
   if (typeof found === "string") return refused(found);
   const view = boardView(found.nodeId, found.board);
   const column = view.columns.find((c) => c.cards.some((card) => card.id === found.id));
   const card = column?.cards.find((c) => c.id === found.id);
   if (!column || !card) return refused(t().noCard(raw.trim()));
-  return said(lined({ note, board: found.nodeId, column: column.title, card: { ...card, notes: shortenedKeepingLines(card.notes, DETAIL_CHARS, t().rest) } }));
+  return said(lined({ note, board: found.nodeId, column: column.title, card: { ...card, ...cardExtra(found.nodeId, found.board.cards[found.id]), notes: shortenedKeepingLines(card.notes, DETAIL_CHARS, t().rest) } }));
 }
 
 /**
  * The answer of a board tool for `boards`: the card named by `card` alone, else every board, its cards one per line.
  * `tool` is the one the agent called, named in the notes it cuts short; `note` is the tool's own reminder that cards are data.
  */
-export function boardsAnswer(boards: Boards, { tool, note, card, extra = () => ({}) }: { tool: string; note: string; card: unknown; extra?: (nodeId: string) => Record<string, unknown> }): ToolResult {
-  if (typeof card === "string" && card.trim()) return cardAnswer(boards, card, note);
+export function boardsAnswer(
+  boards: Boards,
+  { tool, note, card, extra = () => ({}), cardExtra = () => ({}) }: { tool: string; note: string; card: unknown; extra?: (nodeId: string) => Record<string, unknown>; cardExtra?: CardExtra },
+): ToolResult {
+  if (typeof card === "string" && card.trim()) return cardAnswer(boards, card, note, cardExtra);
   return said(
     fitted(cardsOf(boards), (shown) => {
-      const { views, cut } = listed(boards, tool, shown, extra);
+      const { views, cut } = listed(boards, tool, shown, extra, cardExtra);
       return lined({ note: cut ? `${note} ${t().cardsCut(tool)}` : note, boards: views });
     }),
   );

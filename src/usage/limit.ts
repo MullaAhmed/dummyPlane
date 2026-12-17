@@ -1,3 +1,5 @@
+import { createStore } from "zustand";
+
 /**
  * Claude's usage limit as its terminal shows it, and what dummyPlane holds while it lasts.
  *
@@ -138,15 +140,21 @@ export interface Limited extends LimitScreen {
   since: number;
 }
 
-const limited = new Map<string, Limited>();
+/** The agents at their limit, by terminal: a store, so that what shows an agent's state follows the hit and the reset. */
+export const limitStore = createStore<{ limited: Readonly<Record<string, Limited>> }>()(() => ({ limited: {} }));
+const limitedNow = () => limitStore.getState().limited;
 /** The agents whose limit lifted while their screen still shows it: the line, and when it lifted. */
 const lifted = new Map<string, { line: string; at: number }>();
 
 /** An agent at its usage limit, or undefined. */
-export const limitOf = (nodeId: string): Limited | undefined => limited.get(nodeId);
-export const holdLimit = (nodeId: string, entry: Limited) => void limited.set(nodeId, entry);
-export const dropLimit = (nodeId: string) => void limited.delete(nodeId);
-export const limitedNodes = (): [string, Limited][] => [...limited];
+export const limitOf = (nodeId: string): Limited | undefined => limitedNow()[nodeId];
+export const holdLimit = (nodeId: string, entry: Limited) => limitStore.setState({ limited: { ...limitedNow(), [nodeId]: entry } });
+export function dropLimit(nodeId: string) {
+  if (!(nodeId in limitedNow())) return;
+  const { [nodeId]: _gone, ...rest } = limitedNow();
+  limitStore.setState({ limited: rest });
+}
+export const limitedNodes = (): [string, Limited][] => Object.entries(limitedNow());
 
 /** The limit's line of an agent whose limit lifted while its screen still shows it, and when it lifted. */
 export const liftedOf = (nodeId: string) => lifted.get(nodeId);
@@ -159,7 +167,7 @@ export const clearLifted = (nodeId: string) => void lifted.delete(nodeId);
  */
 export function limitHold(): { until: number; resets: string } | undefined {
   let latest: Limited | undefined;
-  for (const entry of limited.values()) if (entry.until !== null && (!latest || entry.until > (latest.until ?? 0))) latest = entry;
+  for (const entry of Object.values(limitedNow())) if (entry.until !== null && (!latest || entry.until > (latest.until ?? 0))) latest = entry;
   return latest?.until != null ? { until: latest.until, resets: latest.resets ?? "" } : undefined;
 }
 
@@ -168,6 +176,6 @@ export const limitHeld = (): boolean => limitHold() !== undefined;
 
 /** For tests: forget every limit. */
 export function forgetLimits() {
-  limited.clear();
+  limitStore.setState({ limited: {} });
   lifted.clear();
 }

@@ -11,8 +11,9 @@ import { talk } from "@/agents/talkWires";
 import { boardLinksOf, withBoardLink } from "@/agents/wires";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { messages } from "@/i18n";
-import { addCard, addColumn, columnOf, emptyBoard, moveCard, moveCardsTo, moveColumn, removeCard, removeColumn, renameColumn, type CardDraft } from "@/kanban/board";
-import { cardCarrier } from "@/kanban/carriedCards";
+import { addCard, addColumn, columnOf, emptyBoard, moveCard, moveCardsTo, moveColumn, removeCard, removeColumn, renameColumn, updateCard, type CardDraft } from "@/kanban/board";
+import { cardCarrier, claimCard } from "@/kanban/carriedCards";
+import { boardAgents, cardState } from "@/kanban/carrierState";
 import { linkedBoards } from "@/kanban/fleetBoards";
 import { CLOSED_WITHIN_DAYS, moveCardWithGithub } from "@/kanban/github";
 import { kanbanMessages } from "@/kanban/messages";
@@ -220,7 +221,8 @@ function listBoards(nodeId: string, args: Record<string, unknown>): ToolResult {
   if (isRefusal(boards)) return boards;
   if (boards.length === 0) return said(t().boards.none);
   // Every wired board is editable, a mission's too: its Manager is told of each change.
-  return boardsAnswer(boards, { tool: "linked_boards", note: t().boards.note, card: args.card, extra: () => ({ editable: true }) });
+  const agents = new Map(boards.map(({ nodeId: boardId }) => [boardId, boardAgents(boardId)]));
+  return boardsAnswer(boards, { tool: "linked_boards", note: t().boards.note, card: args.card, extra: () => ({ editable: true }), cardExtra: (boardId, card) => cardState(nodeId, agents.get(boardId)!, card) });
 }
 
 /** A column of `columns` by its id, else by its title. */
@@ -344,9 +346,11 @@ function addBoardCard(nodeId: string, args: Record<string, unknown>): ToolResult
   const next = addCard(board, column.id, { title, notes, ...(due ? { due } : {}), priority: priority as KanbanPriority }, () => (id = crypto.randomUUID()));
   nodesStore.getState().update(found.nodeId, { columns: next.columns, cards: next.cards });
   talk(nodeId, found.nodeId);
-  const added = next.cards[id];
+  // Put straight in progress, it is whose work it is, as a move there is.
+  const claimed = claimCard(nodeId, found.nodeId, id, true);
+  const added = boardNow(found.nodeId)?.cards[id] ?? next.cards[id];
   const told = changedCard(nodeId, found.nodeId, { verb: "added", card: added, column, before: board, undo: () => undoAdd(found.nodeId, added, column.id) });
-  return said(`${t().boards.added(title, column.title, id)}${told ? ` ${messages(editMessages).managerTold}` : ""}`);
+  return said([t().boards.added(title, column.title, id), claimed, told ? messages(editMessages).managerTold : ""].filter(Boolean).join(" "));
 }
 
 /** The Undo of an added card: it goes if it is still as the agent made it, where it put it. Already gone: nothing to take back. */
@@ -462,7 +466,8 @@ function updateBoardCard(nodeId: string, args: Record<string, unknown>): ToolRes
   const labels = fields.map((field) => m.field[field]).join(", ");
   const column = columnOf(next, card.id) ?? board.columns[0];
   const told = changedCard(nodeId, boardId, { verb: "edited", card: edited, column, before: board, fields: labels, undo: () => undoEdit(boardId, card, edited, fields) });
-  return said(`${m.answer.cardEdited(edited.title, labels)}${fields.includes("title") && card.github ? ` ${m.answer.titleSyncs}` : ""}${told ? ` ${m.managerToldEdit}` : ""}`);
+  const claimed = claimCard(nodeId, boardId, card.id, false);
+  return said([m.answer.cardEdited(edited.title, labels), fields.includes("title") && card.github ? m.answer.titleSyncs : "", claimed, told ? m.managerToldEdit : ""].filter(Boolean).join(" "));
 }
 
 /**
@@ -517,11 +522,12 @@ async function moveBoardCard(nodeId: string, args: Record<string, unknown>): Pro
   // behind the board's earlier moves, far past the 30 s Rust gives a tool. Its failure is the user's toast, as for a drag.
   void moveCardWithGithub(found.board.nodeId, card.id, column.id, at, folder).catch(() => undefined);
   talk(nodeId, found.board.nodeId);
+  const claimed = from?.id === column.id ? "" : claimCard(nodeId, found.board.nodeId, card.id, true);
   const told = changedCard(nodeId, found.board.nodeId, { verb: "moved", card, column, before, undo: () => undoMove(nodeId, found.board.nodeId, card, column, from, index) });
   // Where it landed: the card goes at once (`moveCardWithGithub`), so the board says, past the end of the column too.
   const landed = at === undefined ? undefined : columnOf(boardNow(found.board.nodeId) ?? moveCard(before, card.id, column.id, at), card.id)?.cardIds.indexOf(card.id);
   const text = landed === undefined || landed < 0 ? t().fleet.cardMoved(card.title, column.title) : messages(editMessages).answer.cardMovedAt(card.title, column.title, landed + 1);
-  return said(`${text}${told ? ` ${messages(editMessages).managerTold}` : ""}`);
+  return said([text, claimed, told ? messages(editMessages).managerTold : ""].filter(Boolean).join(" "));
 }
 
 /**
@@ -537,6 +543,9 @@ function undoMove(callerId: string, boardId: string, card: KanbanCard, to: Kanba
   if (!from) return { outcome: { done: false, why: m.cardMovedSince(card.title) }, touched: false };
   if (!now.columns.some((c) => c.id === from.id)) return { outcome: { done: false, why: m.columnGone(card.title, from.title) }, touched: false };
   void moveCardWithGithub(boardId, card.id, from.id, index, folderOf(callerId)).catch(() => undefined);
+  // Back where it was held: a move lets the card go (`moveCard`).
+  const back = boardNow(boardId);
+  if (card.held && back) nodesStore.getState().update(boardId, { cards: updateCard(back, card.id, { held: card.held }).cards });
   return { outcome: { done: true }, touched: true };
 }
 

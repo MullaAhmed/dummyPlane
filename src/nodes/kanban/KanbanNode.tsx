@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState, type ComponentProps, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
+import { useEffect, useRef, useState, type DragEvent, type FormEvent, type KeyboardEvent } from "react";
 import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import { cn } from "@/lib/utils";
-import { Bot, Calendar, CircleDot, KanbanSquare, MoreHorizontal, Plus, RefreshCw, SignalHigh, SignalLow, SignalMedium, type LucideIcon } from "lucide-react";
+import { Calendar, CircleDot, KanbanSquare, MoreHorizontal, Plus, RefreshCw, SignalHigh, SignalLow, SignalMedium, type LucideIcon } from "lucide-react";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -36,6 +36,7 @@ import {
   type CardDraft,
   type DuePreset,
 } from "@/kanban/board";
+import { useBoardAgents, type BoardAgents } from "@/kanban/carrierState";
 import { withBoardWidth } from "@/kanban/place";
 import { removeCardUndoable as removeCardWithUndo, removeColumnUndoable as removeColumnWithUndo } from "@/kanban/undoable";
 import { kanbanWidth } from "@/kanban/width";
@@ -52,6 +53,7 @@ import { AccentButton, Hint, IconButton, QuietButton } from "@/shell/buttons";
 import { nodesStore, terminalOf, useNodes } from "@/store/nodes";
 import { uiStore } from "@/store/ui";
 import { KANBAN_PRIORITIES, type KanbanBoardLink, type KanbanCard, type KanbanColumn, type KanbanPayload, type KanbanPriority } from "@/nodes/types";
+import { AgentChip, CHIP, Tag } from "./AgentChip";
 import { kanbanBoardMessages } from "./boardMessages";
 import { KANBAN_CARD_MIME } from "./drag";
 import { kanbanNodeMessages } from "./messages";
@@ -78,15 +80,6 @@ function PriorityMark({ priority }: { priority: KanbanPriority }) {
 }
 
 type Editing = { mode: "new"; columnId: string } | { mode: "edit"; cardId: string };
-
-/** A card's meta (priority, due date, issue, agent): small quiet tags, 6px corners inside the card's 8. */
-const CHIP = "inline-flex items-center gap-1 rounded-sm px-1.5 py-0.5 text-xs";
-
-/** A chip with a hint when it has one to give: the system's own title would stack with the app's hints. */
-function Tag({ hint, ...props }: ComponentProps<"span"> & { hint?: string }) {
-  const chip = <span {...props} />;
-  return hint ? <Hint label={hint}>{chip}</Hint> : chip;
-}
 
 /** A choice of the card dialog: a hairline, filled with the soft ink once chosen. The due dates and the priorities share it. */
 const CHOICE =
@@ -203,6 +196,8 @@ export function KanbanNode({ nodeId }: { nodeId: string }) {
   useEffect(() => {
     if (api && columnCount !== null) fitWidth(nodeId, columnCount);
   }, [api, nodeId, columnCount]);
+  // Where the agents on its cards stand, live.
+  const agents = useBoardAgents(nodeId);
   // In a group, a folded group hides it with its members.
   const hidden = useInFoldedGroup(nodeId);
 
@@ -390,6 +385,7 @@ export function KanbanNode({ nodeId }: { nodeId: string }) {
                 onNewCard={() => setEditing({ mode: "new", columnId: column.id })}
                 onOpenCard={(cardId) => setEditing({ mode: "edit", cardId })}
                 columns={board.columns}
+                agents={agents}
                 onMoveCard={moveCardTo}
                 onStepCard={stepCard}
                 dragged={dragged}
@@ -597,6 +593,7 @@ interface ColumnViewProps {
   onOpenCard: (cardId: string) => void;
   /** Every column of the board, for a card's "Move to". */
   columns: KanbanColumn[];
+  agents: BoardAgents;
   onMoveCard: (cardId: string, columnId: string, index?: number) => void;
   onStepCard: (cardId: string, step: CardStep) => void;
   dragged: string | null;
@@ -667,6 +664,7 @@ function ColumnView(props: ColumnViewProps) {
                 card={card}
                 columnId={column.id}
                 columns={props.columns}
+                agents={props.agents}
                 first={place === 0}
                 last={place === cards.length - 1}
                 dragging={card.id === dragged}
@@ -711,6 +709,7 @@ function CardView({
   card,
   columnId,
   columns,
+  agents,
   first,
   last,
   dragging,
@@ -725,6 +724,7 @@ function CardView({
   card: KanbanCard;
   columnId: string;
   columns: KanbanColumn[];
+  agents: BoardAgents;
   first: boolean;
   last: boolean;
   dragging: boolean;
@@ -734,7 +734,7 @@ function CardView({
   onDragStart: (e: DragEvent) => void;
   onDragEnd: () => void;
 }) {
-  const b = useMessages(kanbanBoardMessages);
+  const holder = agents.holders[card.id];
   const due = card.due === undefined ? undefined : dueState(card.due);
   const overdue = due === "overdue";
   const button = useRef<HTMLButtonElement>(null);
@@ -790,7 +790,7 @@ function CardView({
       />
       {/* The card's words first, title then notes; its facts close it. */}
       {card.notes.trim() && <p className="mt-1 line-clamp-2 text-(length:--text-ui) leading-5 break-words text-dp-text-2">{card.notes}</p>}
-      {(card.priority !== "none" || card.due || card.github || card.agent || card.role || card.facts) && (
+      {(card.priority !== "none" || card.due || card.github || card.agent || holder || card.role || card.facts) && (
         <div data-card-meta className="mt-2 flex flex-wrap gap-1">
           {/* A typed task's role, as a hairline tag; its phase and preset are its hint. A task with only those is tagged by them. */}
           {(card.role || card.facts) && (
@@ -829,19 +829,7 @@ function CardView({
               <CircleDot className="size-3" />#{card.github.number}
             </Tag>
           )}
-          {card.agent && (
-            <Tag
-              hint={card.agentStatus ? t.agentAlert[card.agentStatus](card.agent) : t.agentChip(card.agent)}
-              data-agent-status={card.agentStatus}
-              // Blocked waits for the user and takes the wait tone everywhere (its dot, its report word); only a failure is red.
-              className={cn(CHIP, "max-w-full text-dp-text", !card.agentStatus ? "bg-dp-accent-soft" : card.agentStatus === "blocked" ? "bg-dp-wait/15" : "bg-dp-danger/15")}
-            >
-              <Bot className={cn("size-3 shrink-0", card.agentStatus === "blocked" && "text-dp-wait", card.agentStatus === "failed" && "text-dp-danger")} />
-              <span className="truncate">{card.agent}</span>
-              {/* Blocked or failed is said in a word: the tint and the icon's colour alone would not reach everyone. */}
-              {card.agentStatus && <span className="shrink-0">· {b.agentState[card.agentStatus]}</span>}
-            </Tag>
-          )}
+          {(card.agent || holder) && <AgentChip card={card} carrier={agents.carriers[card.id]} holder={holder} />}
         </div>
       )}
     </div>

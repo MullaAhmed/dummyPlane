@@ -206,7 +206,7 @@ describe("a Fleet's tools for the agents wired to it", () => {
     expect(Object.keys(spec("message_agent").inputSchema.properties)).toEqual(["agent", "text"]);
     // An agent keeps its own wording and its title.
     const agent = (await answer({ callId: 1, nodeId: "batman", method: "tools/list", params: {} })) as { tools: { name: string; inputSchema: { properties: Record<string, unknown> } }[] };
-    expect(Object.keys(agent.tools.find((tool) => tool.name === "message_agent")!.inputSchema.properties)).toEqual(["agent", "text", "title"]);
+    expect(Object.keys(agent.tools.find((tool) => tool.name === "message_agent")!.inputSchema.properties)).toEqual(["agent", "text", "title", "card"]);
   });
 
   it("lists the agents wired to it", async () => {

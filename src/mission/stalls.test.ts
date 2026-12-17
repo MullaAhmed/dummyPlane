@@ -196,6 +196,22 @@ describe("a sub-agent outside any mission", () => {
     expect(lines()).toEqual([["parent", expect.stringContaining("Your sub-agent Luke was closed with no report")]]);
   });
 
+  it("names the card it leaves in progress, stopped or closed: nobody is on it", async () => {
+    const id = await spawn();
+    const columns = [{ id: "doing", title: "In progress", cardIds: ["c1"] }, { id: "done", title: "Done", cardIds: [] }];
+    await nodesStore.getState().create("board", { workspaceId: "w1", kind: "kanban", payload: { columns, cards: { c1: { id: "c1", title: "Login", notes: "", priority: "none", agent: "Luke" } } } });
+    nodesStore.getState().update(id, { forCards: [{ board: "board", card: "c1" }] });
+    checkStalls(1000);
+    terminalStatusStore.getState().set(id, { state: "exited", code: 1 });
+    checkStalls(2000);
+    expect(lines()).toEqual([["parent", expect.stringMatching(/stopped with no report.* Its card "Login" still stands in In progress: give it to another agent with card, or move it\.$/)]]);
+    // Moved meanwhile: nothing is left to say of it.
+    nodesStore.getState().update("board", { columns: [{ ...columns[0], cardIds: [] }, { ...columns[1], cardIds: ["c1"] }] });
+    nodesStore.getState().close(id);
+    checkStalls(3000);
+    expect(lines()[1][1]).not.toContain("Login");
+  });
+
   it("says nothing of a sub-agent its own parent closes itself (close_agent), though it never reported", async () => {
     const id = await spawn();
     checkStalls(1000);

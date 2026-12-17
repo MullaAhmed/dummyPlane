@@ -37,6 +37,8 @@ vi.mock("@/kanban/github", async (importOriginal) => {
 });
 
 type Result = { content: { text: string }[]; isError?: boolean };
+/** What a move to In progress adds for a card no agent carries (`@/kanban/carriedCards` claimCard). */
+const HELD = "No agent carries it: move it to Done yourself when it is finished, or put on it the name of the agent that works on it (update_board_card's agent).";
 const call = (nodeId: string, name: string, args: Record<string, unknown> = {}) =>
   answer({ callId: 1, nodeId, method: "tools/call", params: { name, arguments: args } }) as Promise<Result>;
 const textOf = (result: Result) => result.content[0].text;
@@ -229,7 +231,7 @@ describe("the tools of an agent wired to a board", () => {
 
   it("move a card to a column by its id, or by its title when it is alone, through the board's own move", async () => {
     wire("batman", "b1");
-    expect(textOf(await call("batman", "move_board_card", { card: "c1", column: "doing" }))).toBe('"Docs" moved to In progress.');
+    expect(textOf(await call("batman", "move_board_card", { card: "c1", column: "doing" }))).toBe(`"Docs" moved to In progress. ${HELD}`);
     expect(titles("b1", "doing")).toEqual(["Docs"]);
     expect(titles("b1", "todo")).toEqual(["Login"]);
     // By title, a column by its id, case aside.
@@ -513,10 +515,10 @@ describe("the tools of an agent wired to a board", () => {
       });
 
       it("puts the card at that place, 1 being the top, and answers where it landed", async () => {
-        expect(textOf(await call("batman", "move_board_card", { card: "c2", column: "doing", position: 1 }))).toBe('"Login" moved to In progress, at position 1.');
+        expect(textOf(await call("batman", "move_board_card", { card: "c2", column: "doing", position: 1 }))).toBe(`"Login" moved to In progress, at position 1. ${HELD}`);
         expect(titles("b1", "doing")).toEqual(["Login", "Third", "Fourth"]);
         expect(moveCardWithGithub).toHaveBeenLastCalledWith("b1", "c2", "doing", 0, "C:/code/batman");
-        expect(textOf(await call("batman", "move_board_card", { card: "c1", column: "doing", position: "3" }))).toBe('"Docs" moved to In progress, at position 3.');
+        expect(textOf(await call("batman", "move_board_card", { card: "c1", column: "doing", position: "3" }))).toBe(`"Docs" moved to In progress, at position 3. ${HELD}`);
         expect(titles("b1", "doing")).toEqual(["Login", "Third", "Docs", "Fourth"]);
         // Past the end: the end, and the answer says which place that is.
         expect(textOf(await call("batman", "move_board_card", { card: "c3", column: "done", position: 9 }))).toBe('"Third" moved to Done, at position 1.');
@@ -525,7 +527,7 @@ describe("the tools of an agent wired to a board", () => {
       });
 
       it("keeps the end of the column, and the old answer, without a position", async () => {
-        expect(textOf(await call("batman", "move_board_card", { card: "c2", column: "doing" }))).toBe('"Login" moved to In progress.');
+        expect(textOf(await call("batman", "move_board_card", { card: "c2", column: "doing" }))).toBe(`"Login" moved to In progress. ${HELD}`);
         expect(titles("b1", "doing")).toEqual(["Third", "Fourth", "Login"]);
         expect(moveCardWithGithub).toHaveBeenLastCalledWith("b1", "c2", "doing", undefined, "C:/code/batman");
       });
@@ -689,7 +691,7 @@ describe("the tools of an agent wired to a board", () => {
     });
 
     it("deletes a card a sub-agent carries, and says its report will find no card", async () => {
-      nodesStore.getState().update("cyborg", { forCard: { board: "b1", card: "c2" } });
+      nodesStore.getState().update("cyborg", { forCards: [{ board: "b1", card: "c2" }] });
       nodesStore.getState().update("b1", { cards: { ...boardOf("b1").cards, c2: { ...cardOf("c2"), agent: "cyborg" } } });
       terminalStatusStore.getState().set("cyborg", { state: "running" });
       try {
@@ -699,13 +701,13 @@ describe("the tools of an agent wired to a board", () => {
         expect(textOf(result)).toContain('cyborg works on "Login" as the card it carries: its report will find no card to move.');
         expect(cardOf("c2")).toBeUndefined();
         // Its report finds nothing to move, and fails nowhere.
-        expect(carriedCardReported("cyborg", "termine", "Done")).toBe("");
+        expect(carriedCardReported("cyborg", "termine", "Done")).toEqual({ line: "", answer: "" });
         expect(cardOf("c2")).toBeUndefined();
         // Put back, the card is its again.
         expect(await told().undo!()).toEqual({ done: true });
         expect(cardOf("c2")).toMatchObject({ title: "Login", agent: "cyborg" });
       } finally {
-        nodesStore.getState().update("cyborg", { forCard: undefined });
+        nodesStore.getState().update("cyborg", { forCards: undefined });
         terminalStatusStore.getState().remove("cyborg");
       }
     });
@@ -1005,7 +1007,7 @@ describe("the tools of an agent wired to a board", () => {
     it("leaves the issues of the cards it deletes as they are, and says so, and names the agents carrying one", async () => {
       const commands: string[] = [];
       mockIPC((command) => void commands.push(command));
-      nodesStore.getState().update("cyborg", { forCard: { board: "b1", card: "c2" } });
+      nodesStore.getState().update("cyborg", { forCards: [{ board: "b1", card: "c2" }] });
       nodesStore.getState().update("b1", { cards: { ...boardOf("b1").cards, c1: { ...boardOf("b1").cards.c1, github: issue }, c2: { ...boardOf("b1").cards.c2, agent: "cyborg" } } });
       terminalStatusStore.getState().set("cyborg", { state: "running" });
       try {
@@ -1022,7 +1024,7 @@ describe("the tools of an agent wired to a board", () => {
         expect(textOf(moved)).not.toContain("Agents at work");
       } finally {
         mockIPC(() => undefined);
-        nodesStore.getState().update("cyborg", { forCard: undefined });
+        nodesStore.getState().update("cyborg", { forCards: undefined });
         terminalStatusStore.getState().remove("cyborg");
       }
     });
@@ -1730,7 +1732,7 @@ describe("open_board", () => {
     // The board tools take it at once, no wire drawn by hand.
     expect(JSON.parse(textOf(await call("batman", "linked_boards"))).boards).toMatchObject([{ board: view.board, title: "Issues to fix", editable: true }]);
     expect(textOf(await call("batman", "add_board_card", { title: "#14 Tests" }))).toContain('"#14 Tests" added to To do');
-    expect(textOf(await call("batman", "move_board_card", { card: "#12 Login", column: "In progress" }))).toBe('"#12 Login" moved to In progress.');
+    expect(textOf(await call("batman", "move_board_card", { card: "#12 Login", column: "In progress" }))).toBe(`"#12 Login" moved to In progress. ${HELD}`);
     expect(textOf(await call("batman", "move_board_card", { card: docs, column: "Done" }))).toBe('"#13 Docs" moved to Done.');
     expect(titles(view.board, view.columns[0].id)).toEqual(["#14 Tests"]);
     expect(titles(view.board, view.columns[1].id)).toEqual(["#12 Login"]);

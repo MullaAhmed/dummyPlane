@@ -6,6 +6,7 @@ import { fullCap, whoWaits } from "@/agents/seats";
 import { MAX_TITLE } from "@/agents/spawn";
 import { atWork, hasReported, holdWake, isCapped, isLaunching, releaseWake, spawnedByOf, unmarkReported } from "@/agents/spawnFamily";
 import { clip } from "@/agents/taskSummary";
+import { cardToCarry, carryNamed, handCard, reopenCards } from "@/kanban/carriedCards";
 import { messages } from "@/i18n";
 import { notify, sendCommand } from "@/mission/events";
 import { oneLine, sameName } from "@/mission/mission";
@@ -19,6 +20,7 @@ import { isRunning } from "@/store/terminalStatus";
 import { refused, said, type ToolResult } from "./agentTools";
 import { cutWhole } from "@/lib/cut";
 import { fleetNamed, fleetPeers, messageFleet } from "./handOff";
+import { editMessages } from "./editMessages";
 import { linkAgentTool } from "./linkAgent";
 import { agentMessages } from "./messages";
 import { outAgentState } from "./protocol";
@@ -49,7 +51,7 @@ function peerSpecs(fleet: boolean) {
           agent: { type: "string", description: d.linkedAgent },
           text: { type: "string", description: d.messageText },
           // New work for a sub-agent that reported: a Fleet's wired agents are the user's, not its sub-agents.
-          ...(fleet ? {} : { title: { type: "string", maxLength: MAX_TITLE, description: d.messageTitle } }),
+          ...(fleet ? {} : { title: { type: "string", maxLength: MAX_TITLE, description: d.messageTitle }, card: { type: "string", description: messages(editMessages).carry.messageArg } }),
         },
         required: ["agent", "text"],
       },
@@ -209,8 +211,12 @@ function messageLinked(nodeId: string, args: Record<string, unknown>): ToolResul
   if (!asleep && !isRunning(peer.nodeId)) return refused(l.stopped(peer.name));
   // A sub-agent just spawned runs its shell before its Claude: the line would run there as a command.
   if (!asleep && isLaunching(peer.nodeId)) return refused(l.starting(peer.name));
+  // The card this work is for: checked before anything is sent.
+  const card = isFleet(nodeId) ? undefined : cardToCarry(nodeId, args.card, peer.nodeId);
+  if (typeof card === "string") return refused(card);
   // Before the message is typed: typing it clears the report that says its last task is done (`onNewWork`).
   const work = newWork(nodeId, peer.nodeId, text, args.title);
+  const reported = terminalOf(nodesStore.getState().nodes[peer.nodeId])?.lastReport;
   // A line typed into a sub-agent that reported, whoever sends it, is new work (`onNewWork` clears its report), and
   // its stopped session started again works too: either takes a seat it holds none of now, with no spawn_agent's cap
   // check in front of it. It is read from its saved report (`hasReported`), not from who sends: after an app restart
@@ -227,10 +233,18 @@ function messageLinked(nodeId: string, args: Record<string, unknown>): ToolResul
     unmarkReported(peer.nodeId);
   }
   if (work) nodesStore.getState().update(peer.nodeId, work);
+  // The board follows at once, as a spawn's does: the card named is the agent's, or the one its report moved comes back.
+  // card "" says the new work is no card's.
+  const cards = card
+    ? handCard(nodeId, peer.nodeId, card)
+    : args.card === "" || isFleet(nodeId)
+      ? undefined
+      : (carryNamed(nodeId, peer.nodeId) ?? (work && reported ? reopenCards(nodeId, peer.nodeId, reported.status, work.title !== undefined) : undefined));
+  const answered = (answer: string) => said([answer, cards?.note].filter(Boolean).join(" "));
   const send = () => {
     // A Manager answers its team with write: it has no message_agent.
     const line = isManagerNode(peer.nodeId) ? l.toManager : isFleet(nodeId) ? l.fromFleet : l.message;
-    notify(peer.nodeId, line(nameOf(nodeId), text));
+    notify(peer.nodeId, line(nameOf(nodeId), card ? `${text}${messages(editMessages).carry.withMessage(card.title)}` : text));
     // Its Claude session, named after its title at its launch (`-n`), takes the new one: the name other sessions see.
     // After the message, in line with it: whatever the command leaves on screen can never swallow the work itself,
     // and `/rename` runs at once even while Claude works on it.
@@ -241,18 +255,19 @@ function messageLinked(nodeId: string, args: Record<string, unknown>): ToolResul
     const woken = wakingUp(peer.nodeId) ?? wakeFinished(peer.nodeId, () => notify(nodeId, l.wakeSlow(peer.name)));
     void woken.then((ready) => {
       if (ready) return send();
-      // It never started: the seat the message held is free again.
+      // It never started: the seat the message held is free again, and the card is not its to carry.
       releaseWake(peer.nodeId);
+      cards?.takeBack();
       notify(nodeId, l.notWoken(peer.name));
     });
     talk(nodeId, peer.nodeId);
-    return said(l.waking(peer.name));
+    return answered(l.waking(peer.name));
   }
   send();
   // The message draws its wire when none joins them yet, and the light runs along it from the sender.
   talk(nodeId, peer.nodeId);
   const waiting = agentActivityStore.getState().activities[peer.nodeId]?.activity === "waiting";
-  return said(waiting ? l.held(peer.name) : l.sent(peer.name));
+  return answered(waiting ? l.held(peer.name) : l.sent(peer.name));
 }
 
 function readLinked(nodeId: string, args: Record<string, unknown>): ToolResult {

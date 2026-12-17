@@ -1,3 +1,4 @@
+import { inLine, stateWords } from "@/agents/messages";
 import { defineMessages } from "@/i18n";
 
 /** Texts of the Kanban outside its node: a new board's columns, the drop on a terminal (issue #29). */
@@ -18,6 +19,26 @@ export const kanbanMessages = defineMessages({
   facts: {
     phase: (phase: string) => `${phase} phase`,
     preset: (preset: string) => `${preset} preset`,
+  },
+  /** Where the agent on a card stands, beside its name on the chip, in its hint and in linked_boards' answer (`./carrierState`). */
+  carrier: {
+    words: {
+      working: inLine(stateWords.working),
+      waiting: inLine(stateWords.waiting),
+      tasks: "tasks running",
+      idle: inLine(stateWords.ready),
+      limit: "usage limit",
+      asleep: "asleep",
+      starting: "starting",
+      stopped: "stopped",
+      left: inLine(stateWords.exited),
+      closed: "closed",
+    },
+    limit: (resets: string | undefined) => (resets ? `usage limit until ${resets}` : "usage limit"),
+    /** The same on the chip, where a column of 240 px has to hold the agent's name too. */
+    limitShort: (resets: string | undefined) => (resets ? `limit until ${resets}` : "usage limit"),
+    /** A card no agent carries, in linked_boards: who holds it, and how long ago it last touched it. */
+    heldAnswer: (holder: string, ago: string) => `${holder || "an agent that is gone"}, last touched ${ago} ago`,
   },
   /** The column a mission's card goes to when its agent reports blocked or failed (its chip tells which). */
   blocked: "Blocked",

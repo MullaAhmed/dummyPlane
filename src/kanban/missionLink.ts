@@ -165,12 +165,12 @@ export function startCard(board: KanbanPayload, cardId: string, agent: string, t
   return { board: setCardAgent(placed.board, cardId, agent), columnId: placed.columnId };
 }
 
-/** The card's chip names `agent` (a sub-task handed over), its alert cleared; an unknown card leaves the board as it is. */
+/** The card's chip names `agent` (a sub-task handed over), its alert cleared, nobody else holding it; an unknown card leaves the board as it is. */
 export function setCardAgent(board: KanbanPayload, cardId: string, agent: string): KanbanPayload {
-  return updateCard(board, cardId, { agent, agentStatus: undefined });
+  return updateCard(board, cardId, { agent, agentStatus: undefined, held: undefined });
 }
 
-/** Its agent reported blocked or failed: the card stays where it is, its chip on alert. Only a card with an agent is flagged. */
+/** Its agent reported blocked or failed, or was closed with no report: the card stays where it is, its chip on alert. Only a card with an agent is flagged. */
 export function flagCard(board: KanbanPayload, cardId: string, status: KanbanAgentStatus): KanbanPayload {
   const card = board.cards[cardId];
   if (!card?.agent || card.agentStatus === status) return board;

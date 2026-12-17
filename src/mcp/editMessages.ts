@@ -23,6 +23,8 @@ export const editMessages = defineMessages({
     cardMoved: (actor: string, card: string, column: string) => `${actor} moved "${card}" to ${column}`,
     /** A spawner handed a card's work to a sub-agent (spawn_agent's `card`): its name on the card, the card in progress. */
     cardTaken: (actor: string, card: string, agent: string, column: string) => `${actor} gave "${card}" to ${agent}: it stands in ${column}`,
+    /** A parent gave an agent that had reported new work on the card it reported on: the card is in progress again. */
+    cardReopened: (actor: string, card: string, agent: string, column: string) => `${actor} gave ${agent} more work on "${card}": it stands in ${column}`,
     /** A sub-agent's report moved the card it carries. */
     cardReported: (actor: string, card: string, column: string) => `${actor} reported: "${card}" stands in ${column}`,
     /** `fields`: what it changed, as `field` names them, joined. */
@@ -97,18 +99,47 @@ export const editMessages = defineMessages({
     noSuchDrawing: (id: string, yours: string, others: string) =>
       `No drawing "${id}" is on your canvas (your tools reach the drawings and sketches of your own workspace only). ${yours ? `Yours: ${yours}.` : "You have none there."}${others ? ` Other agents': ${others}.` : ""} A sketch of the user's is named by the id of one of its elements: read_drawings gives it.`,
   },
-  /** A card a sub-agent carries (spawn_agent's `card`, `@/kanban/carriedCards`). */
+  /** The cards an agent carries (spawn_agent's and message_agent's `card`) or holds (`@/kanban/carriedCards`). */
   carry: {
     /** spawn_agent's argument. */
     arg: "Optional: a card of a board wired to you that this sub-agent works on, by its id, or by its title when only one card has it. dummyPlane wires the sub-agent to that board, puts its name on the card and moves the card to In progress; its report moves it to Done (done) or Blocked (blocked, failed) and adds its summary to the card's notes. A card another agent at work holds is refused.",
     held: (card: string, holder: string) => `The card "${card}" is held by ${holder}, who works on it: one agent per card. Read or message ${holder}, or wait for its report.`,
-    yours: (card: string) => `You carry the card "${card}" yourself: open this sub-agent without card, for a part of the work; your own report moves the card.`,
+    yours: (card: string) => `You carry the card "${card}" yourself: give this work without card, as a part of it; your own report moves the card.`,
+    /** message_agent's argument. */
+    messageArg:
+      "Optional: the card this message's work is for, on a board wired to you, by its id, or by its title when only one card has it. As with spawn_agent's card: the agent carries it from now on, beside those it carries already, with its name on it, in In progress, and its report moves it. " +
+      "Pass it whenever you hand an agent the work of a card. A sub-agent of yours that reported gets the card of its report back in In progress without it, when you pass a title; \"\" when the new work is not that card's.",
+    notCarrier: (name: string) => `${name} cannot carry a card: it takes no instructions, or runs a mission's board itself. Send the message without card.`,
     /** What spawn_agent's answer adds. */
     taken: (card: string, column: string) => `It carries the card "${card}", now in ${column} with its name on it: its report moves it to Done, or to Blocked.`,
     takenStays: (card: string, column: string) => `It carries the card "${card}", with its name on it; the card stays in ${column}: the board has no In progress column.`,
-    gone: (card: string) => `The card "${card}" was gone by the time it opened: it carries none.`,
-    /** What its parent's report line adds. */
-    moved: (card: string, column: string) => `its card "${card}" now stands in ${column}.`,
+    gone: (card: string) => `The card "${card}" was gone by then: the agent carries none for this work.`,
+    /** Added to a spawn_agent refused for want of a seat, when it named a card. */
+    doYourself: (card: string) => `If you do it yourself, move "${card}" to In progress now (move_board_card).`,
+    /** What message_agent's answer adds. `cards`: titles, quoted and joined. */
+    already: (card: string) => `It carries the card "${card}" already: its report moves it.`,
+    reopened: (card: string, column: string) => `Its card "${card}" is back in ${column}: its next report moves it.`,
+    staysDone: (cards: string, count: number) => `Its ${count === 1 ? "card" : "cards"} ${cards} ${count === 1 ? "stays" : "stay"} in Done: for new work on ${count === 1 ? "it" : "one"}, pass card.`,
+    whichCard: (cards: string, name: string) => `It reported on ${cards}, which stay in Done. Move the one this work is for to In progress (move_board_card): ${name} carries it again.`,
+    staysWhereMoved: (card: string, column: string) => `Its card "${card}" was moved to ${column} since its report, and stays there.`,
+    /** Added to the message an agent gets with a card. */
+    withMessage: (card: string) => ` (This work is the card "${card}" of a board wired to you: your report moves it.)`,
+    /** What a board tool's answer adds about a card that stands in progress. */
+    carriedNow: (agent: string, card: string) => `${agent} carries "${card}" now: its report moves it.`,
+    heldNow: "No agent carries it: move it to Done yourself when it is finished, or put on it the name of the agent that works on it (update_board_card's agent).",
+    heldStill: (card: string, column: string) => `"${card}" still stands in ${column}: if it is finished, move it now (move_board_card).`,
+    /** One line typed to an agent at rest with cards it put in progress. */
+    reminder: (cards: string, count: number, min: number) =>
+      `You have been at rest for ${min} min and ${cards} still ${count === 1 ? "stands" : "stand"} in In progress, with no agent on ${count === 1 ? "it" : "them"}. Move ${count === 1 ? "it" : "each one"} to Done if it is finished (move_board_card), or write in its notes what it waits for. You are told once.`,
+    /** Added to the line about a sub-agent that stopped or was closed with no report. */
+    left: (cards: string, count: number) => `Its ${count === 1 ? "card" : "cards"} ${cards} still ${count === 1 ? "stands" : "stand"} in In progress: give ${count === 1 ? "it" : "each"} to another agent with card, or move ${count === 1 ? "it" : "them"}.`,
+    /** What a report did, for its parent's line and its own answer. `cards`: titles, quoted and joined. */
+    moved: (cards: string, count: number, column: string) => `its ${count === 1 ? "card" : "cards"} ${cards} now ${count === 1 ? "stands" : "stand"} in ${column}.`,
+    /** Added to the answer of a "done" report that moved several cards. */
+    notAll: "If one of them is not finished, move it back to In progress (move_board_card).",
+    stillHeld: (cards: string, count: number) => `You put ${cards} in In progress yourself, and no report moves ${count === 1 ? "it" : "them"}: move ${count === 1 ? "it" : "each"} if it is finished (move_board_card).`,
+    /** What report answers an agent nobody opened, when it moved its cards. */
+    kept: "Report kept on your card: no agent waits for it.",
     stays: (card: string, column: string, wanted: string) => `its card "${card}" stays in ${column}: the board has no ${wanted} column.`,
     /** What a report adds to its card's notes. */
     notes: (agent: string, status: string, summary: string) => `${agent} reported ${status}: ${summary}`,
@@ -126,7 +157,7 @@ export const editMessages = defineMessages({
     updateCardAppendNotes: "Text to add after the card's notes, on a new line. Not together with notes.",
     updateCardPriority: "The card's new priority.",
     updateCardDue: "The card's due date as YYYY-MM-DD; \"\" removes it.",
-    updateCardAgent: "The agent chip shown on the card, a name; \"\" removes it.",
+    updateCardAgent: "The agent chip shown on the card, a name; \"\" removes it. The name of an agent linked to you and at work, on a card in In progress: it carries the card, and its report moves it.",
     boardCardDue: "The card's due date as YYYY-MM-DD; none by default.",
     moveBoardCardPosition: "Where in the column the card lands, counted from 1 (1 = the top); the end of the column by default, or when it is past the end.",
     deleteBoardCard: (days: number) =>

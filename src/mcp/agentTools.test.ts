@@ -405,7 +405,7 @@ describe("a card a sub-agent carries follows its report (A6)", () => {
   const columnOfCard = () => boardNow().columns.find((c) => c.cardIds.includes("c1"))?.title;
   const carry = async (withBlocked = true) => {
     await nodesStore.getState().create("board", { workspaceId: "w1", kind: "kanban", payload: board(withBlocked) });
-    nodesStore.getState().update("robin", { forCard: { board: "board", card: "c1" } });
+    nodesStore.getState().update("robin", { forCards: [{ board: "board", card: "c1" }] });
     vi.mocked(agentChanged).mockClear();
   };
   const parentLine = () => String(vi.mocked(notify).mock.calls.find(([to]) => to === "shazam")?.[1]);
@@ -420,7 +420,7 @@ describe("a card a sub-agent carries follows its report (A6)", () => {
     expect(parentLine()).not.toContain("move_board_card");
     expect(vi.mocked(agentChanged).mock.calls[0][0]).toMatchObject({ agentId: "robin", nodeId: "board", text: 'Robin reported: "Login" stands in Done' });
     // Done lets the card go: new work given to Robin later moves it no more.
-    expect(terminalOf(nodesStore.getState().nodes.robin)?.forCard).toBeUndefined();
+    expect(terminalOf(nodesStore.getState().nodes.robin)?.forCards).toEqual([{ board: "board", card: "c1", settled: true }]);
     expect(await vi.mocked(agentChanged).mock.calls[0][0].undo!()).toEqual({ done: true });
     expect(columnOfCard()).toBe("In progress");
     expect(boardNow().cards.c1.notes).toBe("Build the login page.");
@@ -435,7 +435,7 @@ describe("a card a sub-agent carries follows its report (A6)", () => {
     expect(added.startsWith("Robin reported blocked: ")).toBe(true);
     expect(added.length).toBeLessThan("Robin reported blocked: ".length + 301);
     // Still its card: unblocked later, its next report moves it again.
-    expect(terminalOf(nodesStore.getState().nodes.robin)?.forCard).toEqual({ board: "board", card: "c1" });
+    expect(terminalOf(nodesStore.getState().nodes.robin)?.forCards).toEqual([{ board: "board", card: "c1" }]);
     report("robin", { resume: "Gave up", statut: "echec" });
     expect(boardNow().cards.c1.agentStatus).toBe("failed");
     expect(columnOfCard()).toBe("Blocked");

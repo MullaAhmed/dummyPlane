@@ -5,6 +5,7 @@ import { sceneAccess } from "@/agents/sceneAccess";
 import { reflowSpawnTreesOf } from "@/agents/spawnTree";
 import { removeFromStoredScene } from "@/agents/terminals";
 import { messages } from "@/i18n";
+import { cardsLeft } from "@/kanban/carriedCards";
 import { finishedTerminal, keptOpen, type OpenReason } from "@/mission/keptOpen";
 import { missionMessages } from "@/mission/messages";
 import { sameName } from "@/mission/mission";
@@ -156,6 +157,8 @@ export async function closeOwnAgent(callerId: string, args: Record<string, unkno
   // One that did not stop in time stays; its parent staying means nothing is closed.
   if (isRunning(id)) return refused(m.notStopped(name));
   const removing = ids.filter((closing) => !isRunning(closing) && !isClosedNode(closing));
+  // Read before they go: a stopped one that never reported leaves its card in progress.
+  const left = removing.map(cardsLeft).join("");
   // Its parent asked for this close: it needs no line that a sub-agent "was closed with no report".
   closedByParent(removing);
   const removal = removeNodes(workspaceId, removing);
@@ -166,5 +169,5 @@ export async function closeOwnAgent(callerId: string, args: Record<string, unkno
   const actor = nodeNameOf(nodes()[callerId]) || messages(editMessages).someone;
   agentChanged({ agentId: callerId, workspaceId, nodeId: callerId, text: messages(editMessages).change.agentClosed(actor, name, subAgents), undo: () => undoClose(workspaceId, removal) });
   const stays = below.filter((sub) => !removal.ids.includes(sub.id)).map((sub) => sub.name);
-  return said(m.closed(name, subAgents) + (stays.length > 0 ? m.stays(stays.join(", ")) : ""));
+  return said(m.closed(name, subAgents) + (stays.length > 0 ? m.stays(stays.join(", ")) : "") + left);
 }

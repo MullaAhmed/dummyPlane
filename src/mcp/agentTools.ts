@@ -10,7 +10,7 @@ import { declaredSteps, markedSteps, MAX_STEPS } from "@/nodes/steps";
 import { notify } from "@/mission/events";
 import { oneLine, type Member, type Report, type ReportStatus } from "@/mission/mission";
 import { adHocReported } from "@/kanban/adHocCards";
-import { carriedCardReported } from "@/kanban/carriedCards";
+import { carriedCardReported, carriesCards } from "@/kanban/carriedCards";
 import { flagMissionCard, reportedMissionCard } from "@/kanban/fleetBoards";
 import { deliveryPending } from "@/mission/launch";
 import { afterReport } from "@/mission/queue";
@@ -340,19 +340,21 @@ export function report(nodeId: string, args: Record<string, unknown>, ui?: strin
   // Its own task handed on (`hand_off` own): another lane holds it, and a report here would merge it and move its card.
   if (found?.member.handedOff && found.member.abandoned && !found.member.report) return said(t().agent.handedOffReport);
   const spawned = spawnedByOf(nodeId) !== undefined;
-  if (!found && !spawned) return said(t().agent.noMission);
+  // An agent nobody opened reports to no one, but a card handed to it (message_agent's `card`) follows its report.
+  if (!found && !spawned && !carriesCards(nodeId)) return said(t().agent.noMission);
   const summary = typeof args.resume === "string" ? args.resume.trim() : "";
   const status = args.statut;
   if (!summary) return refused(t().agent.summarize);
   if (status !== "termine" && status !== "bloque" && status !== "echec") return refused(t().agent.unknownStatus(String(status)));
   // An agent its Fleet opened beside the plan has a card on the mission's board: it follows (none for any other agent).
   void adHocReported(nodeId, status).catch(() => undefined);
-  // A card it carries (spawn_agent's `card`) follows: Done, or Blocked, the summary in its notes.
-  const cardNote = carriedCardReported(nodeId, status, summary);
+  // The cards it carries (`card` of spawn_agent or message_agent) follow: Done, or Blocked, the summary in their notes.
+  const cards = carriedCardReported(nodeId, status, summary);
+  const answered = (text: string) => said([text, cards.answer].filter(Boolean).join(" "));
   // A team agent under its Manager reports once, to its mission: its parent is the one that runs it.
   const runner = found ? missionRunner(found.fleetId) : undefined;
-  const toParent = runner !== undefined && spawnedByOf(nodeId) === runner ? null : reportToParent(nodeId, summary, status, cardNote);
-  if (!found) return toParent!;
+  const toParent = runner !== undefined && spawnedByOf(nodeId) === runner ? null : reportToParent(nodeId, summary, status, cards.line);
+  if (!found) return answered(toParent?.content[0].text ?? messages(editMessages).carry.kept);
   // `merge` merges every "done" branch again: a merged one stays so until then (final review H2).
   const check = typeof args.check === "string" ? oneLine(args.check) : "";
   // Its text is dropped with its delivery: a restart of its terminal would type it on top of what it did since.
@@ -367,7 +369,7 @@ export function report(nodeId: string, args: Record<string, unknown>, ui?: strin
   void afterReport(found.fleetId, nodeId);
   const heard = !isFleetClosed(found.fleetId) && isRunning(listener);
   const toFleet = !heard ? t().agent.unheard : listener === found.fleetId ? t().agent.sent : t().agent.sentToParent(nodeNameOf(nodesStore.getState().nodes[listener]) || "the Manager");
-  return said(toParent ? `${toFleet} ${toParent.content[0].text}` : toFleet);
+  return answered(toParent ? `${toFleet} ${toParent.content[0].text}` : toFleet);
 }
 
 /**

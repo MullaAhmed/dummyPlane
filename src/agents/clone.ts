@@ -17,7 +17,7 @@ export function cloneTerminalPayload(source: TerminalPayload, name: string): Ter
   // A copy reports to nobody and counts toward no sub-agent tree.
   delete copy.spawnedBy;
   delete copy.forStep;
-  delete copy.forCard;
+  delete copy.forCards;
   delete copy.task;
   delete copy.coordinator;
   // Autonomy is the user's switch for one agent; a copy of the Decider is no second Decider.

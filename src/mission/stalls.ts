@@ -3,6 +3,7 @@ import { isClosedNode } from "@/agents/closedNode";
 import { dialogText, pendingDialog } from "@/agents/dialogs";
 import { hasReported, hasSpawnedAtWork, isLaunching, spawnedByOf } from "@/agents/spawnFamily";
 import { talk } from "@/agents/talkWires";
+import { cardsLeft } from "@/kanban/carriedCards";
 import { messages } from "@/i18n";
 import { agentMessages } from "@/mcp/messages";
 import { freshText } from "@/nodes/terminal/registry";
@@ -304,11 +305,11 @@ function checkSpawned(now: number, seen: Set<string>) {
     if (hasReported(id) || !listens(parentId)) continue;
     const name = nodeNameOf(record) || "A sub-agent";
     if (found === "closed") {
-      if (before && before !== "closed") notify(parentId, lines.closed(name));
+      if (before && before !== "closed") notify(parentId, `${lines.closed(name)}${cardsLeft(id)}`);
     } else if (found === "stopped") {
       if (before !== "running") continue;
       talk(id, parentId);
-      notify(parentId, lines.ended(name));
+      notify(parentId, `${lines.ended(name)}${cardsLeft(id)}`);
     } else {
       const idle = quietSince(id);
       // Its own sub-agents at work: it waits for their reports.

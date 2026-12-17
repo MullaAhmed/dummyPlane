@@ -655,9 +655,9 @@ it("writes a blocked or failed agent in a word on its chip, and a high priority 
   const agent = (id: string) => view.card(id).querySelector<HTMLElement>("[data-card-meta] > :last-child")!;
   expect(agent("c1").textContent).toBe("Batman· Blocked");
   expect(agent("c2").textContent).toBe("Robin· Failed");
-  // An agent at work has nothing to add to its name.
+  // A name no agent is known by claims no work: a quiet ground, not the tint of one at work.
   expect(agent("c3").textContent).toBe("Alfred");
-  expect(agent("c3").className).toContain("bg-dp-accent-soft");
+  expect(agent("c3").className).toContain("bg-dp-surface");
   // A long name gives way; the word after it does not.
   expect(agent("c1").querySelector(".truncate")!.textContent).toBe("Batman");
   expect(view.card("c1").querySelector('[data-priority="high"]')!.className).toMatch(/\btext-dp-text\b(?!-)/);

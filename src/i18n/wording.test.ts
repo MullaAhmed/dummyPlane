@@ -9,6 +9,7 @@ import { loopsMessages } from "@/loops/messages";
 import { missionMessages } from "@/mission/messages";
 import { nodesMessages } from "@/nodes/messages";
 import { subagentMessages } from "@/nodes/subagent/messages";
+import { kanbanMessages } from "@/kanban/messages";
 import { kanbanBoardMessages } from "@/nodes/kanban/boardMessages";
 import { notificationsMessages } from "@/notifications/messages";
 import { reviewMessages } from "@/review/messages";
@@ -127,6 +128,8 @@ describe("one state vocabulary (Working, Waiting, Ready, Blocked, Failed, Exited
     expect(mission.report).toEqual({ termine: "done", bloque: "blocked", echec: "failed" });
     expect(mission.morning.done).toBe(stateWords.done);
     expect(messages(kanbanBoardMessages).agentState).toEqual({ blocked: stateWords.blocked, failed: stateWords.failed });
+    const { words } = messages(kanbanMessages).carrier;
+    expect([words.working, words.waiting, words.idle, words.left]).toEqual([stateWords.working, stateWords.waiting, stateWords.ready, stateWords.exited].map(inLine));
   });
 
   it("reads it in the alerts: a report says its own word, a turn that ended without one says Ready", () => {

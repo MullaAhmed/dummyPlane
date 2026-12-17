@@ -118,6 +118,7 @@ export function updateCard(board: KanbanPayload, cardId: string, patch: Partial<
   const next: KanbanCard = { ...card, ...patch };
   if (!next.due) delete next.due;
   if (!next.agentStatus) delete next.agentStatus;
+  if (!next.held) delete next.held;
   if (!next.role) delete next.role;
   if (!next.facts) delete next.facts;
   return { ...board, cards: { ...board.cards, [cardId]: next } };
@@ -152,7 +153,8 @@ export function columnOf(board: KanbanPayload, cardId: string): KanbanColumn | u
 /**
  * Moves a card to `index` of a column (its end when omitted or past it). The
  * index counts the target's cards without the moved one, so a move within the
- * same column lands where it was dropped.
+ * same column lands where it was dropped. A card that changes column is nobody's
+ * to finish there any more (`held`), whoever moves it.
  */
 export function moveCard(board: KanbanPayload, cardId: string, toColumnId: string, index?: number): KanbanPayload {
   if (!board.cards[cardId] || !board.columns.some((c) => c.id === toColumnId)) return board;
@@ -162,7 +164,9 @@ export function moveCard(board: KanbanPayload, cardId: string, toColumnId: strin
     const at = index === undefined ? without.length : Math.max(0, Math.min(index, without.length));
     return { ...c, cardIds: [...without.slice(0, at), cardId, ...without.slice(at)] };
   });
-  return { ...board, columns };
+  const { held, ...free } = board.cards[cardId];
+  const left = held && columnOf(board, cardId)?.id !== toColumnId;
+  return { ...board, columns, ...(left ? { cards: { ...board.cards, [cardId]: free } } : {}) };
 }
 
 /** What a card dropped on a terminal sends to its agent: the title, then the notes. */

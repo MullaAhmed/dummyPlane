@@ -96,6 +96,14 @@ describe("readTerminalPayload", () => {
     expect(readTerminalPayload({ ...robin, forStep: 3 })?.forStep).toBeUndefined();
   });
 
+  it("keeps the cards an agent carries across a restart, one stored before it could carry several included", () => {
+    const robin = { title: "Tests", name: "Robin", agent: "claude", cwd: "C:/code", shell: "default", command: "", forCards: [{ board: "b1", card: "c1", settled: true }, { board: "b1", card: "c2" }] };
+    expect(readTerminalPayload(robin)).toEqual(robin);
+    const { forCards: _cards, ...bare } = robin;
+    expect(readTerminalPayload({ ...bare, forCard: { board: "b1", card: "c1" } })).toEqual({ ...bare, forCards: [{ board: "b1", card: "c1" }] });
+    expect(readTerminalPayload({ ...bare, forCards: [{ board: "b1" }, null, { board: "", card: "c1" }] })).toEqual(bare);
+  });
+
   it("keeps a sub-agent's task across a restart, its start only, and no empty one", () => {
     const robin = { title: "Tests", name: "Robin", agent: "claude", cwd: "C:/code", shell: "default", command: "", spawnedBy: "batman", task: "Write the tests" };
     expect(readTerminalPayload(robin)).toEqual(robin);

@@ -262,4 +262,11 @@ describe("readKanbanPayload's GitHub link", () => {
     expect(readKanbanPayload({ ...base, github: { repo: "o/r", project: { owner: "o", number: "2" } } }).github).toEqual({ repo: "o/r" });
     expect(readKanbanPayload({ ...base, github: { repo: "not a repo" } })).not.toHaveProperty("github");
   });
+
+  it("reads back who holds a card and that its agent was closed, and drops what it cannot read", () => {
+    const card = { id: "c1", title: "Login", notes: "", priority: "none", agent: "Robin", agentStatus: "gone", held: { by: "batman", at: 5, told: true } };
+    const columns = [{ id: "doing", title: "In progress", cardIds: ["c1"] }];
+    expect(readKanbanPayload({ columns, cards: { c1: card } }).cards.c1).toEqual(card);
+    expect(readKanbanPayload({ columns, cards: { c1: { ...card, held: { by: "batman", at: "now" }, agentStatus: "lost" } } }).cards.c1).toEqual({ id: "c1", title: "Login", notes: "", priority: "none", agent: "Robin" });
+  });
 });

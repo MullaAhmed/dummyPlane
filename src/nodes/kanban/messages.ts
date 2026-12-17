@@ -1,5 +1,5 @@
 import { defineMessages } from "@/i18n";
-import type { KanbanPriority } from "@/nodes/types";
+import type { KanbanAgentStatus, KanbanPriority } from "@/nodes/types";
 
 /** The texts of the Kanban node (issue #29). */
 export const kanbanNodeMessages = defineMessages<{
@@ -37,8 +37,10 @@ export const kanbanNodeMessages = defineMessages<{
   remove: string;
   overdue: string;
   githubIssue: (repo: string, number: number) => string;
+  /** A name on a card with no agent known to be on it; with one, where that agent stands (`carrierWords`). */
   agentChip: (name: string) => string;
-  agentAlert: Record<"blocked" | "failed", (name: string) => string>;
+  agentOn: (name: string, state: string) => string;
+  agentAlert: Record<KanbanAgentStatus, (name: string) => string>;
   card: {
     menu: string;
     moveTo: string;
@@ -91,8 +93,9 @@ export const kanbanNodeMessages = defineMessages<{
     columnRemoved: (title, cards) => `Column “${title}” deleted${cards === 0 ? "" : `, with its ${cards} card${cards === 1 ? "" : "s"}`}`,
     cardRemoved: (title) => `Card “${title}” deleted`,
     undo: "Undo",
-    agentChip: (name) => `${name} is working on it`,
-    agentAlert: { blocked: (name) => `${name} is blocked`, failed: (name) => `${name} failed` },
+    agentChip: (name) => `${name}'s card`,
+    agentOn: (name, state) => `${name}: ${state}`,
+    agentAlert: { blocked: (name) => `${name} is blocked`, failed: (name) => `${name} failed`, gone: (name) => `${name} was closed with no report: nobody is on it` },
     card: {
       menu: "Card actions",
       moveTo: "Move to",
