@@ -19,7 +19,8 @@ export const STATUS_TEXT = "flex shrink-0 items-center gap-2 dp-chrome-text text
  * report: once it rests it reads Done, Blocked or Failed (pillOf). `shell`: a plain console, Working while it
  * runs a command and Ready once quiet, never Waiting (pillActivity). `asleep`: a finished agent whose process dummyPlane stopped to free its
  * memory: it still reads its report, its tooltip says why it is stopped. `word`: a word that stands in the place of what
- * the process and its activity say (a Fleet's open mission, `FleetStatusPill`).
+ * the process and its activity say (a Fleet's open mission, `FleetStatusPill`). `dot` false: the word alone, where a row
+ * leads with the dot (the sessions sidebar's rows, `AgentRow`).
  */
 export function StatusPill(props: {
   status: TerminalStatus;
@@ -30,8 +31,9 @@ export function StatusPill(props: {
   shell?: boolean;
   asleep?: boolean;
   word?: { label: string; tone: PillTone };
+  dot?: boolean;
 }) {
-  const { status, activity, indigo, report, labelClassName, shell, asleep = false, word } = props;
+  const { status, activity, indigo, report, labelClassName, shell, asleep = false, word, dot = true } = props;
   const now = useNow(15_000);
   const t = useMessages(nodesMessages).pill;
   const running = status.state === "running";
@@ -51,7 +53,7 @@ export function StatusPill(props: {
             : undefined;
   return (
     <span title={title} data-report={pill.report} className={STATUS_TEXT}>
-      <StatusDot state={DOT_OF_TONE[pill.tone]} />
+      {dot && <StatusDot state={DOT_OF_TONE[pill.tone]} />}
       <span className={labelClassName}>{pill.label}</span>
     </span>
   );

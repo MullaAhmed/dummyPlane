@@ -6,9 +6,10 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { tallyAgents, workspaceNodeIds, type AgentTally } from "./agentState";
 
 /**
- * The counts of the workspace on screen: the agents the agents panel lists, so the rail's waiting pip, the title
- * bar's Working count and the panel's filters read the same numbers. Fleets and Managers count like any agent,
- * only while they work or wait; plain shells and agents that exited never.
+ * The counts of the workspace on screen: the rail's waiting pip and the title bar's Working count read the same
+ * numbers. The sessions sidebar's filters count more: every canvas of the open project and other projects' running
+ * agents (sessionsView.ts). Fleets and Managers count like any agent, only while they work or wait; plain shells and
+ * agents that exited never.
  */
 export function useWorkspaceAgentCounts(): AgentTally {
   const nodeIds = useCanvas((s) => s.nodeIds);

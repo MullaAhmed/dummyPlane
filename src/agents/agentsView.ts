@@ -88,13 +88,17 @@ export function panelStateOf(status: TerminalStatus, activity?: AgentActivity, r
   }
 }
 
-/** Each group in scene order, then "Outside a group"; only the agents of `filter`, no empty section. */
+/**
+ * Each group in scene order, then "Outside a group"; only the agents of `filter` that `match` (the sidebar's search),
+ * no empty section. A section's figures count its members whatever the filter and the search.
+ */
 export function panelSections(
   agents: readonly PanelAgent[],
   frames: readonly SceneFrame[],
   filter: PanelFilter,
+  match: (agent: PanelAgent) => boolean = () => true,
 ): PanelSection[] {
-  const shown = (all: readonly PanelAgent[]) => all.filter((a) => inFilter(a, filter));
+  const shown = (all: readonly PanelAgent[]) => all.filter((a) => inFilter(a, filter) && match(a));
   const totals = (all: readonly PanelAgent[]) => ({
     members: all.length,
     working: all.filter((a) => a.state === "working").length,

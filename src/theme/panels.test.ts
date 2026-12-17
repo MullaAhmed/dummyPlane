@@ -54,9 +54,12 @@ it("sizes Remote Control's phone like the header's other icon buttons: the Butto
 it("gives the floating panels one header: an icon, a title in text-sm medium, the actions after, 40 px high", () => {
   const files = sourceFiles();
   const header = "flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3";
-  for (const file of ["agents/AgentsPanel.tsx", "git/GitWindow.tsx", "review/ReviewPanel.tsx"]) {
+  for (const file of ["git/GitWindow.tsx", "review/ReviewPanel.tsx"]) {
     expect(files[file], `${file}: the panel header`).toContain(header);
   }
+  // The sessions sidebar is no panel of that kind: its head is its switch (Agents | Workspaces) and its Close.
+  expect(files["agents/AgentsPanel.tsx"]).toContain("<TabsList aria-label={t.views}");
+  expect(files["agents/AgentsPanel.tsx"]).toContain("label={t.closePanel}");
 });
 
 it("ends a dialog's footer on the dialogs' kit: Quiet to dismiss, the accent (size lg) to confirm", () => {
