@@ -46,6 +46,12 @@ export const nodesMessages = defineMessages(
       leftHint: (cli: string, program: string) => `${cli} exited · click, or type ${program} in the shell`,
       hide: "Hide",
     },
+    // Over a terminal whose CLI starts and whose prompt is not up yet (`./terminal/boot.ts`): what is typed waits for it.
+    boot: {
+      title: (cli: string) => `Starting ${cli}`,
+      hint: "What you type goes in once it is ready",
+      kept: (text: string) => `Goes in once it is ready: ${text}`,
+    },
     options: {
       title: (name: string) => `Options for ${name}`,
       thisTerminal: "this terminal",

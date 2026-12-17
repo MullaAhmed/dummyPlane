@@ -13,6 +13,7 @@ import { folderChange } from "./folder";
 import { relaunchMode } from "./launch";
 import { acceptsInput, attachSession, reattachSession, relaunchSession, restoreSession, startSession, type TermSink } from "./session";
 import { agentStartedInShell } from "./shellAgent";
+import { beginBoot, endBoot } from "./boot";
 
 const payload: TerminalPayload = { title: "A", name: "", cwd: "C:/code", agent: "shell", command: "", shell: "default" };
 
@@ -351,10 +352,23 @@ it("relaunch waits for the old process to exit before spawning", async () => {
   expect(statusOf("t").state).toBe("running");
 });
 
-it("ignores keystrokes while a terminal restarts from one", () => {
+it("takes input while its process runs and no old screen is replayed; a booting one's keys wait elsewhere (./boot.ts)", () => {
   terminalStatusStore.getState().set("t", { state: "running" });
-  expect(acceptsInput("t", { replaying: false, restarting: true })).toBe(false);
-  expect(acceptsInput("t", { replaying: false, restarting: false })).toBe(true);
+  expect(acceptsInput("t", { replaying: true })).toBe(false);
+  expect(acceptsInput("t", { replaying: false })).toBe(true);
+  terminalStatusStore.getState().set("t", { state: "exited", code: 1 });
+  expect(acceptsInput("t", { replaying: false })).toBe(false);
+});
+
+it("starts a booting terminal as booting, and one that does not boot as running only", async () => {
+  mockIPC(() => null);
+  const token = beginBoot("t");
+  await startSession("t", fakeTerm(), payload, "new");
+  expect(statusOf("t")).toEqual({ state: "running", booting: true });
+  await endBoot("t", token, "gone");
+  expect(statusOf("t")).toEqual({ state: "running" });
+  await startSession("t", fakeTerm(), payload, "new");
+  expect(statusOf("t")).toEqual({ state: "running" });
 });
 
 it("marks the screen after the old process exited, before the new one starts (final review H2)", async () => {

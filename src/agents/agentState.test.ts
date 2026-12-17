@@ -34,6 +34,12 @@ describe("agentStateOf", () => {
     expect(agentStateOf(RUNNING)).toBe("active");
   });
 
+  it("reads an agent whose CLI still boots as active, whatever its output makes of its activity (./boot.ts)", () => {
+    const booting: TerminalStatus = { state: "running", booting: true };
+    for (const activity of [undefined, act("idle"), act("working")]) expect(agentStateOf(booting, activity, "done")).toBe("active");
+    expect(agentStateOf(booting, act("idle", true))).toBe("left");
+  });
+
   it("tells an agent that exited, even when its shell is busy: no agent is there", () => {
     expect(agentStateOf(RUNNING, act("working", true))).toBe("left");
     expect(agentStateOf(RUNNING, act("idle", true), "done")).toBe("left");
@@ -59,7 +65,7 @@ describe("agentStateOf", () => {
       left: ["stopped"],
       stopped: ["stopped", "done", "failed"],
     };
-    const statuses: TerminalStatus[] = [{ state: "starting" }, RUNNING, { state: "stopped" }, { state: "exited", code: 1 }];
+    const statuses: TerminalStatus[] = [{ state: "starting" }, RUNNING, { state: "running", booting: true }, { state: "stopped" }, { state: "exited", code: 1 }];
     const activities = [undefined, act("working"), act("waiting"), act("idle"), act("working", true), act("idle", true)];
     for (const status of statuses) {
       for (const activity of activities) {

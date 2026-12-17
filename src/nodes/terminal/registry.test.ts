@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
-import { ptyResize } from "@/ipc/pty";
+import { CLAUDE } from "@/agents/dialogFixtures";
+import { ptyResize, ptyWrite } from "@/ipc/pty";
 import type { TerminalPayload } from "@/nodes/types";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import {
@@ -22,6 +23,10 @@ import { NEXT_GRANT_MS, WEBGL_CAP, WEBGL_SETTLE_MS } from "./webglPool";
 
 /** Each xterm's key listener (`onKey`), for a test to type in it. */
 const keyListeners = vi.hoisted(() => new WeakMap<object, (event: { key: string; domEvent: KeyboardEvent }) => void>());
+/** Each xterm's data listener (`onData`): what xterm sends for a key, a paste, or its own answer to a query. */
+const dataListeners = vi.hoisted(() => new WeakMap<object, (data: string) => void>());
+/** What every xterm's screen reads, for a boot's watch (./boot.ts). */
+const screen = vi.hoisted(() => ({ text: "" }));
 vi.mock("@xterm/xterm", () => ({
   Terminal: class {
     cols = 80;
@@ -36,8 +41,19 @@ vi.mock("@xterm/xterm", () => ({
       this.rows = rows;
     }
     dispose() {}
+    buffer = {
+      active: {
+        type: "normal",
+        get length() {
+          return screen.text.split("\n").length;
+        },
+        getLine: (y: number) => ({ translateToString: () => screen.text.split("\n")[y] ?? "" }),
+      },
+    };
     onWriteParsed() {}
-    onData() {}
+    onData(listener: (data: string) => void) {
+      dataListeners.set(this, listener);
+    }
     onKey(listener: (event: { key: string; domEvent: KeyboardEvent }) => void) {
       keyListeners.set(this, listener);
     }
@@ -90,7 +106,8 @@ vi.mock("@/ipc/pty", async (importOriginal) => ({
 vi.mock("./session", () => ({
   acceptsInput: vi.fn(() => true),
   reattachSession: vi.fn(),
-  relaunchSession: vi.fn(),
+  // Like the real one, the new process runs once it resolves.
+  relaunchSession: vi.fn(async (nodeId: string) => terminalStatusStore.getState().set(nodeId, { state: "running" })),
   restoreSession: vi.fn(),
   // Like the real one, it says the terminal runs before its process is up.
   startSession: vi.fn(async (nodeId: string) => terminalStatusStore.getState().set(nodeId, { state: "running" })),
@@ -152,6 +169,36 @@ it("resumes a stopped agent's conversation when the user types in it, as its car
     expect(sessionOf(nodesStore.getState().nodes[node])?.sessionId).toBe(conversation);
   } finally {
     clearMocks();
+  }
+});
+
+it("keeps what is typed into a sleeping agent while it starts, and types it once its prompt is up (bug 17 Dec)", async () => {
+  mockIPC(() => undefined);
+  await nodesStore.getState().create(node, { workspaceId: "w1", kind: "terminal", payload: { ...payload, sessionId: "s" } });
+  mountTerminal(node, host(), payload, 1);
+  terminalStatusStore.getState().set(node, { state: "stopped" });
+  const term = xtermOf(node)!;
+  // What xterm does for a key: onKey, then onData.
+  const type = (key: string) => {
+    keyListeners.get(term)!({ key, domEvent: new KeyboardEvent("keydown", { key }) });
+    dataListeners.get(term)!(key);
+  };
+  try {
+    type("h");
+    type("i");
+    await vi.waitFor(() => expect(relaunchSession).toHaveBeenCalledTimes(1));
+    // ConPTY's cursor query is answered at once, booting or not: it shows nothing until it is.
+    dataListeners.get(term)!("\x1b[1;1R");
+    expect(ptyWrite).toHaveBeenCalledWith(node, "\x1b[1;1R");
+    type("!");
+    // Its CLI still starts: nothing typed went to its shell, where it would be lost.
+    await new Promise((resolve) => setTimeout(resolve, 250));
+    expect(vi.mocked(ptyWrite).mock.calls.map(([, data]) => data)).toEqual(["\x1b[1;1R"]);
+    screen.text = CLAUDE;
+    await vi.waitFor(() => expect(ptyWrite).toHaveBeenCalledWith(node, "hi!"));
+  } finally {
+    clearMocks();
+    screen.text = "";
   }
 });
 

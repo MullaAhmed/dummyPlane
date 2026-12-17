@@ -17,6 +17,7 @@ import { grantedFolders, typeBlockFor } from "@/mission/fleetGrants";
 import { readModelsForLaunch } from "@/agents/modelEfforts";
 import { amendLaunch, buildSpawnSpec, launchSettingsOf, sameLaunch, type LaunchMode } from "./launch";
 import { applyShellAgent } from "./shellAgent";
+import { isBooting } from "./boot";
 import { accountsMessages } from "@/accounts/messages";
 import { messages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
@@ -31,15 +32,16 @@ export interface TermSink {
 /** Per-terminal flag: true while replayed output is being written (see attachSession). */
 export interface SessionState {
   replaying: boolean;
-  /** True while a keystroke restarts the terminal: that keystroke is not sent. */
-  restarting?: boolean;
 }
 
 const setStatus = terminalStatusStore.getState().set;
 
-/** Keystrokes go to the process only while it runs, no old output is replayed and no restart is under way. */
+/**
+ * Keystrokes go to the process only while it runs and no old output is replayed. What the user types while it boots
+ * never comes here: it waits for its prompt (./boot.ts), and xterm's answers to its queries go at once.
+ */
 export function acceptsInput(nodeId: string, state: SessionState): boolean {
-  return !state.replaying && !state.restarting && isRunning(nodeId);
+  return !state.replaying && isRunning(nodeId);
 }
 
 /**
@@ -105,8 +107,8 @@ export async function startSession(nodeId: string, term: TermSink, payload: Term
   // process yet, and the one spawned must not run on for a node gone from the canvas.
   const open = stillOpen(nodeId);
   // "running" is set before spawning: ConPTY's cursor query arrives before the
-  // spawn command returns, and xterm's answer must be let through.
-  setStatus(nodeId, { state: "running" });
+  // spawn command returns, and xterm's answer must be let through. A start that boots says so (./boot.ts).
+  setStatus(nodeId, isBooting(nodeId) ? { state: "running", booting: true } : { state: "running" });
   // Noted with the status, before anything is awaited: a restart never shows the old process's settings as this one's.
   noteLaunched(nodeId, payload);
   // Launched by dummyPlane as the agent it is: no shell stands in front of it any more.

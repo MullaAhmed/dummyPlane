@@ -4,7 +4,8 @@ import { createStore, useStore } from "zustand";
 export type TerminalStatus =
   /** Created, waiting for its staggered start (groups start one agent every 300 ms). */
   | { state: "starting" }
-  | { state: "running" }
+  /** `booting`: its CLI's prompt is not up yet (`@/nodes/terminal/boot`): what the user types waits, its pill reads Starting. */
+  | { state: "running"; booting?: true }
   | { state: "stopped" }
   | { state: "exited"; code: number | null }
   /**

@@ -57,4 +57,33 @@ A sub-agent's report, and its "waiting for the user" notice, wake a parent that 
 
 No listener reads a sleep as a crash: the mission's "stopped" news skips an asleep agent, and mission members never sleep anyway.
 
+## Starting again (2026-12-17)
+
+The user reported that a woken agent stayed unresponsive for a few seconds. Only that terminal was affected; the window kept working. Two causes were found:
+
+- A resumed Claude takes seconds before its prompt is up. Its shell starts, then Node, then the conversation is read back. On 2026-12-17 the user's own `SessionStart:resume` hook (the dummyindex plugin) took 7.8 s on top of that, and a new session's hooks took 9 to 24 s. Claude's prompt takes input while those hooks run. Probed on Claude 2.1.351 in ConPTY: the prompt was drawn at 1.2 s, text typed at 3.05 s showed at 3.06 s, and an 8 s SessionStart hook ran until 9.7 s. Its strings say the first model request waits for the hooks; that part was not probed, as it needs a model call.
+- Keys typed meanwhile were lost:
+  - Keys typed before the process was spawned were refused.
+  - A ConPTY probe showed that keys written while PowerShell and Node start never reach the program.
+  - The pill read Ready, because Rust's tracker starts every process at Idle.
+
+Every start now boots (`src/nodes/terminal/boot.ts`): a new agent, a restart, a wake, or a key typed into a stopped terminal. The boot lasts from the moment the start is asked until the CLI's prompt shows on screen (`promptUp`, seen twice in a row). Meanwhile:
+
+- **The pill** reads *Starting*, on the ring of a process whose activity is not known yet. A running status carries `booting`.
+- **A quiet card** at the bottom of the terminal says *Starting Claude* and shows what the user has typed. It appears after the 150 ms grace, and clicks go through it.
+- **The user's keys** are held. Once the prompt shows they are sent as typed: the text in one write, each Enter apart. An Enter alone, the one that woke the agent, sends nothing.
+- **xterm's answers** to the queries of its program or of ConPTY go at once. ConPTY shows nothing until its cursor query is answered: with no answer, the probe saw no output at all after 15 s.
+
+Nothing held is sent in these cases:
+
+- the CLI asks a question first (trust, new MCP servers, a login), which is the user's to answer;
+- the process ends;
+- the start fails.
+
+After 60 s with no prompt read, or when its screen cannot be read, the text that was held is sent without its Enters: an Enter could answer a question not read, or run the line in a shell.
+
+A line typed for the user from the foot's field, the command bar, a review or a card dropped on the terminal (`sendToAgents`) waits for the boot the same way (`afterBoot`). It is typed once the prompt is up, after what was held. If a question comes first, it is reported as waiting; if the process ends or no prompt is read, it is reported as not sent.
+
+The app's counts, filters and group labels read a booting agent as active, as its pill does (`agentStateOf`). Some agent tools read the activity directly (`teamState`, `subAgentTools`), and may still say idle during the boot.
+
 A message to an agent the user stopped by hand, or closed, is still refused. That agent is the user's.

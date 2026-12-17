@@ -9,6 +9,7 @@ import { terminalOf, useNodes } from "@/store/nodes";
 import { useTerminalStatus } from "@/store/terminalStatus";
 import { AgentFoot, hasAgentFoot } from "./AgentFoot";
 import { ArrivalFlash } from "./ArrivalFlash";
+import { BootCard } from "./BootCard";
 import { frameStyle, NODE_FRAME, TERMINAL_BODY } from "./frame";
 import { MinimizedCard } from "./MinimizedCard";
 import { MissingNode } from "./MissingNode";
@@ -91,6 +92,7 @@ export function TerminalNode({ nodeId }: { nodeId: string }) {
       <div ref={bodyRef} className={cn(TERMINAL_BODY, minimized && "hidden")}>
         <div ref={hostRef} className="relative h-full w-full overflow-hidden" />
         <ResumeCard nodeId={nodeId} payload={payload} status={status} left={activity?.left} />
+        <BootCard nodeId={nodeId} agent={payload.agent} />
       </div>
       {/* Under the body, which gives up its height to it: the host's ResizeObserver fits the grid again. */}
       {foot && !minimized && <AgentFoot nodeId={nodeId} payload={payload} status={status} activity={activity} />}

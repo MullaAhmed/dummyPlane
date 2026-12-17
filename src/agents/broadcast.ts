@@ -5,6 +5,7 @@ import { signalWire } from "@/canvas/wireActivity";
 import { messages } from "@/i18n";
 import type { Activity } from "@/ipc/activity";
 import { ptyInterrupt, ptySendText, type AgentId } from "@/ipc/pty";
+import { afterBoot } from "@/nodes/terminal/boot";
 import { ATTACHES_PASTED_IMAGES } from "@/nodes/terminal/imagePaste";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore, sessionOf } from "@/store/nodes";
@@ -93,7 +94,9 @@ function nameOf(id: string): string {
  * would confirm its dialog's highlighted choice. A `/command`
  * goes to the agents only, never to a plain terminal. `onSent` hears each
  * terminal the text was typed into. `images`, the paths of the images the
- * message carries, go with it (`typeInto`).
+ * message carries, go with it (`typeInto`). One whose CLI still starts gets it
+ * once its prompt is up (`afterBoot`): typed now, it would be lost in its shell;
+ * one whose CLI asks a question first waits for the user, as an agent waiting does.
  */
 export async function sendToAgents(
   ids: readonly string[],
@@ -108,6 +111,14 @@ export async function sendToAgents(
   const command = isSlashCommand(text);
   const results = await Promise.all(
     ids.map(async (id) => {
+      const booting = afterBoot(id);
+      const booted = booting ? await booting : "ready";
+      if (booted === "question") {
+        waiting.push(nameOf(id));
+        return null;
+      }
+      // Its process ended, or no prompt was read: the line could run in its shell.
+      if (booted !== "ready") return nameOf(id);
       const facts = factsOf(id);
       if (!facts) return null;
       if (statusOf(id).state === "starting") {

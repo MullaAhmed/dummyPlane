@@ -40,7 +40,7 @@ export function pillActivity(status: TerminalStatus, activity?: AgentActivity, s
  * The status pill of a terminal header: the process
  * state, and for a running process its activity. A running agent that is not at
  * work and whose last `report` stands has finished: done, blocked or failed
- * rather than Ready. As soon as it works again it is Working. A shell whose
+ * rather than Ready. As soon as it works again it is Working. One whose CLI still boots (`booting`) is Starting. A shell whose
  * Claude exited says so, whatever the shell does: the node has no agent.
  * `asleep`: an agent whose process dummyPlane stopped to free its memory, once finished
  * (`@/agents/finishedStop`) or idle (`@/agents/idleStop`): stopped, it still reads its report, else Asleep.
@@ -53,6 +53,9 @@ export function pillOf(status: TerminalStatus, activity?: PillActivity, indigo =
       return { label: t.starting, tone: "starting" };
     case "running":
       if (activity === "left") return { label: t.left, tone: "stopped" };
+      // Its CLI's prompt is not up yet (./boot.ts): its output says Working, then Ready, long before it takes a line.
+      // Read as a process whose activity is not known yet, as the counts read it (`agentStateOf`: active).
+      if (status.booting) return { label: t.starting, tone: "live" };
       if (activity === "console") return { label: t.working, tone: "working" };
       if (activity === "working") return { label: t.working, tone: indigo ? "workingIndigo" : "working" };
       if (activity === "waiting") return { label: t.waiting, tone: "waiting" };

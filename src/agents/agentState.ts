@@ -24,6 +24,8 @@ export function agentStateOf(status: TerminalStatus | undefined, activity?: Agen
   // An activity can outlive a process that stopped: only a running one has any.
   if (status?.state !== "running") return "stopped";
   if (activity?.left) return "left";
+  // Its CLI's prompt is not up yet (`@/nodes/terminal/boot`): its output's activity says nothing of it, as the pill reads.
+  if (status.booting) return "active";
   if (activity?.activity === "working") return "working";
   if (activity?.activity === "waiting") return "waiting";
   if (report) return "done";

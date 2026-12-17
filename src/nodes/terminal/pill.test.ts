@@ -191,3 +191,18 @@ it("says a sub-agent whose spawner's pick could not be set has its pick not set,
   expect(resumeOfferOf(refused, false)).toBe("relaunch");
   expect(pillOf({ state: "error", message: "m", kind: "toolsUnavailable" }).label).toBe("Tools unavailable");
 });
+
+describe("a running agent whose CLI still boots (./boot.ts)", () => {
+  const booting = { state: "running", booting: true } as const;
+
+  it("reads Starting, whatever its output makes of its activity, and before a standing report", () => {
+    for (const activity of [undefined, "idle", "working"] as const) expect(pillOf(booting, activity)).toEqual({ label: "Starting", tone: "live" });
+    expect(pillOf(booting, "idle", false, "done")).toEqual({ label: "Starting", tone: "live" });
+    expect(pillOf({ state: "running" }, "idle").label).toBe("Ready");
+  });
+
+  it("offers neither to resume nor to relaunch, and is not started again by a keystroke", () => {
+    expect(resumeOfferOf(booting, true)).toBeNull();
+    expect(startsOnKeystroke(booting)).toBe(false);
+  });
+});

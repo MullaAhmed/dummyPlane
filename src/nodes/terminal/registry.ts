@@ -22,6 +22,7 @@ import { relaunchMode, type LaunchMode } from "./launch";
 import { onNewWork } from "./minimize";
 import { isTypingKey, startsOnKeystroke } from "./pill";
 import { acceptsInput, reattachSession, relaunchSession, restoreSession, startSession, type SessionState } from "./session";
+import { beginBoot, endBoot, forgetBoot, holdInput, isTerminalReport, watchBoot } from "./boot";
 import { createWebglPool } from "./webglPool";
 
 // Terminals live outside React: Excalidraw unmounts embeddables on a
@@ -147,6 +148,9 @@ function create(nodeId: string): Entry {
   });
   term.onData((data) => {
     entry.lastInput = Date.now();
+    // While it boots, what the user types waits for its prompt (./boot.ts); xterm's answers to the queries of its
+    // program or of ConPTY go at once: ConPTY shows nothing until its cursor query is answered.
+    if (!isTerminalReport(data) && holdInput(nodeId, data)) return;
     if (!acceptsInput(nodeId, entry.session)) return;
     // What is written and not sent holds dummyPlane's own lines back (./draft.ts).
     trackInput(nodeId, data);
@@ -293,7 +297,7 @@ function runAutostart(nodeId: string, entryOf: () => Entry, payload: TerminalPay
     const { term } = entryOf();
     // The node may have been edited while it waited for its turn.
     const latest = sessionOf(nodesStore.getState().nodes[nodeId]) ?? payload;
-    const started = startSession(nodeId, term, latest, "new");
+    const started = booted(nodeId, () => startSession(nodeId, term, latest, "new"));
     // A canvas may have sized the terminal while its process was still being spawned: that resize had nothing to resize.
     if (resync) void started.then(() => (isRunning(nodeId) ? ptyResize(nodeId, term.cols, term.rows) : undefined)).catch(() => undefined);
   });
@@ -324,24 +328,41 @@ async function freshen(nodeId: string, entry: Entry) {
 }
 
 /**
+ * Runs `start`, a start of `nodeId`, as a boot (./boot.ts): from this call until its CLI's prompt is up, what the user
+ * types waits, then goes in. Once its process is spawned, its screen is watched for that prompt.
+ */
+function booted(nodeId: string, start: () => Promise<void>): Promise<void> {
+  const token = beginBoot(nodeId);
+  const watch = () => {
+    const agent = sessionOf(nodesStore.getState().nodes[nodeId])?.agent;
+    if (!agent) return void endBoot(nodeId, token, "gone");
+    void watchBoot(nodeId, token, {
+      agent,
+      running: () => isRunning(nodeId),
+      screen: () => freshText(nodeId, 50),
+      quietMs: () => quietFor(nodeId),
+    });
+  };
+  return start().then(watch, (error: unknown) => {
+    void endBoot(nodeId, token, "gone");
+    throw error;
+  });
+}
+
+/**
  * Starts a terminal again from a keystroke, as its resume card does: Claude, or Codex, takes its conversation up
  * again (`relaunchMode`). A user who types into a stopped agent's screen means to go on with what it shows; a new
  * conversation is the "New session" of its menu. Not while it is being started already (its menu, its resume card,
  * a mission's relaunch): its old process's exit makes it look stopped, and a key typed then would start a second one.
+ * The key that starts it, and what follows, wait for its prompt (`booted`, begun before the first await: xterm sends
+ * that key to onData right after onKey); a lone Enter that woke it sends nothing (`heldWrites`).
  */
 async function startFromKeystroke(nodeId: string, entry: Entry) {
   if (isRestarting(nodeId)) return;
   const payload = sessionOf(nodesStore.getState().nodes[nodeId]);
   if (!payload) return;
   autostart.cancel(nodeId);
-  // Set before the first await: xterm sends the triggering key to onData right
-  // after onKey, and it would reach the shell before the agent starts.
-  entry.session.restarting = true;
-  try {
-    await relaunchSession(nodeId, entry.term, payload, relaunchMode(payload), () => freshen(nodeId, entry));
-  } finally {
-    entry.session.restarting = false;
-  }
+  await booted(nodeId, () => relaunchSession(nodeId, entry.term, payload, relaunchMode(payload), () => freshen(nodeId, entry)));
 }
 
 /** How long the terminal has written nothing; 0 before its first output. */
@@ -406,7 +427,7 @@ export function resumeTerminal(nodeId: string) {
   const entry = entries.get(nodeId) ?? create(nodeId);
   autostart.cancel(nodeId);
   adoptLive(nodeId);
-  void relaunchSession(nodeId, entry.term, payload, relaunchMode(payload), () => freshen(nodeId, entry));
+  void booted(nodeId, () => relaunchSession(nodeId, entry.term, payload, relaunchMode(payload), () => freshen(nodeId, entry))).catch(() => undefined);
 }
 
 /** Resolves once the new process is spawned. */
@@ -415,7 +436,7 @@ export function relaunchTerminal(nodeId: string, payload: TerminalPayload, mode:
   const entry = entries.get(nodeId) ?? create(nodeId);
   autostart.cancel(nodeId);
   adoptLive(nodeId);
-  return relaunchSession(nodeId, entry.term, payload, mode, () => freshen(nodeId, entry));
+  return booted(nodeId, () => relaunchSession(nodeId, entry.term, payload, mode, () => freshen(nodeId, entry)));
 }
 
 export function stopTerminal(nodeId: string) {
@@ -461,5 +482,6 @@ export function disposeTerminal(nodeId: string) {
   entries.get(nodeId)?.term.dispose();
   entries.delete(nodeId);
   autostart.cancel(nodeId);
+  forgetBoot(nodeId);
   terminalStatusStore.getState().remove(nodeId);
 }

@@ -5,6 +5,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { clearWirePulses, wireActivityStore } from "@/canvas/wireActivity";
 import type { Activity } from "@/ipc/activity";
 import type { AgentId } from "@/ipc/pty";
+import { beginBoot, endBoot } from "@/nodes/terminal/boot";
 import { agentActivityStore } from "@/store/agentActivity";
 import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
@@ -88,6 +89,37 @@ describe("sendToAgents", () => {
     expect(await sendToAgents(["batman", "cyborg"], "go")).toEqual({ sent: 1, skipped: [], waiting: [], unsuited: [], without: [], starting: ["Cyborg"] });
     expect(startingText(["Cyborg"])).toBe("1 agent still starting ignored: Cyborg — try again in a moment");
     expect(startingText([])).toBeNull();
+  });
+
+  it("types into an agent whose CLI still starts once its prompt is up, not into its shell (bug 17 Dec)", async () => {
+    await agent("hulk", "claude", "running", "idle");
+    const token = beginBoot("hulk");
+    const sent = sendToAgents(["hulk"], "carry on");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(calls).toEqual([]);
+    await endBoot("hulk", token, "ready");
+    expect(await sent).toEqual({ sent: 1, skipped: [], waiting: [], unsuited: [], without: [], starting: [] });
+    expect(calls).toEqual([{ cmd: "pty_send_text", nodeId: "hulk", text: "carry on" }]);
+  });
+
+  it("types nothing into a question an agent's CLI asks as it starts, nor into one that ended or showed no prompt", async () => {
+    for (const [id, outcome] of [
+      ["loki", "question"],
+      ["thor", "gone"],
+      ["odin", "unsure"],
+    ] as const) {
+      await agent(id, "claude", "running", "idle");
+      const token = beginBoot(id);
+      const sent = sendToAgents([id], "carry on");
+      await endBoot(id, token, outcome);
+      const name = id[0].toUpperCase() + id.slice(1);
+      expect(await sent).toEqual(
+        outcome === "question"
+          ? { sent: 0, skipped: [], waiting: [name], unsuited: [], without: [], starting: [] }
+          : { sent: 0, skipped: [name], waiting: [], unsuited: [], without: [], starting: [] },
+      );
+    }
+    expect(calls).toEqual([]);
   });
 
   it("counts an agent whose process just died as ignored", async () => {
