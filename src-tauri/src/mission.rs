@@ -11,7 +11,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use serde::{Deserialize, Serialize};
 
+mod agent_worktree;
 mod skills;
+pub use agent_worktree::{MADE_BY, Made, make};
 pub use skills::Selection;
 
 /// A worktree dummyPlane made, on a branch of its own.
@@ -151,8 +153,18 @@ fn fold(c: char) -> Option<&'static str> {
     })
 }
 
-/// A name made safe for a branch and a folder: lowercase ASCII and dashes.
+/// A name made safe for a branch and a folder: lowercase ASCII and dashes. "mission" when nothing of it is.
 pub fn slug(name: &str) -> String {
+    let plain = plain(name);
+    if plain.is_empty() {
+        "mission".into()
+    } else {
+        plain
+    }
+}
+
+/// What of `name` a branch and a folder can hold, empty when nothing.
+fn plain(name: &str) -> String {
     let mut out = String::new();
     for c in name.chars().flat_map(char::to_lowercase) {
         if let Some(plain) = fold(c) {
@@ -167,11 +179,7 @@ pub fn slug(name: &str) -> String {
     while cut.ends_with('-') {
         cut.pop();
     }
-    if cut.is_empty() {
-        "mission".into()
-    } else {
-        cut
-    }
+    cut
 }
 
 fn git(dir: &Path, args: &[&str]) -> Result<String, String> {
@@ -259,12 +267,22 @@ fn locate(project: &Path) -> Result<(PathBuf, PathBuf), String> {
     // The folder is named: a workspace may work in another one than the project's.
     let root = git(project, &["rev-parse", "--show-toplevel"])
         .map_err(|_| format!("The folder {} is not a git repository.", project.display()))?;
-    // git answers with forward slashes, even on Windows.
-    let root = PathBuf::from(if cfg!(windows) {
-        root.replace('/', "\\")
+    let root = native(&root);
+    let dir = worktrees_folder(&root)?;
+    Ok((root, dir))
+}
+
+/// A path git names: it answers with forward slashes, even on Windows.
+fn native(path: &str) -> PathBuf {
+    PathBuf::from(if cfg!(windows) {
+        path.replace('/', "\\")
     } else {
-        root
-    });
+        path.to_string()
+    })
+}
+
+/// The one folder of the worktrees of the repository at `root`, beside it.
+fn worktrees_folder(root: &Path) -> Result<PathBuf, String> {
     let name = root
         .file_name()
         .ok_or_else(|| "The repository has no folder name.".to_string())?
@@ -273,29 +291,33 @@ fn locate(project: &Path) -> Result<(PathBuf, PathBuf), String> {
     let parent = root
         .parent()
         .ok_or_else(|| "The repository has no parent folder.".to_string())?;
-    let dir = parent.join(format!("{name}.worktrees"));
-    Ok((root, dir))
+    Ok(parent.join(format!("{name}.worktrees")))
 }
 
+/// What a new worktree is on.
+enum On<'a> {
+    /// A new branch, from this commit.
+    New { branch: &'a str, from: &'a str },
+    /// A branch that exists, as it stands: git refuses one another worktree has checked out.
+    Existing(&'a str),
+}
+
+fn branch_exists(root: &Path, branch: &str) -> bool {
+    let name = format!("refs/heads/{branch}");
+    git(root, &["rev-parse", "--verify", "--quiet", &name]).is_ok()
+}
+
+/// The worktree `slug` in `dir` (`worktrees_folder`): a mission's, an agent's of it, or one an agent asked for (`make`).
 /// `selection`: what of the project's `.claude` the worktree takes (`skills::copy_into`); none, all of it.
 fn add_worktree(
     root: &Path,
     dir: &Path,
     slug: &str,
-    from: &str,
+    on: On,
     selection: Option<&Selection>,
 ) -> Result<Worktree, String> {
-    let branch = format!("dummyplane/{slug}");
-    if git(
-        root,
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            &format!("refs/heads/{branch}"),
-        ],
-    )
-    .is_ok()
+    if let On::New { branch, .. } = on
+        && branch_exists(root, branch)
     {
         return Err(format!("The branch {branch} already exists."));
     }
@@ -305,12 +327,21 @@ fn add_worktree(
         return Err(format!("The folder {shown} already exists."));
     }
     let shown = path.to_string_lossy().into_owned();
-    git(root, &["worktree", "add", "-b", &branch, &shown, from])?;
+    let branch = match on {
+        On::New { branch, from } => {
+            git(root, &["worktree", "add", "-b", branch, &shown, from])?;
+            branch
+        }
+        On::Existing(branch) => {
+            git(root, &["worktree", "add", &shown, branch])?;
+            branch
+        }
+    };
     // Never a failure of the launch: what is not copied is logged.
     skills::copy_into(root, &path, selection);
     Ok(Worktree {
         slug: slug.into(),
-        branch,
+        branch: branch.into(),
         path: shown,
         base: None,
     })
@@ -330,10 +361,15 @@ pub fn prepare(project: &Path, name: &str) -> Result<Worktree, String> {
         return Err(no_commit());
     }
     let base = current_branch(&root);
+    let slug = slug(name);
+    let on = On::New {
+        branch: &format!("dummyplane/{slug}"),
+        from: "HEAD",
+    };
     Ok(Worktree {
         base,
         // The mission's own worktree is no agent's: it gets all of the project's skills.
-        ..add_worktree(&root, &dir, &slug(name), "HEAD", None)?
+        ..add_worktree(&root, &dir, &slug, on, None)?
     })
 }
 
@@ -356,13 +392,11 @@ pub fn add_agent(
     let (root, dir) = locate(project)?;
     crate::git::writable(&root)?;
     let name = format!("{mission}-{}", slug(agent));
-    add_worktree(
-        &root,
-        &dir,
-        &name,
-        &format!("dummyplane/{mission}"),
-        selection,
-    )
+    let on = On::New {
+        branch: &format!("dummyplane/{name}"),
+        from: &format!("dummyplane/{mission}"),
+    };
+    add_worktree(&root, &dir, &name, on, selection)
 }
 
 /// What `sync_agent` did with a lane agent's worktree: brought up to the mission's head (`head`, the head its next merge
@@ -2334,7 +2368,7 @@ mod tests {
 
     use super::*;
 
-    fn run(dir: &Path, args: &[&str]) -> String {
+    pub(super) fn run(dir: &Path, args: &[&str]) -> String {
         let out = Command::new("git")
             .arg("-C")
             .arg(dir)
@@ -2349,14 +2383,14 @@ mod tests {
         String::from_utf8_lossy(&out.stdout).trim().to_string()
     }
 
-    fn commit(dir: &Path, file: &str, content: &str, message: &str) {
+    pub(super) fn commit(dir: &Path, file: &str, content: &str, message: &str) {
         std::fs::write(dir.join(file), content).unwrap();
         run(dir, &["add", file]);
         run(dir, &["commit", "-q", "-m", message]);
     }
 
     /// A repository `proj` with one commit on `main`, inside a temporary parent folder.
-    fn project() -> Option<(tempfile::TempDir, PathBuf)> {
+    pub(super) fn project() -> Option<(tempfile::TempDir, PathBuf)> {
         if Command::new("git").arg("--version").output().is_err() {
             return None; // git is not installed on this machine
         }
@@ -2399,7 +2433,7 @@ mod tests {
         );
     }
 
-    fn same(a: impl AsRef<Path>, b: impl AsRef<Path>) -> bool {
+    pub(super) fn same(a: impl AsRef<Path>, b: impl AsRef<Path>) -> bool {
         std::fs::canonicalize(a).unwrap() == std::fs::canonicalize(b).unwrap()
     }
 

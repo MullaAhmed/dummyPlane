@@ -2,7 +2,7 @@ use std::path::Path;
 
 use crate::error::{AppError, AppResult};
 use crate::mission::{
-    self, AgentBranch, Cleanup, HeldOpen, LandOutcome, Landing, Leftovers, LeftoversChosen,
+    self, AgentBranch, Cleanup, HeldOpen, LandOutcome, Landing, Leftovers, LeftoversChosen, Made,
     MergeReport, Probe, ProbeAgent, Selection, SharedCommit, Worktree,
 };
 use crate::power::KeepAwake;
@@ -26,6 +26,27 @@ async fn blocking<T: Send + 'static>(
 #[tauri::command]
 pub async fn mission_prepare(project: String, name: String) -> AppResult<Worktree> {
     blocking(move || mission::prepare(Path::new(&project), &name)).await
+}
+
+/// The worktree an agent asks for (`make_worktree`), in the one folder of its project's: `folder` is the agent's own.
+#[tauri::command]
+pub async fn worktree_make(
+    folder: String,
+    node_id: String,
+    name: String,
+    branch: Option<String>,
+    base: Option<String>,
+) -> AppResult<Made> {
+    blocking(move || {
+        mission::make(
+            Path::new(&folder),
+            &node_id,
+            &name,
+            branch.as_deref(),
+            base.as_deref(),
+        )
+    })
+    .await
 }
 
 /// `selection`: the skills and subagents of the agent's preset, the only ones its worktree takes of the project's

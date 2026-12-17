@@ -27,7 +27,12 @@
 //! it in its own worktree. Reading (`status`, `log`, `diff`, `show`, `branch --list`) goes on, and so
 //! does git in the agent's own worktree. dummyPlane's own landing never goes through an agent's shell.
 //!
-//! Inside its own folder an agent deletes what it likes (`node_modules`, build output, a worktree).
+//! The worktrees of a project are in one folder, `<project>.worktrees` (`worktrees`): `git worktree add` to
+//! another place, and Claude's own tool that makes one in `.claude/worktrees`, are **denied**, and the agent is
+//! told of dummyPlane's `make_worktree`. What cannot be read for sure goes on.
+//!
+//! Inside its own folder an agent deletes what it likes (`node_modules`, build output, a worktree), and so it does
+//! below the root of a worktree it made with `make_worktree`.
 //! Where nobody can answer (`dontAsk`) an ask is a refusal that says what to do instead.
 //!
 //! A command is read in linear time: a script too long or too tangled to be read within the
@@ -41,10 +46,13 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
+use super::hooks_server::valid_node_id;
+
 mod forms;
 mod git;
 mod shell;
 mod vars;
+mod worktrees;
 
 #[cfg(test)]
 mod forms_tests;
@@ -54,6 +62,8 @@ mod git_tests;
 mod tail_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod worktrees_tests;
 
 use forms::{
     cmd_c_script, find_plan, list, powershell_script, remove_item_targets, rm_targets,
@@ -63,8 +73,10 @@ use git::{git_call, mutates};
 use shell::{Statement, assignment, command_at, command_name, statements};
 use vars::Vars;
 
-/// The tools whose commands are read (`claude_settings` matches them).
-pub const GUARDED_TOOLS: [&str; 2] = ["Bash", "PowerShell"];
+/// The tools whose calls are read (`claude_settings` matches them): the shells, and Claude's own maker of worktrees.
+pub const GUARDED_TOOLS: [&str; 3] = ["Bash", "PowerShell", ENTER_WORKTREE];
+
+const ENTER_WORKTREE: &str = "EnterWorktree";
 
 /// What every "ask" of dummyPlane's guards starts with: Claude Code shows the reason in its permission
 /// request, and the interface reads it there (`src/agents/dialogScreen.ts`, `GUARD_MARKER`, the same
@@ -112,6 +124,13 @@ fn scope_of(url: &str) -> Option<String> {
         .split('&')
         .find_map(|pair| pair.strip_prefix("scope="))
         .and_then(decode)
+}
+
+/// The node whose session a hook's URL names (`/hook/claude/<node>`).
+fn node_of(url: &str) -> Option<&str> {
+    let path = url.split('?').next()?;
+    let (_, node) = path.rsplit_once('/')?;
+    valid_node_id(node).then_some(node)
 }
 
 /// Everything but the unreserved characters, as `%XX` bytes.
@@ -167,6 +186,10 @@ fn decide(json: &Value, url: &str, windows: bool) -> Option<Value> {
     let shell = match json["tool_name"].as_str()? {
         "Bash" => Shell::Bash,
         "PowerShell" => Shell::PowerShell,
+        ENTER_WORKTREE => {
+            let scope = scope_of(url);
+            return verdict_json(&worktrees::entered(json, scope.as_deref(), windows)?);
+        }
         _ => return None,
     };
     let command = json["tool_input"]["command"].as_str()?;
@@ -175,6 +198,7 @@ fn decide(json: &Value, url: &str, windows: bool) -> Option<Value> {
         command,
         json["cwd"].as_str(),
         scope_of(url).as_deref(),
+        node_of(url),
         json["permission_mode"].as_str() == Some("dontAsk"),
         windows,
     )?)
@@ -199,12 +223,13 @@ fn verdict_json(verdict: &Verdict) -> Option<Value> {
 
 /// What the guard says of a shell command, which nothing but the tool's own name stands between
 /// it and a delete: `cwd` is the session's folder when it ran, `scope` the folder it was started in
-/// (`with_scope`; without it, `cwd`), `unattended` that nobody can answer an ask (`dontAsk`).
+/// (`with_scope`; without it, `cwd`), `node` the node it runs in, `unattended` that nobody can answer an ask (`dontAsk`).
 fn judge_command(
     shell: Shell,
     command: &str,
     cwd: Option<&str>,
     scope: Option<&str>,
+    node: Option<&str>,
     unattended: bool,
     windows: bool,
 ) -> Option<Verdict> {
@@ -222,6 +247,7 @@ fn judge_command(
         .collect();
     let mut guard = Guard::new(scope.or(cwd), cwd, home.as_deref(), &temps, windows);
     guard.unattended = unattended;
+    guard.node = node.map(str::to_string);
     guard.deadline = Some(Instant::now() + READ_BUDGET);
     guard.checkout = guard.mission_checkout();
     if windows {
@@ -435,6 +461,8 @@ struct Guard {
     /// The user's own checkout, when the agent works in a worktree dummyPlane made for a mission of it
     /// (`mission_checkout`): a `git` command that changes it is asked about. None for any other agent.
     checkout: Option<String>,
+    /// The node the session runs in: whose worktrees are its own (`in_own_worktree`).
+    node: Option<String>,
 }
 
 impl Guard {
@@ -457,6 +485,7 @@ impl Guard {
             work: Cell::new(0),
             nest: Cell::new(0),
             checkout: None,
+            node: None,
         };
         let absolute = |guard: &Guard, text: Option<&str>| match guard.resolve(text?, None) {
             Resolved::Path { path, glob: false } => Some(path),
@@ -1235,7 +1264,6 @@ impl Guard {
     /// session (the user's own, an agent in a worktree of another kind) has none: a `git` command is no concern of
     /// the guard's there. One small file is read, and only for an agent started in such a folder.
     fn mission_checkout(&self) -> Option<String> {
-        use std::io::Read;
         let scope = self.scope.as_deref()?;
         let (folder, _) = scope.rsplit_once('/')?;
         let (above, worktrees) = folder.rsplit_once('/')?;
@@ -1245,24 +1273,8 @@ impl Guard {
             !project.is_empty() && worktrees[split..].eq_ignore_ascii_case(SUFFIX)
         })?;
         let checkout = format!("{above}/{project}");
-        // A linked worktree's `.git` is a file: `gitdir: <repository>/.git/worktrees/<name>`.
-        let mut link = String::new();
-        std::fs::File::open(format!("{scope}/.git"))
-            .ok()?
-            .take(1024)
-            .read_to_string(&mut link)
-            .ok()?;
-        let target = link.lines().next()?.strip_prefix("gitdir:")?.trim();
-        let Resolved::Path { path, glob: false } = self.resolve(target, Some(scope)) else {
-            return None;
-        };
-        let lower = if self.windows {
-            path.to_ascii_lowercase()
-        } else {
-            path.clone()
-        };
-        let root = &path[..lower.rfind("/.git/worktrees/")?];
-        (self.key(root) == self.key(&checkout)).then_some(checkout)
+        let linked = self.linked(scope)?;
+        (self.key(&linked.checkout) == self.key(&checkout)).then_some(checkout)
     }
 
     /// A `git` command of a mission's agent that changes the user's own checkout: asked (refused, unattended).
@@ -1270,11 +1282,15 @@ impl Guard {
     /// the folder the script is in, each `-C`, `--work-tree` and `--git-dir`; a place that cannot be worked out
     /// is asked about as well, unless it stays in the agent's own folder.
     fn git(&self, before: &[String], args: &[String], cx: &Cx, run: &mut Run) {
+        let Some(call) = git_call(args) else { return };
+        if let Some(verdict) = self.stray_worktree(before, &call, cx) {
+            run.found.add(verdict);
+            return;
+        }
         let (Some(checkout), Some(scope)) = (self.checkout.as_deref(), self.scope.as_deref())
         else {
             return;
         };
-        let Some(call) = git_call(args) else { return };
         if !mutates(call.sub, call.args) {
             return;
         }
@@ -1567,7 +1583,10 @@ impl Guard {
                 return self.unresolved(target, None, Some(empty));
             }
         }
-        if self.inside(prefix, scope) || self.temps.iter().any(|temp| self.inside(prefix, temp)) {
+        if self.inside(prefix, scope)
+            || self.temps.iter().any(|temp| self.inside(prefix, temp))
+            || self.in_own_worktree(prefix)
+        {
             return None;
         }
         self.unresolved(target, Some(prefix), None)
@@ -1604,6 +1623,10 @@ impl Guard {
         let whole = !glob && (self.key(path) == self.key(scope));
         let history = !glob && self.key(path) == self.key(&format!("{scope}/.git"));
         if self.inside(path, scope) && !whole && !history {
+            return None;
+        }
+        // Neither its root nor what a glob matches directly in it: what is below, which a build makes again.
+        if !whole && !history && self.in_own_worktree(path) {
             return None;
         }
         let what = if whole {

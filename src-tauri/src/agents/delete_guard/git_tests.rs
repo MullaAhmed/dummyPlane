@@ -449,7 +449,7 @@ fn a_missions_agent_is_told_from_its_folder_and_its_git_link() {
 }
 
 /// A repository with one commit, as `git init` and `git commit` make it, in a temporary folder.
-fn repository() -> Option<(tempfile::TempDir, PathBuf)> {
+pub(super) fn repository() -> Option<(tempfile::TempDir, PathBuf)> {
     let run = |dir: &Path, args: &[&str]| {
         let out = std::process::Command::new("git")
             .arg("-C")

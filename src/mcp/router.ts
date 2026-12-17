@@ -34,6 +34,7 @@ import { SUB_AGENT_TOOLS, subAgentTool, subAgentTools } from "./subAgentTools";
 import { presetTool, presetTools } from "./presetTools";
 import { SUGGEST_TOOLS, suggestTool, suggestTools } from "./suggestTools";
 import { deciderAnswer } from "./deciderTools";
+import { makeWorktreeSpec, makeWorktreeTool } from "./worktreeTool";
 
 const t = () => messages(agentMessages).router;
 
@@ -61,7 +62,7 @@ export async function answer(call: McpCall): Promise<unknown> {
       : manager
         ? [...managerTools(), outputGuideSpec()]
         : // quick_note: a top agent's only, the user's own (a sub-agent's task is its parent's to show).
-          [...agentTools(repo), ...(keepsQuickNote(call.nodeId) ? [quickNoteSpec()] : []), ...linkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...presetTools(), ...memoryWriteTools(), ...skillToolSpecs(), ...suggestTools()];
+          [...agentTools(repo), makeWorktreeSpec(), ...(keepsQuickNote(call.nodeId) ? [quickNoteSpec()] : []), ...linkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...presetTools(), ...memoryWriteTools(), ...skillToolSpecs(), ...suggestTools()];
     // hand_off: every ordinary agent has it, wired to a Fleet yet or not (never a Fleet, a Manager or a mission's team).
     // run_command and answer_dialog: every role acts on its own sub-agents (a Manager on its team, a Fleet also on its Manager).
     return { tools: [...own, ...subAgentTools(), ...handOffTools(call.nodeId), readNodeSpec(), notesToolSpec(), memoryToolSpec()] };
@@ -121,6 +122,8 @@ export async function answer(call: McpCall): Promise<unknown> {
       return spawnAgentTool(call.nodeId, args);
     case "installed_extras":
       return installedExtrasTool(call.nodeId);
+    case "make_worktree":
+      return makeWorktreeTool(call.nodeId, args);
     case "hand_off":
       return handOffTool(call.nodeId, args);
     case "show_output":

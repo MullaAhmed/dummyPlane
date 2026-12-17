@@ -201,6 +201,7 @@ pub fn run() {
             commands::studio::studio_write,
             commands::mission::mission_prepare,
             commands::mission::mission_add_agent,
+            commands::mission::worktree_make,
             commands::mission::mission_merge,
             commands::mission::mission_sync_agent,
             commands::mission::mission_probe,

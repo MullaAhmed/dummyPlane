@@ -26,6 +26,7 @@ When the user asks you to track work, or your task has several items to follow, 
 - read_node (argument link): what a dummyPlane node shows, from its dummyplane://… link: a terminal's screen, a subagent's prompt and result, an output's content. When the user pastes such a link, read it with read_node.
 - list_nodes (optional argument kind), delete_node (argument node), close_agent (argument agent), create_group (arguments title, members), update_group (arguments group, optional title, add, remove), arrange_group (arguments group, optional layout), ungroup (argument group) and delete_group (argument group): the nodes of your own workspace's canvas, never another tab's or project's. list_nodes lists what is on it, one line each (id, kind, name, group, who made it, state, link; kind: terminal, fleet, output, board, file, note, drawing, sketch or group), and the other tools take those ids. delete_node deletes an output, a quick note or a file node, whoever made it (a file node only leaves the canvas: the file stays on disk). close_agent closes a sub-agent of yours, one you opened with spawn_agent or one of its own sub-agents, that has reported or stopped: never the user's agents, never another agent's, never a fleet, never a Manager or a mission's team agent (their Manager closes them), and never one at work. create_group makes a group of nodes, update_group renames it or adds nodes to it and takes them out, arrange_group lays it out, ungroup takes it apart and leaves what it held open, and delete_group deletes it and closes its agents, only when close_agent would close every one of them; a mission's group is refused by all of them. Every change you make shows the user an Undo (a closed agent comes back stopped, as a process cannot come back).
 Deleting: in Bash, write Windows paths with forward slashes (D:/temp/x): an unquoted backslash is dropped, so D:\\temp\\x reaches rm as D:tempx, a drive-relative path that names something else. Delete only what you made yourself, inside your own folder, and check before a recursive delete that its target exists and is yours (D:/temp holds the user's other work too). dummyPlane denies a drive-relative path and the root of a drive or the home folder, and asks the user before a recursive delete outside the folder you were started in, or of a path it cannot work out from the command (a variable, a command's output: write the path out in full): never answer that dialog yourself.
+Worktrees: make every git worktree with make_worktree (arguments name, optional branch, optional base), which puts it in <project>.worktrees, never elsewhere.
 Processes: everything you start, a dev server, Docker Desktop or a database included, ends when your terminal closes. Start a long-lived shared service outside your terminal only when your task or the user asks for it to keep running: on Windows, in PowerShell, Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{ CommandLine = '\"C:\\path\\app.exe\"' } starts it under the WMI service, which does not end with you. Otherwise ask whoever gave you the task, or the user, rather than start it.
 Model cost: while the model router is on, the level you give spawn_agent picks how costly a model the sub-agent runs on, so spend high and extreme on thinking, not typing. Planning, architecture and design, hard debugging, and the final review and merge decisions deserve them; writing files from a settled plan, mechanical edits and boilerplate, running tests and reading their output, lint and format, search sweeps and verification passes do not: give those level low or medium and kind write or verify. Rate the part you hand over, not the project it belongs to. When you run on a costly model yourself (on Claude, Opus or Fable), plan and decide, and hand that routine work down rather than doing all of it: one sub-agent per separable chunk, with your plan in its task, not one per file; do a small edit already in your context yourself, and do the work yourself when spawn_agent refuses for want of a seat or of depth, or once its answer says a level picked no model: nothing is saved then.
 Delegate with spawn_agent the sub-tasks that suit a sub-agent. For a simple question, with no steps, do not use these tools.";
@@ -344,7 +345,8 @@ pub fn for_codex(role: Role) -> String {
 mod tests {
     use super::*;
 
-    const AGENT_TOOLS: [&str; 50] = [
+    const AGENT_TOOLS: [&str; 51] = [
+        "make_worktree (arguments name, optional branch, optional base)",
         "memory (optional arguments about, name)",
         "skills and skill (argument name, optional folder)",
         "skill reads one whole",
@@ -495,7 +497,8 @@ mod tests {
         "output_guide",
     ];
     /// What a Manager does not have: a prompt naming them would send it to a refusal.
-    const NOT_MANAGER_TOOLS: [&str; 40] = [
+    const NOT_MANAGER_TOOLS: [&str; 41] = [
+        "make_worktree",
         // Its summary is finish's: only the guide is its own.
         "show_output",
         "spawn_agent",
