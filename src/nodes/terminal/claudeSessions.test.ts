@@ -7,7 +7,7 @@ import { markLaunch, usageStore } from "@/usage/usageStore";
 import { fleetSession, newTerminalPayload } from "./launch";
 import { followClaudeConversation, installClaudeConversations } from "./claudeSessions";
 
-const FOLDER = "D:\\Projects\\opensession\\BOS-Mono\\backend";
+const FOLDER = "D:\\Projects\\example\\example-project\\backend";
 const LAUNCHED = "27a40a50-ead2-480a-81db-c7973e2e74fb";
 const RESUMED = "bbc8f863-cf35-4134-bad3-28b4e8c89ba9";
 const options = { cwd: FOLDER, shell: "default" as const };
@@ -79,7 +79,7 @@ describe("the conversation a terminal's Claude runs", () => {
     report("n", RESUMED, 300, null);
     expect(conversationOf("n")).toBe(LAUNCHED);
     // The same folder, written another way, is the terminal's.
-    report("n", RESUMED, 400, "d:/projects/opensession/bos-mono/backend/");
+    report("n", RESUMED, 400, "d:/projects/example/example-project/backend/");
     expect(conversationOf("n")).toBe(RESUMED);
   });
 

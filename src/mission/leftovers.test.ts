@@ -152,7 +152,7 @@ describe("Clean up leftovers", () => {
   });
 
   // What never-lose-work keeps stays kept at every pass: a question over it only led to a Clean up that changed nothing,
-  // its outcome "kept" again, and the question again, in a loop (BOS-Mono, 20 November: two unlanded branches, nothing else).
+  // its outcome "kept" again, and the question again, in a loop (an example project, 20 November: two unlanded branches, nothing else).
   describe("when everything left is kept", () => {
     const keptOnly: Leftovers = {
       ...found,

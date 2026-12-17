@@ -159,13 +159,13 @@ describe("seedNoteText", () => {
 
   it("stops before forty characters, and cuts a first word longer than that", () => {
     expect(seedNoteText("internationalization localization accessibility")).toBe("Internationalization localization…");
-    expect(seedNoteText("d:\\Projects\\opensession\\BOS-Mono\\backend\\app\\routes.py is broken")).toHaveLength(40);
+    expect(seedNoteText("d:\\Projects\\example\\example-project\\backend\\app\\routes.py is broken")).toHaveLength(40);
   });
 
   it("leaves out pasted images and markup, names a link by its site", () => {
     expect(seedNoteText("[Image #1] this ui is wrong")).toBe("This ui is wrong");
     expect(seedNoteText('<pasted_content id="7f2e">Plan the release</pasted_content>')).toBe("Plan the release");
-    expect(seedNoteText("https://github.com/open-session/BOS-Frontend/pull/982 review")).toBe("github.com review");
+    expect(seedNoteText("https://github.com/example/example-frontend/pull/982 review")).toBe("github.com review");
     expect(seedNoteText("look at https://www.example.org/a?b=c")).toBe("Look at example.org");
   });
 

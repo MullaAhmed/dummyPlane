@@ -10,7 +10,7 @@ import { MAX_SPAWN_DEPTH, spawnedAtWork } from "./spawnFamily";
  */
 
 /**
- * Who holds the seats, by folder, every project's: `Superman, Aquaman (BOS-Mono); Shazam (upload-plans-hulk)`.
+ * Who holds the seats, by folder, every project's: `Superman, Aquaman (example-project); Shazam (upload-plans-hulk)`.
  * A cap held in another project is otherwise read as one's own closed terminals.
  */
 function seatHolders(ids: readonly string[]): string {

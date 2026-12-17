@@ -13,7 +13,7 @@ const reassignTakes = (lead: string, titles: readonly (string | { title: string;
   titles.length > 0
     ? `${lead} ${titles.map((t) => (typeof t === "string" ? `"${t}"` : `"${t.title}" (${t.holder})`)).join(", ")}.`
     : "No sub-task can be reassigned now.";
-/** The seats a limit gives and who holds them: how many are at work against `max`, and `who`, named (`Superman, Aquaman (BOS-Mono)`; empty when none is named). */
+/** The seats a limit gives and who holds them: how many are at work against `max`, and `who`, named (`Superman, Aquaman (example-project)`; empty when none is named). */
 export interface Seats {
   held: number;
   max: number;

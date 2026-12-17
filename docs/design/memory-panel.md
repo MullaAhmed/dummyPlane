@@ -187,14 +187,14 @@ Settings gains nothing but a pointer: the Models group of Settings > Agents says
 ## Arranged (2026-12-17)
 
 The user's words: "memories are auto learnt but its not very usable, the ui needs a lot of work, it needs to be
-arranged properly". Their project BOS-Mono had 29 facts in 9 subjects, most of 250 to 500 characters of dense
-technical text, many led by a prefix ("BOS-Frontend canvas: …"). The tab showed one fact per tall card, the subjects in
+arranged properly". One of their projects had 29 facts in 9 subjects, most of 250 to 500 characters of dense
+technical text, many led by a prefix ("Example-Frontend canvas: …"). The tab showed one fact per tall card, the subjects in
 the order of their newest fact (sandbox, connectors, migrations first; tests, with 10, far down), an endless scroll
 with no filter or sort, and nothing said which facts a new agent gets.
 
 - **What a launch reads is shown, exactly.** `launchNames` (`src/memory/facts.ts`) mirrors `memory::launch_block`:
   from the newest, one line each (`- about: text (by, day)`), until 20 lines or 6,000 characters, the first line that
-  would pass the budget ending the list. The budget was 2,000 characters until 2026-12-17: on BOS-Mono that was **4 of
+  would pass the budget ending the list. The budget was 2,000 characters until 2026-12-17: on that project that was **4 of
   29**, long facts filling it long before 20 lines, and the user raised it to 6,000 (**15 of 29** there). The Learned
   view and the Overview say the rule, so a project whose facts are long can see it.
 - **A fact leads with its own words.** No title field was added: every existing fact would need one, and a field

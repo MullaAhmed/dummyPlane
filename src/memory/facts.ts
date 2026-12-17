@@ -118,7 +118,7 @@ export function launchReads(global: number, project: number, cap = LAUNCH_INSTRU
   return { global: first, project: Math.min(project, cap - first) };
 }
 
-/** A lead-in this long at most ends at its colon ("BOS-Frontend canvas: …"); a first sentence this long, at its stop. */
+/** A lead-in this long at most ends at its colon ("Example-Frontend canvas: …"); a first sentence this long, at its stop. */
 const LEAD_MAX = 100;
 const SENTENCE_MAX = 140;
 const ABBREVIATIONS = /(?:^|[\s(])(?:e\.g|i\.e|etc|vs|cf|approx|incl)$/i;
