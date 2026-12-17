@@ -1,0 +1,159 @@
+import { engineStart, type EngineInfo } from "@/ipc/engine";
+import { connectEngine } from "./client";
+import type { EngineConnection, EngineStream } from "./connection";
+
+/**
+ * The one connection to the engine, for every chat of the app: the engine is started (or found running) once, its
+ * settings written once per start. Forgotten when it fails or its socket closes, so the next chat that asks starts it
+ * again: `engine_start` is idempotent, a running engine answers its info.
+ */
+let running: Promise<EngineConnection> | null = null;
+
+/** The engine's projects by folder (`folderKey`), for the connection they were read on. */
+const projects = new Map<string, Promise<string>>();
+
+/** The engine started, connected and set up for dummyPlane's chats. */
+export function ensureEngine(): Promise<EngineConnection> {
+  if (running) return running;
+  const attempt: Promise<EngineConnection> = start(() => {
+    if (running !== attempt) return;
+    running = null;
+    projects.clear();
+  });
+  running = attempt;
+  attempt.catch(() => {
+    if (running === attempt) running = null;
+  });
+  return attempt;
+}
+
+async function start(onLost: () => void): Promise<EngineConnection> {
+  const info = await engineStart();
+  const connection = await connectEngine(info.url, info.token);
+  connection.onClose(onLost);
+  try {
+    await connection.call("server.updateSettings", engineSettings(info));
+  } catch (error) {
+    // Without its settings a chat would continue unasked after a restart and have none of dummyPlane's tools.
+    connection.close();
+    throw error;
+  }
+  return connection;
+}
+
+/**
+ * A command-line argument as the engine splits a provider's launch arguments (POSIX-like: quotes group, a backslash
+ * escapes only before a space or a quote outside them). A Windows path keeps its backslashes unquoted; one with a space
+ * is quoted, in single quotes, which escape nothing, unless it holds one.
+ */
+export function launchArg(value: string): string {
+  if (value && !/[\s'"]/.test(value)) return value;
+  if (!value.includes("'")) return `'${value}'`;
+  return `"${value.replace(/["\\$`]/g, "\\$&")}"`;
+}
+
+/**
+ * The engine's settings for dummyPlane: no chat continues by itself after an engine restart (dummyPlane restores its
+ * own), dummyPlane's tools reach every chat through the stdio bridge, and its chats start with the settings file that
+ * lets those tools run unasked. The bridge's key is marked sensitive: the engine keeps it out of what it shows.
+ */
+export function engineSettings(info: EngineInfo) {
+  return {
+    patch: {
+      continueThreadsAfterServerUpdate: false,
+      mcpServers: {
+        dummyplane: {
+          enabled: true,
+          transport: {
+            type: "stdio",
+            command: info.bridge.command,
+            args: info.bridge.args,
+            env: info.bridge.env.map(({ name, value }) => (name === "DUMMYPLANE_MCP_KEY" ? { name, value, sensitive: true } : { name, value })),
+          },
+        },
+      },
+    },
+    providerInstanceMutation: {
+      operation: "upsert",
+      instanceId: "claudeAgent",
+      instance: { driver: "claudeAgent", config: { launchArgs: `--settings ${launchArg(info.allowSettingsPath)}` } },
+    },
+  };
+}
+
+/** A folder as the engine and dummyPlane may each write it: slashes one way, no trailing one, and on Windows any case. */
+export function folderKey(path: string, windows = isWindows()): string {
+  const slashed = path.trim().replace(/\\/g, "/").replace(/\/+$/, "");
+  return windows ? slashed.toLowerCase() : slashed;
+}
+
+export const sameFolder = (a: string, b: string, windows = isWindows()) => folderKey(a, windows) === folderKey(b, windows);
+
+function isWindows(): boolean {
+  return typeof navigator !== "undefined" && /windows/i.test(navigator.userAgent);
+}
+
+type Rec = Record<string, unknown>;
+const rec = (value: unknown): Rec | undefined => (typeof value === "object" && value !== null ? (value as Rec) : undefined);
+
+/** The engine's project id for a shell snapshot's project of `cwd`, if it has one. */
+export function projectIn(snapshot: unknown, cwd: string, windows = isWindows()): string | undefined {
+  const item = rec(snapshot);
+  // The stream's snapshot item holds the shell in `snapshot`; a bare shell is read the same.
+  const shell = rec(item?.snapshot) ?? item;
+  const projects = Array.isArray(shell?.projects) ? shell.projects : [];
+  for (const project of projects) {
+    const p = rec(project);
+    if (typeof p?.id === "string" && typeof p.workspaceRoot === "string" && sameFolder(p.workspaceRoot, cwd, windows)) return p.id;
+  }
+  return undefined;
+}
+
+/**
+ * The engine's project for the folder `cwd`: the one it has (a second one for the same folder is refused), else a new
+ * one. Asked once per folder per connection, however many chats open there at once.
+ */
+export function ensureProject(connection: EngineConnection, cwd: string): Promise<string> {
+  const key = folderKey(cwd);
+  const known = projects.get(key);
+  if (known) return known;
+  const found = findOrCreateProject(connection, cwd);
+  projects.set(key, found);
+  found.catch(() => {
+    if (projects.get(key) === found) projects.delete(key);
+  });
+  return found;
+}
+
+async function findOrCreateProject(connection: EngineConnection, cwd: string): Promise<string> {
+  const existing = projectIn(await firstShell(connection), cwd);
+  if (existing) return existing;
+  const projectId = crypto.randomUUID();
+  const title = cwd.replace(/[\\/]+$/, "").split(/[\\/]/).pop() || cwd;
+  await connection.call("projects.mutate", { type: "project.create", commandId: crypto.randomUUID(), projectId, title, workspaceRoot: cwd });
+  return projectId;
+}
+
+/** The first snapshot of the engine's shell (its projects and threads); the stream is let go once it came. */
+function firstShell(connection: EngineConnection): Promise<unknown> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    // A client may hand the first value before `stream` returns: it is let go as soon as it exists.
+    let stream: EngineStream | undefined;
+    stream = connection.stream("orchestration.subscribeShell", {}, (value) => {
+      if (settled || rec(value)?.kind !== "snapshot") return;
+      settled = true;
+      stream?.cancel();
+      resolve(value);
+    });
+    if (settled) stream.cancel();
+    stream.done.then(
+      () => {
+        if (!settled) reject(new Error("The engine sent no list of its projects"));
+      },
+      (error: unknown) => {
+        if (!settled) reject(error);
+      },
+    );
+  });
+}

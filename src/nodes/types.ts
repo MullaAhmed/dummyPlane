@@ -152,6 +152,25 @@ export interface TerminalPayload {
    * (`folderAdoption`), is written here too, so no restart is offered to take it there.
    */
   launched?: LaunchSettings;
+  /**
+   * A chat run by the engine (`@/engine`), drawn as a conversation instead of a terminal. It stays a terminal node so
+   * links, boards, groups and names work as for any agent, but no PTY ever starts for it: its process is the engine's.
+   */
+  engine?: EngineChat;
+}
+
+/** The engine's side of a chat: the thread dummyPlane made for it, and the model it launches with. */
+export interface EngineChat {
+  threadId: string;
+  model: string;
+}
+
+/** A stored engine chat; undefined without its thread or its model, which a chat cannot run without. */
+export function readEngineChat(raw: unknown): EngineChat | undefined {
+  if (typeof raw !== "object" || raw === null) return undefined;
+  const r = raw as Record<string, unknown>;
+  if (typeof r.threadId !== "string" || !r.threadId || typeof r.model !== "string" || !r.model) return undefined;
+  return { threadId: r.threadId, model: r.model };
 }
 
 /**
@@ -528,6 +547,8 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (presetMissing) payload.presetMissing = presetMissing;
   const launched = readLaunchSettings(r.launched);
   if (launched) payload.launched = launched;
+  const engine = readEngineChat(r.engine);
+  if (engine) payload.engine = engine;
   return payload;
 }
 

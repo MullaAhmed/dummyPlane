@@ -103,6 +103,8 @@ function notePresetMissing(nodeId: string, payload: TerminalPayload, spec: Spawn
 }
 
 export async function startSession(nodeId: string, term: TermSink, payload: TerminalPayload, mode: LaunchMode) {
+  // Backstop: a chat's process is the engine's, so no spawn for one, whoever asks.
+  if (payload.engine) return;
   // Closed while it starts (its close, its workspace's or project's deletion): the kill that came with it found no
   // process yet, and the one spawned must not run on for a node gone from the canvas.
   const open = stillOpen(nodeId);

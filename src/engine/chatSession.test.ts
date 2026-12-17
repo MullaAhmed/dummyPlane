@@ -1,0 +1,533 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { TerminalPayload } from "@/nodes/types";
+import { EngineCallError, type EngineConnection, type EngineStream } from "./connection";
+import { activeRun, chatPhase, type ChatMessage } from "./reducer";
+
+const mocks = vi.hoisted(() => ({
+  engineStart: vi.fn(),
+  engineBindChat: vi.fn(),
+  engineUnbindChat: vi.fn(),
+  ensureEngine: vi.fn(),
+  ensureProject: vi.fn(),
+}));
+vi.mock("@/ipc/engine", () => ({
+  engineStart: mocks.engineStart,
+  engineBindChat: mocks.engineBindChat,
+  engineUnbindChat: mocks.engineUnbindChat,
+}));
+vi.mock("./engine", () => ({ ensureEngine: mocks.ensureEngine, ensureProject: mocks.ensureProject }));
+
+/** The session and the store it writes to: both fresh for each test, as the session keeps its chats in module state. */
+let session: typeof import("./chatSession");
+let store: typeof import("./chatStore");
+
+/** What happened, in order, across the fakes: the bind must come before the subscribe. */
+let order: string[] = [];
+
+class FakeStream implements EngineStream {
+  readonly done: Promise<void>;
+  readonly cancel = vi.fn(() => this.settle.resolve());
+  private settle!: { resolve(): void; reject(error: unknown): void };
+
+  constructor(
+    readonly tag: string,
+    readonly payload: unknown,
+    private readonly onValue: (value: unknown) => void,
+  ) {
+    this.done = new Promise<void>((resolve, reject) => {
+      this.settle = { resolve, reject };
+    });
+  }
+
+  emit(value: unknown): void {
+    this.onValue(value);
+  }
+
+  fail(error: unknown): void {
+    this.settle.reject(error);
+  }
+}
+
+type Sent = Record<string, unknown>;
+
+class FakeConnection implements EngineConnection {
+  closed = false;
+  readonly calls: { tag: string; payload: Sent }[] = [];
+  readonly streams: FakeStream[] = [];
+  readonly close = vi.fn();
+  /** What a call answers: nothing, unless a test says otherwise. */
+  respond: (tag: string, payload: Sent) => Promise<unknown> = () => Promise.resolve(undefined);
+  private readonly listeners: ((reason: string) => void)[] = [];
+
+  call<T = unknown>(tag: string, payload: unknown): Promise<T> {
+    this.calls.push({ tag, payload: payload as Sent });
+    return this.respond(tag, payload as Sent) as Promise<T>;
+  }
+
+  stream(tag: string, payload: unknown, onValue: (value: unknown) => void): EngineStream {
+    order.push("subscribe");
+    const stream = new FakeStream(tag, payload, onValue);
+    this.streams.push(stream);
+    return stream;
+  }
+
+  onClose(listener: (reason: string) => void): () => void {
+    this.listeners.push(listener);
+    return () => undefined;
+  }
+
+  fireClose(reason = "gone"): void {
+    this.closed = true;
+    for (const listener of this.listeners) listener(reason);
+  }
+
+  /** The commands sent as `orchestration.dispatchCommand`, of one `type` or all. */
+  dispatches(type?: string): Sent[] {
+    return this.calls.filter((c) => c.tag === "orchestration.dispatchCommand" && (!type || c.payload.type === type)).map((c) => c.payload);
+  }
+
+  launches(): Sent[] {
+    return this.calls.filter((c) => c.tag === "orchestration.launchThread").map((c) => c.payload);
+  }
+}
+
+const PAYLOAD = { agent: "claude", cwd: "C:/Work/App", engine: { threadId: "t1", model: "claude-sonnet-5-5" } } as unknown as TerminalPayload;
+const SNAPSHOT = { kind: "snapshot", snapshotSequence: 1, projection: { thread: { id: "t1" } } };
+const RUN_CREATED = { kind: "event", sequence: 2, event: { type: "run.created", payload: { id: "run:t1:ordinal:1", ordinal: 1, status: "running" } } };
+
+const link = (node = "n1") => store.chatStore.getState().links[node];
+const chat = (node = "n1") => store.chatOf(node);
+const flush = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+const deferred = <T = void>() => {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((res, rej) => {
+    resolve = res;
+    reject = rej;
+  });
+  return { promise, resolve, reject };
+};
+
+/** Opens the chat of "n1" and waits until it subscribed (and so was bound). */
+async function opened(): Promise<FakeConnection> {
+  const connection = new FakeConnection();
+  mocks.ensureEngine.mockResolvedValue(connection);
+  session.openChat("n1", PAYLOAD);
+  await vi.waitFor(() => expect(connection.streams).toHaveLength(1));
+  return connection;
+}
+
+/** A chat the engine knows: its snapshot came. */
+async function openedKnown(): Promise<FakeConnection> {
+  const connection = await opened();
+  connection.streams[0].emit(SNAPSHOT);
+  await vi.waitFor(() => expect(link()).toEqual({ state: "ready" }));
+  return connection;
+}
+
+/** What the engine answers a subscribe to a thread it does not have (measured on 0.1.16, trimmed). */
+const NO_SUCH_THREAD = new EngineCallError("Failed to load orchestration V2 thread t1", [
+  {
+    _tag: "Fail",
+    error: {
+      _tag: "OrchestrationV2GetThreadProjectionError",
+      message: "Failed to load orchestration V2 thread t1",
+      cause: { name: "OrchestratorProjectionError", cause: { name: "ProjectionStoreThreadNotFoundError", message: "No orchestration projection exists for thread t1." } },
+    },
+  },
+]);
+
+/** A new chat: the engine has no such thread, so the first subscribe fails before an item. */
+async function openedNew(): Promise<FakeConnection> {
+  const connection = await opened();
+  connection.streams[0].fail(NO_SUCH_THREAD);
+  await vi.waitFor(() => expect(link()).toEqual({ state: "ready" }));
+  return connection;
+}
+
+const userTexts = () => chat().entries.filter((entry): entry is ChatMessage => entry.kind === "message" && entry.role === "user").map((entry) => entry.text);
+
+beforeEach(async () => {
+  vi.resetModules();
+  order = [];
+  for (const mock of Object.values(mocks)) mock.mockReset();
+  mocks.ensureProject.mockResolvedValue("p1");
+  mocks.engineBindChat.mockImplementation(async () => {
+    order.push("bind");
+  });
+  mocks.engineUnbindChat.mockResolvedValue(undefined);
+  session = await import("./chatSession");
+  store = await import("./chatStore");
+});
+
+describe("openChat", () => {
+  it("binds the chat to its thread before it subscribes to the thread", async () => {
+    const connection = await opened();
+
+    expect(mocks.engineBindChat).toHaveBeenCalledExactlyOnceWith("n1", "t1");
+    expect(order).toEqual(["bind", "subscribe"]);
+    expect(mocks.ensureProject).toHaveBeenCalledExactlyOnceWith(connection, "C:/Work/App");
+    expect(connection.streams[0].tag).toBe("orchestration.subscribeThread");
+    expect(connection.streams[0].payload).toEqual({ threadId: "t1", acceptTextDeltas: true });
+  });
+
+  it("reads Starting until the engine said what it holds of the thread, then ready", async () => {
+    const connection = await opened();
+    expect(link()).toEqual({ state: "connecting" });
+
+    connection.streams[0].emit(SNAPSHOT);
+    await vi.waitFor(() => expect(link()).toEqual({ state: "ready" }));
+    expect(chat().launched).toBe(true);
+  });
+
+  it("opens a chat once, and nothing for a payload that has no thread", async () => {
+    await opened();
+    session.openChat("n1", PAYLOAD);
+    session.openChat("n2", { ...PAYLOAD, engine: undefined });
+    await flush();
+    expect(mocks.ensureEngine).toHaveBeenCalledTimes(1);
+    expect(link("n2")).toBeUndefined();
+  });
+
+  it("is ready, with nothing launched, when the subscribe fails before any item", async () => {
+    const connection = await openedNew();
+
+    expect(link()).toEqual({ state: "ready" });
+    expect(chat().launched).toBe(false);
+    expect(chat().errors).toEqual([]);
+    expect(connection.streams[0].cancel).not.toHaveBeenCalled();
+  });
+
+  it("says a subscribe that fails before any item for another reason: the link is an error, nothing is launched", async () => {
+    const connection = await opened();
+    connection.streams[0].fail(new EngineCallError("database locked"));
+    await vi.waitFor(() => expect(link()).toEqual({ state: "error", message: "database locked" }));
+    expect(chat().launched).toBe(false);
+  });
+
+  it("tells the engine's missing thread from any other failure", () => {
+    expect(session.isMissingThread(NO_SUCH_THREAD)).toBe(true);
+    expect(session.isMissingThread(new EngineCallError("database locked", { message: "locked" }))).toBe(false);
+    expect(session.isMissingThread(new Error("ProjectionStoreThreadNotFoundError"))).toBe(false);
+  });
+
+  it("says a stream that breaks after its items in the chat", async () => {
+    const connection = await openedKnown();
+    connection.streams[0].fail(new Error("stream broke"));
+    await vi.waitFor(() => expect(chat().errors).toEqual(["stream broke"]));
+    expect(link()).toEqual({ state: "ready" });
+  });
+
+  it("says nothing of a stream that ended because the connection did", async () => {
+    const connection = await openedKnown();
+    connection.fireClose();
+    connection.streams[0].fail(new Error("socket gone"));
+    await flush();
+    expect(chat().errors).toEqual([]);
+  });
+
+  it("sets the link to missing, with the path, when the engine is not installed", async () => {
+    mocks.ensureEngine.mockRejectedValue(new Error("engine-missing: C:/x/t3.exe"));
+    session.openChat("n1", PAYLOAD);
+    await vi.waitFor(() => expect(link()).toEqual({ state: "missing", path: "C:/x/t3.exe" }));
+    expect(mocks.engineBindChat).not.toHaveBeenCalled();
+  });
+
+  it("sets the link to error, with the engine's words, for any other failure", async () => {
+    mocks.ensureEngine.mockRejectedValue(new Error("engine-failed: port in use"));
+    session.openChat("n1", PAYLOAD);
+    await vi.waitFor(() => expect(link()).toEqual({ state: "error", message: "engine-failed: port in use" }));
+
+    mocks.ensureEngine.mockRejectedValue("a plain string");
+    session.openChat("n2", PAYLOAD);
+    await vi.waitFor(() => expect(link("n2")).toEqual({ state: "error", message: "a plain string" }));
+  });
+
+  it("sets the link to error when the project or the bind fails, and does not subscribe", async () => {
+    const connection = new FakeConnection();
+    mocks.ensureEngine.mockResolvedValue(connection);
+    mocks.ensureProject.mockRejectedValueOnce(new Error("no project"));
+    session.openChat("n1", PAYLOAD);
+    await vi.waitFor(() => expect(link()).toEqual({ state: "error", message: "no project" }));
+
+    mocks.engineBindChat.mockRejectedValueOnce(new Error("bind refused"));
+    session.openChat("n2", PAYLOAD);
+    await vi.waitFor(() => expect(link("n2")).toEqual({ state: "error", message: "bind refused" }));
+    expect(connection.streams).toHaveLength(0);
+  });
+
+  it("sets the link to error when the engine's connection closes", async () => {
+    const connection = await openedKnown();
+    connection.fireClose("The engine stopped");
+    expect(link()).toEqual({ state: "error", message: "The engine stopped" });
+    // The connection is gone: nothing is sent to it.
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(false);
+    expect(connection.calls).toEqual([]);
+  });
+
+  it("opens again from the start on retry", async () => {
+    mocks.ensureEngine.mockRejectedValueOnce(new Error("engine-failed: boom"));
+    session.openChat("n1", PAYLOAD);
+    await vi.waitFor(() => expect(link()?.state).toBe("error"));
+
+    const connection = new FakeConnection();
+    mocks.ensureEngine.mockResolvedValue(connection);
+    session.retryChat("n1", PAYLOAD);
+    await vi.waitFor(() => expect(connection.streams).toHaveLength(1));
+    connection.streams[0].emit(SNAPSHOT);
+    await vi.waitFor(() => expect(link()).toEqual({ state: "ready" }));
+    expect(mocks.ensureEngine).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("missingEnginePath", () => {
+  it("reads the path out of engine_start's error", () => {
+    expect(session.missingEnginePath(new Error("engine-missing: C:/x/t3.exe"))).toBe("C:/x/t3.exe");
+    expect(session.missingEnginePath("engine-missing:   D:/Program Files/t3.exe \n")).toBe("D:/Program Files/t3.exe");
+  });
+
+  it("is null for any other failure", () => {
+    expect(session.missingEnginePath(new Error("engine-failed: boom"))).toBeNull();
+    expect(session.missingEnginePath(undefined)).toBeNull();
+  });
+});
+
+describe("sendChat", () => {
+  it("launches the thread with the first message, then subscribes to it again", async () => {
+    const connection = await openedNew();
+
+    await expect(session.sendChat("n1", "Hello\nsecond line")).resolves.toBe(true);
+
+    expect(connection.launches()).toHaveLength(1);
+    expect(connection.launches()[0]).toEqual({
+      commandId: expect.any(String),
+      threadId: "t1",
+      projectId: "p1",
+      title: "Hello",
+      modelSelection: { instanceId: "claudeAgent", model: "claude-sonnet-5-5" },
+      runtimeMode: "approval-required",
+      interactionMode: "default",
+      workspaceStrategy: { type: "root" },
+      initialMessage: { messageId: expect.any(String), text: "Hello\nsecond line", attachments: [] },
+    });
+    const [message] = chat().entries;
+    expect(message).toMatchObject({ kind: "message", role: "user", text: "Hello\nsecond line", pending: true });
+    expect((connection.launches()[0].initialMessage as { messageId: string }).messageId).toBe(message.id);
+    expect(connection.dispatches()).toEqual([]);
+
+    expect(chat().launched).toBe(true);
+    expect(connection.streams).toHaveLength(2);
+    expect(connection.streams[1].tag).toBe("orchestration.subscribeThread");
+    expect(connection.streams[1].payload).toEqual({ threadId: "t1", acceptTextDeltas: true });
+  });
+
+  it("makes a message sent while the launch is pending wait, then dispatches it: never a second launch", async () => {
+    const connection = await openedNew();
+    const launch = deferred();
+    connection.respond = (tag) => (tag === "orchestration.launchThread" ? launch.promise : Promise.resolve(undefined));
+
+    const first = session.sendChat("n1", "one");
+    const second = session.sendChat("n1", "two");
+    await flush();
+    expect(connection.launches()).toHaveLength(1);
+    expect(connection.dispatches()).toEqual([]);
+    // Both are drawn at once, the second waiting.
+    expect(userTexts()).toEqual(["one", "two"]);
+
+    launch.resolve();
+    await expect(Promise.all([first, second])).resolves.toEqual([true, true]);
+
+    expect(connection.launches()).toHaveLength(1);
+    expect(connection.dispatches()).toEqual([
+      {
+        type: "message.dispatch",
+        createdBy: "user",
+        creationSource: "web",
+        commandId: expect.any(String),
+        threadId: "t1",
+        messageId: chat().entries.find((entry) => entry.kind === "message" && entry.text === "two")?.id,
+        text: "two",
+        attachments: [],
+        dispatchMode: { type: "queue_after_active" },
+      },
+    ]);
+  });
+
+  it("dispatches, never launches, once a snapshot of the thread came", async () => {
+    const connection = await openedKnown();
+
+    await expect(session.sendChat("n1", "again")).resolves.toBe(true);
+
+    expect(connection.launches()).toEqual([]);
+    expect(connection.dispatches("message.dispatch")).toHaveLength(1);
+    expect(connection.dispatches()[0]).toMatchObject({ text: "again", threadId: "t1", dispatchMode: { type: "queue_after_active" } });
+  });
+
+  it("dispatches after a snapshot that comes on the stream a launch opened", async () => {
+    const connection = await openedNew();
+    await session.sendChat("n1", "first");
+    connection.streams[1].emit(SNAPSHOT);
+    await session.sendChat("n1", "second");
+    expect(connection.launches()).toHaveLength(1);
+    expect(connection.dispatches()).toHaveLength(1);
+  });
+
+  it("sends nothing before the chat is open, or for a blank message", async () => {
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(false);
+    const connection = await openedNew();
+    await expect(session.sendChat("n1", "  \n ")).resolves.toBe(false);
+    expect(connection.calls).toEqual([]);
+    expect(userTexts()).toEqual([]);
+  });
+
+  it("takes a message back and says why when its launch fails, and launches again on the next", async () => {
+    const connection = await openedNew();
+    connection.respond = () => Promise.reject(new Error("launch refused"));
+
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(false);
+    expect(userTexts()).toEqual([]);
+    expect(chat().errors).toEqual(["launch refused"]);
+    expect(chat().launched).toBe(false);
+
+    connection.respond = () => Promise.resolve(undefined);
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(true);
+    expect(connection.launches()).toHaveLength(2);
+    expect(userTexts()).toEqual(["hello"]);
+  });
+
+  it("takes a message back and says why when its dispatch fails", async () => {
+    const connection = await openedKnown();
+    connection.respond = () => Promise.reject(new Error("dispatch refused"));
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(false);
+    expect(userTexts()).toEqual([]);
+    expect(chat().errors).toEqual(["dispatch refused"]);
+  });
+});
+
+describe("stopChat", () => {
+  it("interrupts the run under way and reads Stopping until it settles", async () => {
+    const connection = await openedKnown();
+    connection.streams[0].emit(RUN_CREATED);
+    expect(activeRun(chat())?.id).toBe("run:t1:ordinal:1");
+    expect(chatPhase(chat())).toBe("running");
+
+    await session.stopChat("n1");
+
+    expect(connection.dispatches("run.interrupt")).toEqual([
+      { type: "run.interrupt", commandId: expect.any(String), threadId: "t1", runId: "run:t1:ordinal:1" },
+    ]);
+    expect(chatPhase(chat())).toBe("stopping");
+
+    connection.streams[0].emit({ kind: "event", sequence: 3, event: { type: "run.updated", payload: { id: "run:t1:ordinal:1", status: "interrupted" } } });
+    expect(chatPhase(chat())).toBe("interrupted");
+  });
+
+  it("goes back to running, with the error said, when the stop does not reach the engine", async () => {
+    const connection = await openedKnown();
+    connection.streams[0].emit(RUN_CREATED);
+    connection.respond = () => Promise.reject(new Error("stop refused"));
+
+    await session.stopChat("n1");
+
+    expect(chatPhase(chat())).toBe("running");
+    expect(chat().errors).toEqual(["stop refused"]);
+  });
+
+  it("does nothing when no run is under way", async () => {
+    const connection = await openedKnown();
+    await session.stopChat("n1");
+    expect(connection.calls).toEqual([]);
+  });
+});
+
+describe("answerChat", () => {
+  it("sends Allow as accept and Deny as decline", async () => {
+    const connection = await openedKnown();
+
+    await expect(session.answerChat("n1", "req-1", "accept")).resolves.toBe(true);
+    await expect(session.answerChat("n1", "req-2", "decline")).resolves.toBe(true);
+
+    expect(connection.dispatches("runtime-request.respond")).toEqual([
+      { type: "runtime-request.respond", commandId: expect.any(String), threadId: "t1", requestId: "req-1", decision: "accept" },
+      { type: "runtime-request.respond", commandId: expect.any(String), threadId: "t1", requestId: "req-2", decision: "decline" },
+    ]);
+  });
+
+  it("is false, with the error said in the chat, when the answer does not reach the engine", async () => {
+    const connection = await openedKnown();
+    connection.respond = () => Promise.reject(new Error("answer refused"));
+    await expect(session.answerChat("n1", "req-1", "accept")).resolves.toBe(false);
+    expect(chat().errors).toEqual(["answer refused"]);
+  });
+
+  it("is false for a chat that is not open", async () => {
+    await expect(session.answerChat("n9", "req-1", "accept")).resolves.toBe(false);
+  });
+});
+
+describe("closeChat", () => {
+  it("stops the run under way: no agent goes on working for a node that is gone", async () => {
+    const connection = await openedKnown();
+    connection.streams[0].emit(RUN_CREATED);
+    await vi.waitFor(() => expect(activeRun(chat())?.id).toBe("run:t1:ordinal:1"));
+
+    session.closeChat("n1");
+
+    expect(connection.dispatches("run.interrupt")).toEqual([expect.objectContaining({ threadId: "t1", runId: "run:t1:ordinal:1" })]);
+  });
+
+  it("stops nothing when no run is under way", async () => {
+    const connection = await openedKnown();
+    session.closeChat("n1");
+    expect(connection.dispatches("run.interrupt")).toEqual([]);
+  });
+
+  it("cancels the stream, unbinds the node and drops what the store held", async () => {
+    const connection = await openedKnown();
+    store.chatStore.getState().setDraft("n1", "half a thought");
+    expect(store.chatStore.getState().chats.n1).toBeDefined();
+
+    session.closeChat("n1");
+
+    expect(connection.streams[0].cancel).toHaveBeenCalledTimes(1);
+    expect(mocks.engineUnbindChat).toHaveBeenCalledExactlyOnceWith("n1");
+    const state = store.chatStore.getState();
+    expect(state.chats.n1).toBeUndefined();
+    expect(state.links.n1).toBeUndefined();
+    expect(state.drafts.n1).toBeUndefined();
+    await expect(session.sendChat("n1", "hello")).resolves.toBe(false);
+  });
+
+  it("lets the engine's late news of a closed chat change nothing", async () => {
+    const connection = await openedKnown();
+    session.closeChat("n1");
+    connection.streams[0].emit(RUN_CREATED);
+    connection.fireClose();
+    await flush();
+    expect(store.chatStore.getState().chats.n1).toBeUndefined();
+    expect(store.chatStore.getState().links.n1).toBeUndefined();
+  });
+
+  it("closes a chat still connecting: when the engine comes it is not bound or subscribed", async () => {
+    const connection = new FakeConnection();
+    const engineUp = deferred<FakeConnection>();
+    mocks.ensureEngine.mockReturnValue(engineUp.promise);
+    session.openChat("n1", PAYLOAD);
+    session.closeChat("n1");
+
+    engineUp.resolve(connection);
+    await flush();
+
+    expect(mocks.engineBindChat).not.toHaveBeenCalled();
+    expect(connection.streams).toHaveLength(0);
+    expect(link()).toBeUndefined();
+  });
+
+  it("only warns when the engine side cannot unbind", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    mocks.engineUnbindChat.mockRejectedValue(new Error("unbind failed"));
+    expect(() => session.closeChat("n1")).not.toThrow();
+    await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
+    warn.mockRestore();
+  });
+});

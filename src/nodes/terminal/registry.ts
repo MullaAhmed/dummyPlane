@@ -4,6 +4,10 @@ import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import "@xterm/xterm/css/xterm.css";
 import { ptyKill, ptyResize, ptyWrite } from "@/ipc/pty";
+import { closeChat } from "@/engine/chatSession";
+import { engineMessages } from "@/engine/messages";
+import { isEngineNode } from "@/engine/nodes";
+import { messages } from "@/i18n";
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { isRestarting, isRunning, statusOf, terminalStatusStore } from "@/store/terminalStatus";
@@ -90,6 +94,8 @@ export function setLivePtys(nodeIds: string[]) {
  * stagger their agents). Until then it reads STARTING, not STOPPED.
  */
 export function markForAutostart(nodeId: string, delayMs = 0) {
+  // A chat has no process to start: no "starting" status either, which nothing would ever clear.
+  if (isEngineNode(nodeId)) return;
   autostart.mark(nodeId, delayMs);
   terminalStatusStore.getState().set(nodeId, { state: "starting" });
 }
@@ -243,6 +249,8 @@ export function layoutTerminal(nodeId: string, host: HTMLElement, zoom: number) 
  * webview reload) or restored as stopped with its saved output.
  */
 export function mountTerminal(nodeId: string, host: HTMLElement, payload: TerminalPayload, zoom: number) {
+  // Backstop: the chat view never mounts an xterm, and a chat must never reach a process start from here.
+  if (payload.engine) return;
   const existing = entries.get(nodeId);
   const entry = existing ?? create(nodeId);
   entry.host = host;
@@ -311,6 +319,8 @@ function runAutostart(nodeId: string, entryOf: () => Entry, payload: TerminalPay
  * shared with `mountTerminal`: whichever comes first starts it, once.
  */
 export function startUnseen(nodeId: string, payload: TerminalPayload) {
+  // A chat is started by nobody: the engine runs it.
+  if (payload.engine) return;
   // Not marked, or no longer (started, closed): nothing to start, and no xterm to make for a node that is gone.
   if (statusOf(nodeId).state !== "starting") return;
   // Made now, not at its turn: a mount in between finds it and shows it, instead of restoring a stopped terminal over its start.
@@ -424,6 +434,8 @@ function adoptLive(nodeId: string) {
 export function resumeTerminal(nodeId: string) {
   const payload = sessionOf(nodesStore.getState().nodes[nodeId]);
   if (!payload) return;
+  // A chat has no process to resume (and no xterm to make for it).
+  if (payload.engine) return;
   const entry = entries.get(nodeId) ?? create(nodeId);
   autostart.cancel(nodeId);
   adoptLive(nodeId);
@@ -432,6 +444,8 @@ export function resumeTerminal(nodeId: string) {
 
 /** Resolves once the new process is spawned. */
 export function relaunchTerminal(nodeId: string, payload: TerminalPayload, mode: LaunchMode): Promise<void> {
+  // Refused before any xterm is made: a chat's process is the engine's, and the caller learns it from the rejection.
+  if (payload.engine || isEngineNode(nodeId)) return Promise.reject(new Error(messages(engineMessages).noProcess));
   // A terminal not shown since the app started has no xterm yet: a mission still starts it.
   const entry = entries.get(nodeId) ?? create(nodeId);
   autostart.cancel(nodeId);
@@ -475,6 +489,8 @@ export function pasteImageIntoTerminal(nodeId: string, data: DataTransfer): bool
 
 /** Stops the process and frees the terminal of a node removed from the canvas; its record waits, unsaved, for an undo. */
 export function disposeTerminal(nodeId: string) {
+  // Before the node row goes (it is how a chat is told from a terminal): the engine lets the chat's thread go.
+  if (isEngineNode(nodeId)) closeChat(nodeId);
   stopTerminal(nodeId);
   nodesStore.getState().close(nodeId);
   // Before the xterm: its context is freed now, and the pool does not lend it again.

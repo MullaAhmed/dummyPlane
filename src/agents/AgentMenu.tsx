@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type ReactElement, type ReactNode } from "react";
-import { Check, ChevronRight, Download, FileText, Kanban, Network } from "lucide-react";
+import { Check, ChevronRight, Download, FileText, Kanban, MessageSquare, Network } from "lucide-react";
 import { toastError } from "@/lib/errorToast";
 import { useMenuEntries } from "@/menus/useMenuEntries";
 import { useUiRequest } from "@/commands/uiRequests";
@@ -8,6 +8,8 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { useFleetTypeChoices } from "@/fleetTypes/choice";
 import { GreyedHint } from "@/shell/GreyedHint";
 import { placeKanban } from "@/kanban/place";
+import { engineMessages } from "@/engine/messages";
+import { placeChat } from "@/engine/placeChat";
 import { placeMarkdown } from "@/studio/placeMarkdown";
 import { messages, useMessages } from "@/i18n";
 import type { AgentId, ShellKind } from "@/ipc/pty";
@@ -352,6 +354,29 @@ export function AgentMenu({
         </Button>
     </>
   );
+  // An agent drawn as its conversation, run by the engine (src/engine): placed where the menu was opened, as the board is.
+  const chatRow = () => (
+    <>
+        <Button
+          type="button"
+          variant="ghost"
+          data-chat-pick
+          onClick={() => {
+            setOpen(false);
+            placeChat(placeAt ?? undefined);
+          }}
+          className={ROW}
+        >
+          <span className={NEUTRAL_TILE}>
+            <MessageSquare />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className={NAME}>{messages(engineMessages).menu.chat}</span>
+            <span className={SUB}>{messages(engineMessages).menu.chatHint}</span>
+          </span>
+        </Button>
+    </>
+  );
   const markdownRow = () => (
     <>
         {/* The system's file dialog asks which, from the project's folder; the file node shows it rendered. */}
@@ -375,12 +400,13 @@ export function AgentMenu({
         </Button>
     </>
   );
-  /** One key of the menu: an agent's row, or the Install row, the Shell, the Fleet, the board or the Markdown file. */
+  /** One key of the menu: an agent's row, or the Install row, the Shell, the Fleet, the board, a chat or the Markdown file. */
   const row = (key: string): ReactNode => {
     if (key === "agent.install") return installRow();
     if (key === "agent.launch.shell") return shellRow();
     if (key === "agent.fleet") return fleetRow();
     if (key === "studio.kanban") return kanbanRow();
+    if (key === "studio.chat") return chatRow();
     if (key === "studio.markdown") return markdownRow();
     const id = agentOf(key);
     return id === null ? null : agentRow(id);

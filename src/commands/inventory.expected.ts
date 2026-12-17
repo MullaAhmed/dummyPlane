@@ -153,6 +153,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "selection.ungroup",
   ],
   "commands studio.*": [
+    "studio.chat",
     "studio.kanban",
   ],
   "commands terminal.*": [
@@ -389,6 +390,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "agents › agent ollama",
     "agents › agent opencode",
     "agents › agent qwen",
+    "boards › Chat",
     "boards › Kanban",
     "boards › fleet",
     "files › markdown",
@@ -399,6 +401,7 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "agents › agent claude",
     "agents › agent custom",
     "agents › install another agent",
+    "boards › Chat",
     "boards › Kanban",
     "boards › fleet",
     "files › markdown",
