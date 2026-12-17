@@ -11,6 +11,9 @@ import { isDeciderWire, isHiddenWire, isSpawnWire, isTalkWire, isWire, wireFlags
  * already. Nineteen wires joined nine sub-agents in the user's group of 2026-12-17, eight of them to one board that their
  * parent was wired to as well.
  *
+ * The talk wires between two agents of the family are not drawn at rest either: they are drawn over the scene for the
+ * agent picked. Two agents of one group reach each other with or without one. One that leaves the family is drawn.
+ *
  * A wire is a permission too (a board's cards, who messages whom): none is deleted nor left undone here, and every tool
  * reads them as before. What is hidden is hidden only while the line that stands for it is there: a board the parent is
  * not wired to, linked to its sub-agent by hand, keeps its line.
@@ -33,7 +36,7 @@ function joinedWires(elements: readonly ExcalidrawElement[], live: ReadonlyMap<s
 }
 
 /**
- * `elements` with the wires that repeat another line not drawn, and every other one drawn; and no wire left on a
+ * `elements` with the wires a family's group does not show at rest not drawn, and every other one drawn; and no wire left on a
  * family's trunk whose two ends are no longer of one family (its group arranged in another layout, ungrouped), the line to
  * what an agent made straight down to it where it stands under it. Who
  * spawned whom is the nodes' (`parentOf`). The scene itself when that is so already.
@@ -45,6 +48,8 @@ export function wiresAtRest<T extends ExcalidrawElement>(elements: readonly T[],
   const wires = joinedWires(elements, live);
   const hidden = new Set(families.flatMap((family) => repeatedLinks(family, wires, live)));
   const homes = new Map(families.flatMap((family, i) => [...family.ids].map((id) => [id, i] as const)));
+  // Who messaged whom inside a family shows when one of the two is picked, and as a message passes (@/canvas/overlay/WireActivity).
+  for (const { wire, start, end } of wires) if (isTalkWire(wire) && homes.get(start) !== undefined && homes.get(start) === homes.get(end)) hidden.add(wire.id);
   // A folded group's agents are off the canvas: its wires stay as they were until it unfolds.
   const folded = new Set(elements.filter((e) => !e.isDeleted && groupInfoOf(e)?.folded).map((e) => e.id));
   const asleep = (id: string) => folded.size > 0 && folded.has(live.get(id)?.frameId ?? "");

@@ -680,6 +680,27 @@
   background: var(--dp-glass-pane);
 }
 
+/* The lines of the node the user is at (WireActivity), over the faint ones of the scene: the accent, a step wider than the
+   2px of a wire at rest, so they are told by more than their colour. A talk line keeps its dashes, a Decider's its dots. */
+.dp-wire-lit,
+.dp-wire-trail {
+  fill: none;
+  stroke: var(--dp-accent);
+  stroke-width: 3;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.dp-wire-lit[data-stroke="dashed"],
+.dp-wire-trail[data-stroke="dashed"] {
+  stroke-dasharray: 10 9;
+}
+
+.dp-wire-lit[data-stroke="dotted"],
+.dp-wire-trail[data-stroke="dotted"] {
+  stroke-dasharray: 0.1 9;
+}
+
 /* A message on a wire (WireActivity): a light runs along it the way the message goes, then fades.
    The wire itself no longer glows: its glow path (.dp-wire-glow) is only drawn, as the plain lit
    wire, when motion is reduced. */
@@ -742,6 +763,13 @@
 .dp-wire-packet--late {
   stroke-width: 3;
   animation-delay: 350ms;
+}
+
+/* The line of a wire that is not drawn, under the light running on it: there for the message, gone with it. */
+.dp-wire-trail {
+  stroke-width: 2;
+  stroke-opacity: 0.5;
+  animation: dp-wire-fade 1500ms var(--dp-ease-out) both;
 }
 
 /* Reduced motion: no light running, the wire is only lit while the message passes. */

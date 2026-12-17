@@ -14,32 +14,33 @@ import { COLUMN_GAP, GROUP_GAP } from "./groupLayout";
 import type { Point } from "./terminals";
 
 /**
- * Electric's off-white (#F4F4F1) is beyond what the dark filter can show: stored the
- * plain inverse way (#000000) it shows #ededed, as expressive's does. The nearest of all
- * 8-bit colors, #010001, shows #eeedee: as light, and a color of electric's own.
+ * What a wire looks like at rest, by palette: its accent worked into its canvas until it stands back behind the nodes
+ * and still reads (3:1 on the canvas or more: wires.test.ts). Whose line is whose is for the picked agent's, which are
+ * drawn over these in the accent itself (`@/canvas/overlay/WireActivity`). A tone, not an opacity: the lines of a
+ * family run over one another along its trunk, and would add up there to a line darker than any of them.
  */
-const ELECTRIC_WIRE_SCENE = "#010001";
+const WIRE_AT_REST: Record<ThemeChoice, string> = {
+  calm: "#6D8170",
+  electric: "#A2AAF3",
+  expressive: "#6B6B6C",
+  // Over a picture, whose own greys it must stand off: lighter than expressive's.
+  glass: "#818284",
+};
 
 /**
- * The color a wire is stored in under `palette`: the palette's accent
- * (`--dp-accent`, the color the light running on the wire is drawn in) as the
- * canvas must show it. A light palette shows a stored color as is; Excalidraw's
- * dark filter shows the nearest it can to the accent, so
- * the accent goes through `toSceneColor` there: expressive's #F4F4F1 is stored
- * #000000 and shown #EDEDED.
+ * The color a wire is stored in under `palette`: its tone at rest as the canvas must show it. A light palette shows a
+ * stored color as is; Excalidraw's dark filter shows another, so the tone goes through `toSceneColor` there.
  */
 export function wireColor(palette: ThemeChoice): string {
-  if (palette === "electric") return ELECTRIC_WIRE_SCENE;
-  const { accent, scheme } = PALETTES[palette];
-  return sceneColorFor(accent, scheme);
+  return sceneColorFor(WIRE_AT_REST[palette], PALETTES[palette].scheme);
 }
 
 /**
- * The colors wires were stored in under the palettes' former accents (calm's pink,
- * and the scene colors of electric's and expressive's), before each palette's
- * accent became its ink: still palette colors, not the user's picks.
+ * The colors wires were stored in before: under the palettes' former accents (calm's pink, and the scene colors of
+ * electric's and expressive's), then in each palette's own accent at full strength (calm's, electric's, and the one
+ * expressive and Frosted Glass share). Still palette colors, not the user's picks: a wire in one takes today's.
  */
-const FORMER_PALETTE_WIRE_COLORS = ["#f52b94", "#546100", "#f25500"];
+const FORMER_PALETTE_WIRE_COLORS = ["#f52b94", "#546100", "#f25500", "#173f32", "#010001", "#000000"];
 
 /** Whether `color` is the color some palette draws a wire in, now or before: one the user did not pick. */
 export function isPaletteWireColor(color: string): boolean {

@@ -440,7 +440,7 @@ Press rule: `active:scale-[0.97]` sets the CSS `scale` property, not `transform`
 
 ## Wires
 
-A wire is an Excalidraw elbow arrow marked `customData.dummyplane.kind === "wire"` (`src/agents/wires.ts`), 2px, no heads, drawn in the palette's accent. A message passing over it runs a light along it (`WireActivity`, see Motion). What a wire is reads from its stroke and its place, never from its colour alone:
+A wire is an Excalidraw elbow arrow marked `customData.dummyplane.kind === "wire"` (`src/agents/wires.ts`), 2px, no heads, faint at rest: a tone of its own in each palette (`WIRE_AT_REST`), its accent worked into its canvas, 3:1 on it or more. A tone, not an opacity: lines that run over one another on a trunk must not add up. The lines of the node the user is at (the terminal they type in, else the one node selected) are drawn over the scene in the accent, 3px (`WireActivity`, `wiresOf`); picking a node never writes to the scene. A message passing over a wire runs a light along it (see Motion). What a wire is reads from its stroke and its place, never from its colour alone:
 
 - A team link (Fleet to a group or a terminal), an agent link ("+ Link"), a spawn wire (`spawn_agent`, from the parent to the sub-agent): solid. A Decider's wire to an agent it answers for: dotted.
 - A talk wire: dashed, in the same colour. It forms when a message passes between two terminals, a Fleet or a Kanban board that no wire joins yet (`talk` in `src/agents/talkWires.ts`). It is saved with the scene, is no undo step, and never puts an agent on a Fleet's team; linking the two by hand turns it solid.
@@ -452,7 +452,7 @@ A family's group (an agent and the sub-agents it opened, `src/agents/familyLayou
 
 - The parent stands on the left, what it made (boards, outputs, drawings, its quick note) under it; its sub-agents in one column right of it, `GROUP_GAP` away and `ROW_GAP` apart, theirs in the next column. What a sub-agent with none of its own made stands right of it. The frame fits what it holds, both ways.
 - One trunk out of the parent's right side, a branch into the middle of each sub-agent's left side; one line straight down from the parent to what is under it.
-- Not drawn at rest (`src/agents/wireRest.ts`): a sub-agent's link to a board, or to the Decider, that one of its spawners in the group has too (its header names its card instead: "Card: …"). A board linked by hand that the parent is not wired to keeps its line.
+- Not drawn at rest (`src/agents/wireRest.ts`): a sub-agent's link to a board, or to the Decider, that one of its spawners in the group has too (its header names its card instead: "Card: …"), and the talk wires between two of the family. A board linked by hand that the parent is not wired to keeps its line.
 - A place is the user's only when they dragged a node there (`byHand`), by more than a nudge: a pin alone may be the app's.
 - Not a mission's group, a Manager's team, a Fleet's family, nor a group whose own Arrange gave it another layout.
 

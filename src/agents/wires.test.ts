@@ -3,7 +3,8 @@ import type { ExcalidrawArrowElement, ExcalidrawElbowArrowElement, ExcalidrawEle
 import { createGroupFrame, framesFromScene } from "@/canvas/groups";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { PALETTES, type ThemeChoice } from "@/app/theme";
-import { displayColorFor, toDisplayColor, toSceneColor } from "@/theme/sceneColors";
+import { contrast } from "@/theme/colorMath";
+import { displayColorFor } from "@/theme/sceneColors";
 import {
   agentLinksOf,
   boardAt,
@@ -41,12 +42,6 @@ import {
 } from "./wires";
 
 const PALETTE_IDS = Object.keys(PALETTES) as ThemeChoice[];
-
-/** Squared RGB distance between two #rrggbb colors. */
-function distance(a: string, b: string): number {
-  const channels = (hex: string) => [0, 2, 4].map((i) => parseInt(hex.slice(i + 1, i + 3), 16));
-  return channels(a).reduce((sum, c, i) => sum + (c - channels(b)[i]) ** 2, 0);
-}
 
 const fleet = createNodeElement("fleet", { x: 0, y: 0 }) as unknown as ExcalidrawElement;
 const frame = createGroupFrame({ x: 600, y: -300, width: 900, height: 600 }, "Backend", { role: "backend", pantheon: "greek" }) as ExcalidrawElement;
@@ -131,14 +126,7 @@ describe("withWire / createWire", () => {
     expect(withWire(once, fleet.id, lone.id)).toHaveLength(once.length);
   });
 
-  it("is drawn in the default palette's accent as the dark filter shows it", () => {
-    expect(wireColor("expressive")).toBe(toSceneColor("#F4F4F1"));
-    expect(wireColor("expressive")).toBe("#000000");
-  });
-
-  it("is drawn in the accent of the palette it is created under", () => {
-    expect(wireColor("calm")).toBe("#173F32");
-    expect(wireColor("electric")).toBe("#010001");
+  it("is drawn in the tone at rest of the palette it is created under", () => {
     for (const palette of PALETTE_IDS) {
       expect(createWire(fleet, lone, palette).strokeColor, palette).toBe(wireColor(palette));
       const elements = withWire(base, fleet.id, lone.id, palette);
@@ -146,25 +134,17 @@ describe("withWire / createWire", () => {
     }
   });
 
-  it("shows each palette's accent as close as its scheme allows: the light one as is, the dark ones through the filter", () => {
-    expect(displayColorFor(wireColor("calm"), "light")).toBe(PALETTES.calm.accent);
-    expect(displayColorFor(wireColor("expressive"), "dark")).toBe("#ededed");
-    expect(displayColorFor(wireColor("electric"), "dark")).toBe("#eeedee");
-    expect(displayColorFor(wireColor("glass"), "dark")).toBe("#ededed");
+  it("stands back at rest and still reads: 3:1 or more on every palette's canvas, half the contrast of the accent at most", () => {
+    for (const palette of PALETTE_IDS) {
+      const { canvas, accent, scheme } = PALETTES[palette];
+      const shown = contrast(displayColorFor(wireColor(palette), scheme), canvas);
+      expect(shown, palette).toBeGreaterThanOrEqual(3);
+      expect(shown, palette).toBeLessThanOrEqual(contrast(accent, canvas) * 0.51);
+    }
   });
 
-  it("stores electric's off-white where the filter shows it nearer than the plain inverse does", () => {
-    const accent = PALETTES.electric.accent;
-    const plain = toDisplayColor(toSceneColor(accent));
-    expect(plain).toBe("#ededed");
-    expect(distance(toDisplayColor(wireColor("electric")), accent)).toBeLessThan(distance(plain, accent));
-  });
-
-  it("gives each palette its own color but Frosted Glass, which has expressive's accent and so draws its color", () => {
-    const others = PALETTE_IDS.filter((palette) => palette !== "glass");
-    expect(new Set(others.map((palette) => wireColor(palette).toLowerCase())).size).toBe(others.length);
-    expect(PALETTES.glass.accent).toBe(PALETTES.expressive.accent);
-    expect(wireColor("glass")).toBe(wireColor("expressive"));
+  it("gives each palette its own color, so a change of palette is seen in every wire", () => {
+    expect(new Set(PALETTE_IDS.map((palette) => wireColor(palette).toLowerCase())).size).toBe(PALETTE_IDS.length);
   });
 
   it("goes out across, down half way, and in across to a target aside, from the facing sides", () => {
@@ -317,11 +297,6 @@ describe("outdatedWires (a palette change recolors the wires, not the user's col
     for (const palette of PALETTE_IDS) expect(outdatedWires([wireIn(wireColor(palette))], palette), palette).toEqual([]);
   });
 
-  it("leaves a wire alone between palettes that draw it in one color (expressive and Frosted Glass)", () => {
-    expect(outdatedWires([wireIn(wireColor("expressive"))], "glass")).toEqual([]);
-    expect(outdatedWires([wireIn(wireColor("glass"))], "expressive")).toEqual([]);
-  });
-
   it("matches colors whatever their case", () => {
     expect(outdatedWires([wireIn(wireColor("calm").toLowerCase())], "expressive")).toEqual(["w"]);
     expect(outdatedWires([wireIn(wireColor("expressive").toUpperCase())], "expressive")).toEqual([]);
@@ -333,8 +308,8 @@ describe("outdatedWires (a palette change recolors the wires, not the user's col
     }
   });
 
-  it("recolors wires saved in a palette's former accent (calm's pink and the others'), which the user never picked", () => {
-    for (const former of ["#F52B94", "#546100", "#f25500"]) {
+  it("recolors wires saved in a palette's accent, a former one or today's, as they were drawn before: the user never picked it", () => {
+    for (const former of ["#F52B94", "#546100", "#f25500", "#173F32", "#010001", "#000000"]) {
       expect(isPaletteWireColor(former), former).toBe(true);
       for (const palette of PALETTE_IDS) expect(outdatedWires([wireIn(former)], palette), `${former} in ${palette}`).toEqual(["w"]);
     }

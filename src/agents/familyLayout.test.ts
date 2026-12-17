@@ -74,7 +74,7 @@ describe("the user's group of 2026-12-17, opened again", () => {
 
   it("draws one line per agent, on one trunk, and none to the board but the parent's", () => {
     const after = familiesSettled(before);
-    expect(drawn(after).filter((id) => !id.match(/^w-k\d-k\d$/))).toEqual(["w-root-board", ...SUBS.map((id) => `w-${id}`)]);
+    expect(drawn(after)).toEqual(["w-root-board", ...SUBS.map((id) => `w-${id}`)]);
     const lines = KIDS.map((id) => corners(get(after, `w-${id}`) as ExcalidrawArrowElement));
     // Out of one point, turning in one channel, into the middle of each one's side.
     expect(new Set(lines.map(([first]) => `${first.x} ${first.y}`)).size).toBe(1);
@@ -89,7 +89,7 @@ describe("the user's group of 2026-12-17, opened again", () => {
   it("keeps every link it no longer draws, out of the pointer's way", () => {
     const after = familiesSettled(before);
     const hidden = wires(after).filter(isHiddenWire);
-    expect(hidden.map((w) => w.id)).toEqual(KIDS.map((id) => `w-${id}-board`));
+    expect(hidden.map((w) => w.id)).toEqual([...KIDS.map((id) => `w-${id}-board`), "w-k6-k3", "w-k7-k1"]);
     for (const wire of hidden) expect({ opacity: wire.opacity, locked: wire.locked, deleted: wire.isDeleted }, wire.id).toEqual({ opacity: 0, locked: true, deleted: false });
     for (const id of SUBS) expect(boardLinksOf(after, id), id).toEqual(boardLinksOf(before, id));
     for (const id of [ROOT, ...SUBS]) expect(new Set(agentLinksOf(after, id).map((l) => l.peerId)), id).toEqual(new Set(agentLinksOf(before, id).map((l) => l.peerId)));
@@ -124,6 +124,14 @@ describe("which lines are drawn", () => {
     expect(drawn(withWiresAtRest(own))).toContain("w-k2-board");
     const out = withWiresAtRest(moved(after, "k4", { frameId: null, customData: { ...get(after, "k4").customData, keptOut: true } }));
     expect(drawn(out)).toContain("w-k4-board");
+  });
+
+  it("draws what two agents said to each other again once one of them leaves the group", () => {
+    const after = familiesSettled(messyFamily(WORKING));
+    expect(isHiddenWire(get(after, "w-k6-k3"))).toBe(true);
+    const out = withWiresAtRest(moved(after, "k6", { frameId: null, customData: { ...get(after, "k6").customData, keptOut: true } }));
+    expect(drawn(out)).toContain("w-k6-k3");
+    expect(isHiddenWire(get(out, "w-k7-k1"))).toBe(true);
   });
 
   it("draws one line of a Decider that answers for the parent and its sub-agents", () => {

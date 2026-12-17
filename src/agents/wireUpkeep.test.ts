@@ -277,9 +277,8 @@ describe("wire colors follow the palette", () => {
   afterEach(() => themeStore.setState({ choice: "expressive" }));
 
   for (const from of PALETTES_TO_TRY) {
-    // Frosted Glass draws expressive's accent: a wire between the two has nothing to recolor (the next test).
     for (const to of PALETTES_TO_TRY.filter((p) => wireColor(p) !== wireColor(from))) {
-      it(`recolors a ${from} wire to ${to}'s accent, outside the undo history`, () => {
+      it(`recolors a ${from} wire to ${to}'s tone, outside the undo history`, () => {
         themeStore.setState({ choice: to });
         const { wire, scene } = wireIn(from);
         expect(wire.strokeColor).toBe(wireColor(from));
@@ -293,10 +292,13 @@ describe("wire colors follow the palette", () => {
     }
   }
 
-  it("leaves a wire alone when the palette changes between expressive and Frosted Glass: one accent, one color", () => {
-    for (const [from, to] of [["expressive", "glass"], ["glass", "expressive"]] as const) {
-      themeStore.setState({ choice: to });
-      expect(upkeep(wireIn(from).scene), `${from} to ${to}`).toBeNull();
+  it("takes a wire saved at full strength to the tone at rest, once", () => {
+    for (const [palette, former] of [["calm", "#173F32"], ["electric", "#010001"], ["expressive", "#000000"], ["glass", "#000000"]] as const) {
+      themeStore.setState({ choice: palette });
+      const { wire, scene } = wireIn(palette, { strokeColor: former });
+      const after = upkeep(scene)!;
+      expect(after.find((e) => e.id === wire.id)!.strokeColor, palette).toBe(wireColor(palette));
+      expect(upkeep(after), palette).toBeNull();
     }
   });
 

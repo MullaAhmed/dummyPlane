@@ -1,5 +1,5 @@
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { isDeciderWire, isSpawnWire, isTalker, isTalkWire, isWire, wireReading } from "@/agents/wires";
+import { isDeciderWire, isHiddenWire, isSpawnWire, isTalker, isTalkWire, isWire, wireReading } from "@/agents/wires";
 import type { Point } from "@/agents/terminals";
 import type { WireDirection, WirePulse } from "../wireActivity";
 import { nodeKindOf } from "../nodeElement";
@@ -16,6 +16,10 @@ export interface WirePath {
   points: Point[];
   /** A talk wire (`isTalkWire`) or a Decider's (`isDeciderWire`): only a message between its two ends lights it. */
   talk?: true;
+  /** Its stroke, when it is not solid: a talk wire's dashes, a Decider's dots. */
+  stroke?: "dashed" | "dotted";
+  /** In the scene without being drawn (`isHiddenWire`): what shows on it draws its line too. */
+  hidden?: true;
 }
 
 /**
@@ -40,8 +44,15 @@ export function wirePaths(elements: readonly ExcalidrawElement[]): WirePath[] {
     const points = arrow.points.map(([x, y]) => ({ x: arrow.x + x, y: arrow.y + y }));
     // A wire drawn by hand from the target to the fleet reads the other way.
     const { from, to, reversed } = wireReading(start, end, (id) => fleets.has(id));
-    const talk = isTalkWire(arrow) || isDeciderWire(arrow);
-    paths.push({ id: arrow.id, fleetId: from, targetId: to, points: reversed ? points.reverse() : points, ...(talk ? { talk: true as const } : {}) });
+    const stroke = isTalkWire(arrow) ? ("dashed" as const) : isDeciderWire(arrow) ? ("dotted" as const) : null;
+    paths.push({
+      id: arrow.id,
+      fleetId: from,
+      targetId: to,
+      points: reversed ? points.reverse() : points,
+      ...(stroke ? { talk: true as const, stroke } : {}),
+      ...(isHiddenWire(arrow) ? { hidden: true as const } : {}),
+    });
   }
   return paths;
 }
@@ -56,6 +67,8 @@ export function sameWirePaths(a: readonly WirePath[], b: readonly WirePath[]): b
         p.fleetId === q.fleetId &&
         p.targetId === q.targetId &&
         p.talk === q.talk &&
+        p.stroke === q.stroke &&
+        p.hidden === q.hidden &&
         p.points.length === q.points.length &&
         p.points.every((pt, j) => pt.x === q.points[j].x && pt.y === q.points[j].y)
       );
@@ -76,7 +89,8 @@ export interface ActiveWire {
  * members' messages, a wire to a terminal that terminal's. A pulse that names
  * its fleet lights only that fleet's wire (the wire's start); one that names
  * none lights every wire reaching the agent but a talk wire, which only a
- * message between its two ends lights.
+ * message between its two ends lights, and one that is not drawn, which
+ * another line stands for.
  */
 export function activeWires(
   wires: readonly WirePath[],
@@ -90,12 +104,21 @@ export function activeWires(
     let latest: WirePulse | undefined;
     for (const id of agents) {
       const pulse = pulses[id];
-      if (!pulse || (pulse.fleetId === undefined ? wire.talk : pulse.fleetId !== wire.fleetId)) continue;
+      if (!pulse || (pulse.fleetId === undefined ? wire.talk || wire.hidden : pulse.fleetId !== wire.fleetId)) continue;
       if (!latest || pulse.at > latest.at) latest = pulse;
     }
     if (latest) active.push({ wire, direction: latest.direction, at: latest.at });
   }
   return active;
+}
+
+/**
+ * The wires of `picked`, the node the user works in or selected: who opened it and whom it opened, whom it talked to,
+ * what it is linked to. Not a link that is not drawn because its parent's says the same: its line to its parent leads
+ * there.
+ */
+export function wiresOf(wires: readonly WirePath[], picked: string | null): WirePath[] {
+  return picked === null ? [] : wires.filter((w) => (w.fleetId === picked || w.targetId === picked) && (!w.hidden || w.stroke === "dashed"));
 }
 
 /** The radius Excalidraw rounds an elbow arrow's corners with (`generateElbowArrowShape(points, 16)`, 0.18.1). */
