@@ -401,6 +401,8 @@ pub struct AgentHooks {
     pub mcp_config: Option<PathBuf>,
     /// Claude: `--append-system-prompt-file <file>`, its role.
     pub system_prompt: Option<PathBuf>,
+    /// Claude: `--plugin-dir <folder>`, the project's own skills as a plugin of this session (`skills::session_plugin`).
+    pub plugin_dir: Option<PathBuf>,
     /// Codex: `-p <name>`, the profile with its role and dummyPlane's tools (`agents::codex_profile`).
     pub codex_profile: Option<String>,
     /// Codex: the MCP token, in the terminal's environment (`codex_profile::TOKEN_ENV`), never on its command line.
@@ -730,6 +732,7 @@ fn claude_node_flags(
         ("--settings", &hooks.claude_settings),
         ("--mcp-config", &hooks.mcp_config),
         ("--append-system-prompt-file", &hooks.system_prompt),
+        ("--plugin-dir", &hooks.plugin_dir),
     ];
     for (flag, path) in files {
         if let Some(path) = path {

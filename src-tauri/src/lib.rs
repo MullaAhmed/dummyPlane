@@ -14,6 +14,7 @@ mod process;
 mod pty;
 mod repo;
 mod review;
+mod skills;
 mod studio;
 mod sync;
 mod tickets;
@@ -217,6 +218,13 @@ pub fn run() {
             commands::notes::notes_agent_write,
             commands::notes::notes_agent_delete,
             commands::notes::notes_remove,
+            commands::skills::skills_list,
+            commands::skills::skills_read,
+            commands::skills::skills_write,
+            commands::skills::skills_delete,
+            commands::skills::skills_copy,
+            commands::skills::skills_agent_list,
+            commands::skills::skills_agent_read,
             commands::memory::memory_instructions,
             commands::memory::memory_instructions_version,
             commands::memory::memory_write_instructions,

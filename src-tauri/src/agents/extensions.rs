@@ -28,6 +28,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
 use super::claude_settings::config_dir_for;
+use crate::skills;
 
 /// dummyPlane's MCP server (`mcp_files::config_json`): the fleet's tools.
 const OWN_SERVER: &str = "dummyplane";
@@ -50,7 +51,7 @@ pub enum Source {
     Builtin,
     /// The user's claude.ai account: its skills, synced into the Claude folder.
     Synced,
-    /// dummyPlane: its own MCP server.
+    /// dummyPlane: its own MCP server, and the project's skills it keeps (`.dummyplane/skills/`).
     App,
 }
 
@@ -529,6 +530,8 @@ pub fn list(places: &Places) -> ClaudeExtensions {
 ///   has the name;
 /// - the claude.ai account's skills, synced into `skills/synced/<org>_<account>/`,
 ///   which Claude names `anthropic-skills:<name>`;
+/// - the project's own, in `.dummyplane/skills/`, `dummyplane:<name>`, from
+///   dummyPlane (`Source::App`);
 /// - each plugin's skills and commands, `<plugin>:<name>`, fixed: they follow
 ///   their plugin.
 fn skills(
@@ -575,6 +578,20 @@ fn skills(
             let enabled = !off(&id) && !off(&name);
             push(
                 ExtensionItem::new(id, name, description, Source::Synced, enabled),
+                &mut items,
+            );
+        }
+    }
+    // The project's own skills (`.dummyplane/skills/`), which a launch gives as a plugin of its session
+    // (`skills::session_plugin`): named as Claude names them there, switched like any other skill, since what is on is
+    // what the launch copies.
+    if let Some(project) = skills::project_for_cwd(&places.cwd) {
+        for skill in skills::list_source(&project, skills::Source::Dummyplane).0 {
+            let id = skills::plugin_skill_id(&skill.name);
+            let description = (!skill.description.is_empty()).then_some(skill.description);
+            let enabled = !off(&id);
+            push(
+                ExtensionItem::new(id.clone(), id, description, Source::App, enabled),
                 &mut items,
             );
         }

@@ -14,6 +14,7 @@ pub mod project;
 pub mod pty;
 pub mod repo;
 pub mod review;
+pub mod skills;
 pub mod studio;
 #[cfg(all(test, windows))]
 mod test_support;

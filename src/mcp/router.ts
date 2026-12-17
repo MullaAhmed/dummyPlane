@@ -4,6 +4,7 @@ import { mcpReply, onMcpCall, type McpCall } from "@/ipc/mcp";
 import { NOTE_WRITE_TOOLS, noteWriteTool, noteWriteTools, notesTool, notesToolSpec } from "@/notes/agentTool";
 import { MEMORY_WRITE_TOOLS, memoryTool, memoryToolSpec, memoryWriteTool, memoryWriteTools } from "@/memory/agentTool";
 import { missionOf } from "@/mission/store";
+import { SKILL_TOOLS, skillTool, skillToolSpecs } from "@/skills/agentTool";
 import { isManagerRecord, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import {
   AGENT_ONLY,
@@ -55,11 +56,11 @@ export async function answer(call: McpCall): Promise<unknown> {
     // spawn_agent's handler at once, and listed in the next session's description.
     const repo = fleet || !manager ? await listedPresetsOf(call.nodeId) : undefined;
     const own = fleet
-      ? [...fleetTools({ legacy: runsTheOldWay(missionOf(record)), claude }), spawnAgentSpec(true, repo), installedExtrasSpec(repo), ...fleetLinkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...memoryWriteTools()]
+      ? [...fleetTools({ legacy: runsTheOldWay(missionOf(record)), claude }), spawnAgentSpec(true, repo), installedExtrasSpec(repo), ...fleetLinkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...memoryWriteTools(), ...skillToolSpecs()]
       : manager
         ? [...managerTools(), outputGuideSpec()]
         : // quick_note: a top agent's only, the user's own (a sub-agent's task is its parent's to show).
-          [...agentTools(repo), ...(keepsQuickNote(call.nodeId) ? [quickNoteSpec()] : []), ...linkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...presetTools(), ...memoryWriteTools()];
+          [...agentTools(repo), ...(keepsQuickNote(call.nodeId) ? [quickNoteSpec()] : []), ...linkTools(), ...boardTools(), ...outputTools(), ...drawTools(), ...nodeEditTools(), ...noteWriteTools(), ...presetTools(), ...memoryWriteTools(), ...skillToolSpecs()];
     // hand_off: every ordinary agent has it, wired to a Fleet yet or not (never a Fleet, a Manager or a mission's team).
     // run_command and answer_dialog: every role acts on its own sub-agents (a Manager on its team, a Fleet also on its Manager).
     return { tools: [...own, ...subAgentTools(), ...handOffTools(call.nodeId), readNodeSpec(), notesToolSpec(), memoryToolSpec()] };
@@ -72,6 +73,8 @@ export async function answer(call: McpCall): Promise<unknown> {
   if (name === "notes") return notesTool(call.nodeId, fleet, args);
   // The project's memory, read by every role: the user's instructions, what agents learned, the notes' names.
   if (name === "memory") return memoryTool(call.nodeId, fleet, args);
+  // The project's skills, read by an agent and a Fleet (a Manager runs the board and follows none): every folder's.
+  if (!manager && SKILL_TOOLS.has(name)) return (await skillTool(call.nodeId, name, args)) ?? refused(t().unknown(asked));
   // A link the user pasted is theirs to hand over: any agent, any fleet reads it, with no wire.
   if (name === "read_node") return readNodeTool(args, call.nodeId);
   // A fleet writes its summary in OpenUI Lang too (finish): the guide is for all.

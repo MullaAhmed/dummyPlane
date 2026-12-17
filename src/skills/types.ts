@@ -45,6 +45,10 @@ export interface OpenedSkill extends ProjectSkill {
   /** The whole SKILL.md, front matter included. */
   text: string;
   version: string;
+  /** The files beside SKILL.md, relative to its folder, with forward slashes. */
+  files: string[];
+  /** Its folder on the disk. */
+  path: string;
 }
 
 /** What a new or edited skill of dummyPlane's own is made of: dummyPlane writes the SKILL.md from it. */

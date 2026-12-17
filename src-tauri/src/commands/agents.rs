@@ -29,6 +29,7 @@ use crate::memory;
 use crate::pty::shell::{
     Agent, AgentHooks, ClaudeLaunch, CodexLaunch, find_git_bash, usable_add_dir, which_locate,
 };
+use crate::skills;
 use crate::sync::lock;
 
 /// Quiet terminals are checked this often (the 1.5 s rule).
@@ -49,6 +50,8 @@ pub struct AgentState {
     mcp_dir: PathBuf,
     /// Where the Gemini extension's folder is made: it stays between runs (Gemini has it linked in place).
     gemini_dir: PathBuf,
+    /// Where each Claude session's plugin of the project's skills is made (`skills::session_plugin`).
+    skills_dir: PathBuf,
     /// One token per Claude launch, naming its node.
     mcp_tokens: Tokens,
     mcp_calls: Pending,
@@ -204,6 +207,9 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     let mcp_dir = app.path().app_data_dir()?.join("mcp");
     let gemini_dir = app.path().app_data_dir()?.join("gemini");
     mcp_files::clear(&mcp_dir);
+    // The sessions that took the past run's copies of the project's skills ended with it.
+    let skills_dir = app.path().app_data_dir()?.join("skills-plugin");
+    skills::clear_sessions(&skills_dir);
     if let Some(home) = codex_profile::codex_home() {
         codex_profile::clear(&home);
     }
@@ -241,6 +247,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         hooks_dir,
         mcp_dir,
         gemini_dir,
+        skills_dir,
         mcp_tokens: Tokens::default(),
         mcp_calls: Pending::default(),
         subagents: Mutex::new(Subagents::default()),
@@ -572,6 +579,23 @@ fn memory_block(app: &AppHandle, node_id: &str, cwd: &std::path::Path) -> Option
     }
 }
 
+/// The project folder a launch reads `.dummyplane/skills/` from: the node's project, as the memory does, else the one
+/// its folder belongs to (a worktree's main checkout, `skills::project_for_cwd`).
+fn skills_project(app: &AppHandle, node_id: &str, cwd: &std::path::Path) -> Option<PathBuf> {
+    app.try_state::<Db>()
+        .and_then(|db| {
+            db.with(|conn| Ok(memory::project_for_launch(conn, node_id, cwd)))
+                .ok()
+                .flatten()
+        })
+        .or_else(|| skills::project_for_cwd(cwd))
+}
+
+/// What a session without the skills' plugin is told of the project's skills (`skills::prompt_block`).
+fn skills_block(project: Option<&std::path::Path>) -> Option<String> {
+    project.and_then(skills::prompt_block)
+}
+
 #[allow(clippy::too_many_arguments)]
 pub fn hooks_for(
     app: &AppHandle,
@@ -595,6 +619,11 @@ pub fn hooks_for(
     // Read once, for whichever CLI starts: the block that follows its role and its preset's instructions.
     let memory = match agent {
         Agent::Claude | Agent::Codex | Agent::Gemini => memory_block(app, node_id, cwd),
+        _ => None,
+    };
+    // Where the project's own skills are read from (`.dummyplane/skills/`), for whichever CLI starts.
+    let project = match agent {
+        Agent::Claude | Agent::Codex | Agent::Gemini => skills_project(app, node_id, cwd),
         _ => None,
     };
     match agent {
@@ -675,6 +704,28 @@ pub fn hooks_for(
                 places.as_ref(),
                 claude.and_then(ClaudeLaunch::applied_output_style),
             );
+            // The project's own skills, as a plugin of this session (`--plugin-dir`): a copy of each one the launch's
+            // final `skillOverrides` (the user's, the terminal's choice, a preset, a pick) does not turn off, as
+            // Claude itself would not turn a plugin's skill off by them.
+            let plugin_dir = project.as_deref().and_then(|project| {
+                let mut overrides = places
+                    .as_ref()
+                    .map(extensions::skill_overrides)
+                    .unwrap_or_default();
+                if let Some(Value::Object(patch)) =
+                    extensions.as_ref().and_then(|s| s.get("skillOverrides"))
+                {
+                    overrides.extend(patch.clone());
+                }
+                let on = |id: &str| overrides.get(id).and_then(Value::as_str) != Some("off");
+                if !hooks_server::valid_node_id(node_id) {
+                    return None;
+                }
+                skills::session_plugin(&state.skills_dir, node_id, project, on)
+                    .inspect_err(|err| log::error!("skills of {node_id} not copied: {err}"))
+                    .ok()
+                    .flatten()
+            });
             let extensions = claude_settings::with_output_style(extensions, style.named.as_deref());
             // A fleet or a Manager reads no MCP configuration but its own file (`--strict-mcp-config`):
             // the servers its MCP tab leaves on go into that file. So does a sub-agent with an MCP pick.
@@ -746,6 +797,7 @@ pub fn hooks_for(
                 claude_settings: Some(settings),
                 mcp_config: files.as_ref().map(|f| f.config.clone()),
                 system_prompt: files.map(|f| f.prompt),
+                plugin_dir,
                 strict_mcp,
                 chrome,
                 ..Default::default()
@@ -766,7 +818,10 @@ pub fn hooks_for(
                 return hooks;
             };
             let role = launch.role;
-            let prompt = memory::with_block(&codex_prompt(launch), memory.as_deref());
+            let prompt = skills::with_block(
+                &memory::with_block(&codex_prompt(launch), memory.as_deref()),
+                skills_block(project.as_deref()).as_deref(),
+            );
             let profile = codex_profile::Profile {
                 mcp_url: &server.mcp_url(),
                 prompt: &prompt,
@@ -815,7 +870,14 @@ pub fn hooks_for(
             hooks
         }
         // Every CLI is named: a new one does not compile until its arm says what dummyPlane gives it (`agents::cli`).
-        Agent::Gemini => gemini_hooks(&state, server, node_id, launch, memory.as_deref()),
+        Agent::Gemini => gemini_hooks(
+            &state,
+            server,
+            node_id,
+            launch,
+            memory.as_deref(),
+            skills_block(project.as_deref()).as_deref(),
+        ),
         Agent::Qwen => AgentHooks::default(),
         Agent::Cursor => AgentHooks::default(),
         Agent::Grok => AgentHooks::default(),
@@ -858,8 +920,8 @@ fn gemini_prompt(launch: Option<&AgentLaunch>) -> String {
     )
 }
 
-/// What a Gemini launch gets once the person has linked the `dummyplane` extension (AN-23): the role, and the project's
-/// memory after it, in a file the extension's hook reads, and the values it needs in the terminal's environment
+/// What a Gemini launch gets once the person has linked the `dummyplane` extension (AN-23): the role, the project's
+/// memory after it and the names of its own skills last, in a file the extension's hook reads, and the values it needs in the terminal's environment
 /// (`gemini_extension::session_env`).
 /// Nothing without the extension: Gemini then runs on its flags alone, and nothing is written for it.
 fn gemini_hooks(
@@ -868,11 +930,15 @@ fn gemini_hooks(
     node_id: &str,
     launch: Option<&AgentLaunch>,
     memory: Option<&str>,
+    skills_said: Option<&str>,
 ) -> AgentHooks {
     if !gemini_extension::linked() || !hooks_server::valid_node_id(node_id) {
         return AgentHooks::default();
     }
-    let prompt = memory::with_block(&gemini_prompt(launch), memory);
+    let prompt = skills::with_block(
+        &memory::with_block(&gemini_prompt(launch), memory),
+        skills_said,
+    );
     let role_file = state.mcp_dir.join(format!("{node_id}.md"));
     let written = std::fs::create_dir_all(&state.mcp_dir)
         .and_then(|()| std::fs::write(&role_file, prompt))

@@ -39,3 +39,10 @@ export const deleteProjectSkill = (projectId: string, name: string, expected: st
  */
 export const copyProjectSkill = (projectId: string, name: string, from: SkillSource, to: SkillSource) =>
   call<SkillCopyOutcome>("skills_copy", { projectId, name, from, to });
+
+/** The skills of the project an agent's node belongs to: its `skills` tool. */
+export const listAgentSkills = (nodeId: string) => call<SkillList>("skills_agent_list", { nodeId });
+
+/** One skill whole for an agent's `skill` tool: in `source`'s folder, or (null) dummyPlane's own, else the first that has it. */
+export const readAgentSkill = (nodeId: string, name: string, source: SkillSource | null) =>
+  call<OpenedSkill>("skills_agent_read", { nodeId, name, source });
