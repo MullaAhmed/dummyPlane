@@ -17,20 +17,25 @@ export function Spans({ text }: { text: string }) {
 
 /**
  * A fact's text, led by its own first words (`factHead`) in the text's ink and medium weight, the rest in the quieter
- * ink; a fact new since the last look is heavier and wholly in the text's ink, as an unread notification is. The
- * caller's paragraph clamps or wraps it.
+ * ink; a fact that gives no lead is all in the text's ink, never all quiet. A fact new since the last look is heavier
+ * and wholly in the text's ink, as an unread notification is. The caller's paragraph clamps or wraps it.
  */
 export function FactText({ text, fresh = false }: { text: string; fresh?: boolean }) {
   const head = useMemo(() => factHead(text), [text]);
+  if (!head) {
+    return (
+      <span className={cn("text-dp-text", fresh && "font-medium")}>
+        <Spans text={text.trim()} />
+      </span>
+    );
+  }
   return (
     <>
-      {head && (
-        <span data-head className={cn("text-dp-text", fresh ? "font-semibold" : "font-medium")}>
-          <Spans text={head.head} />
-        </span>
-      )}
+      <span data-head className={cn("text-dp-text", fresh ? "font-semibold" : "font-medium")}>
+        <Spans text={head.head} />
+      </span>
       <span className={fresh ? "text-dp-text" : "text-dp-text-2"}>
-        <Spans text={head ? head.rest : text.trim()} />
+        <Spans text={head.rest} />
       </span>
     </>
   );

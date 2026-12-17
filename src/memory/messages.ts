@@ -22,7 +22,7 @@ export const memoryMessages = defineMessages({
       figure: (used: number, cap: number) => `${count(used)} of ${count(cap)} characters`,
       /** Past the budget: how long they are, then what a launch reads of them. */
       overFigure: (used: number) => `${count(used)} characters`,
-      over: (cap: number) => `A launch reads the first ${count(cap)}`,
+      over: (cap: number) => `A launch reads up to the first ${count(cap)}`,
       none: "None written",
     },
     learned: {
@@ -70,7 +70,7 @@ export const memoryMessages = defineMessages({
     budget: (used: number, cap: number) => `${count(used)} of ${count(cap)} characters read at launch, every project's first`,
     /** Under a field: how much of its own text a launch reads. */
     whole: (length: number) => `${count(length)} ${length === 1 ? "character" : "characters"}, read whole at launch`,
-    cut: (length: number, read: number) => `${count(length)} characters: a launch reads the first ${count(read)}, the rest on request`,
+    cut: (length: number, read: number) => `${count(length)} characters: a launch reads up to the first ${count(read)}, cut at a paragraph, the rest on request`,
     left: (length: number) => `${count(length)} characters: every project's fill the launch, so these are read on request only`,
     empty: "Empty",
     readFailed: "Could not read the instructions",

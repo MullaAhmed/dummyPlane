@@ -137,7 +137,8 @@ export default function NotesWorkspace({ projectId }: { projectId: string }) {
         {/* The note's own bar, under the tab's, as Learned's is: the search over the list, which note, whether it is
             saved, how it is shown. */}
         <header className="flex h-10 shrink-0 items-center gap-2 border-b border-dp-line px-3">
-          <div className="mr-4 flex w-59 shrink-0 items-center gap-1">
+          {/* Over the list where the bar has room; narrower, it gives way to the note's own controls. */}
+          <div className="mr-4 flex w-59 min-w-28 shrink items-center gap-1">
             <Input
               aria-label={t.searchLabel}
               placeholder={t.searchPlaceholder(notes.length)}

@@ -140,7 +140,7 @@ describe("the instructions view", () => {
     await type(projectField(), "x".repeat(4_100));
     expect(total().getAttribute("data-over")).toBe("true");
     expect(total().textContent).toBe("4,000 of 4,000 characters read at launch, every project's first");
-    expect(budgetOf("project")!.textContent).toBe("4,100 characters: a launch reads the first 3,974, the rest on request");
+    expect(budgetOf("project")!.textContent).toBe("4,100 characters: a launch reads up to the first 3,974, cut at a paragraph, the rest on request");
     expect(budgetOf("project")!.hasAttribute("data-cut")).toBe(true);
     expect(budgetOf("global")!.hasAttribute("data-cut")).toBe(false);
     // Every project's alone fill it: none of this project's is read at launch.

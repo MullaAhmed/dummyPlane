@@ -102,7 +102,7 @@ describe("the memory at a glance", () => {
     project = "x".repeat(4_100);
     await mount();
     expect(rowOf("instructions").textContent).toContain("4,126 characters");
-    expect(rowOf("instructions").textContent).toContain("A launch reads the first 4,000");
+    expect(rowOf("instructions").textContent).toContain("A launch reads up to the first 4,000");
   });
 
   it("says what is empty, in words", async () => {

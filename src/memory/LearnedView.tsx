@@ -107,8 +107,8 @@ function Row({ fact, fresh, showSubject, subjects, projectId, onChanged }: RowPr
     if (length > MAX_FACT_CHARS) return setProblem(t.tooLong(length, MAX_FACT_CHARS));
     setSaving(true);
     try {
-      // The user corrects a fact; who found it and when stay.
-      const written = await memoryWriteFact(projectId, fact.name, { by: fact.by, at: fact.at, about: aboutOf(subject), text: text.trim() }, fact.version);
+      // The user corrects a fact; who found it and when stay. A subject left blank is no change of subject.
+      const written = await memoryWriteFact(projectId, fact.name, { by: fact.by, at: fact.at, about: subject.trim() ? aboutOf(subject) : about, text: text.trim() }, fact.version);
       if (written.status === "conflict") {
         setProblem(t.changedSince);
         onChanged();
