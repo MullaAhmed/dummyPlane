@@ -158,8 +158,18 @@ it("is hidden while the group it stands in is folded, as the group's terminals a
 /** An output of the program `ui`, by its own id. (A program that calls only names both libraries have reads as an old one: these call TextContent, the kit's.) */
 const addProgram = (id: string, ui: string, title = "Test run") => nodesStore.getState().create(id, { workspaceId: "w1", kind: "output", payload: { title, source: "batman", ui, updatedAt: Date.now() } });
 const mark = (host: HTMLElement) => host.querySelector("header [data-verdict]");
+/** The header's one line: the title, then who showed it, and no second line under them. */
+const expectHeader = (host: HTMLElement, label?: string) => {
+  const header = host.querySelector("header")!;
+  expect(header.querySelector("[data-node-title]")?.textContent, label).toBe("Test runFrom Batman");
+  expect(header.querySelector("[data-output-title]")?.textContent, label).toBe("Test run");
+  expect(header.querySelector("[data-output-from]")?.textContent, label).toBe("From Batman");
+  // One line: the title's button is the only tooltip line, marked as a sub-agent's task line is, so a press on it still drags the node
+  // (canvas/liveControls.ts leaves `[data-task-line]` to the canvas).
+  expect([...header.querySelectorAll("[data-task-line]")].map((el) => el.hasAttribute("data-node-title")), label).toEqual([true]);
+};
 
-it("carries its verdict in the header: the mark of the first Callout's tone, and its words over who showed it", async () => {
+it("marks its verdict in a header of one line, the mark of the first Callout's tone, then title and sender: the words are said once, in the body", async () => {
   const cases: [variant: string, tone: string, label: string, ink: string][] = [
     ["error", "danger", "Verdict: error", "text-dp-danger"],
     ["warning", "warning", "Verdict: warning", "text-dp-wait"],
@@ -173,40 +183,44 @@ it("carries its verdict in the header: the mark of the first Callout's tone, and
     expect(found.getAttribute("data-verdict"), variant).toBe(tone);
     expect(found.getAttribute("aria-label"), variant).toBe(label);
     expect(found.getAttribute("class"), variant).toContain(ink);
-    expect(host.querySelector("header [data-node-title]")?.textContent, variant).toBe("Test run3 tests fail · From Batman");
-    // The Callout stays in the body.
+    expectHeader(host, variant);
+    // The Callout stays in the body, the only place its words are written.
+    expect(host.querySelector("[data-openui] .dp-callout-title")?.textContent, variant).toBe("3 tests fail");
     expect(host.querySelector("[data-openui]")?.textContent, variant).toContain("The webhook, the receipt and the stock job.");
     unmount?.();
     unmount = null;
   }
 });
 
-it("reads the verdict of an old program too, shown translated, and of a TextCallout with no title by its words", async () => {
+it("marks the verdict of an old program too, shown translated, and of a TextCallout with no title; the body says it", async () => {
   await addProgram("v-old", 'root = Stack([Callout("danger", "Three tests fail", "Failing"), Text("x")])');
   const old = await render("v-old");
   expect(mark(old)?.getAttribute("data-verdict")).toBe("danger");
-  expect(old.querySelector("header [data-node-title]")?.textContent).toBe("Test runFailing · From Batman");
+  expectHeader(old);
+  expect(old.querySelector("[data-openui] .dp-callout-title")?.textContent).toBe("Failing");
   unmount?.();
   unmount = null;
   await addProgram("v-text", 'root = Stack([TextCallout("success", null, "**All** checks pass"), TextContent("x")])');
   const text = await render("v-text");
   expect(mark(text)?.getAttribute("data-verdict")).toBe("success");
-  expect(text.querySelector("header [data-node-title]")?.textContent).toBe("Test runAll checks pass · From Batman");
+  expectHeader(text);
+  expect(text.querySelector("[data-openui] .dp-callout-text")?.textContent).toBe("All checks pass");
 });
 
-it("keeps the header as it was with no verdict: the panel glyph, and only who showed it; a neutral Callout is a note, not a state", async () => {
+it("has the same one-line header with no verdict, and no mark: a neutral Callout is a note, not a state", async () => {
   const none = await render("o1");
   expect(mark(none)).toBeNull();
-  expect(none.querySelector("header [data-node-title]")?.textContent).toBe("Test runFrom Batman");
+  expectHeader(none);
   unmount?.();
   unmount = null;
   await addProgram("v-neutral", 'root = Stack([Callout("neutral", "A note", "x"), TextContent("y")])');
   const neutral = await render("v-neutral");
   expect(mark(neutral)).toBeNull();
-  expect(neutral.querySelector("header [data-node-title]")?.textContent).toBe("Test runA note · From Batman");
+  expectHeader(neutral);
+  expect(neutral.querySelector("[data-openui] .dp-callout-title")?.textContent).toBe("A note");
 });
 
-it("takes the verdict back when the output is updated in place to one without, and reads the new one when it has another", async () => {
+it("takes the mark back when the output is updated in place to one without, and marks the new verdict when it has another", async () => {
   await addProgram("v-live", 'root = Stack([Callout("error", "Failing", "x"), TextContent("y")])');
   const host = await render("v-live");
   expect(mark(host)?.getAttribute("data-verdict")).toBe("danger");
@@ -221,10 +235,11 @@ it("takes the verdict back when the output is updated in place to one without, a
   };
   await update('root = Stack([Callout("success", "Fixed", "x"), TextContent("y")])');
   expect(mark(host)?.getAttribute("data-verdict")).toBe("success");
-  expect(host.querySelector("header [data-node-title]")?.textContent).toBe("Test runFixed · From Batman");
+  expectHeader(host);
+  expect(host.querySelector("[data-openui] .dp-callout-title")?.textContent).toBe("Fixed");
   await update('root = Stack([TextContent("no verdict now")])');
   expect(mark(host)).toBeNull();
-  expect(host.querySelector("header [data-node-title]")?.textContent).toBe("Test runFrom Batman");
+  expectHeader(host);
 });
 
 it("enlarges: the same output in a dialog, with its title, drawn again, its Buttons the same Buttons; Escape closes it", async () => {

@@ -14,7 +14,8 @@ import { formatClock } from "@/i18n/format";
 import { useMessages } from "@/i18n";
 import { notify } from "@/mission/events";
 import { oneLine } from "@/mission/mission";
-import { HeaderButton, HeaderMenu, NodeHeader, NodeHeaderEnd, NodeTitle } from "@/nodes/terminal/NodeHeader";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { HeaderButton, HeaderMenu, NodeHeader, NodeHeaderEnd } from "@/nodes/terminal/NodeHeader";
 import { MissingNode } from "@/nodes/terminal/MissingNode";
 import { frameStyle, NODE_FRAME } from "@/nodes/terminal/frame";
 import { GeneratedText } from "@/openui/GeneratedText";
@@ -42,9 +43,18 @@ const asText = (ui: string) => import("@/openui/plainTextKit").then((m) => m.pro
 
 /**
  * What an agent showed with show_output: its OpenUI Lang drawn with
- * dummyPlane's library, read-only. The same header as a terminal's (its name
- * over a line, its buttons, the ⋯ menu); its body scrolls; a Button in it
- * types its message into the agent that showed it, on a click.
+ * dummyPlane's library, read-only. The same header row as a terminal's (its
+ * buttons, the ⋯ menu), holding one line: the verdict's mark, the output's
+ * title, and who showed it. Its body scrolls; a Button in it types its message
+ * into the agent that showed it, on a click.
+ *
+ * The header is one line, never two. A second line under the title (the
+ * verdict's words and the sender) did not fit the 36 px row once the chrome's
+ * text grew against a zoomed-out canvas (17.5 px over 22 px at 60 %): both
+ * lines were cut. And the verdict's words stood twice, there and in the body's
+ * first Callout an inch below. The verdict is said once, in the body, where it
+ * is the largest thing; the header keeps its mark (the tone, by its shape) and
+ * its tooltip the words.
  */
 export function OutputNode({ nodeId }: { nodeId: string }) {
   const t = useMessages(outputMessages);
@@ -116,10 +126,6 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
   if (hidden) return null;
   if (!payload) return <MissingNode text={t.missing} />;
   const from = sourceName ? t.from(sourceName) : t.fromGone;
-  // The verdict's head, and who showed it after it, whole: the head gives way, the name never does. The tooltip says the full words.
-  const line = verdict ? verdict.head : from;
-  const tail = verdict ? t.fromTail(from) : undefined;
-  const fullVerdict = verdict && verdict.text !== verdict.head ? verdict.text : "";
   const updated = payload.updatedAt ? t.updated(formatClock(payload.updatedAt, Date.now())) : "";
 
   return (
@@ -130,7 +136,28 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
     >
       <NodeHeader>
         <VerdictMark tone={verdict?.tone ?? null} />
-        <NodeTitle name={<span className="min-w-0 truncate dp-chrome-name font-medium text-dp-text">{title}</span>} line={line} tail={tail} detail={[fullVerdict, title, updated].filter(Boolean).join("\n")} />
+        <Tooltip>
+          <TooltipTrigger asChild>
+            {/*
+              A button, so the keyboard reaches the tooltip too; it does nothing on a press, so it is marked as a sub-agent's task line is
+              (data-task-line: canvas/liveControls.ts and theme/excalidraw.css leave it a place to drag the node by). The sender gives way
+              before the title does: it is in the tooltip.
+            */}
+            <button type="button" data-node-title data-task-line className="flex min-w-0 items-baseline gap-2 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-dp-accent/70">
+              <span data-output-title className="min-w-0 truncate dp-chrome-name font-medium text-dp-text">
+                {title}
+              </span>
+              <span data-output-from className="min-w-0 shrink-[9999] truncate dp-chrome-text text-dp-text-2">
+                {from}
+              </span>
+            </button>
+          </TooltipTrigger>
+          <TooltipContent side="bottom" align="start" sideOffset={6} className="max-w-sm flex-col items-start gap-1 whitespace-pre-line">
+            <span className="font-medium">{title}</span>
+            {verdict && <span>{verdict.text}</span>}
+            <span>{[from, updated].filter(Boolean).join(" · ")}</span>
+          </TooltipContent>
+        </Tooltip>
         <NodeHeaderEnd>
           <HeaderButton label={t.enlarge} onClick={() => setEnlarged(true)}>
             <Maximize2 />
@@ -149,7 +176,7 @@ export function OutputNode({ nodeId }: { nodeId: string }) {
         </NodeHeaderEnd>
       </NodeHeader>
       {/* A native scroller: on the zoomed canvas, a ScrollArea's thumb drag would misread the pointer. */}
-      <div ref={body} className="min-h-0 flex-1 overflow-auto p-4 select-text" style={fadeStyle(edges)}>
+      <div ref={body} data-output-body className="min-h-0 flex-1 overflow-auto p-4 select-text" style={fadeStyle(edges)}>
         <div ref={inner}>
           <GeneratedText text={payload.ui} actions={actions} source={source} title={payload.title} onParseResult={onParseResult} />
         </div>

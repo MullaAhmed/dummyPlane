@@ -5,8 +5,6 @@ export const outputMessages = defineMessages({
   untitled: "Output",
   missing: "This output is gone",
   from: (name: string) => `From ${name}`,
-  /** After the header's verdict, kept whole when the verdict is cut: who showed the output. */
-  fromTail: (from: string) => ` · ${from}`,
   /** What the verdict's mark is called, for a screen reader: the mark is a shape, not only a colour. */
   verdict: { success: "Verdict: success", warning: "Verdict: warning", danger: "Verdict: error", info: "Verdict: note", neutral: "Verdict" },
   fromGone: "From an agent no longer on the canvas",
