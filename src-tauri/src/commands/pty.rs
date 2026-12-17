@@ -419,6 +419,13 @@ pub async fn pty_kill(pty: State<'_, PtyManager>, node_id: String) -> AppResult<
     Ok(())
 }
 
+/// The setting "Run agents at low priority", at boot and on each change. Answers whether the agents that run follow it
+/// at once, or only those that start from now on (macOS, Linux): the setting's text says which.
+#[tauri::command]
+pub async fn set_agents_low_priority(pty: State<'_, PtyManager>, on: bool) -> AppResult<bool> {
+    Ok(pty.set_low_priority(on))
+}
+
 #[tauri::command]
 pub async fn pty_list(pty: State<'_, PtyManager>) -> AppResult<Vec<String>> {
     Ok(pty.list())

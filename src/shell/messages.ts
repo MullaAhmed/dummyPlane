@@ -161,6 +161,8 @@ export const shellMessages = defineMessages(
       // On, a finished sub-agent shrunk to its card stops its process a minute later; an expand or new work resumes it.
       stopFinished: "Stop finished agents",
       stopIdle: "Stop idle agents",
+      // On, an agent's terminal and all it starts (builds, tests, servers) run below normal priority; a plain Shell never does.
+      lowPriority: "Run agents at low priority",
       // On, every agent's sub-agents, hand_off tasks and mission agents take the model of their level; a node's switch set off still vetoes it.
       modelRouter: "Model router",
       // One noun, the tab's: a workspace (the palette says the same: commands/catalog/messages.ts).

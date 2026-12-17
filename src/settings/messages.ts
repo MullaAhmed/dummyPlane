@@ -71,6 +71,9 @@ export const settingsMessages = defineMessages({
     maxSpawned: "How many sub-agents run at once, across all agents",
     stopFinished: "A finished sub-agent stops after a minute; its screen is kept",
     stopIdle: "An agent idle 10 minutes, nothing running, stops; a message wakes it",
+    lowPriority: "On a busy PC, your own apps go before what agents run",
+    /** The same where a change does not reach the agents that run (macOS, Linux). */
+    lowPriorityNextStart: "Your own apps go before what agents run, from their next start",
     modelRouter: "Each task's level picks its model",
     nativeNotifications: "When an agent asks or finishes while dummyPlane is in the background",
     followWaiting: "The view moves to an agent that starts waiting for you",

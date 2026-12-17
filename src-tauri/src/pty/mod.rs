@@ -7,13 +7,14 @@ pub mod shell;
 pub mod watch;
 
 use std::collections::{HashMap, HashSet};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 pub use portable_pty::PtySize;
 
 use crate::error::{AppError, AppResult};
+use crate::process::ProcessTree;
 use crate::sync::lock;
 use paste::{ENTER_DELAY, paste_payload};
 use session::{OnOutput, OutputSink, Session, Started};
@@ -44,6 +45,9 @@ pub struct PtyManager {
     histories: Arc<Mutex<HashMap<String, Vec<u8>>>>,
     /// The agents the user started by hand in the Shell terminals that run (`watch`).
     pub watch: Arc<Mutex<watch::Watch>>,
+    /// The setting "Run agents at low priority", read and changed with `sessions` held: a terminal that starts while
+    /// it changes gets the new one.
+    normal_priority: AtomicBool,
 }
 
 /// The right to start one terminal; released when dropped.
@@ -88,7 +92,7 @@ impl PtyManager {
             session,
             mut child,
             reader,
-        } = Session::start(plan, size, sink, on_output, &history)?;
+        } = Session::start(plan, size, sink, on_output, &history, self.low_priority())?;
         sessions.insert(node_id.to_string(), session.clone());
         drop(sessions);
 
@@ -247,11 +251,30 @@ impl PtyManager {
             .collect()
     }
 
-    /// The interrupt key of a running terminal: an agent started in its shell, or its end.
+    /// The interrupt key of a running terminal: an agent started in its shell, or its end. Its priority follows: a
+    /// Shell is an agent's terminal as long as one runs in it.
     pub fn set_interrupt(&self, node_id: &str, key: Option<&'static [u8]>) {
-        if let Some(session) = self.get(node_id) {
+        let sessions = lock(&self.sessions);
+        if let Some(session) = sessions.get(node_id) {
             session.set_interrupt(key);
+            session.follow_priority(self.low_priority());
         }
+    }
+
+    /// Whether the agents' terminals run below the user's own programs. On until the setting says otherwise.
+    fn low_priority(&self) -> bool {
+        !self.normal_priority.load(Ordering::SeqCst)
+    }
+
+    /// The setting "Run agents at low priority": for the terminals that start from now on, and for those that run
+    /// where the system allows it. Answers whether it does.
+    pub fn set_low_priority(&self, on: bool) -> bool {
+        let sessions = lock(&self.sessions);
+        self.normal_priority.store(!on, Ordering::SeqCst);
+        for session in sessions.values() {
+            session.follow_priority(on);
+        }
+        ProcessTree::PRIORITY_IS_LIVE
     }
 
     pub fn list(&self) -> Vec<String> {
@@ -772,6 +795,97 @@ mod windows_tests {
             .any(|p| p.pid == pid && p.name == name)
     }
 
+    /// The priority class of `pid`.
+    fn priority(pid: u32) -> u32 {
+        use windows_sys::Win32::Foundation::CloseHandle;
+        use windows_sys::Win32::System::Threading::{
+            GetPriorityClass, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
+        };
+        // SAFETY: the handle opened is closed at once.
+        unsafe {
+            let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+            assert!(!handle.is_null(), "process {pid} is not there");
+            let class = GetPriorityClass(handle);
+            CloseHandle(handle);
+            class
+        }
+    }
+
+    const BELOW_NORMAL: u32 = windows_sys::Win32::System::Threading::BELOW_NORMAL_PRIORITY_CLASS;
+
+    /// The class of a process nothing holds back: this test's own, which an agent's terminal may itself hold below normal.
+    fn usual_priority() -> u32 {
+        priority(std::process::id())
+    }
+
+    /// Starts a terminal whose shell runs a ping under another shell, and gives that ping: its grandchild.
+    fn spawn_with_grandchild(
+        mgr: &PtyManager,
+        id: &str,
+        shell: bool,
+    ) -> (mpsc::Receiver<ExitInfo>, u32) {
+        let mut plan = cmd_plan(&[], Some("cmd /c ping -n 60 127.0.0.1 >nul\r"));
+        plan.watch_agents = shell;
+        let exited = spawn_answering(mgr, id, plan, VecSink::default());
+        let root = mgr.get(id).and_then(|session| session.pid).unwrap();
+        let mut ping = 0;
+        wait_until("the ping under the shell's shell", || {
+            ping = pings_under(root).first().copied().unwrap_or(0);
+            ping != 0
+        });
+        (exited, ping)
+    }
+
+    #[test]
+    fn what_an_agent_starts_runs_below_normal_and_what_the_user_s_shell_starts_does_not() {
+        let mgr = PtyManager::default();
+        let (agent, agent_ping) = spawn_with_grandchild(&mgr, "agent", false);
+        let (shell, shell_ping) = spawn_with_grandchild(&mgr, "shell", true);
+        assert_eq!(priority(agent_ping), BELOW_NORMAL);
+        assert_eq!(priority(shell_ping), usual_priority());
+        // An agent started by hand in the Shell makes it an agent's terminal, until it leaves.
+        mgr.set_interrupt("shell", Some(b"\x1b"));
+        assert_eq!(priority(shell_ping), BELOW_NORMAL);
+        mgr.set_interrupt("shell", None);
+        assert_eq!(priority(shell_ping), usual_priority());
+        mgr.kill_all();
+        wait_exit(&agent);
+        wait_exit(&shell);
+    }
+
+    /// Off leaves an agent's processes alone, and a change reaches those that run, both ways. Whatever was changed,
+    /// closing the terminal ends them all.
+    #[test]
+    fn the_priority_setting_reaches_the_agents_that_run_and_the_tree_still_ends_with_its_terminal()
+    {
+        let mgr = PtyManager::default();
+        assert!(
+            mgr.set_low_priority(false),
+            "it changes what runs on Windows"
+        );
+        let (exited, ping) = spawn_with_grandchild(&mgr, "n", false);
+        assert_eq!(priority(ping), usual_priority());
+        mgr.set_low_priority(true);
+        assert_eq!(priority(ping), BELOW_NORMAL);
+        mgr.set_low_priority(false);
+        assert_eq!(priority(ping), usual_priority());
+        mgr.set_low_priority(true);
+        mgr.kill("n");
+        wait_exit(&exited);
+        let deadline = Instant::now() + Duration::from_secs(5);
+        while alive(ping, "ping") && Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(50));
+        }
+        let left = alive(ping, "ping");
+        // This test's own, if the terminal left it.
+        if left {
+            let _ = std::process::Command::new("taskkill")
+                .args(["/F", "/PID", &ping.to_string()])
+                .output();
+        }
+        assert!(!left, "ping {ping} outlived its terminal");
+    }
+
     /// What a terminal starts in a hidden console of its own lives outside its pseudo console, which closing it
     /// ends: a process PowerShell starts hidden, and the grandchild of a Node program (an agent's Bash tool, its
     /// dev server, an MCP server) that it starts with `windowsHide`. They stop with the terminal all the same.
@@ -923,6 +1037,7 @@ mod windows_tests {
             background = pings.into_iter().filter(|&pid| pid != helper).collect();
             app != 0 && helper != 0 && background.len() >= windowless
         });
+        let held = (priority(app), priority(helper));
         mgr.kill("win");
         wait_exit(&exited);
         let deadline = Instant::now() + Duration::from_secs(5);
@@ -936,6 +1051,8 @@ mod windows_tests {
             alive(app, "powershell"),
             alive(helper, "ping"),
         );
+        // The user's now: no longer slowed down with the agent's work.
+        let spared = (states.1 && states.2).then(|| (priority(app), priority(helper)));
         // This test's own: stopped here, whatever the terminal did.
         for pid in background.iter().copied().chain([app, helper]) {
             let _ = std::process::Command::new("taskkill")
@@ -947,6 +1064,8 @@ mod windows_tests {
             (false, true, true),
             "(a hidden ping alive, window alive, its helper alive), node: {node}"
         );
+        assert_eq!(held, (BELOW_NORMAL, BELOW_NORMAL));
+        assert_eq!(spared, Some((usual_priority(), usual_priority())));
     }
 
     /// Whether `pid` owns a visible top-level window, of whatever kind: what a test waits for before the kill.

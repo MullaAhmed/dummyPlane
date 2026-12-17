@@ -19,6 +19,8 @@ import { fleetAgentStore } from "@/fleet/fleetAgent";
 import { memoryStore } from "@/memory/memoryStore";
 import { projectsStore } from "@/store/projects";
 import { workspacesStore } from "@/store/workspaces";
+import { messages } from "@/i18n";
+import { settingsMessages } from "./messages";
 import { SettingsHost } from "./SettingsPage";
 import { openSettings, settingsPageStore } from "./settingsStore";
 import type { SettingsSectionId } from "./sections";
@@ -47,7 +49,7 @@ beforeEach(async () => {
   modelRouterStore.setState({ on: true, levels: {} });
   arrangeLayoutStore.setState({ layout: "grid" });
   finishAlertsStore.setState({ enabled: true });
-  subagentSettingsStore.setState({ terminals: true, maxSpawned: 6, stopFinished: true });
+  subagentSettingsStore.setState({ terminals: true, maxSpawned: 6, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
@@ -222,6 +224,17 @@ describe("Agents", () => {
     expect(options.map((option) => option.textContent)).toEqual(["2", "4", "6", "8", "12"]);
     await act(async () => options.find((option) => option.textContent === "12")!.click());
     expect(subagentSettingsStore.getState().maxSpawned).toBe(12);
+  });
+
+  it("turns the agents' low priority off with its box, and says when a change waits for the next start", async () => {
+    const content = await show("agents");
+    const row = () => content.querySelector<HTMLElement>('[data-setting="low-priority"]')!;
+    expect(row().textContent).toContain(messages(settingsMessages).hints.lowPriority);
+    await act(async () => row().querySelector<HTMLElement>('[role="checkbox"]')!.click());
+    expect(subagentSettingsStore.getState().lowPriority).toBe(false);
+    expect(saved).toContainEqual({ key: "agents.lowPriority", value: false });
+    await act(async () => subagentSettingsStore.setState({ lowPriorityLive: false }));
+    expect(row().textContent).toContain(messages(settingsMessages).hints.lowPriorityNextStart);
   });
 });
 

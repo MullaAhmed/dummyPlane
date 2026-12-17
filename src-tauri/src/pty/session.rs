@@ -82,6 +82,7 @@ impl Session {
         sink: Box<dyn OutputSink>,
         on_output: OnOutput,
         history: &[u8],
+        low_priority: bool,
     ) -> AppResult<Started> {
         let pair = native_pty_system().openpty(size).map_err(pty_err)?;
         let mut cmd = CommandBuilder::new(&plan.program);
@@ -94,8 +95,9 @@ impl Session {
             cmd.env_remove(key);
         }
         let child = pair.slave.spawn_command(cmd).map_err(pty_err)?;
-        // At once, before the process starts others: they join its tree.
-        let tree = ProcessTree::adopt(child.as_ref());
+        // At once, before the process starts others: they join its tree, and take its priority. The user's own Shell
+        // runs beside their other programs, until an agent runs in it (`runs_agent`).
+        let tree = ProcessTree::adopt(child.as_ref(), low_priority && !plan.watch_agents);
         // The child owns its end now; keeping ours open would delay EOF on exit.
         drop(pair.slave);
 
@@ -158,6 +160,17 @@ impl Session {
     /// The key an agent started by hand in this shell is interrupted with; none once it has left.
     pub fn set_interrupt(&self, key: Option<&'static [u8]>) {
         *lock(&self.interrupt) = key;
+    }
+
+    /// An agent runs in it: an agent's terminal, or a Shell while the agent started by hand in it is there.
+    fn runs_agent(&self) -> bool {
+        !self.watch_agents || lock(&self.interrupt).is_some()
+    }
+
+    /// The setting `low_priority` ("Run agents at low priority") as this terminal takes it, at once where the system allows it.
+    pub fn follow_priority(&self, low_priority: bool) {
+        self.tree
+            .set_low_priority(low_priority && self.runs_agent());
     }
 
     pub fn resize(&self, size: PtySize) -> AppResult<()> {

@@ -280,6 +280,8 @@ export function ptyInterrupt(nodeId: string): Promise<boolean> {
 
 export const ptyResize = (nodeId: string, cols: number, rows: number) => call<void>("pty_resize", { nodeId, cols, rows });
 export const ptyKill = (nodeId: string) => call<void>("pty_kill", { nodeId });
+/** "Run agents at low priority" (Rust's `set_agents_low_priority`). Resolves with whether the agents that run follow it at once, or only those that start from now on. */
+export const setAgentsLowPriority = (on: boolean) => call<boolean>("set_agents_low_priority", { on });
 export const ptyList = () => call<string[]>("pty_list");
 export const listAgents = () => call<AgentInfo[]>("list_agents");
 export const listOllamaModels = () => call<string[]>("list_ollama_models");

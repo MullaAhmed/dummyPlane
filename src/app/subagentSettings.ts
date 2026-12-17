@@ -3,12 +3,14 @@ import { createStore, useStore } from "zustand";
 import { messages } from "@/i18n";
 import { setSubagentTerminals } from "@/ipc/app";
 import { getSetting, setSetting } from "@/ipc/db";
+import { setAgentsLowPriority } from "@/ipc/pty";
 import { appMessages } from "./messages";
 
 const TERMINALS_KEY = "agents.subagentTerminals";
 const MAX_KEY = "agents.maxSpawned";
 const STOP_FINISHED_KEY = "agents.stopFinished";
 const STOP_IDLE_KEY = "agents.stopIdle";
+const LOW_PRIORITY_KEY = "agents.lowPriority";
 
 /** Sub-agents opened with spawn_agent that may run at once, all trees together. */
 export const DEFAULT_MAX_SPAWNED = 6;
@@ -35,9 +37,16 @@ interface SubagentSettings {
    * Off, idle agents run on.
    */
   stopIdle: boolean;
+  /**
+   * "Run agents at low priority": an agent's terminal and all it starts run below the user's own programs
+   * (Rust's `ProcessTree`). Off, they run beside them. A plain Shell always does.
+   */
+  lowPriority: boolean;
+  /** Whether the agents that run follow a change of it at once, as Rust answers: on Windows. Elsewhere it counts from their next start. */
+  lowPriorityLive: boolean;
 }
 
-export const subagentSettingsStore = createStore<SubagentSettings>()(() => ({ terminals: true, maxSpawned: DEFAULT_MAX_SPAWNED, stopFinished: true, stopIdle: true }));
+export const subagentSettingsStore = createStore<SubagentSettings>()(() => ({ terminals: true, maxSpawned: DEFAULT_MAX_SPAWNED, stopFinished: true, stopIdle: true, lowPriority: true, lowPriorityLive: true }));
 export const useSubagentSettings = <T,>(selector: (s: SubagentSettings) => T) => useStore(subagentSettingsStore, selector);
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -52,20 +61,37 @@ function pushToHooks(on: boolean) {
   return setSubagentTerminals(on).catch((error: unknown) => console.warn(`sub-agent terminals: ${message(error)}`));
 }
 
+/** Tells Rust the priority agents run at; a failure leaves its default (low). */
+async function pushPriority(on: boolean) {
+  try {
+    subagentSettingsStore.setState({ lowPriorityLive: (await setAgentsLowPriority(on)) !== false });
+  } catch (error) {
+    console.warn(`agents' priority: ${message(error)}`);
+  }
+}
+
 /** At boot. An unreadable setting keeps the defaults. */
 export async function loadSubagentSettings() {
   try {
-    const [terminals, max, stopFinished, stopIdle] = await Promise.all([
+    const [terminals, max, stopFinished, stopIdle, lowPriority] = await Promise.all([
       getSetting<unknown>(TERMINALS_KEY),
       getSetting<unknown>(MAX_KEY),
       getSetting<unknown>(STOP_FINISHED_KEY),
       getSetting<unknown>(STOP_IDLE_KEY),
+      getSetting<unknown>(LOW_PRIORITY_KEY),
     ]);
-    subagentSettingsStore.setState({ terminals: terminals !== false, maxSpawned: readMaxSpawned(max), stopFinished: stopFinished !== false, stopIdle: stopIdle !== false });
+    subagentSettingsStore.setState({
+      terminals: terminals !== false,
+      maxSpawned: readMaxSpawned(max),
+      stopFinished: stopFinished !== false,
+      stopIdle: stopIdle !== false,
+      lowPriority: lowPriority !== false,
+    });
   } catch (error) {
     console.warn(`sub-agent settings: ${message(error)}`);
   }
-  await pushToHooks(subagentSettingsStore.getState().terminals);
+  const { terminals, lowPriority } = subagentSettingsStore.getState();
+  await Promise.all([pushPriority(lowPriority), pushToHooks(terminals)]);
 }
 
 const saved = (key: string, value: unknown) =>
@@ -89,4 +115,9 @@ export async function setStopFinished(stopFinished: boolean) {
 export async function setStopIdle(stopIdle: boolean) {
   subagentSettingsStore.setState({ stopIdle });
   await saved(STOP_IDLE_KEY, stopIdle);
+}
+
+export async function setLowPriority(lowPriority: boolean) {
+  subagentSettingsStore.setState({ lowPriority });
+  await Promise.all([pushPriority(lowPriority), saved(LOW_PRIORITY_KEY, lowPriority)]);
 }

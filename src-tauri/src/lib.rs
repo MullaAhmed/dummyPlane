@@ -141,6 +141,7 @@ pub fn run() {
             commands::pty::pty_resize,
             commands::pty::pty_kill,
             commands::pty::pty_list,
+            commands::pty::set_agents_low_priority,
             commands::pty::get_scrollback,
             commands::pty::refresh_path,
             commands::pty::list_agents,

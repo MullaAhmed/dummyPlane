@@ -83,6 +83,13 @@ fn kill_tree(child: &mut Child) {
 /// hung up: a shell passes that on to its jobs, so a GUI app it started in its own group gets the hang-up too, and
 /// most close on it; one started through `open` (macOS) or `xdg-open`, or with `nohup` or `setsid`, is not in it.
 ///
+/// An agent's tree runs at a low priority (`adopt`, `set_low_priority`): twenty agents that build and test leave the
+/// processor to the person's own programs. On Windows the job holds its processes at below normal, so what they start
+/// follows, a process that asks for another priority is kept at it, and the whole tree changes at once while it runs.
+/// `SetPriorityClass` on the first process would be inherited too, by a windowed app it opens (`code .`) as well, but
+/// any process could leave it, and a change would have to catch each one that runs. Spared apps go back to normal as
+/// the tree ends. On macOS and Linux, the first process is given a nice value as it starts, which what it starts inherits.
+///
 /// A command run outside a terminal is stopped by `output_within` instead (`kill_tree`), only past its limit: a
 /// job closed after each run would also end the helpers it leaves running on purpose (a credential cache).
 pub struct ProcessTree {
@@ -116,8 +123,8 @@ impl Leader {
 
 impl ProcessTree {
     /// The tree of `child`, just spawned. One Windows does not let into a job is still ended alone, by its
-    /// `ChildKiller`, as before.
-    pub fn adopt(child: &dyn portable_pty::Child) -> Self {
+    /// `ChildKiller`, as before. `low_priority`: it runs below the user's own programs from its start.
+    pub fn adopt(child: &dyn portable_pty::Child, low_priority: bool) -> Self {
         #[cfg(windows)]
         {
             let job = child.as_raw_handle().and_then(|process| {
@@ -127,14 +134,37 @@ impl ProcessTree {
                     })
                     .ok()
             });
-            Self { job }
+            let tree = Self { job };
+            if low_priority {
+                tree.set_low_priority(true);
+            }
+            tree
         }
         #[cfg(unix)]
         {
+            if low_priority && let Some(pid) = child.process_id() {
+                be_nice(pid);
+            }
             Self {
                 leader: Leader::new(child.process_id()),
             }
         }
+    }
+
+    /// Whether `set_low_priority` reaches a tree that runs. Not on macOS and Linux, where a process needs rights of
+    /// its own to take a lower nice value back: there the priority is the one the tree started with.
+    pub const PRIORITY_IS_LIVE: bool = cfg!(windows);
+
+    /// Runs the tree below the user's own programs, or beside them again: at once, what it starts later included.
+    pub fn set_low_priority(&self, on: bool) {
+        #[cfg(windows)]
+        if let Some(job) = &self.job
+            && let Err(err) = job.set_low_priority(on)
+        {
+            log::warn!("a terminal's priority was not changed: {err}");
+        }
+        #[cfg(unix)]
+        let _ = on;
     }
 
     /// Ends every process of the tree. Idempotent: a tree already ended has none, and its group is hung up once.
@@ -155,22 +185,44 @@ impl ProcessTree {
     }
 }
 
+/// Gives `pid`, a process just spawned, the nice value the `nice` command gives: what it starts inherits it.
+#[cfg(unix)]
+fn be_nice(pid: u32) {
+    const PRIO_PROCESS: i32 = 0;
+    const NICE: i32 = 10;
+    unsafe extern "C" {
+        fn setpriority(which: i32, who: u32, prio: i32) -> i32;
+    }
+    // SAFETY: takes three numbers; the process is this one's child, not waited for yet, so the pid is still its own.
+    if unsafe { setpriority(PRIO_PROCESS, pid, NICE) } != 0 {
+        log::warn!(
+            "a terminal's priority was not lowered: {}",
+            io::Error::last_os_error()
+        );
+    }
+    // Linux weighs the terminals' sessions against each other first, where the kernel groups them (autogroup), and a nice
+    // value counts inside its session alone: the session's own is set too. A kernel without it has no such file.
+    #[cfg(target_os = "linux")]
+    let _ = std::fs::write(format!("/proc/{pid}/autogroup"), NICE.to_string());
+}
+
 #[cfg(windows)]
 mod job {
     use std::collections::{HashMap, HashSet};
     use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle, RawHandle};
+    use std::sync::Mutex;
 
     use windows_sys::Win32::Foundation::{CloseHandle, FILETIME, HANDLE, HWND, LPARAM};
     use windows_sys::Win32::System::JobObjects::{
-        AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob,
-        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOBOBJECT_BASIC_PROCESS_ID_LIST,
-        JOBOBJECT_EXTENDED_LIMIT_INFORMATION, JobObjectBasicProcessIdList,
-        JobObjectExtendedLimitInformation, QueryInformationJobObject, SetInformationJobObject,
-        TerminateJobObject,
+        AssignProcessToJobObject, CreateJobObjectW, IsProcessInJob, JOB_OBJECT_LIMIT,
+        JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, JOB_OBJECT_LIMIT_PRIORITY_CLASS,
+        JOBOBJECT_BASIC_PROCESS_ID_LIST, JOBOBJECT_EXTENDED_LIMIT_INFORMATION,
+        JobObjectBasicProcessIdList, JobObjectExtendedLimitInformation, QueryInformationJobObject,
+        SetInformationJobObject, TerminateJobObject,
     };
     use windows_sys::Win32::System::Threading::{
-        GetExitCodeProcess, GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION,
-        PROCESS_TERMINATE, TerminateProcess,
+        BELOW_NORMAL_PRIORITY_CLASS, GetExitCodeProcess, GetProcessTimes, NORMAL_PRIORITY_CLASS,
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_TERMINATE, TerminateProcess,
     };
     use windows_sys::Win32::UI::WindowsAndMessaging::{
         EnumWindows, GetClassNameW, GetWindowThreadProcessId, IsWindowVisible,
@@ -184,7 +236,12 @@ mod job {
 
     /// A job whose processes end when it is ended, but for the windowed apps it holds (`spared`); and all of them
     /// when its handle closes while it was never ended (a crash).
-    pub struct Job(HANDLE);
+    pub struct Job {
+        handle: HANDLE,
+        /// Held while the job's limits are read, changed and written back: a change of priority must not give back
+        /// the kill on close that the job's end just took away.
+        limits: Mutex<()>,
+    }
 
     /// A process of the job, as `spared` reads it.
     #[derive(Debug, Clone, Copy)]
@@ -215,20 +272,84 @@ mod job {
                 if handle.is_null() {
                     return Err(std::io::Error::last_os_error());
                 }
-                let job = Job(handle);
-                let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-                limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
-                let set = SetInformationJobObject(
-                    job.0,
-                    JobObjectExtendedLimitInformation,
-                    (&raw const limits).cast(),
-                    size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-                );
-                if set == 0 || AssignProcessToJobObject(job.0, process as HANDLE) == 0 {
+                let job = Job {
+                    handle,
+                    limits: Mutex::new(()),
+                };
+                job.write_limits(JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE, 0)?;
+                if AssignProcessToJobObject(job.handle, process as HANDLE) == 0 {
                     return Err(std::io::Error::last_os_error());
                 }
                 Ok(job)
             }
+        }
+
+        /// The job's limits: their flags and its priority class, the only ones it ever has.
+        fn read_limits(&self) -> std::io::Result<(JOB_OBJECT_LIMIT, u32)> {
+            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            // SAFETY: the handle is this job's; the limits are as long as the call is told.
+            let read = unsafe {
+                QueryInformationJobObject(
+                    self.handle,
+                    JobObjectExtendedLimitInformation,
+                    (&raw mut limits).cast(),
+                    size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                    std::ptr::null_mut(),
+                )
+            };
+            if read == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            let basic = limits.BasicLimitInformation;
+            Ok((basic.LimitFlags, basic.PriorityClass))
+        }
+
+        fn write_limits(&self, flags: JOB_OBJECT_LIMIT, priority: u32) -> std::io::Result<()> {
+            let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
+            limits.BasicLimitInformation.LimitFlags = flags;
+            limits.BasicLimitInformation.PriorityClass = priority;
+            // SAFETY: the handle is this job's; the limits are as long as the call is told.
+            let set = unsafe {
+                SetInformationJobObject(
+                    self.handle,
+                    JobObjectExtendedLimitInformation,
+                    (&raw const limits).cast(),
+                    size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
+                )
+            };
+            if set == 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        }
+
+        /// Holds the job's processes at below normal, those they start included, or lets them go back to normal. A job
+        /// that already ended is left alone: what it spared is the user's, and no longer the terminal's to slow down.
+        pub fn set_low_priority(&self, on: bool) -> std::io::Result<()> {
+            let _held = crate::sync::lock(&self.limits);
+            let (flags, _) = self.read_limits()?;
+            if flags & JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE == 0 {
+                return Ok(());
+            }
+            if on {
+                self.write_limits(
+                    flags | JOB_OBJECT_LIMIT_PRIORITY_CLASS,
+                    BELOW_NORMAL_PRIORITY_CLASS,
+                )
+            } else {
+                self.back_to_normal(flags).map(|_| ())
+            }
+        }
+
+        /// Takes the priority off the job whose limits are `flags`, and answers the flags left. A limit taken away
+        /// leaves its processes at the class it gave them, and theirs after them: they are brought back to normal first.
+        fn back_to_normal(&self, flags: JOB_OBJECT_LIMIT) -> std::io::Result<JOB_OBJECT_LIMIT> {
+            let without = flags & !JOB_OBJECT_LIMIT_PRIORITY_CLASS;
+            if without != flags {
+                self.write_limits(flags, NORMAL_PRIORITY_CLASS)?;
+                self.write_limits(without, 0)?;
+            }
+            Ok(without)
         }
 
         /// Ends the job's processes, its first one with exit code 1 as `TerminateProcess` did, but the apps with a
@@ -242,7 +363,7 @@ mod job {
                 let spared = spared(&infos, &windowed());
                 if spared.is_empty() {
                     // SAFETY: the handle is this job's, open until it drops.
-                    unsafe { TerminateJobObject(self.0, 1) };
+                    unsafe { TerminateJobObject(self.handle, 1) };
                     return;
                 }
                 kept = true;
@@ -285,7 +406,7 @@ mod job {
                         }
                         let handle = OwnedHandle::from_raw_handle(raw as RawHandle);
                         let mut inside: BOOL = 0;
-                        if IsProcessInJob(raw, self.0, &mut inside) == 0 || inside == 0 {
+                        if IsProcessInJob(raw, self.handle, &mut inside) == 0 || inside == 0 {
                             return None;
                         }
                         let mut code = 0u32;
@@ -323,7 +444,7 @@ mod job {
                 // SAFETY: the buffer is as long as the call is told, and aligned for the list it fills.
                 let read = unsafe {
                     QueryInformationJobObject(
-                        self.0,
+                        self.handle,
                         JobObjectBasicProcessIdList,
                         buffer.as_mut_ptr().cast(),
                         (buffer.len() * size_of::<usize>()) as u32,
@@ -345,18 +466,19 @@ mod job {
             }
         }
 
-        /// Its handle's closing no longer ends what it holds: the apps it spared stay open once the terminal is gone.
+        /// Its handle's closing no longer ends what it holds: the apps it spared stay open once the terminal is gone,
+        /// at the normal priority they would have had without it.
         fn spare_on_close(&self) {
-            let limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-            // SAFETY: the handle is this job's; the limits are as long as the call is told.
-            unsafe {
-                SetInformationJobObject(
-                    self.0,
-                    JobObjectExtendedLimitInformation,
-                    (&raw const limits).cast(),
-                    size_of::<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>() as u32,
-                )
-            };
+            let _held = crate::sync::lock(&self.limits);
+            let raised = self
+                .read_limits()
+                .and_then(|(flags, _)| self.back_to_normal(flags));
+            if let Err(err) = raised {
+                log::warn!("apps a terminal opened keep its low priority: {err}");
+            }
+            if let Err(err) = self.write_limits(0, 0) {
+                log::warn!("apps a terminal opened will close with it: {err}");
+            }
         }
     }
 
@@ -431,7 +553,7 @@ mod job {
     impl Drop for Job {
         fn drop(&mut self) {
             // SAFETY: closed once, here. What still runs in a job never ended ends with it (KILL_ON_JOB_CLOSE).
-            unsafe { CloseHandle(self.0) };
+            unsafe { CloseHandle(self.handle) };
         }
     }
 
@@ -445,6 +567,34 @@ mod job {
                 parent,
                 created,
             }
+        }
+
+        /// The kill on close survives every change of priority, and no change gives it back once the job let its apps go.
+        #[test]
+        fn a_change_of_priority_leaves_the_kill_on_close_as_it_is() {
+            let mut command = std::process::Command::new("ping");
+            crate::process::hide_window(&mut command)
+                .args(["-n", "30", "127.0.0.1"])
+                .stdout(std::process::Stdio::null());
+            let mut ping = command.spawn().unwrap();
+            let job = Job::holding(ping.as_raw_handle()).unwrap();
+            let flags = || job.read_limits().unwrap().0;
+            let mut seen = vec![flags()];
+            for on in [true, false, true, true] {
+                job.set_low_priority(on).unwrap();
+                seen.push(flags());
+            }
+            job.spare_on_close();
+            seen.push(flags());
+            job.set_low_priority(true).unwrap();
+            seen.push(flags());
+            let _ = ping.kill();
+            let _ = ping.wait();
+            let (kill, low) = (
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE,
+                JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_PRIORITY_CLASS,
+            );
+            assert_eq!(seen, [kill, low, kill, low, low, 0, 0]);
         }
 
         #[test]
