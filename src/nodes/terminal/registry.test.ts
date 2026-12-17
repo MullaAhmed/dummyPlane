@@ -20,6 +20,8 @@ import {
 import { reattachSession, relaunchSession, restoreSession, startSession } from "./session";
 import { nodesStore, sessionOf } from "@/store/nodes";
 import { NEXT_GRANT_MS, WEBGL_CAP, WEBGL_OFFSCREEN_MS, WEBGL_SETTLE_MS } from "./webglPool";
+import { clearDefaultCellGrounds } from "./webglFrost";
+import { xtermOptionsFor } from "./terminalTheme";
 
 /** Each xterm's key listener (`onKey`), for a test to type in it. */
 const keyListeners = vi.hoisted(() => new WeakMap<object, (event: { key: string; domEvent: KeyboardEvent }) => void>());
@@ -31,7 +33,10 @@ vi.mock("@xterm/xterm", () => ({
   Terminal: class {
     cols = 80;
     rows = 24;
-    options = {};
+    options: Record<string, unknown> = {};
+    constructor(options: Record<string, unknown> = {}) {
+      this.options = { ...options };
+    }
     unicode = { activeVersion: "" };
     loadAddon() {}
     open() {}
@@ -94,7 +99,10 @@ vi.mock("@xterm/addon-webgl", () => ({
 vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("@/app/theme", () => ({ currentPalette: () => "calm", themeStore: { subscribe: vi.fn() } }));
-vi.mock("./terminalTheme", () => ({ followPalette: vi.fn(), terminalThemeFor: vi.fn(() => ({})) }));
+// What the palette gives xterm, marked so a test can tell it was passed through as it is.
+const xtermColors = vi.hoisted(() => ({ allowTransparency: true, theme: { background: "#0B0B0E00" } }));
+vi.mock("./terminalTheme", () => ({ followPalette: vi.fn(), xtermOptionsFor: vi.fn(() => xtermColors) }));
+vi.mock("./webglFrost", () => ({ clearDefaultCellGrounds: vi.fn(() => true) }));
 vi.mock("./dprWatch", () => ({ watchDevicePixelRatio: vi.fn() }));
 vi.mock("./minimize", () => ({ onNewWork: vi.fn() }));
 vi.mock("@/ipc/pty", async (importOriginal) => ({
@@ -332,6 +340,20 @@ describe("WebGL", () => {
       mountTerminal(id, element, payload, 1);
       return { id, element };
     });
+
+  it("opens xterm with the palette's options, a frosted ground's allowTransparency and translucent background included", () => {
+    const [{ id }] = mount(1);
+    expect(xtermOptionsFor).toHaveBeenCalledWith("calm");
+    expect(xtermOf(id)!.options).toMatchObject({ allowTransparency: true, theme: { background: "#0B0B0E00" } });
+  });
+
+  it("readies each WebGL renderer it lends for a translucent ground: faint text and links on no opaque box (./webglFrost.ts)", () => {
+    vi.mocked(clearDefaultCellGrounds).mockClear();
+    mount(2);
+    settle();
+    expect(live()).toHaveLength(2);
+    expect(vi.mocked(clearDefaultCellGrounds).mock.calls.map(([addon]) => addon)).toEqual(live());
+  });
 
   it("draws a terminal on screen with WebGL once the view is still, not as it mounts", () => {
     const [{ id }] = mount(1);

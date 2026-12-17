@@ -187,12 +187,14 @@ describe("design tokens", () => {
   });
 
   it("lays the glass in index.css only under the Glass palette, and never on an ancestor of a pane", () => {
-    // Every rule that reads a --dp-glass-* or --dp-ground-* token is scoped to the Glass palette.
+    // Every rule that reads a --dp-glass-* or --dp-ground-* token is scoped to the Glass palette, or to frosted terminals,
+    // whose one gate holds under Glass alone (nodes/terminal/frost.ts) and which give the node blur a fallback of their own.
     const bare = index.replace(/\/\*[\s\S]*?\*\//g, "");
     for (const [, selectors, body] of bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
       if (!/--dp-(glass|ground)-/.test(body)) continue;
       for (const selector of topLevel(selectors)) {
-        expect(selector, "a glass rule").toMatch(/^:root\[data-palette="glass"\]/);
+        expect(selector, "a glass rule").toMatch(/^:root\[data-palette="glass"\]|^:root\[data-terminal-frost\]/);
+        if (selector.startsWith(":root[data-terminal-frost]")) expect(body).not.toMatch(/var\(--dp-(glass|ground)-[\w-]+\)/);
       }
     }
     // The ground's picture and its blur are on a pseudo-element under everything: .dp-ambient itself, the ancestor of

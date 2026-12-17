@@ -202,7 +202,7 @@
    role, the status colors and the ink on the inner tints keep 4.5:1. At the default Opacity (60%) and below that takes
    more than the tint's density: src/theme/glass.ts lifts the quieter inks and weakens the inner tints as
    the Opacity falls, ground.ts writes the result on <html> and legibility.test.ts composes it. The values below are
-   the starting ones: the Opacity and Frost sliders' defaults, and the inks and tints before any lift. Terminal bodies stay opaque. No glows, no colored shadows: one neutral shadow
+   the starting ones: the Opacity and Frost sliders' defaults, and the inks and tints before any lift. Terminal bodies are frosted apart (index.css, src/nodes/terminal/frost.ts), the terminal colour at the opacity the user sets, its ink held at 4.5:1 at the least of it. No glows, no colored shadows: one neutral shadow
    under what floats (menus, popovers, dialogs). */
 :root[data-palette="glass"] {
   color-scheme: dark;

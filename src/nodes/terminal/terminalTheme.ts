@@ -26,6 +26,7 @@
 import type { ITheme } from "@xterm/xterm";
 import type { StoreApi } from "zustand";
 import type { ThemeChoice } from "@/app/theme";
+import { frostsTerminals } from "./frost";
 
 /** Every color xterm draws with, but the overview ruler (off) and the 256-color cube (xterm's, by index). */
 export type TerminalTheme = Required<Omit<ITheme, "overviewRulerBorder" | "extendedAnsi">>;
@@ -98,18 +99,44 @@ export function terminalThemeFor(palette: ThemeChoice): TerminalTheme {
   return { ...TERMINAL_THEMES[palette] };
 }
 
+/** What xterm takes from the palette: its colours, and whether its ground may be translucent. */
+export interface XtermColors {
+  allowTransparency: boolean;
+  theme: TerminalTheme;
+}
+
+/**
+ * The options xterm opens with and follows. Where terminals are frosted (./frost.ts) xterm paints no ground: its
+ * background is the terminal colour at alpha 0, not `transparent`, as xterm writes inverse text in that colour made
+ * opaque; allowTransparency has its WebGL renderer draw glyphs on nothing rather than on that colour. The body's CSS
+ * lays the tint and the blur, so the opacity the user sets changes CSS alone. The palette's theme is left as it is:
+ * the subagents' transcripts and the legibility tests read its background.
+ */
+export function xtermOptionsFor(palette: ThemeChoice): XtermColors {
+  const theme = terminalThemeFor(palette);
+  if (!frostsTerminals(palette)) return { allowTransparency: false, theme };
+  return { allowTransparency: true, theme: { ...theme, background: `${theme.background}00` } };
+}
+
 /**
  * Every terminal follows the palette: when the choice changes, each terminal
- * `terminals()` lists gets the new theme at once, all of it (xterm applies
- * option changes live). Returns the unsubscribe function.
+ * `terminals()` lists gets the new options at once, the whole theme (xterm
+ * applies option changes live). xterm 6 takes allowTransparency live too: only
+ * the WebGL renderer reads it, in its glyph atlas, which it builds again on any
+ * option change. It goes first, so the theme's change builds the atlas with
+ * both. Returns the unsubscribe function.
  */
 export function followPalette<S extends { choice: ThemeChoice }>(
   store: StoreApi<S>,
-  terminals: () => Iterable<{ options: { theme?: ITheme } }>,
+  terminals: () => Iterable<{ options: { theme?: ITheme; allowTransparency?: boolean } }>,
 ): () => void {
   return store.subscribe((state, previous) => {
     if (state.choice === previous.choice) return;
-    for (const term of terminals()) term.options.theme = terminalThemeFor(state.choice);
+    for (const term of terminals()) {
+      const { allowTransparency, theme } = xtermOptionsFor(state.choice);
+      if ((term.options.allowTransparency ?? false) !== allowTransparency) term.options.allowTransparency = allowTransparency;
+      term.options.theme = theme;
+    }
   });
 }
 

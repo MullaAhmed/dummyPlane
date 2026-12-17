@@ -3,6 +3,8 @@ import { expect, it, vi } from "vitest";
 // Slow under the load of the full suite: this file's tests get their own timeout.
 vi.setConfig({ testTimeout: 30_000 });
 import { TABS_HEIGHT, TITLE_BAR_HEIGHT, TOP_ROW_HEIGHT } from "@/shell/layout";
+import { PALETTES, type ThemeChoice } from "@/app/theme";
+import { frostsTerminals } from "@/nodes/terminal/frost";
 import { readSource, sourceFiles } from "./cssBlocks";
 
 const index = readSource("index.css");
@@ -27,19 +29,27 @@ it("puts menus, popovers, lists, dialogs and toasts on opaque raised surfaces", 
 const DIAL_GLASS = /\.dp-dial-glass \{\s*-webkit-backdrop-filter: var\(--dp-dial-glass\);\s*backdrop-filter: var\(--dp-dial-glass\);\s*\}/;
 /** The Glass palette's own rules and blocks (index.css, tokens.css), the user's other choice: each scoped to that palette. */
 const GLASS_PALETTE = /:root\[data-palette="glass"\][^{]*\{[^}]*\}/g;
+/**
+ * Frosted terminals' rules (index.css): keyed on the root's data-terminal-frost, which their one gate writes
+ * (src/nodes/terminal/frost.ts), in the Glass palette alone for now (theme.test.ts writes the attribute, below the gate).
+ */
+const TERMINAL_FROST = /:root\[data-terminal-frost\][^{]*\{[^}]*\}/g;
 /** The one other place that draws the Glass palette's pane: the Themes section's preview of the background, shown under Glass only. */
 const GLASS_PREVIEW = "settings/sections/BackgroundSection.tsx";
 /** The two that write the Glass palette's tokens, never a rule: the module that works them out (Frost, Opacity, the lifted inks) and the first paint that sets them before the app loads. Both under Glass only. */
 const GLASS_WRITERS = ["theme/glass.ts", "../public/first-paint.js"];
 
-it("blurs nothing but the radial dial's glass and the Glass palette's panes, and has no transparency switch: every other surface of the app is opaque", () => {
+it("blurs nothing but the radial dial's glass, the Glass palette's panes and its frosted terminals, and has no transparency switch: every other surface of the app is opaque", () => {
   const files: Record<string, string> = { ...sourceFiles(), "../public/first-paint.js": readSource("../public/first-paint.js") };
   expect(files["index.css"]).toMatch(DIAL_GLASS);
   expect(files["index.css"]).toMatch(GLASS_PALETTE);
+  expect(files["index.css"]).toMatch(TERMINAL_FROST);
+  // The frosted terminals' gate holds in the Glass palette alone.
+  expect((Object.keys(PALETTES) as ThemeChoice[]).filter(frostsTerminals)).toEqual(["glass"]);
   for (const [file, text] of Object.entries(files)) {
     if (file === GLASS_PREVIEW || GLASS_WRITERS.includes(file)) continue;
     const code = /\.css$/.test(file) ? text.replace(/\/\*[\s\S]*?\*\//g, "") : text;
-    const rest = file === "index.css" ? code.replace(DIAL_GLASS, "").replace(GLASS_PALETTE, "") : file === "theme/tokens.css" ? code.replace(GLASS_PALETTE, "") : code;
+    const rest = file === "index.css" ? code.replace(DIAL_GLASS, "").replace(GLASS_PALETTE, "").replace(TERMINAL_FROST, "") : file === "theme/tokens.css" ? code.replace(GLASS_PALETTE, "") : code;
     expect(rest, file).not.toMatch(/backdrop-filter|backdrop-blur|data-transparency|prefers-reduced-transparency|--dp-blur|--dp-glass|--dp-head\b|setTransparency/);
   }
   // The preview wears the palette's own tokens, nothing of its own.

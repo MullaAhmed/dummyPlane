@@ -15,6 +15,7 @@ import {
   themeStore,
   type ThemeChoice,
 } from "./theme";
+import { frostsTerminals } from "@/nodes/terminal/frost";
 
 const root = document.documentElement;
 
@@ -23,6 +24,7 @@ beforeEach(() => {
   delete root.dataset.palette;
   delete root.dataset.theme;
   delete root.dataset.transparency;
+  root.removeAttribute("data-terminal-frost");
   localStorage.clear();
 });
 afterEach(() => {
@@ -95,6 +97,18 @@ describe("startTheme", () => {
       themeStore.setState({ choice });
       expect(root.dataset.transparency, choice).toBeUndefined();
     }
+  });
+
+  it("marks the root for frosted terminals exactly while their gate holds: Glass, for now (nodes/terminal/frost.ts)", () => {
+    startTheme();
+    for (const choice of Object.keys(PALETTES) as ThemeChoice[]) {
+      themeStore.setState({ choice });
+      expect(root.hasAttribute("data-terminal-frost"), choice).toBe(frostsTerminals(choice));
+    }
+    themeStore.setState({ choice: "glass" });
+    expect(root.hasAttribute("data-terminal-frost")).toBe(true);
+    themeStore.setState({ choice: "calm" });
+    expect(root.hasAttribute("data-terminal-frost")).toBe(false);
   });
 });
 

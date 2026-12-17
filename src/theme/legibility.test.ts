@@ -882,3 +882,58 @@ describe("the Glass palette's panes read over any picture (tokens.css, index.css
     expect(t["--dp-glass-hover-tone"]).toBe(t["--dp-text"]);
   });
 });
+
+describe("a frosted terminal's ink reads over any picture, down to the least opacity the user may set (index.css, nodes/terminal/frost.ts)", () => {
+  const t = cssBlock(tokens, PALETTES.glass);
+  const index = readSource("index.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  /** The Terminal opacity slider's floor and its default (Settings › Themes, --dp-terminal-opacity on the root). */
+  const OPACITIES = { "the slider's floor": 0.5, "the default": 0.85 };
+  /**
+   * What can lie behind a terminal's body: the brightest and the darkest picture under the least scrim Dim allows, and
+   * the canvas alone. White is the bound, as for the panes: a blur never makes a picture brighter; (242,240,234) is the
+   * lightest of a real photograph's whites, kept for the figure the card quotes.
+   */
+  const grounds = async () => {
+    const { GROUND_DIM_MIN } = await import("@/app/ground");
+    const canvas = t["--dp-canvas"];
+    return {
+      "white picture": blend("#FFFFFF", canvas, GROUND_DIM_MIN),
+      "paper-white picture": blend("#F2F0EA", canvas, GROUND_DIM_MIN),
+      "black picture": blend("#000000", canvas, GROUND_DIM_MIN),
+      canvas,
+    };
+  };
+
+  it("lays the terminal colour at the opacity the user sets over the nodes' blur, xterm's viewport cleared, the frame clear", () => {
+    const body = /:root\[data-terminal-frost\] \[data-terminal-body\] \{([^}]*)\}/.exec(index);
+    expect(body, "the frosted body's rule").not.toBeNull();
+    expect(body![1]).toContain("background-color: color-mix(in srgb, var(--dp-terminal) calc(var(--dp-terminal-opacity, 0.85) * 100%), transparent);");
+    expect(body![1]).toContain("-webkit-backdrop-filter: var(--dp-glass-blur-node, blur(12px) saturate(1.3));");
+    expect(body![1]).toContain("backdrop-filter: var(--dp-glass-blur-node, blur(12px) saturate(1.3));");
+    expect(t["--dp-glass-blur-node"]).toBe("blur(12px) saturate(1.3)");
+    // Every xterm under the gate draws on what its host paints: a Fleet's session area keeps its opaque body.
+    expect(index).toMatch(/:root\[data-terminal-frost\] \.xterm \.xterm-viewport \{\s*background-color: transparent;\s*\}/);
+    expect(readSource("nodes/fleet/FleetNode.tsx")).toContain('className={cn(TERMINAL_BODY, "min-h-30 bg-dp-terminal")}');
+    expect(index).toMatch(/:root\[data-terminal-frost\] :is\(\[data-terminal\], \[data-subagent\]\) \{\s*background-color: transparent;\s*\}/);
+    // Unfrosted, Glass keeps the body opaque, and a subagent's transcript is a terminal's body too.
+    expect(index).toMatch(/:root\[data-palette="glass"\] \[data-terminal-body\] \{\s*background-color: var\(--dp-terminal\);\s*\}/);
+    expect(index.indexOf(":root[data-terminal-frost] [data-terminal-body] {")).toBeGreaterThan(index.indexOf(':root[data-palette="glass"] [data-terminal-body] {'));
+    expect(readSource("nodes/subagent/SubagentNode.tsx")).toMatch(/ref=\{scrollRef\}\s*data-terminal-body=""/);
+    expect(readSource("nodes/terminal/TerminalNode.tsx")).toContain('data-terminal-body=""');
+  });
+
+  it("keeps the terminal's own text at 4.5:1 on its body over the brightest picture, at the slider's floor and at the default", async () => {
+    const { TERMINAL_THEMES } = await import("@/nodes/terminal/terminalTheme");
+    const ink = TERMINAL_THEMES.glass.foreground;
+    expect(TERMINAL_THEMES.glass.background).toBe(t["--dp-terminal"]);
+    for (const [ground, hex] of Object.entries(await grounds())) {
+      for (const [at, opacity] of Object.entries(OPACITIES)) {
+        expect(contrast(ink, blend(hex, t["--dp-terminal"], opacity)), `the ink at ${at} over the ${ground}`).toBeGreaterThanOrEqual(4.5);
+      }
+    }
+    // The card's figures: the ink over the white picture's frosted body.
+    const white = (await grounds())["white picture"];
+    expect(contrast(ink, blend(white, t["--dp-terminal"], 0.5))).toBeCloseTo(6.1, 1);
+    expect(contrast(ink, blend(white, t["--dp-terminal"], 0.85))).toBeCloseTo(14.2, 1);
+  });
+});

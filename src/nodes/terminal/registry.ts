@@ -9,7 +9,8 @@ import { nodesStore, sessionOf } from "@/store/nodes";
 import { isRestarting, isRunning, statusOf, terminalStatusStore } from "@/store/terminalStatus";
 import { createAutostart } from "./autostart";
 import { currentPalette, themeStore } from "@/app/theme";
-import { followPalette, terminalThemeFor } from "./terminalTheme";
+import { followPalette, xtermOptionsFor } from "./terminalTheme";
+import { clearDefaultCellGrounds } from "./webglFrost";
 import { watchDevicePixelRatio } from "./dprWatch";
 import { BASE_FONT_SIZE, canvasMeasure, fontFor, gridFor, renderZoom, type FontMeasure } from "./crisp";
 import { bufferText } from "./bufferText";
@@ -100,7 +101,8 @@ function create(nodeId: string): Entry {
     cursorBlink: true,
     fontFamily: FONT_FAMILY,
     fontSize: BASE_FONT_SIZE,
-    theme: terminalThemeFor(currentPalette()),
+    // Its colours, and in a palette whose terminals are frosted a ground left to the body's CSS (./frost.ts).
+    ...xtermOptionsFor(currentPalette()),
     windowsPty: { backend: "conpty" },
     // OSC 8 hyperlinks (Claude Code's) open through the same door as the addon's, with no prompt (./links.ts).
     linkHandler: terminalLinkHandler,
@@ -185,6 +187,8 @@ function attachWebgl(nodeId: string, entry: Entry): boolean {
       webglPool.lost(nodeId);
     });
     entry.term.loadAddon(webgl);
+    // On a frosted ground, faint text and links would stand on opaque boxes (./webglFrost.ts); once for all renderers.
+    clearDefaultCellGrounds(webgl);
     entry.webgl = webgl;
     return true;
   } catch {

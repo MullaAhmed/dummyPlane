@@ -2,6 +2,7 @@ import { toastError } from "@/lib/errorToast";
 import { createStore, useStore } from "zustand";
 import { messages } from "@/i18n";
 import { getSetting, setSetting } from "@/ipc/db";
+import { frostsTerminals, TERMINAL_FROST_ATTRIBUTE } from "@/nodes/terminal/frost";
 import { loadGroundSettings, startGround } from "./ground";
 import { appMessages } from "./messages";
 
@@ -79,6 +80,8 @@ export function applyTheme(root: HTMLElement = document.documentElement) {
   root.dataset.palette = choice;
   root.dataset.theme = scheme;
   root.style.colorScheme = scheme;
+  // Frosted terminals: index.css keys their bodies on it, written from their one gate (nodes/terminal/frost.ts).
+  root.toggleAttribute(TERMINAL_FROST_ATTRIBUTE, frostsTerminals(choice));
 }
 
 /** At startup, before the first render: keeps the root in step with the store. */
