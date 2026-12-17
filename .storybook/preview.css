@@ -1,0 +1,4 @@
+/* The app's stylesheet, whole (Tailwind 4, the tokens, the fonts, the palettes' rules), plus the classes used only by
+   Storybook's own files (decorators, blocks): Tailwind scans .storybook too. Nothing of the app is restyled here. */
+@import "../src/index.css";
+@source "./";

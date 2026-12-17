@@ -22,9 +22,10 @@
 
     "paths": {
       "@/*": ["./src/*"],
+      "@sb/*": ["./.storybook/*"],
       "@openuidev/devtools": ["./src/openui/devtoolsStub.ts"]
     }
   },
-  "include": ["src"],
+  "include": ["src", ".storybook"],
   "references": [{ "path": "./tsconfig.node.json" }]
 }

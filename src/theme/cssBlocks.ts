@@ -14,11 +14,14 @@ export function readSource(pathInSrc: string): string {
   return readFileSync(join(SRC, pathInSrc), "utf8");
 }
 
-/** Test helper: every `.ts`, `.tsx` and `.css` file of `src/` but the tests, by path, as text. */
+/**
+ * Test helper: every `.ts`, `.tsx` and `.css` file of `src/` but the tests and the Storybook stories (`*.stories.tsx`,
+ * which show the app and are no part of it), by path, as text.
+ */
 export function sourceFiles(): Record<string, string> {
   const files = readdirSync(SRC, { recursive: true, encoding: "utf8" })
     .map((path) => path.replace(/\\/g, "/"))
-    .filter((path) => /\.(ts|tsx|css)$/.test(path) && !/\.test\.tsx?$/.test(path));
+    .filter((path) => /\.(ts|tsx|css)$/.test(path) && !/\.(test|stories)\.tsx?$/.test(path));
   return Object.fromEntries(files.map((path) => [path, readFileSync(join(SRC, path), "utf8")]));
 }
 
