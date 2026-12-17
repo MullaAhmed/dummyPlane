@@ -25,7 +25,7 @@ export const skillsMessages = defineMessages({
   retry: "Try again",
   skipped: (count: number) => `${plural(count, "folder", "folders")} left out: no readable SKILL.md, or past the limits`,
   emptyTitle: "No skills yet",
-  emptyBody: "A skill is a procedure an agent follows for one kind of work. Yours live in .dummyplane/skills, and every agent here can use them",
+  emptyBody: "A skill is a procedure an agent follows for one kind of work. Yours live in .dummyplane/skills; an agent that does not read it takes a copy (Copy to…)",
   newSkill: "New skill",
   pickSkill: "Pick a skill",
   listLabel: "Skills of this repo",

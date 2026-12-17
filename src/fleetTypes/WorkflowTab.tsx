@@ -139,7 +139,7 @@ export function WorkflowTab(props: { projectId: string; type: FleetType; presets
                             <span className="w-full truncate text-(length:--text-ui) font-medium text-dp-text" title={r.name}>
                               {r.name}
                             </span>
-                            <span className="w-full truncate text-xs text-dp-text-3">{laneFacts(r, props.presets, props.presetsReady, t)}</span>
+                            <span className="w-full text-xs text-pretty text-dp-text-3">{laneFacts(r, props.presets, props.presetsReady, t)}</span>
                           </button>
                         </th>
                         {type.phases.length === 0 ? (
