@@ -1,4 +1,4 @@
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use tempfile::TempDir;
 
@@ -368,4 +368,36 @@ fn a_worktree_finds_its_main_checkout_s_skills() {
     let other = root.path().join("other");
     std::fs::create_dir_all(other.join(".git")).unwrap();
     assert_eq!(project_for_cwd(&other), None);
+}
+
+#[test]
+fn an_edit_keeps_the_front_matter_the_editor_does_not_show() {
+    let project = TempDir::new().unwrap();
+    let p = project.path();
+    skill_in(
+        p,
+        ".dummyplane/skills",
+        "review",
+        "---\nname: review\ndescription: >\n  Old, over\n  two lines.\nallowed-tools:\n  - Bash(git diff *)\nlicense: MIT\n---\n\nOld body.\n",
+    );
+    let opened = read(p, Source::Dummyplane, "review").unwrap();
+    saved(write(p, "review", "New.", "New body.", Some(&opened.version)).unwrap());
+    let text = std::fs::read_to_string(p.join(".dummyplane/skills/review/SKILL.md")).unwrap();
+    assert_eq!(
+        text,
+        "---\nname: review\ndescription: New.\nallowed-tools:\n  - Bash(git diff *)\nlicense: MIT\n---\n\nNew body.\n"
+    );
+}
+
+#[test]
+fn a_skill_s_folder_is_said_as_the_project_names_it() {
+    let project = TempDir::new().unwrap();
+    let p = project.path();
+    skill_in(p, ".dummyplane/skills", "deploy", "Go.");
+    let opened = read(p, Source::Dummyplane, "deploy").unwrap();
+    assert_eq!(
+        PathBuf::from(&opened.path),
+        p.join(".dummyplane").join("skills").join("deploy")
+    );
+    assert!(!opened.path.starts_with(r"\\?\"), "{}", opened.path);
 }

@@ -1884,4 +1884,24 @@ mod tests {
             json!({ "skills": ["a"], "mcpServers": [] })
         );
     }
+
+    #[test]
+    fn a_pick_names_the_project_s_own_skills_as_it_names_any_other() {
+        let (_root, places) = claude_places();
+        for name in ["notes", "audit"] {
+            let dir = places.cwd.join(".dummyplane").join("skills").join(name);
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("SKILL.md"), "Go.").unwrap();
+        }
+        let extras = for_claude(
+            &pick(Some(&["dummyplane:notes"]), None, None),
+            None,
+            &places,
+        )
+        .unwrap();
+        let settings = extras.settings.unwrap();
+        // What is on is what the launch copies into the session's plugin (`skills::session_plugin`).
+        assert_eq!(settings["skillOverrides"]["dummyplane:notes"], json!("on"));
+        assert_eq!(settings["skillOverrides"]["dummyplane:audit"], json!("off"));
+    }
 }

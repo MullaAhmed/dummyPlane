@@ -2676,4 +2676,31 @@ mod tests {
             Path::new("D:/Projects/other")
         ));
     }
+
+    #[test]
+    fn lists_the_project_s_own_skills_as_dummyplane_s_switchable_like_any_other() {
+        let f = fixture();
+        put(
+            &f.places
+                .cwd
+                .join(".dummyplane/skills/release-notes/SKILL.md"),
+            "---\nname: release-notes\ndescription: Notes.\n---\nGo.",
+        );
+        put(
+            &f.places.cwd.join(".dummyplane/skills/audit/SKILL.md"),
+            "Go.",
+        );
+        put_json(
+            &f.places.config.join("settings.json"),
+            json!({ "skillOverrides": { "dummyplane:audit": "off" } }),
+        );
+        let found = list(&f.places);
+        let item = |id: &str| found.skills.iter().find(|i| i.id == id).unwrap().clone();
+        let notes = item("dummyplane:release-notes");
+        assert_eq!(notes.source, Source::App);
+        assert_eq!(notes.fixed, None);
+        assert!(notes.enabled);
+        assert_eq!(notes.description.as_deref(), Some("Notes."));
+        assert!(!item("dummyplane:audit").enabled);
+    }
 }

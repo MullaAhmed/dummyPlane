@@ -27,7 +27,7 @@ use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::memory;
 use crate::pty::shell::{
-    Agent, AgentHooks, ClaudeLaunch, CodexLaunch, find_git_bash, usable_add_dir, which_locate,
+    Agent, AgentHooks, ClaudeLaunch, CodexLaunch, Role, find_git_bash, usable_add_dir, which_locate,
 };
 use crate::skills;
 use crate::sync::lock;
@@ -591,8 +591,12 @@ fn skills_project(app: &AppHandle, node_id: &str, cwd: &std::path::Path) -> Opti
         .or_else(|| skills::project_for_cwd(cwd))
 }
 
-/// What a session without the skills' plugin is told of the project's skills (`skills::prompt_block`).
-fn skills_block(project: Option<&std::path::Path>) -> Option<String> {
+/// What a session without the skills' plugin is told of the project's skills (`skills::prompt_block`). A Manager runs
+/// the board and follows no skill: it has no `skills` tool either.
+fn skills_block(project: Option<&std::path::Path>, role: Role) -> Option<String> {
+    if role == Role::Manager {
+        return None;
+    }
     project.and_then(skills::prompt_block)
 }
 
@@ -707,25 +711,29 @@ pub fn hooks_for(
             // The project's own skills, as a plugin of this session (`--plugin-dir`): a copy of each one the launch's
             // final `skillOverrides` (the user's, the terminal's choice, a preset, a pick) does not turn off, as
             // Claude itself would not turn a plugin's skill off by them.
-            let plugin_dir = project.as_deref().and_then(|project| {
-                let mut overrides = places
-                    .as_ref()
-                    .map(extensions::skill_overrides)
-                    .unwrap_or_default();
-                if let Some(Value::Object(patch)) =
-                    extensions.as_ref().and_then(|s| s.get("skillOverrides"))
-                {
-                    overrides.extend(patch.clone());
-                }
-                let on = |id: &str| overrides.get(id).and_then(Value::as_str) != Some("off");
-                if !hooks_server::valid_node_id(node_id) {
-                    return None;
-                }
-                skills::session_plugin(&state.skills_dir, node_id, project, on)
-                    .inspect_err(|err| log::error!("skills of {node_id} not copied: {err}"))
-                    .ok()
-                    .flatten()
-            });
+            // Not a Manager's: it runs the board and follows no skill.
+            let plugin_dir = project
+                .as_deref()
+                .filter(|_| role != Role::Manager)
+                .and_then(|project| {
+                    let mut overrides = places
+                        .as_ref()
+                        .map(extensions::skill_overrides)
+                        .unwrap_or_default();
+                    if let Some(Value::Object(patch)) =
+                        extensions.as_ref().and_then(|s| s.get("skillOverrides"))
+                    {
+                        overrides.extend(patch.clone());
+                    }
+                    let on = |id: &str| overrides.get(id).and_then(Value::as_str) != Some("off");
+                    if !hooks_server::valid_node_id(node_id) {
+                        return None;
+                    }
+                    skills::session_plugin(&state.skills_dir, node_id, project, on)
+                        .inspect_err(|err| log::error!("skills of {node_id} not copied: {err}"))
+                        .ok()
+                        .flatten()
+                });
             let extensions = claude_settings::with_output_style(extensions, style.named.as_deref());
             // A fleet or a Manager reads no MCP configuration but its own file (`--strict-mcp-config`):
             // the servers its MCP tab leaves on go into that file. So does a sub-agent with an MCP pick.
@@ -820,7 +828,7 @@ pub fn hooks_for(
             let role = launch.role;
             let prompt = skills::with_block(
                 &memory::with_block(&codex_prompt(launch), memory.as_deref()),
-                skills_block(project.as_deref()).as_deref(),
+                skills_block(project.as_deref(), launch.role).as_deref(),
             );
             let profile = codex_profile::Profile {
                 mcp_url: &server.mcp_url(),
@@ -876,7 +884,11 @@ pub fn hooks_for(
             node_id,
             launch,
             memory.as_deref(),
-            skills_block(project.as_deref()).as_deref(),
+            skills_block(
+                project.as_deref(),
+                launch.map(|l| l.role).unwrap_or_default(),
+            )
+            .as_deref(),
         ),
         Agent::Qwen => AgentHooks::default(),
         Agent::Cursor => AgentHooks::default(),

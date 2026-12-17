@@ -3732,4 +3732,32 @@ mod tests {
         }
         std::fs::write(&out, serde_json::to_vec_pretty(&plans).unwrap()).unwrap();
     }
+
+    #[test]
+    fn a_claude_launch_takes_the_project_s_skills_as_a_plugin_of_its_session() {
+        let hooks = AgentHooks {
+            plugin_dir: Some(PathBuf::from(r"C:\data\skills-plugin\n1")),
+            ..tooled()
+        };
+        let line = agent_command(
+            &spec(Agent::Claude, claude(ClaudeMode::Resume, "")),
+            ShellSyntax::PowerShell,
+            &hooks,
+        )
+        .unwrap()
+        .unwrap();
+        assert!(
+            line.contains(r" --append-system-prompt-file 'C:\data\mcp\n1.md' --plugin-dir 'C:\data\skills-plugin\n1' --resume "),
+            "{line}"
+        );
+        // Without the project's skills, none.
+        let plain = agent_command(
+            &spec(Agent::Claude, claude(ClaudeMode::Resume, "")),
+            ShellSyntax::PowerShell,
+            &tooled(),
+        )
+        .unwrap()
+        .unwrap();
+        assert!(!plain.contains("--plugin-dir"), "{plain}");
+    }
 }

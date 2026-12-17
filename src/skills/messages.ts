@@ -13,7 +13,7 @@ export const skillsMessages = defineMessages({
   },
   /** Who gets a skill of each folder, under its name in the detail. */
   reach: {
-    dummyplane: "Every agent of this repo gets it, unless its preset leaves it out",
+    dummyplane: "Agents without a preset get it; a preset must tick it",
     other: "The agent CLIs that read this folder find it on their own",
   },
   noProjectTitle: "No project open",

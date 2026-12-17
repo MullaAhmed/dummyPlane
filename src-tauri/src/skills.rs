@@ -282,13 +282,49 @@ fn yaml_scalar(text: &str) -> String {
 }
 
 /// The SKILL.md dummyPlane writes: its front matter from the name and description, then the instructions.
+#[cfg(test)]
 pub fn skill_text(name: &str, description: &str, body: &str) -> String {
+    skill_text_with(name, description, &[], body)
+}
+
+/// The same, keeping `kept`, the other lines of a front matter it replaces (`allowed-tools`, `license`…), after them.
+fn skill_text_with(name: &str, description: &str, kept: &[String], body: &str) -> String {
     let description = description.split_whitespace().collect::<Vec<_>>().join(" ");
     let body = body.trim_matches(['\r', '\n']);
-    format!(
-        "---\nname: {name}\ndescription: {}\n---\n\n{body}\n",
-        yaml_scalar(&description)
-    )
+    let mut front = format!("name: {name}\ndescription: {}\n", yaml_scalar(&description));
+    for line in kept {
+        front.push_str(line);
+        front.push('\n');
+    }
+    format!("---\n{front}---\n\n{body}\n")
+}
+
+/// A front matter's lines but its `name` and `description` (with their continuation lines), as they are.
+fn other_front_lines(text: &str) -> Vec<String> {
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let mut lines = text.lines();
+    if lines.next().map(str::trim_end) != Some("---") {
+        return Vec::new();
+    }
+    let mut kept = Vec::new();
+    let mut skipping = false;
+    for line in lines {
+        if line.trim_end() == "---" {
+            return kept;
+        }
+        let top = line.starts_with(|c: char| c.is_ascii_alphanumeric() || c == '_' || c == '-')
+            && !line.starts_with("- ")
+            && line.contains(':');
+        if top {
+            let key = line.split(':').next().unwrap_or_default().trim();
+            skipping = key == "name" || key == "description";
+        }
+        if !skipping {
+            kept.push(line.to_string());
+        }
+    }
+    // Never closed: no front matter at all.
+    Vec::new()
 }
 
 // ---------------------------------------------------------------- folders
@@ -450,6 +486,15 @@ pub fn list(project: &Path) -> SkillList {
     all
 }
 
+/// A skill's folder as a person or an agent would write it: the project's path, the source's folder, the name.
+fn shown_path(project: &Path, source: Source, name: &str) -> PathBuf {
+    source
+        .folder()
+        .split('/')
+        .fold(project.to_path_buf(), |path, part| path.join(part))
+        .join(name)
+}
+
 /// One skill whole.
 pub fn read(project: &Path, source: Source, name: &str) -> Result<OpenedSkill, String> {
     if !name_fits(source, name) {
@@ -480,7 +525,10 @@ pub fn read(project: &Path, source: Source, name: &str) -> Result<OpenedSkill, S
         text: opened.text,
         version: opened.version,
         files: files.into_iter().take(MAX_LISTED_FILES).collect(),
-        path: dir.to_string_lossy().into_owned(),
+        // Said as the project names it, not as the confinement resolved it (`\\?\` on Windows).
+        path: shown_path(project, source, name)
+            .to_string_lossy()
+            .into_owned(),
     })
 }
 
@@ -504,15 +552,23 @@ pub fn write(
             "description over {MAX_DESCRIPTION_CHARS} characters"
         ));
     }
-    let text = skill_text(name, description, body);
+    let root = folder_of(project, Source::Dummyplane, true)?;
+    let file = format!("{name}/{SKILL_FILE}");
+    // An edit keeps what the editor does not show of the front matter: a skill copied in may carry more keys.
+    let kept = match expected {
+        Some(_) => studio::read(&root, &file)
+            .map(|opened| other_front_lines(&opened.text))
+            .unwrap_or_default(),
+        None => Vec::new(),
+    };
+    let text = skill_text_with(name, description, &kept, body);
     if text.len() as u64 > MAX_SKILL_BYTES {
         return Err(format!("{SKILL_FILE} over {} KB", MAX_SKILL_BYTES / 1024));
     }
-    let root = folder_of(project, Source::Dummyplane, true)?;
     if is_link(&root.join(name)) {
         return Err(format!("linked skill refused: {name}"));
     }
-    studio::write(&root, &format!("{name}/{SKILL_FILE}"), &text, expected)
+    studio::write(&root, &file, &text, expected)
 }
 
 /// Deletes a skill of dummyPlane's own, its whole folder, if its SKILL.md still holds `expected`.

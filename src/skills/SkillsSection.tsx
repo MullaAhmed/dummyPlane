@@ -16,6 +16,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useMessages } from "@/i18n";
+import { toastError } from "@/lib/errorToast";
 import { cn } from "@/lib/utils";
 import { NoteReader } from "@/notes/NoteReader";
 import { EmptyPane, LIST_GROUP_LABEL, ListRow, SETTING_HINT, SIDE_LIST } from "@/settings/parts";
@@ -270,7 +271,7 @@ function SkillDetail({ projectId, source, name, onEdit, onGone }: { projectId: s
       else toast(t.copyExists(name, SKILL_FOLDERS[to]));
       void load(projectId);
     } catch (error) {
-      toast.error(t.copyFailed, { description: error instanceof Error ? error.message : String(error) });
+      toastError(t.copyFailed, { error });
     }
   };
 
@@ -280,7 +281,7 @@ function SkillDetail({ projectId, source, name, onEdit, onGone }: { projectId: s
     try {
       const outcome = await deleteProjectSkill(projectId, name, skill.version);
       if (outcome.status === "conflict") {
-        toast.error(t.deleteFailed, { description: t.conflictEdit });
+        toastError(t.deleteFailed, { next: t.conflictEdit });
         setAttempt((n) => n + 1);
         return;
       }
@@ -288,7 +289,7 @@ function SkillDetail({ projectId, source, name, onEdit, onGone }: { projectId: s
       onGone();
       void load(projectId);
     } catch (error) {
-      toast.error(t.deleteFailed, { description: error instanceof Error ? error.message : String(error) });
+      toastError(t.deleteFailed, { error });
     }
   };
 

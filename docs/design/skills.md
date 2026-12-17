@@ -58,7 +58,9 @@ dummyPlane's skills under the source "dummyPlane" with the id `dummyplane:<name>
 `skillOverrides` (the user's own, then the terminal's choice, a preset, a sub-agent's pick) decides: a skill set "off"
 there is not copied. So an agent with no preset gets every one; a preset and a sub-agent's pick stay what they are, a
 fixed set (`agent-presets.md`): a dummyPlane skill reaches their agents once named (ticked in the preset's Skills tab,
-or named in `spawn_agent`'s `skills`, which `installed_extras` lists).
+or named in `spawn_agent`'s `skills`, which `installed_extras` lists). So a skill made from an accepted suggestion reaches
+every agent without a preset at once, and an existing preset's agents only once the preset is ticked. A Manager gets
+none, and no tools for them: it runs the board and follows no skill.
 
 ### Codex: dummyPlane's tools and its standing prompt
 
@@ -108,7 +110,8 @@ Settings › Skills on a new skill filled in, `showNewSkill`), or Settings › S
 Beside Agent presets and Fleets. One plain list, grouped by folder (`.dummyplane/skills` first, then each folder that
 holds any), each row a skill's name and the first line of its description; a readable detail beside it: the
 description, the instructions rendered as text, the files beside SKILL.md. dummyPlane's own skills are edited in place
-(name, description, instructions) and deleted; any skill is copied to another folder ("Copy to…"), which never
+(name, description, instructions; the other keys of its front matter, such as `allowed-tools` or `license`, are
+kept as they are) and deleted; any skill is copied to another folder ("Copy to…"), which never
 overwrites. "New skill" starts an empty one in `.dummyplane/skills`. An empty project says what a skill is and how one
 is made.
 
