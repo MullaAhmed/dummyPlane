@@ -371,6 +371,12 @@
     color: var(--dp-text-2);
     white-space: nowrap;
   }
+  /* On the glass palette's panes the only ground that hides the rows passing under it is the solid one, a dark band across
+   * an open table. The head scrolls with its rows there instead, on the pane's own ground. */
+  :root[data-palette="glass"] .dp-table-container .openui-table-head {
+    position: static;
+    background-color: transparent;
+  }
   .dp-table-container .openui-table-head .openui-table-head-label {
     font: inherit;
   }

@@ -315,6 +315,10 @@ describe("a table's head", () => {
     // In a Card it takes the card's ground.
     expect(kitCss).toMatch(/--dp-sticky-ground: var\(--dp-card\);/);
   });
+
+  it("scrolls with its rows on the glass palette, where the ground that hides them would show as a dark band", () => {
+    expect(kitCss).toMatch(/:root\[data-palette="glass"\] \.dp-table-container \.openui-table-head \{\s*position: static;\s*background-color: transparent;\s*\}/);
+  });
 });
 
 describe("the status colours of a chart", () => {
