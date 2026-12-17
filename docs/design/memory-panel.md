@@ -112,7 +112,7 @@ Call memory for the rest, and before you plan or delegate.
 
 - The instructions go in whole, up to the cap. Past it they are cut at a paragraph, and the block says so and names
   the tool.
-- Learned facts go in as one line each, the newest first, up to 20 lines or 2,000 characters; the rest are a count.
+- Learned facts go in as one line each, the newest first, up to 20 lines or 6,000 characters; the rest are a count.
 - It is read once, when the session starts. A session already running learns of a change through the tool.
 
 **On demand, by a tool.** `memory` (read-only, offered to every role):
@@ -193,10 +193,10 @@ the order of their newest fact (sandbox, connectors, migrations first; tests, wi
 with no filter or sort, and nothing said which facts a new agent gets.
 
 - **What a launch reads is shown, exactly.** `launchNames` (`src/memory/facts.ts`) mirrors `memory::launch_block`:
-  from the newest, one line each (`- about: text (by, day)`), until 20 lines or 2,000 characters, the first line that
-  would pass the budget ending the list. On BOS-Mono that is **4 of 29**: long facts fill the 2,000 characters long
-  before 20 lines. The limits are the user's decision and are unchanged; the Learned view and the Overview say the
-  rule, so a project whose facts are long can see it.
+  from the newest, one line each (`- about: text (by, day)`), until 20 lines or 6,000 characters, the first line that
+  would pass the budget ending the list. The budget was 2,000 characters until 2026-12-17: on BOS-Mono that was **4 of
+  29**, long facts filling it long before 20 lines, and the user raised it to 6,000 (**15 of 29** there). The Learned
+  view and the Overview say the rule, so a project whose facts are long can see it.
 - **A fact leads with its own words.** No title field was added: every existing fact would need one, and a field
   would reach the file format, the IPC, `remember`'s text and the prompts. The row derives its lead from the text
   (`factHead`): a lead-in up to its colon (100 characters at most), else a first line or sentence (140 at most),
@@ -229,12 +229,12 @@ with no filter or sort, and nothing said which facts a new agent gets.
 | What | Limit | Past it |
 |---|---|---|
 | Instructions read at launch | 4,000 characters, both scopes together | cut at a paragraph; the block says so and names the tool |
-| Learned facts listed at launch | 20 lines or 2,000 characters | the rest are a count |
+| Learned facts listed at launch | 20 lines or 6,000 characters | the rest are a count |
 | One fact | 500 characters | `remember` refuses, with the limit |
 | Facts in a project | 300 | `remember` refuses, and says to ask the user |
 | `memory` with a name | 100,000 characters | cut, and said, as `notes` does |
 
-The block costs each new session about 1,500 tokens at its largest. That cost, against agents that start knowing
+The block costs each new session about 2,500 tokens at its largest (1,500 before 2026-12-17, when the user raised the facts from 2,000 characters to 6,000). That cost, against agents that start knowing
 nothing, was the fourth decision.
 
 ## What each CLI gets
@@ -274,7 +274,7 @@ The user took the recommended answer to each of the four questions (2026-12-12):
    chosen: a rail pop-up beside Notes; a Settings section.)
 3. **What agents may write.** Learned facts, saved at once with an Undo. Only the user writes instructions, and an
    agent proposes none in this version. (Not chosen: every fact waits for the user's yes.)
-4. **What a session reads at launch.** The instructions and the newest facts' lines, about 1,500 tokens at most per
+4. **What a session reads at launch.** The instructions and the newest facts' lines, about 2,500 tokens at most per
    session, with the rest through the `memory` tool. (Not chosen: the instructions alone; the tool only.)
 
 ## How we'll know it works

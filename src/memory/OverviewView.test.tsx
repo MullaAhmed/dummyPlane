@@ -91,11 +91,11 @@ describe("the memory at a glance", () => {
   });
 
   it("lists the facts a launch reads, as the launch picks them", async () => {
-    facts = Array.from({ length: 6 }, (_, index) => fact(`long-${index}`, `2026-12-1${6 - index}T10:00:00.000Z`, "", "x".repeat(480), ""));
+    facts = Array.from({ length: 14 }, (_, index) => fact(`long-${index}`, `2026-12-${String(20 - index).padStart(2, "0")}T10:00:00.000Z`, "", "x".repeat(480), ""));
     await mount();
-    expect(launchFacts()).toEqual(["long-0", "long-1", "long-2", "long-3"]);
-    expect(host.textContent).toContain("the newest 4 of 6 learned facts");
-    expect(rowOf("learned").textContent).toContain("4 read at launch");
+    expect(launchFacts()).toEqual(Array.from({ length: 12 }, (_, index) => `long-${index}`));
+    expect(host.textContent).toContain("the newest 12 of 14 learned facts");
+    expect(rowOf("learned").textContent).toContain("12 read at launch");
   });
 
   it("says when the instructions pass what a launch reads", async () => {

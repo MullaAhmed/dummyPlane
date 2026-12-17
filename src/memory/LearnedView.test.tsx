@@ -119,7 +119,7 @@ const press = (target: HTMLElement, key: string) =>
     await new Promise((resolve) => setTimeout(resolve, 0));
   });
 
-/** Facts whose launch lines are 482 characters: four fit in the 2,000 a launch reads, the rest are on request. */
+/** Facts whose launch lines are 482 characters: twelve fit in the 6,000 a launch reads, the rest are on request. */
 function longFacts(count: number) {
   disk = {};
   for (let index = 0; index < count; index++) disk[`long-${index}`] = { by: "", at: ago(index + 1), about: "", text: "x".repeat(480) };
@@ -152,16 +152,17 @@ describe("what agents learned", () => {
   });
 
   it("parts the facts a new session reads at launch from those agents read on request", async () => {
-    longFacts(6);
+    longFacts(14);
+    const atLaunch = Array.from({ length: 12 }, (_, index) => `long-${index}`);
     await mount();
-    expect(shown(section("launch")!)).toEqual(["long-0", "long-1", "long-2", "long-3"]);
-    expect(shown(section("onRequest")!)).toEqual(["long-4", "long-5"]);
-    expect(section("launch")!.textContent).toContain("Every new agent starts with these: the newest, up to 20 facts or 2,000 characters");
+    expect(shown(section("launch")!)).toEqual(atLaunch);
+    expect(shown(section("onRequest")!)).toEqual(["long-12", "long-13"]);
+    expect(section("launch")!.textContent).toContain("Every new agent starts with these: the newest, up to 20 facts or 6,000 characters");
     expect(section("onRequest")!.textContent).toContain("Agents read these when they call the memory tool");
     // The order turns the list round, not what a launch reads.
     await click(textButton("Oldest"));
-    expect(shown(section("launch")!)).toEqual(["long-3", "long-2", "long-1", "long-0"]);
-    expect(shown(section("onRequest")!)).toEqual(["long-5", "long-4"]);
+    expect(shown(section("launch")!)).toEqual([...atLaunch].reverse());
+    expect(shown(section("onRequest")!)).toEqual(["long-13", "long-12"]);
   });
 
   it("files the subjects in a rail, the fullest first, and shows one when picked", async () => {

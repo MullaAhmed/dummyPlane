@@ -53,9 +53,9 @@ export const MAX_FACT_CHARS = 500;
 export const MAX_ABOUT_CHARS = 40;
 /** How much of the instructions, both scopes together, a new session reads at launch. */
 export const LAUNCH_INSTRUCTIONS_CHARS = 4_000;
-/** How many learned facts a new session reads at launch, one line each: the newest, until 20 lines or 2,000 characters (`memory::launch_block`). */
+/** How many learned facts a new session reads at launch, one line each: the newest, until 20 lines or 6,000 characters (`memory::launch_block`). */
 export const LAUNCH_FACT_LINES = 20;
-export const LAUNCH_FACTS_CHARS = 2_000;
+export const LAUNCH_FACTS_CHARS = 6_000;
 
 /** Null when the project has no instructions yet. */
 export const memoryInstructions = (projectId: string) => call<OpenedFile | null>("memory_instructions", { projectId });

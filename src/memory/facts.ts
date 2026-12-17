@@ -93,7 +93,7 @@ export function factLine(fact: Fact): string {
 
 /**
  * The facts a new session reads at launch (`memory::launch_block`): from the newest, one line each, until 20 lines or
- * 2,000 characters; the first line that would pass the budget stops the list, as the backend's does. `facts` is the
+ * 6,000 characters; the first line that would pass the budget stops the list, as the backend's does. `facts` is the
  * list as the backend answers it, the newest first, never a filtered or re-sorted view.
  */
 export function launchNames(facts: readonly Fact[]): Set<string> {

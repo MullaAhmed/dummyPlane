@@ -109,14 +109,17 @@ describe("what a new session reads at launch", () => {
     expect([...launchNames(facts)]).toEqual(facts.slice(0, 20).map((f) => f.name));
   });
 
-  it("takes the newest within 2,000 characters, and stops at the first that would pass them", () => {
-    // Lines of 482 characters: four make 1,928, a fifth would pass 2,000.
-    expect(launchNames(Array.from({ length: 6 }, (_, index) => plain(`x${index}`, "x".repeat(480)))).size).toBe(4);
-    // Exactly 2,000 fits, in characters: lines of 100, twenty of them.
-    expect(launchNames(Array.from({ length: 20 }, (_, index) => plain(`y${index}`, "y".repeat(98)))).size).toBe(20);
-    expect(launchNames(Array.from({ length: 20 }, (_, index) => plain(`é${index}`, "é".repeat(98)))).size).toBe(20);
+  it("takes the newest within 6,000 characters, and stops at the first that would pass them", () => {
+    // Lines of 482 characters: twelve make 5,784, a thirteenth would pass 6,000.
+    expect(launchNames(Array.from({ length: 14 }, (_, index) => plain(`x${index}`, "x".repeat(480)))).size).toBe(12);
+    // Exactly 6,000 fits, in characters (not bytes, nor UTF-16 units): lines of 500, twelve of them; one character more does not.
+    for (const letter of ["y", "é", "🦇"]) {
+      const exact = Array.from({ length: 12 }, (_, index) => plain(`${letter}${index}`, letter.repeat(498)));
+      expect(launchNames(exact).size).toBe(12);
+      expect(launchNames([...exact.slice(0, 11), plain("over", letter.repeat(499))]).size).toBe(11);
+    }
     // A smaller one after the first that does not fit is not taken.
-    expect([...launchNames([plain("big", "z".repeat(1990)), plain("next", "z".repeat(100)), plain("small", "s")])]).toEqual(["big"]);
+    expect([...launchNames([plain("big", "z".repeat(5990)), plain("next", "z".repeat(100)), plain("small", "s")])]).toEqual(["big"]);
   });
 });
 

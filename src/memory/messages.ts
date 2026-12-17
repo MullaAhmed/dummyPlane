@@ -39,7 +39,7 @@ export const memoryMessages = defineMessages({
     },
     /** The facts a launch lists, by name: the same lines an agent gets. */
     launchTitle: "Read at launch",
-    launchRule: "The newest facts, up to 20 or 2,000 characters",
+    launchRule: "The newest facts, up to 20 or 6,000 characters",
     launchNone: "No fact yet: agents save one with remember",
     open: (view: string) => `Open ${view}`,
   },
@@ -104,7 +104,7 @@ export const memoryMessages = defineMessages({
     oldest: "Oldest",
     launch: {
       title: "Read at launch",
-      rule: "Every new agent starts with these: the newest, up to 20 facts or 2,000 characters",
+      rule: "Every new agent starts with these: the newest, up to 20 facts or 6,000 characters",
     },
     onRequest: {
       title: "On request",

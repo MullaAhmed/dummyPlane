@@ -22,7 +22,7 @@ pub const MAX_BY_CHARS: usize = 60;
 /// What a launch puts in the system prompt: the instructions, then a few of the newest facts.
 pub const LAUNCH_INSTRUCTIONS_CHARS: usize = 4_000;
 pub const LAUNCH_FACT_LINES: usize = 20;
-pub const LAUNCH_FACTS_CHARS: usize = 2_000;
+pub const LAUNCH_FACTS_CHARS: usize = 6_000;
 /// The setting that holds the user's instructions for every project.
 pub const GLOBAL_INSTRUCTIONS_KEY: &str = "memory.instructions";
 
@@ -1130,23 +1130,26 @@ mod tests {
     }
 
     #[test]
-    fn lists_facts_within_two_thousand_characters() {
-        // Lines of 482 characters: four make 1,928, a fifth would pass 2,000.
-        let facts: Vec<Fact> = (0..6).map(|_| plain(&"x".repeat(480))).collect();
+    fn lists_facts_within_six_thousand_characters() {
+        // Lines of 482 characters: twelve make 5,784, a thirteenth would pass 6,000.
+        let facts: Vec<Fact> = (0..14).map(|_| plain(&"x".repeat(480))).collect();
         let text = block("", "", &facts);
         let lines: Vec<&str> = text.lines().collect();
-        assert!(lines[1].contains("(6 facts, "));
+        assert!(lines[1].contains("(14 facts, "));
         assert_eq!(
             lines.iter().filter(|line| line.starts_with("- x")).count(),
-            4
+            12
         );
         assert!(lines.contains(&"[And 2 more: call memory.]"));
-        // Exactly 2,000 fits, in characters: lines of 100, twenty of them.
-        let exact: Vec<Fact> = (0..20).map(|_| plain(&"y".repeat(98))).collect();
+        // Exactly 6,000 fits, in characters: lines of 500, twelve of them; one character more does not.
+        let exact: Vec<Fact> = (0..12).map(|_| plain(&"y".repeat(498))).collect();
         assert!(!block("", "", &exact).contains("more: call memory"));
+        let mut over = exact;
+        over[11] = plain(&"y".repeat(499));
+        assert!(block("", "", &over).contains("[And 1 more: call memory.]"));
         // The first one that does not fit ends the list, and a smaller one after it is not taken.
         let uneven = [
-            plain(&"z".repeat(1990)),
+            plain(&"z".repeat(5990)),
             plain(&"z".repeat(100)),
             plain("s"),
         ];
@@ -1161,8 +1164,8 @@ mod tests {
 
     #[test]
     fn counts_the_facts_characters_not_bytes() {
-        // Two lines of 992 characters, 1,984 in all, though 3,964 bytes.
-        let facts = [plain(&"é".repeat(990)), plain(&"é".repeat(990))];
+        // Two lines of 2,992 characters, 5,984 in all, though 11,964 bytes.
+        let facts = [plain(&"é".repeat(2990)), plain(&"é".repeat(2990))];
         let text = block("", "", &facts);
         assert_eq!(
             text.lines().filter(|line| line.starts_with("- é")).count(),
