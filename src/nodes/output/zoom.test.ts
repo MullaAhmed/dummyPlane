@@ -45,12 +45,14 @@ describe("an output's zoom", () => {
 
   it("follows a wheel by its delta: a notch is a tenth, a pinch's pixel or two a hundredth or two, and wheel up is larger", () => {
     // A notch of a mouse wheel (deltaY 100, or 3 lines in Firefox) changes it by about a tenth.
-    expect(wheelZoom(1, -100)).toBeCloseTo(1.105, 3);
-    expect(wheelZoom(1, 100)).toBeCloseTo(0.905, 3);
-    expect(wheelZoom(1, -3, 1)).toBeCloseTo(1.105, 3);
+    expect(wheelZoom(1, -100)).toBeCloseTo(1.1, 6);
+    expect(wheelZoom(1, 100)).toBeCloseTo(0.9, 6);
+    expect(wheelZoom(1, -3, 1)).toBeCloseTo(1.1, 6);
+    // Two notches are what two presses of the button are: on the same tenths.
+    expect(clampZoom(wheelZoom(wheelZoom(1, -100), -100))).toBe(stepZoom(stepZoom(1, 1), 1));
     // A pinch's events are small, and move it by that much, not by a step.
-    expect(wheelZoom(1, -1)).toBeCloseTo(1.01, 3);
-    expect(wheelZoom(1, -2)).toBeCloseTo(1.0202, 3);
+    expect(wheelZoom(1, -1)).toBeCloseTo(1.01, 6);
+    expect(wheelZoom(1, -2)).toBeCloseTo(1.02, 6);
     // However large one event is, it changes it by a notch at most.
     expect(wheelZoom(1, -5000)).toBeCloseTo(wheelZoom(1, -100), 6);
     expect(wheelZoom(1, 5000, 2)).toBeCloseTo(wheelZoom(1, 100), 6);
@@ -61,9 +63,9 @@ describe("an output's zoom", () => {
   it("lets many tiny events add up: the exact value is not rounded between them", () => {
     let exact = 1;
     for (let i = 0; i < 40; i++) exact = wheelZoom(exact, -0.5);
-    // 40 events of half a pixel are 20 px of delta: e^0.2.
-    expect(exact).toBeCloseTo(Math.exp(0.2), 6);
-    expect(clampZoom(exact)).toBe(1.22);
+    // 40 events of half a pixel are 20 px of delta: two tenths.
+    expect(exact).toBeCloseTo(1.2, 6);
+    expect(clampZoom(exact)).toBe(1.2);
   });
 
   it("is held at the limits by the wheel", () => {

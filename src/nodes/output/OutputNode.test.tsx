@@ -5,6 +5,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vite
 import { toast } from "sonner";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { removeNode } from "@/agents/terminals";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { notify } from "@/mission/events";
 import { canvasStore } from "@/canvas/canvasStore";
@@ -13,6 +14,7 @@ import { nodesStore } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { OutputNode } from "./OutputNode";
+import { OutputMenuRows } from "./useOutput";
 
 vi.mock("@excalidraw/excalidraw", () => ({ newElementWith: (e: object, patch: object) => ({ ...e, ...patch }), CaptureUpdateAction: { NEVER: "NEVER" } }));
 vi.mock("@/agents/terminals", () => ({ removeNode: vi.fn() }));
@@ -423,16 +425,61 @@ describe("its zoom, apart from the canvas's", () => {
     expect(percent(host)).toBe("110%");
   });
 
+  it("has its zoom in the ⋯ menu too, for a node too narrow for the header's control: rows that keep the menu open", async () => {
+    vi.stubGlobal("ResizeObserver", class { observe() {} unobserve() {} disconnect() {} });
+    const host = document.createElement("div");
+    document.body.append(host);
+    const root = createRoot(host);
+    try {
+      await act(async () =>
+        root.render(
+          <TooltipProvider>
+            <DropdownMenu open modal={false}>
+              <DropdownMenuTrigger>menu</DropdownMenuTrigger>
+              <DropdownMenuContent>
+                <OutputMenuRows nodeId="o1" ui="x" source={false} onSource={() => {}} />
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </TooltipProvider>,
+        ),
+      );
+      const row = (kind: string) => document.querySelector<HTMLElement>(`[data-output-zoom-row=${kind}]`)!;
+      const disabled = (kind: string) => row(kind).getAttribute("aria-disabled") === "true";
+      expect([...document.querySelectorAll("[data-output-zoom-row]")].map((r) => r.textContent)).toEqual(["Zoom in", "Zoom out", "Back to 100%"]);
+      // At 100 % there is nothing to give back.
+      expect(disabled("reset")).toBe(true);
+      await act(async () => row("in").click());
+      await act(async () => row("in").click());
+      expect(zoomOf()).toBe(1.2);
+      // The menu is still open for the next press, and reads the zoom it has now.
+      expect(row("reset")).not.toBeNull();
+      expect(disabled("reset")).toBe(false);
+      await act(async () => row("out").click());
+      expect(zoomOf()).toBe(1.1);
+      await act(async () => row("reset").click());
+      expect(zoomOf()).toBeUndefined();
+      expect(disabled("reset")).toBe(true);
+      nodesStore.getState().update("o1", { zoom: 2 });
+      await act(async () => {});
+      expect(disabled("in")).toBe(true);
+      expect(disabled("out")).toBe(false);
+    } finally {
+      act(() => root.unmount());
+      host.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
   describe("Ctrl+wheel over its body", () => {
     it("zooms its content, not the canvas, while it is the one selected: the event is taken, at a limit too", async () => {
       const host = await render("o1");
       select(["o1"]);
       const up = wheel(bodyOf(host), { deltaY: -100 });
       expect(up.defaultPrevented).toBe(true);
-      expect(zoomOf()).toBe(1.11);
+      expect(zoomOf()).toBe(1.1);
       const down = wheel(bodyOf(host), { deltaY: 100 });
       expect(down.defaultPrevented).toBe(true);
-      // 1.11 down a notch is 100 %, which the payload keeps as nothing.
+      // 110 % down a notch is 100 %, which the payload keeps as nothing.
       expect(zoomOf() ?? 1).toBe(1);
       // Cmd on a Mac.
       const meta = wheel(bodyOf(host), { ctrlKey: false, metaKey: true, deltaY: -100 });
@@ -461,7 +508,7 @@ describe("its zoom, apart from the canvas's", () => {
       const host = await render("o1");
       select([], "o1");
       expect(wheel(bodyOf(host)).defaultPrevented).toBe(true);
-      expect(zoomOf()).toBe(1.11);
+      expect(zoomOf()).toBe(1.1);
     });
 
     it("is the canvas's when the output is not the one selected: another node, or several, or none", async () => {
@@ -507,7 +554,7 @@ describe("its zoom, apart from the canvas's", () => {
       // Never more than a notch for one event, however large.
       const before = zoomOf()!;
       wheel(bodyOf(host), { deltaY: -9000 });
-      expect(zoomOf()!).toBeLessThan(before * 1.11);
+      expect(zoomOf()!).toBeLessThanOrEqual(before + 0.1 + 1e-9);
     });
 
     it("is heard by where the pointer is when the output is selected but not the active node (the node takes no pointer then), and not over a menu above the canvas", async () => {
@@ -524,7 +571,7 @@ describe("its zoom, apart from the canvas's", () => {
         expect(wheel(menu, { clientX: 200, clientY: 200 }).defaultPrevented).toBe(false);
         expect(zoomOf()).toBeUndefined();
         expect(wheel(canvas, { clientX: 200, clientY: 200 }).defaultPrevented).toBe(true);
-        expect(zoomOf()).toBe(1.11);
+        expect(zoomOf()).toBe(1.1);
       } finally {
         menu.remove();
       }

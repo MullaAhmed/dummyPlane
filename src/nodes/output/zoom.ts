@@ -36,18 +36,18 @@ export function stepZoom(zoom: number, direction: 1 | -1): number {
 /** Pixels of wheel delta that stand for one notch's change; a line is about this many pixels, a page this many. */
 const LINE_PX = 16;
 const PAGE_PX = 100;
-/** The most a single event changes the zoom by: one notch of a mouse wheel (deltaY 100) is the change of a tenth, as Excalidraw's own wheel zoom. */
+/** The most a single event changes the zoom by: one notch of a mouse wheel (deltaY 100) is the change of a tenth, as Excalidraw's own wheel zoom, and a press of a button. */
 const NOTCH_PX = 10;
 
 /**
  * `exact` zoomed by one wheel event: by the event's delta, not by a step, so a pinch (many events of a pixel or two) moves it
- * by what the fingers moved and a notch of a mouse wheel by a tenth. Held between the limits but not rounded: the caller keeps
- * the exact value between events (a delta of 0.4 px is lost to a rounded one), and stores `clampZoom` of it. Wheel up (a
- * negative delta) is larger.
+ * by what the fingers moved and a notch of a mouse wheel by a tenth, as a press of a button does (100 %, 110 %, 120 %). Held
+ * between the limits but not rounded: the caller keeps the exact value between events (a delta of 0.4 px is lost to a rounded
+ * one), and stores `clampZoom` of it. Wheel up (a negative delta) is larger.
  */
 export function wheelZoom(exact: number, deltaY: number, deltaMode = 0): number {
   const pixels = deltaMode === 1 ? deltaY * LINE_PX : deltaMode === 2 ? deltaY * PAGE_PX : deltaY;
   if (!Number.isFinite(pixels)) return exact;
   const change = Math.max(-NOTCH_PX, Math.min(NOTCH_PX, pixels)) / 100;
-  return Math.min(OUTPUT_ZOOM.max, Math.max(OUTPUT_ZOOM.min, exact * Math.exp(-change)));
+  return Math.min(OUTPUT_ZOOM.max, Math.max(OUTPUT_ZOOM.min, exact - change));
 }

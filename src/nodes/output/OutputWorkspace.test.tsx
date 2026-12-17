@@ -190,7 +190,7 @@ describe("its zoom", () => {
     const page = host.querySelector("[data-output-page]")!;
     const up = wheel(page, { deltaY: -100 });
     expect(up.defaultPrevented).toBe(true);
-    expect(zoomOf()).toBe(1.11);
+    expect(zoomOf()).toBe(1.1);
     wheel(host.querySelector("[data-output-zoom]")!, { deltaY: 100 });
     expect(zoomOf() ?? 1).toBe(1);
     expect(wheel(page, { ctrlKey: false }).defaultPrevented).toBe(false);

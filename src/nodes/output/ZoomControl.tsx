@@ -28,21 +28,21 @@ export function ZoomControl({ zoom, onZoom, className }: { zoom: number; onZoom:
   const atMax = zoom >= OUTPUT_ZOOM.max;
   return (
     <div role="group" aria-label={t.zoom} data-output-zoom-control className={cn("items-center gap-0.5", className ?? "flex")}>
-      <HeaderButton label={t.zoomOut} aria-disabled={atMin || undefined} data-output-zoom-out onClick={() => !atMin && onZoom(stepZoom(zoom, -1))} className={STEP}>
+      <HeaderButton label={t.zoomOut} aria-disabled={atMin || undefined} data-output-step="out" onClick={() => !atMin && onZoom(stepZoom(zoom, -1))} className={STEP}>
         <Minus className="size-3.5" />
       </HeaderButton>
       <Tooltip>
         <TooltipTrigger asChild>
-          {/* A fixed width and tabular figures: the title beside it does not move as the number changes. */}
-          <Button type="button" variant="ghost" size="xs" aria-label={t.zoomNow(percent)} data-output-zoom-reset onClick={() => onZoom(OUTPUT_ZOOM_DEFAULT)} className={cn(HEADER_ICON, "w-11 justify-center px-0 tabular-nums")}>
-            <span className="dp-chrome-text">{percent}%</span>
+          {/* Tabular figures in a width of the number's own font (`ch`: the chrome's text grows against a zoomed-out canvas, up to 21 px, and "200%" has to fit it): the title beside it does not move as the number changes. */}
+          <Button type="button" variant="ghost" size="xs" aria-label={t.zoomNow(percent)} data-output-zoom-reset onClick={() => onZoom(OUTPUT_ZOOM_DEFAULT)} className={cn(HEADER_ICON, "px-1 tabular-nums")}>
+            <span className="dp-chrome-text inline-block min-w-[4.5ch] text-center">{percent}%</span>
           </Button>
         </TooltipTrigger>
         <TooltipContent side="bottom" sideOffset={6}>
           {t.zoomNow(percent)}
         </TooltipContent>
       </Tooltip>
-      <HeaderButton label={t.zoomIn} aria-disabled={atMax || undefined} data-output-zoom-in onClick={() => !atMax && onZoom(stepZoom(zoom, 1))} className={STEP}>
+      <HeaderButton label={t.zoomIn} aria-disabled={atMax || undefined} data-output-step="in" onClick={() => !atMax && onZoom(stepZoom(zoom, 1))} className={STEP}>
         <Plus className="size-3.5" />
       </HeaderButton>
     </div>
