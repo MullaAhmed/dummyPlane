@@ -1,29 +1,23 @@
-import { Fragment, useEffect, type ReactNode } from "react";
-import { useStore } from "zustand";
+import { Fragment, useEffect } from "react";
 import { AGENTS } from "@/agents/catalog";
 import { agentPresetsStore, useAgentPresets } from "@/agentPresets/store";
 import { useFleetType } from "@/fleetTypes/useFleetType";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
-import { Hint } from "@/shell/buttons";
-import { useActivities } from "@/store/agentActivity";
 import { useNodes } from "@/store/nodes";
-import { terminalStatusStore } from "@/store/terminalStatus";
 import { useWorkspaces } from "@/store/workspaces";
-import { capHold, roleAtWork } from "./caps";
-import { useMissionLive } from "./liveSignal";
+import { laneOf } from "./lanes";
 import { missionMessages } from "./messages";
-import { sameName, type Member, type Mission, type PlanRole, type QueuedTask, type SubTask } from "./mission";
+import { sameName, type Mission, type QueuedTask, type SubTask } from "./mission";
 import { currentPhaseOf, phaseHold, type PhaseHold } from "./phases";
 import { presetState } from "./presets";
-import { groupOfMember } from "./sharedGroups";
 import { teamAgent } from "./teamModel";
 import { waitingOn, waitState } from "./waits";
 
 /**
  * A typed mission's facts about a task, on its rows of the mission panel (docs/fleet.md, "Fleet types"): its role, its
- * phase and the preset its agent starts from, a member's shared worktree, and what holds a waiting task. A Generic task
- * shows only its preset, and nothing at all without one: Generic missions look as they did.
+ * phase and the preset its agent starts from, and what holds a waiting task. A one-off Generic task shows only its preset,
+ * and nothing at all without one.
  */
 
 /** A focusable word whose hint reaches the keyboard (as the finished count's): the house focus ring. */
@@ -54,12 +48,13 @@ export function withoutCurrentPhase<T extends Pick<SubTask, "phase">>(mission: M
 
 /**
  * A task's facts on a quiet line, each said once, in this order: `lead` (why a waiting task waits: the reason first), its
- * role, its phase, its preset (marked when deleted; not said when it is the role's own name; on a team of another CLI, a
- * role's preset reads "no preset (Codex)": presets are Claude's), then `extra` (a member's shared worktree). Nothing when
- * there is none of them. The preset is said once, in the plan that proposes the task: a running or waiting row passes
- * `presetOnce` and keeps only a preset that went wrong (deleted, or none for another CLI), which the person must act on.
+ * lane (its role, or the lane a Generic plan named), its phase, its preset (marked when deleted; not said when it is the
+ * role's own name; on a team of another CLI, a role's preset reads "no preset (Codex)": presets are Claude's). Nothing
+ * when there is none of them. Under its lane's name the row says no lane (`laneSaid`). The preset is said once, in the plan
+ * that proposes the task: a running or waiting row passes `presetOnce` and keeps only a preset that went wrong (deleted, or
+ * none for another CLI), which the person must act on. `wrap`: in a narrow column, on as many lines as it takes.
  */
-export function TaskFacts({ nodeId, task, lead = [], extra = [], presetOnce = false }: { nodeId: string; task: Pick<SubTask, "role" | "phase" | "preset">; lead?: readonly string[]; extra?: readonly string[]; presetOnce?: boolean }) {
+export function TaskFacts({ nodeId, task, lead = [], presetOnce = false, laneSaid = false, wrap = false, className }: { nodeId: string; task: Pick<SubTask, "role" | "lane" | "phase" | "preset">; lead?: readonly string[]; presetOnce?: boolean; laneSaid?: boolean; wrap?: boolean; className?: string }) {
   const t = useMessages(missionMessages).typed;
   usePresetsOf(nodeId, task.preset !== undefined);
   const agent = useNodes(() => teamAgent(nodeId));
@@ -67,21 +62,21 @@ export function TaskFacts({ nodeId, task, lead = [], extra = [], presetOnce = fa
   const preset = task.preset ? presetState(nodeId, task.preset) : undefined;
   // A role whose type names a preset, on a team that takes none (`planPresets`, `rosterLookup`).
   const role = task.role;
+  const lane = laneSaid ? undefined : laneOf(task);
   const presetless = !preset && role && agent !== "claude" && type?.roles.some((r) => sameName(r.name, role.name) && r.presetId !== null);
   // A preset named as its role says nothing more: "Fixer · Fixer preset" is one fact.
   const sameAsRole = preset !== undefined && !preset.deleted && role !== undefined && sameName(role.name, preset.name);
   const facts: { key: string; text: string; tone?: string }[] = [
     ...lead.filter(Boolean).map((text, i) => ({ key: `lead-${i}`, text })),
-    ...(role ? [{ key: "role", text: role.name, tone: "text-dp-text-2" }] : []),
+    ...(lane ? [{ key: lane.kind === "role" ? "role" : "lane", text: lane.kind === "role" ? lane.name : t.lane(lane.name), tone: "text-dp-text-2" }] : []),
     ...(task.phase ? [{ key: "phase", text: t.phase(task.phase) }] : []),
     ...(preset && !sameAsRole && (preset.deleted || !presetOnce) ? [preset.deleted ? { key: "preset", text: t.presetDeleted(preset.name), tone: "text-dp-wait" } : { key: "preset", text: t.preset(preset.name) }] : []),
     ...(presetless ? [{ key: "preset", text: t.noPreset(AGENTS[agent].label) }] : []),
-    ...extra.filter(Boolean).map((text, i) => ({ key: `extra-${i}`, text })),
   ];
   if (facts.length === 0) return null;
   return (
     // One line however much it holds: its whole text is the native title of text that truncates (docs/design-system.md, Hints).
-    <p data-task-facts className="truncate text-dp-text-3" title={facts.map((fact) => fact.text).join(" · ")}>
+    <p data-task-facts className={cn("text-dp-text-3", !wrap && "truncate", className)} title={wrap ? undefined : facts.map((fact) => fact.text).join(" · ")}>
       {facts.map((fact, i) => (
         <Fragment key={fact.key}>
           {i > 0 && " · "}
@@ -94,80 +89,31 @@ export function TaskFacts({ nodeId, task, lead = [], extra = [], presetOnce = fa
   );
 }
 
-/** A member's shared worktree, as its facts say it: the others in it, by name. Nothing for a member of its own worktree. */
-export function sharedFact(mission: Mission, member: Member, t: typeof missionMessages): string {
-  const group = groupOfMember(mission, member);
-  if (!group) return "";
-  const others = group.members.filter((m) => m.nodeId !== member.nodeId).map((m) => m.name);
-  return others.length > 0 ? t.typed.sharedWith(others.join(", ")) : t.typed.sharedAlone;
-}
-
 /** The phase that holds a waiting task, while the mission runs: the queue lists those tasks under one heading (`holdHeading`). */
 export const phaseHoldOf = (mission: Mission, task: QueuedTask): PhaseHold | null => (mission.state === "en_cours" ? phaseHold(mission, task) : null);
 
-/** The heading over the tasks a phase holds: "After the Fix gate (4)", "Build opens once Explore settles (3)". */
-export function holdHeading(hold: PhaseHold, count: number, t: typeof missionMessages): string {
+/** The heading over the tasks a phase holds: "After the Fix gate (4)", "Build opens once Explore settles (3)"; with no count inside a lane. */
+export function holdHeading(hold: PhaseHold, count: number | undefined, t: typeof missionMessages): string {
   if (hold.why === "gate") return t.hold.heading.phaseGate(hold.phase, count);
   return hold.after ? t.hold.heading.phaseBefore(hold.phase, hold.after, count) : t.hold.heading.phaseLater(hold.phase, count);
 }
 
+/** The same reason inside a line, for the one task a lane has next: "after the Fix gate", "once Explore settles". */
+function phaseReason(hold: PhaseHold, t: typeof missionMessages): string {
+  if (hold.why === "gate") return t.hold.next.gate(hold.phase);
+  return hold.after ? t.hold.next.before(hold.after) : t.hold.next.later(hold.phase);
+}
+
 /**
- * What holds a waiting task on its own row: its role at its cap, or a task it waits for whose shared worktree is not
- * merged yet. Only while the mission runs. A phase not open holds it too, but says so once, in a heading (`holdHeading`).
+ * Why a waiting task waits, the reason first, then the tasks it still waits for: a shared worktree to merge, its phase
+ * when no heading over it says so (`sayPhase`), the titles of `waitsFor` not in yet (all of them before the mission runs). Its lane at its width is the lane's own line, never repeated on each of its tasks.
  */
-export function holdOf(fleetId: string, mission: Mission, task: QueuedTask, t: typeof missionMessages): string {
-  if (mission.state !== "en_cours") return "";
-  const cap = capHold(fleetId, mission, task);
-  if (cap) return t.hold.cap(cap.role, cap.held, cap.cap);
+export function reasonsOf(mission: Mission, task: QueuedTask, t: typeof missionMessages, sayPhase = false): string[] {
+  const running = mission.state === "en_cours";
+  const waits = running || mission.state === "terminee" ? waitingOn(mission, task) : (task.waitsFor ?? []);
+  const phase = running && sayPhase ? phaseHold(mission, task) : null;
   // A task done whose work merges only with its shared worktree's (`countsMerged`): what it waits for is that merge.
-  const group = waitingOn(mission, task).find((title) => waitState(mission, title) === "unmerged" && mission.members.some((m) => m.shared && !m.handedTo && sameName(m.task, title)));
-  return group ? t.hold.group(group) : "";
-}
-
-/** The roles with a cap among the mission's tasks, each once (the plan's first, as planned), whatever their case. */
-function cappedRoles(mission: Mission): (PlanRole & { maxAtOnce: number })[] {
-  const roles: (PlanRole & { maxAtOnce: number })[] = [];
-  for (const task of [...(mission.plan ?? []), ...(mission.queue ?? [])]) {
-    const role = task.role;
-    if (role?.maxAtOnce === undefined || roles.some((r) => sameName(r.name, role.name))) continue;
-    roles.push({ ...role, maxAtOnce: role.maxAtOnce });
-  }
-  return roles;
-}
-
-/**
- * "Roles  Journey engineer 2 of 2 · Auditor 1 of 3": each role with a cap, its agents at work against it, as its cap
- * holds the queue (`roleAtWork`: the members at work on its tasks and the new agents on their way). A role at its cap
- * reads in the text's ink. Only while the mission runs, and only on a mission whose tasks have a capped role.
- */
-export function CapsLine({ nodeId, mission }: { nodeId: string; mission: Mission }) {
-  const t = useMessages(missionMessages).caps;
-  // Who is at work follows the agents' activity and processes; the seats held, the live signal.
-  useMissionLive();
-  useActivities();
-  useStore(terminalStatusStore, (s) => s.statuses);
-  const roles = mission.state === "en_cours" ? cappedRoles(mission) : [];
-  if (roles.length === 0) return null;
-  const counts: ReactNode[] = roles.map((role, i) => {
-    const atWork = roleAtWork(nodeId, mission, role.name);
-    const held = atWork.members.length + atWork.coming;
-    return (
-      <Fragment key={role.name}>
-        {i > 0 && " · "}
-        <span data-cap={role.name} className={cn("tabular-nums", held >= role.maxAtOnce && "text-dp-text")}>
-          {t.role(role.name, held, role.maxAtOnce)}
-        </span>
-      </Fragment>
-    );
-  });
-  return (
-    <div data-caps className="flex h-7 items-center gap-2">
-      <Hint label={t.hint} side="bottom">
-        <span tabIndex={0} className={cn("shrink-0", HINTED_WORD)}>
-          {t.label}
-        </span>
-      </Hint>
-      <span className="min-w-0 truncate text-dp-text-3">{counts}</span>
-    </div>
-  );
+  const group = running ? waits.find((title) => waitState(mission, title) === "unmerged" && mission.members.some((m) => m.shared && !m.handedTo && sameName(m.task, title))) : undefined;
+  const others = waits.filter((title) => title !== group);
+  return [phase ? phaseReason(phase, t) : "", group ? t.hold.group(group) : "", others.length > 0 ? t.waitsFor(others.join(", ")) : ""].filter(Boolean);
 }

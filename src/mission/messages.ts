@@ -4,6 +4,9 @@ import { defineMessages, plural } from "@/i18n";
 /** "a", "a and b", "a, b and c". */
 const listed = (parts: readonly string[]) => (parts.length < 3 ? parts.join(" and ") : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`);
 
+/** " (4)" after a heading, nothing when the count is said elsewhere. */
+const counted = (count: number | undefined) => (count === undefined ? "" : ` (${count})`);
+
 export const missionMessages = defineMessages({
     // The first words of the mission's status line, beside its dot.
     state: {
@@ -42,7 +45,48 @@ export const missionMessages = defineMessages({
     },
     // The plan's heading in the panel, and its size beside it.
     planHeading: "Plan",
-    planTasks: (count: number) => plural(count, "task", "tasks"),
+    planSize: (tasks: number, lanes: number) => `${plural(tasks, "task", "tasks")}${lanes > 0 ? ` in ${plural(lanes, "lane", "lanes")}` : ""}`,
+    // What each task asks of its agent, in full, under its title: shut at first, so the plan reads as its lanes.
+    showBriefs: "Show briefs",
+    hideBriefs: "Hide briefs",
+    // A lane whose tasks go to an agent linked before the mission, which gave the lane its name.
+    linkedAgent: "linked agent",
+    // The mission's lanes, in the words of Settings > Fleets: each with its agents, what waits in it and what is in.
+    lanes: {
+      label: "Lanes",
+      // The tasks with no lane, last: a new agent for each, which closes once its work is merged.
+      solo: "One-off tasks",
+      // A role with a cap: its agents at work against it, where Settings says "up to 2 at once".
+      atWork: (held: number, width: number) => `${held} of ${width} at work`,
+      atWorkHint: "Agents at work in this lane; at its cap, tasks wait",
+      // Its tasks by where they stand, on the button that lists them. Queued: no agent has taken it yet.
+      queued: (count: number) => `${count} queued`,
+      notStarted: (count: number) => `${count} not started`,
+      toMerge: (count: number) => `${count} to merge`,
+      merged: (count: number) => `${count} merged`,
+      failed: (count: number) => `${count} ${inLine(stateWords.failed)}`,
+      blocked: (count: number) => `${count} ${inLine(stateWords.blocked)}`,
+      reassigned: (count: number) => `${count} reassigned`,
+      handedOn: (count: number) => `${count} handed on`,
+      // After the button's words, for a screen reader: whose tasks they are.
+      of: (lane: string) => ` in ${lane}`,
+      // The lists the button opens, each under its word.
+      lists: { queued: "Queued", notStarted: "Not started", earlier: "Earlier", handedOn: "Handed on" },
+      // Before a waiting task in view: the first in line while nobody in the lane is at work, and why it has not started.
+      next: "Next",
+      starting: "an agent is starting on it",
+      seat: "starts once a seat is free",
+      show: (agent: string) => `Show ${agent}'s terminal`,
+    },
+    // A task handed on inside the team: who handed it, from which lane, to which, and why (hand_off's own words).
+    handOff: {
+      // An agent that handed its own task on and waits for its lane's next: where its report's word would stand.
+      state: "handed on",
+      in: (from: string, lane: string | undefined, why: string) => `from ${from}${lane && lane !== from ? ` (${lane})` : ""}: ${why}`,
+      out: (to: string, why: string) => `to ${to}: ${why}`,
+      // Handed on as many times as a task may be: dummyPlane refuses the next hand-off and tells the Manager.
+      limit: (count: number) => `Handed on ${count} times: its next move is the Manager's`,
+    },
     settings: "Settings",
     settingsSummary: (agents: number) => `up to ${plural(agents, "agent", "agents")} at once`,
     min: "min",
@@ -257,31 +301,30 @@ export const missionMessages = defineMessages({
       // A task's facts on a quiet line under its title, in this order: what holds it, its role, its phase (only when it is not
       // the strip's current one), the preset its agent starts from (only when it is not the role's own name): each said once.
       phase: (title: string) => `${title} phase`,
+      // Away from its lane's row (the changes proposed to the waiting tasks), a Generic task's lane; a role says its name.
+      lane: (name: string) => `${name} lane`,
       preset: (name: string) => `${name} preset`,
       // Deleted since the plan: its agent starts without one.
       presetDeleted: (name: string) => `${name} preset, deleted`,
       // A role's preset on a team of another CLI: presets apply to Claude agents only.
       noPreset: (cli: string) => `no preset (${cli})`,
-      // A member of a shared worktree: the others in it.
-      sharedWith: (names: string) => `shared with ${names}`,
-      sharedAlone: "shared",
     },
     // What holds a waiting task. Its phase not open yet is a heading over the tasks it holds (`heading`, each with its
-    // count: the rows say nothing of it); its role at its cap and a shared worktree to merge first are said on its row.
+    // count: the rows say nothing of it), or the reason beside a lane's next task (`next`); a shared worktree to merge
+    // first is said on its row.
     hold: {
       heading: {
-        phaseBefore: (phase: string, after: string, count: number) => `${phase} opens once ${after} settles (${count})`,
-        phaseGate: (phase: string, count: number) => `After the ${phase} gate (${count})`,
-        phaseLater: (phase: string, count: number) => `${phase} is not open yet (${count})`,
+        // No count inside a lane: its button says how many wait, and its next one stands above the heading.
+        phaseBefore: (phase: string, after: string, count?: number) => `${phase} opens once ${after} settles${counted(count)}`,
+        phaseGate: (phase: string, count?: number) => `After the ${phase} gate${counted(count)}`,
+        phaseLater: (phase: string, count?: number) => `${phase} is not open yet${counted(count)}`,
       },
-      cap: (role: string, held: number, cap: number) => `held: ${role} ${held} of ${cap}`,
+      next: {
+        before: (after: string) => `starts once ${after} settles`,
+        gate: (phase: string) => `starts after the ${phase} gate`,
+        later: (phase: string) => `starts once ${phase} opens`,
+      },
       group: (title: string) => `waits for ${title}'s shared worktree to merge`,
-    },
-    // Each role with a cap: its agents at work against it.
-    caps: {
-      label: "Roles",
-      role: (role: string, held: number, cap: number) => `${role} ${held} of ${cap}`,
-      hint: "Agents at work per role; at its cap, new tasks wait",
     },
     // The mission's phases, as the mission tool gives them: where each stands, the current one clear.
     phases: {
@@ -306,8 +349,8 @@ export const missionMessages = defineMessages({
     },
     // A typed mission's shared worktrees (one per role and phase): who is in each and where its commit stands.
     groups: {
-      label: "Shared worktrees",
-      name: (role: string, phase: string) => (phase ? `${role} · ${phase}` : role),
+      // In its role's lane: the phase alone sets one apart from another.
+      name: (phase: string) => (phase ? `${phase} shared worktree` : "Shared worktree"),
       atWork: (names: string) => `${names} at work`,
       undecided: (names: string) => `${names} to be decided`,
       coming: (count: number) => `${plural(count, "task", "tasks")} to start`,

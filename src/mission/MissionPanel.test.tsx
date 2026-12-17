@@ -219,7 +219,10 @@ it("shows the model router only until the go-ahead: the team's rows carry the mo
 
 it("shows the plan and gives the go-ahead", async () => {
   await show({ state: "plan", name: "Auth", task: "Ajoute l'authentification", plan: [{ title: "Login", brief: "Fais le login", agent: "Batman", budgetMin: 20 }] });
-  expect(host.textContent).toContain("Fais le login");
+  // The plan reads as its lanes: the briefs are a press away, whole.
+  expect(host.textContent).not.toContain("Fais le login");
+  await act(async () => button("Show briefs").click());
+  expect(host.querySelector("[data-plan-brief]")!.textContent).toBe("Fais le login");
   expect(host.textContent).toContain("20 agent minutes");
   expect(host.textContent).not.toContain("real time");
   await act(async () => button("Launch the mission").click());
@@ -1519,7 +1522,7 @@ describe("a risen foot and where the body opens", () => {
   });
   const running = { state: "en_cours" as const, name: "Auth", members: [] };
 
-  it("opens a mission at work at the end of its body, where the rows it runs are, once the foot first rises", async () => {
+  it("opens a mission at work with no lane at the end of its body, where the rows it runs are, once the foot first rises", async () => {
     const setTop = vi.spyOn(holderOf("scrollTop"), "scrollTop", "set");
     spies.push(setTop);
     const store = await view(-100);
@@ -1527,6 +1530,21 @@ describe("a risen foot and where the body opens", () => {
     expect(setTop).not.toHaveBeenCalled();
     await act(async () => store.setState({ view: { ...store.getState().view, scrollY: 90 } }));
     expect(setTop).toHaveBeenLastCalledWith(500);
+  });
+
+  it("opens a mission with lanes on its first lane, not on its last", async () => {
+    const setTop = vi.spyOn(holderOf("scrollTop"), "scrollTop", "set");
+    // Its lanes stand 60 px down the body, after who runs it.
+    spies.push(
+      setTop,
+      vi.spyOn(HTMLElement.prototype, "offsetTop", "get").mockImplementation(function (this: HTMLElement) {
+        return this.hasAttribute("data-lanes") ? 160 : 100;
+      }),
+    );
+    const store = await view(-100);
+    await show({ ...running, queue: [{ title: "Login", brief: "b", budgetMin: 10, lane: "api" }] });
+    await act(async () => store.setState({ view: { ...store.getState().view, scrollY: 90 } }));
+    expect(setTop).toHaveBeenLastCalledWith(60);
   });
 
   it("opens a plan at its top: the go-ahead in the foot is about it", async () => {

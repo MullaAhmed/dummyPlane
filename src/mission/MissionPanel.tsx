@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
-import { Check, ChevronDown, Plus, TriangleAlert } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { InlineProblem } from "@/components/InlineProblem";
 import { toastError } from "@/lib/errorToast";
@@ -12,22 +12,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { boardChoices, chosenBoard, setMissionBoard } from "@/kanban/fleetBoards";
 import { useCanvas } from "@/canvas/canvasStore";
 import { focusNode } from "@/canvas/focusNode";
-import { BUDGET_COLOR } from "@/canvas/overlay/timeline";
 import { linkedAgents, NO_LINKS } from "@/agents/wires";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { useNow } from "@/lib/useNow";
 import { StatusLine } from "@/nodes/foot/StatusLine";
 import { AccentButton, Hint, HintedButton } from "@/shell/buttons";
-import { AgentDot } from "@/nodes/terminal/AgentDot";
 import type { DotState } from "@/nodes/terminal/StatusDot";
-import type { TerminalReportStatus } from "@/nodes/types";
-import { agentActivityStore, useActivities } from "@/store/agentActivity";
+import { agentActivityStore } from "@/store/agentActivity";
 import { FLEET_CAPABLE } from "@/fleet/capable";
 import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
-import { terminalStatusStore, useTerminalStatus } from "@/store/terminalStatus";
+import { useTerminalStatus } from "@/store/terminalStatus";
 import { pillOf } from "@/nodes/terminal/pill";
-import { openReview } from "@/review/reviewStore";
 import { openSettings } from "@/settings/settingsStore";
 import { AGENTS } from "@/agents/catalog";
 import { uiStore, useUi } from "@/store/ui";
@@ -36,15 +32,15 @@ import { planOf } from "./cleanedCounts";
 import { cleanFromPanel } from "./cleanup";
 import { launchMission } from "./launch";
 import { answerLeftovers, askLeftovers, useLeftoversAsk, type LeftoversRequest } from "./leftovers";
-import { blockedMembers, decisionOf, questionOf } from "./decisions";
+import { blockedMembers, decisionOf } from "./decisions";
 import type { FleetDecisionKind } from "@/store/fleetDecisions";
 import { FocusHome, keepFocusIn, useKeepFocus } from "./focusHome";
 import { GoalField } from "./GoalField";
 import { clearGoalSent, useGoalSent } from "./goalStore";
 import { answerLand, landAgain, useLandRefusal, type LandRefusal } from "./land";
-import { subTaskModel, teamAgent } from "./teamModel";
+import { teamAgent } from "./teamModel";
 import { stopMissionAsked } from "@/nodes/fleet/stopAsked";
-import { budgetBar, budgetOf, budgetShownAsTarget, MAX_AGENTS, memberTime, NEW_AGENT, nightMin, remainingGlobal, sameName, type LandRequest, type Member, type Mission, type MissionState, type QueuedTask, type Report, type SubTask } from "./mission";
+import { MAX_AGENTS, nightMin, remainingGlobal, type LandRequest, type Member, type Mission, type MissionState } from "./mission";
 import { missionMessages } from "./messages";
 import { LIFT_PROPERTY, useFootLift } from "./footLift";
 import { useKeepToastsOff } from "@/shell/toastLift";
@@ -54,19 +50,19 @@ import { NightSummary } from "./NightSummary";
 import { MorningReportView } from "./MorningReportView";
 import { OvernightDialog } from "./OvernightDialog";
 import { useModelRouter } from "@/app/modelRouterSetting";
-import { cliRouted, modelLabel } from "./router";
+import { cliRouted } from "./router";
 import { followRouter, setRouter, useRouterFollow, useRouterOn } from "./routerState";
 import { agentStateOf } from "@/agents/agentState";
-import { agentState, missionOf, setMission } from "./store";
+import { missionOf, setMission } from "./store";
 import { useFleetType } from "@/fleetTypes/useFleetType";
 import { typeMaxOf } from "./fleetType";
 import { GatePrompt, PhaseStrip } from "./PhaseStrip";
-import { GroupsView } from "./GroupsView";
+import { LanesView } from "./LanesView";
+import { PlanView } from "./PlanView";
+import { QueueBox } from "./QueueList";
 import { ScratchLine } from "./ScratchLine";
-import { CapsLine, holdHeading, holdOf, phaseHoldOf, sharedFact, TaskFacts, withoutCurrentPhase } from "./TaskFacts";
+import { TaskFacts } from "./TaskFacts";
 import { gateForUser, phasesLeft } from "./phases";
-import { countsMerged } from "./sharedGroups";
-import { useMissionLive } from "./liveSignal";
 
 /** A number field of the panel: shadcn's Input at the panel's density, its figures aligned. */
 const NUMBER = "h-7 w-16 px-1.5 text-xs tabular-nums md:text-xs";
@@ -89,18 +85,6 @@ const MISSION_DOT: Record<MissionState, DotState> = {
 
 /** The blocked questions the foot spells out at once; the others are counted. */
 const MAX_BLOCKED_ASKED = 2;
-
-/**
- * The team's columns, left to right: its dot, its name (as wide as the longest, up to 6.5 rem), its state word (fixed), its
- * task (what is left, the one column that stretches), its steps, the model when a member has one, the time and the diff.
- * Everything that grows with a figure (steps, time, a "66 / 25 min over") stands right of the task, so the state word keeps
- * its place from one look to the next; the steps and the time hold the width of their usual figures (audit 3 F-17).
- */
-const TEAM_COLUMNS = "grid-cols-[auto_fit-content(6.5rem)_6rem_minmax(0,1fr)_minmax(5.5rem,auto)_minmax(5.5rem,auto)_auto]";
-const TEAM_COLUMNS_MODEL = "grid-cols-[auto_fit-content(6.5rem)_6rem_minmax(0,1fr)_minmax(5.5rem,auto)_auto_minmax(5.5rem,auto)_auto]";
-
-/** A member's report as its dot reads it: the word at the row's end and the dot say one thing. */
-const DOT_REPORT: Record<Report["status"], TerminalReportStatus> = { termine: "done", bloque: "blocked", echec: "failed" };
 
 /** Under the fleet's terminal: settings, plan and go-ahead, team, summary. */
 export function MissionPanel({ nodeId }: { nodeId: string }) {
@@ -194,22 +178,21 @@ function MissionView({ nodeId, mission }: { nodeId: string; mission: Mission }) 
         {mission.overnight && mission.state !== "terminee" && !morning && <NightSummary nodeId={nodeId} mission={mission} />}
         {/* The plan is what the go-ahead is about: it stands first, above the rows that set the team up. */}
         {planning && <PhaseStrip mission={mission} />}
-        {mission.plan && planning && <Plan nodeId={nodeId} mission={mission} />}
+        {mission.plan && planning && <PlanView nodeId={nodeId} mission={mission} />}
         {/* A Fleet that cannot start has nothing to set up: the card over its terminal says why, and Try again. */}
         {setup && !stuck && <Setup nodeId={nodeId} mission={mission} />}
         {morning && <MorningReportView mission={mission} />}
         {running && (
-          // Its lines stack at 28px, as the setup's do: who runs it, its scratch folder, its roles against their caps.
+          // Its lines stack at 28px, as the setup's do: who runs it, its scratch folder.
           <div className="flex flex-col empty:hidden">
             {mission.manager && <RunBy mission={mission} />}
             <ScratchLine nodeId={nodeId} mission={mission} />
-            <CapsLine nodeId={nodeId} mission={mission} />
           </div>
         )}
         {running && <PhaseStrip mission={mission} />}
-        {running && <Team nodeId={nodeId} mission={mission} />}
-        {running && <GroupsView nodeId={nodeId} mission={mission} />}
-        {mission.queue && mission.queue.length > 0 && <Queue nodeId={nodeId} mission={mission} />}
+        {running && <LanesView nodeId={nodeId} mission={mission} />}
+        {/* Before the go-ahead, what already waited in the queue stands under the plan. Once it runs, each lane holds its own. */}
+        {!running && mission.queue && mission.queue.length > 0 && <QueueBox nodeId={nodeId} mission={mission} tasks={mission.queue} />}
         {mission.state === "terminee" && <GeneratedText text={mission.summaryUi ?? mission.summary ?? ""} compact reading className="text-dp-text" />}
       </div>
       {/*
@@ -289,7 +272,7 @@ function planTotal(mission: Mission, t: typeof missionMessages): string {
  * It rises by padding the panel at its foot: the body is shorter by as much, so the panel and the terminal above it
  * keep their heights, the foot stands where the body ends, no row of the body shows under or below it, and its last
  * rows (the plan's last task, the tasks a stopped mission never started) scroll up to the foot. A mission at
- * work opens at the end of its body, where the rows it runs are; a plan, and the changes proposed to it, open at
+ * work opens on what it runs: its lanes' first row, or the end of its body where it has none; a plan, and the changes proposed to it, open at
  * their top, which the question in the foot is about, and a body at its end goes back to its top as they arrive. A
  * body the user scrolled keeps its place.
  */
@@ -318,7 +301,8 @@ function MissionFoot({ nodeId, body, panel, opensAtEnd, children }: { nodeId: st
     element.style.setProperty(LIFT_PROPERTY, `${lift}px`);
     element.dataset.footLift = "";
     if (panel.current) panel.current.style.paddingBottom = `${lift}px`;
-    element.scrollTop = asked ? 0 : opensAtEnd && risen && scrolled === 0 ? element.scrollHeight : scrolled;
+    const lanes = element.querySelector<HTMLElement>("[data-lanes]");
+    element.scrollTop = asked ? 0 : opensAtEnd && risen && scrolled === 0 ? (lanes ? lanes.offsetTop - element.offsetTop : element.scrollHeight) : scrolled;
   });
   return (
     <div data-mission-foot className="shrink-0 bg-dp-terminal-head empty:hidden">
@@ -515,134 +499,6 @@ function NightButton({ nodeId }: { nodeId: string }) {
 }
 
 /**
- * The model a sub-task's agent starts on at the go-ahead (`subTaskModel`): a linked agent's as its switch and model
- * stand, a new agent's as the mission's router does, Claude's levels or Settings' for a Codex team. It follows
- * Settings and the switches as they change.
- */
-function TaskModel({ nodeId, mission, task }: { nodeId: string; mission: Mission; task: SubTask }) {
-  useModelRouter((s) => s.on);
-  useModelRouter((s) => s.levels);
-  const model = useNodes(() => subTaskModel(nodeId, mission, task));
-  return model ? <>{` · ${modelLabel(model)}`}</> : null;
-}
-
-function Plan({ nodeId, mission }: { nodeId: string; mission: Mission }) {
-  const t = useMessages(missionMessages);
-  const heading = useId();
-  const plan = mission.plan ?? [];
-  return (
-    <section aria-labelledby={heading} className="flex flex-col gap-2">
-      <h3 id={heading} className={READING}>
-        {t.planHeading}
-        <span className="ml-2 font-mono font-normal text-xs text-dp-text-3 tabular-nums">{t.planTasks(plan.length)}</span>
-      </h3>
-      {mission.task && <GeneratedText text={mission.task} compact reading />}
-      <ol className="flex flex-col gap-1">
-        {plan.map((task, i) => (
-          <li key={i} className="rounded-md bg-dp-card px-2 py-1">
-            <div className="flex items-center gap-2 text-dp-text">
-              <span className="font-medium">{task.title}</span>
-              {task.level && (
-                <span className="shrink-0 text-dp-text-3">
-                  {t.level[task.level]}
-                  <TaskModel nodeId={nodeId} mission={mission} task={task} />
-                </span>
-              )}
-              <span className="ml-auto shrink-0 font-mono text-dp-text-3 tabular-nums">
-                {sameName(task.agent, NEW_AGENT) ? t.newAgent : task.agent}
-                {task.group ? ` → ${task.group.name}` : ""} · {task.budgetMin} {t.min}
-              </span>
-            </div>
-            <TaskFacts nodeId={nodeId} task={withoutCurrentPhase(mission, task)} />
-            <p className="line-clamp-2">{task.brief}</p>
-          </li>
-        ))}
-      </ol>
-    </section>
-  );
-}
-
-/** Whether a task has facts of a typed mission (`TaskFacts`) to show on a line of their own. */
-const hasFacts = (task: Pick<SubTask, "role" | "phase" | "preset"> | undefined, extra: readonly string[] = []) =>
-  task?.role !== undefined || task?.phase !== undefined || task?.preset !== undefined || extra.some(Boolean);
-
-/** The tasks no agent has taken yet (none will, once the mission ended); on a typed mission, a task's facts and what holds it on a line under it. */
-function Queue({ nodeId, mission }: { nodeId: string; mission: Mission }) {
-  const t = useMessages(missionMessages);
-  // What holds a task (a role's seats, a group's merge) moves with the team and the seats held.
-  useMissionLive();
-  useActivities();
-  useStore(terminalStatusStore, (s) => s.statuses);
-  const queue = mission.queue ?? [];
-  // The tasks a phase not open holds stand under one heading each ("After the Fix gate (4)"), the others first.
-  const holds = queue.map((task) => phaseHoldOf(mission, task));
-  const free = queue.filter((_, i) => !holds[i]);
-  const groups: { key: string; heading: string; tasks: QueuedTask[] }[] = [];
-  queue.forEach((task, i) => {
-    const hold = holds[i];
-    if (!hold) return;
-    const key = `${hold.why}\n${hold.phase}\n${hold.after ?? ""}`;
-    const group = groups.find((g) => g.key === key);
-    if (group) group.tasks.push(task);
-    else groups.push({ key, heading: "", tasks: [task] });
-  });
-  for (const group of groups) {
-    const hold = phaseHoldOf(mission, group.tasks[0])!;
-    group.heading = holdHeading(hold, group.tasks.length, t);
-  }
-  return (
-    <div data-queue className="flex flex-col gap-1">
-      {/* An ended mission's queue waits for nobody: no agent will take its tasks. */}
-      <span className="font-medium text-dp-text">{mission.state === "terminee" ? t.notStarted(queue.length) : t.queued(queue.length)}</span>
-      {free.length > 0 && (
-        <ol className="flex flex-col gap-1">
-          {free.map((task) => (
-            <QueueRow key={task.title} nodeId={nodeId} mission={mission} task={task} />
-          ))}
-        </ol>
-      )}
-      {groups.map((group) => (
-        <section key={group.key} data-queue-group={group.heading} className="flex flex-col gap-1">
-          <span className="text-dp-text-3">{group.heading}</span>
-          <ol className="flex flex-col gap-1">
-            {group.tasks.map((task) => (
-              // Its phase is the heading: the row does not say it again.
-              <QueueRow key={task.title} nodeId={nodeId} mission={mission} task={task} phaseSaid />
-            ))}
-          </ol>
-        </section>
-      ))}
-    </div>
-  );
-}
-
-function QueueRow({ nodeId, mission, task, phaseSaid = false }: { nodeId: string; mission: Mission; task: QueuedTask; phaseSaid?: boolean }) {
-  const t = useMessages(missionMessages);
-  const hold = holdOf(nodeId, mission, task, t);
-  const facts = phaseSaid ? { ...task, phase: undefined } : withoutCurrentPhase(mission, task);
-  const line = (
-    <>
-      <span className="min-w-0 truncate">{task.title}</span>
-      {task.waitsFor && task.waitsFor.length > 0 && <span className="min-w-0 truncate text-dp-text-3">{t.waitsFor(task.waitsFor.join(", "))}</span>}
-      <span className="ml-auto shrink-0 font-mono text-dp-text-3 tabular-nums">
-        {task.group ? `${task.group.name} · ` : ""}
-        {task.budgetMin} {t.min}
-      </span>
-    </>
-  );
-  // A Generic task without a preset keeps its one line, as before.
-  if (!hasFacts(facts, [hold])) {
-    return <li className="flex items-center gap-2 rounded-md bg-dp-card px-2 py-1">{line}</li>;
-  }
-  return (
-    <li className="flex flex-col gap-0.5 rounded-md bg-dp-card px-2 py-1">
-      <div className="flex items-center gap-2">{line}</div>
-      <TaskFacts nodeId={nodeId} task={facts} lead={[hold]} presetOnce />
-    </li>
-  );
-}
-
-/**
  * The Fleet's proposed change to the waiting tasks, laid out as the first plan was: what the user asked as the Fleet
  * restated it, then the tasks it adds, edits and drops. First in the body while it waits; its question, and the only
  * way to apply it, stand in the foot (`AmendmentPrompt`).
@@ -663,9 +519,9 @@ function AmendmentView({ nodeId, mission }: { nodeId: string; mission: Mission }
       {groups.map((group) => (
         <div key={group.key} data-amendment-group={group.key} className="flex flex-col gap-1">
           <span className="text-dp-text-3">{group.title}</span>
-          <ol className="flex flex-col gap-1">
+          <ol className="flex flex-col gap-2 rounded-lg border border-dp-line px-3 py-2">
             {group.tasks.map((task) => (
-              <li key={task.title} className="rounded-md bg-dp-card px-2 py-1">
+              <li key={task.title}>
                 <div className="flex items-center gap-2 text-dp-text">
                   <span className={cn("min-w-0 truncate font-medium", group.key === "dropped" && "line-through")}>{task.title}</span>
                   {task.level && <span className="shrink-0 text-dp-text-3">{t.level[task.level]}</span>}
@@ -792,163 +648,6 @@ function RunBy({ mission }: { mission: Mission }) {
         </HintedButton>
       )}
     </div>
-  );
-}
-
-function Team({ nodeId, mission }: { nodeId: string; mission: Mission }) {
-  const t = useMessages(missionMessages);
-  const members = mission.members;
-  // The agents' states follow their activity and their processes; their times, the clock.
-  useActivities();
-  const now = useNow(15_000);
-  useStore(terminalStatusStore, (s) => s.statuses);
-  const nodes = useNodes((s) => s.nodes);
-  // A member that asks the person (its report is blocked): the first line of its question stands under its row, not behind a hover.
-  const asking = new Set(blockedMembers(mission, nodes).map((m) => m.nodeId));
-  // What a member's model column says: the model dummyPlane picked; for an agent of another CLI that was given none, that CLI's own default.
-  const modelOf = (member: Mission["members"][number]): string => {
-    if (member.model) return modelLabel(member.model);
-    const agent = terminalOf(nodes[member.nodeId])?.agent;
-    return agent && agent !== "claude" && agent !== "shell" && agent !== "custom" ? t.modelDefault(AGENTS[agent].label) : "";
-  };
-  // The model's column is there only when a member has one to say: a Generic team keeps the width for its task.
-  const withModel = members.some((m) => modelOf(m) !== "");
-  return (
-    // One grid for the whole team, each row a subgrid of it: the state word, the model and the time stand where they stood on the row above.
-    <ul className={cn("grid gap-x-1.5 gap-y-1", withModel ? TEAM_COLUMNS_MODEL : TEAM_COLUMNS)}>
-      {members.map((member) => {
-        const steps = terminalOf(nodes[member.nodeId])?.steps ?? [];
-        const done = steps.filter((s) => s.state === "fait").length;
-        const state = agentState(member.nodeId);
-        // Its task as planned (a typed mission's role, phase and preset), and its shared worktree.
-        const planned = mission.plan?.find((one) => one.title === member.task);
-        const task = planned && withoutCurrentPhase(mission, planned);
-        const shared = sharedFact(mission, member, t);
-        const asked = asking.has(member.nodeId) ? questionOf(member) : "";
-        return (
-          <li key={member.nodeId || member.name} data-member={member.name} className="col-span-full grid grid-cols-subgrid items-center rounded-md bg-dp-card px-2 py-1">
-            <AgentDot nodeId={member.nodeId} report={member.report && DOT_REPORT[member.report.status]} />
-            <span className="truncate font-medium text-dp-text">{member.name}</span>
-            {/* The state word, in its own column: an agent at rest or stopped that reported says its report (once), the rest say what they do. */}
-            <span data-member-state className="truncate">
-              {(state === "inactif" || state === "arrêté") && member.report ? <ReportWord report={member.report} merged={countsMerged(mission, member)} /> : t.agent[state]}
-            </span>
-            {/* Its task, and the tasks it finished before this one. */}
-            <span className="flex min-w-0 items-center gap-2">
-              {/* Cut at the column's end, its whole text the native title of what truncates (docs/design-system.md, Hints). */}
-              <span className="min-w-0 truncate" title={member.task}>
-                {member.task}
-              </span>
-              {member.done && member.done.length > 0 && (
-                <Hint label={t.finishedBefore(member.done.join(", "))} side="bottom">
-                  {/* A tab stop, so the hint reaches the keyboard as well. */}
-                  <span
-                    data-finished
-                    tabIndex={0}
-                    className="flex shrink-0 items-center gap-0.5 rounded-sm font-mono text-dp-text-3 tabular-nums focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none"
-                  >
-                    <Check aria-hidden className="size-3.5" />
-                    {member.done.length}
-                  </span>
-                </Hint>
-              )}
-            </span>
-            {/* The steps it went through, counted and named: a column of its own, a cell where it has none. */}
-            <span className="justify-self-end font-mono text-dp-text-3 tabular-nums">{steps.length > 0 ? t.steps(done, steps.length) : ""}</span>
-            {withModel && (
-              <span data-member-model className="truncate text-dp-text-3">
-                {modelOf(member)}
-              </span>
-            )}
-            {/* The time, right-aligned in its column; a cell stays where there is none, so the columns after it keep theirs. */}
-            {member.handedTo ? (
-              <span className="justify-self-end">→ {member.handedTo}</span>
-            ) : member.handedOff && member.abandoned && !member.report ? (
-              // Its own task handed to another lane (`hand_off` own): its clock stops, the lane it went to stands in its place.
-              <span data-handed-off className="justify-self-end truncate">
-                → {member.handedOff.to}
-              </span>
-            ) : member.sentAt !== undefined && memberTime(mission, member, now) !== undefined ? (
-              <BudgetTime spent={memberTime(mission, member, now)!} budget={budgetOf(member)} target={budgetShownAsTarget(mission)} />
-            ) : (
-              <span />
-            )}
-            {/* -my-1: its 24px box reaches into the row's padding, so the row keeps its height. An agent its merge
-                closed has no worktree left to compare: its work is in the mission's branch. */}
-            <span className="justify-self-end">
-              {!member.cleanedUp && (
-                <HintedButton
-                  hint={t.reviewTitle(member.name)}
-                  variant="ghost"
-                  size="xs"
-                  aria-label={t.reviewLabel(member.name)}
-                  onClick={() => openReview(member.nodeId)}
-                  className="-my-1 shrink-0 px-1.5 font-normal text-dp-text-2 hover:bg-dp-field"
-                >
-                  {t.diff}
-                </HintedButton>
-              )}
-            </span>
-            {hasFacts(task, [shared]) && (
-              <div className="col-span-full">
-                <TaskFacts nodeId={nodeId} task={task ?? {}} extra={[shared]} presetOnce />
-              </div>
-            )}
-            {asked && (
-              <p data-member-asks className="col-span-full truncate text-dp-text">
-                {asked}
-              </p>
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-/**
- * "done", "blocked": the agent's report in a word. Its summary, the agent's own account, is the word's hint, and
- * the word a tab stop, so the hint reaches the keyboard as well (as the finished count's does).
- */
-function ReportWord({ report, merged }: { report: Report; merged: boolean }) {
-  const t = useMessages(missionMessages);
-  const word = (
-    <span
-      data-report={report.status}
-      tabIndex={report.summary.trim() ? 0 : undefined}
-      className={cn(
-        "shrink-0 rounded-sm focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:outline-none",
-        // Blocked waits for the user and takes the wait tone, as its dot does; only a failure is red.
-        report.status === "termine" ? "text-dp-text" : report.status === "bloque" ? "text-dp-wait" : "text-dp-danger",
-      )}
-    >
-      {t.report[report.status]}
-      {merged ? t.merged : ""}
-    </span>
-  );
-  return report.summary.trim() ? (
-    <Hint label={report.summary} side="bottom">
-      {word}
-    </Hint>
-  ) : (
-    word
-  );
-}
-
-/**
- * "6 / 20 min" in the quiet ink while it is within its budget, the wait colour past 80 %; past the budget a mark and the
- * word say so, in the danger colour ("66 / 25 min over": never the colour alone). "34 / 30 min target" in the quiet ink
- * where budgets are only targets. A member's time, unless it cannot be told (a mission ended before end times were kept).
- */
-function BudgetTime({ spent, budget, target }: { spent: number; budget: number; target: boolean }) {
-  const t = useMessages(missionMessages);
-  const { tone } = budgetBar(spent, budget, undefined, target);
-  const minutes = Math.floor(spent);
-  return (
-    <span data-budget={tone} className="shrink-0 justify-self-end font-mono tabular-nums" style={{ color: BUDGET_COLOR[tone] }}>
-      {tone === "over" && <TriangleAlert aria-hidden className="mr-1 inline size-3 align-[-1px]" />}
-      {target ? t.spentTarget(minutes, budget) : tone === "over" ? t.spentOver(minutes, budget) : t.spent(minutes, budget)}
-    </span>
   );
 }
 

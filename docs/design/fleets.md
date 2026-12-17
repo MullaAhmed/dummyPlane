@@ -112,7 +112,7 @@ team") save a canvas layout and keep their name; they are a different thing.
 
 ## Role lanes and hand-off
 
-Status: built on `fleet-lanes` (2026-12-17); the UI that draws lanes is another card. **Decided** (the user, 2026-12-17): "fleets is more of a
+Status: built (2026-12-17), the engine and the mission panel that draws it ("Where you see it"). **Decided** (the user, 2026-12-17): "fleets is more of a
 workflow like concept where there can be multiple agents and they can communicate with each other, but each agent has
 its own tasks but its also free to hand off tasks". Each role is a long-lived agent with its own lane of tasks on the
 board; agents talk and hand tasks to a role or a teammate, and the task lands in that lane. The Manager stays, but only
@@ -303,7 +303,27 @@ work (Fleet node, mission panel, board, Settings › Fleets as a workflow) reads
   lane the columns stand over one row saying what a lane is for. A type just made opens on Settings, its name ready to
   type. "New from template" adds Design audit, and creates any of its presets the repo lacks (Generic is built in,
   cannot be deleted, and has no editor: its pane draws how a Generic Fleet runs in four steps, then what a type adds).
-- **The mission panel and board** show each sub-task's role, phase and preset on its row and card, and the panel the phases, a gate to open, the roles against their caps, the shared worktrees and the scratch folder (card 8a; docs/fleet.md, "In the mission panel").
+- **The mission panel** (2026-12-17) draws a mission as its fleet type is drawn, so the two read as one thing: the phases
+  in a line, then the lanes as rows, a lane's name and what is true of it whole on the left, its agents and their tasks on
+  the right. `laneRows(mission)` (src/mission/laneRows.ts) joins `lanesOf` with what only the mission holds of each agent
+  and task; `LanesView` draws the running mission, `PlanView` the plan before the go-ahead, with the same frame
+  (`laneLayout.ts`). What it decides:
+  - **In view at rest:** the live agents, the next task of an idle lane with its reason, a task handed over, a blocked
+    agent's question, a shared worktree not merged yet. **One press away:** the other waiting titles, what the lane went
+    through, what it handed on. Their counts are the button.
+  - **A lane is drawn as a line of tasks** (`LaneTrack`), in the marks of an agent's steps (`STEP_LOOK`), hidden from
+    screen readers: the counts say it in words.
+  - **Each fact once:** a lane's name is not repeated on its rows, its width is said on the lane and not as a reason on
+    each waiting task, and in the plan what all its tasks share is the lane's.
+  - **A hand-off is said at both ends** (`HandOffLine`): from whom and why where it landed, to which lane and why where it
+    left. At `MAX_HANDOFFS` its whole way is written out, and a task that waits takes the wait tone: its next move is the
+    Manager's.
+  - **An agent that left** (closed by its merge, taken off its task, its task another's) is a line among the lane's lists,
+    not a row.
+  - **No lane at all** (one-off tasks only, every Generic mission saved before lanes): the plain rows, one line an agent,
+    with no lane around them.
+  - In a node under 24rem wide, a lane's two sides stand one over the other.
+- **The board's cards** carry their lane as their tag (`taskTag`, src/kanban/fleetBoards.ts), their phase and preset in its hint.
 
 **Decided 1, who defines types:** per repo and editable, like agent presets, with built-in templates.
 

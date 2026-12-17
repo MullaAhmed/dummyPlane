@@ -74,10 +74,13 @@ it("shows a select's whole value or an ellipsis, sets a dialog's Cancel at the p
   for (const file of ["canvas/overlay/GroupLabels.tsx", "agents/AgentsPanel.tsx"]) expect(readSource(file), file).toContain("<Figures text=");
   expect(readSource("canvas/overlay/GroupLabels.tsx")).not.toMatch(/font-mono text-dp-text-2">\s*\{summaryParts/);
   expect(readSource("agents/AgentsPanel.tsx")).toMatch(/w-12 shrink-0 text-right text-xs whitespace-nowrap/);
-  const mission = readSource("mission/MissionPanel.tsx");
-  // The team's model column: sans, in the quiet ink (a model name is not a figure); its steps and time are the mono ones.
-  expect(mission).toMatch(/<span data-member-model className="truncate text-dp-text-3">\s*\{modelOf\(member\)\}\s*<\/span>/);
-  expect(mission).not.toMatch(/font-mono[^"]*"[^>]*>\s*\{t\.diff\}/);
+  // The team's model column (mission/AgentRow.tsx): sans, in the quiet ink (a model name is not a figure); its steps and time are the mono ones.
+  const rows = readSource("mission/AgentRow.tsx");
+  const model = /<span data-member-model className=([^>]*)>\s*\{modelOf\(member, nodes, t\)\}\s*<\/span>/.exec(rows)![1];
+  expect(model).toContain("truncate");
+  expect(model).toContain("text-dp-text-3");
+  expect(model).not.toContain("font-mono");
+  for (const source of [rows, readSource("mission/MissionPanel.tsx")]) expect(source).not.toMatch(/font-mono[^"]*"[^>]*>\s*\{t\.diff\}/);
 });
 
 it("reads at 13 px where a person reads a sentence, and keeps 12 for meta: the primitives and the lists (audit 3 F-39, D-1a and D-1b)", () => {

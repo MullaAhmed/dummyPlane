@@ -7,6 +7,7 @@ import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { toast } from "sonner";
 import type { AgentId } from "@/ipc/pty";
 import { agentPresetsStore } from "@/agentPresets/store";
+import { fleetTypesMessages } from "@/fleetTypes/messages";
 import { fleetTypesStore } from "@/fleetTypes/store";
 import { GENERIC_SWITCHES, type FleetType } from "@/fleetTypes/types";
 import { agentMessages } from "@/mcp/messages";
@@ -24,7 +25,7 @@ import { missionOf } from "./store";
 
 /**
  * The mission panel of a typed mission (docs/fleet.md, "In the mission panel", card 8a): a task's role, phase and preset,
- * what holds a waiting task, the roles against their caps, the phases and the gate the user opens, the shared worktrees,
+ * what holds a waiting task, a role's lane against its width, the phases and the gate the user opens, the shared worktrees,
  * the scratch folder, budgets as targets, Max active agents set by the type. A Generic mission shows none of it.
  */
 
@@ -40,6 +41,7 @@ vi.mock("@tauri-apps/plugin-opener", () => ({ revealItemInDir: vi.fn(() => Promi
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const t = missionMessages;
+const w = fleetTypesMessages.workflow;
 const P = () => agentMessages.phases;
 
 const audit: FleetType = {
@@ -113,6 +115,23 @@ async function show(mission: Partial<Mission>, { typeId, agent }: { typeId?: str
 const missionNow = () => missionOf(nodesStore.getState().nodes.chef)!;
 const all = (selector: string) => [...host.querySelectorAll<HTMLElement>(selector)];
 const facts = () => all("[data-task-facts]").map((p) => p.textContent);
+const lane = (name: string) => host.querySelector<HTMLElement>(`[data-lane="${name}"]`)!;
+const planLane = (name: string) => host.querySelector<HTMLElement>(`[data-plan-lane="${name}"]`)!;
+const membersIn = (name: string) => [...lane(name).querySelectorAll<HTMLElement>("[data-member]")];
+
+/** Presses the lane's figures, which open what it holds: its other waiting tasks and what it went through. */
+async function openLane(name: string) {
+  const button = lane(name).querySelector<HTMLButtonElement>("[data-lane-open]");
+  expect(button, `the lane "${name}" has nothing to open`).not.toBeNull();
+  await act(async () => button!.click());
+}
+
+/** Takes the panel away, for a test that shows a second mission. */
+async function close() {
+  await act(async () => root.unmount());
+  host.remove();
+  nodesStore.setState({ nodes: {} });
+}
 
 const task = (title: string, extra: Partial<SubTask> = {}): SubTask => ({ title, brief: `Do ${title}`, agent: "nouveau", budgetMin: 30, ...extra });
 const queued = (title: string, extra: Partial<QueuedTask> = {}): QueuedTask => ({ title, brief: `Do ${title}`, budgetMin: 30, ...extra });
@@ -157,7 +176,7 @@ const atGate = (over: Partial<Mission> = {}): Partial<Mission> => ({
 });
 
 describe("a Generic mission", () => {
-  it("looks as it did: no facts, phases, roles, shared worktrees, scratch folder or gate, one line per row", async () => {
+  it("looks as it did: no facts, phases, lanes, shared worktrees, scratch folder or gate, one line per row", async () => {
     await show({
       state: "en_cours",
       startedAt: 0,
@@ -165,10 +184,10 @@ describe("a Generic mission", () => {
       members: [member("Batman", "Login", { sentAt: 0 })],
       queue: [queued("API")],
     });
-    for (const part of ["[data-task-facts]", "[data-phases]", "[data-caps]", "[data-groups]", "[data-scratch]", "[data-mission-gate]"]) expect(host.querySelector(part)).toBeNull();
+    for (const part of ["[data-task-facts]", "[data-phases]", "[data-lanes]", "[data-lane-width]", "[data-groups]", "[data-scratch]", "[data-mission-gate]"]) expect(host.querySelector(part)).toBeNull();
     // The team's and the queue's rows keep their single line.
     expect(host.querySelector("[data-member] > div")).toBeNull();
-    expect(host.querySelector("[data-queue] li > div")).toBeNull();
+    expect(host.querySelector("[data-queue] li")!.children).toHaveLength(1);
   });
 
   it("names a task's preset, and nothing else, when the plan gave one", async () => {
@@ -180,14 +199,19 @@ describe("a Generic mission", () => {
 describe("a task's facts", () => {
   it("say its role, then its phase, then its preset, on the plan's rows", async () => {
     await show({ state: "plan", flow: flow({ opened: [], planned: [] }), plan: [task("Shoot", { role: journey, phase: "Audit", preset: { id: "pr-capture", name: "Capture engineer" } })] }, { typeId: "t-audit" });
-    expect(facts()).toEqual([["Journey engineer", t.typed.phase("Audit"), t.typed.preset("Capture engineer")].join(" · ")]);
-    expect(all("[data-fact]").map((fact) => fact.dataset.fact)).toEqual(["role", "phase", "preset"]);
+    // The role is the lane's name, over what all its tasks share: said once, not again on their rows.
+    expect(planLane("Journey engineer").querySelector("span")!.textContent).toBe("Journey engineer");
+    expect(facts()).toEqual([[t.newAgent, w.width(2), t.typed.phase("Audit"), t.typed.preset("Capture engineer")].join(" · ")]);
+    expect(all("[data-fact]").map((fact) => fact.dataset.fact)).toEqual(["lead-0", "lead-1", "phase", "preset"]);
   });
 
   it("say each thing once: no phase the strip shows as current, no preset named as the role", async () => {
     // Capture opens with the go-ahead: the strip says it. The preset is the role's own name.
     await show({ state: "plan", flow: flow({ opened: [], planned: [] }), plan: [task("Shoot", { role: { name: "Capture engineer" }, phase: "Capture", preset: { id: "pr-capture", name: "Capture engineer" } })] }, { typeId: "t-audit" });
-    expect(facts()).toEqual(["Capture engineer"]);
+    expect(facts()).toEqual([t.newAgent]);
+    // The role's name stands once, as the lane's.
+    expect(planLane("Capture engineer").textContent!.split("Capture engineer")).toHaveLength(2);
+    expect(planLane("Capture engineer").textContent).not.toContain(t.typed.phase("Capture"));
   });
 
   it("keep a phase that is not the current one on a member's row, and drop the current one", async () => {
@@ -197,12 +221,14 @@ describe("a task's facts", () => {
       members: [member("Hulk", "Shoot", { sentAt: 0 }), member("Thor", "Old", { sentAt: 0 })],
       queue: [],
     });
-    const rows = all("[data-member]");
-    expect(rows[0].querySelector("[data-task-facts]")!.textContent).toBe("Journey engineer");
-    expect(rows[1].querySelector("[data-task-facts]")!.textContent).toBe(["Journey engineer", t.typed.phase("Audit")].join(" · "));
+    // Their role is their lane's name: a row says only what sets it apart.
+    const rows = membersIn("Journey engineer");
+    expect(rows.map((row) => row.dataset.member)).toEqual(["Hulk", "Thor"]);
+    expect(rows[0].querySelector("[data-task-facts]")).toBeNull();
+    expect(rows[1].querySelector("[data-task-facts]")!.textContent).toBe(t.typed.phase("Audit"));
   });
 
-  it("name the preset once, in the plan, and not again on a running row or a waiting one: role, then the shared worktree or the hold (audit 3 F-15)", async () => {
+  it("name the preset once, in the plan, and not again on a running row or a waiting one: the lane says the role, the shared worktree and the cap (audit 3 F-15)", async () => {
     const capture = { id: "pr-capture", name: "Capture engineer" };
     db.set("agentPresets.p1", { presets: [{ id: "pr-capture", name: "Capture engineer" }], defaultId: null, subagentDefaultId: null });
     await show({
@@ -212,13 +238,19 @@ describe("a task's facts", () => {
       members: [member("Hulk", "S1"), member("Thor", "S2"), member("Ares", "Page A", { shared: true, branch: "dummyplane/x-ares" }), member("Zeus", "Page B", { shared: true, branch: "dummyplane/x-ares" })],
       queue: [queued("S3", { role: journey, preset: capture })],
     });
-    expect(all("[data-member]")[2].querySelector("[data-task-facts]")!.textContent).toBe(["Auditor", t.typed.sharedWith("Zeus")].join(" · "));
-    expect(host.querySelector("[data-queue] [data-task-facts]")!.textContent).toBe([t.hold.cap("Journey engineer", 2, 2), "Journey engineer"].join(" · "));
+    expect(all("[data-lane]").map((li) => li.dataset.lane)).toEqual(["Journey engineer", "Auditor"]);
+    expect(membersIn("Auditor").map((row) => row.querySelector("[data-task-facts]"))).toEqual([null, null]);
+    expect(lane("Auditor").querySelector("[data-group] span")!.textContent).toBe(t.groups.name(""));
+    expect(lane("Journey engineer").querySelector("[data-lane-width]")!.textContent).toBe(t.lanes.atWork(2, 2));
+    await openLane("Journey engineer");
+    expect(host.querySelector("[data-queued='S3']")).not.toBeNull();
+    expect(host.querySelector("[data-queued='S3'] [data-task-facts]")).toBeNull();
     expect(host.textContent).not.toContain(t.typed.preset("Capture engineer"));
     // A preset that went wrong stays on the row: the person has to act on it.
     db.set("agentPresets.p1", { presets: [], defaultId: null, subagentDefaultId: null });
+    await close();
     await show({ state: "en_cours", startedAt: 0, plan: [task("S1", { role: journey })], members: [], queue: [queued("S3", { role: journey, preset: { id: "pr-gone", name: "Old kit" } })] });
-    expect(host.querySelector("[data-queue] [data-task-facts]")!.textContent).toContain(t.typed.presetDeleted("Old kit"));
+    expect(lane("Journey engineer").querySelector("[data-lane-shown] [data-task-facts]")!.textContent).toContain(t.typed.presetDeleted("Old kit"));
   });
 
   it("mark a preset deleted once the repo's presets are read without it, never before", async () => {
@@ -236,20 +268,21 @@ describe("a task's facts", () => {
 
   it("say 'no preset' for a role with a preset on a Codex team, which takes none", async () => {
     await show({ state: "plan", plan: [task("Shoot", { role: journey })] }, { typeId: "t-audit", agent: "codex" });
-    expect(facts()).toEqual([["Journey engineer", t.typed.noPreset("Codex")].join(" · ")]);
+    expect(facts()).toEqual([[t.newAgent, w.width(2), t.typed.noPreset("Codex")].join(" · ")]);
   });
 
-  it("say a member's shared worktree, with the others in it, on the team's rows", async () => {
+  it("say a shared worktree once, in its role's lane, whose rows are the agents in it", async () => {
     await show({
       state: "en_cours",
       startedAt: 0,
       plan: [task("Page A", { role: auditor, phase: "Audit" }), task("Page B", { role: auditor, phase: "Audit" })],
       members: [member("Ares", "Page A", { shared: true, branch: "dummyplane/x-ares" }), member("Zeus", "Page B", { shared: true, branch: "dummyplane/x-ares", worktreeOf: undefined })],
     });
-    const rows = all("[data-member]");
-    // No strip here (the mission has no flow): the row keeps its phase.
-    expect(rows[0].querySelector("[data-task-facts]")!.textContent).toBe(["Auditor", t.typed.phase("Audit"), t.typed.sharedWith("Zeus")].join(" · "));
-    expect(rows[1].querySelector("[data-task-facts]")!.textContent).toContain(t.typed.sharedWith("Ares"));
+    const rows = membersIn("Auditor");
+    expect(rows.map((row) => row.dataset.member)).toEqual(["Ares", "Zeus"]);
+    // No strip here (the mission has no flow): each row keeps its phase.
+    expect(rows.map((row) => row.querySelector("[data-task-facts]")!.textContent)).toEqual([t.typed.phase("Audit"), t.typed.phase("Audit")]);
+    expect([...lane("Auditor").querySelectorAll("[data-group] div > span:first-child")].map((name) => name.textContent)).toEqual([t.groups.name("Audit")]);
   });
 
   it("say an amendment's tasks' facts too", async () => {
@@ -266,24 +299,42 @@ describe("a task's facts", () => {
 describe("what holds a waiting task", () => {
   it("is its phase first: not open before the one before settles, or at its gate", async () => {
     await show({ ...atGate(), members: [member("Hulk", "Shoot", { sentAt: 0 })] });
-    expect(host.querySelector("[data-queue-group]")!.textContent).toContain(t.hold.heading.phaseBefore("Audit", "Capture", 1));
+    // The next task of a lane nobody works in stands in view, with why it has not started.
+    expect(lane("Auditor").querySelector("[data-lane-shown] [data-task-facts]")!.textContent).toBe(t.hold.next.before("Capture"));
+    // The tasks behind it open under the phase's heading, which says the same.
+    await close();
+    await show({ ...atGate(), members: [member("Hulk", "Shoot", { sentAt: 0 })], queue: ["Audit A", "Audit B"].map((title) => queued(title, { phase: "Audit", role: auditor })) });
+    await openLane("Auditor");
+    expect(host.querySelector("[data-queue-group] > span")!.textContent).toBe(t.hold.heading.phaseBefore("Audit", "Capture"));
   });
 
   it("names the gate once the phase before settled", async () => {
     await show(atGate());
-    expect(host.querySelector("[data-queue-group]")!.textContent).toContain(t.hold.heading.phaseGate("Audit", 1));
+    expect(lane("Auditor").querySelector("[data-lane-shown] [data-task-facts]")!.textContent).toBe(t.hold.next.gate("Audit"));
   });
 
-  it("stands under one heading with its count over the tasks the phase holds, their rows saying neither the phase nor the reason", async () => {
-    await show({ ...atGate(), queue: [queued("Audit A", { phase: "Audit", role: auditor }), queued("Audit B", { phase: "Audit", role: auditor })] });
+  it("stands under one heading over the tasks the phase holds, their rows saying neither the phase nor the reason", async () => {
+    await show({ ...atGate(), queue: ["Audit A", "Audit B", "Audit C"].map((title) => queued(title, { phase: "Audit", role: auditor })) });
+    // The lane's next one says its own reason; the two behind the lane's figures open under the heading.
+    expect(lane("Auditor").querySelector("[data-lane-shown] [data-task-facts]")!.textContent).toBe(t.hold.next.gate("Audit"));
+    expect(host.querySelector("[data-queue-group]")).toBeNull();
+    await openLane("Auditor");
     const group = host.querySelector("[data-queue-group]")!;
-    expect(group.querySelector("span")!.textContent).toBe(t.hold.heading.phaseGate("Audit", 2));
+    // Three wait, which the lane's figures say: the heading counts none, as the first stands above it.
+    expect(group.querySelector("span")!.textContent).toBe(t.hold.heading.phaseGate("Audit"));
+    expect(lane("Auditor").querySelector("[data-lane-count='queued']")!.textContent).toBe(t.lanes.queued(3));
     const rows = [...group.querySelectorAll("li")];
     expect(rows).toHaveLength(2);
-    for (const row of rows) expect(row.querySelector("[data-task-facts]")!.textContent).toBe("Auditor");
+    for (const row of rows) expect(row.querySelector("[data-task-facts]")).toBeNull();
   });
 
-  it("is its role's cap, with its agents at work against it", async () => {
+  it("counts them in the heading on a mission with no lane", async () => {
+    await show({ ...atGate(), plan: [task("Shoot", { phase: "Capture" })], queue: ["Audit A", "Audit B"].map((title) => queued(title, { phase: "Audit" })) });
+    expect(host.querySelector("[data-lanes]")).toBeNull();
+    expect(host.querySelector("[data-queue-group] > span")!.textContent).toBe(t.hold.heading.phaseGate("Audit", 2));
+  });
+
+  it("is its role's cap, said once on the lane with its agents at work against it", async () => {
     // Two journey engineers at work (their tasks not typed yet: their terminals are starting), a third waits.
     await show({
       state: "en_cours",
@@ -292,9 +343,10 @@ describe("what holds a waiting task", () => {
       members: [member("Hulk", "S1"), member("Thor", "S2")],
       queue: [queued("S3", { role: journey })],
     });
-    // The reason first, then the role.
-    expect(host.querySelector("[data-queue] [data-task-facts]")!.textContent).toBe([t.hold.cap("Journey engineer", 2, 2), "Journey engineer"].join(" · "));
-    expect(host.querySelector("[data-caps]")!.textContent).toContain(t.caps.role("Journey engineer", 2, 2));
+    expect(lane("Journey engineer").querySelector("[data-lane-width]")!.textContent).toBe(t.lanes.atWork(2, 2));
+    await openLane("Journey engineer");
+    expect(host.querySelector("[data-queued='S3']")).not.toBeNull();
+    expect(host.querySelector("[data-queued='S3'] [data-task-facts]")).toBeNull();
   });
 
   it("is a shared worktree to merge when the task it waits for is done in one", async () => {
@@ -305,12 +357,15 @@ describe("what holds a waiting task", () => {
       members: [member("Ares", "Page A", { shared: true, sentAt: 0, report: done, merged: true })],
       queue: [queued("Summary", { waitsFor: ["Page A"] })],
     });
-    expect(host.querySelector("[data-queue] [data-task-facts]")!.textContent).toContain(t.hold.group("Page A"));
+    // No role: a one-off task, next in line.
+    expect(lane("").querySelector("[data-lane-shown] [data-queued='Summary'] [data-task-facts]")!.textContent).toBe(t.hold.group("Page A"));
   });
 });
 
-describe("the roles against their caps", () => {
-  it("count a new agent on its way, as soon as its seat is held", async () => {
+describe("a role's lane against its width", () => {
+  const width = () => host.querySelector("[data-lane-width]")?.textContent;
+
+  it("counts a new agent on its way, as soon as its seat is held", async () => {
     await show({
       state: "en_cours",
       startedAt: 0,
@@ -318,19 +373,27 @@ describe("the roles against their caps", () => {
       members: [member("Hulk", "S1")],
       queue: [queued("S2", { role: journey })],
     });
-    expect(host.querySelector("[data-caps]")!.textContent).toContain(t.caps.role("Journey engineer", 1, 2));
+    expect(width()).toBe(t.lanes.atWork(1, 2));
     await act(async () => holdSeat("chef", "S2"));
     try {
-      expect(host.querySelector("[data-caps]")!.textContent).toContain(t.caps.role("Journey engineer", 2, 2));
+      expect(width()).toBe(t.lanes.atWork(2, 2));
     } finally {
       await act(async () => freeSeat("chef", "S2"));
     }
-    expect(host.querySelector("[data-caps]")!.textContent).toContain(t.caps.role("Journey engineer", 1, 2));
+    expect(width()).toBe(t.lanes.atWork(1, 2));
   });
 
-  it("show only while the mission runs, and only with a capped role", async () => {
+  it("shows only while the mission runs, only with a capped role, and only with someone at work or a task queued", async () => {
     await show({ state: "en_cours", startedAt: 0, plan: [task("Page A", { role: auditor })], members: [member("Ares", "Page A")] });
-    expect(host.querySelector("[data-caps]")).toBeNull();
+    expect(width()).toBeUndefined();
+    await close();
+    await show({ state: "en_cours", startedAt: 0, plan: [task("S1", { role: journey })], members: [member("Hulk", "S1", { report: done, merged: true })] });
+    expect(lane("Journey engineer")).not.toBeNull();
+    expect(width()).toBeUndefined();
+    await close();
+    await show({ state: "terminee", startedAt: 0, endedAt: 1, plan: [task("S1", { role: journey })], members: [member("Hulk", "S1")], queue: [queued("S2", { role: journey })] });
+    expect(lane("Journey engineer")).not.toBeNull();
+    expect(width()).toBeUndefined();
   });
 });
 
@@ -562,11 +625,25 @@ describe("the shared worktrees", () => {
   });
   const row = () => host.querySelector<HTMLElement>("[data-group]")!;
 
-  it("name each group's role, phase and agents, and what it waits for", async () => {
+  it("name each group's phase in its role's lane, its agents the lane's rows, and what it waits for", async () => {
     await show(shared());
-    expect(row().textContent).toContain(t.groups.name("Auditor", "Audit"));
-    expect(row().textContent).toContain("Ares, Zeus");
+    expect(lane("Auditor").contains(row())).toBe(true);
+    expect(row().querySelector("span")!.textContent).toBe(t.groups.name("Audit"));
+    expect(membersIn("Auditor").map((li) => li.dataset.member)).toEqual(["Ares", "Zeus"]);
     expect(row().querySelector("[data-group-state]")!.textContent).toBe(t.groups.waits(t.groups.atWork("Zeus")));
+  });
+
+  it("name the agents of each group where the lane has more than one", async () => {
+    await show(
+      shared({
+        plan: [task("Page A", { role: auditor, phase: "Audit" }), task("Page B", { role: auditor, phase: "Audit" }), task("Page C", { role: auditor, phase: "Fix" })],
+        members: [member("Ares", "Page A", { shared: true }), member("Zeus", "Page B", { shared: true, branch: "dummyplane/x-ares" }), member("Hera", "Page C", { shared: true })],
+      }),
+    );
+    expect(all("[data-group]").map((group) => [...group.querySelector("div")!.children].slice(0, 2).map((cell) => cell.textContent))).toEqual([
+      [t.groups.name("Audit"), "Ares, Zeus"],
+      [t.groups.name("Fix"), "Hera"],
+    ]);
   });
 
   it("never say a done member merged before its group is", async () => {
@@ -579,9 +656,13 @@ describe("the shared worktrees", () => {
     expect(row().querySelector("[data-group-state]")!.textContent).toBe(t.groups.committed("abc1234"));
   });
 
-  it("say a merged group merged, and its members merged", async () => {
+  it("say a merged group merged, among what its lane went through, and its members merged", async () => {
     await show(shared({ groups: [{ branch: "dummyplane/x-ares", commit: "", merged: true }] }));
-    expect(row().querySelector("[data-group-state]")!.textContent).toBe(t.groups.mergedEmpty);
+    // In: nothing left to say of it at a glance.
+    expect(row()).toBeNull();
+    await openLane("Auditor");
+    expect(lane("Auditor").querySelector("[data-lane-list='earlier'] [data-group] [data-group-state]")!.textContent).toBe(t.groups.mergedEmpty);
+    expect(row().textContent).toContain("Ares, Zeus");
     expect(host.querySelector("[data-member='Ares'] [data-report]")!.textContent).toBe(`${t.report.termine}${t.merged}`);
   });
 
