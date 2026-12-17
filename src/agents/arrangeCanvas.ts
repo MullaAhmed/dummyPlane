@@ -8,6 +8,7 @@ import { arrangedElements, arrangesWholeCanvas, type ArrangeInput, type ArrangeS
 import type { ArrangeLayout } from "./arrangeLayout";
 import { anchorsOf } from "./attachments";
 import { sceneAccess } from "./sceneAccess";
+import { viewOfScene } from "./sceneView";
 import { spawnedBy } from "./spawnTree";
 import { rerouteWires } from "./wires";
 
@@ -26,6 +27,7 @@ function arrangeInput(
     scope: options.scope,
     layout: options.layout ?? arrangeLayoutStore.getState().layout,
     aspect: view.width > 0 && view.height > 0 ? view.width / view.height : undefined,
+    view: viewOfScene(elements),
     clearTreeMarks: options.undoable,
     isDownRoot: isManagerNode,
   };

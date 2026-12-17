@@ -6,7 +6,7 @@ import { nodeKindOf } from "@/canvas/nodeElement";
 import { settleNotes } from "@/nodes/note/link";
 import { boxOf, containerOf, endsOf, followedArrow } from "./arrangeDrawings";
 import { columnHeightsOf, DEFAULT_ARRANGE_LAYOUT, perRowOf, type ArrangeLayout } from "./arrangeLayout";
-import { apartMade, roomMade, type Body } from "./arrangeRoom";
+import { apartMade, roomMade } from "./arrangeRoom";
 import { treesLaidBack, treesLaidDown, treesOf, wireParents } from "./arrangeTree";
 import { isKeptOut, strandedItems, type Attachment } from "./attachments";
 import { gatheredForArrange } from "./groupGather";
@@ -80,6 +80,8 @@ export interface ArrangeInput {
   layout?: ArrangeLayout;
   /** Width over height the layout aims at: the view's. */
   aspect?: number;
+  /** The scene box the user is looking at (./sceneView.ts): what stands in it never makes room for a group out of it (`makeRoom`). None when absent. */
+  view?: Rect | null;
   /**
    * The user's Arrange, in a layout other than the tree: the spawn trees it arranges lose the tree's mark
    * (`isDownTree`), and those it tidies around are laid out as a flowchart again first (./arrangeTree.ts
@@ -719,11 +721,12 @@ export function arrangedElements(input: ArrangeInput): { elements: ExcalidrawEle
  * whole, as a group's Arrange makes room for the frame it grows (./arrangeRoom.ts): unrelated agents, other groups,
  * never left under it. Only what the growth reached moves; a folded group's frame pushes nothing. Null when nothing is
  * in its way. `back`: the frames grew up and left (./frameFit.ts, a member dragged across their top or left edge), and
- * what they reached moves up or left, whole, the same way mirrored.
+ * what they reached moves up or left, whole, the same way mirrored. `input.view`: what the user is looking at stays, the
+ * frame that grew out of view moving instead (`makeRoom`).
  */
 export function roomForGroups(
   before: readonly ExcalidrawElement[],
-  input: Pick<ArrangeInput, "elements" | "parentOf" | "isMinimized" | "attachedTo">,
+  input: Pick<ArrangeInput, "elements" | "parentOf" | "isMinimized" | "attachedTo" | "view">,
   back = false,
 ): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {
   const stood = new Map(before.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
@@ -744,22 +747,28 @@ export function roomForGroups(
     return then ? boxOf(then) : e.type === "frame" ? { x: e.x, y: e.y, width: 0, height: 0 } : boxOf(e);
   };
   const targets = new Map<string, Rect>();
-  makeRoom(reading, input.isMinimized, scope, targets, was, back);
+  makeRoom(reading, input.isMinimized, scope, targets, was, input.view ?? null, back);
   nestsFitted(reading, targets);
   return targets.size === 0 ? null : written(input.elements, reading, targets, new Set(), new Map());
+}
+
+/** The boxes of a block that say whether it is in view: its frames, whatever hangs on them elsewhere, else all it has. */
+function shownBy(boxes: readonly ExcalidrawElement[]): readonly ExcalidrawElement[] {
+  const frames = boxes.filter((b) => b.type === "frame");
+  return frames.length > 0 ? frames : boxes;
 }
 
 /**
  * `input.elements` with no two group frames on each other: of two that overlap, one's block moves out of the other's
  * way, whole (its frame, its members, what goes with them), the shortest way, and what it then lands on moves on in turn
- * (./arrangeRoom.ts `apartMade`). Which one moves: the block `holds` ranks lower (it is given each block's ids and box),
+ * (./arrangeRoom.ts `apartMade`). Which one moves: the block `holds` ranks lower (it is given each block's ids and the boxes that show it, `shownBy`),
  * on a tie the later in reading order. Unlike `roomForGroups`, an overlap already there is undone: a group dragged onto
  * another, a frame resized over one, a scene loaded so. Not a nest's frame (it fits its inner groups, which are pulled
  * apart as any group is), nor a frame drawn by hand. Null when no two group frames overlap.
  */
 export function groupsApart(
   input: Pick<ArrangeInput, "elements" | "parentOf" | "isMinimized" | "attachedTo">,
-  holds: (ids: ReadonlySet<string>, rect: Rect) => number,
+  holds: (ids: ReadonlySet<string>, boxes: readonly Rect[]) => number,
 ): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {
   const nestIds = nestIdsOf(input.elements);
   const groups = input.elements.filter((e) => !e.isDeleted && e.type === "frame" && groupInfoOf(e) !== null && !nestIds.has(e.id));
@@ -776,7 +785,7 @@ export function groupsApart(
       return !holder || unitOf(holder) !== unit;
     });
     const block = blockOf(unit);
-    return { ...block, boxes: boxes.map(boxNow), groups: boxes.map((b) => groupIds.has(b.id)), rank: holds(block.ids, block.rect) };
+    return { ...block, boxes: boxes.map(boxNow), groups: boxes.map((b) => groupIds.has(b.id)), rank: holds(block.ids, shownBy(boxes).map(boxNow)) };
   });
   const shifts = apartMade(bodies, hGap, (above, below) => vGap([above], [below]));
   const targets = new Map<string, Rect>();
@@ -1118,7 +1127,7 @@ function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<
   }
 
   // What was arranged, over the blocks left out: those move out of its way. The whole canvas leaves none out.
-  makeRoom(reading, isMinimized, scope, targets, boxOf);
+  makeRoom(reading, isMinimized, scope, targets, boxOf, input.view ?? null);
   nestsFitted(reading, targets);
   return written(elements, reading, targets, followers, data);
 }
@@ -1222,7 +1231,7 @@ function arrangeNest(input: ArrangeInput, reading: SceneReading, nestId: string)
       targets.set(id, { ...at, x: at.x + dx, y: at.y + dy });
     }
   }
-  makeRoom(reading, input.isMinimized, new Set(units), targets, boxOf);
+  makeRoom(reading, input.isMinimized, new Set(units), targets, boxOf, input.view ?? null);
   nestsFitted(reading, targets);
   const data = new Map<string, ExcalidrawElement["customData"]>();
   if (arrangedLayoutOf(nest) !== layout) data.set(nestId, withArrangedLayout(nest.customData, layout));
@@ -1257,6 +1266,11 @@ function standingOf(reading: SceneReading, isMinimized: (nodeId: string) => bool
  * What was laid out (the units of `scope`: a group tidied where it stands, its frame grown; a selection laid out over
  * the rest; a group's frame a new member grew), over the blocks left out: those move out of its way, right or down,
  * whole (./arrangeRoom.ts), their moves added to `targets`. `was`: an element's box before (an arrange's, where it stands).
+ *
+ * But what the user is looking at (a block that stood in `view` before, even in part: `shownBy`) is never moved by one laid out
+ * or grown out of view (the user, 2026-12-17: "the ones not in view need to be adjusted"): then every block in view
+ * stays, and the ones out of view go elsewhere, the shortest way, the one that grew among them (`apartMade`), pushing
+ * on what they land on out of view. Both in view, or no view (a canvas not shown): right or down, as above.
  */
 function makeRoom(
   reading: SceneReading,
@@ -1264,6 +1278,7 @@ function makeRoom(
   scope: ReadonlySet<string>,
   targets: Map<string, Rect>,
   was: (e: ExcalidrawElement) => Rect,
+  view: Rect | null,
   back = false,
 ) {
   const { byId, unitMembers, groupFrameOf, inFrame, unitOf } = reading;
@@ -1283,13 +1298,35 @@ function makeRoom(
       const holder = groupFrameOf(m) ?? inFrame(m);
       return !holder || unitOf(holder) !== unit;
     });
-  const standing = (unit: string): Block & Body => {
+  // In view before: by its boxes then, or, its frame new, by what it was made around.
+  const stoodInView = (unit: string, boxes: readonly ExcalidrawElement[]) => {
+    if (!view) return false;
+    const then = shownBy(boxes).map(was).filter((r) => r.width > 0 && r.height > 0);
+    return (then.length > 0 ? then : (unitMembers.get(unit) ?? []).map(was)).some((r) => overlap(r, view) > 0);
+  };
+  const standing = (unit: string) => {
     const boxes = outline(unit);
-    return { ...blockOf(unit), was: boxes.map((b) => flip(was(b))), now: boxes.map(boxNow), fixed: scope.has(unit) };
+    return {
+      ...blockOf(unit),
+      was: boxes.map((b) => flip(was(b))),
+      now: boxes.map(boxNow),
+      fixed: scope.has(unit),
+      groups: boxes.map((b) => b.type === "frame" && groupInfoOf(b) !== null),
+      seen: stoodInView(unit, boxes),
+    };
   };
   const arranged = readingOrder([...scope].map(standing), (b) => b.rect);
   const bodies = [...arranged, ...readingOrder(others.map(standing), (b) => b.rect)];
-  const shifts = roomMade(bodies, hGap, (above, below) => vGap([above], [below]));
+  const below = (above: Block, under: Block) => vGap([above], [under]);
+  let shifts = roomMade(bodies, hGap, below);
+  const moves = (p: Point) => Math.abs(p.x) > 0.5 || Math.abs(p.y) > 0.5;
+  if (bodies.some((b) => b.fixed && !b.seen) && bodies.some((b, i) => b.seen && moves(shifts[i]))) {
+    shifts = apartMade(
+      bodies.map((b) => ({ ...b, boxes: b.now, rank: (b.seen ? 2 : 0) + (b.fixed ? 1 : 0) })),
+      hGap,
+      below,
+    );
+  }
   bodies.forEach((body, i) => {
     const dx = back ? -shifts[i].x : shifts[i].x;
     const dy = back ? -shifts[i].y : shifts[i].y;

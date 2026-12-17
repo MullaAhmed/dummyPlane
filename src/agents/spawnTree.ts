@@ -12,6 +12,7 @@ import { anchorsOf } from "./attachments";
 import { makingRoomFor, withRoomForGroups } from "./groupRoom";
 import { fleetOfMissionNode, laidOutWithMission, missionBlockOf, missionOfFleet, settledMission } from "./missionLayout";
 import { sceneAccess } from "./sceneAccess";
+import { viewOfScene } from "./sceneView";
 import { isDownTree, isPinned, spawnTreeOf } from "./spawnLayout";
 import { rerouteWires } from "./wires";
 import type { Point } from "./terminals";
@@ -114,6 +115,7 @@ function laidOutInGroup(elements: readonly ExcalidrawElement[], frameId: string,
     only: [frameId],
     layout,
     aspect: view.width > 0 && view.height > 0 ? view.width / view.height : undefined,
+    view: viewOfScene(elements),
     clearTreeMarks: true,
     isDownRoot: isManagerNode,
     keepOrder: true,

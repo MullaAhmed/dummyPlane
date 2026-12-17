@@ -118,6 +118,8 @@ export function roomMade<T extends Body>(bodies: readonly T[], hGap: (left: T, r
 export interface Standing {
   /** Its boxes where they stand: its frames, and what of it stands outside them. */
   boxes: readonly Rect[];
+  /** The same boxes before the change that brought it there, when it grew: what it covers more of than then is in its way. `boxes` when absent. */
+  was?: readonly Rect[];
   /** Which of `boxes` are a group's frame: two of those never stay on each other. */
   groups: readonly boolean[];
   /** How firmly it holds its place: of two in each other's way, the lower moves; on a tie, the later in the order. */
@@ -134,7 +136,7 @@ type Way = "right" | "down" | "left" | "up";
  *   (what the user is looking at, and what the user just moved, rank higher), on a tie the later in `bodies`' order.
  * - It moves whole, the shortest way out of the other's box, right, down, left or up (right first on a tie, then down),
  *   by the gap Arrange keeps between the two; and keeps that way for every push after, so a chain settles.
- * - A body that moved pushes what it now covers more of than before (a lone agent, another group), the same way,
+ * - A body that moved, or grew (`was`), pushes what it now covers more of than before (a lone agent, another group), the same way,
  *   the lower rank moving; an overlap already there between two that are not both groups is left alone, as `roomMade`.
  *
  * Pure: boxes in, shifts out.
@@ -172,7 +174,7 @@ export function apartMade<T extends Standing>(bodies: readonly T[], hGap: (left:
             const now = overlap(box(a, ak), box(b, bk));
             if (now <= GROWTH) continue;
             const groups = bodies[a].groups[ak] && bodies[b].groups[bk];
-            const grew = (way[a] !== null || way[b] !== null) && now > overlap(bodies[a].boxes[ak], bodies[b].boxes[bk]) + GROWTH;
+            const grew = now > overlap((bodies[a].was ?? bodies[a].boxes)[ak], (bodies[b].was ?? bodies[b].boxes)[bk]) + GROWTH;
             if (!groups && !grew) continue;
             if (bodies[a].rank < bodies[b].rank) push(a, ak, b, bk);
             else push(b, bk, a, ak);

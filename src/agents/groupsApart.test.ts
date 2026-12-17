@@ -9,7 +9,6 @@ import { nodesStore } from "@/store/nodes";
 import { groupGrid, overlap, PADDING, PADDING_TOP } from "./groupLayout";
 import { withGroupItemsKept } from "./groupItemsWatch";
 import { withGroupsApart } from "./groupRoom";
-import { placeTerminal } from "./terminals";
 
 vi.mock("@/ipc/db", () => ({ getSetting: vi.fn(), setSetting: vi.fn().mockResolvedValue(undefined), saveNode: vi.fn().mockResolvedValue(undefined), saveScene: vi.fn().mockResolvedValue(undefined), loadWorkspace: vi.fn() }));
 vi.mock("@excalidraw/excalidraw", () => ({
@@ -122,21 +121,6 @@ describe("two groups on each other", () => {
     apart(stored, ["a", "b"]);
     whole(stored, ["b"]);
     expect(get(stored, "a").width).toBe(3200);
-  });
-
-  it("leaves the room a growing frame makes as it was: a write that grows a group pushes what it covers right or down, in view or not", () => {
-    nodesStore.setState({ nodes: {} });
-    // A full column of four; b a group's gap to its right. A new agent opens a column: the frame grows over b.
-    const grid = groupGrid(4);
-    const a = frame("a", { x: 0, y: 0, width: grid.width, height: grid.height });
-    const members = [0, 1, 2, 3].map((row) => terminal(`a${row}`, PADDING, PADDING_TOP + row * (grid.cells[1].y - grid.cells[0].y), "a"));
-    const scene = [...members, a, ...group("b", grid.width + 96, 0)];
-    const grown = placeTerminal(scene, terminal("new", 0, 0), "a");
-    apart(grown, ["a", "b"]);
-    expect(get(grown, "b").x).toBeGreaterThan(grid.width + 96);
-    expect(get(grown, "b").y).toBe(0);
-    // The watch then finds nothing on anything, whatever the view holds.
-    expect(withGroupsApart(scene, grown, { x: grid.width + 96, y: 0, width: 800, height: 800 })).toBeNull();
   });
 
   it("changes nothing when no two groups overlap", () => {

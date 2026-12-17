@@ -7,7 +7,8 @@ import { isManagerNode, nodesStore, terminalOf } from "@/store/nodes";
 import { arrangedElements } from "./arrange";
 import { anchorsOf } from "./attachments";
 import { isDownTree, layoutSpawnTree, spawnTreeOf } from "./spawnLayout";
-import { rerouteWires } from "./wires";
+import { viewOfScene } from "./sceneView";
+import { isWire, rerouteWires } from "./wires";
 
 /**
  * A group shrinks when an agent leaves it (the user's report, 2026-12-17: "if agents close then the groups should
@@ -20,17 +21,18 @@ import { rerouteWires } from "./wires";
  *
  * The undo that brings the member back brings the group back as it stood: the fit is written outside the undo history,
  * so the frame keeps on it what stood before (`FIT_FROM`); a member that comes back (an undo of its close, of its drag
- * out) into a group whose other members still stand where the fit put them takes the frame and every member back to
- * those places. Pure: the scene goes in, the scene comes out.
+ * out) into a group whose other members still stand as the fit put them takes the frame, every member and the drawings
+ * the fit moved back to those places, where the group now stands: one pushed or dragged since goes back whole there,
+ * the member with it. The scene goes in, the scene comes out; who spawned whom and the view are read from the stores.
  */
 
 /** The mark a fitted frame keeps, in its element's `customData`: where it and its members stood before (`Fitted`). */
 export const FIT_FROM = "fitFrom";
 
 interface Fitted {
-  /** The frame and each of its members (the ones that left too) before the fit. */
+  /** The frame, each of its members (the ones that left too) and the drawings the fit moved, before it. */
   rects: Record<string, Rect>;
-  /** Where the fit put the members that stayed: still there, nothing has moved them since. */
+  /** Where the fit put the members that stayed, and those drawings: all still there, or all as far from it, nothing has moved one alone since. */
   fit: Record<string, Rect>;
   /** The members that left. */
   left: string[];
@@ -69,6 +71,9 @@ function fits(frame: ExcalidrawElement, nests: ReadonlySet<string>): boolean {
   return !frame.isDeleted && info !== null && !info.folded && !nests.has(frame.id) && heldOf(frame).length === 0;
 }
 
+/** The live drawn elements whose frame is `frameId`, which a fit moves as it does its members; its wires follow their ends. */
+const drawnIn = (elements: readonly ExcalidrawElement[], frameId: string) => elements.filter((e) => !e.isDeleted && e.frameId === frameId && nodeKindOf(e) === null && !isWire(e));
+
 /** The live nodes whose frame is `frameId`: its members (its wires and drawings aside). */
 const membersOf = (elements: readonly ExcalidrawElement[], frameId: string) => elements.filter((e) => !e.isDeleted && e.frameId === frameId && nodeKindOf(e) !== null);
 
@@ -93,9 +98,9 @@ function treesClosedUp(elements: readonly ExcalidrawElement[], frameId: string):
 }
 
 /** `elements` with the group `frameId` laid out again where it stands, its frame fitted (see the top of this file). */
-function laidOut(before: readonly ExcalidrawElement[], frameId: string, layout: ReturnType<typeof arrangedLayoutOf>): ExcalidrawElement[] | null {
+function laidOut(before: readonly ExcalidrawElement[], frameId: string, layout: ReturnType<typeof arrangedLayoutOf>, view: Rect | null): ExcalidrawElement[] | null {
   const elements = layout ? before : treesClosedUp(before, frameId);
-  const input = { elements, parentOf: spawnerOf, isMinimized, attachedTo: anchorsOf(elements), only: [frameId], scope: "selection" as const };
+  const input = { elements, parentOf: spawnerOf, isMinimized, attachedTo: anchorsOf(elements), only: [frameId], scope: "selection" as const, view };
   // In the layout and the order it kept, as the spawn reflow lays it out (./spawnTree.ts `laidOutInGroup`); else tidied
   // as the canvas's Arrange tidies a group, no layout written on it.
   const result = layout ? arrangedElements({ ...input, layout, clearTreeMarks: true, isDownRoot: isManagerNode, keepOrder: true }) : arrangedElements(input);
@@ -107,9 +112,10 @@ function laidOut(before: readonly ExcalidrawElement[], frameId: string, layout: 
  * `after`, a change of `before`, with each group a member left laid out again and its frame fitted to what remains, the
  * frame marked with where all stood (`FIT_FROM`); and each group a member came back to as it stood before that fit, when
  * its other members stand where the fit put them. Not a folded group, a group of groups, nor one left with no member
- * (it goes, or stays empty, as before). Null when no group changes.
+ * (it goes, or stays empty, as before); one left with its Decider alone (@/autonomy/deciderHome) fits it. A layout that
+ * grew the frame leaves what stands in `view` where it is (./groupRoom.ts). Null when no group changes.
  */
-export function withGroupsFitted(before: readonly ExcalidrawElement[], after: readonly ExcalidrawElement[]): ExcalidrawElement[] | null {
+export function withGroupsFitted(before: readonly ExcalidrawElement[], after: readonly ExcalidrawElement[], view: Rect | null = viewOfScene(after)): ExcalidrawElement[] | null {
   const nests = nestIdsOf(after);
   const was = new Map(before.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
   let next: ExcalidrawElement[] | null = null;
@@ -128,22 +134,33 @@ export function withGroupsFitted(before: readonly ExcalidrawElement[], after: re
       const back = scene().filter((e) => !e.isDeleted && fitted.left.includes(e.id) && (!was.has(e.id) || (e.frameId === frame.id && was.get(e.id)!.frameId !== frame.id)));
       if (back.length > 0) {
         const stayed = members.filter((m) => !fitted.left.includes(m.id));
-        const untouched = stayed.every((m) => fitted.fit[m.id] !== undefined && same(fitted.fit[m.id], m));
-        const whole = Object.keys(fitted.fit).every((id) => ids.has(id));
+        // How far the group went since the fit: all of it, or someone moved one of them and the places mean nothing now.
+        const anchor = stayed.find((m) => fitted.fit[m.id] !== undefined);
+        const dx = anchor ? anchor.x - fitted.fit[anchor.id].x : 0;
+        const dy = anchor ? anchor.y - fitted.fit[anchor.id].y : 0;
+        const at = (r: Rect): Rect => ({ ...r, x: r.x + dx, y: r.y + dy });
+        const asFitted = (e: ExcalidrawElement) => fitted.fit[e.id] !== undefined && same(at(fitted.fit[e.id]), e);
+        const untouched = stayed.every(asFitted);
+        const drawn = new Set(drawnIn(scene(), frame.id).map((e) => e.id));
+        // A drawing erased or redrawn since is no member gone: the rest goes back all the same.
+        const isNode = new Map(scene().map((e) => [e.id, nodeKindOf(e) !== null]));
+        const whole = Object.keys(fitted.fit).every((id) => ids.has(id) || isNode.get(id) !== true);
         const backIds = new Set(back.map((e) => e.id));
         next = scene().map((e) => {
           if (e.id !== frame.id) return e;
           if (!untouched || !whole) return changed(e, { customData: withoutFit(e.customData) });
           // Its layout's order with the agent back in its place, as it was.
           const data = fitted.layout ? withArrangedLayout(withoutFit(e.customData), fitted.layout, fitted.order ?? []) : withoutFit(e.customData);
-          return changed(e, { ...fitted.rects[e.id], customData: data });
+          return changed(e, { ...at(fitted.rects[e.id]), customData: data });
         });
-        if (untouched && whole) next = next.map((e) => {
-          if (e.id === frame.id) return e;
-          const rect = fitted.rects[e.id];
-          if (!rect || (!ids.has(e.id) && !backIds.has(e.id))) return e;
-          return changed(e, { ...rect, ...(backIds.has(e.id) ? { frameId: frame.id } : {}) });
-        });
+        if (untouched && whole) {
+          const placed = next.map((e) => {
+            const rect = e.id === frame.id ? undefined : fitted.rects[e.id];
+            if (!rect || !(ids.has(e.id) || backIds.has(e.id) || (drawn.has(e.id) && asFitted(e)))) return e;
+            return changed(e, { ...at(rect), ...(backIds.has(e.id) ? { frameId: frame.id } : {}) });
+          });
+          next = [...rerouteWires(placed, new Set([frame.id, ...ids, ...backIds]))];
+        }
         continue;
       }
     }
@@ -152,12 +169,20 @@ export function withGroupsFitted(before: readonly ExcalidrawElement[], after: re
     // dragged out stays where it was let go, and one a closing group frees is no reason to lay the group out.
     const left = then.filter((m) => nodeKindOf(m) === "terminal" && !ids.has(m.id)).map((m) => m.id);
     if (left.length === 0 || !members.some((m) => nodeKindOf(m) === "terminal")) continue;
-    const laid = laidOut(scene(), frame.id, arrangedLayoutOf(current));
+    const laid = laidOut(scene(), frame.id, arrangedLayoutOf(current), view);
     const base = laid ?? scene();
     const rects: Record<string, Rect> = { [frame.id]: rectOf(was.get(frame.id) ?? current) };
     for (const m of then) rects[m.id] = rectOf(m);
     const fit: Record<string, Rect> = {};
     for (const m of membersOf(base, frame.id)) fit[m.id] = rectOf(m);
+    // The drawings the layout moved, for the undo to take back with the rest.
+    const drew = new Map(drawnIn(before, frame.id).map((e) => [e.id, rectOf(e)]));
+    for (const e of drawnIn(base, frame.id)) {
+      const stoodAt = drew.get(e.id);
+      if (!stoodAt || same(stoodAt, e)) continue;
+      rects[e.id] = stoodAt;
+      fit[e.id] = rectOf(e);
+    }
     const stood = was.get(frame.id) ?? current;
     const mark: Fitted = { rects, fit, left, ...(arrangedLayoutOf(stood) ? { layout: arrangedLayoutOf(stood), order: arrangedOrderOf(stood) } : {}) };
     next = base.map((e) => (e.id === frame.id ? changed(e, { customData: { ...e.customData, [FIT_FROM]: mark } }) : e));

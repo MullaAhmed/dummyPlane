@@ -194,9 +194,11 @@ export function withFamilyGroup(
     return was !== undefined && (Math.abs(was.x - e.x) > 0.5 || Math.abs(was.y - e.y) > 0.5);
   };
   if (roomy.some((e) => !e.isDeleted && block(e) && moved(e) && heldByUser(stood.get(e.id)!, stood, isDragged))) return null;
-  // What went with the family could not move: still under the frame, it is in the way.
+  // What went with the family could not move: still under the frame, where that now stands (a family out of view goes
+  // elsewhere rather than push what is in view), it is in the way.
+  const stands = roomy.find((e) => e.id === frame.id) ?? frame;
   const inTheWay = roomy.some(
-    (e) => !e.isDeleted && e.id !== frame.id && !tree.ids.has(e.id) && !items.has(e.id) && !notes.has(e.id) && !mission.has(e.id) && block(e) && overlap(e, box) > 0,
+    (e) => !e.isDeleted && e.id !== frame.id && !tree.ids.has(e.id) && !items.has(e.id) && !notes.has(e.id) && !mission.has(e.id) && block(e) && overlap(e, stands) > 0,
   );
   return inTheWay ? null : { elements: roomy, frameId: frame.id };
 }

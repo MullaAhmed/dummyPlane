@@ -10,6 +10,7 @@ import { droppedInto, standingInside, withJoined } from "./groupGather";
 import { withGroupsFitted } from "./groupFit";
 import { withFramesHolding, withGroupsApart } from "./groupRoom";
 import { placeBeside } from "./placeBeside";
+import { viewBox } from "./sceneView";
 
 /** Who spawned a terminal, as its node keeps it. */
 function spawnerOf(nodeId: string): string | null {
@@ -22,8 +23,8 @@ const busy = (appState: Gesture) => appState.selectedElementsAreBeingDragged || 
 
 /** The scene box the canvas shows; null before it is measured. */
 function viewOf({ scrollX, scrollY, width, height, zoom }: Gesture): Rect | null {
-  if (scrollX === undefined || scrollY === undefined || !width || !height || !zoom || zoom.value <= 0) return null;
-  return { x: -scrollX, y: -scrollY, width: width / zoom.value, height: height / zoom.value };
+  if (scrollX === undefined || scrollY === undefined || !width || !height || !zoom) return null;
+  return viewBox({ scrollX, scrollY, width, height, zoom: zoom.value });
 }
 
 /**
@@ -72,9 +73,9 @@ export function withGroupItemsKept(before: readonly ExcalidrawElement[], after: 
   }
   // A group a member left (closed, dragged out) is laid out again and fits what remains; one it came back to (an undo)
   // stands as it was (./groupFit.ts).
-  next = withGroupsFitted(before, next) ?? next;
+  next = withGroupsFitted(before, next, view) ?? next;
   // Every group's frame holds its members: one dragged across an edge (or grown, or placed there) grows it (./frameFit.ts).
-  const held = withFramesHolding(next) ?? next;
+  const held = withFramesHolding(next, view) ?? next;
   // And no two groups stand on each other: what the user moved and what they look at stays (./groupRoom.ts).
   return withGroupsApart(before, held, view) ?? held;
 }
