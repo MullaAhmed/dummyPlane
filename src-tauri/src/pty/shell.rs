@@ -166,6 +166,10 @@ pub struct ClaudeLaunch {
     /// interface (`src/fleetTypes`) and put after its role prompt (`prompts::with_fleet_type`). Generic sends none.
     #[serde(default)]
     pub fleet_type: Option<String>,
+    /// The Decider of autonomous mode (`src/autonomy`): it always asks, whatever mode the user's own
+    /// settings start Claude in, so an edit or a command of its own waits for a yes and never just runs.
+    #[serde(default)]
+    pub decider: bool,
 }
 
 impl ClaudeLaunch {
@@ -772,6 +776,9 @@ fn claude_node_flags(
         // A fleet or a Manager at night has nobody to ask: what would prompt is refused instead, and its
         // deny list keeps it from editing and running commands whatever the team may do.
         (role, Some(_)) if role.reads_only() => Some("dontAsk"),
+        // `default`, which Claude takes under that name beside its newer `manual`. Ask alone passes no flag, so the mode
+        // of the user's settings would apply (auto, say) to the one agent that must never act by itself.
+        _ if launch.decider => Some("default"),
         (_, Some(Permission::Edits)) => Some("acceptEdits"),
         (_, Some(Permission::Work)) => Some("dontAsk"),
         (_, Some(Permission::Ask) | None) => None,
@@ -1267,6 +1274,7 @@ mod tests {
             presets_hint: false,
             add_dirs: Vec::new(),
             fleet_type: None,
+            decider: false,
         })
     }
 
@@ -1422,6 +1430,7 @@ mod tests {
             presets_hint: false,
             add_dirs: Vec::new(),
             fleet_type: None,
+            decider: false,
         });
         let err = agent_command(
             &spec(Agent::Claude, launch),
@@ -1460,6 +1469,7 @@ mod tests {
             presets_hint: false,
             add_dirs: Vec::new(),
             fleet_type: None,
+            decider: false,
         })
     }
 
@@ -3149,6 +3159,24 @@ mod tests {
         assert!(!command_with(Some(Permission::Ask)).contains("--permission-mode"));
         assert!(command_with(Some(Permission::Edits)).contains(" --permission-mode acceptEdits"));
         assert!(command_with(Some(Permission::Work)).contains(" --permission-mode dontAsk"));
+    }
+
+    #[test]
+    fn the_decider_always_asks_whatever_mode_the_users_settings_start_in() {
+        for permission in [None, Some(Permission::Ask), Some(Permission::Work)] {
+            let launch = with_permission(permission).map(|launch| ClaudeLaunch {
+                decider: true,
+                ..launch
+            });
+            let command = claude_command(
+                launch.as_ref(),
+                ShellSyntax::PowerShell,
+                &AgentHooks::default(),
+            )
+            .unwrap();
+            assert!(command.contains(" --permission-mode default"), "{command}");
+            assert_eq!(command.matches("--permission-mode").count(), 1, "{command}");
+        }
     }
 
     #[test]

@@ -287,6 +287,17 @@ describe("the launch block of every CLI", () => {
     expect(buildSpawnSpec(of("codex"), "resume").launch).not.toHaveProperty("sessionId");
   });
 
+  it("tells the Decider's launch apart, new or resumed, so that it always asks, and no other agent's", () => {
+    for (const mode of ["new", "resume"] as const) {
+      const spec = buildSpawnSpec(of("claude", { sessionId: SESSION, permission: "ask", decider: true }), mode);
+      expect(spec.launch, mode).toMatchObject({ permission: "ask", decider: true });
+      expect(spec.claude, mode).toMatchObject({ permission: "ask", decider: true });
+    }
+    const other = buildSpawnSpec(of("claude", { sessionId: SESSION, permission: "ask" }), "new");
+    expect(other.launch).not.toHaveProperty("decider");
+    expect(other.claude).not.toHaveProperty("decider");
+  });
+
   it("resumes the conversation of every CLI that resumes with the settings changed since it started, as an automatic restart asks", () => {
     for (const agent of ["claude", "codex", "gemini", "grok"] as const) {
       const sessionId = agent === "codex" ? THREAD : SESSION;

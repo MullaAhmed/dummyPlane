@@ -48,7 +48,9 @@ user for input, and the smartest model available decides."*
 - Claude, on **the smartest model**: one constant in `src/autonomy/` (`claude-fable-5-2`, "Fable 5.2"), not read
   from the level router (the router is being removed on another branch). Its effort at its highest.
 - It must not edit files: its brief says so, and it runs in the Ask permission mode so an edit would wait for the
-  user rather than happen.
+  user rather than happen. Its launch says so with a flag of its own (`--permission-mode default`, `decider` in the
+  launch block): Ask passes none for other agents, and the mode of the user's settings (auto, say) applied to it
+  until 2026-12-17.
 - Its brief (its first task): the user is away and trusts it to decide as they would; for each agent handed to it,
   read the dialog (`answer_dialog` without an option), read enough of the agent's work (its screen via `read_agent`,
   the repo read-only) to decide, pick the option that keeps the work moving and is safe and reversible, and write one

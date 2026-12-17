@@ -595,6 +595,7 @@ mod tests {
             presets_hint: false,
             add_dirs: Vec::new(),
             fleet_type: None,
+            decider: false,
         }
     }
 

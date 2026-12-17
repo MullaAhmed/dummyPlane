@@ -60,6 +60,8 @@ export interface ClaudeLaunch {
   addDirs?: string[];
   /** A typed fleet's block (`@/mission/fleetType`), after a Fleet's or a Manager's role prompt (Rust's `prompts::with_fleet_type`). */
   fleetType?: string;
+  /** The Decider of autonomous mode (`@/autonomy`): it always asks (`--permission-mode default`), whatever mode the user's own settings start in. */
+  decider?: boolean;
 }
 
 /** What a Codex terminal is for, as `ClaudeLaunch` says it for Claude. Mirrors Rust's `CodexLaunch`. */
@@ -116,6 +118,8 @@ export interface AgentLaunch {
   fleetType?: string;
   /** Started by another agent, not by a person: a CLI's first-run question about the folder is skipped where it can be. */
   byAgent?: boolean;
+  /** The Decider of autonomous mode (`@/autonomy`): it always asks (`--permission-mode default`), whatever mode the user's own settings start in. */
+  decider?: boolean;
 }
 
 /** Mirrors Rust's `SpawnSpec`. */

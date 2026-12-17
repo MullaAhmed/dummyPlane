@@ -167,6 +167,7 @@ export function buildSpawnSpec(payload: TerminalPayload, mode: LaunchMode, prese
     if (model) spec.claude.model = model;
     if (effort) spec.claude.effort = effort;
     if (permission) spec.claude.permission = permission;
+    if (payload.decider) spec.claude.decider = true;
     if (applied) spec.claude.preset = presetLaunchOf(applied);
     if (payload.linear) spec.claude.linear = true;
     const extensions = readExtensionChoice(payload.extensions);
@@ -221,6 +222,7 @@ function launchBlock(payload: TerminalPayload, mode: LaunchMode, preset: AgentPr
     if (model) launch.model = model;
     if (effort) launch.effort = effort;
     if (permission) launch.permission = permission;
+    if (payload.decider) launch.decider = true;
     if (applied) launch.preset = presetLaunchOf(applied);
     const extensions = readExtensionChoice(payload.extensions);
     if (extensions) launch.extensions = extensions;

@@ -69,6 +69,9 @@ pub struct AgentLaunch {
     /// it gets it (Gemini's `--skip-trust`). A launch by hand leaves the question to the person.
     #[serde(default)]
     pub by_agent: bool,
+    /// The Decider of autonomous mode (`src/autonomy`): it always asks (`ClaudeLaunch::decider`).
+    #[serde(default)]
+    pub decider: bool,
 }
 
 impl AgentLaunch {
@@ -100,6 +103,7 @@ impl AgentLaunch {
             presets_hint: self.presets_hint,
             add_dirs: self.add_dirs.clone(),
             fleet_type: self.fleet_type.clone(),
+            decider: self.decider,
         })
     }
 
