@@ -61,6 +61,7 @@ Naming: "Team presets" (`src/presets/`, setting `presets.teams`) already exist a
   `--strict-mcp-config`, and `--append-system-prompt-file`. A preset fills those files; `~/.claude` and the repo's
   `.claude/` are only read.
 - **A fixed set, not changes from your setup.** A preset lists what is on; anything installed later stays off in it.
+- **The project's own skills too.** dummyPlane's skills (`.dummyplane/skills/`, docs/design/skills.md) are listed in a Claude preset's Skills tab as `dummyplane:<name>`, from "dummyPlane": a preset takes one only when it names it, like any other skill, and a new skill reaches an agent without a preset at once.
   This uses the mechanism `spawn_agent` picks already use (`src-tauri/src/agents/extras.rs`, `Pick`, `for_claude`,
   `for_codex`), not the edit panel's switches. The difference matters for context: a pick leaves an MCP server out
   of the session entirely, while the panel's MCP switch only denies its tools.

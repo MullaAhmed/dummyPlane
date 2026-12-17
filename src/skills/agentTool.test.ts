@@ -67,7 +67,7 @@ describe("the skills tools", () => {
 
   it("read one whole, its prefix dropped, with its folder and the files beside it", async () => {
     const text = textOf(await skillTool("n1", "skill", { name: "dummyplane:deploy" }));
-    expect(asked.at(-1)).toEqual({ command: "skills_agent_read", args: { nodeId: "n1", name: "deploy", source: null } });
+    expect(asked[asked.length - 1]).toEqual({ command: "skills_agent_read", args: { nodeId: "n1", name: "deploy", source: null } });
     expect(text.startsWith("---\nname: deploy")).toBe(true);
     expect(text).toContain("Its folder: D:/repo/.dummyplane/skills/deploy");
     expect(text).toContain("1 file beside SKILL.md:\n- scripts/run.sh");
@@ -75,7 +75,7 @@ describe("the skills tools", () => {
 
   it("read from the folder asked for", async () => {
     await skillTool("n1", "skill", { name: "review", folder: "claude" });
-    expect(asked.at(-1)?.args).toEqual({ nodeId: "n1", name: "review", source: "claude" });
+    expect(asked[asked.length - 1]?.args).toEqual({ nodeId: "n1", name: "review", source: "claude" });
   });
 
   it("cut a long SKILL.md, and say so", async () => {

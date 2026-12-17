@@ -1,0 +1,187 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
+import { answerConfirm } from "@/components/confirm";
+import { ConfirmDialog } from "@/components/ConfirmDialog";
+import { projectsStore } from "@/store/projects";
+import SkillsSection from "./SkillsSection";
+import { showNewSkill, skillsIntentStore } from "./skillsIntentStore";
+import { useSkills } from "./skillsStore";
+import type { OpenedSkill, ProjectSkill, SkillList } from "./types";
+
+vi.mock("@excalidraw/excalidraw", () => ({}));
+vi.mock("@/settings/settingsStore", () => ({ openSettings: vi.fn(async () => {}), closeSettings: vi.fn() }));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const PROJECT = "proj1";
+let host: HTMLDivElement;
+let root: Root;
+let listed: SkillList;
+let writeAnswer: unknown;
+let asked: { command: string; args: Record<string, unknown> }[];
+
+const skill = (name: string, source: ProjectSkill["source"], description = `About ${name}`): ProjectSkill => ({ name, description, source, extraFiles: 0 });
+const opened = (s: ProjectSkill): OpenedSkill => ({ ...s, body: `# ${s.name}\n\nThe steps of ${s.name}.`, text: "", version: `v-${s.name}`, files: [], path: `D:/repo/x/${s.name}` });
+
+beforeEach(() => {
+  asked = [];
+  listed = { skills: [], skipped: 0 };
+  writeAnswer = { status: "saved", version: "v2" };
+  mockIPC((command, args) => {
+    const a = (args ?? {}) as Record<string, unknown>;
+    asked.push({ command, args: a });
+    switch (command) {
+      case "skills_list":
+        return listed;
+      case "skills_read": {
+        const found = listed.skills.find((s) => s.source === a.source && s.name === a.name);
+        if (!found) throw { kind: "notFound", message: "skill not found" };
+        return opened(found);
+      }
+      case "skills_write":
+        return writeAnswer;
+      case "skills_delete":
+        return { status: "deleted" };
+      case "skills_copy":
+        return { status: "copied", files: 1 };
+      default:
+        return undefined;
+    }
+  });
+  projectsStore.setState({
+    projects: [{ id: PROJECT, name: "Repo", path: "D:/repo", position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 }],
+    activeId: PROJECT,
+    view: "project",
+  });
+  useSkills.setState({ byProject: {} });
+  skillsIntentStore.setState({ intent: null });
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  answerConfirm(false);
+  await act(async () => root.unmount());
+  host.remove();
+  clearMocks();
+});
+
+const settle = () => act(async () => new Promise((resolve) => setTimeout(resolve, 0)));
+
+async function show() {
+  await act(async () =>
+    root.render(
+      <>
+        <SkillsSection />
+        <ConfirmDialog />
+      </>,
+    ),
+  );
+  await settle();
+  await settle();
+}
+
+const $ = <T extends Element = HTMLElement>(selector: string) => document.querySelector<T>(selector);
+const button = (text: string) => [...document.querySelectorAll("button")].find((b) => b.textContent?.trim() === text);
+const click = (element: Element | null | undefined) => act(async () => (element as HTMLElement).click());
+
+/** Types into a React-controlled field. */
+async function type(field: HTMLInputElement | HTMLTextAreaElement, value: string) {
+  const proto = field instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(proto, "value")!.set!.call(field, value);
+    field.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+}
+
+describe("Settings › Skills", () => {
+  it("says what a skill is when the repo has none, and leads to the first one", async () => {
+    await show();
+    expect($("[data-skills-empty]")).not.toBeNull();
+    await click(button("New skill"));
+    expect($('[data-skill-editor="new"]')).not.toBeNull();
+  });
+
+  it("lists each folder's skills, dummyPlane's own first, and shows the first one read", async () => {
+    listed = { skills: [skill("deploy", "dummyplane"), skill("review", "claude")], skipped: 1 };
+    await show();
+    const folders = [...document.querySelectorAll<HTMLElement>("[data-skill-folder]")].map((el) => el.dataset.skillFolder);
+    expect(folders).toEqual(["dummyplane", "claude"]);
+    expect($('[data-skill-detail="dummyplane/deploy"]')).not.toBeNull();
+    expect($("[data-skill-body]")?.textContent).toContain("The steps of deploy");
+    expect($("[data-skill-edit]")).not.toBeNull();
+    expect(document.body.textContent).toContain("1 folder left out");
+  });
+
+  it("shows another folder's skill with a copy and no edit or delete", async () => {
+    listed = { skills: [skill("deploy", "dummyplane"), skill("review", "claude")], skipped: 0 };
+    await show();
+    await click($('[data-skill-row="claude/review"]'));
+    await settle();
+    expect($('[data-skill-detail="claude/review"]')).not.toBeNull();
+    expect($("[data-skill-edit]")).toBeNull();
+    expect($("[data-skill-delete]")).toBeNull();
+    expect($("[data-skill-copy]")).not.toBeNull();
+  });
+
+  it("makes a new skill from what is typed, its name made valid", async () => {
+    listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
+    await show();
+    await click($("[data-new-skill]"));
+    const [name] = [...document.querySelectorAll<HTMLInputElement>('[data-skill-editor="new"] input')];
+    const [description, body] = [...document.querySelectorAll<HTMLTextAreaElement>('[data-skill-editor="new"] textarea')];
+    await type(name, "Release Notes");
+    await act(async () => name.dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+    expect(name.value).toBe("release-notes");
+    await type(description, "Use when a release is tagged");
+    await type(body, "Read the log.");
+    await click($("[data-skill-save]"));
+    await settle();
+    expect(asked.find((call) => call.command === "skills_write")?.args).toEqual({
+      projectId: PROJECT,
+      name: "release-notes",
+      description: "Use when a release is tagged",
+      body: "Read the log.",
+      expected: null,
+    });
+  });
+
+  it("says a new skill's name is taken rather than write over it", async () => {
+    listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
+    writeAnswer = { status: "conflict", disk: "v1" };
+    await show();
+    await click($("[data-new-skill]"));
+    const name = $<HTMLInputElement>('[data-skill-editor="new"] input')!;
+    const description = $<HTMLTextAreaElement>('[data-skill-editor="new"] textarea')!;
+    await type(name, "deploy");
+    await type(description, "Ship");
+    await click($("[data-skill-save]"));
+    await settle();
+    expect(document.body.textContent).toContain("A skill named deploy already exists");
+    expect($('[data-skill-editor="new"]')).not.toBeNull();
+  });
+
+  it("opens on a new skill filled in when a suggestion is accepted", async () => {
+    listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
+    await show();
+    await act(async () => showNewSkill(PROJECT, { name: "audit", description: "Run the audit", body: "Steps" }));
+    await settle();
+    expect($<HTMLInputElement>('[data-skill-editor="new"] input')?.value).toBe("audit");
+    const [description, body] = [...document.querySelectorAll<HTMLTextAreaElement>('[data-skill-editor="new"] textarea')];
+    expect(description.value).toBe("Run the audit");
+    expect(body.value).toBe("Steps");
+    expect(skillsIntentStore.getState().intent).toBeNull();
+  });
+
+  it("deletes one of dummyPlane's own once asked, against the version it read", async () => {
+    listed = { skills: [skill("deploy", "dummyplane")], skipped: 0 };
+    await show();
+    await click($("[data-skill-delete]"));
+    await act(async () => answerConfirm(true));
+    await settle();
+    expect(asked.find((call) => call.command === "skills_delete")?.args).toEqual({ projectId: PROJECT, name: "deploy", expected: "v-deploy" });
+  });
+});

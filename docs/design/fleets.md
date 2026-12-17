@@ -168,6 +168,7 @@ Two things are added so that audit and review work fits:
   deleted or unread since the plan), and for the mission's own worktree, all three folders are copied, as before. The
   whole folder was 42 MB and 1,726 files (36 MB in one skill's assets), 1.3 to 4 s per launch, and the clean-up's first
   read of four worktrees took 37 to 62 s comparing every copy with the checkout.
+- **dummyPlane's own skills need no copy.** A mission agent's launch reads `.dummyplane/skills/` from the project's own folder (the node's project), not from its worktree, and a Claude agent takes them as a plugin of its session (docs/design/skills.md).
 - **Reports are commits.** An agent whose work is a report commits it on its branch, under the fleet type's reports
   folder (Design audit: `docs/audits/<mission>/`). It is merged and landed like code, or the user discards the
   mission. A tool a role builds and nobody keeps (the audit's rendered harness, its captures) stays outside the repo,
