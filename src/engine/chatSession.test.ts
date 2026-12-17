@@ -20,6 +20,9 @@ vi.mock("./engine", () => ({ ensureEngine: mocks.ensureEngine, ensureProject: mo
 /** The session and the store it writes to: both fresh for each test, as the session keeps its chats in module state. */
 let session: typeof import("./chatSession");
 let store: typeof import("./chatStore");
+/** The stores every agent is read from: the module instances the session writes to, fresh with it. */
+let statuses: typeof import("@/store/terminalStatus");
+let activities: typeof import("@/store/agentActivity");
 
 /** What happened, in order, across the fakes: the bind must come before the subscribe. */
 let order: string[] = [];
@@ -158,6 +161,8 @@ beforeEach(async () => {
   mocks.engineUnbindChat.mockResolvedValue(undefined);
   session = await import("./chatSession");
   store = await import("./chatStore");
+  statuses = await import("@/store/terminalStatus");
+  activities = await import("@/store/agentActivity");
 });
 
 describe("openChat", () => {
@@ -529,5 +534,149 @@ describe("closeChat", () => {
     expect(() => session.closeChat("n1")).not.toThrow();
     await vi.waitFor(() => expect(warn).toHaveBeenCalledTimes(1));
     warn.mockRestore();
+  });
+});
+
+describe("sendChatLine", () => {
+  it("resolves once the chat took the line, as a message of the person's", async () => {
+    const connection = await openedKnown();
+    await expect(session.sendChatLine("n1", "[dummyPlane] Batman reported")).resolves.toBeUndefined();
+    expect(connection.dispatches("message.dispatch")).toEqual([expect.objectContaining({ threadId: "t1", text: "[dummyPlane] Batman reported" })]);
+    expect(userTexts()).toEqual(["[dummyPlane] Batman reported"]);
+  });
+
+  it("rejects when the line did not reach the engine, for its sender to keep it", async () => {
+    const connection = await openedKnown();
+    connection.respond = () => Promise.reject(new Error("dispatch refused"));
+    await expect(session.sendChatLine("n1", "hello")).rejects.toThrow("The chat did not take the message");
+    expect(userTexts()).toEqual([]);
+  });
+
+  it("rejects for a chat that is not open, and for a blank line", async () => {
+    await expect(session.sendChatLine("n9", "hello")).rejects.toThrow("The chat did not take the message");
+    const connection = await openedKnown();
+    await expect(session.sendChatLine("n1", "  ")).rejects.toThrow("The chat did not take the message");
+    expect(connection.calls).toEqual([]);
+  });
+});
+
+describe("the chat as an agent of the app", () => {
+  const RUN = "run:t1:ordinal:1";
+  const REQUEST_PENDING = { kind: "event", sequence: 3, event: { type: "runtime-request.updated", runId: RUN, payload: { id: "r1", kind: "file-change", status: "pending" } } };
+  const APPROVAL_ITEM = {
+    kind: "event",
+    sequence: 4,
+    event: { type: "turn-item.updated", payload: { id: "ti1", type: "approval_request", requestId: "r1", requestKind: "file-change", prompt: "hello.txt", runId: RUN } },
+  };
+  const REQUEST_ANSWERED = { kind: "event", sequence: 5, event: { type: "runtime-request.updated", runId: RUN, payload: { id: "r1", kind: "file-change", status: "resolved", decision: "accept" } } };
+  const status = (node = "n1") => statuses.terminalStatusStore.getState().statuses[node];
+  const activityOf = (node = "n1") => activities.agentActivityStore.getState().activities[node];
+
+  it("tells neither a status nor an activity while it connects", async () => {
+    await opened();
+    expect(link()).toEqual({ state: "connecting" });
+    expect(status()).toBeUndefined();
+    expect(activityOf()).toBeUndefined();
+  });
+
+  it("is running and idle once the chat is ready", async () => {
+    await openedKnown();
+    expect(status()).toEqual({ state: "running" });
+    expect(activityOf()).toMatchObject({ activity: "idle" });
+    expect(activityOf()?.message).toBeUndefined();
+  });
+
+  it("is running and idle for a new chat, whose thread the engine does not have yet", async () => {
+    await openedNew();
+    expect(status()).toEqual({ state: "running" });
+    expect(activityOf()).toMatchObject({ activity: "idle" });
+  });
+
+  it("is working while a run is under way, and idle when it settles", async () => {
+    const connection = await openedKnown();
+    connection.streams[0].emit(RUN_CREATED);
+    await vi.waitFor(() => expect(activityOf()).toMatchObject({ activity: "working" }));
+    expect(status()).toEqual({ state: "running" });
+
+    connection.streams[0].emit({ kind: "event", sequence: 3, event: { type: "run.updated", payload: { id: RUN, status: "completed" } } });
+    await vi.waitFor(() => expect(activityOf()).toMatchObject({ activity: "idle" }));
+  });
+
+  it("is waiting, with what it asks, while an approval is pending, and works again once it is answered", async () => {
+    const connection = await openedKnown();
+    connection.streams[0].emit(RUN_CREATED);
+    await vi.waitFor(() => expect(activityOf()).toMatchObject({ activity: "working" }));
+
+    connection.streams[0].emit(REQUEST_PENDING);
+    await vi.waitFor(() => expect(activityOf()).toMatchObject({ activity: "waiting" }));
+    const since = activityOf()?.since;
+
+    // Its words come with the turn item: the same wait, with a message.
+    connection.streams[0].emit(APPROVAL_ITEM);
+    await vi.waitFor(() => expect(activityOf()?.message).toContain("hello.txt"));
+    expect(activityOf()).toMatchObject({ activity: "waiting", since });
+    expect(status()).toEqual({ state: "running" });
+
+    connection.streams[0].emit(REQUEST_ANSWERED);
+    await vi.waitFor(() => expect(activityOf()).toMatchObject({ activity: "working" }));
+    expect(activityOf()?.message).toBeUndefined();
+  });
+
+  it("reads stopped, with no activity, when the engine's connection closes", async () => {
+    const connection = await openedKnown();
+    connection.streams[0].emit(RUN_CREATED);
+    await vi.waitFor(() => expect(activityOf()).toMatchObject({ activity: "working" }));
+
+    connection.fireClose();
+
+    expect(status()).toEqual({ state: "stopped" });
+    expect(activityOf()).toBeUndefined();
+  });
+
+  it("reads stopped, with no activity, when the engine cannot be reached", async () => {
+    mocks.ensureEngine.mockRejectedValue(new Error("engine-failed: port in use"));
+    session.openChat("n1", PAYLOAD);
+    await vi.waitFor(() => expect(status()).toEqual({ state: "stopped" }));
+    expect(activityOf()).toBeUndefined();
+  });
+
+  it("is running again once Retry reaches the engine", async () => {
+    const connection = await openedKnown();
+    connection.fireClose();
+    expect(status()).toEqual({ state: "stopped" });
+
+    const again = new FakeConnection();
+    mocks.ensureEngine.mockResolvedValue(again);
+    session.retryChat("n1", PAYLOAD);
+    await vi.waitFor(() => expect(again.streams).toHaveLength(1));
+    again.streams[0].emit(SNAPSHOT);
+    await vi.waitFor(() => expect(status()).toEqual({ state: "running" }));
+    expect(activityOf()).toMatchObject({ activity: "idle" });
+  });
+
+  it("loses its activity when the chat is closed", async () => {
+    const connection = await openedKnown();
+    connection.streams[0].emit(RUN_CREATED);
+    await vi.waitFor(() => expect(activityOf()).toMatchObject({ activity: "working" }));
+
+    session.closeChat("n1");
+
+    expect(activityOf()).toBeUndefined();
+    // Late news of the closed chat writes nothing back.
+    connection.streams[0].emit({ kind: "event", sequence: 3, event: { type: "run.updated", payload: { id: RUN, status: "running" } } });
+    await flush();
+    expect(activityOf()).toBeUndefined();
+  });
+
+  it("tells each chat apart", async () => {
+    const connection = new FakeConnection();
+    mocks.ensureEngine.mockResolvedValue(connection);
+    session.openChat("n1", PAYLOAD);
+    session.openChat("n2", { ...PAYLOAD, engine: { threadId: "t2", model: "claude-sonnet-5-5" } } as unknown as TerminalPayload);
+    await vi.waitFor(() => expect(connection.streams).toHaveLength(2));
+    connection.streams[0].emit(SNAPSHOT);
+    await vi.waitFor(() => expect(activityOf("n1")).toMatchObject({ activity: "idle" }));
+    expect(activityOf("n2")).toBeUndefined();
+    expect(status("n2")).toBeUndefined();
   });
 });

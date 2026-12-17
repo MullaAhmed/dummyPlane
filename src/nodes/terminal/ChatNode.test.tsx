@@ -517,3 +517,45 @@ describe("the conversation's scroll", () => {
     expect(top).toBe(100);
   });
 });
+
+describe("an approval pinned out of the list (the lead's render: rows arriving above moved Allow under the pointer)", () => {
+  it("draws the card just above the field, outside the scrolling conversation, which keeps its own record of the request", async () => {
+    await mountChat({ link: { state: "ready" }, chat: upTo(42) });
+    const log = host!.querySelector('[role="log"]')!;
+    const card = host!.querySelector('[data-approval="file-change"]')!;
+    expect(log.contains(card)).toBe(false);
+    expect(card.closest("[data-pinned-approval]")).not.toBeNull();
+    // The pinned card comes right before the field's row.
+    expect(card.closest("[data-pinned-approval]")!.nextElementSibling?.querySelector("textarea")).not.toBeNull();
+    const line = log.querySelector('[data-chat-request="waiting"]')!;
+    expect(line.textContent).toContain("Wants to change a file: hello.txt");
+    expect(line.textContent).toContain("waiting for you");
+  });
+
+  it("keeps the card where it is while the run's rows keep arriving above it", async () => {
+    const view = await mountChat({ link: { state: "ready" }, chat: upTo(42) });
+    const before = host!.querySelector("[data-pinned-approval]");
+    await tell(view.nodeId, (chat) =>
+      applyItem(chat, { kind: "event", sequence: 42.5, event: { type: "message.updated", payload: { id: "late", role: "assistant", text: "More words", runId: "run:thread:77f29052-2d53-46a9-9b76-4e4bdab75e85:ordinal:1" } } }),
+    );
+    expect(host!.querySelector("[data-pinned-approval]")).toBe(before);
+    expect(host!.querySelector('[role="log"]')!.textContent).toContain("More words");
+  });
+
+  it("records how each request ended in the transcript, and pins nothing once none waits", async () => {
+    await mountChat({ link: { state: "ready" }, chat: whole() });
+    const outcomes = [...host!.querySelectorAll("[data-chat-request]")].map((line) => line.getAttribute("data-chat-request"));
+    expect(outcomes).toEqual(["allowed", "allowed", "denied"]);
+    expect(host!.querySelector("[data-pinned-approval]")).toBeNull();
+  });
+
+  it("pins the oldest of several, and says how many more wait their turn", async () => {
+    const second = { kind: "event", sequence: 42.5, event: { type: "runtime-request.updated", runId: "run:thread:77f29052-2d53-46a9-9b76-4e4bdab75e85:ordinal:1", payload: { id: "r-second", kind: "command", status: "pending" } } };
+    const state = applyItem(upTo(42), second);
+    expect(pendingApprovals(state)).toHaveLength(2);
+    await mountChat({ link: { state: "ready" }, chat: state });
+    expect(host!.querySelectorAll("[data-approval]")).toHaveLength(1);
+    expect(host!.querySelector("[data-approval]")!.getAttribute("data-approval")).toBe("file-change");
+    expect(host!.querySelector("[data-pinned-approval]")!.textContent).toContain("1 more request waits");
+  });
+});

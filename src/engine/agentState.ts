@@ -1,0 +1,65 @@
+import type { Activity } from "@/ipc/activity";
+import { messages } from "@/i18n";
+import { agentActivityStore } from "@/store/agentActivity";
+import { terminalStatusStore } from "@/store/terminalStatus";
+import type { ChatLink } from "./chatStore";
+import { engineMessages } from "./messages";
+import { chatPhase, pendingApprovals, type ChatApproval, type ChatState } from "./reducer";
+
+/**
+ * A chat as the rest of the app reads any agent: its terminal status and its activity, in the stores a terminal's
+ * process and Rust's hooks feed (`@/store/terminalStatus`, `@/store/agentActivity`). The agents panel, the counts,
+ * the waiting chip and the notifications read a chat like any agent from them. Its process is the engine's, so
+ * "running" means its link to the engine is up; what acts on a running terminal's PTY leaves a chat alone
+ * (`canResume` false, `AgentFacts.chat`, the line queue's chat delivery).
+ */
+export interface ChatAgentState {
+  /** Null while it connects: neither running nor stopped yet. */
+  status: "running" | "stopped" | null;
+  /** Null while it is not running: no activity of its own. */
+  activity: { activity: Activity; message?: string } | null;
+}
+
+/** What an approval asks, in one line for the waiting chip and the notifications: its words when the engine sent them. */
+export function approvalLine(approval: ChatApproval): string {
+  const t = messages(engineMessages).approval;
+  const title = approval.kind === "file-change" ? t.fileChange : approval.kind === "command" ? t.command : t.other;
+  return approval.prompt ? `${title}: ${approval.prompt.split(/\r?\n/)[0].slice(0, 160)}` : title;
+}
+
+/** The chat's status and activity: running while linked, working while a run is under way, waiting on an approval. */
+export function chatAgentState(link: ChatLink | undefined, chat: ChatState): ChatAgentState {
+  if (!link || link.state === "connecting") return { status: null, activity: null };
+  if (link.state !== "ready") return { status: "stopped", activity: null };
+  const asked = pendingApprovals(chat)[0];
+  if (asked) return { status: "running", activity: { activity: "waiting", message: approvalLine(asked) } };
+  const phase = chatPhase(chat);
+  return { status: "running", activity: { activity: phase === "running" || phase === "stopping" ? "working" : "idle" } };
+}
+
+/** What was last written for each chat: a store is written only when its value changes. */
+const written = new Map<string, ChatAgentState>();
+
+/** Writes the chat's state to the terminals' stores, when it changed. */
+export function reflectChat(nodeId: string, state: ChatAgentState, now = Date.now()) {
+  const before = written.get(nodeId);
+  written.set(nodeId, state);
+  if (state.status !== null && state.status !== before?.status) terminalStatusStore.getState().set(nodeId, { state: state.status });
+  const was = before?.activity;
+  const next = state.activity;
+  if (!next) {
+    if (was) agentActivityStore.getState().remove(nodeId);
+    return;
+  }
+  if (was && was.activity === next.activity && was.message === next.message) return;
+  // A new question while it waits keeps its place (the store's `sameWait`): the same date, a new message.
+  const held = agentActivityStore.getState().activities[nodeId];
+  const since = was?.activity === next.activity && held ? held.since : now;
+  agentActivityStore.getState().apply({ nodeId, activity: next.activity, since, ...(next.message ? { message: next.message } : {}) });
+}
+
+/** The chat is gone: nothing more is written for it, and its activity goes (its status goes with its terminal). */
+export function forgetChat(nodeId: string) {
+  if (written.get(nodeId)?.activity) agentActivityStore.getState().remove(nodeId);
+  written.delete(nodeId);
+}

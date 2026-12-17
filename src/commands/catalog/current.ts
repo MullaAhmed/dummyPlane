@@ -54,7 +54,12 @@ function groupOfCurrent(ctx: CommandContext): SceneGroup | null {
 function factsOf(ctx: CommandContext): AgentFacts | null {
   const payload = payloadOf(ctx);
   if (!payload || !ctx.terminalId) return null;
-  return { agent: payload.agent, running: isRunning(ctx.terminalId), activity: agentActivityStore.getState().activities[ctx.terminalId]?.activity };
+  return {
+    agent: payload.agent,
+    running: isRunning(ctx.terminalId),
+    activity: agentActivityStore.getState().activities[ctx.terminalId]?.activity,
+    ...(payload.engine ? { chat: true } : {}),
+  };
 }
 
 const hasTerminal = (ctx: CommandContext) => payloadOf(ctx) !== undefined;
@@ -204,7 +209,7 @@ export const CURRENT: readonly Command[] = [
     section: terminalSection,
     icon: "stop",
     tone: "danger",
-    available: (ctx) => hasTerminal(ctx) && isRunning(terminalId(ctx)),
+    available: (ctx) => hasProcess(ctx) && isRunning(terminalId(ctx)),
     unavailable: () => catalog().reasons.notRunning,
     run: (ctx) => stopTerminal(terminalId(ctx)),
   }),

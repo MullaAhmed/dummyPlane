@@ -42,7 +42,21 @@ export interface ChatNotice {
   at: number;
 }
 
-export type ChatEntry = ChatMessage | ChatTool | ChatNotice;
+/**
+ * The transcript's record of what the agent asked leave for, where it asked: the request itself is answered on a card
+ * pinned out of the list (`ChatNode`), where rows arriving above cannot move it under the pointer.
+ */
+export interface ChatRequestLine {
+  kind: "request";
+  id: string;
+  requestId: string;
+  requestKind: string;
+  prompt?: string;
+  run: number;
+  at: number;
+}
+
+export type ChatEntry = ChatMessage | ChatTool | ChatNotice | ChatRequestLine;
 
 /** What the agent asks leave for. Its words (`prompt`) come on a turn item of their own, an event after the request. */
 export interface ChatApproval {
@@ -202,11 +216,14 @@ function withTurnItem(state: ChatState, item: Rec): ChatState {
     if (!requestId) return state;
     const prompt = str(item.prompt);
     const runId = str(item.runId);
-    return {
+    const noted: ChatState = {
       ...state,
       ...(prompt ? { prompts: { ...state.prompts, [requestId]: prompt } } : {}),
       ...(runId ? { requestRuns: { ...state.requestRuns, [requestId]: runId } } : {}),
     };
+    const run = runOrdinal(state, item.runId);
+    const requestKind = str(item.requestKind) ?? "";
+    return upsert(noted, id, (_previous, at) => ({ kind: "request", id, requestId, requestKind, ...(prompt ? { prompt } : {}), run, at }));
   }
   if (NOT_A_LINE.has(type)) return state;
   // The engine readies the folder before each run and says so with a command of its own: no step of the agent's.

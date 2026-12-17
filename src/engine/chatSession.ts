@@ -1,11 +1,12 @@
 import { messages } from "@/i18n";
 import { engineBindChat, engineUnbindChat } from "@/ipc/engine";
 import type { TerminalPayload } from "@/nodes/types";
+import { chatAgentState, forgetChat, reflectChat } from "./agentState";
 import { chatOf, chatStore } from "./chatStore";
 import type { EngineCallError, EngineConnection, EngineStream } from "./connection";
 import { ensureEngine, ensureProject } from "./engine";
 import { engineMessages } from "./messages";
-import { activeRun, applyItem, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed } from "./reducer";
+import { activeRun, applyItem, emptyChat, withError, withLaunched, withSendFailed, withSent, withStopAsked, withStopFailed } from "./reducer";
 
 /**
  * Each chat's link to the engine, kept outside React like a terminal's xterm (`@/nodes/terminal/registry`): Excalidraw
@@ -53,9 +54,26 @@ export function missingEnginePath(error: unknown): string | null {
   return match ? match[1].trim() : null;
 }
 
+/** Set once the first chat opens: each chat's link and runs are told to the stores every agent is read from. */
+let watching = false;
+
+function watchAgents() {
+  if (watching) return;
+  watching = true;
+  chatStore.subscribe((state, previous) => {
+    for (const nodeId of sessions.keys()) {
+      const link = state.links[nodeId];
+      const chat = state.chats[nodeId];
+      if (link === previous.links[nodeId] && chat === previous.chats[nodeId]) continue;
+      reflectChat(nodeId, chatAgentState(link, chat ?? emptyChat));
+    }
+  });
+}
+
 /** Opens the chat of `nodeId` once: the engine, its project for the folder, the thread bound to the node, its stream. */
 export function openChat(nodeId: string, payload: TerminalPayload) {
   if (sessions.has(nodeId) || !payload.engine) return;
+  watchAgents();
   const session: Session = { nodeId, threadId: payload.engine.threadId, model: payload.engine.model, cwd: payload.cwd, over: false };
   sessions.set(nodeId, session);
   void connect(session);
@@ -81,6 +99,7 @@ export function closeChat(nodeId: string) {
       .catch((error: unknown) => console.warn("closed chat's run not stopped", error));
   }
   if (session) end(session);
+  forgetChat(nodeId);
   chatStore.getState().drop(nodeId);
   void engineUnbindChat(nodeId).catch((error: unknown) => console.warn("chat not unbound", error));
 }
@@ -223,6 +242,14 @@ export async function sendChat(nodeId: string, text: string): Promise<boolean> {
     update(nodeId, (chat) => withError(withSendFailed(chat, messageId), messageOf(error)));
     return false;
   }
+}
+
+/**
+ * A line dummyPlane hands the chat (a linked agent's message, a sub-agent's news, the command bar's text): sent as a
+ * message of the person's. Rejects when it did not reach the engine, for the caller to keep it or say so.
+ */
+export async function sendChatLine(nodeId: string, text: string): Promise<void> {
+  if (!(await sendChat(nodeId, text))) throw new Error(messages(engineMessages).notSent);
 }
 
 /** Stops the run under way. The engine can take seconds to settle it: the chat reads Stopping until it does. */

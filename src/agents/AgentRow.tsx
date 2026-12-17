@@ -32,7 +32,7 @@ export function AgentRow(props: { id: string; onOpen?: () => void; trailing?: Re
   if (!payload) return null;
   const meta = AGENTS[payload.agent];
   const name = payload.name || meta.label;
-  const facts = { agent: payload.agent, running: status.state === "running", activity: activity?.activity };
+  const facts = { agent: payload.agent, running: status.state === "running", activity: activity?.activity, chat: payload.engine !== undefined };
   return (
     <div className="group flex h-9 items-center gap-2 rounded-md px-2 transition-[background-color] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover motion-reduce:transition-none">
       {/* The row is the surface (its hover is the row's): the button only carries the click and the focus ring. */}

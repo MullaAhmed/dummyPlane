@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { ArrowUp, FilePen, Loader2, Square, SquareTerminal, Wrench, X } from "lucide-react";
+import { ArrowUp, FilePen, Loader2, ShieldQuestion, Square, SquareTerminal, Wrench, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AGENTS } from "@/agents/catalog";
 import { stateWords } from "@/agents/messages";
@@ -10,7 +10,8 @@ import { useUiRequest } from "@/commands/uiRequests";
 import { answerChat, openChat, retryChat, sendChat, stopChat } from "@/engine/chatSession";
 import { chatStore, useChat, useChatDraft, useChatLink, type ChatLink } from "@/engine/chatStore";
 import { engineMessages } from "@/engine/messages";
-import { chatPhase, pendingApprovals, type ChatApproval, type ChatEntry, type ChatPhase, type ChatState, type ChatTool } from "@/engine/reducer";
+import { approvalLine } from "@/engine/agentState";
+import { chatPhase, pendingApprovals, type ChatApproval, type ChatEntry, type ChatPhase, type ChatRequestLine, type ChatState, type ChatTool } from "@/engine/reducer";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { modelLabel } from "@/mission/router";
@@ -101,7 +102,9 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
       <div data-terminal-body="" className="relative flex min-h-0 flex-1 flex-col">
         {link.state === "ready" ? (
           <>
-            <Conversation nodeId={nodeId} chat={chat} phase={phase} approvals={approvals} scrollRef={scrollRef} name={name} />
+            <Conversation chat={chat} phase={phase} scrollRef={scrollRef} name={name} />
+            {/* Out of the scrolling list, just above the field: rows arriving above can never move it under the pointer. */}
+            {approvals.length > 0 && <PinnedApproval nodeId={nodeId} approval={approvals[0]} more={approvals.length - 1} />}
             <Composer nodeId={nodeId} name={name} phase={phase} fieldRef={fieldRef} onSend={send} />
           </>
         ) : (
@@ -197,15 +200,15 @@ function LinkState({ nodeId, payload, link }: { nodeId: string; payload: Termina
 /** The bottom of the conversation is in sight: new words keep it there, while one reading higher up is left alone. */
 const NEAR_BOTTOM_PX = 48;
 
-function Conversation(props: { nodeId: string; chat: ChatState; phase: ChatPhase; approvals: ChatApproval[]; scrollRef: RefObject<HTMLDivElement | null>; name: string }) {
-  const { nodeId, chat, phase, approvals, scrollRef, name } = props;
+function Conversation(props: { chat: ChatState; phase: ChatPhase; scrollRef: RefObject<HTMLDivElement | null>; name: string }) {
+  const { chat, phase, scrollRef, name } = props;
   const t = useMessages(engineMessages);
   const atBottom = useRef(true);
   useLayoutEffect(() => {
     const box = scrollRef.current;
     if (box && atBottom.current) box.scrollTop = box.scrollHeight;
-  }, [chat, approvals, scrollRef]);
-  const empty = chat.entries.length === 0 && approvals.length === 0;
+  }, [chat, scrollRef]);
+  const empty = chat.entries.length === 0;
   return (
     <div
       ref={scrollRef}
@@ -222,10 +225,7 @@ function Conversation(props: { nodeId: string; chat: ChatState; phase: ChatPhase
       ) : (
         <div className="flex flex-col gap-2">
           {chat.entries.map((entry) => (
-            <Entry key={entry.id} entry={entry} />
-          ))}
-          {approvals.map((approval) => (
-            <ApprovalCard key={approval.id} nodeId={nodeId} approval={approval} />
+            <Entry key={entry.id} entry={entry} chat={chat} />
           ))}
           {phase === "failed" && <p className="text-xs text-dp-danger">{t.runFailed}</p>}
         </div>
@@ -239,8 +239,9 @@ function Conversation(props: { nodeId: string; chat: ChatState; phase: ChatPhase
   );
 }
 
-function Entry({ entry }: { entry: ChatEntry }) {
+function Entry({ entry, chat }: { entry: ChatEntry; chat: ChatState }) {
   if (entry.kind === "tool") return <ToolLine tool={entry} />;
+  if (entry.kind === "request") return <RequestLine request={entry} chat={chat} />;
   if (entry.kind === "notice") return <p className="text-xs text-dp-text-3">{entry.text}</p>;
   if (entry.role === "user") {
     return (
@@ -272,6 +273,41 @@ function ToolLine({ tool }: { tool: ChatTool }) {
       <span className="min-w-0 truncate">{toolLabel(tool)}</span>
       {running && <Loader2 aria-label={t.running} className="size-3 shrink-0 motion-safe:animate-spin" />}
       {failed && <span className="shrink-0 text-dp-danger">{t.failed}</span>}
+    </div>
+  );
+}
+
+/** How a request ended, as its line in the transcript says it: still waiting, allowed, denied, or let go unanswered. */
+function requestOutcome(chat: ChatState, requestId: string): "waiting" | "allowed" | "denied" | "unanswered" {
+  if (pendingApprovals(chat).some((approval) => approval.id === requestId)) return "waiting";
+  const approval = chat.approvals[requestId];
+  if (!approval) return "waiting";
+  if (approval.status === "resolved" && approval.decision === "accept") return "allowed";
+  if (approval.status === "resolved" && approval.decision === "decline") return "denied";
+  return "unanswered";
+}
+
+/** The transcript's record of a request, where it was asked: one quiet line, its card being pinned below the list. */
+function RequestLine({ request, chat }: { request: ChatRequestLine; chat: ChatState }) {
+  const t = useMessages(engineMessages).request;
+  const outcome = requestOutcome(chat, request.requestId);
+  const what = approvalLine({ id: request.requestId, kind: request.requestKind, status: "pending", ...(request.prompt ? { prompt: request.prompt } : {}) });
+  return (
+    <div data-chat-request={outcome} title={request.prompt} className="flex min-w-0 items-center gap-1.5 text-xs text-dp-text-2">
+      <ShieldQuestion aria-hidden className="size-3 shrink-0" />
+      <span className="min-w-0 truncate">{what}</span>
+      <span className={cn("shrink-0", outcome === "waiting" ? "text-dp-wait" : "text-dp-text-3")}>{t[outcome]}</span>
+    </div>
+  );
+}
+
+/** The oldest request the agent waits on, pinned above the field; the others wait their turn in the same place. */
+function PinnedApproval({ nodeId, approval, more }: { nodeId: string; approval: ChatApproval; more: number }) {
+  const t = useMessages(engineMessages);
+  return (
+    <div data-pinned-approval="" className="flex shrink-0 flex-col gap-1 border-t border-dp-line px-3 pt-2">
+      <ApprovalCard key={approval.id} nodeId={nodeId} approval={approval} />
+      {more > 0 && <p className="text-xs text-dp-text-2">{t.moreWaiting(more)}</p>}
     </div>
   );
 }

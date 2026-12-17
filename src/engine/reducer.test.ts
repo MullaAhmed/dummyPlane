@@ -94,6 +94,17 @@ describe("approvals", () => {
   });
 });
 
+describe("the transcript's record of each request", () => {
+  it("keeps a line where each request was asked, with what it asked", () => {
+    const lines = whole().entries.filter((e) => e.kind === "request");
+    expect(lines.map((l) => (l.kind === "request" ? [l.requestKind, l.prompt?.slice(0, 30), l.run] : []))).toEqual([
+      ["file-change", "hello.txt", 1],
+      ["command", "mcp__dummyplane__move_board_ca", 1],
+      ["file-change", "no.txt", 2],
+    ]);
+  });
+});
+
 describe("approvals left behind", () => {
   it("no longer offers a request whose run settled, whatever status the engine left it at", () => {
     const asking = upTo(41);

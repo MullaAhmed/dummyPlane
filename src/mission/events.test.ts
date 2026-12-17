@@ -2,6 +2,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { ptySendText } from "@/ipc/pty";
+import { sendChatLine } from "@/engine/chatSession";
 import { clearDraft, DRAFT_IDLE_MS, trackInput } from "@/nodes/terminal/draft";
 import { freshText, typedAgo } from "@/nodes/terminal/registry";
 import { holdFor, pendingDialog, type ScreenDialog } from "@/agents/dialogs";
@@ -18,6 +19,7 @@ import type { Member, Mission } from "./mission";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/ipc/pty", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/ipc/pty")>()), ptySendText: vi.fn(() => Promise.resolve()) }));
+vi.mock("@/engine/chatSession", async (importOriginal) => ({ ...(await importOriginal<typeof import("@/engine/chatSession")>()), sendChatLine: vi.fn(() => Promise.resolve()) }));
 vi.mock("@/nodes/terminal/registry", () => ({ freshText: vi.fn(() => ""), quietFor: vi.fn(() => 0), typedAgo: vi.fn(() => Infinity) }));
 vi.mock("@/agents/remoteControl", () => ({ remoteBusy: vi.fn(() => false) }));
 vi.mock("./ready", () => ({ whenReady: vi.fn(() => Promise.resolve(true)) }));
@@ -457,5 +459,100 @@ describe("what a waiting agent waits on (issues #3, #14)", () => {
     } finally {
       agentActivityStore.getState().remove("dick");
     }
+  });
+});
+
+describe("a chat run by the engine", () => {
+  const chatLines = () => vi.mocked(sendChatLine).mock.calls.map(([id, text]) => `${id}: ${text}`);
+
+  beforeAll(async () => {
+    await nodesStore.getState().create("jarvis", {
+      workspaceId: "w1",
+      kind: "terminal",
+      payload: { title: "Jarvis", name: "Jarvis", agent: "claude", cwd: "C:/code", shell: "default", command: "", engine: { threadId: "t-jarvis", model: "claude-sonnet-5-5" } },
+    });
+  });
+  beforeEach(() => {
+    vi.mocked(sendChatLine).mockReset();
+    vi.mocked(sendChatLine).mockResolvedValue(undefined);
+    status("jarvis", "running");
+    activity("jarvis", "idle");
+  });
+
+  it("gets a line as a message, tagged [dummyPlane], and none is typed into a PTY", () => {
+    notify("jarvis", "Message from Hulk: write the 007 tests");
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] Message from Hulk: write the 007 tests"]);
+    expect(sent()).toEqual([]);
+    expect(pendingEvents("jarvis")).toEqual([]);
+  });
+
+  it("runs the typed callback once the engine took the line", async () => {
+    const typed = vi.fn();
+    notify("jarvis", "Batman reported", typed);
+    expect(typed).not.toHaveBeenCalled();
+    await tick();
+    expect(typed).toHaveBeenCalledTimes(1);
+  });
+
+  it("sends nothing for a command of its CLI: /rename means nothing to a chat", async () => {
+    sendCommand("jarvis", "/rename x");
+    await tick();
+    expect(chatLines()).toEqual([]);
+    expect(sent()).toEqual([]);
+    // Dropped, not kept for later.
+    expect(pendingEvents("jarvis")).toEqual([]);
+    activity("jarvis", "working");
+    activity("jarvis", "idle");
+    await tick();
+    expect(chatLines()).toEqual([]);
+    expect(sent()).toEqual([]);
+  });
+
+  it("sends its lines and drops its commands, in line", async () => {
+    activity("jarvis", "waiting");
+    notify("jarvis", "un");
+    sendCommand("jarvis", "/rename x");
+    notify("jarvis", "deux");
+    expect(pendingEvents("jarvis")).toEqual(["un", "/rename x", "deux"]);
+    activity("jarvis", "idle");
+    await tick();
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] un", "jarvis: [dummyPlane] deux"]);
+    expect(sent()).toEqual([]);
+    expect(pendingEvents("jarvis")).toEqual([]);
+  });
+
+  it("holds a line while the chat waits for an approval, until it is idle again", async () => {
+    activity("jarvis", "waiting");
+    notify("jarvis", "Batman a rendu compte");
+    expect(chatLines()).toEqual([]);
+    expect(pendingEvents("jarvis")).toEqual(["Batman a rendu compte"]);
+    activity("jarvis", "working");
+    await tick();
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] Batman a rendu compte"]);
+    expect(pendingEvents("jarvis")).toEqual([]);
+    expect(sent()).toEqual([]);
+  });
+
+  it("holds a line while the chat's link is down, and sends it when the link is up", async () => {
+    status("jarvis", "stopped");
+    notify("jarvis", "perdu ?");
+    expect(chatLines()).toEqual([]);
+    expect(pendingEvents("jarvis")).toEqual(["perdu ?"]);
+    status("jarvis", "running");
+    await tick();
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] perdu ?"]);
+    expect(pendingEvents("jarvis")).toEqual([]);
+  });
+
+  it("puts back a line the engine did not take, and sends it again at the next change", async () => {
+    vi.mocked(sendChatLine).mockRejectedValueOnce(new Error("not sent"));
+    notify("jarvis", "perdu ?");
+    await tick();
+    expect(pendingEvents("jarvis")).toEqual(["perdu ?"]);
+    expect(sent()).toEqual([]);
+    activity("jarvis", "working");
+    await tick();
+    expect(chatLines()).toEqual(["jarvis: [dummyPlane] perdu ?", "jarvis: [dummyPlane] perdu ?"]);
+    expect(pendingEvents("jarvis")).toEqual([]);
   });
 });

@@ -5,6 +5,8 @@ export const engineMessages = defineMessages({
   /** A restart asked of a chat: the engine runs it, there is no process of its own to start again. */
   noProcess: "A chat runs in the engine: it has no process of its own to restart",
   placeFailed: "Could not open the chat",
+  /** A line dummyPlane handed a chat that did not reach the engine: it is kept for the next try. */
+  notSent: "The chat did not take the message",
   /** The Add menu's row (src/agents/AgentMenu.tsx). */
   menu: {
     chat: "Chat",
@@ -42,6 +44,15 @@ export const engineMessages = defineMessages({
     deny: "Deny",
     sending: "Sending…",
   },
+  /** The transcript's line for a request: what was asked, then how it ended. */
+  request: {
+    allowed: "allowed",
+    denied: "denied",
+    waiting: "waiting for you",
+    unanswered: "not answered",
+  },
+  /** Under the pinned approval: the others that wait their turn. */
+  moreWaiting: (count: number) => (count === 1 ? "1 more request waits" : `${count} more requests wait`),
   tool: {
     failed: "failed",
     running: "running",
