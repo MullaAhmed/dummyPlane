@@ -1,8 +1,10 @@
 // @vitest-environment happy-dom
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { agentChanged, type AgentChange } from "@/agents/agentChanges";
+import { arrangedElements } from "@/agents/arrange";
+import { anchorsOf } from "@/agents/attachments";
 import { frameAround, overlap } from "@/agents/groupLayout";
 import { createGroupFrame } from "@/canvas/groups";
 import { createNodeElement, NODE_SIZE, nodeKindOf } from "@/canvas/nodeElement";
@@ -16,8 +18,9 @@ vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
 vi.mock("@/agents/agentChanges", () => ({ agentChanged: vi.fn() }));
 
 let scene: ExcalidrawElement[] = [];
+let shown = true;
 const write = vi.fn((elements: readonly ExcalidrawElement[]) => (scene = [...elements]));
-vi.mock("@/agents/sceneAccess", () => ({ sceneAccess: vi.fn(() => ({ shown: true, elements: () => scene, write })) }));
+vi.mock("@/agents/sceneAccess", () => ({ sceneAccess: vi.fn(() => ({ shown, elements: () => scene, write })) }));
 
 beforeAll(async () => {
   await Promise.all([import("@/openui/plainText"), import("@/openui/kit/KitOutputView")]);
@@ -199,6 +202,48 @@ describe("an output sized where it stands", () => {
     await show({ width: 900 });
     expect(size(id)).toEqual([900, HEIGHT]);
     expect(payload(id).autoWidth).toBe(900);
+  });
+});
+
+describe("the layouts that come after", () => {
+  // Off screen, where Arrange writes through the scene access, not Excalidraw's api.
+  beforeEach(() => void (shown = false));
+  afterEach(() => void (shown = true));
+  const arrange = (args: Record<string, unknown>) =>
+    answer({ callId: 1, nodeId: "batman", method: "tools/call", params: { name: "arrange_group", arguments: args } }) as Promise<{ isError?: boolean; content: { text: string }[] }>;
+  /** Sized as the app set it: no layout resized it, or the next call would take it for the user's doing. */
+  const expectOurs = (id: string) => expect(size(id)).toEqual([payload(id).autoWidth, payload(id).autoHeight]);
+
+  it.each(["grid", "row", "column", "tree"])("Arrange (%s) keeps the sizes and stands everything clear, with the largest output and the smallest in the group", async (layout) => {
+    const frameId = group("batman");
+    const first = await show({ width: 1200, height: 1200 });
+    const second = await show({ width: 400, height: 200, new: true });
+    // Pulled apart inside the frame, so there is something to arrange.
+    put(second.id, { y: at(second.id).y + 300 });
+    put(frameId, { height: at(frameId).height + 400 });
+    put("robin", { x: at(frameId).x + at(frameId).width + 400, y: 0 });
+    write.mockClear();
+    const arranged = await arrange({ group: frameId, layout });
+    expect(write).toHaveBeenCalled();
+    expect(arranged.isError, arranged.content[0].text).toBeUndefined();
+    expect([size(first.id), size(second.id)]).toEqual([[1200, 1200], [400, 200]]);
+    expectOurs(first.id);
+    expectTidy();
+    // Sized again where Arrange put it.
+    await show({ output: second.id, width: 1000, height: 900 });
+    expect(size(second.id)).toEqual([1000, 900]);
+    expectTidy();
+  });
+
+  it("the whole canvas arranged, and another output shown after, stand clear of a sized one", async () => {
+    group("batman");
+    const { id } = await show({ width: 1100, height: 1000 });
+    const done = arrangedElements({ elements: scene, parentOf: () => null, isMinimized: () => false, attachedTo: anchorsOf(scene), aspect: 16 / 10 });
+    if (done) scene = done.elements;
+    expect(size(id)).toEqual([1100, 1000]);
+    expectTidy();
+    await show({ new: true, width: 900 });
+    expectTidy();
   });
 });
 

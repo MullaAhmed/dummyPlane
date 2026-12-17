@@ -3,6 +3,9 @@ import { act } from "react";
 import { createRoot } from "react-dom/client";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
+import { overlap } from "@/agents/groupLayout";
+import { createNodeElement } from "@/canvas/nodeElement";
+import { cachedElements, forgetScene, rememberScene } from "@/canvas/sceneCache";
 import { goToNode } from "@/commands/goToRun";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { notify } from "@/mission/events";
@@ -11,6 +14,7 @@ import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { installOutputTabs, openOutputTab } from "./outputTabs";
 import { OutputWorkspace } from "./OutputWorkspace";
+import { showOutput } from "./show";
 
 vi.mock("@excalidraw/excalidraw", () => ({ newElementWith: (e: object, patch: object) => ({ ...e, ...patch }), CaptureUpdateAction: { NEVER: "NEVER" } }));
 vi.mock("@/mission/events", () => ({ notify: vi.fn() }));
@@ -94,6 +98,21 @@ describe("an output's page", () => {
   it("says when there is no such output", async () => {
     expect((await render("nope")).textContent).toBe("This output is gone");
   });
+});
+
+it("an agent that sizes the output while its tab is read changes the node on its canvas, clear of the next one, and the tab stays", async () => {
+  const box = (kind: "terminal" | "output", id: string, x: number, y: number) => ({ ...createNodeElement(kind, { x, y }), id });
+  await nodesStore.getState().create("o2", { workspaceId: "w1", kind: "output", payload: { title: "Other", source: "batman", ui: UI, updatedAt: 1, autoHeight: 520 } });
+  rememberScene("w1", [box("terminal", "batman", 0, 0), box("output", "o1", 800, 0), box("output", "o2", 800, 600)] as never, {} as never, {}, []);
+  openOutputTab("o1");
+  const tab = state().activeId;
+  const result = await showOutput("batman", { title: "Test run", ui: UI, output: "o1", width: 1000, height: 900 });
+  expect(result.text).toContain("It is 1000 px wide and 900 px tall.");
+  const live = cachedElements("w1")!.filter((e) => !e.isDeleted && e.type === "embeddable");
+  expect(live.find((e) => e.id === "o1")).toMatchObject({ width: 1000, height: 900 });
+  for (const [i, a] of live.entries()) for (const b of live.slice(i + 1)) expect(overlap(a, b), `${a.id} on ${b.id}`).toBe(0);
+  expect(state().activeId).toBe(tab);
+  forgetScene("w1");
 });
 
 describe("the tabs", () => {
