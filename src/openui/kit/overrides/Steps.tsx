@@ -1,17 +1,19 @@
 import { defineComponent } from "@openuidev/react-lang";
+import { Check, Circle, CircleDot, Clock, X, type LucideIcon } from "lucide-react";
 import { z } from "zod/v4";
-import { STEP_LOOK } from "@/components/marks";
-import { cn } from "@/lib/utils";
 import { Markdown } from "./MarkDownRenderer";
 
 /**
  * `Steps([StepsItem(title, details, status?)])`: a plan, progress, a checklist
  * (card B3 of the output-nodes plan). Steps is the kit's own list (its classes,
  * its connector line); what is added is the status. An item with a status draws
- * the app's step mark in the place of its number, the segment of its frieze
- * (`STEP_LOOK`: done a thin segment, under way a thicker one, to come dashed,
- * failed ending on a stop), told apart by its shape as much as by its colour,
- * with its word for a screen reader. An item with none keeps the kit's number.
+ * a mark in the place of its number: a check on the ok tint when done, a ringed
+ * dot in the ink when under way, a cross on the danger tint when failed, a
+ * clock in the wait ink when it waits for someone, a hollow ring when to come.
+ * Each is told apart by its shape as much as by its colour, with its word for
+ * a screen reader. (The frieze's dashes, which a terminal's step strip draws,
+ * said nothing on their own beside a title: a plan reads as a checklist.) An
+ * item with none keeps the kit's number.
  *
  * `StepsItem` draws nothing on its own, as in the kit, and the kit's `Steps`
  * reads the item's title and details itself, so the item's new `status` needs
@@ -21,13 +23,13 @@ import { Markdown } from "./MarkDownRenderer";
 export const STATUSES = ["done", "active", "failed", "waiting", "todo"] as const;
 export type StepStatus = (typeof STATUSES)[number];
 
-/** Each status as the frieze draws it: its shape and its colour (the frieze's own inks; waiting is a step to come, in the wait ink). */
-export const STATUS_MARK: Record<StepStatus, { look: keyof typeof STEP_LOOK; ink: string; word: string }> = {
-  done: { look: "fait", ink: "var(--dp-ok)", word: "Done" },
-  active: { look: "en_cours", ink: "var(--dp-accent)", word: "In progress" },
-  failed: { look: "echec", ink: "var(--dp-danger)", word: "Failed" },
-  waiting: { look: "a_venir", ink: "var(--dp-wait)", word: "Waiting" },
-  todo: { look: "a_venir", ink: "var(--dp-text-3)", word: "To do" },
+/** Each status as a mark: its shape, its ink (a palette token) and its word. */
+export const STATUS_MARK: Record<StepStatus, { Icon: LucideIcon; ink: string; word: string }> = {
+  done: { Icon: Check, ink: "var(--dp-ok)", word: "Done" },
+  active: { Icon: CircleDot, ink: "var(--dp-accent-ink)", word: "In progress" },
+  failed: { Icon: X, ink: "var(--dp-danger)", word: "Failed" },
+  waiting: { Icon: Clock, ink: "var(--dp-wait)", word: "Waiting" },
+  todo: { Icon: Circle, ink: "var(--dp-text-3)", word: "To do" },
 };
 
 export const StepsItem = defineComponent({
@@ -55,8 +57,8 @@ export function StepsView({ items, renderNode }: { items: unknown; renderNode: (
               <div className="openui-step-connector">
                 <div className="openui-step-number">
                   {mark ? (
-                    <div className="flex h-6 w-6 items-center justify-center" style={{ color: mark.ink }} title={mark.word}>
-                      <span aria-hidden className={cn(STEP_LOOK[mark.look])} />
+                    <div className="dp-step-mark" data-status={status} style={{ color: mark.ink }} title={mark.word}>
+                      <mark.Icon aria-hidden />
                       <span className="sr-only">{mark.word}</span>
                     </div>
                   ) : (
@@ -66,7 +68,7 @@ export function StepsView({ items, renderNode }: { items: unknown; renderNode: (
                 <div className="openui-connector-line" />
               </div>
               <div className="openui-step-content">
-                <span className="openui-step-title" style={status === "done" || status === "todo" ? { color: "var(--openui-text-neutral-secondary)" } : { color: "var(--openui-text-neutral-primary)" }}>
+                <span className="openui-step-title" style={status === "todo" ? { color: "var(--openui-text-neutral-secondary)" } : { color: "var(--openui-text-neutral-primary)" }}>
                   {String(step.props?.title ?? "")}
                 </span>
                 <div className="openui-step-details">{typeof details === "string" ? <Markdown text={details} /> : renderNode(details)}</div>

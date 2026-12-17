@@ -1,16 +1,18 @@
 import { createLibrary, defineComponent, type ComponentGroup, type DefinedComponent } from "@openuidev/react-lang";
-import { Callout as KitCallout } from "@openuidev/react-ui/Callout";
 import { openuiComponentGroups, openuiLibrary } from "@openuidev/react-ui/genui-lib";
-import { createElement } from "react";
 import { z } from "zod/v4";
 import { Accordion } from "./overrides/Accordion";
 import { Button } from "./overrides/Button";
+import { Callout, TextCallout } from "./overrides/Callout";
+import { AreaChart, BarChart, HorizontalBarChart, LineChart } from "./overrides/Charts";
 import { AccordionItem, TabItem } from "./overrides/Items";
 import { Image } from "./overrides/Image";
 import { CodeBlock } from "./overrides/CodeBlock";
-import { Markdown, MarkDownRenderer } from "./overrides/MarkDownRenderer";
+import { MarkDownRenderer } from "./overrides/MarkDownRenderer";
+import { MetricIndicatorInline, MetricIndicatorWithStrikethrough } from "./overrides/Metric";
 import { Progress } from "./overrides/Progress";
 import { SingleStackedBarChart } from "./overrides/SplitBar";
+import { Stack } from "./overrides/Stack";
 import { Steps, StepsItem } from "./overrides/Steps";
 import { Table } from "./overrides/Table";
 
@@ -55,45 +57,11 @@ const Tag = defineComponent({
   component: kit.Tag.component,
 });
 
-/** Agents write `412`, not `"412"`: the kit refused the number and dropped the component. */
-const figure = z.union([z.string(), z.number()]);
-const trend = z.object({ direction: z.enum(["up", "down"]), value: z.number() });
-const asText = (value: unknown) => (typeof value === "number" ? String(value) : value);
-
-const MetricIndicatorInline = defineComponent({
-  name: "MetricIndicatorInline",
-  description: kit.MetricIndicatorInline.description,
-  props: z.object({ value: figure, subtext: z.string().optional(), trend: trend.optional() }),
-  component: (context) => kit.MetricIndicatorInline.component({ ...context, props: { ...context.props, value: asText(context.props.value) } }),
-});
-
-const MetricIndicatorWithStrikethrough = defineComponent({
-  name: "MetricIndicatorWithStrikethrough",
-  description: kit.MetricIndicatorWithStrikethrough.description,
-  props: z.object({ value: figure, subtext: z.string().optional(), previousValue: figure.optional(), trend: trend.optional() }),
-  component: (context) =>
-    kit.MetricIndicatorWithStrikethrough.component({ ...context, props: { ...context.props, value: asText(context.props.value), previousValue: asText(context.props.previousValue) } }),
-});
-
-/**
- * `Callout(variant, title, description)` without the kit's reactive `visible`
- * (which invites `$variables`), `error` and `danger` both drawn as the danger
- * look: the kit draws `error` as a warning.
- */
-const Callout = defineComponent({
-  name: "Callout",
-  description: "A note that stands out, the verdict or what needs the user: variant info, success, warning, error or neutral, a title, and a description (inline Markdown). One or two per output.",
-  props: z.object({ variant: z.enum(["info", "success", "warning", "error", "danger", "neutral"]), title: z.string(), description: z.string() }),
-  component: ({ props }) =>
-    createElement(KitCallout, {
-      variant: props.variant === "error" ? "danger" : props.variant,
-      title: props.title,
-      description: createElement(Markdown, { text: props.description }),
-    }),
-});
-
 /** What dummyPlane draws itself, by name, in place of the kit's. */
-export const OVERRIDES: DefinedComponent<any>[] = [Tag, MetricIndicatorInline, MetricIndicatorWithStrikethrough, Callout, Table, MarkDownRenderer, CodeBlock, Steps, StepsItem, TabItem, Accordion, AccordionItem, Image, Button, SingleStackedBarChart];
+export const OVERRIDES: DefinedComponent<any>[] = [
+  Stack, Tag, MetricIndicatorInline, MetricIndicatorWithStrikethrough, Callout, TextCallout, Table, MarkDownRenderer, CodeBlock, Steps, StepsItem,
+  TabItem, Accordion, AccordionItem, Image, Button, SingleStackedBarChart, BarChart, HorizontalBarChart, LineChart, AreaChart,
+];
 
 /** What a component group tells an agent, in dummyPlane's words: the kit's own notes teach forms and `$state`. */
 const NOTES: Record<string, string[]> = {

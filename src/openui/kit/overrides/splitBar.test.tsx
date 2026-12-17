@@ -6,7 +6,7 @@ import { DEFAULT_THEME, themeStore, type ThemeChoice } from "@/app/theme";
 import { checkKit } from "../check";
 import { KitView } from "../KitView";
 import { CHART_COLOURS, STATUS_COLOURS } from "../theme";
-import { splitColours } from "./SplitBar";
+import { shareOf, splitColours } from "./SplitBar";
 
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -48,13 +48,35 @@ const colours = (host: HTMLElement) => {
 
 const STATES = 'root = Stack([SingleStackedBarChart(["Done", "Running", "Waiting", "Failed"], [9, 3, 1, 1], ["success", "info", "warning", "danger"])])';
 
+describe("the parts under a split bar", () => {
+  const parts = (host: HTMLElement) => [...host.querySelectorAll(".dp-split .dp-split-part")].map((part) => [".dp-split-name", ".dp-split-value", ".dp-split-share"].map((s) => part.querySelector(s)?.textContent));
+
+  it("has a row for every part: its name, its amount as written and its share", async () => {
+    const host = await show('root = Stack([SingleStackedBarChart(["a", "b", "c"], [1, 2, 3])])');
+    expect(host.querySelector(".dp-split")?.getAttribute("data-parts")).toBe("3");
+    expect(parts(host)).toEqual([["a", "1", "17%"], ["b", "2", "33%"], ["c", "3", "50%"]]);
+  });
+
+  it("folds none away behind a button, however many there are", async () => {
+    const host = await show('root = Stack([SingleStackedBarChart(["a", "b", "c", "d", "e", "f"], [6000, 5, 4, 3, 2, 1])])');
+    expect(parts(host)).toHaveLength(6);
+    expect(parts(host)[0]).toEqual(["a", "6,000", "100%"]);
+    expect(parts(host)[5]).toEqual(["f", "1", "<1%"]);
+    expect(host.querySelector(".dp-split button")).toBeNull();
+  });
+
+  it("says a share in whole percent, a sliver as under one, nothing of a whole that is nothing", () => {
+    expect([shareOf(23, 100), shareOf(1, 1000), shareOf(0, 10), shareOf(5, 0), shareOf(0, 0)]).toEqual(["23%", "<1%", "0%", "", ""]);
+  });
+});
+
 describe("a split bar whose parts are states", () => {
   it("takes the status ink of each tone, so Failed reads as danger, in each palette", async () => {
     for (const choice of ["calm", "electric", "expressive", "glass"] as const) {
       const host = await show(STATES, choice);
       const drawn = colours(host);
       const wanted = [STATUS_COLOURS[choice].success, STATUS_COLOURS[choice].info, STATUS_COLOURS[choice].warning, STATUS_COLOURS[choice].danger];
-      // The bar's four segments, then the legend's four swatches: the same colours twice.
+      // The bar's four segments, then the four swatches of the parts under it: the same colours twice.
       expect(drawn.slice(0, 4), choice).toEqual(wanted);
       expect(drawn.slice(4, 8), choice).toEqual(wanted);
     }

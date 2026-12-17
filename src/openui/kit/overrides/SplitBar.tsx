@@ -1,12 +1,12 @@
 import { defineComponent } from "@openuidev/react-lang";
-import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
-import { ThemeContext } from "@openuidev/react-ui/ThemeProvider";
-import { createElement, useContext, useMemo } from "react";
+import { SingleStackedBar } from "@openuidev/react-ui/Charts";
+import { useMemo } from "react";
 import { z } from "zod/v4";
 import { usePalette } from "@/app/theme";
 import type { ThemeChoice } from "@/app/theme";
 import { isTone, TONES } from "../../tones";
 import { CHART_COLOURS, STATUS_COLOURS } from "../theme";
+import { figureText } from "./Metric";
 
 /**
  * `SingleStackedBarChart(labels, values, tones?)`: parts of a whole in one bar
@@ -17,9 +17,12 @@ import { CHART_COLOURS, STATUS_COLOURS } from "../theme";
  * ink; a part with none takes the next colour of the categorical palette, which
  * holds no status hue (`../theme.ts`).
  *
- * The kit's chart takes its palette from its theme, so the chart is drawn
- * inside a theme whose bar palette is this one's (the same context, one key
- * changed).
+ * The bar is the kit's own, given these colours (`customPalette`), without its
+ * legend: that one printed shares only and folded every part past the third
+ * behind "1 more", so the reader opened a menu to learn what the largest slice
+ * was. Under the bar every part has a row: its swatch, its name, its amount as
+ * written and its share. `kit.css` thins the bar to a figure (no inner line, a
+ * gap of the surface between parts) and sets the rows in columns where they fit.
  */
 
 /** The colour of each part: its status ink when it has a tone, else the next of the categorical palette, in order. */
@@ -28,24 +31,40 @@ export function splitColours(choice: ThemeChoice, tones: readonly unknown[], cou
   return Array.from({ length: count }, (_, i) => (isTone(tones[i]) ? STATUS_COLOURS[choice][tones[i] as keyof (typeof STATUS_COLOURS)[ThemeChoice]] : CHART_COLOURS[choice][next++ % CHART_COLOURS[choice].length]));
 }
 
-const kit = openuiLibrary.components.SingleStackedBarChart;
-
 interface Context {
   props: { labels?: unknown; values?: unknown; tones?: unknown };
-  renderNode: (value: unknown) => React.ReactNode;
 }
 
-function SplitBar(context: Context) {
+/** A part's share of the whole, in whole percent: "<1%" for a sliver, nothing when the whole is nothing. */
+export function shareOf(value: number, total: number): string {
+  if (!(total > 0) || !(value > 0)) return total > 0 ? "0%" : "";
+  const percent = (value / total) * 100;
+  return percent < 1 ? "<1%" : `${Math.round(percent)}%`;
+}
+
+function SplitBar({ props }: Context) {
   const choice = usePalette();
-  const theme = useContext(ThemeContext);
-  const labels = Array.isArray(context.props.labels) ? context.props.labels : [];
-  const tones = Array.isArray(context.props.tones) ? context.props.tones : [];
+  const labels = Array.isArray(props.labels) ? props.labels : [];
+  const values = Array.isArray(props.values) ? props.values : [];
+  const tones = Array.isArray(props.tones) ? props.tones : [];
   const palette = useMemo(() => splitColours(choice, tones, labels.length), [choice, tones, labels.length]);
-  const inner = useMemo(() => ({ ...theme, theme: { ...theme.theme, barChartPalette: palette } }), [theme, palette]);
+  const data = useMemo(() => labels.map((label, i) => ({ category: String(label), value: typeof values[i] === "number" ? (values[i] as number) : 0 })), [labels, values]);
+  if (data.length === 0 || values.length === 0) return null;
+  const total = data.reduce((sum, part) => sum + Math.max(part.value, 0), 0);
   return (
-    <ThemeContext.Provider value={inner}>
-      {createElement(kit.component as never, { ...context, props: { labels: context.props.labels, values: context.props.values } } as never)}
-    </ThemeContext.Provider>
+    <div className="dp-split" data-parts={data.length}>
+      <SingleStackedBar data={data} categoryKey="category" dataKey="value" customPalette={palette} legend={false} />
+      <ul className="dp-split-parts">
+        {data.map((part, i) => (
+          <li key={i} className="dp-split-part">
+            <span aria-hidden className="dp-split-swatch" style={{ backgroundColor: palette[i] }} />
+            <span className="dp-split-name">{part.category}</span>
+            <span className="dp-split-value">{figureText(part.value)}</span>
+            <span className="dp-split-share">{shareOf(part.value, total)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

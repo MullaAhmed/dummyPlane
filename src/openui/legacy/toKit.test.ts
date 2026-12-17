@@ -100,7 +100,7 @@ describe("an old program in the kit's words", () => {
     ["List", 'List(["x", "y"]), List(["x", "y"], true)', 'root = Stack([MarkDownRenderer("- x\\n- y"), MarkDownRenderer("1. x\\n2. y")])'],
     ["Table with a Badge and numbers", 'Table(["Test", "Status", "ms"], [["a", Badge("Failed", "danger"), 412], ["b", Badge("Passed", "success"), 88]])', 'root = Stack([Table([Col("Test", ["a", "b"]), Col("Status", [Tag("Failed", "danger"), Tag("Passed", "success")]), Col("ms", [412, 88], "number")])])'],
     ["KeyValue", 'KeyValue([{label: "Branch", value: "main"}, {label: "Ahead", value: 2}])', 'root = Stack([EntityList([{left: "Branch", right: "main", rightVariant: "text"}, {left: "Ahead", right: "2", rightVariant: "number"}], "default")])'],
-    ["Stat with a delta", 'Stat("Passed", 412, "+12 since main", "success")', 'root = Stack([Stack([TextContent("Passed", "small"), MetricIndicatorInline(412, "+12 since main")], "column", "xs")])'],
+    ["Stat with a delta", 'Stat("Passed", 412, "+12 since main", "success")', 'root = Stack([MetricIndicatorInline(412, "Passed · +12 since main")])'],
     ["Badge", 'Badge("Fail", "danger"), Badge("n")', 'root = Stack([Tag("Fail", "danger"), Tag("n")])'],
     ["Callout with a title: the title first, danger as error", 'Callout("danger", "Three tests fail.", "Not ready")', 'root = Stack([Callout("error", "Not ready", "Three tests fail.")])'],
     ["Callout with none", 'Callout("success", "All pass")', 'root = Stack([TextCallout("success", null, "All pass")])'],
@@ -130,7 +130,7 @@ describe("an old program in the kit's words", () => {
   it("puts what a Card does not take in a Stack: a Badge, a Link, a folded Card, a Card", () => {
     const kit = to('Card("Outer", [Badge("Done", "success"), Link("Docs", "https://example.com"), Card("Folded", [Text("x")], true), Card("Inner", [Text("y")]), Stat("n", 1), Table(["a"], [["b"]]), Progress(1, 2)])');
     expect(kit).toBe(
-      'root = Stack([Card([CardHeader("Outer"), Stack([Tag("Done", "success")]), Stack([Button("Docs", @OpenUrl("https://example.com"), "tertiary")]), Stack([Accordion([AccordionItem("c1", "Folded", [TextContent("x")])])]), Stack([Card([CardHeader("Inner"), TextContent("y")])]), Stack([TextContent("n", "small"), MetricIndicatorInline(1)], "column", "xs"), Table([Col("a", ["b"])]), Progress(1, 2)])])',
+      'root = Stack([Card([CardHeader("Outer"), Stack([Tag("Done", "success")]), Stack([Button("Docs", @OpenUrl("https://example.com"), "tertiary")]), Stack([Accordion([AccordionItem("c1", "Folded", [TextContent("x")])])]), Stack([Card([CardHeader("Inner"), TextContent("y")])]), Stack([MetricIndicatorInline(1, "n")]), Table([Col("a", ["b"])]), Progress(1, 2)])])',
     );
     expect(checkKit(kit).errors).toEqual([]);
   });

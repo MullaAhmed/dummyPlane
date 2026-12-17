@@ -66,7 +66,7 @@ describe("a program of either library as Markdown", () => {
   });
 
   it("reads an old program in the kit's components first, and a program of the kit as it is", () => {
-    expect(programAsText('root = Stack([Heading("Done"), Stat("Passed", 412, "+12 since main"), Badge("Fail", "danger")])')).toBe("### Done\n\nPassed\n\n412 (+12 since main)\n\nFail".replace("### Done", "Done"));
+    expect(programAsText('root = Stack([Heading("Done"), Stat("Passed", 412, "+12 since main"), Badge("Fail", "danger")])')).toBe("### Done\n\n412 (Passed · +12 since main)\n\nFail".replace("### Done", "Done"));
     expect(programAsText('root = Stack([TextContent("kit"), Tag("Done", "success")])')).toBe("kit\n\nDone");
     expect(programAsText("Plain words")).toBe("Plain words");
     expect(programAsText('root = Stack([Callout("success", "Every check passes", "Ready")])')).toBe("> **Ready**: Every check passes");
@@ -80,7 +80,7 @@ describe("a program of either library as Markdown", () => {
       'failing = Table(["Test", "Status", "Time, ms"], [["applies SPRING20", Badge("Failed", "danger"), 412], ["rounds each line", Badge("Failed", "danger"), 88]])',
     ].join("\n");
     expect(programAsText(old)).toBe(
-      "> **Not ready to merge**: Three tests fail in the cart.\n\nPassed\n\n409 (+12 since main)\n\nFailed\n\n3 (+3 since main)\n\n| Test | Status | Time, ms |\n| --- | --- | --- |\n| applies SPRING20 | Failed | 412 |\n| rounds each line | Failed | 88 |",
+      "> **Not ready to merge**: Three tests fail in the cart.\n\n409 (Passed · +12 since main)\n\n3 (Failed · +3 since main)\n\n| Test | Status | Time, ms |\n| --- | --- | --- |\n| applies SPRING20 | Failed | 412 |\n| rounds each line | Failed | 88 |",
     );
   });
 });

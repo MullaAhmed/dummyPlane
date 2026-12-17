@@ -298,22 +298,20 @@ describe("deltaE2000 (the helper above)", () => {
 });
 
 describe("a headline figure", () => {
-  it("is drawn large, in mono at weight 500, with the note beside it at 12: the kit's value sheet says so, and the theme sizes it", () => {
-    expect(kitCss).toMatch(/\.openui-metric-indicator__main-value \{\s*font: var\(--openui-text-numbers-heading-lg\);[\s\S]*?font-variant-numeric: tabular-nums;/);
+  it("is drawn large in the sans, with proportional figures, smaller in the compact theme; the text beside it stays 12", () => {
+    expect(kitCss).toMatch(/\.dp-stat-value \{\s*font: var\(--dp-out-figure\);/);
+    expect(kitCss).toMatch(/\[data-openui\] \{[^}]*--dp-out-figure: 600 26px\/1\.1 var\(--font-sans\);/);
+    expect(kitCss).toMatch(/\[data-openui\]\[data-compact\] \{[^}]*--dp-out-figure: 600 18px\/1\.15 var\(--font-sans\);/);
     const normal = kitTheme("calm") as Record<string, string>;
-    const compact = kitTheme("calm", "compact") as Record<string, string>;
-    expect(normal.textNumbersHeadingLg).toBe("500 20px/1.25 var(--font-mono)");
-    expect(compact.textNumbersHeadingLg).toBe("500 18px/1.25 var(--font-mono)");
-    // The note beside it, and the delta, stay small.
     expect(normal.textBodySm).toMatch(/^400 12px\//);
     expect(normal.textNumbersSm).toMatch(/^400 12px\//);
   });
 });
 
 describe("a table's head", () => {
-  it("sticks to the output's scroll: the kit's scrolling container lets it overflow, and the head has a ground and a line of its own", () => {
-    expect(kitCss).toMatch(/\.dp-table-container \{\s*overflow: visible;/);
-    expect(kitCss).toMatch(/\.dp-table-container \.openui-table-head \{\s*position: sticky;\s*top: 0;[\s\S]*?background-color: var\(--dp-sticky-ground, var\(--dp-surface\)\);[\s\S]*?box-shadow: inset 0 -1px 0 var\(--openui-border-default\);/);
+  it("sticks to the output's scroll: the container lets it overflow and draws no box, and the head has a ground and a line of its own", () => {
+    expect(kitCss).toMatch(/\.dp-table-container \{\s*overflow: visible;\s*border: 0;\s*border-radius: 0;\s*\}/);
+    expect(kitCss).toMatch(/\.dp-table-container \.openui-table-head \{\s*position: sticky;\s*top: 0;[^}]*?background-color: var\(--dp-sticky-ground, var\(--dp-surface\)\);[^}]*?box-shadow: inset 0 -1px 0 var\(--dp-line-strong\);/);
     // In a Card it takes the card's ground.
     expect(kitCss).toMatch(/--dp-sticky-ground: var\(--dp-card\);/);
   });

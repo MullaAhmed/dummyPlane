@@ -144,7 +144,9 @@ function convert(element: Element, context: Context): Value[] {
         }),
       ];
     case "Stat":
-      return [call("Stack", { children: [call("TextContent", { text: text(p.label), size: "small" }), call("MetricIndicatorInline", { value: typeof p.value === "number" ? finite(p.value) : text(p.value), subtext: optionalString(p.delta) })], direction: "column", gap: "xs" })];
+      // One figure, as it is written now: a stat tile whose note is the label, then the delta. (It was a label over a figure in a Stack of
+      // their own, which a row of figures could not lay out as a strip.)
+      return [call("MetricIndicatorInline", { value: typeof p.value === "number" ? finite(p.value) : text(p.value), subtext: [text(p.label), optionalString(p.delta)].filter(Boolean).join(" · ") || undefined })];
     case "Breakdown": {
       const items = list(p.items).filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null);
       const title = optionalString(p.title);

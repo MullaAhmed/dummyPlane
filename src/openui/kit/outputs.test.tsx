@@ -49,7 +49,7 @@ describe("an output is drawn with the kit", () => {
   it("draws a program of the kit, marked or not, in the kit's components", async () => {
     const ui = `root = Stack([Callout("success", "Passes", "All pass"), Table([Col("Test", ["a"]), Col("Status", [Tag("Passed", "success")])])])\n${KIT_MARK}`;
     const host = await show(ui);
-    expect(host.querySelector("[data-openui] .openui-callout-success")).not.toBeNull();
+    expect(host.querySelector('[data-openui] .dp-callout[data-tone="success"]')).not.toBeNull();
     expect(host.querySelector("table.openui-table td .openui-tag")?.textContent).toBe("Passed");
     expect(host.textContent).not.toContain("openui: kit");
   });
@@ -63,8 +63,11 @@ describe("an output is drawn with the kit", () => {
     expect(host.textContent).toContain("+12 since main");
     expect(host.querySelector("td .openui-tag")?.textContent).toBe("Failed");
     // The old Callout's text is the description, its title the title: not swapped.
-    expect(host.querySelector(".openui-callout-title")?.textContent).toBe("Ready");
-    expect(host.querySelector(".openui-callout-description")?.textContent).toBe("Every check passes");
+    expect(host.querySelector('.dp-callout[data-tone="success"] .dp-callout-title')?.textContent).toBe("Ready");
+    expect(host.querySelector(".dp-callout-text")?.textContent).toBe("Every check passes");
+    expect(host.querySelector(".dp-stat-value")?.textContent).toBe("412");
+    // The old Stat's label and delta are the figure's note.
+    expect(host.querySelector(".dp-stat-note")?.textContent).toBe("Passed · +12 since main");
   });
 
   it("draws at the compact scale on a small surface, and shows the text the agent wrote under Show source", async () => {

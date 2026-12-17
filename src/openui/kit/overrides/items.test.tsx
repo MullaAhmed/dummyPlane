@@ -60,23 +60,24 @@ describe("CodeBlock in the app's own part", () => {
 });
 
 describe("Steps with a status", () => {
-  it("draws each status as the frieze's segment, in its ink, with its word for a screen reader", async () => {
+  it("draws each status as a mark of its own shape, in its ink, with its word for a screen reader", async () => {
     const items = STATUSES.map((status) => `StepsItem("Step ${status}", "details of ${status}", "${status}")`).join(", ");
     const host = await show(program(`a = Steps([${items}])`));
     const steps = [...host.querySelectorAll(".openui-step-item")];
     expect(steps.map((step) => step.getAttribute("data-status"))).toEqual([...STATUSES]);
     steps.forEach((step, i) => {
       const status = STATUSES[i];
-      expect(step.querySelector(".sr-only")?.textContent, status).toBe(STATUS_MARK[status].word);
-      expect(step.querySelector<HTMLElement>(".openui-step-number > div")?.style.color, status).toBe(STATUS_MARK[status].ink);
+      const mark = step.querySelector<HTMLElement>(".openui-step-number > .dp-step-mark")!;
+      expect(mark.getAttribute("data-status"), status).toBe(status);
+      expect(mark.getAttribute("title"), status).toBe(STATUS_MARK[status].word);
+      expect(mark.style.color, status).toBe(STATUS_MARK[status].ink);
+      expect(mark.querySelector("svg[aria-hidden]"), status).not.toBeNull();
+      expect(mark.querySelector(".sr-only")?.textContent, status).toBe(STATUS_MARK[status].word);
       expect(step.querySelector(".openui-step-number-inner"), status).toBeNull();
       expect(step.querySelector(".openui-step-details")?.textContent, status).toBe(`details of ${status}`);
     });
-    // The shapes tell them apart as well as the inks: done thin, active thicker, to come dashed, failed ending on a stop.
-    expect(steps[0].querySelector("[aria-hidden]")?.className).toContain("h-0.5");
-    expect(steps[1].querySelector("[aria-hidden]")?.className).toContain("h-1");
-    expect(steps[2].querySelector("[aria-hidden]")?.className).toContain("after:h-2");
-    expect(steps[3].querySelector("[aria-hidden]")?.className).toContain("border-dashed");
+    // The shapes tell them apart as well as the inks: five statuses, five icons.
+    expect(new Set(steps.map((step) => step.querySelector(".dp-step-mark svg")!.innerHTML)).size).toBe(STATUSES.length);
   });
 
   it("keeps the kit's number for a step with no status, and reads details as Markdown", async () => {

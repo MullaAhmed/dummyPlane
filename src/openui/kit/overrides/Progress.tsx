@@ -29,15 +29,15 @@ export function ProgressView(props: { value: unknown; max?: unknown; label?: unk
   return (
     <div className="flex min-w-0 flex-col gap-1.5" data-dp-progress>
       <div className="flex items-baseline justify-between gap-2 text-xs">
-        <span className="truncate text-dp-text-2">{label}</span>
+        <span className="truncate text-dp-text">{label}</span>
         {/* Figures are mono and tabular, the label is the UI sans (F-37). */}
         <span className="flex shrink-0 items-baseline gap-1.5 font-mono tabular-nums">
           {max !== 100 && <span className="text-dp-text-2">{`${figure(value)} / ${figure(max)}`}</span>}
           <span className="font-medium text-dp-text">{percent}%</span>
         </span>
       </div>
-      <div role="progressbar" aria-label={label || undefined} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} className="h-2 overflow-hidden rounded-sm bg-dp-line">
-        <div className={cn("h-full rounded-sm", tone ? TONE_FILL[tone] : "bg-dp-accent")} style={{ width: `${percent}%` }} />
+      <div role="progressbar" aria-label={label || undefined} aria-valuemin={0} aria-valuemax={max} aria-valuenow={value} className="h-1.5 overflow-hidden rounded-full bg-dp-line">
+        <div className={cn("h-full rounded-full", tone ? TONE_FILL[tone] : "bg-dp-accent")} style={{ width: `${percent}%` }} />
       </div>
     </div>
   );

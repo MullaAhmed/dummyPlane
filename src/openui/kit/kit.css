@@ -105,59 +105,548 @@
   }
 
   /*
-   * A headline figure: the kit sets its value at body size (13 px), no bigger than its label, where an old Stat had a large number. Large,
-   * weight 500, mono and tabular; the note beside it (the delta) stays at 12.
+   * ---------------------------------------------------------------------------------------------------------------
+   * An output's own look (the redesign of 2026-12-17). The kit's components are kept; what follows is where its defaults
+   * read as an unstyled document in a 560 px node on a canvas watched at 50 to 70 %: everything at 12 or 13 px and one
+   * weight, 12 px between any two blocks, the verdict a quote, the figures a sentence, the table a box in a box.
+   *
+   * Three tiers, by how far they are read from. The **glance**: the verdict's title and the figures, large and at 600,
+   * legible on a zoomed-out canvas. The **scan**: section labels, a table's lead column, Tags, at 13 px and 500 to 600.
+   * The **read**: everything else, at the app's reading size. The sizes of the first tier are these properties, a step
+   * down each on a compact surface (a panel's small print), where the kit's own tokens already are.
+   * ---------------------------------------------------------------------------------------------------------------
    */
-  .openui-metric-indicator__main-value {
-    font: var(--openui-text-numbers-heading-lg);
-    letter-spacing: var(--openui-text-numbers-heading-lg-letter-spacing);
-    font-variant-numeric: tabular-nums;
+  [data-openui] {
+    /* Between the sections of an output (the root Stack's children, `overrides/Stack.tsx`). */
+    --dp-out-section: 18px;
+    --dp-out-verdict: 600 16px/1.3 var(--font-sans);
+    --dp-out-figure: 600 26px/1.1 var(--font-sans);
+    --dp-out-unit: 500 14px/1 var(--font-sans);
+    --dp-out-pad: 12px 14px;
   }
-
-  /* A Tag in a table cell keeps its own width: the kit's Tag is a flex box, which stretches to the column. */
-  .openui-table-cell .openui-tag {
-    width: fit-content;
+  [data-openui][data-compact] {
+    --dp-out-section: 12px;
+    --dp-out-verdict: 600 13px/1.35 var(--font-sans);
+    --dp-out-figure: 600 18px/1.15 var(--font-sans);
+    --dp-out-unit: 500 12px/1 var(--font-sans);
+    --dp-out-pad: 8px 10px;
   }
 
   /*
-   * A table's head stays at the top of the output while its rows scroll under it (a long table in a scrolled node lost it).
-   * The kit's container scrolls (`overflow: auto`), so a sticky head would stick to it, a box that never scrolls vertically:
-   * it does not scroll here, the output's body does, and a table wider than the node is reached by that. The cells wrap
-   * (the kit sets none to), so it seldom is. The head has its ground (the card's, in a Card) and its line is an inset shadow,
-   * since a collapsed border does not travel with a sticky cell. The corners follow the container's radius, which no longer clips.
+   * The verdict (`overrides/Callout.tsx`): a pane on its tone's tint, edged in the tone, its mark in the tone's ink. The
+   * tint is the Tags' own strength (10 %, `TONE_SOFT_ALPHA`); on electric the three tints are near the same blue, so the
+   * edge and the mark's shape say the tone there. The words are in the text ink: a tone is never coloured text.
+   */
+  .dp-callout {
+    --dp-tone: var(--dp-text-2);
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: var(--dp-out-pad);
+    border-radius: var(--openui-radius-xl);
+    background-color: color-mix(in srgb, var(--dp-tone) 10%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--dp-tone) 30%, transparent);
+  }
+  .dp-callout[data-tone="info"] {
+    --dp-tone: var(--dp-accent-ink);
+  }
+  .dp-callout[data-tone="success"] {
+    --dp-tone: var(--dp-ok);
+  }
+  .dp-callout[data-tone="warning"] {
+    --dp-tone: var(--dp-wait);
+  }
+  .dp-callout[data-tone="danger"] {
+    --dp-tone: var(--dp-danger);
+  }
+  /* A neutral one is a note, not a state: the quiet ground, no edge. */
+  .dp-callout[data-tone="neutral"] {
+    background-color: var(--openui-sunk);
+    box-shadow: none;
+  }
+  .dp-callout-mark {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    /* On the title's first line: (16 px × 1.3 − 18 px) / 2. */
+    margin-top: 1px;
+    color: var(--dp-tone);
+  }
+  [data-compact] .dp-callout-mark {
+    width: 14px;
+    height: 14px;
+    margin-top: 2px;
+  }
+  .dp-callout-body {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 2px;
+  }
+  /* A Callout's title: a note's, at the reading size. The headline's size is the first Callout's alone (below). */
+  .dp-callout-title {
+    font: var(--openui-text-body-default-heavy);
+    font-weight: 600;
+    color: var(--dp-text);
+    text-wrap: pretty;
+  }
+  /*
+   * The verdict is the first Callout among the output's sections (`verdictOf`): its title is the output's headline. A
+   * second one, or one inside a tab, a fold or a card, is a note on that part and keeps the reading size, so two Callouts
+   * never read as two headlines.
+   */
+  .dp-root > .dp-callout:not(.dp-callout ~ .dp-callout) .dp-callout-title {
+    font: var(--dp-out-verdict);
+    letter-spacing: -0.006em;
+  }
+  .dp-callout-text {
+    font: var(--openui-text-body-default);
+    color: var(--dp-text);
+    text-wrap: pretty;
+  }
+  /* A verdict of one line (a TextCallout with no title) is its own headline. */
+  .dp-callout-text:first-child {
+    font-weight: 500;
+  }
+  /* A note's mark is on its title's first line too: (13 px × 1.5 − 18 px) / 2. */
+  .dp-callout:not(.dp-root > .dp-callout:not(.dp-callout ~ .dp-callout)) .dp-callout-mark {
+    margin-top: 0.75px;
+  }
+
+  /*
+   * A strip of figures (`overrides/Stack.tsx`, `overrides/Metric.tsx`): equal columns, as many as fit at 118 px or more,
+   * a hairline between them. The hairline is each tile's left edge; the strip is pulled left by a tile's padding and
+   * clipped, so the first tile of every row has none and its figure stands on the output's left edge.
+   */
+  .dp-stats {
+    overflow: hidden;
+    container-type: inline-size;
+  }
+  /* Four figures that do not fit a row are two and two, never three and one. */
+  @container (max-width: 470px) {
+    .dp-stats[data-count="4"] > .dp-stats-row {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .dp-stats-row {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+    row-gap: 14px;
+    margin-left: -17px;
+  }
+  .dp-stats-row > .dp-stat {
+    padding-left: 16px;
+    border-left: 1px solid var(--dp-line);
+  }
+  .dp-stat {
+    display: flex;
+    min-width: 0;
+    flex-direction: column;
+    gap: 5px;
+  }
+  .dp-stat-figure {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    column-gap: 8px;
+  }
+  /* Proportional figures: tabular ones space a large number out. */
+  .dp-stat-value {
+    font: var(--dp-out-figure);
+    letter-spacing: -0.02em;
+    color: var(--dp-text);
+    white-space: nowrap;
+  }
+  .dp-stat-unit {
+    margin-left: 3px;
+    font: var(--dp-out-unit);
+    letter-spacing: 0;
+    color: var(--dp-text-2);
+  }
+  .dp-stat-was {
+    font: var(--openui-text-body-default);
+    color: var(--dp-text-2);
+    text-decoration: line-through;
+  }
+  .dp-stat-trend {
+    display: inline-flex;
+    align-items: center;
+    gap: 1px;
+    font: var(--openui-text-label-sm-heavy);
+    color: var(--dp-text-2);
+  }
+  .dp-stat-trend svg {
+    width: 14px;
+    height: 14px;
+  }
+  .dp-stat-note {
+    font: var(--openui-text-label-sm);
+    line-height: 1.35;
+    color: var(--dp-text-2);
+    text-wrap: pretty;
+  }
+
+  /* A label over a block (a chart's title, a section's name): the scan tier. */
+  .openui-inline-header-heading {
+    font: var(--openui-text-body-default-heavy);
+    font-weight: 600;
+  }
+  .openui-inline-header-description {
+    font: var(--openui-text-body-sm);
+  }
+
+  /*
+   * A Tag: a compact chip, 22 px, at 500, with a faint edge of its own ink so that it holds on electric, where the tints
+   * are near the surface. A neutral Tag is a label, in the secondary ink.
+   */
+  .openui-tag {
+    font: var(--openui-text-label-sm-heavy);
+    line-height: 1;
+  }
+  .openui-tag-sm,
+  .openui-tag-md {
+    height: 22px;
+    padding: 0 8px;
+    border-radius: var(--openui-radius-m);
+  }
+  .openui-tag:not(.openui-tag-neutral) {
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 24%, transparent);
+  }
+  .openui-tag-neutral {
+    background-color: var(--openui-sunk-deep);
+    color: var(--dp-text-2);
+  }
+  /* A Tag in a table cell keeps its own width: the kit's Tag is a flex box, which stretches to the column. */
+  .openui-table-cell .openui-tag {
+    width: fit-content;
+    /* 22 px on a 19 px line: centred on the cell's first line. */
+    margin-block: -2px;
+  }
+  .openui-table-cell.dp-table-number .openui-tag,
+  .openui-table-cell.openui-table-align-right .openui-tag {
+    margin-left: auto;
+  }
+
+  /*
+   * A Table (`overrides/Table.tsx`): open, ruled, at the reading size. The kit's is a rounded box with striped rows and
+   * 12 px of padding all round, inside a node that is already a box. Here a row is a line of text over a hairline: the
+   * head in the secondary ink over a stronger rule, cells aligned to their first line (a Tag beside three lines of text
+   * no longer floats mid-row), the first and last cells flush with the output's own edges, which gives the words 24 px
+   * more. Columns that never wrap are as wide as their content; the lead column is the text ink at 500.
+   *
+   * Its head stays at the top of the output while its rows scroll under it. The kit's container scrolls (`overflow:
+   * auto`), so a sticky head would stick to it, a box that never scrolls vertically: it does not scroll here, the output's
+   * body does. The head has its ground (the card's, in a Card) and its rule is an inset shadow, since a collapsed border
+   * does not travel with a sticky cell.
    */
   .dp-table-container {
     overflow: visible;
+    border: 0;
+    border-radius: 0;
+  }
+  .dp-table-container .openui-table {
+    font: var(--openui-text-body-default);
+    line-height: 1.45;
   }
   .dp-table-container .openui-table-cell {
+    padding: 9px 12px;
+    vertical-align: top;
     white-space: normal;
+    overflow-wrap: anywhere;
   }
-  .dp-table-container .openui-table-cell.dp-table-number {
-    white-space: nowrap;
+  .dp-table-container .openui-table-row,
+  .dp-table-container .openui-table-row:nth-child(even) {
+    background-color: transparent;
   }
   .dp-table-container .openui-table-head {
     position: sticky;
     top: 0;
     z-index: 1;
+    padding: 6px 12px 7px;
+    vertical-align: bottom;
     background-color: var(--dp-sticky-ground, var(--dp-surface));
     border-bottom: 0;
-    box-shadow: inset 0 -1px 0 var(--openui-border-default);
+    box-shadow: inset 0 -1px 0 var(--dp-line-strong);
+    font: var(--openui-text-label-sm-heavy);
+    color: var(--dp-text-2);
+    white-space: nowrap;
   }
-  .dp-table-container .openui-table-head:first-child {
-    border-top-left-radius: calc(var(--openui-radius-2xl) - 1px);
+  .dp-table-container .openui-table-head .openui-table-head-label {
+    font: inherit;
   }
-  .dp-table-container .openui-table-head:last-child {
-    border-top-right-radius: calc(var(--openui-radius-2xl) - 1px);
+  .dp-table-container :is(.openui-table-head, .openui-table-cell):first-child {
+    padding-left: 0;
   }
-  .dp-table-container .openui-table-row:last-child .openui-table-cell:first-child {
-    border-bottom-left-radius: calc(var(--openui-radius-2xl) - 1px);
+  .dp-table-container :is(.openui-table-head, .openui-table-cell):last-child {
+    padding-right: 0;
   }
-  .dp-table-container .openui-table-row:last-child .openui-table-cell:last-child {
-    border-bottom-right-radius: calc(var(--openui-radius-2xl) - 1px);
+  /* What never wraps: as wide as its content, and no wider. */
+  .dp-table-container .openui-table-cell:is(.dp-table-fit, .dp-table-number),
+  .dp-table-container .openui-table-head:is(.dp-table-fit, .dp-table-number) {
+    width: 1%;
+    white-space: nowrap;
+    overflow-wrap: normal;
+  }
+  .dp-table-container .openui-table-cell.dp-table-lead {
+    font-weight: 500;
+  }
+  /* The column that takes the room left never falls under what a phrase needs. */
+  .dp-table-container :is(.openui-table-head, .openui-table-cell).dp-table-host {
+    min-width: 150px;
+  }
+  .dp-table-container .openui-table-cell.dp-table-lead:not(.dp-table-fit, .dp-table-host) {
+    min-width: 132px;
+  }
+  /* A column folded under the lead: a line of the row, its column's name before it. */
+  .dp-table-sub {
+    display: block;
+    margin-top: 2px;
+    font: var(--openui-text-body-sm);
+    color: var(--dp-text-2);
+  }
+  .dp-table-sub-label {
+    margin-right: 6px;
+    color: var(--dp-text-3);
+  }
+  .dp-table-sub .openui-tag {
+    display: inline-flex;
+    vertical-align: middle;
   }
   /* A column of numbers: mono, tabular, so the figures line up; its header is right-aligned by the Table itself. */
   .openui-table-cell.dp-table-number {
+    font: var(--openui-text-numbers-default);
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Tabs, the kit's clear ones: labels in the secondary ink, the open one in the text ink at 500 over a 2 px mark. */
+  .openui-tabs {
+    gap: var(--openui-space-m);
+  }
+  .openui-tabs-clear .openui-tabs-list {
+    gap: 18px;
+  }
+  .openui-tabs-clear .openui-tabs-trigger {
+    padding: 5px 0 8px;
+    color: var(--dp-text-2);
+  }
+  .openui-tabs-clear .openui-tabs-trigger[data-state="active"] {
+    color: var(--dp-text);
+  }
+  .openui-tabs-indicator {
+    height: 2px;
+    background-color: var(--dp-accent);
+  }
+  .openui-tabs-content-inner {
+    gap: var(--openui-space-m);
+  }
+  /* The arrows that scroll a row of tabs too long for the output: on the output's own ground, with no box around them. */
+  .openui-tabs-scroll-button-container-left,
+  .openui-tabs-scroll-button-container-right {
+    background-color: var(--dp-sticky-ground, var(--dp-surface));
+  }
+  .openui-tabs-scroll-button {
+    width: 24px;
+    height: 24px;
+    border-color: transparent;
+    box-shadow: none;
+    color: var(--dp-text-2);
+  }
+  .openui-tabs-scroll-button:hover {
+    color: var(--dp-text);
+  }
+
+  /* An Accordion, the kit's clear one: a list of folds between hairlines, each title at 500, 10 px above and below. */
+  .openui-accordion-clear {
+    border-top: 1px solid var(--dp-line);
+    border-bottom: 1px solid var(--dp-line);
+    border-radius: 0;
+  }
+  .openui-accordion-clear .openui-accordion-trigger,
+  .openui-accordion-clear .openui-accordion-item:first-child .openui-accordion-trigger {
+    padding-top: 10px;
+    padding-bottom: 10px;
+    font: var(--openui-text-body-default-heavy);
+  }
+  .openui-accordion-clear .openui-accordion-item:last-child {
+    border-bottom: 0;
+  }
+  .openui-accordion-clear .openui-accordion-content-wrapper {
+    padding-bottom: var(--openui-space-m);
+  }
+
+  /*
+   * Steps (`overrides/Steps.tsx`): a checklist. The mark is a 20 px disc; a title is the reading size at 500 (the kit sets
+   * none, so it took the page's 16 px), its details under it in the secondary ink, left-aligned (the kit centres them).
+   */
+  .openui-steps-container {
+    min-width: 0;
+  }
+  .openui-step-item {
+    gap: 10px;
+  }
+  .openui-step-number {
+    padding: 0;
+  }
+  .openui-step-number-inner {
+    width: 20px;
+    height: 20px;
+  }
+  .dp-step-mark {
+    display: flex;
+    width: 20px;
+    height: 20px;
+    align-items: center;
+    justify-content: center;
+    border-radius: 999px;
+  }
+  .dp-step-mark svg {
+    width: 16px;
+    height: 16px;
+  }
+  .dp-step-mark:is([data-status="done"], [data-status="failed"]) {
+    background-color: color-mix(in srgb, currentColor 16%, transparent);
+  }
+  .dp-step-mark:is([data-status="done"], [data-status="failed"]) svg {
+    width: 12px;
+    height: 12px;
+    stroke-width: 3;
+  }
+  .openui-connector-line {
+    margin: 3px 0;
+    background-color: var(--dp-line);
+  }
+  .openui-step-content {
+    min-width: 0;
+    gap: 1px;
+    padding-top: 0;
+    margin-bottom: 14px;
+  }
+  .openui-step-title {
+    font: var(--openui-text-body-default-heavy);
+    line-height: 20px;
+  }
+  .openui-step-details {
+    align-items: flex-start;
+    font: var(--openui-text-body-sm);
+    color: var(--dp-text-2);
+  }
+
+  /* A Button's label at 500: a thing to press, not a line of text. */
+  .openui-button-base {
+    font-weight: 500;
+  }
+
+  /*
+   * Parts of a whole (`overrides/SplitBar.tsx`): the kit's bar as a figure. No inner line, no tray around it: a 10 px
+   * bar, its parts 2 px of the surface apart, and under it every part with its name and its amount, in two columns where
+   * they fit. Hovering a row still marks its part.
+   */
+  .dp-split .openui-segmented-bar-container--gap {
+    gap: 10px;
+  }
+  .dp-split .openui-segmented-bar {
+    height: 10px;
+    padding: 0;
+    gap: 2px;
+    border-radius: 999px;
+    background-color: transparent;
+    box-shadow: none;
+  }
+  .dp-split .openui-segmented-bar-segment,
+  .dp-split .openui-segmented-bar-segment:first-child,
+  .dp-split .openui-segmented-bar-segment:last-child {
+    border-radius: 2px;
+    box-shadow: none;
+  }
+  .dp-split .openui-segmented-bar-segment-line {
+    display: none;
+  }
+  .dp-split-parts {
+    display: grid;
+    width: 100%;
+    grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    column-gap: 28px;
+    row-gap: 2px;
+    margin-top: 10px;
+  }
+  .dp-split-part {
+    display: flex;
+    min-width: 0;
+    align-items: baseline;
+    gap: 8px;
+    font: var(--openui-text-body-sm);
+    color: var(--dp-text);
+  }
+  .dp-split-swatch {
+    flex: none;
+    width: 8px;
+    height: 8px;
+    border-radius: 2px;
+  }
+  .dp-split-name {
+    min-width: 0;
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dp-split-value,
+  .dp-split-share {
+    flex: none;
     font: var(--openui-text-numbers-sm);
     font-variant-numeric: tabular-nums;
+  }
+  .dp-split-share {
+    width: 4ch;
+    color: var(--dp-text-2);
+    text-align: right;
+  }
+
+  /*
+   * One series of horizontal bars (`overrides/Charts.tsx`, BarList): a row per label on three columns that line up down the
+   * list: the name (40 % of the width at most), a thin bar as long as its share of the largest, the figure. The bar is the
+   * ink, square at its base and rounded at its end; its track is a trace of the ink, so a short bar still shows its scale.
+   */
+  .dp-bars {
+    display: grid;
+    grid-template-columns: fit-content(40%) minmax(0, 1fr) max-content;
+    column-gap: 12px;
+    row-gap: 9px;
+    align-items: center;
+  }
+  .dp-bars-row {
+    display: contents;
+  }
+  .dp-bars-name {
+    font: var(--openui-text-body-default);
+    color: var(--dp-text);
+  }
+  .dp-bars-track {
+    height: 8px;
+    border-radius: 0 4px 4px 0;
+    background-color: var(--openui-sunk-deep);
+  }
+  .dp-bars-fill {
+    display: block;
+    height: 100%;
+    min-width: 2px;
+    border-radius: 0 4px 4px 0;
+    background-color: var(--dp-accent-ink);
+  }
+  .dp-bars-value {
+    font: var(--openui-text-numbers-default);
+    color: var(--dp-text);
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* A chart's grid: solid hairlines that stay behind the marks (the kit dashes them). */
+  :is(.openui-bar-chart-grid, .openui-line-chart-grid, .openui-area-chart-grid, .openui-horizontal-bar-chart-grid-vertical) line {
+    stroke-dasharray: none;
+  }
+  /* The line the kit draws inside a bar is ornament: the vertical charts are told not to, the horizontal one has no say. */
+  .openui-horizontal-bar-chart-internal-line {
+    display: none;
   }
 }

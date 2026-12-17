@@ -2,13 +2,14 @@ import { defineComponent } from "@openuidev/react-lang";
 import { openuiLibrary } from "@openuidev/react-ui/genui-lib";
 import { Table as KitTable, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@openuidev/react-ui/Table";
 import { ArrowDown, ArrowUp, ChevronDown } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { z } from "zod/v4";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { Hint } from "@/shell/buttons";
 import { openuiMessages } from "../../messages";
 import { Inline } from "./Inline";
+import { planColumns } from "./tableLayout";
 import { cellText, FOLD_ROWS, FOLD_SLACK, isElement, isNumericColumn, sortRows, type Sort } from "./tableSort";
 
 /**
@@ -24,6 +25,9 @@ import { cellText, FOLD_ROWS, FOLD_SLACK, isElement, isNumericColumn, sortRows, 
  * - a column of numbers, with or without a unit ("48 s", "64%"), aligns right
  *   in mono tabular figures, its header too;
  * - a cell that is a component (a Tag) keeps its own width;
+ * - its columns share the width by what they hold (`./tableLayout.ts`): figures, Tags and short cells never wrap, the first
+ *   column of names is the row's lead, and when the columns do not fit, the columns of prose fold under the first of them as lines of
+ *   their own, each with its column's name;
  * - the head stays at the top of the output while its rows scroll under it (`.dp-table-container`, kit.css): the kit's own
  *   container is a scroller, and a sticky head sticks to the nearest one, which here would be a box that never scrolls.
  */
@@ -34,6 +38,23 @@ interface ColElement {
 }
 
 const asArray = (value: unknown): unknown[] => (Array.isArray(value) ? value : value == null ? [] : [value]);
+const blank = (value: unknown) => value == null || (typeof value === "string" && value.trim() === "");
+
+/** The width the table is given, in pixels: 0 until it is laid out (and where nothing lays out, as in a test). */
+function useWidth(box: RefObject<HTMLElement | null>): number {
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    const element = box.current;
+    if (!element) return;
+    const read = () => setWidth(Math.round(element.clientWidth));
+    read();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(read);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [box]);
+  return width;
+}
 
 export function TableView({ columns, renderNode }: { columns: unknown; renderNode: (value: unknown) => ReactNode }) {
   const t = useMessages(openuiMessages);
@@ -48,7 +69,11 @@ export function TableView({ columns, renderNode }: { columns: unknown; renderNod
     const count = Math.max(0, ...cols.map((col) => col.data.length));
     return Array.from({ length: count }, (_, r) => cols.map((col) => col.data[r]));
   }, [cols]);
-  const numeric = cols.map((col) => isNumericColumn(col.data, col.type));
+  const numeric = useMemo(() => cols.map((col) => isNumericColumn(col.data, col.type)), [cols]);
+  const box = useRef<HTMLDivElement>(null);
+  const width = useWidth(box);
+  const plan = useMemo(() => planColumns(cols, numeric, width), [cols, numeric, width]);
+  const shownCols = cols.map((_, i) => i).filter((i) => !plan.folded.includes(i));
   const [sort, setSort] = useState<Sort | null>(null);
   const [all, setAll] = useState(false);
   const sorted = useMemo(() => sortRows(rows, sort), [rows, sort]);
@@ -56,17 +81,19 @@ export function TableView({ columns, renderNode }: { columns: unknown; renderNod
   const shown = folds && !all ? sorted.slice(0, FOLD_ROWS) : sorted;
   const cycle = (column: number) => setSort((now) => (now?.column !== column ? { column, descending: false } : now.descending ? null : { column, descending: true }));
   if (cols.length === 0) return null;
+  const kind = (i: number) => cn(numeric[i] && "dp-table-number", i === plan.lead && "dp-table-lead", i === plan.host ? "dp-table-host" : plan.fit[i] && "dp-table-fit");
   const cell = (value: unknown) => (isElement(value) ? renderNode(value) : typeof value === "string" ? <Inline text={value} /> : cellText(value));
   return (
-    <div className="flex min-w-0 flex-col" data-dp-table>
+    <div ref={box} className="flex min-w-0 flex-col" data-dp-table data-folded={plan.folded.length || undefined}>
       <KitTable containerClassName="dp-table-container">
         <TableHeader>
           <TableRow>
-            {cols.map((col, i) => {
+            {shownCols.map((i) => {
+              const col = cols[i];
               const by = sort?.column === i ? sort : null;
               const Arrow = by?.descending ? ArrowDown : ArrowUp;
               return (
-                <TableHead key={i} scope="col" align={numeric[i] ? "right" : undefined} aria-sort={by ? (by.descending ? "descending" : "ascending") : undefined}>
+                <TableHead key={i} scope="col" align={numeric[i] ? "right" : undefined} className={kind(i) || undefined} aria-sort={by ? (by.descending ? "descending" : "ascending") : undefined}>
                   <Hint label={t.sortBy(col.label)}>
                     <button
                       type="button"
@@ -85,9 +112,19 @@ export function TableView({ columns, renderNode }: { columns: unknown; renderNod
         <TableBody>
           {shown.map((row, r) => (
             <TableRow key={r}>
-              {cols.map((_, i) => (
-                <TableCell key={i} align={numeric[i] ? "right" : undefined} className={cn(numeric[i] && "dp-table-number")}>
+              {shownCols.map((i) => (
+                <TableCell key={i} align={numeric[i] ? "right" : undefined} className={kind(i) || undefined}>
                   {cell(row[i])}
+                  {/* The columns that did not fit, as lines of this row: each with its column's name, since its header is gone. */}
+                  {i === plan.host &&
+                    plan.folded.map((f) =>
+                      blank(row[f]) ? null : (
+                        <span key={f} className="dp-table-sub">
+                          <span className="dp-table-sub-label">{cols[f].label}</span>
+                          {cell(row[f])}
+                        </span>
+                      ),
+                    )}
                 </TableCell>
               ))}
             </TableRow>
