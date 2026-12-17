@@ -8,6 +8,7 @@ import { useMessages } from "@/i18n";
 import type { ExtensionItem } from "@/ipc/claudeExtensions";
 import { cn } from "@/lib/utils";
 import { GROUP_HEADING, SETTING_HINT } from "@/settings/parts";
+import { openSettings } from "@/settings/settingsStore";
 import { Hint } from "@/shell/buttons";
 import { CarriedServers } from "./CarriedServers";
 import { canInstallPlugin, installPresetPlugin } from "./installPlugin";
@@ -96,6 +97,12 @@ function KitKind(props: Parameters<typeof PresetKit>[0] & { kind: ExtensionKind 
             {t.missing.count(missingNames.size)}
           </span>
         )}
+        {/* Which plugins there are to turn on is Settings › Plugins' to say: the way there, while the list is open. */}
+        {kind === "plugins" && editing && (
+          <Button type="button" variant="ghost" size="sm" data-manage-plugins onClick={() => void openSettings("plugins")} className="ml-auto text-dp-text-2 hover:text-dp-text">
+            {t.kit.managePlugins}
+          </Button>
+        )}
         <Button
           ref={edit}
           type="button"
@@ -105,7 +112,7 @@ function KitKind(props: Parameters<typeof PresetKit>[0] & { kind: ExtensionKind 
           aria-expanded={editing}
           aria-label={editing ? undefined : names.length > 0 ? t.kit.editLabel(label) : t.kit.addLabel(label)}
           onClick={() => (editing ? close() : setEditing(true))}
-          className={cn("ml-auto", !editing && "text-dp-text-2 hover:text-dp-text")}
+          className={cn(!(kind === "plugins" && editing) && "ml-auto", !editing && "text-dp-text-2 hover:text-dp-text")}
         >
           {editing ? t.kit.done : names.length > 0 ? t.kit.edit : t.kit.add}
         </Button>

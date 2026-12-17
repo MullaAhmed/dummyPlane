@@ -253,6 +253,16 @@ export function flushLaunchRestart(nodeId: string) {
   if (state === "soon" || state === "fold") due(nodeId);
 }
 
+/**
+ * Whether a running agent can restart this moment and lose nothing: its conversation is taken up again, it has finished
+ * starting, it is not at work and its prompt holds no unsent text. For a change outside its own settings, which nothing
+ * restarts it for by itself (its CLI's plugins, `@/plugins/pluginRestart`).
+ */
+export function canRestartNow(nodeId: string): boolean {
+  const session = sessionNow(nodeId);
+  return session !== undefined && isRunning(nodeId) && !isRestarting(nodeId) && restartsByItself(nodeId, session) && settling(nodeId) === 0 && !busy(nodeId);
+}
+
 /** "Restart now": at once, and nothing left waiting. */
 export function restartNow(nodeId: string) {
   cancelLaunchRestart(nodeId);

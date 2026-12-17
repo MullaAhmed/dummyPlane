@@ -1,5 +1,5 @@
 import { lazy, type ComponentType } from "react";
-import { Bot, Menu, Network, Palette, ScrollText, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
+import { Bot, Menu, Network, Palette, Plug, ScrollText, Settings, SlidersHorizontal, type LucideIcon } from "lucide-react";
 import { FUNCTIONS_SHORTCUT } from "@/commands/shortcuts";
 import { keyLabel } from "@/i18n/format";
 import type { settingsMessages } from "./messages";
@@ -40,6 +40,8 @@ const AgentPresetsSection = lazy(() => import("@/agentPresets/AgentPresetsSectio
 const FleetTypesSection = lazy(() => import("@/fleetTypes/FleetTypesSection"));
 // Skills' too (`src/skills/`): the project's skills, dummyPlane's own and the CLIs' folders'.
 const SkillsSection = lazy(() => import("@/skills/SkillsSection"));
+// Plugins' too (`src/plugins/`): the CLIs' plugins and the marketplaces they come from.
+const PluginsSection = lazy(() => import("@/plugins/PluginsSection"));
 // Menus' too: the editor of the menus' layouts (`src/menus/`).
 const MenusSection = lazy(() => import("./sections/MenusSection"));
 
@@ -50,6 +52,7 @@ export const SETTINGS_SECTIONS = [
   { id: "agent-presets", label: (t) => t.sections.agentPresets, icon: SlidersHorizontal, description: (t) => t.descriptions.agentPresets, component: AgentPresetsSection, layout: "full" },
   { id: "fleets", label: (t) => t.sections.fleets, icon: Network, description: (t) => t.descriptions.fleets, component: FleetTypesSection, layout: "full" },
   { id: "skills", label: (t) => t.sections.skills, icon: ScrollText, description: (t) => t.descriptions.skills, component: SkillsSection, layout: "full" },
+  { id: "plugins", label: (t) => t.sections.plugins, icon: Plug, description: (t) => t.descriptions.plugins, component: PluginsSection, layout: "full" },
   { id: "menus", label: (t) => t.sections.menus, icon: Menu, description: (t) => t.descriptions.menus(keyLabel(FUNCTIONS_SHORTCUT)), component: MenusSection, layout: "full" },
 ] as const satisfies readonly SettingsSection[];
 

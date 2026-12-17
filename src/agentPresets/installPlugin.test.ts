@@ -39,6 +39,7 @@ describe("a missing plugin's install", () => {
     expect(canInstallPlugin("x@y; rm -rf ~")).toBe(false);
     expect(canInstallPlugin("a b@c")).toBe(false);
     expect(canInstallPlugin("$(evil)@m")).toBe(false);
+    expect(canInstallPlugin("--yes@m")).toBe(false);
   });
 
   it("types Claude's own install into a one-shot terminal on the canvas, in plain sight, with the keyboard", async () => {

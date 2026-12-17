@@ -66,7 +66,7 @@ describe("the section registry", () => {
   it("lists each section once, by an id, a name and a component, Agent presets among them", () => {
     const ids = SETTINGS_SECTIONS.map((section) => section.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual(["general", "themes", "agents", "agent-presets", "fleets", "skills", "menus"]);
+    expect(ids).toEqual(["general", "themes", "agents", "agent-presets", "fleets", "skills", "plugins", "menus"]);
     expect(settingsSection("agent-presets").layout).toBe("full");
     expect(settingsSection("fleets").layout).toBe("full");
   });
@@ -88,7 +88,7 @@ describe("the floating page, with no project open", () => {
       await act(async () => openSettings());
       expect(page()).not.toBeNull();
       expect(page()!.hasAttribute("data-floating")).toBe(true);
-      expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Agent presets", "Fleets", "Skills", "Menus"]);
+      expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Agent presets", "Fleets", "Skills", "Plugins", "Menus"]);
       expect(chosen()?.dataset.section).toBe("general");
       expect(document.activeElement).toBe(chosen());
       expect(page()!.querySelector("h3")?.textContent).toBe("General");
@@ -130,7 +130,7 @@ describe("the floating page, with no project open", () => {
       await press("End");
       expect(chosen()?.dataset.section).toBe("menus");
       await press("ArrowUp");
-      expect(chosen()?.dataset.section).toBe("skills");
+      expect(chosen()?.dataset.section).toBe("plugins");
     });
 
     it("closes on Escape, the keyboard back on what opened it", async () => {
@@ -306,7 +306,7 @@ describe("the project's Settings tab", () => {
     expect(page()).not.toBeNull();
     expect(page()!.closest("[data-settings-workspace]")).not.toBeNull();
     expect(page()!.hasAttribute("data-floating")).toBe(false);
-    expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Agent presets", "Fleets", "Skills", "Menus"]);
+    expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Agent presets", "Fleets", "Skills", "Plugins", "Menus"]);
   });
 
   it("gives the chosen section's row the keyboard once it is drawn", async () => {

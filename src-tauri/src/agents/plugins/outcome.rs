@@ -7,6 +7,8 @@ use super::{Cli, Done, NAME_SHOWN, Outcome, Ran, Reason, line, text, too_old};
 
 /// A message longer than this is cut.
 const MESSAGE_MAX: usize = 600;
+/// The command a person is asked to accept is shown whole: past this, only its cut end says there is more.
+const COMMAND_MAX: usize = 8_000;
 
 pub(super) fn read(cli: Cli, ran: &Ran) -> Outcome {
     match cli {
@@ -50,7 +52,7 @@ fn claude(ran: &Ran) -> Outcome {
         // Should it name no command, the CLI's own words say what it would run.
         let command = text(shown, "command").or(message).unwrap_or_default();
         return Outcome::NeedsTerminal {
-            command: line(command, MESSAGE_MAX),
+            command: line(command, COMMAND_MAX),
         };
     }
     let message = message.unwrap_or_else(|| ran.stderr.trim());

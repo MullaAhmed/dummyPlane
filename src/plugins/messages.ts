@@ -1,0 +1,198 @@
+import { defineMessages, plural } from "@/i18n";
+import type { BringsKind, PluginFailure } from "./ipc";
+
+/**
+ * Settings › Plugins (docs/design/plugins.md). `cli` is always the CLI's own label, passed in. A scope is never named as
+ * the CLIs do: "Every project" (user), "This project" (local), "the project's shared settings" (project).
+ */
+export const pluginsMessages = defineMessages({
+  /** The list on the left. */
+  listLabel: "Plugins",
+  cliPicker: "Plugins of",
+  account: (name: string) => `Account: ${name}`,
+  add: "Add a plugin",
+  groups: {
+    on: "On here",
+    off: "Off here",
+    /** No project open: what holds for every project. */
+    onEverywhere: "On",
+    offEverywhere: "Off",
+    elsewhere: "In other projects",
+    builtIn: "Built in",
+  },
+  marketplaces: "Marketplaces",
+  reading: "Reading the plugins…",
+  /** After a few seconds: a CLI that fetches its marketplaces first. */
+  readingLong: (cli: string) => `Still reading: ${cli} may be fetching its marketplaces, which can take a few minutes`,
+  listFailed: "Could not read the plugins",
+  listNext: (cli: string) => `Check that ${cli} starts in a terminal, then try again`,
+  tooOld: (cli: string) => `This ${cli} is too old to manage plugins`,
+  tooOldNext: "Update it, then try again",
+  retry: "Try again",
+  noCliTitle: "No agent with plugins",
+  noCli: (clis: string) => `Plugins come with ${clis}: install one to manage its plugins here`,
+  emptyTitle: "No plugins yet",
+  empty: "A plugin packs skills, subagents, servers and hooks that an agent loads together",
+
+  /** What a plugin brings, counted: "12 skills". */
+  count: (kind: BringsKind, n: number): string => {
+    switch (kind) {
+      case "skills":
+        return plural(n, "skill", "skills");
+      case "commands":
+        return plural(n, "command", "commands");
+      case "agents":
+        return plural(n, "subagent", "subagents");
+      case "servers":
+        return plural(n, "MCP server", "MCP servers");
+      case "hooks":
+        return plural(n, "hook", "hooks");
+      case "languageServers":
+        return plural(n, "language server", "language servers");
+      case "outputStyles":
+        return plural(n, "output style", "output styles");
+    }
+  },
+  kinds: {
+    skills: "Skills",
+    commands: "Commands",
+    agents: "Subagents",
+    servers: "MCP servers",
+    hooks: "Hooks",
+    languageServers: "Language servers",
+    outputStyles: "Output styles",
+  },
+
+  /** A plugin's page. */
+  update: "Update",
+  updating: "Updating…",
+  remove: "Remove",
+  removing: "Removing…",
+  thisProject: "This project",
+  everyProject: "Every project",
+  decidedBy: {
+    everywhere: "Same as every project",
+    here: "Set for this project, only for you",
+    shared: "Set by the project's shared settings, for everyone on it",
+  },
+  nothingDecides: "Nothing turns it on here",
+  everyProjectHint: "Where a project says nothing else",
+  comesWith: (cli: string) => `Comes with ${cli}`,
+  /** A CLI with no command to turn a plugin on or off. */
+  stateOnly: (on: boolean) => (on ? "On" : "Off"),
+  stateOnlyHint: (cli: string) => `${cli} has no command to switch it: its settings file does`,
+  noDescription: "No description",
+  brings: "What it brings",
+  bringsNothing: "Nothing dummyPlane can list",
+  more: (n: number) => `${n} more`,
+  from: "Where it comes from",
+  marketplace: "Marketplace",
+  source: "Source",
+  version: "Version",
+  /** The command its marketplace declares to install it. */
+  runs: "Installs by running",
+  installedFor: "Installed for",
+  places: { everywhere: "Every project", here: "This project", shared: "This project, with its shared settings" },
+  otherProjects: "Also in",
+  updated: "Updated",
+  saved: "Saved data",
+  options: "Options",
+  optionsHint: "To see or fill in its options, type this in a session",
+  copy: "Copy",
+  copied: "Copied",
+  openSource: (name: string) => `Open ${name} on the web`,
+
+  /** One that only other projects have. */
+  elsewhere: (projects: string) => `Installed for ${projects}, not for this one`,
+  elsewhereNoProject: (projects: string) => `Installed for ${projects} only`,
+
+  /** Installing: the page names the plugin, its marketplace and its source over the button. */
+  install: "Install",
+  installing: "Installing…",
+  installFor: "Install for",
+  installPlaces: { everywhere: "Every project", here: "This project only" },
+  runsCode: "It runs its own code on this PC: install one you trust",
+  installs: (n: string) => `${n} installs`,
+
+  /** Finding one. */
+  findTitle: "Add a plugin",
+  search: "Search plugins",
+  searchPlaceholder: "Name, or what it does",
+  allMarketplaces: "All marketplaces",
+  searching: "Reading the marketplaces…",
+  searchFailed: "Could not read the marketplaces",
+  shown: (shown: number, total: string) => `${shown} of ${total}, the most installed first`,
+  matches: (shown: number, total: number) => (total > shown ? `${shown} of ${total} matches` : plural(total, "match", "matches")),
+  noMatch: (query: string) => `Nothing matches “${query}”`,
+  noMatchNext: "Try fewer words, or add the marketplace it is in",
+  noMarketplaceTitle: "No marketplaces yet",
+  noMarketplace: "Plugins come from a marketplace: add one to see what it offers",
+  toMarketplaces: "Add a marketplace",
+  back: "Results",
+
+  /** The marketplaces. */
+  marketplacesHint: "Its plugins run code on this PC: add one you trust",
+  sourceLabel: "Add a marketplace",
+  sourcePlaceholder: "owner/repo, an https address or a folder",
+  addSource: "Add",
+  adding: "Adding…",
+  fromIt: (n: number) => (n === 0 ? "None installed" : `${n} installed`),
+  builtInMarketplace: (cli: string) => `Comes with ${cli}`,
+  updateMarketplace: (name: string) => `Update ${name}`,
+  removeMarketplace: (name: string) => `Remove ${name}`,
+  removeMarketplaceTitle: (name: string) => `Remove the marketplace ${name}?`,
+  removeMarketplaceAlone: "No plugin was installed from it. You can add it again at any time",
+  removeMarketplaceWith: (plugins: string, n: number) =>
+    `${plural(n, "plugin", "plugins")} from it ${n === 1 ? "goes" : "go"} too, in every project, with ${n === 1 ? "its" : "their"} options and saved data: ${plugins}`,
+  noMarketplacesYet: "None yet",
+
+  /** Removing a plugin. */
+  removeTitle: (name: string) => `Remove ${name}?`,
+  removeEverywhere: "It goes from every project, with all it brings",
+  removeHere: "It goes from this project, with all it brings",
+  removeShared: "It also goes from the project's shared settings, for everyone on it",
+  keepData: (size: string) => `Keep its saved data (${size})`,
+  removeOptions: "Its options and secrets go too",
+  cancel: "Cancel",
+
+  /** What a change did. */
+  done: {
+    installed: (name: string) => `${name} installed`,
+    unset: (n: number) => `${plural(n, "option", "options")} still to fill in: see its page`,
+    updated: (name: string, version: string | undefined) => (version ? `${name} updated to ${version}` : `${name} updated`),
+    upToDate: (name: string) => `${name} is already up to date`,
+    removed: (name: string) => `${name} removed`,
+    marketplaceAdded: (name: string) => `Marketplace ${name} added`,
+    marketplaceUpdated: (name: string) => `Marketplace ${name} updated`,
+    marketplaceRemoved: (name: string) => `Marketplace ${name} removed`,
+  },
+  failed: {
+    on: (name: string) => `Could not turn ${name} on`,
+    off: (name: string) => `Could not turn ${name} off`,
+    install: (name: string) => `Could not install ${name}`,
+    update: (name: string) => `Could not update ${name}`,
+    remove: (name: string) => `Could not remove ${name}`,
+    addMarketplace: "Could not add this marketplace",
+    updateMarketplace: (name: string) => `Could not update ${name}`,
+    removeMarketplace: (name: string) => `Could not remove ${name}`,
+  },
+  /** What to do next, by why it failed; "other" leaves the CLI's own line to say it. */
+  failedNext: {
+    offline: "Check your connection, then try again",
+    notFound: "Check the name or the address; an old copy of a marketplace may need an update first",
+    access: "Its repository asks for a sign-in: check that git can read it from a terminal",
+    tooOld: "This version of the agent cannot do it: update it, then try again",
+    timeout: "It took over five minutes and was stopped: try again",
+    other: undefined,
+  } satisfies Record<PluginFailure, string | undefined>,
+  /** A plugin installed by a command its marketplace declares: shown, and run in a terminal where the CLI asks. */
+  needsTerminal: (name: string) => `${name} installs by running a command`,
+  needsTerminalNext: (cli: string) => `Read it first. ${cli} asks before it runs it`,
+  toTerminal: "Go on in a terminal",
+
+  /** Running agents still on the plugins they started with. */
+  stale: (n: number) => `${plural(n, "running agent keeps", "running agents keep")} the plugins ${n === 1 ? "it" : "they"} started with`,
+  staleAtWork: (n: number) => `${n} at work`,
+  restartIdle: (n: number) => (n === 1 ? "Restart it" : `Restart ${n} agents`),
+  restartHint: "Their conversations go on; one at work is left alone",
+});

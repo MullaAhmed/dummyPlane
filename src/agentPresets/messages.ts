@@ -104,6 +104,7 @@ export const agentPresetsMessages = defineMessages({
     edit: "Edit",
     add: "Add",
     done: "Done",
+    managePlugins: "Manage plugins",
     editLabel: (kind: string) => `Edit ${kind}`,
     addLabel: (kind: string) => `Add ${kind}`,
     none: {
