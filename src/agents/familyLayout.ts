@@ -132,7 +132,7 @@ export function standsByHand(members: readonly ExcalidrawElement[]): Set<string>
 }
 
 /** A thing an agent made that its layout moves with it: a node, or a drawing as one box. */
-interface Work {
+export interface Work {
   /** The elements it is: a node's, or every one of a drawing's. */
   elements: readonly ExcalidrawElement[];
   box: Rect;
@@ -196,7 +196,7 @@ function workOf(elements: readonly ExcalidrawElement[], family: Family): Map<str
  * A node with what it made: under it for a parent, its right side being its trunk's (its quick notes standing there come
  * under it too, last); in a column right of it, under a note that stands there, for one that opened no sub-agent.
  */
-function printOf(node: Size & { id: string }, isParent: boolean, work: readonly Work[], notes: readonly ExcalidrawElement[]): Print {
+export function printOf(node: Size & { id: string }, isParent: boolean, work: readonly Work[], notes: readonly ExcalidrawElement[]): Print {
   const own = { x: 0, y: 0, width: node.width, height: node.height };
   const boxes: Rect[] = [own];
   const standing = { ...own, id: node.id };

@@ -27,8 +27,9 @@ import { isWire } from "./wires";
  * to bottom, then left to right, as they stood), are packed in rows whose width
  * gives the whole about the view's shape, and start where the first of them
  * started. Minimized terminals are tabs: they gather in rows of their own under
- * the rest. Other drawings outside a frame stay where they are; an arrow bound
- * to something that moved follows it.
+ * the rest. Other drawings outside a frame stay where they are (the user's
+ * Arrange has gathered the agents' in their groups by then: ./workGather.ts);
+ * an arrow bound to something that moved follows it.
  *
  * Inside a group, every member is laid out again (`tidyGroup`) and the frame
  * fits them. The outputs and boards its agents made that stand outside every
@@ -920,6 +921,18 @@ export function arrangesWholeCanvas(input: ArrangeInput): boolean {
   // A nest alone selected: its own Arrange (`arrangeNest`).
   if ((input.scope ?? "auto") !== "canvas" && input.only?.length === 1 && nests.has(input.only[0])) return false;
   return !insideOne && !alone;
+}
+
+/**
+ * The agents this arrange lays out: those of the group it tidies, of the selection's blocks, else of the canvas. None for
+ * a nest's own Arrange, which moves its groups whole. Their work is gathered first (./workGather.ts).
+ */
+export function agentsArranged(input: ArrangeInput): string[] {
+  const { nodes, insideOne, alone, selected, scope, nests, groupFrameOf, unitOf } = readScene(input);
+  if ((input.scope ?? "auto") !== "canvas" && input.only?.length === 1 && nests.has(input.only[0])) return [];
+  if (alone && selected.length === 0) return [];
+  const laidOut = (n: ExcalidrawElement) => (insideOne ? groupFrameOf(n) === insideOne : scope.has(unitOf(n.id)));
+  return nodes.filter((n) => nodeKindOf(n) === "terminal" && laidOut(n)).map((n) => n.id);
 }
 
 function arrange(input: ArrangeInput, treesLaid: boolean, laidDown: ReadonlySet<string> = new Set(), taken = false): { elements: ExcalidrawElement[]; movedNodeIds: Set<string> } | null {

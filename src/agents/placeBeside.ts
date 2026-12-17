@@ -119,7 +119,7 @@ function underOwnWork(spot: Rect, work: readonly Rect[]): Rect {
  * blocks, and a loose drawing is none, yet the one an agent made beside its group must not end up under it. One the
  * frame already covered, or the user put in a frame, stays where it is.
  */
-function withRoomForDrawings(elements: readonly ExcalidrawElement[], was: ExcalidrawElement): readonly ExcalidrawElement[] {
+export function withRoomForDrawings(elements: readonly ExcalidrawElement[], was: ExcalidrawElement): readonly ExcalidrawElement[] {
   const frame = elements.find((e) => e.id === was.id && !e.isDeleted);
   if (!frame) return elements;
   let next = elements;

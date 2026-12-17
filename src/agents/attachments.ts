@@ -1,4 +1,5 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { drawingMarkOf } from "@/canvas/drawings";
 import { groupInfoOf } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
 import { noteLinkOf } from "@/nodes/note/link";
@@ -113,7 +114,7 @@ export function groupItemAnchors(elements: readonly ExcalidrawElement[]): (eleme
 /** Every rule; the first that names a live element wins. */
 export const ANCHOR_RULES: readonly AnchorRule[] = [markedAnchor, outputSource, noteHost, missionAnchor];
 
-/** `customData` key of an output or a board the user took out of its agent's group frame (`withKeptOutMarked`). */
+/** `customData` key of an output, a board or a drawing the user took out of its agent's group frame (`withKeptOutMarked`). */
 const KEPT_OUT = "keptOut";
 
 /** Whether the user took `element` out of its agent's group frame: no grouping pulls it back in (`strandedItems`). */
@@ -161,7 +162,7 @@ export function strandedItems(
 }
 
 /**
- * `after`, a change of `before` made by the user, with what that change says about the outputs and boards in a group:
+ * `after`, a change of `before` made by the user, with what that change says about the outputs, boards and agents' drawings in a group:
  * - one the user took out of its agent's group frame, the agent staying in it, is marked kept out: a regrouping
  *   (Group, a link, the family's group) leaves it where it is, as the user put it. An item that leaves with its agent
  *   (Remove from group, Ungroup, closing the group) is not: the agent left too;
@@ -174,8 +175,9 @@ export function withKeptOutMarked(before: readonly ExcalidrawElement[], after: r
   const anchorOf = anchorsOf(after);
   let changed = false;
   const next = after.map((e) => {
-    if (e.isDeleted || !isGroupItem(e)) return e;
-    const attachment = anchorOf(e);
+    const author = e.isDeleted ? null : drawingMarkOf(e)?.drawnBy;
+    if (e.isDeleted || !(isGroupItem(e) || author)) return e;
+    const attachment = author ? { anchor: author } : anchorOf(e);
     const anchor = attachment && !attachment.beside ? live.get(attachment.anchor) : undefined;
     const home = anchor?.frameId ? live.get(anchor.frameId) : undefined;
     if (!anchor || !home || groupInfoOf(home) === null) return e;

@@ -1,10 +1,13 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
-import { agentDrawings } from "@/canvas/drawings";
 import { groupInfoOf, type Rect } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
+import { frameFitting } from "./familyLayout";
+import { withRoomForGroups } from "./groupRoom";
 import { besideAgent, besideAgentWhole, withAgentAndItem, type LinkGroupOptions, type LinkOutcome } from "./linkGroup";
-import { placeBeside } from "./placeBeside";
-import { wholeDrawings } from "./selectionGroup";
+import { placeBeside, withRoomForDrawings } from "./placeBeside";
+import { changed } from "./spawnLayout";
+import { rerouteWires } from "./wires";
+import { withWorkGathered, workAround } from "./workGather";
 
 /**
  * What an agent makes on the canvas (an output it shows, a drawing it draws) goes in its group with it, as anything
@@ -12,7 +15,8 @@ import { wholeDrawings } from "./selectionGroup";
  * in a column right of it in the order it came (./placeBeside.ts), clear of every other agent and their things; into
  * its group's frame, the frame grown to hold it and what that covers moved out of its way. An agent in no group gets
  * one around it and its work, made where they stand (or around the agent, the work placed in beside it), and the
- * outputs and drawings it made before, loose on the canvas, come in with it, beside it in the column. Before
+ * outputs and drawings it made before, loose on the canvas, come in with it, all in one straight column beside it
+ * (./workGather.ts, as the user's Arrange gathers them). Before
  * (2026-12-17, Wanda's RAM plan): an output went above the terminal and four drawings across the canvas, one beside
  * another agent, in no group.
  *
@@ -28,35 +32,27 @@ function groupIdOf(elements: readonly ExcalidrawElement[], agentId: string): str
 }
 
 /**
- * After a new group was made for an agent's work: its drawings still loose on the canvas, in the order they came, each
- * moved whole into the group beside it (the column), unless locked (the user pinned it) or in a frame (the user put it
- * there). Its loose outputs came in with the group already (./selectionGroup.ts `withNewGroup`).
+ * `grouped`, and when it made the agent a new group, what the agent made before lined up in it (./workGather.ts): the
+ * drawings still loose on the canvas, and whatever the new frame covered where it stood, in one column with what it just
+ * made, what the frame then covers moved out of its way. Before (2026-12-18), a drawing the frame happened to cover stayed
+ * where it was, out of the column.
  */
-function withLooseDrawingsIn(elements: readonly ExcalidrawElement[], agentId: string, groupId: string, avoid: readonly Rect[]): readonly ExcalidrawElement[] {
-  let next = elements;
-  const live = elements.filter((e) => !e.isDeleted);
-  for (const [, members] of agentDrawings(elements)) {
-    const mark = members[0].customData?.dummyplane as { drawnBy?: string } | undefined;
-    if (mark?.drawnBy !== agentId) continue;
-    // Whole: the labels the user typed in its shapes come with it (`wholeDrawings`).
-    const ids = wholeDrawings(live, new Set(members.map((m) => m.id)));
-    const whole = live.filter((e) => ids.has(e.id));
-    if (whole.some((m) => m.locked || m.frameId !== null)) continue;
-    next = besideAgentWhole(next, ids, agentId, avoid);
-    if (next.find((e) => ids.has(e.id))?.frameId !== groupId) return next;
-  }
-  return next;
-}
-
-/** `grouped` with the agent's loose drawings taken in when the outcome made it a new group (`withLooseDrawingsIn`). */
 function withEarlierWork(
   before: readonly ExcalidrawElement[],
   grouped: { elements: readonly ExcalidrawElement[]; outcome: LinkOutcome },
   agentId: string,
+  options: LinkGroupOptions,
   avoid: readonly Rect[] = [],
 ): readonly ExcalidrawElement[] {
   const made = grouped.outcome.kind === "grouped" && groupIdOf(before, agentId) === null ? grouped.outcome.groupId : null;
-  return made ? withLooseDrawingsIn(grouped.elements, agentId, made, avoid) : grouped.elements;
+  // What it just made stands beside it already: alone, nothing is to line up.
+  if (!made || workAround(grouped.elements, agentId, made).length < 2) return grouped.elements;
+  const gathered = withWorkGathered(grouped.elements, [agentId], options, avoid);
+  const was = grouped.elements.find((e) => e.id === made);
+  if (!gathered || !was) return grouped.elements;
+  const fitted = frameFitting(was, gathered.elements);
+  const framed = fitted ? gathered.elements.map((e) => (e.id === made ? changed(e, fitted) : e)) : gathered.elements;
+  return withRoomForDrawings(withRoomForGroups(grouped.elements, rerouteWires(framed, new Set([...gathered.moved, made]))), was);
 }
 
 /** What the group rules ask besides a link's (./linkGroup.ts): whether a board is a Fleet's mission's, never taken from it. */
@@ -83,7 +79,7 @@ export function withItemPlaced(
   };
   const mission = nodeKindOf(element) === "kanban" && options.isMissionBoard?.(element.id);
   const grouped = withAgentAndItem(placed, sourceId, [element.id], options, place, mission ? { reason: "missionBoard", board: element.id } : undefined, avoid);
-  return withEarlierWork(placed, grouped, sourceId, avoid);
+  return withEarlierWork(placed, grouped, sourceId, options, avoid);
 }
 
 
@@ -105,7 +101,7 @@ export function withDrawingPlaced(
   if (!isLooseAgent(placed, sourceId)) return placed;
   // As a link groups a drawing (`withDrawingLinkGroup`), placed again clear of `avoid` when the group is made around the agent alone.
   const grouped = withAgentAndItem(placed, sourceId, [...ids], options, (current) => besideAgentWhole(current, ids, sourceId, avoid), undefined, avoid);
-  return withEarlierWork(placed, grouped, sourceId, avoid);
+  return withEarlierWork(placed, grouped, sourceId, options, avoid);
 }
 
 /** Whether `id` is a terminal in no group: its work may make it one. */

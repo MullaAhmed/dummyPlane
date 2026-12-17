@@ -2,16 +2,20 @@ import { CaptureUpdateAction } from "@excalidraw/excalidraw";
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
 import { canvasStore } from "@/canvas/canvasStore";
+import { keptActive } from "@/canvas/keptActive";
 import { isMinimized } from "@/nodes/terminal/minimize";
 import { isManagerNode } from "@/store/nodes";
-import { arrangedElements, arrangesWholeCanvas, type ArrangeInput, type ArrangeScope } from "./arrange";
+import { linkGroupOptions } from "./agentLinks";
+import { agentsArranged, arrangedElements, arrangesWholeCanvas, type ArrangeInput, type ArrangeScope } from "./arrange";
 import type { ArrangeLayout } from "./arrangeLayout";
 import { anchorsOf } from "./attachments";
 import { sceneAccess } from "./sceneAccess";
 import { viewOfScene } from "./sceneView";
 import { withFamilyTree, withStripsOutFor } from "./families";
+import { withRoomForGroups } from "./groupRoom";
 import { spawnedBy } from "./spawnTree";
 import { rerouteWires } from "./wires";
+import { withWorkGathered } from "./workGather";
 
 /** What an arrange of `elements` reads: the scene, the selection asked for, and the layout (the setting's when none is given). */
 function arrangeInput(
@@ -55,6 +59,22 @@ function arranged(elements: readonly ExcalidrawElement[], options: { only?: read
   return rerouteWires(again.elements, new Set([...again.movedNodeIds, ...came]));
 }
 
+type ArrangeOptions = { only?: readonly string[]; scope?: ArrangeScope; layout?: ArrangeLayout; undoable: boolean };
+
+/**
+ * `before` with what its agents made gathered in their groups (./workGather.ts: the drawings, outputs and boards that stand
+ * loose, an agent in no group getting one), for the user's Arrange alone: Auto-arrange, which no undo takes back, makes no
+ * group. With what is asked of the arrange then: the whole canvas stays the whole canvas, though the one terminal selected
+ * stands in a group now.
+ */
+function gathered(workspaceId: string, before: readonly ExcalidrawElement[], options: ArrangeOptions): { elements: readonly ExcalidrawElement[]; options: ArrangeOptions } {
+  if (!options.undoable) return { elements: before, options };
+  const input = arrangeInput(before, options);
+  const work = withWorkGathered(before, agentsArranged(input), linkGroupOptions(workspaceId));
+  if (!work) return { elements: before, options };
+  return { elements: rerouteWires(work.elements, new Set([...work.moved, ...work.frames])), options: arrangesWholeCanvas(input) ? { ...options, only: undefined, scope: "canvas" } : options };
+}
+
 /**
  * Arranges a workspace's canvas (see ./arrange.ts) in the chosen layout (the
  * "Arrange layout" setting): the selection `only` when it holds several elements
@@ -66,24 +86,28 @@ function arranged(elements: readonly ExcalidrawElement[], options: { only?: read
  * the tidying after it). The user's Arrange in another layout than the tree
  * lays a tree it laid out downward back into its flowchart, its mark taken
  * off, in that step; Auto-arrange leaves it downward. A group that one family fills is back in its family's layout when
- * arranged as a tree. False when nothing moved.
+ * arranged as a tree. The user's Arrange gathers what each agent made first (`gathered`), in the same step: one column
+ * beside it, in its group. False when nothing moved.
  */
-export function arrangeWorkspace(workspaceId: string, options: { only?: readonly string[]; scope?: ArrangeScope; layout?: ArrangeLayout; undoable: boolean }): boolean {
+export function arrangeWorkspace(workspaceId: string, options: ArrangeOptions): boolean {
   const scene = sceneAccess(workspaceId);
   if (!scene) return false;
   const before = scene.elements();
   // A group one family fills, arranged as a tree, is its family's layout (./familyLayout.ts): the way back to it.
   const layout = options.layout ?? arrangeLayoutStore.getState().layout;
   const group = options.undoable && layout === "tree" && options.only?.length === 1 ? options.only[0] : null;
-  const family = group ? withFamilyTree(before, group) : null;
-  const next = family ?? arranged(before, options);
-  if (!next || next === before) return false;
+  const work = gathered(workspaceId, before, options);
+  const family = group ? withFamilyTree(work.elements, group) : null;
+  const laid = family ?? arranged(work.elements, work.options) ?? work.elements;
+  // A group just made stood nowhere: what it covers of the blocks left out moves out of its way, as for one that grows.
+  const next = work.elements === before ? laid : withRoomForGroups(before, laid);
+  if (next === before) return false;
   if (!scene.shown) {
     scene.write(next);
     return true;
   }
   const api = canvasStore.getState().api;
   if (!api) return false;
-  api.updateScene({ elements: next, captureUpdate: options.undoable ? CaptureUpdateAction.IMMEDIATELY : CaptureUpdateAction.NEVER });
+  api.updateScene({ elements: next, ...keptActive(api.getAppState?.(), next), captureUpdate: options.undoable ? CaptureUpdateAction.IMMEDIATELY : CaptureUpdateAction.NEVER });
   return true;
 }

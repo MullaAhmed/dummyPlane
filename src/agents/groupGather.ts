@@ -152,11 +152,21 @@ export function gatheredForArrange(
   }
   const changed = new Set(joining.keys());
   // The notes left apart from the group's agents, back beside them.
-  const hosts = liveHosts(next);
   const inFrames = new Set(frames.map((f) => f.id));
+  const noted = withNotesBack(next, new Set([...liveHosts(next).values()].flatMap((host) => (host.frameId && inFrames.has(host.frameId) ? [host.id] : []))));
+  next = noted.elements;
+  for (const id of noted.changed) changed.add(id);
+  return changed.size > 0 ? { elements: next, changed } : null;
+}
+
+/** `elements` with each quick note of `hostIds` that stands apart from its host (`standsApart`) back beside it, as its "Back beside" puts it, and the notes moved; not one the user locked. */
+export function withNotesBack(elements: readonly ExcalidrawElement[], hostIds: ReadonlySet<string>): { elements: ExcalidrawElement[]; changed: Set<string> } {
+  let next = [...elements];
+  const changed = new Set<string>();
+  const hosts = liveHosts(next);
   for (const note of next.filter((e) => isNote(e) && !e.locked)) {
     const host = hostOf(note, hosts);
-    if (!host || !host.frameId || !inFrames.has(host.frameId)) continue;
+    if (!host || !hostIds.has(host.id)) continue;
     const siblings: Rect[] = notesOf(next, host.id).filter((n) => n.id !== note.id);
     if (noteLinkOf(note)?.stacked || !standsApart(note, host, siblings)) continue;
     // Beside its host among its host's notes alone: the layout moves the rest, its grid making room for the note in the
@@ -168,7 +178,7 @@ export function gatheredForArrange(
     next = next.map((e) => (e.id === note.id ? placed : e));
     changed.add(note.id);
   }
-  return changed.size > 0 ? { elements: next, changed } : null;
+  return { elements: next, changed };
 }
 
 /**
