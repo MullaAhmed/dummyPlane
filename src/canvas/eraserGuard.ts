@@ -5,6 +5,7 @@ import { ERASER_MARK, isMarked } from "./eraserLock";
 import { groupInfoOf } from "./groups";
 import { nodeKindOf } from "./nodeElement";
 import { sameInputs, sceneStamp, type SceneStamp } from "./sceneChanges";
+import { isFoldedIn } from "./strips";
 
 /**
  * What the eraser must not take: the nodes, the frames that hold one (Excalidraw
@@ -38,7 +39,7 @@ function protectedIds(elements: readonly ExcalidrawElement[]): Set<string> {
  * locks back. Derived from the scene: a scene saved or restored with the eraser
  * on gets released on its next change. What was locked by someone else (a folded
  * group, a lock the user set) is left alone, and comes back to what it was, a
- * folded group's terminals staying locked. `remembered` are the ids the guard
+ * folded group's terminals, and the agents folded in a strip (./strips.ts), staying locked. `remembered` are the ids the guard
  * locked before: an undo writes an element's `customData` back whole, the mark
  * gone and the lock not, and a lock of theirs is still the guard's. Returns the
  * elements to put in the scene, or null when there is nothing to change.
@@ -60,7 +61,7 @@ export function eraserGuard(elements: readonly ExcalidrawElement[], eraserActive
     changed = true;
     const { [ERASER_MARK]: _mark, ...rest } = e.customData ?? {};
     // Forced: without a change of `locked` the mark alone would not count as one, and would stay.
-    const locked = nodeKindOf(e) === "terminal" && !!e.frameId && folded.has(e.frameId);
+    const locked = (nodeKindOf(e) === "terminal" && !!e.frameId && folded.has(e.frameId)) || isFoldedIn(e);
     return newElementWith(e, { locked, customData: Object.keys(rest).length ? rest : undefined }, true);
   });
   return changed ? next : null;

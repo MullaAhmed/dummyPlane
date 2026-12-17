@@ -1,6 +1,7 @@
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { groupInfoOf } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
+import { foldedInOf } from "@/canvas/strips";
 import { anchorsOf } from "./attachments";
 import { familiesOf, makerOf, type Family } from "./familyLayout";
 import { liveNodes, type IsDownRoot, type ParentOf } from "./spawnLayout";
@@ -13,6 +14,8 @@ import { isDeciderWire, isHiddenWire, isSpawnWire, isTalkWire, isWire, wireFlags
  *
  * The talk wires between two agents of the family are not drawn at rest either: they are drawn over the scene for the
  * agent picked. Two agents of one group reach each other with or without one. One that leaves the family is drawn.
+ *
+ * Nor are the wires to agents folded in a strip, but for one: they all end there (`intoStrips`).
  *
  * A wire is a permission too (a board's cards, who messages whom): none is deleted nor left undone here, and every tool
  * reads them as before. What is hidden is hidden only while the line that stands for it is there: a board the parent is
@@ -45,6 +48,7 @@ export function wiresAtRest<T extends ExcalidrawElement>(elements: readonly T[],
   if (!elements.some((e) => !e.isDeleted && e.type === "arrow" && isWire(e))) return elements;
   const families = familiesOf(elements, parentOf, isDownRoot);
   const live = liveNodes(elements);
+  const strips = new Map([...live.values()].flatMap((e) => (foldedInOf(e) ? [[e.id, foldedInOf(e)!.of] as const] : [])));
   const wires = joinedWires(elements, live);
   const hidden = new Set(families.flatMap((family) => repeatedLinks(family, wires, live)));
   const homes = new Map(families.flatMap((family, i) => [...family.ids].map((id) => [id, i] as const)));
@@ -54,13 +58,14 @@ export function wiresAtRest<T extends ExcalidrawElement>(elements: readonly T[],
   const folded = new Set(elements.filter((e) => !e.isDeleted && groupInfoOf(e)?.folded).map((e) => e.id));
   const asleep = (id: string) => folded.size > 0 && folded.has(live.get(id)?.frameId ?? "");
   for (const { wire, start, end } of wires) if (isHiddenWire(wire) && (asleep(start) || asleep(end))) hidden.add(wire.id);
+  for (const id of intoStrips(wires, strips, hidden)) hidden.add(id);
   // Down to what stands under its parent, drawn so from the start: the wire is added once the node has its place.
   const anchorOf = families.length > 0 ? anchorsOf(elements) : null;
   const parentOver = (id: string): string | null => {
     const e = live.get(id)!;
     for (const family of families) {
       const agent = family.ids.has(id) ? null : makerOf(e, family, anchorOf!);
-      if (agent && (family.children[agent]?.length ?? 0) > 0) return agent;
+      if (agent && (family.children[agent]?.length ?? 0) > 0 && !strips.has(agent)) return agent;
     }
     return null;
   };
@@ -83,6 +88,26 @@ export function wiresAtRest<T extends ExcalidrawElement>(elements: readonly T[],
             : e,
         );
   return withWiresHidden(routed, hidden);
+}
+
+/**
+ * The wires that end in a strip (@/canvas/strips) beside another that is drawn there: all of them run to the same place.
+ * One stands for its sub-agents, the parent's own when it has one; one for each other thing joined to them. And those
+ * that join two agents folded in it, which go nowhere.
+ */
+function intoStrips(wires: readonly Joined[], strips: ReadonlyMap<string, string>, hidden: ReadonlySet<string>): string[] {
+  if (strips.size === 0) return [];
+  const out: string[] = [];
+  const drawn = new Set<string>();
+  const first = (w: Joined) => Number(strips.get(w.end) !== w.start);
+  for (const { wire, start, end } of [...wires].sort((a, b) => first(a) - first(b))) {
+    const [from, to] = [strips.get(start), strips.get(end)];
+    if ((from === undefined && to === undefined) || hidden.has(wire.id)) continue;
+    const key = isSpawnWire(wire) && to !== undefined ? `opened ${to}` : `${isTalkWire(wire) ? "talk" : isDeciderWire(wire) ? "decider" : "link"} ${from ?? start} ${to ?? end}`;
+    if (from === to || drawn.has(key)) out.push(wire.id);
+    drawn.add(key);
+  }
+  return out;
 }
 
 /**

@@ -10,6 +10,7 @@ import { allowRemoval } from "@/canvas/removalGuard";
 import { zoneOffsets } from "@/canvas/canvasFocus";
 import { cameraMotion } from "@/canvas/viewActions";
 import { createNodeElement, nodeKindOf } from "@/canvas/nodeElement";
+import { isFoldedIn } from "@/canvas/strips";
 import type { AgentId, Permission } from "@/ipc/pty";
 import { newTerminalPayload } from "@/nodes/terminal/launch";
 import { markForAutostart } from "@/nodes/terminal/registry";
@@ -264,7 +265,8 @@ const isFolded = (elements: readonly ExcalidrawElement[], groupId: string) => {
 function withFolded(elements: readonly ExcalidrawElement[], groupId: string, folded: boolean): ExcalidrawElement[] {
   return elements.map((e) => {
     if (e.id === groupId && groupInfoOf(e)) return newElementWith(e, { customData: withGroupFolded(e.customData, folded) });
-    if (e.frameId === groupId && nodeKindOf(e) === "terminal") return newElementWith(e, { locked: folded });
+    // An agent folded in its family's strip stays locked there, whatever the group does (@/canvas/strips).
+    if (e.frameId === groupId && nodeKindOf(e) === "terminal") return newElementWith(e, { locked: folded || isFoldedIn(e) });
     if (e.frameId === groupId && !e.isDeleted && nodeKindOf(e) === null && e.type !== "frame") {
       const fields = folded ? foldedAway(e) : shownAgain(e);
       return fields ? newElementWith(e, fields) : e;

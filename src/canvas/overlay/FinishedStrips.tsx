@@ -1,0 +1,119 @@
+import { Fragment, memo, type CSSProperties } from "react";
+import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { openFolded, setStripOpen } from "@/agents/foldWatch";
+import { forwardWheel } from "@/agents/linkOverlay";
+import { useMessages } from "@/i18n";
+import { cn } from "@/lib/utils";
+import { chromeZoom } from "@/nodes/chromeZoom";
+import { MinimizedCard } from "@/nodes/terminal/MinimizedCard";
+import { useActivity } from "@/store/agentActivity";
+import { nodeNameOf, terminalOf, useNodes } from "@/store/nodes";
+import { useTerminalStatus } from "@/store/terminalStatus";
+import { useCanvas } from "../canvasStore";
+import { canvasMessages } from "../messages";
+import { stripColumns, STRIP_GAP, STRIP_HEAD, STRIP_HEIGHT, STRIP_PADDING, type Strip } from "../strips";
+import { SceneLayer } from "./layers";
+import { namedInStrip } from "./wirePaths";
+
+/** Past this many names, two lines may not hold them: the ones lit come first. */
+const NAMES_IN_TWO_LINES = 10;
+
+/**
+ * The strips of the finished sub-agents (../strips.ts), drawn where their folded agents stand: one line of names, or, open,
+ * their small cards, the ones a minimized terminal is. A press on the line opens it, on its head folds it; on a card, the
+ * agent's terminal opens again. While a node is picked, the names its lines run to are lit (./WireActivity).
+ *
+ * Over the nodes, as the groups' labels (./GroupLabels): a folded agent's own element under it is locked and shows
+ * nothing. With a drawing tool the press is the tool's. The wheel stays the canvas's.
+ */
+export function FinishedStrips() {
+  const frames = useCanvas((s) => s.frames);
+  const strips = frames.flatMap((f) => (f.group?.folded ? [] : (f.strips ?? [])));
+  const live = useCanvas((s) => s.view.tool === "selection");
+  const zoom = useCanvas((s) => chromeZoom(s.view.zoom));
+  if (strips.length === 0) return null;
+  return (
+    <div className="pointer-events-none absolute inset-0 z-[3] overflow-hidden" style={{ "--dp-zoom": zoom } as CSSProperties}>
+      <SceneLayer>
+        {strips.map((strip) => (
+          <FinishedStrip key={strip.rootId} strip={strip} live={live} />
+        ))}
+      </SceneLayer>
+    </div>
+  );
+}
+
+const FinishedStrip = memo(function FinishedStrip({ strip, live }: { strip: Strip; live: boolean }) {
+  const { rootId, ids, open, x, y, width, height } = strip;
+  const t = useMessages(canvasMessages).strip;
+  const names = useNodes((s) => ids.map((id) => nodeNameOf(s.nodes[id])).join("\n")).split("\n");
+  // As one line, so that a wire redrawn elsewhere draws no strip again.
+  const lit = useCanvas((s) => [...namedInStrip(s.wires, strip, s.activeNode ?? (s.view.selectedIds.length === 1 ? s.view.selectedIds[0] : null))].join(" ")).split(" ");
+  const named = ids.map((id, i) => ({ id, name: names[i], lit: lit.includes(id) }));
+  const shown = named.length > NAMES_IN_TWO_LINES ? [...named.filter((n) => n.lit), ...named.filter((n) => !n.lit)] : named;
+  const Chevron = open ? ChevronDown : ChevronRight;
+  return (
+    <section
+      aria-label={t.label(ids.length)}
+      data-strip={rootId}
+      data-open={open || undefined}
+      className="absolute flex flex-col overflow-hidden rounded-xl border border-dp-line bg-dp-terminal-head text-dp-text"
+      style={{ left: x, top: y, width, height }}
+      onWheel={forwardWheel}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        title={open ? undefined : t.open}
+        onClick={() => setStripOpen(rootId, !open)}
+        className={cn(
+          "flex w-full shrink-0 items-center gap-2.5 px-4 text-left outline-none hover:bg-dp-hover focus-visible:ring-2 focus-visible:ring-dp-accent/70 focus-visible:ring-inset",
+          live && "pointer-events-auto",
+        )}
+        style={{ height: open ? STRIP_HEAD : "100%" }}
+      >
+        <Check aria-hidden className="size-4 shrink-0 text-dp-ok" />
+        <span className="shrink-0 dp-chrome-name font-medium">{t.finished(ids.length)}</span>
+        {!open && (
+          <span className="line-clamp-2 min-w-0 dp-chrome-text text-dp-text-2">
+            {shown.map(({ id, name, lit }, i) => (
+              <Fragment key={id}>
+                {i > 0 && ", "}
+                <span data-strip-name={id} data-lit={lit || undefined} className={lit ? "rounded-sm bg-dp-accent px-1 font-medium text-dp-on-accent" : undefined}>
+                  {name}
+                </span>
+              </Fragment>
+            ))}
+          </span>
+        )}
+        {open && <span className="dp-chrome-text text-dp-text-2">{t.fold}</span>}
+        <Chevron aria-hidden className="ml-auto size-4 shrink-0 text-dp-text-2" />
+      </button>
+      {open && (
+        <ul className="grid" style={{ gap: STRIP_GAP, padding: `0 ${STRIP_PADDING}px`, gridTemplateColumns: `repeat(${stripColumns(width)}, minmax(0, 1fr))`, gridAutoRows: STRIP_HEIGHT }}>
+          {named.map(({ id, lit }) => (
+            <FoldedCard key={id} nodeId={id} lit={lit} live={live} />
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+});
+
+/** A folded agent's card, in an open strip: the whole of it opens its terminal, as its Expand does for the keyboard. */
+function FoldedCard({ nodeId, lit, live }: { nodeId: string; lit: boolean; live: boolean }) {
+  const payload = useNodes((s) => terminalOf(s.nodes[nodeId]));
+  const status = useTerminalStatus(nodeId);
+  const activity = useActivity(nodeId);
+  if (!payload) return null;
+  return (
+    <li
+      data-strip-card={nodeId}
+      data-lit={lit || undefined}
+      onClick={() => openFolded(nodeId)}
+      className={cn("cursor-pointer overflow-hidden rounded-lg border hover:border-dp-text-2", lit ? "border-dp-accent" : "border-dp-line", live && "pointer-events-auto")}
+    >
+      <MinimizedCard nodeId={nodeId} payload={payload} status={status} activity={activity} />
+    </li>
+  );
+}

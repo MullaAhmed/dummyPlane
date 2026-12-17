@@ -4,6 +4,7 @@ import type { Point } from "@/agents/terminals";
 import type { WireDirection, WirePulse } from "../wireActivity";
 import { nodeKindOf } from "../nodeElement";
 import type { SceneFrame } from "../groups";
+import { foldedInOf, type Strip } from "../strips";
 
 /** A wire of the scene on screen, read from the fleet's end to the other one. */
 export interface WirePath {
@@ -20,6 +21,8 @@ export interface WirePath {
   stroke?: "dashed" | "dotted";
   /** In the scene without being drawn (`isHiddenWire`): what shows on it draws its line too. */
   hidden?: true;
+  /** From an agent to the sub-agent it opened (`isSpawnWire`). */
+  spawn?: true;
 }
 
 /**
@@ -41,6 +44,9 @@ export function wirePaths(elements: readonly ExcalidrawElement[]): WirePath[] {
     // its end naming its start lights it. Not a wire between two things that do not talk (an output, a plain frame).
     const reaches = fleets.has(start) || fleets.has(end) || isSpawnWire(arrow) || isTalkWire(arrow) || (isTalker(byId.get(start)) && isTalker(byId.get(end)));
     if (!reaches) continue;
+    // Between two agents folded in one strip: both its ends are the strip (../strips.ts), and it goes nowhere.
+    const strip = foldedInOf(byId.get(start) ?? arrow);
+    if (strip && strip.of === foldedInOf(byId.get(end) ?? arrow)?.of) continue;
     const points = arrow.points.map(([x, y]) => ({ x: arrow.x + x, y: arrow.y + y }));
     // A wire drawn by hand from the target to the fleet reads the other way.
     const { from, to, reversed } = wireReading(start, end, (id) => fleets.has(id));
@@ -52,6 +58,7 @@ export function wirePaths(elements: readonly ExcalidrawElement[]): WirePath[] {
       points: reversed ? points.reverse() : points,
       ...(stroke ? { talk: true as const, stroke } : {}),
       ...(isHiddenWire(arrow) ? { hidden: true as const } : {}),
+      ...(isSpawnWire(arrow) ? { spawn: true as const } : {}),
     });
   }
   return paths;
@@ -69,6 +76,7 @@ export function sameWirePaths(a: readonly WirePath[], b: readonly WirePath[]): b
         p.talk === q.talk &&
         p.stroke === q.stroke &&
         p.hidden === q.hidden &&
+        p.spawn === q.spawn &&
         p.points.length === q.points.length &&
         p.points.every((pt, j) => pt.x === q.points[j].x && pt.y === q.points[j].y)
       );
@@ -114,11 +122,21 @@ export function activeWires(
 
 /**
  * The wires of `picked`, the node the user works in or selected: who opened it and whom it opened, whom it talked to,
- * what it is linked to. Not a link that is not drawn because its parent's says the same: its line to its parent leads
- * there.
+ * what it is linked to; to the strip for one folded there. Not a link that is not drawn because its parent's says the
+ * same: its line to its parent leads there.
  */
 export function wiresOf(wires: readonly WirePath[], picked: string | null): WirePath[] {
-  return picked === null ? [] : wires.filter((w) => (w.fleetId === picked || w.targetId === picked) && (!w.hidden || w.stroke === "dashed"));
+  return picked === null ? [] : wires.filter((w) => (w.fleetId === picked || w.targetId === picked) && (!w.hidden || w.stroke === "dashed" || w.spawn));
+}
+
+/**
+ * Whom among the agents folded in a strip the lines of `picked` run to: their names are lit in it. None for the parent the
+ * strip is of, whose sub-agents they all are.
+ */
+export function namedInStrip(wires: readonly WirePath[], strip: Pick<Strip, "rootId" | "ids">, picked: string | null): Set<string> {
+  if (picked === null || picked === strip.rootId) return new Set();
+  const ends = wiresOf(wires, picked).map((w) => (w.fleetId === picked ? w.targetId : w.fleetId));
+  return new Set(ends.filter((id) => strip.ids.includes(id)));
 }
 
 /** The radius Excalidraw rounds an elbow arrow's corners with (`generateElbowArrowShape(points, 16)`, 0.18.1). */

@@ -50,7 +50,7 @@ const SPAWN = { customData: { dummyplane: { kind: "wire", spawn: true } } };
 
 it("reads a spawn wire from the agent that spawned the sub-agent, no fleet at either end", () => {
   expect(wirePaths([arrow("s1", "batman", "cyborg", SPAWN)])).toEqual([
-    { id: "s1", fleetId: "batman", targetId: "cyborg", points: [{ x: 100, y: 50 }, { x: 140, y: 50 }, { x: 140, y: 80 }, { x: 180, y: 80 }] },
+    { id: "s1", fleetId: "batman", targetId: "cyborg", points: [{ x: 100, y: 50 }, { x: 140, y: 50 }, { x: 140, y: 80 }, { x: 180, y: 80 }], spawn: true },
   ]);
   // Next to a fleet's wires.
   expect(wirePaths([fleet, arrow("w1", "chef", "batman"), arrow("s1", "batman", "cyborg", SPAWN)]).map((p) => [p.id, p.fleetId, p.targetId])).toEqual([

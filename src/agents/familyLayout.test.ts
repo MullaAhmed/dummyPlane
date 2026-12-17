@@ -39,10 +39,11 @@ const node = (kind: "output" | "terminal" | "kanban", id: string, fields: Partia
   ({ ...(createNodeElement(kind, { x: 0, y: 0 }) as unknown as ExcalidrawElement), id, ...fields }) as ExcalidrawElement;
 
 const WORKING = ["k3", "k7"];
-const FINISHED = SUBS.filter((id) => !WORKING.includes(id));
+const CARDS = SUBS.filter((id) => !WORKING.includes(id));
 
 beforeEach(() => {
-  nodesStore.setState({ nodes: messyRecords(FINISHED) as never });
+  // Shrunk to their cards by hand, not finished: none folds (./familyStrip.test.ts for those).
+  nodesStore.setState({ nodes: messyRecords([], "w", CARDS) as never });
 });
 
 describe("the user's group of 2026-12-17, opened again", () => {

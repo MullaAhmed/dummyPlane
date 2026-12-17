@@ -1,6 +1,7 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { groupInfoOf } from "@/canvas/groups";
 import { nodeKindOf } from "@/canvas/nodeElement";
+import { isFoldedIn } from "@/canvas/strips";
 import type { Point } from "@/agents/terminals";
 
 /** What a right press points at. */
@@ -144,6 +145,8 @@ export function sceneTarget({ point, zoom, elements, selectedIds, groupIds }: Sc
     if (element.type === "frame" || element.type === "magicframe" || !hits(element, point, tolerance)) continue;
     const kind = nodeKindOf(element);
     if (kind === "terminal" && element.frameId && folded.has(element.frameId)) continue;
+    // An agent folded in its family's strip, and its note: the strip is the group's.
+    if (isFoldedIn(element)) continue;
     if (kind === "terminal" || kind === "fleet") return { kind, id: element.id };
     return drawingAt(element, elements);
   }

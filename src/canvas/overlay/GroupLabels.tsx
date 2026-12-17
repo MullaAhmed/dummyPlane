@@ -7,11 +7,12 @@ import { Input } from "@/components/ui/input";
 import { renameGroup, setGroupFolded } from "@/agents/groups";
 import { GroupMenu } from "@/agents/GroupMenu";
 import { agentStateIn, type AgentState } from "@/agents/agentState";
-import { membersIn, summaryParts } from "@/agents/groupSummary";
+import { isFinished } from "@/agents/families";
+import { membersIn, summaryParts, summarySeparator } from "@/agents/groupSummary";
 import { screenRectOf } from "@/agents/placement";
 import { ROLES } from "@/agents/roles";
 import { useActivities } from "@/store/agentActivity";
-import { useNodes } from "@/store/nodes";
+import { terminalOf, useNodes } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { useStore } from "zustand";
 import { uiStore, useUi } from "@/store/ui";
@@ -47,8 +48,14 @@ export function GroupLabels() {
   const nodes = useNodes((s) => s.nodes);
   // The reading every count shares (agentState): a stopped process, an agent that exited or a plain shell is never at work.
   // A group of groups counts its groups' agents (@/canvas/groups `groupMemberIds`).
-  const members = (group: SceneGroup, state: AgentState | readonly AgentState[]) =>
-    membersIn(groupMemberIds(group, frames), state, (id) => agentStateIn(id, nodes, statuses, activities));
+  const members = (group: SceneGroup, state: AgentState | readonly AgentState[], but?: ReadonlySet<string>) =>
+    membersIn(groupMemberIds(group, frames).filter((id) => !but?.has(id)), state, (id) => agentStateIn(id, nodes, statuses, activities));
+  // "2 working, 7 finished" counts the sub-agents, as the group's name does ("Batman's sub-agents"): the parent is at work for as long as they are.
+  const finishedIn = (group: SceneGroup) => (group.nest ? 0 : group.memberIds.filter((id) => terminalOf(nodes[id])?.spawnedBy && isFinished(id)).length);
+  const parentsIn = (group: SceneGroup) => {
+    const spawners = new Set(group.memberIds.map((id) => terminalOf(nodes[id])?.spawnedBy));
+    return new Set(group.memberIds.filter((id) => spawners.has(id) && !group.memberIds.includes(terminalOf(nodes[id])?.spawnedBy ?? "")));
+  };
   const groups = frames.filter(isGroup);
   const renaming = useUi((s) => s.renamingGroup);
   const takeover = groupBeingRenamed(editingFrame, frames);
@@ -74,7 +81,8 @@ export function GroupLabels() {
               zoom={zoom}
               total={groupMemberIds(group, frames).length}
               renaming={group.id === renaming}
-              working={members(group, "working")}
+              working={members(group, "working", finishedIn(group) > 0 ? parentsIn(group) : undefined)}
+              finished={finishedIn(group)}
               waiting={members(group, "waiting")}
               ready={members(group, ["ready", "done"])}
             />
@@ -85,8 +93,8 @@ export function GroupLabels() {
   );
 }
 
-const GroupLabel = memo(function GroupLabel(props: { group: SceneGroup; parent: SceneGroup | undefined; zoom: number; total: number; working: number; waiting: number; ready: number; renaming: boolean }) {
-  const { group, parent, zoom, total, working, waiting, ready, renaming } = props;
+const GroupLabel = memo(function GroupLabel(props: { group: SceneGroup; parent: SceneGroup | undefined; zoom: number; total: number; working: number; waiting: number; ready: number; finished: number; renaming: boolean }) {
+  const { group, parent, zoom, total, working, waiting, ready, finished, renaming } = props;
   const rect = screenRectOf(group, scrollLayerPlace(zoom));
   // A group in a group of groups: zoomed out, its frame stands closer to the nest's top edge than a label is tall,
   // and its label would cover the nest's own (which stands above that edge). It sits inside the nest instead, under the edge.
@@ -136,9 +144,9 @@ const GroupLabel = memo(function GroupLabel(props: { group: SceneGroup; parent: 
       )}
       {/* Worst first: who waits for the user stands in the wait tone, ahead of who works. */}
       <span className="ml-2 text-dp-text-2">
-        {summaryParts({ members: total, waiting, working, ready }).map((part, i) => (
+        {summaryParts({ members: total, waiting, working, ready, finished }).map((part, i) => (
           <Fragment key={part.text}>
-            {i > 0 && " · "}
+            {i > 0 && summarySeparator({ finished })}
             {part.waiting ? <span className="text-dp-wait"><Figures text={part.text} /></span> : <Figures text={part.text} />}
           </Fragment>
         ))}

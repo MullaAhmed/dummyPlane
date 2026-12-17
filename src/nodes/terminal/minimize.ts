@@ -3,7 +3,9 @@ import type { SceneData } from "@excalidraw/excalidraw/types";
 import { canvasStore } from "@/canvas/canvasStore";
 import { NODE_SIZE } from "@/canvas/nodeElement";
 import { cachedElements, editStoredScene } from "@/canvas/sceneCache";
+import { isFoldedIn } from "@/canvas/strips";
 import { signalFinish } from "@/agents/finishes";
+import { reflowNow, reflowSoon } from "@/agents/reflowPort";
 import { rerouteWires } from "@/agents/wires";
 import { onTextSent } from "@/ipc/pty";
 import { settledSteps } from "@/nodes/steps";
@@ -89,10 +91,21 @@ function inSpawnTree(nodeId: string): boolean {
 /**
  * A terminal of a spawn tree changed height: the tree is laid out again around
  * it (`reflowSpawnTree`), its siblings below moving up when it shrinks, down
- * when it grows. Loaded when needed, as the layout brings Excalidraw's runtime.
+ * when it grows. At once when the layout is loaded, as it is with a canvas: whoever expands one shows it next, where it
+ * now stands (a finished agent comes out of its group's strip). Else once loaded, as it brings Excalidraw's runtime.
+ * `calmly`: nobody asked for it, and its group closes up when it moves nothing the user is at (@/agents/foldWatch).
  */
-function reflowAround(nodeId: string, workspaceId: string) {
-  if (!inSpawnTree(nodeId)) return;
+function reflowAround(nodeId: string, workspaceId: string, calmly = false) {
+  if (!inSpawnTree(nodeId) || (calmly && reflowSoon(workspaceId, nodeId))) return;
+  const reflow = reflowNow();
+  if (reflow) {
+    try {
+      reflow(workspaceId, nodeId);
+    } catch (error) {
+      console.warn(`terminal ${nodeId}: spawn tree not laid out again`, error);
+    }
+    return;
+  }
   void import("@/agents/spawnTree")
     .then(({ reflowSpawnTree }) => reflowSpawnTree(workspaceId, nodeId))
     .catch((error: unknown) => console.warn(`terminal ${nodeId}: spawn tree not laid out again`, error));
@@ -111,14 +124,14 @@ function keptSize(element: ExcalidrawElement | undefined, payload: Pick<Terminal
   };
 }
 
-/** Shrinks a terminal to its card. False when it is not a terminal or is already minimized. */
-export function minimizeTerminal(nodeId: string): boolean {
+/** Shrinks a terminal to its card (`calmly`: on its own, see `reflowAround`). False when it is not a terminal or is already minimized. */
+export function minimizeTerminal(nodeId: string, calmly = false): boolean {
   const record = nodesStore.getState().nodes[nodeId];
   const payload = terminalOf(record);
   if (!record || !payload || payload.minimized) return false;
   nodesStore.getState().update(nodeId, { minimized: true, ...keptSize(elementOf(nodeId, record.workspaceId), {}) });
   resize(nodeId, record.workspaceId, MINIMIZED);
-  reflowAround(nodeId, record.workspaceId);
+  reflowAround(nodeId, record.workspaceId, calmly);
   return true;
 }
 
@@ -154,7 +167,8 @@ export function settleMinimizedSize(nodeId: string) {
   const payload = terminalOf(record);
   if (!record || !payload?.minimized) return;
   const element = elementOf(nodeId, record.workspaceId);
-  if (!element || (element.width === MINIMIZED_WIDTH && element.height === MINIMIZED_HEIGHT)) return;
+  // Folded in its group's strip, it has the strip's size (@/canvas/strips).
+  if (!element || isFoldedIn(element) || (element.width === MINIMIZED_WIDTH && element.height === MINIMIZED_HEIGHT)) return;
   const kept = keptSize(element, payload);
   if (Object.keys(kept).length > 0) nodesStore.getState().update(nodeId, kept);
   resize(nodeId, record.workspaceId, MINIMIZED);
@@ -189,7 +203,7 @@ export function onAgentReported(nodeId: string, status: unknown, summary: unknow
     });
     // Before the canvas moves: the user hears it even if minimizing fails (`@/shell/finishAlert`).
     signalFinish({ nodeId, state: reported, summary: text });
-    if (reported === "done") minimizeTerminal(nodeId);
+    if (reported === "done") minimizeTerminal(nodeId, true);
   } catch (error) {
     console.warn(`terminal ${nodeId}: report not shown`, error);
   }

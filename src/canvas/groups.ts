@@ -4,6 +4,7 @@ import { isRoleId, type RoleId } from "@/agents/roles";
 import { cutWhole } from "@/lib/cut";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { nodeKindOf } from "./nodeElement";
+import { stripsByFrame, type Strip } from "./strips";
 
 export interface Rect {
   x: number;
@@ -41,6 +42,8 @@ export interface SceneFrame extends Rect {
    * of its workers. Absent when none.
    */
   deciderIds?: string[];
+  /** The finished sub-agents folded in it, a strip per family (./strips.ts). Absent when none. */
+  strips?: Strip[];
   /** A group of groups (./nests.ts): it holds groups, no agent of its own, and nothing lands in it. */
   nest?: true;
   /** The group of groups this group stands in, both agreeing (./nests.ts). */
@@ -159,9 +162,14 @@ export function nodesShownIn(frame: SceneFrame): string[] {
   return frame.deciderIds ? [...frame.memberIds, ...frame.deciderIds] : frame.memberIds;
 }
 
-/** The terminals that folded groups keep off the screen. */
+/** The terminals that folded groups keep off the screen, and those folded in a strip (./strips.ts). */
 export function hiddenNodeIds(frames: readonly SceneFrame[]): Set<string> {
-  return new Set(frames.filter((f) => f.group?.folded).flatMap(nodesShownIn));
+  return new Set(frames.flatMap((f) => (f.group?.folded ? nodesShownIn(f) : (f.strips ?? []).flatMap((strip) => strip.ids))));
+}
+
+/** Whether `nodeId` is one of `hiddenNodeIds`. */
+export function isNodeHidden(frames: readonly SceneFrame[], nodeId: string): boolean {
+  return frames.some((f) => (f.group?.folded && nodesShownIn(f).includes(nodeId)) || f.strips?.some((strip) => strip.ids.includes(nodeId)));
 }
 
 /** Whether the terminal `id` is a Decider (`@/autonomy/roles`), as the nodes say. */
@@ -183,6 +191,10 @@ export function framesFromScene(elements: readonly ExcalidrawElement[], isDecide
     if (!frame) continue;
     if (isDecider(element.id)) (frame.deciderIds ??= []).push(element.id);
     else frame.memberIds.push(element.id);
+  }
+  for (const [frameId, strips] of stripsByFrame(elements)) {
+    const frame = frames.get(frameId);
+    if (frame) frame.strips = strips;
   }
   // A group in a nest, the nest listing it (./nests.ts): a link kept to a nest deleted, for an undo, is none.
   const byId = new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]));

@@ -68,6 +68,7 @@ export const agentsMessages = defineMessages({
       working: (count: number) => `${count} ${inLine(stateWords.working)}`,
       ready: (count: number) => `${count} ${inLine(stateWords.ready)}`,
       allReady: inLine(stateWords.ready),
+      finished: (count: number) => `${count} finished`,
       agents: (count: number) => plural(count, "agent", "agents"),
       groups: (count: number) => plural(count, "group", "groups"),
     },

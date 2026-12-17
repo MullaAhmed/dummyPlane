@@ -177,3 +177,19 @@ it("a group inside a group of groups keeps its label under the nest's top edge, 
   terminalStatusStore.setState({ statuses: {} });
   agentActivityStore.setState({ activities: {} });
 });
+
+it("counts a family's sub-agents once some are finished, their parent no more than who they are with", async () => {
+  mockIPC(() => undefined);
+  const agent = (fields: object) => ({ workspaceId: "w1", kind: "terminal", payload: { title: "A", name: "A", agent: "claude", cwd: "C:/code", shell: "default", command: "", ...fields } });
+  const done = { spawnedBy: "parent", minimized: true, lastReport: { status: "done", summary: "x" } };
+  nodesStore.setState({ nodes: { parent: agent({}), a: agent({ spawnedBy: "parent" }), b: agent({ spawnedBy: "parent" }), c: agent(done), d: agent(done), e: agent(done) } as never });
+  const running = Object.fromEntries(["parent", "a", "b", "c", "d", "e"].map((id) => [id, { state: "running" }]));
+  terminalStatusStore.setState({ statuses: running as never });
+  agentActivityStore.setState({ activities: { parent: { activity: "working", since: 0 }, a: { activity: "working", since: 0 }, b: { activity: "working", since: 0 } } as never });
+  canvasStore.setState({ view: { ...EMPTY_VIEW, width: 1000, height: 800 }, frames: [{ ...frame(false), memberIds: ["parent", "a", "b", "c", "d", "e"] }] as never });
+  const host = document.createElement("div");
+  const root = createRoot(host);
+  await act(async () => root.render(<GroupLabels />));
+  expect(host.textContent).toContain("2 working, 3 finished");
+  await act(async () => root.unmount());
+});

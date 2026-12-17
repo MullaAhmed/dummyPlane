@@ -9,6 +9,7 @@ import type { ArrangeLayout } from "./arrangeLayout";
 import { anchorsOf } from "./attachments";
 import { sceneAccess } from "./sceneAccess";
 import { viewOfScene } from "./sceneView";
+import { withFamilyTree, withStripsOutFor } from "./families";
 import { spawnedBy } from "./spawnTree";
 import { rerouteWires } from "./wires";
 
@@ -42,6 +43,18 @@ export function arrangeCoversCanvas(workspaceId: string, only?: readonly string[
   return scene !== null && arrangesWholeCanvas(arrangeInput(scene.elements(), { only, undoable: true }));
 }
 
+/** `elements` arranged, the wires of what moved routed again; null when nothing moves. */
+function arranged(elements: readonly ExcalidrawElement[], options: { only?: readonly string[]; scope?: ArrangeScope; layout?: ArrangeLayout; undoable: boolean }): readonly ExcalidrawElement[] | null {
+  const result = arrangedElements(arrangeInput(elements, options));
+  if (!result) return null;
+  // A group its own Arrange lays out has no strip any more: its folded agents are laid out with the others, each its card.
+  const out = withStripsOutFor(elements, result.elements);
+  const again = out === elements ? null : arrangedElements(arrangeInput(out, options));
+  if (!again) return rerouteWires(result.elements, result.movedNodeIds);
+  const came = out.filter((e, i) => e !== elements[i]).map((e) => e.id);
+  return rerouteWires(again.elements, new Set([...again.movedNodeIds, ...came]));
+}
+
 /**
  * Arranges a workspace's canvas (see ./arrange.ts) in the chosen layout (the
  * "Arrange layout" setting): the selection `only` when it holds several elements
@@ -52,14 +65,19 @@ export function arrangeCoversCanvas(workspaceId: string, only?: readonly string[
  * outside the undo history (an undo must take back what the user did, not
  * the tidying after it). The user's Arrange in another layout than the tree
  * lays a tree it laid out downward back into its flowchart, its mark taken
- * off, in that step; Auto-arrange leaves it downward. False when nothing moved.
+ * off, in that step; Auto-arrange leaves it downward. A group that one family fills is back in its family's layout when
+ * arranged as a tree. False when nothing moved.
  */
 export function arrangeWorkspace(workspaceId: string, options: { only?: readonly string[]; scope?: ArrangeScope; layout?: ArrangeLayout; undoable: boolean }): boolean {
   const scene = sceneAccess(workspaceId);
   if (!scene) return false;
-  const result = arrangedElements(arrangeInput(scene.elements(), options));
-  if (!result) return false;
-  const next = rerouteWires(result.elements, result.movedNodeIds);
+  const before = scene.elements();
+  // A group one family fills, arranged as a tree, is its family's layout (./familyLayout.ts): the way back to it.
+  const layout = options.layout ?? arrangeLayoutStore.getState().layout;
+  const group = options.undoable && layout === "tree" && options.only?.length === 1 ? options.only[0] : null;
+  const family = group ? withFamilyTree(before, group) : null;
+  const next = family ?? arranged(before, options);
+  if (!next || next === before) return false;
   if (!scene.shown) {
     scene.write(next);
     return true;

@@ -15,7 +15,7 @@ import { SubagentNode } from "./subagent/SubagentNode";
 import { TerminalNode } from "./terminal/TerminalNode";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "./messages";
-import { nodesShownIn } from "@/canvas/groups";
+import { isNodeHidden } from "@/canvas/groups";
 
 /**
  * Renders the dummyPlane node behind an Excalidraw embeddable, chosen by its kind.
@@ -42,7 +42,8 @@ export const NodeHost = memo(function NodeHost({ element }: { element: NonDelete
 function NodeOfKind({ element }: { element: NonDeleted<ExcalidrawEmbeddableElement> }) {
   const t = useMessages(nodesMessages);
   // A folded group keeps its terminals off the screen; their processes and screens go on.
-  const hidden = useCanvas((s) => s.frames.some((f) => f.group?.folded && nodesShownIn(f).includes(element.id)));
+  // Nor one folded in its family's strip, which shows its name or its card (canvas/overlay/FinishedStrips.tsx).
+  const hidden = useCanvas((s) => isNodeHidden(s.frames, element.id));
   if (hidden) return null;
   switch (nodeKindOf(element)) {
     case "terminal":

@@ -1,6 +1,7 @@
 import { CaptureUpdateAction, newElementWith } from "@excalidraw/excalidraw";
 import { useEffect, useState, type CSSProperties, type RefObject } from "react";
-import { withWorkResized } from "@/agents/families";
+import { agentOfWork, withWorkResized } from "@/agents/families";
+import { reflowSoon } from "@/agents/reflowPort";
 import { canvasStore } from "@/canvas/canvasStore";
 import { keptActive } from "@/canvas/keptActive";
 import { NODE_SIZE } from "@/canvas/nodeElement";
@@ -50,7 +51,8 @@ export function planFit(element: { height: number; frameId?: string | null }, au
 
 /**
  * Sets the element of node `nodeId` to follow `content` pixels, and remembers the height it set; false when nothing was
- * done. In a family's group the whole is laid out around it (@/agents/families).
+ * done. In a family's group (@/agents/families) what stands under it makes room at once as it grows; as it shrinks, the
+ * group closes up with its next fold, when nothing the user is at moves (@/agents/foldWatch).
  */
 export function fitNode(nodeId: string, content: number): boolean {
   const api = canvasStore.getState().api;
@@ -61,11 +63,13 @@ export function fitNode(nodeId: string, content: number): boolean {
   const height = planFit(element, record.payload.autoHeight, content);
   if (height === null) return false;
   const resized = api.getSceneElementsIncludingDeleted().map((e) => (e.id === nodeId ? newElementWith(e, { height }) : e));
-  const elements = withWorkResized(resized, nodeId) ?? resized;
+  const elements = height > element.height ? (withWorkResized(resized, nodeId) ?? resized) : resized;
   // Not in the undo history: a layout the app does, not an edit the person made. The node being worked in (a tab switched,
   // rows shown) stays the active one, or the next click on its content would land on the canvas.
   api.updateScene({ elements, ...keptActive(api.getAppState(), elements), captureUpdate: CaptureUpdateAction.NEVER });
   nodesStore.getState().update(nodeId, { autoHeight: height });
+  const agent = height < element.height ? agentOfWork(elements, nodeId) : null;
+  if (agent) reflowSoon(record.workspaceId, agent);
   return true;
 }
 

@@ -28,6 +28,8 @@ const NO_STEPS: Step[] = [];
 export function StepTimelines() {
   const rects = useCanvas((s) => s.nodeRects);
   const nodes = useNodes((s) => s.nodes);
+  const frames = useCanvas((s) => s.frames);
+  const folded = new Set(frames.flatMap((f) => (f.strips ?? []).flatMap((strip) => strip.ids)));
   // The budget bars move with time, not only with the canvas. Not memoised on its
   // arguments: a fleet closed (mission store) takes its bars away without changing them.
   const now = useNow(15_000);
@@ -36,6 +38,8 @@ export function StepTimelines() {
     <div className="pointer-events-none absolute inset-0 overflow-hidden">
       <SceneLayer>
         {Object.entries(rects).map(([id, rect]) => {
+          // One folded in its group's strip shows its name, or its card, there (./FinishedStrips.tsx).
+          if (folded.has(id)) return null;
           const payload = terminalOf(nodes[id]);
           const steps = payload?.steps ?? NO_STEPS;
           const budget = budgets[id];

@@ -1,13 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ExcalidrawArrowElement, ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { canvasStore } from "@/canvas/canvasStore";
 import { ERASER_MARK } from "@/canvas/eraserLock";
 import { createNodeElement } from "@/canvas/nodeElement";
+import { foldedIn, foldedInOf, isFoldedIn, withFoldedIn } from "@/canvas/strips";
 import { withBoardWidth } from "@/kanban/place";
-import { noteChanges, relinkNotes, settleNotes } from "@/nodes/note/link";
+import { noteChanges, noteLinkOf, relinkNotes, settleNotes } from "@/nodes/note/link";
 import { withOutputSize } from "@/nodes/output/size";
 import { nodesStore } from "@/store/nodes";
 import { withItemPlaced } from "./agentWork";
-import { familiesSettled, withFamilyLaidOut, withWiresSettled } from "./families";
+import { familiesSettled, withFamilyLaidOut, withFamilyTree, withStripOpen, withWiresSettled } from "./families";
 import { byHandData } from "./familyLayout";
 import { BOARD, FRAME, messyFamily, messyRecords, NOTE, ROOT, SUBS } from "./familyFixture";
 import { overlap } from "./groupLayout";
@@ -23,10 +25,10 @@ type Scene = readonly ExcalidrawElement[];
 const get = (scene: Scene, id: string) => scene.find((e) => e.id === id)!;
 const rect = (e: ExcalidrawElement) => ({ x: e.x, y: e.y, width: e.width, height: e.height });
 const edit = (scene: Scene, id: string, fields: object): Scene => scene.map((e) => (e.id === id ? ({ ...e, ...fields } as ExcalidrawElement) : e));
-/** No two nodes of the group stand on each other. */
+/** No two nodes of the group stand on each other, those of one strip aside. */
 const apart = (scene: Scene) => {
   const nodes = scene.filter((e) => e.type === "embeddable" && !e.isDeleted);
-  for (const [i, a] of nodes.entries()) for (const b of nodes.slice(i + 1)) expect(overlap(a, b), `${a.id} on ${b.id}`).toBe(0);
+  for (const [i, a] of nodes.entries()) for (const b of nodes.slice(i + 1)) if (!(isFoldedIn(a) && isFoldedIn(b))) expect(overlap(a, b), `${a.id} on ${b.id}`).toBe(0);
 };
 const inFrame = (scene: Scene, id: string) => {
   const [frame, e] = [get(scene, FRAME), get(scene, id)];
@@ -44,6 +46,7 @@ beforeEach(() => {
   nodesStore.setState({ nodes: messyRecords(SUBS.filter((id) => !["k3", "k7"].includes(id))) as never });
   scene = familiesSettled(messyFamily(["k3", "k7"]));
 });
+afterEach(() => canvasStore.setState({ activeNode: null }));
 
 describe("what the user puts somewhere stays there", () => {
   it("a sub-agent dragged out of the group, which does not stretch to reach it", () => {
@@ -60,7 +63,7 @@ describe("what the user puts somewhere stays there", () => {
     expect(get(familiesSettled(old), "k3").frameId).toBeNull();
   });
 
-  it("the parent's note, near or far, and goes back when it was only nudged", () => {
+  it("the parent's note, near or far, until the group is arranged as a tree, and goes back when it was only nudged", () => {
     const seen = new Map<string, ReturnType<typeof rect>>();
     expect(noteChanges(scene, seen).size).toBe(0);
     const home = rect(get(scene, NOTE));
@@ -70,9 +73,28 @@ describe("what the user puts somewhere stays there", () => {
       const after = withFamilyLaidOut(kept, ROOT) ?? kept;
       expect([get(after, NOTE).x, get(after, NOTE).y], `${dx} ${dy}`).toEqual([home.x + dx, home.y + dy]);
     }
+    const far = edit(scene, NOTE, { x: home.x + 9000 });
+    const tidied = withFamilyTree(relinkNotes(far, noteChanges(far, new Map(seen))), FRAME)!;
+    expect([get(tidied, NOTE).x, get(tidied, NOTE).y]).toEqual([home.x, home.y]);
     const nudged = edit(scene, NOTE, { x: home.x + 7 });
     const back = settleNotes(relinkNotes(nudged, noteChanges(nudged, new Map(seen))));
     expect(get(back, NOTE).x).toBe(home.x);
+  });
+});
+
+describe("an undo of the opened strip", () => {
+  it("gives an agent whose terminal opened since its size, not the strip's", () => {
+    const strip = rect(get(scene, "k6"));
+    const opened = withStripOpen(scene, ROOT, true)!;
+    nodesStore.getState().update("k6", { minimized: undefined });
+    const shown = withFamilyLaidOut(edit(opened, "k6", { width: 720, height: 440 }), "k6")!;
+    expect(get(shown, "k6")).toMatchObject({ width: 720, height: 440 });
+    // What the history kept of it: its box in the strip, and its mark.
+    const undone = edit(shown, "k6", { ...strip, locked: true, customData: withFoldedIn(get(shown, "k6").customData, foldedInOf(get(scene, "k6"))) });
+    const after = withFamilyLaidOut(undone, ROOT)!;
+    expect(get(after, "k6")).toMatchObject({ width: 720, height: 440, locked: false });
+    expect(isFoldedIn(get(after, "k6"))).toBe(false);
+    apart(after);
   });
 });
 
@@ -124,6 +146,33 @@ it("an elbow arrow the user drew between two nodes follows them", () => {
   const near = (p: { x: number; y: number }, e: ExcalidrawElement) => p.x >= e.x - 10 && p.x <= e.x + e.width + 10 && p.y >= e.y - 10 && p.y <= e.y + e.height + 10;
   expect(near(arrow, k3)).toBe(true);
   expect(near(end, k7)).toBe(true);
+});
+
+it("the note of a folded agent goes where its strip goes", () => {
+  const note = { ...get(scene, NOTE), id: "n5", customData: { ...get(scene, NOTE).customData, note: { of: "k5", x: "right", dx: 16, y: "top", dy: 0 } } } as ExcalidrawElement;
+  const folded = withFamilyLaidOut([...scene, note], ROOT) ?? [...scene, note];
+  const laid = settleNotes(isFoldedIn(get(folded, "n5")) ? folded : familiesSettled(folded));
+  expect(isFoldedIn(get(laid, "n5"))).toBe(true);
+  const moved = settleNotes(laid.map((e) => (e.id === FRAME || e.frameId === FRAME ? ({ ...e, x: e.x + 5000 } as ExcalidrawElement) : e)));
+  expect(rect(get(moved, "n5"))).toEqual(rect(get(moved, "k5")));
+  expect(noteLinkOf(get(moved, "n5"))).toEqual(noteLinkOf(get(laid, "n5")));
+});
+
+it("one that comes out of the strip leaves the terminal the user types in where it is", () => {
+  // k3 shrank to its card, its group not closed up yet: the user types in k7, under it.
+  nodesStore.getState().update("k3", { minimized: true });
+  const shrunk = edit(scene, "k3", { width: 280, height: 68 });
+  canvasStore.setState({ activeNode: "k7" });
+  nodesStore.getState().update("k5", { minimized: undefined, lastReport: undefined });
+  const after = withFamilyLaidOut(edit(shrunk, "k5", { width: 720, height: 440 }), "k5")!;
+  expect(rect(get(after, "k7"))).toEqual(rect(get(scene, "k7")));
+  expect(isFoldedIn(get(after, "k5"))).toBe(false);
+  expect(foldedIn(after, ROOT)).toHaveLength(6);
+  apart(after);
+  canvasStore.setState({ activeNode: null });
+  const closed = withFamilyLaidOut(after, ROOT)!;
+  expect(get(closed, "k7").y).toBeLessThan(get(scene, "k7").y);
+  apart(closed);
 });
 
 it("two families in one group settle in one load", () => {

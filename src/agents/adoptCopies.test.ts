@@ -7,6 +7,7 @@ import { canvasStore } from "@/canvas/canvasStore";
 import { framesFromScene } from "@/canvas/groups";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { workspacesStore } from "@/store/workspaces";
+import { overlap } from "./groupLayout";
 import { adoptCopies } from "./terminals";
 
 vi.mock("@excalidraw/excalidraw", () => ({
@@ -75,6 +76,27 @@ it("gives a minimized terminal's copy the height its card stood for: the copy st
   expect(scene.find((e) => e.id === "batman2")!.height).toBe(520);
   expect(scene.find((e) => e.id === "batman")!.height).toBe(68);
   expect(terminalOf(nodesStore.getState().nodes.batman2)?.minimized).toBeUndefined();
+});
+
+it("takes the copies of agents folded in a group's strip out of it, each in a place of its own", async () => {
+  const finished = ["a", "b", "c", "d"];
+  const strip = { x: 900, y: 40, width: 720, height: 68, locked: true };
+  const folded = (id: string, frameId: string, of: string) => ({ ...terminal(id, frameId, `dummyplane://terminal/${of}`), ...strip, customData: { kind: "terminal", foldedIn: { of: "batman", size: { width: 720, height: 440 } } } }) as unknown as ExcalidrawElement;
+  const payload = terminalOf(nodesStore.getState().nodes.batman)!;
+  for (const id of finished) await nodesStore.getState().create(id, { workspaceId: "w1", kind: "terminal", payload: { ...payload, name: id, spawnedBy: "batman", minimized: true, expandedWidth: 720, expandedHeight: 440 } });
+  const parent = (id: string, frameId: string) => ({ ...terminal(id, frameId, "dummyplane://terminal/batman"), customData: { kind: "terminal", strip: { ids: finished } } }) as unknown as ExcalidrawElement;
+  scene = [group("g1", "egyptian"), parent("batman", "g1"), ...finished.map((id) => folded(id, "g1", id)), group("copy", "egyptian"), parent("batman2", "copy"), ...finished.map((id) => folded(`${id}2`, "copy", id))];
+  canvasStore.setState({ frames: framesFromScene(scene) });
+  await adoptCopies("w1", [{ id: "batman2", sourceId: "batman" }, ...finished.map((id) => ({ id: `${id}2`, sourceId: id }))]);
+  const copies = ["batman2", ...finished.map((id) => `${id}2`)].map((id) => scene.find((e) => e.id === id)!);
+  for (const copy of copies) {
+    expect(copy.locked ?? false, copy.id).toBe(false);
+    expect(copy.customData).toEqual({ kind: "terminal" });
+  }
+  for (const copy of copies.slice(1)) expect(copy).toMatchObject({ width: 720, height: 440 });
+  for (const [i, a] of copies.entries()) for (const b of copies.slice(i + 1)) expect(overlap(a, b), `${a.id} on ${b.id}`).toBe(0);
+  // Those it was copied from stay folded.
+  expect(scene.find((e) => e.id === "a")).toMatchObject(strip);
 });
 
 it("gives a copied output a node of its own, with the same content, its link pointed at it", async () => {

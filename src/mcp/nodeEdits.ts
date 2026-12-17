@@ -517,8 +517,8 @@ function updateGroup(callerId: string, args: Record<string, unknown>): ToolResul
  * arrange_group: a group of the caller's canvas laid out as its menu's Arrange does (`arrangeWorkspace` with the group
  * alone), in `layout` or the user's setting; a group of groups lays out its groups. Its Undo puts back what the arrange
  * moved and was not moved again since. Nothing moved, nothing to tell. The answer names the layout the group stands in
- * once arranged, as its ring ticks it (`groupLayoutIn`): a family's own, or the tree a Manager's team keeps whatever was
- * asked; else the one it was laid out in.
+ * once arranged, as its ring ticks it (`groupLayoutIn`): a family's own (the tree gives an agent and its sub-agents their
+ * layout back), or the tree a Manager's team keeps whatever was asked; else the one it was laid out in.
  */
 function arrangeGroup(callerId: string, args: Record<string, unknown>): ToolResult {
   const g = t().group;
@@ -539,7 +539,7 @@ function arrangeGroup(callerId: string, args: Record<string, unknown>): ToolResu
   if (!arrangeWorkspace(workspaceId, { only: [group.id], layout: layout as ArrangeLayout | undefined, undoable: true })) return said(g.still(name));
   const after = sceneAccess(workspaceId)?.elements() ?? before;
   const now = groupLayoutIn(after, group.id, spawnedBy, isManagerNode);
-  const stands = now?.whose === "flowchart" ? "flowchart" : (now?.layout ?? layout ?? arrangeLayoutStore.getState().layout);
+  const stands = now?.layout ?? layout ?? arrangeLayoutStore.getState().layout;
   agentChanged({
     agentId: callerId,
     workspaceId,

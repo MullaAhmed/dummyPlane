@@ -1076,6 +1076,16 @@ describe("arrange_group", () => {
     expect(lastChange()).toMatchObject({ agentId: "chef", text: { who: "Chef", what: "API", did: "arranged it as one column" } });
   });
 
+  it("gives an agent and the one it opened their own layout back as a tree, and names it the tree", async () => {
+    nodesStore.getState().update("ace", { spawnedBy: "robin" });
+    await call("batman", "arrange_group", { group: "API", layout: "column" });
+    expect(elementOf("ace").x).toBe(elementOf("robin").x);
+    const result = await call("batman", "arrange_group", { group: "API", layout: "tree" });
+    expect(textOf(result)).toBe('Group "API" arranged (tree). The user was told once and can put it back with Undo.');
+    expect(elementOf("ace").x).toBeGreaterThan(elementOf("robin").x + elementOf("robin").width);
+    expect(elementOf("ace").y).toBe(elementOf("robin").y);
+  });
+
   it("follows the user's Arrange layout setting when it is given none, and names it", async () => {
     arrangeLayoutStore.setState({ layout: "row" });
     const result = await call("batman", "arrange_group", { group: "API" });

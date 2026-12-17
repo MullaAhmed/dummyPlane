@@ -677,7 +677,7 @@ export const editMessages = defineMessages({
     return edits.join(", ");
   },
   /** How a layout is called in a change (`change.groupArranged`): its key is the menus' business. */
-  layoutWords: { grid: "a grid", row: "one row", column: "one column", "columns-2": "2 columns", "columns-3": "3 columns", "columns-4": "4 columns", tree: "a tree", flowchart: "a flowchart" } as Readonly<Record<string, string>>,
+  layoutWords: { grid: "a grid", row: "one row", column: "one column", "columns-2": "2 columns", "columns-3": "3 columns", "columns-4": "4 columns", tree: "a tree" } as Readonly<Record<string, string>>,
   /** A member of a group as the group tools tell it: an agent by its name, an item by its kind and title. */
   groupMember: {
     output: (title: string) => `output "${title}"`,

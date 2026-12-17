@@ -15,6 +15,7 @@ import { drawingIdOf } from "@/canvas/drawings";
 import { keptActive } from "@/canvas/keptActive";
 import { agentOfWork, inFamilyGroup, withFamilyLaidOut } from "./families";
 import { byHandData, isByHand, NUDGE } from "./familyLayout";
+import { setReflow } from "./reflowPort";
 import { sceneAccess } from "./sceneAccess";
 import { viewOfScene } from "./sceneView";
 import { isDownTree, isPinned, spawnTreeOf } from "./spawnLayout";
@@ -67,9 +68,11 @@ function withPins(elements: readonly ExcalidrawElement[], ids: ReadonlySet<strin
 export function reflowSpawnTree(workspaceId: string, nodeId: string, pin: readonly string[] = [], byHand = false): boolean {
   const scene = sceneAccess(workspaceId);
   if (!scene) return false;
-  const next = spawnLayoutOf(scene.elements(), nodeId, pin, byHand);
+  // On a canvas nobody is looking at, who is finished is folded at once; on screen, when nothing the user is at would move (./foldWatch.ts).
+  const next = spawnLayoutOf(scene.elements(), nodeId, pin, byHand, !scene.shown);
   return next ? writeLaidOut(workspaceId, next) : false;
 }
+setReflow(reflowSpawnTree);
 
 /**
  * The scene `reflowSpawnTree` lays out for `nodeId`'s tree, `pin` first pinned, what a group frame it grew now covers
@@ -81,9 +84,9 @@ export function reflowSpawnTree(workspaceId: string, nodeId: string, pin: readon
  * its mark taken off, its sub-agents pinned where they stand, the tree laid out as any other from there.
  *
  * A family in a group, with no layout of its Arrange's (or none any more), is laid out as one (./familyLayout.ts): of
- * those pins, only one the user put there by hand keeps its place.
+ * those pins, only one the user put there by hand keeps its place. `fold`: who is finished goes in its strip.
  */
-export function spawnLayoutOf(before: readonly ExcalidrawElement[], nodeId: string, pin: readonly string[] = [], byHand = false): readonly ExcalidrawElement[] | null {
+export function spawnLayoutOf(before: readonly ExcalidrawElement[], nodeId: string, pin: readonly string[] = [], byHand = false, fold = false): readonly ExcalidrawElement[] | null {
   const tree = spawnTreeOf(before, spawnedBy, nodeId);
   const root = tree ? before.find((e) => e.id === tree.rootId && !e.isDeleted) : undefined;
   const frame = root?.frameId ? before.find((e) => e.id === root.frameId && !e.isDeleted && groupInfoOf(e) !== null) : undefined;
@@ -96,7 +99,7 @@ export function spawnLayoutOf(before: readonly ExcalidrawElement[], nodeId: stri
     scene = released(before, frame.id);
   }
   const pinned = withPins(scene, new Set(pin), byHand);
-  if (inFamilyGroup(pinned, nodeId)) return withFamilyLaidOut(pinned, nodeId) ?? (pinned === before ? null : pinned);
+  if (inFamilyGroup(pinned, nodeId)) return withFamilyLaidOut(pinned, nodeId, fold) ?? (pinned === before ? null : pinned);
   const byId = new Map(pinned.map((e) => [e.id, e]));
   const isDownRoot = (id: string) => isManagerNode(id) || isDownTree(byId.get(id));
   // In a group, the tree goes around its own block only: the rest makes room for the frame once it has grown.
@@ -138,8 +141,8 @@ function released(elements: readonly ExcalidrawElement[], frameId: string): read
   });
 }
 
-/** A layout's scene written out of the undo history, on screen or stored. False when it could not be. */
-function writeLaidOut(workspaceId: string, next: readonly ExcalidrawElement[]): boolean {
+/** A layout's scene written, on screen or stored: out of the undo history, or as the one step of what the user did (`undoable`). False when it could not be. */
+export function writeLaidOut(workspaceId: string, next: readonly ExcalidrawElement[], undoable = false): boolean {
   const scene = sceneAccess(workspaceId);
   if (!scene) return false;
   if (!scene.shown) {
@@ -150,7 +153,7 @@ function writeLaidOut(workspaceId: string, next: readonly ExcalidrawElement[]): 
   if (!api) return false;
   // Moved by the layout, not by the user: the drag watch must not take them for a drag.
   for (const e of next) if (lastSeen.has(e.id)) lastSeen.set(e.id, { x: e.x, y: e.y });
-  api.updateScene({ elements: next, ...keptActive(api.getAppState?.(), next), captureUpdate: CaptureUpdateAction.NEVER });
+  api.updateScene({ elements: next, ...keptActive(api.getAppState?.(), next), captureUpdate: undoable ? CaptureUpdateAction.IMMEDIATELY : CaptureUpdateAction.NEVER });
   return true;
 }
 

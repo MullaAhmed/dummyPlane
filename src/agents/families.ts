@@ -1,13 +1,20 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
+import { canvasStore } from "@/canvas/canvasStore";
 import { drawingMarkOf } from "@/canvas/drawings";
-import { insertIntoFrame } from "@/canvas/groups";
-import { nodeKindOf } from "@/canvas/nodeElement";
+import { arrangedLayoutOf, groupInfoOf, insertIntoFrame, withArrangedLayout } from "@/canvas/groups";
+import { nodeKindOf, NODE_SIZE } from "@/canvas/nodeElement";
+import { foldedIn, foldedInOf, isFoldedIn, STRIP_HEIGHT, stripMarkOf, withStripMark } from "@/canvas/strips";
+import { NOTE_GAP, noteLinkOf, settleNotes, withNoteLink } from "@/nodes/note/link";
+import { agentActivityStore } from "@/store/agentActivity";
 import { isManagerNode, nodesStore, terminalOf } from "@/store/nodes";
+import { terminalStatusStore } from "@/store/terminalStatus";
+import { agentStateOf } from "./agentState";
 import { anchorsOf } from "./attachments";
-import { familiesOf, familyAt, layoutFamily } from "./familyLayout";
-import { GROUP_GAP } from "./groupLayout";
-import { makingRoomFor, withRoomForGroups } from "./groupRoom";
-import type { ParentOf } from "./spawnLayout";
+import { familiesOf, familyAt, isByHand, layoutFamily, placedByLayout, standsByHand, unfolded, type Family, type Folded } from "./familyLayout";
+import type { Size } from "./flowLayout";
+import { GROUP_GAP, NODE_GAP, ROW_GAP } from "./groupLayout";
+import { makingRoomFor, withFramesHolding, withRoomForGroups } from "./groupRoom";
+import { changed, isDownTree, isPinned, spawnTreeOf, type ParentOf } from "./spawnLayout";
 import { wiresAtRest } from "./wireRest";
 import { faceWires } from "./wires";
 
@@ -42,16 +49,200 @@ export function withWorkResized(elements: readonly ExcalidrawElement[], id: stri
   return agent ? (withFamilyLaidOut(elements, agent) ?? elements) : null;
 }
 
-/** `elements` with the family of `nodeId` laid out in its group, its frame fitted; null when it is of none, or nothing changes. */
-export function familyLaidOut(elements: readonly ExcalidrawElement[], nodeId: string): ExcalidrawElement[] | null {
+/** How many finished sub-agents make a strip: one alone stays the card it is, which says more than a strip of one name. */
+export const STRIP_MIN = 2;
+
+/** A minimized terminal's size (@/nodes/terminal/minimize). */
+const CARD: Size = { width: 280, height: STRIP_HEIGHT };
+
+/**
+ * Whether a sub-agent is finished: it reported done and nothing is under way in it. Not one that waits for the user, nor
+ * one at work again; whether its process still runs says nothing (it stops a minute after its report). The Decider never
+ * finishes: it answers for the others.
+ */
+export function isFinished(nodeId: string): boolean {
+  const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
+  if (!payload || payload.decider || payload.lastReport?.status !== "done") return false;
+  const state = agentStateOf(terminalStatusStore.getState().statuses[nodeId], agentActivityStore.getState().activities[nodeId], "done");
+  return state !== "working" && state !== "waiting";
+}
+
+/** Whether it is shown as its card: finished, it shrank to it, and the user who opened it again has not shrunk it since. */
+const isCard = (nodeId: string): boolean => terminalOf(nodesStore.getState().nodes[nodeId])?.minimized === true;
+
+/** The size a minimized terminal expands to (@/nodes/terminal/minimize `expandedSize`). */
+function fullSizeOf(nodeId: string): Size {
+  const payload = terminalOf(nodesStore.getState().nodes[nodeId]);
+  return { width: payload?.expandedWidth ?? NODE_SIZE.terminal.width, height: payload?.expandedHeight ?? NODE_SIZE.terminal.height };
+}
+
+/**
+ * The sub-agents of `family` folded in its strip: finished, shown as their cards, every sub-agent under them finished and
+ * folded too, none standing where the user put it, or under one that does. Without `fold`, only those folded already: a
+ * layout takes one out that may not stay, but folds none by the way (./foldWatch.ts says when). Null for fewer than
+ * STRIP_MIN.
+ */
+function foldedOf(elements: readonly ExcalidrawElement[], family: Family, fold: boolean): Folded | null {
+  const { rootId, ids, children } = family;
+  const folded = foldedIn(elements, rootId).map((e) => e.id);
+  const now = new Set(folded);
+  if (!fold && now.size === 0) return null;
+  const byHand = standsByHand(elements.filter((e) => !e.isDeleted && e.id !== rootId && ids.has(e.id)));
+  const tree = spawnTreeOf(elements, spawnerOf, rootId)!;
+  const done = new Map<string, boolean>();
+  const allDone = (id: string): boolean => {
+    const known = done.get(id);
+    if (known !== undefined) return known;
+    const is = isFinished(id) && (tree.children[id] ?? []).every(allDone);
+    done.set(id, is);
+    return is;
+  };
+  const may: string[] = [];
+  const visit = (id: string) => {
+    for (const kid of children[id] ?? []) {
+      if (byHand.has(kid)) continue;
+      if (isCard(kid) && allDone(kid) && (fold || now.has(kid))) may.push(kid);
+      visit(kid);
+    }
+  };
+  visit(rootId);
+  // One goes with every sub-agent of its own in the columns: taking one out takes its spawners out.
+  let chosen = new Set(may);
+  for (let shrank = true; shrank; ) {
+    const next = new Set([...chosen].filter((id) => (children[id] ?? []).every((kid) => byHand.has(kid) || chosen.has(kid))));
+    shrank = next.size < chosen.size;
+    chosen = next;
+  }
+  if (chosen.size < STRIP_MIN) return null;
+  const kept = folded.filter((id) => chosen.has(id));
+  const inOrder = [...kept, ...[...chosen].filter((id) => !now.has(id))];
+  return { ids: inOrder, sizes: Object.fromEntries(inOrder.map((id) => [id, fullSizeOf(id)])), open: stripMarkOf(elements.find((e) => e.id === rootId))?.open === true };
+}
+
+/**
+ * `elements` with the family of `nodeId` laid out in its group, its frame fitted, what may no longer be in its strip out of
+ * it (and, with `fold`, what is finished in it); null when it is of none, or nothing changes.
+ *
+ * One that comes out of the strip while the user types in another moves none of those in the columns: it goes under them,
+ * and the group closes up once the user leaves (./foldWatch.ts). `hold` asks for that whatever they are at.
+ */
+export function familyLaidOut(elements: readonly ExcalidrawElement[], nodeId: string, fold = false, hold = false): ExcalidrawElement[] | null {
   const family = familyAt(elements, spawnerOf, nodeId, isManagerNode);
-  return family ? layoutFamily(elements, spawnerOf, nodeId, isManagerNode, makingRoomFor(elements, family.frame.id)) : null;
+  if (!family) return null;
+  const folded = foldedOf(elements, family, fold);
+  const out = unfolded(elements, family.rootId, new Set(folded?.ids), (id) => (isCard(id) ? CARD : null));
+  const yielding = makingRoomFor(elements, family.frame.id);
+  const lay = (still?: ReadonlySet<string>) => layoutFamily(out, spawnerOf, nodeId, isManagerNode, yielding, folded, still) ?? (out === elements ? null : [...out]);
+  const laid = lay();
+  if (!hold && (fold || out === elements)) return laid;
+  const { activeNode } = canvasStore.getState();
+  const typedIn = (scene: readonly ExcalidrawElement[] | null) => scene?.find((e) => e.id === activeNode && family.ids.has(e.id) && !isFoldedIn(e));
+  const [was, now] = [typedIn(elements), typedIn(laid)];
+  const jumps = was !== undefined && now !== undefined && (Math.abs(was.x - now.x) > 0.5 || Math.abs(was.y - now.y) > 0.5);
+  if (!hold && !jumps) return laid;
+  return lay(new Set(elements.flatMap((e) => (family.ids.has(e.id) && !isFoldedIn(e) ? [e.id] : []))));
 }
 
 /** `familyLaidOut`, and what the frame now covers moved out of its way (./groupRoom.ts). */
-export function withFamilyLaidOut(elements: readonly ExcalidrawElement[], nodeId: string): readonly ExcalidrawElement[] | null {
-  const laid = familyLaidOut(elements, nodeId);
+export function withFamilyLaidOut(elements: readonly ExcalidrawElement[], nodeId: string, fold = false, hold = false): readonly ExcalidrawElement[] | null {
+  const laid = familyLaidOut(elements, nodeId, fold, hold);
   return laid ? withRoomForGroups(elements, laid) : null;
+}
+
+/**
+ * `elements` with each group of `after`, an arrange of it, that no longer holds a family laid out as one (its own Arrange
+ * gave it a layout) having its strip's agents out of it, as their cards, for the arrange to place them one by one. The
+ * scene itself when no strip is concerned.
+ */
+export function withStripsOutFor(elements: readonly ExcalidrawElement[], after: readonly ExcalidrawElement[]): readonly ExcalidrawElement[] {
+  const strays = strayFolds(after);
+  const roots = new Set(elements.flatMap((e) => (strays.has(e.id) ? [foldedInOf(e)!.of] : [])));
+  if (roots.size === 0) return elements;
+  let next = elements;
+  for (const rootId of roots) next = unfolded(next, rootId, new Set(), (id) => (isCard(id) ? CARD : null));
+  return next.map((e) => (roots.has(e.id) ? changed(e, { customData: withStripMark(e.customData, null) }) : e));
+}
+
+/**
+ * The group `frameId` back to its family's layout, whatever its own Arrange or the user's drags made of it: what the tree
+ * is for a group one family fills (who opened whom, what each made with it). The scene itself when it stands so already;
+ * null when it holds no family alone.
+ */
+export function withFamilyTree(elements: readonly ExcalidrawElement[], frameId: string): readonly ExcalidrawElement[] | null {
+  const frame = elements.find((e) => e.id === frameId && !e.isDeleted);
+  if (!frame || groupInfoOf(frame) === null) return null;
+  const inside = new Set(elements.filter((e) => !e.isDeleted && e.frameId === frameId).map((e) => e.id));
+  const cleared = elements.map((e) => {
+    if (e === frame) return arrangedLayoutOf(e) ? changed(e, { customData: withArrangedLayout(e.customData, null) }) : e;
+    const note = e.isDeleted ? null : noteLinkOf(e);
+    if (note?.byHand && inside.has(note.of)) return changed(e, { customData: withNoteLink(e.customData, { of: note.of, x: "right", dx: NOTE_GAP, y: "top", dy: 0 }) });
+    if (e.isDeleted || e.frameId !== frameId || !(isPinned(e) || isByHand(e) || isDownTree(e))) return e;
+    return changed(e, { customData: placedByLayout(e.customData) });
+  });
+  const agents = cleared.filter((e) => !e.isDeleted && e.frameId === frameId && nodeKindOf(e) === "terminal" && terminalOf(nodesStore.getState().nodes[e.id])?.decider !== true);
+  const family = agents[0] ? familyAt(cleared, spawnerOf, agents[0].id, isManagerNode) : null;
+  if (!family || !agents.every((e) => family.ids.has(e.id))) return null;
+  const laid = withFamilyLaidOut(cleared, family.rootId, true) ?? cleared;
+  return laid.some((e, i) => e !== elements[i]) ? laid : elements;
+}
+
+/** The agent each family of `elements` starts from. */
+export const familyRoots = (elements: readonly ExcalidrawElement[]): string[] => familiesOf(elements, spawnerOf, isManagerNode).map((family) => family.rootId);
+
+/** The families of `elements` whose strip is not what it should be: who is finished is not in it yet, or who is in it may not stay. */
+export function familiesToFold(elements: readonly ExcalidrawElement[]): string[] {
+  return familiesOf(elements, spawnerOf, isManagerNode).flatMap((family) => {
+    const now = foldedIn(elements, family.rootId).map((e) => e.id);
+    const then = foldedOf(elements, family, true)?.ids ?? [];
+    return now.length === then.length && then.every((id) => now.includes(id)) ? [] : [family.rootId];
+  });
+}
+
+/** `elements` with the strip of `rootId` open, its folded agents shown as their cards, or folded; null when it has none, or is so already. */
+export function withStripOpen(elements: readonly ExcalidrawElement[], rootId: string, open: boolean): readonly ExcalidrawElement[] | null {
+  const root = elements.find((e) => e.id === rootId && !e.isDeleted);
+  const mark = stripMarkOf(root);
+  if (!root || !mark || (mark.open === true) === open) return null;
+  const marked = elements.map((e) => (e === root ? changed(e, { customData: withStripMark(e.customData, { ids: mark.ids, ...(open ? { open: true as const } : {}) }) }) : e));
+  return withFamilyLaidOut(marked, rootId);
+}
+
+/** The agents marked as folded whose strip is no more: their parent closed or left the group, the group gone, or laid out by its own Arrange. A folded group keeps its own as they are. */
+function strayFolds(elements: readonly ExcalidrawElement[]): Set<string> {
+  const marked = elements.filter((e) => !e.isDeleted && nodeKindOf(e) === "terminal" && foldedInOf(e) !== null);
+  if (marked.length === 0) return new Set();
+  const live = new Map(elements.filter((e) => !e.isDeleted).map((e) => [e.id, e]));
+  const families = new Map(familiesOf(elements, spawnerOf, isManagerNode).map((f) => [f.rootId, f]));
+  const strays = marked.filter((e) => {
+    const { of } = foldedInOf(e)!;
+    const frame = e.frameId ? live.get(e.frameId) : undefined;
+    if (frame && groupInfoOf(frame)?.folded && live.get(of)?.frameId === frame.id) return false;
+    return !families.get(of)?.ids.has(e.id);
+  });
+  return new Set(strays.map((e) => e.id));
+}
+
+/**
+ * `elements` with every folded agent whose strip is no more out of it (`strayFolds`), as their cards, two by two where the
+ * strip stood. The scene itself when there is none.
+ */
+export function withStraysOut(elements: readonly ExcalidrawElement[]): readonly ExcalidrawElement[] {
+  const strays = strayFolds(elements);
+  if (strays.size === 0) return elements;
+  const roots = new Set(elements.flatMap((e) => (strays.has(e.id) ? [foldedInOf(e)!.of] : [])));
+  let next = elements;
+  for (const rootId of roots) {
+    const staying = new Set(foldedIn(next, rootId).flatMap((e) => (strays.has(e.id) ? [] : [e.id])));
+    next = unfolded(next, rootId, staying, (id) => (isCard(id) ? CARD : null));
+  }
+  let nth = 0;
+  next = next.map((e) => {
+    if (!strays.has(e.id)) return e;
+    const [column, row] = [nth % 2, Math.floor(nth / 2)];
+    nth += 1;
+    return changed(e, { x: e.x + column * (CARD.width + NODE_GAP), y: e.y + row * (CARD.height + ROW_GAP) });
+  });
+  return withFramesHolding(next) ?? settleNotes(next);
 }
 
 /**
@@ -93,16 +284,17 @@ export function withWiresAtRest<T extends ExcalidrawElement>(elements: readonly 
 const MAX_PASSES = 20;
 
 /**
- * Every family of `elements` laid out, and their wires at rest: for a scene read from the database, its nodes known. A
+ * Every family of `elements` laid out, who is finished folded, and their wires at rest: for a scene read from the database, its nodes known. A
  * group saved before families were laid out so comes out right when its canvas is opened, without waiting for one of its
  * agents to open, report or close. The scene itself when all is so already.
  */
 export function familiesSettled(elements: readonly ExcalidrawElement[]): readonly ExcalidrawElement[] {
   let next = elements;
+  next = withStraysOut(next);
   // Two families in one group go around each other: the one laid out first may have to go around the other where that one now stands.
   for (let pass = 0; pass < MAX_PASSES; pass++) {
     const before = next;
-    for (const { rootId } of familiesOf(next, spawnerOf, isManagerNode)) next = withFamilyLaidOut(next, rootId) ?? next;
+    for (const { rootId } of familiesOf(next, spawnerOf, isManagerNode)) next = withFamilyLaidOut(next, rootId, true) ?? next;
     if (next === before) break;
   }
   return withWiresSettled(next);

@@ -22,6 +22,13 @@ describe("countsText", () => {
     expect(countsText(counts(0, 0, 0, 0))).toBe("0");
   });
 
+  it("says who is left and who is finished once some are, without the total", () => {
+    expect(countsText({ ...counts(10, 0, 2, 0), finished: 7 })).toBe("2 working, 7 finished");
+    expect(countsText({ ...counts(10, 1, 1, 0), finished: 7 })).toBe("1 waiting, 1 working, 7 finished");
+    expect(countsText({ ...counts(10, 0, 0, 1), finished: 9 })).toBe("9 finished");
+    expect(countsText({ ...counts(4, 0, 2, 2), finished: 0 })).toBe("4 · 2 working");
+  });
+
   it("never says idle, the internal word", () => {
     for (const c of [counts(3, 0, 0, 3), counts(3, 1, 1, 1), counts(2, 0, 0, 0)]) expect(countsText(c)).not.toMatch(/idle/i);
   });

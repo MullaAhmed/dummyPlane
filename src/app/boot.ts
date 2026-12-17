@@ -21,6 +21,7 @@ import { installMissionRestore } from "@/mission/restore";
 import { installSubagentNodes } from "@/nodes/subagent/sync";
 import { forgetLivePty, setLivePtys } from "@/nodes/terminal/registry";
 import { installFinishedStops } from "@/agents/finishedStop";
+import { installFoldWatch } from "@/agents/foldWatch";
 import { installIdleStops } from "@/agents/idleStop";
 import { installFollowWaiting } from "@/agents/followWaiting";
 import { installPanelFold } from "@/agents/panelFold";
@@ -151,6 +152,8 @@ export function boot(): Promise<void> {
     setLivePtys(live);
     // Once the sessions alive in Rust are known: a finished agent still running after a webview reload stops too.
     installFinishedStops();
+    // The finished sub-agents of the canvas on screen fold into their group's strip, and come out of it when they wait or work again.
+    installFoldWatch();
     // And an agent idle past its time, with nothing running behind it, stops to free its memory; a message wakes it.
     installIdleStops();
     // Likewise: a mission dummyPlane's restart stopped starts again with its Fleet or its Manager (a reload stops none).

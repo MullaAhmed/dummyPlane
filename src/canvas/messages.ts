@@ -18,6 +18,13 @@ export const canvasMessages = defineMessages(
     groupNameLabel: "Group name",
     foldGroup: "Fold the group",
     unfoldGroup: "Unfold the group",
+    /** The finished sub-agents of a group, folded into one line at the bottom of their column. */
+    strip: {
+      finished: (n: number) => `${n} finished`,
+      label: (n: number) => `Finished agents (${n})`,
+      open: "Click to show their cards",
+      fold: "Click to fold",
+    },
     /** The small panel left of the canvas: what a selected drawing or terminal can change. */
     selection: {
       stroke: "Stroke",

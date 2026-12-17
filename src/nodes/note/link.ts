@@ -1,6 +1,7 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import type { Rect } from "@/canvas/groups";
 import { nodeKindOf, type NodeKind } from "@/canvas/nodeElement";
+import { isFoldedIn } from "@/canvas/strips";
 
 /**
  * A quick note stands beside the node it was written for, its host (a terminal
@@ -182,10 +183,10 @@ function boundsOf(rects: readonly Rect[]): Rect {
   return { x, y, width: Math.max(...rects.map((r) => r.x + r.width)) - x, height: Math.max(...rects.map((r) => r.y + r.height)) - y };
 }
 
-/** Where `notes` stand when their host stands at `host`: each at its link's place. */
+/** Where `notes` stand when their host stands at `host`: each at its link's place; none for one folded in a strip with its host. */
 export function notesAt(host: Rect, notes: readonly ExcalidrawElement[]): Rect[] {
   return notes.flatMap((note) => {
-    const link = noteLinkOf(note);
+    const link = isFoldedIn(note) ? null : noteLinkOf(note);
     return link ? [{ ...noteSpotFor(link, host), width: note.width, height: note.height }] : [];
   });
 }
@@ -196,7 +197,7 @@ export function notesAt(host: Rect, notes: readonly ExcalidrawElement[]): Rect[]
  * What a group's frame holds with its member (src/agents/frameFit.ts): an agent's note stands in its group, beside it.
  */
 export function notesStandingWith(host: Rect, notes: readonly ExcalidrawElement[]): Rect[] {
-  const linked = notes.filter((note) => noteLinkOf(note) !== null);
+  const linked = notes.filter((note) => noteLinkOf(note) !== null && !isFoldedIn(note));
   const spots = notesAt(host, linked);
   return spots.filter((spot, i) => noteLinkOf(linked[i])!.stacked === true || !standsApart(spot, host, [...spots.slice(0, i), ...spots.slice(i + 1)]));
 }
@@ -232,6 +233,12 @@ export function settleNotes<T extends ExcalidrawElement>(elements: readonly T[])
   const next = elements.map((e) => {
     if (!isNote(e)) return e;
     const host = hostOf(e, hosts);
+    if (isFoldedIn(e)) {
+      // One folded with its agent stands where it does, in the strip, its link kept for when it comes out (@/canvas/strips).
+      if (!host || !isFoldedIn(host) || sameRect(e, host)) return e;
+      moved = true;
+      return changed(e, rectOf(host) as Partial<T>);
+    }
     const link = noteLinkOf(e);
     const spot = host && link ? noteSpotFor(link, host) : null;
     const away = spot !== null && (Math.abs(spot.x - e.x) > 0.5 || Math.abs(spot.y - e.y) > 0.5);
@@ -269,7 +276,7 @@ export function noteChanges(elements: readonly ExcalidrawElement[], seen: Map<st
   const hosts = liveHosts(elements);
   const relinks = new Map<string, NoteLink>();
   for (const note of elements) {
-    if (!isNote(note)) continue;
+    if (!isNote(note) || isFoldedIn(note)) continue;
     const host = hostOf(note, hosts);
     if (!host) continue;
     const before = seen.get(note.id);
@@ -382,7 +389,7 @@ export function notesClearOfNodes<T extends ExcalidrawElement>(elements: readonl
   const stack = (hostId: string, rect: Rect) => stacks.set(hostId, [...(stacks.get(hostId) ?? []), rect]);
   const strayed: { note: T; host: ExcalidrawElement; others: Rect[] }[] = [];
   for (const note of elements) {
-    if (!isNote(note)) continue;
+    if (!isNote(note) || isFoldedIn(note)) continue;
     const host = hostOf(note, hosts);
     if (!host) continue;
     const rect = rectOf(note);

@@ -77,13 +77,14 @@ export function messyFamily(open: readonly string[] = [], origin = { x: 0, y: 0 
   return [...withWireForms([...nodes.map(bound), note, frame, ...wires] as ExcalidrawElement[])];
 }
 
-/** The nodes' records: `finished` reported done and shrank to their card, the others at work. */
-export function messyRecords(finished: readonly string[] = [], workspaceId = "w") {
+/** The nodes' records: `finished` reported done and shrank to their card, `cards` shrank to theirs with no report, the others at work. */
+export function messyRecords(finished: readonly string[] = [], workspaceId = "w", cards: readonly string[] = []) {
   const terminal = (id: string) => {
     const payload: TerminalPayload = { title: `Task of ${id}`, name: id, agent: "claude", cwd: "/", shell: "default", command: "" };
     const spawnedBy = openerOf(id);
     if (spawnedBy) payload.spawnedBy = spawnedBy;
-    if (finished.includes(id)) Object.assign(payload, { minimized: true, expandedWidth: FULL.width, expandedHeight: FULL.height, lastReport: { status: "done", summary: `${id} is done` } });
+    if (finished.includes(id) || cards.includes(id)) Object.assign(payload, { minimized: true, expandedWidth: FULL.width, expandedHeight: FULL.height });
+    if (finished.includes(id)) payload.lastReport = { status: "done", summary: `${id} is done` };
     return { workspaceId, kind: "terminal" as const, payload };
   };
   return Object.fromEntries([ROOT, ...SUBS].map((id) => [id, terminal(id)]));
