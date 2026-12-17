@@ -1,8 +1,10 @@
 import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { agentChanged, type UndoOutcome } from "@/agents/agentChanges";
+import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
 import { missionGroups } from "@/agents/agentLinks";
 import { arrangeWorkspace } from "@/agents/arrangeCanvas";
 import { ARRANGE_LAYOUTS, type ArrangeLayout } from "@/agents/arrangeLayout";
+import { groupLayoutIn } from "@/agents/groupLayoutNow";
 import { closedGroup, renamedGroup, ungrouped, withMemberJoined, withMemberLeft } from "@/agents/groups";
 import { splitFamily } from "@/agents/linkGroup";
 import { pantheonForNewGroup } from "@/agents/naming";
@@ -497,7 +499,9 @@ function updateGroup(callerId: string, args: Record<string, unknown>): ToolResul
 /**
  * arrange_group: a group of the caller's canvas laid out as its menu's Arrange does (`arrangeWorkspace` with the group
  * alone), in `layout` or the user's setting; a group of groups lays out its groups. Its Undo puts back what the arrange
- * moved and was not moved again since. Nothing moved, nothing to tell.
+ * moved and was not moved again since. Nothing moved, nothing to tell. The answer names the layout the group stands in
+ * once arranged, as its ring ticks it (`groupLayoutIn`): a family's own, or the tree a Manager's team keeps whatever was
+ * asked; else the one it was laid out in.
  */
 function arrangeGroup(callerId: string, args: Record<string, unknown>): ToolResult {
   const g = t().group;
@@ -517,14 +521,16 @@ function arrangeGroup(callerId: string, args: Record<string, unknown>): ToolResu
   const name = group.name || group.id;
   if (!arrangeWorkspace(workspaceId, { only: [group.id], layout: layout as ArrangeLayout | undefined, undoable: true })) return said(g.still(name));
   const after = sceneAccess(workspaceId)?.elements() ?? before;
+  const now = groupLayoutIn(after, group.id, spawnedBy, isManagerNode);
+  const stands = now?.whose === "flowchart" ? "flowchart" : (now?.layout ?? layout ?? arrangeLayoutStore.getState().layout);
   agentChanged({
     agentId: callerId,
     workspaceId,
     nodeId: group.id,
-    text: messages(editMessages).change.groupArranged(actorOf(callerId), name, layout ?? ""),
+    text: messages(editMessages).change.groupArranged(actorOf(callerId), name, stands),
     undo: sceneUndo(workspaceId, before, after),
   });
-  return said(g.arranged(name, layout ?? ""));
+  return said(g.arranged(name, stands));
 }
 
 /** The `group` argument, trimmed; else its refusal. */

@@ -64,7 +64,7 @@ export const editMessages = defineMessages({
       `${actor} grouped ${groups > 0 ? `${groups} groups` : agents > 0 ? (agents === 1 ? "1 agent" : `${agents} agents`) : nodes === 1 ? "1 node" : `${nodes} nodes`} as "${title}"`,
     /** update_group: `what` is what `groupChanges` says it did. */
     groupUpdated: (actor: string, what: string) => `${actor} ${what}`,
-    /** arrange_group. `layout`: the one asked for, "" for the setting's. */
+    /** arrange_group. `layout`: the one the group stands in once arranged (a layout's key, or "flowchart"). */
     groupArranged: (actor: string, group: string, layout: string) => `${actor} arranged "${group}"${layout ? ` (${layout})` : ""}`,
     groupUngrouped: (actor: string, group: string) => `${actor} ungrouped "${group}"`,
     /** delete_group: `agents`, how many agents it closed. */

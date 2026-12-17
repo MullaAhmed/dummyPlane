@@ -1040,7 +1040,7 @@ describe("arrange_group", () => {
     const was = stood();
     const result = await call("batman", "arrange_group", { group: "API" });
     expect(result.isError).toBeUndefined();
-    expect(textOf(result)).toBe('Group "API" arranged. The user was told once and can put it back with Undo.');
+    expect(textOf(result)).toBe('Group "API" arranged (grid). The user was told once and can put it back with Undo.');
     const frame = elementOf(group.id);
     for (const id of MEMBERS) {
       expect(rectOf(elementOf(id))).not.toEqual(was[id]);
@@ -1054,7 +1054,7 @@ describe("arrange_group", () => {
     expect(elementOf("batman")).toBe(before.find((e) => e.id === "batman"));
     expect(writes).toBe(1);
     expect(agentChanged).toHaveBeenCalledTimes(1);
-    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: group.id, text: 'Batman arranged "API"' });
+    expect(lastChange()).toMatchObject({ agentId: "batman", workspaceId: "w1", nodeId: group.id, text: 'Batman arranged "API" (grid)' });
     expect(await lastChange().undo!()).toEqual({ done: true });
     expect(stood()).toEqual(was);
     expect(elementOf(group.id).customData).toEqual(group.customData);
@@ -1076,12 +1076,12 @@ describe("arrange_group", () => {
     expect(lastChange()).toMatchObject({ agentId: "chef", text: 'Chef arranged "API" (column)' });
   });
 
-  it("follows the user's Arrange layout setting when it is given none", async () => {
+  it("follows the user's Arrange layout setting when it is given none, and names it", async () => {
     arrangeLayoutStore.setState({ layout: "row" });
     const result = await call("batman", "arrange_group", { group: "API" });
-    expect(textOf(result)).toBe('Group "API" arranged. The user was told once and can put it back with Undo.');
+    expect(textOf(result)).toBe('Group "API" arranged (row). The user was told once and can put it back with Undo.');
     expect(elementOf("robin").y).toBe(elementOf("ace").y);
-    expect(lastChange().text).toBe('Batman arranged "API"');
+    expect(lastChange().text).toBe('Batman arranged "API" (row)');
   });
 
   it("says it is arranged already, and tells nobody, when called again", async () => {

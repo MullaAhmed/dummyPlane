@@ -7,6 +7,8 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -27,7 +29,9 @@ import { agentsStore, isAvailable, useAgents } from "./agentsStore";
 import { AGENTS, AGENTS_WITHOUT_OPTIONS, launchOrder } from "./catalog";
 import { noteLaunched } from "./defaultAgent";
 import { arrangeAs } from "./arrangeAs";
+import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
 import { ARRANGE_LAYOUTS, type ArrangeLayout } from "./arrangeLayout";
+import { layoutShown } from "./groupLayoutNow";
 import { agentsMessages } from "./messages";
 import { addAgentToGroup, isNest, setGroupPantheon } from "./groups";
 import { NamesMenu } from "./NamesMenu";
@@ -39,6 +43,25 @@ import { SpecialityMenu } from "./SpecialityMenu";
 function arrangeGroupAs(groupId: string, layout: ArrangeLayout) {
   const workspaceId = workspacesStore.getState().activeId;
   if (workspaceId) arrangeAs(workspaceId, { kind: "group", id: groupId }, layout);
+}
+
+/**
+ * "Arrange"'s layouts, the one the group stands in ticked (./groupLayoutNow.ts), never the canvas's setting; none for a
+ * group that keeps none. Read as the submenu opens: it renders only then.
+ */
+function GroupLayouts({ groupId }: { groupId: string }) {
+  const layouts = useMessages(shellMessages).settings.arrangeLayouts;
+  const workspaceId = workspacesStore.getState().activeId;
+  const ticked = workspaceId ? layoutShown(workspaceId, { kind: "group", id: groupId }, arrangeLayoutStore.getState().layout).layout : null;
+  return (
+    <DropdownMenuRadioGroup value={ticked ?? ""}>
+      {ARRANGE_LAYOUTS.map((layout) => (
+        <DropdownMenuRadioItem key={layout} value={layout} onSelect={() => arrangeGroupAs(groupId, layout)}>
+          {layouts[layout]}
+        </DropdownMenuRadioItem>
+      ))}
+    </DropdownMenuRadioGroup>
+  );
 }
 
 /** "Link a Fleet" of a group, Generic without a type id; a failure is said as the other creations say it. */
@@ -56,7 +79,6 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
   const fleetTypesText = useMessages(fleetTypesMessages);
   // The repo's fleet types: with none, "Link a Fleet" links a Generic fleet at once, as it always did.
   const fleetTypes = useFleetTypeChoices();
-  const layouts = useMessages(shellMessages).settings.arrangeLayouts;
   const [open, setOpen] = useState(false);
   // Rename hands the keyboard to the label's name field once the menu has closed: focus must not come back then.
   const renaming = useRef(false);
@@ -108,6 +130,7 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
             </DropdownMenuSub>
         );
       // Its members inside its frame in a layout of the list, this once (the tree: who opened whom, downward, src/agents/arrangeTree.ts); one undo.
+      // The layout it stands in ticked (`GroupLayouts`).
       case "group.arrange":
         return (
           <DropdownMenuSub>
@@ -116,11 +139,7 @@ export function GroupMenu({ groupId, trigger }: { groupId: string; trigger?: Rea
               {t.groupMenu.arrange}
             </DropdownMenuSubTrigger>
             <DropdownMenuSubContent data-arrange-layouts>
-              {ARRANGE_LAYOUTS.map((layout) => (
-                <DropdownMenuItem key={layout} onSelect={() => arrangeGroupAs(groupId, layout)}>
-                  {layouts[layout]}
-                </DropdownMenuItem>
-              ))}
+              <GroupLayouts groupId={groupId} />
             </DropdownMenuSubContent>
           </DropdownMenuSub>
         );

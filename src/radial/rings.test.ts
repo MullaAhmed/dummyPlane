@@ -3,8 +3,11 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { ClipboardPaste, Group, Ungroup as UngroupIcon } from "lucide-react";
 import type { ExcalidrawImperativeAPI } from "@excalidraw/excalidraw/types";
+import type { ExcalidrawElement } from "@excalidraw/excalidraw/element/types";
 import { canvasStore } from "@/canvas/canvasStore";
-import { toStoredKind } from "@/canvas/nodeElement";
+import { createGroupFrame, withArrangedLayout } from "@/canvas/groups";
+import { forgetScene, rememberScene } from "@/canvas/sceneCache";
+import { createNodeElement, toStoredKind } from "@/canvas/nodeElement";
 import { labelOf, type CommandContext } from "@/commands/command";
 import { COMMANDS } from "@/commands/registry";
 import { agentsStore } from "@/agents/agentsStore";
@@ -179,7 +182,50 @@ describe("the rings", () => {
     expect(lines.map((line) => line.short)).toEqual(LAYOUTS);
     expect(lines.every((line) => line.enabled && !line.opens && line.reason === null)).toBe(true);
     arrangeLayoutStore.setState({ layout: "grid" });
-    expect(petalLines(RINGS.group[5]!).filter((line) => line.marked).map((line) => line.label)).toEqual(["Grid"]);
+  });
+
+  it("marks a group's own layout on its Arrange, never the canvas's setting it does not use (2026-12-17: Thor's flowchart ticked Grid)", async () => {
+    arrangeLayoutStore.setState({ layout: "grid" });
+    await nodesStore.getState().create("robin", {
+      workspaceId: "w1",
+      kind: "terminal",
+      payload: { title: "Robin", name: "Robin", agent: "claude", cwd: "C:/code", shell: "default", command: "", spawnedBy: "batman" },
+    });
+    const terminal = (id: string, x: number) => ({ ...(createNodeElement("terminal", { x, y: 0 }) as unknown as ExcalidrawElement), id, frameId: "g1" }) as ExcalidrawElement;
+    const frame = (arranged?: string) => {
+      const made = { ...(createGroupFrame({ x: -50, y: -50, width: 2000, height: 600 }, "Batman's sub-agents", { role: "general", pantheon: "dc" }) as unknown as ExcalidrawElement), id: "g1" };
+      return { ...made, customData: arranged ? withArrangedLayout(made.customData, arranged as never) : made.customData } as ExcalidrawElement;
+    };
+    const showing = (elements: readonly ExcalidrawElement[]) => rememberScene("w1", elements, {} as never, {}, []);
+    const ticked = (slot: RingSlot) => petalLines(slot).filter((line) => line.marked).map((line) => line.label);
+    const notes = (slot: RingSlot) => petalLines(slot).map((line) => line.note);
+    const viaTerminal = ARCS.terminal.find((slot) => slot.short === "arrange")!;
+    const dropRobin = () => {
+      const { robin: _robin, ...rest } = nodesStore.getState().nodes;
+      nodesStore.setState({ nodes: rest });
+    };
+    try {
+      // Batman's family, in the spawn flowchart: the tree ticked, said to be its flowchart; Grid is the canvas's.
+      showing([terminal("batman", 0), terminal("robin", 900), frame()]);
+      for (const slot of [RINGS.group[5]!, viaTerminal]) {
+        expect(ticked(slot)).toEqual(["Tree"]);
+        expect(notes(slot)).toEqual(["the canvas's saved layout", null, null, null, null, null, "this group's flowchart"]);
+      }
+      // Laid out by its own Arrange in 2 columns: those, kept as its agents open and close.
+      showing([terminal("batman", 0), terminal("robin", 900), frame("columns-2")]);
+      expect(ticked(RINGS.group[5]!)).toEqual(["2 columns"]);
+      expect(notes(RINGS.group[5]!)).toEqual(["the canvas's saved layout", null, null, "this group's layout", null, null, null]);
+      // Agents in no family keep no layout: nothing ticked.
+      dropRobin();
+      showing([terminal("batman", 0), frame()]);
+      expect(ticked(RINGS.group[5]!)).toEqual([]);
+      // The canvas's ring still ticks the setting, the saved layout.
+      expect(ticked(RINGS.canvas[5]!)).toEqual(["Grid"]);
+      expect(notes(RINGS.canvas[5]!)[0]).toBe("the saved layout");
+    } finally {
+      forgetScene("w1");
+      dropRobin();
+    }
   });
 
   it("keeps the list of layouts for the palette's Arrange as… and Arrange the group as…, which ask and arrange nothing", async () => {

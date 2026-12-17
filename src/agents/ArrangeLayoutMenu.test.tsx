@@ -3,11 +3,13 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
+import { forgetScene, rememberScene } from "@/canvas/sceneCache";
 import { requestUi } from "@/commands/uiRequests";
 import { arrangeAs, type ArrangeTarget } from "./arrangeAs";
 import { ArrangeLayoutMenu } from "./ArrangeLayoutMenu";
 
 vi.mock("./arrangeAs", () => ({ arrangeAs: vi.fn() }));
+vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { NEVER: "never", IMMEDIATELY: "immediately" } }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -54,9 +56,27 @@ describe("the layout list", () => {
     expect(document.activeElement).toBe(items()[4]);
   });
 
+  it("ticks a group's own layout, never the canvas's setting: the one its Arrange gave it, the tree for its family's flowchart, none when it keeps none", async () => {
+    arrangeLayoutStore.setState({ layout: "grid" });
+    const checked = () => items().map((i) => i.getAttribute("aria-checked") === "true");
+    const showing = (arranged?: string) =>
+      rememberScene("w1", [{ id: "g1", type: "frame", isDeleted: false, customData: { dummyplane: { kind: "group", role: "general", pantheon: "greek", ...(arranged ? { arranged } : {}) } } }] as never, {} as never, {}, []);
+    try {
+      showing("columns-2");
+      await ask({ kind: "group", id: "g1" });
+      expect(checked()).toEqual([false, false, false, true, false, false, false]);
+      await key(document.activeElement!, "Escape");
+      showing();
+      await ask({ kind: "group", id: "g1" });
+      expect(checked()).toEqual([false, false, false, false, false, false, false]);
+    } finally {
+      forgetScene("w1");
+    }
+  });
+
   it("moves with Up and Down and picks with Enter: the layout, for the target it was asked for, once, and closes", async () => {
     arrangeLayoutStore.setState({ layout: "row" });
-    const target: ArrangeTarget = { kind: "group", id: "g1" };
+    const target: ArrangeTarget = { kind: "selection", only: ["a", "b"] };
     await ask(target);
     expect(document.activeElement).toBe(items()[1]);
     await key(document.activeElement!, "ArrowDown");

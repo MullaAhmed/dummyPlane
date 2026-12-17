@@ -18,8 +18,14 @@ export const radialMessages = defineMessages(
     more: "More",
     /** Why the selection ring's Arrange is greyed for drawings alone. */
     drawingsStay: "drawings stay where they are",
-    /** Under the name of the layout marked in Arrange's arc, in the hub: the one of Settings → Arrange layout. */
+    /** Under the name of the layout marked in Arrange's arc, in the hub: the one of Settings → Arrange layout (the canvas's, a selection's). */
     savedLayout: "the saved layout",
+    /** A group's Arrange: under the layout the group's own Arrange gave it, which it keeps as its agents open and close. */
+    groupLayout: "this group's layout",
+    /** A group's Arrange: under the tree, marked for a family laid out as the spawn flowchart (sub-agents right of their spawner). */
+    groupFlowchart: "this group's flowchart",
+    /** A group's Arrange: under the saved layout when the group stands in another one, or in none. */
+    canvasLayout: "the canvas's saved layout",
     /** Under the name of the agent marked in Other agent's arc, in the hub: the one of the canvas ring's first wedge. */
     defaultAgent: "the default agent",
     /** The name under a wedge's icon: a word or two, the room is small. The hub tells the full name. */

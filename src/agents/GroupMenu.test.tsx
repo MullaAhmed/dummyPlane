@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { expect, it, vi } from "vitest";
 import { mockIPC } from "@tauri-apps/api/mocks";
 import { canvasStore } from "@/canvas/canvasStore";
+import { forgetScene, rememberScene } from "@/canvas/sceneCache";
 import { GroupMenu } from "./GroupMenu";
 import { workspacesStore } from "@/store/workspaces";
 import { arrangeLayoutStore } from "@/app/arrangeLayoutSetting";
@@ -101,6 +102,7 @@ it("lists the seven layouts under Arrange, and arranges the group once in the on
   canvasStore.setState({ frames: [frame(false)] as never });
   workspacesStore.setState({ activeId: "w1" });
   arrangeLayoutStore.setState({ layout: "column" });
+  rememberScene("w1", [{ id: "g", type: "frame", isDeleted: false, customData: { dummyplane: { kind: "group", role: "general", pantheon: "greek", arranged: "columns-3" } } }] as never, {} as never, {}, []);
   const host = document.createElement("div");
   document.body.append(host);
   const root = createRoot(host);
@@ -111,13 +113,16 @@ it("lists the seven layouts under Arrange, and arranges the group once in the on
   const trigger = [...document.querySelectorAll<HTMLElement>('[data-slot="dropdown-menu-sub-trigger"]')].find((i) => i.textContent === "Arrange")!;
   expect(trigger).toBeDefined();
   await act(async () => void trigger.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true })));
-  const layouts = () => [...document.querySelectorAll<HTMLElement>('[data-arrange-layouts] [role="menuitem"]')];
+  const layouts = () => [...document.querySelectorAll<HTMLElement>('[data-arrange-layouts] [role="menuitemradio"]')];
   expect(layouts().map((i) => i.textContent)).toEqual(["Grid", "One row", "One column", "2 columns", "3 columns", "4 columns", "Tree"]);
+  // The layout the group stands in ticked (its own Arrange gave it 3 columns), never the canvas's setting ("column" here).
+  expect(layouts().map((i) => i.getAttribute("aria-checked"))).toEqual(["false", "false", "false", "false", "true", "false", "false"]);
   await act(async () => layouts()[6].click());
   expect(arrangeWorkspace).toHaveBeenLastCalledWith("w1", { only: ["g"], layout: "tree", undoable: true });
   // For this group, this once: not the setting the Settings row and Auto-arrange read.
   expect(arrangeLayoutStore.getState().layout).toBe("column");
   expect(setSetting).not.toHaveBeenCalled();
+  forgetScene("w1");
   await act(async () => root.unmount());
   document.body.replaceChildren();
 });
