@@ -20,12 +20,17 @@
  *   a selected cell's text in it, whatever color the program chose.
  * - The scrollbar is the light color at the alphas of the app's own scrollbar
  *   thumbs (index.css): 28%, 44% under the pointer, 55% while dragged.
+ * - Over a frosted body (./frost.ts) a bright picture shows through, and the colors above are for the opaque body:
+ *   given the ground (the Terminal opacity, the Dim, plain or a picture), `terminalThemeFor` lifts each color that
+ *   no longer reads 4.5:1 toward the light color, the least that holds, and leaves the others as they are
+ *   (src/theme/terminalInk.ts). The palette's own theme, the one this file holds, is what the tests above read.
  *
  * terminalTheme.test.ts recomputes every ratio from these values.
  */
 import type { ITheme } from "@xterm/xterm";
 import type { StoreApi } from "zustand";
 import type { ThemeChoice } from "@/app/theme";
+import { liftTerminalTheme, LIFTED_INKS, terminalInkKey, type TerminalGround, type TerminalGroundFeed, type TerminalInkLook } from "@/theme/terminalInk";
 
 /** Every color xterm draws with, but the overview ruler (off) and the 256-color cube (xterm's, by index). */
 export type TerminalTheme = Required<Omit<ITheme, "overviewRulerBorder" | "extendedAnsi">>;
@@ -91,9 +96,30 @@ const TERMINAL_THEMES: Record<ThemeChoice, TerminalTheme> = {
   expressive: { ...EXPRESSIVE },
 };
 
-/** A copy: xterm and its callers may keep or change the object they are given. */
-export function terminalThemeFor(palette: ThemeChoice): TerminalTheme {
-  return { ...TERMINAL_THEMES[palette] };
+const looks = new Map<string, TerminalInkLook<TerminalTheme>>();
+
+/** The palette's theme held at 4.5:1 over a ground; the same look, kept, for the same ground, so a follower can tell nothing changed. */
+export function terminalLookFor(palette: ThemeChoice, ground: TerminalGround): TerminalInkLook<TerminalTheme> {
+  const key = terminalInkKey(palette, ground);
+  let look = looks.get(key);
+  if (!look) {
+    if (looks.size > 400) looks.clear();
+    looks.set(key, (look = liftTerminalTheme(TERMINAL_THEMES[palette], palette, ground)));
+  }
+  return look;
+}
+
+/**
+ * A copy: xterm and its callers may keep or change the object they are given. With a ground, the colors that would
+ * not read over it lifted; without, the palette's own (the opaque body's).
+ */
+export function terminalThemeFor(palette: ThemeChoice, ground?: TerminalGround): TerminalTheme {
+  return { ...(ground ? terminalLookFor(palette, ground).theme : TERMINAL_THEMES[palette]) };
+}
+
+/** What a look writes of a theme, to tell whether two grounds give a terminal the same colors: lifts differ, a floor's clamp does not. */
+function signatureOf(palette: ThemeChoice, look: TerminalInkLook<TerminalTheme>): string {
+  return `${palette}|${LIFTED_INKS.map((name) => look.theme[name]).join("")}`;
 }
 
 /** What xterm takes from the palette: its colours, and whether its ground may be translucent. */
@@ -110,11 +136,11 @@ export interface XtermColors {
  * the subagents' transcripts and the legibility tests read its background.
  */
 /**
- * Terminals are frosted in every palette (the one gate, ./frost.ts). A palette that opts out there gets its opaque
- * options back here: allowTransparency off and the theme's own background.
+ * Terminals are frosted in every palette (the one gate, ./frost.ts). With a `ground`, the colours are lifted for it
+ * (terminalThemeFor).
  */
-export function xtermOptionsFor(palette: ThemeChoice): XtermColors {
-  const theme = terminalThemeFor(palette);
+export function xtermOptionsFor(palette: ThemeChoice, ground?: TerminalGround): XtermColors {
+  const theme = terminalThemeFor(palette, ground);
   return { allowTransparency: true, theme: { ...theme, background: `${theme.background}00` } };
 }
 
@@ -125,19 +151,38 @@ export function xtermOptionsFor(palette: ThemeChoice): XtermColors {
  * the WebGL renderer reads it, in its glyph atlas, which it builds again on any
  * option change. It goes first, so the theme's change builds the atlas with
  * both. Returns the unsubscribe function.
+ *
+ * With a `ground`, they follow it too: when the Terminal opacity, the Dim or the ground changes, each terminal gets
+ * the colors lifted for it, without being made again. A theme goes only to terminals whose colors would differ (xterm
+ * builds its glyph atlas again on every theme, and a slider drag fires at every step).
  */
 export function followPalette<S extends { choice: ThemeChoice }>(
   store: StoreApi<S>,
   terminals: () => Iterable<{ options: { theme?: ITheme; allowTransparency?: boolean } }>,
+  ground?: TerminalGroundFeed,
 ): () => void {
-  return store.subscribe((state, previous) => {
-    if (state.choice === previous.choice) return;
+  const signature = () => {
+    const { choice } = store.getState();
+    return ground ? signatureOf(choice, terminalLookFor(choice, ground.read())) : choice;
+  };
+  let applied = signature();
+  const follow = () => {
+    const now = signature();
+    if (now === applied) return;
+    applied = now;
+    const { choice } = store.getState();
     for (const term of terminals()) {
-      const { allowTransparency, theme } = xtermOptionsFor(state.choice);
+      const { allowTransparency, theme } = xtermOptionsFor(choice, ground?.read());
       if ((term.options.allowTransparency ?? false) !== allowTransparency) term.options.allowTransparency = allowTransparency;
       term.options.theme = theme;
     }
-  });
+  };
+  const stopStore = store.subscribe(follow);
+  const stopGround = ground?.subscribe(follow);
+  return () => {
+    stopStore();
+    stopGround?.();
+  };
 }
 
 export { TERMINAL_THEMES };

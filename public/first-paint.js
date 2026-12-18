@@ -12,7 +12,7 @@
   var schemes = { calm: "light", expressive: "dark" };
   // Each palette's canvas and pane (glass.ts), and its floors.
   var glass = {
-    calm: { canvas: [237, 227, 204], pane: [247, 242, 232], dim: 0.55, terminal: 0.7 },
+    calm: { canvas: [237, 227, 204], pane: [247, 242, 232], dim: 0.55, terminal: 0.85 },
     expressive: { canvas: [14, 16, 22], pane: [20, 22, 29], dim: 0.45, terminal: 0.5 },
   };
   var pictures = { aurora: true, dusk: true, tide: true, graphite: true, image: true };

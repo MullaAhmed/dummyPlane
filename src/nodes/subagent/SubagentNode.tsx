@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, type CSSProperties } from "react";
+import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import { Bot, Link, X } from "lucide-react";
 import { usePalette } from "@/app/theme";
 import { useCanvas } from "@/canvas/canvasStore";
@@ -14,6 +14,7 @@ import { frameStyle, NODE_FRAME } from "@/nodes/terminal/frame";
 import { STATUS_TEXT } from "@/nodes/terminal/StatusPill";
 import { StatusDot } from "@/nodes/terminal/StatusDot";
 import { terminalThemeFor, type TerminalTheme } from "@/nodes/terminal/terminalTheme";
+import { useTerminalGround } from "@/app/ground";
 import type { SubagentLine } from "./ipc";
 import { subagentMessages } from "./messages";
 import { subagentNodesStore, useSubagentEntry, useSubagentNode } from "./store";
@@ -111,6 +112,9 @@ export function SubagentNode({ nodeId }: { nodeId: string }) {
     return !!frameId && s.frames.some((f) => f.id === frameId && f.group?.folded);
   });
   const palette = usePalette();
+  // Its ink is the terminal's, lifted as the terminals' are over the ground (a finished transcript is all bright black).
+  const ground = useTerminalGround();
+  const theme = useMemo(() => terminalThemeFor(palette, ground), [palette, ground]);
   const scrollRef = useRef<HTMLDivElement>(null);
   const stuck = useRef(true);
   const lines = entry?.lines;
@@ -137,7 +141,7 @@ export function SubagentNode({ nodeId }: { nodeId: string }) {
       data-subagent={entry?.agentId ?? ""}
       data-state={done ? "done" : "running"}
       className={cn(NODE_FRAME, "bg-dp-terminal font-mono")}
-      style={{ ...frameStyle(selected, false), ...inks(terminalThemeFor(palette), done) }}
+      style={{ ...frameStyle(selected, false), ...inks(theme, done) }}
     >
       {/* No native title on the header: it showed over the Close hint. A long name carries its own; the task line's tooltip says the rest. */}
       <NodeHeader className="font-sans text-dp-text">

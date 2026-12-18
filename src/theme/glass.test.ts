@@ -56,8 +56,8 @@ describe("the ranges", () => {
     expect([clampTerminalOpacity(Number.NaN), clampTerminalOpacity("0.9"), clampTerminalOpacity(undefined)]).toEqual([0.85, 0.85, 0.85]);
     expect([TERMINAL_OPACITY_MIN, TERMINAL_OPACITY_MAX, DEFAULT_TERMINAL_OPACITY, TERMINAL_OPACITY_VAR]).toEqual([0.5, 1, 0.85, "--dp-terminal-opacity"]);
     expect(tokens[TERMINAL_OPACITY_VAR]).toBe(String(DEFAULT_TERMINAL_OPACITY));
-    expect([EXPRESSIVE_GLASS.terminalOpacityMin, CALM_GLASS.terminalOpacityMin]).toEqual([0.5, 0.7]);
-    expect([terminalOpacityFor("expressive", 0.5), terminalOpacityFor("calm", 0.5), terminalOpacityFor("calm", 0.9)]).toEqual([0.5, 0.7, 0.9]);
+    expect([EXPRESSIVE_GLASS.terminalOpacityMin, CALM_GLASS.terminalOpacityMin]).toEqual([0.5, 0.85]);
+    expect([terminalOpacityFor("expressive", 0.5), terminalOpacityFor("calm", 0.5), terminalOpacityFor("calm", 0.9)]).toEqual([0.5, 0.85, 0.9]);
   });
 
   it("holds a picture's Dim to each palette's floor: Expressive's 45 %, Calm's 55 %", () => {

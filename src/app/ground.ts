@@ -1,3 +1,4 @@
+import { useMemo } from "react";
 import { createStore, useStore } from "zustand";
 import { messages } from "@/i18n";
 import { getSetting, setSetting } from "@/ipc/db";
@@ -22,6 +23,7 @@ import {
   TERMINAL_OPACITY_VAR,
   terminalOpacityFor,
 } from "@/theme/glass";
+import type { TerminalGround, TerminalGroundFeed } from "@/theme/terminalInk";
 import type { ThemeChoice } from "./theme";
 import { appMessages } from "./messages";
 
@@ -65,7 +67,7 @@ export const DEFAULT_DIM = 0.45;
 export const GROUND_BLUR_MAX = 40;
 export const DEFAULT_BLUR = 0;
 /**
- * Frost, in px, Opacity, 0.55 to 1, and the terminal's own opacity, 0.50 to 1 (Calm's terminals never under 0.70): the
+ * Frost, in px, Opacity, 0.55 to 1, and the terminal's own opacity, 0.50 to 1 (Calm's terminals never under 0.85): the
  * panes' blur and tint and how much a terminal's body lets through (src/theme/glass.ts holds the ranges and what they
  * become).
  */
@@ -151,9 +153,32 @@ function paletteOf(root: HTMLElement): ThemeChoice {
 }
 
 /** What the background draws: the image that could not be read gives way to the default. */
-function shownGround(): GroundId {
-  const { settings, failed } = groundStore.getState();
+function shownIn({ settings, failed }: GroundState): GroundId {
   return settings.id === "image" && failed !== null && failed === settings.file ? DEFAULT_GROUND : settings.id;
+}
+
+function shownGround(): GroundId {
+  return shownIn(groundStore.getState());
+}
+
+/**
+ * What a terminal's colours are held to (src/theme/terminalInk.ts): the Terminal opacity and the Dim the user set (held
+ * to the palette's floors there), and whether the background drawn is plain.
+ */
+export function terminalGround(): TerminalGround {
+  const state = groundStore.getState();
+  return { opacity: state.settings.terminalOpacity, dim: state.settings.dim, plain: shownIn(state) === PLAIN_GROUND };
+}
+
+/** The same, with a way to hear of a change: the terminals' follower reads it (src/nodes/terminal/terminalTheme.ts). */
+export const terminalGroundFeed: TerminalGroundFeed = { read: terminalGround, subscribe: (listener) => groundStore.subscribe(listener) };
+
+/** The same, for a component (a subagent's transcript is a terminal's body): it draws again only when one of the three changes. */
+export function useTerminalGround(): TerminalGround {
+  const opacity = useStore(groundStore, (state) => state.settings.terminalOpacity);
+  const dim = useStore(groundStore, (state) => state.settings.dim);
+  const plain = useStore(groundStore, (state) => shownIn(state) === PLAIN_GROUND);
+  return useMemo(() => ({ opacity, dim, plain }), [opacity, dim, plain]);
 }
 
 /**

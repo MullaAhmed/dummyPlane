@@ -61,7 +61,7 @@ export const TERMINAL_OPACITY_VAR = "--dp-terminal-opacity";
 
 /** WCAG's floors, and the room kept over them for the browser's own 8-bit rounding of each layer it composes. */
 const MARGIN = 0.02;
-const TEXT_FLOOR = 4.5 + MARGIN;
+export const TEXT_FLOOR = 4.5 + MARGIN;
 const BOUNDARY_FLOOR = 3 + MARGIN;
 
 type RGB = readonly [number, number, number];
@@ -96,7 +96,7 @@ export interface GlassScheme {
   marks: Record<MarkToken, string>;
   /** The least Dim over a picture: the scrim under which every role and mark can still be held at the Opacity floor. */
   dimMin: number;
-  /** The least opacity of a terminal's body: where the terminal's ink still holds 4.5:1 over the brightest picture. */
+  /** The least opacity of a terminal's body: where its ink holds 4.5:1 over the brightest picture and the lifts that keep every colour at it leave the hues apart (terminalInk.ts). */
   terminalOpacityMin: number;
 }
 
@@ -126,7 +126,9 @@ export const EXPRESSIVE_GLASS: GlassScheme = {
 /**
  * Calm's glass: a cream pane (its surface) with veils of the deep green ink, its worst picture black under the cream
  * scrim. Its Dim floor is higher than Expressive's: under 55% the bare pane over a black picture holds the marks under
- * 3:1 at the Opacity floor. Its terminals are dark under a cream ink: their body keeps 70% at least.
+ * 3:1 at the Opacity floor. Its terminals are dark under a cream ink, which a bright picture or the cream canvas shows
+ * through: their body keeps 85% at least. Under it the lifts that hold every colour at 4.5:1 (terminalInk.ts) take the
+ * hues within 0.05 of each other in OKLab (0.047 at 80%, 0.009 at 70%), and the colours turn to cream.
  */
 export const CALM_GLASS: GlassScheme = {
   name: "calm",
@@ -140,7 +142,7 @@ export const CALM_GLASS: GlassScheme = {
   dangerOnSoft: 0.7,
   marks: { "--dp-wait-mark": "#7A5418", "--dp-ok-mark": "#356A44", "--dp-danger-mark": "#9A3B2C" },
   dimMin: 0.55,
-  terminalOpacityMin: 0.7,
+  terminalOpacityMin: 0.85,
 };
 
 /** Each palette's glass. */

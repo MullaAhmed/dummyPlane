@@ -978,9 +978,55 @@ describe("a frosted terminal's ink reads over any background, down to the least 
     const figure = (palette: ThemeChoice, opacity: number) => contrast(TERMINAL_THEMES[palette].foreground, blend(grounds(palette)["white picture"], cssBlock(tokens, PALETTES[palette])["--dp-terminal"], opacity));
     expect(figure("expressive", 0.5)).toBeCloseTo(7.4, 1);
     expect(figure("expressive", 0.85)).toBeCloseTo(14.9, 1);
-    // Calm's cream ink on its green body: 3.0:1 at 50 %, which is why its floor is 70 %.
+    // Calm's cream ink on its green body: 3.0:1 at 50 %, which is why its floor is no lower than 70 %; the lifts of the other colours want 85 % (below).
     expect(figure("calm", 0.5)).toBeLessThan(4.5);
     expect(figure("calm", 0.7)).toBeCloseTo(4.9, 1);
     expect(figure("calm", 0.85)).toBeCloseTo(7.8, 1);
+  });
+
+  for (const palette of ["calm", "expressive"] as const) {
+    it(`${palette}: every ANSI colour but black reads 4.5:1 on the frosted body over any picture and the plain canvas, at every Terminal opacity and Dim (src/theme/terminalInk.ts)`, async () => {
+      const { TERMINAL_THEMES } = await import("@/nodes/terminal/terminalTheme");
+      const { LIFTED_INKS, liftTerminalTheme } = await import("@/theme/terminalInk");
+      const { canvas, dimMin, terminalOpacityMin } = GLASS_SCHEMES[palette];
+      const body = cssBlock(tokens, PALETTES[palette])["--dp-terminal"];
+      const base = TERMINAL_THEMES[palette];
+      const names = ["foreground", ...LIFTED_INKS] as const;
+      let lifted = 0;
+      for (const dim of [dimMin, 0.65, 0.85]) {
+        const behind: Record<string, string> = {
+          "white picture": blend("#FFFFFF", canvas, dim),
+          "paper-white picture": blend("#F2F0EA", canvas, dim),
+          "black picture": blend("#000000", canvas, dim),
+        };
+        for (let opacity = terminalOpacityMin; opacity <= 1.0001; opacity += 0.05) {
+          const held = Math.round(opacity * 100) / 100;
+          for (const plain of [false, true]) {
+            const { theme } = liftTerminalTheme(base, palette, { opacity: held, dim, plain });
+            for (const [ground, hex] of Object.entries(plain ? { canvas } : behind)) {
+              const frosted = blend(hex, body, held);
+              for (const name of names) {
+                expect(contrast(theme[name], frosted), `${name} at ${held} over the ${ground}, Dim ${dim}`).toBeGreaterThanOrEqual(4.5);
+                if (theme[name] !== base[name]) lifted++;
+              }
+            }
+          }
+        }
+      }
+      // Expressive reads on its own colours over its dark canvas; Calm's cream canvas is a light ground too.
+      if (palette === "expressive") {
+        for (let opacity = 0.5; opacity <= 1.0001; opacity += 0.05) expect(liftTerminalTheme(base, palette, { opacity, dim: 1, plain: true }).theme, `plain at ${opacity}`).toEqual(base);
+      }
+      expect(lifted > 0, "some colour is lifted over a bright picture").toBe(true);
+    });
+  }
+
+  it("hands the lifted theme to every terminal, on open and live, and to a subagent's transcript, which is a terminal's body", () => {
+    const registry = readSource("nodes/terminal/registry.ts");
+    expect(registry).toContain("xtermOptionsFor(currentPalette(), terminalGround())");
+    expect(registry).toContain("followPalette(themeStore, () => Array.from(entries.values(), (entry) => entry.term), terminalGroundFeed)");
+    const subagent = readSource("nodes/subagent/SubagentNode.tsx");
+    expect(subagent).toContain("terminalThemeFor(palette, ground)");
+    expect(subagent).toContain("...inks(theme, done)");
   });
 });

@@ -99,6 +99,9 @@ vi.mock("@xterm/addon-webgl", () => ({
 vi.mock("@xterm/xterm/css/xterm.css", () => ({}));
 vi.mock("@tauri-apps/plugin-opener", () => ({ openUrl: vi.fn() }));
 vi.mock("@/app/theme", () => ({ currentPalette: () => "calm", themeStore: { subscribe: vi.fn() } }));
+// The ground the terminals' colours are held over (src/theme/terminalInk.ts): a picture at the user's Terminal opacity and Dim.
+const ground = vi.hoisted(() => ({ opacity: 0.8, dim: 0.5, plain: false }));
+vi.mock("@/app/ground", () => ({ terminalGround: () => ground, terminalGroundFeed: { read: () => ground, subscribe: vi.fn() } }));
 // What the palette gives xterm, marked so a test can tell it was passed through as it is.
 const xtermColors = vi.hoisted(() => ({ allowTransparency: true, theme: { background: "#0B0B0E00" } }));
 vi.mock("./terminalTheme", () => ({ followPalette: vi.fn(), xtermOptionsFor: vi.fn(() => xtermColors) }));
@@ -341,9 +344,9 @@ describe("WebGL", () => {
       return { id, element };
     });
 
-  it("opens xterm with the palette's options, a frosted ground's allowTransparency and translucent background included", () => {
+  it("opens xterm with the palette's options, a frosted ground's allowTransparency and translucent background included, its colours held over the ground", () => {
     const [{ id }] = mount(1);
-    expect(xtermOptionsFor).toHaveBeenCalledWith("calm");
+    expect(xtermOptionsFor).toHaveBeenCalledWith("calm", ground);
     expect(xtermOf(id)!.options).toMatchObject({ allowTransparency: true, theme: { background: "#0B0B0E00" } });
   });
 

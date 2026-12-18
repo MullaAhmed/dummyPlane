@@ -144,7 +144,7 @@ describe("Themes", () => {
     themeStore.setState({ choice: "expressive" });
   });
 
-  it("gives the panes their own group under the background: Frost, Opacity and Terminal opacity, for every ground, Calm's terminals held to 70 %", async () => {
+  it("gives the panes their own group under the background: Frost, Opacity and Terminal opacity, for every ground, Calm's terminals held to 85 %", async () => {
     themeStore.setState({ choice: "expressive" });
     groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS, imageUrl: null });
     let content = await show("themes");
@@ -169,8 +169,8 @@ describe("Themes", () => {
     // Calm: the same setting reads at its floor.
     themeStore.setState({ choice: "calm" });
     content = await show("themes");
-    expect(slider("glass-terminal-opacity")?.getAttribute("aria-valuetext")).toBe("70%");
-    expect(slider("glass-terminal-opacity")?.getAttribute("aria-valuemin")).toBe("0.7");
+    expect(slider("glass-terminal-opacity")?.getAttribute("aria-valuetext")).toBe("85%");
+    expect(slider("glass-terminal-opacity")?.getAttribute("aria-valuemin")).toBe("0.85");
     await act(async () => groundStore.setState({ settings: DEFAULT_GROUND_SETTINGS }));
     themeStore.setState({ choice: "expressive" });
   });

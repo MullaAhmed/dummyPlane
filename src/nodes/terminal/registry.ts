@@ -9,6 +9,7 @@ import { nodesStore, sessionOf } from "@/store/nodes";
 import { isRestarting, isRunning, statusOf, terminalStatusStore } from "@/store/terminalStatus";
 import { createAutostart } from "./autostart";
 import { currentPalette, themeStore } from "@/app/theme";
+import { terminalGround, terminalGroundFeed } from "@/app/ground";
 import { followPalette, xtermOptionsFor } from "./terminalTheme";
 import { clearDefaultCellGrounds } from "./webglFrost";
 import { watchDevicePixelRatio } from "./dprWatch";
@@ -60,8 +61,9 @@ let livePtys = new Set<string>();
 let measure: FontMeasure | null = null;
 let watchingScale = false;
 
-// Subscribed once for the module's life; a disposed terminal leaves `entries`, so nothing is kept alive.
-followPalette(themeStore, () => Array.from(entries.values(), (entry) => entry.term));
+// Subscribed once for the module's life; a disposed terminal leaves `entries`, so nothing is kept alive. Its colours follow the
+// palette and the ground (the Terminal opacity, the Dim, plain or a picture), which lift what would stop reading (src/theme/terminalInk.ts).
+followPalette(themeStore, () => Array.from(entries.values(), (entry) => entry.term), terminalGroundFeed);
 
 // WebGL for the terminals on screen, within the browser's limit of contexts (./webglPool.ts).
 const webglPool = createWebglPool({
@@ -102,7 +104,7 @@ function create(nodeId: string): Entry {
     fontFamily: FONT_FAMILY,
     fontSize: BASE_FONT_SIZE,
     // Its colours, and in a palette whose terminals are frosted a ground left to the body's CSS (./frost.ts).
-    ...xtermOptionsFor(currentPalette()),
+    ...xtermOptionsFor(currentPalette(), terminalGround()),
     windowsPty: { backend: "conpty" },
     // OSC 8 hyperlinks (Claude Code's) open through the same door as the addon's, with no prompt (./links.ts).
     linkHandler: terminalLinkHandler,

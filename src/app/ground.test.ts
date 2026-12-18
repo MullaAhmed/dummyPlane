@@ -201,7 +201,7 @@ describe("the panes' glass on the root", () => {
     expect(value("--dp-text-3")).toBe(CALM_GLASS.roles["--dp-text-3"]);
   });
 
-  it("holds a terminal's opacity to the palette's floor: Calm's dark bodies never under 70 %", () => {
+  it("holds a terminal's opacity to the palette's floor: Calm's dark bodies never under 85 %", () => {
     groundStore.setState({ settings: { ...DEFAULT_GROUND_SETTINGS, terminalOpacity: 0.5 } });
     applyGround();
     expect(value("--dp-terminal-opacity")).toBe("0.5");
