@@ -314,8 +314,12 @@ describe("a table's head", () => {
     expect(kitCss).toMatch(/--dp-sticky-ground: var\(--dp-card\);/);
   });
 
-  it("scrolls with its rows on the glass panes, where the ground that hides them would show as a dark band", () => {
-    expect(kitCss).toMatch(/:root\[data-palette\] \.dp-table-container \.openui-table-head \{\s*position: static;\s*background-color: transparent;\s*\}/);
+  it("keeps its sticky head in every palette: no rule turns it static, and its ground is opaque in the panes and the cards", () => {
+    expect(kitCss).not.toMatch(/openui-table-head \{\s*position: static;/);
+    const indexCss = readSource("index.css");
+    // Glass or not, a pane's sticky ground is the opaque solid one, so rows passing under the head never show through it.
+    expect(indexCss).toMatch(/--dp-sticky-ground: var\(--dp-glass-solid\);/);
+    expect(indexCss).toMatch(/:root\[data-palette\] \.openui-card\.openui-card-card \{\s*--dp-sticky-ground: var\(--dp-glass-solid\);\s*\}/);
   });
 });
 

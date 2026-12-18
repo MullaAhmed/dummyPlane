@@ -26,7 +26,6 @@
 import type { ITheme } from "@xterm/xterm";
 import type { StoreApi } from "zustand";
 import type { ThemeChoice } from "@/app/theme";
-import { frostsTerminals } from "./frost";
 
 /** Every color xterm draws with, but the overview ruler (off) and the 256-color cube (xterm's, by index). */
 export type TerminalTheme = Required<Omit<ITheme, "overviewRulerBorder" | "extendedAnsi">>;
@@ -110,9 +109,12 @@ export interface XtermColors {
  * lays the tint and the blur, so the opacity the user sets changes CSS alone. The palette's theme is left as it is:
  * the subagents' transcripts and the legibility tests read its background.
  */
+/**
+ * Terminals are frosted in every palette (the one gate, ./frost.ts). A palette that opts out there gets its opaque
+ * options back here: allowTransparency off and the theme's own background.
+ */
 export function xtermOptionsFor(palette: ThemeChoice): XtermColors {
   const theme = terminalThemeFor(palette);
-  if (!frostsTerminals(palette)) return { allowTransparency: false, theme };
   return { allowTransparency: true, theme: { ...theme, background: `${theme.background}00` } };
 }
 
