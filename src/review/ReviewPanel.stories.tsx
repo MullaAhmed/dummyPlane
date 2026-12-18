@@ -42,7 +42,7 @@ export const Diff: Story = {
 /** Remarks written, waiting to be sent together. */
 export const Remarks: Story = {
   parameters: review(reviewIpc(), () =>
-    reviewStore.setState({ remarks: [{ path: "src/auth/session.ts", line: 13, side: "new", text: "const x = 1;", comment: "Set the cookie's max age too." } as never] }),
+    reviewStore.setState({ remarks: [{ file: "src/auth/session.ts", line: 13, lineText: "  setCookie(\"session\", session.token, { httpOnly: true, secure: true });", text: "Set the cookie's max age too." }] }),
   ),
 };
 /** Nothing changed. */

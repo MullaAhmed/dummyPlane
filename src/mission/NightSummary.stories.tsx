@@ -27,4 +27,4 @@ export const Set: Story = {};
 /** At work: the time left, nothing to change. */
 export const Running: Story = { parameters: fleet(() => running({ overnight: true, budgetMin: 480, permission: "work", tickets: { kind: "linear", team: "APP", label: "night" }, autoLaunch: true })) };
 /** The tickets come from the project's backlog. */
-export const Backlog: Story = { parameters: fleet(() => nightSet()) };
+export const Backlog: Story = { parameters: fleet(() => ({ ...nightSet(), tickets: { kind: "backlog" } })) };

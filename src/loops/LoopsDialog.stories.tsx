@@ -5,8 +5,8 @@ import { exampleLoops, seedLoops } from "@sb/fixtures/canvasLoops";
 import { requestUi } from "@/commands/uiRequests";
 import { LoopsDialog } from "./LoopsDialog";
 
-const world = (loops = exampleLoops(), running: string[] = []) =>
-  withFixtures({ agents: EXAMPLE_AGENTS, projects: exampleProjects(), apply: () => seedLoops(loops, running) });
+const world = (loops = exampleLoops(), running: string[] = [], stopped: Parameters<typeof seedLoops>[2] = {}) =>
+  withFixtures({ agents: EXAMPLE_AGENTS, projects: exampleProjects(), apply: () => seedLoops(loops, running, stopped) });
 
 const open = () => requestUi({ kind: "loops", instant: true });
 
@@ -21,7 +21,9 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 /** Loops: one running, one stopped, one off. */
-export const List: Story = { parameters: world(exampleLoops(), ["l1"]) };
+export const List: Story = { parameters: world(exampleLoops(), ["l1"], { l3: "runs" }) };
+/** A loop whose only agent is gone: what to do comes first. */
+export const NoAgent: Story = { parameters: world([{ ...exampleLoops()[0]!, targets: [] }]) };
 /** None yet. */
 export const Empty: Story = { parameters: world([]) };
 /** A long name. */

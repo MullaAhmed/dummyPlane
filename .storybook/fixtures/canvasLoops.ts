@@ -4,7 +4,7 @@
 import { loopsStore } from "@/loops/live";
 import { LOOPS_VERSION, type LoopDef } from "@/loops/model";
 import { LOOPS_KEY } from "@/loops/store";
-import { answerIpc, settings } from "../mocks/ipc";
+import { settings } from "../mocks/ipc";
 import { PROJECT_ID } from "./names";
 
 export const exampleLoops = (): LoopDef[] => [
@@ -13,14 +13,16 @@ export const exampleLoops = (): LoopDef[] => [
   { id: "l3", projectId: PROJECT_ID, name: "Fix lint", instruction: "Fix the lint errors.", targets: ["t-storm"], trigger: { kind: "output", text: "error" }, maxRuns: 3 },
 ];
 
-/** The store read, the loops of `running` on, `runs` of them done. */
-export function seedLoops(loops: LoopDef[], running: string[] = []) {
+/** The store read, the loops of `running` on; `stopped` ones say why they stopped. */
+export function seedLoops(loops: LoopDef[], running: string[] = [], stopped: Record<string, "runs" | "duration" | "manual"> = {}) {
   const saved = { version: LOOPS_VERSION, loops };
   settings.set(LOOPS_KEY, saved);
-  answerIpc({ list_node_projects: {} });
   loopsStore.setState({
     loops,
     loaded: true,
-    runtime: Object.fromEntries(running.map((id, i) => [id, { running: true, runs: 2 + i, startedAt: Date.now() - 18 * 60_000, stoppedBecause: null }])),
+    runtime: Object.fromEntries([
+      ...running.map((id, i) => [id, { running: true, runs: 2 + i, startedAt: Date.now() - 18 * 60_000, stoppedBecause: null }]),
+      ...Object.entries(stopped).map(([id, why]) => [id, { running: false, runs: 3, startedAt: null, stoppedBecause: why }]),
+    ]),
   });
 }

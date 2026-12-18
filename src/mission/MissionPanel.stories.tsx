@@ -20,9 +20,11 @@ import {
   overnight,
   planned,
   running,
+  seedBoard,
   seedFleet,
   task,
 } from "@sb/fixtures/canvas";
+import { stubCanvasApi } from "@sb/fixtures/shell";
 import { leftoversStore } from "./leftovers";
 import { refusedStore } from "./land";
 import type { Mission } from "./mission";
@@ -158,3 +160,17 @@ export const CodexPlan: Story = { parameters: fleet(() => planned(), [], { agent
 export const LongNames: Story = { parameters: fleet(longNames, RUNNING_AGENTS) };
 /** In a narrow node. */
 export const Narrow: Story = { render: () => <InNode width={320} /> };
+/** At work: who runs the team (its Manager) and the board its cards are on, each a press away. */
+export const RunBy: Story = { parameters: fleet(() => running({ manager: "t-storm", board: "b-1" }), RUNNING_AGENTS, {}, () => seedBoard("b-1", "Sign-in rework")) };
+/** The go-ahead with a board handed to the Fleet: which board the mission runs on. */
+export const PlanPicksBoard: Story = {
+  parameters: fleet(
+    () => planned(),
+    [],
+    {},
+    () => {
+      seedBoard("b-1", "Sign-in backlog", true);
+      stubCanvasApi([{ id: "b-1", type: "embeddable", isDeleted: false }]);
+    },
+  ),
+};

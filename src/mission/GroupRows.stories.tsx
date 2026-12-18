@@ -46,4 +46,4 @@ export const Merged: Story = { parameters: fleet(() => review({ commit: "a1b2c3d
 /** The merge conflicted: the files. */
 export const Conflict: Story = { parameters: fleet(() => review({ commit: "a1b2c3d", conflictAt: Date.now(), conflicts: ["src/auth.ts", "src/app.tsx"] })) };
 /** The commit took in files outside the reports folder. */
-export const Outside: Story = { parameters: fleet(() => review({ commit: "a1b2c3d", outside: ["notes/scratch.md"] })) };
+export const Outside: Story = { parameters: fleet(() => ({ ...review({ commit: "a1b2c3d", outside: ["notes/scratch.md"] }), folders: { reports: "docs/missions/sign-in" } })) };

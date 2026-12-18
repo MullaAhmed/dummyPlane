@@ -54,5 +54,11 @@ export const Waiting: Story = { parameters: world([{ ...claude, state: "waiting"
 export const Shell: Story = { args: { nodeId: "t-shell" }, parameters: world([{ id: "t-shell", name: "Shell", agent: "shell", state: "ready" }]) };
 /** A Fleet. */
 export const Fleet: Story = { args: { nodeId: FLEET_ID }, parameters: world([], false, () => seedFleet(planned())) };
+/** Started from a preset: its values, named as the preset's. */
+export const FromPreset: Story = { parameters: world([{ ...claude, payload: { presetId: "a3" } }], true) };
+/** The preset it named is gone. */
+export const DeletedPreset: Story = { parameters: world([{ ...claude, payload: { presetId: "gone" } }], true) };
+/** A sub-agent: what its spawner picked. */
+export const SubAgent: Story = { parameters: world([{ ...claude, payload: { extras: { skills: ["code-review"], mcpServers: ["dummyplane"], plugins: [] } } }]) };
 /** A long name. */
 export const LongName: Story = { parameters: world([{ ...claude, name: LONG_TEXT }]) };

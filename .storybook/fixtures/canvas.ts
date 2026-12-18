@@ -249,3 +249,17 @@ export function seedFleet(value: Mission | undefined, options: { id?: string; na
   agentActivityStore.setState((s) => ({ activities: { ...s.activities, [id]: { activity: options.activity ?? "idle", since: ago(3) } } }));
   canvasStore.setState((s) => ({ nodeIds: s.nodeIds.includes(id) ? s.nodeIds : [...s.nodeIds, id] }));
 }
+
+/** A Kanban board on the canvas, handed to the Fleet ("Plan with the fleet") when `handed`. */
+export function seedBoard(id: string, title: string, handed = false) {
+  nodesStore.setState((s) => ({
+    nodes: {
+      ...s.nodes,
+      [id]: {
+        workspaceId: WORKSPACE_ID,
+        kind: "kanban",
+        payload: { title, columns: [{ id: "todo", title: "To do", cardIds: [] }], cards: {}, ...(handed ? { orchestrator: { nodeId: FLEET_ID, columnId: "todo" } } : {}) },
+      },
+    },
+  }));
+}

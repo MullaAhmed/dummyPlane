@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { LONG_TEXT, withFixtures, type AgentSeed } from "@sb/fixtures";
+import { member, running, seedFleet } from "@sb/fixtures/canvas";
 import { seedView } from "@sb/fixtures/canvasScene";
 import { canvasStore } from "@/canvas/canvasStore";
 import type { Step } from "@/nodes/steps";
@@ -46,3 +47,17 @@ export const Failed: Story = { parameters: world([{ title: "Plan", state: "fait"
 export const Reported: Story = { parameters: world(STEPS, { state: "done" }) };
 /** More steps than fit: long titles cut. */
 export const Many: Story = { parameters: world(Array.from({ length: 12 }, (_, i) => ({ title: `${LONG_TEXT.slice(0, 30)} ${i}`, state: i < 3 ? "fait" : i === 3 ? "en_cours" : "a_venir" }) as Step)) };
+/** A mission agent's budget: a bar between the terminal and its steps. */
+const budget = (budgetMin: number) =>
+  withFixtures({
+    agents: [{ id: "t-hulk", name: "Hulk", state: "working", payload: { steps: STEPS } }],
+    apply: () => {
+      seedView();
+      canvasStore.setState({ nodeRects: { "t-hulk": { x: 40, y: 0, width: 640, height: 60 } } });
+      seedFleet(running({ members: [member("Hulk", "Session cookie", { budgetMin })], queue: [] }));
+    },
+  });
+/** Within its budget. */
+export const Budget: Story = { parameters: budget(30) };
+/** Over it. */
+export const OverBudget: Story = { parameters: budget(8) };
