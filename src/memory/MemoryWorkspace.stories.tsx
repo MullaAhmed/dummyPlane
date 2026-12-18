@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { forgetNotesSessions } from "@/notes/notesSession";
 import { PROJECT_ID, exampleProjects, withFixtures } from "@sb/fixtures";
 import { memoryIpc, seedSuggestions } from "@sb/fixtures/settings";
 import MemoryWorkspace from "./MemoryWorkspace";
@@ -11,7 +10,6 @@ const on = (view: MemoryView, ipc = memoryIpc(), suggestions?: Parameters<typeof
     projects: exampleProjects(),
     ipc,
     apply: () => {
-      forgetNotesSessions();
       memoryStore.setState({ view });
       seedSuggestions(suggestions);
     },

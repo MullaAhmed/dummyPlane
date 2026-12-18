@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import { AGENT_IDS } from "@/ipc/pty";
 import { PROJECT_ID, examplePresets, exampleProjects, fails, withFixtures } from "@sb/fixtures";
-import { presetIpc, seedProposals, hangs, releaseHeld } from "@sb/fixtures/settings";
+import { presetIpc, seedProposals } from "@sb/fixtures/settings";
 import { PresetsButton } from "./PresetsPanel";
 import { agentPresetsStore } from "./store";
 
@@ -57,11 +57,10 @@ export const CliMissing: Story = {
 
 /** Still reading. */
 export const Loading: Story = {
-  beforeEach: () => releaseHeld,
   parameters: withFixtures({
     projects: exampleProjects(),
     apply: () => agentPresetsStore.setState({ status: { [PROJECT_ID]: "loading" } }),
-    ipc: { get_setting: hangs },
+    ipc: { get_setting: () => new Promise(() => {}) },
   }),
 };
 

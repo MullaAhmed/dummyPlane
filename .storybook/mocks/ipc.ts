@@ -42,6 +42,12 @@ function defaults(): IpcAnswers {
     list_workspaces: [],
     load_workspace: { elementsJson: null, appStateJson: null, files: [], nodes: [] },
     save_node: null,
+    // What a rename, a folder change or a left-open rename field writes: nothing to answer.
+    rename_workspace: null,
+    rename_project: null,
+    set_workspace_pantheon: null,
+    set_workspace_folder: null,
+    save_files: null,
     // Agents and terminals: every CLI found, no process running.
     list_agents: () => AGENT_IDS.map((id) => ({ id, available: true })),
     list_shells: [],
@@ -77,6 +83,35 @@ function defaults(): IpcAnswers {
 let answers: IpcAnswers = defaults();
 const unmocked = new Set<string>();
 
+/** The message `releaseHeld` fails an answer with. */
+export const LEFT = "The story was left.";
+
+/** The answers not given yet, each by what fails it. */
+const owed = new Set<(reason: unknown) => void>();
+
+/** An answer that comes later, or never (a Loading story's), kept so that `releaseHeld` can fail it. */
+function held(result: unknown): unknown {
+  if (typeof (result as PromiseLike<unknown> | null | undefined)?.then !== "function") return result;
+  return new Promise((resolve, reject) => {
+    owed.add(reject);
+    (result as PromiseLike<unknown>).then(
+      (value) => (owed.delete(reject), resolve(value)),
+      (error: unknown) => (owed.delete(reject), reject(error)),
+    );
+  });
+}
+
+/**
+ * Fails every answer still owed, when a story is left (preview.tsx, before the next one). A store keeps the read under
+ * way in its module (a promise, a Map), which no store reset empties: unanswered, the next story of the same page would
+ * wait on it for good. The stores' own `catch` and `finally` run before this returns.
+ */
+export async function releaseHeld() {
+  for (const reject of owed) reject(ipcError("io", LEFT));
+  owed.clear();
+  await new Promise((done) => setTimeout(done, 0));
+}
+
 declare global {
   interface Window {
     /** The commands no story answer covered, in the story on screen. */
@@ -84,7 +119,18 @@ declare global {
   }
 }
 
+/** The workspaces whose scene the story read: the app keeps each in a module's cache (`forgetScene`, preview.tsx). */
+const sceneReads = new Set<string>();
+
+/** The workspaces read since the last call, forgotten by it. */
+export function takeSceneReads(): string[] {
+  const ids = [...sceneReads];
+  sceneReads.clear();
+  return ids;
+}
+
 function answer(command: string, args: IpcArgs): unknown {
+  if (command === "load_workspace" && typeof args.id === "string") sceneReads.add(args.id);
   if (command in answers) {
     const found = answers[command];
     return typeof found === "function" ? found(args) : structuredClone(found);
@@ -116,7 +162,7 @@ export function resetIpc(extra: IpcAnswers = {}, seededSettings: Record<string, 
   installed = true;
   mockWindows("main");
   // Events (listen / emit) are mocked too: a component that listens for Rust's events mounts, and hears nothing.
-  mockIPC((command, args) => answer(command, (args ?? {}) as IpcArgs), { shouldMockEvents: true });
+  mockIPC((command, args) => held(answer(command, (args ?? {}) as IpcArgs)), { shouldMockEvents: true });
 }
 
 /** Adds or replaces answers in the story on screen (from a play function, or a fixture's `apply`). */

@@ -164,6 +164,10 @@ at `/redesign/<folder>/`. Without it, the right side says so and nothing breaks.
 
 - **Reduced motion** has no toolbar switch: it is a media query. Use DevTools › Rendering › Emulate CSS
   `prefers-reduced-motion`, or start headless Chrome with `--force-prefers-reduced-motion` for a shot.
-- Only stores are reset between stories: a module's own variables (a `Map`, a `let`) keep what the story before left.
-  A story that depends on one sets it in `apply`.
+- The sidebar switches stories in one page, where a module's own variables (a `Map`, a `let`, a kept promise)
+  outlive the store reset. `forgetStoryBefore` (`preview.tsx`) handles the known ones: it fails every IPC answer still
+  owed (so a Loading story just returns `new Promise(() => {})`), forgets the accounts read, the scenes read, the
+  worktrees read, the live processes known, the agent-change toasts, the open note and the half-typed skill. A story that depends on another one
+  sets it in `apply`, or adds it there; a shot of each story in a page of its own does not show such a leak.
+- The sidebar's order is `storySorts` in `main.ts`.
 - A waiting agent's dot breathes: two shots of the same story may differ by its opacity.

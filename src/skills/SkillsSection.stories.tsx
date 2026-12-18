@@ -4,20 +4,8 @@ import { PROJECT_ID, LONG_TEXT, exampleProjects, fails, withFixtures } from "@sb
 import { EXAMPLE_SKILLS, inPane, openedSkill, skillsIpc } from "@sb/fixtures/settings";
 import SkillsSection from "./SkillsSection";
 import { skillsIntentStore } from "./skillsIntentStore";
-import { dropUnsavedSkill } from "./unsavedSkill";
 
-/** The half-typed skill lives in a module's own Map: each story starts without one. */
-const fresh = () => dropUnsavedSkill(PROJECT_ID);
-
-const base = (ipc = skillsIpc(), more: () => void = () => {}) =>
-  withFixtures({
-    projects: exampleProjects(),
-    ipc,
-    apply: () => {
-      fresh();
-      more();
-    },
-  });
+const base = (ipc = skillsIpc(), more: () => void = () => {}) => withFixtures({ projects: exampleProjects(), ipc, apply: more });
 
 const meta = {
   title: "Skills/SkillsSection",
@@ -98,4 +86,4 @@ export const ReadError: Story = { parameters: base({ skills_list: fails("io", "T
 export const SkillReadError: Story = { parameters: base({ ...skillsIpc(), skills_read: fails("io", "SKILL.md could not be read.") }) };
 
 /** With no project open. */
-export const NoProject: Story = { parameters: withFixtures({ projects: exampleProjects(), open: null, apply: fresh }) };
+export const NoProject: Story = { parameters: withFixtures({ projects: exampleProjects(), open: null }) };

@@ -3,10 +3,8 @@ import { userEvent, within } from "storybook/test";
 import { PROJECT_ID, exampleProjects, fails, withFixtures } from "@sb/fixtures";
 import { inPane, memoryIpc } from "@sb/fixtures/settings";
 import NotesWorkspace from "./NotesWorkspace";
-import { forgetNotesSessions } from "./notesSession";
 
-/** The open note lives in a module's own Map: each story starts without one. */
-const world = (ipc = memoryIpc()) => withFixtures({ projects: exampleProjects(), ipc, apply: forgetNotesSessions });
+const world = (ipc = memoryIpc()) => withFixtures({ projects: exampleProjects(), ipc });
 
 const meta = {
   title: "Notes/NotesWorkspace",

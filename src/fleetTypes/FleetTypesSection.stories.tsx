@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import { PROJECT_ID, examplePresets, exampleProjects, fails, withFixtures } from "@sb/fixtures";
-import { inPane, seedFleetTypes, hangs, releaseHeld } from "@sb/fixtures/settings";
+import { inPane, seedFleetTypes } from "@sb/fixtures/settings";
 import FleetTypesSection from "./FleetTypesSection";
 import { fleetTypesStore } from "./store";
 
@@ -44,11 +44,10 @@ export const NoProject: Story = { parameters: withFixtures({ projects: examplePr
 
 /** Still reading. */
 export const Loading: Story = {
-  beforeEach: () => releaseHeld,
   parameters: withFixtures({
     projects: exampleProjects(),
     apply: () => {},
-    ipc: { get_setting: hangs },
+    ipc: { get_setting: () => new Promise(() => {}) },
   }),
 };
 
