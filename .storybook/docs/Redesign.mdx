@@ -1,0 +1,24 @@
+import { Meta } from "@storybook/addon-docs/blocks";
+
+<Meta title="Docs/Redesign" />
+
+# Redesign, FounderOS style
+
+Six components of dummyPlane beside a mock-up of each, redesigned with ideas taken from FounderOS. The left side is the
+real component, fed by fixtures in the scene the mock-ups draw: Hulk working (1.9 GB), Thor waiting, Wanda done, Rogue
+stopped, Storm asleep, Nehemia failed, Loki working (4.6 GB), Sif with the Decider. The mock-ups are pictures: nothing
+of them is built.
+
+The pictures load only where `.storybook/redesign-dir.local` (git-ignored) or `STORYBOOK_REDESIGN_DIR` names their
+folder. The `mockups` control of a story picks the render: `after` (current), `after-aurora` (the older Aurora one) or
+`after-85` (85 % panes). The mock-ups are drawn in one dark look; keep the toolbar on Dark and Expressive or Frosted
+Glass to compare like with like.
+
+- **Home**: Home: a status line, Needs you, figure tiles, a Set up N of M card. [Three projects](?path=/story/redesign-home--three-projects).
+- **Agents panel**: One job per surface: who is here and where each stands. [Alone](?path=/story/redesign-agentspanel--alone), [On the canvas](?path=/story/redesign-agentspanel--on-the-canvas).
+- **Notifications**: An inbox grouped by what you must do. [Inbox](?path=/story/redesign-notifications--inbox), [On the canvas](?path=/story/redesign-notifications--on-the-canvas).
+- **Zoomed-out canvas**: Zoom levels: a terminal's body becomes a status card. [At 35 %](?path=/story/redesign-zoomedcanvas--at-thirty-five-percent) (today is a picture).
+- **RAM popover**: Spend this month: one figure, a bar, rows. [Within limits](?path=/story/redesign-rampopover--within-limits), [Over 4 GB](?path=/story/redesign-rampopover--over-4-gb).
+- **New preset dialog**: A template picker: search, chips, compact rows, preview, one action. [Template](?path=/story/redesign-newpresetdialog--template), [Blank](?path=/story/redesign-newpresetdialog--blank), [Over Settings](?path=/story/redesign-newpresetdialog--over-settings).
+
+Each story's Docs page lists what changes, and says which changes are new behaviour rather than a new look.
