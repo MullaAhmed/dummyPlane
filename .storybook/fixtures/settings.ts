@@ -3,6 +3,7 @@
  * suggestions. Only example names, everything invented. Import from "@sb/fixtures/settings".
  */
 import { createElement, type ComponentType } from "react";
+import { accountsStore } from "@/accounts/store";
 import { presetProposalsStore, type PresetProposal } from "@/agentPresets/proposals";
 import { PROJECT_ID } from "./names";
 import { examplePresets, preset } from "./presets";
@@ -14,13 +15,14 @@ import type { Fact } from "@/memory/ipc";
 import type { Note } from "@/notes/ipc";
 import type { AvailablePlugin, Marketplace, PluginsList } from "@/plugins/ipc";
 import type { OpenedSkill, ProjectSkill } from "@/skills/types";
+import { forgetNotesSessions } from "@/notes/notesSession";
+import { dropUnsavedSkill } from "@/skills/unsavedSkill";
 import { suggestionsStore } from "@/suggestions/store";
 import type { Suggestion } from "@/suggestions/types";
 import type { Fixtures } from "./index";
 import type { IpcAnswers } from "../mocks/ipc";
 import { GROUP_COLUMNS } from "@/settings/parts";
 import { cn } from "@/lib/utils";
-import { answerIpc } from "../mocks/ipc";
 
 /* ---------------------------------------------------------------------------------------------------------- frames */
 
@@ -67,8 +69,23 @@ export function exampleExtensions(): ClaudeExtensions {
 /** The answers a preset's page needs: the folder's lists, and what a launch would go without (none). */
 export const presetIpc = () => ({ claude_extensions: exampleExtensions() });
 
-/** Answers added while a story runs (a play function). */
-export { answerIpc };
+/* ------------------------------------------------------------------------------------------------- a read that hangs */
+
+const held = new Set<(reason: Error) => void>();
+
+/** A command that does not answer while its story is up, for a Loading story of a store: see `releaseHeld`. */
+export const hangs = () => new Promise<never>((_, reject) => held.add(reject));
+
+/**
+ * Fails what `hangs` holds, when its story is left (`beforeEach: () => releaseHeld`). A store keeps the read under way
+ * in a module's own Map, which no reset empties: unanswered, the next story of the same page would wait on it for good.
+ */
+export async function releaseHeld() {
+  for (const reject of held) reject(new Error("The story was left."));
+  held.clear();
+  // The store's own catch and finally, before the next story is laid in.
+  await new Promise((done) => setTimeout(done, 0));
+}
 
 /* -------------------------------------------------------------------------------------------------------- proposals */
 
@@ -270,6 +287,12 @@ export const AVAILABLE_PLUGINS: AvailablePlugin[] = [
   { id: "long-named-plugin@team-plugins", name: "a-plugin-with-a-rather-long-name-that-has-to-be-cut", marketplace: "team-plugins", source: "./plugins/long", installs: 1_200_000, description: "A very long description that wraps onto more than the two lines a result shows, so the rest of it is cut off at the end of the second line and nothing more is said here, nor in the page it opens, than what the marketplace gives." },
 ];
 
+/**
+ * The accounts read, none added. The Plugins section waits for them, and `loadAccounts` keeps its one read in a module
+ * variable no reset empties: after the first story of a page it would never say `loaded` again.
+ */
+export const seedAccounts = () => accountsStore.setState({ profiles: [], active: null, loaded: true, unread: false });
+
 /** The answers of the Plugins section: the installed list, the search, every run done. */
 export function pluginsIpc(list: PluginsList = examplePlugins(), available: AvailablePlugin[] = AVAILABLE_PLUGINS): IpcAnswers {
   return {
@@ -461,6 +484,12 @@ export function settingsWorld(): Fixtures {
     projects: exampleProjects(),
     presets: examplePresets(),
     ipc: { ...presetIpc(), ...pluginsIpc(), ...skillsIpc(), ...memoryIpc(), "plugin:app|version": "0.9.0" },
-    apply: () => seedFleetTypes(),
+    apply: () => {
+      // A half-typed skill and an open note live in modules' own Maps: none is carried over from another story.
+      dropUnsavedSkill(PROJECT_ID);
+      forgetNotesSessions();
+      seedAccounts();
+      seedFleetTypes();
+    },
   };
 }

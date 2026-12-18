@@ -18,4 +18,5 @@ type Story = StoryObj<typeof meta>;
 export const Resting: Story = {};
 
 /** Just saved: for a few seconds. */
-export const Saved: Story = { parameters: withFixtures({ apply: () => markSaved("a1") }) };
+// Stamped ahead, so it still says Saved however long the story is looked at.
+export const Saved: Story = { parameters: withFixtures({ apply: () => markSaved("a1", Date.now() + 3_600_000) }) };

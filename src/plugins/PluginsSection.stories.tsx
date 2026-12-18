@@ -1,9 +1,8 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { userEvent } from "storybook/test";
 import { AGENT_IDS } from "@/ipc/pty";
-import { PROJECT_ID, exampleProjects, fails, withFixtures } from "@sb/fixtures";
-import { examplePlugins, inPane, pluginsIpc } from "@sb/fixtures/settings";
-import { EXAMPLE_AGENTS } from "@sb/fixtures";
+import { EXAMPLE_AGENTS, PROJECT_ID, exampleProjects, fails, withFixtures } from "@sb/fixtures";
+import { examplePlugins, inPane, pluginsIpc, seedAccounts } from "@sb/fixtures/settings";
 import PluginsSection from "./PluginsSection";
 import { notePluginChange } from "./pluginRestart";
 
@@ -13,7 +12,7 @@ const meta = {
   decorators: [inPane(760)],
   parameters: {
     docs: { story: { height: "800px" } },
-    ...withFixtures({ projects: exampleProjects(), ipc: pluginsIpc() }),
+    ...withFixtures({ projects: exampleProjects(), ipc: pluginsIpc(), apply: seedAccounts }),
   },
 } satisfies Meta<typeof PluginsSection>;
 
@@ -55,7 +54,10 @@ export const RestartOffer: Story = {
     projects: exampleProjects(),
     agents: EXAMPLE_AGENTS,
     ipc: pluginsIpc(),
-    apply: () => notePluginChange({ cli: "claude", projectId: PROJECT_ID }, false),
+    apply: () => {
+      seedAccounts();
+      notePluginChange({ cli: "claude", projectId: PROJECT_ID }, false);
+    },
   }),
 };
 

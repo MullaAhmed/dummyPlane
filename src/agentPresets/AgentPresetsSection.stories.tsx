@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { LONG_TEXT, examplePresets, exampleProjects, fails, preset, withFixtures, PROJECT_ID } from "@sb/fixtures";
-import { MISSING_ITEMS, MISSING_PRESET, inPane, presetIpc, seedProposals } from "@sb/fixtures/settings";
+import { MISSING_ITEMS, MISSING_PRESET, inPane, presetIpc, seedProposals, hangs, releaseHeld } from "@sb/fixtures/settings";
 import AgentPresetsSection from "./AgentPresetsSection";
 import { presetsIntentStore } from "./presetsIntentStore";
 import { agentPresetsStore } from "./store";
@@ -74,10 +74,11 @@ export const NoProject: Story = {
 
 /** The presets still being read. */
 export const Loading: Story = {
+  beforeEach: () => releaseHeld,
   parameters: withFixtures({
     projects: exampleProjects(),
     apply: () => agentPresetsStore.setState({ status: { [PROJECT_ID]: "loading" } }),
-    ipc: { get_setting: () => new Promise(() => {}) },
+    ipc: { get_setting: hangs },
   }),
 };
 

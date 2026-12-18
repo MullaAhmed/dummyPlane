@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { PROJECT_ID, exampleProjects, fails, withFixtures } from "@sb/fixtures";
-import { inPane, seedSuggestions } from "@sb/fixtures/settings";
+import { inPane, seedSuggestions, hangs, releaseHeld } from "@sb/fixtures/settings";
 import { SuggestionsView } from "./SuggestionsView";
 import { suggestionsStore } from "./store";
 
@@ -23,10 +23,11 @@ export const Empty: Story = { parameters: withFixtures({ projects: exampleProjec
 
 /** Still reading. */
 export const Loading: Story = {
+  beforeEach: () => releaseHeld,
   parameters: withFixtures({
     projects: exampleProjects(),
     apply: () => suggestionsStore.setState({ status: { [PROJECT_ID]: "loading" } }),
-    ipc: { get_setting: () => new Promise(() => {}) },
+    ipc: { get_setting: hangs },
   }),
 };
 
