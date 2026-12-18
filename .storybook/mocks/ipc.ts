@@ -63,6 +63,9 @@ function defaults(): IpcAnswers {
     memory_instructions_version: null,
     memory_learned: { facts: [], skipped: 0 },
     notes_all: { notes: [], skipped: 0 },
+    // A terminal's size and its worktree: nothing to answer.
+    pty_resize: null,
+    git_worktree: null,
     // The window: not maximized, so the title bar shows Maximize.
     "plugin:window|is_maximized": false,
   };
