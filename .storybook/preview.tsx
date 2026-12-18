@@ -3,6 +3,7 @@ import "./mocks/install";
 import "@/app/assetPath";
 import "./preview.css";
 import type { Preview } from "@storybook/react-vite";
+import { toast } from "sonner";
 import { BUILT_IN_GROUNDS, DEFAULT_GROUND } from "@/app/ground";
 import { DEFAULT_THEME, PALETTES, startTheme, type ThemeChoice } from "@/app/theme";
 import { applyLook, withApp } from "./decorators";
@@ -53,6 +54,8 @@ const preview: Preview = {
   // story's fixtures (parameters.fixtures, merged from its file's).
   beforeEach: async ({ parameters, globals }) => {
     resetStores();
+    // Sonner's list is no store: a toast of the last story would stay over this one.
+    toast.dismiss();
     applyLook(globals);
     await applyFixtures(parameters.fixtures as Fixtures | undefined);
   },
