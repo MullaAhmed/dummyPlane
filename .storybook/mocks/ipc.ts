@@ -66,6 +66,9 @@ function defaults(): IpcAnswers {
     // A terminal's size and its worktree: nothing to answer.
     pty_resize: null,
     git_worktree: null,
+    // A canvas saves its scene; Claude's launch defaults are its own.
+    save_scene: null,
+    claude_launch_defaults: { model: null, effort: null },
     // The window: not maximized, so the title bar shows Maximize.
     "plugin:window|is_maximized": false,
   };
