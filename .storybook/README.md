@@ -28,16 +28,17 @@ agree. A story that only makes sense in one palette pins it: `globals: { palette
   | Source folder | Title |
   | --- | --- |
   | `components/ui/`, `components/` | `Primitives/Button`, `Primitives/EmptyState` |
-  | `nodes/<kind>/` | `Nodes/Terminal/StatusDot`, `Nodes/Kanban/Card`, `Nodes/Output/…`, `Nodes/Note/…` |
-  | `agents/`, `autonomy/` | `Agents/AgentsPanel`, `Agents/AgentRow` |
-  | `agentPresets/`, `presets/` | `Presets/NewPresetDialog` |
-  | `canvas/`, `radial/` | `Canvas/…` |
-  | `shell/`, `home/`, `notifications/`, `commands/` | `Shell/TitleBar`, `Shell/Home/HomeScreen`, `Shell/Notifications/NotificationPanel` |
-  | `fleet/`, `fleetTypes/`, `mission/`, `kanban/` | `Fleet/…` |
+  | `nodes/<kind>/` | `Nodes/Terminal/StatusDot`, `Nodes/Kanban/Card`, `Nodes/Note/…` |
   | `openui/` | `Outputs/…` |
-  | `studio/`, `git/`, `review/`, `notes/` | `Workspaces/…` |
-  | `settings/`, `plugins/`, `skills/`, `memory/`, `suggestions/`, `accounts/` | `Settings/…` |
-  | `widget/` | `Widget/…` |
+  | `agents/` · `notifications/` · `autonomy/` · `accounts/` | `Agents/AgentsPanel` · `Notifications/…` · `Autonomy/…` · `Accounts/…` |
+  | `shell/` · `commands/` | `Shell/TitleBar` · `Commands/Palette` |
+  | `home/` | `Home/…` |
+  | `canvas/` · `menus/`, `radial/` | `Canvas/…` · `Menus/…` |
+  | `fleet/`, `mission/` · `fleetTypes/` | `Fleet/…` · `Fleets/…` (Settings › Fleets) |
+  | `settings/` · `agentPresets/`, `presets/` | `Settings/…` · `Presets/NewPresetDialog` |
+  | `plugins/` · `skills/` · `memory/` · `notes/` · `suggestions/` | `Plugins/…` · `Skills/…` · `Memory/…` · `Notes/…` · `Suggestions/…` |
+  | `studio/` · `review/` · `git/` · `loops/` · `widget/` | `Studio/…` · `Review/…` · `Git/…` · `Loops/…` · `Widget/…` |
+  | `redesign/` | `Redesign/…`: the real component beside its mock-up (Compare) |
 
 - **Every state worth seeing is its own story**, named for the state: `Empty`, `Loading`, `Error`, `LongText`, one per
   status (`Working`, `Waiting`, `Ready`, `Done`, `Stopped`…), `Disabled`, a filter on, a menu open. A story that shows

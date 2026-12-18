@@ -46,7 +46,7 @@ const preview: Preview = {
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
     docs: { story: { inline: false, height: "360px" } },
     // The areas of README.md, in this order.
-    options: { storySort: { order: ["Docs", "Primitives", "Nodes", "Agents", "Presets", "Canvas", "Shell", "Fleet", "Outputs", "Workspaces", "Settings", "Widget", "*"] } },
+    options: { storySort: { order: ["Docs", "Redesign", "Primitives", "Shell", "Commands", "Home", "Canvas", "Menus", "Nodes", "Outputs", "Agents", "Notifications", "Autonomy", "Accounts", "Fleet", "Fleets", "Settings", "Presets", "Plugins", "Skills", "Memory", "Notes", "Suggestions", "Studio", "Review", "Git", "Loops", "Widget", "*"] } },
   },
   decorators: [withApp],
   // Before each story: every store back to its first state, the look of the toolbar, the backend's defaults, then the
