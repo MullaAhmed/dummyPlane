@@ -12,7 +12,7 @@ const meta = {
   args: { aiderAvailable: true, onBack: fn(), onPick: fn(), onPull: fn() },
   decorators: [
     (Story) => (
-      <div className="dp-glass-strong w-72 rounded-md p-1 pb-3">
+      <div className="dp-glass-strong flex w-72 flex-col rounded-md p-1 pb-3">
         <Story />
       </div>
     ),

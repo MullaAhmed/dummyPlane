@@ -8,7 +8,7 @@ const meta = {
   args: { ids: ["codex", "gemini", "opencode"], onBack: fn(), onInstall: fn() },
   decorators: [
     (Story) => (
-      <div className="dp-glass-strong w-72 rounded-md p-1">
+      <div className="dp-glass-strong flex w-72 flex-col rounded-md p-1">
         <Story />
       </div>
     ),

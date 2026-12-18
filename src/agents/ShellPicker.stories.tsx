@@ -8,9 +8,9 @@ const meta = {
   title: "Agents/ShellPicker",
   component: ShellPicker,
   args: { shells: EXAMPLE_SHELLS, chosen: "powershell", hint: "Then click the canvas to place it", onBack: fn(), onPick: fn() },
-  // The ＋ menu's width and surface.
+  // The ＋ menu's popover: its width, its column, its surface.
   render: (args) => (
-    <div className="dp-glass-strong w-72 rounded-md p-1">
+    <div className="dp-glass-strong flex w-72 flex-col rounded-md p-1">
       <ShellPicker {...args} />
     </div>
   ),

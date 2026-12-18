@@ -39,7 +39,7 @@ export const InAHeader: Story = {
         <div key={payload.name} className="flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate">{payload.name}</span>
           <AutonomyMark payload={payload} />
-          <StatusPill status={{ state: "running" }} activity={undefined} indigo={false} />
+          <StatusPill status={{ state: "running" }} activity={{ activity: "working", since: Date.now() }} indigo={false} />
         </div>
       ))}
     </div>

@@ -10,7 +10,7 @@ import { LaunchOptionsForm } from "./LaunchOptionsForm";
 function Typed(props: ComponentProps<typeof LaunchOptionsForm>) {
   const [value, setValue] = useState(props.value);
   return (
-    <div className="dp-glass-strong w-72 rounded-md p-1 pb-3">
+    <div className="dp-glass-strong flex w-72 flex-col rounded-md p-1 pb-3">
       <LaunchOptionsForm {...props} value={value} onChange={setValue} />
     </div>
   );

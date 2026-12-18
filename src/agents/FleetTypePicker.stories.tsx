@@ -8,10 +8,10 @@ const meta = {
   title: "Agents/FleetTypePicker",
   component: FleetTypePicker,
   args: { types: EXAMPLE_FLEET_TYPES.types, hint: "Then click the canvas to place it", onBack: fn(), onPick: fn() },
-  // The ＋ menu's width and surface.
+  // The ＋ menu's popover: its width, its column, its surface.
   decorators: [
     (Story) => (
-      <div className="dp-glass-strong w-72 rounded-md p-1">
+      <div className="dp-glass-strong flex w-72 flex-col rounded-md p-1">
         <Story />
       </div>
     ),
