@@ -1,5 +1,4 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { Compare } from "@sb/blocks/Compare";
 import { EXAMPLE_AGENTS, EXAMPLE_GROUPS, LONG_TEXT, exampleProjects, withFixtures, type AgentSeed } from "@sb/fixtures";
 import { press, seedFleet } from "@sb/fixtures/agentsArea";
 import { agentsPanelStore } from "./agentsPanelState";
@@ -99,19 +98,4 @@ export const Reported: Story = {
     ],
     groups: EXAMPLE_GROUPS.slice(0, 1),
   }),
-};
-
-/** Today beside the redesign mock-up (STORYBOOK_REDESIGN_DIR, folder after/). */
-export const CompareRedesign: Story = {
-  render: () => (
-    <div className="p-6">
-      <Compare mockup="after/02-agents-panel-crop.png" height={620}>
-        {/* The lane's own offsets, cancelled: the panel stands at the top left of its box, as tall as it. */}
-        <div className="relative h-full w-[356px] [&>aside]:top-0! [&>aside]:right-0! [&>aside]:max-h-full!">
-          <AgentsPanel />
-        </div>
-      </Compare>
-    </div>
-  ),
-  parameters: { docs: { story: { height: "760px" } } },
 };
