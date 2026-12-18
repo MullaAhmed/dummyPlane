@@ -178,7 +178,7 @@ export function SubagentNode({ nodeId }: { nodeId: string }) {
           </HeaderButton>
         </NodeHeaderEnd>
       </NodeHeader>
-      {/* data-terminal-body: a subagent's transcript is a terminal's body; the Glass palette paints or frosts it (index.css). */}
+      {/* data-terminal-body: a subagent's transcript is a terminal's body; the glass paints or frosts it (index.css). */}
       <div
         ref={scrollRef}
         data-terminal-body=""

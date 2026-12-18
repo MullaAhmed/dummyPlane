@@ -152,7 +152,7 @@ interface CodeEditorProps {
 
 /** A CodeMirror 6 editor for one file; its undo history lives as long as it does. It follows the palette. */
 export function CodeEditor({ path, text, revision, onChange, onSave, ref }: CodeEditorProps) {
-  // The palette, not its light or dark scheme: expressive and glass are both dark, with their own colors.
+  // The palette, not its light or dark scheme: two dark palettes would each have their own colors.
   const palette = usePalette();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);

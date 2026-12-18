@@ -8,15 +8,14 @@ import { displayColorFor } from "./sceneColors";
 import { PALETTES as SCHEMES, type ThemeChoice } from "@/app/theme";
 import { GROUND_TOKENS, PROGRESS_TOKEN, TEXT_TOKENS, TONES, TONE_FILL, TONE_SOFT_ALPHA, TONE_TOKEN } from "@/openui/tones";
 import { TOAST_CLASSES, TOAST_TONES } from "@/components/ui/sonner";
-import { DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, GLASS_OPACITY_MIN, glassLook, OPACITY_STEPS } from "./glass";
+import { DEFAULT_GLASS_FROST, DEFAULT_GLASS_OPACITY, GLASS_OPACITY_MIN, GLASS_SCHEMES, LIFTED_ROLES, MARK_TOKENS, OPACITY_STEPS, paletteLook } from "./glass";
 
 const tokens = readSource("theme/tokens.css");
 
 const PALETTES = {
   calm: ':root[data-palette="calm"]',
+  // Its opaque grounds: what a surface reads as outside a pane. The panes are measured over each background at the end.
   expressive: ':root, :root[data-palette="expressive"]',
-  // Glass's opaque grounds: what a surface reads as outside a pane. Its panes are measured over a picture at the end.
-  glass: ':root[data-palette="glass"]',
 };
 
 it("writes on role colors with one dark ink, the same in every palette", () => {
@@ -181,9 +180,9 @@ describe("a floating surface stacked on another has an edge of its own in the da
     for (const mark of ["data-decision-toast", "data-resume-toast"]) expect(selector, mark).toContain(`[${mark}]`);
     expect(readSource("shell/DecisionToast.tsx")).toContain("data-decision-toast");
     expect(readSource("agents/ResumeAllToast.tsx")).toContain("data-resume-toast");
-    // Each selector of the list is keyed on the scheme, which theme.ts writes: dark exactly for expressive and glass, calm keeps its hairline and its shadow.
+    // Each selector of the list is keyed on the scheme, which theme.ts writes: dark exactly for expressive, calm keeps its hairline and its shadow.
     expect(selector.split(/,(?![^(]*\))/).every((part) => part.trim().startsWith(':root[data-theme="dark"] '))).toBe(true);
-    expect(DARK.map(([palette]) => palette)).toEqual(["expressive", "glass"]);
+    expect(DARK.map(([palette]) => palette)).toEqual(["expressive"]);
     expect(SCHEMES.calm.scheme).toBe("light");
     expect(cssBlock(readSource("index.css"), "@theme inline")["--color-dp-line-strong"]).toBe("var(--dp-line-strong)");
   });
@@ -208,9 +207,10 @@ describe("a floating surface stacked on another has an edge of its own in the da
       expect(contrast(over(t["--dp-surface"], t["--dp-line"]), t["--dp-surface"]), `${palette} the hairline's edge`).toBeLessThan(1.5);
       expect(contrast(t["--dp-surface"], veil), `${palette} the dialog's fill against the veiled ground`).toBeLessThan(1.2);
     }
-    // The audit's numbers: the expressive dialog stands 1.09:1 from the ground behind the veil; the veil moves the canvas 1.03:1.
+    // The audit's numbers: the expressive dialog stood 1.09:1 from the ground behind the veil (1.11:1 on Glass's cooler
+    // surface, since Glass folded into it); the veil moves the canvas 1.03:1.
     const expressive = cssBlock(tokens, PALETTES.expressive);
-    expect(contrast(expressive["--dp-surface"], over(expressive["--dp-canvas"], expressive["--dp-scrim"]))).toBeCloseTo(1.09, 2);
+    expect(contrast(expressive["--dp-surface"], over(expressive["--dp-canvas"], expressive["--dp-scrim"]))).toBeCloseTo(1.11, 2);
     expect(contrast(expressive["--dp-canvas"], over(expressive["--dp-canvas"], expressive["--dp-scrim"]))).toBeCloseTo(1.03, 2);
   });
 });
@@ -244,8 +244,6 @@ describe("selected text in the canvas's own editors reads as shown, after the da
   const BLOCKS: Record<ThemeChoice, string> = {
     calm: ':root[data-palette="calm"] .excalidraw.excalidraw',
     expressive: ":root .excalidraw.excalidraw.theme--dark",
-    // Glass has no block of its own: expressive's, on :root, is the one its dark scene reads.
-    glass: ":root .excalidraw.excalidraw.theme--dark",
   };
   const OPAQUE_HEX = /^#[0-9a-f]{6}$/i;
 
@@ -318,12 +316,12 @@ describe("text on a selected row (the accent's tint) keeps 4.5:1 (P1-14)", () =>
   /** The selection's tint over the grounds a selected row sits on: the panels and menus, the cards. */
   const tints = (t: Record<string, string>) => ({ surface: over(t["--dp-surface"], t["--dp-accent-soft"]), card: over(t["--dp-card"], t["--dp-accent-soft"]) });
 
-  it("composites like the audit measured: text-3 on the tint 4.44 in calm, 4.24 in expressive; danger 4.06 in expressive", () => {
+  it("composites like the audit measured: text-3 on the tint 4.44 in calm; in expressive 5.7 and danger 5.6 since it took Glass's lighter inks (the audit read 4.24 and 4.06)", () => {
     const calm = cssBlock(tokens, PALETTES.calm);
     const expressive = cssBlock(tokens, PALETTES.expressive);
     expect(contrast(calm["--dp-text-3"], tints(calm).surface)).toBeCloseTo(4.44, 1);
-    expect(contrast(expressive["--dp-text-3"], tints(expressive).surface)).toBeCloseTo(4.24, 1);
-    expect(contrast(expressive["--dp-danger"], tints(expressive).surface)).toBeCloseTo(4.06, 1);
+    expect(contrast(expressive["--dp-text-3"], tints(expressive).surface)).toBeCloseTo(5.75, 1);
+    expect(contrast(expressive["--dp-danger"], tints(expressive).surface)).toBeCloseTo(5.65, 1);
   });
 
   it("steps a selected row's tertiary text up to a role that reads on the tint, every text-3 inside included", () => {
@@ -581,14 +579,16 @@ describe("states the opacity hid: each pair measured in every palette, composite
         if (ground !== "the dialog footer") expect(contrast(dangerOnSoft(t), blend(bg, t["--dp-danger"], 0.2)), `${palette} on a /20 fill on ${ground}`).toBeGreaterThanOrEqual(4.45);
       }
     });
-    // The audit's number: danger itself on the footer's ground at /10 in expressive, the default palette, read 4.26:1 (#e26d6a on #372c2e).
+    // The audit's number: danger itself on the footer's ground at /10 in expressive, the default palette, read 4.26:1 (#e26d6a on #372c2e);
+    // 5.67:1 since Expressive took Glass's lighter danger.
     const expressiveTokens = cssBlock(tokens, PALETTES.expressive);
     const footer = over(expressiveTokens["--dp-surface"], expressiveTokens["--dp-hover"]);
-    expect(contrast(expressiveTokens["--dp-danger"], blend(footer, expressiveTokens["--dp-danger"], rest))).toBeCloseTo(4.26, 1);
+    expect(contrast(expressiveTokens["--dp-danger"], blend(footer, expressiveTokens["--dp-danger"], rest))).toBeCloseTo(5.67, 1);
     expect(contrast(dangerOnSoft(expressiveTokens), blend(footer, expressiveTokens["--dp-danger"], rest))).toBeGreaterThanOrEqual(5.5);
-    // The audit's number: danger itself on danger/20 in expressive, the default palette, the pair that read 4.26:1.
+    // The audit's number: danger itself on danger/20 in expressive, the default palette, the pair that read 4.26:1; 5.41:1
+    // since Expressive took Glass's lighter danger.
     const expressive = cssBlock(tokens, PALETTES.expressive);
-    expect(contrast(expressive["--dp-danger"], blend(expressive["--dp-surface"], expressive["--dp-danger"], 0.2))).toBeCloseTo(4.26, 1);
+    expect(contrast(expressive["--dp-danger"], blend(expressive["--dp-surface"], expressive["--dp-danger"], 0.2))).toBeCloseTo(5.41, 1);
     expect(contrast(dangerOnSoft(expressive), blend(expressive["--dp-surface"], expressive["--dp-danger"], 0.2))).toBeGreaterThanOrEqual(5.5);
   });
 
@@ -724,34 +724,34 @@ describe("node chrome keeps a rendered floor when the canvas is zoomed out (audi
   });
 });
 
-describe("the Glass palette's panes read over any picture (tokens.css, index.css, src/app/ground.ts)", () => {
-  const t = cssBlock(tokens, PALETTES.glass);
+describe("the glass chrome's panes read over any background, in each palette (tokens.css, index.css, src/app/ground.ts)", () => {
   const index = readSource("index.css");
-  const canvas = t["--dp-canvas"];
+  const shared = cssBlock(tokens, ":root");
+  /** A palette's tokens as the page reads them: the shared block, then the palette's own over it. */
+  const tokensOf = (palette: ThemeChoice) => ({ ...shared, ...cssBlock(tokens, PALETTES[palette]) }) as Record<string, string>;
+  const IDS = Object.keys(PALETTES) as ThemeChoice[];
+  /** The two backgrounds the glass is worked out for: plain (the canvas and its dots, the default) and a picture. */
+  const BACKGROUNDS = { plain: true, picture: false } as const;
   /**
-   * What can lie behind a pane: the brightest and the darkest picture under the least scrim Dim allows, and the canvas
-   * alone (an image not read yet). A pane's blur never makes a picture brighter than white: white is the bound.
+   * What can lie behind a pane. Plain: the canvas alone. A picture: the brightest and the darkest one under the least
+   * scrim the palette's Dim allows (white is the worst under Expressive's ink, black under Calm's), and the canvas alone
+   * (an image not read yet). A pane's blur never makes a picture brighter than white or darker than black.
    */
-  const grounds = async () => {
-    const { GROUND_DIM_MIN } = await import("@/app/ground");
-    return { "white picture": blend("#FFFFFF", canvas, GROUND_DIM_MIN), "black picture": blend("#000000", canvas, GROUND_DIM_MIN), canvas };
+  const grounds = (palette: ThemeChoice, plain: boolean): Record<string, string> => {
+    const { canvas, dimMin } = GLASS_SCHEMES[palette];
+    return plain ? { canvas } : { "white picture": blend("#FFFFFF", canvas, dimMin), "black picture": blend("#000000", canvas, dimMin), canvas };
   };
   /**
    * The glass at an Opacity, as src/app/ground.ts writes it on the root: the palette's tokens with the Opacity's own on
-   * top (the pane, its inner tints, the lifted inks). At the tokens' own Opacity the two are the same pane.
+   * top (the pane, its inner tints, the lifted inks). At the tokens' own Opacity on a plain background the two are the same.
    */
-  const at = async (opacity: number) => {
-    const { GROUND_DIM_MIN, DEFAULT_FROST } = await import("@/app/ground");
-    return { ...t, ...glassLook(DEFAULT_FROST, opacity, GROUND_DIM_MIN).vars } as Record<string, string>;
-  };
-  /** The Opacities the slider offers, from its least to its most. */
-  const OPACITIES = OPACITY_STEPS;
+  const at = (palette: ThemeChoice, opacity: number, plain: boolean) => ({ ...tokensOf(palette), ...paletteLook(palette, DEFAULT_GLASS_FROST, opacity, plain).vars }) as Record<string, string>;
   /**
    * Each ground text is written on, inside a pane over `ground`: the pane, a surface and a card on it, a card on a
    * surface, a hovered row (on the pane and on a surface), a field, a selected row and a selected tab. The tints are the
    * ones the pane's descendants read (--dp-glass-*, index.css).
    */
-  const inside = (ground: string, v: Record<string, string> = t) => {
+  const inside = (ground: string, v: Record<string, string>) => {
     const pane = over(ground, v["--dp-glass-pane"]);
     const surface = over(pane, v["--dp-glass-inner"]);
     return {
@@ -770,100 +770,135 @@ describe("the Glass palette's panes read over any picture (tokens.css, index.css
   /** Where a selection's tint stands, text-3 is lifted to text-2 and danger is written as danger-on-soft (index.css, dp-on-soft). */
   const SELECTED = ["selected row", "selected tab"];
   const dangerOnSoft = (v: Record<string, string>) => {
-    const mix = /^color-mix\(in srgb, var\((--dp-[\w-]+)\) (\d+)%, var\((--dp-[\w-]+)\)\)$/.exec(cssBlock(tokens, ":root")["--dp-danger-on-soft"])!;
+    const mix = /^color-mix\(in srgb, var\((--dp-[\w-]+)\) (\d+)%, var\((--dp-[\w-]+)\)\)$/.exec(shared["--dp-danger-on-soft"])!;
     return blend(v[mix[3]], v[mix[1]], Number(mix[2]) / 100);
   };
 
-  it("keeps the Dim floor where the scrim of first-paint.js and the tokens' default start", async () => {
+  it("keeps the Dim floors where the first paint and the tokens' default start, and the panes' ranges with them", async () => {
     const { GROUND_DIM_MIN, GROUND_DIM_MAX, DEFAULT_DIM, GROUND_BLUR_MAX, GROUND_FROST_MAX, GROUND_OPACITY_MIN, GROUND_OPACITY_MAX } = await import("@/app/ground");
-    expect(Number(t["--dp-ground-dim"])).toBe(DEFAULT_DIM);
+    expect(Number(shared["--dp-ground-dim"])).toBe(DEFAULT_DIM);
+    // The least of the palettes' floors is the setting's own; each palette holds its picture to its own (ground.ts).
+    expect(GROUND_DIM_MIN).toBe(Math.min(...IDS.map((palette) => GLASS_SCHEMES[palette].dimMin)));
     expect(DEFAULT_DIM).toBeGreaterThanOrEqual(GROUND_DIM_MIN);
     const firstPaint = readSource("../public/first-paint.js");
-    expect(firstPaint).toContain(`ground.dim >= ${GROUND_DIM_MIN} && ground.dim <= ${GROUND_DIM_MAX}`);
+    expect(firstPaint).toContain(`ground.dim <= ${GROUND_DIM_MAX}`);
     expect(firstPaint).toContain(`ground.blur <= ${GROUND_BLUR_MAX}`);
     // Frost and Opacity: the same ranges, and the same defaults in the tokens.
     expect(firstPaint).toContain(`frost <= ${GROUND_FROST_MAX}`);
     expect(firstPaint).toContain(`opacity >= ${GROUND_OPACITY_MIN} && opacity <= ${GROUND_OPACITY_MAX}`);
-    expect(Number(t["--dp-glass-opacity"])).toBe(DEFAULT_GLASS_OPACITY);
-    expect(t["--dp-glass-frost"]).toBe(`${DEFAULT_GLASS_FROST}px`);
+    expect(Number(shared["--dp-glass-opacity"])).toBe(DEFAULT_GLASS_OPACITY);
+    expect(shared["--dp-glass-frost"]).toBe(`${DEFAULT_GLASS_FROST}px`);
   });
 
-  it("writes every text role, the accent's ink and the status colors at 4.5:1 inside a pane, over the brightest picture, at every Opacity the slider offers", async () => {
-    for (const opacity of OPACITIES) {
-      const v = await at(opacity);
-      for (const [ground, hex] of Object.entries(await grounds())) {
-        for (const [where, bg] of Object.entries(inside(hex, v))) {
-          // The ink and the accent's ink are the palette's one ink; text-3 and danger stand aside on a selection's tint (SELECTED).
-          const inks = SELECTED.includes(where) ? ["--dp-text", "--dp-text-2", "--dp-ok", "--dp-wait"] : ["--dp-text", "--dp-text-2", "--dp-text-3", "--dp-accent-ink", "--dp-wait", "--dp-ok", "--dp-danger"];
-          for (const ink of inks) expect(contrast(v[ink], bg), `${ink} on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(4.5);
-          if (SELECTED.includes(where)) expect(contrast(dangerOnSoft(v), bg), `danger-on-soft on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(4.5);
+  for (const palette of ["calm", "expressive"] as const) {
+    for (const [background, plain] of Object.entries(BACKGROUNDS)) {
+      it(`${palette}, ${background}: writes every text role, the accent's ink and the status colors at 4.5:1 inside a pane, at every Opacity the slider offers`, () => {
+        for (const opacity of OPACITY_STEPS) {
+          const v = at(palette, opacity, plain);
+          for (const [ground, hex] of Object.entries(grounds(palette, plain))) {
+            for (const [where, bg] of Object.entries(inside(hex, v))) {
+              // The ink and the accent's ink are the palette's one ink; text-3 and danger stand aside on a selection's tint (SELECTED).
+              const inks = SELECTED.includes(where) ? ["--dp-text", "--dp-text-2", "--dp-ok", "--dp-wait"] : ["--dp-text", "--dp-text-2", "--dp-text-3", "--dp-accent-ink", "--dp-wait", "--dp-ok", "--dp-danger"];
+              for (const ink of inks) expect(contrast(v[ink], bg), `${ink} on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(4.5);
+              if (SELECTED.includes(where)) expect(contrast(dangerOnSoft(v), bg), `danger-on-soft on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(4.5);
+            }
+          }
+        }
+      });
+
+      it(`${palette}, ${background}: draws a control's boundary and the status marks at 3:1 inside a pane, at every Opacity`, () => {
+        for (const opacity of OPACITY_STEPS) {
+          const v = at(palette, opacity, plain);
+          for (const [ground, hex] of Object.entries(grounds(palette, plain))) {
+            // Every ground a control or a mark can sit on, a selected row and a hovered one included.
+            for (const [where, bg] of Object.entries(inside(hex, v))) {
+              expect(contrast(over(bg, v["--dp-line-strong"]), bg), `line-strong on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(3);
+              // The marks are the palette's own, never lifted: the tints keep them at a graphic's floor.
+              for (const mark of MARK_TOKENS) expect(contrast(v[mark], bg), `${mark} on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(3);
+            }
+          }
+        }
+      });
+
+      it(`${palette}, ${background}: holds the minimum (55 %) and the default (60 %), with nothing short and no ground the lift could not reach`, () => {
+        for (const opacity of [GLASS_OPACITY_MIN, DEFAULT_GLASS_OPACITY]) {
+          expect(paletteLook(palette, DEFAULT_GLASS_FROST, opacity, plain).short, `at ${opacity}`).toEqual([]);
+        }
+      });
+    }
+
+    it(`${palette}: lifts nothing on a plain background, at any Opacity: the inks, the boundary and the tints are the palette's own`, () => {
+      const t = tokensOf(palette);
+      for (const opacity of OPACITY_STEPS) {
+        const { vars } = paletteLook(palette, DEFAULT_GLASS_FROST, opacity, true);
+        for (const name of [...LIFTED_ROLES, "--dp-line-strong", "--dp-glass-inner", "--dp-glass-inner-2", "--dp-glass-hover", "--dp-glass-soft", "--dp-glass-tab-on", "--dp-glass-field"] as const) {
+          expect(vars[name], `${name} at ${opacity}`).toBe(t[name]);
         }
       }
-    }
-  });
+    });
 
-  it("holds the minimum (50 %) and the default (60 %) on every ground, with nothing short and no ground the lift could not reach", async () => {
-    const { GROUND_DIM_MIN } = await import("@/app/ground");
-    for (const opacity of [GLASS_OPACITY_MIN, DEFAULT_GLASS_OPACITY]) {
-      expect(glassLook(DEFAULT_GLASS_FROST, opacity, GROUND_DIM_MIN).short, `at ${opacity}`).toEqual([]);
-    }
-  });
-
-  it("draws a control's boundary at 3:1 inside a pane, over the brightest picture, at every Opacity", async () => {
-    for (const opacity of OPACITIES) {
-      const v = await at(opacity);
-      for (const [ground, hex] of Object.entries(await grounds())) {
-        // Every ground a control can sit on, a selected row and a hovered one included.
-        for (const [where, bg] of Object.entries(inside(hex, v))) {
-          expect(contrast(over(bg, v["--dp-line-strong"]), bg), `line-strong on the ${where} over the ${ground} at ${opacity}`).toBeGreaterThanOrEqual(3);
+    it(`${palette}: gives what must hide what scrolls under it the pane's own reading over the canvas, opaque, at every Opacity`, () => {
+      const t = tokensOf(palette);
+      const canvas = t["--dp-canvas"];
+      expect(t["--dp-glass-solid"]).toMatch(/^#[0-9A-Fa-f]{6}$/);
+      expect(oklabDistance(t["--dp-glass-solid"], over(canvas, t["--dp-glass-pane"]))).toBeLessThan(0.02);
+      for (const ink of ["--dp-text", "--dp-text-2", "--dp-text-3"]) expect(contrast(t[ink], t["--dp-glass-solid"]), ink).toBeGreaterThanOrEqual(4.5);
+      for (const plain of [true, false]) {
+        for (const opacity of OPACITY_STEPS) {
+          const v = at(palette, opacity, plain);
+          expect(v["--dp-glass-solid"], `at ${opacity}`).toMatch(/^#[0-9A-Fa-f]{6}$/);
+          expect(oklabDistance(v["--dp-glass-solid"], over(canvas, v["--dp-glass-pane"])), `at ${opacity}`).toBeLessThan(0.02);
+          for (const ink of ["--dp-text", "--dp-text-2", "--dp-text-3"]) expect(contrast(v[ink], v["--dp-glass-solid"]), `${ink} at ${opacity}`).toBeGreaterThanOrEqual(4.5);
         }
       }
-    }
-  });
+    });
+  }
 
-  it("gives what must hide what scrolls under it the pane's own reading over the canvas, opaque, at every Opacity", async () => {
-    expect(t["--dp-glass-solid"]).toMatch(/^#[0-9A-Fa-f]{6}$/);
-    expect(oklabDistance(t["--dp-glass-solid"], over(canvas, t["--dp-glass-pane"]))).toBeLessThan(0.02);
-    for (const ink of ["--dp-text", "--dp-text-2", "--dp-text-3"]) expect(contrast(t[ink], t["--dp-glass-solid"]), ink).toBeGreaterThanOrEqual(4.5);
-    for (const opacity of OPACITIES) {
-      const v = await at(opacity);
-      expect(v["--dp-glass-solid"], `at ${opacity}`).toMatch(/^#[0-9A-Fa-f]{6}$/);
-      expect(oklabDistance(v["--dp-glass-solid"], over(canvas, v["--dp-glass-pane"])), `at ${opacity}`).toBeLessThan(0.02);
-      for (const ink of ["--dp-text", "--dp-text-2", "--dp-text-3"]) expect(contrast(v[ink], v["--dp-glass-solid"]), `${ink} at ${opacity}`).toBeGreaterThanOrEqual(4.5);
-    }
+  it("gives Calm a dark hairline for an edge and no line of light, its float shadow under what floats; Expressive its light rims", () => {
+    const calm = tokensOf("calm");
+    const expressive = tokensOf("expressive");
+    expect(calm["--dp-glass-edge"]).toMatch(/^rgba\(23,63,50,0\.\d+\)$/);
+    expect([calm["--dp-glass-light"], calm["--dp-glass-group-light"]]).toEqual(["0 0 #0000", "0 0 #0000"]);
+    expect([calm["--dp-glass-float"], calm["--dp-glass-shadow"]]).toEqual([calm["--dp-float-shadow"], calm["--dp-float-shadow"]]);
+    expect(expressive["--dp-glass-edge"]).toMatch(/^rgba\(255,255,255,0\.\d+\)$/);
+    expect(expressive["--dp-glass-light"]).toMatch(/^inset 0 1px 0 rgba\(255,255,255,0\.\d+\)$/);
+    expect(expressive["--dp-glass-float"]).toBe(expressive["--dp-glass-light"]);
+    // A rail or a bar lifts by the float token; what floats over the rest adds the shadow.
+    expect(index).toMatch(/--dp-float-shadow: var\(--dp-glass-float\);/);
+    expect(index).toMatch(/--dp-shadow: var\(--dp-glass-light\), var\(--dp-glass-shadow\);/);
   });
 
   it("holds the words that would stand on the bare picture in the pane's tint: the empty canvas's and a step timeline's", () => {
-    expect(index).toMatch(/:root\[data-palette="glass"\] \[data-empty-canvas\] > div \{[^}]*background: var\(--dp-glass-pane\);/);
-    expect(index).toMatch(/:root\[data-palette="glass"\] \[data-step-label\] \{[^}]*background: var\(--dp-glass-pane\);/);
+    expect(index).toMatch(/:root\[data-palette\] \[data-empty-canvas\] > div \{[^}]*background: var\(--dp-glass-pane\);/);
+    expect(index).toMatch(/:root\[data-palette\] \[data-step-label\] \{[^}]*background: var\(--dp-glass-pane\);/);
     expect(readSource("canvas/overlay/StepTimelines.tsx")).toMatch(/data-step-label="" className="[^"]*text-dp-text-2/);
-    const panes = /:root\[data-palette="glass"\]\s*:where\(([^{]*)\)\s*\{\s*--dp-surface: var\(--dp-glass-pane\);/.exec(index);
+    const panes = /:root\[data-palette\]\s*:where\(([^{]*)\)\s*\{\s*--dp-surface: var\(--dp-glass-pane\);/.exec(index);
     expect(panes, "the pane rule").not.toBeNull();
     expect(panes![1]).toContain("[data-empty-canvas] > div");
   });
 
   it("frosts a group's body lighter than a pane, from the panes' Opacity and Frost, and makes its label tab a pane", () => {
-    // The canvas at 0.35 of the panes' opacity, so it holds on a light canvas too; half their frost in blur: 21% and 10px
+    // The canvas at 0.35 of the panes' opacity, so it holds on either canvas; half their frost in blur: 21% and 10px
     // at their defaults, no blur at a frost of 0px.
-    expect(t["--dp-glass-group"]).toBe("color-mix(in srgb, var(--dp-canvas) calc(var(--dp-glass-opacity, 0.85) * 35%), transparent)");
-    expect(t["--dp-glass-group-blur"]).toBe("blur(calc(var(--dp-glass-frost, 20px) * 0.5)) saturate(1.4)");
-    expect(t["--dp-glass-group-light"]).toMatch(/^inset 0 1px 0 rgba\(255,255,255,0\.\d+\)$/);
-    expect(Number(/,(0\.\d+)\)$/.exec(t["--dp-glass-pane"])![1])).toBe(0.6);
-    // Laid on the groups GroupBackdrops marks, in Glass only, and kept to its box. That selector is the one switch: the
-    // only rule that frosts, and GroupBackdrops marks the groups in every palette, never asking which.
+    expect(shared["--dp-glass-group"]).toBe("color-mix(in srgb, var(--dp-canvas) calc(var(--dp-glass-opacity, 0.85) * 35%), transparent)");
+    expect(shared["--dp-glass-group-blur"]).toBe("blur(calc(var(--dp-glass-frost, 20px) * 0.5)) saturate(1.4)");
+    expect(tokensOf("expressive")["--dp-glass-group-light"]).toMatch(/^inset 0 1px 0 rgba\(255,255,255,0\.\d+\)$/);
+    for (const palette of IDS) expect(Number(/,(0\.\d+)\)$/.exec(tokensOf(palette)["--dp-glass-pane"])![1]), palette).toBe(0.6);
+    // Laid on the groups GroupBackdrops marks, in every palette, and kept to its box. That selector is the one switch:
+    // the only rule that frosts, and GroupBackdrops marks the groups never asking which palette is on.
     expect(index).toMatch(
-      /:root\[data-palette="glass"\] \[data-backdrop\]\[data-frost\] \{\s*background-color: var\(--dp-glass-group\);\s*box-shadow: var\(--dp-glass-group-light\);\s*-webkit-backdrop-filter: var\(--dp-glass-group-blur\);\s*backdrop-filter: var\(--dp-glass-group-blur\);\s*contain: strict;\s*\}/,
+      /:root\[data-palette\] \[data-backdrop\]\[data-frost\] \{\s*background-color: var\(--dp-glass-group\);\s*box-shadow: var\(--dp-glass-group-light\);\s*-webkit-backdrop-filter: var\(--dp-glass-group-blur\);\s*backdrop-filter: var\(--dp-glass-group-blur\);\s*contain: strict;\s*\}/,
     );
     expect(index.match(/\[data-frost\]/g)).toHaveLength(1);
     const backdrops = readSource("canvas/overlay/GroupBackdrops.tsx");
     expect(backdrops).toContain('data-frost={isGroup(frame) && !frame.nest ? "" : undefined}');
     expect(backdrops).not.toMatch(/usePalette|currentPalette|themeStore|"glass"/);
     // The label tab: one of the panes, the tint written on by bg-dp-surface, blurred as the nodes it moves with are.
-    const panes = /:root\[data-palette="glass"\]\s*:where\(([^{]*)\)\s*\{\s*--dp-surface: var\(--dp-glass-pane\);/.exec(index);
+    const panes = /:root\[data-palette\]\s*:where\(([^{]*)\)\s*\{\s*--dp-surface: var\(--dp-glass-pane\);/.exec(index);
     expect(panes![1]).toContain("[data-group-label]");
     expect(index).toMatch(/:where\([^{]*\[data-group-label\]\)\s*\{\s*box-shadow: var\(--dp-glass-light\)[^}]*backdrop-filter: var\(--dp-glass-blur-node\);/);
     expect(readSource("canvas/overlay/GroupLabels.tsx")).toMatch(/data-group-label=""[\s\S]{0,200}className="[^"]*bg-dp-surface/);
-    // Its words are the pane's own inks, measured on a pane over the brightest picture above.
+    // Its words are the pane's own inks, measured on a pane over each background above.
     expect(readSource("canvas/overlay/GroupLabels.tsx")).toMatch(/text-dp-text-2/);
   });
 
@@ -871,35 +906,36 @@ describe("the Glass palette's panes read over any picture (tokens.css, index.css
     const bare = index.replace(/\/\*[\s\S]*?\*\//g, "");
     // No glass rule sets a pane's background or its shadow outright, but the words' backing, the terminal's frame and
     // body, a group's frost (no pane, no state of its own), and the nodes' light, which keeps a focus ring's own shadows.
-    for (const [, selectors, body] of bare.matchAll(/(:root\[data-palette="glass"\][^{]*)\{([^}]*)\}/g)) {
+    for (const [, selectors, body] of bare.matchAll(/(:root\[data-palette\][^{]*)\{([^}]*)\}/g)) {
       if (/data-empty-canvas|data-step-label|data-terminal\]|data-terminal-body|dp-ambient|data-frost/.test(selectors)) continue;
       expect(body, selectors).not.toMatch(/(^|;)\s*background(-color)?:/);
       if (/box-shadow:/.test(body)) expect(body, selectors).toMatch(/box-shadow: var\(--dp-glass-light\), var\(--tw-ring-offset-shadow, 0 0 #0000\), var\(--tw-ring-shadow, 0 0 #0000\);/);
     }
-    // A pane's own hover is its tint lifted by the ink; what it holds hovers with the palette's own, as long as it is the ink's veil.
-    expect(t["--dp-glass-hover"]).toBe(t["--dp-hover"]);
-    expect(t["--dp-glass-hover"]).toBe(`rgba(244,244,241,${t["--dp-glass-hover-alpha"]})`);
-    expect(t["--dp-glass-hover-tone"]).toBe(t["--dp-text"]);
+    // A pane's own hover is its tint lifted by the ink; what it holds hovers with the ink's veil.
+    for (const palette of IDS) {
+      const t = tokensOf(palette);
+      const ink = t["--dp-text"];
+      const inkRgb = [1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16)).join(",");
+      expect(t["--dp-glass-hover"], palette).toBe(`rgba(${inkRgb},${t["--dp-glass-hover-alpha"]})`);
+      expect(t["--dp-glass-hover-tone"], palette).toBe(ink);
+    }
+    expect(tokensOf("expressive")["--dp-glass-hover"]).toBe(tokensOf("expressive")["--dp-hover"]);
   });
 });
 
-describe("a frosted terminal's ink reads over any picture, down to the least opacity the user may set (index.css, nodes/terminal/frost.ts)", () => {
-  const t = cssBlock(tokens, PALETTES.glass);
+describe("a frosted terminal's ink reads over any background, down to the least opacity its palette allows (index.css, nodes/terminal/frost.ts)", () => {
   const index = readSource("index.css").replace(/\/\*[\s\S]*?\*\//g, "");
-  /** The Terminal opacity slider's floor and its default (Settings › Themes, --dp-terminal-opacity on the root). */
-  const OPACITIES = { "the slider's floor": 0.5, "the default": 0.85 };
   /**
-   * What can lie behind a terminal's body: the brightest and the darkest picture under the least scrim Dim allows, and
-   * the canvas alone. White is the bound, as for the panes: a blur never makes a picture brighter; (242,240,234) is the
-   * lightest of a real photograph's whites, kept for the figure the card quotes.
+   * What can lie behind a terminal's body: the brightest and the darkest picture under the palette's least scrim, and
+   * the canvas alone (also the plain background). White is the bound, as for the panes: a blur never makes a picture
+   * brighter; (242,240,234) is the lightest of a real photograph's whites, kept for the figures the card quotes.
    */
-  const grounds = async () => {
-    const { GROUND_DIM_MIN } = await import("@/app/ground");
-    const canvas = t["--dp-canvas"];
+  const grounds = (palette: ThemeChoice) => {
+    const { canvas, dimMin } = GLASS_SCHEMES[palette];
     return {
-      "white picture": blend("#FFFFFF", canvas, GROUND_DIM_MIN),
-      "paper-white picture": blend("#F2F0EA", canvas, GROUND_DIM_MIN),
-      "black picture": blend("#000000", canvas, GROUND_DIM_MIN),
+      "white picture": blend("#FFFFFF", canvas, dimMin),
+      "paper-white picture": blend("#F2F0EA", canvas, dimMin),
+      "black picture": blend("#000000", canvas, dimMin),
       canvas,
     };
   };
@@ -910,30 +946,41 @@ describe("a frosted terminal's ink reads over any picture, down to the least opa
     expect(body![1]).toContain("background-color: color-mix(in srgb, var(--dp-terminal) calc(var(--dp-terminal-opacity, 0.85) * 100%), transparent);");
     expect(body![1]).toContain("-webkit-backdrop-filter: var(--dp-glass-blur-node, blur(12px) saturate(1.3));");
     expect(body![1]).toContain("backdrop-filter: var(--dp-glass-blur-node, blur(12px) saturate(1.3));");
-    expect(t["--dp-glass-blur-node"]).toBe("blur(12px) saturate(1.3)");
+    expect(cssBlock(tokens, ":root")["--dp-glass-blur-node"]).toBe("blur(12px) saturate(1.3)");
     // Every xterm under the gate draws on what its host paints: a Fleet's session area keeps its opaque body.
     expect(index).toMatch(/:root\[data-terminal-frost\] \.xterm \.xterm-viewport \{\s*background-color: transparent;\s*\}/);
     expect(readSource("nodes/fleet/FleetNode.tsx")).toContain('className={cn(TERMINAL_BODY, "min-h-30 bg-dp-terminal")}');
     expect(index).toMatch(/:root\[data-terminal-frost\] :is\(\[data-terminal\], \[data-subagent\]\) \{\s*background-color: transparent;\s*\}/);
-    // Unfrosted, Glass keeps the body opaque, and a subagent's transcript is a terminal's body too.
-    expect(index).toMatch(/:root\[data-palette="glass"\] \[data-terminal-body\] \{\s*background-color: var\(--dp-terminal\);\s*\}/);
-    expect(index.indexOf(":root[data-terminal-frost] [data-terminal-body] {")).toBeGreaterThan(index.indexOf(':root[data-palette="glass"] [data-terminal-body] {'));
+    // Unfrosted, the body is opaque, and a subagent's transcript is a terminal's body too.
+    expect(index).toMatch(/:root\[data-palette\] \[data-terminal-body\] \{\s*background-color: var\(--dp-terminal\);\s*\}/);
+    expect(index.indexOf(":root[data-terminal-frost] [data-terminal-body] {")).toBeGreaterThan(index.indexOf(":root[data-palette] [data-terminal-body] {"));
     expect(readSource("nodes/subagent/SubagentNode.tsx")).toMatch(/ref=\{scrollRef\}\s*data-terminal-body=""/);
     expect(readSource("nodes/terminal/TerminalNode.tsx")).toContain('data-terminal-body=""');
   });
 
-  it("keeps the terminal's own text at 4.5:1 on its body over the brightest picture, at the slider's floor and at the default", async () => {
-    const { TERMINAL_THEMES } = await import("@/nodes/terminal/terminalTheme");
-    const ink = TERMINAL_THEMES.glass.foreground;
-    expect(TERMINAL_THEMES.glass.background).toBe(t["--dp-terminal"]);
-    for (const [ground, hex] of Object.entries(await grounds())) {
-      for (const [at, opacity] of Object.entries(OPACITIES)) {
-        expect(contrast(ink, blend(hex, t["--dp-terminal"], opacity)), `the ink at ${at} over the ${ground}`).toBeGreaterThanOrEqual(4.5);
+  for (const palette of ["calm", "expressive"] as const) {
+    it(`${palette}: keeps the terminal's own text at 4.5:1 on its body over the brightest picture, at the palette's floor and at the default`, async () => {
+      const { TERMINAL_THEMES } = await import("@/nodes/terminal/terminalTheme");
+      const t = cssBlock(tokens, PALETTES[palette]);
+      const ink = TERMINAL_THEMES[palette].foreground;
+      expect(TERMINAL_THEMES[palette].background).toBe(t["--dp-terminal"]);
+      const opacities = { "the palette's floor": GLASS_SCHEMES[palette].terminalOpacityMin, "the default": 0.85 };
+      for (const [ground, hex] of Object.entries(grounds(palette))) {
+        for (const [where, opacity] of Object.entries(opacities)) {
+          expect(contrast(ink, blend(hex, t["--dp-terminal"], opacity)), `the ink at ${where} over the ${ground}`).toBeGreaterThanOrEqual(4.5);
+        }
       }
-    }
-    // The card's figures: the ink over the white picture's frosted body.
-    const white = (await grounds())["white picture"];
-    expect(contrast(ink, blend(white, t["--dp-terminal"], 0.5))).toBeCloseTo(6.1, 1);
-    expect(contrast(ink, blend(white, t["--dp-terminal"], 0.85))).toBeCloseTo(14.2, 1);
+    });
+  }
+
+  it("quotes the card's figures: the ink over the white picture's frosted body, at each palette's floor and default", async () => {
+    const { TERMINAL_THEMES } = await import("@/nodes/terminal/terminalTheme");
+    const figure = (palette: ThemeChoice, opacity: number) => contrast(TERMINAL_THEMES[palette].foreground, blend(grounds(palette)["white picture"], cssBlock(tokens, PALETTES[palette])["--dp-terminal"], opacity));
+    expect(figure("expressive", 0.5)).toBeCloseTo(7.4, 1);
+    expect(figure("expressive", 0.85)).toBeCloseTo(14.9, 1);
+    // Calm's cream ink on its green body: 3.0:1 at 50 %, which is why its floor is 70 %.
+    expect(figure("calm", 0.5)).toBeLessThan(4.5);
+    expect(figure("calm", 0.7)).toBeCloseTo(4.9, 1);
+    expect(figure("calm", 0.85)).toBeCloseTo(7.8, 1);
   });
 });

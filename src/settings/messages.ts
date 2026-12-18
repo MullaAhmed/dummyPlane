@@ -24,7 +24,7 @@ export const settingsMessages = defineMessages({
   /** Under a section's name, in the page's header: what the section holds. */
   descriptions: {
     general: "Alerts, the canvas's layout, updates and help",
-    themes: "The palette, and the picture behind the Glass palette",
+    themes: "The palette, the background and the glass",
     agents: "How agents launch, how sub-agents run and which model a task gets",
     agentPresets: "Model, skills, plugins, servers and instructions for one kind of agent",
     fleets: "Lanes of agents, their phases and gates, for one kind of mission, in this repo",
@@ -45,7 +45,7 @@ export const settingsMessages = defineMessages({
     canvas: "Canvas",
     updates: "Updates",
     help: "Help",
-    /** Themes' second group, shown while the Glass palette is on. */
+    /** Themes' second group: what shows behind the canvas, in every palette. */
     background: "Background",
     /** Its third: the panes themselves. */
     glass: "Glass",
@@ -87,16 +87,16 @@ export const settingsMessages = defineMessages({
     help: "What dummyPlane sees here, and logs for a report",
     background: "Shown behind the canvas, under the frosted panes",
     blur: "Softens the picture",
-    dim: "Darkens the picture, so the panes stay calm over it",
+    dim: "Veils the picture in the canvas colour, so the panes stay calm",
     frost: "How much the panes blur what is behind them",
     opacity: "How much of the picture shows through the panes",
     terminalOpacity: "How much of the picture shows through a terminal",
   },
-  /** The Glass palette's background (src/app/ground.ts). */
+  /** The background, in every palette (src/app/ground.ts). */
   ground: {
     /** The choices, for a screen reader. */
     choices: "Background",
-    names: { aurora: "Aurora", dusk: "Dusk", tide: "Tide", graphite: "Graphite", image: "Your picture" },
+    names: { plain: "Plain", aurora: "Aurora", dusk: "Dusk", tide: "Tide", graphite: "Graphite", image: "Your picture" },
     preview: "How the background looks behind a pane",
     choose: "Choose image…",
     /** The same button once a picture is kept: it replaces it. */

@@ -72,7 +72,7 @@ it("leaves the palette to index.css: the same marks in every palette, and a pan,
   const { root, backdrop, marked } = await render();
   const drawn = () => vi.mocked(screenRectOf).mock.calls.length;
   const once = drawn();
-  for (const choice of ["glass", "calm", "expressive"] as const) {
+  for (const choice of ["calm", "expressive"] as const) {
     await act(async () => themeStore.setState({ choice }));
     expect(marked(), choice).toEqual(["api", "in1", "in2"]);
   }

@@ -21,9 +21,8 @@ import type { Point } from "./terminals";
  */
 const WIRE_AT_REST: Record<ThemeChoice, string> = {
   calm: "#6D8170",
-  expressive: "#6B6B6C",
-  // Over a picture, whose own greys it must stand off: lighter than expressive's.
-  glass: "#818284",
+  // Over a picture, whose own greys it must stand off: lighter than the canvas alone would ask.
+  expressive: "#818284",
 };
 
 /**
@@ -37,10 +36,11 @@ export function wireColor(palette: ThemeChoice): string {
 /**
  * The colors wires were stored in before: under the palettes' former accents (calm's pink, and the scene colors of
  * the removed Electric's and expressive's), then in each palette's own accent at full strength (calm's, Electric's, and
- * the one expressive and Frosted Glass share), and Electric's tone at rest (`#3d469b`, as its canvas stored it). Still
+ * the one expressive and the removed Frosted Glass shared), and tones at rest as their canvas stored them: Electric's
+ * (`#3d469b`), expressive's former one (`#979798`) and Frosted Glass's (`#7c7d7f`, expressive's today). Still
  * palette colors, not the user's picks: a wire in one takes today's.
  */
-const FORMER_PALETTE_WIRE_COLORS = ["#f52b94", "#546100", "#f25500", "#173f32", "#010001", "#000000", "#3d469b"];
+const FORMER_PALETTE_WIRE_COLORS = ["#f52b94", "#546100", "#f25500", "#173f32", "#010001", "#000000", "#3d469b", "#979798", "#7c7d7f"];
 
 /** Whether `color` is the color some palette draws a wire in, now or before: one the user did not pick. */
 export function isPaletteWireColor(color: string): boolean {

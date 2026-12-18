@@ -484,7 +484,7 @@ it("writes the overdue and agent-alert chips in the text ink, the danger on thei
   document.body.replaceChildren();
 
   const tokens = readSource("theme/tokens.css");
-  const palettes = { calm: ':root[data-palette="calm"]', expressive: ':root, :root[data-palette="expressive"]', glass: ':root[data-palette="glass"]' };
+  const palettes = { calm: ':root[data-palette="calm"]', expressive: ':root, :root[data-palette="expressive"]' };
   for (const [palette, selector] of Object.entries(palettes)) {
     const t = cssBlock(tokens, selector);
     // The chip's tint over the card it sits on.

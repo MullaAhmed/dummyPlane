@@ -60,7 +60,6 @@ describe("an agent's mark carries it at 3:1 on every ground it sits on, in every
   const PALETTES = {
     calm: ':root[data-palette="calm"]',
     expressive: ':root, :root[data-palette="expressive"]',
-    glass: ':root[data-palette="glass"]',
   } as const;
   // One parse of tokens.css per palette, not one per agent: the stylesheet is long and a test times out at 5 s.
   const blocks = new Map<string, Record<string, string>>();

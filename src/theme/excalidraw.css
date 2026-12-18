@@ -45,14 +45,14 @@
 
 /* The dark theme shows Excalidraw's canvases through `invert(93%) hue-rotate(180deg)`
    (spec habillage §4.3), the selection it paints there included: stored as is, the
-   off-white ink of the dark palettes would show near-black. Stored black, it shows
+   off-white ink of the dark palette would show near-black. Stored black, it shows
    #ededed. The DOM colors above are not filtered and keep the ink. */
 :root .excalidraw.excalidraw.theme--dark {
   --color-selection: #000000;
   /* Selected text in the editors under the filter (see the ::selection rule below), pre-inverted
      for the near-black palette: v' = 0.93 - 0.86 v per channel, then hue-rotate(180deg), which
      leaves a grey a grey. Stored #000000 shows #ededed, the lightest ink the filter reaches, and
-     #b6b6b9 shows #505053, the ink's 28 % tint over #101014 as a solid fill. */
+     #b6b6b9 shows #505053, all but the ink's 28 % tint over #0E1016 (#4e5053) as a solid fill. */
   --editor-selection: #b6b6b9;
   --editor-selection-ink: #000000;
 }

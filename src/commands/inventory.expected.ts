@@ -495,7 +495,6 @@ export const EXPECTED: Record<string, readonly string[]> = {
     "Auto-arrange",
     "Calm and Playful",
     "Dark and Expressive",
-    "Frosted Glass",
     "Go to agents that ask",
     "Model router",
     "Windows notifications",

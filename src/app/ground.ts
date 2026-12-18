@@ -10,23 +10,27 @@ import {
   DEFAULT_GLASS_FROST,
   DEFAULT_GLASS_OPACITY,
   DEFAULT_TERMINAL_OPACITY,
+  dimFor,
   GLASS_FROST_MAX,
   GLASS_OPACITY_MAX,
   GLASS_OPACITY_MIN,
   GLASS_VARS,
-  glassLook,
   mirroredLook,
+  paletteLook,
   TERMINAL_OPACITY_MAX,
   TERMINAL_OPACITY_MIN,
   TERMINAL_OPACITY_VAR,
+  terminalOpacityFor,
 } from "@/theme/glass";
+import type { ThemeChoice } from "./theme";
 import { appMessages } from "./messages";
 
 /*
- * The Glass palette's ground (tokens.css, index.css): what shows behind the canvas and under the frosted panes. One of
- * the built-in grounds (CSS gradients, `--dp-ground-<id>` in tokens.css, chosen by `data-ground` on <html>) or the
- * user's own image, under a scrim of the canvas color (Dim) and a blur (Blur). The panes over it take two more
- * choices, Frost (their blur) and Opacity (their tint), which src/theme/glass.ts turns into tokens.
+ * The background, the same in every theme (a theme is colours only): what shows behind the canvas and under the
+ * frosted panes. Plain by default, the palette's canvas and its dots; else one of the built-in pictures (CSS gradients,
+ * `--dp-ground-<id>` in tokens.css, chosen by `data-ground` on <html>) or the user's own image, under a scrim of the
+ * canvas color (Dim) and a blur (Blur). The panes over it take two more choices, Frost (their blur) and Opacity (their
+ * tint), and the terminals' bodies a third, Terminal opacity, which src/theme/glass.ts turns into tokens.
  *
  * The image never travels as a path or a data URL: Rust copies the chosen file into the app's data folder
  * (src-tauri/src/commands/background.rs) and names it; the settings keep that bare name, and the page reads the bytes
@@ -34,27 +38,36 @@ import { appMessages } from "./messages";
  * the default ground, with a warning in the console only.
  */
 
-/** The built-in grounds, in the order the Themes section shows them; the first is the default. */
+/** The built-in pictures, in the order Settings › Background shows them, after Plain. */
 export const BUILT_IN_GROUNDS = ["aurora", "dusk", "tide", "graphite"] as const;
 export type BuiltInGround = (typeof BUILT_IN_GROUNDS)[number];
-export type GroundId = BuiltInGround | "image";
+/** The palette's canvas and its dots, no picture. */
+export const PLAIN_GROUND = "plain";
+export type GroundId = typeof PLAIN_GROUND | BuiltInGround | "image";
 
 export const GROUND_KEY = "ui.ground";
-export const DEFAULT_GROUND: BuiltInGround = "aurora";
+export const DEFAULT_GROUND: GroundId = PLAIN_GROUND;
+/**
+ * The settings' version, saved with them: a ground saved before (the Glass palette's own, when themes were three) has
+ * none, and its picture stands only for who chose Glass (readGround).
+ */
+export const GROUND_VERSION = 2;
 
 /**
- * Dim: how much of the canvas color covers the picture, from 0 to 1. Its floor keeps every text role at 4.5:1 on a
- * pane over the brightest picture (legibility.test.ts composes it): the slider never goes under it.
+ * Dim: how much of the canvas color covers the picture, from 0 to 1. Each palette has its floor (glass.ts: Expressive's
+ * is this one, Calm's higher), which keeps every text role at 4.5:1 and every mark at 3:1 on a pane over the worst
+ * picture (legibility.test.ts composes it): the picture is never drawn under it.
  */
-export const GROUND_DIM_MIN = 0.35;
+export const GROUND_DIM_MIN = 0.45;
 export const GROUND_DIM_MAX = 0.85;
-export const DEFAULT_DIM = 0.4;
+export const DEFAULT_DIM = 0.45;
 /** Blur: how much the picture itself is softened, in CSS pixels. */
 export const GROUND_BLUR_MAX = 40;
 export const DEFAULT_BLUR = 0;
 /**
- * Frost, in px, Opacity, 0.45 to 1, and the terminal's own opacity, 0.50 to 1: the panes' blur and tint and how much a
- * terminal's body lets through (src/theme/glass.ts holds the ranges and what they become).
+ * Frost, in px, Opacity, 0.55 to 1, and the terminal's own opacity, 0.50 to 1 (Calm's terminals never under 0.70): the
+ * panes' blur and tint and how much a terminal's body lets through (src/theme/glass.ts holds the ranges and what they
+ * become).
  */
 export const GROUND_FROST_MAX = GLASS_FROST_MAX;
 export const GROUND_OPACITY_MIN = GLASS_OPACITY_MIN;
@@ -66,9 +79,9 @@ export const DEFAULT_OPACITY = DEFAULT_GLASS_OPACITY;
 export const DEFAULT_TERMINAL_OPACITY_SETTING = DEFAULT_TERMINAL_OPACITY;
 
 export interface GroundSettings {
-  /** What the ground shows: a built-in, or the user's image. */
+  /** What the background shows: plain, a built-in picture, or the user's image. */
   id: GroundId;
-  /** The user's image, by the bare name Rust gave it; kept while a built-in shows, so the image can be chosen again. */
+  /** The user's image, by the bare name Rust gave it; kept while another ground shows, so the image can be chosen again. */
   file: string | null;
   dim: number;
   blur: number;
@@ -90,18 +103,25 @@ function clamp(value: unknown, min: number, max: number, fallback: number): numb
   return typeof value === "number" && Number.isFinite(value) ? Math.min(max, Math.max(min, value)) : fallback;
 }
 
-/** Anything unreadable (missing, corrupted, out of range) reads as the default, field by field. */
-export function readGround(raw: unknown): GroundSettings {
-  if (typeof raw !== "object" || raw === null) return DEFAULT_GROUND_SETTINGS;
+/**
+ * Anything unreadable (missing, corrupted, out of range) reads as the default, field by field. A ground saved before
+ * this version (no `v`) was the Glass palette's: its picture stands for who chose Glass (`wasGlass`), and anyone else
+ * saw a plain canvas, which they keep; nothing saved means plain, but the picture Glass showed for who chose it.
+ */
+export function readGround(raw: unknown, wasGlass = false): GroundSettings {
+  if (typeof raw !== "object" || raw === null) return wasGlass ? { ...DEFAULT_GROUND_SETTINGS, id: BUILT_IN_GROUNDS[0] } : DEFAULT_GROUND_SETTINGS;
   const value = raw as Record<string, unknown>;
   const file = typeof value.file === "string" && value.file.length > 0 ? value.file : null;
-  const id: GroundId = isBuiltIn(value.id) ? value.id : value.id === "image" && file ? "image" : DEFAULT_GROUND;
+  const saved: GroundId = value.id === PLAIN_GROUND || isBuiltIn(value.id) ? value.id : value.id === "image" && file ? "image" : DEFAULT_GROUND;
+  const legacy = value.v !== GROUND_VERSION;
+  // Glass's own ground drew aurora when what it saved did not read.
+  const id: GroundId = !legacy ? saved : !wasGlass ? PLAIN_GROUND : saved === PLAIN_GROUND ? BUILT_IN_GROUNDS[0] : saved;
   return {
     id,
     file,
     dim: clamp(value.dim, GROUND_DIM_MIN, GROUND_DIM_MAX, DEFAULT_DIM),
     blur: clamp(value.blur, 0, GROUND_BLUR_MAX, DEFAULT_BLUR),
-    // Settings saved before these two existed read the defaults.
+    // Settings saved before these existed read the defaults.
     frost: clampFrost(typeof value.frost === "number" ? value.frost : DEFAULT_FROST),
     opacity: clampOpacity(typeof value.opacity === "number" ? value.opacity : DEFAULT_OPACITY),
     terminalOpacity: clampTerminalOpacity(typeof value.terminalOpacity === "number" ? value.terminalOpacity : DEFAULT_TERMINAL_OPACITY_SETTING),
@@ -125,45 +145,54 @@ export function useGround(): GroundState {
   return useStore(groundStore);
 }
 
+/** The palette on the root (theme.ts writes it before the ground's listener runs). */
+function paletteOf(root: HTMLElement): ThemeChoice {
+  return root.dataset.palette === "calm" ? "calm" : "expressive";
+}
+
+/** What the background draws: the image that could not be read gives way to the default. */
+function shownGround(): GroundId {
+  const { settings, failed } = groundStore.getState();
+  return settings.id === "image" && failed !== null && failed === settings.file ? DEFAULT_GROUND : settings.id;
+}
+
 /**
- * What public/first-paint.js reads before the first paint: the ground's id, its scrim and blur, the panes' frost and
- * opacity, and the inks and tints those make (glass.ts), so a pane is as legible on the first frame as on the next.
- * Never the image. The inks and tints are worked out under Glass only (the first paint reads them under Glass only),
- * and again when Glass is chosen: another palette's start does not pay for them.
+ * What public/first-paint.js reads before the first paint: the version, the palette it was worked out for, the
+ * ground's id, its scrim and blur, the panes' frost and opacity, the terminals' opacity, and the inks and tints those
+ * make in that palette over that ground (glass.ts), so a pane is as legible on the first frame as on the next. Never
+ * the image. The first paint holds the Dim and the terminals' opacity to the palette's floors itself.
  */
 function mirror() {
   const { id, dim, blur, frost, opacity, terminalOpacity } = groundStore.getState().settings;
-  const glass = document.documentElement.dataset.palette === "glass";
+  const palette = paletteOf(document.documentElement);
+  const look = mirroredLook(paletteLook(palette, frost, opacity, id === PLAIN_GROUND));
   try {
-    localStorage.setItem("dp.ground", JSON.stringify({ id, dim, blur, frost, opacity, terminalOpacity, look: glass ? mirroredLook(glassLook(frost, opacity, GROUND_DIM_MIN)) : undefined }));
+    localStorage.setItem("dp.ground", JSON.stringify({ v: GROUND_VERSION, palette, id, dim, blur, frost, opacity, terminalOpacity, look }));
   } catch {
     // No storage: the next start paints the default ground until the settings are read.
   }
 }
 
 /**
- * The panes' tokens on the root: the frost, the opacity and what keeps text legible at it (glass.ts), and the terminal
- * body's own opacity (a number, which the terminal reads). Under Glass only: another palette reads none of them, and
- * the lifted inks would be wrong on its grounds, so they are taken off.
+ * The panes' tokens on the root: the frost, the opacity and what keeps text legible at it in this palette over this
+ * ground (glass.ts: nothing lifted on a plain one), and the terminal body's own opacity (a number, which the terminal
+ * reads), held to the palette's floor.
  */
-function applyGlass(root: HTMLElement, settings: GroundSettings) {
-  if (root.dataset.palette !== "glass") {
-    for (const name of GLASS_VARS) root.style.removeProperty(name);
-    root.style.removeProperty(TERMINAL_OPACITY_VAR);
-    return;
-  }
-  const { vars } = glassLook(settings.frost, settings.opacity, GROUND_DIM_MIN);
+function applyGlass(root: HTMLElement, settings: GroundSettings, plain: boolean) {
+  const palette = paletteOf(root);
+  const { vars } = paletteLook(palette, settings.frost, settings.opacity, plain);
   for (const name of GLASS_VARS) root.style.setProperty(name, vars[name]);
-  root.style.setProperty(TERMINAL_OPACITY_VAR, String(settings.terminalOpacity));
+  root.style.setProperty(TERMINAL_OPACITY_VAR, String(terminalOpacityFor(palette, settings.terminalOpacity)));
 }
 
 /** The ground on the root element: its id (`data-ground`), its scrim and blur, the panes' glass, and the user's image once read. */
 export function applyGround(root: HTMLElement = document.documentElement) {
-  const { settings, imageUrl, failed } = groundStore.getState();
-  root.dataset.ground = settings.id === "image" && failed !== null && failed === settings.file ? DEFAULT_GROUND : settings.id;
-  root.style.setProperty("--dp-ground-dim", String(settings.dim));
+  const { settings, imageUrl } = groundStore.getState();
+  const shown = shownGround();
+  root.dataset.ground = shown;
+  root.style.setProperty("--dp-ground-dim", String(dimFor(paletteOf(root), settings.dim)));
   root.style.setProperty("--dp-ground-blur", `${settings.blur}px`);
-  applyGlass(root, settings);
+  applyGlass(root, settings, shown === PLAIN_GROUND);
   if (settings.id === "image" && imageUrl) root.style.setProperty("--dp-ground-image", `url("${imageUrl}")`);
   else root.style.removeProperty("--dp-ground-image");
 }
@@ -197,38 +226,48 @@ async function showImage(file: string) {
   }
 }
 
-/** Reads the image only while Glass shows it: another palette never pays for a picture it does not draw. */
-function showImageIfDrawn(palette: string | undefined = document.documentElement.dataset.palette) {
+/** Reads the image only while it is the ground: a plain background or a built-in never pays for it. */
+function showImageIfDrawn() {
   const { settings } = groundStore.getState();
-  if (palette === "glass" && settings.id === "image" && settings.file) void showImage(settings.file);
+  if (settings.id === "image" && settings.file) void showImage(settings.file);
 }
 
-/** At startup, before the first render: keeps the root in step with the store, and reads the image when Glass is chosen. */
+/** At startup, before the first render: keeps the root in step with the store and the palette. */
 export function startGround(watchPalette: (listener: () => void) => () => void) {
   groundStore.subscribe(() => applyGround());
-  // A palette's change moves the glass too: Glass writes its tokens, another palette takes them off.
+  // A palette's change moves the glass too: its own pane, inks and floors.
   watchPalette(() => {
     applyGround();
-    showImageIfDrawn();
-    if (document.documentElement.dataset.palette === "glass") mirror();
+    mirror();
   });
   applyGround();
 }
 
-/** At boot. Unreadable or unreachable settings keep the defaults, silently. */
-export async function loadGroundSettings() {
+/**
+ * At boot. Unreadable or unreachable settings keep the defaults, silently. A ground saved before this version, or
+ * none for who chose Glass, is saved again as it now reads, so a later change of theme keeps it.
+ */
+export async function loadGroundSettings(wasGlass = false) {
   try {
-    groundStore.setState({ settings: readGround(await getSetting<unknown>(GROUND_KEY)) });
+    const raw = await getSetting<unknown>(GROUND_KEY);
+    groundStore.setState({ settings: readGround(raw, wasGlass) });
     mirror();
     showImageIfDrawn();
+    const legacy = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>).v !== GROUND_VERSION : wasGlass;
+    if (legacy) await setSetting(GROUND_KEY, saved()).catch((error: unknown) => console.warn(`ground settings: ${String(error)}`));
   } catch (error) {
     console.warn(`ground settings: ${String(error)}`);
   }
 }
 
+/** The settings as they are saved: with their version. */
+function saved() {
+  return { ...groundStore.getState().settings, v: GROUND_VERSION };
+}
+
 async function save() {
   mirror();
-  await setSetting(GROUND_KEY, groundStore.getState().settings).catch((error: unknown) => {
+  await setSetting(GROUND_KEY, saved()).catch((error: unknown) => {
     toastError(messages(appMessages).settingNotSaved, { error, next: messages(appMessages).settingForNow });
   });
 }
@@ -237,8 +276,8 @@ function update(patch: Partial<GroundSettings>) {
   groundStore.setState((state) => ({ settings: { ...state.settings, ...patch } }));
 }
 
-/** A built-in ground, at once; the user's image stays kept, to be chosen again. */
-export async function chooseBuiltInGround(id: BuiltInGround) {
+/** Plain or a built-in picture, at once; the user's image stays kept, to be chosen again. */
+export async function chooseBuiltInGround(id: BuiltInGround | typeof PLAIN_GROUND) {
   update({ id });
   await save();
 }

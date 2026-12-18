@@ -60,8 +60,8 @@ describe("the corner widget's snapshot", () => {
   });
 
   it("carries the palette on screen, and nothing but display text and ids", () => {
-    const snapshot = build({ waiting: [agent("Storm")], entries: [entry("Loki")], palette: "glass", scheme: "dark" });
-    expect(snapshot).toMatchObject({ palette: "glass", scheme: "dark" });
+    const snapshot = build({ waiting: [agent("Storm")], entries: [entry("Loki")], palette: "expressive", scheme: "dark" });
+    expect(snapshot).toMatchObject({ palette: "expressive", scheme: "dark" });
     expect(JSON.parse(JSON.stringify(snapshot))).toEqual(snapshot);
   });
 });

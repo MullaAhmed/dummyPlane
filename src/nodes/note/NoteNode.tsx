@@ -26,7 +26,7 @@ function hostName(record: NodeRecord | undefined): string {
 /**
  * A quick note (src/nodes/note): a small card of plain text beside a terminal
  * or a Fleet, on the panels' surface and inks, so it reads the same in the
- * three palettes. Its title names its host; once the host has closed, it says
+ * both palettes. Its title names its host; once the host has closed, it says
  * it stands alone. Its ✕ deletes it, and a note with text can be taken back.
  */
 export function NoteNode({ nodeId }: { nodeId: string }) {

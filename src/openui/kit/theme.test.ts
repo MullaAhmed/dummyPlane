@@ -23,7 +23,6 @@ const tokens = readSource("theme/tokens.css");
 const BLOCKS: Record<ThemeChoice, string> = {
   calm: ':root[data-palette="calm"]',
   expressive: ':root, :root[data-palette="expressive"]',
-  glass: ':root[data-palette="glass"]',
 };
 // Parsed once per palette: the stylesheet is long, and a test that parses it per colour times out under load.
 const parsed = new Map<ThemeChoice, Record<string, string>>();
@@ -114,7 +113,7 @@ describe("the sheets of the kit that dummyPlane imports", () => {
 });
 
 describe("the theme the kit is given", () => {
-  it("sets only names the kit knows, in all three palettes and both densities", () => {
+  it("sets only names the kit knows, in both palettes and both densities", () => {
     for (const { choice, density, theme } of themes) {
       for (const key of Object.keys(theme)) {
         expect(defaults.has(kebab(key)) || (CHART_KEYS as readonly string[]).includes(key), `${choice} ${density}: ${key}`).toBe(true);
@@ -315,8 +314,8 @@ describe("a table's head", () => {
     expect(kitCss).toMatch(/--dp-sticky-ground: var\(--dp-card\);/);
   });
 
-  it("scrolls with its rows on the glass palette, where the ground that hides them would show as a dark band", () => {
-    expect(kitCss).toMatch(/:root\[data-palette="glass"\] \.dp-table-container \.openui-table-head \{\s*position: static;\s*background-color: transparent;\s*\}/);
+  it("scrolls with its rows on the glass panes, where the ground that hides them would show as a dark band", () => {
+    expect(kitCss).toMatch(/:root\[data-palette\] \.dp-table-container \.openui-table-head \{\s*position: static;\s*background-color: transparent;\s*\}/);
   });
 });
 

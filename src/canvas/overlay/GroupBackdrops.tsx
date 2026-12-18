@@ -11,8 +11,8 @@ import { scrollLayerPlace, ScrollLayer } from "./layers";
  * Placed at the view's zoom in a layer that scrolls: a pan moves that layer and
  * draws no outline again; a zoom, which resizes them, does.
  *
- * A group that holds nodes is marked `data-frost`, in every palette: the one rule of index.css that frosts it (the
- * picture blurred under a light tint of the canvas, lit along its top) says in which, so a palette takes the frost by
+ * A group that holds nodes is marked `data-frost`, in every palette: the one rule of index.css that frosts it (what
+ * lies behind blurred under a light tint of the canvas) is the glass chrome's, every palette's, so the frost is laid by
  * that rule's selector alone. Its tint then stands in for the role's (a class, which that rule outweighs). The outline
  * is a sibling under the canvas and the nodes, never their ancestor, so their own panes still blur. A group of groups
  * is never frosted: its groups' frost stands on the picture, and no two frosts stack.

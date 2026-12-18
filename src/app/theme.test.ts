@@ -33,11 +33,10 @@ afterEach(() => {
 });
 
 describe("palettes", () => {
-  it("are three, each with its English name and the color scheme it declares", () => {
-    expect(Object.keys(PALETTES).sort()).toEqual(["calm", "expressive", "glass"]);
-    expect(PALETTES.calm).toMatchObject({ name: "Calm and Playful", scheme: "light" });
-    expect(PALETTES.expressive).toMatchObject({ name: "Dark and Expressive", scheme: "dark" });
-    expect(PALETTES.glass).toMatchObject({ name: "Frosted Glass", scheme: "dark" });
+  it("are two, each with its English name and the color scheme it declares: Expressive on Glass's cooler canvas", () => {
+    expect(Object.keys(PALETTES).sort()).toEqual(["calm", "expressive"]);
+    expect(PALETTES.calm).toMatchObject({ name: "Calm and Playful", scheme: "light", canvas: "#EDE3CC" });
+    expect(PALETTES.expressive).toMatchObject({ name: "Dark and Expressive", scheme: "dark", canvas: "#0E1016" });
   });
 
   it("default to expressive", () => {
@@ -55,7 +54,10 @@ describe("reading the saved settings", () => {
   it("reads each palette id as it is", () => {
     expect(readThemeChoice("calm")).toBe("calm");
     expect(readThemeChoice("expressive")).toBe("expressive");
-    expect(readThemeChoice("glass")).toBe("glass");
+  });
+
+  it("reads Glass, folded into Expressive, as Expressive", () => {
+    expect(readThemeChoice("glass")).toBe("expressive");
   });
 
   it("falls back to expressive for anything else, including the old system, light and dark choices", () => {
@@ -78,8 +80,8 @@ describe("startTheme", () => {
     expect(root.dataset.palette).toBe("calm");
     expect(root.dataset.theme).toBe("light");
     expect(root.style.colorScheme).toBe("light");
-    themeStore.setState({ choice: "glass" });
-    expect(root.dataset.palette).toBe("glass");
+    themeStore.setState({ choice: "expressive" });
+    expect(root.dataset.palette).toBe("expressive");
     expect(root.dataset.theme).toBe("dark");
     expect(root.style.colorScheme).toBe("dark");
   });
@@ -99,16 +101,13 @@ describe("startTheme", () => {
     }
   });
 
-  it("marks the root for frosted terminals exactly while their gate holds: Glass, for now (nodes/terminal/frost.ts)", () => {
+  it("marks the root for frosted terminals exactly while their gate holds: in every palette (nodes/terminal/frost.ts)", () => {
     startTheme();
     for (const choice of Object.keys(PALETTES) as ThemeChoice[]) {
       themeStore.setState({ choice });
       expect(root.hasAttribute("data-terminal-frost"), choice).toBe(frostsTerminals(choice));
+      expect(root.hasAttribute("data-terminal-frost"), choice).toBe(true);
     }
-    themeStore.setState({ choice: "glass" });
-    expect(root.hasAttribute("data-terminal-frost")).toBe(true);
-    themeStore.setState({ choice: "calm" });
-    expect(root.hasAttribute("data-terminal-frost")).toBe(false);
   });
 });
 
@@ -136,6 +135,31 @@ describe("loadThemeSettings", () => {
     });
     await loadThemeSettings();
     expect(themeStore.getState()).toEqual({ choice: "expressive" });
+  });
+
+  it("reads a saved Glass as expressive, mirrors that for the first paint, and keeps the picture Glass showed", async () => {
+    localStorage.setItem("dp.theme", "glass");
+    mockIPC((cmd, args) => {
+      if (cmd !== "get_setting") return;
+      return (args as { key: string }).key === "ui.theme" ? "glass" : null;
+    });
+    startTheme();
+    await loadThemeSettings();
+    expect(themeStore.getState()).toEqual({ choice: "expressive" });
+    expect(root.dataset.palette).toBe("expressive");
+    expect(localStorage.getItem("dp.theme")).toBe("expressive");
+    // No ground saved: Glass drew its default picture, which stays.
+    expect(root.dataset.ground).toBe("aurora");
+  });
+
+  it("gives anyone else with no ground saved the plain background", async () => {
+    mockIPC((cmd, args) => {
+      if (cmd !== "get_setting") return;
+      return (args as { key: string }).key === "ui.theme" ? "calm" : null;
+    });
+    startTheme();
+    await loadThemeSettings();
+    expect(root.dataset.ground).toBe("plain");
   });
 
   it("reads a saved Electric (a palette since removed) as expressive, and mirrors that for the first paint", async () => {

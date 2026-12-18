@@ -8,14 +8,11 @@ import { frostsTerminals } from "./frost";
 import { followPalette, TERMINAL_THEMES, terminalThemeFor, xtermOptionsFor, type TerminalTheme } from "./terminalTheme";
 
 const tokens = readSource("theme/tokens.css");
-const PALETTE_NAMES: ThemeChoice[] = ["calm", "expressive", "glass"];
-/** The palettes whose colors are their own: Frosted Glass keeps expressive's ink, hues and body. */
-const OWN_PALETTES: ThemeChoice[] = ["calm", "expressive"];
+const PALETTE_NAMES: ThemeChoice[] = ["calm", "expressive"];
 /** The token blocks of tokens.css, one per palette (expressive's is also the default `:root`). */
 const SELECTORS: Record<ThemeChoice, string> = {
   calm: ':root[data-palette="calm"]',
   expressive: ':root, :root[data-palette="expressive"]',
-  glass: ':root[data-palette="glass"]',
 };
 const HUES = ["red", "green", "yellow", "blue", "magenta", "cyan"] as const;
 const bright = (name: string) => `bright${name[0].toUpperCase()}${name.slice(1)}` as keyof TerminalTheme;
@@ -49,7 +46,7 @@ it("leaves none of xterm's default colors: each palette sets the same full theme
 });
 
 it("writes the text, the cursor and the selected text in the palette's light color", () => {
-  const light = { calm: "#EDE3CC", expressive: "#F4F4F1", glass: "#F4F4F1" };
+  const light = { calm: "#EDE3CC", expressive: "#F4F4F1" };
   for (const palette of PALETTE_NAMES) {
     const t = terminalThemeFor(palette);
     expect([t.foreground, t.cursor, t.selectionForeground, t.brightWhite], palette).toEqual(Array(4).fill(light[palette]));
@@ -77,7 +74,7 @@ describe("legibility on the terminal's body (WCAG AA, 4.5:1)", () => {
     }
   });
 
-  it("keeps faint text (SGR 2) readable in the dark palettes, and near it in calm", () => {
+  it("keeps faint text (SGR 2) readable in expressive, and near it in calm", () => {
     for (const palette of PALETTE_NAMES) {
       const t = terminalThemeFor(palette);
       const faint = blend(t.background, t.foreground, FAINT);
@@ -170,14 +167,9 @@ describe("colors made for each palette, still red, green, yellow…", () => {
 
   it("tunes each palette's colors its own way: no color is shared by two palettes but the off-white", () => {
     for (const name of ANSI.filter((name) => name !== "brightWhite")) {
-      const values = OWN_PALETTES.map((palette) => terminalThemeFor(palette)[name]);
-      expect(new Set(values).size, name).toBe(OWN_PALETTES.length);
+      const values = PALETTE_NAMES.map((palette) => terminalThemeFor(palette)[name]);
+      expect(new Set(values).size, name).toBe(PALETTE_NAMES.length);
     }
-  });
-
-  it("gives Frosted Glass expressive's whole theme, as a copy of its own", () => {
-    expect(terminalThemeFor("glass")).toEqual(terminalThemeFor("expressive"));
-    expect(TERMINAL_THEMES.glass).not.toBe(TERMINAL_THEMES.expressive);
   });
 
   it("draws the scrollbar in the light color at the alphas of the app's own scrollbars", () => {
@@ -201,7 +193,7 @@ describe("terminals follow the palette chosen in Settings", () => {
     const stop = followPalette(store, () => terminals);
     store.setState({ choice: "calm" });
     for (const term of terminals) {
-      expect(term.options.theme).toEqual(terminalThemeFor("calm"));
+      expect(term.options.theme).toEqual(xtermOptionsFor("calm").theme);
       expect(term.options.theme?.red).toBe(TERMINAL_THEMES.calm.red);
     }
     expect(terminals[0].options.theme, "each terminal has its own copy").not.toBe(terminals[1].options.theme);
@@ -234,30 +226,25 @@ describe("terminals follow the palette chosen in Settings", () => {
 });
 
 describe("frosted terminals: xterm leaves its ground to the body's CSS where the gate holds (./frost.ts)", () => {
-  it("frosts Glass's terminals and no other palette's, for now", () => {
-    expect(PALETTE_NAMES.filter(frostsTerminals)).toEqual(["glass"]);
+  it("frosts every palette's terminals", () => {
+    expect(PALETTE_NAMES.filter(frostsTerminals)).toEqual(PALETTE_NAMES);
   });
 
-  it("opens xterm in Glass with a ground at alpha 0 in the terminal's own colour, and allowTransparency", () => {
-    const { allowTransparency, theme } = xtermOptionsFor("glass");
-    expect(allowTransparency).toBe(true);
-    // Not `transparent`: xterm writes inverse text in the background made opaque, the terminal colour.
-    expect(theme.background).toBe(`${TERMINAL_THEMES.glass.background}00`);
-    expect(theme.background).toBe("#0B0B0E00");
-    // Every colour it draws is the palette's: the cursor, the selection, the ANSI colours.
-    expect({ ...theme, background: TERMINAL_THEMES.glass.background }).toEqual(terminalThemeFor("glass"));
-  });
-
-  it("keeps every other palette's xterm as it was: opaque, no allowTransparency", () => {
-    for (const palette of PALETTE_NAMES.filter((name) => !frostsTerminals(name))) {
-      expect(xtermOptionsFor(palette), palette).toEqual({ allowTransparency: false, theme: terminalThemeFor(palette) });
-      expect(xtermOptionsFor(palette).theme.background, palette).toMatch(/^#[0-9A-F]{6}$/);
+  it("opens xterm with a ground at alpha 0 in the terminal's own colour, and allowTransparency", () => {
+    for (const palette of PALETTE_NAMES) {
+      const { allowTransparency, theme } = xtermOptionsFor(palette);
+      expect(allowTransparency, palette).toBe(true);
+      // Not `transparent`: xterm writes inverse text in the background made opaque, the terminal colour.
+      expect(theme.background, palette).toBe(`${TERMINAL_THEMES[palette].background}00`);
+      // Every colour it draws is the palette's: the cursor, the selection, the ANSI colours.
+      expect({ ...theme, background: TERMINAL_THEMES[palette].background }, palette).toEqual(terminalThemeFor(palette));
     }
+    expect(xtermOptionsFor("expressive").theme.background).toBe("#0B0B0E00");
   });
 
   it("leaves the palette's own theme opaque: the subagents' inks and the ratios above read it", () => {
-    expect(TERMINAL_THEMES.glass.background).toBe("#0B0B0E");
-    expect(terminalThemeFor("glass").background).toBe("#0B0B0E");
+    expect(TERMINAL_THEMES.expressive.background).toBe("#0B0B0E");
+    expect(terminalThemeFor("expressive").background).toBe("#0B0B0E");
   });
 
   /** A terminal that records the order its options are set in, as xterm applies each at once. */
@@ -283,27 +270,17 @@ describe("frosted terminals: xterm leaves its ground to the body's CSS where the
     return { options, set };
   }
 
-  it("turns a terminal opened before the switch to Glass translucent, live, allowTransparency before the theme", () => {
+  it("turns a terminal that was opaque translucent, live, allowTransparency before the theme, then leaves it so", () => {
     const store = createStore<{ choice: ThemeChoice }>()(() => ({ choice: "expressive" }));
     const term = recordingTerminal();
     const stop = followPalette(store, () => [term]);
-    store.setState({ choice: "glass" });
+    store.setState({ choice: "calm" });
     expect(term.set).toEqual(["allowTransparency=true", "theme"]);
     expect(term.options.allowTransparency).toBe(true);
-    expect(term.options.theme).toEqual(xtermOptionsFor("glass").theme);
-    stop();
-  });
-
-  it("makes it opaque again when Glass is left, and leaves allowTransparency alone between two opaque palettes", () => {
-    const store = createStore<{ choice: ThemeChoice }>()(() => ({ choice: "expressive" }));
-    const term = recordingTerminal();
-    const stop = followPalette(store, () => [term]);
-    store.setState({ choice: "glass" });
-    store.setState({ choice: "calm" });
+    expect(term.options.theme).toEqual(xtermOptionsFor("calm").theme);
     store.setState({ choice: "expressive" });
-    expect(term.set).toEqual(["allowTransparency=true", "theme", "allowTransparency=false", "theme", "theme"]);
-    expect(term.options.allowTransparency).toBe(false);
-    expect(term.options.theme).toEqual(terminalThemeFor("expressive"));
+    expect(term.set).toEqual(["allowTransparency=true", "theme", "theme"]);
+    expect(term.options.theme).toEqual(xtermOptionsFor("expressive").theme);
     stop();
   });
 });

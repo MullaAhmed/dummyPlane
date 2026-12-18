@@ -38,9 +38,7 @@ describe("colors in each theme", () => {
 
   it("exports a PNG in the palette on screen: its scheme and its canvas color", () => {
     expect(exportBackground("calm")).toEqual({ exportWithDarkMode: false, viewBackgroundColor: "#EDE3CC" });
-    expect(exportBackground("expressive")).toEqual({ exportWithDarkMode: true, viewBackgroundColor: toSceneColor("#101014") });
-    // Frosted Glass is dark too, and exports on its canvas color (the ground under its picture), not on the picture.
-    expect(exportBackground("glass")).toEqual({ exportWithDarkMode: true, viewBackgroundColor: toSceneColor("#0E1016") });
+    expect(exportBackground("expressive")).toEqual({ exportWithDarkMode: true, viewBackgroundColor: toSceneColor("#0E1016") });
   });
 
   it("shows each export background as close to its palette's canvas as the filter allows", () => {
@@ -58,7 +56,6 @@ describe("the groups' role colours, on their frames and their marks", () => {
   const palettes = {
     calm: cssBlock(tokens, ':root[data-palette="calm"]'),
     expressive: cssBlock(tokens, ':root, :root[data-palette="expressive"]'),
-    glass: cssBlock(tokens, ':root[data-palette="glass"]'),
   };
   /** Degrees between two hues, the short way round. */
   const hueGap = (a: number, b: number) => {

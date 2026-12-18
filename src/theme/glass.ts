@@ -1,3 +1,4 @@
+import type { ThemeChoice } from "@/app/theme";
 import { blend, luminance } from "./colorMath";
 
 /** WCAG contrast between two colors, with each color's luminance kept: the solver asks the same few colors again and again. */
@@ -17,23 +18,24 @@ const contrast = (a: string, b: string) => {
 };
 
 /*
- * The Glass palette's panes, as the sliders of Settings > Themes > Background shape them (src/app/ground.ts):
+ * The glass chrome's panes, in both palettes, as the sliders of Settings > Background shape them (src/app/ground.ts):
  *
  *   Frost: the blur of the panes' backdrop, in px. 0 draws none.
- *   Opacity: the alpha of the pane's tint, 45 % to 100 %. The lower it is, the more of the picture shows through. Its
- *   floor is the least at which a selected row and a card are still told from their pane over a dark picture while the
- *   ink holds 4.5:1 over a white one: under it no fill does both.
+ *   Opacity: the alpha of the pane's tint, 55 % to 100 %. The lower it is, the more of the picture shows through. Its
+ *   floor is the least at which the status marks still hold 3:1 on the bare pane over the worst picture (2.8:1 at 50 %
+ *   in Expressive), and a selected row and a card are still told from their pane while the ink holds 4.5:1.
  *   Terminal opacity: how much of the picture a terminal's body lets through (read by the terminal, not measured here).
  *
  * A lighter pane lets a bright picture through, and the inks the palette writes on it (tokens.css) would stop reading.
- * This module is the one place that decides what each token becomes, as plain strings: ground.ts writes them on <html>
- * while Glass is on, public/first-paint.js paints the same ones before the app loads, and legibility.test.ts measures
- * them. Nothing here touches the page.
+ * This module is the one place that decides what each token becomes, as plain strings: ground.ts writes them on <html>,
+ * public/first-paint.js paints the same ones before the app loads, and legibility.test.ts measures them. Nothing here
+ * touches the page.
  *
  * What it holds: over the worst picture the least Dim allows (white under that scrim for a dark scheme, black for a
- * light one) every text role and the status colours read at 4.5:1 on the pane, and on every ground inside it (a
- * surface, a card, a card on a surface, a field, a hovered row, a selected row and tab), and a control's boundary reads
- * at 3:1. It reaches that in two steps:
+ * light one), or over the canvas itself when the background is plain, every text role and the status colours read at
+ * 4.5:1 on the pane, and on every ground inside it (a surface, a card, a card on a surface, a field, a hovered row, a
+ * selected row and tab), and a control's boundary and the status marks (a dot, a badge, never lifted) read at 3:1. On a
+ * plain background nothing is lifted: the inks are the palette's own. It reaches that in two steps:
  *   1. The tints inside a pane (the ink's thin veils that lift a card off its pane) lose strength as the pane gets
  *      lighter, since they are what moves the ground a text stands on toward the text, but never below what is still
  *      seen over the canvas (VISIBLE_CARD, VISIBLE_SELECTION). A selected row or tab keeps the lightest veil the roles
@@ -43,10 +45,10 @@ const contrast = (a: string, b: string) => {
  *      never past it; a role that cannot reach it is named in `short`.
  *
  * The maths takes a scheme: the ink, the pane's base colour, the canvas and the worst picture, with the roles' own
- * values. GLASS_DARK is the Glass palette's; another palette's (Calm's cream, with a deep green ink) is another object.
+ * values. EXPRESSIVE_GLASS and CALM_GLASS are the two palettes'.
  */
 
-export const GLASS_OPACITY_MIN = 0.5;
+export const GLASS_OPACITY_MIN = 0.55;
 export const GLASS_OPACITY_MAX = 1;
 export const DEFAULT_GLASS_OPACITY = 0.6;
 export const GLASS_FROST_MAX = 40;
@@ -90,11 +92,24 @@ export interface GlassScheme {
   lineStrong: number;
   /** How much of danger a selected row writes it in (--dp-danger-on-soft: danger at this share, the ink for the rest). */
   dangerOnSoft: number;
+  /** The status marks (--dp-wait-mark, --dp-ok-mark, --dp-danger-mark): never lifted, held at 3:1 by the tints. */
+  marks: Record<MarkToken, string>;
+  /** The least Dim over a picture: the scrim under which every role and mark can still be held at the Opacity floor. */
+  dimMin: number;
+  /** The least opacity of a terminal's body: where the terminal's ink still holds 4.5:1 over the brightest picture. */
+  terminalOpacityMin: number;
 }
 
-/** The Glass palette's constants, as tokens.css writes them (glass.test.ts checks that it does). */
-export const GLASS_DARK: GlassScheme = {
-  name: "glass",
+/** The status marks, as tokens.css names them. */
+export const MARK_TOKENS = ["--dp-wait-mark", "--dp-ok-mark", "--dp-danger-mark"] as const;
+type MarkToken = (typeof MARK_TOKENS)[number];
+
+/**
+ * Expressive's glass, as tokens.css writes it (glass.test.ts checks that it does): a dark pane, its worst picture white.
+ * Its Dim floor is 45%: under it, at the Opacity floor, no ink veil both keeps the marks at 3:1 and is seen.
+ */
+export const EXPRESSIVE_GLASS: GlassScheme = {
+  name: "expressive",
   canvas: "#0E1016",
   ink: "#F4F4F1",
   pane: [20, 22, 29],
@@ -103,7 +118,33 @@ export const GLASS_DARK: GlassScheme = {
   tints: { "--dp-glass-inner": 0.04, "--dp-glass-inner-2": 0.06, "--dp-glass-hover": 0.06, "--dp-glass-soft": 0.12, "--dp-glass-tab-on": 0.1, "--dp-glass-field": 0.06 },
   lineStrong: 0.45,
   dangerOnSoft: 0.7,
+  marks: { "--dp-wait-mark": "#DDAA62", "--dp-ok-mark": "#7CC492", "--dp-danger-mark": "#F09591" },
+  dimMin: 0.45,
+  terminalOpacityMin: 0.5,
 };
+
+/**
+ * Calm's glass: a cream pane (its surface) with veils of the deep green ink, its worst picture black under the cream
+ * scrim. Its Dim floor is higher than Expressive's: under 55% the bare pane over a black picture holds the marks under
+ * 3:1 at the Opacity floor. Its terminals are dark under a cream ink: their body keeps 70% at least.
+ */
+export const CALM_GLASS: GlassScheme = {
+  name: "calm",
+  canvas: "#EDE3CC",
+  ink: "#173F32",
+  pane: [247, 242, 232],
+  picture: "#000000",
+  roles: { "--dp-text-2": "#315344", "--dp-text-3": "#4D6859", "--dp-ok": "#356A44", "--dp-wait": "#7A5418", "--dp-danger": "#9A3B2C" },
+  tints: { "--dp-glass-inner": 0.025, "--dp-glass-inner-2": 0.04, "--dp-glass-hover": 0.05, "--dp-glass-soft": 0.09, "--dp-glass-tab-on": 0.07, "--dp-glass-field": 0.04 },
+  lineStrong: 0.6,
+  dangerOnSoft: 0.7,
+  marks: { "--dp-wait-mark": "#7A5418", "--dp-ok-mark": "#356A44", "--dp-danger-mark": "#9A3B2C" },
+  dimMin: 0.55,
+  terminalOpacityMin: 0.7,
+};
+
+/** Each palette's glass. */
+export const GLASS_SCHEMES: Record<ThemeChoice, GlassScheme> = { calm: CALM_GLASS, expressive: EXPRESSIVE_GLASS };
 
 /** The tints below the point where they would be ink veils: a canvas tint reads about this much weaker, so it is given more. */
 const CANVAS_GAIN = 1.5;
@@ -335,6 +376,15 @@ function solverFor(scheme: GlassScheme) {
     }
     const boundary = liftBoundary(Object.values(everywhere), scheme.lineStrong, BOUNDARY_FLOOR);
     if (!boundary.reached) short.push("--dp-line-strong on a ground of the pane");
+    // The marks are never lifted: a ground they do not hold 3:1 on is one the tints must not make.
+    for (const mark of MARK_TOKENS) {
+      for (const [name, ground] of Object.entries(everywhere)) {
+        if (contrast(scheme.marks[mark], ground) < BOUNDARY_FLOOR) {
+          short.push(`${mark} on the ${name}`);
+          break;
+        }
+      }
+    }
     return { colors, steps, boundary: boundary.alpha, short };
   };
   type Inks = ReturnType<typeof inks>;
@@ -475,12 +525,31 @@ const solvers = new Map<string, ReturnType<typeof solverFor>>();
 
 /**
  * Every glass token for a frost (px) and an opacity, held to what `legibility.test.ts` measures. `dim` is the least
- * Dim the picture can have (GROUND_DIM_MIN): the worst ground a pane can lie over is the scheme's worst picture under
- * that scrim. The scheme is the Glass palette's unless another is given.
+ * Dim the picture can have (the scheme's dimMin): the worst ground a pane can lie over is the scheme's worst picture
+ * under that scrim; 1 is the canvas alone, a plain background. The scheme is Expressive's unless another is given.
  */
-export function glassLook(frostRaw: number, opacityRaw: number, dim: number, scheme: GlassScheme = GLASS_DARK): GlassLook {
+export function glassLook(frostRaw: number, opacityRaw: number, dim: number, scheme: GlassScheme = EXPRESSIVE_GLASS): GlassLook {
   const key = JSON.stringify(scheme);
   let solve = solvers.get(key);
   if (!solve) solvers.set(key, (solve = solverFor(scheme)));
   return solve(clampFrost(frostRaw), clampOpacity(opacityRaw), dim);
+}
+
+/**
+ * A palette's glass for its background: over a picture, held over the worst one the palette's Dim floor lets through;
+ * on a plain background, over the canvas alone, where nothing is lifted.
+ */
+export function paletteLook(palette: ThemeChoice, frost: number, opacity: number, plain: boolean): GlassLook {
+  const scheme = GLASS_SCHEMES[palette];
+  return glassLook(frost, opacity, plain ? 1 : scheme.dimMin, scheme);
+}
+
+/** The Dim a picture is drawn at in a palette: the setting, never under the palette's floor. */
+export function dimFor(palette: ThemeChoice, dim: number): number {
+  return Math.max(dim, GLASS_SCHEMES[palette].dimMin);
+}
+
+/** The opacity a terminal's body is drawn at in a palette: the setting, never under the palette's floor. */
+export function terminalOpacityFor(palette: ThemeChoice, opacity: number): number {
+  return Math.max(opacity, GLASS_SCHEMES[palette].terminalOpacityMin);
 }

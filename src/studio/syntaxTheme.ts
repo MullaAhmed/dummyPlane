@@ -52,7 +52,6 @@ function specs(hue: Record<SyntaxHue, string>) {
 const STYLES: Record<ThemeChoice, HighlightStyle> = {
   calm: HighlightStyle.define(specs(SYNTAX_HUES.calm)),
   expressive: HighlightStyle.define(specs(SYNTAX_HUES.expressive)),
-  glass: HighlightStyle.define(specs(SYNTAX_HUES.glass)),
 };
 
 /** What each kind of token is drawn in under `palette`: code shown outside an editor highlights with these (`@/openui/highlight`). */

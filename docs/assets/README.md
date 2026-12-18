@@ -22,15 +22,15 @@ Please keep the mark's proportions and colors, and leave some room around it.
 
 ## Colors
 
-The three palettes of the app, from the tokens in [`src/theme/tokens.css`](../../src/theme/tokens.css); the default is `expressive`. The banners use two of them, Dark and Expressive and Calm and Playful. A palette is a canvas and an ink, and the ink is also the accent. Frosted Glass draws a picture over its canvas (a built-in gradient or the user's image) and frosts the app's panes over it.
+The two palettes of the app, from the tokens in [`src/theme/tokens.css`](../../src/theme/tokens.css); the default is `expressive`, and the banners use both. A palette is a canvas and an ink, and the ink is also the accent. A theme is colours only: both palettes wear the same frosted glass over the same background, plain by default or a picture (a built-in gradient or the user's image).
 
-| | Dark and Expressive (`expressive`, the default) | Calm and Playful (`calm`) | Frosted Glass (`glass`) |
-|---|---|---|---|
-| Canvas | `#101014` | `#EDE3CC` | `#0E1016`, under the picture |
-| Text and accent | `#F4F4F1` | `#173F32` | `#F4F4F1` |
-| Text on an accent fill | `#101014` | `#EDE3CC` | `#0E1016` |
-| Waiting | `#DDAA62` | `#7A5418` | `#DDAA62` |
-| Success | `#7CC492` | `#356A44` | `#7CC492` |
-| Terminals | `#0B0B0E` | `#0F2921` | `#0B0B0E` |
+| | Dark and Expressive (`expressive`, the default) | Calm and Playful (`calm`) |
+|---|---|---|
+| Canvas | `#0E1016` | `#EDE3CC` |
+| Text and accent | `#F4F4F1` | `#173F32` |
+| Text on an accent fill | `#0E1016` | `#EDE3CC` |
+| Waiting | `#DDAA62` | `#7A5418` |
+| Success | `#7CC492` | `#356A44` |
+| Terminals | `#0B0B0E` | `#0F2921` |
 
 The palette is set by `data-palette` on `<html>`. The full set of tokens is in [`src/theme/tokens.css`](../../src/theme/tokens.css), and the design rules behind these values are in the [design system](../design-system.md).

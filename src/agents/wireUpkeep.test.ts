@@ -255,7 +255,7 @@ it("revives a plain wire without the spawn mark", () => {
   expect(updateScene.mock.calls[0][0].elements.find((e: ExcalidrawElement) => e.id === wire.id).customData.dummyplane).toEqual({ kind: "wire" });
 });
 
-const PALETTES_TO_TRY: ThemeChoice[] = ["calm", "expressive", "glass"];
+const PALETTES_TO_TRY: ThemeChoice[] = ["calm", "expressive"];
 
 /** Runs one upkeep and returns the scene it wrote, or null when it wrote nothing. */
 function upkeep(elements: ExcalidrawElement[]): ExcalidrawElement[] | null {
@@ -293,7 +293,7 @@ describe("wire colors follow the palette", () => {
   }
 
   it("takes a wire saved at full strength to the tone at rest, once", () => {
-    for (const [palette, former] of [["calm", "#173F32"], ["expressive", "#000000"], ["glass", "#000000"]] as const) {
+    for (const [palette, former] of [["calm", "#173F32"], ["expressive", "#000000"]] as const) {
       themeStore.setState({ choice: palette });
       const { wire, scene } = wireIn(palette, { strokeColor: former });
       const after = upkeep(scene)!;
@@ -308,6 +308,17 @@ describe("wire colors follow the palette", () => {
         themeStore.setState({ choice: palette });
         const { wire, scene } = wireIn(palette, { strokeColor: former });
         expect(upkeep(scene)!.find((e) => e.id === wire.id)!.strokeColor, `${former} in ${palette}`).toBe(wireColor(palette));
+      }
+    }
+  });
+
+  it("takes the tones at rest of the former expressive and of the removed Frosted Glass to today's", () => {
+    for (const former of ["#979798", "#7c7d7f"]) {
+      for (const palette of PALETTES_TO_TRY) {
+        themeStore.setState({ choice: palette });
+        const { wire, scene } = wireIn(palette, { strokeColor: former });
+        const after = upkeep(scene);
+        expect((after ?? scene).find((e) => e.id === wire.id)!.strokeColor, `${former} in ${palette}`).toBe(wireColor(palette));
       }
     }
   });
@@ -335,9 +346,9 @@ describe("wire colors follow the palette", () => {
   });
 
   it("follows the palette setting as it is changed", async () => {
-    await setThemeChoice("glass");
-    const { wire, scene } = wireIn("glass");
-    expect(wire.strokeColor).toBe(wireColor("glass"));
+    await setThemeChoice("expressive");
+    const { wire, scene } = wireIn("expressive");
+    expect(wire.strokeColor).toBe(wireColor("expressive"));
     expect(upkeep(scene)).toBeNull();
     await setThemeChoice("calm");
     expect(upkeep(scene)!.find((e) => e.id === wire.id)!.strokeColor).toBe(wireColor("calm"));

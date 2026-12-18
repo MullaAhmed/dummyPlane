@@ -3,7 +3,7 @@ import { blend, contrast } from "@/theme/colorMath";
 import { cssBlock, readSource } from "@/theme/cssBlocks";
 
 /**
- * A quick note reads in the three palettes (docs/design-system.md): what it
+ * A quick note reads in both palettes (docs/design-system.md): what it
  * writes, it writes on its own ground, computed from tokens.css. Its card
  * takes the panels' surface, never a terminal's colours (calm's ink is 1.3:1
  * on a terminal's body).
@@ -15,7 +15,6 @@ const card = readSource("nodes/note/NoteNode.tsx");
 const PALETTES = {
   calm: ':root[data-palette="calm"]',
   expressive: ':root, :root[data-palette="expressive"]',
-  glass: ':root[data-palette="glass"]',
 };
 
 /** The colour tokens the card's classes name, by role: `bg-dp-surface` → `--dp-surface`. */

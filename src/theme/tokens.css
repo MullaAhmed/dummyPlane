@@ -1,4 +1,4 @@
-/* Design tokens (spec identité §4.2): three palettes of two colors each, a ground
+/* Design tokens (spec identité §4.2): two palettes of two colors each, a ground
    (the canvas) and an ink. The ink writes the text and is the accent as well
    (--dp-accent, --dp-accent-ink, --dp-secondary, --dp-draw): buttons, selection,
    focus, wires, the pen. Text on an accent fill (--dp-on-accent) is in the ground
@@ -9,18 +9,16 @@
    each palette, the ink on role colors (--dp-on-role) and the ink on the wait
    fill (--dp-on-wait: calm's cream, the dark ink elsewhere, 4.5:1 or more)
    stand outside the two.
-   No glows, no colored shadows: depth is surface steps and hairlines, plus one
-   small neutral shadow under floating things in the light palette. In the
-   calm and expressive palettes every surface is opaque: no glass, no
-   transparency switch. Two exceptions, both the user's choice: the radial dial
-   (src/radial) is glass in every palette, its wedges and hub translucent tints
-   of the palette over a blur of what lies behind (--dp-dial-*); and the third
-   palette, Glass, is glass throughout, its panes frosted over a picture
-   (--dp-glass-*, --dp-ground-*, at the end of this file).
+   A theme is colours only: both palettes wear the same frosted glass chrome
+   (--dp-glass-*, laid by index.css on the panes, the nodes' frames, the groups
+   and the terminals' bodies) over the same background (--dp-ground-*, chosen in
+   Settings › Background: plain, the canvas and its dots, by default; a built-in
+   picture or the user's own image). The radial dial (src/radial) is glass too,
+   with its own tints (--dp-dial-*). No glows, no colored shadows.
    src/app/theme.ts writes the palette on <html data-palette> and its scheme on
-   <html data-theme>. */
+   <html data-theme>; src/app/ground.ts the background on <html data-ground>. */
 
-/* Shared by the three palettes: calm, expressive and glass. */
+/* Shared by the two palettes: calm and expressive. */
 :root {
   /* Shared motion tokens. Use them instead of ad-hoc easings and durations.
      ease-out: the one curve, starts fast so UI feels responsive.
@@ -57,8 +55,27 @@
   --dp-glow-1: transparent; /* @deprecated: no glows */
   --dp-glow-2: transparent; /* @deprecated: no glows */
   --dp-glow-3: transparent; /* @deprecated: no glows */
-  /* The Glass palette's built-in grounds (src/app/ground.ts): soft fields of color on a dark ground, under the
-     scrim the Dim slider sets. Shared, so the Themes section can show them whichever palette is on. */
+  /* The glass's sliders (Settings › Background, src/app/ground.ts writes them on <html>), their defaults standing in
+     until then: the panes' Opacity and Frost, and the alpha of a terminal's body, 0.5 to 1. */
+  --dp-glass-opacity: 0.6;
+  --dp-glass-frost: 20px;
+  --dp-terminal-opacity: 0.85;
+  /* The panes' blur: the app's chrome (rails, bars, menus, dialogs, the Settings page) wider than the nodes' (which move
+     with the canvas and are blurred again on every frame of a pan: set --dp-glass-blur-node to none to trade their
+     frost for speed). */
+  --dp-glass-blur: blur(20px) saturate(1.5);
+  --dp-glass-blur-node: blur(12px) saturate(1.3);
+  /* A group's body (src/canvas/overlay/GroupBackdrops.tsx, the frost rule of index.css): a light frost, lighter than a
+     pane: the canvas at 0.35 of the panes' opacity (21% at their default), so it holds on either canvas; half their
+     frost in blur. */
+  --dp-glass-group: color-mix(in srgb, var(--dp-canvas) calc(var(--dp-glass-opacity, 0.85) * 35%), transparent);
+  --dp-glass-group-blur: blur(calc(var(--dp-glass-frost, 20px) * 0.5)) saturate(1.4);
+  /* The background (src/app/ground.ts): plain unless <html data-ground> names a picture (index.css draws it then),
+     its scrim (Dim) and its blur. The defaults are the ones the settings start from. */
+  --dp-ground-image: var(--dp-ground-aurora);
+  --dp-ground-dim: 0.45;
+  --dp-ground-blur: 0px;
+  /* The built-in pictures: soft fields of color on a dark ground, under the scrim the Dim slider sets. */
   --dp-ground-aurora:
     radial-gradient(55% 60% at 18% 22%, #2F6F7E 0%, transparent 70%),
     radial-gradient(50% 55% at 82% 78%, #5A3F8F 0%, transparent 72%),
@@ -134,26 +151,50 @@
   --dp-draw: #173F32;
   /* Dialog and sheet veil: tinted with the ink, so it reads as light, not grey. */
   --dp-scrim: rgba(15,41,33,0.25);
+  /* The glass (index.css lays it; src/theme/glass.ts works out what the sliders make of it, CALM_GLASS): the pane is
+     the surface at the Opacity, the tints inside it thin veils of the dark ink, its edge a dark hairline and no line of
+     light along its top (it would not show on cream); what floats (the rails and bars, menus, dialogs) keeps the light
+     palette's one small neutral shadow. Over a picture its worst ground is black under the cream scrim: its Dim never
+     goes under 55% (glass.ts), and its terminals' bodies never under 70% opacity, where their cream ink holds 4.5:1
+     over a white one. */
+  --dp-glass-pane: rgba(247,242,232,0.6);
+  --dp-glass-inner: rgba(23,63,50,0.025);
+  --dp-glass-inner-2: rgba(23,63,50,0.04);
+  --dp-glass-hover: rgba(23,63,50,0.05);
+  --dp-glass-hover-tone: #173F32;
+  --dp-glass-hover-alpha: 0.05;
+  --dp-glass-soft: rgba(23,63,50,0.09);
+  --dp-glass-tab-on: rgba(23,63,50,0.07);
+  --dp-glass-field: rgba(23,63,50,0.04);
+  --dp-glass-solid: #F3ECDD;
+  --dp-glass-edge: rgba(23,63,50,0.12);
+  --dp-glass-light: 0 0 #0000;
+  --dp-glass-float: 0 8px 24px rgba(0,0,0,0.06);
+  --dp-glass-shadow: 0 8px 24px rgba(0,0,0,0.06);
+  --dp-glass-group-light: 0 0 #0000;
 }
 
-/* Near-black #101014 and off-white #F4F4F1. Surfaces, cards and the terminal
-   head are the black a few steps toward the off-white, the terminal the black
-   deepened. */
+/* Near-black #0E1016, a cool one, and off-white #F4F4F1. Surfaces, cards and the
+   terminal head are the black a few steps toward the off-white, the terminal the
+   black deepened. Its quieter inks (text-2, text-3, danger) and a control's
+   boundary are a step lighter than they need on the canvas: they hold 4.5:1 (3:1)
+   on a pane over the brightest picture, src/theme/glass.ts lifting them further
+   only as the Opacity falls. */
 :root, :root[data-palette="expressive"] {
   color-scheme: dark;
-  --dp-canvas: #101014;
+  --dp-canvas: #0E1016;
   --dp-dot: rgba(244,244,241,0.07);
-  --dp-surface: #17171B;
-  --dp-card: #1E1E21;
+  --dp-surface: #17191F;
+  --dp-card: #1F2128;
   --dp-field: rgba(244,244,241,0.05);
   --dp-line: rgba(244,244,241,0.08);
   /* A control's own boundary (fields, select triggers): the ink at 3:1 or more on every ground
      (WCAG 1.4.11), where --dp-line, a divider, reads 1.2:1. legibility.test.ts computes it. */
-  --dp-line-strong: rgba(244,244,241,0.4);
+  --dp-line-strong: rgba(244,244,241,0.45);
   --dp-hover: rgba(244,244,241,0.06);
   --dp-text: #F4F4F1;
-  --dp-text-2: #C2C2C0;
-  --dp-text-3: #949494;
+  --dp-text-2: #C9CACD;
+  --dp-text-3: #ADAFB5;
   --dp-secondary: #F4F4F1;
   --dp-accent: #F4F4F1;
   --dp-accent-ink: #F4F4F1;
@@ -161,17 +202,17 @@
   /* Selected text (index.css ::selection): the ink's tint under the ink, which keeps 4.5:1 on every
      ground. legibility.test.ts. */
   --dp-selection: rgba(244,244,241,0.28);
-  --dp-on-accent: #101014;
+  --dp-on-accent: #0E1016;
   --dp-on-role: #1F1E1D;
   --dp-on-wait: #1F1E1D;
   --dp-wait: #DDAA62;
   --dp-ok: #7CC492;
-  --dp-danger: #E26D6A;
+  --dp-danger: #F09591;
   --dp-wait-mark: #DDAA62;
   --dp-ok-mark: #7CC492;
-  --dp-danger-mark: #E26D6A;
+  --dp-danger-mark: #F09591;
   --dp-terminal: #0B0B0E;
-  --dp-terminal-head: #1B1B1F;
+  --dp-terminal-head: #1A1C22;
   --dp-tray: rgba(244,244,241,0.03);
   --dp-tab-on: rgba(244,244,241,0.08);
   --dp-pill-on: var(--dp-tab-on);
@@ -188,78 +229,10 @@
   --dp-draw: #F4F4F1;
   /* Dialog and sheet veil (the former hard-coded rgb(0 0 0 / .25)). */
   --dp-scrim: rgba(0,0,0,0.25);
-}
-
-/* Glass, the user's own theme: a picture for the ground (src/app/ground.ts: one of the built-in grounds below or the
-   user's image, under a scrim of the canvas color, --dp-ground-dim, and a blur, --dp-ground-blur) and the app's panes
-   in frosted glass over it. Its ink, text roles and status hues are expressive's, its canvas a cooler near-black
-   #0E1016, the ground under the picture.
-   The five ground tokens stay opaque hexes, as in every palette: they are what a surface reads as outside a pane (a
-   group's label, Excalidraw's own islands, the corner widget's window) and what xterm and the exports draw on. The
-   glass is in --dp-glass-*, which index.css lays on the panes (the rails and bars of .dp-glass, menus, popovers,
-   dialogs, toasts, the Settings page and the nodes' frames): a translucent tint of the canvas over a blur of what lies
-   behind, a hairline of light for an edge and a line of light along the top. Inside a pane, --dp-surface, --dp-card
-   and --dp-terminal-head become thin tints of the ink (--dp-glass-inner*), so what stands on a pane lifts off it the
-   way a card lifts off a surface, and nothing inside it is an opaque slab.
-   Legibility first: over a white picture under the least scrim the Dim slider allows (GROUND_DIM_MIN, 35%), every text
-   role, the status colors and the ink on the inner tints keep 4.5:1. At the default Opacity (60%) and below that takes
-   more than the tint's density: src/theme/glass.ts lifts the quieter inks and weakens the inner tints as
-   the Opacity falls, ground.ts writes the result on <html> and legibility.test.ts composes it. The values below are
-   the starting ones: the Opacity and Frost sliders' defaults, and the inks and tints before any lift. Terminal bodies are frosted apart (index.css, src/nodes/terminal/frost.ts), the terminal colour at the opacity the user sets, its ink held at 4.5:1 at the least of it. No glows, no colored shadows: one neutral shadow
-   under what floats (menus, popovers, dialogs). */
-:root[data-palette="glass"] {
-  color-scheme: dark;
-  --dp-canvas: #0E1016;
-  --dp-dot: rgba(244,244,241,0.1);
-  --dp-surface: #17191F;
-  --dp-card: #1F2128;
-  --dp-field: rgba(244,244,241,0.06);
-  --dp-line: rgba(244,244,241,0.09);
-  /* A control's own boundary (fields, select triggers): the ink at 3:1 or more on every ground
-     (WCAG 1.4.11), where --dp-line, a divider, reads 1.2:1. legibility.test.ts computes it. */
-  --dp-line-strong: rgba(244,244,241,0.45);
-  --dp-hover: rgba(244,244,241,0.06);
-  --dp-text: #F4F4F1;
-  --dp-text-2: #C9CACD;
-  /* Lighter than expressive's #949494: it holds 4.5:1 on a pane over the brightest picture. */
-  --dp-text-3: #ADAFB5;
-  --dp-secondary: #F4F4F1;
-  --dp-accent: #F4F4F1;
-  --dp-accent-ink: #F4F4F1;
-  --dp-accent-soft: rgba(244,244,241,0.12);
-  --dp-selection: rgba(244,244,241,0.28);
-  --dp-on-accent: #0E1016;
-  --dp-on-role: #1F1E1D;
-  --dp-on-wait: #1F1E1D;
-  --dp-wait: #DDAA62;
-  --dp-ok: #7CC492;
-  /* Expressive's danger a step lighter: it holds 4.5:1 on a pane over the brightest picture. */
-  --dp-danger: #F09591;
-  --dp-wait-mark: #DDAA62;
-  --dp-ok-mark: #7CC492;
-  --dp-danger-mark: #F09591;
-  --dp-terminal: #0B0B0E;
-  --dp-terminal-head: #1A1C22;
-  --dp-tray: rgba(244,244,241,0.03);
-  --dp-tab-on: rgba(244,244,241,0.1);
-  --dp-pill-on: var(--dp-tab-on);
-  --dp-shadow: 0 0 #0000;
-  --dp-float-shadow: 0 0 #0000;
-  /* The radial dial: expressive's glass. */
-  --dp-dial-wedge: rgba(38,38,42,0.72);
-  --dp-dial-wedge-off: rgba(26,26,30,0.64);
-  --dp-dial-hub: rgba(30,30,33,0.76);
-  --dp-dial-edge: rgba(244,244,241,0.14);
-  --dp-dial-shadow: transparent;
-  --dp-draw: #F4F4F1;
-  --dp-scrim: rgba(0,0,0,0.35);
-  /* The panes. The tint is the canvas a step lighter; the blur of the app's chrome (rails, bars, menus, dialogs, the
-     Settings page) is wider than the nodes' (which move with the canvas and are blurred again on every frame of a pan:
-     set --dp-glass-blur-node to none to trade their frost for speed). */
-  --dp-glass-opacity: 0.6;
-  --dp-glass-frost: 20px;
-  /* The alpha of a terminal's body, 0.5 to 1, written by the Terminal opacity slider (ground.ts) for the terminal to read. */
-  --dp-terminal-opacity: 0.85;
+  /* The glass (index.css lays it; src/theme/glass.ts works out what the sliders make of it, EXPRESSIVE_GLASS): the pane
+     is the canvas a step lighter at the Opacity, the tints inside it thin veils of the ink, a hairline of light for an
+     edge and a line of light along the top; one neutral shadow under what floats over the rest (menus, popovers,
+     dialogs). Its values are the sliders' defaults, and the inks and tints before any lift. */
   --dp-glass-pane: rgba(20,22,29,0.6);
   --dp-glass-inner: rgba(244,244,241,0.04);
   --dp-glass-inner-2: rgba(244,244,241,0.06);
@@ -278,38 +251,27 @@
   --dp-glass-solid: #12141A;
   --dp-glass-edge: rgba(255,255,255,0.12);
   --dp-glass-light: inset 0 1px 0 rgba(255,255,255,0.07);
-  --dp-glass-blur: blur(20px) saturate(1.5);
-  --dp-glass-blur-node: blur(12px) saturate(1.3);
+  /* What lifts a rail or a bar: the line of light alone, as the dark palette has no shadow. */
+  --dp-glass-float: inset 0 1px 0 rgba(255,255,255,0.07);
   --dp-glass-shadow: 0 8px 32px rgba(0,0,0,0.32);
-  /* A group's body (src/canvas/overlay/GroupBackdrops.tsx, the frost rule of index.css): a light frost, so a group
-     reads as one place over the picture, lighter than a pane: the canvas at 0.35 of the panes' opacity (30% at their
-     85%), so it holds on a light canvas too; half their frost in blur; lit along its top. Read from the Opacity and
-     Frost of the panes (--dp-glass-opacity, --dp-glass-frost, written on <html> by the Glass settings), their defaults
-     standing in until then. A frost of 0px blurs nothing. */
-  --dp-glass-group: color-mix(in srgb, var(--dp-canvas) calc(var(--dp-glass-opacity, 0.85) * 35%), transparent);
-  --dp-glass-group-blur: blur(calc(var(--dp-glass-frost, 20px) * 0.5)) saturate(1.4);
   --dp-glass-group-light: inset 0 1px 0 rgba(255,255,255,0.12);
-  /* The ground: the built-in picture (data-ground on <html>, src/app/ground.ts; the user's image is set inline as a
-     blob: URL), its scrim and its blur. The defaults are the ones the settings start from. */
-  --dp-ground-image: var(--dp-ground-aurora);
-  --dp-ground-dim: 0.4;
-  --dp-ground-blur: 0px;
 }
 
-:root[data-palette="glass"][data-ground="dusk"] {
+/* The background's built-in pictures, by <html data-ground> (src/app/ground.ts): the first is the default above. */
+:root[data-ground="dusk"] {
   --dp-ground-image: var(--dp-ground-dusk);
 }
 
-:root[data-palette="glass"][data-ground="tide"] {
+:root[data-ground="tide"] {
   --dp-ground-image: var(--dp-ground-tide);
 }
 
-:root[data-palette="glass"][data-ground="graphite"] {
+:root[data-ground="graphite"] {
   --dp-ground-image: var(--dp-ground-graphite);
 }
 
 /* The user's image, set inline as --dp-ground-image once it is read; until then the canvas alone, never a gradient
    that would flash before the picture. */
-:root[data-palette="glass"][data-ground="image"] {
+:root[data-ground="image"] {
   --dp-ground-image: none;
 }

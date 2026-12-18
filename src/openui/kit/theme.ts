@@ -223,9 +223,6 @@ function layout(density: Density): Theme {
 /** The kit's chart palette keys: one per chart type, and the default. */
 export const CHART_KEYS = ["defaultChartPalette", "barChartPalette", "lineChartPalette", "areaChartPalette", "pieChartPalette", "radarChartPalette", "radialChartPalette", "horizontalBarChartPalette"] as const;
 
-/** Expressive's series colours, which Frosted Glass keeps (its surfaces differ, not its colours). */
-const EXPRESSIVE_CHART = ["#38AAB4", "#926392", "#6B9DE5", "#F4F4F1", "#DEBCDB", "#919191", "#2E7E86"] as const;
-
 /**
  * The series colours, **laid out from the centre outward**. The kit picks a
  * chart's series with `getDistributedColors`: the middle entry for one series,
@@ -243,13 +240,8 @@ const EXPRESSIVE_CHART = ["#38AAB4", "#926392", "#6B9DE5", "#F4F4F1", "#DEBCDB",
 export const CHART_COLOURS: Record<ThemeChoice, readonly string[]> = {
   //          s0         s1         s2 (hue)   s3 = ink   s4 (hue)   s5         s6
   calm: ["#6C8EAA", "#A87F93", "#316390", "#173F32", "#864D6E", "#4F4650", "#4D948D"],
-  expressive: [...EXPRESSIVE_CHART],
-  // Frosted Glass keeps expressive's ink and hues (its surfaces differ, not its colours).
-  glass: [...EXPRESSIVE_CHART],
+  expressive: ["#38AAB4", "#926392", "#6B9DE5", "#F4F4F1", "#DEBCDB", "#919191", "#2E7E86"],
 };
-
-/** Expressive's status inks, the base of Frosted Glass's. */
-const EXPRESSIVE_STATUS = { success: "#7CC492", warning: "#DDAA62", danger: "#E26D6A", info: "#F4F4F1", neutral: "#949494" };
 
 /**
  * The ink of each tone as a chart colour, hex because the kit computes luminance: the palette's ok, wait and danger, its accent ink for info
@@ -258,9 +250,7 @@ const EXPRESSIVE_STATUS = { success: "#7CC492", warning: "#DDAA62", danger: "#E2
  */
 export const STATUS_COLOURS: Record<ThemeChoice, Record<"success" | "warning" | "danger" | "info" | "neutral", string>> = {
   calm: { success: "#356A44", warning: "#7A5418", danger: "#9A3B2C", info: "#173F32", neutral: "#4D6859" },
-  expressive: { ...EXPRESSIVE_STATUS },
-  // Frosted Glass keeps expressive's inks but for the two its tokens lift to read on the glass: danger and the third text ink.
-  glass: { ...EXPRESSIVE_STATUS, danger: "#F09591", neutral: "#ADAFB5" },
+  expressive: { success: "#7CC492", warning: "#DDAA62", danger: "#F09591", info: "#F4F4F1", neutral: "#ADAFB5" },
 };
 
 /** The kit's whole theme for a palette, at normal or compact density. The mode (light or dark) follows the palette's scheme. */

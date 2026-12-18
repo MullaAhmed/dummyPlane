@@ -57,7 +57,6 @@ it("reads at 4.5:1 in every palette, its focus ring at 3:1: each text on the gro
   const palettes = {
     calm: ':root[data-palette="calm"]',
     expressive: ':root, :root[data-palette="expressive"]',
-    glass: ':root[data-palette="glass"]',
   };
   const host = document.createElement("div");
   document.body.append(host);

@@ -61,15 +61,15 @@ describe("KitTheme", () => {
     expect(css).toContain("--openui-space-m: 9px;");
   });
 
-  it("follows the palette: light for calm, dark for the others (glass too), and the charts' colours with it", async () => {
+  it("follows the palette: light for calm, dark for expressive, and the charts' colours with it", async () => {
     await show();
     expect(seen.mode).toBe("dark");
     expect(seen.bar).toEqual([...CHART_COLOURS.expressive]);
     await act(async () => themeStore.setState({ choice: "calm" }));
     expect(seen.mode).toBe("light");
     expect(seen.bar).toEqual([...CHART_COLOURS.calm]);
-    await act(async () => themeStore.setState({ choice: "glass" }));
+    await act(async () => themeStore.setState({ choice: "expressive" }));
     expect(seen.mode).toBe("dark");
-    expect(seen.bar).toEqual([...CHART_COLOURS.glass]);
+    expect(seen.bar).toEqual([...CHART_COLOURS.expressive]);
   });
 });

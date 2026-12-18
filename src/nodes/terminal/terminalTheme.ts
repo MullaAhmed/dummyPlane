@@ -4,7 +4,7 @@
  * xterm draws with is the palette's own, none left to xterm's defaults:
  *
  * - The text, the cursor and the selected text are the palette's light color:
- *   the off-white ink of the dark palettes, calm's cream canvas (its green ink
+ *   the off-white ink of the dark palette, calm's cream canvas (its green ink
  *   would not show on the green body). `white` and `brightBlack` (dim text,
  *   hints) are that color a step and two steps toward the terminal's body,
  *   mixed in OKLab, so calm's dim text is sage.
@@ -90,8 +90,6 @@ const TERMINAL_THEMES: Record<ThemeChoice, TerminalTheme> = {
     brightWhite: "#EDE3CC",
   },
   expressive: { ...EXPRESSIVE },
-  /** Frosted Glass keeps expressive's ink, hues and body: only its surfaces are glass. */
-  glass: { ...EXPRESSIVE },
 };
 
 /** A copy: xterm and its callers may keep or change the object they are given. */

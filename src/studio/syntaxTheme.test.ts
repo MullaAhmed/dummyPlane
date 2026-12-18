@@ -16,7 +16,6 @@ const tokens = readSource("theme/tokens.css");
 const PALETTES: Record<ThemeChoice, string> = {
   calm: ':root[data-palette="calm"]',
   expressive: ':root, :root[data-palette="expressive"]',
-  glass: ':root[data-palette="glass"]',
 };
 
 const HUES: SyntaxHue[] = ["red", "green", "yellow", "blue", "magenta", "cyan"];

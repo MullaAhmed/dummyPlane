@@ -27,36 +27,39 @@ it("puts menus, popovers, lists, dialogs and toasts on opaque raised surfaces", 
 
 /** The dial's glass, the user's choice (src/radial): its own rule in index.css, worn in every palette. */
 const DIAL_GLASS = /\.dp-dial-glass \{\s*-webkit-backdrop-filter: var\(--dp-dial-glass\);\s*backdrop-filter: var\(--dp-dial-glass\);\s*\}/;
-/** The Glass palette's own rules and blocks (index.css, tokens.css), the user's other choice: each scoped to that palette. */
-const GLASS_PALETTE = /:root\[data-palette="glass"\][^{]*\{[^}]*\}/g;
+/** The glass chrome's rules (index.css), the user's other choice, worn in every palette: each keyed on the palette the root always carries. */
+const GLASS_CHROME = /:root\[data-palette\][^{]*\{[^}]*\}/g;
 /**
  * Frosted terminals' rules (index.css): keyed on the root's data-terminal-frost, which their one gate writes
- * (src/nodes/terminal/frost.ts), in the Glass palette alone for now (theme.test.ts writes the attribute, below the gate).
+ * (src/nodes/terminal/frost.ts), in every palette (theme.test.ts writes the attribute, below the gate).
  */
 const TERMINAL_FROST = /:root\[data-terminal-frost\][^{]*\{[^}]*\}/g;
-/** The one other place that draws the Glass palette's pane: the Themes section's preview of the background, shown under Glass only. */
+/** The one other place that draws the glass's pane: Settings › Background's preview of the background. */
 const GLASS_PREVIEW = "settings/sections/BackgroundSection.tsx";
-/** The two that write the Glass palette's tokens, never a rule: the module that works them out (Frost, Opacity, the lifted inks) and the first paint that sets them before the app loads. Both under Glass only. */
+/** The two that write the glass's tokens, never a rule: the module that works them out (Frost, Opacity, the lifted inks) and the first paint that sets them before the app loads. */
 const GLASS_WRITERS = ["theme/glass.ts", "../public/first-paint.js"];
 
-it("blurs nothing but the radial dial's glass, the Glass palette's panes and its frosted terminals, and has no transparency switch: every other surface of the app is opaque", () => {
+it("blurs nothing but the radial dial's glass, the glass chrome's panes and the frosted terminals, and has no transparency switch: every other surface of the app is opaque", () => {
   const files: Record<string, string> = { ...sourceFiles(), "../public/first-paint.js": readSource("../public/first-paint.js") };
   expect(files["index.css"]).toMatch(DIAL_GLASS);
-  expect(files["index.css"]).toMatch(GLASS_PALETTE);
+  expect(files["index.css"]).toMatch(GLASS_CHROME);
   expect(files["index.css"]).toMatch(TERMINAL_FROST);
-  // The frosted terminals' gate holds in the Glass palette alone.
-  expect((Object.keys(PALETTES) as ThemeChoice[]).filter(frostsTerminals)).toEqual(["glass"]);
+  // No palette-scoped glass rule is left: the chrome is every palette's.
+  expect(files["index.css"]).not.toMatch(/data-palette="/);
+  // The frosted terminals' gate holds in every palette.
+  expect((Object.keys(PALETTES) as ThemeChoice[]).filter(frostsTerminals)).toEqual(Object.keys(PALETTES));
   for (const [file, text] of Object.entries(files)) {
     if (file === GLASS_PREVIEW || GLASS_WRITERS.includes(file)) continue;
     const code = /\.css$/.test(file) ? text.replace(/\/\*[\s\S]*?\*\//g, "") : text;
-    const rest = file === "index.css" ? code.replace(DIAL_GLASS, "").replace(GLASS_PALETTE, "").replace(TERMINAL_FROST, "") : file === "theme/tokens.css" ? code.replace(GLASS_PALETTE, "") : code;
-    expect(rest, file).not.toMatch(/backdrop-filter|backdrop-blur|data-transparency|prefers-reduced-transparency|--dp-blur|--dp-glass|--dp-head\b|setTransparency/);
+    const rest = file === "index.css" ? code.replace(DIAL_GLASS, "").replace(GLASS_CHROME, "").replace(TERMINAL_FROST, "") : code;
+    // tokens.css declares the glass's tokens (each palette's, and the shared sliders' defaults), never a filter of its own.
+    const banned = file === "theme/tokens.css" ? /backdrop-filter|backdrop-blur|data-transparency|prefers-reduced-transparency|--dp-blur|--dp-head\b|setTransparency/ : /backdrop-filter|backdrop-blur|data-transparency|prefers-reduced-transparency|--dp-blur|--dp-glass|--dp-head\b|setTransparency/;
+    expect(rest, file).not.toMatch(banned);
   }
   // The preview wears the palette's own tokens, nothing of its own.
   expect(files[GLASS_PREVIEW]).toContain('backdropFilter: "var(--dp-glass-blur)"');
-  // The writers draw nothing themselves: no backdrop filter of their own, and the first paint sets tokens under Glass alone.
+  // The writers draw nothing themselves: no backdrop filter of their own.
   for (const file of GLASS_WRITERS) expect(files[file], file).not.toMatch(/backdrop-filter|backdrop-blur|data-transparency|prefers-reduced-transparency|setTransparency/);
-  expect(files["../public/first-paint.js"]).toContain('if (palette !== "glass" || !ground || typeof ground !== "object") return;');
   // Only the dial's wedges and hub wear it.
   const wearers = Object.entries(files).filter(([file, text]) => file !== "index.css" && /(?<![-\w])dp-dial-glass\b/.test(text)).map(([file]) => file);
   expect(wearers.sort()).toEqual(["radial/RadialMenu.tsx", "radial/RingPreview.tsx"]);
