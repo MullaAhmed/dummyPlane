@@ -29,11 +29,11 @@ window.addEventListener("unhandledrejection", (event) => {
   if ((event.reason as { message?: unknown } | null)?.message === LEFT) event.preventDefault();
 });
 
-// A story in a frame of a page that is itself in the manager (a story of a Docs page, the redesign's `Screen`) that
-// focuses something on its own (a dialog's first field) hands the focus back to the page around it: kept there, the
-// manager's shortcuts (Alt+→) would stop at that page. What the user focuses (a click, a key) stays.
-if (window.parent !== window.top) {
-  document.addEventListener("focusin", () => navigator.userActivation.isActive || window.parent.focus(), true);
+// A story drawn in a frame for looking only (`Screen`: the redesign's "today" side, `bare` on) hands the focus a dialog
+// takes on its own (its first field) back to the page around it: kept there, the manager's shortcuts (Alt+→) would stop
+// at that story. Not for the stories framed in a Docs page: their focus (a ring, a hint) is what they show.
+if (window.parent !== window.top && new URLSearchParams(location.search).get("args")?.includes("bare:!true")) {
+  document.addEventListener("focusin", () => window.parent.focus(), true);
 }
 
 /**

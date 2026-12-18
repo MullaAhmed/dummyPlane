@@ -170,4 +170,7 @@ at `/redesign/<folder>/`. Without it, the right side says so and nothing breaks.
   worktrees read, the live processes known, the agent-change toasts, the open note and the half-typed skill. A story that depends on another one
   sets it in `apply`, or adds it there; a shot of each story in a page of its own does not show such a leak.
 - The sidebar's order is `storySorts` in `main.ts`.
+- Alt+→ (the manager's next story) does nothing while focus is in a field of the story on screen (an open dialog's
+  first field, say), as in any Storybook: click the sidebar, or click out of the field first. A Docs page whose frames
+  open a dialog keeps focus in that frame for the same reason (kept on purpose: the frames show their focus).
 - A waiting agent's dot breathes: two shots of the same story may differ by its opacity.
