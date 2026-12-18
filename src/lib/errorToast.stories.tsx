@@ -24,6 +24,8 @@ function ErrorToast({ title, options }: { title: string; options?: ErrorToastOpt
 const meta = {
   title: "Primitives/ErrorToast",
   component: ErrorToast,
+  // Sonner's list is not a store: the story's toasts go when it is left, or they stand over the next one.
+  beforeEach: () => () => void toast.dismiss(),
   args: { title: "The note could not be saved" },
   parameters: { docs: { story: { height: "420px" } } },
   play: async ({ canvasElement }) => {

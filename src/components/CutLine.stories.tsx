@@ -34,6 +34,8 @@ export const Hinted: Story = {
 
 /** Where it lives: the title of a toast. */
 export const InAToast: Story = {
+  // Sonner's list is not a store: the story's toasts go when it is left, or they stand over the next one.
+  beforeEach: () => () => void toast.dismiss(),
   render: (args) => (
     <Button variant="outline" onClick={() => toast(<CutLine>{args.children}</CutLine>, { id: "sb-cutline", duration: Infinity })}>
       Raise the toast

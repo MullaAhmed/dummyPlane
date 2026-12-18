@@ -12,6 +12,8 @@ import { TOAST_ASKS, TOAST_TONES, Toaster } from "./sonner";
 const meta = {
   title: "Primitives/Toaster",
   component: Toaster,
+  // Sonner's list is not a store: the story's toasts go when it is left, or they stand over the next one.
+  beforeEach: () => () => void toast.dismiss(),
   parameters: { docs: { story: { height: "480px" } } },
 } satisfies Meta<typeof Toaster>;
 

@@ -131,14 +131,14 @@ export const Radios: Story = {
   },
 };
 
-/** A submenu, open beside its item. */
+/** A submenu beside its item, held open (`open`): a `defaultOpen` one shuts as the menu takes the keyboard. */
 export const Submenu: Story = {
   render: () => (
     <DropdownMenu defaultOpen modal={false}>
       {trigger}
       <DropdownMenuContent>
         <DropdownMenuItem>Rename</DropdownMenuItem>
-        <DropdownMenuSub defaultOpen>
+        <DropdownMenuSub open>
           <DropdownMenuSubTrigger>Move to project</DropdownMenuSubTrigger>
           <DropdownMenuSubContent>
             {PROJECT_NAMES.map((name) => (
