@@ -12,6 +12,7 @@ dist
 dist-ssr
 # Storybook's build (pnpm build-storybook)
 storybook-static
+.storybook/storybook.lock
 *.local
 
 # Editor directories and files

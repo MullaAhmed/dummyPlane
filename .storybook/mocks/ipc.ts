@@ -63,6 +63,8 @@ function defaults(): IpcAnswers {
     memory_instructions_version: null,
     memory_learned: { facts: [], skipped: 0 },
     notes_all: { notes: [], skipped: 0 },
+    // The window: not maximized, so the title bar shows Maximize.
+    "plugin:window|is_maximized": false,
   };
 }
 
