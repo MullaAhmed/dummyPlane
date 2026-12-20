@@ -395,6 +395,25 @@ const fiveInMore = () =>
     },
   } as never);
 
+describe("More as it ships, with six entries", () => {
+  afterEach(() => vi.useRealTimers());
+
+  it("runs nothing when a slide that rests on More is let go there, whichever entry came under it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    pointer(text(), "pointerdown", 300, 300);
+    pointer(text(), "pointermove", MORE.x, MORE.y);
+    vi.advanceTimersByTime(ARC_INTENT_MS);
+    expect(ring().arc!.slots).toHaveLength(6);
+    expect(ring().item).toBeNull();
+    pointer(text(), "pointerup", MORE.x, MORE.y);
+    expect(ring().arc).not.toBeNull();
+    expect(ring()).toMatchObject({ pressed: false, sliding: false });
+    vi.useRealTimers();
+    await nextFrame();
+    expect(arrangeAs).not.toHaveBeenCalled();
+  });
+});
+
 describe("the More level, from the keyboard and by a slide", () => {
   beforeEach(fiveInMore);
   afterEach(() => {
