@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
-import { BookOpen, Code2, Folder, LayoutPanelTop, Plus, Settings, X } from "lucide-react";
+import { BookOpen, Check, ChevronDown, Code2, Folder, LayoutPanelTop, Plus, Settings, Shapes, X } from "lucide-react";
 import { toastError } from "@/lib/errorToast";
 import {
   DropdownMenu,
@@ -20,7 +20,7 @@ import { ownFolder } from "@/store/workspaceFolder";
 import { canRemove as removable, isCanvas, isCode, isNotes, isOutput, isSettings, useWorkspaces, workspacesStore, type Workspace } from "@/store/workspaces";
 import { GreyedItem } from "@/menus/GreyedItem";
 import { HintedButton, IconButton } from "./buttons";
-import { FLOAT_INSET, TABS_HEIGHT } from "./layout";
+import { barMenuOffset } from "./layout";
 import { shellMessages } from "./messages";
 import { exportCurrentPng, exportCurrentScene, importIntoScene } from "./sceneActions";
 import { removeWorkspace } from "./workspaceActions";
@@ -31,6 +31,17 @@ const fail = (what: Failure) => (error: unknown) => {
   const t = messages(shellMessages);
   toastError(t.tabs[what], { error });
 };
+
+const ICON = "size-4 shrink-0 text-dp-text-2";
+
+/** The mark of a tab that is not a canvas, or of an output's. */
+function KindIcon({ workspace, className }: { workspace: Workspace; className?: string }) {
+  if (isCode(workspace)) return <Code2 data-code-icon aria-hidden className={cn(ICON, className)} />;
+  if (isNotes(workspace)) return <BookOpen data-notes-icon aria-hidden className={cn(ICON, className)} />;
+  if (isSettings(workspace)) return <Settings data-settings-icon aria-hidden className={cn(ICON, className)} />;
+  if (isOutput(workspace)) return <LayoutPanelTop data-output-icon aria-hidden className={cn(ICON, className)} />;
+  return null;
+}
 
 /** The tab being dragged (a drag stays inside this row). */
 let dragged: string | null = null;
@@ -102,7 +113,8 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
         setMenuOpen(true);
       }}
       className={cn(
-        "group relative flex h-7.5 shrink-0 items-center rounded-full border pl-3 pr-1 text-(length:--text-ui) transition-[color,background-color,border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out)",
+        // The margin keeps a tab scrolled into view clear of the row's fade (`FADE_PX`).
+        "group relative flex h-7.5 shrink-0 scroll-mx-6 items-center rounded-full border pl-3 pr-1 text-(length:--text-ui) transition-[color,background-color,border-color] duration-(--dp-dur-fast) ease-(--dp-ease-out)",
         active ? "border-dp-line bg-dp-pill-on text-dp-text" : "border-transparent text-dp-text-2 hover:bg-dp-hover hover:text-dp-text",
       )}
     >
@@ -136,10 +148,7 @@ function WorkspaceTab(props: { workspace: Workspace; projectFolder: string; acti
           void workspacesStore.getState().move(workspace.id, index + (e.key === "ArrowLeft" ? -1 : 1));
         }}
       >
-        {isCode(workspace) && <Code2 data-code-icon aria-hidden className="mr-2 size-4 shrink-0 text-dp-text-2" />}
-        {isNotes(workspace) && <BookOpen data-notes-icon aria-hidden className="mr-2 size-4 shrink-0 text-dp-text-2" />}
-        {isSettings(workspace) && <Settings data-settings-icon aria-hidden className="mr-2 size-4 shrink-0 text-dp-text-2" />}
-        {output && <LayoutPanelTop data-output-icon aria-hidden className="mr-2 size-4 shrink-0 text-dp-text-2" />}
+        <KindIcon workspace={workspace} className="mr-2" />
         <span className="max-w-40 truncate">{workspace.name}</span>
         {own && (
           <span data-tab-folder className="ml-2 flex max-w-24 items-center gap-1 text-xs text-dp-text-3">
@@ -233,12 +242,39 @@ function edgeMask(start: boolean, end: boolean): string | undefined {
   return `linear-gradient(to right, ${start ? "transparent" : "black"}, black ${FADE_PX}px, black calc(100% - ${FADE_PX}px), ${end ? "transparent" : "black"})`;
 }
 
+/** A row of the menu of every tab: its mark (a tick on the one on screen), its name, its agents at work. */
+function TabMenuRow({ workspace, active, onPick }: { workspace: Workspace; active: boolean; onPick: () => void }) {
+  const t = useMessages(shellMessages).tabs;
+  const working = useWorkspaceWorkingAgents(workspace.id);
+  const own = ownFolder(workspace);
+  return (
+    <DropdownMenuItem
+      data-tab-row={workspace.id}
+      aria-current={active ? "page" : undefined}
+      aria-label={t.tabName(workspace.name, own ? folderName(own) : null, working)}
+      onSelect={onPick}
+    >
+      {active ? <Check aria-hidden className="text-dp-accent-ink" /> : isCanvas(workspace) ? <Shapes aria-hidden className={ICON} /> : <KindIcon workspace={workspace} />}
+      <span className={cn("min-w-0 flex-1 truncate", active && "font-medium")}>{workspace.name}</span>
+      {working > 0 && <span className="shrink-0 text-xs text-dp-text-2">{t.workingAgents(working)}</span>}
+    </DropdownMenuItem>
+  );
+}
+
+/** What the row cannot show: which edges it is cut at, how many tabs are not wholly in view, whether the menu is there. */
+interface Cut {
+  start: boolean;
+  end: boolean;
+  hidden: number;
+  menu: boolean;
+}
+
 /**
- * Workspace tabs of the open project, then "+": a floating rounded bar under the title bar (`BARS_GAP` below it, at its
- * left inset), only as wide as its tabs and never past the right inset; its tabs are pills, the one on screen filled.
+ * Workspace tabs of the open project, then "+", in the title bar: pills, the one on screen filled.
  * The tabs scroll sideways, by the wheel, without a scrollbar: their row must not drag itself, or a press on it would
  * move the window instead of scrolling. "+" stays outside it, always in reach; the tab on screen is scrolled into view,
- * and a cut edge fades. The bar's own padding moves the window, as the title bar's strip does.
+ * also when the bar narrows, and a cut edge fades. While tabs are out of sight, a menu before "+" says how many and
+ * lists every one.
  */
 export function WorkspaceTabs() {
   const t = useMessages(shellMessages).tabs;
@@ -246,37 +282,49 @@ export function WorkspaceTabs() {
   const activeId = useWorkspaces((s) => s.activeId);
   const projectFolder = useProjects((s) => s.projects.find((p) => p.id === s.activeId)?.path ?? "");
   const scroller = useRef<HTMLDivElement>(null);
-  const [cut, setCut] = useState({ start: false, end: false });
+  const menuButton = useRef<HTMLButtonElement>(null);
+  const [cut, setCut] = useState<Cut>({ start: false, end: false, hidden: 0, menu: false });
   const measure = useCallback(() => {
     const row = scroller.current;
     if (!row) return;
     const start = row.scrollLeft > 0;
-    const end = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
-    setCut((now) => (now.start === start && now.end === end ? now : { start, end }));
+    const right = row.scrollLeft + row.clientWidth;
+    const end = right < row.scrollWidth - 1;
+    // Whether the tabs would fit without the menu, whose own room is counted back: else it would hold itself open.
+    const menu = row.scrollWidth > row.clientWidth + (menuButton.current?.offsetWidth ?? 0) + 1;
+    const hidden = [...row.querySelectorAll<HTMLElement>("[data-tab]")].filter((tab) => tab.offsetLeft < row.scrollLeft - 1 || tab.offsetLeft + tab.offsetWidth > right + 1).length;
+    setCut((now) => (now.start === start && now.end === end && now.hidden === hidden && now.menu === menu ? now : { start, end, hidden, menu }));
   }, []);
-  // A new workspace, or one picked from the palette, is shown: never a current tab out of sight.
-  useLayoutEffect(() => {
-    const tab = [...(scroller.current?.querySelectorAll<HTMLElement>("[data-tab]") ?? [])].find((el) => el.dataset.tab === activeId);
+  const reveal = useCallback((id: string | null) => {
+    const tab = [...(scroller.current?.querySelectorAll<HTMLElement>("[data-tab]") ?? [])].find((el) => el.dataset.tab === id);
     tab?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
     // The row clips vertically: it must never scroll up to show a tab.
     if (scroller.current) scroller.current.scrollTop = 0;
+  }, []);
+  // A new workspace, or one picked from the palette, is shown: never a current tab out of sight.
+  useLayoutEffect(() => {
+    reveal(activeId);
     measure();
-  }, [activeId, workspaces.length, measure]);
+  }, [activeId, workspaces.length, measure, reveal]);
   useEffect(() => {
     const row = scroller.current;
     if (!row || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
+    let width = row.clientWidth;
+    const observer = new ResizeObserver(() => {
+      // The bar narrowed or widened: the tab on screen stays in it. A tab that grew by a figure leaves the row where it is.
+      if (row.clientWidth !== width) reveal(activeId);
+      width = row.clientWidth;
+      measure();
+    });
     observer.observe(row);
+    for (const tab of row.children) observer.observe(tab);
     return () => observer.disconnect();
-  }, [measure]);
+  }, [activeId, workspaces, measure, reveal]);
   const mask = edgeMask(cut.start, cut.end);
   return (
     <nav
       aria-label={t.row}
-      data-tauri-drag-region=""
-      data-tabs-bar
-      className="dp-glass-strong pointer-events-auto flex w-fit items-center gap-0.5 rounded-full px-1"
-      style={{ height: TABS_HEIGHT, marginLeft: FLOAT_INSET, maxWidth: `calc(100% - ${2 * FLOAT_INSET}px)` }}
+      className="flex h-full min-w-0 items-center"
     >
       <div
         ref={scroller}
@@ -285,7 +333,8 @@ export function WorkspaceTabs() {
           if (e.deltaX === 0) e.currentTarget.scrollLeft += e.deltaY;
         }}
         onScroll={measure}
-        className="flex h-full min-w-0 items-center gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
+        // Positioned: the tabs' offsets, which `measure` reads, are from the row.
+        className="relative flex h-full min-w-0 items-center gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none]"
         style={{ maskImage: mask, WebkitMaskImage: mask }}
       >
         {workspaces.map((workspace, index) => (
@@ -300,6 +349,38 @@ export function WorkspaceTabs() {
           />
         ))}
       </div>
+      {cut.menu && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <HintedButton
+              ref={menuButton}
+              hint={t.allTabs(cut.hidden)}
+              aria-label={t.allTabs(cut.hidden)}
+              data-tabs-menu
+              variant="ghost"
+              // One width whatever its figure: the row beside it must not move as it scrolls.
+              className="h-7 w-12 shrink-0 gap-1 rounded-full px-0 font-mono text-xs font-normal tabular-nums text-dp-text-2 hover:text-dp-text"
+            >
+              <ChevronDown />
+              {cut.hidden}
+            </HintedButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" sideOffset={barMenuOffset(28)} className="w-64">
+            {workspaces.map((workspace) => (
+              <TabMenuRow
+                key={workspace.id}
+                workspace={workspace}
+                active={workspace.id === activeId}
+                onPick={() => {
+                  workspacesStore.getState().select(workspace.id);
+                  // The one on screen, scrolled out of sight: picking it brings its tab back.
+                  if (workspace.id === activeId) reveal(workspace.id);
+                }}
+              />
+            ))}
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
       <IconButton
         label={t.newWorkspace}
         className="size-7 shrink-0 rounded-full"

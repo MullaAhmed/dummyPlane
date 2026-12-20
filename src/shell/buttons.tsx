@@ -48,7 +48,7 @@ export function HintedButton({
 
 /**
  * A button of the floating rails: a round 36 px button, the active one a filled circle (the pill-on fill and a
- * hairline, as the tabs bar's active pill). Its name shows as a hint on the rail's open side
+ * hairline, as the active workspace tab). Its name shows as a hint on the rail's open side
  * (`hintSide`); a menu it opens passes `aria-expanded`, which keeps the hint shut.
  * Only a real on/off (`toggle`: a canvas tool, a panel shown or hidden) says
  * `aria-pressed`: a one-shot action or a menu would read as "toggle, not pressed".

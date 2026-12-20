@@ -20,7 +20,7 @@ export const STATUS_TEXT = "flex shrink-0 items-center gap-2 dp-chrome-text text
  * runs a command and Ready once quiet, never Waiting (pillActivity). `asleep`: a finished agent whose process dummyPlane stopped to free its
  * memory: it still reads its report, its tooltip says why it is stopped. `word`: a word that stands in the place of what
  * the process and its activity say (a Fleet's open mission, `FleetStatusPill`). `dot` false: the word alone, where a row
- * leads with the dot (the sessions sidebar's rows, `AgentRow`).
+ * leads with the dot (the Agents dropdown's rows, `AgentRow`).
  */
 export function StatusPill(props: {
   status: TerminalStatus;

@@ -7,9 +7,9 @@ import { Hint } from "./buttons";
 import { shellMessages } from "./messages";
 
 /**
- * The title bar's one status count: the agents at work on the canvas on screen, the ones the agents panel's
- * Working filter lists and counts (both read `agentStateOf`, Fleets in, plain shells never), so the bar and the
- * panel never disagree. It opens the panel on that filter. It is always there, 0 included, so it never has to be
+ * The title bar's one status count: the agents at work on the canvas on screen, read as the agents panel reads them
+ * (`agentStateOf`, Fleets in, plain shells never). It opens the panel on its Working filter, which counts the
+ * project's other canvases too. It is always there, 0 included, so it never has to be
  * looked for; at 0 its dot is the resting ring, as nothing is at work (StatusDot).
  * Its accessible name starts with the number it shows, "3 agents working" (WCAG 2.5.3 label in name); the
  * hint names what it counts.

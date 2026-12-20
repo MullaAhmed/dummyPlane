@@ -27,9 +27,9 @@ describe("needsMove", () => {
     expect(needsMove(batman, at100)).toBe(false);
   });
 
-  it("moves it when the terminal is zoomed, under the bars, under the bottom band or off screen", () => {
+  it("moves it when the terminal is zoomed, under the bar, under the bottom band or off screen", () => {
     expect(needsMove(batman, { ...at100, zoom: 0.8 })).toBe(true);
-    expect(needsMove({ ...batman, y: 60 }, at100)).toBe(true);
+    expect(needsMove({ ...batman, y: 40 }, at100)).toBe(true);
     expect(needsMove({ ...batman, y: 900 - 60 - 440 + 1 }, at100)).toBe(true);
     expect(needsMove({ ...batman, x: -10 }, at100)).toBe(true);
     expect(needsMove({ ...batman, x: 1400 - 720 + 1 }, at100)).toBe(true);
@@ -40,7 +40,7 @@ describe("needsMove", () => {
 it("centers a moved terminal at 100 % in the zone utile", () => {
   const view = arrivalView(batman, viewport);
   expect(view.zoom.value).toBe(1);
-  // Screen top of the terminal: equal margins under the bars and above the 60 px band.
+  // Screen top of the terminal: equal margins under the bar and above the 60 px band.
   const top = batman.y + view.scrollY;
   expect(top - TOP_ROW_HEIGHT).toBe(900 - 60 - (top + batman.height));
   expect(batman.x + view.scrollX).toBe((1400 - 720) / 2);

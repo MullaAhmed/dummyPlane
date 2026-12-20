@@ -247,7 +247,7 @@ it("counts a Fleet at rest as working while its mission works, and as waiting wh
   fleetDecisionsStore.setState({ decisions: {} });
 });
 
-it("lets the sidebar's filters count the whole tree, other canvases too, while the title bar's Working count reads the canvas on screen", async () => {
+it("lets the dropdown's filters count the whole project, other canvases too, while the title bar's Working count reads the canvas on screen", async () => {
   mockIPC((cmd) => (cmd === "load_workspace" ? { elementsJson: null, appStateJson: null, files: [], nodes: [] } : cmd.startsWith("list_") ? [] : undefined));
   projectsStore.setState({ view: "project", activeId: "p1", projects: [{ id: "p1", name: "api", path: "C:/code", lastOpenedAt: 0, missing: false } as Project] });
   workspacesStore.setState({

@@ -12,7 +12,6 @@ import { ConfirmDialog } from "@/components/ConfirmDialog";
 import type { Workspace } from "@/ipc/db";
 import { getByRole, queryAllByRole } from "@/lib/a11y";
 import { workspacesStore } from "@/store/workspaces";
-import { FLOAT_INSET, TABS_HEIGHT } from "./layout";
 import { WorkspaceTabs } from "./WorkspaceTabs";
 import { tabTo } from "@/components/ui/tabTo";
 
@@ -69,13 +68,10 @@ afterEach(async () => {
 const row = () => host.firstElementChild as HTMLElement;
 const tabs = () => [...row().querySelectorAll<HTMLElement>("[data-tab]")];
 
-it("floats as a rounded bar only as wide as its tabs, left at the title bar's inset, with the workspaces as pills, then +", () => {
-  expect(row().style.height).toBe(`${TABS_HEIGHT}px`);
-  expect(row().style.marginLeft).toBe(`${FLOAT_INSET}px`);
-  // Never past the right inset: it scrolls when the tabs overflow.
-  expect(row().style.maxWidth).toBe(`calc(100% - ${2 * FLOAT_INSET}px)`);
-  expect(row().className).toContain("w-fit");
-  expect(row().className).toContain("rounded-full");
+it("lays the workspaces as pills in the title bar, then +: no surface of its own", () => {
+  expect(row().className).not.toContain("dp-glass");
+  // It narrows with the bar: its tabs scroll.
+  expect(row().className).toContain("min-w-0");
   expect(tabs().map((t) => t.dataset.tab)).toEqual(["w1", "w2"]);
   expect(tabs()[1].dataset.active).toBe("true");
   // The active pill: the pill-on fill and a hairline; the others have neither.
@@ -84,8 +80,7 @@ it("floats as a rounded bar only as wide as its tabs, left at the title bar's in
   expect(tabs()[1].className).toContain("rounded-full");
   expect(tabs()[0].className).not.toContain("bg-dp-pill-on");
   expect(row().querySelector('[aria-label="New workspace"]')).not.toBeNull();
-  // The bar's own padding moves the window; the scrolling row never drags: a press on it would not scroll.
-  expect(row().getAttribute("data-tauri-drag-region")).toBe("");
+  // The scrolling row never drags the window: a press on it would not scroll. The bar's empty space does (TitleBar).
   expect(scroller().hasAttribute("data-tauri-drag-region")).toBe(false);
   // + ends the bar: no empty space after it.
   expect(row().lastElementChild).toBe(row().querySelector('[aria-label="New workspace"]'));
@@ -189,6 +184,81 @@ it("fades an edge the tabs are cut at, and only then", async () => {
   el.scrollLeft = 0;
   await act(async () => el.dispatchEvent(new Event("scroll")));
   expect(el.style.maskImage).toBe("");
+});
+
+describe("tabs out of sight", () => {
+  const names = ["Workspace 1", "Backend", "Release checks", "Design pass", "Audit run"];
+  /** Five 120 px tabs in a row `width` wide, scrolled to `left`. */
+  const layOut = async (width: number, left = 0) => {
+    await act(async () =>
+      workspacesStore.setState({
+        workspaces: names.map((name, i) => ({ id: `w${i + 1}`, projectId: "p1", name, position: i, pantheon: null, kind: "canvas", folder: null })),
+        activeId: "w1",
+      } as never),
+    );
+    const el = scroller();
+    Object.defineProperty(el, "clientWidth", { configurable: true, value: width });
+    Object.defineProperty(el, "scrollWidth", { configurable: true, value: Math.max(width, 600) });
+    tabs().forEach((tab, i) => {
+      Object.defineProperty(tab, "offsetLeft", { configurable: true, value: i * 120 });
+      Object.defineProperty(tab, "offsetWidth", { configurable: true, value: 120 });
+    });
+    el.scrollLeft = left;
+    await act(async () => void el.dispatchEvent(new Event("scroll")));
+  };
+  const menuButton = () => row().querySelector<HTMLButtonElement>("[data-tabs-menu]");
+  const openMenu = () =>
+    act(async () => void menuButton()!.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" })));
+  const rows = () => [...document.querySelectorAll<HTMLElement>("[data-tab-row]")];
+
+  it("has no menu while every tab fits", async () => {
+    await layOut(600);
+    expect(menuButton()).toBeNull();
+  });
+
+  it("says how many tabs are not wholly in view, on either side, between the tabs and +", async () => {
+    await layOut(250);
+    expect(menuButton()!.textContent).toBe("3");
+    expect(menuButton()!.getAttribute("aria-label")).toBe("All workspaces, 3 out of sight");
+    expect(menuButton()!.previousElementSibling).toBe(scroller());
+    expect(menuButton()!.nextElementSibling).toBe(row().querySelector('[aria-label="New workspace"]'));
+    // Scrolled between two tabs: one gone at the left, one cut at each edge, one gone at the right.
+    await layOut(250, 180);
+    expect(menuButton()!.textContent).toBe("4");
+  });
+
+  it("goes once the tabs fit in the room it takes itself", async () => {
+    await layOut(560);
+    expect(menuButton()).not.toBeNull();
+    Object.defineProperty(menuButton()!, "offsetWidth", { configurable: true, value: 48 });
+    await act(async () => void scroller().dispatchEvent(new Event("scroll")));
+    expect(menuButton()).toBeNull();
+  });
+
+  it("lists every tab, the one on screen ticked, and shows the one picked", async () => {
+    await layOut(250);
+    await openMenu();
+    expect(rows().map((r) => r.querySelector("span")!.textContent)).toEqual(names);
+    expect(rows().filter((r) => r.getAttribute("aria-current") === "page").map((r) => r.dataset.tabRow)).toEqual(["w1"]);
+    await act(async () => rows()[4].click());
+    expect(workspacesStore.getState().activeId).toBe("w5");
+  });
+
+  it("brings the tab on screen back into view when it is picked again", async () => {
+    await layOut(250, 240);
+    await openMenu();
+    const shown: string[] = [];
+    const original = HTMLElement.prototype.scrollIntoView;
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      if (this.dataset.tab) shown.push(this.dataset.tab);
+    };
+    try {
+      await act(async () => rows()[0].click());
+      expect(shown).toContain("w1");
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original;
+    }
+  });
 });
 
 it("selects a tab from anywhere on it, its badge included", async () => {

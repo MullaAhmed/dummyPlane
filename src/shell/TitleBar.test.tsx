@@ -74,6 +74,37 @@ it("centers its middle element between equal sides, which never cover it, and th
   host.remove();
 });
 
+it("holds an open project's tabs in the bar, and gives way in order: the search, then the tabs, then the usage", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () =>
+    root.render(<TitleBar leading={<button type="button">mk-webapp</button>} tabs={<nav>tabs</nav>} center={<button type="button">Search</button>} trailing={<span>usage</span>} />),
+  );
+  const bar = host.querySelector<HTMLElement>("[data-title-bar]")!;
+  const columns = bar.querySelector<HTMLElement>("[data-title-columns]")!;
+  const tabs = columns.querySelector<HTMLElement>("[data-title-tabs]")!;
+  const search = columns.querySelector<HTMLElement>("[data-title-search]")!;
+  // One surface: the bar's.
+  expect(host.querySelectorAll(".dp-glass-strong")).toHaveLength(1);
+  // The project, its tabs, then the search and the usage.
+  expect(columns.textContent).toBe("mk-webapptabsSearchusage");
+  const shrink = (el: HTMLElement) => Number(/shrink-\[(\d+)\]/.exec(el.className)?.[1] ?? 1);
+  expect(shrink(search)).toBeGreaterThanOrEqual(100 * shrink(tabs));
+  expect(shrink(tabs)).toBeGreaterThanOrEqual(100 * shrink(columns.lastElementChild as HTMLElement));
+  // The search goes down to its icon, the tabs to one tab; the project never shrinks.
+  expect(search.className).toContain("min-w-7");
+  expect(tabs.className).toContain("min-w-[calc-size(max-content,min(size,15.5rem))]");
+  expect((columns.firstElementChild as HTMLElement).className).toContain("shrink-0");
+  // Empty space between the tabs and the search moves the window; the tabs do not.
+  const spacer = tabs.nextElementSibling!;
+  expect(spacer.getAttribute("data-tauri-drag-region")).toBe("");
+  expect(spacer.className).toContain("flex-1");
+  expect(tabs.hasAttribute("data-tauri-drag-region")).toBe(false);
+  await act(async () => root.unmount());
+  host.remove();
+});
+
 it("keeps Minimize, Maximize and Close out of the columns: a side too wide is cut, never the window buttons", async () => {
   const host = document.createElement("div");
   document.body.append(host);

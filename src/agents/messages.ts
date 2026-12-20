@@ -201,7 +201,6 @@ export const agentsMessages = defineMessages({
     },
     panel: {
       title: "Agents",
-      launchAgent: "Add to canvas",
       newConsole: "New console",
       newFleet: "New fleet",
       pauseAll: "Pause all",
@@ -219,25 +218,15 @@ export const agentsMessages = defineMessages({
       groupMenu: "Group menu",
       outsideMenu: "Pantheon of agents outside groups",
       fleets: "Fleets",
-      /** The sidebar's two views, a switch at its top. */
-      views: "Sidebar view",
-      agentsView: "Agents",
-      workspacesView: "Workspaces",
-      /** The agents that run, every project's. */
+      /** The open project's agents that run. */
       active: (count: number) => `Active ${count}`,
       search: "Search",
-      searchAgents: "Search agents, canvases, projects",
-      searchWorkspaces: "Search workspaces",
+      searchAgents: "Search agents and workspaces",
       closeSearch: "Close the search",
       noMatch: "Nothing matches",
       newAgent: "New agent",
-      /** Another project's ＋: it opens that project on its ＋ menu. */
-      newAgentIn: (project: string) => `New agent in ${project}`,
-      /** A project's row folds its agents; its figure is what it lists. */
-      projectAgents: (project: string, count: number) => `${project}, ${plural(count, "agent", "agents")}`,
-      /** A row of another canvas or project: where a click goes. */
+      /** A row of another canvas: where a click goes. */
       goTo: (name: string, where: string) => `${name} · ${where}`,
-      onScreen: "On screen",
     },
     command: {
       unknownTarget: (target: string) => `Unknown target: ${target}`,

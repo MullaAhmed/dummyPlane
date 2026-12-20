@@ -6,6 +6,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { paletteStore } from "@/commands/paletteState";
 import { projectsStore } from "@/store/projects";
 import { readSource } from "@/theme/cssBlocks";
+import { tabTo } from "@/components/ui/tabTo";
 import { SearchField } from "./SearchField";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
@@ -38,6 +39,29 @@ it("names the project and its shortcut, and opens \"Go to\"", async () => {
   expect(press.defaultPrevented).toBe(true);
   await act(async () => field.click());
   expect(paletteStore.getState()).toMatchObject({ open: true, query: "" });
+  await act(async () => root.unmount());
+});
+
+it("is its icon alone in a bar short of room: its words stay its name, and a hint says them with the shortcut", async () => {
+  const host = document.createElement("div");
+  document.body.append(host);
+  const root = createRoot(host);
+  await act(async () => root.render(<SearchField />));
+  const field = host.querySelector("button")!;
+  const [words, shortcut] = field.querySelectorAll(":scope > span");
+  // Hidden from sight only: the button keeps its name.
+  expect(words.className).toContain("@max-[104px]/search:sr-only");
+  expect(shortcut.className).toContain("@max-[200px]/search:hidden");
+  const hint = async () => {
+    await act(async () => tabTo(field));
+    const said = document.querySelector('[role="tooltip"]')?.textContent ?? null;
+    await act(async () => field.blur());
+    return said;
+  };
+  Object.defineProperty(field, "offsetWidth", { configurable: true, value: 260 });
+  expect(await hint()).toBeNull();
+  Object.defineProperty(field, "offsetWidth", { configurable: true, value: 28 });
+  expect(await hint()).toContain("Search in mk-webapp · Ctrl+P");
   await act(async () => root.unmount());
 });
 

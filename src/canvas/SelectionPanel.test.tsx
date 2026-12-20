@@ -465,8 +465,8 @@ it("stands beside its node, on its right, its top on the node's, and follows it 
   expect(laneStore.getState().occupants).toEqual([]);
   await act(async () => canvasStore.setState({ view: { ...canvasStore.getState().view, scrollX: 100, scrollY: 20 } }));
   expect([panel.style.left, panel.style.top]).toEqual(["612px", "150px"]);
-  // Zoomed out, the node at (50, 50) and 200 wide: beside it, and one inset under the bars, never under them.
-  await act(async () => canvasStore.setState({ view: { ...canvasStore.getState().view, scrollX: 0, scrollY: 0, zoom: 0.5 } }));
+  // Zoomed out, the node at (50, 45) and 200 wide, its top behind the bar: beside it, and just under the bar.
+  await act(async () => canvasStore.setState({ view: { ...canvasStore.getState().view, scrollX: 0, scrollY: -40, zoom: 0.5 } }));
   expect([panel.style.left, panel.style.top]).toEqual(["262px", `${LANE_TOP}px`]);
 });
 
@@ -516,8 +516,11 @@ it("opens under the header of a terminal too wide for either side, never over th
   // Zoomed out, the terminal 360 wide at (120, 100): still no side left of the lane, and its header 18 px high on screen.
   await act(async () => canvasStore.setState({ view: { ...canvasStore.getState().view, zoom: 0.5 } }));
   expect([open.style.left, open.style.top]).toEqual([`${120 + 360 - 336}px`, `${100 + NODE_HEADER_HEIGHT / 2 + 12}px`]);
-  // The lane free again: beside it, on its right, one inset under the bars.
-  await act(async () => laneStore.setState({ occupants: [] }));
+  // The lane free again and the terminal's top behind the bar: beside it, on its right, just under the bar.
+  await act(async () => {
+    laneStore.setState({ occupants: [] });
+    canvasStore.setState({ view: { ...canvasStore.getState().view, scrollY: -110 } });
+  });
   expect([open.style.left, open.style.top]).toEqual([`${120 + 360 + 12}px`, `${LANE_TOP}px`]);
 });
 

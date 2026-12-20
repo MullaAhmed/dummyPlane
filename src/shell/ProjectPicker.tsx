@@ -12,6 +12,7 @@ import { toastError } from "@/lib/errorToast";
 import { useMessages } from "@/i18n";
 import { projectsStore, useProjects, type Project } from "@/store/projects";
 import { GreyedItem } from "@/menus/GreyedItem";
+import { barMenuOffset } from "./layout";
 import { shellMessages } from "./messages";
 
 /** A project's two lines: its name, its folder under it. */
@@ -48,7 +49,7 @@ export function ProjectPicker() {
           <ChevronDown className="text-dp-text-3" />
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-80">
+      <DropdownMenuContent align="start" sideOffset={barMenuOffset(28)} className="w-80">
         {projects.map((project) =>
           project.id === activeId ? (
             // The open project: its row stays on it (the menu closes), its one action beside it.

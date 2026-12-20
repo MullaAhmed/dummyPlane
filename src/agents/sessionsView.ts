@@ -1,5 +1,4 @@
 import type { SceneFrame } from "@/canvas/groups";
-import type { Project } from "@/ipc/db";
 import { readFleetPayload } from "@/nodes/types";
 import type { AgentActivity } from "@/store/agentActivity";
 import { terminalOf, type NodeRecord } from "@/store/nodes";
@@ -10,19 +9,16 @@ import { filterCounts, inFilter, panelSections, panelStateOf, type PanelAgent, t
 import { AGENTS } from "./catalog";
 
 /*
- * The sessions sidebar (AgentsPanel.tsx): the user's agents across their projects, as a tree. The project on screen
- * comes first and lists every agent of its canvases: the canvas on screen by group, as the panel always did (its
- * frames are the only ones the app has), then its Fleets, then the agents of its other canvases, each with the name of
- * its canvas. Another project lists the agents that run there: its nodes are in memory only for the canvases read this
- * run, and an agent's process starts only from its terminal on screen (nodes/terminal/registry.ts), so every agent
- * that runs anywhere is known, while a stopped one of a project left behind may not be.
+ * The Agents dropdown (AgentsPanel.tsx): the open project's agents, as a tree. It lists every agent of its canvases: the
+ * canvas on screen by group (its frames are the only ones the app has), then its Fleets, then the agents of its other
+ * canvases, each with its canvas. Another project's agents are not listed: the title bar's chip says which of them wait
+ * (waitingElsewhere.ts).
  */
 
-/** An agent of the tree outside the canvas on screen: a row that names its canvas and goes there. */
+/** An agent of the tree outside the canvas on screen: a row that goes to its canvas. */
 export interface SessionRow extends PanelAgent {
   workspaceId: string;
-  /** Its canvas's name; null while it is not known (another project's tabs are read on their own). */
-  workspaceName: string | null;
+  workspaceName: string;
   fleet: boolean;
 }
 
@@ -33,40 +29,25 @@ export interface SceneFleet {
   state: PanelAgent["state"];
 }
 
-export interface ProjectBranch {
-  id: string;
-  name: string;
-  /** The project on screen. */
-  open: boolean;
-  /** The canvas on screen by group (the open project alone; empty for another). */
+export interface SessionsTree {
+  /** The canvas on screen by group. */
   sections: PanelSection[];
-  /** The Fleets of the canvas on screen shown, and how many it has whatever the filter (the open project alone). */
+  /** The Fleets of the canvas on screen shown, and how many it has whatever the filter. */
   fleets: SceneFleet[];
   allFleets: number;
-  /** The open project's other canvases' agents; another project's running agents. */
+  /** The agents of the project's other canvases, in their tabs' order. */
   others: SessionRow[];
-  /** What the branch lists under the filter and the search: its figure, the rows it shows once unfolded. */
+  /** How many rows the tree lists under the filter and the search. */
   shown: number;
-  /** Every agent the branch has, whatever the filter and the search: none says "No agent", else "No agent in this filter". */
-  total: number;
-}
-
-export interface SessionsTree {
-  branches: ProjectBranch[];
-  /** The filters' figures: every agent of the tree, whatever the filter and the search. */
+  /** The filters' figures: every agent of the project, whatever the filter and the search. */
   counts: Record<PanelFilter, number>;
-  /** "Active N": the agents that run with the agent in them, every project's, as every count reads it (`tallyAgents`). */
+  /** "Active N": the project's agents that run with the agent in them, as every count reads it (`tallyAgents`). */
   active: number;
-  /** Every agent of the tree, whatever the filter and the search. */
+  /** Every agent of the project, whatever the filter and the search: none says "No agent", else "No agent in this filter". */
   total: number;
-  /** Running agents whose canvas's project is not known yet: the sidebar asks Rust (`projectsOfNodes`). */
-  unplaced: { id: string; workspaceId: string; projectId: null }[];
 }
 
 export interface SessionsInput {
-  /** Every project, in the picker's order. */
-  projects: readonly Project[];
-  openProjectId: string | null;
   /** The open project's tabs. */
   workspaces: readonly Pick<Workspace, "id" | "name" | "kind">[];
   /** The canvas whose scene is on screen (or was last: a Code or Notes tab keeps it), and its nodes and frames. */
@@ -78,16 +59,12 @@ export interface SessionsInput {
   isClosed: (id: string) => boolean;
   statuses: Readonly<Record<string, TerminalStatus | undefined>>;
   activities: Readonly<Record<string, AgentActivity | undefined>>;
-  /** The project of every canvas read this run (`workspaceProjectsStore`). */
-  projectOf: Readonly<Record<string, string>>;
-  /** The names of other projects' tabs, read for the rows that name them. */
-  workspaceNames: Readonly<Record<string, string>>;
   filter: PanelFilter;
-  /** The search: an agent's name, its CLI or its canvas, or its project's name; empty shows all. */
+  /** The search: an agent's name, its CLI or its canvas's name; empty shows all. */
   query: string;
 }
 
-/** A node the sidebar lists: an agent's or a console's terminal (never a one-shot install), or a Fleet. */
+/** A node the dropdown lists: an agent's or a console's terminal (never a one-shot install), or a Fleet. */
 function listed(record: NodeRecord | undefined): boolean {
   if (record?.kind === "fleet") return true;
   const payload = terminalOf(record);
@@ -121,13 +98,11 @@ const folded = (text: string) => text.toLocaleLowerCase();
 const holdsAgents = (kind: Workspace["kind"]) => kind !== "code" && kind !== "notes" && kind !== "settings" && kind !== "output";
 
 export function sessionsTree(input: SessionsInput): SessionsTree {
-  const { nodes, isClosed, projectOf, filter } = input;
+  const { nodes, isClosed, filter } = input;
   const query = folded(input.query.trim());
-  const has = (text: string | null | undefined) => query === "" || (text != null && folded(text).includes(query));
+  const has = (text: string | undefined) => query === "" || (text !== undefined && folded(text).includes(query));
+  const match = (a: PanelAgent, workspaceName: string | undefined) => has(a.name) || has(AGENTS[a.agent]?.label) || has(workspaceName);
   const canvases = input.workspaces.filter((w) => holdsAgents(w.kind));
-  const openCanvasIds = new Set(canvases.map((w) => w.id));
-  const openTabIds = new Set(input.workspaces.map((w) => w.id));
-  const nameOf = (workspaceId: string) => input.workspaces.find((w) => w.id === workspaceId)?.name ?? input.workspaceNames[workspaceId] ?? null;
 
   // The canvas on screen: its agents in scene order, its Fleets apart.
   const sceneIds = new Set(input.sceneNodeIds);
@@ -141,101 +116,33 @@ export function sessionsTree(input: SessionsInput): SessionsTree {
     else sceneAgents.push(agent);
   }
 
-  // The rest of memory: the open project's other canvases (every agent), other projects' (those that run).
-  const elsewhere = new Map<string, SessionRow[]>();
-  const openOthers: SessionRow[] = [];
-  const unplaced: SessionsTree["unplaced"] = [];
+  // The project's other canvases, from what is in memory.
+  const others: SessionRow[] = [];
   for (const [id, record] of Object.entries(nodes)) {
     if (sceneIds.has(id) || !listed(record) || isClosed(id)) continue;
-    const { workspaceId } = record;
-    if (workspaceId === input.sceneWorkspaceId) continue;
-    const row: SessionRow = { ...readAgent(id, record, input), workspaceId, workspaceName: nameOf(workspaceId), fleet: record.kind === "fleet" };
-    if (openCanvasIds.has(workspaceId)) {
-      openOthers.push(row);
-      continue;
-    }
-    // A tab of the open project still being read, or one that is not a canvas: not another project's.
-    if (openTabIds.has(workspaceId)) continue;
-    const projectId = projectOf[workspaceId];
-    if (input.openProjectId !== null && projectId === input.openProjectId) continue;
-    if (row.state === "stopped") continue;
-    if (projectId === undefined) {
-      unplaced.push({ id, workspaceId, projectId: null });
-      continue;
-    }
-    elsewhere.set(projectId, [...(elsewhere.get(projectId) ?? []), row]);
+    // None: another project's node, one of a tab that is no canvas, or one of the canvas on screen its scene does not hold yet.
+    const canvas = canvases.find((w) => w.id === record.workspaceId && w.id !== input.sceneWorkspaceId);
+    if (!canvas) continue;
+    others.push({ ...readAgent(id, record, input), workspaceId: canvas.id, workspaceName: canvas.name, fleet: record.kind === "fleet" });
   }
-  // The open project's other canvases in their tabs' order; another project's agents by name, its tabs not known in order.
   const tabOrder = (row: SessionRow) => canvases.findIndex((w) => w.id === row.workspaceId);
-  openOthers.sort((a, b) => tabOrder(a) - tabOrder(b));
-  for (const rows of elsewhere.values()) rows.sort((a, b) => a.name.localeCompare(b.name));
+  others.sort((a, b) => tabOrder(a) - tabOrder(b));
 
-  const everyone: PanelAgent[] = [...sceneAgents, ...sceneFleets.map((f) => ({ ...f, agent: "claude" as const })), ...openOthers, ...[...elsewhere.values()].flat()];
-  const matchRow = (projectName: string) => (a: PanelAgent & { workspaceName?: string | null }) =>
-    has(projectName) || has(a.name) || has(AGENTS[a.agent]?.label) || has(a.workspaceName);
-  const shownRows = (rows: readonly SessionRow[], projectName: string) => rows.filter((r) => inFilter(r, filter) && matchRow(projectName)(r));
+  const sceneName = canvases.find((w) => w.id === input.sceneWorkspaceId)?.name;
+  const fleetAgent = (f: SceneFleet): PanelAgent => ({ ...f, agent: "claude" });
+  const sections = panelSections(sceneAgents, input.frames, filter, (a) => match(a, sceneName));
+  const fleets = sceneFleets.filter((f) => inFilter(f, filter) && match(fleetAgent(f), sceneName));
+  const shownOthers = others.filter((r) => inFilter(r, filter) && match(r, r.workspaceName));
 
-  const branches: ProjectBranch[] = [];
-  // The open project always has its branch, the canvas on screen in it: a list not read yet only leaves its name blank.
-  const open: Pick<Project, "id" | "name"> = input.projects.find((p) => p.id === input.openProjectId) ?? { id: input.openProjectId ?? "", name: "" };
-  const ordered = [open, ...input.projects.filter((p) => p.id !== open.id)];
-  for (const project of ordered) {
-    const isOpen = project === open;
-    if (isOpen) {
-      const match = matchRow(project.name);
-      const sceneName = input.sceneWorkspaceId ? nameOf(input.sceneWorkspaceId) : null;
-      const sections = panelSections(sceneAgents, input.frames, filter, (a) => match({ ...a, workspaceName: sceneName }));
-      const fleets = sceneFleets.filter((f) => inFilter(f, filter) && match({ ...f, agent: "claude", workspaceName: sceneName }));
-      const others = shownRows(openOthers, project.name);
-      const shown = sections.reduce((n, s) => n + s.agents.length, 0) + fleets.length + others.length;
-      // Searching, a project with nothing to show leaves the tree; the open one stays, to say so.
-      const total = sceneAgents.length + sceneFleets.length + openOthers.length;
-      branches.push({ id: project.id, name: project.name, open: true, sections, fleets, allFleets: sceneFleets.length, others, shown, total });
-      continue;
-    }
-    const all = elsewhere.get(project.id) ?? [];
-    const others = shownRows(all, project.name);
-    if (query !== "" && others.length === 0 && !has(project.name)) continue;
-    branches.push({ id: project.id, name: project.name, open: false, sections: [], fleets: [], allFleets: 0, others, shown: others.length, total: all.length });
-  }
-
-  const ids = everyone.map((a) => a.id);
+  const everyone = [...sceneAgents, ...sceneFleets.map(fleetAgent), ...others];
   return {
-    branches,
+    sections,
+    fleets,
+    allFleets: sceneFleets.length,
+    others: shownOthers,
+    shown: sections.reduce((n, s) => n + s.agents.length, 0) + fleets.length + shownOthers.length,
     counts: filterCounts(everyone),
-    active: tallyAgents(ids, nodes, input.statuses, input.activities).active,
+    active: tallyAgents(everyone.map((a) => a.id), nodes, input.statuses, input.activities).active,
     total: everyone.length,
-    unplaced,
   };
-}
-
-/** A tab of the Workspaces view: its agents as its badge counts them (`tallyAgents`), every one it holds too. */
-export interface WorkspaceLine {
-  id: string;
-  name: string;
-  kind: Workspace["kind"];
-  /** A canvas (an unknown kind reads as one): the code, notes, settings and outputs' tabs hold no agent. */
-  holdsAgents: boolean;
-  agents: number;
-  working: number;
-  waiting: number;
-}
-
-/** The open project's tabs, in their order, matching the search; a canvas counts the agents its nodes hold, another tab none. */
-export function workspaceLines(
-  workspaces: readonly Pick<Workspace, "id" | "name" | "kind">[],
-  nodes: Readonly<Record<string, NodeRecord>>,
-  isClosed: (id: string) => boolean,
-  statuses: Readonly<Record<string, TerminalStatus | undefined>>,
-  activities: Readonly<Record<string, AgentActivity | undefined>>,
-  query: string,
-): WorkspaceLine[] {
-  const wanted = folded(query.trim());
-  return workspaces
-    .filter((w) => wanted === "" || folded(w.name).includes(wanted))
-    .map((w) => {
-      const ids = holdsAgents(w.kind) ? Object.keys(nodes).filter((id) => nodes[id].workspaceId === w.id && !isClosed(id) && listed(nodes[id])) : [];
-      const tally = tallyAgents(ids, nodes, statuses, activities);
-      return { id: w.id, name: w.name, kind: w.kind, holdsAgents: holdsAgents(w.kind), agents: ids.filter((id) => isAgentNode(nodes[id])).length, working: tally.working, waiting: tally.waiting };
-    });
 }
