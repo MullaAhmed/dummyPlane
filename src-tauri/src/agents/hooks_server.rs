@@ -717,7 +717,8 @@ fn chat_guard_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u1
         let url = home.map_or_else(String::new, |(node, folder)| {
             delete_guard::with_scope(&format!("/hook/claude/{node}"), &folder)
         });
-        delete_guard::pre_tool_use(&json, &url).or_else(|| engine_tools::pre_tool_use(&json))
+        delete_guard::pre_tool_use_of_chat(&json, &url)
+            .or_else(|| engine_tools::pre_tool_use(&json))
     };
     match decision {
         Some(decision) => (200, Some(of_call(decision, &json))),
@@ -2093,6 +2094,9 @@ mod tests {
         // A chat nobody bound, or that says nothing of itself: by the folder its session is in.
         for chat in [Some("thread-z"), None] {
             assert_eq!(judged(path, chat, "rm -rf dist", "/work/proj"), runs);
+            // A push that takes something away is asked about, whoever's it is.
+            let push = judged(path, chat, "git push --force", "/work/proj");
+            assert_eq!(push, asked);
             assert_eq!(
                 judged(path, chat, "rm -rf /work/other", "/work/proj"),
                 asked
