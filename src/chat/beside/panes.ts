@@ -1,5 +1,5 @@
 import { lazy, type ComponentType } from "react";
-import { FileDiff, type LucideIcon } from "lucide-react";
+import { FileDiff, GitPullRequest, type LucideIcon } from "lucide-react";
 import type { PaneId } from "./besideStore";
 
 export interface Pane {
@@ -11,6 +11,10 @@ export interface Pane {
 
 // Each is loaded on its own, when first opened.
 const ChangesPane = lazy(() => import("./changes/ChangesPane"));
+const PullsPane = lazy(() => import("./pulls/PullsPane"));
 
 /** What the chat view offers beside the conversation, in the order of its buttons. Only what works is listed. */
-export const PANES: readonly Pane[] = [{ id: "changes", icon: FileDiff, Body: ChangesPane }];
+export const PANES: readonly Pane[] = [
+  { id: "changes", icon: FileDiff, Body: ChangesPane },
+  { id: "pulls", icon: GitPullRequest, Body: PullsPane },
+];
