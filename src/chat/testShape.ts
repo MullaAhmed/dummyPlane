@@ -35,6 +35,8 @@ export const actionsOf = () =>
     stop: vi.fn(),
     setModel: vi.fn(),
     setMode: vi.fn(),
+    goOnWithout: vi.fn(() => Promise.resolve(true)),
+    tryPicksAgain: vi.fn(() => Promise.resolve(true)),
     answer: vi.fn(() => Promise.resolve(true)),
     answerQuestion: vi.fn(() => Promise.resolve(true)),
     dismissQuestion: vi.fn(() => Promise.resolve(true)),
