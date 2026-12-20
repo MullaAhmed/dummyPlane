@@ -11,6 +11,7 @@ use super::hold::{self, ClaudeHold, CodexHold, Go, Hold, Start, Unchecked, Way, 
 use super::settings::Thing;
 use super::setup::Program;
 use super::waiting::Decision;
+use crate::agents::chat_kit::{self, Composed, HeldIn, KitSpec};
 use crate::agents::claude_settings::held;
 use crate::agents::claude_shape::sifted;
 
@@ -1042,7 +1043,22 @@ fn what_a_scratch_project_is_held_by() {
             "{}.hold.json",
             folder.file_name().unwrap().to_string_lossy()
         );
-        let beside = pc.project.parent().unwrap().join(name);
-        std::fs::write(beside, serde_json::to_vec_pretty(&made).unwrap()).unwrap();
+        let beside = pc.project.parent().unwrap();
+        std::fs::write(beside.join(name), serde_json::to_vec_pretty(&made).unwrap()).unwrap();
+        // And the files a chat of the engine there would be given.
+        let spec = KitSpec {
+            manager: false,
+            project: Some(pc.project.clone()),
+            choices: None,
+            held: HeldIn::of(&whole, &folder),
+        };
+        let composed = Composed {
+            hold: whole,
+            ..Composed::default()
+        };
+        let guard = "http://127.0.0.1:4242/hook/chat?t=tok";
+        let kit = chat_kit::write(&beside.join("kits"), &spec, guard, &composed).unwrap();
+        let name = format!("{}.kit.json", folder.file_name().unwrap().to_string_lossy());
+        std::fs::write(beside.join(name), serde_json::to_vec_pretty(&kit).unwrap()).unwrap();
     }
 }
