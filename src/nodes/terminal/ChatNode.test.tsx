@@ -159,6 +159,20 @@ describe("before the chat can talk", () => {
 
 });
 
+describe("a message sent while the agent works", () => {
+  it("is shown above the field as waiting its turn, not in the conversation", async () => {
+    const run = (ordinal: number, status: string) => ({ kind: "event", sequence: 1000 + ordinal, event: { type: "run.updated", payload: { id: `r${ordinal}`, ordinal, status } } });
+    const sent = { kind: "event", sequence: 1010, event: { type: "message.updated", payload: { id: "m9", role: "user", text: "And the tests", runId: "r9" } } };
+    const chat = [run(8, "running"), run(9, "queued"), sent].reduce(applyItem, whole());
+    await mountChat({ link: { state: "ready" }, chat });
+    const waiting = host!.querySelector('[aria-label="Waiting their turn"]')!;
+    expect(waiting.textContent).toBe("Next:And the tests");
+    expect(host!.textContent!.match(/And the tests/g)).toHaveLength(1);
+    expect(header()).toContain("Working");
+    expect(button("Stop")).toBeDefined();
+  });
+});
+
 describe("a chat that reconnects", () => {
   it("keeps the conversation and what is written, says so in its header, and sends nothing meanwhile", async () => {
     await mountChat({ link: { state: "reconnecting" }, chat: whole(), draft: "half a thought" });

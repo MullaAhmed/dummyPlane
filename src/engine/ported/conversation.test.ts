@@ -76,6 +76,15 @@ describe("a message sent while the agent works", () => {
     expect(queuedMessages(started)).toEqual([]);
   });
 
+  it("stays in view when nothing is ahead of it: it does not leave and come back while its turn starts", () => {
+    const sent = withSent(apply(emptyChat, run(1, "completed")), "next", "Go on");
+    const echoed = apply(sent, run(2, "queued", { queuePosition: 1 }), ...queued("next", 2, "Go on"));
+    expect(ids(echoed)).toEqual(["next"]);
+    expect(queuedMessages(echoed)).toEqual([]);
+    // Held, it waits: the run before was stopped, and nothing moves until it is resumed.
+    expect(ids(apply(echoed, run(2, "queued", { queuePosition: 1, queueHeld: true })))).toEqual([]);
+  });
+
   it("is in the conversation whichever the engine says first, the start or the message", () => {
     const working = apply(emptyChat, run(1, "completed"), run(2, "queued"), ...queued("next", 2, "Go on"));
     const dispatched = queued("next", 2, "Go on", { status: "completed" });

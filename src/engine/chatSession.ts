@@ -27,6 +27,8 @@ interface Session {
   projectId?: string;
   /** It could talk at least once: a loss from then on reads as reconnecting. */
   met: boolean;
+  /** When its thread was last read again for a lost piece of text. */
+  readAt: number;
   unhear: () => void;
   unfollow?: () => void;
   /** The launch of the thread under way: a message sent meanwhile waits for it, then is dispatched. */
@@ -81,7 +83,7 @@ function watchAgents() {
 export function openChat(nodeId: string, payload: TerminalPayload) {
   if (sessions.has(nodeId) || !payload.engine) return;
   watchAgents();
-  const session: Session = { nodeId, threadId: payload.engine.threadId, model: payload.engine.model, cwd: payload.cwd, over: false, met: false, unhear: () => undefined };
+  const session: Session = { nodeId, threadId: payload.engine.threadId, model: payload.engine.model, cwd: payload.cwd, over: false, met: false, readAt: 0, unhear: () => undefined };
   sessions.set(nodeId, session);
   chatStore.getState().setLink(nodeId, { state: "connecting" });
   session.unhear = engineLink.onChange((link) => hear(session, link));
@@ -193,8 +195,11 @@ function follow(session: Session) {
     tag: "orchestration.subscribeThread",
     payload: () => ({ threadId: session.threadId, acceptTextDeltas: true }),
     onValue: (item) => {
+      const whole = !chatOf(nodeId).missed;
       update(nodeId, (chat) => applyItem(chat, item));
       ready();
+      // A piece of live text was lost: the thread is read again, whole.
+      if (whole && chatOf(nodeId).missed) readAgain(session);
     },
     onRefused: (error) => {
       if (!chatOf(nodeId).launched && isMissingThread(error)) ready();
@@ -202,6 +207,18 @@ function follow(session: Session) {
     },
     onBroken: say,
   });
+}
+
+/** The shortest time between two full reads of one thread: an engine that keeps losing pieces is not asked in a loop. */
+const READ_EVERY = 2_000;
+
+function readAgain(session: Session) {
+  const wait = Math.max(0, session.readAt + READ_EVERY - Date.now());
+  setTimeout(() => {
+    if (session.over || !chatOf(session.nodeId).missed) return;
+    session.readAt = Date.now();
+    follow(session);
+  }, wait);
 }
 
 /** The chat can talk: linked, and the engine said what it holds of the thread (before, a send would launch one it has). */

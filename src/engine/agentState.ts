@@ -37,7 +37,7 @@ export function chatAgentState(link: ChatLink | undefined, chat: ChatState): Cha
   const asked = pendingApprovals(chat)[0];
   if (asked) return { status: "running", activity: { activity: "waiting", message: approvalLine(asked) } };
   const phase = chatPhase(chat);
-  return { status: "running", activity: { activity: phase === "running" || phase === "stopping" ? "working" : "idle" } };
+  return { status: "running", activity: { activity: phase === "running" || phase === "stopping" || phase === "queued" ? "working" : "idle" } };
 }
 
 /** What was last written for each chat: a store is written only when its value changes. */

@@ -57,6 +57,12 @@ export const engineMessages = defineMessages({
   },
   /** Under the pinned approval: the others that wait their turn. */
   moreWaiting: (count: number) => (count === 1 ? "1 more request waits" : `${count} more requests wait`),
+  /** Above the field: what was sent while the agent worked, and waits its turn. */
+  queued: {
+    label: "Waiting their turn",
+    next: "Next:",
+    held: "On hold:",
+  },
   tool: {
     failed: "failed",
     running: "running",

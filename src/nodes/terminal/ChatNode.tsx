@@ -11,7 +11,7 @@ import { answerChat, openChat, retryChat, sendChat, stopChat } from "@/engine/ch
 import { chatStore, useChat, useChatDraft, useChatLink, type ChatLink } from "@/engine/chatStore";
 import { engineMessages } from "@/engine/messages";
 import { approvalLine } from "@/engine/agentState";
-import { chatPhase, pendingApprovals, type ChatApproval, type ChatEntry, type ChatPhase, type ChatRequestLine, type ChatState, type ChatTool } from "@/engine/reducer";
+import { chatPhase, pendingApprovals, queuedMessages, type ChatApproval, type ChatEntry, type ChatPhase, type ChatRequestLine, type ChatState, type ChatTool } from "@/engine/reducer";
 import { useMessages } from "@/i18n";
 import { cn } from "@/lib/utils";
 import { modelLabel } from "@/mission/router";
@@ -105,6 +105,7 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
             <Conversation chat={chat} phase={phase} scrollRef={scrollRef} name={name} />
             {/* Out of the scrolling list, just above the field: rows arriving above can never move it under the pointer. */}
             {approvals.length > 0 && <PinnedApproval nodeId={nodeId} approval={approvals[0]} more={approvals.length - 1} />}
+            <QueuedLines chat={chat} />
             <Composer nodeId={nodeId} name={name} phase={phase} fieldRef={fieldRef} onSend={send} />
           </>
         ) : (
@@ -124,7 +125,7 @@ function headerWord(link: ChatLink, phase: ChatPhase, waiting: boolean): { label
   if (link.state !== "ready") return { label: stateWords.failed, tone: "failed" };
   if (waiting) return { label: stateWords.waiting, tone: "waiting" };
   if (phase === "stopping") return { label: t.stopping, tone: "working" };
-  if (phase === "running") return { label: stateWords.working, tone: "working" };
+  if (phase === "running" || phase === "queued") return { label: stateWords.working, tone: "working" };
   if (phase === "failed") return { label: stateWords.failed, tone: "failed" };
   return { label: stateWords.ready, tone: "ready" };
 }
@@ -310,6 +311,23 @@ function PinnedApproval({ nodeId, approval, more }: { nodeId: string; approval: 
       <ApprovalCard key={approval.id} nodeId={nodeId} approval={approval} />
       {more > 0 && <p className="text-xs text-dp-text-2">{t.moreWaiting(more)}</p>}
     </div>
+  );
+}
+
+/** What was sent and waits its turn: out of the conversation until the agent takes it up, so it is never read as answered. */
+function QueuedLines({ chat }: { chat: ChatState }) {
+  const t = useMessages(engineMessages).queued;
+  const queued = useMemo(() => queuedMessages(chat), [chat]);
+  if (queued.length === 0) return null;
+  return (
+    <ul aria-label={t.label} className="flex max-h-24 shrink-0 flex-col gap-0.5 overflow-y-auto border-t border-dp-line px-3 pt-2 text-xs text-dp-text-2">
+      {queued.map((message) => (
+        <li key={message.messageId} className="flex gap-1.5">
+          <span className="shrink-0">{message.held ? t.held : t.next}</span>
+          <span className="truncate text-dp-text">{message.text}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 

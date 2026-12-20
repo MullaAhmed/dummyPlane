@@ -230,6 +230,21 @@ describe("openChat", () => {
     expect(link()).toEqual({ state: "ready" });
   });
 
+  it("reads the thread again, once, when a piece of live text was lost", async () => {
+    const connection = await openedKnown();
+    const piece = (sequence: number, offset: number, chunk: string) => connection.streams[0].emit({ kind: "text-delta", sequence, target: "message", id: "m1", offset, chunk });
+    piece(2, 0, "Hello");
+    piece(3, 40, "lost before this");
+    piece(4, 60, "and this");
+    await vi.waitFor(() => expect(connection.streams).toHaveLength(2));
+    expect(connection.streams[0].cancel).toHaveBeenCalled();
+    connection.streams[1].emit({ kind: "snapshot", snapshotSequence: 5, projection: { thread: { id: "t1" }, messages: [{ id: "m1", role: "assistant", text: "Hello, whole" }] } });
+    expect(chat().entries).toEqual([expect.objectContaining({ id: "m1", text: "Hello, whole" })]);
+    await flush();
+    expect(connection.streams).toHaveLength(2);
+    expect(link()).toEqual({ state: "ready" });
+  });
+
   it("says a stream that breaks from the first as the link's error, and is ready when it comes back", async () => {
     const connection = await opened();
     for (const index of [0, 1, 2]) {
