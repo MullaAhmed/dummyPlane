@@ -5,7 +5,7 @@ import type { AgentPreset } from "@/agentPresets/types";
 import { readTerminalPayload, type TerminalPayload } from "@/nodes/types";
 import { MANAGER_ROLE, STORED_FLEET_ROLE } from "@/ipc/pty";
 import { noteModels } from "@/agents/modelEfforts";
-import { amendLaunch, buildSpawnSpec, canResume, defaultTitle, launchSettingsOf, newConversation, newTerminalPayload, fleetSession, relaunchMode, sameLaunch, shellsFor, switchedAgent, takesSetting } from "./launch";
+import { amendLaunch, buildSpawnSpec, canResume, defaultTitle, isDefaultTitle, launchSettingsOf, newConversation, newTerminalPayload, fleetSession, relaunchMode, sameLaunch, shellsFor, switchedAgent, takesSetting } from "./launch";
 
 const base = { title: "", cwd: "C:\\code\\dummyplane", agent: "shell" as const, command: "", shell: "default" as const };
 
@@ -16,8 +16,15 @@ afterEach(() => subagentSettingsStore.setState({ terminals: true }));
 describe("defaultTitle", () => {
   it("names the terminal after the agent and the folder", () => {
     expect(defaultTitle("claude", "C:\\code\\dummyplane\\")).toBe("Claude · dummyplane");
-    expect(defaultTitle("shell", "/home/me/api")).toBe("Shell · api");
+    expect(defaultTitle("shell", "/home/me/api")).toBe("Terminal · api");
     expect(defaultTitle("aider", "")).toBe("Aider");
+  });
+
+  it("still knows the title a plain terminal was given before, and no title the person wrote", () => {
+    expect(isDefaultTitle("Shell · api", "shell", "/home/me/api")).toBe(true);
+    expect(isDefaultTitle("Terminal · api", "shell", "/home/me/api")).toBe(true);
+    expect(isDefaultTitle("Shell · other", "shell", "/home/me/api")).toBe(false);
+    expect(isDefaultTitle("Shell · api", "claude", "/home/me/api")).toBe(false);
   });
 });
 

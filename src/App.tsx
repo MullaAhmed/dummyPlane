@@ -1,4 +1,5 @@
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
+import { useStore } from "zustand";
 import { boot } from "@/app/boot";
 import { ArrangeLayoutMenu } from "@/agents/ArrangeLayoutMenu";
 import { GroupAgentMenu } from "@/agents/GroupAgentMenu";
@@ -16,7 +17,10 @@ import { FleetAgentDialog } from "@/fleet/FleetAgentDialog";
 import { QuietBoundary } from "@/components/ErrorBoundary";
 import { HINT_DELAY_MS, TooltipProvider } from "@/components/ui/tooltip";
 import { HomeScreen } from "@/home/HomeScreen";
+import { approve, startWithout } from "@/library/approve";
 import { userActs } from "@/library/mine";
+import { SetupActs } from "@/library/setup/acts";
+import { SetupQuestionHost } from "@/library/setup/SetupQuestionHost";
 import { SettingsHost } from "@/settings/SettingsPage";
 import { UserActs } from "@/settings/userActs";
 import { AppToaster } from "@/shell/AppToaster";
@@ -34,6 +38,14 @@ import { useFleetAgent } from "@/fleet/fleetAgent";
 import { useStudio } from "@/studio/studioStore";
 import { troubleshootStore, useTroubleshoot } from "@/shell/troubleshoot";
 import { errorDetail } from "@/lib/errorToast";
+import { freshStore } from "@/worktrees/fresh/freshStore";
+import { SetupApproval } from "@/worktrees/fresh/SetupApproval";
+
+// With the code that makes the worktree and its chat: nothing the app needs before it is asked for.
+const FreshChatDialog = lazy(() => import("@/worktrees/fresh/FreshChatDialog"));
+
+/** Approving what others wrote is the user's alone: given here, where no agent tool leads (`SetupActs`). */
+const setupActs: SetupActs = { approve, startWithout };
 
 /** What asks each dialog again: read by its own boundary, never here, so App does not re-render on each. */
 const usePaletteOpenings = () => usePalette((s) => s.openings);
@@ -41,12 +53,22 @@ const useAccountsOpen = () => useAccounts((s) => s.open);
 const useQuitting = () => useStudio((s) => s.quitting);
 const useUpdateDialogOpen = () => useUpdates((s) => s.dialogOpen);
 const useTroubleshootingOpen = () => useTroubleshoot((s) => s.open);
+const useFreshAsked = () => useStore(freshStore, (s) => s.shown);
 const useFleetAgentAsked = () => useFleetAgent((s) => s.asking);
 
 /** A dialog that failed while open cannot close itself: its flag is cleared, so the next request is a change again. */
 const closeAccounts = () => accountsStore.setState({ open: false });
 const closeUpdate = () => updatesStore.setState({ dialogOpen: false });
 const closeTroubleshooting = () => troubleshootStore.setState({ open: false });
+
+/** The window of a new chat in a worktree, once it is asked for. */
+function NewWorktreeChat() {
+  return useFreshAsked() ? (
+    <Suspense fallback={null}>
+      <FreshChatDialog />
+    </Suspense>
+  ) : null;
+}
 
 export default function App() {
   const t = useMessages(appMessages);
@@ -66,14 +88,17 @@ export default function App() {
     <TooltipProvider delayDuration={HINT_DELAY_MS}>
       {/* What the user changes in Settings is theirs: given here, where no agent tool leads (`UserActs`). */}
       <UserActs value={userActs}>
-        {/* Settings opens from Home too, as its floating page: no setting waits for a project (the per-repo ones say so). */}
-        {view === "home" && (
-          <>
-            <HomeScreen />
-            <SettingsHost home />
-          </>
-        )}
-        {view === "project" && <ProjectView />}
+        <SetupActs value={setupActs}>
+          {/* Settings opens from Home too, as its floating page: no setting waits for a project (the per-repo ones say so). */}
+          {view === "home" && (
+            <>
+              <HomeScreen />
+              <SettingsHost home />
+            </>
+          )}
+          {view === "project" && <ProjectView />}
+          <SetupQuestionHost />
+        </SetupActs>
       </UserActs>
       {view === "loading" && <StatusScreen message={t.loading} />}
       {view === "error" && <StatusScreen failed message={t.startFailed} detail={errorDetail(error)} />}
@@ -118,6 +143,10 @@ export default function App() {
       </QuietBoundary>
       <QuietBoundary scope="confirmation dialog" useResetKey={usePendingConfirm}>
         <ConfirmDialog />
+      </QuietBoundary>
+      <QuietBoundary scope="worktree dialog" useResetKey={useFreshAsked}>
+        <NewWorktreeChat />
+        <SetupApproval />
       </QuietBoundary>
       <QuietBoundary scope="fleet agent dialog" useResetKey={useFleetAgentAsked}>
         <FleetAgentDialog />

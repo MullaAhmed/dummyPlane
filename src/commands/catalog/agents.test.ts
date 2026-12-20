@@ -44,7 +44,7 @@ describe("Agents", () => {
       "Install OpenCode…",
       "Install Aider…",
       "Install Ollama…",
-      "Launch Shell",
+      "Launch Terminal",
       "Launch a custom agent…",
       "Other agent…",
       "Claude accounts…",

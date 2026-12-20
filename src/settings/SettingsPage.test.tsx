@@ -66,7 +66,7 @@ describe("the section registry", () => {
   it("lists each section once, by an id, a name and a component, Agent presets among them", () => {
     const ids = SETTINGS_SECTIONS.map((section) => section.id);
     expect(new Set(ids).size).toBe(ids.length);
-    expect(ids).toEqual(["general", "themes", "agents", "agent-presets", "fleets", "skills", "plugins", "menus"]);
+    expect(ids).toEqual(["general", "themes", "agents", "agent-presets", "fleets", "skills", "plugins", "library", "worktrees", "menus"]);
     expect(settingsSection("agent-presets").layout).toBe("full");
     expect(settingsSection("fleets").layout).toBe("full");
   });
@@ -88,7 +88,7 @@ describe("the floating page, with no project open", () => {
       await act(async () => openSettings());
       expect(page()).not.toBeNull();
       expect(page()!.hasAttribute("data-floating")).toBe(true);
-      expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Agent presets", "Fleets", "Skills", "Plugins", "Menus"]);
+      expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Agent presets", "Fleets", "Skills", "Plugins", "Library", "Worktrees", "Menus"]);
       expect(chosen()?.dataset.section).toBe("general");
       expect(document.activeElement).toBe(chosen());
       expect(page()!.querySelector("h3")?.textContent).toBe("General");
@@ -130,7 +130,7 @@ describe("the floating page, with no project open", () => {
       await press("End");
       expect(chosen()?.dataset.section).toBe("menus");
       await press("ArrowUp");
-      expect(chosen()?.dataset.section).toBe("plugins");
+      expect(chosen()?.dataset.section).toBe("worktrees");
     });
 
     it("closes on Escape, the keyboard back on what opened it", async () => {
@@ -207,10 +207,12 @@ describe("the floating page, with no project open", () => {
       expect(source).toContain("absolute z-20");
       expect(source).toContain("style={{ top: LANE_TOP, bottom: FLOAT_INSET, left: FLOAT_INSET, right: home ? FLOAT_INSET : place.right }}");
       const view = readSource("shell/ProjectView.tsx");
-      expect(view).toContain("{canvas && !settingsOpen && <ToolRail />}");
+      // `covered`: this page, or the chat view.
+      expect(view).toContain("const covered = settingsOpen || chat.open;");
+      expect(view).toContain("{canvas && !covered && <ToolRail />}");
       // The command bar keeps a draft being written: hidden, not unmounted, as are the git chip and the zoom.
-      expect(view.match(/hidden=\{settingsOpen\}/g)).toHaveLength(3);
-      expect(view).toMatch(/hidden=\{settingsOpen\} data-bottom-band/);
+      expect(view.match(/hidden=\{covered\}/g)).toHaveLength(3);
+      expect(view).toMatch(/hidden=\{covered\} data-bottom-band/);
     });
   });
 
@@ -306,7 +308,7 @@ describe("the project's Settings tab", () => {
     expect(page()).not.toBeNull();
     expect(page()!.closest("[data-settings-workspace]")).not.toBeNull();
     expect(page()!.hasAttribute("data-floating")).toBe(false);
-    expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Agent presets", "Fleets", "Skills", "Plugins", "Menus"]);
+    expect(rows().map((row) => row.textContent)).toEqual(["General", "Themes", "Agents", "Agent presets", "Fleets", "Skills", "Plugins", "Library", "Worktrees", "Menus"]);
   });
 
   it("gives the chosen section's row the keyboard once it is drawn", async () => {

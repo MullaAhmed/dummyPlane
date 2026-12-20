@@ -46,7 +46,7 @@ describe("isDummyPlaneLink", () => {
   it("accepts our node links only", () => {
     expect(isDummyPlaneLink("dummyplane://kanban/3f2a-b1")).toBe(true);
     expect(isDummyPlaneLink("https://youtube.com/watch?v=x")).toBe(false);
-    expect(isDummyPlaneLink("dummyplane://browser/1")).toBe(false);
+    expect(isDummyPlaneLink("dummyplane://spaceship/1")).toBe(false);
     expect(isDummyPlaneLink("dummyplane://note/1?x=<script>")).toBe(false);
   });
 });
@@ -72,7 +72,7 @@ describe("nodeKindOf", () => {
   it("ignores other elements and unknown kinds", () => {
     const rectangle = { ...createNodeElement("note", { x: 0, y: 0 }), type: "rectangle" } as unknown as ExcalidrawElement;
     expect(nodeKindOf(rectangle)).toBeNull();
-    const unknown = { ...createNodeElement("note", { x: 0, y: 0 }), customData: { kind: "browser" } };
+    const unknown = { ...createNodeElement("note", { x: 0, y: 0 }), customData: { kind: "spaceship" } };
     expect(nodeKindOf(unknown)).toBeNull();
   });
 });

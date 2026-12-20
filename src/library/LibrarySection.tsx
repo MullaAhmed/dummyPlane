@@ -1,0 +1,281 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Library as LibraryIcon, Plus } from "lucide-react";
+import { loadAccounts, useAccounts } from "@/accounts/store";
+import { agentPresetsStore, useAgentPresets } from "@/agentPresets/store";
+import { EmptyState } from "@/components/EmptyState";
+import { InlineProblem } from "@/components/InlineProblem";
+import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubContent,
+  DropdownMenuSubTrigger,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
+import { fleetTypesStore, useFleetTypes } from "@/fleetTypes/store";
+import { useMessages } from "@/i18n";
+import { listPlugins } from "@/plugins/ipc";
+import { EmptyPane, LIST_GROUP_LABEL, ListRow, SIDE_LIST } from "@/settings/parts";
+import { useProjects } from "@/store/projects";
+import { ExportDialog } from "./ExportDialog";
+import { previewShare } from "./ipc";
+import { ItemPage } from "./ItemPage";
+import { libraryMessages } from "./messages";
+import { ofKind, sharedAs } from "./own";
+import { STARTS_HOLD_BACK } from "./setup/holds";
+import { WaitingPage } from "./setup/WaitingPage";
+import { setupMessages } from "./setupMessages";
+import { placeKey, useSetup, type SetupEntry } from "./setupStore";
+import { ShareDialog, type Sharing } from "./ShareDialog";
+import { useLibrary } from "./store";
+import { LIBRARY_KINDS, type LibraryItem } from "./types";
+import { myFleets, myPlugins, myPresets, rowLine, toShare, type Mine, type PluginsRead, type Yours } from "./view";
+
+/*
+ * Settings › Library (docs/design/library.md): what the project's people share as its files, down the left, one item's
+ * page on the right. First, what of the project's setup waits for the person's approval. Only their own clicks approve,
+ * share, take out and export. Nothing here uses an item yet.
+ */
+
+/** The row of what waits, beside the items' ids. */
+const WAITING = "waiting";
+
+/** What waits, as long as no start asks for approval. */
+const NOTHING_WAITS: SetupEntry = { status: "ready", waiting: { waits: [], ask: false, fault: false, subfolders: true } };
+
+export default function LibrarySection() {
+  const t = useMessages(libraryMessages);
+  const projectId = useProjects((s) => (s.view === "project" ? s.activeId : null));
+  const profiles = useAccounts((s) => s.profiles);
+  const active = useAccounts((s) => s.active);
+  const accountsLoaded = useAccounts((s) => s.loaded);
+  useEffect(() => void loadAccounts(), []);
+  if (!projectId)
+    return (
+      <EmptyPane icon={LibraryIcon} title={t.noProject} data-library-no-project="">
+        {t.noProjectHint}
+      </EmptyPane>
+    );
+  if (!accountsLoaded) return <EmptyState grace>{t.reading}</EmptyState>;
+  const configDir = profiles.find((profile) => profile.id === active)?.configDir ?? null;
+  return <ProjectLibrary key={`${projectId}\n${configDir ?? ""}`} projectId={projectId} configDir={configDir} />;
+}
+
+/** The plugins installed for the project, read only once something asks for them: the CLI can take minutes to list them. */
+function useInstalledPlugins(projectId: string, configDir: string | null) {
+  const [read, setRead] = useState<PluginsRead>(null);
+  const ask = useCallback(() => {
+    setRead((held) => (held === null || held === "error" ? "reading" : held));
+  }, []);
+  useEffect(() => {
+    if (read !== "reading") return;
+    listPlugins({ cli: "claude", projectId, ...(configDir ? { configDir } : {}) }).then(setRead, () => setRead("error"));
+  }, [read, projectId, configDir]);
+  return { read, ask };
+}
+
+function ProjectLibrary({ projectId, configDir }: { projectId: string; configDir: string | null }) {
+  const t = useMessages(libraryMessages);
+  const entry = useLibrary((s) => s.byProject[projectId]);
+  const load = useLibrary((s) => s.load);
+  const presets = useAgentPresets((s) => s.byProject[projectId]?.presets);
+  const fleets = useFleetTypes((s) => s.byProject[projectId]?.types);
+  const plugins = useInstalledPlugins(projectId, configDir);
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [sharing, setSharing] = useState<Sharing | null>(null);
+  const [exporting, setExporting] = useState(false);
+
+  const setup = useSetup((s) => (STARTS_HOLD_BACK ? s.byPlace[placeKey(projectId)] : NOTHING_WAITS));
+  const loadSetup = useSetup((s) => s.load);
+  const read = useCallback(() => {
+    void load(projectId, configDir);
+    if (STARTS_HOLD_BACK) void loadSetup(projectId);
+  }, [load, loadSetup, projectId, configDir]);
+  // Files that git, an editor or an agent may change at any time: read when the section opens and when the window is back.
+  useEffect(() => {
+    read();
+    window.addEventListener("focus", read);
+    return () => window.removeEventListener("focus", read);
+  }, [read]);
+  useEffect(() => {
+    void agentPresetsStore.getState().load(projectId).catch(() => undefined);
+    void fleetTypesStore.getState().load(projectId).catch(() => undefined);
+  }, [projectId]);
+
+  const items = entry?.items;
+  const yours = useMemo<Yours>(() => {
+    const list = typeof plugins.read === "object" ? plugins.read : null;
+    return { presets: presets ?? [], fleets: fleets ?? [], plugins: list?.plugins ?? [], marketplaces: list?.marketplaces ?? [] };
+  }, [presets, fleets, plugins.read]);
+
+  const problem = entry?.status === "error" ? { title: t.readFailed, next: t.readNext, error: entry.error, action: { label: t.retry, onClick: read } } : null;
+  const waiting = setup?.waiting;
+  // Both are read before the first row is chosen: what waits would take an item's place under the person's eyes.
+  if (!items || !setup || (setup.status === "loading" && !waiting)) return problem && !items ? <InlineProblem {...problem} /> : <EmptyState grace>{t.reading}</EmptyState>;
+
+  const waits = waiting && waiting.waits.length > 0 ? waiting : null;
+  const picked = items.find((item) => item.id === chosen);
+  const atWaiting = waits !== null && !picked;
+  const shown = atWaiting ? undefined : (picked ?? firstOf(items));
+  const share = (mine: Mine) => {
+    const own = mine.own([]);
+    // The item it would replace as it is shown now: a read on the window's return cannot swap it under the person.
+    setSharing({ own, name: mine.name, seen: sharedAs(own, items) ?? null });
+  };
+  const menu = <ShareMenu projectId={projectId} items={items} yours={yours} plugins={plugins} onShare={share} />;
+
+  return (
+    <div data-library className="flex min-h-0 flex-1 flex-col">
+      {problem && <InlineProblem place="band" {...problem} />}
+      {setup.status === "error" && <InlineProblem place="band" title={setupMessages.waitingFailed} error={setup.error} action={{ label: t.retry, onClick: read }} />}
+      {items.length === 0 && !waits ? (
+        <EmptyPane icon={LibraryIcon} title={t.empty} data-library-empty="" actions={menu}>
+          {t.what}
+        </EmptyPane>
+      ) : (
+        <div className="@container flex min-h-0 flex-1">
+          <div className={SIDE_LIST}>
+            <div className="flex shrink-0 flex-col p-2">{menu}</div>
+            <ItemRows items={items} waiting={waits?.waits.length ?? 0} chosen={atWaiting ? WAITING : (shown?.id ?? null)} onChoose={setChosen} />
+            <div className="shrink-0 border-t border-dp-line p-2">
+              <Button type="button" variant="ghost" size="sm" data-library-export onClick={() => setExporting(true)} className="w-full justify-start text-dp-text-2 hover:text-dp-text">
+                {t.export}
+              </Button>
+            </div>
+          </div>
+          <div className="@container flex min-h-0 min-w-0 flex-1 flex-col">
+            {atWaiting && <WaitingPage projectId={projectId} waiting={waits} />}
+            {shown && <ItemPage key={shown.id} projectId={projectId} item={shown} items={items} onChoose={setChosen} />}
+          </div>
+        </div>
+      )}
+      {sharing && <ShareDialog projectId={projectId} sharing={sharing} onShow={setChosen} onClose={() => setSharing(null)} />}
+      {exporting && <ExportDialog projectId={projectId} items={items} yours={yours} plugins={plugins} onClose={() => setExporting(false)} />}
+    </div>
+  );
+}
+
+/** The first row of the list, as it is drawn: by kind, in the kinds' order. */
+const firstOf = (items: readonly LibraryItem[]): LibraryItem | undefined => LIBRARY_KINDS.flatMap<LibraryItem>((kind) => ofKind(items, kind))[0];
+
+function ItemRows({ items, waiting, chosen, onChoose }: { items: readonly LibraryItem[]; waiting: number; chosen: string | null; onChoose: (id: string) => void }) {
+  const t = useMessages(libraryMessages);
+  return (
+    <nav aria-label={t.listLabel} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      {waiting > 0 && (
+        <ListRow
+          chosen={chosen === WAITING}
+          aria-current={chosen === WAITING ? "true" : undefined}
+          name={setupMessages.waiting}
+          nameAside={<span className="font-mono text-xs text-dp-text-2 tabular-nums">{waiting}</span>}
+          summary={setupMessages.waitingRow}
+          data-waiting-row=""
+          onClick={() => onChoose(WAITING)}
+        />
+      )}
+      {LIBRARY_KINDS.map((kind) => {
+        const list = ofKind(items, kind);
+        if (list.length === 0) return null;
+        return (
+          <section key={kind} data-library-group={kind} aria-labelledby={`library-${kind}`} className="not-first:pt-3">
+            <h5 id={`library-${kind}`} className={LIST_GROUP_LABEL}>
+              {t.kinds[kind]} <span className="ml-1 font-mono font-normal text-dp-text-3 tabular-nums">{list.length}</span>
+            </h5>
+            <ul>
+              {list.map((item) => (
+                <li key={item.id}>
+                  <ListRow chosen={chosen === item.id} aria-current={chosen === item.id ? "true" : undefined} name={item.name} summary={rowLine(item)} data-library-row={item.id} onClick={() => onChoose(item.id)} />
+                </li>
+              ))}
+            </ul>
+          </section>
+        );
+      })}
+    </nav>
+  );
+}
+
+type Plugins = ReturnType<typeof useInstalledPlugins>;
+
+/** "Share one of yours": presets, fleet types and plugins, each the user's own not shared yet or shared as something else. */
+function ShareMenu({ projectId, items, yours, plugins, onShare }: { projectId: string; items: readonly LibraryItem[]; yours: Yours; plugins: Plugins; onShare: (mine: Mine) => void }) {
+  const t = useMessages(libraryMessages);
+  const [open, setOpen] = useState(false);
+  const [asked, setAsked] = useState(false);
+  const presets = useToShare(open, projectId, items, useMemo(() => myPresets(yours), [yours]));
+  const fleets = useToShare(open, projectId, items, useMemo(() => myFleets(yours, items), [yours, items]));
+  const read = typeof plugins.read === "object" && plugins.read !== null;
+  const installed = useToShare(open && asked && read, projectId, items, useMemo(() => myPlugins(yours), [yours]));
+
+  return (
+    <DropdownMenu open={open} onOpenChange={setOpen}>
+      <DropdownMenuTrigger asChild>
+        <Button type="button" variant="outline" size="sm" data-library-share className="justify-start">
+          <Plus data-icon="inline-start" />
+          {t.shareOwn}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        <Kind kind="preset" label={t.kinds.preset} list={presets} onShare={onShare} />
+        <Kind kind="fleet" label={t.kinds.fleet} list={fleets} onShare={onShare} />
+        <Kind
+          kind="plugin"
+          label={t.kinds.plugin}
+          list={installed}
+          waiting={plugins.read === "error" ? t.pluginsFailed : t.readingPlugins}
+          onOpen={() => {
+            setAsked(true);
+            plugins.ask();
+          }}
+          onShare={onShare}
+        />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+type Offered = (Mine & { differs: boolean })[] | null;
+
+/** `toShare` of `mine` while the menu is open; null until it is read. */
+function useToShare(wanted: boolean, projectId: string, items: readonly LibraryItem[], mine: Mine[]): Offered {
+  const [list, setList] = useState<Offered>(null);
+  useEffect(() => {
+    if (!wanted) return;
+    let alive = true;
+    void toShare(mine, items, (own) => previewShare(projectId, own)).then((read) => {
+      if (alive) setList(read);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [wanted, projectId, items, mine]);
+  return list;
+}
+
+function Kind({ kind, label, list, waiting, onOpen, onShare }: { kind: string; label: string; list: Offered; waiting?: string; onOpen?: () => void; onShare: (mine: Mine) => void }) {
+  const t = useMessages(libraryMessages);
+  return (
+    <DropdownMenuSub onOpenChange={(open) => open && onOpen?.()}>
+      <DropdownMenuSubTrigger data-share-kind={kind}>
+        {label}
+        {list !== null && <span className="ml-1 font-mono text-xs text-dp-text-3 tabular-nums">{list.length}</span>}
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent aria-label={label} className="max-h-72 w-64 overflow-y-auto">
+        {list === null ? (
+          <DropdownMenuItem disabled>{waiting ?? t.reading}</DropdownMenuItem>
+        ) : list.length === 0 ? (
+          <DropdownMenuItem disabled>{t.noneToShare}</DropdownMenuItem>
+        ) : (
+          list.map((one) => (
+            <DropdownMenuItem key={one.id} data-share-mine={one.id} onSelect={() => onShare(one)}>
+              <span className="min-w-0 flex-1 truncate">{one.name}</span>
+              {one.differs && <span className="shrink-0 text-xs text-dp-text-2">{t.differs}</span>}
+            </DropdownMenuItem>
+          ))
+        )}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  );
+}

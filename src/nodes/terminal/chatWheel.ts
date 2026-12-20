@@ -1,3 +1,4 @@
+import { coveredByCard } from "../far/covered";
 import { sameGesture, startsSideways, type WheelSample } from "./terminalWheel";
 
 /**
@@ -16,7 +17,7 @@ export function keepChatWheel(root: HTMLElement, scroller: () => HTMLElement | n
     const modifier = event.ctrlKey || event.metaKey || event.shiftKey;
     const box = scroller();
     if (modifier || !sameGesture(last, sample)) {
-      owned = !modifier && !startsSideways(event.deltaX, event.deltaY) && box !== null && box.scrollHeight > box.clientHeight && over(root, event);
+      owned = !modifier && !startsSideways(event.deltaX, event.deltaY) && box !== null && box.scrollHeight > box.clientHeight && !coveredByCard(root) && over(root, event);
     }
     last = sample;
     if (!owned || !box) return;

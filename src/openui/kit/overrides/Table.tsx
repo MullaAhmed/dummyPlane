@@ -84,7 +84,7 @@ export function TableView({ columns, renderNode }: { columns: unknown; renderNod
   const kind = (i: number) => cn(numeric[i] && "dp-table-number", i === plan.lead && "dp-table-lead", i === plan.host ? "dp-table-host" : plan.fit[i] && "dp-table-fit");
   const cell = (value: unknown) => (isElement(value) ? renderNode(value) : typeof value === "string" ? <Inline text={value} /> : cellText(value));
   return (
-    <div ref={box} className="flex min-w-0 flex-col" data-dp-table data-folded={plan.folded.length || undefined}>
+    <div ref={box} className="flex min-w-0 flex-col" data-dp-table data-folded={plan.folded.length || undefined} data-tight={plan.tight || undefined}>
       <KitTable containerClassName="dp-table-container">
         <TableHeader>
           <TableRow>

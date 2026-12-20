@@ -298,3 +298,20 @@ export const QUESTION_TABS = [
   "                                                                                             ",
   "  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel",
 ].join("\n");
+
+/**
+ * The last step of a question of several parts, its Submit tab (drawn after a capture of 2026-12-20): what was picked,
+ * then the choice to send it. Its footer is the parts' own.
+ */
+export const QUESTION_SUBMIT = [
+  RULE,
+  "  UI fixes ✔   Engine ✔   Submit",
+  "",
+  "  UI fixes:  Not yet",
+  "  Engine:    Download once (Recommended)",
+  "",
+  "  ❯ 1. Submit answers",
+  "    2. Cancel",
+  "",
+  "  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel",
+].join("\n");

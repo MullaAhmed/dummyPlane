@@ -25,6 +25,7 @@ import {
   Lock,
   LockOpen,
   LogOut,
+  MessageCirclePlus,
   MessageSquare,
   Minimize2,
   Moon,
@@ -71,6 +72,8 @@ export type Glyph = ComponentType<{ className?: string }>;
 export const ICONS = {
   // The things done to a node or a selection
   copy: Copy,
+  /** What is selected in a terminal, into a chat's message. */
+  toChat: MessageCirclePlus,
   paste: ClipboardPaste,
   duplicate: CopyPlus,
   rename: Pencil,

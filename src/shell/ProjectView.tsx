@@ -16,6 +16,10 @@ import { useProjects } from "@/store/projects";
 import { useWorkspaces } from "@/store/workspaces";
 import { SettingsHost, SettingsWorkspace } from "@/settings/SettingsPage";
 import { useSettingsPage } from "@/settings/settingsStore";
+import { ChatWorkspace } from "@/chat/ChatWorkspace";
+import { useChatOnScreen } from "@/chat/chatViewStore";
+import { AddToChatMenu } from "@/chat/terminal/AddToChatMenu";
+import { ViewSwitch } from "@/chat/ViewSwitch";
 import { ActivityRail } from "./ActivityRail";
 import { CommandBar } from "./CommandBar";
 import { CrashNotice } from "./CrashNotice";
@@ -38,6 +42,7 @@ import { shellMessages } from "./messages";
 import { PanelSkeleton } from "./PanelSkeleton";
 import { ZoomControl } from "./ZoomControl";
 import { errorDetail } from "@/lib/errorToast";
+import { cn } from "@/lib/utils";
 
 // CodeMirror and its languages load with the first opening, not with the application.
 const CodeWorkspace = lazy(() => import("@/studio/CodeWorkspace").then((m) => ({ default: m.CodeWorkspace })));
@@ -91,6 +96,9 @@ export function ProjectView() {
   // too: they hide while it is open, kept mounted (the command bar keeps a draft being written). The Settings tab is a
   // workspace of its own, without them.
   const settingsOpen = useSettingsPage((s) => s.open);
+  // The chat view covers the canvas the same way: its bars hide, kept mounted.
+  const chat = useChatOnScreen();
+  const covered = settingsOpen || chat.open;
   const panelOpen = useAgentsPanel((s) => s.open);
   // The work area's right inset, published beside `--dp-bottom-band`: the activity rail's room, or the lane's while it has an occupant.
   const zones = { [LANE_ROOM_PROPERTY]: `${workArea(useLaneOccupied()).right}px` } as CSSProperties;
@@ -127,10 +135,18 @@ export function ProjectView() {
             ) : outputId !== undefined ? (
               <OutputWorkspace nodeId={outputId} />
             ) : (
-              <Canvas workspaceId={activeId} />
+              // Unseen under the chat view, which is glass and narrower than the window; still there for what goes to an agent.
+              <div className={cn("absolute inset-0", chat.open && "opacity-0")}>
+                <Canvas workspaceId={activeId} />
+              </div>
             )}
           </ErrorBoundary>
-          {canvas && !settingsOpen && <ToolRail />}
+          {canvas && !covered && <ToolRail />}
+          {chat.open && (
+            <ErrorBoundary scope="chat view" fallback={panelCrash}>
+              <ChatWorkspace nodeId={chat.nodeId} />
+            </ErrorBoundary>
+          )}
           <ActivityRail />
           {panelOpen && (
             <ErrorBoundary scope="agents panel" fallback={panelCrash}>
@@ -142,13 +158,13 @@ export function ProjectView() {
           {canvas && (
             <>
               {/* One gutter from the bottom and the side (`layout.ts`): the foot of the corner's stack, in the command band. */}
-              <div hidden={settingsOpen} style={{ bottom: GIT_CHIP_BOTTOM, left: BOTTOM_GUTTER }} className="absolute z-30">
+              <div hidden={covered} style={{ bottom: GIT_CHIP_BOTTOM, left: BOTTOM_GUTTER }} className="absolute z-30">
                 <GitChip />
               </div>
-              <div ref={publishBand} hidden={settingsOpen} data-bottom-band className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex flex-col items-center gap-2">
+              <div ref={publishBand} hidden={covered} data-bottom-band className="pointer-events-none absolute inset-x-0 bottom-3 z-30 flex flex-col items-center gap-2">
                 <CommandBar />
               </div>
-              <div hidden={settingsOpen} className="absolute bottom-3 right-3 z-30">
+              <div hidden={covered} className="absolute bottom-3 right-3 z-30">
                 <ZoomControl />
               </div>
               <PlacementGhost />
@@ -156,6 +172,7 @@ export function ProjectView() {
               <RadialMenu />
             </>
           )}
+          <AddToChatMenu />
           <ModeExit />
           <ErrorBoundary scope="review" fallback={panelCrash}>
             <ReviewPanel />
@@ -195,6 +212,7 @@ export function ProjectView() {
           center={<SearchField />}
           trailing={
             <>
+              <ViewSwitch />
               <UpdateChip />
               {/* Another workspace or project tries a failed meter again. */}
               <QuietBoundary scope="usage" useResetKey={useActiveWorkspace}>

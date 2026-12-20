@@ -95,6 +95,11 @@ export const nodesMessages = defineMessages(
       exited: stateWords.exited,
       stopFailed: (name: string) => `Could not stop ${name}`,
     },
+    /** A node's card from afar (nodes/far). */
+    far: {
+      large: "A lot for one agent",
+      decider: "Decider",
+    },
     minimized: {
       expand: "Expand",
       doubleClickExpand: "Double-click to expand",

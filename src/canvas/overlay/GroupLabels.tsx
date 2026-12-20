@@ -9,6 +9,7 @@ import { GroupMenu } from "@/agents/GroupMenu";
 import { agentStateIn, type AgentState } from "@/agents/agentState";
 import { isFinished } from "@/agents/families";
 import { membersIn, summaryParts, summarySeparator } from "@/agents/groupSummary";
+import { asksForPerson } from "@/agents/sessionsView";
 import { screenRectOf } from "@/agents/placement";
 import { ROLES } from "@/agents/roles";
 import { useActivities } from "@/store/agentActivity";
@@ -47,9 +48,11 @@ export function GroupLabels() {
   const statuses = useStore(terminalStatusStore, (s) => s.statuses);
   const nodes = useNodes((s) => s.nodes);
   // The reading every count shares (agentState): a stopped process, an agent that exited or a plain shell is never at work.
+  // One that failed or is blocked waits for the person, as the Agents panel counts it: the two say the same of a group.
+  const stateOf = (id: string) => (asksForPerson(id, nodes, { statuses, activities }) ? "waiting" : agentStateIn(id, nodes, statuses, activities));
   // A group of groups counts its groups' agents (@/canvas/groups `groupMemberIds`).
   const members = (group: SceneGroup, state: AgentState | readonly AgentState[], but?: ReadonlySet<string>) =>
-    membersIn(groupMemberIds(group, frames).filter((id) => !but?.has(id)), state, (id) => agentStateIn(id, nodes, statuses, activities));
+    membersIn(groupMemberIds(group, frames).filter((id) => !but?.has(id)), state, stateOf);
   // "2 working, 7 finished" counts the sub-agents, as the group's name does ("Batman's sub-agents"): the parent is at work for as long as they are.
   const finishedIn = (group: SceneGroup) => (group.nest ? 0 : group.memberIds.filter((id) => terminalOf(nodes[id])?.spawnedBy && isFinished(id)).length);
   const parentsIn = (group: SceneGroup) => {

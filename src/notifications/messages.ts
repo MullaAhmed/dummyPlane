@@ -1,29 +1,36 @@
 import { defineMessages } from "@/i18n";
 
-/** The notification panel's texts: the bell, the list of what agents and boards told, its filters and actions. */
+/** The notification panel's texts: the bell, the list of what agents and boards told, its sections and actions. */
 export const notificationsMessages = defineMessages({
   title: "Notifications",
   /** The bell's name; with unread ones it says its number first, as the pip shows it (WCAG 2.5.3 label in name). */
   bell: "Notifications",
   bellUnread: (count: number) => `Notifications, ${count} unread`,
   close: "Close notifications",
-  filters: "Show",
-  filter: { all: "All", question: "Questions", finished: "Finished", board: "Boards", changes: "Changes" },
+  /** The list's sections, by what the person must do; "changes" heads the view of the changes agents made. */
+  section: { needs: "Needs you", decider: "With the Decider", finished: "Finished", earlier: "Earlier", changes: "Changes" },
+  /** The header's way to the changes, and back to the news. */
+  changes: "Changes",
+  back: "Back",
+  /** The word at the end of a row that asks for the person. */
+  open: "Open",
+  /** A wait the Decider holds whose question was not read off the agent's screen. */
+  deciderAsks: "Has a question",
   list: "Notifications, newest first",
   markAllRead: "Mark all read",
   clear: "Clear",
   empty: "Nothing yet. Questions, finished work, boards and changes appear here",
-  noneInFilter: "Nothing here",
-  /** All holds the news only: said when there is none but agents made changes, which are under their own filter. */
-  onlyChanges: "No news. What agents changed is under Changes",
-  /** What a notification tells, shown on its row. */
+  /** What a notification is about, where its title does not say it: the widget's rows. */
   types: { finished: "Finished", board: "Board", question: "Question", change: "Change" },
+  noChanges: "No changes",
+  /** The news alone is listed first: said when there is none but agents made changes, which have their own view. */
+  onlyChanges: "No news. What agents changed is under Changes",
   unread: "Unread",
-  /** A project's heading in the list, for a screen reader: its name, and how many of its rows are unread. */
-  sectionUnread: (project: string, count: number) => `${project}, ${count} unread`,
+  /** A section's name for a screen reader: its heading, and how many of its rows are unread. */
+  sectionUnread: (section: string, count: number) => `${section}, ${count} unread`,
   /** Where a notification was about when its workspace or project is gone. */
   closed: "(closed)",
-  /** A notification that came with no project open (the home screen). */
+  /** A notification that came with no project open (the home screen): the widget's and the toasts' place line. */
   noProject: "No project open",
   openFailed: (project: string) => `Could not open ${project}`,
   /** What an agent's change shows: its toast, and the panel entry's Undo, which they share. */

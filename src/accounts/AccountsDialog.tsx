@@ -42,7 +42,7 @@ export function AccountsDialog() {
           <DialogTitle>{t.title}</DialogTitle>
           <DialogDescription>{t.description}</DialogDescription>
         </DialogHeader>
-        <ul className="grid gap-2 text-(length:--text-ui)">
+        <ul className="divide-y divide-dp-line text-(length:--text-ui)">
           <Row name={t.defaultName} folder={t.defaultHint} active={active === null} activeLabel={t.active}>
             {active !== null && (
               <Button size="sm" variant="ghost" className={ROW_BUTTON} onClick={guarded(() => activateProfile(null))}>
@@ -64,7 +64,7 @@ export function AccountsDialog() {
                 </Button>
               </Hint>
               <Hint label={t.removeHint}>
-                <Button size="sm" variant="ghost" className={cn(ROW_BUTTON, "text-dp-danger hover:bg-dp-danger/10 hover:text-dp-danger")} onClick={guarded(() => removeProfile(p.id))}>
+                <Button size="sm" variant="ghost" className={cn(ROW_BUTTON, "hover:bg-dp-danger/10 hover:text-dp-danger focus-visible:text-dp-danger")} onClick={guarded(() => removeProfile(p.id))}>
                   {t.remove}
                 </Button>
               </Hint>
@@ -106,14 +106,16 @@ export function AccountsDialog() {
 
 function Row(props: { name: string; folder: string; active: boolean; activeLabel: string; children?: React.ReactNode }) {
   return (
-    <li data-profile={props.name} className="flex items-center gap-2 rounded-md bg-dp-card px-3 py-2">
+    <li data-profile={props.name} className="flex items-center gap-2 py-2.5">
       <div className="min-w-0 flex-1">
-        <p className="truncate text-dp-text">
+        <p className="truncate text-dp-text" title={props.name}>
           {props.name}
           {/* The profile in use: quiet accent text, no pill. */}
           {props.active && <span className="ml-2 text-xs text-dp-accent-ink">{props.activeLabel}</span>}
         </p>
-        <p className="truncate font-mono text-xs text-dp-text-2">{props.folder}</p>
+        <p className="truncate font-mono text-xs text-dp-text-2" title={props.folder}>
+          {props.folder}
+        </p>
       </div>
       {props.children}
     </li>
