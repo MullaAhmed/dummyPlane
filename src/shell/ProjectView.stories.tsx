@@ -1,8 +1,13 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { EXAMPLE_AGENTS, EXAMPLE_GROUPS, exampleWorld, ipcError, withFixtures, type Fixtures } from "@sb/fixtures";
-import { screenBytes } from "@sb/fixtures/nodes";
+import { chatPayload } from "@sb/fixtures/chat";
+import { nodeRecord, screenBytes, seedRecords } from "@sb/fixtures/nodes";
 import { SHELL_WORKSPACES, seedUsage } from "@sb/fixtures/shell";
 import { createNodeElement } from "@/canvas/nodeElement";
+import { chatViewStore } from "@/chat/chatViewStore";
+import { chatStore } from "@/engine/chatStore";
+import stream from "@/engine/fixtures/thread-stream.json";
+import { applyItem, emptyChat } from "@/engine/reducer";
 import { setLivePtys } from "@/nodes/terminal/registry";
 import { workspacesStore } from "@/store/workspaces";
 import { ProjectView } from "./ProjectView";
@@ -70,6 +75,37 @@ export const OverPicture: Story = {
       seedUsage();
     },
   }),
+};
+
+/** Two chats recorded with the engine, which no story reaches: one that asks to write a file, one that is done. */
+const chats = (open: boolean) => () => {
+  const items = stream as { sequence?: number; snapshotSequence?: number }[];
+  const upTo = (last: number) => items.filter((item) => (item.sequence ?? item.snapshotSequence ?? 0) <= last).reduce(applyItem, emptyChat) as typeof emptyChat;
+  const held = { "chat-quill": upTo(42), "chat-storm": upTo(Infinity) };
+  const steps = [
+    { title: "Find the loop", state: "fait" as const },
+    { title: "Fix the guard", state: "en_cours" as const },
+    { title: "Report", state: "a_venir" as const },
+  ];
+  seedRecords({ "chat-quill": nodeRecord("terminal", { ...chatPayload("Quill", "claude-sonnet-5-5"), steps }), "chat-storm": nodeRecord("terminal", chatPayload("Storm", "claude-haiku-5-5")) });
+  for (const [id, chat] of Object.entries(held)) {
+    chatStore.getState().update(id, () => chat);
+    chatStore.getState().setLink(id, { state: "ready" });
+  }
+  const keep = chatStore.getState().setLink;
+  chatStore.setState({ setLink: (id, link) => (id in held ? undefined : keep(id, link)) });
+  chatViewStore.setState({ open, nodeId: "chat-quill" });
+  seedUsage();
+};
+
+/** The canvas with two chats on it, and the switch to the chat view in the bar. */
+export const ChatsOnCanvas: Story = {
+  parameters: view({ agents: [], groups: [], ipc: { load_workspace: canvasOf(["chat-quill", "chat-storm"]), git_status: { branch: "main", changed: 2 } }, apply: chats(false) }),
+};
+
+/** The same chat, full size, over the canvas. */
+export const ChatViewOpen: Story = {
+  parameters: view({ agents: [], groups: [], ipc: { load_workspace: canvasOf(["chat-quill", "chat-storm"]), git_status: { branch: "main", changed: 2 } }, apply: chats(true) }),
 };
 
 /** While the workspaces are read. */
