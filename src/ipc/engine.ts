@@ -26,8 +26,11 @@ export function engineGet(told: (progress: Getting) => void): Promise<void> {
   return call<void>("engine_get", { told: channel });
 }
 
-/** From now on, a call of dummyPlane's tools from the engine's thread `threadId` acts as the node `nodeId`. */
-export const engineBindChat = (nodeId: string, threadId: string) => call<void>("engine_bind_chat", { nodeId, threadId });
+/**
+ * From now on, a call of dummyPlane's tools from the engine's thread `threadId` acts as the node `nodeId`, and a delete
+ * outside `folder`, the one it works in, is asked of the person, as in a terminal.
+ */
+export const engineBindChat = (nodeId: string, threadId: string, folder: string) => call<void>("engine_bind_chat", { nodeId, threadId, folder });
 
 /** The node no longer answers for its thread: closed, its calls are refused. */
 export const engineUnbindChat = (nodeId: string) => call<void>("engine_unbind_chat", { nodeId });
