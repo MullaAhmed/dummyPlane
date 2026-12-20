@@ -38,7 +38,7 @@ it("says once for all that the hooks the user turned off are on", async () => {
   offBy = { "/work/a": "user", "/work/b": "user" };
   stop = installHooksNotice();
   open("a");
-  await vi.waitFor(() => expect(told()).toEqual(["Your Claude settings turn them off, but the delete guard needs them"]));
+  await vi.waitFor(() => expect(told()).toEqual(["Your own ~/.claude settings turn them off, but the delete guard needs them"]));
   await new Promise((done) => setTimeout(done, 20));
   open("b");
   open("a");
@@ -50,7 +50,7 @@ it("says it once for each project whose settings turn them off, and nothing of t
   offBy = { "/work/a": "project" };
   open("a");
   stop = installHooksNotice();
-  await vi.waitFor(() => expect(told()).toEqual(["This project's Claude settings turn them off, but the delete guard needs them"]));
+  await vi.waitFor(() => expect(told()).toEqual(["This project's .claude settings turn them off, but the delete guard needs them"]));
   await new Promise((done) => setTimeout(done, 20));
   open("b");
   open("a");
