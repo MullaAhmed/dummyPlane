@@ -3,7 +3,6 @@
  * on what they may pick (`parentMayPick`) holds for both. A pick is an answer to the engine, never a key.
  */
 import type { ReadDialog } from "@/agents/parentControl";
-import { GUARD_MARKER } from "@/agents/dialogScreen";
 import { approvalText } from "../approvalText";
 import type { Approval, Question } from "../requests";
 import { answerApproval, answerAsked, type Asked } from "./asks";
@@ -15,8 +14,6 @@ export interface ChatDialog {
    * that takes typing or ticking.
    */
   users?: "secret" | "unread" | "several";
-  /** A command the delete guard has not read: a Yes is the user's. */
-  unvetted: boolean;
   /** Answers with option `index`; `more` when another question of the same request follows. */
   pick(index: number): Promise<"done" | "more">;
 }
@@ -24,24 +21,21 @@ export interface ChatDialog {
 /** The answers picked so far of a request with several questions, by request id. */
 const drafts = new Map<string, Record<string, unknown>>();
 
-/** `guarded`: the delete guard itself asks. */
-const isGuarded = (approval: Approval) => (approval as Approval & { guarded?: boolean }).guarded === true || (approval.prompt ?? "").includes(GUARD_MARKER);
-
 function ofApproval(approval: Approval): ChatDialog {
   const { text, cut, hidden } = approvalText(approval.prompt ?? "");
   const title = `${approval.requestKind}${approval.from ? ` (${approval.from})` : ""}`;
   const question = "Do you want to proceed?";
   const options = ["1. Yes", "2. No"];
+  // Why the engine asks, the delete guard's words among it: read before answering, as on a terminal's screen.
+  const why = approval.reason ? approval.reason.split(/\r?\n/) : [];
   return {
     read: {
       dialog: { kind: "permission", title, detail: text, question, options, selected: 0 },
-      lines: [title, ...text.split(/\r?\n/), question, ...options],
-      guard: isGuarded(approval),
+      lines: [title, ...text.split(/\r?\n/), ...why, question, ...options],
+      guard: approval.guarded === true,
       id: approval.requestId,
     },
     ...(!approval.prompt || cut || hidden.length > 0 ? { users: "unread" as const } : {}),
-    // Until the engine's chats run the delete guard, no command of theirs has been read by it.
-    unvetted: approval.requestKind === "command",
     pick: async (index) => {
       // Never for the rest of the chat: this once, or no.
       await answerApproval(approval, index === 0 ? "accept" : "decline");
@@ -64,7 +58,6 @@ function ofQuestion(request: Question): ChatDialog {
       id: `${request.requestId}:${asked.id}`,
     },
     ...(asked.multiSelect || options.length === 0 ? { users: "several" as const } : {}),
-    unvetted: false,
     pick: async (index) => {
       const option = asked.options[index];
       const answers = { ...drafted, [asked.id]: option.value ?? option.label };
@@ -88,7 +81,6 @@ export function chatDialog({ approvals, questions, secrets }: Asked): ChatDialog
   return {
     read: { dialog: { kind: "login", title: secret.label, options: [] }, lines: [secret.label, secret.reason], guard: false, id: secret.id },
     users: "secret",
-    unvetted: false,
     pick: () => Promise.reject(new Error("A secret is the user's")),
   };
 }

@@ -49,6 +49,9 @@ export function chatText(chat: ChatState, lines: number, asked: Asked): string {
   return [...said, ...end].slice(-lines).join("\n");
 }
 
+/** `answer` of an `agentScreen`: at once for a terminal's, when it is read for a chat's. */
+export const onScreen = <T>(screen: string | Promise<string>, answer: (text: string) => T): T | Promise<T> => (typeof screen === "string" ? answer(screen) : screen.then(answer));
+
 /**
  * The last lines of node `nodeId`'s agent: at once for a terminal; a chat is read first, open or not. `unread` stands
  * for a chat that could not be read, which must not pass for an empty one.

@@ -1,0 +1,42 @@
+/**
+ * The lines dummyPlane hands a chat (a linked agent's message, a sub-agent's report): one after another, in the order
+ * given. None of them answers or declines what the chat waits on: the engine queues a message behind the work under way.
+ */
+import { nodesStore, terminalOf } from "@/store/nodes";
+import { sendChatLine } from "../chatSession";
+import { chatOf, chatStore } from "../chatStore";
+import { threadCommand } from "../threadCommand";
+
+/** A line's own ids, kept for its next try: the engine takes one message of one id once. */
+export interface LineIds {
+  messageId: string;
+  commandId: string;
+}
+
+export const lineIds = (): LineIds => ({ messageId: crypto.randomUUID(), commandId: crypto.randomUUID() });
+
+/** The last line under way for each chat. */
+const tails = new Map<string, Promise<void>>();
+
+async function hand(nodeId: string, text: string, { messageId, commandId }: LineIds): Promise<void> {
+  const threadId = terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.threadId;
+  // A chat that can talk and has its thread takes the line under these ids. Else it is opened first, or launched.
+  if (threadId && chatStore.getState().links[nodeId]?.state === "ready" && chatOf(nodeId).launched) {
+    await threadCommand(threadId, { type: "message.dispatch", createdBy: "user", creationSource: "web", messageId, text, attachments: [], dispatchMode: { type: "queue_after_active" } }, commandId);
+    return;
+  }
+  await sendChatLine(nodeId, text);
+}
+
+/** Rejects when the line did not reach the engine, as do those waiting behind it: kept and sent again, in order. */
+export function chatLine(nodeId: string, text: string, ids: LineIds): Promise<void> {
+  // With none under way, it goes at once.
+  const before = tails.get(nodeId);
+  const sent = before ? before.then(() => hand(nodeId, text, ids)) : hand(nodeId, text, ids);
+  tails.set(nodeId, sent);
+  const done = () => {
+    if (tails.get(nodeId) === sent) tails.delete(nodeId);
+  };
+  sent.then(done, done);
+  return sent;
+}
