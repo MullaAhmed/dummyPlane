@@ -101,6 +101,10 @@ describe("engineSettings", () => {
       patch: {
         continueThreadsAfterServerUpdate: false,
         threadGroupsEnabled: true,
+        promptSuggestionsEnabled: false,
+        enableAgentBrowserAccess: false,
+        agentFeedback: { mode: "off" },
+        worktreeCleanup: { mode: "off" },
         mcpServers: {
           dummyplane: {
             enabled: true,

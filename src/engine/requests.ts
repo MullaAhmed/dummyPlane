@@ -3,6 +3,7 @@
  * questions to answer, read from the engine's raw runtime requests and turn items. Read defensively: a field the engine
  * adds or drops must never offer an Allow that cannot be kept.
  */
+import { GUARD_MARKER } from "@/agents/dialogScreen";
 import type { PendingUserInputDraftAnswer, PendingUserInputQuestion } from "./ported/pendingUserInput";
 
 /** One thread's requests and turn items, as the engine holds them. */
@@ -27,6 +28,13 @@ export interface Approval {
   /** The sub-agent that asks; absent for the chat's own agent. */
   from?: string;
   supportsFeedback: boolean;
+  /** Why it is asked, when the engine says. */
+  reason?: string;
+  /**
+   * dummyPlane's own guard asks (a delete outside the chat's folder): the person's alone to allow, each time it is
+   * asked. "For this chat" means nothing for it, and no Decider nor parent may say yes.
+   */
+  guarded?: true;
 }
 
 export type AskedQuestion = Omit<PendingUserInputQuestion, "options"> & {
@@ -109,8 +117,11 @@ function addThread(found: PendingRequests, { threadId, runtimeRequests, turnItem
     }
     // Only a live agent can be told yes or no.
     if (capability?.type !== "live") continue;
-    const prompt = str(items.get(`approval_request ${requestId}`)?.prompt);
-    found.approvals.push({ requestId, threadId, requestKind: kind, ...(prompt ? { prompt } : {}), ...asker, supportsFeedback: capability.supportsFeedback === true });
+    const item = items.get(`approval_request ${requestId}`);
+    const prompt = str(item?.prompt);
+    const why = str(item?.reason) ?? "";
+    const reason = why.replace(GUARD_MARKER, "").trim();
+    found.approvals.push({ requestId, threadId, requestKind: kind, ...(prompt ? { prompt } : {}), ...asker, supportsFeedback: capability.supportsFeedback === true, ...(reason ? { reason } : {}), ...(why.includes(GUARD_MARKER) ? { guarded: true as const } : {}) });
   }
 }
 
