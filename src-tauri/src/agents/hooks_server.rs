@@ -690,7 +690,7 @@ fn status_line_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> u1
     }
 }
 
-/// The delete guard, and the judge of the engine's own tools, for the engine's chats, which all start with one settings
+/// The delete guard, and the judges of the engine's own tools and of its browser, for the engine's chats, which all start with one settings
 /// file: the chat is named by a header, its folder is the one it was bound with. One nobody bound is judged by the
 /// folder its session is in.
 fn chat_guard_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, Option<Value>) {
@@ -2011,7 +2011,9 @@ mod tests {
         };
         let (status, body) = post("PreToolUse");
         assert_eq!(status, 200);
-        assert!(body.contains(browser_guard::BROWSER_MARKER), "{body}");
+        // A site is a question a Decider may answer: no marker.
+        assert!(body.contains("open localhost:5173"), "{body}");
+        assert!(!body.contains("dummyPlane-guard"), "{body}");
         assert_eq!(post("PostToolUse").0, 204);
         assert_eq!(post("PreToolUse").0, 204);
     }

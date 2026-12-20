@@ -1,11 +1,6 @@
 /** Whether agents may use the browser in a project: off until the person turns it on, and kept by the engine. */
 import type { EngineConnection } from "../connection";
 
-/** What an ask about a site of the browser starts with (`src-tauri/src/agents/browser_guard.rs`, the same texts). */
-export const BROWSER_MARKER = "[dummyPlane-browser]";
-/** What an ask only the person may say yes to starts with: a file, a profile, a script, an unknown tab or call. */
-export const BROWSER_USER_MARKER = "[dummyPlane-browser-yours]";
-
 interface Settings {
   enableAgentBrowserAccess?: unknown;
   projectSettingsOverrides?: Record<string, { enableAgentBrowserAccess?: unknown } | undefined>;

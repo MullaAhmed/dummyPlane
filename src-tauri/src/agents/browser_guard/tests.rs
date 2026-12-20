@@ -24,7 +24,7 @@ impl Calls {
     ) -> Option<Value> {
         let body = json!({
             "hook_event_name": event,
-            "tool_name": format!("{PREFIX}{tool}"),
+            "tool_name": format!("{SERVER}preview_{tool}"),
             "tool_input": input,
             "tool_response": response,
             "tool_use_id": format!("toolu_{call}"),
@@ -59,9 +59,11 @@ impl Calls {
 fn said(answer: Option<Value>) -> Option<(String, bool, String)> {
     let said = &answer?["hookSpecificOutput"];
     let reason = said["permissionDecisionReason"].as_str().unwrap();
-    let (yours, sentence) = match reason.strip_prefix(BROWSER_USER_MARKER) {
+    // The sentence, then what the agent gives the tool.
+    let sentence = reason.split("\n\n").next().unwrap();
+    let (yours, sentence) = match sentence.strip_prefix(GUARD_MARKER) {
         Some(rest) => (true, rest),
-        None => (false, reason.strip_prefix(BROWSER_MARKER).unwrap_or(reason)),
+        None => (false, sentence),
     };
     Some((
         said["permissionDecision"].as_str().unwrap().to_string(),
@@ -88,6 +90,25 @@ fn icon(url: &str) -> Value {
 }
 
 #[test]
+fn what_the_agent_gives_the_tool_stands_under_the_reason() {
+    let mut calls = Calls::new();
+    let body = json!({
+        "hook_event_name": "PreToolUse",
+        "tool_name": format!("{SERVER}preview_evaluate"),
+        "tool_input": { "expression": "document.cookie" },
+    });
+    let answer = judge(&mut calls.chat, &body, false).unwrap();
+    let reason = answer["hookSpecificOutput"]["permissionDecisionReason"]
+        .as_str()
+        .unwrap();
+    assert!(reason.starts_with(GUARD_MARKER), "{reason}");
+    assert!(
+        reason.ends_with("preview_evaluate {\n  \"expression\": \"document.cookie\"\n}"),
+        "{reason}"
+    );
+}
+
+#[test]
 fn an_address_is_read_as_the_engine_completes_it() {
     for (address, site) in [
         ("localhost:5173", "localhost:5173"),
@@ -100,7 +121,7 @@ fn an_address_is_read_as_the_engine_completes_it() {
         ("HTTPS://example.com:8443", "example.com:8443"),
         ("https://localhost@evil.test/", "evil.test:443"),
         ("http:\\\\evil.test\\a", "evil.test:80"),
-        (" ht\ttp://exa\nmple.com ", "example.com:80"),
+        (" http://example.com ", "example.com:80"),
     ] {
         assert_eq!(
             site_of(address, "open").ok().as_deref(),
@@ -110,7 +131,6 @@ fn an_address_is_read_as_the_engine_completes_it() {
     }
     for address in [
         "file:///C:/Windows/win.ini",
-        "fi\tle:///etc/passwd",
         "javascript:alert(1)",
         "data:text/html,x",
         "chrome://settings",
@@ -121,6 +141,21 @@ fn an_address_is_read_as_the_engine_completes_it() {
         assert!(
             matches!(site_of(address, "open"), Err(Verdict::Refuse)),
             "{address}"
+        );
+    }
+    // The engine may read a control character another way: never agreed on, asked.
+    for address in [
+        "fi\tle:///etc/passwd",
+        "ht\ttp://a.test",
+        "\u{feff}localhost",
+        "a\u{a0}.test",
+    ] {
+        assert!(
+            matches!(
+                site_of(address, "open"),
+                Err(Verdict::Ask { yours: true, .. })
+            ),
+            "{address:?}"
         );
     }
     let mut calls = Calls::new();
@@ -298,6 +333,52 @@ fn a_tab_the_person_opened_is_one_nothing_told_of() {
 }
 
 #[test]
+fn only_the_tab_an_open_made_is_the_agents_own() {
+    let mut calls = Calls::new();
+    calls.open("t1", "http://a.test/", "http://a.test/");
+    // The agent took a tab of the person's by acting on it: listed as the agent's, with no profile named.
+    let listed = json!(
+        json!({ "tabId": "t1", "url": "http://a.test/", "tabs": [
+        { "tabId": "t1", "url": "http://a.test/", "owner": "agent" },
+        { "tabId": "theirs", "url": "http://a.test/private", "owner": "agent" },
+        { "tabId": "popup", "url": "http://a.test/", "owner": "agent", "openerTabId": "t1" },
+    ] })
+        .to_string()
+    );
+    calls.before("status", json!({}));
+    calls.after("status", json!({}), listed);
+    assert!(
+        calls
+            .before("snapshot", json!({ "tabId": "theirs" }))
+            .unwrap()
+            .1
+    );
+    // A popup shares its opener's context.
+    assert_eq!(calls.before("snapshot", json!({ "tabId": "popup" })), None);
+}
+
+#[test]
+fn the_current_tab_follows_the_engines() {
+    let mut calls = Calls::new();
+    calls.open("t1", "http://a.test/", "http://a.test/");
+    calls.open("t2", "http://b.test/", "http://b.test/");
+    // A call that names a tab makes it current, though its answer cannot be read.
+    let shot = json!({ "tabId": "t1" });
+    assert_eq!(calls.before("snapshot", shot.clone()), None);
+    calls.after("snapshot", shot, json!("result too large"));
+    assert_eq!(calls.chat.current.as_deref(), Some("t1"));
+    // A tab closed is no longer current, and nothing stands in for it.
+    let body = json!({
+        "hook_event_name": "PostToolUse",
+        "tool_name": format!("{SERVER}{CLOSE}"),
+        "tool_input": { "tabId": "t1" },
+    });
+    assert!(reads(&body));
+    assert_eq!(judge(&mut calls.chat, &body, false), None);
+    assert!(calls.before("snapshot", json!({})).unwrap().1);
+}
+
+#[test]
 fn a_port_of_this_machine_is_a_site_and_what_cannot_be_read_is_asked() {
     let mut calls = Calls::new();
     let port =
@@ -333,14 +414,15 @@ fn a_port_of_this_machine_is_a_site_and_what_cannot_be_read_is_asked() {
 
 #[test]
 fn a_call_too_long_to_read_is_asked_and_the_hooks_answer_by_chat() {
-    let long = json!({ "hook_event_name": "PreToolUse", "tool_name": format!("{PREFIX}act") });
+    let long =
+        json!({ "hook_event_name": "PreToolUse", "tool_name": format!("{SERVER}preview_act") });
     assert!(reads(&long));
     assert!(!reads(&json!({ "tool_name": "Bash" })));
     assert!(said(hook(Some("cut"), &long, true)).unwrap().1);
     let open = |event: &str| {
         json!({
             "hook_event_name": event,
-            "tool_name": format!("{PREFIX}open"),
+            "tool_name": format!("{SERVER}preview_open"),
             "tool_input": { "url": "a.test", "reuseExistingTab": false },
             "tool_use_id": "toolu_1",
             "tool_response": status("t1", "https://a.test/"),
