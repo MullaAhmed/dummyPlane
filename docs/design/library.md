@@ -136,7 +136,7 @@ are from their documentation. Still to check in the real app: engine chats, as t
   It is never asked about, and it holds during a fault of the app's too.
 - Tried on Claude Code 2.1.353 with every check of its own off: with the project's settings held back and these carried, each denied
   read, write and command was still refused, and each "ask" rule still applied. A path that starts with one `/` means the project in its
-  own file and not in `--settings`, so it is carried as the full path. Without that it would let the agent through.
+  own file and not in `--settings`, so stage 2 carries it as the full path. Without that it would let the agent through.
 - A hook that protects by refusing runs a program, so it cannot be carried. The start says by name that it is off, before
   anything else it went without; an agent started by another agent says it in its report as well.
 - Codex: its project rules and config are dropped whole. What can be carried is settled in stage 2; where nothing can, that start runs
@@ -165,8 +165,12 @@ What cannot be read or compared waits. A fault of the app's own must not stop yo
 - Writing a skill in your own editor is the worst case: one question at each start that follows an edit. Saving it in this app
   avoids it.
 - The check itself, on a project with 2,000 files in `.claude`: 90 to 210 ms, depending on what else the PC does; 60 ms with 28
-  files, nearly all of it git. It will run beside the rest of a start's work. The very first one a newly installed version does took 2
-  to 3 seconds, as the antivirus looks at what a program it does not know opens. So stage 2 does one ahead, when the project opens.
+  files, nearly all of it git. It will run beside the rest of a start's work.
+- The first look after a large build took 2 to 3 seconds, three times. Dropping the files from Windows' cache did not repeat it, nor
+  did a program Windows had never seen, so its cause is not known. Stage 2 does one look ahead, when the project opens, so that a start
+  does not wait for it.
+- The texts kept to show later what changed: about 7 MB in the app's database for a project with 1,700 files in `.claude`, up to three
+  versions of a file.
 - A mission at night can work without a skill that was changed that day. It says so in its report.
 
 ### So that it is read, not clicked through

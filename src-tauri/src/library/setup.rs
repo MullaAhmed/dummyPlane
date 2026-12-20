@@ -425,6 +425,24 @@ pub fn place_of(project: &Path, path: &str) -> String {
     repo.shown(&within(project, &path))
 }
 
+/// The text of a piece that a look at the setup did not read: a file of the Library, a program one of its servers runs.
+/// None as for `text_to_keep`, or when the file is no longer the piece.
+pub fn text_of(project: &Path, folder: &Path, piece: &Piece) -> Option<String> {
+    if !piece.entry.is_empty() || piece.path.is_empty() {
+        return None;
+    }
+    let root = if piece.path.starts_with(".dummyplane/") {
+        project.to_path_buf()
+    } else {
+        Repo::of(folder).top
+    };
+    let path = within(&root, &piece.path);
+    let bytes = fingerprint::read_within(&path, &piece.path, MAX_BYTES).ok()?;
+    (content(&bytes) == piece.digest)
+        .then(|| text_to_keep(&piece.path, &bytes))
+        .flatten()
+}
+
 /// The main checkout of a linked worktree, from what its `.git` file says.
 fn main_checkout(top: &Path) -> Option<PathBuf> {
     let said = std::fs::read_to_string(top.join(".git")).ok()?;

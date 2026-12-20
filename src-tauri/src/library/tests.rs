@@ -5,14 +5,17 @@ use serde_json::{Value, json};
 use tempfile::TempDir;
 
 use super::acts::{self, Chosen, Shared};
+use super::approvals::Approvals;
 use super::bundle;
 use super::file::{self, Content};
 use super::fingerprint::{self, Part, What};
 use super::parts::{self, At};
 use super::share::{self, NeedKind, NoteWhat, Notes, Own};
 use super::shelf::{Item, Shelf};
+use super::waiting::{self, Approval, Decision, Outcome, Where};
 use super::{HeldWhy, ItemRef, Kind, secrets, shared_id};
 use crate::agents::extensions::{ClaudeExtensions, ExtensionItem, Source};
+use crate::db::Db;
 
 // ---------------------------------------------------------------- what the tests stand on
 
@@ -693,6 +696,106 @@ fn an_item_says_what_it_is_and_one_byte_makes_another_version() {
     assert_eq!(changed.file_digest, shown.file_digest);
     put(dir.path(), run, &was);
     assert_eq!(look(dir.path(), Kind::Preset, "reviewer"), shown);
+}
+
+#[test]
+fn approving_an_item_approves_all_it_names_and_nothing_else_until_one_of_them_changes() {
+    let dir = team();
+    let root = dir.path();
+    let db = Db::open_in_memory().unwrap();
+    db.with(|conn| {
+        conn.execute(
+            "INSERT INTO projects (id, name, path, position, created_at, last_opened_at)
+             VALUES ('p', 'x', ?1, 0, 0, 0)",
+            [&root.to_string_lossy()],
+        )?;
+        Ok(())
+    })
+    .unwrap();
+    let approvals = Approvals::default();
+    let stands = |kind, key| waiting::approval(&look(root, kind, key), &approvals.of(&db, "p").0);
+    let approve = |id: &str, fingerprint: &str| {
+        let at = Where {
+            project_id: "p",
+            project: root,
+            folder: root,
+            program: None,
+            installed: &nothing_installed,
+        };
+        let chosen = [waiting::Chosen {
+            id: id.into(),
+            fingerprint: fingerprint.into(),
+        }];
+        let outcome = waiting::decide(&approvals, &db, at, &chosen, Decision::Approve);
+        matches!(outcome, Outcome::Done { saved: true, .. })
+    };
+    let shown = look(root, Kind::Fleet, "audit");
+    let print = shown.fingerprint.clone().unwrap();
+    assert_eq!(stands(Kind::Fleet, "audit"), Some(Approval::Waiting));
+
+    // All it would approve can be read first: its own file, and what each item it names runs or says.
+    let texts = |id: &str| {
+        let at = Where {
+            project_id: "p",
+            project: root,
+            folder: root,
+            program: None,
+            installed: &nothing_installed,
+        };
+        waiting::texts(&approvals, &db, at, id).unwrap()
+    };
+    let read = texts(&shown.id);
+    assert_eq!(read.len(), shown.pieces.len());
+    for text in &read {
+        assert!(text.now.is_some() && text.before.is_none(), "{text:?}");
+    }
+    let says = |path: &str, word: &str| {
+        let now = read
+            .iter()
+            .filter(|text| text.path == path)
+            .filter_map(|text| text.now.as_deref());
+        assert!(now.into_iter().any(|text| text.contains(word)), "{path}");
+    };
+    says(AUDIT, "Critic");
+    says(REVIEWER, "critic");
+    says(".claude/skills/review-folder/run.sh", "echo 1");
+    says(".mcp.json", "node tools/tickets.mjs");
+    says("tools/db.mjs", "d");
+    says(".dummyplane/skills/steps/SKILL.md", "Do it.");
+    assert!(texts("shared:fleet:none").is_empty());
+
+    // Not under another's fingerprint, nor when something it names changed since it was shown.
+    let other = look(root, Kind::Preset, "reviewer").fingerprint.unwrap();
+    assert!(!approve(&shown.id, &other));
+    put(root, "tools/db.mjs", "changed");
+    assert!(!approve(&shown.id, &print));
+    assert!(!approve("shared:fleet:none", &print) && !approve("audit", &print));
+    put(root, "tools/db.mjs", "d");
+    assert_eq!(stands(Kind::Fleet, "audit"), Some(Approval::Waiting));
+
+    assert!(approve(&shown.id, &print));
+    for (kind, key) in [
+        (Kind::Fleet, "audit"),
+        (Kind::Preset, "reviewer"),
+        (Kind::Skill, "steps"),
+    ] {
+        assert_eq!(stands(kind, key), Some(Approval::Approved), "{key}");
+    }
+    // The same files as the project's setup: what the item does not name still waits there.
+    let (now, _) = waiting::look(&approvals, &db, "p", root, root, None);
+    let left: Vec<&str> = now.waits.iter().map(|one| one.unit.name.as_str()).collect();
+    assert_eq!(left, ["other"]);
+
+    put(root, "tools/db.mjs", "changed");
+    assert_eq!(stands(Kind::Fleet, "audit"), Some(Approval::Changed));
+    let now = serde_json::to_value(texts(&shown.id)).unwrap();
+    assert_eq!(
+        now,
+        json!([{ "path": "tools/db.mjs", "before": "d", "now": "changed" }])
+    );
+    assert_eq!(stands(Kind::Skill, "steps"), Some(Approval::Approved));
+    put(root, "tools/db.mjs", "d");
+    assert_eq!(stands(Kind::Fleet, "audit"), Some(Approval::Approved));
 }
 
 #[test]

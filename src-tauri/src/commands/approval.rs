@@ -51,7 +51,8 @@ pub async fn library_waiting(
     .await
 }
 
-/// What changed in one thing that waits: each of its files or settings, as it was approved and as it is.
+/// What approving one thing that waits, or one item of the Library with all it names, would approve: each file or setting
+/// of it that is not approved, as it was approved and as it is.
 #[tauri::command]
 pub async fn library_texts(
     app: AppHandle,
@@ -63,8 +64,16 @@ pub async fn library_texts(
         let (project, folder) =
             folders(&app, &project_id, folder).map_err(|err| err.to_string())?;
         let (approvals, db) = (app.state::<Approvals>(), app.state::<Db>());
-        waiting::texts(&approvals, &db, &project_id, &project, &folder, &id)
-            .map_err(|err| err.to_string())
+        let places = Places::of(&project, None);
+        let version = |id: &str| extensions::installed_version(places.as_ref()?, id);
+        let at = Where {
+            project_id: &project_id,
+            project: &project,
+            folder: &folder,
+            program: None,
+            installed: &version,
+        };
+        waiting::texts(&approvals, &db, at, &id).map_err(|err| err.to_string())
     })
     .await
 }

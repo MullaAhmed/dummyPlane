@@ -25,9 +25,20 @@ static TURN: Mutex<()> = Mutex::new(());
 /// Approves what `project_id` holds, if its first day is still to come. A start in it waits for that: without it, all of
 /// the project would wait for the user. False when it could not be done: the app's own fault, to be said as one.
 pub fn settle(approvals: &Approvals, db: &Db, project_id: &str) -> bool {
-    // Asked at every start: no turn is taken for a project whose day is over.
-    if !db.with(|conn| is_before(conn, project_id)).unwrap_or(false) {
+    // Asked at every start, so from memory once it is over: the database may be locked by then.
+    if approvals.is_settled(project_id) {
         return true;
+    }
+    match db.with(|conn| is_before(conn, project_id)) {
+        Ok(true) => {}
+        Ok(false) => {
+            approvals.settled(project_id);
+            return true;
+        }
+        Err(error) => {
+            log::error!("whether a project's first day is over could not be read: {error}");
+            return false;
+        }
     }
     let _turn = lock(&TURN);
     if let Err(error) = settle_one(db, project_id) {
@@ -36,6 +47,7 @@ pub fn settle(approvals: &Approvals, db: &Db, project_id: &str) -> bool {
         return false;
     }
     approvals.forget(project_id);
+    approvals.settled(project_id);
     true
 }
 
