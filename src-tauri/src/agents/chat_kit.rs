@@ -787,6 +787,7 @@ mod tests {
             "hooks": {},
             "env": { "X": "1" },
             "disableAllHooks": true,
+            "allowedHttpHookUrls": [],
             "timeout": 1,
             "skillOverrides": { "review": "off" },
         });
@@ -802,7 +803,17 @@ mod tests {
         keys.sort_unstable();
         assert_eq!(
             keys,
-            ["disableAllHooks", "hooks", "permissions", "skillOverrides"]
+            [
+                "allowedHttpHookUrls",
+                "disableAllHooks",
+                "hooks",
+                "permissions",
+                "skillOverrides"
+            ]
+        );
+        assert_eq!(
+            kit["allowedHttpHookUrls"],
+            json!(["http://127.0.0.1:1/*", "*"])
         );
         assert_eq!(kit["disableAllHooks"], json!(false));
     }
