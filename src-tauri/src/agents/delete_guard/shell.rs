@@ -6,6 +6,49 @@
 
 use super::Shell;
 
+/// A script as `agents::workplace` follows it: the commands in the order they run, without the words that run them
+/// (`sudo`, `timeout 5`, `VAR=x`).
+pub(in crate::agents) enum Step {
+    /// A Bash shell of its own starts, and ends: a `cd` in it ends with it.
+    Enter,
+    Leave,
+    Run {
+        /// No folder, no `.exe`, lower case; empty for a statement of redirections or assignments alone.
+        name: String,
+        args: Vec<String>,
+        /// The files its redirections name.
+        files: Vec<String>,
+    },
+}
+
+/// The steps of a command given to PowerShell, or to Bash.
+pub(in crate::agents) fn steps(powershell: bool, command: &str) -> Vec<Step> {
+    let shell = if powershell {
+        Shell::PowerShell
+    } else {
+        Shell::Bash
+    };
+    statements(shell, command)
+        .into_iter()
+        .filter_map(|statement| match statement.words.first() {
+            Some(word) if word == ENTER => Some(Step::Enter),
+            Some(word) if word == LEAVE => Some(Step::Leave),
+            Some(word) if word == OPEN || word == CLOSE => None,
+            _ => {
+                let at = command_at(shell, &statement.words).unwrap_or(statement.words.len());
+                let mut words = statement.words.into_iter().skip(at);
+                Some(Step::Run {
+                    name: words
+                        .next()
+                        .map_or_else(String::new, |word| command_name(&word)),
+                    args: words.collect(),
+                    files: statement.files,
+                })
+            }
+        })
+        .collect()
+}
+
 /// How deep `$( )` inside `$( )` is read; deeper, its parenthesis ends the statement.
 const MAX_NEST: u8 = 4;
 

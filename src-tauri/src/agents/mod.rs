@@ -35,6 +35,7 @@ pub mod subagent_transcript;
 pub mod subagents;
 pub mod transcripts;
 pub mod unheard;
+pub mod workplace;
 
 use std::process::Command;
 

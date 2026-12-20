@@ -142,6 +142,14 @@ describe("readTerminalPayload", () => {
     expect(readTerminalPayload({ ...batman, agent: "shell", fromShell: true })?.fromShell).toBeUndefined();
   });
 
+  it("reads where its agent works, whole or not at all", () => {
+    const batman = { title: "Claude · api", name: "Batman", agent: "claude", cwd: "C:/api", shell: "default", command: "" };
+    const worksIn = { folder: "C:/api.worktrees/auth", sessionId: "s1" };
+    expect(readTerminalPayload({ ...batman, worksIn })?.worksIn).toEqual(worksIn);
+    expect(readTerminalPayload({ ...batman, worksIn: { folder: "C:/api", sessionId: 4 } })?.worksIn).toEqual({ folder: "C:/api" });
+    for (const broken of [null, "C:/api", {}, { folder: "" }, { sessionId: "s1" }]) expect(readTerminalPayload({ ...batman, worksIn: broken })).not.toHaveProperty("worksIn");
+  });
+
   it("rejects what cannot be launched", () => {
     expect(readTerminalPayload(null)).toBeNull();
     expect(readTerminalPayload({ agent: "vim", cwd: "C:/" })).toBeNull();

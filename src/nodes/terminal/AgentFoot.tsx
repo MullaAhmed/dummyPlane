@@ -1,5 +1,5 @@
 import { useMemo, useRef } from "react";
-import { GitBranch, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useCanvas } from "@/canvas/canvasStore";
 import { Button } from "@/components/ui/button";
 import { AGENTS, INDIGO } from "@/agents/catalog";
@@ -20,12 +20,12 @@ import { nodeNameOf, useNodes } from "@/store/nodes";
 import type { TerminalStatus } from "@/store/terminalStatus";
 import { uiStore, useUi } from "@/store/ui";
 import { useNodeCwd } from "@/usage/usageStore";
-import type { Worktree } from "@/ipc/git";
 import { StatusLine } from "../foot/StatusLine";
 import { nodesMessages } from "../messages";
 import { pillActivity, pillOf } from "./pill";
 import { DOT_OF_TONE } from "./StatusDot";
-import { agentFolder, useWorktree, worktreeName } from "./worktree";
+import { agentFolder, useWorktree, workplaceOf } from "./worktree";
+import { WorktreeFact } from "./WorktreeFact";
 
 /** The terminals that get a foot: the AI agents, the ones that take instructions (not a plain shell, not a custom command). */
 export function hasAgentFoot(agent: AgentId): boolean {
@@ -112,8 +112,8 @@ function AgentStatus(props: { nodeId: string; payload: TerminalPayload; status: 
       .join(", "),
   );
   const running = status.state === "running";
-  // The worktree it works in now: where its Claude says it is, else its process's folder.
-  const worktree = useWorktree(agentFolder(payload, useNodeCwd(nodeId), running));
+  // The worktree it works in now: where its calls say it works, else where its Claude says it is, else its process's folder.
+  const worktree = useWorktree(agentFolder(payload, useNodeCwd(nodeId), running), workplaceOf(payload));
   const pill = pillOf(status, pillActivity(status, activity, payload.agent === "shell"), AGENTS[payload.agent].tint === INDIGO, payload.lastReport?.status, isAsleep(payload));
   // How long only when the activity store dates it: a process's start or stop is not dated.
   const since = running && activity ? formatDuration(now - activity.since) : null;
@@ -131,18 +131,6 @@ function AgentStatus(props: { nodeId: string; payload: TerminalPayload; status: 
         </>
       }
     />
-  );
-}
-
-/** "⑂ auth-fix (dummyplane/auth)": the worktree's name and its branch; its whole folder in the hint. */
-function WorktreeFact({ worktree }: { worktree: Worktree }) {
-  const t = useMessages(nodesMessages).foot;
-  return (
-    <span data-worktree title={t.worktreeHint(worktree.root, worktree.branch, worktree.linked)}>
-      <GitBranch aria-hidden className="mr-1 inline size-3 align-[-2px] text-dp-text-3" />
-      <span className="sr-only">{t.worktreeLabel} </span>
-      {t.worktree(worktreeName(worktree), worktree.branch)}
-    </span>
   );
 }
 

@@ -26,6 +26,7 @@ use super::heard_calls;
 use super::mcp;
 use super::mode_gate::{self, Held};
 use super::subagents::SubagentHook;
+use super::workplace;
 
 /// A status line's body: larger ones are refused.
 pub const MAX_BODY: usize = 64 * 1024;
@@ -147,6 +148,9 @@ pub trait HookSink: Send + Sync + 'static {
     fn may_ask(&self, _node_id: &str) -> bool {
         true
     }
+    /// A tool call of a Claude's, about to run or done: what it says of the worktree its agent works in (`workplace`).
+    /// Told before the hook is answered, so nothing here may wait for a disk.
+    fn worked(&self, _node_id: &str, _call: workplace::Call) {}
     /// A Claude session was heard: by its status line, else by one of its hooks (`unheard`).
     fn heard(&self, _node_id: &str, _status_line: bool) {}
     /// A Gemini turn ended: the file its conversation is kept in (`transcript_path`), to read what it has used.
@@ -869,6 +873,7 @@ fn chat_guard_of(
         Some("PostToolUse" | "PostToolUseFailure")
     );
     let unknown = home.is_none() && !ran;
+    let works = home.clone().filter(|_| !ran);
     let decision = if browser_guard::reads(&json) {
         let folder = home.as_ref().map(|(_, folder)| folder.as_path());
         browser_guard::hook(chat.as_deref(), folder, &json, cut)
@@ -903,7 +908,25 @@ fn chat_guard_of(
             }
             (200, Some(of_call(decision, &json)))
         }
-        None => (204, None),
+        None => {
+            if let Some((node, folder)) = works {
+                tell_work(sink, &node, &json, folder.to_str(), true);
+            }
+            (204, None)
+        }
+    }
+}
+
+/// Tells the sink what a call let through says of where its agent works. A call is answered whatever becomes of it: a
+/// panic here must not read as a guard that failed.
+fn tell_work(sink: &dyn HookSink, node_id: &str, json: &Value, home: Option<&str>, chat: bool) {
+    let told = catch_unwind(AssertUnwindSafe(|| {
+        if let Some(call) = workplace::call_of(json, home, chat) {
+            sink.worked(node_id, call);
+        }
+    }));
+    if told.is_err() {
+        log::error!("the worktree of {node_id} could not be told from a call");
     }
 }
 
@@ -965,6 +988,7 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
                 return (204, None);
             }
             let event = json["hook_event_name"].as_str().unwrap_or_default();
+            let scope = delete_guard::scope_of(request.url());
             // A body cut short that names no event could be the question below as well.
             // A skill's own `!` command is judged as a Bash call (`PreSkillShellCommand`).
             let skill_command = event == "PreSkillShellCommand";
@@ -990,10 +1014,17 @@ fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, O
                         }
                         (200, Some(decision))
                     }
-                    None => (204, None),
+                    None => {
+                        // What was asked about is heard once it ran.
+                        if !skill_command && !event.is_empty() {
+                            tell_work(sink, &node_id, &json, scope.as_deref(), false);
+                        }
+                        (204, None)
+                    }
                 };
             }
             if event == "PostToolUse" {
+                tell_work(sink, &node_id, &json, scope.as_deref(), false);
                 // A skill that forked is refused from now on, a bundled one included.
                 forked_skills::learn_from(&json);
             }
@@ -1219,6 +1250,7 @@ mod tests {
         statuses: Mutex<Vec<(String, serde_json::Value)>>,
         tokens: mcp::Tokens,
         chats: crate::agents::engine::ChatBindings,
+        worked: Mutex<Vec<(String, workplace::Call)>>,
     }
 
     impl TestSink {
@@ -1229,6 +1261,7 @@ mod tests {
                 statuses: Mutex::new(Vec::new()),
                 tokens: mcp::Tokens::default(),
                 chats: crate::agents::engine::ChatBindings::default(),
+                worked: Mutex::new(Vec::new()),
             }
         }
     }
@@ -1256,6 +1289,11 @@ mod tests {
         }
         fn chat_held(&self, chat: &str) -> Option<Held> {
             self.chats.held(chat)
+        }
+        fn worked(&self, node_id: &str, call: workplace::Call) {
+            assert_ne!(node_id, "boom", "a sink that panics");
+            let mut worked = self.worked.lock().unwrap();
+            worked.push((node_id.to_string(), call));
         }
         fn status(&self, node_id: &str, status: serde_json::Value) {
             assert_ne!(node_id, "boom", "a sink that panics");
@@ -2288,6 +2326,101 @@ mod tests {
         assert!(!body.contains("dummyPlane-guard"), "{body}");
         assert_eq!(post("PostToolUse").0, 204);
         assert_eq!(post("PreToolUse").0, 204);
+    }
+
+    /// What its foot names is told from these: a shell's call as it starts, not once a long build ends, any other
+    /// once it ran; a chat's, which is heard before only. A call that is asked about tells nothing until it ran.
+    #[test]
+    fn a_call_let_through_says_where_its_agent_works() {
+        const PROJ: &str = if cfg!(windows) {
+            "C:/work/proj"
+        } else {
+            "/work/proj"
+        };
+        let (tx, _rx) = mpsc::channel();
+        let sink = Arc::new(TestSink::new(tx));
+        sink.chats.bind("n2", "thread-a", PROJ);
+        let server = start(Arc::clone(&sink)).unwrap();
+        let path_of = |url: &str| {
+            let at = url.find(&format!(":{}", server.port)).unwrap();
+            let path = &url[at + 1..];
+            path[path.find('/').unwrap()..].to_string()
+        };
+        let scoped = |node: &str| {
+            let url = server.url(HookSource::Claude, node);
+            path_of(&delete_guard::with_scope(&url, std::path::Path::new(PROJ)))
+        };
+        let post = |path: &str,
+                    headers: &[(&'static str, &'static str)],
+                    event: &str,
+                    tool: &str,
+                    input: Value| {
+            let body = json!({
+                "hook_event_name": event, "tool_name": tool, "tool_input": input,
+                "session_id": "s1", "cwd": PROJ,
+            });
+            exchange(
+                server.port,
+                "POST",
+                path,
+                headers,
+                body.to_string().as_bytes(),
+            )
+            .0
+        };
+        let heard = || std::mem::take(&mut *sink.worked.lock().unwrap());
+        let said = |tool: &str, input: Value, chat: bool| {
+            let body =
+                json!({ "tool_name": tool, "tool_input": input, "session_id": "s1", "cwd": PROJ });
+            workplace::call_of(&body, Some(PROJ), chat)
+        };
+        let commit = json!({ "command": "cd ../proj.worktrees/auth && git commit -m fix" });
+        let file = json!({ "file_path": format!("{PROJ}.worktrees/auth/a.ts") });
+
+        assert_eq!(
+            post(&scoped("n1"), &[], "PreToolUse", "Bash", commit.clone()),
+            204
+        );
+        assert_eq!(
+            heard(),
+            [("n1".into(), said("Bash", commit.clone(), false).unwrap())]
+        );
+        assert_eq!(
+            post(&scoped("n1"), &[], "PostToolUse", "Write", file.clone()),
+            204
+        );
+        assert_eq!(
+            heard(),
+            [("n1".into(), said("Write", file.clone(), false).unwrap())]
+        );
+
+        let delete = json!({ "command": "cd ../proj.worktrees/auth && rm -rf ../../home" });
+        assert_eq!(
+            post(&scoped("n1"), &[], "PreToolUse", "Bash", delete.clone()),
+            200
+        );
+        assert!(heard().is_empty());
+        assert_eq!(post(&scoped("n1"), &[], "PostToolUse", "Bash", delete), 204);
+        assert_eq!(heard().len(), 1);
+
+        let chat = path_of(&server.chat_guard_url());
+        assert_eq!(
+            post(
+                &chat,
+                &[(CHAT_HEADER, "thread-a")],
+                "PreToolUse",
+                "Write",
+                file.clone()
+            ),
+            204
+        );
+        assert_eq!(heard(), [("n2".into(), said("Write", file, true).unwrap())]);
+
+        // What fails there leaves the call as it was: a guard that fails would stop it.
+        assert_eq!(
+            post(&scoped("boom"), &[], "PreToolUse", "Bash", commit),
+            204
+        );
     }
 
     #[test]

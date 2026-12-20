@@ -78,6 +78,19 @@ export function onAgentActivity(handler: (event: ActivityEvent) => void): Promis
   return listen<ActivityEvent>("agent-activity", (event) => handler(event.payload));
 }
 
+/** Mirrors Rust's `WorkplaceEvent`: the checkout an agent works in now, as its tool calls say, told when it changes. */
+export interface WorkplaceEvent {
+  nodeId: string;
+  /** Its top folder, forward slashes. */
+  folder: string;
+  /** The conversation it says so in; null for a chat of the engine, which has only one. */
+  sessionId: string | null;
+}
+
+export function onAgentWorkplace(handler: (event: WorkplaceEvent) => void): Promise<UnlistenFn> {
+  return listen<WorkplaceEvent>("agent-workplace", (event) => handler(event.payload));
+}
+
 /** Mirrors Rust's `PromptEvent`: the user sent the agent a prompt, of which `prompt` is the start (empty when its hook gave none). */
 export interface PromptEvent {
   nodeId: string;
