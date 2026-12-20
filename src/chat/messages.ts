@@ -130,6 +130,8 @@ export const chatMessages = defineMessages({
     model: "Model",
     modelHint: "For its next turns",
     reconnecting: "Reconnecting… what you write is kept",
+    /** Where that line stands, once the person removed the engine: the field still sends. */
+    removed: "The engine is removed. Your next message downloads it again.",
   },
   /** How far a chat goes without asking. Each line is one thing it does, or does not. */
   mode: {
@@ -173,6 +175,7 @@ export const chatMessages = defineMessages({
     retry: "Try again",
     /** Its word in the header, then what its card says in the conversation's place. */
     goneWord: "Deleted",
+    removedWord: "Engine removed",
     gone: "This chat was deleted",
     close: "Close the card",
   },

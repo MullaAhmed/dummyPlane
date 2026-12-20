@@ -7,8 +7,11 @@ import { useMessages } from "@/i18n";
 import { chatMessages } from "./messages";
 import type { ChatShown } from "./shown";
 
-/** The link's states with a conversation to show: while it reconnects the words stay, and the field says nothing can be sent. */
-export const talks = (link: ChatShown["link"]): boolean => link.state === "ready" || link.state === "reconnecting";
+/**
+ * The link's states with a conversation to show: while it reconnects the words stay, and the field says nothing can be
+ * sent; with the engine removed they stay too, and a message asks for it again.
+ */
+export const talks = (link: ChatShown["link"]): boolean => link.state === "ready" || link.state === "reconnecting" || link.state === "removed";
 
 /** Before the chat can talk: the engine on its way to this PC, being checked, starting, missing, or out of reach; or the chat deleted. */
 export function ChatLinkPane({ link, retry, close }: { link: ChatShown["link"]; retry: () => void; close: () => void }) {

@@ -21,6 +21,8 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "m
     denies: boolean;
     /** The engine can be reached: while it cannot, the words are kept and nothing is sent. */
     online: boolean;
+    /** The person removed the engine: the words are sent all the same, and ask for it again. */
+    removed?: boolean;
     fieldRef?: RefObject<HTMLTextAreaElement | null>;
   };
 
@@ -29,7 +31,7 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "m
  * sends behind that work and Ctrl+Enter hands the words to it; both are buttons too once something is written.
  */
 export function ChatComposer(props: Props) {
-  const { name, phase, draft, files, model, mode, nextMode, threadMode, denies, online, setDraft, send, attach, retryFile, removeFile, stop, setModel, setMode, leave } = props;
+  const { name, phase, draft, files, model, mode, nextMode, threadMode, denies, online, removed = false, setDraft, send, attach, retryFile, removeFile, stop, setModel, setMode, leave } = props;
   const { field: t, files: f } = useMessages(chatMessages);
   const picker = useRef<HTMLInputElement>(null);
   const own = useRef<HTMLTextAreaElement>(null);
@@ -37,7 +39,7 @@ export function ChatComposer(props: Props) {
   const works = phase === "running" || phase === "stopping";
   const sent = readyToSend(files);
   const waitsFor = "waitsFor" in sent ? f[sent.waitsFor] : null;
-  const ready = online && waitsFor === null && (draft.trim() !== "" || files.length > 0);
+  const ready = (online || removed) && waitsFor === null && (draft.trim() !== "" || files.length > 0);
 
   useNativeKeyDown(fieldRef, (event) => {
     if (event.isComposing) return;
@@ -101,7 +103,12 @@ export function ChatComposer(props: Props) {
         <HintedButton size="icon-xs" variant="ghost" aria-label={f.add} hint={f.add} hintSide="top" disabled={!online} className="text-dp-text-2" onClick={() => picker.current?.click()}>
           <Paperclip />
         </HintedButton>
-        {online ? (
+        {removed ? (
+          // Whole, on as many lines as it takes: it says what sending will do.
+          <span role="status" className="min-w-0 px-1.5 text-xs leading-4 text-dp-text-2">
+            {t.removed}
+          </span>
+        ) : online ? (
           <>
             <ModelChoice model={model} setModel={setModel} />
             <ModeChoice mode={mode} next={nextMode} threadMode={threadMode} works={works} setMode={setMode} />

@@ -87,6 +87,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
                 leave={actions.leave}
                 denies={shown.approvals.length > 0}
                 online={shown.link.state === "ready"}
+                removed={shown.link.state === "removed"}
                 fieldRef={fieldRef}
               />
             </div>
