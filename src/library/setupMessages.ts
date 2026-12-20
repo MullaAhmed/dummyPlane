@@ -50,8 +50,9 @@ export const setupMessages = defineMessages({
   decideFailed: "Your answer could not be kept, so nothing was started",
   questionFailed: "Could not show what this project would run, so nothing was started",
   approveFailed: "Could not approve",
-  showChanges: "Show the changes",
-  hideChanges: "Hide the changes",
+  /** A thing that is new has no changes: it is shown whole. */
+  show: (change: SetupWaits["change"]) => (change === "new" ? "Show it" : "Show the changes"),
+  hide: (change: SetupWaits["change"]) => (change === "new" ? "Hide it" : "Hide the changes"),
   reading: "Reading the changes…",
   notRead: "Could not read the changes",
   retry: "Try again",
