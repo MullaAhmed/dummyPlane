@@ -46,7 +46,11 @@ agents' programs load by themselves. One approval covers both.
 - **Where they are looked for:** the folder of the start and each one above it, up to the repository's root. For Claude Code, seen
   on 2.1.353: its settings files from the start's folder only; in a worktree that has no skills, commands or subagents of its
   own, the main checkout's; and a `skills` folder in any subfolder, which it finds once it works there. git says which subfolders
-  have one; outside a repository, or when git does not answer, they are not searched, and the answer says so.
+  have one, whatever the letters (`.Claude` is the same folder to Windows), and each repository inside the project, submodule or not,
+  is asked too. When git does not answer within five seconds, the subfolders it last named are looked at, and the answer says that
+  there may be more. Outside a repository they are not searched, and the answer says so.
+- **Not searched in subfolders:** what git ignores, in the project or in a repository inside it; what stands behind a link to a folder,
+  on macOS and Linux; and the worktrees Claude Code makes under `.claude/worktrees/`, each looked at when a start is made there.
 - **A file where a program wants a folder holds nothing back:** no program loads anything by it. Git on Windows writes a link as a small
   text file, so a `.claude/skills` that links to `.agents/skills` is one there.
 - Only these places are read, never all of `.claude/`: its `worktrees/` can hold whole copies of the project.
