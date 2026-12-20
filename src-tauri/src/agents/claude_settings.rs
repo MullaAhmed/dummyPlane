@@ -1031,7 +1031,7 @@ mod tests {
         assert_eq!(path, hooks.join("n1.json"));
         let read: serde_json::Value =
             serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
-        assert_eq!(read, settings_json(URL, Role::Agent));
+        assert_eq!(read, guarded(Role::Agent, None, false));
         write(
             &hooks,
             "n1",
