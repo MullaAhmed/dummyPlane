@@ -3,7 +3,7 @@ import { appMessages } from "./messages";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { toast } from "sonner";
 import { loadAgentsPanel } from "@/agents/agentsPanelState";
-import { agentActivitySnapshot, agentUnheardSnapshot, onAgentActivity, onAgentBackground, onAgentUnheard, onAgentWithout } from "@/ipc/activity";
+import { agentActivitySnapshot, agentUnheardSnapshot, onAgentActivity, onAgentBackground, onAgentUnheard, onAgentWithout, onAgentWorkplace } from "@/ipc/activity";
 import { setUnheard } from "@/store/agentUnheard";
 import { onAgentRam } from "@/ipc/agentRam";
 import { onAgentSubagents } from "@/ipc/mcp";
@@ -22,6 +22,7 @@ import { installRestartWatch } from "@/mission/restartWatch";
 import { installMissionRestore } from "@/mission/restore";
 import { installSubagentNodes } from "@/nodes/subagent/sync";
 import { keepWentWithout } from "@/nodes/wentWithout";
+import { keepWorkplace } from "@/nodes/terminal/worktree";
 import { forgetLivePty, setLivePtys } from "@/nodes/terminal/registry";
 import { installAnsweredDialogs } from "@/agents/answeredDialogs";
 import { installElsewhereLinks, loadElsewhereLinks } from "@/agents/elsewhere/links";
@@ -127,6 +128,8 @@ export function boot(): Promise<void> {
     await onAgentBackground(({ nodeId, running }) => backgroundTasksStore.getState().set(nodeId, running));
     // What a launch went without, kept with its node for its report.
     await onAgentWithout(({ nodeId, ...without }) => keepWentWithout(nodeId, without));
+    // The worktree each agent works in, for its foot.
+    await onAgentWorkplace(keepWorkplace);
     const activity = await agentActivitySnapshot();
     agentActivityStore.getState().load(activity.activities);
     // What the sessions ran before this page loaded: the count is not lost on a reload.

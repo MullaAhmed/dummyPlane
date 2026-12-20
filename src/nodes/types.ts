@@ -11,6 +11,12 @@ import { readZoom } from "./output/zoom";
 import { readSteps, settledSteps, type Step } from "./steps";
 
 /** Content of a terminal node. */
+/** Where an agent works: the top folder of a checkout, and the conversation that went there (none for a chat, which has one). */
+export interface Workplace {
+  folder: string;
+  sessionId?: string;
+}
+
 export interface TerminalPayload {
   /** Full title: tooltip of the header, and the session name given to Claude. */
   title: string;
@@ -167,6 +173,8 @@ export interface TerminalPayload {
    * (`folderAdoption`), is written here too, so no restart is offered to take it there.
    */
   launched?: LaunchSettings;
+  /** The checkout its agent works in, as its tool calls say (`./terminal/worktree` keepWorkplace): what its foot names. */
+  worksIn?: Workplace;
   /**
    * A chat run by the engine (`@/engine`), drawn as a conversation instead of a terminal. It stays a terminal node so
    * links, boards, groups and names work as for any agent, but no PTY ever starts for it: its process is the engine's.
@@ -614,6 +622,10 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
     if (r.withoutFault === true) payload.withoutFault = true;
   }
   if (r.skillsUnsearched === true) payload.skillsUnsearched = true;
+  const worksIn = r.worksIn as Record<string, unknown> | undefined;
+  if (typeof worksIn?.folder === "string" && worksIn.folder) {
+    payload.worksIn = { folder: worksIn.folder, ...(typeof worksIn.sessionId === "string" && worksIn.sessionId ? { sessionId: worksIn.sessionId } : {}) };
+  }
   const launched = readLaunchSettings(r.launched);
   if (launched) payload.launched = launched;
   const engine = readEngineChat(r.engine);

@@ -62,7 +62,7 @@ mod forms;
 mod git;
 mod links;
 pub mod own;
-mod shell;
+pub(super) mod shell;
 mod vars;
 mod worktrees;
 
@@ -222,7 +222,7 @@ pub fn addon_missing(url: &str, session: Option<&str>) -> bool {
 }
 
 /// The folder `with_scope` put in a hook's URL.
-fn scope_of(url: &str) -> Option<String> {
+pub(super) fn scope_of(url: &str) -> Option<String> {
     let (_, query) = url.split_once('?')?;
     query
         .split('&')

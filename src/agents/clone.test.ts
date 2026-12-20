@@ -63,10 +63,11 @@ it("leaves a mission's permissions to its own agents: a copy asks as usual (revi
 });
 
 it("starts a minimized terminal's copy open, with no report of its own", () => {
-  const copy = cloneTerminalPayload({ ...claude, minimized: true, expandedHeight: 520, lastReport: { status: "done", summary: "Shipped" } }, "Superman");
+  const copy = cloneTerminalPayload({ ...claude, minimized: true, expandedHeight: 520, lastReport: { status: "done", summary: "Shipped" }, worksIn: { folder: "C:/code.worktrees/auth", sessionId: "s1" } }, "Superman");
   expect(copy.minimized).toBeUndefined();
   expect(copy.expandedHeight).toBeUndefined();
   expect(copy.lastReport).toBeUndefined();
+  expect(copy.worksIn).toBeUndefined();
 });
 
 it("leaves a sub-agent's spawner and task behind: a copy was asked nothing", () => {

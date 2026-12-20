@@ -3,10 +3,12 @@ import { SquareDashedMousePointer } from "lucide-react";
 import { AGENTS } from "@/agents/catalog";
 import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
+import type { Worktree } from "@/ipc/git";
 import type { AgentId } from "@/ipc/pty";
 import { cn } from "@/lib/utils";
 import type { Step } from "@/nodes/steps";
 import { StatusDot, type DotState } from "@/nodes/terminal/StatusDot";
+import { WorktreeFact } from "@/nodes/terminal/WorktreeFact";
 import { ChatBody } from "./ChatBody";
 import { StepMark } from "./ChatFeed";
 import { chatMessages } from "./messages";
@@ -25,6 +27,8 @@ interface Props {
   title?: string;
   state: { dot: DotState; label: string };
   folder?: string;
+  /** The worktree it works in: named in the folder's place when it is not the project's own. */
+  worktree?: Worktree | null;
   shown: ChatShown;
   actions: ChatActions;
   details: ChatDetails;
@@ -43,7 +47,7 @@ interface Props {
  * The same chat, full size: the canvas's card and this are two views of one agent. The head says who and where it
  * stands, the conversation keeps a readable column, and the details stand beside it where there is room for both.
  */
-export function ChatView({ agent, title, state, folder, shown, actions, details, onShowOnCanvas, fieldRef, tools, menu, beside, under }: Props) {
+export function ChatView({ agent, title, state, folder, worktree, shown, actions, details, onShowOnCanvas, fieldRef, tools, menu, beside, under }: Props) {
   const t = useMessages(chatMessages).view;
   const { Icon } = AGENTS[agent];
   const any = details.steps.length > 0 || details.card !== undefined || details.report !== undefined;
@@ -56,10 +60,14 @@ export function ChatView({ agent, title, state, folder, shown, actions, details,
           <StatusDot state={state.dot} />
           {title ? `${shown.name} · ${state.label}` : state.label}
         </span>
-        {folder && (
-          <span title={folder} className="hidden min-w-0 truncate font-mono text-xs text-dp-text-3 @2xl/view:block">
-            {folder}
-          </span>
+        {worktree?.linked ? (
+          <WorktreeFact worktree={worktree} className="hidden min-w-0 truncate text-xs text-dp-text-2 @2xl/view:block" />
+        ) : (
+          folder && (
+            <span title={folder} className="hidden min-w-0 truncate font-mono text-xs text-dp-text-3 @2xl/view:block">
+              {folder}
+            </span>
+          )
         )}
         <span className="ml-auto flex shrink-0 items-center gap-1">
           {tools}

@@ -23,6 +23,7 @@ use crate::agents::mcp::{Pending, Tokens};
 use crate::agents::mode_gate::Held;
 use crate::agents::subagents::{Emit, Job, SubagentHook, SubagentSnapshot, Subagents};
 use crate::agents::unheard::{self, Unheard, Why};
+use crate::agents::workplace::{Call, Workplaces};
 use crate::agents::{
     claude_settings, claude_theme, codex_profile, forked_skills, mcp_files, presets, prompts,
 };
@@ -77,6 +78,8 @@ pub struct AgentState {
     /// Per Claude terminal, the mark its add-on leaves once loaded; none where it has no add-on. A terminal not here
     /// is not a Claude's.
     add_ons: Mutex<HashMap<String, Option<PathBuf>>>,
+    /// The worktree each agent works in, as its calls say.
+    workplaces: Mutex<Workplaces>,
     accounts: AccountCache,
 }
 
@@ -335,6 +338,7 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
         background: Mutex::new(HashMap::new()),
         claude_json: Mutex::new(HashMap::new()),
         unheard: Mutex::new(Unheard::default()),
+        workplaces: Mutex::new(Workplaces::default()),
         add_ons: Mutex::new(HashMap::new()),
         accounts: AccountCache::default(),
     });
@@ -446,6 +450,34 @@ impl HookSink for AppSink {
         self.0.try_state::<EngineState>()?.chat_home(chat)
     }
 
+    fn worked(&self, node_id: &str, call: Call) {
+        // In a thread of its own: its folders are looked up on the disk, and the hook's answer is due.
+        let (app, node_id) = (self.0.clone(), node_id.to_string());
+        let looked = std::thread::Builder::new()
+            .name("workplace".into())
+            .spawn(move || {
+                let session_id = call.session().map(str::to_string);
+                let found = call.find();
+                let Some(state) = app.try_state::<AgentState>() else {
+                    return;
+                };
+                let folder = lock(&state.workplaces).hear(&node_id, found);
+                if let Some(folder) = folder {
+                    let _ = app.emit(
+                        "agent-workplace",
+                        WorkplaceEvent {
+                            node_id,
+                            folder,
+                            session_id,
+                        },
+                    );
+                }
+            });
+        if let Err(err) = looked {
+            log::error!("the worktree of an agent was not looked up, no thread: {err}");
+        }
+    }
+
     fn codex_thread(&self, node_id: &str, thread: &str) {
         // The title Codex writes for a new conversation ends on a thread of its own, never saved: not one to resume.
         let saved = codex_profile::codex_home()
@@ -543,6 +575,16 @@ impl HookSink for AppSink {
         state.mcp_calls.close(call_id);
         result.map_err(|_| "dummyPlane is not responding".to_string())
     }
+}
+
+/// The checkout an agent works in now, by its top folder, as its calls say (`agents::workplace`).
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WorkplaceEvent {
+    node_id: String,
+    folder: String,
+    /// The conversation it says so in; none for a chat of the engine, which has only one.
+    session_id: Option<String>,
 }
 
 /// What a hook does to the count of what its session's last turn left running (`HookHit::background`),
@@ -1459,6 +1501,7 @@ pub fn ended(app: &AppHandle, node_id: &str) {
     let state = app.state::<AgentState>();
     lock(&state.tracker).remove(node_id);
     lock(&state.unheard).forget(node_id);
+    lock(&state.workplaces).forget(node_id);
     lock(&state.add_ons).remove(node_id);
     lock(&state.claude_json).remove(node_id);
     claude_settings::remove(&state.hooks_dir, node_id);

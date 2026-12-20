@@ -35,6 +35,7 @@ export function cloneTerminalPayload(source: TerminalPayload, name: string, mode
   delete copy.expandedHeight;
   delete copy.expandedWidth;
   delete copy.lastReport;
+  delete copy.worksIn;
   // What its preset lacked is read again at its own launch.
   delete copy.presetMissing;
   Object.assign(copy, withoutFields({}));

@@ -72,6 +72,21 @@ afterEach(async () => {
 
 const view = () => document.querySelector<HTMLElement>("[data-chat-view]");
 const list = () => document.querySelector("[data-chat-list]");
+
+it("names in its head the worktree the chat works in, in its folder's place", async () => {
+  mockIPC((command, args) => {
+    if (command !== "git_worktree") return undefined;
+    const path = (args as { path: string }).path;
+    return path === "C:/api" ? { root: path, branch: "main", linked: false } : { root: path, branch: "fix/auth", linked: true };
+  });
+  await act(async () => openChatView("quill"));
+  const place = () => view()!.querySelector("header [title*='C:/']")!;
+  expect(place().textContent).toBe("C:/api");
+  await act(async () => nodesStore.getState().update("quill", { worksIn: { folder: "C:/api.worktrees/auth" } }));
+  expect(place().textContent).toBe("Worktree auth (fix/auth)");
+  expect((place() as HTMLElement).title).toBe("Worktree C:/api.worktrees/auth · branch fix/auth");
+});
+
 const goTo = (id: string) => act(async () => document.querySelector<HTMLElement>(`#card-${id}`)!.focus());
 
 describe("the chat view over the canvas", () => {

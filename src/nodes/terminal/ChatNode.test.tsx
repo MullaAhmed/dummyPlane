@@ -9,6 +9,7 @@ import { activeRun, applyItem, emptyChat, pendingApprovals, withSent, withStopAs
 import type { TerminalPayload } from "@/nodes/types";
 import { nodesStore } from "@/store/nodes";
 import { TerminalNode } from "./TerminalNode";
+import { forgetWorktrees, keepWorkplace } from "./worktree";
 
 const session = vi.hoisted(() => ({
   openChat: vi.fn(),
@@ -60,9 +61,9 @@ let root: Root | undefined;
 let host: HTMLDivElement | undefined;
 
 /** Puts a chat node on the canvas's record and draws it; `seed` sets its link and its words before it shows. */
-async function mountChat(seed: { link?: ChatLink; chat?: ChatState; draft?: string } = {}, payload: TerminalPayload = payloadOf()) {
+async function mountChat(seed: { link?: ChatLink; chat?: ChatState; draft?: string } = {}, payload: TerminalPayload = payloadOf(), ipc: Parameters<typeof mockIPC>[0] = () => undefined) {
   const nodeId = `chat-${++count}`;
-  mockIPC(() => undefined);
+  mockIPC(ipc);
   await nodesStore.getState().create(nodeId, { workspaceId: "w1", kind: "terminal", payload });
   if (seed.link) chatStore.getState().setLink(nodeId, seed.link);
   if (seed.chat) chatStore.getState().update(nodeId, () => seed.chat!);
@@ -568,6 +569,34 @@ describe("the conversation's scroll", () => {
     await act(async () => void log.dispatchEvent(new Event("scroll")));
     await tell(view.nodeId, () => upTo(139));
     expect(top).toBe(100);
+  });
+});
+
+describe("the worktree a chat works in", () => {
+  const WORKTREES: Record<string, unknown> = {
+    "C:/api": { root: "C:/api", branch: "main", linked: false },
+    "C:/api.worktrees/auth": { root: "C:/api.worktrees/auth", branch: "fix/auth", linked: true },
+  };
+  const shown = () => host!.querySelector<HTMLElement>("header [data-worktree]");
+  const mounted = async (extra: Partial<TerminalPayload> = {}) => {
+    forgetWorktrees();
+    const view = await mountChat({ link: { state: "ready" } }, payloadOf(extra), (command, args) => (command === "git_worktree" ? (WORKTREES[(args as { path: string }).path] ?? null) : undefined));
+    await act(async () => undefined);
+    return view;
+  };
+
+  it("stands in its header once its calls say it works in one, and not for the project's own folder", async () => {
+    const { nodeId } = await mounted();
+    expect(shown()).toBeNull();
+    await act(async () => keepWorkplace({ nodeId, folder: "C:/api.worktrees/auth", sessionId: null }));
+    expect(shown()!.textContent).toBe("Worktree auth (fix/auth)");
+    await act(async () => keepWorkplace({ nodeId, folder: "C:/api", sessionId: null }));
+    expect(shown()).toBeNull();
+  });
+
+  it("stands there from the start for a chat opened in one", async () => {
+    await mounted({ cwd: "C:/api.worktrees/auth" });
+    expect(shown()!.title).toBe("Worktree C:/api.worktrees/auth · branch fix/auth");
   });
 });
 

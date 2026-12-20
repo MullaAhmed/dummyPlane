@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { heldBy } from "@/kanban/carriedCards";
 import { DOT_OF_TONE } from "@/nodes/terminal/StatusDot";
+import { useWorktree, workplaceOf } from "@/nodes/terminal/worktree";
 import type { TerminalPayload } from "@/nodes/types";
 import { IconButton } from "@/shell/buttons";
 import { useLaneOccupant, useLaneOccupied } from "@/shell/lane";
@@ -129,6 +130,7 @@ function OpenChat({ nodeId, payload, menu }: { nodeId: string; payload: Terminal
   // The title the list has, with what was asked of it and not yet confirmed (a rename).
   const title = useSyncExternalStore(chatChanges.subscribe, () => (threadId ? chatChanges.view()[threadId]?.title : undefined));
   const word = chatWord(shown);
+  const worktree = useWorktree(payload.cwd, workplaceOf(payload));
   const pane = useOpenPane();
   const dock = useDock((s) => s.open);
   return (
@@ -137,6 +139,7 @@ function OpenChat({ nodeId, payload, menu }: { nodeId: string; payload: Terminal
       title={title}
       state={{ dot: DOT_OF_TONE[word.tone], label: word.label }}
       folder={payload.cwd}
+      worktree={worktree}
       shown={shown}
       actions={actions}
       details={details}
