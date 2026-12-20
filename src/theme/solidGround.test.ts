@@ -25,12 +25,14 @@ describe("what is laid over other words", () => {
     expect(solid?.index).toBeGreaterThan(veil);
   });
 
-  it("is Calm's for what opens over the page: a menu over a terminal, a dialog over the page it dims, the search", () => {
+  it("is Calm's for what opens over the page: a menu over a terminal, a dialog over the page it dims, the search, the Agents panel", () => {
     const pane = css.lastIndexOf("--dp-surface: var(--dp-glass-pane);");
     const rule = /:root\[data-palette\]\s*:where\(([^{]*)\)\s*\{\s*--dp-surface: var\(--dp-glass-over\);\s*\}/.exec(css);
     expect(rule?.index).toBeGreaterThan(pane);
     for (const slot of ["dropdown-menu-content", "dropdown-menu-sub-content", "popover-content", "select-content", "dialog-content"]) expect(rule![1]).toContain(`[data-slot="${slot}"]`);
     expect(rule![1]).toContain("[data-palette-backdrop] > .dp-glass-strong");
+    expect(rule![1]).toContain("[data-agents-panel]");
+    expect(readSource("agents/AgentsPanel.tsx")).toMatch(/data-agents-panel[\s\S]{0,400}className="dp-glass-strong /);
     expect(readSource("commands/Palette.tsx")).toMatch(/data-palette-backdrop[\s\S]{0,300}<div\s+className="dp-glass-strong /);
     // Expressive's dark pane hides what is under it: it keeps its glass.
     const tokens = readSource("theme/tokens.css");

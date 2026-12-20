@@ -607,7 +607,7 @@
   --dp-shadow: var(--dp-glass-light), var(--dp-glass-shadow);
 }
 
-/* What opens over the page (menus, popovers, lists, dialogs, the search) stands on the palette's own choice
+/* What opens over the page (menus, popovers, lists, dialogs, the search, the Agents panel) stands on the palette's own choice
    (--dp-glass-over, tokens.css): the pane in Expressive, its opaque reading in Calm. */
 :root[data-palette]
   :where(
@@ -616,7 +616,8 @@
     [data-slot="popover-content"],
     [data-slot="select-content"],
     [data-slot="dialog-content"],
-    [data-palette-backdrop] > .dp-glass-strong
+    [data-palette-backdrop] > .dp-glass-strong,
+    [data-agents-panel]
   ) {
   --dp-surface: var(--dp-glass-over);
 }
