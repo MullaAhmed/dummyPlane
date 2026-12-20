@@ -20,6 +20,7 @@ export const shownOf = (extra: Partial<ChatShown> = {}): ChatShown => ({
   draft: "",
   files: [],
   model: MODEL_CHOICES[0].model,
+  mode: "auto",
   ...extra,
 });
 
@@ -33,6 +34,7 @@ export const actionsOf = () =>
     removeFile: vi.fn(),
     stop: vi.fn(),
     setModel: vi.fn(),
+    setMode: vi.fn(),
     answer: vi.fn(() => Promise.resolve(true)),
     answerQuestion: vi.fn(() => Promise.resolve(true)),
     dismissQuestion: vi.fn(() => Promise.resolve(true)),

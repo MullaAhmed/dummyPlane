@@ -9,13 +9,14 @@ import { MODEL_CHOICES, modelLabel } from "@/mission/router";
 import { HintedButton } from "@/shell/buttons";
 import { FileChips } from "./FileChips";
 import { chatMessages } from "./messages";
+import { ModeChoice } from "./ModeChoice";
 import type { ChatActions, ChatShown } from "./shown";
 
 /** The most the field grows to before it scrolls: a few lines, the conversation keeps the room. */
 const FIELD_MAX_PX = 160;
 
-type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model"> &
-  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "stop" | "setModel" | "leave"> & {
+type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "mode"> &
+  Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "stop" | "setModel" | "setMode" | "leave"> & {
     /** Leave is asked for above: sending a message denies it, as the agent cannot wait for both. */
     denies: boolean;
     /** The engine can be reached: while it cannot, the words are kept and nothing is sent. */
@@ -28,7 +29,7 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model"> &
  * sends behind that work and Ctrl+Enter hands the words to it; both are buttons too once something is written.
  */
 export function ChatComposer(props: Props) {
-  const { name, phase, draft, files, model, denies, online, setDraft, send, attach, retryFile, removeFile, stop, setModel, leave } = props;
+  const { name, phase, draft, files, model, mode, denies, online, setDraft, send, attach, retryFile, removeFile, stop, setModel, setMode, leave } = props;
   const { field: t, files: f } = useMessages(chatMessages);
   const picker = useRef<HTMLInputElement>(null);
   const own = useRef<HTMLTextAreaElement>(null);
@@ -101,7 +102,10 @@ export function ChatComposer(props: Props) {
           <Paperclip />
         </HintedButton>
         {online ? (
-          <ModelChoice model={model} setModel={setModel} />
+          <>
+            <ModelChoice model={model} setModel={setModel} />
+            <ModeChoice mode={mode} setMode={setMode} />
+          </>
         ) : (
           <span role="status" className="flex min-w-0 items-center gap-1.5 px-1.5 text-xs text-dp-text-2">
             <Loader2 aria-hidden className="size-3.5 shrink-0 motion-safe:animate-spin" />

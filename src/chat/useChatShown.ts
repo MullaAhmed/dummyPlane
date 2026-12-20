@@ -63,7 +63,7 @@ export function useChatShown(nodeId: string, name: string, payload: TerminalPayl
       errors: chat.errors,
     };
   }, [chat, threadId, writes]);
-  return { name, link, folder: payload.cwd, rows, draft, files, model: payload.engine?.model ?? "", ...read };
+  return { name, link, folder: payload.cwd, rows, draft, files, model: payload.engine?.model ?? "", mode: "asks", ...read };
 }
 
 /** What the chat's parts ask for, sent to the engine. The same object for as long as the chat's node and payload are. */
@@ -79,6 +79,7 @@ export function useChatActions(nodeId: string, payload: TerminalPayload, leave?:
       removeFile: (id) => removeFile(nodeId, id),
       stop: () => void stopChat(nodeId),
       setModel: (model) => void setChatModel(nodeId, model),
+      setMode: () => undefined,
       answer: (approvalId, decision) => answerChat(nodeId, approvalId, decision),
       answerQuestion: (requestId, answers) => answerQuestion(nodeId, requestId, answers),
       dismissQuestion: (requestId) => dismissQuestion(nodeId, requestId),

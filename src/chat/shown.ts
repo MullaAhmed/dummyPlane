@@ -31,6 +31,9 @@ export interface ShownApproval {
 /** How a request ended, as its line in the conversation says it. */
 export type RequestOutcome = "waiting" | "allowed" | "denied" | "unanswered";
 
+/** `auto` judges by itself, `edits` writes files unasked, `asks` asks for everything, `plan` writes nothing. */
+export type ChatMode = "plan" | "asks" | "edits" | "auto";
+
 export interface ChatShown {
   name: string;
   link: ChatLink;
@@ -54,6 +57,8 @@ export interface ChatShown {
   files: readonly Attachment[];
   /** The model of its next turns. */
   model: string;
+  /** How far it goes without asking. */
+  mode: ChatMode;
 }
 
 /** Each is false, or null, when it did not reach the engine: its reason is in `ChatShown.errors`. */
@@ -66,6 +71,7 @@ export interface ChatActions {
   removeFile: (id: string) => void;
   stop: () => void;
   setModel: (model: string) => void;
+  setMode: (mode: ChatMode) => void;
   /** `acceptForSession`: this kind of thing, for the rest of the chat. */
   answer: (approvalId: string, decision: "accept" | "acceptForSession" | "decline") => Promise<boolean>;
   answerQuestion: (requestId: string, answers: Record<string, unknown>) => Promise<boolean>;
