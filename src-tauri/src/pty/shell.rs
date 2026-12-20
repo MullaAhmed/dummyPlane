@@ -1235,6 +1235,15 @@ pub fn build_plan(
     })
 }
 
+/// A Claude starts with its settings file or not at all: its delete question is in it. The other CLIs guard their own
+/// way.
+pub fn guard_ready(agent: Agent, hooks: &AgentHooks, server_running: bool) -> Result<(), String> {
+    if agent != Agent::Claude {
+        return Ok(());
+    }
+    crate::agents::cli::fleet_when(server_running, hooks.claude_settings.is_some())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -3762,6 +3771,20 @@ mod tests {
             );
         }
         std::fs::write(&out, serde_json::to_vec_pretty(&plans).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_claude_without_its_settings_file_does_not_start() {
+        let written = AgentHooks {
+            claude_settings: Some(PathBuf::from("n1.json")),
+            ..AgentHooks::default()
+        };
+        assert_eq!(guard_ready(Agent::Claude, &written, true), Ok(()));
+        for (hooks, server) in [(AgentHooks::default(), true), (written, false)] {
+            assert!(guard_ready(Agent::Claude, &hooks, server).is_err());
+            assert_eq!(guard_ready(Agent::Shell, &hooks, server), Ok(()));
+            assert_eq!(guard_ready(Agent::Codex, &hooks, server), Ok(()));
+        }
     }
 
     #[test]
