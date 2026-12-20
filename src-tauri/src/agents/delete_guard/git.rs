@@ -226,6 +226,9 @@ pub(super) fn push_loss(args: &[String]) -> Option<Loss> {
             loss = found.or(loss);
         }
     }
+    if dry {
+        return None;
+    }
     loss
 }
 

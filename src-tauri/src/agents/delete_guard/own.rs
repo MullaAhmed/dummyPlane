@@ -6,12 +6,11 @@
 //! What this does not stop: a script or a program that opens these files by itself, a path put together while it runs, a
 //! link that leads there, and whatever else runs as the same user. It is no sandbox.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 use super::shell::{Statement, command_at, command_name};
 use super::{Cx, Exp, Guard, Resolved, Run, Shell, Verdict, show};
-use crate::library::carry::rule_root;
 
 static FOLDERS: OnceLock<Vec<PathBuf>> = OnceLock::new();
 
@@ -23,6 +22,18 @@ pub fn protect(folders: Vec<PathBuf>) {
 /// The folders the app named; none before it did.
 pub fn folders() -> &'static [PathBuf] {
     FOLDERS.get().map_or(&[], Vec::as_slice)
+}
+
+/// A folder as a permission rule names it from anywhere: `//c/work/project`.
+pub(crate) fn rule_root(folder: &Path) -> String {
+    let path = folder.to_string_lossy().replace('\\', "/");
+    let path = path.trim_end_matches('/');
+    match path.split_once(':') {
+        Some((drive, rest)) if drive.len() == 1 => {
+            format!("//{}{rest}", drive.to_ascii_lowercase())
+        }
+        _ => format!("/{path}"),
+    }
 }
 
 /// What a settings file's `permissions.deny` holds so that Claude's file tools leave `folders` alone.

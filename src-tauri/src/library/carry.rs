@@ -6,6 +6,8 @@ use std::path::Path;
 
 use serde_json::{Map, Value, json};
 
+use crate::agents::delete_guard::own::rule_root;
+
 use super::fingerprint::sha256;
 use super::settings::{CLAUDE, canonical, looseness, restriction};
 
@@ -30,18 +32,6 @@ fn anywhere(rule: &Value, root: &str) -> Value {
             .then(|| format!("{tool}({root}/{path}"))
     });
     moved.map_or_else(|| rule.clone(), Value::String)
-}
-
-/// A folder as a permission rule names it from anywhere: `//c/work/project`.
-pub(crate) fn rule_root(folder: &Path) -> String {
-    let path = folder.to_string_lossy().replace('\\', "/");
-    let path = path.trim_end_matches('/');
-    match path.split_once(':') {
-        Some((drive, rest)) if drive.len() == 1 => {
-            format!("//{}{rest}", drive.to_ascii_lowercase())
-        }
-        _ => format!("/{path}"),
-    }
 }
 
 /// A sandbox whose relative paths name the folder of the settings, wherever it is read.
