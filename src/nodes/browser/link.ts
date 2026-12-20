@@ -33,6 +33,8 @@ export function withBrowsersLeft<T extends ExcalidrawElement>(elements: readonly
 
 /** `elements` with every browser node that left with a chat now back beside it, its mark gone; the array itself when none did. */
 export function withBrowsersRevived<T extends ExcalidrawElement>(elements: readonly T[]): readonly T[] {
+  // Asked at every change of the scene: most hold no browser that left.
+  if (!elements.some((e) => e.isDeleted && e.customData?.[MARK])) return elements;
   const live = new Set(elements.filter((e) => !e.isDeleted).map((e) => e.id));
   const back = (e: T) => e.isDeleted && live.has((e.customData?.[MARK] as string | undefined) ?? "");
   if (!elements.some(back)) return elements;

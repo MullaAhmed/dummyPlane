@@ -84,6 +84,18 @@ function useArea(ref: RefObject<HTMLElement | null>): Size {
   return area;
 }
 
+/** The screen's pixels per CSS pixel, which change as the window goes to another screen. */
+function usePixelRatio(): number {
+  const [ratio, setRatio] = useState(() => window.devicePixelRatio || 1);
+  useEffect(() => {
+    const read = () => setRatio(window.devicePixelRatio || 1);
+    const media = window.matchMedia(`(resolution: ${ratio}dppx)`);
+    media.addEventListener("change", read);
+    return () => media.removeEventListener("change", read);
+  }, [ratio]);
+  return ratio;
+}
+
 export function Picture(props: Props) {
   const { threadId, tabId, visible, zoom, place, agent } = props;
   const t = useMessages(browserMessages);
@@ -92,6 +104,7 @@ export function Picture(props: Props) {
   const sinkRef = useRef<HTMLTextAreaElement>(null);
   const client = useRef<PreviewStreamClient | null>(null);
   const area = useArea(areaRef);
+  const ratio = usePixelRatio();
 
   const [page, setPage] = useState<Size | null>(null);
   const [control, setControl] = useState<PreviewStreamControl | null>(null);
@@ -201,13 +214,13 @@ export function Picture(props: Props) {
     if (!page) return;
     props.onPageSize(page);
     const timer = setTimeout(() => {
-      const cap = capFor(area, page, zoom, window.devicePixelRatio || 1);
+      const cap = capFor(area, page, zoom, ratio);
       if (!visible || (cap.width === asked.current.width && cap.height === asked.current.height)) return;
       asked.current = cap;
       client.current?.setFrameCap(cap.width, cap.height);
     }, 300);
     return () => clearTimeout(timer);
-  }, [area.width, area.height, page?.width, page?.height, zoom, visible]);
+  }, [area.width, area.height, page?.width, page?.height, zoom, ratio, visible]);
 
   useEffect(() => {
     props.onHand({ send: (input) => client.current?.send(input) ?? false, controller: control?.controller ?? null, canOperate: control?.canOperate === true });
