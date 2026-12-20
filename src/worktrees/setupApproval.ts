@@ -24,24 +24,62 @@ export interface ApprovalState {
 
 export type ApprovalOutcome = { status: "proceed" } | { status: "cancelled" } | { status: "blocked"; message: string };
 
-export function approvalState(): ApprovalState {
-  throw new Error("approvalState is not written yet");
+let state: ApprovalState = { request: null, open: false };
+let resolvePending: ((approved: boolean) => void) | null = null;
+let lastId = 0;
+const listeners = new Set<() => void>();
+
+function publish(next: ApprovalState): void {
+  state = next;
+  for (const listener of listeners) listener();
 }
+
+export const approvalState = (): ApprovalState => state;
 
 /** The dialog that shows the request; when the last one goes, an open request counts as refused. */
-export function watchApproval(_listener: () => void): () => void {
-  throw new Error("watchApproval is not written yet");
+export function watchApproval(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    if (listeners.delete(listener) && listeners.size === 0 && state.request) answerApproval(state.request.id, false);
+  };
 }
 
-export function answerApproval(_requestId: number, _approved: boolean): void {
-  throw new Error("answerApproval is not written yet");
+/** An answer to a request since replaced is dropped. */
+export function answerApproval(requestId: number, approved: boolean): void {
+  if (state.request?.id !== requestId) return;
+  const resolve = resolvePending;
+  resolvePending = null;
+  if (state.open) publish({ ...state, open: false });
+  resolve?.(approved);
 }
 
-export function ensureSetupApproved(_input: {
+function ask(project: string, commands: readonly string[]): Promise<boolean> {
+  // With nothing to show them, nobody saw the commands.
+  if (listeners.size === 0) return Promise.resolve(false);
+  resolvePending?.(false);
+  lastId += 1;
+  const request = { id: lastId, project, commands };
+  return new Promise((resolve) => {
+    resolvePending = resolve;
+    publish({ request, open: true });
+  });
+}
+
+const blocked = (error: unknown): ApprovalOutcome => ({ status: "blocked", message: error instanceof Error ? error.message : String(error) });
+
+export async function ensureSetupApproved(input: {
   project: string;
   /** The project's setup commands as they are written now. */
   read: () => Promise<readonly SetupCommand[]>;
   approve: (commands: readonly string[]) => Promise<void>;
 }): Promise<ApprovalOutcome> {
-  throw new Error("ensureSetupApproved is not written yet");
+  try {
+    const commands = (await input.read()).filter((c) => !c.approved).map((c) => c.command);
+    if (commands.length === 0) return { status: "proceed" };
+    if (!(await ask(input.project, commands))) return { status: "cancelled" };
+    await input.approve(commands);
+    return { status: "proceed" };
+  } catch (error) {
+    return blocked(error);
+  }
 }

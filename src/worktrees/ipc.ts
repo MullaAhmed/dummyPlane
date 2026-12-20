@@ -1,0 +1,84 @@
+/** What the interface calls for a project's worktrees. A new one is made with `worktreeMake` (`@/ipc/worktree`). */
+import { ensureEngine } from "@/engine/engine";
+import { shellStore } from "@/engine/roster";
+import { call } from "@/ipc/invoke";
+import { liveSlugs } from "@/mission/leftovers";
+import type { BranchRef } from "./baseBranch";
+import { knownFrom, type Known } from "./known";
+import type { SetupCommand } from "./setupApproval";
+
+export type Reason =
+  | { kind: "inUse"; by: string[] }
+  | { kind: "unsaved"; files: string[]; count: number }
+  | { kind: "notInMain"; commits: number }
+  | { kind: "unreadable"; what: string }
+  | { kind: "mainBranch" | "detached" | "locked" | "underWay" | "submodules" | "holdsWorktree" | "changed" };
+
+export interface Offer {
+  name: string;
+  path: string;
+  branch: string | null;
+  head: string | null;
+  /** False when nothing was ever committed on the branch: not to be called merged. */
+  committed: boolean;
+  /** Ignored files nothing makes again, which a removal keeps aside. */
+  moves: string[];
+  /** Empty: the worktree may be removed. */
+  reasons: Reason[];
+}
+
+export interface Offers {
+  /** The branch "main has it" was asked of. */
+  main: string | null;
+  keptFolder: string;
+  worktrees: Offer[];
+}
+
+export interface Removal {
+  removed: string[];
+  /** Left as they are, each with why. */
+  kept: Offer[];
+  moved: { worktree: string; folder: string; files: string[]; count: number }[];
+}
+
+export interface ProjectFile {
+  setup: string[];
+  baseBranch?: string;
+  branchPrefix?: string;
+}
+
+export interface Ran {
+  command: string;
+  ok: boolean;
+  output: string;
+}
+
+/** Read at each question and again at the click. Never starts the engine: without its list, the chats are unread. */
+export async function knownNow(project: string): Promise<Known> {
+  const { shell } = shellStore.getState();
+  if (shell.sequence < 0) return knownFrom(null, null, liveSlugs(project));
+  const archived = await ensureEngine()
+    .then((engine) => engine.call("orchestration.getArchivedShellSnapshot", {}))
+    .then((snapshot) => {
+      const threads = (snapshot as { threads?: unknown }).threads;
+      return Array.isArray(threads) ? (threads as Record<string, unknown>[]) : null;
+    })
+    .catch(() => null);
+  return knownFrom(Object.values(shellStore.getState().shell.records), archived, liveSlugs(project));
+}
+
+/** `base`: the project's base branch setting, "" for its default one. Read only. */
+export const worktreeOffers = async (project: string, base: string) => call<Offers>("worktrees_offers", { project, base: base || null, known: await knownNow(project) });
+
+/** The person's click on `chosen`, offers as they were shown, and nothing else: no tool of an agent reaches it. */
+export const worktreeRemove = async (project: string, base: string, chosen: Offer[]) =>
+  call<Removal>("worktrees_remove", { project, base: base || null, known: await knownNow(project), chosen });
+
+/** The project's local branches, the default one marked. */
+export const worktreeBranches = (project: string) => call<BranchRef[]>("worktrees_branches", { project });
+
+export const worktreeProjectFile = (project: string) => call<ProjectFile>("worktrees_project_file", { project });
+export const worktreeSetupCommands = (project: string) => call<SetupCommand[]>("worktrees_setup_commands", { project });
+export const worktreeApproveSetup = (project: string, commands: readonly string[]) => call<void>("worktrees_approve_setup", { project, commands });
+/** Runs the approved commands in `worktree`; refused while one is not approved as it is written. */
+export const worktreeRunSetup = (project: string, worktree: string) => call<Ran[]>("worktrees_run_setup", { project, worktree });
