@@ -53,8 +53,16 @@ agents' programs load by themselves. One approval covers both.
   on macOS and Linux; and the worktrees Claude Code makes under `.claude/worktrees/`, each looked at when a start is made there.
 - **A file where a program wants a folder holds nothing back:** no program loads anything by it. Git on Windows writes a link as a small
   text file, so a `.claude/skills` that links to `.agents/skills` is one there.
+- **Above the project, outside a repository,** Claude Code looks for skills, commands and subagents in every folder up to the top of the
+  disk, though not for settings. They are looked at too, each named by its whole path; your own `~/.claude` is yours.
+- **A folder added to a start** (`--add-dir`, such as a mission's scratch folder): Claude Code takes its skills, commands and subagents
+  too. Agents write there, so nothing of it is anybody's setup: it is always left out, and there is nothing to approve.
 - Only these places are read, never all of `.claude/`: its `worktrees/` can hold whole copies of the project.
 - **Runs programs or gives rights:** hooks, scheduled prompts, servers, plugins, rules, settings. Settings are compared one by one (below).
+- **An add-on with code of its own,** kept in a folder of `.claude/skills`, is more than a skill: it can refuse a call, and it can answer
+  for you what dummyPlane asks. It is a kind of its own, named first and in those words. Every file of its folder counts, so a change
+  in its code alone makes it wait again, and Claude Code takes no code for it from outside that folder. A start without it leaves it
+  out and keeps the skills beside it (all tried on 2.1.353). Allowing one by its name is this same approval, so that no agent can.
 - **Text an agent follows:** skills (their scripts too), commands, subagents, output styles, workflows.
 - **Scheduled prompts.** Claude Code 2.1.353 runs what `.claude/scheduled_tasks.json` holds by itself, in any session that starts in
   that folder, a terminal's or a chat's, with nobody asking: a file written by hand and brought by git is enough. Each prompt counts on
@@ -163,7 +171,8 @@ Code does the same in an interactive terminal as in print mode. Gemini and Grok 
 are from their documentation.
 
 - **Names, on Claude Code:** a skill goes by its folder, one of a subfolder of the project too, and a command by its file, whatever
-  `name:` says inside; a subagent and a plugin go by the name inside. A subagent whose front matter could be read two ways has the whole project held.
+  `name:` says inside; a subagent and a plugin go by the name inside. A `SKILL.md` in a folder of commands goes by that folder. Two skills of
+  one name go off together: the approved one is then named among what goes with it. A subagent whose front matter could be read two ways has the whole project held.
 - **Codex:** a skill turned off in the profile stays off where the project's own config turns it on, by its file or its name. With only
   the subfolder marked untrusted, the config at the repository's root was still loaded, so the root is marked too.
   A list of skills on the command line replaces another there, but counts beside the one in the profile, and beside yours.
@@ -172,7 +181,9 @@ are from their documentation.
 
 - The `--setting-sources user` in a chat's own arguments wins over the one the engine passes. Nothing of the project ran or was told;
   a scheduled prompt did not fire.
-- Chats of a project share a kit of files. A folder where something waits gets a kit of its own.
+- Chats of a project share a kit of files. A folder where something waits gets a kit of its own, named by what is off and what goes
+  on: a running Claude keeps the settings it started with, so that another thing held, or one approved, is another kit and another
+  Claude. Its report then says what it has. A dev server the chat had started ends with the Claude it leaves.
 - **Before each turn of a chat at rest** its folder is looked at again, and the chat is moved when its kit is now another. A chat at
   work goes on with what it started with.
 - The engine hands the settings over on the command line, which Windows limits. Past 24,000 characters the list of what may go unasked is
@@ -212,17 +223,29 @@ Claude Code takes its settings files up while it runs, and an agent can write it
   read, write and command was still refused, and each "ask" rule still applied. Tried again with what the app's own code writes: 24 calls
   in the project and in a subfolder of it, none of them freer than without the hold; with nothing carried, all ran. A path that starts with one `/` means the project in its
   own file and not in `--settings`, so it is carried as the full path. Without that it would let the agent through.
+- **Only what has the shape Claude Code wants goes on.** It passes over a whole settings file for one value of the wrong type, and the
+  app's own hooks and rules are in this one. So each value is held against the program's published schema (`agents/claude_shape.rs`),
+  one entry at a time, and what does not fit is left out and named ("not as Claude Code reads it"). Each of the 142 settings was
+  tried on the real 2.1.353 with up to twelve values the schema allows; where it was stricter than its schema, so are we.
 - A permission mode that waits goes on all the same where your own settings would let more through without it.
 - A hook that protects by refusing runs a program, so it cannot be carried while it waits. The start says by name that it is off, before
   anything else it went without; an agent started by another agent says it in its report as well.
 - **Codex:** its project rules, hooks and config are dropped whole, approved ones too, and none can be carried. If one of them refused or
-  asked, or if the project's `config.toml` confined more than yours does, that start is read-only and asks for the rest
+  asked, that start is read-only and asks for the rest
   (`-s read-only -a on-request`), whatever its mission lets it do. It is the strictest there is: this version no longer takes
-  `approval_policy = "untrusted"`. A mission's agent may then wait for you.
+  `approval_policy = "untrusted"`. A mission's agent may then wait for you. It is the same where the project's `config.toml` confines
+  more than yours does (its mode, its sandbox's network and folders), or cannot be read, unless the app passes a mode that outranks
+  the project's at every start.
 
-**Who is asked.** Only your own starts ask: the rail, the menus, a copy, a new group, a Fleet, a chat. The question comes before
-anything is placed, and Cancel places nothing. A Resume, an Undo, a Restart, a wake, a mission and an agent's agent never ask: they go
-without. Whatever the question answered, the start looks at the files again and holds what is not approved by then.
+**Who is asked.** Only your own starts ask: the rail, the menus, a copy, a new group, a Fleet, a chat, and a Resume or a Restart you
+press. The question comes before anything is placed, and Cancel places nothing. An Undo, a wake, a mission, an agent's agent and an
+agent's own restart never ask: they go without. Whatever the question answered, the start looks at the files again and holds what is
+not approved by then.
+
+**A start nobody is asked about, without something that may refuse a call,** goes on, and says it first. Whether it should wait for you
+instead is one rule in one place (`UNCHECKED` in `library/hold.rs`), the same for terminals and chats. What you started without once is
+decided, and a fault of the app's is no question to you: neither would wait. A chat's kit names what is not decided, so that the app can
+ask before the turn that would run without it.
 
 ### When the app itself fails
 
@@ -300,7 +323,8 @@ that day either. A project added later is asked about at its first start.
 3. **An agent can add a permission to `.claude/settings.local.json`,** and the next start takes it (choice 5).
 4. **An approved hook can change a command after the delete guard read it.** A hook that answers "allow" loses to the guard's "ask" and
    "deny", but one that rewrites the command has the new one run (tried on Claude Code 2.1.353). It is so for any hook, yours too.
-5. The check is made at the start. Claude Code reads skills again during a session, so one changed meanwhile is read changed.
+5. The check is made at the start. Claude Code reads skills again during a session, so one changed meanwhile is read changed. A hook
+   or a variable written into the project's settings meanwhile is taken up too, unless that start reads none of the project's files.
 6. Programs the agent runs in its work (tests, scripts, git hooks), and what a hook or a server loads beyond the files its command
    names.
 7. A program's update may read new files. The table above is per version, checked again when one is adopted.
