@@ -68,7 +68,8 @@ fn at_work(shell: &Value) -> Option<(usize, Vec<Value>)> {
 
 /// `engine-busy: {…}`, as the interface reads it, when anything runs; an error too when the engine cannot say.
 async fn refuse_while_at_work(engine: &EngineInfo) -> Result<(), String> {
-    let failed = |why: &dyn std::fmt::Display| format!("engine-failed: what runs is not known: {why}");
+    let failed =
+        |why: &dyn std::fmt::Display| format!("engine-failed: what runs is not known: {why}");
     if rustls::crypto::CryptoProvider::get_default().is_none() {
         let _ = rustls::crypto::ring::default_provider().install_default();
     }
@@ -157,7 +158,10 @@ mod tests {
         });
         let (chats, commands) = at_work(&shell).unwrap();
         assert_eq!(chats, 4);
-        assert_eq!(commands, [json!({ "chat": "bg", "command": "node server.js" })]);
+        assert_eq!(
+            commands,
+            [json!({ "chat": "bg", "command": "node server.js" })]
+        );
         assert_eq!(
             at_work(&json!({ "threads": [chat("rest", "idle")] })),
             Some((0, vec![]))
@@ -179,6 +183,9 @@ mod tests {
             allow_settings_path: String::new(),
         };
         let said = tauri::async_runtime::block_on(refuse_while_at_work(&nobody)).unwrap_err();
-        assert!(said.starts_with("engine-failed: what runs is not known"), "{said}");
+        assert!(
+            said.starts_with("engine-failed: what runs is not known"),
+            "{said}"
+        );
     }
 }
