@@ -132,7 +132,10 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         .ok_or("engine-failed: dummyPlane's tool server is not running")?;
     let app_exe = std::env::current_exe()
         .map_err(|err| format!("engine-failed: the app's own program is unknown: {err}"))?;
-    let exe_override = std::env::var_os(EXE_VARIABLE).map(PathBuf::from);
+    let exe_override = crate::agents::engine_fetch::pointed_at(
+        std::env::var_os(EXE_VARIABLE),
+        cfg!(debug_assertions),
+    );
     let engine_dir = match app.state::<Depot>().installed(pinned) {
         Some(folder) => folder,
         None if exe_override.is_some() => PathBuf::new(),

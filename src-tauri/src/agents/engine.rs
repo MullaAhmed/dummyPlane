@@ -477,6 +477,11 @@ impl EngineState {
         }
     }
 
+    /// `running`, for outside this module: the facts of the engine that runs; none is started.
+    pub fn running_info(&self) -> Option<EngineInfo> {
+        self.running()
+    }
+
     /// Ends the engine, one still starting included, and returns once it is gone.
     pub fn stop(&self) {
         let mut slot = lock(&self.process);
