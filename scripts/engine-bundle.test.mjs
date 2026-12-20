@@ -67,20 +67,22 @@ describe("an uninstall", () => {
     for (const [, name, body] of macros) expect(body.trim(), name).toMatch(/^\$\{If\} \$UpdateMode <> 1\n[\s\S]*\$\{EndIf\}$/);
     // Both, and no other way in: an update takes nothing.
     expect(hooks.match(/\$\{If\} \$UpdateMode <> 1/g)).toHaveLength(2);
-    expect(hooks.match(/\$\{(If|Else|ElseIf|Unless)\}/g)).toHaveLength(2);
+    for (const [, name, body] of macros) expect(body, name).not.toMatch(/\$\{(Else|ElseIf|Unless)\}/);
     expect(hooks).toContain('nsExec::Exec \'"$PLUGINSDIR\\dummyplane-engine-remove.exe" "${BUNDLEID}" "$LOCALAPPDATA\\${BUNDLEID}" "$APPDATA\\${BUNDLEID}"\'');
-    expect(hooks).not.toMatch(/\b(RMDir|Delete)\b/i);
+    // It deletes nothing by itself: a link alone goes, ahead of the box's own deletion, which would follow it.
+    for (const [, name, body] of macros) expect(body, name).not.toMatch(/\b(RMDir|Delete)\b/i);
+    expect(hooks).not.toMatch(/(RMDir|Delete)\s+\//i);
     expect(read("src-tauri/Cargo.toml")).toContain('name = "dummyplane-engine-remove"');
   });
 
-  it("says on its page what stays, saved sign-ins among it", () => {
-    expect(hooks).toContain('!define MUI_UNCONFIRMPAGE_TEXT_TOP "Your chats, boards, settings and saved sign-ins stay on this PC, unless you tick the box below."');
+  it("says on its page what stays, the browser's sign-ins among it", () => {
+    expect(hooks).toContain(`!define MUI_UNCONFIRMPAGE_TEXT_TOP "Your chats, boards, settings and the sign-ins of dummyPlane's own browser stay on this PC, unless you tick the box below."`);
   });
 
   it("has a box that says what it deletes, in Tauri's own words but for that", () => {
     expect(bundle.windows.nsis.customLanguageFiles).toEqual({ English: "nsis/English.nsh" });
     const words = read("src-tauri/nsis/English.nsh");
-    expect(words).toContain('LangString deleteAppData ${LANG_ENGLISH} "Also delete my chats, boards, settings and saved sign-ins"');
+    expect(words).toContain(`LangString deleteAppData \${LANG_ENGLISH} "Also delete my chats, boards, settings and its browser's sign-ins"`);
     expect(words.match(/^LangString /gm)).toHaveLength(27);
     // A new CLI may bring words this copy lacks: compare nsis/English.nsh with its file, then raise the version here.
     expect(JSON.parse(read("node_modules/@tauri-apps/cli/package.json")).version).toBe("2.12.4");

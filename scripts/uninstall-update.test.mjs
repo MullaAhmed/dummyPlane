@@ -33,7 +33,7 @@ const DOWNLOADED = {
 };
 const ALL = { ...DOWNLOADED, ...KEPT_BY_AN_UNINSTALL };
 
-/** Takes away what these folders hold, one file and one empty folder at a time: never a link's target. */
+/** Takes away what these folders hold, one file, link and empty folder at a time: never a link's target. */
 function clear(folder) {
   if (!fs.existsSync(folder)) return;
   for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
@@ -52,32 +52,53 @@ describe.skipIf(process.platform !== "win32" || !fs.existsSync(MAKENSIS) || !PRO
     work = fs.mkdtempSync(path.join(os.tmpdir(), "dp-hook-"));
     fs.mkdirSync(path.join(work, "inst"));
     fs.copyFileSync(PROGRAM, path.join(work, "inst", "dummyplane-engine-remove.exe"));
-    hook = path.join(work, "hook.exe");
-    // The two macros as the app's uninstaller inserts them, told of an update as Tauri's template is.
+    const setup = path.join(work, "setup.exe");
+    hook = path.join(work, "inst", "uninstall.exe");
+    // An uninstaller of this case's own, never the app's: its one section inserts the two macros as Tauri's template does,
+    // with that template's deletion of the data folders between them when the box is ticked (installer.nsi, tauri-cli
+    // 2.12.4), told of an update as it is told.
     const script = [
       "Unicode true",
       "!include LogicLib.nsh",
       "!include FileFunc.nsh",
       "Var UpdateMode",
+      "Var DeleteAppDataCheckboxState",
       `!define BUNDLEID "${identity}"`,
       `!include "${path.join(ROOT, "src-tauri", "nsis", "hooks.nsh")}"`,
       'Name "hook"',
-      `OutFile "${hook}"`,
+      `OutFile "${setup}"`,
       "RequestExecutionLevel user",
       "SilentInstall silent",
+      "SilentUnInstall silent",
       `InstallDir "${path.join(work, "inst")}"`,
       "Section",
-      '  ${GetOptions} $CMDLINE "/UPDATE" $UpdateMode',
+      "  SetOutPath $INSTDIR",
+      '  WriteUninstaller "$INSTDIR\\uninstall.exe"',
+      "SectionEnd",
+      "Section Uninstall",
+      '  ${GetOptions} $CMDLINE "/UPDATE" $0',
       "  ${IfNot} ${Errors}",
       "    StrCpy $UpdateMode 1",
       "  ${EndIf}",
+      "  ClearErrors",
+      '  ${GetOptions} $CMDLINE "/BOX" $0',
+      "  ${IfNot} ${Errors}",
+      "    StrCpy $DeleteAppDataCheckboxState 1",
+      "  ${EndIf}",
       "  !insertmacro NSIS_HOOK_PREUNINSTALL",
+      "  ${If} $DeleteAppDataCheckboxState = 1",
+      "  ${AndIf} $UpdateMode <> 1",
+      "    SetShellVarContext current",
+      `    RmDir /r "$APPDATA\\\${BUNDLEID}"`,
+      `    RmDir /r "$LOCALAPPDATA\\\${BUNDLEID}"`,
+      "  ${EndIf}",
       "  !insertmacro NSIS_HOOK_POSTUNINSTALL",
       "SectionEnd",
       "",
     ].join("\r\n");
     fs.writeFileSync(path.join(work, "hook.nsi"), script);
     execFileSync(MAKENSIS, ["/V2", path.join(work, "hook.nsi")], { stdio: "pipe" });
+    execFileSync(setup, ["/S"], { stdio: "pipe", timeout: 30_000 });
   }, 60_000);
 
   beforeEach(() => {
@@ -97,13 +118,32 @@ describe.skipIf(process.platform !== "win32" || !fs.existsSync(MAKENSIS) || !PRO
     const env = { ...process.env };
     delete env.CLAUDECODE;
     delete env.T3CODE_THREAD_ID;
-    execFileSync(hook, args, { env, stdio: "pipe", timeout: 30_000 });
+    // `_?=` keeps it where it is, and waited for. It comes last.
+    execFileSync(hook, ["/S", ...args, `_?=${path.join(work, "inst")}`], { env, stdio: "pipe", timeout: 30_000, windowsVerbatimArguments: true });
   };
   const state = () => Object.fromEntries(Object.entries(ALL).map(([what, file]) => [what, fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "gone"]));
 
   it("leaves the engine, its browser, the chats, the boards and the settings as they are on an update", () => {
     run("/UPDATE");
     expect(state()).toEqual(Object.fromEntries(Object.keys(ALL).map((what) => [what, what])));
+  });
+
+  // The box deletes the app's two folders whole. A link in them (pnpm makes such in a worktree) may lead anywhere.
+  it("leaves the person's .claude folder alone when the box is ticked, links into it and all", () => {
+    const claude = path.join(work, "person", ".claude");
+    fs.mkdirSync(path.join(claude, "projects"), { recursive: true });
+    fs.writeFileSync(path.join(claude, ".credentials.json"), "login");
+    fs.writeFileSync(path.join(claude, "projects", "one.jsonl"), "a chat");
+    const links = [path.join(data, "linked"), path.join(data, "engine", "home", "worktrees", "w", "node_modules", "linked")];
+    for (const link of links) {
+      fs.mkdirSync(path.dirname(link), { recursive: true });
+      fs.symlinkSync(claude, link, "junction");
+    }
+    run("/BOX");
+    // The two folders went, so the box ran.
+    expect(folders.filter((folder) => fs.existsSync(folder))).toEqual([]);
+    expect(fs.readFileSync(path.join(claude, ".credentials.json"), "utf8")).toBe("login");
+    expect(fs.readFileSync(path.join(claude, "projects", "one.jsonl"), "utf8")).toBe("a chat");
   });
 
   // Else the case above would pass on a hook that does nothing at all.
