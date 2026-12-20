@@ -115,9 +115,10 @@ export function panelSections(
   const totals = (all: readonly PanelAgent[]) => ({
     members: all.length,
     working: all.filter((a) => a.state === "working").length,
-    waiting: all.filter((a) => a.state === "waiting").length,
+    // As the filter counts them: the header must not call a group ready whose agent failed or is blocked.
+    waiting: all.filter((a) => inFilter(a, "waiting")).length,
     // A plain shell console is no agent: the group label does not count it at rest either.
-    ready: all.filter((a) => a.state === "idle" && a.agent !== "shell").length,
+    ready: all.filter((a) => a.state === "idle" && !a.needsYou && a.agent !== "shell").length,
     mixed: new Set(all.map((a) => a.agent)).size > 1,
   });
   const inGroups = new Set<string>();

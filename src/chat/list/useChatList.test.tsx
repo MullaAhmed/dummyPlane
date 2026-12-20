@@ -1,0 +1,135 @@
+// @vitest-environment happy-dom
+import { act } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { mockIPC } from "@tauri-apps/api/mocks";
+import type { ChangeResult } from "@/engine/manage/changes";
+import { shellStore } from "@/engine/roster";
+import { emptyShell } from "@/engine/shell";
+import type { Project } from "@/ipc/db";
+import type { TerminalPayload } from "@/nodes/types";
+import { nodesStore } from "@/store/nodes";
+import { projectsStore } from "@/store/projects";
+import { workspacesStore, type Workspace } from "@/store/workspaces";
+import { chatViewStore } from "../chatViewStore";
+import type { ChatListActions, ChatListShown } from "./shown";
+import { minutesAgo } from "./testChats";
+import { useChatList } from "./useChatList";
+
+const calls = vi.hoisted(() => ({
+  change: vi.fn(),
+  openThread: vi.fn(),
+  removeNodes: vi.fn(),
+  removeStored: vi.fn(),
+  success: vi.fn(),
+  error: vi.fn(),
+  search: vi.fn(),
+}));
+vi.mock("@excalidraw/excalidraw", () => ({}));
+vi.mock("sonner", () => ({ toast: { success: calls.success } }));
+vi.mock("@/lib/errorToast", async (original) => ({ ...(await original<object>()), toastError: calls.error }));
+vi.mock("@/engine/openThread", () => ({ openThread: calls.openThread }));
+vi.mock("@/agents/terminals", () => ({ removeNodes: calls.removeNodes, removeFromStoredScene: calls.removeStored }));
+vi.mock("@/engine/manage/live", async (original) => {
+  const live = await original<typeof import("@/engine/manage/live")>();
+  return { ...live, chatChanges: { ...live.chatChanges, change: calls.change }, searchEngineMessages: calls.search };
+});
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const raw = (id: string, projectId = "engine-p", more: object = {}) => ({ id, projectId, title: `Title of ${id}`, status: "completed", createdAt: minutesAgo(90), updatedAt: minutesAgo(30), latestRunCompletedAt: minutesAgo(30), lastVisitedAt: minutesAgo(1), ...more });
+const payload = (threadId: string): TerminalPayload => ({ title: "", name: "Quill", agent: "claude", cwd: "C:/api", shell: "default", command: "", engine: { threadId, model: "m" } });
+const canvas = (id: string) => ({ id, kind: "canvas", name: id }) as unknown as Workspace;
+const done = (ids: string[], more: Partial<ChangeResult> = {}): ChangeResult => ({ done: ids, refused: [], undo: null, ...more });
+
+let root: Root;
+let now: { shown: ChatListShown; actions: ChatListActions };
+function Probe() {
+  now = useChatList(null);
+  return null;
+}
+
+beforeEach(async () => {
+  vi.clearAllMocks();
+  mockIPC(() => undefined);
+  projectsStore.setState({ activeId: "p", projects: [{ id: "p", path: "C:/api" } as Project] });
+  workspacesStore.setState({ projectId: "p", activeId: "w1", workspaces: [canvas("w1"), canvas("w2")] });
+  nodesStore.setState({ nodes: {} });
+  await nodesStore.getState().create("n1", { workspaceId: "w1", kind: "terminal", payload: payload("carded") });
+  await nodesStore.getState().create("n2", { workspaceId: "w2", kind: "terminal", payload: payload("second") });
+  chatViewStore.setState({ open: true, nodeId: null, asked: 0, list: true });
+  const projects = { "engine-p": { id: "engine-p", title: "api", workspaceRoot: "C:\\api" }, other: { id: "other", title: "web", workspaceRoot: "C:/web" } };
+  const records = Object.fromEntries([raw("carded"), raw("second"), raw("cardless"), raw("elsewhere", "other")].map((one) => [one.id, one]));
+  shellStore.setState({ shell: { ...emptyShell, sequence: 1, records, projects } });
+  root = createRoot(document.createElement("div"));
+  await act(async () => root.render(<Probe />));
+});
+
+afterEach(async () => {
+  await act(async () => root.unmount());
+  shellStore.setState({ shell: emptyShell });
+  vi.useRealTimers();
+});
+
+it("lists the open project's chats alone, each with its card's agent", () => {
+  expect([...now.shown.list.order].sort()).toEqual(["carded", "cardless", "second"]);
+  const rows = now.shown.list.sections.flatMap(({ blocks }) => blocks.flatMap((block) => block.rows));
+  expect(rows.find(({ chat }) => chat.id === "carded")?.card).toEqual({ nodeId: "n1", name: "Quill" });
+  expect(now.shown.cardsOf(["carded", "cardless"])).toBe(1);
+});
+
+it("opens a chat on the card it has, and places one only for a chat that has none", async () => {
+  await act(async () => now.actions.open("second"));
+  expect([chatViewStore.getState().nodeId, calls.openThread.mock.calls.length]).toEqual(["n2", 0]);
+  calls.openThread.mockResolvedValue({ nodeId: "new", workspaceId: "w1" });
+  await act(async () => now.actions.open("cardless"));
+  expect(calls.openThread).toHaveBeenCalledExactlyOnceWith("w1", "cardless", expect.anything());
+  expect(chatViewStore.getState().nodeId).toBe("new");
+});
+
+it("says when a chat cannot be opened, its folder unknown or a canvas unread, and leaves the view as it was", async () => {
+  calls.openThread.mockResolvedValueOnce(null).mockRejectedValueOnce(new Error("no canvas"));
+  await act(async () => now.actions.open("cardless"));
+  await act(async () => now.actions.open("cardless"));
+  expect(calls.error.mock.calls.map(([title]) => title)).toEqual(["The chat did not open", "The chat did not open"]);
+  expect(chatViewStore.getState().nodeId).toBeNull();
+});
+
+it("says what a change did, with Undo when there is one, and what was refused in the engine's words", async () => {
+  const undo = vi.fn(() => Promise.resolve(done(["carded"])));
+  calls.change.mockResolvedValue(done(["carded", "second"], { undo, refused: [{ id: "cardless", words: "It is running" }] }));
+  await act(async () => now.actions.change(["carded", "second", "cardless"], { type: "settle" }));
+  const [title, { action }] = calls.success.mock.calls[0];
+  expect([title, action.label]).toEqual(["Settled 2 chats", "Undo"]);
+  await act(async () => action.onClick());
+  expect(undo).toHaveBeenCalledOnce();
+  expect(calls.error).toHaveBeenCalledExactlyOnceWith("1 chat could not be changed", { error: new Error("It is running") });
+  // Settled, a chat keeps its card.
+  expect(calls.removeNodes).not.toHaveBeenCalled();
+});
+
+it.each(["delete", "archive"] as const)("closes the card of a chat it could %s, on whatever canvas, and of no other", async (type) => {
+  calls.change.mockResolvedValue(done(["carded", "cardless"], { refused: [] }));
+  await act(async () => now.actions.change(["carded", "cardless"], { type }));
+  expect([calls.removeNodes.mock.calls, calls.removeStored.mock.calls]).toEqual([[[["n1"]]], []]);
+  calls.change.mockResolvedValue(done(["second"], { refused: [{ id: "carded", words: "no" }] }));
+  await act(async () => now.actions.change(["second", "carded"], { type }));
+  expect([calls.removeNodes.mock.calls.length, calls.removeStored.mock.calls]).toEqual([1, [["w2", new Set(["n2"])]]]);
+});
+
+it("searches the messages once the typing pauses, and drops the answer to words since changed", async () => {
+  vi.useFakeTimers();
+  const answers: ((hits: unknown[]) => void)[] = [];
+  calls.search.mockImplementation(() => new Promise((resolve) => answers.push(resolve)));
+  const type = async (query: string) => {
+    await act(async () => now.actions.setQuery(query));
+    await act(async () => void vi.advanceTimersByTime(300));
+  };
+  await type("roundTo");
+  expect(now.shown.found).toMatchObject({ chats: [], messages: [], state: "searching" });
+  await type("roundTotal");
+  await act(async () => answers[0]([{ threadId: "carded", source: "user", snippet: "the old roundTo", quality: 1 }]));
+  expect(now.shown.found?.state).toBe("searching");
+  await act(async () => answers[1]([{ threadId: "cardless", source: "user", snippet: "use roundTotal once", quality: 1 }, { threadId: "elsewhere", source: "user", snippet: "roundTotal", quality: 1 }]));
+  expect(now.shown.found?.state).toBe("done");
+  expect(now.shown.found?.messages.map(({ row, snippet }) => [row.chat.id, snippet])).toEqual([["cardless", "use roundTotal once"]]);
+});
