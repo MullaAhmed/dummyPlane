@@ -620,3 +620,481 @@ fn the_hook_answers_a_decision_for_bash_and_powershell_only() {
     );
     assert!(bare.is_some());
 }
+
+/// Regression: a command whose result goes into a variable was taken for a value, and never judged.
+#[test]
+fn a_command_whose_result_is_assigned_is_judged() {
+    for command in [
+        "$r = Remove-Item -Recurse -Force D:\\other",
+        "$r=Remove-Item -Recurse -Force D:\\other",
+        "$r =Remove-Item -Recurse -Force D:\\other",
+        "$r= Remove-Item -Recurse -Force D:\\other",
+        "$r += Remove-Item -Recurse -Force D:\\other",
+        "$r ??= Remove-Item -Recurse -Force D:\\other",
+        "$a, $b = Remove-Item -Recurse -Force D:\\other",
+        "$a,$b=Remove-Item -Recurse -Force D:\\other",
+        "$a = $b = Remove-Item -Recurse -Force D:\\other",
+        "[string]$r = Remove-Item -Recurse -Force D:\\other",
+        "[int[]] $r = Remove-Item -Recurse -Force D:\\other",
+        "$h['k'] = Remove-Item -Recurse -Force D:\\other",
+        "$x.Note = Remove-Item -Recurse -Force D:\\other",
+        "${r} = Remove-Item -Recurse -Force D:\\other",
+        "$env:OUT = Remove-Item -Recurse -Force D:\\other",
+        "$null = cmd /c \"rd /s /q D:\\other\"",
+        "$r = Remove-Item -Recurse -Force D:\\other 2>&1",
+        "$r = Get-ChildItem D:\\other | Remove-Item -Recurse",
+        "$r = $(Remove-Item -Recurse -Force D:\\other)",
+        "$r = @(Remove-Item -Recurse -Force D:\\other)",
+        "$r = & { Remove-Item -Recurse -Force D:\\other }",
+        "[void](Remove-Item -Recurse -Force D:\\other)",
+        "Remove-Item -Recurse -Force D:\\other | Out-Null",
+        "return Remove-Item -Recurse -Force D:\\other",
+        ". Remove-Item -Recurse -Force D:\\other",
+        "$null = [System.IO.Directory]::Delete('D:\\other', $true)",
+    ] {
+        assert!(power(command).is_some(), "{command}: not asked");
+    }
+    // What it sets is still read, and a value is no command.
+    for command in [
+        "$d = Join-Path $PWD 'dist'; Remove-Item -Recurse $d",
+        "$r = Remove-Item -Recurse -Force dist",
+        "$x = 'rm -rf D:\\other'",
+        "$x = 'rm' + ' -r D:\\other'",
+        "$out = npm run build 2>&1",
+        "$a -eq $b",
+    ] {
+        assert_eq!(power(command), None, "{command}");
+    }
+}
+
+/// Regression: an apostrophe in a here-string swallowed the commands after it.
+#[test]
+fn a_quote_in_a_here_string_or_a_comment_ends_nothing() {
+    let gone = "Remove-Item -Recurse -Force D:\\other";
+    for before in [
+        "git commit -m @'\nit's done\n'@\n",
+        "git commit -m @\"\r\nit's \"done\r\n\"@\r\n",
+        "$m = @'\nit's\n'@; ",
+        "Write-Host (@'\nit's) done\n'@)\n",
+        "<#\nit's a note\n#>\n",
+    ] {
+        let command = format!("{before}{gone}");
+        assert!(power(&command).is_some(), "{command}: not asked");
+    }
+    // Its text is text, what `@\"` expands runs, and a shell given it reads it.
+    assert_eq!(power(&format!("Set-Content x.ps1 @'\n{gone}\n'@")), None);
+    assert_eq!(power(&format!("Set-Content x.ps1 @'\n$({gone})\n'@")), None);
+    assert!(power(&format!("Set-Content x.ps1 @\"\n$({gone})\n\"@")).is_some());
+    assert!(power("cmd /c @'\nrd /s /q D:\\other\n'@").is_some());
+}
+
+/// The same in Bash: what runs inside a substitution, a redirection, a quote or a heredoc is judged.
+#[test]
+fn what_bash_runs_on_the_way_is_judged() {
+    for command in [
+        "x=$(rm -rf /d/x)",
+        "local x=$(rm -rf /d/x)",
+        "export X=\"$(rm -rf /d/x)\"",
+        "read v < <(rm -rf /d/x)",
+        "cat <(rm -rf /d/x)",
+        "echo $'it\\'s' && rm -rf /d/x",
+        "cat <<EOF\n$(rm -rf /d/x)\nEOF",
+        "cat <<EOF\n`rm -rf /d/x`\nEOF",
+        "bash <<'EOF'\nrm -rf /d/x\nEOF",
+        "cat <<EOF | sh\nrm -rf /d/x\nEOF",
+        "sudo bash -s <<EOF\nrm -rf /d/x\nEOF",
+        "tee >(rm -rf /d/x)",
+        "cat <<EOF\n$(rm -rf /d/x)",
+    ] {
+        asks(command);
+    }
+    for command in [
+        "cat <<'EOF'\n$(rm -rf /d/x)\nEOF",
+        "cat <<EOF\n\\$(rm -rf /d/x)\nEOF",
+        "cat > run.sh <<EOF\nrm -rf /d/x\nEOF",
+        "echo $'a\\'b; rm -rf /d/x'",
+    ] {
+        passes(command);
+    }
+}
+
+/// Regression: `Monitor` runs a shell command, and the guard did not hear it.
+#[test]
+fn a_command_of_any_tool_is_judged() {
+    let url = with_scope(
+        "http://127.0.0.1:1/hook/claude/n1?t=tok",
+        Path::new("D:/Projects/w"),
+    );
+    let decision = |tool: &str, input: Value| {
+        let call = json!({ "tool_name": tool, "tool_input": input, "cwd": "D:/Projects/w" });
+        decide(&call, &url, true)
+            .map(|answer| answer["hookSpecificOutput"]["permissionDecision"].clone())
+    };
+    for tool in ["Monitor", "mcp__shell__run", "ANewTool"] {
+        assert!(is_heard(tool), "{tool}");
+        for input in [
+            json!({ "command": "rm -rf /d/d" }),
+            // Read as PowerShell too.
+            json!({ "command": "rd /s /q D:\\d" }),
+            json!({ "command": ["rm", "-rf", "/d/d"] }),
+            json!({ "command": "rm", "args": ["-rf", "/d/d"] }),
+        ] {
+            assert_eq!(
+                decision(tool, input.clone()),
+                Some(json!("ask")),
+                "{tool} {input}"
+            );
+        }
+        assert_eq!(decision(tool, json!({ "command": "ls -la" })), None);
+        // Words too long to be read are asked about, as text that long is.
+        let long = vec!["x"; 100_000];
+        assert_eq!(
+            decision(tool, json!({ "command": long })),
+            Some(json!("ask"))
+        );
+        assert_eq!(decision(tool, json!({ "ws": { "url": "ws://x" } })), None);
+    }
+    // A skill's own command is named Bash, and may be PowerShell's.
+    let call = json!({
+        "hook_event_name": "PreSkillShellCommand",
+        "tool_name": "Bash",
+        "tool_input": { "command": "rd /s /q D:\\d" },
+        "cwd": "D:/Projects/w",
+    });
+    assert!(decide(&call, &url, true).is_some());
+    // The stricter of the two readings stands.
+    assert_eq!(
+        decision("Monitor", json!({ "command": "rm -rf D:\\temp\\x" })),
+        Some(json!("deny"))
+    );
+}
+
+#[test]
+fn the_hook_hears_every_tool_but_those_that_run_nothing() {
+    let matcher = guard_matcher();
+    let unheard: Vec<&str> = matcher
+        .strip_prefix("^(?!(?:")
+        .and_then(|rest| rest.strip_suffix(")$)"))
+        .unwrap_or_else(|| panic!("{matcher}"))
+        .split('|')
+        .collect();
+    for tool in [
+        "Read",
+        "Grep",
+        "Glob",
+        "Edit",
+        "Write",
+        "Agent",
+        "Workflow",
+        "AskUserQuestion",
+        "ExitPlanMode",
+        "TodoWrite",
+        "TaskCreate",
+    ] {
+        assert!(unheard.contains(&tool) && !is_heard(tool), "{tool}");
+    }
+    assert!(unheard.contains(&"mcp__dummyplane__.*") && !is_heard("mcp__dummyplane__report"));
+    for tool in ["Bash", "PowerShell", "Monitor", "EnterWorktree", "Reader"] {
+        assert!(!unheard.contains(&tool) && is_heard(tool), "{tool}");
+    }
+}
+
+/// A delete whose target the shell or the command fills in asks outside the agent's folder, recursive or not.
+#[test]
+fn a_delete_that_is_filled_in_is_asked_about_outside_the_folder() {
+    for command in [
+        // Wildcards and braces.
+        "rm -f ../other/*.ts",
+        "rm ../other/file-?.log",
+        "rm ../other/[ab].ts",
+        "rm ../other/{a,b}.ts",
+        "rm ../other/file{1..3}",
+        "cd .. && rm -f *.ts",
+        "cmd //c 'del /q D:\\other\\*'",
+        // A variable in the path.
+        "rm -f \"$UNSET\"",
+        "rm -f ../other/$name",
+        "f=../other/a.ts; rm $f",
+        "cmd //c 'del /q %UNSET%'",
+        // What a command prints.
+        "rm $(cat list)",
+        "rm `ls ../other`",
+        // A list from a pipe or a file.
+        "ls ../other | xargs rm",
+        "cat list.txt | xargs rm -f",
+        "xargs rm < list.txt",
+        "xargs -a list.txt rm",
+        "ls ../other | while read f; do rm \"$f\"; done",
+        "for f in ../other/*; do rm -f \"$f\"; done",
+        "mapfile -t a < list; rm \"${a[@]}\"",
+    ] {
+        let reason = asks(command);
+        assert!(!reason.contains("recursive delete"), "{command}: {reason}");
+    }
+    for command in [
+        "del /q D:\\other\\*",
+        "erase D:\\other\\*.tmp",
+        "Remove-Item D:\\other\\?.log",
+        "Remove-Item D:\\other\\[ab].log",
+        "Remove-Item -Path D:\\other\\* -Force",
+        // What the command itself fills in.
+        "Remove-Item D:\\other -Include *.log",
+        "Remove-Item D:\\other -Filter *.log",
+        "Remove-Item D:\\other -Exclude keep.txt",
+        "Remove-Item $unset",
+        "Remove-Item (Get-ChildItem D:\\other)",
+        "Remove-Item @(Get-Content list.txt)",
+        "Get-ChildItem D:\\other | Remove-Item",
+        "Get-Content list.txt | Remove-Item",
+        "Get-ChildItem D:\\other | ForEach-Object { Remove-Item $_.FullName }",
+        "$f = 'build'; foreach ($f in Get-ChildItem D:\\other) { Remove-Item $f }",
+        "$f = Get-ChildItem D:\\other; Remove-Item $f",
+    ] {
+        assert!(power(command).is_some(), "{command}: not asked");
+    }
+}
+
+/// Inside the folder, in the temp folder, or one file named in full: nothing to ask.
+#[test]
+fn a_delete_that_stays_in_or_names_its_one_file_goes_on() {
+    for command in [
+        "rm -f *.log",
+        "rm -f dist/*.map src/*.orig",
+        "rm /d/other/file.ts",
+        "rm ~/file.ts",
+        "rm -f C:/Users/ahmed/AppData/Local/Temp/claude/*.log",
+        "tmp=$(mktemp); rm -f \"$tmp\"",
+        "rm -f \"$PWD/out.log\"",
+        "rm -f dist/$name.js",
+        "for f in a b; do rm -f $f.log; done",
+        "for i in $(seq 1 3); do rm -f out$i.log; done",
+        "find . -name '*.o' | xargs rm",
+    ] {
+        passes(command);
+    }
+    for command in [
+        "Remove-Item *.log",
+        "Remove-Item D:\\other\\file.log",
+        "Get-ChildItem dist | Remove-Item",
+        "del /q build\\*",
+        "Remove-Item dist -Include *.map",
+        "Remove-Item -Force D:\\other\\file.log",
+    ] {
+        assert_eq!(power(command), None, "{command}");
+    }
+}
+
+/// `cmd`'s `del` given a folder takes every file in it.
+#[cfg(windows)]
+#[test]
+fn a_folder_given_to_del_is_all_its_files() {
+    let dir = tempfile::tempdir().unwrap();
+    let other = dir.path().join("other");
+    std::fs::create_dir(&other).unwrap();
+    std::fs::write(other.join("one.txt"), "x").unwrap();
+    // No temp folder of its own, so that the one the test writes in is as any other.
+    let guard = Guard::new(Some(SCOPE), Some(SCOPE), Some(HOME), &[], true);
+    let folder = other.to_string_lossy();
+    let judged = |command: String| guard.check(Shell::Cmd, &command, &here);
+    assert!(judged(format!("del /q \"{folder}\"")).is_some());
+    assert_eq!(judged(format!("del /q \"{folder}\\one.txt\"")), None);
+}
+
+/// Only code opens a heredoc: a `<<` in quotes, a comment or a sum hides nothing.
+#[test]
+fn a_heredoc_is_one_only_in_code() {
+    for command in [
+        "echo 'use <<EOF for it'\nrm -rf /d/x",
+        "echo \"use <<EOF\nfor it\"; rm -rf /d/x",
+        "ls # <<EOF\nrm -rf /d/x",
+        "echo $((1 << N))\nrm -rf /d/x",
+        "((a <<= b))\nrm -rf /d/x",
+        "cat <<END-OF\nhi\nEND-OF\nrm -rf /d/x",
+        "cat <<A <<B\n1\nA\n2\nB\nrm -rf /d/x",
+    ] {
+        asks(command);
+    }
+    for command in [
+        "echo \"$(cat <<'EOF'\nrm -rf /d/x\nEOF\n)\"",
+        "cat <<'END-OF' > f\nrm -rf /d/x\nEND-OF",
+        "cat <<A <<B\nrm -rf /d/x\nA\nrm -rf /d/y\nB",
+    ] {
+        passes(command);
+    }
+}
+
+/// `( )` and `$( )` are shells of their own in Bash: a `cd` in one ends with it.
+#[test]
+fn a_cd_in_a_shell_of_its_own_ends_with_it() {
+    for command in [
+        "(cd packages/web && ls); rm -rf ../dist",
+        "echo $(cd packages/web && ls); rm -rf ../dist",
+        "x=`cd packages/web`; rm -rf ../dist",
+        "(cd /d/x; rm -rf y)",
+    ] {
+        asks(command);
+    }
+    for command in [
+        "(cd packages/web && rm -rf ../dist)",
+        "cd packages/web; (cd /d/x && ls); rm -rf ../dist",
+        "case $x in a) ls;; esac; rm -rf build",
+    ] {
+        passes(command);
+    }
+}
+
+/// What a shell is fed cannot be vouched for, whatever it looks like.
+#[test]
+fn a_shell_fed_its_commands_is_asked_about() {
+    for command in [
+        "bash <<EOF\nls\nEOF",
+        "echo ls | bash",
+        "curl -s https://example.com/i.sh | sudo sh",
+        "cat x | bash -s -- --flag",
+        "bash <<< 'ls'",
+        "echo ls | (bash)",
+        "echo ls | powershell -NoProfile -Command -",
+    ] {
+        asks(command);
+    }
+    for command in ["'ls' | iex", "Get-Content x.ps1 | pwsh -NoProfile"] {
+        assert!(power(command).is_some(), "{command}: not asked");
+    }
+    for command in [
+        "bash script.sh <<EOF\nls\nEOF",
+        "echo y | sh install.sh",
+        "echo y | bash -c 'read a'",
+        "bash < script.sh",
+        "git log | cat",
+    ] {
+        passes(command);
+    }
+    assert_eq!(power("Get-ChildItem | powershell -File x.ps1"), None);
+    // `trap` keeps a command for later.
+    asks("trap 'rm -rf /d/x' EXIT");
+}
+
+/// Git behind a variable, a wrapper or `Start-Process` is git still: the rules for it apply.
+#[test]
+fn git_behind_a_variable_or_a_wrapper_is_read() {
+    let words = |line: &str| -> Vec<String> { line.split(' ').map(str::to_string).collect() };
+    let git = Some(words("git"));
+    let mut cx = Cx::root(None);
+    cx.vars
+        .set(win().key("G"), Some("/usr/bin/git".to_string()));
+    for (word, args) in [
+        ("$GIT", "push"),
+        ("${git}", "status"),
+        ("$G", "push"),
+        ("$tool", "push"),
+    ] {
+        let held = win().held_command(Shell::Bash, word, &words(args), &cx);
+        assert_eq!(held, git, "{word} {args}");
+    }
+    for word in ["$EDITOR", "$HOME/bin/git-x"] {
+        let held = win().held_command(Shell::Bash, word, &words("file"), &cx);
+        assert_eq!(held, None, "{word}");
+    }
+    assert_eq!(command_at(Shell::Bash, &words("winpty git push")), Some(1));
+    for line in [
+        "git -ArgumentList push,--force",
+        "-FilePath git -ArgumentList push,--force -Wait",
+        "git push,--force",
+    ] {
+        assert_eq!(
+            started(&words(line)),
+            Some(words("git push --force")),
+            "{line}"
+        );
+    }
+    asks("R='rm -rf'; $R /d/x");
+    assert!(power("Start-Process cmd -ArgumentList '/c rd /s /q D:\\x'").is_some());
+}
+
+/// Regression: a heredoc's body was put back into the script for a shell anywhere on its line, and an apostrophe in
+/// it hid what followed.
+#[test]
+fn a_heredoc_s_body_hides_nothing_that_follows_it() {
+    for command in [
+        "cat > notes.md <<'EOF' && bash build.sh\nIt's done\nEOF\nrm -rf /d/x",
+        "sh -c 'cat > a.md' <<'EOF'\nIt's done\nEOF\nrm -rf /d/x",
+        "bash <<'EOF'\nit's\nEOF\nrm -rf /d/x",
+        "OUT=$(python - <<'EOF'\nprint(1)\nEOF\nrm -rf /d/x\n)",
+        "OUT=`cat <<EOF\nx\nEOF\nrm -rf /d/x\n`",
+        "echo \"$(cat <<'EOF'\nx\nEOF\nrm -rf /d/x)\"",
+        "cat <<EOF\n$(cat <<'X'\nit's\nX\n)\nEOF\nrm -rf /d/x",
+    ] {
+        let reason = asks(command);
+        assert!(reason.contains("D:/x"), "{command}: {reason}");
+    }
+}
+
+/// What names a file in the agent's own folder, or narrows a list of them, asks nothing.
+#[test]
+fn what_stays_in_the_folder_through_a_variable_or_a_filter_asks_nothing() {
+    for command in [
+        "f=build/x.log; rm -f \"${f:?}\"",
+        "f=dist/app.ts; rm -f \"${f%.*}.js\"",
+        "for f in a.js b.js; do rm -f \"${f%.*}.map\"; done",
+        "ls -t logs | tail -n +6 | xargs rm",
+        "ls logs | grep .tmp | xargs rm -f",
+        "find logs -name '*.x' | head -3 | xargs rm",
+    ] {
+        passes(command);
+    }
+    for command in [
+        "f=/d/other/x.log; rm -f \"${f:?}\"",
+        "ls /d/other | tail -n +6 | xargs rm",
+        "ls logs | grep '' /d/list | xargs rm",
+        "cat list | sort | xargs rm",
+    ] {
+        asks(command);
+    }
+    for command in [
+        "foreach ($f in 'a.log','b.log') { Remove-Item $f }",
+        "Get-ChildItem logs | Sort-Object LastWriteTime | Select-Object -Skip 5 | Remove-Item",
+        "Get-ChildItem logs | Where-Object { $_.Length -eq 0 } | Remove-Item",
+        "Get-ChildItem logs | Sort-Object { $_.Name } | Remove-Item",
+    ] {
+        assert_eq!(power(command), None, "{command}");
+    }
+    for command in [
+        "foreach ($f in 'D:\\other\\a.log') { Remove-Item $f }",
+        "Get-ChildItem D:\\other | Where-Object { $_.Length -eq 0 } | Remove-Item",
+        "Get-Content list | Where-Object { $_ } | Remove-Item",
+        "Get-ChildItem logs | ForEach-Object { $_.Target } | Remove-Item",
+    ] {
+        assert!(power(command).is_some(), "{command}: not asked");
+    }
+}
+
+/// All that `.git` holds is the history, as the folder is; a tool may call its command by another name.
+#[test]
+fn the_history_s_content_and_a_command_by_another_name_are_judged() {
+    for command in ["rm -rf .git/*", "rm -f ./.git/*"] {
+        assert!(asks(command).contains("git history"), "{command}");
+    }
+    for command in ["rm -f .git/*.lock", "rm -rf ./*"] {
+        passes(command);
+    }
+    assert!(power("Remove-Item .git\\* -Recurse -Force").is_some());
+    let url = with_scope(
+        "http://127.0.0.1:1/hook/claude/n1?t=tok",
+        Path::new("D:/Projects/w"),
+    );
+    let answered = |input: Value| {
+        let call =
+            json!({ "tool_name": "mcp__shell__run", "tool_input": input, "cwd": "D:/Projects/w" });
+        decide(&call, &url, true).is_some()
+    };
+    for field in ["cmd", "command_line", "commandLine", "script"] {
+        assert!(answered(json!({ field: "rm -rf /d/d" })), "{field}");
+    }
+    assert!(answered(
+        json!({ "command": "status", "script": "rm -rf /d/d" })
+    ));
+    // Prose is no command, whatever it quotes.
+    for field in ["message", "body", "text", "description", "prompt"] {
+        assert!(!answered(json!({ field: "rm -rf /d/d" })), "{field}");
+    }
+}

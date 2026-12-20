@@ -21,7 +21,7 @@ use sha2::{Digest, Sha256};
 
 use super::browser_guard;
 use super::claude_settings::{self, HookLimits};
-use super::delete_guard::GUARDED_TOOLS;
+use super::delete_guard::guard_matcher;
 use super::engine_tools;
 use super::extensions::{self, ExtensionChoice, Places};
 use super::extras::{self, ClaudeExtras, Pick};
@@ -340,7 +340,7 @@ pub fn settings(guard_url: &str, manager: bool, added: Option<&Value>) -> Value 
         json!({
             "PreToolUse": [
                 { "matcher": ASKED_TOOLS.join("|"), "hooks": [hook] },
-                { "matcher": GUARDED_TOOLS.join("|"), "hooks": [hook] },
+                { "matcher": guard_matcher(), "hooks": [hook] },
                 { "matcher": mode_gate::MATCHER, "hooks": [hook] },
                 { "matcher": engine_tools::MATCHER, "hooks": [hook] },
             ],
@@ -759,7 +759,7 @@ mod tests {
             matchers(&settings),
             [
                 "Task|Agent|Workflow|Skill",
-                "Bash|PowerShell|EnterWorktree",
+                &guard_matcher(),
                 mode_gate::MATCHER,
                 "mcp__t3-code__.*"
             ]

@@ -15,11 +15,10 @@ pub enum Held {
 
 /// The calls a kit's hook hears for this, beside the shells: the engine's own tools are heard already, and
 /// dummyPlane's run unasked in every mode.
-pub const MATCHER: &str =
-    "Edit|MultiEdit|Write|NotebookEdit|WebFetch|WebSearch|mcp__(?!t3-code__|dummyplane__).*";
+pub const MATCHER: &str = "Edit|MultiEdit|Write|NotebookEdit|Monitor|WebFetch|WebSearch|mcp__(?!t3-code__|dummyplane__).*";
 
 const WRITES: [&str; 4] = ["Edit", "MultiEdit", "Write", "NotebookEdit"];
-const REACHES: [&str; 4] = ["Bash", "PowerShell", "WebFetch", "WebSearch"];
+const REACHES: [&str; 5] = ["Bash", "PowerShell", "Monitor", "WebFetch", "WebSearch"];
 
 /// What the hook of a call gets back while its chat is held; none for a call the mode leaves alone.
 pub fn pre_tool_use(json: &Value, held: Held) -> Option<Value> {
@@ -28,7 +27,9 @@ pub fn pre_tool_use(json: &Value, held: Held) -> Option<Value> {
     let outside = tool.starts_with("mcp__")
         && !tool.starts_with("mcp__dummyplane__")
         && !tool.starts_with("mcp__t3-code__");
-    if !writes && !REACHES.contains(&tool) && !outside {
+    // A tool nobody has named that is given a command runs one as a shell does.
+    let reaches = REACHES.contains(&tool) || !json["tool_input"]["command"].is_null();
+    if !writes && !reaches && !outside {
         return None;
     }
     let (decision, reason) = match held {
@@ -68,11 +69,14 @@ mod tests {
             "Edit",
             "Bash",
             "PowerShell",
+            "Monitor",
             "WebFetch",
             "mcp__tracker__create",
         ] {
             assert_eq!(decided(tool, Held::Asks).as_deref(), Some("ask"), "{tool}");
         }
+        let unnamed = json!({ "tool_name": "ANewTool", "tool_input": { "command": "ls" } });
+        assert!(pre_tool_use(&unnamed, Held::Plan).is_some());
         assert_eq!(decided("Write", Held::Edits), None);
         assert_eq!(decided("Bash", Held::Edits).as_deref(), Some("ask"));
         assert_eq!(decided("Write", Held::Plan).as_deref(), Some("deny"));
