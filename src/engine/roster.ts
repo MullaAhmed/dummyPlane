@@ -79,7 +79,8 @@ export function installRoster(): () => void {
     unfollow?.();
     unfollow = followStream(engineLink, {
       tag: "orchestration.subscribeShell",
-      payload: () => ({}),
+      // The fields that changed, not the chat's whole row each time: with ten chats at work, 145 KB of news became 33.
+      payload: () => ({ acceptShellDeltas: true }),
       onValue: (item) => {
         const before = shell;
         shell = applyShellItem(shell, item);
