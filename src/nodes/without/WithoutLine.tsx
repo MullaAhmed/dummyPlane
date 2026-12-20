@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { cn } from "@/lib/utils";
+import { HeaderButton } from "../terminal/NodeHeader";
 import type { TerminalPayload } from "../types";
 import { withoutMessages } from "./messages";
 import { showWhatWaits } from "./waitingAsked";
@@ -22,14 +23,23 @@ export interface Without {
 export const withoutOf = ({ wentWithout, withoutRefuses, withoutFault }: Pick<TerminalPayload, "wentWithout" | "withoutRefuses" | "withoutFault">): Without | undefined =>
   wentWithout ? { line: wentWithout, refuses: withoutRefuses === true, fault: withoutFault === true } : undefined;
 
+/** What is said of it: what happened, then the names and why. */
+function useWords({ line, refuses, fault }: Without) {
+  const t = useMessages(withoutMessages);
+  return {
+    lead: refuses ? t.lead.refuses : fault ? t.lead.fault : t.lead.waits,
+    detail: fault ? t.detail.fault(line) : refuses ? t.detail.refuses(line) : t.detail.waits(line),
+  };
+}
+
 /**
  * One line, for as long as it is true: the agent works, without something of its project. Quiet, unless what it lacks is
  * a check: that is a warning. Told to the person, as the agent was told. The press shows what waits, in the Library.
  */
-export function WithoutLine({ without: { line, refuses, fault }, className }: { without: Without; className?: string }) {
+export function WithoutLine({ without, className }: { without: Without; className?: string }) {
   const t = useMessages(withoutMessages);
-  const lead = refuses ? t.lead.refuses : fault ? t.lead.fault : t.lead.waits;
-  const detail = fault ? t.detail.fault(line) : refuses ? t.detail.refuses(line) : t.detail.waits(line);
+  const { lead, detail } = useWords(without);
+  const { line, refuses, fault } = without;
   const Icon = refuses ? TriangleAlert : PackageMinus;
   return (
     <div role="status" data-without={refuses ? "refuses" : fault ? "fault" : "waits"} className={cn("flex min-w-0 items-start gap-1.5 text-xs leading-5 text-dp-text-2", className)}>
@@ -48,6 +58,21 @@ export function WithoutLine({ without: { line, refuses, fault }, className }: { 
 export function WithoutBand({ payload, running }: { payload: TerminalPayload | undefined; running: boolean }) {
   const without = payload && running ? withoutOf(payload) : undefined;
   return without ? <Band without={without} /> : null;
+}
+
+/** On a minimized card, which has no room for the line: a check that is off alone, the rest waits until it is opened. */
+export function WithoutMark({ payload, running }: { payload: TerminalPayload; running: boolean }) {
+  const without = running ? withoutOf(payload) : undefined;
+  return without?.refuses ? <Mark without={without} /> : null;
+}
+
+function Mark({ without }: { without: Without }) {
+  const { lead, detail } = useWords(without);
+  return (
+    <HeaderButton label={`${lead}: ${detail}`} data-without-mark="" onClick={showWhatWaits} className="text-dp-wait hover:text-dp-wait">
+      <TriangleAlert />
+    </HeaderButton>
+  );
 }
 
 function Band({ without }: { without: Without }) {

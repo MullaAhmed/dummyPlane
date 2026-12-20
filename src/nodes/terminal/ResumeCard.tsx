@@ -38,7 +38,7 @@ export function ResumeCard(props: { nodeId: string; payload: TerminalPayload; st
         type="button"
         variant="ghost"
         className="-my-1 -ml-1.5 h-auto min-w-0 flex-1 justify-start gap-2 rounded-md px-1.5 py-1 text-left text-[length:inherit] font-normal whitespace-normal active:scale-100"
-        onClick={() => restartByHand(nodeId, () => relaunchTerminal(nodeId, payload, resume ? "resume" : "new"))}
+        onClick={() => void restartByHand(nodeId, () => relaunchTerminal(nodeId, payload, resume ? "resume" : "new"))}
       >
         <History className="size-4 shrink-0 text-dp-accent-ink" />
         <span className="min-w-0">

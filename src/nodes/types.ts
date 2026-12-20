@@ -148,9 +148,9 @@ export interface TerminalPayload {
   presetMissing?: PresetMissing[];
   /** What of the project's setup its latest launch went without, as the user had not approved it: said in its report. */
   wentWithout?: string;
-  /** One of them may refuse a call: what it checks is unchecked for this agent. */
+  /** With `wentWithout`, set and cleared with it (`nodes/wentWithout.ts`): one of them may refuse a call, and what it checks is unchecked for this agent. */
   withoutRefuses?: boolean;
-  /** The app could not read its own approvals, and left out all it could not tell. */
+  /** With `wentWithout`: the app could not read its own approvals, and left out all it could not tell. The user may well have approved it. */
   withoutFault?: boolean;
   /**
    * The launch settings its latest process started with, kept when it starts (`startSession`). Its process outlives
@@ -600,7 +600,11 @@ export function readTerminalPayload(raw: unknown): TerminalPayload | null {
   if (addDirs.length > 0) payload.addDirs = addDirs;
   const presetMissing = readPresetMissing(r.presetMissing);
   if (presetMissing) payload.presetMissing = presetMissing;
-  if (typeof r.wentWithout === "string" && r.wentWithout) payload.wentWithout = r.wentWithout;
+  if (typeof r.wentWithout === "string" && r.wentWithout) {
+    payload.wentWithout = r.wentWithout;
+    if (r.withoutRefuses === true) payload.withoutRefuses = true;
+    if (r.withoutFault === true) payload.withoutFault = true;
+  }
   const launched = readLaunchSettings(r.launched);
   if (launched) payload.launched = launched;
   const engine = readEngineChat(r.engine);

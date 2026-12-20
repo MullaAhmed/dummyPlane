@@ -313,16 +313,19 @@ describe("kits", () => {
   it("has a chat's next turn read none of the project's setup when its kit says so, and keeps what it goes without", async () => {
     const { nodesStore, terminalOf } = await import("@/store/nodes");
     nodesStore.setState({ nodes: { a: { workspaceId: "w", kind: "terminal", payload: { title: "a", agent: "claude", engine: { threadId: "t", model: "m", instance: "dp-1" } } } } as never });
-    const without = () => terminalOf(nodesStore.getState().nodes.a)?.wentWithout;
+    const without = () => {
+      const { wentWithout, withoutRefuses, withoutFault } = terminalOf(nodesStore.getState().nodes.a) ?? {};
+      return [wentWithout, withoutRefuses, withoutFault];
+    };
     const connection = new FakeConnection();
-    mocks.engineTurnKit.mockResolvedValueOnce({ ...kit("dp-held"), aloneIn: "C:/my code", without: 'hook "Stop"' });
+    mocks.engineTurnKit.mockResolvedValueOnce({ ...kit("dp-held"), aloneIn: "C:/my code", without: 'hook "Stop"', withoutRefuses: true, withoutFault: true });
     expect(await engine.turnKit(connection, "a", "dp-1", "C:/my code")).toBe("dp-held");
     expect(mocks.engineTurnKit).toHaveBeenCalledWith("a", "dp-1", "C:/my code");
     expect(JSON.stringify(connection.calls)).toContain("--plugin-dir C:/k/dp-held/skills --setting-sources user --add-dir 'C:/my code'");
-    expect(without()).toBe('hook "Stop"');
+    expect(without()).toEqual(['hook "Stop"', true, true]);
     mocks.engineTurnKit.mockResolvedValueOnce(kit("dp-1"));
     expect(await engine.turnKit(connection, "a", "dp-held", "C:/my code")).toBe("dp-1");
-    expect(without()).toBeUndefined();
+    expect(without()).toEqual([undefined, undefined, undefined]);
   });
 
   it("registers a launch's kit once, and again when its arguments change", async () => {

@@ -3,6 +3,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { TerminalPayload } from "@/nodes/types";
+import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { relaunchTerminal } from "./registry";
 import { ResumeCard } from "./ResumeCard";
@@ -18,6 +19,7 @@ let root: Root;
 
 beforeEach(() => {
   vi.mocked(relaunchTerminal).mockClear();
+  nodesStore.setState({ nodes: { n: { workspaceId: "w1", kind: "terminal", payload } as NodeRecord } });
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
