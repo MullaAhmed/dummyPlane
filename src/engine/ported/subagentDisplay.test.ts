@@ -19,7 +19,7 @@ describe("a sub-agent's words in one line", () => {
     const cut = (prefix: string, grapheme: string) => detailPreview({ status: "running", progress: `${prefix}${grapheme}${"x".repeat(9)}` });
     expect(cut("a".repeat(278), "\u{1F1FA}\u{1F1F8}")).toBe(`${"a".repeat(278)}…`);
     expect(cut("a".repeat(276), "\u{1F469}‍\u{1F4BB}")).toBe(`${"a".repeat(276)}…`);
-    expect(cut("a".repeat(279), "é")).toBe(`${"a".repeat(279)}…`);
+    expect(cut("a".repeat(279), "e\u0301")).toBe(`${"a".repeat(279)}…`);
   });
 
   it("lose Markdown's marks and keep their words", () => {
