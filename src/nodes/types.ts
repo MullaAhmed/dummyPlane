@@ -165,6 +165,8 @@ export interface TerminalPayload {
 export interface EngineChat {
   threadId: string;
   model: string;
+  /** The engine had the thread once: from then on, one it does not have was deleted, and is never launched anew. */
+  launched?: true;
 }
 
 /** A stored engine chat; undefined without its thread or its model, which a chat cannot run without. */
@@ -172,7 +174,7 @@ export function readEngineChat(raw: unknown): EngineChat | undefined {
   if (typeof raw !== "object" || raw === null) return undefined;
   const r = raw as Record<string, unknown>;
   if (typeof r.threadId !== "string" || !r.threadId || typeof r.model !== "string" || !r.model) return undefined;
-  return { threadId: r.threadId, model: r.model };
+  return { threadId: r.threadId, model: r.model, ...(r.launched === true ? { launched: true as const } : {}) };
 }
 
 /**
