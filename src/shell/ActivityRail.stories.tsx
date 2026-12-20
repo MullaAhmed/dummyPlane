@@ -34,6 +34,9 @@ type Story = StoryObj<typeof meta>;
 /** On a canvas: the Agents panel shown (its button pressed), one agent waits (the pip), unread news on the bell. */
 export const Waiting: Story = {};
 
+/** Over a picture: the capsule is a frosted pane. */
+export const OverPicture: Story = { globals: { ground: "aurora" } };
+
 /** Nobody waits, nothing unread. */
 export const Quiet: Story = {
   parameters: rail({ agents: EXAMPLE_AGENTS.filter((a) => a.state !== "waiting"), notifications: [] }),

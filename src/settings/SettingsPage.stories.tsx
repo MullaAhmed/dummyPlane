@@ -42,11 +42,11 @@ export const General: Story = { parameters: on("general") };
 /** An update is waiting. */
 export const GeneralUpdateAvailable: Story = { parameters: on("general", () => updatesStore.setState({ available: { version: "1.0.0", notes: "" } })) };
 
-/** Themes: the palettes. */
+/** Themes: the two themes, the background and the glass sliders. */
 export const Themes: Story = { parameters: on("themes") };
 
-/** Under Glass, the background and its Dim show too. */
-export const ThemesGlass: Story = { parameters: on("themes"), globals: { palette: "glass" } };
+/** Themes over a picture: the page is a frosted pane, and the background's Dim shows too. */
+export const ThemesOverPicture: Story = { parameters: on("themes"), globals: { ground: "aurora" } };
 
 /** Agents: what a launch starts, sub-agents, the model router. */
 export const Agents: Story = { parameters: on("agents") };

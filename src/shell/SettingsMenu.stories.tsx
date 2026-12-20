@@ -48,7 +48,7 @@ const openMenu: Story["play"] = async ({ canvasElement }) => {
 
 /** The gear alone. */
 export const Closed: Story = {};
-/** The palettes, the four switches on, then every setting. */
+/** The two themes, the four switches on, then every setting. */
 export const Open: Story = { play: openMenu };
 /** The switches off. */
 export const SwitchesOff: Story = { parameters: switches(false), play: openMenu };

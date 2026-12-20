@@ -4,7 +4,7 @@ import { found } from "@sb/fixtures/agentsArea";
 import { AgentRow } from "./AgentRow";
 import { remoteStore } from "./remoteControl";
 
-/** Rows as they stand in the Agents panel, on its width. */
+/** Rows as they stand in the sessions sidebar, on its width. */
 function Rows({ ids, showAgent, trailing }: { ids: readonly string[]; showAgent?: boolean; trailing?: string }) {
   return (
     <div className="dp-glass-strong w-84 rounded-xl p-2">
