@@ -8,6 +8,10 @@ export const pullsMessages = defineMessages({
   number: (n: number) => `#${n}`,
   states: { open: "Open", draft: "Draft", merged: "Merged", closed: "Closed", unread: "Not read yet" },
   untitled: "Not read yet",
+  /** On a chat's row in the list: said to a screen reader before the number. */
+  pull: "Pull request",
+  rowTitle: (n: number, state: string) => `Pull request #${n}, ${state.toLowerCase()}`,
+  others: (n: number) => `+${n}`,
   intoBranch: (head: string, base: string) => `${head} → ${base}`,
   openOn: (host: string) => `Open on ${host}`,
   github: "GitHub",

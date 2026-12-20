@@ -164,3 +164,14 @@ describe("the chat list", () => {
     expect(actions.showArchive).toHaveBeenCalledExactlyOnceWith(false);
   });
 });
+
+describe("a chat's pull request on its row", () => {
+  it("says the number and the state, in a word where the row has a line for it", async () => {
+    await draw({ pulls: { busy: { number: 42, state: "open", others: 2 }, a: { number: 7, state: "merged", others: 0 } } });
+    const mark = (id: string) => row(id).querySelector("[data-row-pull]");
+    expect(mark("busy")?.textContent).toBe("Pull request#42Open+2");
+    expect(mark("busy")?.getAttribute("title")).toBe("Pull request #42, open");
+    expect(mark("a")?.textContent).toBe("Pull request#7Merged");
+    expect(mark("b")).toBeNull();
+  });
+});
