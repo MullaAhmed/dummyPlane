@@ -9,6 +9,14 @@ export const engineMessages = defineMessages({
   notSent: "The chat did not take the message",
   /** A message cut on its way, which the engine turned out not to have: it is back in the field, or waits in the chat. */
   notArrived: "The connection to the engine was lost, and your message did not arrive",
+  /** Why a file does not go with a message. */
+  files: {
+    empty: "The file is empty",
+    tooLarge: (megabytes: number) => `A file can be ${megabytes} MB at most`,
+    pictureTooLarge: (megabytes: number) => `A picture can be ${megabytes} MB at most`,
+    cut: "The transfer was cut",
+    refused: (status: number) => `The engine refused the file (${status})`,
+  },
   /** Going back to a message while a turn runs. */
   stopFirst: "Stop the agent first",
   /** A change asked for while the engine is being reached again. */
