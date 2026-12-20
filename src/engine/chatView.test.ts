@@ -109,6 +109,20 @@ describe("what the approval and rewind rules read", () => {
   });
 });
 
+describe("the thread's own record", () => {
+  it("is the engine's newest, from the snapshot and from any news that carries it whole", () => {
+    const thread = { id: "t", projectId: "p", title: "One", worktreePath: null };
+    const opened = apply(emptyChat, { kind: "snapshot", snapshotSequence: sequence, projection: { thread, subagents: [{ id: "n1", childThreadId: "c1" }] } });
+    expect(opened.records.thread).toEqual(thread);
+    expect(opened.records.subagents).toEqual({ n1: { id: "n1", childThreadId: "c1" } });
+    const moved = apply(opened, event("thread.metadata-updated", { ...thread, worktreePath: "C:/w" }), event("subagent.updated", { id: "n1", childThreadId: "c1", status: "completed" }));
+    expect(moved.records.thread).toMatchObject({ worktreePath: "C:/w" });
+    expect(moved.records.subagents.n1).toMatchObject({ status: "completed" });
+    // One that says a part only is not the thread.
+    expect(apply(moved, event("thread.visit-recorded", { threadId: "t", visitedAt: at(1) })).records.thread).toBe(moved.records.thread);
+  });
+});
+
 describe("opening a very long chat", () => {
   it("does not take longer and longer with each step", () => {
     const projection = (count: number) => ({

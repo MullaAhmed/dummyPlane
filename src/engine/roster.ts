@@ -1,3 +1,4 @@
+import { createStore } from "zustand";
 import { nodesStore, terminalOf } from "@/store/nodes";
 import { approvalLine, forgetChat, reflectChat, type ChatAgentState } from "./agentState";
 import { chatStore } from "./chatStore";
@@ -6,6 +7,9 @@ import { engineLink } from "./link";
 import { isSettled } from "./reducer";
 import { applyShellItem, emptyShell, type ChatRow, type Shell } from "./shell";
 import type { EngineLink } from "./supervisor";
+
+/** The engine's list as it stands, for whatever shows or sorts chats (part 2 and on). Fed while `installRoster` runs. */
+export const shellStore = createStore<{ shell: Shell }>()(() => ({ shell: emptyShell }));
 
 const NOTHING: ChatAgentState = { status: null, activity: null };
 const STOPPED: ChatAgentState = { status: "stopped", activity: null };
@@ -54,6 +58,7 @@ export function installRoster(): () => void {
       onValue: (item) => {
         const before = shell;
         shell = applyShellItem(shell, item);
+        if (shell !== before) shellStore.setState({ shell });
         // Something was missed: the list is read again, whole.
         if (shell.missed && !before.missed) follow();
         else if (shell.rows !== before.rows || before.sequence < 0) tell();
@@ -93,5 +98,6 @@ export function installRoster(): () => void {
   return () => {
     for (const stop of unhear) stop();
     unfollow?.();
+    shellStore.setState({ shell: emptyShell });
   };
 }

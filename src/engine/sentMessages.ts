@@ -92,6 +92,12 @@ export function sendAgain(state: Sending, messageId: string): { state: Sending; 
   return { state: next, message: next.sent.find((message) => message.messageId === messageId) ?? null };
 }
 
+/** Drops a message that did not arrive, for good. */
+export function discard(state: Sending, messageId: string): Sending {
+  const sent = state.sent.filter((message) => message.messageId !== messageId || message.state !== "failed");
+  return sent.length === state.sent.length ? state : { ...state, sent };
+}
+
 /** A queued message open for editing. `before` is its text when the edit began. */
 export interface QueuedEdit {
   messageId: string;

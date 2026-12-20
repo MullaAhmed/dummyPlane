@@ -16,6 +16,8 @@ export interface ChatMessage {
   text: string;
   streaming: boolean;
   pending?: true;
+  /** It did not reach the engine, and waits here to be sent again or dropped. Still `pending` too: the engine has no such message. */
+  unsent?: true;
   run: number;
   at: number;
 }
@@ -91,6 +93,9 @@ export interface ChatRecords {
   requests: Record<string, Raw>;
   checkpoints: Record<string, Raw>;
   plans: Record<string, Raw>;
+  subagents: Record<string, Raw>;
+  /** The thread's own record: its worktree, its pull requests, who started it. Null until the engine has the thread. */
+  thread: Raw | null;
 }
 
 export interface ChatState {
@@ -133,7 +138,7 @@ export const emptyChat: ChatState = {
   entries: [],
   unbegun: [],
   places: {},
-  records: { items: {}, requests: {}, checkpoints: {}, plans: {} },
+  records: { items: {}, requests: {}, checkpoints: {}, plans: {}, subagents: {}, thread: null },
   approvals: {},
   prompts: {},
   requestRuns: {},
@@ -335,7 +340,7 @@ function asked(item: Rec): { requestId: string; prompt?: string; runId?: string 
   return requestId ? { requestId, prompt: str(item.prompt), runId: str(item.runId) } : null;
 }
 
-const withRecord = (state: ChatState, kind: keyof ChatRecords, payload: Rec): ChatState => {
+const withRecord = (state: ChatState, kind: Exclude<keyof ChatRecords, "thread">, payload: Rec): ChatState => {
   const id = str(payload.id);
   return id ? { ...state, records: { ...state.records, [kind]: { ...state.records[kind], [id]: payload } } } : state;
 };
@@ -416,8 +421,11 @@ function withEvent(state: ChatState, event: Rec): ChatState {
       return withRecord(state, "checkpoints", payload);
     case "plan.updated":
       return withRecord(state, "plans", payload);
+    case "subagent.updated":
+      return withRecord(state, "subagents", payload);
     default:
-      return state;
+      // Most news of the thread itself (renamed, pinned, settled, its pull requests read again) carry it whole.
+      return str(event.type)?.startsWith("thread.") && str(payload.id) && str(payload.projectId) ? { ...state, records: { ...state.records, thread: payload } } : state;
   }
 }
 
@@ -460,7 +468,14 @@ export function fromSnapshot(previous: ChatState, projection: Rec, snapshotSeque
     places,
     prompts,
     requestRuns,
-    records: { items: byId(items), requests: byId(records(projection.runtimeRequests)), checkpoints: byId(records(projection.checkpoints)), plans: byId(records(projection.plans)) },
+    records: {
+      items: byId(items),
+      requests: byId(records(projection.runtimeRequests)),
+      checkpoints: byId(records(projection.checkpoints)),
+      plans: byId(records(projection.plans)),
+      subagents: byId(records(projection.subagents)),
+      thread: rec(projection.thread) ?? null,
+    },
   };
   const unplaced: Rec[] = [];
   for (const [id, payload] of messages) {
@@ -521,6 +536,15 @@ export function withStopFailed(state: ChatState, runId: string): ChatState {
 export function withSendFailed(state: ChatState, id: string): ChatState {
   return { ...state, entries: state.entries.filter((entry) => entry.id !== id) };
 }
+
+/** A send that did not reach the engine, whose message stays in view: something else is being written in the field. */
+export function withUnsent(state: ChatState, id: string): ChatState {
+  return { ...state, entries: state.entries.map((entry) => (entry.id === id && entry.kind === "message" ? { ...entry, unsent: true as const } : entry)) };
+}
+
+/** The engine holds this message: it echoed it, or a snapshot has it. */
+export const holdsMessage = (state: ChatState, id: string) =>
+  state.unbegun.some((message) => message.id === id) || state.entries.some((entry) => entry.id === id && entry.kind === "message" && !entry.pending);
 
 export function withError(state: ChatState, message: string): ChatState {
   return { ...state, errors: [...state.errors, message].slice(-3) };
