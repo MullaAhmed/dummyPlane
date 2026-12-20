@@ -274,8 +274,8 @@ mod tests {
             assert_eq!(sifted(&mut settings), Vec::<String>::new(), "{role:?}");
             let choices = json!({ "skillOverrides": { "a": "off" }, "enabledPlugins": { "a@b": false }, "outputStyle": "default" });
             let grants = Grants {
-                permission: None,
                 linear: true,
+                ..Grants::default()
             };
             let file = write_with(
                 dir.path(),
@@ -286,6 +286,7 @@ mod tests {
                 grants,
                 Some(&choices),
                 Some("dark"),
+                None,
             );
             let mut settings: Value =
                 serde_json::from_slice(&std::fs::read(file.unwrap()).unwrap()).unwrap();

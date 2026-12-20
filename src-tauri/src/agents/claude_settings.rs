@@ -797,7 +797,7 @@ mod tests {
                 ..Grants::default()
             };
             let dir = Path::new(&dir);
-            write_with(dir, node, URL, Role::Agent, None, grants, None, None).unwrap();
+            write_with(dir, node, URL, Role::Agent, None, grants, None, None, None).unwrap();
         }
         // A project full of values Claude does not take, read as a launch reads it: its status line and its choices.
         let dir = Path::new(&dir);
@@ -823,7 +823,7 @@ mod tests {
             url: STATUS_URL.into(),
             config: dir.join("curl.cfg"),
             bash: PathBuf::from("bash"),
-            user: status_line_for(&project, None),
+            user: status_line_for(&project, None, None),
         };
         let grants = Grants {
             claude: Some((2, 1, 353)),
@@ -838,6 +838,7 @@ mod tests {
             status,
             grants,
             patch.as_ref(),
+            None,
             None,
         )
         .unwrap();

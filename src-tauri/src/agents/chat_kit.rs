@@ -1265,6 +1265,7 @@ mod tests {
             manager: false,
             project: None,
             choices: None,
+            held: None,
         };
         fs::create_dir_all(&kits).unwrap();
         link(&kits.join(spec.id()), &theirs);
