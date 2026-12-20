@@ -83,18 +83,23 @@ It starts without what waits, and only that where its program allows. Nothing is
 
 | Program | What waits | How it is held, for that agent only |
 |---|---|---|
-| Claude Code 2.1.353 | a skill, a command | `skillOverrides: off` in its `--settings`. Seen: gone from the list |
-| | a subagent | `Agent(<name>)` denied. Seen: its name is still listed. That it is refused when called is not checked yet |
-| | a server of `.mcp.json` | `disabledMcpjsonServers`. Seen: not started |
-| | a setting or a hook | `--setting-sources user`. Seen: of the project, no hook, setting, skill, command, subagent or server loads, nor `CLAUDE.md`, which the app then passes itself. No finer way exists. While the local file is approved, `user,local` keeps it: seen, its hooks run |
-| Codex 0.175.0 | a skill | `-c skills.config=[{path=…, enabled=false}]`. Seen: gone from its prompt |
-| | anything else | `-c projects={'<folder>'={trust_level="untrusted"}}`. Seen, even where your own settings trust the folder: no config, server or hook loads, nor `AGENTS.md`, passed by the app. Its rules: not checked yet |
+| Claude Code 2.1.353 | a skill, a command | `skillOverrides: off` in its `--settings`. The model is not told of it |
+| | a subagent | `Agent(<name>)` denied. The model is not told of it, and a call to it is refused, even with permissions bypassed |
+| | a server of `.mcp.json` | `disabledMcpjsonServers`. Not started |
+| | a setting or a hook | `--setting-sources user`: nothing of the project loads, its skills and `CLAUDE.md` included (the app then passes `CLAUDE.md` itself). No finer way exists. With `user,local` the local file stays, its hooks too: only while that file is approved |
+| Codex 0.175.0 | a skill | `-c skills.config=[{path=…, enabled=false}]`. Gone from its prompt |
+| | anything else | `-c projects={'<folder>'={trust_level="untrusted"}}`: no config, server, hook or rule of the project, nor `AGENTS.md` (passed by the app), even where your own settings trust the folder. Your own rules stay. **Its skills still load,** so each is turned off as above |
 | Gemini CLI | anything | Its untrusted mode also cuts the app's own tools: it **does not start** until you answer |
 | Grok Build | anything | No flag found that holds a folder for one start: it **does not start** until you answer |
 
-"Seen" is from a scratch project, without a model call, in print mode. Interactive sessions are to be
-checked in the real app. So are engine chats: the engine passes its own `--setting-sources`, and the last one on the line wins. Gemini and Grok are
-not on this PC: their rows are from their documentation.
+**How this is known.** Claude Code and Codex: run in scratch projects against a stand-in for the model on this PC, no login. Claude
+Code does the same in an interactive terminal as in print mode, all five rows of it. Gemini and Grok are not on this PC: their rows
+are from their documentation. Still to check in the real app: engine chats, as the engine passes its own `--setting-sources`.
+
+**What holding Codex back adds:**
+- In a terminal, Codex shows a screen of its own at each such start ("Open restricted", one key). No flag found that skips it.
+- It asks before more commands, unless the app passes the permission mode itself, which it then must.
+- Codex also asks you to review a project's new or changed hooks by itself, so a hook approved here may be asked about twice.
 
 ### What it costs you
 
