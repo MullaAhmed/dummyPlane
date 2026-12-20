@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use serde_json::{Value, json};
 
-use super::delete_guard::guard_matcher;
+use super::delete_guard::{guard_matcher, own};
 use super::hooks_server::{ASKED_TOOLS, manager_hook_url, valid_node_id};
 use crate::library::carry::laid_over;
 use crate::library::hold::ClaudeHold;
@@ -81,6 +81,13 @@ pub fn settings_json(url: &str, role: Role) -> Value {
         // A fleet or a Manager does not code itself, nor run commands in the user's folder: neither
         // of the shells Claude has on Windows, Bash and PowerShell.
         permissions["deny"] = json!(READ_ONLY_DENIED);
+    }
+    // Claude's file tools leave the app's own folders alone; its commands are the guard's (`delete_guard::own`).
+    let own = own::deny_rules(own::folders());
+    if !own.is_empty() {
+        let mut deny = permissions["deny"].as_array().cloned().unwrap_or_default();
+        deny.extend(own.into_iter().map(Value::from));
+        permissions["deny"] = Value::Array(deny);
     }
     // A Manager has no spawn_agent: its question says so, and is answered with the queue instead.
     let pre_tool = if role == Role::Manager {

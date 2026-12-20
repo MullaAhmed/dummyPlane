@@ -59,6 +59,7 @@ use super::hooks_server::{ASKED_TOOLS, valid_node_id};
 
 mod forms;
 mod git;
+pub mod own;
 mod shell;
 mod vars;
 mod worktrees;
@@ -383,6 +384,7 @@ fn judge_command(
     if windows {
         guard.env = process_env();
     }
+    guard.guard_own(own::folders());
     let mut kept: Option<Verdict> = None;
     for (shell, command) in readings {
         if let Some(verdict) = guard.check(*shell, command, &on_disk)
@@ -835,6 +837,8 @@ struct Guard {
     checkout: Option<String>,
     /// The node the session runs in: whose worktrees are its own (`in_own_worktree`).
     node: Option<String>,
+    /// The app's own folders (`own`).
+    own: Vec<String>,
 }
 
 impl Guard {
@@ -859,6 +863,7 @@ impl Guard {
             nest: Cell::new(0),
             checkout: None,
             node: None,
+            own: Vec::new(),
         };
         let absolute = |guard: &Guard, text: Option<&str>| match guard.resolve(text?, None) {
             Resolved::Path { path, glob: false } => Some(path),
@@ -1471,6 +1476,7 @@ impl Guard {
         };
         let mut cx = Cx::root(self.cwd.clone());
         self.scan(shell, command, &mut cx, 0, &mut run);
+        self.own_named(command, &mut run);
         if run.over {
             run.found.add(unread(self.unattended));
         }
@@ -1523,6 +1529,7 @@ impl Guard {
                 }
                 _ => {}
             }
+            self.own_files(shell, &statement, cx, run);
             let fed = upstream.as_ref().filter(|_| statement.piped);
             self.command(shell, &statement.words, fed, cx, depth, false, run);
             if run.over {

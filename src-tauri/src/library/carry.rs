@@ -33,7 +33,7 @@ fn anywhere(rule: &Value, root: &str) -> Value {
 }
 
 /// A folder as a permission rule names it from anywhere: `//c/work/project`.
-fn rule_root(folder: &Path) -> String {
+pub(crate) fn rule_root(folder: &Path) -> String {
     let path = folder.to_string_lossy().replace('\\', "/");
     let path = path.trim_end_matches('/');
     match path.split_once(':') {

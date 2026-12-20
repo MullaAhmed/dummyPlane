@@ -225,6 +225,13 @@ pub fn setup(app: &AppHandle) -> tauri::Result<()> {
     // The sessions that took the past run's copies of the project's skills ended with it.
     let skills_dir = app.path().app_data_dir()?.join("skills-plugin");
     skills::clear_sessions(&skills_dir);
+    // Before anything writes settings or judges a command.
+    delete_guard::own::protect(vec![
+        app.path().app_local_data_dir()?.join("engine-programs"),
+        app.path().app_data_dir()?.join("engine"),
+        hooks_dir.clone(),
+        mcp_dir.clone(),
+    ]);
     if let Some(home) = codex_profile::codex_home() {
         codex_profile::clear(&home);
     }

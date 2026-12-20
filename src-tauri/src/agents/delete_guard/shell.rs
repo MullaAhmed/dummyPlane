@@ -17,6 +17,8 @@ pub(super) struct Statement {
     pub piped: bool,
     /// A heredoc or a here-string is its input.
     pub text_in: bool,
+    /// The files its redirections name.
+    pub files: Vec<String>,
 }
 
 /// The words of the marks that stand where a Bash shell of its own starts and ends.
@@ -32,6 +34,7 @@ impl Statement {
             words: vec![word.to_string()],
             piped: false,
             text_in: false,
+            files: Vec::new(),
         }
     }
 }
@@ -72,6 +75,7 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
     // The statement being read was fed by a pipe.
     let mut piped = false;
     let mut text_in = false;
+    let mut files: Vec<String> = Vec::new();
     let mut no_end = NoEnd::default();
     let mut chars = command.chars().peekable();
     let (escape, backslash_escapes) = match shell {
@@ -86,7 +90,7 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
             if in_word {
                 let done = std::mem::take(&mut word);
                 if std::mem::take(&mut skip) {
-                    // dropped
+                    files.push(done);
                 } else {
                     words.push(done);
                 }
@@ -109,11 +113,12 @@ fn statements_in(shell: Shell, command: &str, nest: u8) -> Vec<Statement> {
                     statements.push(Statement::mark(LEAVE));
                 }
             }
-            if !words.is_empty() {
+            if !words.is_empty() || !files.is_empty() {
                 statements.push(Statement {
                     words: std::mem::take(&mut words),
                     piped,
                     text_in: std::mem::take(&mut text_in),
+                    files: std::mem::take(&mut files),
                 });
                 piped = $pipe;
             } else if $pipe {
