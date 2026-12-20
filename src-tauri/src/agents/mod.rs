@@ -7,6 +7,7 @@ pub mod codex_profile;
 pub mod codex_usage;
 pub mod delete_guard;
 pub mod engine;
+pub mod engine_fetch;
 pub mod extensions;
 pub mod extras;
 pub mod forked_skills;

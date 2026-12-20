@@ -83,7 +83,10 @@ class Client implements EngineConnection {
   private isClosed = false;
   private closeText = "";
 
-  constructor(private readonly ws: WebSocketLike) {}
+  constructor(
+    private readonly ws: WebSocketLike,
+    readonly url: string,
+  ) {}
 
   get closed(): boolean {
     return this.isClosed;
@@ -309,7 +312,7 @@ export async function connectEngine(url: string, token: string, deps: EngineClie
       reject(new EngineCallError(`The engine's WebSocket would not start: ${errorText(error)}`, error));
       return;
     }
-    const client = new Client(ws);
+    const client = new Client(ws, base);
     let opened = false;
     // All four handlers are set now, not on open: a frame can arrive in the same tick as the open.
     ws.onopen = () => {

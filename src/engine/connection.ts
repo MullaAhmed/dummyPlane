@@ -11,6 +11,8 @@ export interface EngineConnection {
   onClose(listener: (reason: string) => void): () => void;
   close(): void;
   readonly closed: boolean;
+  /** Where the engine answers over HTTP, for the files it is sent. */
+  readonly url?: string;
 }
 
 export interface EngineStream {

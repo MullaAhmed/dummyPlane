@@ -68,6 +68,8 @@ pub fn run() {
         // The corner widget follows the main window: shown while it is minimized.
         .on_window_event(widget::on_window_event)
         .setup(|app| {
+            // Before the window, whose page asks for the engine as soon as it loads.
+            app.manage(commands::engine::depot(app.handle())?);
             // Built here, not from the config, for what the config cannot say: the
             // page reads the clipboard without WebView2's prompt, since the radial
             // menu's Coller has no Ctrl+V to carry it; and, on Windows only, the
@@ -135,6 +137,7 @@ pub fn run() {
             commands::background::read_background,
             commands::background::remove_background,
             commands::engine::engine_start,
+            commands::engine::engine_get,
             commands::engine::engine_bind_chat,
             commands::engine::engine_unbind_chat,
             commands::output_image::read_output_image,

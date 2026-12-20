@@ -41,7 +41,7 @@ export interface RewindTarget {
   to: { scopeId: string; checkpointId: string };
   /** `to` is the chat's baseline: nothing of the chat is left before it. */
   start: boolean;
-  /** The files can be restored too. */
+  /** The files can be restored too: only in a chat with a worktree of its own, the engine refuses the whole rewind elsewhere. */
   files: boolean;
 }
 
@@ -52,10 +52,12 @@ export interface PlanStep {
 }
 
 /** By message id. A message that cannot be edited is not in it. */
-export function rewindTargets({ runs, checkpoints, turnItems }: {
+export function rewindTargets({ runs, checkpoints, turnItems, worktreePath }: {
   runs: readonly RewindRun[];
   checkpoints: readonly RewindCheckpoint[];
   turnItems: readonly RewindTurnItem[];
+  /** The chat's own worktree; null when it works in the project's folder. */
+  worktreePath: string | null;
 }): Record<string, RewindTarget> {
   // A tracked repository's checkpoints close no run. The chat's own scope does, or is the one the engine names `root`
   // when no run of it has a checkpoint yet (a first run stopped early).
@@ -92,7 +94,7 @@ export function rewindTargets({ runs, checkpoints, turnItems }: {
     const checkpoint = before === 0 ? baseline : closing.get(before ?? null);
     if (!checkpoint) continue;
     const to = { scopeId: checkpoint.scopeId, checkpointId: checkpoint.id };
-    targets[messageId] = { runId: run.id, to, start: before === 0, files: checkpoint.status === "ready" };
+    targets[messageId] = { runId: run.id, to, start: before === 0, files: checkpoint.status === "ready" && worktreePath !== null };
   }
   return targets;
 }

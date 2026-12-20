@@ -1,0 +1,195 @@
+// @vitest-environment happy-dom
+import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from "vitest";
+import type { TerminalPayload } from "@/nodes/types";
+import { nodesStore } from "@/store/nodes";
+import { answerQuestion, dismissQuestion, rewindChat, secretsAsked, sendSecret } from "./chatAnswers";
+import { answerChat, closeChat, openChat, sendDraft, stopChat } from "./chatSession";
+import { chatOf, chatStore } from "./chatStore";
+import { rewindable, waitingOn } from "./chatView";
+import { EngineCallError } from "./connection";
+import { FakeConnection } from "./ported/fakeConnection";
+import { superviseEngine, type EngineSupervisor } from "./supervisor";
+
+vi.mock("@excalidraw/excalidraw", () => ({}));
+const mocks = vi.hoisted(() => ({ link: null as unknown }));
+vi.mock("./link", () => ({
+  get engineLink() {
+    return mocks.link;
+  },
+}));
+vi.mock("./engine", () => ({ ensureProject: () => Promise.resolve("project-1"), modelSelection: (model: string) => ({ instanceId: "claudeAgent", model }) }));
+vi.mock("@/ipc/engine", () => ({ engineBindChat: () => Promise.resolve(), engineUnbindChat: () => Promise.resolve(), engineStart: vi.fn() }));
+
+const PAYLOAD = { agent: "claude", cwd: "C:/Work/example-project", engine: { threadId: "t1", model: "claude-sonnet-5-5" } } as unknown as TerminalPayload;
+const thread = (more = {}) => ({ id: "t1", projectId: "project-1", worktreePath: "C:/w", ...more });
+const run = (ordinal: number, status = "completed") => ({ id: `run-${ordinal}`, ordinal, status, startedAt: "2026-06-20T00:00:00.000Z" });
+const said = (ordinal: number) => ({ id: `item-${ordinal}`, type: "user_message", messageId: `m-${ordinal}`, runId: `run-${ordinal}`, ordinal: ordinal * 1_000_000 + 1, inputIntent: ordinal === 1 ? "turn_start" : "queued_turn", status: "completed" });
+const message = (ordinal: number) => ({ id: `m-${ordinal}`, role: "user", text: `Question ${ordinal}`, runId: `run-${ordinal}` });
+const root = "checkpoint-scope:thread:t1:name:root";
+const checkpoint = (ordinal: number, status = "ready") => ({ id: `cp-${ordinal}`, scopeId: root, runId: ordinal ? `run-${ordinal}` : null, appRunOrdinal: ordinal || null, ordinalWithinScope: ordinal, status });
+const approval = (id: string, more = {}) => ({ id, kind: "command", status: "pending", responseCapability: { type: "live", supportsFeedback: true }, ...more });
+
+let connection: FakeConnection;
+let call: MockInstance<FakeConnection["call"]>;
+let sequence: number;
+const commands = (): Record<string, unknown>[] => (call.mock.calls as unknown as [string, Record<string, unknown>][]).map(([tag, { commandId: _id, threadId: _thread, ...rest }]) => ({ tag, ...rest }));
+const news = (type: string, payload: object, runId?: string) => connection.streams[0].give({ kind: "event", sequence: ++sequence, event: { type, runId, payload } });
+
+async function open(projection: object) {
+  openChat("n1", PAYLOAD);
+  await vi.waitFor(() => expect(connection.streams).toHaveLength(1));
+  connection.streams[0].give({ kind: "snapshot", snapshotSequence: (sequence = 1), projection: { thread: thread(), ...projection } });
+  await vi.waitFor(() => expect(chatStore.getState().links.n1).toEqual({ state: "ready" }));
+}
+const twoTurns = { runs: [run(1), run(2)], messages: [message(1), message(2)], turnItems: [said(1), said(2)], checkpoints: [checkpoint(0), checkpoint(1), checkpoint(2)] };
+
+beforeEach(() => {
+  connection = new FakeConnection();
+  call = vi.spyOn(connection, "call");
+  mocks.link = superviseEngine({ connect: () => Promise.resolve(connection), probe: () => Promise.resolve(), isBlocked: () => false });
+  nodesStore.setState({ nodes: { n1: { workspaceId: "w1", kind: "terminal", payload: PAYLOAD } } });
+});
+
+afterEach(() => {
+  closeChat("n1");
+  (mocks.link as EngineSupervisor).release();
+  nodesStore.setState({ nodes: {} });
+});
+
+describe("what a chat waits on the person for", () => {
+  it("offers what the agent can still be told, and not what a settled run left behind", async () => {
+    await open({ runs: [run(1, "interrupted"), run(2, "running")], runtimeRequests: [approval("old"), approval("now"), approval("gone", { responseCapability: { type: "not_resumable" } })] });
+    news("turn-item.updated", { id: "i1", type: "approval_request", requestId: "old", runId: "run-1", prompt: "rm old" });
+    news("turn-item.updated", { id: "i2", type: "approval_request", requestId: "now", runId: "run-2", prompt: "ls" });
+    expect(waitingOn("t1", chatOf("n1")).approvals).toEqual([expect.objectContaining({ requestId: "now", prompt: "ls", supportsFeedback: true })]);
+  });
+
+  it("is told yes for this once, yes for the chat, or no with the person's words", async () => {
+    await open({ runs: [run(1, "running")], runtimeRequests: [approval("r1")] });
+    await answerChat("n1", "r1", "accept");
+    await answerChat("n1", "r1", "acceptForSession");
+    await answerChat("n1", "r1", "decline", "Use the other folder");
+    expect(commands().map(({ decision, feedback }) => [decision, feedback])).toEqual([["accept", undefined], ["acceptForSession", undefined], ["decline", "Use the other folder"]]);
+  });
+
+  it("answers a question by its id, or lets it go", async () => {
+    await open({ runs: [run(1, "running")] });
+    await expect(answerQuestion("n1", "q1", { next: "continue" })).resolves.toBe(true);
+    await expect(dismissQuestion("n1", "q1")).resolves.toBe(true);
+    expect(commands()).toEqual([
+      { tag: "orchestration.dispatchCommand", type: "runtime-request.respond", requestId: "q1", answers: { next: "continue" } },
+      { tag: "orchestration.dispatchCommand", type: "thread.user-input.dismiss", requestId: "q1" },
+    ]);
+  });
+
+  it("declines what is asked before a new message goes, and keeps the message when it cannot", async () => {
+    await open({ runs: [run(1, "running")], runtimeRequests: [approval("r1"), approval("r2")] });
+    chatStore.getState().setDraft("n1", "Do it another way");
+    call.mockRejectedValueOnce(new EngineCallError("no"));
+    await expect(sendDraft("n1")).resolves.toBe(false);
+    expect(chatStore.getState().drafts.n1).toBe("Do it another way");
+    call.mockClear();
+    await expect(sendDraft("n1")).resolves.toBe(true);
+    expect(commands().map(({ type, requestId, decision }) => [type, requestId, decision])).toEqual([
+      ["runtime-request.respond", "r1", "decline"],
+      ["runtime-request.respond", "r2", "decline"],
+      ["message.dispatch", undefined, undefined],
+    ]);
+  });
+});
+
+describe("a stop", () => {
+  it("holds what waits its turn: the next message does not start by itself right after", async () => {
+    await open({ runs: [run(1, "running"), run(2, "queued")] });
+    await stopChat("n1");
+    expect(commands()).toEqual([{ tag: "orchestration.dispatchCommand", type: "run.interrupt", runId: "run-1", holdQueue: true }]);
+  });
+});
+
+describe("a secret the agent asks for", () => {
+  const asked = { id: "s1", type: "secret_request", runId: "run-1", ordinal: 1_000_002, label: "Key", reason: "To deploy", delivery: "file", secretStatus: "pending", status: "running" };
+
+  it("is listed with its state, and answered by a call of its own", async () => {
+    await open({ runs: [run(1, "running")], turnItems: [asked, { ...asked, id: "s2", secretStatus: "saved", fields: [{ name: "user", label: "User", secret: false }, { label: "no name" }] }] });
+    expect(secretsAsked(chatOf("n1"))).toEqual([
+      { id: "s1", label: "Key", reason: "To deploy", delivery: "file", status: "pending" },
+      { id: "s2", label: "Key", reason: "To deploy", delivery: "file", status: "saved", fields: [{ name: "user", label: "User", secret: false }] },
+    ]);
+    await sendSecret("n1", "s1", { type: "save", secret: "hunter2" });
+    expect(call).toHaveBeenLastCalledWith("secrets.answerRequest", { threadId: "t1", turnItemId: "s1", answer: { type: "save", secret: "hunter2" } });
+  });
+
+  it("is never repeated in the chat when the engine refuses it", async () => {
+    await open({ runs: [run(1, "running")], turnItems: [asked] });
+    call.mockRejectedValueOnce(new EngineCallError("could not store hunter2"));
+    await expect(sendSecret("n1", "s1", { type: "save", secret: "hunter2" })).rejects.toThrow();
+    expect(JSON.stringify(chatOf("n1"))).not.toContain("hunter2");
+  });
+});
+
+describe("going back to a message", () => {
+  it("never restores files unless asked, waits for the engine to have done it, and gives the words back", async () => {
+    await open(twoTurns);
+    expect(rewindable(chatOf("n1"))["m-2"]).toMatchObject({ runId: "run-2", files: true, start: false });
+    let ended: unknown;
+    const going = rewindChat("n1", "m-2").then((result) => (ended = result));
+    await vi.waitFor(() => expect(call).toHaveBeenCalled());
+    expect(commands()).toEqual([{ tag: "orchestration.dispatchCommand", type: "checkpoint.rollback", scopeId: root, checkpointId: "cp-1", restoreFiles: false }]);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(ended).toBeUndefined();
+    news("run.updated", run(2, "rolled_back"));
+    await going;
+    expect(ended).toEqual({ done: true, aside: null, unrestored: [] });
+    expect(chatStore.getState().drafts.n1).toBe("Question 2");
+    expect(chatOf("n1").entries.map((entry) => entry.id)).toEqual(["m-1"]);
+  });
+
+  it("keeps the files where the chat works in the project's own folder, even when asked to restore them", async () => {
+    await open({ ...twoTurns, thread: thread({ worktreePath: null }) });
+    void rewindChat("n1", "m-2", { restoreFiles: true }).catch(() => undefined);
+    await vi.waitFor(() => expect(call).toHaveBeenCalled());
+    expect(commands()[0]).toMatchObject({ type: "checkpoint.rollback", restoreFiles: false });
+  });
+
+  it("restores the files when asked, and says which folders could not be", async () => {
+    await open(twoTurns);
+    chatStore.getState().setDraft("n1", "half a thought");
+    const going = rewindChat("n1", "m-2", { restoreFiles: true });
+    await vi.waitFor(() => expect(call).toHaveBeenCalled());
+    expect(commands()[0]).toMatchObject({ restoreFiles: true });
+    const { commandId } = call.mock.calls[0][1 as never] as { commandId: string };
+    news("thread.metadata-updated", thread({ rollbackRequestId: commandId, rollbackUnrestored: { requestId: commandId, repositories: ["example-project"] } }));
+    news("run.updated", run(2, "rolled_back"));
+    // The field was not empty: what it holds stays, and the message's words are handed back.
+    await expect(going).resolves.toEqual({ done: true, aside: "Question 2", unrestored: ["example-project"] });
+    expect(chatStore.getState().drafts.n1).toBe("half a thought");
+  });
+
+  it("says why when the engine could not", async () => {
+    await open(twoTurns);
+    const going = rewindChat("n1", "m-2");
+    await vi.waitFor(() => expect(call).toHaveBeenCalled());
+    const { commandId } = call.mock.calls[0][1 as never] as { commandId: string };
+    news("thread.metadata-updated", thread({ rollbackRequestId: commandId, rollbackFailure: { requestId: commandId, message: "The files changed since" } }));
+    await expect(going).resolves.toMatchObject({ done: false });
+    expect(chatOf("n1").errors).toEqual(["The files changed since"]);
+    expect(chatStore.getState().drafts.n1).toBeUndefined();
+  });
+
+  it("does nothing while the agent works, or for a message that cannot be gone back to", async () => {
+    await open({ ...twoTurns, runs: [run(1), run(2), run(3, "running")] });
+    await expect(rewindChat("n1", "m-2")).resolves.toMatchObject({ done: false });
+    expect(chatOf("n1").errors).toEqual(["Stop the agent first"]);
+    news("run.updated", run(3, "interrupted"));
+    await expect(rewindChat("n1", "nope")).resolves.toMatchObject({ done: false });
+    expect(call).not.toHaveBeenCalled();
+  });
+
+  it("ends when the chat is closed under it", async () => {
+    await open(twoTurns);
+    const going = rewindChat("n1", "m-2");
+    await vi.waitFor(() => expect(call).toHaveBeenCalled());
+    closeChat("n1");
+    await expect(going).resolves.toMatchObject({ done: false });
+  });
+});

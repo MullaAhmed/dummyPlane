@@ -5,6 +5,8 @@
  * engine adds or drops must not break the view.
  */
 
+import type { SentFile } from "./sentMessages";
+
 /**
  * A message of the conversation. `pending`: sent from here, not echoed by the engine yet. Every entry has `run`, the
  * ordinal of its run, and `at`, its place in it: the engine's own number (`ordinal`), or the best guess until it says it.
@@ -16,6 +18,10 @@ export interface ChatMessage {
   text: string;
   streaming: boolean;
   pending?: true;
+  /** It did not reach the engine, and waits here to be sent again or dropped. Still `pending` too: the engine has no such message. */
+  unsent?: true;
+  /** The files that went with it. */
+  files?: readonly SentFile[];
   run: number;
   at: number;
 }
@@ -74,8 +80,10 @@ export interface ChatRun {
   id: string;
   ordinal: number;
   status: string;
-  /** It left the queue: one cancelled before that never took place. */
+  /** It left the queue, and did not go back to it: one cancelled before that never took place. */
   begun: boolean;
+  /** When the engine began it, once it said so. */
+  startedAt?: string;
   /** Its turn among the queued runs, when the engine gave one. */
   turn?: number;
   /** The queue does not move until it is resumed. */
@@ -91,6 +99,9 @@ export interface ChatRecords {
   requests: Record<string, Raw>;
   checkpoints: Record<string, Raw>;
   plans: Record<string, Raw>;
+  subagents: Record<string, Raw>;
+  /** The thread's own record: its worktree, its pull requests, who started it. Null until the engine has the thread. */
+  thread: Raw | null;
 }
 
 export interface ChatState {
@@ -133,7 +144,7 @@ export const emptyChat: ChatState = {
   entries: [],
   unbegun: [],
   places: {},
-  records: { items: {}, requests: {}, checkpoints: {}, plans: {} },
+  records: { items: {}, requests: {}, checkpoints: {}, plans: {}, subagents: {}, thread: null },
   approvals: {},
   prompts: {},
   requestRuns: {},
@@ -246,13 +257,23 @@ function withPlace(state: ChatState, item: Rec): ChatState {
   return sorted({ ...state, places: { ...state.places, [id]: place }, entries: ordered(state.entries.map(move)), unbegun: state.unbegun.map(move) });
 }
 
+function filesOf(value: unknown): SentFile[] {
+  return list(value).flatMap((one) => {
+    const raw = rec(one);
+    const id = str(raw?.id);
+    const name = str(raw?.name);
+    return raw && id && name ? [{ type: raw.type === "image" ? ("image" as const) : ("file" as const), id, name, mimeType: str(raw.mimeType) ?? "", sizeBytes: num(raw.sizeBytes) ?? 0 }] : [];
+  });
+}
+
 /** A message as the engine tells it, at the place it gave it, if any. */
 function messageOf(state: ChatState, payload: Rec): ChatMessage | null {
   const id = str(payload.id);
   const role = payload.role === "user" || payload.role === "assistant" ? payload.role : undefined;
   if (!id || !role) return null;
   const place = state.places[id];
-  return { kind: "message", id, role, text: str(payload.text) ?? "", streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
+  const files = filesOf(payload.attachments);
+  return { kind: "message", id, role, text: str(payload.text) ?? "", ...(files.length > 0 ? { files } : {}), streaming: payload.streaming === true, run: place?.run ?? runOrdinal(state, payload.runId), at: place?.at ?? 0 };
 }
 
 function withMessage(state: ChatState, payload: Rec): ChatState {
@@ -335,7 +356,7 @@ function asked(item: Rec): { requestId: string; prompt?: string; runId?: string 
   return requestId ? { requestId, prompt: str(item.prompt), runId: str(item.runId) } : null;
 }
 
-const withRecord = (state: ChatState, kind: keyof ChatRecords, payload: Rec): ChatState => {
+const withRecord = (state: ChatState, kind: Exclude<keyof ChatRecords, "thread">, payload: Rec): ChatState => {
   const id = str(payload.id);
   return id ? { ...state, records: { ...state.records, [kind]: { ...state.records[kind], [id]: payload } } } : state;
 };
@@ -371,9 +392,11 @@ function runOf(state: ChatState, payload: Rec): ChatRun | null {
   const previous = state.runs[id];
   const status = str(payload.status) ?? previous?.status ?? "";
   const ordinal = num(payload.ordinal) ?? previous?.ordinal ?? runOrdinal(state, id);
-  const begun = previous?.begun === true || (status !== "queued" && status !== "cancelled") || str(payload.startedAt) !== undefined;
+  const startedAt = str(payload.startedAt) ?? previous?.startedAt;
+  // A message handed to the work under way can go back to the queue: where it stands now decides.
+  const begun = status === "cancelled" ? previous?.begun === true || startedAt !== undefined : status !== "queued";
   const turn = num(payload.queuePosition);
-  return { id, ordinal, status, begun, ...(turn !== undefined ? { turn } : {}), ...(payload.queueHeld === true ? { held: true as const } : {}) };
+  return { id, ordinal, status, begun, ...(startedAt !== undefined ? { startedAt } : {}), ...(turn !== undefined ? { turn } : {}), ...(payload.queueHeld === true ? { held: true as const } : {}) };
 }
 
 /**
@@ -416,8 +439,11 @@ function withEvent(state: ChatState, event: Rec): ChatState {
       return withRecord(state, "checkpoints", payload);
     case "plan.updated":
       return withRecord(state, "plans", payload);
+    case "subagent.updated":
+      return withRecord(state, "subagents", payload);
     default:
-      return state;
+      // Most news of the thread itself (renamed, pinned, settled, its pull requests read again) carry it whole.
+      return str(event.type)?.startsWith("thread.") && str(payload.id) && str(payload.projectId) ? { ...state, records: { ...state.records, thread: payload } } : state;
   }
 }
 
@@ -460,7 +486,14 @@ export function fromSnapshot(previous: ChatState, projection: Rec, snapshotSeque
     places,
     prompts,
     requestRuns,
-    records: { items: byId(items), requests: byId(records(projection.runtimeRequests)), checkpoints: byId(records(projection.checkpoints)), plans: byId(records(projection.plans)) },
+    records: {
+      items: byId(items),
+      requests: byId(records(projection.runtimeRequests)),
+      checkpoints: byId(records(projection.checkpoints)),
+      plans: byId(records(projection.plans)),
+      subagents: byId(records(projection.subagents)),
+      thread: rec(projection.thread) ?? null,
+    },
   };
   const unplaced: Rec[] = [];
   for (const [id, payload] of messages) {
@@ -503,8 +536,8 @@ export function applyItem(state: ChatState, raw: unknown): ChatState {
 }
 
 /** A message sent from here, drawn at once, last; the engine's echo of the same id takes its place. */
-export function withSent(state: ChatState, id: string, text: string): ChatState {
-  return upsert(state, { kind: "message", id, role: "user", text, streaming: false, pending: true, run: Number.MAX_SAFE_INTEGER, at: 0 }, undefined);
+export function withSent(state: ChatState, id: string, text: string, files?: readonly SentFile[]): ChatState {
+  return upsert(state, { kind: "message", id, role: "user", text, ...(files?.length ? { files } : {}), streaming: false, pending: true, run: Number.MAX_SAFE_INTEGER, at: 0 }, undefined);
 }
 
 /** A Stop was asked for `runId`: it reads "Stopping…" until that run settles. */
@@ -521,6 +554,15 @@ export function withStopFailed(state: ChatState, runId: string): ChatState {
 export function withSendFailed(state: ChatState, id: string): ChatState {
   return { ...state, entries: state.entries.filter((entry) => entry.id !== id) };
 }
+
+/** A send that did not reach the engine, whose message stays in view: something else is being written in the field. */
+export function withUnsent(state: ChatState, id: string): ChatState {
+  return { ...state, entries: state.entries.map((entry) => (entry.id === id && entry.kind === "message" ? { ...entry, unsent: true as const } : entry)) };
+}
+
+/** The engine holds this message: it echoed it, or a snapshot has it. */
+export const holdsMessage = (state: ChatState, id: string) =>
+  state.unbegun.some((message) => message.id === id) || state.entries.some((entry) => entry.id === id && entry.kind === "message" && !entry.pending);
 
 export function withError(state: ChatState, message: string): ChatState {
   return { ...state, errors: [...state.errors, message].slice(-3) };

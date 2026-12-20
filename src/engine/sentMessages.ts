@@ -15,8 +15,18 @@ export interface MessageIds {
   commandId: string;
 }
 
+/** A file that went with a message: the engine has it, under `id`. */
+export interface SentFile {
+  type: "image" | "file";
+  id: string;
+  name: string;
+  mimeType: string;
+  sizeBytes: number;
+}
+
 export interface SentMessage extends MessageIds {
   text: string;
+  files?: readonly SentFile[];
   /** `cut`: the connection was lost under its call, so nobody knows yet whether it arrived. `failed`: it did not. */
   state: "sending" | "cut" | "failed";
 }
@@ -35,14 +45,15 @@ export interface Sending {
 
 /**
  * Sends the field's text: the field empties and the message joins `sent`. Text that came back unchanged keeps its ids,
- * so the engine never takes one message twice; changed text is a new message under `fresh`. `message` is what to call
- * the engine with, null when there is nothing to send.
+ * so the engine never takes one message twice; changed text, or other `files`, make a new message under `fresh`.
+ * `message` is what to call the engine with, null when there is nothing to send.
  */
-export function send(state: Sending, fresh: MessageIds): { state: Sending; message: SentMessage | null } {
+export function send(state: Sending, fresh: MessageIds, files: readonly SentFile[] = []): { state: Sending; message: SentMessage | null } {
   const { text, returned } = state.field;
-  if (!text.trim()) return { state, message: null };
-  const { messageId, commandId } = returned?.text === text ? returned : fresh;
-  const message: SentMessage = { messageId, commandId, text, state: "sending" };
+  if (!text.trim() && files.length === 0) return { state, message: null };
+  const same = returned?.text === text && (returned.files ?? []).map((file) => file.id).join() === files.map((file) => file.id).join();
+  const { messageId, commandId } = same ? returned : fresh;
+  const message: SentMessage = { messageId, commandId, text, ...(files.length > 0 ? { files } : {}), state: "sending" };
   return { state: { field: { text: "" }, sent: [...state.sent, message] }, message };
 }
 
@@ -90,6 +101,12 @@ export function sendAgain(state: Sending, messageId: string): { state: Sending; 
   if (!failed) return { state, message: null };
   const next = withState(state, failed, "sending");
   return { state: next, message: next.sent.find((message) => message.messageId === messageId) ?? null };
+}
+
+/** Drops a message that did not arrive, for good. */
+export function discard(state: Sending, messageId: string): Sending {
+  const sent = state.sent.filter((message) => message.messageId !== messageId || message.state !== "failed");
+  return sent.length === state.sent.length ? state : { ...state, sent };
 }
 
 /** A queued message open for editing. `before` is its text when the edit began. */

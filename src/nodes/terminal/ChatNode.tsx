@@ -7,7 +7,7 @@ import { canvasStore, useCanvas } from "@/canvas/canvasStore";
 import { useEntrance } from "@/canvas/entranceSignal";
 import { requestClose } from "@/agents/terminals";
 import { useUiRequest } from "@/commands/uiRequests";
-import { answerChat, openChat, retryChat, sendChat, stopChat } from "@/engine/chatSession";
+import { answerChat, discardUnsent, openChat, retryChat, sendAgain, sendDraft, stopChat } from "@/engine/chatSession";
 import { chatStore, useChat, useChatDraft, useChatLink, type ChatLink } from "@/engine/chatStore";
 import { engineMessages } from "@/engine/messages";
 import { approvalLine } from "@/engine/agentState";
@@ -79,13 +79,7 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
   }, []);
 
   const send = () => {
-    const text = chatStore.getState().drafts[nodeId] ?? "";
-    if (!text.trim() || link.state !== "ready") return;
-    chatStore.getState().setDraft(nodeId, "");
-    void sendChat(nodeId, text).then((sent) => {
-      // Not sent: the text comes back, unless something new was written meanwhile.
-      if (!sent && !(chatStore.getState().drafts[nodeId] ?? "")) chatStore.getState().setDraft(nodeId, text);
-    });
+    if (link.state === "ready") void sendDraft(nodeId);
   };
   sendRef.current = send;
 
@@ -103,7 +97,7 @@ export function ChatNode({ nodeId, payload }: { nodeId: string; payload: Termina
       <div data-terminal-body="" className="relative flex min-h-0 flex-1 flex-col">
         {link.state === "ready" || link.state === "reconnecting" ? (
           <>
-            <Conversation chat={chat} phase={phase} scrollRef={scrollRef} name={name} />
+            <Conversation nodeId={nodeId} chat={chat} phase={phase} scrollRef={scrollRef} name={name} />
             {/* Out of the scrolling list, just above the field: rows arriving above can never move it under the pointer. */}
             {approvals.length > 0 && <PinnedApproval nodeId={nodeId} approval={approvals[0]} more={approvals.length - 1} />}
             <QueuedLines chat={chat} />
@@ -203,8 +197,8 @@ function LinkState({ nodeId, payload, link }: { nodeId: string; payload: Termina
 /** The bottom of the conversation is in sight: new words keep it there, while one reading higher up is left alone. */
 const NEAR_BOTTOM_PX = 48;
 
-function Conversation(props: { chat: ChatState; phase: ChatPhase; scrollRef: RefObject<HTMLDivElement | null>; name: string }) {
-  const { chat, phase, scrollRef, name } = props;
+function Conversation(props: { nodeId: string; chat: ChatState; phase: ChatPhase; scrollRef: RefObject<HTMLDivElement | null>; name: string }) {
+  const { nodeId, chat, phase, scrollRef, name } = props;
   const t = useMessages(engineMessages);
   const atBottom = useRef(true);
   useLayoutEffect(() => {
@@ -228,7 +222,7 @@ function Conversation(props: { chat: ChatState; phase: ChatPhase; scrollRef: Ref
       ) : (
         <div className="flex flex-col gap-2">
           {chat.entries.map((entry) => (
-            <Entry key={entry.id} entry={entry} chat={chat} />
+            <Entry key={entry.id} nodeId={nodeId} entry={entry} chat={chat} />
           ))}
           {phase === "failed" && <p className="text-xs text-dp-danger">{t.runFailed}</p>}
         </div>
@@ -242,7 +236,7 @@ function Conversation(props: { chat: ChatState; phase: ChatPhase; scrollRef: Ref
   );
 }
 
-function Entry({ entry, chat }: { entry: ChatEntry; chat: ChatState }) {
+function Entry({ nodeId, entry, chat }: { nodeId: string; entry: ChatEntry; chat: ChatState }) {
   if (entry.kind === "tool") return <ToolLine tool={entry} chat={chat} />;
   if (entry.kind === "request") return <RequestLine request={entry} chat={chat} />;
   if (entry.kind === "notice") return <p className="text-xs text-dp-text-3">{entry.text}</p>;
@@ -250,10 +244,27 @@ function Entry({ entry, chat }: { entry: ChatEntry; chat: ChatState }) {
     return (
       <div data-chat-user="" className={cn("rounded-md bg-dp-card px-2.5 py-1.5 text-(length:--text-ui) break-words whitespace-pre-wrap", entry.pending ? "text-dp-text-2" : "text-dp-text")}>
         {entry.text}
+        {entry.unsent && <Unsent nodeId={nodeId} messageId={entry.id} />}
       </div>
     );
   }
   return <Markdown text={entry.text} reading className="text-dp-text" />;
+}
+
+/** Under a message that did not reach the engine while something else was being written: to send again, or remove. */
+function Unsent({ nodeId, messageId }: { nodeId: string; messageId: string }) {
+  const t = useMessages(engineMessages).unsent;
+  return (
+    <div className="mt-1 flex items-center gap-1.5 text-xs">
+      <span className="text-dp-danger">{t.label}</span>
+      <Button type="button" size="xs" variant="outline" onClick={() => void sendAgain(nodeId, messageId)}>
+        {t.again}
+      </Button>
+      <Button type="button" size="xs" variant="ghost" onClick={() => discardUnsent(nodeId, messageId)}>
+        {t.drop}
+      </Button>
+    </div>
+  );
 }
 
 const baseName = (path: string) => path.split(/[\\/]/).pop() || path;

@@ -8,6 +8,7 @@ import { chatOf, chatStore } from "./chatStore";
 import { EngineCallError } from "./connection";
 import { FakeConnection } from "./ported/fakeConnection";
 import { superviseEngine, type EngineSupervisor } from "./supervisor";
+import { threadCommand } from "./threadCommand";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 const mocks = vi.hoisted(() => ({ link: null as unknown }));
@@ -119,6 +120,19 @@ describe("a step opened in a chat", () => {
     // What it shows is `toolResult.ts`'s; here, only who is asked.
     await showStep("n1", "s1").catch(() => null);
     expect(call).toHaveBeenLastCalledWith("orchestration.getTurnItem", { threadId: "t1", itemId: "s1" });
+  });
+});
+
+describe("a command by thread", () => {
+  it("needs no open node, and gives the engine's refusal in its own words", async () => {
+    (mocks.link as EngineSupervisor).want();
+    await vi.waitFor(() => expect((mocks.link as EngineSupervisor).connection).toBe(connection));
+    await threadCommand("t9", { type: "thread.pin" }, "command-1");
+    expect(call).toHaveBeenLastCalledWith("orchestration.dispatchCommand", { type: "thread.pin", commandId: "command-1", threadId: "t9" });
+    call.mockRejectedValueOnce(new EngineCallError("This chat is running"));
+    await expect(threadCommand("t9", { type: "thread.settle" })).rejects.toThrow("This chat is running");
+    connection.lose("socket closed");
+    await expect(threadCommand("t9", { type: "thread.settle" })).rejects.toThrow("out of reach");
   });
 });
 
