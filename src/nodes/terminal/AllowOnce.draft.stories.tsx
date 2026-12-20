@@ -20,21 +20,36 @@ import { TerminalHeader } from "./TerminalHeader";
  */
 interface Refused {
   command: string;
-  /** What it would delete, as a person reads it. */
-  what: string;
+  /** Every folder or file it would delete; empty when the command does not say. */
+  deletes: string[];
   why: string;
   ago: string;
 }
 const MINE = "D:/Projects/example-project";
-const OLD: Refused = { command: 'rm -rf "D:/Projects/example-project-old"', what: "D:/Projects/example-project-old", why: `It is outside Quill's own folder, ${MINE}`, ago: "12 min ago" };
+const OLD: Refused = { command: 'rm -rf "D:/Projects/example-project-old"', deletes: ["D:/Projects/example-project-old"], why: `It is outside Quill's own folder, ${MINE}`, ago: "12 min ago" };
+const SITE = "D:/Projects/example-site";
 const LONG: Refused = {
-  command:
-    'cd /d/Projects && for d in $(ls -d example-*/dist example-*/coverage example-*/node_modules/.cache); do echo "clearing $d"; rm -rf "$d"; done && find . -maxdepth 3 -name "*.log" -mtime +14 -print -delete && echo "cleared $(date +%H:%M)"',
-  what: "D:/Projects/example-site/dist and 5 more folders",
+  command: `cd ${MINE} && bun run build && rm -rf "${SITE}/dist" "${SITE}/coverage" "${SITE}/.cache" && mkdir -p "${SITE}/dist" && cp -r dist/. "${SITE}/dist/" && echo "new build in place, $(du -sh dist | cut -f1)"`,
+  deletes: [`${SITE}/dist`, `${SITE}/coverage`, `${SITE}/.cache`],
   why: `They are outside Quill's own folder, ${MINE}`,
-  ago: "9 min ago",
+  ago: "3 min ago",
 };
-const UNKNOWN: Refused = { command: 'Remove-Item -Recurse -Force "$env:BUILD_CACHE\\*"', what: "a folder it could not tell", why: "The command names it by a variable, so nobody can say what it holds", ago: "4 min ago" };
+const UNKNOWN: Refused = { command: 'Remove-Item -Recurse -Force "$env:BUILD_CACHE\\*"', deletes: [], why: "The command names the folder by a variable, so dummyPlane cannot say what would go", ago: "6 min ago" };
+
+/** Where it would delete: in a row, the first and how many more; opened, every one. */
+const Where = ({ one, all = false }: { one: Refused; all?: boolean }) => {
+  if (one.deletes.length === 0) return <span className="min-w-0 truncate text-(length:--text-ui) text-dp-text">A folder it cannot name</span>;
+  if (!all) return <span className="min-w-0 truncate font-mono text-xs text-dp-text">{one.deletes.length > 1 ? `${one.deletes[0]} and ${one.deletes.length - 1} more` : one.deletes[0]}</span>;
+  return (
+    <ul className="font-mono text-xs leading-5 text-dp-text">
+      {one.deletes.map((path) => (
+        <li key={path} className="break-all">
+          {path}
+        </li>
+      ))}
+    </ul>
+  );
+};
 
 /** Whole, however long it is: what is allowed is what was read. */
 const Command = ({ text }: { text: string }) => (
@@ -54,7 +69,7 @@ const Answers = () => (
 );
 const Terms = () => <p className="text-xs leading-4 text-dp-text-2">Allowing is for this one command, once, in the next 10 minutes. Quill is told it may try again.</p>;
 
-/** A: the oldest in full, the others counted, as a chat's requests are. */
+/** A: the latest in full, the others counted, as a chat's requests are. */
 function DraftA({ refused: [first, ...more] }: { refused: Refused[] }) {
   return (
     <div className="shrink-0 border-t border-dp-line bg-dp-terminal-head p-2">
@@ -65,7 +80,7 @@ function DraftA({ refused: [first, ...more] }: { refused: Refused[] }) {
           <p className="ml-auto shrink-0 text-xs text-dp-text-2">{more.length > 0 ? `${first.ago} · ${more.length} more` : first.ago}</p>
         </div>
         <div className="flex flex-col gap-0.5 text-(length:--text-ui) leading-5">
-          <p className="font-mono text-xs leading-5 break-all text-dp-text">{first.what}</p>
+          <Where one={first} all />
           <p className="text-dp-text-2">{first.why}</p>
         </div>
         <Command text={first.command} />
@@ -91,11 +106,12 @@ function DraftB({ refused }: { refused: Refused[] }) {
             <li key={one.command} className="flex flex-col">
               <button type="button" aria-expanded={open === i} onClick={() => setOpen(open === i ? -1 : i)} className="flex min-h-8 items-center gap-2 px-3 text-left">
                 <ChevronRight aria-hidden className={cn("size-3.5 shrink-0 text-dp-text-2", open === i && "rotate-90")} />
-                <span className="min-w-0 truncate font-mono text-xs text-dp-text">{one.what}</span>
+                <Where one={one} />
                 <span className="ml-auto shrink-0 text-xs text-dp-text-2">{one.ago}</span>
               </button>
               {open === i && (
                 <div className="flex flex-col gap-2 px-3 pb-3 pl-8.5">
+                  {one.deletes.length > 1 && <Where one={one} all />}
                   <p className="text-(length:--text-ui) leading-5 text-dp-text-2">{one.why}</p>
                   <Command text={one.command} />
                   <Answers />
@@ -128,7 +144,7 @@ function Terminal({ nodeId, height, children }: { nodeId: string; height: number
     <div className={cn(NODE_FRAME, "bg-dp-terminal")} style={{ ...frameStyle(false, false, false), width: 560, height }}>
       <TerminalHeader nodeId={nodeId} payload={payload} status={status} activity={activity} showStatus={false} onClose={() => undefined} />
       <div className="min-h-0 flex-1 overflow-hidden p-3">
-        <pre className="font-mono text-[12px] leading-[18px] whitespace-pre-wrap text-dp-term-text" style={{ color: "var(--dp-term-fg, inherit)" }}>
+        <pre className="font-mono text-[12px] leading-[18px] whitespace-pre-wrap text-[#e6ece6]">
           {SAID}
         </pre>
       </div>
@@ -180,10 +196,10 @@ const sheet = (Draft: typeof DraftA): Story => ({
       <Terminal nodeId="ao-one" height={500}>
         <Draft refused={[OLD]} />
       </Terminal>
-      <Terminal nodeId="ao-many" height={620}>
+      <Terminal nodeId="ao-many" height={660}>
         <Draft refused={[LONG, UNKNOWN, OLD]} />
       </Terminal>
-      <Small nodeId="ao-small" count={3} line="Stopped from deleting D:/Projects/example-site/dist and 5 more folders" />
+      <Small nodeId="ao-small" count={3} line="Stopped from deleting D:/Projects/example-site/dist and 2 more" />
     </div>
   ),
 });
