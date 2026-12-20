@@ -75,6 +75,7 @@ async function mountCanvas() {
     getSceneElementsIncludingDeleted: () => elements,
     getFiles: () => ({}),
     updateScene,
+    onPointerDown: () => () => {},
     refresh: vi.fn(),
   };
   const host = document.createElement("div");
