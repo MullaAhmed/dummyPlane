@@ -1,3 +1,9 @@
+/*
+ * Code from T3 Code v0.1.16, apps/web/src/components/chat/optimisticUserMessages.ts and
+ * packages/client-runtime/src/queuedRunEdit.ts, rewritten for dummyPlane.
+ * Copyright (c) 2026 T3 Tools Inc. MIT License: see src/engine/ported/LICENSE.
+ */
+
 /**
  * The messages a person sent that the engine does not hold yet, and the field they are typed in. A message is drawn from
  * here until the engine's own copy (same message id) arrives, and comes back to the field when it did not arrive. Also
@@ -32,36 +38,58 @@ export interface Sending {
  * so the engine never takes one message twice; changed text is a new message under `fresh`. `message` is what to call
  * the engine with, null when there is nothing to send.
  */
-export function send(_state: Sending, _fresh: MessageIds): { state: Sending; message: SentMessage | null } {
-  throw new Error("send is not written yet");
+export function send(state: Sending, fresh: MessageIds): { state: Sending; message: SentMessage | null } {
+  const { text, returned } = state.field;
+  if (!text.trim()) return { state, message: null };
+  const { messageId, commandId } = returned?.text === text ? returned : fresh;
+  const message: SentMessage = { messageId, commandId, text, state: "sending" };
+  return { state: { field: { text: "" }, sent: [...state.sent, message] }, message };
 }
 
 /** The engine holds these message ids: their copies here go, and so does the field's text if it came back from one. */
-export function confirmed(_state: Sending, _engineIds: readonly string[]): Sending {
-  throw new Error("confirmed is not written yet");
+export function confirmed(state: Sending, engineIds: readonly string[]): Sending {
+  const held = new Set(engineIds);
+  const sent = state.sent.filter((message) => !held.has(message.messageId));
+  const { text, returned } = state.field;
+  // Edited since, the text stays, but as a message of its own: the old ids are taken.
+  const field = returned && held.has(returned.messageId) ? { text: text === returned.text ? "" : text } : state.field;
+  return field === state.field && sent.length === state.sent.length ? state : { field, sent };
 }
+
+const withState = (state: Sending, message: SentMessage, next: SentMessage["state"]): Sending => ({
+  ...state,
+  sent: state.sent.map((other) => (other === message ? { ...message, state: next } : other)),
+});
 
 /**
  * The call for `messageId` failed and it did not arrive. Its text goes back to an empty field; with something else typed
  * there, the message stays in `sent` as failed.
  */
-export function notArrived(_state: Sending, _messageId: string): Sending {
-  throw new Error("notArrived is not written yet");
+export function notArrived(state: Sending, messageId: string): Sending {
+  const message = state.sent.find((other) => other.messageId === messageId);
+  if (!message) return state;
+  if (state.field.text.trim()) return withState(state, message, "failed");
+  return { field: { text: message.text, returned: { ...message, state: "failed" } }, sent: state.sent.filter((other) => other !== message) };
 }
 
 /** The connection was lost under the call for `messageId`: it waits for the next snapshot to be settled. */
-export function callCut(_state: Sending, _messageId: string): Sending {
-  throw new Error("callCut is not written yet");
+export function callCut(state: Sending, messageId: string): Sending {
+  const message = state.sent.find((other) => other.messageId === messageId && other.state === "sending");
+  return message ? withState(state, message, "cut") : state;
 }
 
 /** A snapshot came: a cut message it holds has arrived, one it lacks did not (`notArrived`). */
-export function snapshotCame(_state: Sending, _engineIds: readonly string[]): Sending {
-  throw new Error("snapshotCame is not written yet");
+export function snapshotCame(state: Sending, engineIds: readonly string[]): Sending {
+  const settled = confirmed(state, engineIds);
+  return settled.sent.filter((message) => message.state === "cut").reduce((next, message) => notArrived(next, message.messageId), settled);
 }
 
 /** Sends a failed message again, under its own ids. `message` is null unless it is one that failed. */
-export function sendAgain(_state: Sending, _messageId: string): { state: Sending; message: SentMessage | null } {
-  throw new Error("sendAgain is not written yet");
+export function sendAgain(state: Sending, messageId: string): { state: Sending; message: SentMessage | null } {
+  const failed = state.sent.find((message) => message.messageId === messageId && message.state === "failed");
+  if (!failed) return { state, message: null };
+  const next = withState(state, failed, "sending");
+  return { state: next, message: next.sent.find((message) => message.messageId === messageId) ?? null };
 }
 
 /** A queued message open for editing. `before` is its text when the edit began. */
@@ -87,24 +115,28 @@ export interface EditOutcome {
   aside: string | null;
 }
 
-export function editQueued(_queued: { messageId: string; runId: string; text: string }): QueuedEdit {
-  throw new Error("editQueued is not written yet");
+export function editQueued({ messageId, runId, text }: { messageId: string; runId: string; text: string }): QueuedEdit {
+  return { messageId, runId, before: text, text, saving: false };
 }
 
 /**
  * The engine's runs changed (null: not known yet). Once the edited message's run is queued no more, the edit ends: a
  * changed text moves to the empty field. A save under way holds the edit until it ends.
  */
-export function runsChanged(_edit: QueuedEdit, _runs: readonly QueuedRun[] | null, _field: string): EditOutcome {
-  throw new Error("runsChanged is not written yet");
+export function runsChanged(edit: QueuedEdit, runs: readonly QueuedRun[] | null, field: string): EditOutcome {
+  const waits = edit.saving || runs === null || runs.some((run) => run.id === edit.runId && run.status === "queued");
+  if (waits) return { edit, field, aside: null };
+  // An edit cleared to nothing has nothing to put back.
+  if (edit.text === edit.before || !edit.text.trim()) return { edit: null, field, aside: null };
+  return field.trim() ? { edit: null, field, aside: edit.text } : { edit: null, field: edit.text, aside: null };
 }
 
 /** Claims the edit for a save; null while one is already under way. */
-export function startSave(_edit: QueuedEdit): QueuedEdit | null {
-  throw new Error("startSave is not written yet");
+export function startSave(edit: QueuedEdit): QueuedEdit | null {
+  return edit.saving ? null : { ...edit, saving: true };
 }
 
 /** The save ended. Saved: the edit is over. Not saved: it stays open, or ends as `runsChanged` says if its run left. */
-export function saveEnded(_edit: QueuedEdit, _saved: boolean, _runs: readonly QueuedRun[] | null, _field: string): EditOutcome {
-  throw new Error("saveEnded is not written yet");
+export function saveEnded(edit: QueuedEdit, saved: boolean, runs: readonly QueuedRun[] | null, field: string): EditOutcome {
+  return saved ? { edit: null, field, aside: null } : runsChanged({ ...edit, saving: false }, runs, field);
 }
