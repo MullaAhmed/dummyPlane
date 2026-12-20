@@ -3,6 +3,7 @@ import { clearMocks, mockIPC } from "@tauri-apps/api/mocks";
 import { afterEach, expect, it, vi } from "vitest";
 import { FakeConnection } from "@/engine/ported/fakeConnection";
 import { superviseEngine, type EngineSupervisor } from "@/engine/supervisor";
+import { chatStore } from "@/engine/chatStore";
 import { nodesStore, type NodeRecord } from "@/store/nodes";
 import { forgetWorkspaces } from "./forget";
 
@@ -34,8 +35,13 @@ it("stops the chats of a deleted workspace, and no other", async () => {
   await vi.waitFor(() => expect(link.connection).toBe(connection));
   nodesStore.setState({ nodes: { a: chat("w1", "t-a"), b: chat("w2", "t-b") } });
 
+  chatStore.getState().setDraft("a", "typed in a deleted workspace");
+  chatStore.getState().setDraft("b", "typed elsewhere");
+
   forgetWorkspaces(["w1"]);
 
+  // No Undo brings the card back: its words go, the others stay.
+  expect(chatStore.getState().drafts).toEqual({ b: "typed elsewhere" });
   const told = () => (call.mock.calls as unknown as [string, { type?: string; threadId?: string }][]).filter(([, command]) => command.type === "thread.stop").map(([, command]) => command.threadId);
   await vi.waitFor(() => expect(told()).toEqual(["t-a"]));
   expect(commands).toContain("engine_unbind_chat a");

@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { FieldStorage } from "./keptFields";
 import type { SentFile, SentMessage } from "./sentMessages";
 
-/** One run of the app: fresh stores, and what the run before it kept. */
-async function start(storage: FieldStorage) {
+/** One run of the app: fresh stores, and what the run before it kept. `cards`: those the database still has. */
+async function start(storage: FieldStorage, cards?: (ids: string[]) => Promise<string[]>) {
   vi.resetModules();
   const kept = await import("./keptFields");
   const store = await import("./chatStore");
   const files = await import("./chatFiles");
   const sending = await import("./sentMessages");
-  kept.keepFields(storage);
+  kept.keepFields(storage, cards);
   const chat = () => store.chatStore.getState();
   return {
     chat,
@@ -37,6 +37,16 @@ beforeEach(() => {
 });
 
 describe("what was being written when the app ended", () => {
+  it("goes with a card the database no longer has: no Undo brings that one back", async () => {
+    const first = await start(storage);
+    first.chat().setDraft("closed", "of a card that was closed");
+    first.chat().setDraft("open", "of one still there");
+
+    const next = await start(storage, () => Promise.resolve(["open"]));
+    await vi.waitFor(() => expect(next.chat().drafts).toEqual({ open: "of one still there" }));
+    expect([...memory.values()].join()).not.toContain("closed");
+  });
+
   it("comes back: the words, the files already up, and by name the one still going up", async () => {
     const first = await start(storage);
     first.chat().setDraft("n1", "half a sentence");
