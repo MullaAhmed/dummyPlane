@@ -144,14 +144,16 @@ describe("sessionsTree", () => {
     expect(tree.others[0].since).toBeUndefined();
   });
 
-  it("puts an agent whose row reads Failed under Waiting, until it works again", () => {
-    const reported = (status: "done" | "failed", extra: Partial<TerminalPayload> = {}) => terminal("w1", "Ada", "claude", { lastReport: { status, summary: "", at: 1 }, ...extra } as Partial<TerminalPayload>);
+  it("puts an agent whose row reads Failed or Blocked under Waiting, until it works again", () => {
+    const reported = (status: "done" | "failed" | "blocked", extra: Partial<TerminalPayload> = {}) => terminal("w1", "Ada", "claude", { lastReport: { status, summary: "", at: 1 }, ...extra } as Partial<TerminalPayload>);
     const place = (ada: NodeRecord, status: TerminalStatus, activity?: AgentActivity["activity"]) => {
       const one = sessionsTree(input({ nodes: { ada }, sceneNodeIds: ["ada"], frames: [], statuses: { ada: status }, activities: activity ? { ada: { activity, since: 1 } } : {} }));
       return (["waiting", "working", "done"] as const).filter((filter) => one.counts[filter] > 0);
     };
     expect(place(reported("failed"), { state: "running" }, "idle")).toEqual(["waiting"]);
     expect(place(reported("failed"), { state: "running" }, "working")).toEqual(["working"]);
+    expect(place(reported("blocked"), { state: "running" }, "idle")).toEqual(["waiting"]);
+    expect(place(reported("blocked"), { state: "running" }, "working")).toEqual(["working"]);
     expect(place(reported("done"), { state: "running" }, "idle")).toEqual(["done"]);
     // Asleep it still reads its report; stopped by the user it reads Stopped.
     expect(place(reported("failed", { stoppedFinished: true }), { state: "stopped" })).toEqual(["waiting"]);
