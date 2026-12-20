@@ -75,6 +75,10 @@ describe("an uninstall", () => {
     expect(read("src-tauri/Cargo.toml")).toContain('name = "dummyplane-engine-remove"');
   });
 
+  it("unticks the box itself where a link stays, and says that the data is kept and where", () => {
+    expect(hooks).toMatch(/\$\{If\} \$DpLinksLeft > 0\n\s+StrCpy \$DeleteAppDataCheckboxState 0\n\s+MessageBox [^\n]*were not deleted: they are still in \$APPDATA\\\$\{BUNDLEID\}[^\n]*" \/SD IDOK\n/);
+  });
+
   it("says on its page what stays, the browser's sign-ins among it", () => {
     expect(hooks).toContain(`!define MUI_UNCONFIRMPAGE_TEXT_TOP "Your chats, boards, settings and the sign-ins of dummyPlane's own browser stay on this PC, unless you tick the box below."`);
   });

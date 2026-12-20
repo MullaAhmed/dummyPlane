@@ -9,7 +9,10 @@
 
 ; With the box ticked, Tauri's uninstaller deletes the two data folders with `RmDir /r`, which follows a link: what it
 ; leads to would be emptied (a worktree's node_modules holds links, and one may lead to the person's .claude). The links
-; are taken away first, never what they lead to.
+; are taken away first, never what they lead to. One that stays (held, or no right to it) would still be followed: then
+; the box is unticked, and nothing of the person's is deleted.
+Var DpLinksLeft
+
 Function un.DpUnlink ; the folder on the stack
   Exch $0
   Push $1
@@ -24,9 +27,17 @@ Function un.DpUnlink ; the folder on the stack
         ; A folder (0x10), a link (0x400).
         IntOp $3 $3 & 0x410
         ${If} $3 = 0x410
+          ClearErrors
           RMDir "$0\$2"
+          ${If} ${Errors}
+            IntOp $DpLinksLeft $DpLinksLeft + 1
+          ${EndIf}
         ${ElseIf} $3 = 0x400
+          ClearErrors
           Delete "$0\$2"
+          ${If} ${Errors}
+            IntOp $DpLinksLeft $DpLinksLeft + 1
+          ${EndIf}
         ${ElseIf} $3 = 0x10
           Push "$0\$2"
           Call un.DpUnlink
@@ -56,6 +67,10 @@ FunctionEnd
       Call un.DpUnlink
       Push "$LOCALAPPDATA\${BUNDLEID}"
       Call un.DpUnlink
+      ${If} $DpLinksLeft > 0
+        StrCpy $DeleteAppDataCheckboxState 0
+        MessageBox MB_OK|MB_ICONINFORMATION "A link in dummyPlane's data folders could not be removed, so your chats, boards and settings were not deleted: they are still in $APPDATA\${BUNDLEID} and $LOCALAPPDATA\${BUNDLEID}." /SD IDOK
+      ${EndIf}
     ${EndIf}
   ${EndIf}
 !macroend

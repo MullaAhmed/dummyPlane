@@ -146,6 +146,31 @@ describe.skipIf(process.platform !== "win32" || !fs.existsSync(MAKENSIS) || !PRO
     expect(fs.readFileSync(path.join(claude, "projects", "one.jsonl"), "utf8")).toBe("a chat");
   });
 
+  // A link that stays (held open, or no right to it) would be followed by that deletion: then nothing of the person's
+  // goes. The downloads still do, by their own removal, which follows none.
+  it("keeps the data when a link cannot be removed, and empties nothing it leads to", () => {
+    const claude = path.join(work, "held", ".claude");
+    fs.mkdirSync(claude, { recursive: true });
+    fs.writeFileSync(path.join(claude, ".credentials.json"), "login");
+    const link = path.join(data, "held");
+    fs.symlinkSync(claude, link, "junction");
+    const icacls = (...args) => execFileSync("icacls", args, { stdio: "pipe" });
+    // With its machine: a bare name can be taken for a machine's.
+    const user = `${process.env.USERDOMAIN}\\${process.env.USERNAME}`;
+    // No right to delete it: not by the link's own leave, nor by its folder's.
+    icacls(link, "/L", "/deny", `${user}:(D)`);
+    icacls(data, "/deny", `${user}:(DC)`);
+    try {
+      run("/BOX");
+      expect(fs.readFileSync(path.join(claude, ".credentials.json"), "utf8")).toBe("login");
+      expect(fs.lstatSync(link).isSymbolicLink()).toBe(true);
+      expect(state()).toEqual({ engine: "gone", browser: "gone", chats: "chats", settings: "settings", "sign-ins": "sign-ins", boards: "boards" });
+    } finally {
+      if (fs.existsSync(data)) icacls(data, "/remove:d", user);
+      if (fs.existsSync(data) && fs.readdirSync(data).includes("held")) icacls(link, "/L", "/remove:d", user);
+    }
+  });
+
   // Else the case above would pass on a hook that does nothing at all.
   it("takes the engine and its browser at an uninstall, and nothing of the person's", () => {
     run();
