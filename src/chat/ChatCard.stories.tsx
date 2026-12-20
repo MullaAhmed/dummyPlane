@@ -36,6 +36,10 @@ export const StepOpened: Story = {
 export const Waiting: Story = { args: { chat: { rows: WORKING.slice(0, 3), phase: "running", approvals: [TEST_RUN, { ...TEST_RUN, id: "r2" }] } } };
 /** Something written while it asks: sending it denies the request, and the field says so. */
 export const WaitingAndWriting: Story = { args: { chat: { rows: WORKING.slice(0, 3), phase: "running", approvals: [TEST_RUN], draft: "Run only the totals tests" } } };
+/** dummyPlane's own guard asks: its reason in full, and no leave for the rest of the chat. */
+export const Guarded: Story = {
+  args: { chat: { rows: WORKING.slice(0, 3), phase: "running", approvals: [{ id: "g1", kind: "command", text: "rm -rf D:/Projects/example-project-old", cut: false, hidden: [], guarded: true, reason: "This deletes a folder outside the one the chat works in, with all it holds" }] } },
+};
 /** It asks a question, with choices and room for one's own words. */
 export const Question: Story = {
   args: {

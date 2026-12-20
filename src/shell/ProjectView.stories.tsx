@@ -5,6 +5,7 @@ import { nodeRecord, screenBytes, seedRecords } from "@sb/fixtures/nodes";
 import { SHELL_WORKSPACES, seedUsage } from "@sb/fixtures/shell";
 import { createNodeElement } from "@/canvas/nodeElement";
 import { chatViewStore } from "@/chat/chatViewStore";
+import { chatAgentState, reflectChat } from "@/engine/agentState";
 import { chatStore } from "@/engine/chatStore";
 import stream from "@/engine/fixtures/thread-stream.json";
 import { applyItem, emptyChat } from "@/engine/reducer";
@@ -13,8 +14,8 @@ import { workspacesStore } from "@/store/workspaces";
 import { ProjectView } from "./ProjectView";
 
 /** A canvas holding `ids` as terminal nodes, side by side, the view at 75 % on them. */
-function canvasOf(ids: string[]) {
-  const elements = ids.map((id, i) => ({ ...createNodeElement("terminal", { x: 420 + i * 640, y: 420 }), id, link: `dummyplane://terminal/${id}` }));
+function canvasOf(ids: string[], gap = 640) {
+  const elements = ids.map((id, i) => ({ ...createNodeElement("terminal", { x: 420 + i * gap, y: 420 }), id, link: `dummyplane://terminal/${id}` }));
   return { elementsJson: JSON.stringify(elements), appStateJson: JSON.stringify({ scrollX: 40, scrollY: 40, zoom: { value: 0.75 } }), files: [], nodes: [] };
 }
 
@@ -91,6 +92,7 @@ const chats = (open: boolean) => () => {
   for (const [id, chat] of Object.entries(held)) {
     chatStore.getState().update(id, () => chat);
     chatStore.getState().setLink(id, { state: "ready" });
+    reflectChat(id, chatAgentState({ state: "ready" }, chat));
   }
   const keep = chatStore.getState().setLink;
   chatStore.setState({ setLink: (id, link) => (id in held ? undefined : keep(id, link)) });
@@ -100,12 +102,12 @@ const chats = (open: boolean) => () => {
 
 /** The canvas with two chats on it, and the switch to the chat view in the bar. */
 export const ChatsOnCanvas: Story = {
-  parameters: view({ agents: [], groups: [], ipc: { load_workspace: canvasOf(["chat-quill", "chat-storm"]), git_status: { branch: "main", changed: 2 } }, apply: chats(false) }),
+  parameters: view({ agents: [], groups: [], ipc: { load_workspace: canvasOf(["chat-quill", "chat-storm"], 760), git_status: { branch: "main", changed: 2 } }, apply: chats(false) }),
 };
 
 /** The same chat, full size, over the canvas. */
 export const ChatViewOpen: Story = {
-  parameters: view({ agents: [], groups: [], ipc: { load_workspace: canvasOf(["chat-quill", "chat-storm"]), git_status: { branch: "main", changed: 2 } }, apply: chats(true) }),
+  parameters: view({ agents: [], groups: [], ipc: { load_workspace: canvasOf(["chat-quill", "chat-storm"], 760), git_status: { branch: "main", changed: 2 } }, apply: chats(true) }),
 };
 
 /** While the workspaces are read. */
