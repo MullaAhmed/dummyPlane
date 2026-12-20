@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { ArrowUp, ChevronDown, Loader2, Paperclip, Square } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -15,7 +15,7 @@ import type { ChatActions, ChatShown } from "./shown";
 /** The most the field grows to before it scrolls: a few lines, the conversation keeps the room. */
 const FIELD_MAX_PX = 160;
 
-type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "mode"> &
+type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "mode" | "nextMode"> &
   Pick<ChatActions, "setDraft" | "send" | "attach" | "retryFile" | "removeFile" | "stop" | "setModel" | "setMode" | "leave"> & {
     /** Leave is asked for above: sending a message denies it, as the agent cannot wait for both. */
     denies: boolean;
@@ -29,7 +29,7 @@ type Props = Pick<ChatShown, "name" | "phase" | "draft" | "files" | "model" | "m
  * sends behind that work and Ctrl+Enter hands the words to it; both are buttons too once something is written.
  */
 export function ChatComposer(props: Props) {
-  const { name, phase, draft, files, model, mode, denies, online, setDraft, send, attach, retryFile, removeFile, stop, setModel, setMode, leave } = props;
+  const { name, phase, draft, files, model, mode, nextMode, denies, online, setDraft, send, attach, retryFile, removeFile, stop, setModel, setMode, leave } = props;
   const { field: t, files: f } = useMessages(chatMessages);
   const picker = useRef<HTMLInputElement>(null);
   const own = useRef<HTMLTextAreaElement>(null);
@@ -104,7 +104,7 @@ export function ChatComposer(props: Props) {
         {online ? (
           <>
             <ModelChoice model={model} setModel={setModel} />
-            <ModeChoice mode={mode} setMode={setMode} />
+            <ModeChoice mode={mode} next={nextMode} works={works} setMode={setMode} />
           </>
         ) : (
           <span role="status" className="flex min-w-0 items-center gap-1.5 px-1.5 text-xs text-dp-text-2">
@@ -140,7 +140,7 @@ export function ChatComposer(props: Props) {
 }
 
 /** The model of the chat's next turns. */
-function ModelChoice({ model, setModel }: { model: string; setModel: (model: string) => void }) {
+const ModelChoice = memo(function ModelChoice({ model, setModel }: { model: string; setModel: (model: string) => void }) {
   const t = useMessages(chatMessages).field;
   const [open, setOpen] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -171,4 +171,4 @@ function ModelChoice({ model, setModel }: { model: string; setModel: (model: str
       </DropdownMenuContent>
     </DropdownMenu>
   );
-}
+});

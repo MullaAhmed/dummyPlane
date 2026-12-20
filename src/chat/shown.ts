@@ -34,12 +34,21 @@ export type RequestOutcome = "waiting" | "allowed" | "denied" | "unanswered";
 /** `auto` judges by itself, `edits` writes files unasked, `asks` asks for everything, `plan` writes nothing. */
 export type ChatMode = "plan" | "asks" | "edits" | "auto";
 
+/** The words of the reply being written, as they come: its row alone follows them, and nothing else is drawn for them. */
+export interface LiveWords {
+  subscribe: (listener: () => void) => () => void;
+  /** A message's words now; undefined for one that is not there. */
+  of: (messageId: string) => string | undefined;
+}
+
 export interface ChatShown {
   name: string;
   link: ChatLink;
   /** The folder it works in: a path inside it is shown from there. */
   folder?: string;
   rows: readonly FeedRow[];
+  /** Absent: the words are those of the rows. */
+  words?: LiveWords;
   phase: ChatPhase;
   /** Oldest first: the first one is asked, the others are counted. */
   approvals: readonly ShownApproval[];
@@ -57,8 +66,10 @@ export interface ChatShown {
   files: readonly Attachment[];
   /** The model of its next turns. */
   model: string;
-  /** How far it goes without asking. */
+  /** How far it goes without asking, in force now. */
   mode: ChatMode;
+  /** The one picked while it works: a change in mid-turn would end the turn, so it waits for the next. */
+  nextMode?: ChatMode;
 }
 
 /** Each is false, or null, when it did not reach the engine: its reason is in `ChatShown.errors`. */

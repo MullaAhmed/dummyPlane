@@ -1,4 +1,4 @@
-import { useContext, useEffect, useId, useRef, useState } from "react";
+import { memo, useContext, useEffect, useId, useRef, useState } from "react";
 import { ChevronRight, FilePen, FileText, Globe, Loader2, MessageSquareText, Search, SquareTerminal, Wrench, type LucideIcon } from "lucide-react";
 import { Figures } from "@/components/Figures";
 import type { FeedRow } from "@/engine/feed";
@@ -8,7 +8,7 @@ import { useMessages } from "@/i18n";
 import { formatDuration } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { chatMessages } from "./messages";
-import type { ChatActions, ChatShown } from "./shown";
+import type { ChatActions } from "./shown";
 import { StepDetailView } from "./StepDetailView";
 import { ChatFolder, stepRuns, stepStopped, stepWords, workSummary, type StepKind } from "./stepWords";
 
@@ -26,9 +26,9 @@ const PRESSED = "transition-[background-color,color] duration-(--dp-dur-fast) ea
 /**
  * What the agent did between two messages. Once the run is over it is one line, "Edited 2 files, ran 3 commands", that
  * opens on its steps; while it works its newest steps are in sight, the one under way last. What the person opened or
- * closed stays so, whatever the run does next.
+ * closed stays so, whatever the run does next. `failed`: the ids of its steps that ended badly, one a line.
  */
-export function WorkRow({ row, stepFailed, openStep }: { row: Work; stepFailed: ChatShown["stepFailed"]; openStep: ChatActions["openStep"] }) {
+export const WorkRow = memo(function WorkRow({ row, failed, openStep }: { row: Work; failed: string; openStep: ChatActions["openStep"] }) {
   const t = useMessages(chatMessages).work;
   const [chosen, setChosen] = useState<boolean | null>(null);
   /** The first step in sight once the person opened one: from then on none slips away under "earlier steps". */
@@ -43,7 +43,8 @@ export function WorkRow({ row, stepFailed, openStep }: { row: Work; stepFailed: 
     ) : null;
   }
   const open = chosen ?? row.live;
-  const failures = row.steps.filter((step) => stepFailed(step.id)).length;
+  const bad = new Set(failed === "" ? [] : failed.split("\n"));
+  const failures = bad.size;
   // One step is not worth a line that says it is hidden.
   const past = row.steps.length - LIVE_STEPS;
   const hidden = row.live ? (from ?? (past > 1 ? past : 0)) : 0;
@@ -82,13 +83,13 @@ export function WorkRow({ row, stepFailed, openStep }: { row: Work; stepFailed: 
       {open && (
         <ul id={listId} aria-label={t.label} className={cn("flex min-w-0 flex-col", !row.live && "ml-2 border-l border-dp-line pl-2")}>
           {shown.map((step) => (
-            <StepRow key={step.id} step={step} failed={stepFailed(step.id)} openStep={openStep} onOpen={row.live ? () => keep(hidden) : undefined} />
+            <StepRow key={step.id} step={step} failed={bad.has(step.id)} openStep={openStep} onOpen={row.live ? () => keep(hidden) : undefined} />
           ))}
         </ul>
       )}
     </div>
   );
-}
+});
 
 type Opened = { state: "shut" } | { state: "reading" } | { state: "open"; detail: StepDetail | null } | { state: "unreadable" };
 
