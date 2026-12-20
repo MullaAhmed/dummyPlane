@@ -778,9 +778,22 @@ fn the_hook_hears_every_tool_but_those_that_run_nothing() {
         .unwrap_or_else(|| panic!("{matcher}"))
         .split('|')
         .collect();
-    for tool in ["Read", "Grep", "Glob", "Edit", "Write", "Agent", "Workflow"] {
+    for tool in [
+        "Read",
+        "Grep",
+        "Glob",
+        "Edit",
+        "Write",
+        "Agent",
+        "Workflow",
+        "AskUserQuestion",
+        "ExitPlanMode",
+        "TodoWrite",
+        "TaskCreate",
+    ] {
         assert!(unheard.contains(&tool) && !is_heard(tool), "{tool}");
     }
+    assert!(unheard.contains(&"mcp__dummyplane__.*") && !is_heard("mcp__dummyplane__report"));
     for tool in ["Bash", "PowerShell", "Monitor", "EnterWorktree", "Reader"] {
         assert!(!unheard.contains(&tool) && is_heard(tool), "{tool}");
     }
@@ -1052,5 +1065,36 @@ fn what_stays_in_the_folder_through_a_variable_or_a_filter_asks_nothing() {
         "Get-ChildItem logs | ForEach-Object { $_.Target } | Remove-Item",
     ] {
         assert!(power(command).is_some(), "{command}: not asked");
+    }
+}
+
+/// All that `.git` holds is the history, as the folder is; a tool may call its command by another name.
+#[test]
+fn the_history_s_content_and_a_command_by_another_name_are_judged() {
+    for command in ["rm -rf .git/*", "rm -f ./.git/*"] {
+        assert!(asks(command).contains("git history"), "{command}");
+    }
+    for command in ["rm -f .git/*.lock", "rm -rf ./*"] {
+        passes(command);
+    }
+    assert!(power("Remove-Item .git\\* -Recurse -Force").is_some());
+    let url = with_scope(
+        "http://127.0.0.1:1/hook/claude/n1?t=tok",
+        Path::new("D:/Projects/w"),
+    );
+    let answered = |input: Value| {
+        let call =
+            json!({ "tool_name": "mcp__shell__run", "tool_input": input, "cwd": "D:/Projects/w" });
+        decide(&call, &url, true).is_some()
+    };
+    for field in ["cmd", "command_line", "commandLine", "script"] {
+        assert!(answered(json!({ field: "rm -rf /d/d" })), "{field}");
+    }
+    assert!(answered(
+        json!({ "command": "status", "script": "rm -rf /d/d" })
+    ));
+    // Prose is no command, whatever it quotes.
+    for field in ["message", "body", "text", "description", "prompt"] {
+        assert!(!answered(json!({ field: "rm -rf /d/d" })), "{field}");
     }
 }

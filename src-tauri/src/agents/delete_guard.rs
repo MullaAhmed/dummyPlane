@@ -80,9 +80,10 @@ use shell::{
 };
 use vars::Vars;
 
-/// Tools that run no command of their own: files, searches, the web, Claude's own lists. A tool is heard unless
-/// it is named here or has a matcher of its own (`ASKED_TOOLS`, whose sub-agents' calls are heard one by one).
-const UNHEARD_TOOLS: [&str; 9] = [
+/// Tools that carry no command: files, searches, the web, questions to the person, Claude's own lists. A tool is
+/// heard unless it is named here, is dummyPlane's own or has a matcher of its own (`ASKED_TOOLS`, whose sub-agents'
+/// calls are heard one by one). What is not heard goes on while the app does not answer.
+const UNHEARD_TOOLS: [&str; 16] = [
     "Read",
     "Grep",
     "Glob",
@@ -92,17 +93,39 @@ const UNHEARD_TOOLS: [&str; 9] = [
     "WebFetch",
     "WebSearch",
     "ToolSearch",
+    "AskUserQuestion",
+    "ExitPlanMode",
+    "TodoWrite",
+    "TaskCreate",
+    "TaskGet",
+    "TaskList",
+    "TaskUpdate",
+];
+
+/// dummyPlane's own tools, which run nothing themselves and are never asked about.
+const OWN_TOOLS: &str = "mcp__dummyplane__";
+
+/// The fields a tool may call its command by.
+const COMMAND_FIELDS: [&str; 8] = [
+    "command",
+    "cmd",
+    "command_line",
+    "commandLine",
+    "cmdline",
+    "shell_command",
+    "shellCommand",
+    "script",
 ];
 
 /// Whether a call of `tool` reaches the guard by `guard_matcher`.
 pub fn is_heard(tool: &str) -> bool {
-    !UNHEARD_TOOLS.contains(&tool) && !ASKED_TOOLS.contains(&tool)
+    !UNHEARD_TOOLS.contains(&tool) && !ASKED_TOOLS.contains(&tool) && !tool.starts_with(OWN_TOOLS)
 }
 
 /// The `matcher` of the guard's hook (`claude_settings`): a regular expression for every tool `is_heard` names.
 pub fn guard_matcher() -> String {
     let unheard: Vec<&str> = UNHEARD_TOOLS.iter().chain(&ASKED_TOOLS).copied().collect();
-    format!("^(?!(?:{})$)", unheard.join("|"))
+    format!("^(?!(?:{}|{OWN_TOOLS}.*)$)", unheard.join("|"))
 }
 
 const ENTER_WORKTREE: &str = "EnterWorktree";
@@ -212,7 +235,9 @@ pub fn pre_tool_use(json: &Value, url: &str) -> Option<Value> {
 fn guarded(json: &Value, read: impl FnOnce() -> Option<Value>) -> Option<Value> {
     catch_unwind(AssertUnwindSafe(read)).unwrap_or_else(|_| {
         log::error!("the delete guard failed on a command: it asks instead of letting it run");
-        let runs = !json["tool_input"]["command"].is_null()
+        let runs = COMMAND_FIELDS
+            .iter()
+            .any(|field| !json["tool_input"][field].is_null())
             && json["tool_name"].as_str().is_some_and(is_heard);
         let unattended = json["permission_mode"].as_str() == Some("dontAsk");
         runs.then(|| verdict_json(&unread(unattended))).flatten()
@@ -235,10 +260,18 @@ fn decide(json: &Value, url: &str, windows: bool) -> Option<Value> {
         _ if windows => &[Shell::Bash, Shell::PowerShell],
         _ => &[Shell::Bash],
     };
-    let readings = shells
+    let input = &json["tool_input"];
+    let readings: Vec<(Shell, String)> = shells
         .iter()
-        .map(|shell| Some((*shell, command_of(&json["tool_input"], *shell)?)))
-        .collect::<Option<Vec<_>>>()?;
+        .flat_map(|shell| {
+            COMMAND_FIELDS
+                .iter()
+                .filter_map(move |field| Some((*shell, command_of(input, field, *shell)?)))
+        })
+        .collect();
+    if readings.is_empty() {
+        return None;
+    }
     // A command given as words is measured here: the hook server measures a command that is text.
     if readings
         .iter()
@@ -257,9 +290,9 @@ fn decide(json: &Value, url: &str, windows: bool) -> Option<Value> {
     )?)
 }
 
-/// The command a tool was given, as `shell` would read it: `command` as text, or as the words of a program,
-/// with its `args`, as a tool of an MCP server may take one.
-fn command_of(input: &Value, shell: Shell) -> Option<String> {
+/// The command a tool was given in `field`, as `shell` would read it: as text, or as the words of a program, with
+/// its `args`, as a tool of an MCP server may take one.
+fn command_of(input: &Value, field: &str, shell: Shell) -> Option<String> {
     let words = |list: &[Value]| {
         let quoted = list.iter().filter_map(Value::as_str).map(|word| {
             let inside = match shell {
@@ -270,7 +303,7 @@ fn command_of(input: &Value, shell: Shell) -> Option<String> {
         });
         quoted.collect::<Vec<_>>().join(" ")
     };
-    let mut command = match &input["command"] {
+    let mut command = match &input[field] {
         Value::String(text) => text.clone(),
         Value::Array(list) => words(list),
         _ => return None,
@@ -2065,7 +2098,12 @@ impl Guard {
                 Resolved::Below { folder, bare } => {
                     self.judge_below(&folder, bare && recursive, target)
                 }
-                Resolved::Path { path, glob } => self.judge_path(&path, glob, run),
+                Resolved::Path { path, glob } => {
+                    // `.git/*` is all that the history is, as the folder is.
+                    let all = path.ends_with("/.git")
+                        && (target.ends_with("/*") || target.ends_with("\\*"));
+                    self.judge_path(&path, glob && !all, run)
+                }
             };
             if let Some(mut verdict) = verdict {
                 if !recursive {
