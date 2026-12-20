@@ -13,6 +13,7 @@ import { forgetNotesSessions } from "@/notes/notesSession";
 import { setLivePtys } from "@/nodes/terminal/registry";
 import { forgetWorktrees } from "@/nodes/terminal/worktree";
 import { dropUnsavedSkill } from "@/skills/unsavedSkill";
+import { ThemedDocs } from "./blocks/DocsPage";
 import { applyLook, withApp } from "./decorators";
 import { applyFixtures, exampleProjects, type Fixtures } from "./fixtures";
 import { fails, LEFT, releaseHeld, resetIpc, takeSceneReads } from "./mocks/ipc";
@@ -87,7 +88,7 @@ const preview: Preview = {
     // The ground is the app's (decorators.tsx), never Storybook's.
     backgrounds: { disable: true },
     controls: { matchers: { color: /(background|color)$/i, date: /Date$/i } },
-    docs: { story: { inline: false, height: "360px" } },
+    docs: { container: ThemedDocs, story: { inline: false, height: "360px" } },
   },
   decorators: [withApp],
   // Before each story: the story before forgotten, every store back to its first state, the look of the toolbar, the

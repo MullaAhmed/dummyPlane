@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 import { defineMain } from "@storybook/react-vite/node";
@@ -32,20 +32,32 @@ function redesignSets(): { from: string; to: string }[] {
 }
 
 const sets = redesignSets();
+// Served from the start, so that pictures taken while the dev server runs show up at once.
+mkdirSync(here("./thumbs"), { recursive: true });
 
 export default defineMain({
   framework: { name: "@storybook/react-vite", options: {} },
-  // Stories beside their component; the few pages of prose (the conventions) in .storybook/docs.
-  stories: ["./docs/*.mdx", "../src/**/*.stories.@(ts|tsx)"],
+  // Stories beside their component; the gallery it opens on and the few pages of prose in .storybook/docs.
+  stories: ["./docs/*.stories.tsx", "./docs/*.mdx", "../src/**/*.stories.@(ts|tsx)"],
   addons: ["@storybook/addon-docs"],
-  // The sidebar's areas, in README.md's order (Storybook 11 reads it here, not from the preview).
-  storySorts: [{ order: ["Docs", "Redesign", "Primitives", "Shell", "Commands", "Home", "Canvas", "Menus", "Nodes", "Outputs", "Agents", "Notifications", "Autonomy", "Accounts", "Fleet", "Fleets", "Settings", "Presets", "Plugins", "Skills", "Memory", "Notes", "Suggestions", "Studio", "Review", "Git", "Loops", "Widget", "*"] }],
+  // The sidebar's areas, in README.md's order (Storybook 11 reads it here, not from the preview). The first entry is the
+  // page Storybook opens on: the components, never the notes for who writes stories (Docs, last).
+  storySorts: [{ order: ["Components", "Primitives", "Shell", "Commands", "Home", "Canvas", "Menus", "Nodes", "Outputs", "Agents", "Notifications", "Autonomy", "Accounts", "Fleet", "Fleets", "Settings", "Presets", "Plugins", "Skills", "Memory", "Notes", "Suggestions", "Studio", "Review", "Git", "Loops", "Widget", "*", "Redesign", "Docs"] }],
   // The app's public folder: Excalidraw's fonts (copied there by postinstall) and the favicon. first-paint.js is
   // served but never run: the palette toolbar sets what it would.
-  staticDirs: ["../public", ...sets],
+  staticDirs: [
+    "../public",
+    "./assets",
+    { from: "../node_modules/@fontsource-variable/inter/files", to: "/manager-fonts" },
+    // The gallery's pictures (pnpm storybook:thumbs); none until they are taken.
+    { from: "./thumbs", to: "/thumbs" },
+    ...sets,
+  ],
   // What the preview reads of the mock-ups: the folders served (import.meta.env.STORYBOOK_REDESIGN_SETS).
   env: (config) => ({ ...config, STORYBOOK_REDESIGN_SETS: sets.map((set) => set.to.replace("/redesign/", "")).join(",") }),
-  core: { disableTelemetry: true },
+  core: { disableTelemetry: true, disableWhatsNewNotifications: true },
+  // Storybook's own "Get started" list, for who installs it.
+  features: { sidebarOnboardingChecklist: false, menuOnboardingChecklist: false },
   viteFinal: async (config) => {
     const { mergeConfig } = await import("vite");
     return mergeConfig(config, {

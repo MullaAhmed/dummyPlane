@@ -12,6 +12,7 @@
     "postinstall": "node scripts/copy-excalidraw-fonts.mjs",
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
+    "storybook:thumbs": "node .storybook/scripts/thumbs.mjs",
     "tauri": "tauri"
   },
   "dependencies": {

@@ -12,6 +12,8 @@ dist
 dist-ssr
 # Storybook's build (pnpm build-storybook)
 storybook-static
+# The pictures of its gallery (pnpm storybook:thumbs)
+.storybook/thumbs/
 *.local
 
 # Editor directories and files

@@ -1,6 +1,7 @@
 # dummyPlane's Storybook
 
-Every component of the app, each state of it on its own, in every palette, without the app, Rust or a real agent.
+Every component of the app, each state of it on its own, in both themes, without the app, Rust or a real agent. It
+opens on **Components**, a picture of each by area; this page is for who writes stories.
 
 Storybook 11 (`@storybook/react-vite` 11.0.7, the first line that peers Vite 8), with `@storybook/addon-docs`. It
 loads the app's own `vite.config.ts` (React, Tailwind 4, the `@` alias, the Excalidraw rewrites) and the app's
@@ -8,16 +9,18 @@ stylesheet whole (`src/index.css`), so a component looks exactly as it does in t
 
 ## Run it
 
-| What | Command (the `pnpm` shim of this machine is broken: run the tools through node) |
+| What | Command (where the `pnpm` shim is broken, `bunx pnpm@10.12.1` in place of `pnpm`: Storybook itself looks for a package manager, so running it through node fails there) |
 | --- | --- |
-| Dev server, http://localhost:6006 | `node node_modules/storybook/dist/bin/dispatcher.js dev -p 6006` (`pnpm storybook`) |
-| Static build, into `storybook-static/` (git-ignored) | `node node_modules/storybook/dist/bin/dispatcher.js build` (`pnpm build-storybook`) |
-| One story alone, for a screenshot | `iframe.html?id=agents-agentspanel--mixed&viewMode=story&globals=palette:glass;ground:aurora` |
+| Dev server, http://localhost:6006 | `pnpm storybook` |
+| Static build, into `storybook-static/` (git-ignored) | `pnpm build-storybook` |
+| The pictures of the Components page, into `.storybook/thumbs/` (git-ignored) | `node .storybook/scripts/thumbs.mjs` after a build, or `--from=http://127.0.0.1:6006` with the dev server on (`pnpm storybook:thumbs`) |
+| One story alone, for a screenshot | `iframe.html?id=agents-agentspanel--mixed&viewMode=story&globals=palette:calm;ground:aurora` |
 
-The toolbar has the app's palettes (read from `PALETTES`, `src/app/theme.ts`: a palette added there shows up here) and
-the Glass palette's grounds (`BUILT_IN_GROUNDS`). They are set the way the app sets them, through its stores, so
+The toolbar has the app's themes (read from `PALETTES`, `src/app/theme.ts`: one added there shows up here) and its
+backgrounds (Plain, then `BUILT_IN_GROUNDS`). They are set the way the app sets them, through its stores, so
 `data-palette`, `data-theme`, `color-scheme` and `data-ground` on `<html>` and the components reading `usePalette()`
-agree. A story that only makes sense in one palette pins it: `globals: { palette: "glass" }`.
+agree. A story that only makes sense in one theme, or over a picture, pins it: `globals: { palette: "calm" }`,
+`globals: { ground: "aurora" }`. Storybook's own frame and its Docs pages wear the same two themes (`look.ts`).
 
 ## Where a story lives, and its title
 
@@ -52,7 +55,7 @@ agree. A story that only makes sense in one palette pins it: `globals: { palette
 The global decorator (`decorators.tsx`) wraps every story as `App.tsx` wraps the app (the hints' `TooltipProvider`,
 the toasts' `AppToaster`) on the app's ground. Two parameters choose it:
 
-- `ground`: `"canvas"` (default: the canvas colour and its dots, the Glass picture under Glass), `"plain"` (no dots),
+- `ground`: `"canvas"` (default: the canvas colour and its dots, the background's picture when one is chosen), `"plain"` (no dots),
   `"none"` (the story brings its own, e.g. a full screen that has `dp-ambient`).
 - `pad`: the room around the story in px, 24 by default; 0 for a panel that places itself (`absolute`), which then
   needs a box with a height: see `InLane` in `src/agents/AgentsPanel.stories.tsx`.
