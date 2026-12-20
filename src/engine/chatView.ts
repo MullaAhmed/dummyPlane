@@ -1,7 +1,9 @@
+import type { EngineConnection } from "./connection";
 import type { FeedInput } from "./feed";
 import type { ChatState, Raw } from "./reducer";
 import type { ThreadRequests } from "./requests";
 import type { RewindCheckpoint, RewindRun, RewindTurnItem } from "./rewind";
+import { detailOf, failed, type StepDetail } from "./toolResult";
 
 /**
  * What the chat's own rules read, taken from its state: the list (`./feed.ts`), what waits on the person
@@ -60,4 +62,28 @@ export function rewindInput(state: ChatState): { runs: RewindRun[]; checkpoints:
     checkpoints: Object.values(state.records.checkpoints) as unknown as RewindCheckpoint[],
     turnItems: Object.values(state.records.items) as unknown as RewindTurnItem[],
   };
+}
+
+/** A turn item as `./toolResult.ts` reads it: a search keeps its words and its results under names of its own. */
+const asStep = (item: Raw) => (item.type === "file_search" ? { type: "file_search", input: item.pattern, output: item.results } : { type: text(item.type) ?? "", input: item.input, output: item.output });
+
+/**
+ * What there is to see in a step when it is opened; null for nothing. An output the engine held back, for its length, is
+ * asked for now; out of reach, the part the chat holds is shown.
+ */
+export async function openStep(threadId: string, state: ChatState, id: string, connection: Pick<EngineConnection, "call"> | null): Promise<StepDetail | null> {
+  const item = state.records.items[id];
+  if (!item) return null;
+  if (item.outputOmitted !== true || !connection) return detailOf(asStep(item));
+  const answer = await connection.call("orchestration.getTurnItem", { threadId, itemId: id }).catch(() => null);
+  const [whole] = records([(answer as { item?: unknown } | null)?.item]);
+  return detailOf(asStep(whole ?? item));
+}
+
+/** A step that ended badly: by the engine's word, or by what its result says. */
+export function stepFailed(state: ChatState, id: string): boolean {
+  const item = state.records.items[id];
+  if (!item || item.status === "running") return false;
+  if (item.status === "failed" || item.outputIndicatesFailure === true) return true;
+  return failed(item.type === "command_execution" ? { exitCode: item.exitCode, output: item.output } : item.output);
 }
