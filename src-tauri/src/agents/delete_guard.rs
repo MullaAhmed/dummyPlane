@@ -1,5 +1,6 @@
-//! A guard on the deletes of the agents dummyPlane starts: their Bash and PowerShell calls are
-//! read in the `PreToolUse` hook (`hooks_server`), before anything runs.
+//! A guard on the deletes of the agents dummyPlane starts: their commands are read in the `PreToolUse`
+//! hook (`hooks_server`), before anything runs. The hook hears every tool but those that run nothing
+//! (`guard_matcher`), so a tool nobody knows yet is heard too, and any `command` it is given is read.
 //!
 //! Text rules, not a sandbox, like the push block of `claude_settings`: the command is read as
 //! written (`rm`, `Remove-Item`, `rd /s`, `find -delete`, `xargs rm`, and the shells run through
@@ -46,7 +47,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
 
-use super::hooks_server::valid_node_id;
+use super::hooks_server::{ASKED_TOOLS, valid_node_id};
 
 mod forms;
 mod git;
@@ -73,8 +74,30 @@ use git::{git_call, mutates};
 use shell::{Statement, assignment, command_at, command_name, statements};
 use vars::Vars;
 
-/// The tools whose calls are read (`claude_settings` matches them): the shells, and Claude's own maker of worktrees.
-pub const GUARDED_TOOLS: [&str; 3] = ["Bash", "PowerShell", ENTER_WORKTREE];
+/// Tools that run no command of their own: files, searches, the web, Claude's own lists. A tool is heard unless
+/// it is named here or has a matcher of its own (`ASKED_TOOLS`, whose sub-agents' calls are heard one by one).
+const UNHEARD_TOOLS: [&str; 9] = [
+    "Read",
+    "Grep",
+    "Glob",
+    "Edit",
+    "Write",
+    "NotebookEdit",
+    "WebFetch",
+    "WebSearch",
+    "ToolSearch",
+];
+
+/// Whether a call of `tool` reaches the guard by `guard_matcher`.
+pub fn is_heard(tool: &str) -> bool {
+    !UNHEARD_TOOLS.contains(&tool) && !ASKED_TOOLS.contains(&tool)
+}
+
+/// The `matcher` of the guard's hook (`claude_settings`): a regular expression for every tool `is_heard` names.
+pub fn guard_matcher() -> String {
+    let unheard: Vec<&str> = UNHEARD_TOOLS.iter().chain(&ASKED_TOOLS).copied().collect();
+    format!("^(?!(?:{})$)", unheard.join("|"))
+}
 
 const ENTER_WORKTREE: &str = "EnterWorktree";
 
@@ -162,7 +185,7 @@ fn decode(text: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// What the `PreToolUse` hook of a Bash or PowerShell call gets back: a decision, or `None` to
+/// What the `PreToolUse` hook of a call that runs a command gets back: a decision, or `None` to
 /// let the call go on. `url` is the hook's own URL (`with_scope`); without its folder, the
 /// session's `cwd` stands for it.
 pub fn pre_tool_use(json: &Value, url: &str) -> Option<Value> {
@@ -175,33 +198,74 @@ pub fn pre_tool_use(json: &Value, url: &str) -> Option<Value> {
 fn guarded(json: &Value, read: impl FnOnce() -> Option<Value>) -> Option<Value> {
     catch_unwind(AssertUnwindSafe(read)).unwrap_or_else(|_| {
         log::error!("the delete guard failed on a command: it asks instead of letting it run");
-        let shell = matches!(json["tool_name"].as_str(), Some("Bash" | "PowerShell"));
+        let runs = !json["tool_input"]["command"].is_null()
+            && json["tool_name"].as_str().is_some_and(is_heard);
         let unattended = json["permission_mode"].as_str() == Some("dontAsk");
-        shell.then(|| verdict_json(&unread(unattended))).flatten()
+        runs.then(|| verdict_json(&unread(unattended))).flatten()
     })
 }
 
 /// `pre_tool_use`, told whether the paths are Windows paths.
 fn decide(json: &Value, url: &str, windows: bool) -> Option<Value> {
-    let shell = match json["tool_name"].as_str()? {
-        "Bash" => Shell::Bash,
-        "PowerShell" => Shell::PowerShell,
+    // Which shell runs another tool's command (`Monitor`, one of an MCP server) is not certain on Windows, nor
+    // which runs a skill's own (`PreSkillShellCommand`, named `Bash` whatever the skill's `shell` says).
+    let skill = json["hook_event_name"].as_str() == Some("PreSkillShellCommand");
+    let shells: &[Shell] = match json["tool_name"].as_str()? {
+        "Bash" if !skill => &[Shell::Bash],
+        "PowerShell" => &[Shell::PowerShell],
         ENTER_WORKTREE => {
             let scope = scope_of(url);
             return verdict_json(&worktrees::entered(json, scope.as_deref(), windows)?);
         }
-        _ => return None,
+        tool if !is_heard(tool) => return None,
+        _ if windows => &[Shell::Bash, Shell::PowerShell],
+        _ => &[Shell::Bash],
     };
-    let command = json["tool_input"]["command"].as_str()?;
+    let readings = shells
+        .iter()
+        .map(|shell| Some((*shell, command_of(&json["tool_input"], *shell)?)))
+        .collect::<Option<Vec<_>>>()?;
+    // A command given as words is measured here: the hook server measures a command that is text.
+    if readings
+        .iter()
+        .any(|(_, command)| command.len() > WORK_LIMIT / 8)
+    {
+        let unattended = json["permission_mode"].as_str() == Some("dontAsk");
+        return verdict_json(&unread(unattended));
+    }
     verdict_json(&judge_command(
-        shell,
-        command,
+        &readings,
         json["cwd"].as_str(),
         scope_of(url).as_deref(),
         node_of(url),
         json["permission_mode"].as_str() == Some("dontAsk"),
         windows,
     )?)
+}
+
+/// The command a tool was given, as `shell` would read it: `command` as text, or as the words of a program,
+/// with its `args`, as a tool of an MCP server may take one.
+fn command_of(input: &Value, shell: Shell) -> Option<String> {
+    let words = |list: &[Value]| {
+        let quoted = list.iter().filter_map(Value::as_str).map(|word| {
+            let inside = match shell {
+                Shell::PowerShell => word.replace('\'', "''"),
+                _ => word.replace('\'', "'\\''"),
+            };
+            format!("'{inside}'")
+        });
+        quoted.collect::<Vec<_>>().join(" ")
+    };
+    let mut command = match &input["command"] {
+        Value::String(text) => text.clone(),
+        Value::Array(list) => words(list),
+        _ => return None,
+    };
+    if let Some(args) = input["args"].as_array() {
+        command.push(' ');
+        command.push_str(&words(args));
+    }
+    Some(command)
 }
 
 /// What a decision of the hook looks like: an ask bears the marker, whichever rule raised it; a
@@ -221,12 +285,11 @@ fn verdict_json(verdict: &Verdict) -> Option<Value> {
     }))
 }
 
-/// What the guard says of a shell command, which nothing but the tool's own name stands between
-/// it and a delete: `cwd` is the session's folder when it ran, `scope` the folder it was started in
+/// What the guard says of a command, read as each shell that may run it (`readings`), the stricter answer
+/// standing, within one budget of time: `cwd` is the session's folder when it ran, `scope` the folder it was started in
 /// (`with_scope`; without it, `cwd`), `node` the node it runs in, `unattended` that nobody can answer an ask (`dontAsk`).
 fn judge_command(
-    shell: Shell,
-    command: &str,
+    readings: &[(Shell, String)],
     cwd: Option<&str>,
     scope: Option<&str>,
     node: Option<&str>,
@@ -253,7 +316,15 @@ fn judge_command(
     if windows {
         guard.env = process_env();
     }
-    guard.check(shell, command, &on_disk)
+    let mut kept: Option<Verdict> = None;
+    for (shell, command) in readings {
+        if let Some(verdict) = guard.check(*shell, command, &on_disk)
+            && kept.as_ref().is_none_or(|kept| verdict.deny && !kept.deny)
+        {
+            kept = Some(verdict);
+        }
+    }
+    kept
 }
 
 /// The variables of Windows that name a folder, as this process has them.
@@ -429,6 +500,104 @@ impl Found {
             reason,
         })
     }
+}
+
+/// What stands before the command of a PowerShell statement: what assigns it (`$x =`, `[string]$a, $b +=`,
+/// chained too), and `return`, `throw` and the `.` that runs what follows.
+struct Prefix {
+    /// The words left of each operator.
+    targets: Vec<String>,
+    /// An operator that changes a value (`+=`, `??=`).
+    compound: bool,
+    /// The words that run.
+    rest: Vec<String>,
+}
+
+/// The prefix of a statement, `None` when it has none. One pass, however many are chained.
+fn powershell_prefix(words: &[String]) -> Option<Prefix> {
+    // The next word, and how far into it: `$x=git` holds the target and the command in one.
+    let (mut at, mut from) = (0, 0);
+    let mut targets = Vec::new();
+    let mut compound = false;
+    loop {
+        while from == 0
+            && words.get(at).is_some_and(|word| {
+                word == "."
+                    || word.eq_ignore_ascii_case("return")
+                    || word.eq_ignore_ascii_case("throw")
+            })
+        {
+            at += 1;
+        }
+        let (mut next, mut skip) = (at, from);
+        let operator = loop {
+            let Some(word) = words.get(next) else {
+                break None;
+            };
+            let part = &word[skip..];
+            if let Some(equals) = assigns(part) {
+                break Some((next, skip, equals));
+            }
+            if !is_target(part) {
+                break None;
+            }
+            next += 1;
+            skip = 0;
+        };
+        let Some((word, skip, equals)) = operator else {
+            break;
+        };
+        for (index, target) in words.iter().enumerate().take(word).skip(at) {
+            targets.push(target[if index == at { from } else { 0 }..].to_string());
+        }
+        let left = &words[word][skip..skip + equals];
+        let name = left.trim_end_matches(OPERATORS);
+        compound |= name.len() < left.len();
+        if !name.is_empty() {
+            targets.push(name.to_string());
+        }
+        (at, from) = (word, skip + equals + 1);
+        if from >= words[at].len() {
+            (at, from) = (at + 1, 0);
+        }
+    }
+    if (at, from) == (0, 0) {
+        return None;
+    }
+    let mut rest: Vec<String> = words.get(at..).unwrap_or_default().to_vec();
+    if let Some(first) = rest.first_mut() {
+        first.drain(..from);
+    }
+    Some(Prefix {
+        targets,
+        compound,
+        rest,
+    })
+}
+
+/// What stands before `=` in PowerShell's operators that change a value.
+const OPERATORS: [char; 6] = ['+', '-', '*', '/', '%', '?'];
+
+/// Whether a word can stand left of an assignment's operator: `$x`, `[string]`, `$a,`.
+fn is_target(word: &str) -> bool {
+    word.starts_with('$') || word.starts_with('[') || word.ends_with(',')
+}
+
+/// Where the `=` that assigns is in a word: outside any bracket, after a target or nothing.
+fn assigns(word: &str) -> Option<usize> {
+    let mut depth = 0u32;
+    for (at, byte) in word.bytes().enumerate() {
+        match byte {
+            b'(' | b'[' => depth += 1,
+            b')' | b']' => depth = depth.saturating_sub(1),
+            b'=' if depth == 0 => {
+                let name = word[..at].trim_end_matches(OPERATORS);
+                return (name.is_empty() || is_target(name)).then_some(at);
+            }
+            _ => {}
+        }
+    }
+    None
 }
 
 /// What a tree walk puts in front of a delete: the folders it starts in.
@@ -1106,7 +1275,20 @@ impl Guard {
         reach: bool,
         run: &mut Run,
     ) {
-        if shell == Shell::PowerShell && self.assign_powershell(words, cx) {
+        if shell == Shell::PowerShell
+            && let Some(prefix) = powershell_prefix(words)
+        {
+            // What stands right of the operator runs like any command. One word alone is a value (a .NET call
+            // apart), and so is text joined to text (`'rm' + ' x'`).
+            let runs = match prefix.rest.as_slice() {
+                [only] => only.starts_with('['),
+                [_, second, ..] => second != "+",
+                [] => false,
+            };
+            if runs {
+                self.command(shell, &prefix.rest, fed, cx, depth, reach, run);
+            }
+            self.assign_powershell(&prefix, cx);
             return;
         }
         let Some(at) = command_at(shell, words) else {
@@ -1407,9 +1589,14 @@ impl Guard {
     /// looks in. `None` for anything else.
     fn feed(&self, shell: Shell, source: Option<&Statement>) -> Option<Feed> {
         let source = source?;
-        let at = command_at(shell, &source.words)?;
-        let args = &source.words[at + 1..];
-        match (shell, command_name(&source.words[at]).as_str()) {
+        // `$x = Get-ChildItem y | …`: what feeds the pipe is what stands right of the `=`.
+        let prefix = (shell == Shell::PowerShell)
+            .then(|| powershell_prefix(&source.words))
+            .flatten();
+        let words = prefix.as_ref().map_or(&source.words, |prefix| &prefix.rest);
+        let at = command_at(shell, words)?;
+        let args = &words[at + 1..];
+        match (shell, command_name(&words[at]).as_str()) {
             (Shell::Bash, "find") => {
                 let plan = find_plan(args);
                 (plan.starts.len() <= MAX_STARTS).then(|| Feed {
@@ -1475,47 +1662,26 @@ impl Guard {
         cx.oldpwd = std::mem::replace(&mut cx.cwd, now);
     }
 
-    /// `$x = 'D:\a'`, `$env:X = …`, `$x = Join-Path $env:TEMP 'a'`: what later words expand from.
-    fn assign_powershell(&self, words: &[String], cx: &mut Cx) -> bool {
-        let Some(first) = words.first().filter(|word| word.starts_with('$')) else {
-            return false;
-        };
-        let (name, value): (&str, Vec<String>) = match first.split_once('=') {
-            Some((name, value)) => (
-                name,
-                std::iter::once(value.to_string())
-                    .chain(words[1..].iter().cloned())
-                    .filter(|word| !word.is_empty())
-                    .collect(),
-            ),
-            None if words.get(1).is_some_and(|word| word.ends_with('=')) => {
-                (first, words[1..].to_vec())
-            }
-            None => return false,
-        };
-        // `+=`, `-=`: the value changes by what is not known.
-        let compound = name.ends_with(['+', '-', '*', '/'])
-            || value
-                .first()
-                .is_some_and(|word| word != "=" && word.ends_with('='));
-        let name = name
-            .trim_start_matches('$')
-            .trim_end_matches(['+', '-', '*', '/'])
-            .trim_matches(['{', '}']);
-        let name = ["env:", "script:", "global:", "local:", "private:"]
-            .iter()
-            .fold(name, |name, scope| strip_scope(name, scope).unwrap_or(name));
-        let value = if compound {
+    /// Sets what a PowerShell assignment sets, from what stood right of its operator.
+    fn assign_powershell(&self, prefix: &Prefix, cx: &mut Cx) {
+        // One target holds the value; of a list (`$a, $b = …`), and after `+=`, nothing is known.
+        let listed = prefix.targets.iter().any(|target| target.contains(','));
+        let value = if prefix.compound || listed {
             None
         } else {
-            let words = match value.first().map(String::as_str) {
-                Some("=") => &value[1..],
-                _ => &value[..],
-            };
-            self.ps_value(words, cx.cwd.as_deref(), &cx.vars)
+            self.ps_value(&prefix.rest, cx.cwd.as_deref(), &cx.vars)
         };
-        cx.vars.set(self.key(name), value);
-        true
+        for target in prefix.targets.iter().flat_map(|target| target.split(',')) {
+            // `[string]$x`: the name is what follows the dollar; a type alone names none.
+            let Some((_, name)) = target.split_once('$') else {
+                continue;
+            };
+            let name = name.trim_matches(['{', '}']);
+            let name = ["env:", "script:", "global:", "local:", "private:"]
+                .iter()
+                .fold(name, |name, scope| strip_scope(name, scope).unwrap_or(name));
+            cx.vars.set(self.key(name), value.clone());
+        }
     }
 
     /// cmd's `set X=D:\a`.

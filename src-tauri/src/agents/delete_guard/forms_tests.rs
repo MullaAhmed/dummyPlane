@@ -875,6 +875,42 @@ fn a_command_of_the_largest_size_is_read_within_the_hook_s_time() {
             Shell::PowerShell,
             fill(|i| format!("$v{i} = 'D:\\{i}'; ")),
         ),
+        // Openers that nothing closes: each is searched to the end once, not once each.
+        (
+            "here-strings never ended",
+            Shell::PowerShell,
+            "@'\n".repeat(SIZE / 3),
+        ),
+        (
+            "expanded here-strings never ended",
+            Shell::PowerShell,
+            "@\"\n".repeat(SIZE / 3),
+        ),
+        (
+            "here-strings in groups",
+            Shell::PowerShell,
+            "(@'\n)".repeat(SIZE / 5),
+        ),
+        (
+            "comments never ended",
+            Shell::PowerShell,
+            "<#\n".repeat(SIZE / 3),
+        ),
+        (
+            "chained assignments",
+            Shell::PowerShell,
+            "$a = ".repeat(SIZE / 5),
+        ),
+        (
+            "targets without an operator",
+            Shell::PowerShell,
+            "$a ".repeat(SIZE / 3),
+        ),
+        (
+            "many returns",
+            Shell::PowerShell,
+            "return ".repeat(SIZE / 7),
+        ),
         (
             "a concatenation",
             Shell::PowerShell,

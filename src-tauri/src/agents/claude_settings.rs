@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::{Value, json};
 
-use super::delete_guard::GUARDED_TOOLS;
+use super::delete_guard::guard_matcher;
 use super::hooks_server::{ASKED_TOOLS, manager_hook_url, valid_node_id};
 use crate::pty::shell::{Permission, Role};
 
@@ -15,7 +15,14 @@ const NOTIFICATIONS: &str =
     "permission_prompt|elicitation_dialog|elicitation_url_dialog|agent_needs_input|idle_prompt";
 
 /// What a fleet and a Manager are denied: they read the repository and run nothing in it.
-const READ_ONLY_DENIED: [&str; 5] = ["Edit", "Write", "NotebookEdit", "Bash", "PowerShell"];
+const READ_ONLY_DENIED: [&str; 6] = [
+    "Edit",
+    "Write",
+    "NotebookEdit",
+    "Bash",
+    "PowerShell",
+    "Monitor",
+];
 
 pub fn settings_json(url: &str, role: Role) -> Value {
     let hook = json!({ "type": "http", "url": url, "timeout": 2 });
@@ -53,7 +60,7 @@ pub fn settings_json(url: &str, role: Role) -> Value {
                 { "matcher": ASKED_TOOLS.join("|"), "hooks": [pre_tool] },
                 // The commands of an agent, read for deletes (`delete_guard`): the folder it was
                 // started in travels in the URL.
-                { "matcher": GUARDED_TOOLS.join("|"), "hooks": [hook] },
+                { "matcher": guard_matcher(), "hooks": [hook] },
             ],
         },
         "permissions": permissions,
@@ -387,7 +394,7 @@ mod tests {
             agent["hooks"]["PreToolUse"],
             json!([
                 { "matcher": "Task|Agent|Workflow|Skill", "hooks": [hook] },
-                { "matcher": "Bash|PowerShell|EnterWorktree", "hooks": [hook] },
+                { "matcher": guard_matcher(), "hooks": [hook] },
             ])
         );
         // A fleet has spawn_agent too: its built-in sub-agents are asked about the same way,
@@ -425,10 +432,7 @@ mod tests {
             let path = write(dir.path(), "n1", URL, role, None, None).unwrap();
             let read: Value = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
             let entry = &read["hooks"]["PreToolUse"][1];
-            assert_eq!(
-                entry["matcher"], "Bash|PowerShell|EnterWorktree",
-                "{role:?}"
-            );
+            assert_eq!(entry["matcher"], guard_matcher(), "{role:?}");
             // Plain URL, not a Manager's tagged one: the guard needs no tag.
             assert_eq!(
                 entry["hooks"],
@@ -828,10 +832,7 @@ until [ -e release ] || [ ! -e statusline.sh ]; do sleep 0.05; done\n\
         let manager = settings_json(URL, Role::Fleet);
         assert_eq!(manager["permissions"]["allow"], json!(["mcp__dummyplane"]));
         // Neither shell: the PowerShell tool ran commands where only Bash was denied.
-        assert_eq!(
-            manager["permissions"]["deny"],
-            json!(["Edit", "Write", "NotebookEdit", "Bash", "PowerShell"])
-        );
+        assert_eq!(manager["permissions"]["deny"], json!(READ_ONLY_DENIED));
         assert!(
             settings_json(URL, Role::Agent)["permissions"]
                 .get("deny")
@@ -844,10 +845,7 @@ until [ -e release ] || [ ! -e statusline.sh ]; do sleep 0.05; done\n\
         let manager = settings_json(URL, Role::Manager);
         let fleet = settings_json(URL, Role::Fleet);
         assert_eq!(manager["permissions"], fleet["permissions"]);
-        assert_eq!(
-            manager["permissions"]["deny"],
-            json!(["Edit", "Write", "NotebookEdit", "Bash", "PowerShell"])
-        );
+        assert_eq!(manager["permissions"]["deny"], json!(READ_ONLY_DENIED));
         // At night too, it is opened nothing its team gets, and pushes nothing.
         let mut night = manager.clone();
         apply_permission(&mut night, Some(Permission::Work), Role::Manager);
@@ -1049,9 +1047,6 @@ until [ -e release ] || [ ! -e statusline.sh ]; do sleep 0.05; done\n\
     #[test]
     fn a_work_agent_s_delete_guard_reads_bash_and_powershell() {
         let read = work_agent();
-        assert_eq!(
-            read["hooks"]["PreToolUse"][1]["matcher"],
-            "Bash|PowerShell|EnterWorktree"
-        );
+        assert_eq!(read["hooks"]["PreToolUse"][1]["matcher"], guard_matcher());
     }
 }
