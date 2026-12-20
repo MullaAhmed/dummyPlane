@@ -214,9 +214,10 @@ Claude Code takes its settings files up while it runs, and an agent can write it
   (`-s read-only -a on-request`), whatever its mission lets it do. It is the strictest there is: this version no longer takes
   `approval_policy = "untrusted"`. A mission's agent may then wait for you.
 
-**Who is asked.** Only your own starts ask: the rail, the menus, a copy, a new group, a Fleet, a chat. The question comes before
-anything is placed, and Cancel places nothing. A Resume, an Undo, a Restart, a wake, a mission and an agent's agent never ask: they go
-without. Whatever the question answered, the start looks at the files again and holds what is not approved by then.
+**Who is asked.** Only your own starts ask: the rail, the menus, a copy, a new group, a Fleet, a chat, and a Resume or a Restart you press
+yourself (the terminal's menu, its card, the palette, "Resume all"). The question comes before anything is placed or started: once for all
+the agents of a folder and a program, for "Resume all" before the first of them, and Cancel starts none of those. An Undo, a wake, a mission
+and an agent's own start or restart never ask: they go without. Whatever the question answered, the start looks at the files again and holds what is not approved by then.
 
 ### When the app itself fails
 

@@ -78,11 +78,11 @@ const continuable = (ctx: CommandContext) => {
 /** Not a second restart while one is under way: it would kill the session the first is opening. */
 const whileRestarting = (ctx: CommandContext) => (ctx.terminalId && isRestarting(ctx.terminalId) ? catalog().reasons.restarting : null);
 /** A restart of the terminal in the given way, by hand. */
-function restartBy(ctx: CommandContext, mode: "resume" | "continue") {
+async function restartBy(ctx: CommandContext, mode: "resume" | "continue") {
   const payload = payloadOf(ctx);
   if (!payload || !ctx.terminalId) return;
   const id = ctx.terminalId;
-  restartByHand(id, () => relaunchTerminal(id, payload, mode));
+  await restartByHand(id, () => relaunchTerminal(id, payload, mode));
 }
 const hasGroup = (ctx: CommandContext) => groupOfCurrent(ctx) !== null;
 /**
@@ -162,10 +162,10 @@ export const CURRENT: readonly Command[] = [
     available: hasProcess,
     disabled: whileRestarting,
     // A CLI that holds a conversation it can resume takes it up again, the others start anew. Not a second time while one is under way.
-    run: (ctx) => {
+    run: async (ctx) => {
       const payload = payloadOf(ctx);
       if (!payload) return;
-      restartByHand(terminalId(ctx), () => relaunchTerminal(terminalId(ctx), payload, relaunchMode(payload)));
+      await restartByHand(terminalId(ctx), () => relaunchTerminal(terminalId(ctx), payload, relaunchMode(payload)));
     },
   }),
   // A session whose CLI resumes takes its conversation up again by choice: the ⋯ menu's three ways, each a command of its own.
@@ -181,10 +181,10 @@ export const CURRENT: readonly Command[] = [
     icon: "newSession",
     available: resumable,
     disabled: whileRestarting,
-    run: (ctx) => {
+    run: async (ctx) => {
       const payload = payloadOf(ctx);
       if (!payload) return;
-      restartByHand(terminalId(ctx), () => {
+      await restartByHand(terminalId(ctx), () => {
         const fresh = newConversation(payload.agent);
         nodesStore.getState().update(terminalId(ctx), fresh);
         return relaunchTerminal(terminalId(ctx), { ...payload, ...fresh }, "new");
