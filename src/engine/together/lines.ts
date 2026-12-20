@@ -4,7 +4,7 @@
  * marked an agent's, not the person's word: what they held with Stop stays held.
  */
 import { nodesStore, terminalOf } from "@/store/nodes";
-import { sendChatLine } from "../chatSession";
+import { kitReady, sendChatLine } from "../chatSession";
 import { chatOf, chatStore } from "../chatStore";
 import { engineLink } from "../link";
 import { threadCommand } from "../threadCommand";
@@ -38,6 +38,7 @@ async function give(nodeId: string, text: string, { messageId, commandId }: Line
   const threadId = terminalOf(nodesStore.getState().nodes[nodeId])?.engine?.threadId;
   // A chat that can talk and has its thread takes the line under these ids. Else it is opened first, or launched.
   if (threadId && chatStore.getState().links[nodeId]?.state === "ready" && chatOf(nodeId).launched) {
+    await kitReady(nodeId);
     await threadCommand(threadId, { type: "message.dispatch", createdBy: "agent", creationSource: "mcp", messageId, text, attachments: [], dispatchMode: { type: "queue_after_active" } }, commandId);
     return;
   }

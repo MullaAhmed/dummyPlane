@@ -14,16 +14,16 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-const row = (gone: boolean): Story => ({
+const row = (here: boolean): Story => ({
   render: () => (
     <div className="dp-glass-strong m-4 max-w-xl rounded-xl p-6 text-dp-text">
-      <EngineRow gone={gone} onOpen={fn()} />
+      <EngineRow here={here} onOpen={fn()} />
     </div>
   ),
 });
 
-export const Row: Story = row(false);
-export const RowOnceRemoved: Story = row(true);
+export const Row: Story = row(true);
+export const RowOnceRemoved: Story = row(false);
 
 export const Question: Story = {};
 export const Removing: Story = { args: { removal: { step: "removing" } } };

@@ -114,6 +114,7 @@ export const Empty: Story = { args: { chat: { rows: [] } } };
 /** The engine was lost for a moment: the words stay, and nothing can be sent. */
 export const Reconnecting: Story = { args: { chat: { rows: FINISHED, link: { state: "reconnecting" }, draft: "Half a thought" } } };
 /** A message that did not arrive. */
+export const EngineRemoved: Story = { args: { chat: { rows: FINISHED, link: { state: "removed" }, draft: "And the mobile page?" } } };
 export const NotSent: Story = { args: { chat: { rows: [...FINISHED.slice(0, 3), ask("q2", "Keep the old links working too", { pending: true, unsent: true })] } } };
 /** The engine on its way to this PC, once. */
 export const GettingTheEngine: Story = { args: { chat: { link: { state: "getting", step: "download", share: 0.42 } } } };
