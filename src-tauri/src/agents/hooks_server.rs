@@ -19,6 +19,7 @@ use super::activity::{
 };
 use super::browser_guard;
 use super::delete_guard;
+use super::engine_tools;
 use super::forked_skills::{self, Fork, SKILL_TOOL};
 use super::mcp;
 use super::subagents::SubagentHook;
@@ -689,9 +690,9 @@ fn status_line_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> u1
     }
 }
 
-/// The status of a hook's answer, and the decision it carries, if any.
-/// The delete guard for the engine's chats, which all start with one settings file: the chat is named by a header, its
-/// folder is the one it was bound with. One nobody bound is judged by the folder its session is in.
+/// The delete guard, and the judge of the engine's own tools, for the engine's chats, which all start with one settings
+/// file: the chat is named by a header, its folder is the one it was bound with. One nobody bound is judged by the
+/// folder its session is in.
 fn chat_guard_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, Option<Value>) {
     let (_, query) = request.url().split_once('?').unwrap_or(("", ""));
     if !authorized(query, token, token_header(request).as_deref()) {
@@ -715,14 +716,38 @@ fn chat_guard_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u1
         let url = home.map_or_else(String::new, |(node, folder)| {
             delete_guard::with_scope(&format!("/hook/claude/{node}"), &folder)
         });
-        delete_guard::pre_tool_use(&json, &url)
+        delete_guard::pre_tool_use(&json, &url).or_else(|| engine_tools::pre_tool_use(&json))
     };
     match decision {
-        Some(decision) => (200, Some(decision)),
+        Some(decision) => (200, Some(of_call(decision, &json))),
         None => (204, None),
     }
 }
 
+/// `answer` with the guard's marker naming the call it judged (`[dummyPlane-guard:<tool use>]`): a chat's approval names
+/// that call too, so the interface knows these words for the guard's own (`src/engine/requests.ts`). An agent writes
+/// its call before the call has a name, so nothing it writes can pass for them.
+fn of_call(mut answer: Value, json: &Value) -> Value {
+    let Some(call) = json["tool_use_id"].as_str().filter(|id| {
+        !id.is_empty()
+            && id
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_-".contains(c))
+    }) else {
+        return answer;
+    };
+    let reason = &mut answer["hookSpecificOutput"]["permissionDecisionReason"];
+    if let Some(words) = reason
+        .as_str()
+        .and_then(|reason| reason.strip_prefix(delete_guard::GUARD_MARKER))
+    {
+        let open = delete_guard::GUARD_MARKER.trim_end_matches(']');
+        *reason = Value::String(format!("{open}:{call}]{words}"));
+    }
+    answer
+}
+
+/// The status of a hook's answer, and the decision it carries, if any.
 fn status_of(request: &mut Request, token: &str, sink: &dyn HookSink) -> (u16, Option<Value>) {
     let header = token_header(request);
     let (source, node_id) = match parse_route(request.url(), token, header.as_deref()) {
@@ -2064,6 +2089,55 @@ mod tests {
         // Too long to be read: asked, never let through.
         let long = format!("echo hello # {}", "x".repeat(GUARD_MAX_COMMAND));
         assert_eq!(judged(path, Some("thread-a"), &long, "/work/proj"), asked);
+        // The engine's own tools are judged at the same place.
+        let tool = |name: &str| {
+            let body = json!({ "hook_event_name": "PreToolUse", "tool_name": name, "tool_input": {}, "permission_mode": "default" }).to_string();
+            let (status, body) = exchange(
+                server.port,
+                "POST",
+                path,
+                &[(CHAT_HEADER, "thread-a")],
+                body.as_bytes(),
+            );
+            let json: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
+            (
+                status,
+                json["hookSpecificOutput"]["permissionDecision"]
+                    .as_str()
+                    .map(str::to_string),
+            )
+        };
+        assert_eq!(
+            tool("mcp__t3-code__t3_thread_send"),
+            (200, Some("deny".into()))
+        );
+        assert_eq!(
+            tool("mcp__t3-code__create_issue"),
+            (200, Some("ask".into()))
+        );
+        assert_eq!(tool("mcp__t3-code__read_issue"), (204, None));
+        // What it asks names the call it asks about; without one, or with one that is no name, the marker stays bare.
+        let said = |call: Value| {
+            let body = json!({ "hook_event_name": "PreToolUse", "tool_name": "mcp__t3-code__create_issue", "tool_input": {}, "tool_use_id": call }).to_string();
+            let (_, body) = exchange(
+                server.port,
+                "POST",
+                path,
+                &[(CHAT_HEADER, "thread-a")],
+                body.as_bytes(),
+            );
+            let json: Value = serde_json::from_str(&body).unwrap();
+            json["hookSpecificOutput"]["permissionDecisionReason"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        assert!(
+            said(json!("toolu_01Ab")).starts_with("[dummyPlane-guard:toolu_01Ab] create_issue ")
+        );
+        for call in [Value::Null, json!(""), json!("a] b")] {
+            assert!(said(call).starts_with("[dummyPlane-guard] create_issue "));
+        }
         // Without the token nothing is answered.
         assert_eq!(
             judged(

@@ -22,6 +22,7 @@ use serde_json::json;
 
 use super::browser_guard;
 use super::delete_guard::GUARDED_TOOLS;
+use super::engine_tools;
 use super::hooks_server::CHAT_HEADER;
 use crate::process::{ProcessTree, hide_window, output_within};
 use crate::sync::lock;
@@ -359,9 +360,10 @@ pub struct ChatBindings {
     chats: Mutex<HashMap<String, (String, PathBuf)>>,
 }
 
-/// What every chat of the engine starts with: dummyPlane's own tools run without asking, and its commands are read for
-/// deletes before they run, as a terminal's are (`delete_guard`), and its calls of the engine's browser before and after
-/// they run (`browser_guard`). One file for all: each says which chat it is.
+/// What every chat of the engine starts with: dummyPlane's own tools run without asking, its commands are read for
+/// deletes before they run, as a terminal's are (`delete_guard`), and so is each use of the engine's own tools, which
+/// ask nobody by themselves (`engine_tools`; its browser's by `browser_guard`, which hears how they ended too). One
+/// file for all: each says which chat it is.
 fn chat_settings(guard_url: &str) -> String {
     let hook = json!({
         "type": "http",
@@ -372,9 +374,12 @@ fn chat_settings(guard_url: &str) -> String {
     });
     let browser = json!({ "matcher": browser_guard::MATCHER, "hooks": [&hook] });
     json!({
-        "permissions": { "allow": ["mcp__dummyplane"] },
+        "permissions": { "allow": ["mcp__dummyplane"], "deny": engine_tools::denied() },
         "hooks": {
-            "PreToolUse": [{ "matcher": GUARDED_TOOLS.join("|"), "hooks": [&hook] }, &browser],
+            "PreToolUse": [
+                { "matcher": GUARDED_TOOLS.join("|"), "hooks": [&hook] },
+                { "matcher": engine_tools::MATCHER, "hooks": [&hook] },
+            ],
             "PostToolUse": [&browser],
             "PostToolUseFailure": [&browser],
         },
@@ -695,9 +700,14 @@ mod tests {
                 "allowedEnvVars": ["T3CODE_THREAD_ID"],
             }])
         );
-        for event in ["PreToolUse", "PostToolUse", "PostToolUseFailure"] {
-            let entries = settings["hooks"][event].as_array().unwrap();
-            let browser = entries.last().unwrap();
+        let tools = &settings["hooks"]["PreToolUse"][1];
+        assert_eq!(tools["matcher"], "mcp__t3-code__.*");
+        assert_eq!(tools["hooks"], hook["hooks"]);
+        let denied = settings["permissions"]["deny"].as_array().unwrap();
+        assert!(denied.contains(&json!("mcp__t3-code__t3_thread_send")));
+        // The browser's calls are heard after they ran as well.
+        for event in ["PostToolUse", "PostToolUseFailure"] {
+            let browser = &settings["hooks"][event][0];
             assert_eq!(browser["matcher"], browser_guard::MATCHER, "{event}");
             assert_eq!(browser["hooks"], hook["hooks"], "{event}");
         }

@@ -5,6 +5,7 @@
  * engine adds or drops must not break the view.
  */
 
+import { withoutMark } from "./requests";
 import type { SentFile } from "./sentMessages";
 
 /**
@@ -333,7 +334,7 @@ function lineOf(state: ChatState, item: Rec): ChatEntry | null {
   if (type === "approval_request") {
     const requestId = str(item.requestId);
     const prompt = str(item.prompt);
-    return requestId ? { kind: "request", id, requestId, requestKind: str(item.requestKind) ?? "", ...(prompt ? { prompt } : {}), run, at: 0 } : null;
+    return requestId ? { kind: "request", id, requestId, requestKind: str(item.requestKind) ?? "", ...(prompt ? { prompt: withoutMark(prompt) } : {}), run, at: 0 } : null;
   }
   if (NOT_A_LINE.has(type)) return null;
   const status = str(item.status) ?? "";
@@ -353,7 +354,7 @@ function lineOf(state: ChatState, item: Rec): ChatEntry | null {
 /** An approval's words and its run, which its turn item says. */
 function asked(item: Rec): { requestId: string; prompt?: string; runId?: string } | null {
   const requestId = item.type === "approval_request" ? str(item.requestId) : undefined;
-  return requestId ? { requestId, prompt: str(item.prompt), runId: str(item.runId) } : null;
+  return requestId ? { requestId, prompt: withoutMark(str(item.prompt) ?? ""), runId: str(item.runId) } : null;
 }
 
 const withRecord = (state: ChatState, kind: Exclude<keyof ChatRecords, "thread">, payload: Rec): ChatState => {
