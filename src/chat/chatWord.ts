@@ -11,6 +11,8 @@ export function chatWord({ link, phase, approvals, questions, secrets }: Pick<Ch
   if (link.state === "reconnecting") return { label: t.reconnecting, tone: "starting" };
   // Nothing failed: the person deleted it. The mark of what ended, as a stopped agent's.
   if (link.state === "gone") return { label: chatMessages.link.goneWord, tone: "stopped" };
+  // Nor here: the person removed the engine.
+  if (link.state === "removed") return { label: chatMessages.link.removedWord, tone: "stopped" };
   if (link.state !== "ready") return { label: stateWords.failed, tone: "failed" };
   if (approvals.length + questions.length + secrets.length > 0) return { label: stateWords.waiting, tone: "waiting" };
   if (phase === "stopping") return { label: t.stopping, tone: "working" };
