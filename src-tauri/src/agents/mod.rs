@@ -3,6 +3,9 @@ pub mod browser_guard;
 pub mod chat_kit;
 pub mod claude_account;
 pub mod claude_settings;
+// Until the settings file is written through it.
+#[allow(dead_code)]
+pub mod claude_shape;
 pub mod claude_theme;
 pub mod cli;
 pub mod codex_profile;
