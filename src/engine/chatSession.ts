@@ -9,6 +9,7 @@ import { dropFiles, filesToSend, forgetFiles, giveBackFiles } from "./chatFiles"
 import { waitingOn } from "./chatView";
 import { modeSettings } from "./chatMode";
 import { chatKit, ensureProject, modelSelection } from "./engine";
+import { chatChoices } from "./together/choices";
 import { workplaceOf, type Workplace } from "./workplace";
 import { followStream } from "./follow";
 import { engineGetting } from "./getting";
@@ -418,7 +419,8 @@ async function launch(live: Live, message: Outgoing, how: How): Promise<void> {
   let had = false;
   const payload = terminalOf(nodesStore.getState().nodes[session.nodeId]);
   // Its kit first: no chat starts without the guard it brings.
-  const launching = chatKit(connection, session.nodeId, session.cwd, payload?.role === "manager")
+  const launching = chatChoices(session.nodeId, payload)
+    .then((choices) => chatKit(connection, session.nodeId, session.cwd, payload?.role === "manager", choices))
     .then(async (instance) => {
       await connection.call("orchestration.launchThread", {
         commandId: message.commandId,
