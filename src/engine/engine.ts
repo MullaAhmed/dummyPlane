@@ -1,5 +1,6 @@
 import { engineChatKit, engineGet, engineStart, engineSweepKits, engineTurnKit, engineWriteKit, type EngineInfo, type KitChoices, type KitFiles } from "@/ipc/engine";
-import { nodesStore, terminalOf, updateSession } from "@/store/nodes";
+import { keepWentWithout } from "@/nodes/wentWithout";
+import { nodesStore, terminalOf } from "@/store/nodes";
 import { connectEngine } from "./client";
 import { messageOf, type EngineConnection, type EngineStream } from "./connection";
 import { engineGetting } from "./getting";
@@ -173,8 +174,7 @@ async function takeKit(connection: EngineConnection, nodeId: string, kit: KitFil
   launching.add(kit.instanceId);
   await registerKit(connection, kit);
   // Said in the chat's report.
-  const without = kit.without ?? undefined;
-  if (terminalOf(nodesStore.getState().nodes[nodeId])?.wentWithout !== without) updateSession(nodeId, { wentWithout: without });
+  keepWentWithout(nodeId, { line: kit.without, refuses: kit.withoutRefuses, fault: kit.withoutFault });
   return kit.instanceId;
 }
 

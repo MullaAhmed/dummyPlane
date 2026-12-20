@@ -21,6 +21,7 @@ import { layoutTerminal, xtermOf } from "./registry";
 import { keepTerminalWheel } from "./terminalWheel";
 import { useMessages } from "@/i18n";
 import { nodesMessages } from "@/nodes/messages";
+import { WithoutBand } from "@/nodes/without/WithoutLine";
 import { ChatNode } from "./ChatNode";
 
 export function TerminalNode({ nodeId }: { nodeId: string }) {
@@ -112,7 +113,8 @@ function XtermNode({ nodeId }: { nodeId: string }) {
         <ResumeCard nodeId={nodeId} payload={payload} status={status} left={activity?.left} />
         <BootCard nodeId={nodeId} agent={payload.agent} />
       </div>
-      {/* Under the body, which gives up its height to it: the host's ResizeObserver fits the grid again. */}
+      {/* Under the body, which gives up its height to them: the host's ResizeObserver fits the grid again. */}
+      {!minimized && <WithoutBand payload={payload} running={status.state === "running"} />}
       {foot && !minimized && <AgentFoot nodeId={nodeId} payload={payload} status={status} activity={activity} />}
       <ArrivalFlash nodeId={nodeId} />
     </div>

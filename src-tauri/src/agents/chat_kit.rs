@@ -266,6 +266,10 @@ pub struct KitFiles {
     pub alone_in: Option<String>,
     /// What its chats go without, for their reports (`library::hold`).
     pub without: Option<String>,
+    /// One of them may refuse a call.
+    pub without_refuses: bool,
+    /// The app could not read its own approvals.
+    pub without_fault: bool,
 }
 
 impl KitSpec {
@@ -629,6 +633,8 @@ pub fn write(
             .filter(|held| held.alone)
             .map(|held| slashes(&held.folder)),
         without: composed.hold.line(),
+        without_refuses: composed.hold.refuses(),
+        without_fault: composed.hold.fault,
     })
 }
 

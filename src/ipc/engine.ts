@@ -32,6 +32,10 @@ export interface KitFiles {
   aloneIn?: string | null;
   /** What of the project's setup its chats go without, not approved by the user; null when they have everything. */
   without?: string | null;
+  /** One of them may refuse a call. */
+  withoutRefuses?: boolean;
+  /** The app could not read its own approvals. */
+  withoutFault?: boolean;
 }
 
 /** What a chat's card chose for it (`agents::chat_kit::Choices`). */

@@ -73,6 +73,8 @@ export const setupMessages = defineMessages({
   waitingHint: "These files come with the project, and you have not approved them. Agents start without them.",
   waitingRow: "Agents start without these",
   waitingFailed: "Could not look at what waits for you",
+  /** Beside the press that approves, and after it: an agent at work does not have it at once. */
+  later: "Chats have it from their next message, terminals from their next start",
   approved: (count: number) => `${plural(count, "thing", "things")} approved`,
   nothingWaits: "Nothing waits for you",
   declined: "You started without this version",

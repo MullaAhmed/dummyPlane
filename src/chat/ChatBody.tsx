@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { useMessages } from "@/i18n";
 import { useNativeKeyDown } from "@/lib/useNativeKeyDown";
 import { cn } from "@/lib/utils";
+import { WithoutLine } from "@/nodes/without/WithoutLine";
 import { ApprovalCard } from "./ApprovalCard";
 import { useBlocks, useUndrawn } from "./blocks";
 import { ChatComposer } from "./ChatComposer";
@@ -66,6 +67,7 @@ export function ChatBody({ shown, actions, scrollRef, fieldRef, roomy = false }:
           />
           <div className={cn("shrink-0", roomy ? "px-6 pb-4" : "px-2 pb-2")}>
             <div className={cn(COLUMN, "flex flex-col gap-2")}>
+              {shown.without && <WithoutLine without={shown.without} className="px-1" />}
               <Asks refusal={shown.refusal} approvals={shown.approvals} questions={shown.questions} secrets={shown.secrets} actions={actions} />
               <QueueList queued={shown.queued} steers={shown.phase === "running"} queue={actions.queue} />
               <ChatComposer
