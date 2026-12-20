@@ -132,7 +132,7 @@ export const shellMessages = defineMessages(
     statusScreen: { next: "Try again; if it keeps failing, the logs say why", tryAgain: "Try again", openLogs: "Open the logs folder", troubleshooting: "Troubleshooting…" },
     modeExit: { zen: "Leave zen mode", reading: "Leave reading mode" },
     /** The open project's row holds Close: its visible word, its name ("Close the project"), and what the row is called. */
-    projectPicker: { project: "Project", allProjects: "All projects…", close: "Close", closeProject: "Close the project", openProject: (name: string) => `${name}, open`, openFailed: "Could not open the project", closeFailed: "Could not close the project", folderMissing: "Folder not found" },
+    projectPicker: { project: "Project", allProjects: "All projects…", working: agentsWorking, openFailed: "Could not open the project", folderMissing: "Folder not found" },
     searchField: { project: "Search for a project", inProject: (name: string) => `Search in ${name}`, shortcut: "Ctrl+P" },
     settings: {
       theme: "Theme",

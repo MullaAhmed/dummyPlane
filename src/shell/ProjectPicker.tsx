@@ -1,15 +1,17 @@
-import { Check, ChevronDown, Folder, LayoutGrid, X } from "lucide-react";
+import { Check, ChevronDown, Folder, LayoutGrid } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
-  DropdownMenuGroup,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { toastError } from "@/lib/errorToast";
 import { useMessages } from "@/i18n";
+import { liveTally } from "@/home/liveAgents";
+import { StatusDot } from "@/nodes/terminal/StatusDot";
+import { useActivities, type AgentActivity } from "@/store/agentActivity";
 import { projectsStore, useProjects, type Project } from "@/store/projects";
 import { GreyedItem } from "@/menus/GreyedItem";
 import { barMenuOffset } from "./layout";
@@ -27,22 +29,36 @@ function ProjectLines({ project, open }: { project: Project; open?: boolean }) {
   );
 }
 
+/** How many of a project's agents are at work, at its row's end; nothing while none is. */
+function WorkingAgents({ project, activities }: { project: Project; activities: Readonly<Record<string, AgentActivity | undefined>> }) {
+  const t = useMessages(shellMessages).projectPicker;
+  const { working } = liveTally(project.liveAgents, project.liveAgentIds, activities);
+  if (working === 0) return null;
+  return (
+    <span data-working className="ml-auto flex shrink-0 items-center gap-1.5 pl-2 font-mono text-xs text-dp-text-2 tabular-nums">
+      <StatusDot state="working" />
+      <span aria-hidden>{working}</span>
+      <span className="sr-only">{t.working(working)}</span>
+    </span>
+  );
+}
+
 /**
- * "mk-webapp ⌄" in the title bar: every project, the home screen, closing the open project.
+ * "mk-webapp ⌄" in the title bar: every project, each with how many of its agents are at work, and the home screen.
  * The projects keep the order of the home screen (the store's, by position): a list sorted by the last opening moved
  * every row each time one was opened, so no project was ever where it was a moment before. The open project is its own
- * row, ticked, with Close on it: closing acts on that project, so it sits on it, not among the rows that go elsewhere.
- * The row itself is an entry too (it stays there, the menu closes), before Close: the keyboard that opens the menu
- * lands on a row, never on Close, even when the open project is the first.
+ * row, ticked: picking it leaves it open. Closing it is the palette's (Close project).
  */
 export function ProjectPicker() {
   const t = useMessages(shellMessages).projectPicker;
   const projects = useProjects((s) => s.projects);
   const activeId = useProjects((s) => s.activeId);
   const active = projects.find((p) => p.id === activeId);
+  const activities = useActivities();
 
   return (
-    <DropdownMenu>
+    // Opened, the list is read again: which agents run in each project is Rust's to say.
+    <DropdownMenu onOpenChange={(open) => open && void projectsStore.getState().refresh()}>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="sm" className="gap-1 rounded-md px-2 text-(length:--text-ui) font-medium">
           <span className="max-w-48 truncate">{active?.name ?? t.project}</span>
@@ -52,23 +68,12 @@ export function ProjectPicker() {
       <DropdownMenuContent align="start" sideOffset={barMenuOffset(28)} className="w-80">
         {projects.map((project) =>
           project.id === activeId ? (
-            // The open project: its row stays on it (the menu closes), its one action beside it.
-            <DropdownMenuGroup key={project.id} data-open-project aria-label={t.openProject(project.name)} className="flex items-center gap-1">
-              <DropdownMenuItem data-current-project aria-current="true" className="min-w-0 flex-1">
-                <Check aria-hidden className="text-dp-accent-ink" />
-                <ProjectLines project={project} open />
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                data-close-project
-                // Its name says what it closes, and starts with its visible word (WCAG 2.5.3 label in name).
-                aria-label={t.closeProject}
-                onSelect={() => void projectsStore.getState().close().catch((error: unknown) => toastError(t.closeFailed, { error }))}
-                className="min-h-7 shrink-0 gap-1 border border-dp-line px-2 py-0.5 text-xs text-dp-text-2"
-              >
-                <X className="size-3.5" />
-                {t.close}
-              </DropdownMenuItem>
-            </DropdownMenuGroup>
+            // The open project: picking its row only closes the menu.
+            <DropdownMenuItem key={project.id} data-current-project aria-current="true">
+              <Check aria-hidden className="text-dp-accent-ink" />
+              <ProjectLines project={project} open />
+              <WorkingAgents project={project} activities={activities} />
+            </DropdownMenuItem>
           ) : (
             <GreyedItem
               key={project.id}
@@ -77,6 +82,7 @@ export function ProjectPicker() {
             >
               <Folder />
               <ProjectLines project={project} />
+              <WorkingAgents project={project} activities={activities} />
             </GreyedItem>
           ),
         )}
