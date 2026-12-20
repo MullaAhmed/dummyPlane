@@ -276,6 +276,7 @@ mod tests {
             let grants = Grants {
                 permission: None,
                 linear: true,
+                ..Grants::default()
             };
             let file = write_with(
                 dir.path(),
@@ -286,6 +287,7 @@ mod tests {
                 grants,
                 Some(&choices),
                 Some("dark"),
+                None,
             );
             let mut settings: Value =
                 serde_json::from_slice(&std::fs::read(file.unwrap()).unwrap()).unwrap();
