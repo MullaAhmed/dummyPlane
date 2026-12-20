@@ -24,6 +24,7 @@ import { installSubagentNodes } from "@/nodes/subagent/sync";
 import { keepWentWithout } from "@/nodes/wentWithout";
 import { forgetLivePty, setLivePtys } from "@/nodes/terminal/registry";
 import { installAnsweredDialogs } from "@/agents/answeredDialogs";
+import { installElsewhereLinks, loadElsewhereLinks } from "@/agents/elsewhere/links";
 import { installFinishedStops } from "@/agents/finishedStop";
 import { installFoldWatch } from "@/agents/foldWatch";
 import { installHooksNotice } from "@/agents/hooksNotice";
@@ -100,6 +101,9 @@ export function boot(): Promise<void> {
     await loadModelRouter();
     await loadAgentsPanel();
     await loadNotifications();
+    // The links between agents of two canvases, before an agent's tool can read or make one.
+    await loadElsewhereLinks();
+    installElsewhereLinks();
     await onPtyExit(({ nodeId, exitCode }) => {
       forgetLivePty(nodeId);
       terminalStatusStore.getState().set(nodeId, { state: "exited", code: exitCode });

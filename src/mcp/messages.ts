@@ -184,12 +184,14 @@ export const agentMessages = defineMessages({
         "This repo has presets: with spawn_agent's preset you need none of this, the preset is the kit. Call it only when no preset fits and you pick the lists yourself, and pick for that sub-agent only what its task needs.",
       linkedAgents:
         "The agents linked to yours by a wire on the canvas (the user draws one with \"+ Link\" under a terminal; spawn_agent's wire to a sub-agent counts too), the other agents of your group (relation \"group\"), and, in a mission its Manager runs, your Manager and your teammates, and the Fleet the user linked you to (relation \"fleet\": message_agent reaches it, hand_off hands it a task, read_agent does not read it): name, id, state and relation. Only these can be messaged or read; the first message to one with no wire draws one. " +
+        "Relation \"elsewhere\": an agent of another tab or project, linked to you by a card (project or tab says which): messages only, read_agent does not read it. " +
         "State \"asleep\": dummyPlane stopped the agent's session to free memory, once it had finished or rested idle; message_agent wakes it. \"stopped\": stopped by the user, a message is refused. " +
         "When you are in a group, or a Kanban board is wired to you, a second part gives your group (name, id, speciality, and each member: kind, name or title, id, an agent's state) and the boards wired to you. An agent you talk with that is not listed: link_agent links you to it.",
       linkAgent:
         "Link yourself to another agent on your canvas that you talk with (through Claude Code's own SendMessage, or because the user told you about it), or to every agent of a group, so that message_agent and read_agent reach it, and it reaches you the same way. " +
         "One call, at once: no approval; dummyPlane only tells the agent, in one line, that you linked yourself to it. Name it by its name or title (the name linked_agents and its terminal show, and that Claude's other sessions see), by its dummyplane:// link, by its id, or by its session id; a group by its name or its id (list_nodes gives them). " +
-        "It must be an agent that takes instructions (not a plain shell), on your own canvas (workspace), and not a Fleet or a board. A wrong or ambiguous name is refused with the agents you can link to. " +
+        "It must be an agent that takes instructions (not a plain shell), and not a Fleet or a board. A wrong or ambiguous name is refused with the agents you can link to. " +
+        "An agent of another tab, or of another project, can be linked to as well while it runs, by its dummyplane:// link, its id, or a name no other agent has: the two of you then exchange messages only (read_agent, boards, notes and groups stay on each canvas), and a dashed card stands for it on your canvas, as for you on its. " +
         "The link is a dashed wire on the canvas, the same one a message between two agents draws; the user deletes it to unlink. Two agents of one parent's group reach each other as members of the group, linked or not.",
       linkAgentWhom:
         "The agent to link yourself to: its name or title, its dummyplane:// link (the user copies it from its terminal's menu), its id, or its Claude or Codex session id. Or a group, by its name or id: you are linked to each agent in it.",
@@ -835,19 +837,50 @@ export const agentMessages = defineMessages({
         `${name}'s session has not opened after a minute: a question may be waiting for the user in its terminal (answer_dialog reads it if it is your sub-agent; else only the user answers it). dummyPlane types your message as soon as it opens: do not send it again.`,
       emptyTerminal: "(empty terminal)",
     },
+    /** Two agents of two canvases, linked (`@/agents/elsewhere`): messages only (`./elsewhereLinks.ts`). */
+    elsewhere: {
+      /** Where the other stands, inside a sentence. */
+      project: (name: string) => (name ? `the project "${name}"` : "another project"),
+      tab: (name: string) => (name ? `the tab "${name}" of your project` : "another tab of your project"),
+      message: (from: string, where: string, text: string) =>
+        `Message from ${from}, an agent of ${where} linked to you (answer with message_agent only if it calls for an answer): ${text}`,
+      messagesOnly: (name: string, where: string) => `${name} is an agent of ${where}: you and it exchange messages only. Ask it with message_agent what you want to know; its terminal is read on its own canvas.`,
+      noCard: (name: string, where: string) => `Not sent: ${name} is an agent of ${where}, and a card goes only to an agent of the board's own canvas. Send the message without card.`,
+      /** Why a message does not reach it, and what would change that (`@/agents/elsewhere/standing`). */
+      starting: (name: string) => `${name} is still starting: try again in a moment.`,
+      reported: (name: string, where: string) => `Not sent: ${name} has reported and its work is finished. New work comes to it from its own canvas, in ${where}, not over this link.`,
+      resting: (name: string, where: string) => `Not sent: ${name} is a sub-agent dummyPlane stopped to free memory, and starting it again is for its own canvas, in ${where}. Tell the user if you need it.`,
+      stopped: (name: string, where: string) => `Not sent: ${name} is stopped, its session does not run. The user starts it again in ${where}: tell them, then send the message again.`,
+      tabClosed: (name: string, where: string) => `Not sent: ${name}'s session does not run, as its tab was not opened since dummyPlane started. The user opens ${where} once: tell them, then send the message again.`,
+      projectClosed: (name: string, project: string) => `Not sent: ${name}'s session does not run, as its project was not opened since dummyPlane started. The user opens ${project || "its project"} once: tell them, then send the message again.`,
+      closed: (name: string) => `Not sent: ${name} was closed, nobody is left to hear it. The user takes the link away with Unlink on its card.`,
+      projectGone: (name: string) => `Not sent: ${name}'s project was removed from dummyPlane. The user takes the link away with Unlink on its card.`,
+      /** Its state in linked_agents where it has no agent's state. */
+      states: { asleep: "asleep", resting: "asleep", starting: "starting", reported: "reported", stopped: "stopped", tabClosed: "tab not opened", projectClosed: "project not opened", closed: "closed", projectGone: "project removed" },
+      /** link_agent across two canvases (`./linkAgent.ts`). */
+      linked: (name: string, where: string, told: boolean) =>
+        `Linked to ${name}, an agent of ${where}: message_agent reaches it now, and it reaches you the same way. Messages only: neither of you reads the other's terminal, boards or notes. ${
+          told ? "dummyPlane told it so in one line; nothing else was sent." : "Nothing was sent to it: it does not take a line now, and linked_agents shows it the link."
+        } A dashed card stands for it on your canvas; the user takes the link away there.`,
+      already: (name: string, where: string) => `Already linked to ${name}, an agent of ${where}: message_agent reaches it. Nothing was changed.`,
+      /** Not one that takes a message now: not linked. */
+      notNow: (name: string, where: string) => `${name}, in ${where}, takes no message now (stopped, starting, finished or closed): not linked. Try again while it runs.`,
+      manager: (name: string) => `${name} runs a mission, and answers its team alone: not linked.`,
+      notRead: "The saved links could not be read: nothing was linked. Try again in a moment.",
+      /** A name several agents of other canvases have: their ids are not given, the user's link is. */
+      several: (name: string, count: number) => `${count} agents of other tabs or projects are named "${name}": ask the user for the dummyplane:// link of the one you mean (its terminal's menu copies it).`,
+    },
     /** link_agent: an agent links itself to another, with a talk wire (`./linkAgent.ts`). */
     linkAgent: {
       noCanvas: "Your workspace's canvas is not loaded: open it in dummyPlane, then try again.",
       whom: (list: string) => `Which agent (agent)? Its name or title, its dummyplane:// link, its id or its session id. Agents on your canvas you can link to: ${list}.`,
-      unknown: (name: string, list: string) => `No agent "${name}" on your canvas. Agents you can link to: ${list}. Name one by its name or title, its dummyplane:// link, its id or its session id.`,
+      unknown: (name: string, list: string) => `No agent "${name}" on your canvas. Agents you can link to: ${list}. Name one by its name or title, its dummyplane:// link, its id or its session id. One of another tab or project is found once that was opened since dummyPlane started.`,
       nobody: "none: no other agent that takes instructions is on your canvas",
       linkedAlready: "linked",
       more: (left: number) => `, and ${left} more (give an id or a dummyplane:// link)`,
       ambiguous: (name: string, picks: string) => `Several agents are named "${name}": give one's id instead (${picks}).`,
       self: "That is you: link_agent links you to another agent.",
       notAnAgent: (name: string, what: string) => `${name} is ${what}, not an agent: link_agent links agents only.`,
-      otherCanvas: (name: string, workspace: string) =>
-        `${name} is on another canvas${workspace ? ` (the workspace "${workspace}")` : ""}: a wire joins two agents of the same canvas only, so you cannot link to it. Only the user can bring you onto one canvas.`,
       notInstructable: (name: string) => `${name} is a plain terminal, not an agent that takes instructions: it would run a message as a command. link_agent links agents only.`,
       already: (name: string) => `Already linked to ${name}: message_agent and read_agent reach it. Nothing was changed.`,
       linked: (name: string, told: boolean) =>
@@ -876,6 +909,10 @@ export const agentMessages = defineMessages({
         `The user linked you to ${peer} (${id})${group ? ` and put you both in the group "${group}"` : ""}: message_agent and read_agent reach it, and it reaches you. linked_agents lists your links and your group. Nothing to answer.`,
       byAgent: (peer: string, id: string) =>
         `${peer} (${id}) linked itself to you: message_agent and read_agent reach it, and it reaches you. linked_agents lists your links and your group. Nothing to answer.`,
+      byUserElsewhere: (peer: string, id: string, where: string) =>
+        `The user linked you to ${peer} (${id}), an agent of ${where}: message_agent reaches it, and it reaches you. Messages only: its terminal, its boards and its files stay its own. linked_agents lists your links. Nothing to answer.`,
+      byAgentElsewhere: (peer: string, id: string, where: string) =>
+        `${peer} (${id}), an agent of ${where}, linked itself to you: message_agent reaches it, and it reaches you. Messages only: your terminal, your boards and your files stay your own. linked_agents lists your links. Nothing to answer.`,
       boardWired: (board: string, id: string, group: string | null) =>
         `The user wired the Kanban board "${board}" (${id}) to you${group ? `; it is in your group "${group}"` : ""}: linked_boards reads its cards and the board tools change them. linked_agents shows your group. Nothing to answer.`,
       boardToFleet: (board: string, id: string) => `The user wired the Kanban board "${board}" (${id}) to you: linked_boards reads its cards. Nothing to answer.`,

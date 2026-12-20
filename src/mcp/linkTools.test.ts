@@ -23,6 +23,7 @@ import { nodesStore, terminalOf } from "@/store/nodes";
 import { terminalStatusStore } from "@/store/terminalStatus";
 import { workspacesStore } from "@/store/workspaces";
 import { agentChanged } from "@/agents/agentChanges";
+import { elsewhereLinksStore } from "@/agents/elsewhere/links";
 import { answer } from "./router";
 
 vi.mock("@excalidraw/excalidraw", () => ({ CaptureUpdateAction: { IMMEDIATELY: "immediately", NEVER: "never" } }));
@@ -750,19 +751,21 @@ describe("link_agent: an agent links itself to the one it talks with", () => {
     expect(updateScene).not.toHaveBeenCalled();
   });
 
-  it("refuses an agent of another canvas, naming it, whatever way it is named", async () => {
-    const before = workspacesStore.getState().workspaces;
-    workspacesStore.setState({ workspaces: [{ id: "w1", name: "Main" }, { id: "w2", name: "Side project" }] as never });
+  it("links to an agent of another canvas whatever way it is named, with no wire on this one (`./elsewhereLinks.test.ts`)", async () => {
+    terminalStatusStore.getState().set("wonder", { state: "running" });
     try {
       for (const agent of ["Wonder", "wonder", "dummyplane://terminal/wonder"]) {
+        elsewhereLinksStore.setState({ links: [], loaded: true });
         const result = await call("batman", "link_agent", { agent });
-        expect(result.isError).toBe(true);
-        expect(textOf(result)).toContain('Wonder is on another canvas (the workspace "Side project")');
+        expect(result.isError).toBeUndefined();
+        expect(textOf(result)).toContain("Linked to Wonder, an agent of ");
+        expect(elsewhereLinksStore.getState().links).toHaveLength(1);
       }
       expect(updateScene).not.toHaveBeenCalled();
       expect(wires()).toEqual([]);
     } finally {
-      workspacesStore.setState({ workspaces: before });
+      elsewhereLinksStore.setState({ links: [], loaded: false });
+      terminalStatusStore.getState().remove("wonder");
     }
   });
 
