@@ -96,7 +96,7 @@ export function browserScene(scene: BrowserScene = {}): () => void {
     payload: { title: "Quill", name: "Quill", agent: "claude", cwd: FOLDER, shell: "default", command: "", engine: { threadId: "thread-quill", model: "claude-sonnet-5-5" } },
   };
   nodesStore.setState((s) => ({ nodes: { ...s.nodes, quill: chat } }));
-  shellStore.setState({ shell: { ...emptyShell, projects: { p1: { id: "p1", title: "example-project", workspaceRoot: FOLDER } } } });
+  shellStore.setState({ shell: { ...emptyShell, sequence: 1, projects: { p1: { id: "p1", title: "example-project", workspaceRoot: FOLDER } } } });
   projectsStore.setState({ view: "project", activeId: "p1", projects: [{ id: "p1", name: "example-project", path: FOLDER, position: 0, lastOpenedAt: 0, workspaceCount: 1, missing: false, liveAgents: 0 }] });
 
   let on = scene.agents === true;
