@@ -109,6 +109,21 @@ describe("telling the engine a chat was seen", () => {
     expect(t.visits).toHaveLength(1);
   });
 
+  it("does not wait an hour because the PC's clock was set back one", async () => {
+    const t = watch(open);
+    await pass(1_000);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    t.update({ updatedAt: at(11) });
+    expect(t.visits.slice(1)).toEqual([{ visitedAt: at(11) }]);
+    const down = watch(open, false);
+    await pass(1_000);
+    vi.setSystemTime(Date.now() - 3_600_000);
+    down.connect();
+    await pass(VISIT_RETRY_MS);
+    down.update({});
+    expect(down.visits).toHaveLength(1);
+  });
+
   it("tells at once that a chat which woke was seen", async () => {
     const t = watch({ ...open, lastVisitedAt: at(10), snoozedAt: at(1), snoozedUntil: "2027-01-01T00:00:00.000Z" });
     await pass(5_000);
