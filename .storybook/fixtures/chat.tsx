@@ -135,6 +135,7 @@ const ACTIONS: ChatActions = {
   goBack: taken("go back"),
   openStep: (id) => Promise.resolve(DETAILS[id] ?? null),
   retry: log("try again"),
+  close: log("close the card"),
   queue: { edit: taken("edit"), remove: taken("remove"), move: taken("move"), steer: taken("send now"), resume: taken("resume") },
 };
 
