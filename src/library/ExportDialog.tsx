@@ -128,7 +128,7 @@ export function ExportDialog({
           </section>
         </DialogBody>
         {/* Over the buttons, outside the scroll: what the ticks lead to is read while they are made. */}
-        <div data-export-preview aria-live="polite" className="flex max-h-48 flex-col gap-3 overflow-y-auto text-(length:--text-ui)">
+        <div data-export-preview aria-live="polite" className="flex max-h-48 shrink-0 flex-col gap-3 overflow-y-auto text-(length:--text-ui)">
           {nothing ? (
             <p className="text-dp-text-2">{t.exportPick}</p>
           ) : current && "error" in current ? (

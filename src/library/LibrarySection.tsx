@@ -9,6 +9,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuPortal,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
@@ -229,20 +230,23 @@ function Kind({ kind, label, list, waiting, onOpen, onShare }: { kind: string; l
         {label}
         {list !== null && <span className="ml-1 font-mono text-xs text-dp-text-3 tabular-nums">{list.length}</span>}
       </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent aria-label={label} className="max-h-72 w-64 overflow-y-auto">
-        {list === null ? (
-          <DropdownMenuItem disabled>{waiting ?? t.reading}</DropdownMenuItem>
-        ) : list.length === 0 ? (
-          <DropdownMenuItem disabled>{t.noneToShare}</DropdownMenuItem>
-        ) : (
-          list.map((one) => (
-            <DropdownMenuItem key={one.id} data-share-mine={one.id} onSelect={() => onShare(one)}>
-              <span className="min-w-0 flex-1 truncate">{one.name}</span>
-              {one.differs && <span className="shrink-0 text-xs text-dp-text-2">{t.differs}</span>}
-            </DropdownMenuItem>
-          ))
-        )}
-      </DropdownMenuSubContent>
+      {/* Out of the menu's own box, which would cut it off. */}
+      <DropdownMenuPortal>
+        <DropdownMenuSubContent aria-label={label} className="max-h-72 w-64 overflow-y-auto">
+          {list === null ? (
+            <DropdownMenuItem disabled>{waiting ?? t.reading}</DropdownMenuItem>
+          ) : list.length === 0 ? (
+            <DropdownMenuItem disabled>{t.noneToShare}</DropdownMenuItem>
+          ) : (
+            list.map((one) => (
+              <DropdownMenuItem key={one.id} data-share-mine={one.id} onSelect={() => onShare(one)}>
+                <span className="min-w-0 flex-1 truncate">{one.name}</span>
+                {one.differs && <span className="shrink-0 text-xs text-dp-text-2">{t.differs}</span>}
+              </DropdownMenuItem>
+            ))
+          )}
+        </DropdownMenuSubContent>
+      </DropdownMenuPortal>
     </DropdownMenuSub>
   );
 }
