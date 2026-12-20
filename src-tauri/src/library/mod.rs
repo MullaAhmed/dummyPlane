@@ -27,6 +27,8 @@ pub mod waiting;
 #[cfg(test)]
 mod approval_tests;
 #[cfg(test)]
+mod claude_names;
+#[cfg(test)]
 mod tests;
 
 use serde::{Deserialize, Serialize};

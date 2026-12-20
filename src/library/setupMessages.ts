@@ -5,6 +5,7 @@ import type { SetupOrigin, SetupWaits, SetupWhat } from "./types";
 /** What each thing of a project's setup is called, one and several. */
 const KIND: Record<SetupWhat, [one: string, many: string]> = {
   hook: ["hook", "hooks"],
+  schedule: ["scheduled prompt", "scheduled prompts"],
   server: ["server", "servers"],
   plugin: ["plugin", "plugins"],
   mode: ["permission mode", "permission modes"],

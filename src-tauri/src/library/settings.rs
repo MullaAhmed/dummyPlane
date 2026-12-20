@@ -13,6 +13,8 @@ use super::secrets;
 #[serde(rename_all = "camelCase")]
 pub enum Thing {
     Hook,
+    /// A prompt Claude Code starts by itself at set times.
+    Schedule,
     Server,
     Plugin,
     /// `permissions.defaultMode`, looser than asking.
@@ -42,6 +44,7 @@ impl Thing {
     pub fn word(self) -> &'static str {
         match self {
             Thing::Hook => "hook",
+            Thing::Schedule => "schedule",
             Thing::Server => "server",
             Thing::Plugin => "plugin",
             Thing::Mode => "mode",
@@ -91,6 +94,8 @@ pub enum Format {
     Mcp,
     /// `hooks` alone.
     Hooks,
+    /// Claude Code's `scheduled_tasks.json`.
+    Schedule,
     /// Codex's `config.toml`.
     Codex,
     /// Gemini CLI's `settings.json`.
@@ -250,10 +255,14 @@ pub fn take(format: Format, bytes: &[u8]) -> Option<Taken> {
     let Value::Object(map) = value else {
         return None;
     };
+    if format == Format::Schedule {
+        return schedule(&map);
+    }
     let spec = match format {
         Format::Claude { .. } => &CLAUDE,
         Format::Mcp => &MCP,
         Format::Hooks => &HOOKS,
+        Format::Schedule => return None,
         Format::Codex => &CODEX,
         Format::Gemini => &GEMINI,
         Format::Grok => &GROK,
@@ -290,6 +299,40 @@ pub fn take(format: Format, bytes: &[u8]) -> Option<Taken> {
     }
     if !restricts.is_empty() {
         taken.restricts = Value::Object(restricts);
+    }
+    Some(taken)
+}
+
+/// What Claude Code writes into a scheduled prompt by itself: when it was made, by which session, when it last ran.
+const KEPT_BY_CLAUDE: [&str; 9] = [
+    "id",
+    "createdAt",
+    "createdBySessionId",
+    "createdByPid",
+    "createdByProcStart",
+    "createdInProject",
+    "createdUnderSignIn",
+    "lastFiredAt",
+    "maxAgeMs",
+];
+
+/// Each scheduled prompt on its own. None when the file is no list of them: Claude Code does not run it then, and it counts
+/// whole.
+fn schedule(map: &Map<String, Value>) -> Option<Taken> {
+    let Some(Value::Array(tasks)) = map.get("tasks") else {
+        return None;
+    };
+    let mut taken = Taken::default();
+    for task in tasks {
+        let mut task = task.as_object()?.clone();
+        task.retain(|key, _| !KEPT_BY_CLAUDE.contains(&key.as_str()));
+        let said = |key: &str| task.get(key).and_then(Value::as_str).unwrap_or_default();
+        let (when, prompt) = (said("cron").to_string(), said("prompt").to_string());
+        let mut made = entry(Thing::Schedule, "tasks", &when, &Value::Object(task));
+        if !prompt.is_empty() {
+            made.shown = hide_in(&prompt);
+        }
+        taken.entries.push(made);
     }
     Some(taken)
 }
