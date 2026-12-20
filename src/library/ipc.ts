@@ -1,5 +1,5 @@
 import { call } from "@/ipc/invoke";
-import type { Chosen, ExportPreview, ItemRef, LibraryItem, Own, SetupOrigin, SetupPlace, SetupText, SetupWaiting, ShareOutcome, SharePreview } from "./types";
+import type { Chosen, ExportPreview, FolderWaits, ItemRef, LibraryItem, Own, SetupOrigin, SetupPlace, SetupText, SetupWaiting, ShareOutcome, SharePreview } from "./types";
 
 /*
  * The Library through Rust's `commands/library.rs`, and what waits through `commands/approval.rs`. Only the user's own
@@ -29,6 +29,12 @@ export const writeExport = (projectId: string, chosen: Chosen, path: string) => 
 export const setupWaiting = (projectId: string, { folder, program }: SetupPlace = {}) => call<SetupWaiting>("library_waiting", { projectId, folder: folder ?? null, program: program ?? null });
 
 /** All that approving would approve, each file or setting as it was and as it is: of one thing that waits, or of an item of the Library (its id) with all it names. */
+/** The folders of the project in which something waits, its own first, with the agents that run in each. */
+export const setupWaitingFolders = (projectId: string) => call<FolderWaits[]>("library_waiting_folders", { projectId });
+
+/** How many of the project's approvals the user gave by a press: none, and there is nothing to take back. */
+export const approvedCount = (projectId: string) => call<number>("library_approved", { projectId });
+
 export const setupTexts = (projectId: string, folder: string | undefined, id: string) => call<SetupText[]>("library_texts", { projectId, folder: folder ?? null, id });
 
 /** The commit that brought some files. Slower than the list: ask for it once the list shows. */

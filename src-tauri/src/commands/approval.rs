@@ -13,6 +13,7 @@ use crate::agents::plugins::{Action, Cli, Outcome as PluginOutcome};
 use crate::db::Db;
 use crate::error::{AppError, AppResult};
 use crate::library::approvals::Approvals;
+use crate::library::folders::{self, FolderWaits};
 use crate::library::made::Mine;
 use crate::library::origin::{self, Origin};
 use crate::library::setup::Program;
@@ -48,6 +49,53 @@ pub async fn library_waiting(
         let (approvals, db) = (app.state::<Approvals>(), app.state::<Db>());
         let (waiting, _) = waiting::look(&approvals, &db, &project_id, &project, &folder, program);
         Ok(waiting::unshown_counted(waiting, &project, &folder))
+    })
+    .await
+}
+
+/// The folders of the project in which something waits, its own first: its worktrees and where its agents run too.
+#[tauri::command]
+pub async fn library_waiting_folders(
+    app: AppHandle,
+    project_id: String,
+) -> AppResult<Vec<FolderWaits>> {
+    blocking(move || {
+        let (approvals, db) = (app.state::<Approvals>(), app.state::<Db>());
+        let project = project_root(&db, &project_id).map_err(|err| err.to_string())?;
+        let runs = db
+            .with(|conn| folders::saved_runs(conn, &project_id))
+            .map_err(|err| err.to_string())?;
+        Ok(folders::waiting_in(
+            &approvals,
+            &db,
+            &project_id,
+            &project,
+            &runs,
+        ))
+    })
+    .await
+}
+
+/// How many of the project's approvals the user gave by a press.
+#[tauri::command]
+pub async fn library_approved(app: AppHandle, project_id: String) -> AppResult<usize> {
+    blocking(move || {
+        let (approvals, db) = (app.state::<Approvals>(), app.state::<Db>());
+        approvals
+            .given(&db, &project_id)
+            .map_err(|err| err.to_string())
+    })
+    .await
+}
+
+/// The user takes back what they approved in the project, as a whole: the next start holds back again.
+#[tauri::command]
+pub async fn library_take_back(app: AppHandle, project_id: String) -> AppResult<usize> {
+    blocking(move || {
+        let (approvals, db) = (app.state::<Approvals>(), app.state::<Db>());
+        approvals
+            .take_back(&db, &project_id)
+            .map_err(|err| err.to_string())
     })
     .await
 }
