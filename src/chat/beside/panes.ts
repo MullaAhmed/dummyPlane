@@ -1,5 +1,5 @@
-import type { ComponentType } from "react";
-import type { LucideIcon } from "lucide-react";
+import { lazy, type ComponentType } from "react";
+import { Globe, type LucideIcon } from "lucide-react";
 import type { PaneId } from "./besideStore";
 
 export interface Pane {
@@ -10,4 +10,4 @@ export interface Pane {
 }
 
 /** What the chat view offers beside the conversation, in the order of its buttons. Only what works is listed. */
-export const PANES: readonly Pane[] = [];
+export const PANES: readonly Pane[] = [{ id: "browser", icon: Globe, Body: lazy(() => import("./browser/BrowserPane")) }];

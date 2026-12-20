@@ -25,6 +25,8 @@ export function installShortcuts(
   const listener = (event: KeyboardEvent) => {
     // A key the app presses for Excalidraw (its Ungroup, Ctrl+Shift+G) is Excalidraw's.
     if (isCanvasKeyPress(event)) return;
+    // A web page shown in the app has the keyboard (the browser's picture): every key is the page's, its way out included.
+    if (event.target instanceof Element && event.target.matches("[data-page-keys]")) return;
     // Never Excalidraw's eyedropper (shortcuts.ts): stopped before its container hears it. Nothing else on the canvas reads these keys.
     if (isEyeDropperKey(event) && onCanvas(event.target)) {
       event.stopImmediatePropagation();
