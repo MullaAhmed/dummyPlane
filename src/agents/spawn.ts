@@ -14,6 +14,7 @@ import { checkSubagentExtras, EXTRA_KINDS, readSubagentExtras, subagentExtras, t
 import { agentMessages } from "@/mcp/messages";
 import { outLevel } from "@/mcp/protocol";
 import { duplicateWork } from "@/mission/activeWork";
+import { chatChild, deliverChat } from "@/engine/together/spawnChat";
 import { notify } from "@/mission/events";
 import { oneLine } from "@/mission/mission";
 import { missionFolder } from "@/mission/folder";
@@ -597,6 +598,9 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   // Named but declared by nobody: the call goes through and says the link was not made.
   const stepNote = !carried && typeof args.step === "string" && args.step.trim() ? t().stepUnknown(args.step.trim()) : "";
   if (routed.model) payload.model = routed.model;
+  // A chat's sub-agent is a chat too; one a level sent to another CLI opens that CLI's terminal, as for a terminal.
+  const boss = terminalOf(record)?.engine;
+  const chat = boss && routed.agent === "claude" ? chatChild(payload, boss, routed.model ?? presetModel, preset) : undefined;
   // One write, one undo step: a Ctrl+Z takes the sub-agent, its spawn wire and the group made for its family back
   // together, its parent loose again. The family's group is made from the scene as it is once the sub-agent's node
   // exists (something may now stand in its way: the sub-agent then opens beside its parent). Nothing selected,
@@ -640,17 +644,21 @@ async function spawnNow(parentId: string, args: SpawnArgs, arrived = Date.now(),
   // So does what a sub-agent the router put on a costly model is told of it (`costlyBrief`).
   const spawner = parent.name || "your parent agent";
   const lead = manager ? t().managerBrief(spawner, Boolean(chosen?.repo)) : costlyBrief(parentId, routed);
-  void deliver(parentId, childId, name, t().brief(spawner, `${lead}${task}`));
+  void (chat ? deliverChat : deliver)(parentId, childId, name, t().brief(spawner, `${lead}${task}`));
   const note = modelNote(parentId, child.agent, routed);
   const loweredNote = lowered && kind ? t().levelLowered(outLevel(lowered), outLevel(level!), kind) : undefined;
   // What its spawner gave that the preset's own model made moot: a level, a model named by hand.
   const unused = [rated ? `your level (${outLevel(rated)})` : "", model ? `the model you named (${model})` : ""].filter(Boolean).join(" and ");
   const presetNotes = preset ? [t().presetGets(preset.name, Boolean(chosen?.fromDefault)), presetModel && unused ? t().presetModelWins(unused) : ""] : [];
-  const after = [loweredNote, note.after, crossed?.note, extrasNote(payload.extras), ...presetNotes].filter(Boolean).join(" ") || undefined;
+  // A chat is told what it did not get, rather than the picks said to be its.
+  const picks = Boolean(preset) || EXTRA_KINDS.some((kind) => (picked[kind]?.length ?? 0) > 0);
+  const gets = chat ? [t().chatMode(chat.mode, chat.lowered), picks ? t().chatNotYet(Boolean(preset)) : ""] : [extrasNote(payload.extras), ...presetNotes, boss ? t().chatElsewhere(AGENTS[payload.agent].label) : ""];
+  const after = [loweredNote, note.after, crossed?.note, ...gets].filter(Boolean).join(" ") || undefined;
   // On another agent than its spawner's, the answer says which: "on Codex gpt-5.6-sol", or "on Codex's own default model".
   const runsOn = presetModel ? modelLabel(presetModel) : across ? runsAcross(routed) : routed.model && modelLabel(routed.model);
   const why = presetModel && preset ? t().presetModel(preset.name) : note.why;
-  return { text: [t().spawned(name, runsOn, { ...note, why, after }, AGENTS[payload.agent].label), stepNote, cardNote].filter(Boolean).join(" ") };
+  const told = chat ? t().chatSpawned(name, modelLabel(payload.engine!.model), { why: note.why, after }) : t().spawned(name, runsOn, { ...note, why, after }, AGENTS[payload.agent].label);
+  return { text: [told, stepNote, cardNote].filter(Boolean).join(" ") };
 }
 
 /**

@@ -1,4 +1,5 @@
 import { defineMessages, plural } from "@/i18n";
+import type { ChatMode } from "@/nodes/types";
 import type { MissionState, TitleHolder } from "@/mission/mission";
 
 /** Who is already on a task (`@/mission/duplicateTask`): `Thor is already working on "Banners" (working, 3 of 40 min).` */
@@ -88,6 +89,8 @@ const EXTRAS_HINT_PRESETS =
  * `[dummyPlane]` lines typed into terminals. Tool and argument names are English
  * in both languages (`./protocol.ts`).
  */
+const MODE_WORDS: Record<ChatMode, string> = { plan: "in plan mode", asks: "asking before it acts", edits: "writing files unasked", auto: "in auto mode" };
+
 export const agentMessages = defineMessages({
     tools: {
       declareSteps: "Declare your task's steps, in order (short titles). dummyPlane shows them as a timeline under your terminal. Replaces the steps already declared.",
@@ -515,6 +518,13 @@ export const agentMessages = defineMessages({
       stepUnknown: (title: string) => `No step of yours is titled "${title}" (declare_steps first, with that exact title): the sub-agent opened all the same, and no step follows its report.`,
       spawned: (name: string, model?: string, note: { why?: string; after?: string } = {}, cli = "Claude") =>
         `${name} opened beside you${model ? ` on ${model}${note.why ? ` (${note.why})` : ""}` : ""} and gets the task as soon as its ${cli} is ready.${note.after ? ` ${note.after}` : ""} Its report will be typed into your terminal: carry on, do not wait for it.`,
+      /** A chat's sub-agent is a chat too (`@/engine/together/spawnChat`). */
+      chatSpawned: (name: string, model: string, note: { why?: string; after?: string } = {}) =>
+        `${name} opened beside you, a chat on ${model}${note.why ? ` (${note.why})` : ""}, and gets the task at once.${note.after ? ` ${note.after}` : ""} Its report reaches you as a message: carry on, do not wait for it.`,
+      chatMode: (mode: ChatMode, lowered?: ChatMode) => `It works ${MODE_WORDS[mode]}, as you do${lowered ? `, not ${MODE_WORDS[lowered]} as its preset asks: a sub-agent is never looser than its parent` : ""}.`,
+      chatNotYet: (preset: boolean) =>
+        `Not applied to a chat yet: the skills, MCP servers and plugins${preset ? " and instructions of its preset" : " you picked"}. It has what any chat has.`,
+      chatElsewhere: (cli: string) => `It is a ${cli} terminal, not a chat: the user sends that level to ${cli}.`,
       brief: (parent: string, task: string) =>
         `[dummyPlane · sub-agent of ${parent}] ${task}\n\nWhen you are done, commit if you changed files, then call report (summary, status): ${parent} reads it.`,
       notStarted: (name: string) => `${name} did not start: its task is not sent.`,
