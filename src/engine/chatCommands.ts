@@ -1,5 +1,5 @@
 import { nodesStore, terminalOf } from "@/store/nodes";
-import { command, ready } from "./chatSession";
+import { command, ready, turnReady } from "./chatSession";
 import { chatOf } from "./chatStore";
 import { openStep } from "./chatView";
 import { modelSelection } from "./engine";
@@ -31,7 +31,7 @@ export async function steerWithQueued(nodeId: string, runId: string): Promise<bo
 }
 
 /** Lets a held queue go on. */
-export const resumeQueue = (nodeId: string) => command(nodeId, { type: "queue.resume" });
+export const resumeQueue = async (nodeId: string) => (await turnReady(nodeId)) && command(nodeId, { type: "queue.resume" });
 
 /** What a step shows when it is opened, the part the engine held back asked for; null for nothing to show. */
 export function showStep(nodeId: string, id: string): Promise<StepDetail | null> {

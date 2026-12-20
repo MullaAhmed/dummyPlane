@@ -1546,10 +1546,12 @@ fn nothing_but_its_own_commands_uses_the_library() {
     assert_eq!(
         starts,
         [
+            "agents/chat_kit.rs",
             "agents/claude_settings.rs",
             "agents/codex_profile.rs",
             "agents/extensions.rs",
             "commands/agents.rs",
+            "commands/engine.rs",
             "commands/project.rs",
             "commands/skills.rs",
             "memory.rs",

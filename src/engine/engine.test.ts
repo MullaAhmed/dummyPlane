@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from "vite
 import type { EngineInfo } from "@/ipc/engine";
 import type { EngineConnection, EngineStream } from "./connection";
 
-const mocks = vi.hoisted(() => ({ engineChatKit: vi.fn(), engineSweepKits: vi.fn(), engineWriteKit: vi.fn(), engineStart: vi.fn(), engineGet: vi.fn(), connectEngine: vi.fn() }));
-vi.mock("@/ipc/engine", () => ({ engineStart: mocks.engineStart, engineGet: mocks.engineGet, engineChatKit: mocks.engineChatKit, engineSweepKits: mocks.engineSweepKits, engineWriteKit: mocks.engineWriteKit }));
+const mocks = vi.hoisted(() => ({ engineChatKit: vi.fn(), engineSweepKits: vi.fn(), engineWriteKit: vi.fn(), engineTurnKit: vi.fn(), engineStart: vi.fn(), engineGet: vi.fn(), connectEngine: vi.fn() }));
+vi.mock("@/ipc/engine", () => ({ engineStart: mocks.engineStart, engineGet: mocks.engineGet, engineChatKit: mocks.engineChatKit, engineSweepKits: mocks.engineSweepKits, engineWriteKit: mocks.engineWriteKit, engineTurnKit: mocks.engineTurnKit }));
 vi.mock("./client", () => ({ connectEngine: mocks.connectEngine }));
 
 type EngineModule = typeof import("./engine");
@@ -295,6 +295,21 @@ describe("kits", () => {
     mocks.engineChatKit.mockResolvedValue(kit("dp-2"));
     await engine.chatKit(new FakeConnection(), "node", "C:/code", false, { extensions: { skillsOff: ["review"] } as never });
     expect(mocks.engineChatKit).toHaveBeenCalledWith("node", "C:/code", false, { extensions: { skillsOff: ["review"] } });
+  });
+
+  it("has a chat's next turn read none of the project's setup when its kit says so, and keeps what it goes without", async () => {
+    const { nodesStore, terminalOf } = await import("@/store/nodes");
+    nodesStore.setState({ nodes: { a: { workspaceId: "w", kind: "terminal", payload: { title: "a", agent: "claude", engine: { threadId: "t", model: "m", instance: "dp-1" } } } } as never });
+    const without = () => terminalOf(nodesStore.getState().nodes.a)?.wentWithout;
+    const connection = new FakeConnection();
+    mocks.engineTurnKit.mockResolvedValueOnce({ ...kit("dp-held"), aloneIn: "C:/my code", without: 'hook "Stop"' });
+    expect(await engine.turnKit(connection, "a", "dp-1", "C:/my code")).toBe("dp-held");
+    expect(mocks.engineTurnKit).toHaveBeenCalledWith("a", "dp-1", "C:/my code");
+    expect(JSON.stringify(connection.calls)).toContain("--plugin-dir C:/k/dp-held/skills --setting-sources user --add-dir 'C:/my code'");
+    expect(without()).toBe('hook "Stop"');
+    mocks.engineTurnKit.mockResolvedValueOnce(kit("dp-1"));
+    expect(await engine.turnKit(connection, "a", "dp-held", "C:/my code")).toBe("dp-1");
+    expect(without()).toBeUndefined();
   });
 
   it("registers a launch's kit once, and again when its arguments change", async () => {

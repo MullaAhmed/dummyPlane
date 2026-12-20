@@ -28,6 +28,10 @@ export interface KitFiles {
   plugins: string;
   /** With a choice of MCP servers: the file that holds them, read alone. */
   mcp: string | null;
+  /** The chat's folder, when nothing of the project's setup is loaded there but its `CLAUDE.md` and rules. */
+  aloneIn?: string | null;
+  /** What of the project's setup its chats go without, not approved by the user; null when they have everything. */
+  without?: string | null;
 }
 
 /** What a chat's card chose for it (`agents::chat_kit::Choices`). */
@@ -78,6 +82,12 @@ export const engineBindChat = (nodeId: string, threadId: string, folder: string)
 
 /** The kit of node `nodeId`'s chat, working in `cwd`, written now: the guard, what it is told, its project's skills. */
 export const engineChatKit = (nodeId: string, cwd: string, manager: boolean, choices: KitChoices) => call<KitFiles>("engine_chat_kit", { nodeId, cwd, manager, choices });
+
+/**
+ * The kit the next turn of node `nodeId`'s chat runs on, which is on `instanceId` and works in `cwd`: the same choices, for
+ * what its folder holds now. Another one when something there waits for the user that did not, or no longer does.
+ */
+export const engineTurnKit = (nodeId: string, instanceId: string, cwd: string) => call<KitFiles>("engine_turn_kit", { nodeId, instanceId, cwd });
 
 /** The kit `instanceId` written again from its record. */
 export const engineWriteKit = (instanceId: string) => call<KitFiles>("engine_write_kit", { instanceId });

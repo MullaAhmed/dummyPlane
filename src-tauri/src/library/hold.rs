@@ -88,6 +88,18 @@ pub struct CodexHold {
     pub strict: bool,
 }
 
+impl ClaudeHold {
+    /// The same, without what the project lets go unasked.
+    pub fn asking_more(&self) -> ClaudeHold {
+        let mut hold = self.clone();
+        let rules = (hold.carried.as_mut()).and_then(|carried| carried.get_mut("permissions"));
+        if let Some(Value::Object(rules)) = rules {
+            rules.remove("allow");
+        }
+        hold
+    }
+}
+
 /// A start, as this needs to know it.
 #[derive(Clone, Copy)]
 pub struct Start<'a> {
@@ -179,6 +191,31 @@ impl Hold {
             told.push_str(" A hook that may refuse is one of them, so nothing checks here what it checks elsewhere.");
         }
         Some(told)
+    }
+
+    /// `prompt` with what the program is then told by the app alone: the texts of the project it does not read at this start,
+    /// and what the start goes without.
+    pub fn after(&self, prompt: &str) -> String {
+        let texts = match &self.way {
+            Way::Claude(claude) => claude.texts.as_str(),
+            Way::Codex(codex) => codex.texts.as_str(),
+            Way::Free | Way::Not(_) => "",
+        };
+        let mut told = prompt.to_string();
+        for block in [Some(texts.to_string()), self.told()].into_iter().flatten() {
+            if !block.is_empty() {
+                told.push_str("\n\n");
+                told.push_str(&block);
+            }
+        }
+        told
+    }
+
+    pub fn claude(&self) -> Option<&ClaudeHold> {
+        match &self.way {
+            Way::Claude(hold) => Some(hold),
+            _ => None,
+        }
     }
 
     /// The same for the one who started it: each thing by its kind and its name, the ones that may refuse first.

@@ -10,15 +10,16 @@ use std::path::{Path, PathBuf};
 use serde_json::Value;
 use tauri::{AppHandle, Manager, State, ipc::Channel};
 
-use crate::agents::chat_kit::{self, Choices, Composed, KitFiles, KitSpec};
+use crate::agents::chat_kit::{self, Choices, Composed, HeldIn, KitFiles, KitSpec};
 use crate::agents::engine::{EngineInfo, EngineState, Launch, Limits, Missed};
 use crate::agents::engine_fetch::{Depot, Pinned, Progress};
 use crate::agents::extensions::{self, Places};
 use crate::agents::mode_gate::Held;
 use crate::agents::{presets, prompts};
-use crate::commands::agents::AgentState;
+use crate::commands::agents::{self, AgentState};
 use crate::db::Db;
-use crate::pty::shell::{Role, which_locate};
+use crate::library::hold::Hold;
+use crate::pty::shell::{Agent, Role, which_locate};
 use crate::{memory, skills};
 
 /// The environment variable that points at an engine to run instead of the one in the data folder.
@@ -58,7 +59,7 @@ fn kits_dir(app: &AppHandle) -> Result<PathBuf, String> {
 
 /// What a chat is told: its role and its preset's instructions, then the memory as a new session reads it
 /// (`crate::memory`), then an answer style's rules.
-fn told(app: &AppHandle, spec: &KitSpec, rules: Option<&str>) -> String {
+fn told(app: &AppHandle, spec: &KitSpec, rules: Option<&str>, hold: &Hold) -> String {
     let role = role_of(spec.manager);
     let global = app
         .try_state::<Db>()
@@ -76,24 +77,32 @@ fn told(app: &AppHandle, spec: &KitSpec, rules: Option<&str>) -> String {
             preset.filter(|_| role == Role::Agent)
         )
     );
-    extensions::with_answer_style(&memory::with_block(&prompt, block.as_deref()), rules)
+    let prompt = hold.after(&memory::with_block(&prompt, block.as_deref()));
+    extensions::with_answer_style(&prompt, rules)
 }
 
 fn role_of(manager: bool) -> Role {
     if manager { Role::Manager } else { Role::Agent }
 }
 
-/// Copies the project's own skills into the kit's plugin folder (`skills::session_plugin`), but those switched off. A
-/// Manager follows no skill. The folder itself is there either way (`chat_kit::write`).
-fn copy_skills(kits: &Path, spec: &KitSpec, added: Option<&Value>) {
+/// Copies the project's own skills into the kit's plugin folder (`skills::session_plugin`), but those switched off and those
+/// that wait for the user. A Manager follows no skill. The folder itself is there either way (`chat_kit::write`).
+fn copy_skills(kits: &Path, spec: &KitSpec, added: Option<&Value>, hold: &Hold) {
     let Some(project) = spec.project.as_deref().filter(|_| !spec.manager) else {
         return;
     };
     let mut overrides = Places::of(project, None)
+        .map(|places| Places {
+            hold: hold.claude().cloned().unwrap_or_default(),
+            ..places
+        })
         .map(|places| extensions::skill_overrides(&places))
         .unwrap_or_default();
     if let Some(Value::Object(patch)) = added.and_then(|a| a.get("skillOverrides")) {
         overrides.extend(patch.clone());
+    }
+    for name in &hold.own_skills {
+        overrides.insert(skills::plugin_skill_id(name), "off".into());
     }
     let on = |id: &str| overrides.get(id).and_then(Value::as_str) != Some("off");
     // Copied aside first, then brought into the folder chats read, so that none sees a skill half copied.
@@ -109,22 +118,51 @@ fn copy_skills(kits: &Path, spec: &KitSpec, added: Option<&Value>) {
 
 /// What a kit's files hold besides the guard: its choices applied, its skills copied on the way, what it is told. A
 /// Manager keeps its own setup, as in a terminal.
-fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec) -> Result<Composed, String> {
+fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<Composed, String> {
     let choices = spec.choices.as_ref().filter(|_| !spec.manager);
     let added = choices
-        .map(|choices| chat_kit::applied(choices, &which_locate))
+        .map(|choices| {
+            let waits = hold.claude().cloned().unwrap_or_default();
+            chat_kit::applied(choices, &waits, &which_locate)
+        })
         .transpose()
         .map_err(|refused| {
             let told = serde_json::to_string(&refused).unwrap_or_default();
             format!("engine-choices: {told}")
         })?
         .unwrap_or_default();
-    copy_skills(kits, spec, added.settings.as_ref());
+    copy_skills(kits, spec, added.settings.as_ref(), &hold);
     Ok(Composed {
-        prompt: told(app, spec, added.rules.as_deref()),
+        prompt: told(app, spec, added.rules.as_deref(), &hold),
         added: added.settings,
         servers: added.servers,
+        hold,
     })
+}
+
+/// What a chat of `choices` in `folder` goes without now (`library::hold`). `node_id`: its node, when it is known.
+fn hold_in(app: &AppHandle, node_id: &str, choices: Option<&Choices>, folder: &Path) -> Hold {
+    let style = choices.and_then(|choices| choices.output_style.as_deref());
+    let config_dir = choices.and_then(|choices| choices.config_dir.as_deref());
+    agents::hold_of(app, node_id, Agent::Claude, style, folder, config_dir)
+}
+
+/// Writes the kit of a chat in `folder`: the one `spec` makes, for what that folder holds as it stands.
+fn kit_in(
+    app: &AppHandle,
+    node_id: &str,
+    spec: KitSpec,
+    folder: &Path,
+) -> Result<KitFiles, String> {
+    let kits = kits_dir(app)?;
+    let hold = hold_in(app, node_id, spec.choices.as_ref(), folder);
+    let spec = KitSpec {
+        held: HeldIn::of(&hold, folder),
+        ..spec
+    };
+    let composed = composed(app, &kits, &spec, hold)?;
+    chat_kit::write(&kits, &spec, &guard_url(app)?, &composed)
+        .map_err(|err| chat_kit::failed("the chat's kit", err))
 }
 
 /// Where the engine's chats ask the guard, this run.
@@ -166,8 +204,10 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
                 manager: false,
                 project: None,
                 choices: None,
+                held: None,
             },
             None,
+            &Hold::default(),
         ),
         bridge_exe: bridge_next_to(&app_exe),
     })
@@ -242,21 +282,37 @@ pub async fn engine_chat_kit(
                 .ok()
                 .flatten()
         });
+        let folder = PathBuf::from(cwd);
         let choices = choices
             .filter(|choices| !choices.is_none())
             .map(|choices| Choices {
-                cwd: cwd.into(),
+                cwd: folder.clone(),
                 ..choices
             });
         let spec = KitSpec {
             manager,
             project,
             choices,
+            held: None,
         };
-        let kits = kits_dir(&app)?;
-        let composed = composed(&app, &kits, &spec)?;
-        chat_kit::write(&kits, &spec, &guard_url(&app)?, &composed)
-            .map_err(|err| chat_kit::failed("the chat's kit", err))
+        kit_in(&app, &node_id, spec, &folder)
+    })
+    .await
+    .map_err(|err| format!("engine-failed: {err}"))?
+}
+
+/// The kit a turn of node `node_id`'s chat runs on, which is on `instance_id` and works in `cwd`: the same choices, for what
+/// its folder holds now. Another kit when something there waits that did not, or no longer does.
+#[tauri::command]
+pub async fn engine_turn_kit(
+    app: AppHandle,
+    node_id: String,
+    instance_id: String,
+    cwd: String,
+) -> Result<KitFiles, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let spec = chat_kit::spec_of(&kits_dir(&app)?, &instance_id)?;
+        kit_in(&app, &node_id, spec, Path::new(&cwd))
     })
     .await
     .map_err(|err| format!("engine-failed: {err}"))?
@@ -268,7 +324,11 @@ pub async fn engine_write_kit(app: AppHandle, instance_id: String) -> Result<Kit
     tauri::async_runtime::spawn_blocking(move || {
         let kits = kits_dir(&app)?;
         chat_kit::rewrite(&kits, &instance_id, &guard_url(&app)?, |spec| {
-            composed(&app, &kits, spec)
+            // The folder is the record's, the same kit whatever it holds now: a turn moves the chat to its own.
+            let hold = (spec.held.as_ref()).map_or_else(Hold::default, |held| {
+                hold_in(&app, "", spec.choices.as_ref(), &held.folder)
+            });
+            composed(&app, &kits, spec, hold)
         })
     })
     .await

@@ -654,7 +654,7 @@ pub fn went_without(app: &AppHandle, node_id: &str, hold: &Hold) {
 
 /// What a start of `agent` in `cwd` goes without, as the user has not approved it. Looked at in the folder it starts in, right
 /// before it does.
-fn hold_of(
+pub fn hold_of(
     app: &AppHandle,
     node_id: &str,
     agent: Agent,
@@ -733,29 +733,11 @@ pub fn hooks_for(
                 .into(),
         );
     }
-    hooks.alone_in = match &hold.way {
-        Way::Claude(claude) if claude.carried.is_some() => Some(cwd.to_path_buf()),
-        _ => None,
-    };
+    hooks.alone_in = (hold.claude())
+        .filter(|claude| claude.carried.is_some())
+        .map(|_| cwd.to_path_buf());
     hooks.went_without = hold;
     hooks
-}
-
-/// The texts of the project that its program does not read at this start, then what the start goes without.
-fn with_hold(prompt: &str, hold: &Hold) -> String {
-    let texts = match &hold.way {
-        Way::Claude(claude) => claude.texts.as_str(),
-        Way::Codex(codex) => codex.texts.as_str(),
-        Way::Free | Way::Not(_) => "",
-    };
-    let mut told = prompt.to_string();
-    for block in [Some(texts.to_string()), hold.told()].into_iter().flatten() {
-        if !block.is_empty() {
-            told.push_str("\n\n");
-            told.push_str(&block);
-        }
-    }
-    told
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -791,10 +773,7 @@ fn hooks_with(
     };
     match agent {
         Agent::Claude => {
-            let held = match &hold.way {
-                Way::Claude(held) => Some(held),
-                _ => None,
-            };
+            let held = hold.claude();
             // The user's own status line goes on showing, after dummyPlane has read the usage.
             // Without the curl config, no status line: its token would go on a command line.
             // Without a bash to run it, none either: the user's own line then shows as it does without dummyPlane.
@@ -956,24 +935,21 @@ fn hooks_with(
                 &servers,
                 // The memory after the role and the preset's instructions; the answer's style last, over all of it.
                 &extensions::with_answer_style(
-                    &with_hold(
-                        &memory::with_block(
-                            &presets::prompt(
-                                &prompts::with_fleet_type(
-                                    &prompts::with_presets_hint(
-                                        prompts::for_role(role),
-                                        role,
-                                        claude.is_some_and(|c| c.presets_hint),
-                                    ),
+                    &hold.after(&memory::with_block(
+                        &presets::prompt(
+                            &prompts::with_fleet_type(
+                                &prompts::with_presets_hint(
+                                    prompts::for_role(role),
                                     role,
-                                    claude.and_then(|c| c.fleet_type.as_deref()),
+                                    claude.is_some_and(|c| c.presets_hint),
                                 ),
-                                preset,
+                                role,
+                                claude.and_then(|c| c.fleet_type.as_deref()),
                             ),
-                            memory.as_deref(),
+                            preset,
                         ),
-                        hold,
-                    ),
+                        memory.as_deref(),
+                    )),
                     style.rules.as_deref(),
                 ),
                 linear,
@@ -1005,13 +981,10 @@ fn hooks_with(
                 return hooks;
             };
             let role = launch.role;
-            let prompt = with_hold(
-                &skills::with_block(
-                    &memory::with_block(&codex_prompt(launch), memory.as_deref()),
-                    skills_block(project.as_deref(), launch.role, &hold.own_skills).as_deref(),
-                ),
-                hold,
-            );
+            let prompt = hold.after(&skills::with_block(
+                &memory::with_block(&codex_prompt(launch), memory.as_deref()),
+                skills_block(project.as_deref(), launch.role, &hold.own_skills).as_deref(),
+            ));
             let held: Option<&CodexHold> = match &hold.way {
                 Way::Codex(held) => Some(held),
                 _ => None,
@@ -1137,13 +1110,10 @@ fn gemini_hooks(
     if !gemini_extension::linked() || !hooks_server::valid_node_id(node_id) {
         return AgentHooks::default();
     }
-    let prompt = with_hold(
-        &skills::with_block(
-            &memory::with_block(&gemini_prompt(launch), memory),
-            skills_said,
-        ),
-        hold,
-    );
+    let prompt = hold.after(&skills::with_block(
+        &memory::with_block(&gemini_prompt(launch), memory),
+        skills_said,
+    ));
     let role_file = state.mcp_dir.join(format!("{node_id}.md"));
     let written = std::fs::create_dir_all(&state.mcp_dir)
         .and_then(|()| std::fs::write(&role_file, prompt))
