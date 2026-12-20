@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { PenLine, Pipette } from "lucide-react";
+import { PenLine } from "lucide-react";
 import { canvasStore } from "@/canvas/canvasStore";
+import { CustomColor } from "@/components/CustomColor";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { ToggleGroup, ToggleGroupItem } from "@/components/ui/toggle-group";
 import { useMessages } from "@/i18n";
@@ -75,18 +76,7 @@ export function PenMenu({ active }: { active: boolean }) {
                 </span>
               </Hint>
             ))}
-            {/* No shadcn colour picker: the native one, behind a swatch of the same size. */}
-            <Hint label={t.custom}>
-              <label className="relative grid size-6 cursor-pointer place-items-center overflow-hidden rounded-full border border-dp-line text-dp-text-2 transition-[color,background-color,scale] duration-(--dp-dur-fast) ease-(--dp-ease-out) hover:bg-dp-hover hover:text-dp-text active:scale-[0.97] motion-reduce:active:scale-100 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-dp-accent/70 motion-reduce:transition-[color,background-color]">
-                <Pipette aria-hidden className="size-3.5" />
-                <input
-                  type="color"
-                  aria-label={t.custom}
-                  className="absolute inset-0 cursor-pointer opacity-0"
-                  onChange={(e) => choose({ color: sceneColorFor(e.target.value, theme) })}
-                />
-              </label>
-            </Hint>
+            <CustomColor label={t.custom} onPick={(picked) => choose({ color: sceneColorFor(picked, theme) })} />
           </ToggleGroup>
         </section>
         <section className="flex flex-col gap-2">

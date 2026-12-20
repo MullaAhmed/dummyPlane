@@ -1,6 +1,7 @@
 import type { ThemeChoice } from "@/app/theme";
 import { blend, contrast } from "./colorMath";
 import { clampTerminalOpacity, dimFor, GLASS_SCHEMES, TEXT_FLOOR, terminalOpacityFor } from "./glass";
+import { fitInk, readsOn, type InkMove } from "./textInk";
 
 /*
  * The terminal's ANSI colours over a frosted body, held at 4.5:1.
@@ -21,6 +22,12 @@ import { clampTerminalOpacity, dimFor, GLASS_SCHEMES, TEXT_FLOOR, terminalOpacit
  * palette's canvas alone, which is cream in Calm (a light ground too), dark in Expressive. xterm's own
  * `minimumContrastRatio` is not used: it measures against the theme's bare background colour, not the frosted ground,
  * so it never sees the picture, and it lifts toward black or white, not toward the palette's foreground.
+ *
+ * The text's own colour may be one the user chose (Settings > Themes > Text, `TerminalGround.text`): it is fitted on the
+ * same ground at its own hue (textInk.ts) and written as the foreground, the cursor and the bright white, which is the
+ * foreground in both palettes and what Claude Code writes its text in. The other colours stay the palette's, lifted toward
+ * the palette's own foreground as if none were chosen, and so do the selection's. It reads 4.5:1 on the panels Claude
+ * lays under a message too (`black`), and 3:1 on its diff lines' dark green and red: 4.5:1 there would leave pastels alone.
  *
  * Not held, by design: `black` is a ground (text written on it reads 7:1), and faint text (SGR 2). xterm draws faint
  * at half the colour's alpha, so even the foreground reads far lower than a lift could repair at the floors: `faint`
@@ -51,7 +58,11 @@ export const LIFTED_INKS = [
 export type LiftedInk = (typeof LIFTED_INKS)[number];
 
 /** What the maths reads of a terminal theme. */
-export type TerminalInks = Record<LiftedInk | "foreground" | "background", string>;
+export type TerminalInks = Record<LiftedInk | "foreground" | "background" | "black" | "cursor", string>;
+
+/** The grounds of Claude's added and removed lines (claude_theme.json: 22 and 52 of the 256 colours), and what a chosen text reads at there. */
+export const DIFF_GROUNDS = ["#005F00", "#5F0000"] as const;
+export const DIFF_FLOOR = 3;
 
 /** What a terminal's body lies over: the user's settings, held to the palette's floors here. */
 export interface TerminalGround {
@@ -61,6 +72,8 @@ export interface TerminalGround {
   dim: number;
   /** The background is the palette's canvas, no picture. */
   plain: boolean;
+  /** The colour the user chose for the terminals' text, per palette; none is the theme's own. */
+  text?: Partial<Record<ThemeChoice, string>>;
 }
 
 export interface TerminalInkLook<T extends TerminalInks> {
@@ -68,6 +81,8 @@ export interface TerminalInkLook<T extends TerminalInks> {
   key: string;
   /** The theme given, its failing colours lifted; a copy. */
   theme: T;
+  /** How the text's chosen colour was moved to be read; null when it stands, or when none is chosen. */
+  moved: InkMove | null;
   /** How far each lifted colour went toward the foreground, 0 to 1; colours that held are not here. */
   steps: Partial<Record<LiftedInk, number>>;
   /** What could not be held: the colours that miss 4.5:1 even as the foreground, and faint text when it does. */
@@ -87,7 +102,7 @@ export interface TerminalGroundFeed {
 /** Names the palette and the ground a look is worked out for, after the palette's floors: equal keys give equal looks. */
 export function terminalInkKey(palette: ThemeChoice, ground: TerminalGround): string {
   const opacity = terminalOpacityFor(palette, clampTerminalOpacity(ground.opacity));
-  return `${palette}|${ground.plain ? "plain" : `picture@${Math.min(1, dimFor(palette, ground.dim))}`}|${opacity}`;
+  return `${palette}|${ground.plain ? "plain" : `picture@${Math.min(1, dimFor(palette, ground.dim))}`}|${opacity}|${ground.text?.[palette] ?? "own"}`;
 }
 
 /** The grounds a body can lie on: the terminal colour at the opacity over what is behind it, over the lightest picture and the darkest. */
@@ -102,6 +117,7 @@ function groundsFor(palette: ThemeChoice, body: string, { opacity, dim, plain }:
 /**
  * The theme with every failing colour lifted toward the foreground, the least that reads 4.5:1 (glass.ts's floor, with
  * its margin for 8-bit rounding) over the worst ground; nothing lifts where all hold, the colours that hold stay as given.
+ * The text's chosen colour, when the ground names one for this palette, is written last.
  */
 export function liftTerminalTheme<T extends TerminalInks>(theme: T, palette: ThemeChoice, ground: TerminalGround): TerminalInkLook<T> {
   const grounds = groundsFor(palette, theme.background, ground);
@@ -130,8 +146,17 @@ export function liftTerminalTheme<T extends TerminalInks>(theme: T, palette: The
     (lifted as TerminalInks)[name] = blend(color, theme.foreground, high);
     steps[name] = high;
   }
-  const faint = Math.min(...grounds.map((behind) => contrast(blend(behind, theme.foreground, FAINT_ALPHA), behind)));
+  let moved: InkMove | null = null;
+  const chosen = ground.text?.[palette];
+  if (chosen) {
+    const [onBody, onDiffs] = [readsOn([...grounds, theme.black]), readsOn(DIFF_GROUNDS, DIFF_FLOOR)];
+    const fitted = fitInk(chosen, "lighter", (candidate) => onBody(candidate) && onDiffs(candidate));
+    Object.assign(lifted, { foreground: fitted.color, cursor: fitted.color, brightWhite: fitted.color });
+    delete steps.brightWhite;
+    moved = fitted.moved;
+  }
+  const faint = Math.min(...grounds.map((behind) => contrast(blend(behind, lifted.foreground, FAINT_ALPHA), behind)));
   if (faint < TEXT_FLOOR) short.push("faint foreground");
   const worst = Math.min(reads(lifted.foreground), ...LIFTED_INKS.map((name) => reads(lifted[name])));
-  return { key: terminalInkKey(palette, ground), theme: lifted, steps, short, faint, reads: worst };
+  return { key: terminalInkKey(palette, ground), theme: lifted, moved, steps, short, faint, reads: worst };
 }

@@ -290,6 +290,23 @@ describe("terminals follow the ground their colours are held over (src/theme/ter
     stop();
   });
 
+  it("gives every open terminal the text's chosen colour at once, in the palette it was chosen for, and the palette's own back", () => {
+    const store = createStore<{ choice: ThemeChoice }>()(() => ({ choice: "calm" }));
+    const { feed, move } = groundFeed({ opacity: 0.85, dim: 0.55, plain: true });
+    const term = countingTerminal(terminalThemeFor("calm"));
+    const stop = followPalette(store, () => [term], feed);
+    move({ text: { calm: "#B5E3BE" } });
+    expect(term.options.theme).toMatchObject({ foreground: "#B5E3BE", cursor: "#B5E3BE", brightWhite: "#B5E3BE", selectionForeground: TERMINAL_THEMES.calm.foreground });
+    // A colour for the other palette changes nothing here, and costs no new atlas.
+    move({ text: { calm: "#B5E3BE", expressive: "#F5CF8A" } });
+    expect(term.given).toHaveLength(1);
+    store.setState({ choice: "expressive" });
+    expect(term.options.theme?.foreground).toBe("#F5CF8A");
+    move({ text: {} });
+    expect(term.options.theme?.foreground).toBe(TERMINAL_THEMES.expressive.foreground);
+    stop();
+  });
+
   it("follows the palette too, lifted for the ground it is over", () => {
     const store = createStore<{ choice: ThemeChoice }>()(() => ({ choice: "expressive" }));
     const { feed } = groundFeed({ opacity: 0.85, dim: 0.55, plain: false });

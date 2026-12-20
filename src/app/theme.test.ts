@@ -112,7 +112,7 @@ describe("startTheme", () => {
 });
 
 describe("loadThemeSettings", () => {
-  it("reads the saved palette and the ground, nothing else: a transparency an older version saved is ignored", async () => {
+  it("reads the saved palette, the text's colours and the ground, nothing else: a transparency an older version saved is ignored", async () => {
     const asked: string[] = [];
     mockIPC((cmd, args) => {
       if (cmd !== "get_setting") return;
@@ -123,7 +123,7 @@ describe("loadThemeSettings", () => {
     startTheme();
     await loadThemeSettings();
     expect(themeStore.getState()).toEqual({ choice: "calm" });
-    expect(asked).toEqual(["ui.theme", "ui.ground"]);
+    expect(asked).toEqual(["ui.theme", "ui.textColor", "ui.ground"]);
     expect(root.dataset.palette).toBe("calm");
     expect(root.dataset.transparency).toBeUndefined();
   });

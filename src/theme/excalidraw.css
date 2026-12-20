@@ -82,7 +82,7 @@
    selection, which index.css withholds from everything under `.excalidraw`. */
 .excalidraw [data-note] *::selection {
   background: var(--dp-selection);
-  color: var(--dp-text);
+  color: var(--dp-accent-ink);
 }
 
 /* The dot grid and the canvas color are painted under a transparent canvas. */
