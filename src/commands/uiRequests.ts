@@ -28,7 +28,9 @@ export type UiRequest =
    */
   | { kind: "groupAgentMenu"; id: string; at: Point; place?: Point }
   /** The list of layouts of an "Arrange as…", at `at`, a point of the window. */
-  | { kind: "arrangeMenu"; workspaceId: string; target: ArrangeTarget; at: Point };
+  | { kind: "arrangeMenu"; workspaceId: string; target: ArrangeTarget; at: Point }
+  /** The chats the text selected in a terminal can go to (src/chat/terminal/AddToChatMenu.tsx), at `at`, a point of the window. */
+  | { kind: "addToChat"; text: string; at: Point };
 
 type RequestOf<K extends UiRequest["kind"]> = Extract<UiRequest, { kind: K }>;
 

@@ -18,6 +18,7 @@ import { reviewStore } from "@/review/reviewStore";
 import { readSource } from "@/theme/cssBlocks";
 import { openRadial, radialStore, updateRadial } from "./radialState";
 import { RadialMenu } from "./RadialMenu";
+import { menuLayoutStore } from "@/menus/menuLayout";
 
 vi.mock("@excalidraw/excalidraw", () => ({}));
 vi.mock("@/agents/arrangeAs", () => ({ arrangeAs: vi.fn() }));
@@ -273,8 +274,27 @@ const nextFrame = () => act(async () => void (await new Promise((resolve) => req
 /** More, the terminal ring's last wedge: ↖. */
 const MORE = placeOf(7, 8);
 
+/**
+ * The terminal ring with "Add to a chat" hidden: More's other five entries, which put Arrange in More's own place. What
+ * happens under a pointer that has not moved is tested on that.
+ */
+const fiveInMore = () =>
+  menuLayoutStore.setState({
+    layouts: {
+      "ring.terminal": {
+        ring: ["terminal.review", "terminal.paste", "terminal.rename", "terminal.relaunch", "terminal.close", "terminal.note", "terminal.pauseResume"],
+        more: ["terminal.copy", "terminal.stop", "terminal.duplicate", "terminal.leaveGroup", "terminal.arrange"],
+        hidden: ["terminal.addToChat"],
+      },
+    },
+  } as never);
+
 describe("the More level", () => {
-  afterEach(() => vi.useRealTimers());
+  beforeEach(fiveInMore);
+  afterEach(() => {
+    vi.useRealTimers();
+    menuLayoutStore.setState({ layouts: {} });
+  });
 
   it("opens at once on a click on More, its entries in the ring's places and the ring's wedges gone", async () => {
     await open();
@@ -553,6 +573,8 @@ describe("the levels of Arrange and Other agent", () => {
   });
 
   describe("a terminal's More, then its Arrange", () => {
+    beforeEach(fiveInMore);
+    afterEach(() => menuLayoutStore.setState({ layouts: {} }));
     it("opens the layouts in the place of More's level; the hub goes back one step at a time", async () => {
       await open();
       await pointer(hit(), "click", MORE.x, MORE.y);

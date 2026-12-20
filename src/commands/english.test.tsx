@@ -60,7 +60,7 @@ describe("the palette's catalogs in English", () => {
   });
 
   it("greys what cannot be installed, in English", () => {
-    const shell = functionSections(COMMANDS, busy, "launch shell").flatMap((s) => s.items).find((l) => l.command.id === "agent.launch.shell");
+    const shell = functionSections(COMMANDS, busy, "launch terminal").flatMap((s) => s.items).find((l) => l.command.id === "agent.launch.shell");
     expect(shell?.disabled).toMatch(/not found in PATH$/);
   });
 

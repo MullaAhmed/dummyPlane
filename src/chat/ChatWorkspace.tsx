@@ -24,6 +24,8 @@ import { chatWord } from "./chatWord";
 import { ChatList } from "./list/ChatList";
 import { chatListMessages } from "./list/messages";
 import { startChat, useChatList } from "./list/useChatList";
+import { ChatDock, DockButton } from "./terminal/ChatDock";
+import { useDock } from "./terminal/dock";
 import { useChatActions, useChatShown } from "./useChatShown";
 import { useSeen } from "./useSeen";
 
@@ -125,6 +127,7 @@ function OpenChat({ nodeId, payload, menu }: { nodeId: string; payload: Terminal
   const title = useSyncExternalStore(chatChanges.subscribe, () => (threadId ? chatChanges.view()[threadId]?.title : undefined));
   const word = chatWord(shown);
   const pane = useOpenPane();
+  const dock = useDock((s) => s.open);
   return (
     <ChatView
       agent={payload.agent}
@@ -136,9 +139,15 @@ function OpenChat({ nodeId, payload, menu }: { nodeId: string; payload: Terminal
       details={details}
       fieldRef={field}
       onShowOnCanvas={() => showOnCanvas(nodeId)}
-      tools={<BesideButtons />}
+      tools={
+        <>
+          <BesideButtons />
+          <DockButton chatId={nodeId} folder={payload.cwd} />
+        </>
+      }
       menu={menu}
       beside={pane && <ChatBeside nodeId={nodeId} pane={pane} />}
+      under={dock && <ChatDock chatId={nodeId} name={shown.name} folder={payload.cwd} />}
     />
   );
 }
