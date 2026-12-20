@@ -95,6 +95,15 @@ describe("what agents can reach", () => {
     }
   });
 
+  it("is told of every screen that saves as the user through what the root gives", () => {
+    const using = (name: RegExp) => [...files].filter((file) => !file.startsWith("library/") && name.test(textOf(file))).sort();
+    expect(using(/\buseUserActs\b/)).toEqual(["plugins/useRunPlugin.ts", "settings/userActs.ts", "skills/SkillsSection.tsx"]);
+    expect(using(/\buseRunPlugin\b/)).toEqual(["plugins/PluginPage.tsx", "plugins/parts.tsx", "plugins/useRunPlugin.ts"]);
+    // What such a save writes is what the user typed, or was shown in the editor: nobody else fills either.
+    expect(using(/\beditFile\(/)).toEqual(["studio/CodeWorkspace.tsx", "studio/studioStore.ts"]);
+    expect(using(/\bkeepUnsavedSkill\(/)).toEqual(["skills/SkillsSection.tsx"]);
+  });
+
   it("gives Settings the plain acts unless the app's root says otherwise", () => {
     // Settings is reached from the tools: what it finds by itself must approve nothing.
     expect(textOf("settings/userActs.ts")).toContain("createContext<UserActs>({ writeSkill: writeProjectSkill, copySkill: copyProjectSkill, runPlugin: runPluginAction })");

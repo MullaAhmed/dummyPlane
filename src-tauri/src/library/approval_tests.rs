@@ -827,6 +827,46 @@ fn a_first_day_that_cannot_be_written_is_the_apps_fault_and_is_tried_again() {
 }
 
 #[test]
+fn a_first_day_that_cannot_be_told_is_a_fault_and_one_that_is_over_is_kept_in_mind() {
+    let pc = Pc::new();
+    pc.put(".claude/skills/a/SKILL.md", "a");
+    let sql = |text: &str| pc.db.with(|conn| Ok(conn.execute_batch(text)?)).unwrap();
+    sql("ALTER TABLE library_before RENAME TO gone");
+    // The approvals read, but whether this project's were ever given does not.
+    assert!(pc.look().fault);
+    sql("ALTER TABLE gone RENAME TO library_before");
+    assert!(!pc.look().fault);
+    sql("ALTER TABLE library_before RENAME TO gone");
+    assert!(!pc.look().fault);
+}
+
+#[test]
+fn a_missions_worktree_holds_nothing_the_project_does_not() {
+    let pc = Pc::new();
+    // As most projects keep it: not in git, so dummyPlane copies it into each worktree it makes.
+    pc.put(".gitignore", ".claude/\n");
+    pc.put("a.txt", "a");
+    git(&pc.project, &["add", "-A"]);
+    git(&pc.project, &["commit", "-q", "-m", "base"]);
+    pc.put(".claude/skills/a/SKILL.md", "a");
+    pc.put(".claude/skills/a/refs/more.md", "m");
+    pc.put(".claude/agents/helper.md", "h");
+    pc.put(".claude/commands/go.md", "g");
+    pc.first_day();
+    let tree = |name: &str| PathBuf::from(crate::mission::prepare(&pc.project, name).unwrap().path);
+    let first = tree("one");
+    assert!(first.join(".claude").join("skills").join("a").is_dir());
+    assert_eq!(names(&pc.look_at(&first, None)), Vec::<String>::new());
+
+    // One that waits in the project waits in the next worktree as the same thing: one answer does for both.
+    pc.put(".claude/skills/b/SKILL.md", "b");
+    let second = tree("two");
+    assert_eq!(chosen(&pc.look_at(&second, None)), chosen(&pc.look()));
+    pc.approve_all();
+    assert!(pc.look_at(&second, None).waits.is_empty());
+}
+
+#[test]
 fn a_project_not_there_on_the_first_day_is_asked_about_when_it_is_back() {
     let pc = Pc::new();
     pc.put(".claude/skills/a/SKILL.md", "a");
@@ -1035,6 +1075,85 @@ fn an_approval_says_how_it_came() {
     assert_eq!(hows, ["before", "made"]);
 }
 
+/// The names and values `src/library/types.ts` reads.
+#[test]
+fn the_interface_gets_what_waits_as_it_expects_it() {
+    let pc = Pc::new();
+    pc.put(".claude/hooks/a.mjs", "one");
+    pc.put(
+        ".claude/settings.json",
+        &stops(&["node .claude/hooks/a.mjs"]),
+    );
+    let now = pc.look();
+    let unit = &now.waits[0].unit;
+    let expected = json!({
+        "waits": [{
+            "id": unit.id, "what": "hook", "name": "Stop", "runs": true, "programs": ["claude"],
+            "path": ".claude/settings.json", "shown": "node .claude/hooks/a.mjs", "fingerprint": unit.fingerprint,
+            "held": null, "change": "new", "declined": false,
+            "files": [{ "path": ".claude/hooks/a.mjs", "change": "new" }],
+        }],
+        "ask": true, "fault": false, "subfolders": true,
+    });
+    assert_eq!(serde_json::to_value(&now).unwrap(), expected);
+    let said = serde_json::to_value(pc.decide(&[], Decision::Approve)).unwrap();
+    assert_eq!(said, json!({ "status": "changed", "now": expected }));
+    let shown = chosen(&now);
+    let said = serde_json::to_value(pc.decide(&shown, Decision::StartWithout)).unwrap();
+    assert_eq!(
+        (
+            &said["status"],
+            &said["saved"],
+            &said["now"]["waits"][0]["declined"]
+        ),
+        (&json!("done"), &json!(true), &json!(true))
+    );
+    let words = [
+        (Thing::Hook, "hook"),
+        (Thing::Server, "server"),
+        (Thing::Plugin, "plugin"),
+        (Thing::Mode, "mode"),
+        (Thing::Permission, "permission"),
+        (Thing::Variable, "variable"),
+        (Thing::Setting, "setting"),
+        (Thing::Rule, "rule"),
+        (Thing::File, "file"),
+        (Thing::Skill, "skill"),
+        (Thing::Command, "command"),
+        (Thing::Subagent, "subagent"),
+        (Thing::OutputStyle, "outputStyle"),
+        (Thing::Workflow, "workflow"),
+    ];
+    for (thing, word) in words {
+        assert_eq!(serde_json::to_value(thing).unwrap(), json!(word));
+    }
+    let programs: Vec<Program> =
+        serde_json::from_value(json!(["claude", "codex", "gemini", "grok"])).unwrap();
+    assert_eq!(
+        programs,
+        [
+            Program::Claude,
+            Program::Codex,
+            Program::Gemini,
+            Program::Grok
+        ]
+    );
+    let picked: Chosen = serde_json::from_value(json!({ "id": "a", "fingerprint": "b" })).unwrap();
+    assert_eq!(
+        (picked.id.as_str(), picked.fingerprint.as_str()),
+        ("a", "b")
+    );
+    pc.commit("x");
+    let origin = super::origin::of(&pc.project, &[".claude/settings.json".into()]);
+    let origin = serde_json::to_value(origin).unwrap();
+    assert_eq!(origin["uncommitted"], 0);
+    assert_eq!(
+        (&origin["commit"]["subject"], &origin["commit"]["author"]),
+        (&json!("x"), &json!("Robin"))
+    );
+    assert!(origin["commit"]["hash"].is_string());
+}
+
 /// What Claude Code and the app write in these files by themselves, as the user works: none of it is a change to ask about.
 #[test]
 fn what_the_programs_write_by_themselves_never_waits() {
@@ -1051,7 +1170,8 @@ fn what_the_programs_write_by_themselves_never_waits() {
             "allow": ["Bash(npm test)", "mcp__x"], "deny": ["Read(./.env)"],
             "additionalDirectories": ["C:/elsewhere"],
         },
-        "enabledMcpjsonServers": ["x"], "outputStyle": "Concise", "model": "haiku",
+        "enabledMcpjsonServers": ["x"], "outputStyle": "Concise", "model": "haiku", "tui": "fullscreen",
+        "voice": { "enabled": true, "mode": "hold" }, "spinnerTipsEnabled": false, "autoCompactEnabled": false,
         "hooks": { "Stop": [hook("mine")] },
     });
     pc.put(".claude/settings.local.json", &text.to_string());

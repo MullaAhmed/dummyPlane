@@ -97,6 +97,8 @@ const LEFT_ALONE: Duration = Duration::from_secs(10);
 #[derive(Default)]
 pub struct Approvals {
     projects: Mutex<HashMap<String, Kept>>,
+    /// The projects whose first day is over (`before`).
+    settled: Mutex<HashSet<String>>,
 }
 
 impl Approvals {
@@ -155,6 +157,14 @@ impl Approvals {
         let mut projects = lock(&self.projects);
         let kept = projects.entry(project_id.to_string()).or_default();
         change(Arc::make_mut(&mut kept.known));
+    }
+
+    pub fn is_settled(&self, project_id: &str) -> bool {
+        lock(&self.settled).contains(project_id)
+    }
+
+    pub fn settled(&self, project_id: &str) {
+        lock(&self.settled).insert(project_id.to_string());
     }
 
     /// Takes a project's approvals from the database again: they were written there directly (the first day).
