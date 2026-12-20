@@ -35,7 +35,7 @@ function noteRemoved() {
 
 /** Folders that stayed are named until the toast is closed: they are the person's to look at. */
 export function sayRemoved(stayed: readonly string[]) {
-  const t = messages(settingsMessages).engine;
+  const t = messages(settingsMessages).chatEngine;
   toast.success(t.removed, stayed.length > 0 ? { description: <span className="break-all whitespace-pre-line">{t.stayed(stayed)}</span>, duration: Infinity } : undefined);
 }
 
@@ -63,7 +63,7 @@ export function EngineGroup() {
 }
 
 export function EngineRow({ gone, onOpen }: { gone: boolean; onOpen: () => void }) {
-  const t = useMessages(settingsMessages).engine;
+  const t = useMessages(settingsMessages).chatEngine;
   return (
     <SettingsGroup label={t.group}>
       <SettingRow
@@ -85,7 +85,7 @@ export function EngineRow({ gone, onOpen }: { gone: boolean; onOpen: () => void 
 
 /** The question, the wait, and why nothing was removed: one window. Cancel has the keyboard first; no way round a refusal. */
 export function RemoveEngineDialog({ removal, onClose, onRemove }: { removal: Removal | null; onClose: () => void; onRemove: () => void }) {
-  const t = useMessages(settingsMessages).engine;
+  const t = useMessages(settingsMessages).chatEngine;
   const out = useRef<HTMLButtonElement>(null);
   const busy = removal?.step === "removing";
   const refused = removal?.step === "busy" || removal?.step === "failed";
@@ -139,7 +139,7 @@ export function RemoveEngineDialog({ removal, onClose, onRemove }: { removal: Re
 
 /** Why nothing was removed. A chat's name and its command are other people's texts: what a screen would not draw is named. */
 function Refusal({ chats, commands }: { chats: number; commands: readonly BackgroundCommand[] }) {
-  const t = useMessages(settingsMessages).engine;
+  const t = useMessages(settingsMessages).chatEngine;
   return (
     <div role="alert" data-engine-refusal="" className="flex min-h-0 gap-2 text-(length:--text-ui) leading-5">
       <TriangleAlert aria-hidden className="mt-0.5 size-4 shrink-0 text-dp-wait" />

@@ -118,8 +118,8 @@ export const settingsMessages = defineMessages({
     percent: (value: number) => `${Math.round(value * 100)}%`,
     pixels: (value: number) => `${Math.round(value)} px`,
   },
-  /** General's last group: the engine that runs the chats, and removing it. */
-  engine: {
+  /** General's last group: the engine that runs the chats, and removing it. Not `engine`: a chat's card keeps one under that name. */
+  chatEngine: {
     group: "Chat engine",
     label: "Chat engine",
     hint: "The program that runs your chats. Downloaded once, about 200 MB.",
