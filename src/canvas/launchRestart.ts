@@ -274,14 +274,15 @@ export function canRestartNow(nodeId: string): boolean {
 
 /**
  * "Restart now", the user's press: asked about the project's setup first, then at once, and nothing left waiting.
- * `ifIdle`: not one that went to work while the question stood.
+ * `ifIdle`: not one that went to work while the question stood. `asked`: that question was put already, for several.
  */
-export function restartNow(nodeId: string, { ifIdle = false } = {}) {
-  return restartByHand(nodeId, () => {
+export function restartNow(nodeId: string, { ifIdle = false, asked = false } = {}) {
+  const start = () => {
     if (ifIdle && !canRestartNow(nodeId)) return;
     cancelLaunchRestart(nodeId);
     restartTerminal(nodeId);
-  });
+  };
+  return restartByHand(nodeId, start, { asked });
 }
 
 /** What waits for the terminal's restart, if anything. */

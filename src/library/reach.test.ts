@@ -147,6 +147,7 @@ describe("what agents can reach", () => {
       "nodes/fleet/ToolsUnavailable.tsx",
       "nodes/terminal/ResumeCard.tsx",
       "nodes/terminal/restartByHand.ts",
+      "plugins/pluginRestart.ts",
     ]);
     // What an agent opens goes by these, which ask nothing.
     for (const file of ["agents/spawn.ts", "engine/together/spawnChat.ts", "autonomy/decider.ts", "mission/manager.ts", "nodes/terminal/session.ts"]) {
