@@ -1,4 +1,4 @@
-import { createContext, memo, useContext, useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { createContext, memo, useContext, useMemo, useState, useSyncExternalStore } from "react";
 import { Check, ShieldQuestion, Undo2 } from "lucide-react";
 import { STEP_COLOR } from "@/canvas/overlay/timeline";
 import { Figures } from "@/components/Figures";
@@ -32,14 +32,14 @@ const failedIn = (steps: readonly { id: string }[], stepFailed: ChatShown["stepF
     .join("\n");
 
 /**
- * A block of rows out of sight is neither styled, laid out nor painted, and is still all there: in the page, for a screen
- * reader, for the keyboard and for a search (`content-visibility`). Only where the browser keeps what is read in its
- * place as rows above it take their real height. What is skipped so is cut at its box: the box reaches over the list's
- * margins and half the gap on each side, so the focus ring of what it holds is drawn whole.
+ * Each block is laid out and painted by itself (`contain`): words that stream into the last one leave the thousands of
+ * rows above it alone. Never `content-visibility`, which skips more: Chrome then leaves what is out of sight out of the
+ * accessibility tree, and a screen reader finds the rows on screen alone. A block is cut at its box: the box reaches over
+ * the list's margins and half the gap on each side, so the focus ring of what it holds is drawn whole.
  */
-const BLOCK_BOX = "-mx-3 -my-1.5 flex min-w-0 flex-col gap-3 px-3 py-1.5 supports-[overflow-anchor:auto]:[content-visibility:auto]";
+const BLOCK_BOX = "-mx-3 -my-1.5 flex min-w-0 flex-col gap-3 px-3 py-1.5 [contain:layout_paint_style]";
 
-/** About how tall a row is (px) until it is first drawn: what the scrollbar goes by. Measured in a card and in the chat view. */
+/** About how tall a row is (px): the room kept for those still to come. Measured in a card and in the chat view. */
 function heightOf(row: FeedRow): number {
   switch (row.kind) {
     case "message":
@@ -59,7 +59,6 @@ function heightOf(row: FeedRow): number {
 
 /** With the gap between the rows, half of it above and under the block (`BLOCK_BOX`). */
 const sizeOf = (rows: readonly FeedRow[]) => rows.reduce((sum, row) => sum + heightOf(row) + 12, 0);
-const skippedAs = (rows: readonly FeedRow[]): CSSProperties => ({ containIntrinsicBlockSize: `auto ${sizeOf(rows)}px` });
 
 /**
  * The conversation's rows, in the engine's order, in blocks (`./blocks.ts`); the first `undrawn` of them are still to
@@ -75,7 +74,7 @@ export const ChatFeed = memo(function ChatFeed(
       <div className="flex min-w-0 flex-col gap-3">
         {undrawn > 0 && <div aria-hidden className="-my-1.5 shrink-0" style={{ height: blocks.slice(0, undrawn).reduce((sum, block) => sum + sizeOf(block.rows), 0) }} />}
         {blocks.slice(undrawn).map((block) => (
-          <div key={block.id} className={BLOCK_BOX} style={skippedAs(block.rows)}>
+          <div key={block.id} className={BLOCK_BOX}>
             {block.rows.map((row) => {
               if (row.kind === "request") return <RequestRow key={row.id} row={row} outcome={outcomeOf(row.entry.requestId)} />;
               if (row.kind === "work") return <WorkRow key={row.id} row={row} failed={failedIn(row.steps, stepFailed)} openStep={openStep} />;

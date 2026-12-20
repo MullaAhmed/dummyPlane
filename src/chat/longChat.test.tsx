@@ -71,10 +71,24 @@ describe("a long conversation", () => {
     expect(resting).toHaveLength(0);
   });
 
-  it("is skipped by the browser where it is out of sight, some rows at a time", async () => {
+  it("is laid out and painted some rows at a time, each block by itself", async () => {
     await draw(LONG.slice(0, 30));
-    const blocks = [...host.querySelectorAll<HTMLElement>('[class*="content-visibility:auto"]')];
+    const blocks = [...host.querySelectorAll<HTMLElement>('[class*="contain:layout_paint_style"]')];
     expect(blocks.map((block) => block.querySelectorAll("[data-chat-user]").length)).toEqual([BLOCK_ROWS, BLOCK_ROWS, BLOCK_ROWS, 6]);
+  });
+
+  it("hides nothing from a screen reader once it is whole: no row is skipped, hidden or taken out of the tree", async () => {
+    await draw(LONG);
+    while (resting.length > 0) await rest();
+    // `content-visibility` takes what is out of sight out of Chrome's accessibility tree (160: 4 of 50 messages left in
+    // it). No test here sees that tree, so what does it is kept out: the check in a browser is in the note "Part 8 speed".
+    for (let each = host.querySelector("[data-chat-user]"); each && each !== host; each = each.parentElement) {
+      for (const row of [each, ...(each.parentElement?.children ?? [])]) {
+        expect(`${row.getAttribute("class")} ${row.getAttribute("style")}`).not.toMatch(/content-visibility|content-hidden|\binvisible\b|\bhidden\b/);
+        expect(row.getAttribute("aria-hidden")).toBeNull();
+      }
+    }
+    expect(log().querySelectorAll("[data-chat-user]")).toHaveLength(400);
   });
 
   it("is watched for growing from its first row on, when it opened empty: words that stream in keep its end in sight", async () => {
