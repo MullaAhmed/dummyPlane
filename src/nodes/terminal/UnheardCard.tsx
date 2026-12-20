@@ -5,13 +5,14 @@ import { nodesMessages } from "@/nodes/messages";
 import { agentUnheardStore } from "@/store/agentUnheard";
 
 /**
- * On a Claude terminal dummyPlane hears nothing from: its delete question cannot work, and what to do. It stops
- * nothing: the person sits before the terminal. Clicks go through it to the terminal.
+ * On a Claude terminal whose guard cannot be counted on: what is wrong, and what to do. It stops nothing: the person
+ * sits before the terminal. Clicks go through it to the terminal.
  */
 export function UnheardCard({ nodeId, className }: { nodeId: string; className?: string }) {
-  const unheard = useStore(agentUnheardStore, (s) => s.nodes[nodeId] === true);
-  const t = useMessages(nodesMessages).unheard;
-  if (!unheard) return null;
+  const why = useStore(agentUnheardStore, (s) => s.nodes[nodeId]);
+  const guard = useMessages(nodesMessages).guard;
+  if (!why) return null;
+  const t = guard[why];
   return (
     <div
       role="status"

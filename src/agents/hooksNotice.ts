@@ -14,13 +14,13 @@ async function tell(project: { id: string; path: string }) {
   const key = by === "user" ? SAID : `${SAID}.${project.id}`;
   if (await getSetting(key)) return;
   const t = messages(appMessages);
-  toast.warning(t.hooksOn, { description: t.hooksOnWhy[by] });
+  toast.warning(by === "user" ? t.hooksOnInChats : t.hooksOn, { description: t.hooksOnWhy[by] });
   await setSetting(key, true);
 }
 
 /**
- * Claude's `disableAllHooks` would turn the delete guard off with the rest, so dummyPlane's agents start with hooks on:
- * those the person or the project had turned off that way run in them too, which is said once.
+ * Claude's `disableAllHooks` would turn the delete guard off with the rest, which is said once. A project's switch is
+ * overruled in every agent; the person's own only in chats, and a terminal's card says that the delete question is off.
  */
 export function installHooksNotice(): () => void {
   let last: string | null = null;

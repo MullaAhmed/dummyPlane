@@ -8,9 +8,10 @@ export const appMessages = defineMessages(
     hooksDownWhy: "The local server is unavailable",
     /** Claude's settings turn every hook off, which dummyPlane's agents do not follow (`@/agents/hooksNotice`). */
     hooksOn: "Hooks are on in dummyPlane's agents",
+    hooksOnInChats: "Hooks are on in dummyPlane's chats",
     hooksOnWhy: {
       project: "This project's .claude settings turn them off, but the delete guard needs them",
-      user: "Your own ~/.claude settings turn them off, but the delete guard needs them",
+      user: "Your own ~/.claude settings turn them off: chats turn them on for the delete guard, terminals keep them off",
     },
     aboutDescription: "A local, open source canvas for agents",
     logsFailed: "Could not open the logs folder",

@@ -143,7 +143,7 @@ fn composed(app: &AppHandle, kits: &Path, spec: &KitSpec, hold: Hold) -> Result<
     let config_dir = (spec.choices.as_ref()).and_then(|choices| choices.config_dir.as_deref());
     let places = folder.and_then(|folder| Places::of(folder, config_dir));
     let limits = places.as_ref().map(Places::hook_limits).unwrap_or_default();
-    let claude = claude_settings::claude_here();
+    let claude = claude_settings::claude_here(folder.unwrap_or(&std::env::temp_dir()));
     // The app's own add-on, for a Claude that knows add-ons with code (and one whose version cannot be read): a
     // project's code would stand above the guard. Without it the chat starts all the same.
     let knows = claude.is_none_or(|version| version >= guard_addon::SINCE);
@@ -227,7 +227,7 @@ fn launch_of(app: &AppHandle, pinned: &Pinned) -> Result<Launch, String> {
         None => return Err(format!("engine-absent: {}", pinned.size / (1024 * 1024))),
     };
     // Asked once per state of its file, before the chats' settings are written.
-    claude_settings::note_chats_claude(claude_settings::claude_here());
+    claude_settings::note_chats_claude(claude_settings::claude_here(&std::env::temp_dir()));
     Ok(Launch {
         engine_dir,
         data_dir,
