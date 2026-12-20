@@ -126,7 +126,10 @@ Installed at boot beside `installWaitingAlerts`. It hears activity changes and f
   what to do instead; that rest is handed back within 15 minutes, whatever the screen says).
 - **The turn-end question is read from the agent's screen** (`src/autonomy/turnQuestion.ts`): nothing else says what an
   agent said last (`onFinish` hears reports only). Read once an idle lasted 5 s; a courtesy question ("anything else?")
-  is no question; at most 5 per agent in 30 minutes; a sub-agent's or a mission member's is its parent's or Manager's.
+  is no question; a sub-agent's or a mission member's is its parent's or Manager's. As many as it asks, unless it loops
+  (2026-12-21, the user: "i get asked questions even if the decider is present"; five in 30 minutes was the cap): the
+  same question a third time in 30 minutes, after it was answered or given back twice, or 30 hand-overs in 30 minutes. A
+  question a later turn leaves unanswered, with nothing sent by the user meanwhile, goes to the Decider again.
 - **Lines to the Decider do not go through `notify`**: their own queue (`src/autonomy/decider.ts`) types them only while
   Claude's prompt box is on its screen (never into its shell), and holds them while it waits on a dialog of its own or the
   user types in it. A Decider that stopped is started again on its conversation; one started anew is briefed again.

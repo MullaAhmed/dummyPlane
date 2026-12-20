@@ -84,6 +84,18 @@ function asks(paragraph: string[], before: string[]): boolean {
 }
 
 /**
+ * The question of what `askedAtTurnEnd` read, as its words alone: the last paragraph that asks and the one above it,
+ * the choices under it included, without case or punctuation. Two turns that ask the same read the same, however they
+ * were wrapped. The paragraph above tells apart what a closing line alone does not ("Do you agree with all three?").
+ */
+export function questionKey(words: string): string {
+  const paragraphs = words.split("\n");
+  let from = paragraphs.length - 1;
+  while (from > 0 && !paragraphs[from].includes("?")) from--;
+  return paragraphs.slice(Math.max(0, from - 1)).join(" ").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+}
+
+/**
  * What an agent's screen says it asked at the end of its turn, its last message's end as plain text; null when its
  * last words ask nothing, or nothing is read.
  */

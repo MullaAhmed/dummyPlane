@@ -10,13 +10,14 @@ import { messages } from "@/i18n";
 import { deciderMessages } from "@/mcp/deciderMessages";
 import { oneLine } from "@/mission/mission";
 import { memberOf } from "@/mission/store";
+import { enterCount } from "@/nodes/terminal/draft";
 import { freshText } from "@/nodes/terminal/registry";
 import { agentActivityStore, type AgentActivity } from "@/store/agentActivity";
 import { deciderWaitsStore, forgetWaits, releaseTurn, releaseWait, setAutonomous } from "@/store/deciderWaits";
 import { nodeNameOf, nodesStore, sessionOf, terminalOf } from "@/store/nodes";
 import { isRunning } from "@/store/terminalStatus";
 import { handOver, installDeciderWatch, installDeciderWires, isAutonomous } from "./decider";
-import { askedAtTurnEnd } from "./turnQuestion";
+import { askedAtTurnEnd, questionKey } from "./turnQuestion";
 
 /**
  * Hands the waits of autonomous agents to their workspace's Decider (`./decider`), installed at boot beside the waiting
@@ -25,7 +26,9 @@ import { askedAtTurnEnd } from "./turnQuestion";
  *   folder to trust and what holds its session from opening (its CLI's own setup) stay the user's and are not handed
  *   over; going on without a project's new MCP servers is;
  * - a question it asked at the end of a turn, read on its screen once the turn has ended (an idle that lasts). Not a
- *   sub-agent's nor a mission member's: what they end on is for their parent or their Manager.
+ *   sub-agent's nor a mission member's: what they end on is for their parent or their Manager. However many it asks,
+ *   unless it loops (SAME_QUESTION_LIMIT, MAX_TURN_QUESTIONS). One that a later turn of the agent left unanswered (a
+ *   teammate's message woke it, say) and that the user sent nothing about goes to the Decider again.
  * Each wait is handed over once, and dropped if it ends before the Decider gets it (the user answered).
  *
  * Meanwhile the user is spared it (`@/store/deciderWaits`): what speaks to them reads an autonomous agent's wait as at
@@ -41,10 +44,14 @@ export const DIALOG_SETTLE_MS = 1500;
 /** How long an idle lasts before the turn counts as over (`@/shell/finishAlert`'s rule): a pause of an agent at work is no end. */
 export const TURN_SETTLE_MS = 5000;
 /**
- * How many questions of the end of a turn one agent hands over within TURN_WINDOW_MS: a Decider's answer starts a turn
- * that may end on another question, and so on. Past it, the agent's questions are the user's until the window moves on.
+ * A Decider's answer starts a turn that may end on another question, and so on: an agent that goes on with its work asks
+ * new ones, one that loops asks the same one. Asked this many times within TURN_WINDOW_MS (the same words, as
+ * `questionKey` reads them), each time before answered by the Decider or given back to the user, it is the user's. Said
+ * again while the Decider still has it, it counts as none: an agent woken by a message repeats what it waits on.
  */
-export const MAX_TURN_QUESTIONS = 5;
+export const SAME_QUESTION_LIMIT = 3;
+/** The last stop, for a loop that words its question anew each time: this many hand-overs of one agent in the window. */
+export const MAX_TURN_QUESTIONS = 30;
 export const TURN_WINDOW_MS = 30 * 60_000;
 /**
  * The longest the Decider has a wait before it goes back to the user, from the wait's start: on 2026-12-17 the
@@ -57,10 +64,24 @@ const t = () => messages(deciderMessages);
 
 /** The waits handed over, by agent, kind and start: never twice. */
 const handed = new Set<string>();
-/** When each agent's questions of the end of a turn were handed over, for the cap. */
+/** When each agent's questions of the end of a turn were handed over, for the last stop. */
 const turnTimes = new Map<string, number[]>();
-/** Each agent's question of the end of a turn handed over and not answered yet: the idle it was asked in. */
-const asked = new Map<string, number>();
+/** Each agent's questions the Decider answered or gave back, and when, as `questionKey` reads them: for loops. */
+const settled = new Map<string, { key: string; at: number }[]>();
+
+/** A question of the end of a turn handed over and not answered yet. */
+interface Asked {
+  /** The idle the Decider was told of. */
+  since: number;
+  /** What it asked, as read from its screen; null for the rest a Decider's No brought it to. */
+  words: string | null;
+  /** The last thing the user had sent it then (`userSaid`): anything since answers, or at least takes over. */
+  heard: number | string;
+  /** When this question was first handed over: HOLD_CAP_MS counts from here, however often it is asked again. */
+  from: number;
+}
+/** Each agent's, kept through its later turns until it is answered, given back or the user writes to it. */
+const asked = new Map<string, Asked>();
 /**
  * Agents whose permission request a Decider refused, and when: Claude Code stops the turn on a No and waits for what to
  * do instead, whatever its screen says. The rest it comes to next is handed back once, for one reply.
@@ -91,16 +112,42 @@ const nameOf = (nodeId: string) => nodeNameOf(nodesStore.getState().nodes[nodeId
 
 /** The question of the end of a turn handed over for `agentId` that a reply may still answer, as the idle it was asked in. */
 export function askedQuestion(agentId: string): number | undefined {
-  const since = asked.get(agentId);
-  if (since === undefined) return undefined;
-  if (stillAsking(agentId, since)) return since;
-  asked.delete(agentId);
-  return undefined;
+  const since = asked.get(agentId)?.since;
+  return since !== undefined && stillAsking(agentId, since) ? since : undefined;
 }
 
 /** The question of `agentId` is answered: a reply answers it once. */
 export function answerQuestion(agentId: string) {
-  asked.delete(agentId);
+  settle(agentId, asked.get(agentId)?.words);
+}
+
+/** `nodeId`'s question is done with, answered or given back: its words count towards a loop. */
+function settle(nodeId: string, words: string | null | undefined, now = Date.now()) {
+  asked.delete(nodeId);
+  if (!words) return;
+  const recent = (settled.get(nodeId) ?? []).filter((one) => now - one.at < TURN_WINDOW_MS);
+  settled.set(nodeId, [...recent, { key: questionKey(words), at: now }]);
+}
+
+/**
+ * A mark of the last thing the user sent `nodeId`, which changes when they send more. In a chat, their last message
+ * (dummyPlane's own lines are not theirs); in a terminal, how often they pressed Enter.
+ */
+function userSaid(nodeId: string): number | string {
+  if (!isEngineNode(nodeId)) return enterCount(nodeId);
+  const theirs = [...chatOf(nodeId).entries].reverse().find((entry) => entry.kind === "message" && entry.role === "user" && !entry.text.startsWith("[dummyPlane]"));
+  return theirs?.id ?? "";
+}
+
+/** Why the question `words` of `nodeId`, asked `now`, looks like a loop and stays the user's; null when it does not. */
+function loopOf(nodeId: string, words: string | null, now: number): string | null {
+  const within = (at: number) => now - at < TURN_WINDOW_MS;
+  const handovers = (turnTimes.get(nodeId) ?? []).filter(within).length;
+  if (handovers >= MAX_TURN_QUESTIONS) return `${handovers} questions handed over in ${TURN_WINDOW_MS / 60_000} minutes`;
+  if (!words) return null;
+  const key = questionKey(words);
+  const same = (settled.get(nodeId) ?? []).filter((one) => within(one.at) && one.key === key).length;
+  return same >= SAME_QUESTION_LIMIT - 1 ? `the same question asked ${same + 1} times in ${TURN_WINDOW_MS / 60_000} minutes` : null;
 }
 
 /** A Decider answered No to `agentId`'s request (`@/mcp/deciderTools`): its next rest is handed back, for one reply. */
@@ -119,7 +166,7 @@ function giveBack(nodeId: string, since: number, why: string) {
 function giveTurnBack(nodeId: string, since: number, words: string, why: string) {
   if (!stillAsking(nodeId, since) || deciderWaitsStore.getState().turnsBack[nodeId]?.since === since) return;
   logInfo(`autonomy: ${nodeId}'s question handed back to the user (${why})`);
-  asked.delete(nodeId);
+  settle(nodeId, words);
   releaseTurn(nodeId, since, words);
 }
 
@@ -195,21 +242,40 @@ function handTurn(nodeId: string, since: number, now = Date.now()) {
   if (!cli) return;
   // A dialog left on its screen is no question of the end of a turn: a reply would be typed into it.
   if (readDialog(freshText(nodeId, 50), cli)) return;
-  const words = afterNo ? null : askedAtTurnEnd(isEngineNode(nodeId) ? lastReply(nodeId) : freshText(nodeId, 80), cli);
-  if (!afterNo && !words) return;
-  const recent = (turnTimes.get(nodeId) ?? []).filter((at) => now - at < TURN_WINDOW_MS);
-  if (recent.length >= MAX_TURN_QUESTIONS) {
-    logInfo(`autonomy: ${nodeId} asked ${recent.length} questions in a row; this one stays the user's`);
+  const read = afterNo ? null : askedAtTurnEnd(isEngineNode(nodeId) ? lastReply(nodeId) : freshText(nodeId, 80), cli);
+  const heard = userSaid(nodeId);
+  // A turn that asks nothing anew leaves the question before it unanswered, unless the user wrote to the agent since.
+  const before = asked.get(nodeId);
+  const left = !afterNo && !read && before?.words && before.heard === heard ? before : undefined;
+  if (!afterNo && !read && !left) {
+    asked.delete(nodeId);
     return;
   }
+  const words = left ? left.words : read;
   handed.add(key);
   refusals.delete(nodeId);
-  turnTimes.set(nodeId, [...recent, now]);
-  asked.set(nodeId, since);
-  const line = words ? t().asked(nameOf(nodeId), words.replace(/\s*\n\s*/g, " / ")) : t().stopped(nameOf(nodeId));
-  const back = (why: string) => () => giveTurnBack(nodeId, since, words ?? "", why);
-  handOver(nodeId, line, () => stillAsking(nodeId, since), back("not answered"));
-  schedule(`turncap:${nodeId}:${since}`, HOLD_CAP_MS, back("time"));
+  const loop = loopOf(nodeId, words, now);
+  if (loop) {
+    asked.delete(nodeId);
+    logInfo(`autonomy: ${nodeId}: ${loop}; this one stays the user's`);
+    return;
+  }
+  // The one before, unanswered and asked again (or left standing): its time with the Decider goes on.
+  const again = before?.heard === heard && (left !== undefined || (!!words && !!before.words && questionKey(words) === questionKey(before.words)));
+  const entry: Asked = { since, words, heard, from: again ? before.from : now };
+  asked.set(nodeId, entry);
+  if (now - entry.from >= HOLD_CAP_MS) return giveTurnBack(nodeId, since, words ?? "", "time");
+  turnTimes.set(nodeId, [...(turnTimes.get(nodeId) ?? []).filter((at) => now - at < TURN_WINDOW_MS), now]);
+  const said = words?.replace(/\s*\n\s*/g, " / ");
+  const line = !said ? t().stopped(nameOf(nodeId)) : left ? t().still(nameOf(nodeId), said) : t().asked(nameOf(nodeId), said);
+  // A newer hand-over of this agent's replaces this one: its line is dropped, and this one's limits say nothing.
+  const stands = () => asked.get(nodeId) === entry && stillAsking(nodeId, since);
+  const back = (why: string) => () => {
+    if (asked.get(nodeId) === entry) giveTurnBack(nodeId, since, words ?? "", why);
+  };
+  logInfo(`autonomy: ${nodeId}'s ${left ? "unanswered question handed to the Decider again" : "question handed to the Decider"}`);
+  handOver(nodeId, line, stands, back("not answered"));
+  schedule(`turncap:${nodeId}:${since}`, entry.from + HOLD_CAP_MS - now, back("time"));
 }
 
 function schedule(key: string, ms: number, run: () => void) {
@@ -286,6 +352,7 @@ export function installAutonomy(): () => void {
   const offNodes = nodesStore.subscribe((state, previous) => {
     if (state.nodes === previous.nodes) return;
     syncAutonomous();
+    for (const nodeId of asked.keys()) if (!isAutonomous(nodeId)) asked.delete(nodeId);
     for (const [nodeId, record] of Object.entries(state.nodes)) {
       if (terminalOf(record)?.autonomous !== true || terminalOf(previous.nodes[nodeId])?.autonomous === true || !isAutonomous(nodeId)) continue;
       const now = activityOf(nodeId);
@@ -307,6 +374,7 @@ export function installAutonomy(): () => void {
 export function resetDispatch() {
   handed.clear();
   turnTimes.clear();
+  settled.clear();
   asked.clear();
   refusals.clear();
   for (const timer of timers.values()) clearTimeout(timer);

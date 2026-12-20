@@ -89,4 +89,23 @@ describe("an autonomous chat", () => {
     await vi.advanceTimersByTimeAsync(TURN_SETTLE_MS);
     expect(vi.mocked(handOver).mock.calls[0]?.[1]).toContain("run the migration");
   });
+
+  it("hands an unanswered question over again after a dummyPlane line's turn, not after the user's own message", async () => {
+    const asks = { kind: "message", id: "a", role: "assistant", text: "Should I run the migration now?" };
+    const turn = async (...entries: object[]) => {
+      chat({ entries: entries as ChatState["entries"] });
+      become("working");
+      become("idle");
+      await vi.advanceTimersByTimeAsync(TURN_SETTLE_MS);
+    };
+    await turn(asks);
+    const line = { kind: "message", id: "l", role: "user", text: "[dummyPlane] Message from Loki: done." };
+    const noted = { kind: "message", id: "b", role: "assistant", text: "Noted." };
+    await turn(asks, line, noted);
+    expect(handOver).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(handOver).mock.calls[1][1]).toContain("took another turn since it asked");
+
+    await turn(asks, line, noted, { kind: "message", id: "u", role: "user", text: "Not yet." }, { ...noted, id: "c" });
+    expect(handOver).toHaveBeenCalledTimes(2);
+  });
 });

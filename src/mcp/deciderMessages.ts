@@ -28,6 +28,9 @@ export const deciderMessages = defineMessages({
   kinds: { permission: "a permission request", question: "a question", mcp: "a project's new MCP servers", login: "a login", trust: "a folder to trust" } as Record<string, string>,
   /** A question an autonomous agent ended its turn on, quoted as data. */
   asked: (name: string, words: string) => `${name} ended its turn asking: “${words}”. Read its screen with read_agent; if it is yours to answer, answer once with reply_agent.`,
+  /** A question handed over before and left unanswered by a turn the agent took since. */
+  still: (name: string, words: string) =>
+    `${name} took another turn since it asked: “${words}”. Nobody has answered it. Read its screen with read_agent; if the question still stands, answer once with reply_agent.`,
   /** An autonomous agent at rest after the Decider's No to its request (`@/autonomy/dispatch` noticeRefusal). */
   stopped: (name: string) =>
     `${name} stopped after your No to its request, and waits for what to do instead. Read its screen with read_agent, then tell it once with reply_agent: for example, to leave that step for the user and go on with the rest.`,
@@ -51,7 +54,7 @@ export const deciderMessages = defineMessages({
     whom: (names: string) => (names ? `Name the agent: one of the autonomous agents of your workspace (${names}).` : "No agent of your workspace is autonomous now: there is nothing to answer."),
     notAutonomous: (name: string, names: string) => `${name} is not an autonomous agent of your workspace${names ? `. Yours: ${names}.` : ": none is now."}`,
     ambiguous: (name: string, ids: string) => `Several autonomous agents are named ${name}: name one by its id (${ids}).`,
-    noQuestion: (name: string) => `${name} was not handed to you at rest, or no longer is: it was answered (by the user, or by you already), or it works again. Nothing was typed.`,
+    noQuestion: (name: string) => `${name} was not handed to you at rest, or no longer is: it was answered (by the user, or by you already), or it works again. Nothing was typed. A question it leaves unanswered is handed to you again once it rests.`,
     noText: "Write the answer as text, on one line.",
   },
   typed: (name: string, text: string) => `Typed into ${name}'s terminal: "${text}". The user sees it.`,
