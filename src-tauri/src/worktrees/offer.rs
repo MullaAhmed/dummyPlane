@@ -32,6 +32,14 @@ pub struct Chat {
     pub branch: Option<String>,
 }
 
+/// A terminal open now, told live: the app saves a node a moment after it changes.
+#[derive(Debug, Clone, Default, Deserialize)]
+pub struct Open {
+    pub node: String,
+    pub who: String,
+    pub folder: String,
+}
+
 /// What only the interface knows. `chats`: every one, the archived too; none when they could not be read, and unknown
 /// is not unused. `missions`: the slugs of the missions a Fleet still holds. `launching`: one is being launched.
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -42,6 +50,8 @@ pub struct Known {
     pub missions: Vec<String>,
     #[serde(default)]
     pub launching: bool,
+    #[serde(default)]
+    pub open: Vec<Open>,
 }
 
 /// What the app saved: each node's id and payload, each project's name and folder.
@@ -261,7 +271,7 @@ fn judge(question: &Question, listed: &Listed) -> Offer {
         reasons.push(Reason::HoldsWorktree);
     }
     let mut by = used_by(&path, branch.as_deref(), &question.holders);
-    let maker = holders::maker(&path, question.saved);
+    let maker = holders::maker(&path, question.saved, &question.known.open);
     let mission = question.known.missions.iter().find(|slug| {
         let slug = std::slice::from_ref(*slug);
         let short = branch

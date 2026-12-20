@@ -15,6 +15,7 @@ fn holds(folders: &[&str]) -> Vec<Holder> {
             who: format!("chat {}", n + 1),
             folders: vec![(*folder).to_string()],
             branch: None,
+            told: Vec::new(),
         })
         .collect()
 }
@@ -116,6 +117,7 @@ fn read() -> Known {
         chats: Some(Vec::new()),
         missions: Vec::new(),
         launching: false,
+        open: Vec::new(),
     }
 }
 
@@ -439,6 +441,89 @@ fn saved_nodes_and_live_missions_hold_their_folders() {
             "{name}: {reasons:?}"
         );
     }
+}
+
+#[test]
+fn an_agent_sent_to_a_worktree_holds_it_though_its_folder_is_the_project() {
+    let repo = repo();
+    let at = repo.worktree("sent");
+    repo.worktree("sent-2");
+    let told = |id: &str, extra: &str, text: String| {
+        let text = text.replace('\\', "\\\\");
+        (
+            id.to_string(),
+            format!(r#"{{"name":"{id}",{extra}"task":"{text}"}}"#),
+        )
+    };
+    let shown = at.to_string_lossy();
+    let saved = Saved {
+        nodes: vec![
+            told(
+                "Rowan",
+                r#""cwd":"/elsewhere","#,
+                format!("Work in {shown}, by absolute path"),
+            ),
+            // A note that speaks of it sends nobody there.
+            told("note", "", format!("The worktree {shown} is done.")),
+        ],
+        projects: vec![],
+    };
+    let by = vec!["Rowan".to_string()];
+    assert_eq!(
+        repo.offer_with("sent", &read(), &saved).reasons,
+        [Reason::InUse { by }]
+    );
+    assert_eq!(repo.offer_with("sent-2", &read(), &saved).reasons, []);
+}
+
+#[test]
+fn a_terminal_not_saved_yet_holds_its_folder_and_what_it_made() {
+    let repo = repo();
+    let at = repo.worktree("open");
+    crate::mission::make(&repo.root, "new-node", "made", None, None).unwrap();
+    let open = |node: &str, folder: &Path| Open {
+        node: node.into(),
+        who: "Thor".into(),
+        folder: folder.to_string_lossy().into_owned(),
+    };
+    let known = Known {
+        open: vec![open("a", &at), open("new-node", &repo.root)],
+        ..read()
+    };
+    for name in ["open", "made"] {
+        let by = vec!["Thor".to_string()];
+        assert_eq!(
+            repo.offer_with(name, &known, &Saved::default()).reasons,
+            [Reason::InUse { by }]
+        );
+    }
+}
+
+/// The two shapes that cross to the interface and back.
+#[test]
+fn an_offer_comes_back_from_the_interface_as_it_went_and_what_it_knows_is_read() {
+    let repo = repo();
+    let at = repo.worktree("back");
+    write(&at, "local.db", "rows");
+    let offer = repo.offers().worktrees.remove(0);
+    let sent = serde_json::to_string(&offer).unwrap();
+    assert!(
+        sent.contains(r#""ignoredCount":1"#) && sent.contains(r#""atLeast":false"#),
+        "{sent}"
+    );
+    assert_eq!(serde_json::from_str::<Offer>(&sent).unwrap(), offer);
+    let known: Known = serde_json::from_str(
+        r#"{"chats":[{"title":"Fix","worktreePath":null,"branch":"fix"}],"missions":["auth"],"launching":false,
+            "open":[{"node":"n","who":"Thor","folder":"C:\\code"}]}"#,
+    )
+    .unwrap();
+    assert_eq!(known.chats.unwrap()[0].branch.as_deref(), Some("fix"));
+    assert_eq!(
+        (known.missions, known.open[0].folder.as_str()),
+        (vec!["auth".to_string()], r"C:\code")
+    );
+    let unread: Known = serde_json::from_str(r#"{"chats":null}"#).unwrap();
+    assert!(unread.chats.is_none() && unread.open.is_empty());
 }
 
 #[test]

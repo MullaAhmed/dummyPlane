@@ -60,9 +60,16 @@ fn take(root: &Path, dir: &Path, offer: &Offer, moved: &mut Vec<Moved>) -> Resul
     Ok(trash)
 }
 
+type Agreed<'a> = (
+    &'a Option<String>,
+    &'a Option<String>,
+    usize,
+    Vec<(&'a str, bool)>,
+);
+
 /// What a removal is agreed to: the branch, its commit, and which ignored files are kept aside or go. A file's size may
 /// move under a running program without changing what was agreed.
-fn seen(offer: &Offer) -> (&Option<String>, &Option<String>, usize, Vec<(&str, bool)>) {
+fn seen(offer: &Offer) -> Agreed<'_> {
     let files = offer
         .ignored
         .iter()
